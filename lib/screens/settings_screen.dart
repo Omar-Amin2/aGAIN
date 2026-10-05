@@ -117,7 +117,7 @@ class SettingsScreen extends StatelessWidget {
                           child: ListView.separated(
                             scrollDirection: Axis.horizontal,
                             itemCount: BackdropStyle.values.length,
-                            separatorBuilder: (_, __) =>
+                            separatorBuilder: (_, _) =>
                                 const SizedBox(width: AppSpacing.sm),
                             itemBuilder: (_, i) {
                               final style = BackdropStyle.values[i];

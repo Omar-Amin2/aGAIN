@@ -1,0 +1,173 @@
+{
+ "summary": "Read-only audit of the workout logging flow in /Users/omaric/Developer/workout_tracker. I read home_screen, workout_launcher, active_session_screen, main_shell, the widgets and theme files, plus active_session_controller, rest_timer_controller, rest_alert_service, stats_service and units. I looked at all screenshots in docs/devices and docs/. I checked two framework behaviours against the local Flutter 3.32.7 source: Material's default text style is bodyMedium, and InkWell's Semantics has no button role. WCAG contrast ratios were computed from the palette tokens. Only a scratch script was written, in the scratchpad; no project files were touched.\n\nWhat already matches or beats Strong/Hevy: an unchanged set logs in 1 tap and a \u00b12.5 kg change takes 2 (Strong needs about 6 taps when you type a value). Saves are optimistic and roll back if the write fails. Each set is saved as it's logged, so an interrupted workout can be resumed. Single-side exercises alternate sides. Leaving the workout asks first, and so does discarding. The rest countdown uses the wall clock and sends a notification when the phone is locked. Numbers use tabular figures, and barbell exercises show which plates to load.\n\nWhere it falls short of Strong/Hevy:\n1. **Prefill:** routine exercises start from the routine's fixed target, not last session's numbers, and the previous session is never shown.\n2. **Text hierarchy:** exercise names and logged set values render at 62% opacity because the theme's default body text style is the secondary grey. The screenshot shows \"Lat Pulldown\" in grey.\n3. **RPE bug:** the help text says to tap RPE after a set, but the tap actually attaches to the next set.\n4. **Number entry:** the weight dialog doesn't select the existing value, so typing appends to it (55 becomes 5560). Reps can't be typed at all.\n5. **Tap targets:** most controls on the logging card are 30\u201340dp, below 48dp.\n6. **Contrast:** 11px input labels are about 2.9:1. Red text on glass is about 3.0:1, and the selected tab label is 1.94:1.\n7. **No PR feedback:** the PR logic exists in StatsService but only Trends uses it. Logging a set or finishing a workout gives no PR signal, and there's no summary screen.\n8. **Rest timer:** it sits at the top of the screen, out of thumb reach, and grows by about 16dp the moment you log a set. It shows two rest values that disagree (1:30 and 2:00 in the screenshot). When rest ends there is one haptic pulse and no lasting \"rest over\" state.\n9. **Permission prompts mid-set:** the notification permission, and on Android 14+ a jump into the system exact-alarm Settings page, fire right after the first set is logged.\n10. **Glass cost:** every card and chip has a 24-sigma blur and a 30px shadow, and the whole list rebuilds on every +/\u2212 tap. The backdrop behind the cards is nearly flat, so the blur is barely visible.\n11. **Failure states:** if Finish fails, the Finish button stops responding. Swipe-to-delete has no undo and no error handling. A resumed workout records hours of wall-clock time as its duration.\n12. **Accessibility:** text size is capped at 130%. Several controls have no semantics at all. The tab bar's screen-reader tap probably always selects Home (this one is inferred from framework code, not tested on a device).\n\nFix these first:\n- Prefill from the previous session and show a \"Previous\" line or ghost rows.\n- Make the screen's default text colour the primary text colour.\n- Select all text in the weight dialog and add a reps dialog.\n- Fix when RPE is applied.\n- Raise tap targets to 48dp.\n- Dock the rest timer and the Log button at the bottom.\n- Add a PR badge on logged sets and a summary screen at finish.\n- Use solid, unblurred surfaces on the workout screen.\n\nNote: docs/devices/android_small_workout.png predates the current code. It shows \"Rest between sets\" wrapping onto two lines, which the code has since shortened to \"Rest\" (active_session_screen.dart:321).",
+ "findings": [
+  {
+   "area": "Prefill from previous session",
+   "severity": "high",
+   "file": "lib/state/active_session_controller.dart:95",
+   "observation": "Routine exercises are prefilled from the static routine target (_fromItem uses item.targetReps/targetWeight, lines 95-101), not from last session's performance. lastSetByExercise is used only for exercises added mid-workout (addExercise, 172-180). Example: if you logged 57.5 kg last week, this week starts again at 55 kg. The value used for added exercises is just the single last set of the newest session (workout_launcher.dart:46-54 iterates sets ordered by set_number, so the last write wins). That is the back-off or drop set, or the right side of a single-side exercise. The card never shows previous numbers (only 'Target 4 x 10 at 55 kg', active_session_screen.dart:597-601). Strong/Hevy show a per-set 'Previous' column and fill from it.",
+   "suggestion": "In startWorkout, build a Map<exerciseId, List<SetEntry>> of the most recent session's sets for each exercise (not just one SetEntry). Prefill set N from previous set N, falling back to the target. Under the steppers, show 'Last: 10 x 57.5 kg' for the next slot, or render remaining target sets as ghost rows with previous values (Strong's table pattern). At finish, offer 'Update Pull Day targets to today's weights?' when drafts differ from targets."
+  },
+  {
+   "area": "Visual hierarchy / text color bug",
+   "severity": "high",
+   "file": "lib/screens/active_session_screen.dart:593",
+   "observation": "Text styles with no explicit color inherit Material's default text style, which is textTheme.bodyMedium (verified in flutter/lib/src/material/material.dart:473). app_theme.dart:110 sets bodyMedium to textSecondary (62% alpha). As a result the exercise name (593-596), logged set values '10 x 55 kg' (825-826), the 'Rest 2:00' chip label (965-966) and the SessionTile title (session_tile.dart:72, 85) all render grey. android_small_workout.png confirms it: 'Lat Pulldown' is the same grey as its subtitle, while the routine title 'Pull Day' is white. The most important text on the card has secondary emphasis.",
+   "suggestion": "In GlassScaffold (glass.dart:152), wrap the body in DefaultTextStyle.merge(style: TextStyle(color: p.textPrimary)), or give these Text widgets color: p.textPrimary explicitly. Keep bodyMedium secondary only where the theme style is used deliberately (ScreenHeader subtitle, EmptyState message)."
+  },
+  {
+   "area": "RPE logging (data correctness)",
+   "severity": "high",
+   "file": "lib/screens/active_session_screen.dart:751",
+   "observation": "The RPE help sheet says 'tap a number after a set to record it' (751-754). But RPE is read from the draft when Log is pressed (active_session_controller.dart:212), and logSet clears draftRpe (226). If the user follows the instruction and taps 8 after logging set 2, the 8 is attached to set 3. The chips also sit above the Log button with no label saying they apply to the next set.",
+   "suggestion": "Choose one model. (a) RPE applies to the last logged set: during rest, tapping a chip updates the last SetEntry via repo.updateSet and shows 'RPE 8' on that _LoggedSetRow; the rest timer panel is a natural place for an 'How hard was set 2?' chip row. (b) Keep it pre-log and change the copy to 'Rate this set before logging' with a label 'RPE for set 3'. Option (a) matches how lifters think and how Hevy works."
+  },
+  {
+   "area": "Number entry",
+   "severity": "high",
+   "file": "lib/screens/active_session_screen.dart:529",
+   "observation": "The weight dialog prefills the controller with the current value (e.g. '55') and autofocuses, but doesn't select the text. Typing appends: entering 60 gives '5560' ('Too large'), and entering 7 gives '557', which passes validation (limit 2000). There is no textInputAction/onFieldSubmitted. On iOS the Done bar (keyboard_dismiss.dart:68) only closes the keyboard, so the user still has to tap 'Set'. Changing 55 to 72.5 takes about 9 taps plus a dialog, against about 6 in Strong. Reps have no direct entry at all (no onTapValue, 654-661), so going from 8 to 20 reps for an AMRAP set takes 12 taps. The stepper buttons have no long-press auto-repeat. The tap area for the value is only the glyph bounds (GestureDetector without HitTestBehavior.opaque, 887-889). Its only affordance is a dotted underline in the 2.9:1 tertiary colour, with no semantics hint.",
+   "suggestion": "Create the controller with `..selection = TextSelection(baseOffset: 0, extentOffset: text.length)`. Add textInputAction: TextInputAction.done and onFieldSubmitted to submit, and make the iOS Done bar submit when a dialog field is focused. Add the same dialog for reps (digits only, 1-999). Make the whole value area tappable (behavior: HitTestBehavior.opaque, at least 48dp tall). Add long-press repeat on \u00b1. Better still, replace the AlertDialog with a bottom-sheet numeric keypad in the thumb zone: quick \u00b11.25/2.5/5 chips, a plate calculator, and a 'Log' key that commits and logs in one tap. Equipment-aware steps (dumbbell 2 kg, machine 5 kg) instead of the fixed 2.5 kg / 5 lb in units.dart:18."
+  },
+  {
+   "area": "Tap targets (>=48dp)",
+   "severity": "high",
+   "file": "lib/screens/active_session_screen.dart:868",
+   "observation": "These controls on the logging card are under 48dp, and the gym context makes it worse (sweaty hands, phone on a bench, in motion). Stepper \u00b1 are 40x40 (868). RPE chips are 32 high (922) on GestureDetectors. Rest timer \u221215/+15/Start/Skip are minHeight 36 (363). The 'Rest 2:00' chip is about 30 high (955). The RPE info control is text-sized (687-697). The exercise thumbnail is 44 (586). GlassIconButton (close) is 44 (buttons.dart:156). In the rest sheet, GlassChip presets are about 36 (common.dart:162). On Home, 'See all' (home_screen.dart:169-173) is text-sized. The Log set button (48) is fine.",
+   "suggestion": "Set the stepper buttons to SizedBox(width: 48, height: 56) and make the stepper row 64dp. Use 44dp-high RPE chips with an opaque hit area and give _TimerButton minHeight 48. Wrap small visuals in a 48x48 hit area: `ConstrainedBox(constraints: BoxConstraints(minWidth: 48, minHeight: 48))` with HitTestBehavior.opaque. Add a widget test using `meetsGuideline(androidTapTargetGuideline)` and `iOSTapTargetGuideline` on ActiveSessionScreen."
+  },
+  {
+   "area": "Contrast / gym legibility",
+   "severity": "high",
+   "file": "lib/theme/app_palette.dart:125",
+   "observation": "Measured WCAG ratios on the Competition palette:\n- textTertiary (40% alpha): 3.21:1 on cards, 2.91:1 inside the steppers. It is used for the 11px 'Reps'/'Weight (kg)' labels (active_session_screen.dart:882), 'Set N' (809), the barbell caption at 12.5px (barbell.dart:128) and session set counts.\n- Red text on glass: 3.02:1 for 'Discard workout' and the danger buttons.\n- White on the red primary: 4.35:1, below 4.5 for the 13px 'Start'/'Skip' and the 17px button labels.\n- Selected nav tab label (red over the strong pill): 1.94:1 at 11px (glass_nav_bar.dart:276, 292).\n- glassBorder against the card: 1.56:1, which fails the 3:1 non-text contrast rule, so unselected RPE chips and stepper outlines nearly disappear under glare.\nThe app is dark only, with no high-contrast option.",
+   "suggestion": "Raise textTertiary to at least 0.60 alpha (about 4.6:1) and textSecondary to 0.72. Set the stepper labels at 13px or larger in textSecondary. Use a lighter red for danger text, e.g. #FF6B6E (about 4.9:1 on cards). Darken the primary to about #C8282D, or use dark text on it. For the selected nav tab, use textPrimary plus a strong pill, or accent yellow. Raise glassBorder to 0.28 alpha. Add a 'Gym mode / High contrast' preset: solid surfaces, 1.5px borders, a bigger numeral size."
+  },
+  {
+   "area": "PR feedback",
+   "severity": "medium",
+   "file": "lib/screens/active_session_screen.dart:465",
+   "observation": "No PR feedback while logging or at finish. StatsService.personalRecords and estimatedOneRepMax already exist (stats_service.dart:12-16, 94-133) but only Trends uses them. _log gives a lightImpact haptic, and finishing shows a confirm dialog plus a 'Workout saved \ud83d\udcaa' snackbar (108). Strong/Hevy put a trophy badge on the set row (e1RM, weight, rep and volume PRs) and show a summary screen with PRs and a comparison with last time.",
+   "suggestion": "In startWorkout, precompute bestE1rm/heaviest/bestRepsAtWeight per exercise (as _lastSets is computed). In _log, compare the new entry: when it's a PR, use HapticFeedback.mediumImpact, show a trophy chip 'e1RM PR +2.5 kg' on _LoggedSetRow, and call SemanticsService.announce. Replace the post-finish snackbar with a summary route: duration, sets, volume vs last time, a PR list, and 'Update routine targets'."
+  },
+  {
+   "area": "Rest timer placement and layout shift",
+   "severity": "medium",
+   "file": "lib/screens/active_session_screen.dart:290",
+   "observation": "The rest panel is pinned under the header, the hardest place to reach one-handed. In android_small_workout.png the \u221215/+15/Start buttons sit at about 23% from the top and Finish at 11%; the Log button is at 71% for the first card only. When rest starts, AnimatedSize grows the panel (ring 36\u219252 at line 299, numeral 24\u219236 at 328) by about 16dp. This happens the instant the user taps 'Log set', so the whole list, including the button under their thumb, jumps down. Before the first set, the idle panel spends about 70dp on 4 controls most users never touch.",
+   "suggestion": "Move the timer to a bottom-docked bar above the home indicator (Strong/Hevy pattern). Collapse it to a slim 'Rest 1:30' pill when idle and expand it upward as an overlay when running, so it doesn't push content. Keep its height fixed in both states: reserve the running size, or overlay with a Stack and don't use AnimatedSize in the flow."
+  },
+  {
+   "area": "Rest timer model and end-of-rest feedback",
+   "severity": "medium",
+   "file": "lib/state/rest_timer_controller.dart:56",
+   "observation": "Two rest values that disagree are on screen at once: the global panel shows 1:30 and each card's chip shows 2:00 (android_small_workout.png). Only the per-exercise value starts automatically after a set. The panel's \u221215/+15 while idle changes an unpersisted defaultSeconds (56-62) that only applies to a manual 'Start'. When rest ends there is a single HapticFeedback.heavyImpact (75), easy to miss with the phone on a bench, and the panel quietly shrinks back to idle. There is no 'Rest over' state, no overtime count-up and no screen-reader announcement. The panel doesn't say which exercise or set is next, even though _exercise is stored.",
+   "suggestion": "Show one rest value: the panel shows the upcoming exercise's rest ('Next: Lat Pulldown \u00b7 Set 3 \u00b7 2:00'), and the idle \u00b1 edit that exercise's rest (c.setRest). At zero, switch to a persistent green 'Go: set 3' state with an overtime count-up (+0:12). Use a 3-pulse haptic and call SemanticsService.announce('Rest over'). Drop the manual 'Start' when idle, or keep it only for freeform."
+  },
+  {
+   "area": "Permission prompts mid-workout",
+   "severity": "high",
+   "file": "lib/services/rest_alert_service.dart:42",
+   "observation": "_ensurePermission runs on the first schedule() call, which is when the first set is logged (_log calls rest.start before logSet). On both platforms a notification permission dialog appears right after 'Log set 1'. On Android it then calls requestExactAlarmsPermission() (52-55). SCHEDULE_EXACT_ALARM is the only exact-alarm permission in the manifest, and on Android 14+ it is denied by default, so this opens the system 'Alarms & reminders' Settings page. The lifter is thrown out of the app at the most time-sensitive moment.",
+   "suggestion": "Ask for notification permission before the workout: in onboarding, from the Settings 'Alert when rest ends' toggle, or with an in-app pre-prompt on the first Start workout ('Get a buzz when rest is over?'). Never deep-link to exact-alarm Settings during a session; fall back to inexactAllowWhileIdle (seconds of drift is acceptable for rest), or declare USE_EXACT_ALARM if you can justify it. Consider an ongoing notification or iOS Live Activity that shows the countdown."
+  },
+  {
+   "area": "Card density and Log-button drift",
+   "severity": "medium",
+   "file": "lib/screens/active_session_screen.dart:642",
+   "observation": "One exercise card fills about 46% of a 360x640dp screen (android_small_workout.png), so only one exercise is fully visible. Logged sets are inserted above the inputs (642-645), so every set pushes the steppers and the Log button down by about 28dp. After 5 sets the main button has moved about 140dp, which breaks muscle memory. Barbell exercises add a 58px loadout plus a caption (646-649) between the history and the inputs. The rest chip takes its own row (628-634). A completed exercise (target met) keeps its full controls, and nothing scrolls to the next exercise.",
+   "suggestion": "Keep inputs and the Log button at a fixed position. Either put logged rows below the inputs, or switch to a set-table layout: a row per set showing Previous, Reps and Weight, with a check button. Put the rest chip in the header row next to the 0/4 badge. Make the plate loadout a compact one-line '15 + 2.5 / side' that expands on tap. When targetMet, collapse the card to a summary row and Scrollable.ensureVisible the next incomplete card. Optionally pin a 'current exercise' sheet at the bottom with the controls in thumb reach."
+  },
+  {
+   "area": "Primary vs destructive color / CTA competition",
+   "severity": "medium",
+   "file": "lib/screens/active_session_screen.dart:236",
+   "observation": "Three solid red CTAs share the viewport: header 'Finish' (236), rest 'Start'/'Skip' (338-340) and 'Log set' (717). In the default palette primary == danger == PlateColors.red (app_palette.dart:79, 120). So in the leave sheet 'Finish & save' and 'Discard workout' are the same hue (android_small_back.png), and the header Finish is as loud as the button you press 30+ times.",
+   "suggestion": "Make 'Log set' the only filled primary. Make Finish a compact tonal or outlined button (or success green, as in Strong) and the timer buttons secondary glass. Give danger its own token, separate from primary, and render it outlined, so a destructive action never looks like the main action."
+  },
+  {
+   "area": "Logged-set correction",
+   "severity": "medium",
+   "file": "lib/screens/active_session_screen.dart:782",
+   "observation": "A logged set can only be deleted, by swiping (Dismissible, endToStart), with no undo and no confirmation. Screen-reader and switch users have no other way to do it (no CustomSemanticsAction). Fixing a typo (wrong reps) during the workout is impossible: editing exists only in the finished-session sheet (session_tile.dart:196-322). ActiveSessionController.deleteSet (240-254) updates the UI and then awaits the repository without a try/catch, so a failed write leaves the screen out of sync with the database and the set comes back on resume.",
+   "suggestion": "Tap a logged row to open a reused _EditSetForm (reps, weight, RPE, delete). After a swipe-delete, show a SnackBar with 'Undo' that reinserts and restores the numbering. Add Semantics(customSemanticsActions: {CustomSemanticsAction(label: 'Delete set'): ...}). Wrap the repository call in try/catch with a rollback, as logSet does."
+  },
+  {
+   "area": "Error state: Finish can dead-end",
+   "severity": "medium",
+   "file": "lib/screens/active_session_screen.dart:98",
+   "observation": "_close sets _closing = true (99), then awaits _c.finish() and history.load() with no try/catch. If the write throws, the exception goes unhandled, _closing stays true, and the Finish button silently stops working (_finish returns early at 75). The system back gesture is ignored too (173). The only exit is X \u2192 Discard, and that doesn't delete anything because the controller's _closed flag is already true. Finish also shows no progress (PrimaryButton.loading is never used).",
+   "suggestion": "Wrap it in try/catch/finally: on failure reset _closing (and the controller's _closed), call showSnack('Couldn't save. Your sets are safe, try again.') and leave the screen open. Pass loading: _closing to the Finish button. Add a widget test with a throwing SessionRepository fake."
+  },
+  {
+   "area": "Accessibility semantics",
+   "severity": "medium",
+   "file": "lib/screens/active_session_screen.dart:918",
+   "observation": "Gaps in the logging flow:\n- _RpeChip (918) is a bare GestureDetector: no button role, no selected state, read as just '8'.\n- The stepper value (887) has no label or hint ('55' read alone; you can't tell it's editable or what the unit is).\n- The ExerciseThumb tap (584-587) has no label.\n- The ring/timer has no live region, and rest end is never announced.\n- PrimaryButton and every tappable GlassPanel use an InkWell, whose Semantics adds onTap but no button role (verified in flutter ink_well.dart:1382). So 'Log set 1', 'Finish' and 'Add exercise' aren't announced as buttons, and disabled state isn't exposed.\n- The header uses literal spaces ('   ${plural...}', 224) for layout.",
+   "suggestion": "Wrap _RpeChip in Semantics(button: true, selected: selected, label: 'RPE ${value}'). Wrap the stepper in Semantics(label: 'Weight, 55 kilograms', hint: 'Double tap to type', onIncrease/onDecrease: ...); an adjustable node supports swipe-up/down. Wrap PrimaryButton/GlassPanel content in Semantics(button: true, enabled: enabled). On rest end, call SemanticsService.announce. Replace the leading spaces with a SizedBox. Add `meetsGuideline(labeledTapTargetGuideline)` to the widget tests."
+  },
+  {
+   "area": "Nav bar screen-reader activation",
+   "severity": "medium",
+   "file": "lib/widgets/glass_nav_bar.dart:130",
+   "observation": "Selection is handled by one bar-level GestureDetector onTapUp that maps x to a tab (132). Flutter's semantic tap handler calls onTapUp with TapUpDetails(localPosition: Offset.zero) (gesture_detector.dart:1715-1718), so a TalkBack/VoiceOver activation that reaches this handler resolves _indexAt(0) and selects Home. Each _Tab's Semantics(button: true, label) (277-280) has no onTap of its own. The child Text also repeats the label, so a tab is likely read twice ('Home Home'). iOS may still work because it synthesizes a tap at the right point; Android TalkBack likely doesn't. Not tested on a device.",
+   "suggestion": "Set excludeFromSemantics: true on the bar GestureDetector. Wrap each tab in Semantics(button: true, selected: ..., label: item.label, excludeSemantics: true, onTap: () => _select(i)). Add a semantics test: tester.semantics.tap(find.bySemanticsLabel('Trends')) should select index 3."
+  },
+  {
+   "area": "Dynamic Type",
+   "severity": "medium",
+   "file": "lib/app.dart:34",
+   "observation": "MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3) caps text at 130% app-wide, while iOS accessibility sizes reach about 310% and Android about 200% (WCAG 1.4.4 asks for 200%). Low-vision users, and anyone reading a phone on the floor from a bench, lose system text size. Fixed-width layouts also break at sizes the cap still allows: 'Set N' in a 44dp column (806-810) and the side label in 44dp (819-823) wrap at 1.3x or for 'Set 10'. The 3 timer buttons and a 52dp ring share one Row on 360dp phones.",
+   "suggestion": "Raise the cap to 2.0, at least for ActiveSessionScreen. Replace the 44dp SizedBoxes with a Table/IntrinsicColumnWidth or a Wrap. Above 1.5x, move the timer buttons to their own row via LayoutBuilder. The FittedBox numerals already scale down safely. Add golden/widget tests at textScaler 2.0 on a 360x640 surface."
+  },
+  {
+   "area": "Glassmorphism cost (perf and readability)",
+   "severity": "medium",
+   "file": "lib/widgets/glass.dart:93",
+   "observation": "Every exercise card, glass button, chip and icon button is a GlassPanel with BackdropFilter.grouped (blur sigma 24 plus a saturation ColorFilter) and a 30px outer BoxShadow (80-89). _ExerciseList watches the controller (active_session_screen.dart:422), so each \u00b1/RPE tap rebuilds and recomposites every card. The list isn't lazy: one AdaptiveColumns child holds all cards. RestTimerController notifies every 250ms (47, 73-79), but the display and progress (38-39, ceil seconds) change once per second, so 3 of 4 rebuilds of a blurred panel are wasted. Meanwhile the backdrop under the cards is a 9%-alpha texture behind a 7% fill, so the blur is visually almost nothing; the screenshot cards look flat. showGlassSheet also blurs under a 92%-opaque fill (common.dart:370-377).",
+   "suggestion": "On ActiveSessionScreen, render cards as solid surfaces (Color.alphaBlend(p.glassFill, p.base)) with no BackdropFilter and no large shadow. Keep glass for the nav bar and Home. Have each card listen to its own item (Selector, or a ChangeNotifier per SessionExercise) instead of the whole controller. Notify only when remainingSeconds changes, or drive the ring with an AnimationController for a smooth sweep. Remove the blur from 92%-opaque sheets. Profile on a low-end Android with --profile and the Impeller frame timeline."
+  },
+  {
+   "area": "Resumed workout duration",
+   "severity": "medium",
+   "file": "lib/state/active_session_controller.dart:266",
+   "observation": "Both elapsed time (_ElapsedText start: c.session.date, active_session_screen.dart:221) and the saved duration (now \u2212 session.date) count wall-clock time since the original start. Resume a workout interrupted last night (the Home banner offers this) and finish it, and the header shows '14h 02m' and history records it. Weekly stats and trends get skewed.",
+   "suggestion": "Track active time: persist the last-set timestamp and, on resume, start the clock from there, or ask on resume 'Workout started yesterday: continue it or start a new one?'. Cap the saved duration at the last-set time plus a few minutes."
+  },
+  {
+   "area": "Exit flow taps",
+   "severity": "low",
+   "file": "lib/screens/active_session_screen.dart:147",
+   "observation": "Choosing 'Finish & save' in the leave sheet calls _finish(), which shows a second 'Finish workout?' confirm. That's 3 taps (X \u2192 Finish & save \u2192 Finish) after the user already picked finish explicitly. Discarding asks twice, which is fine for a destructive action.",
+   "suggestion": "Pass a skipConfirm flag from the sheet's Finish path. Keep the sheet's summary line ('3 sets, 1.2k kg') so the single tap is still informed."
+  },
+  {
+   "area": "Empty and error states",
+   "severity": "low",
+   "file": "lib/screens/workout_launcher.dart:40",
+   "observation": "startWorkout catches every error and shows 'Couldn't start the workout.' with no retry and no logging. If a routine's exercises were all deleted from the library, they are silently dropped (active_session_controller.dart:120-122) and the user sees the 'Freeform workout' empty state under the routine's title. The Quick Start button just goes to 50% opacity when the routine has no exercises (home_screen.dart:247), with no explanation. The freeform empty state (active_session_screen.dart:427-433) is good.",
+   "suggestion": "Use a SnackBar with a 'Retry' action and debugPrint the error. If some routine items are missing, show 'N exercises from this routine were deleted' with 'Add exercise'. For an empty routine, replace the disabled button with 'Add exercises to start' that opens the routine builder."
+  },
+  {
+   "area": "Barbell loadout accuracy",
+   "severity": "low",
+   "file": "lib/widgets/barbell.dart:65",
+   "observation": "PlateMath always assumes a 20 kg / 45 lb bar (65-71). An EZ bar, 15 kg bar or trap bar shows the wrong plates. Weights below the bar (e.g. a 10 kg draft) show 'Empty bar (20 kg)', which contradicts the number. The caption is 12.5px at 3.2:1 contrast (128). The 58dp loadout takes space in every barbell card.",
+   "suggestion": "Add a bar weight per exercise (or global, in Settings). Show 'Below bar weight' when draft < bar. Raise the caption contrast. Consider a compact text form ('15 + 2.5 per side') with the drawing on tap."
+  },
+  {
+   "area": "Reduced motion",
+   "severity": "low",
+   "file": "lib/widgets/glass_nav_bar.dart:73",
+   "observation": "The nav lens spring and magnifier, the rest panel AnimatedSize and the rail's easeOutBack ignore MediaQuery.disableAnimations.",
+   "suggestion": "Check MediaQuery.disableAnimationsOf(context) and jump instead of springing, with zero AnimatedSize duration."
+  },
+  {
+   "area": "Strengths to keep",
+   "severity": "info",
+   "file": "lib/state/active_session_controller.dart:209",
+   "observation": "Strengths:\n- Logging an unchanged set takes 1 tap, and \u00b12.5 kg takes 2, faster than Strong's type-in for small changes.\n- Saves are optimistic and roll back with a message if the write fails.\n- Each set is saved as it's logged, and unfinished workouts can be resumed from Home.\n- Single-side exercises do the weaker side first and only start rest after both sides.\n- The back gesture is guarded, with reassuring copy ('Sets you've logged are already saved').\n- The rest timer uses the wall clock, notifies when the phone is locked, and its alerts are cancelled when you leave the workout.\n- Numbers use tabular figures and there's haptic feedback on log.\n- Tablets get 2-column cards.",
+   "suggestion": "Keep these. When moving to a set-table layout, keep the stepper option for fast \u00b1 changes as the default, and offer typing as a second option."
+  }
+ ]
+}

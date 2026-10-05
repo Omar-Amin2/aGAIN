@@ -1,0 +1,264 @@
+{
+ "summary": "I audited the code and the 16 screenshots in docs/ and docs/devices; no files were changed. Note: devices/pixel7_trends.png actually shows History, and promax_home.png shows Settings. The visual identity is strong and consistent: plate colors, condensed numerals, glass panels, and good empty states. The main problems are about the product, not the look.\n\n(1) Onboarding is slow and unguided. A new user goes through Welcome, then a 4-field sign-up for a local-only account, then Home, the routine builder, an unfiltered 866-exercise picker, the builder again with weights defaulting to 0, and back to Home before logging the first set. That is about 7 screens and 10+ taps plus typing. There are no starter routines and no experience-level or unit questions. A beginner would not know which of the 296 \"Legs\" items (stretches and strongman moves included) to pick. The sign-up gate adds friction but separates nothing, because the database tables have no user_id. It also has no password recovery.\n\n(2) Information architecture. Home's featured \"Start workout\" promotes the routine done most recently, so it pushes repeating yesterday's session. The exercise library is hidden behind an unlabeled book icon on the Routines screen. Goals sit at the bottom of Trends. A freeform workout can't be saved as a routine.\n\n(3) Library search fails common queries. I ran the real matching logic against the bundled data. \"pull up\" returns a wrist-curl exercise but not \"Pullups\". \"push up\" misses \"Pushups\". \"lat pull down\", \"rdl\", \"ohp\", \"db curl\" and \"pec deck\" all return nothing. The import script drops the dataset's level and category fields, so beginner-friendly filtering isn't possible.\n\n(4) Analytics are aimed at one lifter profile and have correctness gaps. Bodyweight exercises are logged at 0 kg, so they never show up in volume, PRs or 1RM. The PR count goes up once for every heavier set inside a single session (the demo data shows 36 PRs over 24 sessions). The PR row puts the 1RM-record date next to the heaviest weight, which reads as if that weight was lifted on that date. The 1RM line chart has no axes or dates and uses the jargon \"Epley formula\". The weekly chart highlights the unfinished current week, so it looks like a drop, and its d/M dates are ambiguous for US users. RPE is recorded but never used.\n\n(5) Settings: four of about twelve controls do nothing. Dark mode is a disabled switch, Language just shows a \"coming later\" message, the height/weight body profile is saved but never read, and a \"Phase 4\" teaser is shown. Internal phase names appear in the interface. The \"Default rest\" description is misleading.\n\n(6) Accessibility: these are measurable failures. Tertiary text has 3.2:1 contrast. Red danger text has 3.0:1. The selected tab label is red on the lighter pill at 11px, about 2:1. Text size is capped at 130%. Segmented controls and chips don't announce their selected state. Charts have no semantic labels, and the demo images have no labels. The demo animation loops with no way to pause it. Goals can only be deleted by long-press.\n\n(7) Tablet layouts: the Welcome, Auth and Routine builder screens stretch to about 1056 px wide. Home on iPad leaves about 60% of the screen empty. Trends is laid out with a Wrap, so cards of different heights leave a gap (iPad screenshot).\n\nSuggested order of work: starter routines plus a short onboarding, guest mode, fixing search, fixing the bodyweight and PR math, the contrast tokens, and cutting the dead Settings rows.",
+ "findings": [
+  {
+   "area": "Onboarding",
+   "severity": "high",
+   "file": "lib/db/seed_data.dart:5",
+   "observation": "There are no starter routines or templates anywhere (searching for template/starter/onboard finds nothing). First run is: Home empty state, 'Create a routine', name the routine, set rest, 'Add exercises', choose from 866 exercises, then fill sets, reps and weight for each one. A beginner has no idea which exercises to pick. The freeform path is shorter but leaves nothing reusable behind.",
+   "suggestion": "After sign-in, show 3 or 4 starter cards (Full-body A/B for beginners, Push/Pull/Legs, Upper/Lower, Machines-only) built from the 10 seed exercise IDs, with sensible sets, reps and rest. Tapping one should save it and go straight to Start. Add a 'Start from template' option next to 'Create a routine' in the Home and Routines empty states."
+  },
+  {
+   "area": "Onboarding / Auth",
+   "severity": "high",
+   "file": "lib/db/database_helper.dart:114",
+   "observation": "Sign-up asks for 4 fields (auth_screen.dart:97-161) to create an account that exists only on this device. No table (routines, sessions, goals, user_profile) has a user_id, so a second local account sees the first account's data. There is no 'Forgot password' option, so logging out (settings_screen.dart:253-270) and forgetting the password locks the user out of their own data. 'I already have an account' (welcome_screen.dart:68-72) also suggests a cloud restore that doesn't exist.",
+   "suggestion": "Until Phase 4, replace the gate with 'Start training' plus an optional name (guest profile), and move account creation to Settings > Account labeled 'Back up and sync (coming soon)'. If the gate stays: remove Confirm password (the show/hide toggle already covers it), show 'At least 6 characters' as helperText, and add a local reset path."
+  },
+  {
+   "area": "Onboarding",
+   "severity": "medium",
+   "file": "lib/state/settings_controller.dart:13",
+   "observation": "Units default to kg without asking (lines 13-16), and nothing asks about experience level or goal. A US lifter builds routines and logs sets in kg until they happen to find Settings. Rest time is also preset to 90 s without explanation.",
+   "suggestion": "Add one onboarding screen after sign-in with 3 choices: Units (kg/lb, defaulted from locale), Experience (New / Some / Experienced), and Days per week. Use experience to pick the default template, show or hide RPE and e1RM jargon, and set the default rest (60-90 s for new lifters, 120-180 s for strength). Store the days-per-week answer as the first weekly goal."
+  },
+  {
+   "area": "Information architecture",
+   "severity": "high",
+   "file": "lib/screens/home_screen.dart:194",
+   "observation": "_featuredRoutine returns the routine used most recently. With Push/Pull/Legs, the hero 'Start workout' card promotes the workout done yesterday; the screenshots show 'Pull Day, last done yesterday'. The main call to action on the main screen points to the wrong workout.",
+   "suggestion": "Feature the routine done least recently, or the next one in the user's routine order, e.g. sort routines by last session date ascending and skip any done in the last 24 h. Add a 'Change' text button on the card that opens a sheet listing all routines, so any routine can be started from Home."
+  },
+  {
+   "area": "Information architecture",
+   "severity": "medium",
+   "file": "lib/screens/routines_screen.dart:35",
+   "observation": "The 866-exercise library with demos, the app's richest beginner feature, is reachable only through an unlabeled menu_book icon on the Routines screen (lines 35-40) or from inside the picker. Goals are at the bottom of Trends. Settings is reachable only from the Home avatar and has no entry in the tablet rail (main_shell.dart:29-34).",
+   "suggestion": "Add a labeled 'Exercises' segment or chip at the top of Routines (Routines | Exercises), or make Library its own tab. Show the weekly goal on Home under 'This week' (e.g. '1 of 4 workouts'). Add a Settings item at the bottom of GlassNavRail on tablets."
+  },
+  {
+   "area": "Information architecture",
+   "severity": "medium",
+   "file": "lib/widgets/session_tile.dart:171",
+   "observation": "A finished session's detail sheet offers only 'Delete workout'. The Home empty state recommends 'Or start a freeform workout' (home_screen.dart:93-98), but freeform sessions can never become routines; there is no Save-as-routine anywhere. A beginner who trains freeform has to rebuild the same session in the builder.",
+   "suggestion": "Add 'Save as routine' (pre-filled with the exercises, set count and best reps \u00d7 weight from that session) and 'Repeat this workout' buttons above Delete in _SessionDetail. Offer the same on the freeform finish screen."
+  },
+  {
+   "area": "Library search",
+   "severity": "high",
+   "file": "lib/state/library_store.dart:32",
+   "observation": "Matching requires each query word to be a prefix of a word in the name. Run against the bundled dataset: 'pull up' returns 'Seated Two-Arm Palms-Up Low-Pulley Wrist Curl' but not 'Pullups'. 'push up' misses 'Pushups'. 'lat pull down', 'rdl', 'ohp', 'db curl' and 'pec deck' return 0 results. Results are plain alphabetical, so 'bench' gives 47 items with 'Barbell Guillotine Bench Press' near the top.",
+   "suggestion": "Normalize both sides by also matching the query with spaces and hyphens removed against the name with them removed (pullup = pull-up = pull up). Add a small synonym map (rdl \u2192 romanian deadlift, ohp \u2192 overhead press, db \u2192 dumbbell, bb \u2192 barbell, pec deck \u2192 fly machine). Rank results: exercises the user has used, then the 10 seed exercises, then names starting with the query, then the rest."
+  },
+  {
+   "area": "Library filters",
+   "severity": "medium",
+   "file": "tool/import_exercises.py:46",
+   "observation": "row() drops free-exercise-db's level (beginner/intermediate/expert), category (strength/stretching/plyometrics/strongman/cardio) and mechanic (compound/isolation) fields. Unknown muscles fall back to 'Core', and neck is mapped to Shoulders. The result: 'Legs' holds 296 items, including stretches and strongman moves like 'Car Deadlift' and 'Atlas Stones', and 199 items have equipment 'Other'. The screen offers only 6 muscle chips (exercise_library_screen.dart:101-122) and no equipment filter, even though the hint reads 'Search exercises or equipment'.",
+   "suggestion": "Import level, category and mechanic. Default the library to category=strength, with a 'Show stretches & cardio' toggle. Add a second chip row or a filter sheet for Equipment (Barbell, Dumbbell, Machine, Cable, Bodyweight) and Level, with a 'Beginner-friendly' preset. Show the result count, e.g. '82 exercises'."
+  },
+  {
+   "area": "Library / routine building",
+   "severity": "medium",
+   "file": "lib/screens/exercise_library_screen.dart:155",
+   "observation": "In pick mode, tapping a row only toggles selection, so you can't see an exercise's demo or instructions before adding it. Beginners have to guess what 'Cable Crossover' or 'Leverage Chest Press' is. Separately, the thumbnail is a generic muscle icon (directions_run for Legs, sports_gymnastics for Arms) with a camera badge on all 866 rows (line 256), when a demo frame would be far easier to recognize.",
+   "suggestion": "Add a trailing info (i) IconButton (48 dp) on each pick-mode row that calls showExerciseDetails, or support long-press to preview. Use the first cached demo frame from DemoService as the thumbnail when available. Show the camera badge only when a machine photo exists."
+  },
+  {
+   "area": "Library",
+   "severity": "medium",
+   "file": "lib/screens/exercise_library_screen.dart:134",
+   "observation": "The no-results button reads 'Create \"<query>\"', but _createCustom (line 54) opens _NewExerciseForm without the query, so the name field is empty and the label isn't honored. Custom exercises also can't be renamed or deleted: LibraryStore has only addCustom (library_store.dart:42-56), so a typo is permanent.",
+   "suggestion": "Pass initialName: _search.text.trim() into _NewExerciseForm and pre-fill _name. Add Rename and Delete to the details sheet for custom exercises; Delete only when the exercise isn't referenced, otherwise offer 'Hide from library'."
+  },
+  {
+   "area": "Routine builder",
+   "severity": "medium",
+   "file": "lib/screens/routine_builder_screen.dart:151",
+   "observation": "_save calls _form.currentState!.validate() and returns silently when it fails. With 6+ exercise cards, an empty name at the top or an invalid reps field off-screen means tapping 'Save routine' appears to do nothing.",
+   "suggestion": "When validation fails, show a snack ('Fix 2 fields') and scroll to the first invalid field with Scrollable.ensureVisible on that field's context. Also default the name to 'Workout A' / 'Routine 1' so the most common error can't happen."
+  },
+  {
+   "area": "Routine builder",
+   "severity": "medium",
+   "file": "lib/screens/routine_builder_screen.dart:132",
+   "observation": "Every added exercise gets sets 3, reps 10 and weight '0' (lines 132-138), even though the app already computes the last logged set per exercise in workout_launcher.dart:46-54. The weight field shows a literal '0' the user has to delete before typing. Targets are typed into text fields (lines 544-562), while logging uses \u2212/+ steppers, so the same values are entered two different ways.",
+   "suggestion": "Pre-fill weight and reps from the last logged set when one exists, otherwise leave weight empty with hint '0'. Select all on focus. Reuse the logging screen's \u2212/+ stepper for sets and reps (2.5 kg / 5 lb steps for weight) so the builder can be used without the keyboard."
+  },
+  {
+   "area": "Routine builder",
+   "severity": "medium",
+   "file": "lib/screens/routine_builder_screen.dart:272",
+   "observation": "The order puts settings before content: name, then the 'Rest between sets' One for all / Per exercise panel (lines 272-317), then the exercise list. Before any exercise exists, the visually dominant button is the red pinned 'Save routine' (lines 370-379), which only replies 'Add at least one exercise'. The real next step, 'Add exercises', is a secondary glass button (lines 327-335). Each card also repeats an 'Add notes or single-side setup' link (lines 512-520), and 'single-side' is jargon.",
+   "suggestion": "While _drafts is empty, make 'Add exercises' the primary button and disable Save. Move the rest panel below the list, collapsed into one row ('Rest 1:30 for every exercise \u00b7 Change'). Replace the per-card link with a small notes icon in the card header."
+  },
+  {
+   "area": "Routine builder",
+   "severity": "low",
+   "file": "lib/screens/routine_builder_screen.dart:416",
+   "observation": "The drag handle is a 24 px icon with 6 px padding, about 30\u00d724 px, which is under the 44/48 pt minimum. Remove (\u00d7) at lines 452-456 deletes the card and its typed targets immediately with no undo. The thumbnail's semantics label 'Machine photo for X' (lines 423-429) is wrong, since tapping opens the full details sheet.",
+   "suggestion": "Wrap the handle in a 48\u00d748 SizedBox. After removal, show a snack with 'Undo' that re-inserts the _Draft at its old index. Change the label to 'Details for X'."
+  },
+  {
+   "area": "Routines",
+   "severity": "low",
+   "file": "lib/screens/routines_screen.dart:114",
+   "observation": "Routine cards show only the exercise count and names. Unlike the Home card they have no 'last done' date. The menu (lines 143-156) has no Duplicate option, and routines are ordered newest-created first (routine_repository.dart:14) with no way to reorder, so Push/Pull/Legs appears as Legs/Pull/Push.",
+   "suggestion": "Add 'Last done Tue' and the muscle tags to each card. Add 'Duplicate' to the popup menu. Sort by order_in_list with drag-to-reorder, or let the user sort by last done."
+  },
+  {
+   "area": "Exercise details sheet",
+   "severity": "medium",
+   "file": "lib/widgets/exercise_details_sheet.dart:185",
+   "observation": "Notes save only when the conditional 'Save notes' button is tapped. Swiping the sheet down or tapping the scrim throws the text away silently. The Single-side switch in the same sheet saves instantly (lines 65-73), so one sheet uses two save models. The header shows only the name (line 154), with no muscle, equipment or level. 'Machine photo' (lines 190-221) appears even for bodyweight and barbell exercises.",
+   "suggestion": "Autosave notes: debounce 600 ms in the listener and save in dispose(). Add muscle tag, equipment and level chips under the title. Show the photo block only for Machine/Cable equipment, or rename it to 'Setup photo' and collapse it by default. Hide quick cues already present in the notes, and drop 'Start with the weaker side', which duplicates the switch above."
+  },
+  {
+   "area": "Exercise demo",
+   "severity": "medium",
+   "file": "lib/widgets/exercise_demo.dart:43",
+   "observation": "The two frames switch every 1.1 s indefinitely, and the only way to stop it is the OS Reduce Motion setting; there's no pause control (WCAG 2.2.2 Pause, Stop, Hide). Image.file at lines 108 and 115-122 has no semanticLabel, so screen readers get nothing. All instructions are expanded (lines 128-147); the dataset averages 4.3 steps and goes up to 24, which pushes personal setup far down. The loading spinner (lines 72-77) has no text.",
+   "suggestion": "Add tap-to-pause with a small play/pause overlay, and stop the timer when the sheet isn't visible. Set semanticLabel to '${name}, start position' / 'end position'. Show the first 3 steps plus 'Show all N steps'. Use 'Downloading demo\u2026' as the loading text."
+  },
+  {
+   "area": "Analytics correctness",
+   "severity": "high",
+   "file": "lib/services/stats_service.dart:12",
+   "observation": "estimatedOneRepMax returns 0 when weight <= 0, and volume is reps \u00d7 weight (set_entry.dart:30). Bodyweight work such as pull-ups, push-ups and planks logged at 0 kg therefore contributes 0 volume and never sets a PR. These exercises still create a record, so they appear in the 1RM chip row: selecting one draws an empty SparkLine with no message (charts.dart:170), and the PR row shows '0 kg est. 1RM'. Beginners, who rely most on bodyweight exercises, see the least. The body-weight field in Settings is never read (settings_screen.dart:443 is its only writer).",
+   "suggestion": "For Bodyweight equipment, track reps: best reps, a total-reps chart, and 'reps PR' events. Optionally add the profile body weight into volume and e1RM. Leave exercises with no e1RM data out of the 1RM chips. Show 'No data for this exercise yet' when values is empty."
+  },
+  {
+   "area": "Analytics correctness",
+   "severity": "medium",
+   "file": "lib/services/stats_service.dart:119",
+   "observation": "prEvents goes up for every set that beats the running best, including sets in the same session, so a warm-up ramp of 40, 50 and 60 kg in session 2 counts as 3 PRs. The demo data shows 36 PRs over 24 sessions. The PR row text 'Heaviest $heaviest \u00b7 $date' (trends_screen.dart:293) uses achievedOn, which is the e1RM record date (stats_service.dart:126), so it reads as if the heaviest weight was lifted on that date.",
+   "suggestion": "Count at most one PR per exercise per session, comparing the session's best against the best before that session. Show 'e1RM 137 kg \u00b7 set Sep 26' and 'Heaviest 117.5 kg' with separate dates, or store heaviestOn."
+  },
+  {
+   "area": "Analytics usefulness",
+   "severity": "medium",
+   "file": "lib/screens/trends_screen.dart:92",
+   "observation": "The headline tiles are all-time kg lifted (140k), session count and PR count. For a beginner these are vanity numbers they can't act on, and for an intermediate lifter they don't tell them what to change. The subtitle reads 'All-time progress', yet the charts cover 8 weeks, and there is no time-range control. RPE is logged but never used in StatsService. Tapping a PR row does nothing, so there's no per-exercise history.",
+   "suggestion": "Tailor the default view to experience level. New: workouts this week vs goal, streak in weeks, and 'You beat last time on 3 exercises'. Intermediate: per-exercise drill-down (tap a PR row to see the last 10 sessions' top set, best e1RM and a rep-max table) and a 4w/12w/All range toggle. Experienced: RPE-adjusted e1RM, weekly hard sets and CSV export."
+  },
+  {
+   "area": "Charts",
+   "severity": "medium",
+   "file": "lib/widgets/charts.dart:135",
+   "observation": "SparkLine has no y-axis values, no dates and no touch inspection, and the y-range scales to min/max (lines 172-177), so a 2 kg change looks like a big climb. The caption 'Latest 250 kg \u00b7 8 sessions (Epley formula)' (trends_screen.dart:216) is jargon. e1RM is shown for isolation and machine moves (Tricep Pushdown, Dumbbell Lunges, Leg Press at 250 kg), where it means little.",
+   "suggestion": "Add start and end date labels and min/max value ticks, keep the y-range at least 10% of the latest value, and add tap-to-show-point. Replace the caption with a change: '+12.5 kg since Aug 10'. Rename to 'Estimated max (1 rep)' with an (i) explanation. For isolation/machine exercises show 'Best set (kg \u00d7 reps)' instead of e1RM."
+  },
+  {
+   "area": "Charts",
+   "severity": "medium",
+   "file": "lib/screens/trends_screen.dart:146",
+   "observation": "Week labels use DateFormat('d/M'), so '7/9' reads as July 9 to US users while History uses 'Sep 21'. The current, partial week is highlighted in yellow (lines 149-151) next to 7 full weeks, so 4.7k vs 18.9k looks like a crash (SE and iPad screenshots).",
+   "suggestion": "Use DateFormat.MMMd() (or 'MMM d') for consistency. Draw the current week as an outlined or hatched bar labeled 'so far', or compare 'this week so far' with the same weekday last week in the caption."
+  },
+  {
+   "area": "Analytics usefulness",
+   "severity": "medium",
+   "file": "lib/screens/trends_screen.dart:162",
+   "observation": "'Weight lifted by muscle group' compares raw kg across muscles. Leg press loads dwarf curls, so Legs always wins (69.8k vs 9.2k Shoulders) and the chart can't show training balance. It is also all-time only.",
+   "suggestion": "Switch the metric to working sets per muscle group per week (last 4 weeks), the standard balance measure, with a 10-20 sets reference band for intermediates. Keep kg volume as a secondary toggle."
+  },
+  {
+   "area": "Goals",
+   "severity": "medium",
+   "file": "lib/screens/trends_screen.dart:511",
+   "observation": "The Target 1RM goal's exercise DropdownButtonFormField lists all 866 library exercises (lines 516-519), alphabetically and without search. Goals can be deleted only by long-press (line 379), hinted by 'Long-press a goal to delete it.' (lines 438-443), and can't be edited. '+ Add goal' is a bare GestureDetector on text (lines 332-341), with no button role and a target about 20 px tall.",
+   "suggestion": "Limit the picker to exercises with logged sets, sorted by most recent, with the full library behind a 'Search all' option that reuses the library search. Add a trailing \u22ee menu (Edit / Delete) on each goal card. Make '+ Add goal' a TextButton with a minimum 48 dp height."
+  },
+  {
+   "area": "Settings clutter",
+   "severity": "medium",
+   "file": "lib/screens/settings_screen.dart:134",
+   "observation": "About 4 of 12 controls are dead weight: a disabled 'Dark mode' switch shown as ON (lines 134-146), 'Language' that only shows a 'later phase' message (lines 216-228), a Body profile with height, weight and a full primary Save button whose data nothing reads (lines 233-234), and a 'Coming soon: Cloud sync & AI coach \u2014 Phase 4' panel (lines 236-250). Internal milestone wording ('Phase 3/4') reaches users. Cosmetic Appearance options (3 themes \u00d7 5 backgrounds) sit at the top, above Units and Rest, which matter more. Useful items are missing: export or backup of local data, delete all data, notification permission status, and About/version.",
+   "suggestion": "Remove the Dark mode, Language and Coming soon rows until they work. Hide Body profile until it feeds bodyweight volume. Order the sections: Training (units, default rest, rest alerts), Appearance, Data (Export CSV, Delete all data), Account (name, Log out), About. Never show 'Phase N' text."
+  },
+  {
+   "area": "Settings copy",
+   "severity": "low",
+   "file": "lib/screens/settings_screen.dart:187",
+   "observation": "'Default rest: Used unless a routine sets its own.' isn't accurate. Every routine copies the default into each item when it's built (routine_builder_screen.dart:87, 176), so changing the default later affects only new routines and freeform exercises, never existing ones. The 'Alert when rest ends' switch (lines 200-213) is just a stored preference and doesn't reflect whether the OS notification permission was denied.",
+   "suggestion": "Change the copy to 'For new routines and freeform workouts.' Check the notification permission when the screen appears; if denied, show 'Notifications are off for Workout Tracker' with an 'Open Settings' action instead of an ON switch."
+  },
+  {
+   "area": "Settings consistency",
+   "severity": "low",
+   "file": "lib/screens/settings_screen.dart:160",
+   "observation": "One Preferences card mixes three row styles: bold 14 px Text labels ('Weight units', 'Default rest'), SwitchListTile titles at 16 px regular ('Alert when rest ends'), and a ListTile with a leading icon ('Language'). The difference is visible in the promax screenshot. Switch colors also vary (success green at lines 202 and exercise_details_sheet.dart:283, default on Dark mode).",
+   "suggestion": "Create one SettingsRow widget (title 16 w600, subtitle 13 secondary, trailing control, 56 dp minimum height, optional icon slot) and use it everywhere. Use a single switch active color, the success green."
+  },
+  {
+   "area": "Accessibility: contrast",
+   "severity": "high",
+   "file": "lib/theme/app_palette.dart:125",
+   "observation": "Computed WCAG contrast ratios: textTertiary (40% alpha) is 3.2:1 on a glass panel and 2.9:1 on strong fill, yet it carries real information (chart axis labels at 10 px, equipment type, 'est. 1RM' at 11 px, PR subtitles, history group totals, 'Drag to reorder'). danger = PlateColors.red (line 79) used as text is 3.0:1 (auth errors, form errorStyle, 'Log out', 'Delete' links). The selected tab label is red on the lighter selected pill at about 2:1 and 11 px (glass_nav_bar.dart:276). White on the red primary button is 4.35:1 at 17 px bold, just under AA.",
+   "suggestion": "Raise textTertiary to at least 0.55 alpha (about 4.6:1) and keep 0.40 for decoration only. Add a separate dangerText token (e.g. #FF6B6F, about 5:1) for text and icons. Color the selected tab label textPrimary and use red only for the icon. Darken primary red slightly (#D3262C) or make the CTA text 18.7 px+ bold."
+  },
+  {
+   "area": "Accessibility: text size",
+   "severity": "medium",
+   "file": "lib/app.dart:34",
+   "observation": "MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3) caps every screen at 130%, below WCAG 1.4.4's 200% and far below iOS accessibility sizes (up to about 310%). Fixed-width labels already sit near overflow: HorizontalBars label width 78 (charts.dart:96-101), StatTile labels at 12 px with maxLines 1, nav labels at 11 px.",
+   "suggestion": "Raise the global cap to 2.0 and clamp only specific hero numerals locally (StatTile values, quick-start title). Let HorizontalBars labels size to their text (IntrinsicWidth or a Wrap fallback), and stack the stat tiles vertically at scale > 1.5."
+  },
+  {
+   "area": "Accessibility: semantics",
+   "severity": "medium",
+   "file": "lib/widgets/common.dart:201",
+   "observation": "GlassSegmented segments are bare GestureDetectors with no Semantics(button, selected, inMutuallyExclusiveGroup). Screen-reader users can't tell which option is active for Sign In/Sign Up, kg/lb, Day/Week/Month, rest mode or weaker side. GlassChip (lines 142-173) also lacks selected semantics, and its about 36 px height is under 48 dp. EmptyState always uses Icons.add on its button (line 134), even for 'Go to routines' and 'Start freeform workout'.",
+   "suggestion": "Wrap each segment in Semantics(button: true, selected: v == selected, inMutuallyExclusiveGroup: true, label: labelOf(v)). Give GlassChip Semantics(selected:) and a 44-48 dp minimum height. Add an actionIcon parameter to EmptyState (arrow_forward, play_arrow)."
+  },
+  {
+   "area": "Accessibility: semantics",
+   "severity": "medium",
+   "file": "lib/widgets/buttons.dart:29",
+   "observation": "PrimaryButton, GlassButton and GlassIconButton (lines 115-146, 166-182) are InkWell/GlassPanel compositions with no Semantics(button: true, enabled:), so they're probably not announced as buttons or as disabled (e.g. 'Select exercises' with nothing selected). Charts (charts.dart:17-75, 135-216) expose only scattered Text nodes ('16.6k', '10/8'), and SparkLine is a CustomPaint invisible to screen readers. Also plausible: GlassNavBar tabs carry Semantics(button) without onTap while the tap handler sits on the parent's onTapUp (glass_nav_bar.dart:130-135, 277-281), so TalkBack double-tap may not switch tabs.",
+   "suggestion": "Wrap the custom buttons in Semantics(button: true, enabled: onPressed != null, child: ...) with MergeSemantics. Give each chart a Semantics(label: 'Weekly weight lifted, last 8 weeks: Aug 10 16.6k kg, \u2026, this week so far 4.7k') and ExcludeSemantics on its parts. Give each _Tab Semantics(onTap: () => _select(i)) and test with TalkBack."
+  },
+  {
+   "area": "Responsive / tablet",
+   "severity": "medium",
+   "file": "lib/screens/auth_screen.dart:69",
+   "observation": "GlassScaffold allows content up to 1120 dp on expanded widths (layout.dart:32-36). Auth fields, the Welcome CTA (welcome_screen.dart:24-33) and the Routine builder cards (Sets/Reps/Weight fields about 250-500 dp each) therefore stretch to about 1056 dp on iPad and Android tablets, which looks unfinished and makes forms hard to scan.",
+   "suggestion": "Constrain forms (Welcome, Auth, New exercise, Goal) to a centered max width of 480. On tablets, make the Routine builder two panes: the routine list on the left (max 560) and the exercise library picker on the right, so adding exercises needs no push and pop."
+  },
+  {
+   "area": "Responsive / tablet",
+   "severity": "medium",
+   "file": "lib/widgets/layout.dart:80",
+   "observation": "AdaptiveColumns lays tablet cards out with a Wrap, so cards in a row keep their own heights. On iPad Trends, the 1RM card ends about 300 px above the Personal records card beside it, leaving a hole (ipad_trends.png). iPad Home shows one routine card, two stat tiles and five sessions, then about 60% empty space (ipad_home.png). The right column's 'Recent activity' label also starts below the left card's top edge.",
+   "suggestion": "Wrap each row in IntrinsicHeight with stretch, or pair cards of similar height (weekly bars with muscle groups, 1RM with goals) and put PRs full width. On expanded Home, use the space for all routines as start cards, the weekly chart and goal progress. Add a 'Next up' SectionLabel above the left card so both columns start at the same baseline."
+  },
+  {
+   "area": "Responsive / navigation",
+   "severity": "low",
+   "file": "lib/theme/layout.dart:29",
+   "observation": "The rail appears only at 840 dp and above. Medium windows (600-839, e.g. the 800 dp Android tablet in portrait) get the phone's floating bar, where Material 3 recommends a rail. The rail's fixed 96 px top inset (glass_nav_bar.dart:333) drifts out of line with the header at larger text sizes.",
+   "suggestion": "Use the rail for medium and expanded widths. Compute the rail's top inset from the ScreenHeader height, or align it to the top of the content."
+  },
+  {
+   "area": "History",
+   "severity": "medium",
+   "file": "lib/screens/history_screen.dart:64",
+   "observation": "The tab's icon is a calendar, but the Day/Week/Month control only changes group headers. There is no calendar or heatmap and no search or filter by routine or exercise, so 'when did I last squat?' can't be answered. Every routine session has the same yellow icon (session_tile.dart:52-63), as the pixel7 and iPad screenshots show, so the list is hard to scan.",
+   "suggestion": "Put a compact month heatmap or streak strip at the top (tap a day to filter). Add a search field and routine/exercise filter chips. Replace the identical icon with a date block (day number and weekday) or a dot in the routine's main muscle color. Show a 'PR' badge on sessions that set records."
+  },
+  {
+   "area": "Consistency",
+   "severity": "low",
+   "file": "lib/screens/home_screen.dart:169",
+   "observation": "Text actions are built four different ways: bare GestureDetector Text ('See all', '+ Add goal'), TextButton.icon ('Add notes\u2026'), TextButton with color overridden to textSecondary ('I already have an account'), and TextButton accent ('Try again'). Destructive actions are just as varied: popup red text (routines), a header icon (builder), a full glass button (session, set, photo, logout) and long-press (goals). Empty-state guidance disagrees: Home and History say 'Create a routine', while Trends says 'Start freeform workout' (trends_screen.dart:88).",
+   "suggestion": "Use one LinkButton (TextButton, accent, 48 dp height) for every inline action. Standardize destructive actions as a \u22ee menu item or a bottom 'Delete\u2026' glass button, always with confirmDialog. Give the empty states one first step (the template picker)."
+  },
+  {
+   "area": "Home",
+   "severity": "low",
+   "file": "lib/screens/home_screen.dart:119",
+   "observation": "'All routines' just switches to the Routines tab, which is also in the tab bar directly below, while there's no way to start a different routine from Home. With items empty, 'Start workout' is disabled (line 247) with no explanation.",
+   "suggestion": "Replace 'All routines' with 'Other routine\u2026', which opens a sheet of routines with play buttons. When the featured routine has no exercises, show 'Add exercises to start' that opens the builder."
+  }
+ ]
+}

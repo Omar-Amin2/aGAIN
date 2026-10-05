@@ -86,7 +86,7 @@ class SectionLabel extends StatelessWidget {
             child: Text(text,
                 style: AppType.title(22, color: context.palette.textPrimary)),
           ),
-          if (trailing != null) trailing!,
+          ?trailing,
         ],
       ),
     );
@@ -313,7 +313,7 @@ class ExerciseThumb extends StatelessWidget {
           ? Image.file(file,
               fit: BoxFit.cover,
               cacheWidth: (size * 3).round(),
-              errorBuilder: (_, __, ___) =>
+              errorBuilder: (_, _, _) =>
                   Icon(iconFor(exercise.muscleGroup), color: p.textSecondary))
           : Icon(iconFor(exercise.muscleGroup),
               size: size * 0.5, color: p.textSecondary),

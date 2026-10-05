@@ -334,8 +334,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                     ),
                   ),
                   itemCount: _drafts.length,
-                  onReorder: (from, to) => setState(() {
-                    if (to > from) to--;
+                  onReorderItem: (from, to) => setState(() {
                     _drafts.insert(to, _drafts.removeAt(from));
                     _dirty = true;
                   }),

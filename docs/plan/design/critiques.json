@@ -1,0 +1,523 @@
+[
+ {
+  "issues": [
+   {
+    "area": "All users: schema v4 collision (app fails to open or loses data)",
+    "problem": "Four docs each claim migrations[4] (levels \u00a74.2, rest \u00a73.1, logging \u00a72.3, UI \u00a78), and monetization's v5 adds some of the same columns again. Duplicate ADD COLUMNs: set_entries.set_type (levels, rest and logging, and the vocabularies disagree: 'normal' vs 'working'); routine_exercises.warmup_sets (rest ALTER and logging rebuild); exercises.category (levels and logging); exercises.is_custom and set_entries.logged_at (logging v4 and monetization v5). SQLite throws 'duplicate column name' inside onUpgrade, so the upgrade rolls back and the app won't open for any existing user. Logging's table rebuild copies only the v3 columns (INSERT\u2026SELECT id, session_id, \u2026). If it runs after any other doc's ALTER (target_reps_max, progression, set_rest_seconds, program_id), those values are silently dropped. It also silently skips legacy rows that fail its new WHERE filters.",
+    "severity": "blocker",
+    "fix": "Give migrations[4] a single owner. Base it on logging's rebuild of set_entries and routine_exercises, extended to include every column from levels \u00a74.2, rest \u00a73.1 and UI \u00a78 (routines.position), and pull monetization's change-tracking columns into the same version (v5 then adds only the sync tables and triggers). Pick one set_type vocabulary: 'normal', which matches Hevy's export and two of the docs. Count skipped legacy rows and log them instead of dropping them silently. Tests: schema parity (table_info, foreign_key_list, index_list) across fresh, v1\u21924 and v3\u21924; and a v3 fixture that has a value in every column being migrated."
+   },
+   {
+    "area": "All levels: Pro would take away progression that levels ships free",
+    "problem": "Levels makes double progression, the RPE rule, deloads, calibration and every starter program free ('All of it is free'; Hevy charges for double progression). Monetization lists exactly those as Pro: 'Adaptive coach: double progression across rep ranges, RPE/RIR-based load targets, stall detection with automatic deload', plus adaptive programs. Free users would keep only a 'simple linear hint'. Whichever order they ship in, users lose features they already had, or a beginner's auto-applied weights stop when the 14-day preview ends. The sentiment data shows that withdrawn free features and revoked purchases (StrongLifts' Power Pack) cause waves of 1\u2605 reviews calling it bait-and-switch.",
+    "severity": "blocker",
+    "fix": "Fix the free line now, in /promise: everything ProgressionService does (linear, double and rpe rules applied one session at a time, deloads, calibration, return-from-break), starter programs B1\u2013A1, and fixed percentage templates (5/3/1, GZCLP as tables) stay free forever. Pro covers only multi-week auto-periodization (automatic training-max adjustment, mesocycle volume ramps), Insights+ and cosmetics. Remove or redefine ProFeature.coach. Add a test that ProGate never wraps a widget in active_session_screen, routine_builder_screen, onboarding or history."
+   },
+   {
+    "area": "Beginner (Cairo, first week): forced sign-up before onboarding",
+    "problem": "Levels gates onboarding on `AuthStatus.signedIn when !onboarded` (\u00a76.1), so the 4-field sign-up for a device-only account (auth_screen.dart:97-161) still comes first. The 6-tap / 60 s target and its test start counting only after sign-up. The real path is Welcome \u2192 Sign up \u2192 name, email, password, confirm (keyboard) \u2192 3 questions \u2192 Start. A nervous beginner is asked for an email that protects nothing (no table has a user_id) and has no password reset. They either bounce or enter a throwaway email and later get locked out.",
+    "severity": "blocker",
+    "fix": "Ship monetization M1 (guest-first AppGate) before or together with levels M3. The levels gate becomes `onboarded ? MainShell : OnboardingQuestionPage`, with no AuthStatus. Change the onboarding_flow_test to count from a cold start (Welcome \u2192 set 1): at most 7 taps and no keyboard."
+   },
+   {
+    "area": "Advanced (5/3/1 + RPE): the program can't be represented, and prefill is wrong every week",
+    "problem": "A routine item holds one target (sets \u00d7 reps \u00d7 weight). The same exercise can't appear twice in a session: addExercise returns early (active_session_controller.dart:173), and resume attaches sets to the first match (:148). Levels also forbids duplicates in routines. So 5/3/1 (65/75/85% \u00d7 5/5/5+), squat followed by BBB 5\u00d710, and a top single plus back-offs can't be modelled. Every doc prefills from the last session. For a wave that means last week's percentages, so the lifter re-dials every set every session, which is slower than Strong's templates. Boostcamp offers 5/3/1 free; monetization makes it Pro, and levels defers A2 to M5.",
+    "severity": "blocker",
+    "fix": "(1) Key SessionExercise by routine item id instead of exercise id, and allow the same exercise twice in a routine. Supersets and imports need this too. (2) Add `routine_exercises.set_plan TEXT` (JSON such as [{\"pct\":0.85,\"reps\":5,\"amrap\":true}] or {\"kg\":\u2026}) and `training_max_kg`, resolved in SessionPlanner, and ship a free fixed '5/3/1 (4-week)' template. (3) Cheap interim fix: `PreviousSource.sameSlotLastCycle`, which prefills from this routine's session N weeks back, where N is the cycle length. (4) Add an `amrap` flag on the set or plan, displayed as '5+'."
+   },
+   {
+    "area": "Intermediate (3 years of Strong CSV): import missing at launch and not offered in onboarding",
+    "problem": "Logging ranks import #10 (L) and cuts it from the deadline scope. Monetization schedules it in M2. No onboarding step offers it, and levels' I2 plan says 'prefill comes from history', which a fresh switcher doesn't have. Imported sessions get routine_id NULL, so routine-scoped prefill (routineFirst), 'last done', NextWorkout and RoutineRotation all ignore three years of history. History trapped in the old app is the main stated reason people don't switch.",
+    "severity": "major",
+    "fix": "Add 'Coming from Strong or Hevy? Import your history' on Q1 or the plan page. It runs import \u2192 'Create routines from frequent workouts' (preselected) \u2192 skips the starter plan. When a routine is created from a workout title, run `UPDATE workout_sessions SET routine_id=? WHERE import_batch=? AND name=?`. Import must ship before any public release (it can come after the course); CSV export stays in the course scope. Test: importing the strong_classic.csv fixture makes Home show the correct next PPL day, and set rows show Strong's numbers as Previous."
+   },
+   {
+    "area": "Finish flow (all, especially the Strong switcher): three save-back mechanisms with conflicting defaults, plus an id bug",
+    "problem": "Three docs each save workout changes back to the routine, with different defaults:\n- Rest doc: a 'Save rest changes to Push' switch in the confirm dialog, ON by default.\n- Levels: beginner targets update automatically; Intermediate gets a checkbox checked by default; Advanced unchecked.\n- Logging: RoutineDiff RadioListTile modes defaulting to Keep, plus a '3 planned sets not logged' sheet.\n\nA user burned by Strong's template overwrite gets a dialog, a sheet, checkboxes and a radio list, each with a different default. Technically, logging's applyUpdate goes through RoutineRepository.save, which deletes and re-inserts items with new UUIDs (routine_repository.dart:44-61). After that, levels' updateTargets(itemId) and rest's `updateRestPlans WHERE id=? AND routine_id=?` match 0 rows, or the reverse happens depending on order.",
+    "severity": "major",
+    "fix": "Compute one RoutineChangeSet (targets, rest, added and skipped exercises, set counts) once. Show it once on the summary as a collapsed row, 'Update Push Day? 3 changes', defaulting to Keep for Intermediate and Advanced; beginners get only weight targets auto-applied, with an undo line. Apply it in one transaction. Make save() keep item ids: update by id, insert new ones, delete only removed ids. Remove the rest switch from the confirm dialog, and fold 'N sets not logged' into the dialog text."
+   },
+   {
+    "area": "Beginner: the effort gate can stop progression, and simple ratings pollute RPE data",
+    "problem": "Hard is stored as RPE 9.5. For beginners, double progression requires lastRpe < 9.5 and has no 'second hard hit' escape (linear does). A novice who taps Hard on the last set, which is the hardest one, stays at R reps forever. That isn't a 'miss', so LevelAdvisor sees no stall either. Calibration also drops a step on every Hard. Storing Easy as 6 in `rpe` makes it count as a hard set (logging \u00a719 uses rpe \u2265 6), inflates the RPE share used for Intermediate\u2192Advanced readiness, and after a level change History shows '@9.5' on sets the user never rated in RPE.",
+    "severity": "major",
+    "fix": "Beginner gate: reps only. Hard holds the weight for at most one session, then the weight increases (mirroring linear). Calibration holds on Hard unless reps < r. Store simple ratings separately in `set_entries.effort TEXT CHECK (effort IS NULL OR effort IN ('easy','good','hard'))` and keep `rpe` for real RPE/RIR. Test: six consecutive sessions rated Hard at the top of the range still produce an increase by session 3."
+   },
+   {
+    "area": "Beginner (Cairo): wrong default unit from the locale",
+    "problem": "Levels \u00a76.3 and UI \u00a75.1 default to lb when the locale country is US, LR or MM. Many Egyptian Android phones run English (United States) as their locale (likely, not verified). A Cairo beginner then gets lb preselected on the plan page, B1's start weights convert to lb, and every log stays in lb until they find Settings.",
+    "severity": "major",
+    "fix": "Default to kg unless the country is US, LR or MM and the device time zone isn't Africa/* or Asia/*. Or don't preselect at all and make kg | lb a required tap on the plan page. Widget test: locale en_US with zone Africa/Cairo gives kg."
+   },
+   {
+    "area": "Beginner: how-to images unavailable when needed (gym basement, metered data)",
+    "problem": "DemoService fetches frames from GitHub. Prefetch runs only at launch for saved routines (main.dart:71) and when the builder saves (routine_builder_screen.dart:183). ProgramInstaller.install doesn't prefetch, so a beginner who taps 'Start Full Body A now' in a gym without signal opens 'First time? See how it's done' and gets the offline error, at the exact moment they need it.",
+    "severity": "major",
+    "fix": "Have ProgramInstaller.install call demos.prefetch(programExercises), and show 'Downloading how-to pictures (\u22482 MB)' on the plan page. Bundle the start and end frames for the roughly 45 starter-program exercises in assets, so the whole beginner path works offline. Keep Image.network as a fallback for other exercises only."
+   },
+   {
+    "area": "All Android users (84% of Egypt): rest alert arrives late or never",
+    "problem": "Android 14+ denies SCHEDULE_EXACT_ALARM by default, so alerts are inexact. Battery optimisation on Xiaomi, Oppo, Realme and Samsung A-series phones (most mid-range phones in Egypt) delays or drops them. The only fix, 'Exact timing \u00b7 Allow', is buried in Settings, and the rest doc schedules the lock-screen countdown (P3) after the per-set rest UI (P2). A beginner with the phone on a bench hears nothing and leaves a 'timer doesn't work' 1\u2605.",
+    "severity": "major",
+    "fix": "Reorder the rest phases to P1 \u2192 P3 (ongoing chronometer notification with Complete set) \u2192 P2. Record actual fire time against endsAt. After the first finished workout (never mid-set), if exact alarms are denied or an alert was more than 5 s late, show one card: 'Rest alerts were late on this phone' with [Allow exact timing] [Battery settings]. Evaluate a short foreground service while resting (Android 14 `shortService`, \u22643 min) [verify policy]. Manual QA on a Xiaomi and a Samsung A-series phone."
+   },
+   {
+    "area": "Advanced: RPE entry is designed three ways, and none is fast for half steps",
+    "problem": "Today's chips are whole numbers 6\u201310 (active_session_screen.dart:701). Logging keeps whole chips and puts half points only in the edit-sheet Slider, so each 8.5 costs two extra taps. Levels shows 6\u201310 in half steps: 9 chips at \u226544 dp is about 460 dp, against about 296 dp of card width on a 360 dp phone, so the row wraps. UI puts whole chips 6\u201310 inside the 136 dp rest dock and says beginners hide the row, contradicting levels' Easy/Good/Hard for beginners.",
+    "severity": "major",
+    "fix": "Build one EffortPicker and place it in one spot: the running rest bar, labelled 'Set 2'. Whole chips 6\u201310 plus a '\u00bd' chip that adds .5 to the next tap (or long-press for +.5); a RIR 0\u20134 variant; an Easy/Good/Hard variant for beginners. Widget test: fits at 320 dp and at text scale 2.0."
+   },
+   {
+    "area": "Intermediate and advanced: unsolicited coaching on their own routines (JEFIT 'AI bloat')",
+    "problem": "When progression IS NULL, Intermediate resolves to `double` with R = r+2 for every routine the user made or imported. They get a Home chip '3 lifts ready to go up', a card chip 'Try 62.5 kg \u00d7 8 \u00b7 Use', a 'Next time' list on the summary and a targets checkbox checked by default. A PPL lifter running 3\u00d710 on purpose is told to go to 12 reps. The sentiment data shows forced AI suggestions drive loggers away (JEFIT v17).",
+    "severity": "major",
+    "fix": "Items the user creates or imports default to `none`; `double` applies only to items installed by ProgramInstaller. Ask once, on the first summary: 'Want weight suggestions on your own routines? [Turn on] [No thanks]', and store the answer as an override. No Home chip for Intermediate unless they opt in."
+   },
+   {
+    "area": "Active session: two input models and accidental set deletion",
+    "problem": "Logging designs a set table with ghost-row \u2713 plus draft steppers. UI designs a Table with Checkbox.adaptive, where ticking a pending row logs that row's prefilled values and unticking deletes the entry. Ticking ghost row 3 bypasses stepper edits, calibration and _advanceDraft. An accidental untick with a sweaty hand deletes a logged set: its RPE is lost and later sets are renumbered by deleteSets (session_repository.dart:52-66).",
+    "severity": "major",
+    "fix": "Use one set table. Ghost rows show values; tapping one makes it current and loads it into the steppers. Only Log (or \u2713 on the current row) logs. A logged row's \u2713 is not a toggle: deletion is swipe-only, with an Undo snackbar. Widget test: a double tap on a logged \u2713 never deletes."
+   },
+   {
+    "area": "Advanced and all users: vertical budget and clutter on a 360\u00d7640 phone",
+    "problem": "The card stacks a name/target line, levels' 'Last time' line, a PREVIOUS column (the same information again), table rows, 64 dp steppers, a 56 dp Log button, an effort row, the plate loadout (on at every level), a suggestion chip and a 3 s PR banner. On top of that sits a 136 dp dock (UI) or a 64 dp bar (rest). Only about one exercise fits on screen. This contradicts UI principle 1, and 20% of 1\u20132\u2605 reviews blame redesigns that add clutter (Strong 6.x).",
+    "severity": "major",
+    "fix": "Add a widget layout-budget test at 360\u00d7640: the header, the current row, Log, the rest bar and the next exercise's name all fit. Drop the 'Last time' line when PREVIOUS is shown. Collapse the plate loadout to one line ('20 + 2\u00d725 + 2\u00d72.5') with tap to expand, remembered. Use the rest doc's fixed 64 dp bar, not 136 dp. Show PRs as a row chip only."
+   },
+   {
+    "area": "All users: nags pile up across docs",
+    "problem": "Each doc limits its own prompts, but none limits the total: legacyIntro card, RestPermissionCard, 'Rest day is a good idea', the '3 lifts ready' chip, the backup nudge (10+ workouts / 30 days), a 'Turn on free backup' snackbar, the Pro preview banner, the Insights+ tile, the level-up card, a rating prompt after PR workouts, and a cloud-off icon. The sentiment data shows rating and upgrade pop-ups trigger protest 1\u2605 reviews.",
+    "severity": "major",
+    "fix": "Add a single NudgeQueue (lib/services/nudge_queue.dart) with priorities and global caps: at most one non-critical card per screen and one nudge per app-day, none in ActiveSessionScreen, and at most one of {level-up, rating, routine update} on the summary. Unit test that registers every nudge source and checks the caps."
+   },
+   {
+    "area": "Beginner: the 'Beginner-friendly' library filter hides search results",
+    "problem": "The filter is preselected for beginners, showing about 52\u201360 of 876 exercises. A beginner searching for what a coach told them ('hip thrust', 'pec deck') gets nothing or odd results and creates a duplicate custom exercise, which they then can't rename or delete until logging \u00a713 ships.",
+    "severity": "major",
+    "fix": "Apply the filter only while browsing (empty query). A typed query searches everything, with beginner-friendly results ranked first and a 'Show all 876' chip. Test: a beginner searching 'pec deck' gets Butterfly."
+   },
+   {
+    "area": "All users: deleted workouts can't be recovered",
+    "problem": "Deleting from History is a confirm dialog followed by a hard delete (session_tile.dart:178, session_repository.dart:37). Monetization makes tombstones final across devices, so one mis-tap deletes the workout everywhere. 'Lost 800 workouts' is the category's biggest fear.",
+    "severity": "major",
+    "fix": "Soft-delete sessions with `workout_sessions.deleted_at` and add History \u203a 'Recently deleted' that keeps them 30 days. HistoryStore filters them out, and a purge job removes them after 30 days. Sync carries deleted_at as an ordinary field and sends a tombstone only at purge."
+   },
+   {
+    "area": "All users: holes in backup and restore",
+    "problem": "Logging's .wtbackup and Auto Backup rules cover SQLite, prefs and machine photos, but not the Hive boxes UI adds (favorites, and progress photos, the most personal thing a beginner creates). Android Auto Backup restores the database, including monetization's sync_state.device_id, onto a new phone. Two devices then share one id, and pull() skips changes whose lastWriteDevice equals 'this device', so data goes missing without any error. Sign-out recommends 'Remove workouts from this phone'.",
+    "severity": "major",
+    "fix": "Include the Hive boxes and documents/progress/ in .wtbackup and in the Auto Backup rules. Keep device_id outside the backed-up database (noBackupFilesDir, or a prefs key excluded in data_extraction_rules) and regenerate it when it's missing. Make the sign-out default 'Keep a copy here'."
+   },
+   {
+    "area": "Intermediate with 3 years of history: performance on a mid-range Android",
+    "problem": "HistoryStore.load() reads every session and set into memory and runs again after every edit or delete (history_store.dart:30-71). At workout start, levels' ExerciseHistory, SessionPlanner and LevelAdvisor and logging's PreviousPerformance and PrBaseline each scan the full history. A Strong import is about 20k sets, so every History edit and workout start risks visible jank.",
+    "severity": "major",
+    "fix": "Add a 20k-set fixture benchmark in a profile build on a mid-range device: startWorkout under 150 ms and a History edit under 100 ms. Build one per-exercise index once in HistoryStore and share it. Update it incrementally on edits instead of reloading everything."
+   },
+   {
+    "area": "Course deadline: scope",
+    "problem": "Levels M0\u2013M4, rest P1\u2013P3 (~10.5 d), logging items 1\u20139 and 12 (~20 d), UI phases A\u2013D (all 11 screens) and monetization (~70\u201375 d) add up to roughly 4\u20136\u00d7 the ~25 days the logging doc says remain. The likely outcome is half-built screens, untested migrations and bugs during the demo.",
+    "severity": "major",
+    "fix": "Apply the cut line under 'cuts'. The lecture concepts are already covered by UI phases A\u2013C, the onboarding named routes, the summary screen and Hive favorites."
+   },
+   {
+    "area": "Set types: scheduled inconsistently",
+    "problem": "Levels hides the set-type UI until M5 (Advanced only; setTypes is off for Beginner and Intermediate). Logging ships set types to everyone in the course scope (#6). Rest needs warm-up sets for warm-up rest. Imported Strong/Hevy W/D/F badges show up, but Intermediate users can't create them. Until M5, a powerlifter's warm-ups count toward PRs and volume.",
+    "severity": "major",
+    "fix": "Ship set types to all levels together with v4, per logging \u00a77. Use the setTypes flag only to hide the picker for beginners."
+   },
+   {
+    "area": "Existing installs: custom rest silently reverts to 90 s",
+    "problem": "Levels' migrateLegacy copies settings.defaultRestSeconds into training.rest* and then deletes the key. The rest doc's RestSettings and Settings UI still read settings.defaultRestSeconds, find it missing, and fall back to 90 s. A user who had set 120 s loses it without any notice.",
+    "severity": "major",
+    "fix": "Make TrainingProfile the single owner, with RestSettings.defaultSeconds read from training.restSeconds(...). Delete the old key only after every reader has moved over. Add a test with a legacy value of 120."
+   },
+   {
+    "area": "Beginner: Egyptian week and late-night training",
+    "problem": "startOfWeek uses Monday (stats_service.dart:28), but Egypt's week runs Saturday to Friday. 'This week 1/3' and the streak tiles reset in the middle of the local weekend. Sessions started after midnight (common in summer and Ramadan) count toward the next day. A streak drops to 0 after one missed week.",
+    "severity": "minor",
+    "fix": "Take the weekly goal's week start from MaterialLocalizations.firstDayOfWeekIndex, or a setting. Count a session toward the day it started. Show the best streak rather than dropping to 0."
+   },
+   {
+    "area": "Beginner: ambiguous machine loads",
+    "problem": "B1 starts at 'Leg Press 40 kg' and 'Chest Press 15 kg'. Many gym stacks are labelled in lb or by pin number, and plate-loaded leg presses have a heavy sled, so the number is ambiguous.",
+    "severity": "minor",
+    "fix": "Add a per-exercise unit, `exercises.unit_override TEXT CHECK (unit_override IS NULL OR unit_override IN ('kg','lb','level'))`. For machines, the calibration copy should read 'Pick a weight or pin you can do 12 times'. Show plates per side, with no bar, for plate-loaded machines."
+   },
+   {
+    "area": "Beginner: 'Start now' during onboarding",
+    "problem": "The primary button on the plan page starts a workout immediately. Someone onboarding at home lands in a session, and backing out shows a 'Discard workout' confirm dialog.",
+    "severity": "minor",
+    "fix": "Leaving a session with 0 logged sets discards it silently. Give equal weight to [Start Full Body A] and [I'll start at the gym]."
+   },
+   {
+    "area": "Beginner: swap is only possible before the first set",
+    "problem": "If the machine is taken after set 1, the beginner can't switch exercises.",
+    "severity": "minor",
+    "fix": "Add 'Switch exercise' after sets: the current card keeps its logged sets and closes, and the replacement is inserted below with the remaining target sets."
+   },
+   {
+    "area": "Advanced: irrelevant onboarding questions",
+    "problem": "Choosing 'I'm experienced' still goes through the days and equipment questions before the plan page preselects 'I run my own program'.",
+    "severity": "minor",
+    "fix": "Experienced goes straight to the plan page, offering [Start empty workout] [Build my routine] [Import]."
+   },
+   {
+    "area": "Beginner: 'Rest day is a good idea' copy",
+    "problem": "Unrequested advice shown within 20 h of a workout. A nervous first-week user can read it as being told off.",
+    "severity": "minor",
+    "fix": "Remove it."
+   },
+   {
+    "area": "Levels doc: stale and missing content",
+    "problem": "Decision 6 says free-exercise-db must be downloaded, but scratchpad/sim/fedb.json already holds all 876 entries with level, mechanic and category: 525 beginner / 294 intermediate / 57 expert. Barbell Deadlift and Romanian Deadlift are tagged 'intermediate'. swap_groups.dart and form_cues.dart point to tables in 'D2 \u00a75.6/\u00a75.7' that aren't in the merged doc.",
+    "severity": "minor",
+    "fix": "Re-run tool/import_exercises.py against that copy now. Paste the swap-group and form-cue tables into the doc before implementation starts."
+   },
+   {
+    "area": "Settings: rest Slider",
+    "problem": "A 15\u2013600 s range with 39 divisions gives about 7 dp per step on a 360 dp phone, which is hard to drag precisely with chalky hands.",
+    "severity": "minor",
+    "fix": "Use RestStepper plus preset chips (rest doc) for rest. Keep Slider.adaptive for the weekly goal (7 steps), which still shows the lecture concept."
+   },
+   {
+    "area": "Advanced: summary bands judge planned deloads",
+    "problem": "Logging labels sessions under 50% 'Short session'; levels and UI show 'Good start' or 'Light day'. A planned deload week then reads as a failure.",
+    "severity": "minor",
+    "fix": "Show no band for Advanced or for sessions with no plan. A program deload week shows 'Deload'."
+   },
+   {
+    "area": "Monetization: things that feel like a paywall",
+    "problem": "Insights+ paywalls the left/right imbalance trend, which belongs to our signature free feature. When Pro ends, users' own data shows as blurred previews. The Founding lifetime promise 'never cheaper within 12 months' clashes with the Egypt lifetime of EGP 999.99 (~$19) being below the US Founding price of $39.99.",
+    "severity": "minor",
+    "fix": "Keep the imbalance trend free. Describe Pro as a list of capabilities instead of blurring the user's own data. Word the promise as 'never cheaper in your country'."
+   },
+   {
+    "area": "Monetization vs rest doc: exact-alarm policy",
+    "problem": "Monetization \u00a74.2 #5 repeats synthesis' claim that Play restricts SCHEDULE_EXACT_ALARM. Rest doc \u00a71 corrects this: only USE_EXACT_ALARM is restricted.",
+    "severity": "minor",
+    "fix": "Check the current Play policy text and keep a single statement in both docs."
+   }
+  ],
+  "conflicts": [
+   "Schema v4 claimed four times (levels, rest, logging, UI), and monetization's v5 re-adds columns: set_type in 3 docs, warmup_sets in 2, category in 2, is_custom and logged_at in 2. Logging's rebuild discards other docs' ALTERed columns.",
+   "set_type values: 'normal' (levels, rest) vs 'working' (logging) as the default.",
+   "Workout summary designed three times. Routes: /workout/summary (levels), /summary (logging), /workout-summary (UI). Formulas: completed sets (levels), volume with 90\u2013110% 'On plan' (logging), weighted ratio capped at 1.5 (UI). Band labels differ ('Good start' / 'Short session' / 'Light day').",
+   "Saving back to the routine at finish: the rest doc's switch is ON by default; levels auto-updates for Beginner, checks the box for Intermediate and leaves it unchecked for Advanced; logging's RoutineDiff defaults to Keep. Logging uses RoutineRepository.save, which gives items new UUIDs, while levels' updateTargets and rest's updateRestPlans both update by item id.",
+   "Prefill engine built twice: levels' ExerciseHistory + SessionPlanner (grouped by set number, newest 6 sessions) vs logging's PreviousPerformance + PrefillPolicy.seedFor (routine-scoped, ordinal slots, deltas).",
+   "Set table built twice: logging's _SetTable (\u2713 on ghost rows, swipe to delete) vs UI's Table with Checkbox.adaptive (untick deletes the set).",
+   "Effort/RPE UI built three ways: levels' inline EffortPicker on the last logged row (half steps, Easy/Good/Hard for beginners); logging's _RpeRow with whole chips and half steps in a Slider; UI's chips inside the rest dock, which says beginners hide the row.",
+   "Rest bar: rest doc's fixed 64 dp bar in GlassScaffold.bottom vs UI's 136 dp Positioned dock with an RPE row; both replace _RestTimerPanel.",
+   "App lifecycle: the rest doc keeps the alert scheduled the whole time and switches its channel; UI and lectures Tension 8 schedule on paused and cancel on resumed. Logging (away gap) and monetization (SyncController) each add another observer.",
+   "Rest settings: levels moves settings.defaultRestSeconds into training.restCompoundSeconds/restOtherSeconds and deletes it, while rest keeps settings.defaultRestSeconds and adds warmupRestSeconds, restBeforeNextSeconds and restTimersEnabled (logging also adds warmupRestSeconds). Per-level defaults disagree: compound/other 90/90, 120/90, 180/120 vs default/warm-up 90/60, 120/60, 180/90.",
+   "RestLimits defined twice: lib/config/training_limits.dart with max 600 (levels) vs lib/models/rest_limits.dart with max 900 (rest). The UI's Settings Slider stops at 600.",
+   "Rest settings live in three places: TrainingSettingsScreen (levels), the Settings 'Rest timer' section (rest) and the Settings 'Training' section (UI).",
+   "Onboarding built three times: levels' 3 questions on /onboarding/question behind the sign-up AuthGate; UI's SetupScreen at /setup (units, experience, days); monetization's guest-first AppGate. All three rewrite app.dart.",
+   "Notification permission asked in three places: levels' plan-page switch, rest's RestPermissionCard in the first workout, and UI's card on first Start.",
+   "Home: levels' NextWorkout.resolve (program days, Change sheet, beginner weekly-goal bar, freeform hidden for beginners) vs UI's RoutineRotation.nextUp (routines.position, 20 h skip, CarouselView, full-width Freeform button). Routine order: program_day ordering vs a new position column.",
+   "Trends tabs: levels Progress \u00b7 Records \u00b7 Goals at every width vs UI Overview | Lifts | Goals on phones and none on expanded widths.",
+   "Progression: free in levels (double, rpe, deload, calibration) vs Pro 'Adaptive coach' in monetization, where free gets only a 'simple linear hint'.",
+   "Warm-up calculator: Pro in monetization vs free 40/60/80% warm-up prefill in logging \u00a74.3.",
+   "Equipment steps: free dumbbell/machine steps (levels) and per-exercise step chips (logging) vs Pro 'gym equipment profiles' (monetization).",
+   "Contrast tokens: logging sets textSecondary .72 / textTertiary .60; UI sets .76 / .62 and shows .60 fails at 4.48:1.",
+   "Library search: logging's exercise_search (synonyms, usage ranking), levels' search(beginnerOnly, equipment) chips, and UI's SearchBar with a sort sheet (Relevance/A\u2013Z/Recent) all change LibraryStore.search.",
+   "Set types: levels ships the UI only in M5 for Advanced; logging ships it to everyone in the course scope; rest needs warm-up types in P2.",
+   "Accounts: levels keeps local accounts and AuthStatus in its gate and tests; monetization deletes the users table, PasswordHasher and AuthController.",
+   "Weekly goal created at onboarding by both levels (from the days answer) and UI SetupScreen (Days segmented).",
+   "'Last time' shown three ways: levels' 'Last time' line, logging 4a's line, and the PREVIOUS column in logging 4b and UI."
+  ],
+  "missing": [
+   "The same exercise twice in a routine or session, per-set prescriptions (training-max %, pyramids, top set plus back-offs), an AMRAP '5+' marker and a training max. Without these, 5/3/1, GZCLP and powerlifting blocks can't be logged without re-dialing every set.",
+   "An import entry point in onboarding ('Coming from Strong/Hevy?'), and linking imported sessions to the routines created from them, so 'last done', rotation and routine-scoped Previous work on day one.",
+   "Health Connect / Apple Health workout export (table stake #10). No design covers it.",
+   "A muscle map or body diagram on exercise details and the summary. It comes up in about 110 reviews; only muscle-group icons are planned.",
+   "A unit per exercise (kg plates, lb machines, stack pin numbers), and plate math for plate-loaded machines and single-side loads.",
+   "Supersets at launch (table stake #3; logging cuts them from the course). PPL and hypertrophy switchers will notice.",
+   "A per-exercise history and records view ('what did I do last time on this?'), deferred to logging #18. At minimum, a History tab in the exercise details sheet.",
+   "'Recently deleted' for workouts (30-day soft delete) before any sync with final tombstones.",
+   "One global nudge/card queue with caps across all the docs' prompts.",
+   "Starter-program demo frames bundled in the APK, or prefetched at install, so the beginner path works offline in gym basements.",
+   "Testing on real Xiaomi/Samsung A-series phones, plus detection of late alerts and battery-optimisation guidance for rest alerts.",
+   "A week start taken from the locale (Egypt runs Saturday to Friday) for weekly goals and streaks.",
+   "A performance budget and a 20k-set fixture for large imported histories on a mid-range Android.",
+   "Backup coverage for the Hive data (favorites, progress photos), and a device_id kept out of Android Auto Backup.",
+   "Arabic UI and Arabic exercise names for the home market. Deferred to M7; acceptable for the course, missing for an Egypt launch."
+  ],
+  "cuts": [
+   "Monetization M3\u2013M5 and M8\u2013M9 (Firestore sync engine, RevenueCat billing, Pro features, regional tiers, prepaid plan, founding lifetime, referrals) until after the course. Keep guest-first M1 and CSV export now. Add Firebase Auth only if Phase 4 grading requires it.",
+   "Rest P2 (per-set rest strip, 'Keep 1:45', the save-rest switch on finish) until after the P3 Android ongoing notification. Defer P4 iOS Live Activity until after launch (16% iOS in Egypt).",
+   "Levels: cut the 16 Feature flags to about 6 (restPerExerciseChip, formCues, builderAdvanced [repRanges + progressionRules], strengthCharts, setTypes picker, autoApplyProgression). Drop the per-flag ExpansionTiles in TrainingSettingsScreen.",
+   "Levels: replace LevelAdvisor's weighted scoring with a simple rule (\u22656 weeks, \u226512 sessions, \u22652 stalled lifts). Defer A2 Strength Wave, the top_set rule and week_offset to the free per-set plan work.",
+   "Levels: remove the 'Rest day is a good idea' message and the beginner streak tile.",
+   "UI: CarouselView on Home (it duplicates the 'Change' sheet), landscape/OrientationBuilder session panels (phones are portrait-locked), the tablet two-pane builder, the History heatmap, the high-contrast 'Gym mode' and progress-photo compare.",
+   "Logging after the course: body measurements, merging custom exercises, rep-max table to 20, weekly hard sets per muscle, backup merge mode, timed/cardio tracking, Copy summary. Import and supersets after the course but before public launch.",
+   "Duplicates: keep one summary screen (UI's route with levels' bands), one prefill engine (logging's PreviousPerformance + PrefillPolicy, with levels' ProgressionService plugged into seedFor), one set table, one rest bar (the rest doc's), one EffortPicker, one onboarding (levels' routes behind monetization's AppGate) and one WidgetsBindingObserver on the session screen with the rest doc's semantics."
+  ]
+ },
+ {
+  "issues": [
+   {
+    "area": "Schema / migrations (all designs)",
+    "severity": "blocker",
+    "problem": "Four designs each write `migrations[4]`: Levels, Rest, Logging and UI. Monetization writes v5. Several of them add the same columns:\n- `exercises.category`: Levels ALTER and Logging ALTER.\n- `set_entries.set_type`: Levels ALTER, Rest ALTER and the Logging rebuild.\n- `routine_exercises.warmup_sets`: Rest ALTER and the Logging rebuild.\n- `exercises.is_custom` and `set_entries.logged_at`: Logging v4, then Sync v5 ALTERs them again.\n\n`_onUpgrade` runs these statements in order inside sqflite's upgrade transaction (database_helper.dart:85-91). The first duplicate ALTER fails with \"duplicate column name\", so `DatabaseHelper.open` throws at main.dart:33 and the app cannot start for any existing user. Each doc says \"coordinate\" or \"whoever lands second takes v5\", but no doc owns the merged schema.",
+    "fix": "Create one canonical schema registry (for example `lib/db/schema.dart`) that every design edits, and use it to generate both the `schema` CREATE list and the migrations.\n- Ship a single v4 containing only what the course cut needs: `set_type`, the per-set rest overrides, `programs` plus rep range and progression rule, and `routines.position`.\n- Every later version only appends.\n- Add a CI test that migrates v1 to latest and v3 to latest, checks that `PRAGMA table_info` / `foreign_key_list` / `index_list` match a fresh database (including `cid` order), and checks that a value in every column survives."
+   },
+   {
+    "area": "Schema / Logging table rebuild",
+    "severity": "blocker",
+    "problem": "Logging \u00a72.3 rebuilds `routine_exercises` and `set_entries`, and its INSERT\u2026SELECT copies only the v3 column list. Rest P2 and Levels M2 both say \"whoever ships first takes v4\". If either lands before the rebuild, the rebuild silently drops their columns: `set_rest_seconds`, `next_rest_seconds`, `warmup_rest_seconds`, `target_reps_max`, `target_rpe`, `progression`, `increment_kg`. The WHERE filters also discard rows without reporting how many. The only reason for the rebuild is to relax `actual_reps > 0` and `target_reps > 0` (database_helper.dart:150, :127) for timed and cardio exercises.",
+    "fix": "Defer the rebuild until timed and cardio exercises actually ship (after the course).\n- Add `set_type` and `warmup_sets` now with ALTER ADD COLUMN; NOT NULL DEFAULT plus CHECK already works, as v2 shows at :65-70.\n- When the rebuild does happen, generate its column list from the registry.\n- Add a test that a row with every optional column set survives the rebuild.\n- Log the counts of skipped rows."
+   },
+   {
+    "area": "Set types (data model)",
+    "severity": "blocker",
+    "problem": "The three designs disagree on the `set_type` CHECK domain:\n- Levels and Rest: ('normal','warmup','drop','failure'), default 'normal'.\n- Logging: ('warmup','working','drop','failure'), default 'working'.\n\nThe Dart names differ too: the enum value is `SetType.normal` vs `SetType.working`, and the field is `type` (Rest) vs `setType` (Levels, Logging). The completed-set count also has two definitions, Rest's `completedWorkingSets` and Logging's changed `completedSets`. A CHECK cannot be changed later without a rebuild, so whichever domain ships first is permanent, and CSV export and Hevy import mapping depend on it.",
+    "fix": "Use one domain: ('normal','warmup','drop','failure'), default 'normal'. Hevy's export already uses 'normal', and two of the three designs agree on it.\n- Field name `setType`, in a single `lib/models/set_type.dart`.\n- Give it Logging's policy getters: countsForVolume, countsForPr, countsTowardTarget, countsAsHardSet, rotatesSuperset.\n- Keep one completed-set getter on SessionExercise, built on those getters."
+   },
+   {
+    "area": "Migration from v1 (existing test)",
+    "severity": "major",
+    "problem": "The v1 fixture (test/db/migration_test.dart:14-33) has no `goals`, `user_profile` or `users` tables, and migrations 2 and 3 never create them (database_helper.dart:62-83). Several planned steps touch those tables:\n- Sync v5: `ALTER TABLE goals/user_profile ADD COLUMN updated_at` and `UPDATE goals \u2026`.\n- Logging's v4 data step: reads `user_profile.weight_kg`.\n\nThese throw \"no such table\". The existing v1\u2192latest test then fails, and any real v1-origin install crashes. Such installs probably already crash in `goals.load()` at main.dart:67.",
+    "fix": "Make the first statements of the next migration repair the schema: `CREATE TABLE IF NOT EXISTS goals / user_profile / users`, using the same DDL as `schema`.\n- Guard data steps with a `sqlite_master` lookup.\n- Keep the v1 test, and add assertions that these tables exist."
+   },
+   {
+    "area": "Rest timer / Android alert reliability (84% of home market)",
+    "severity": "major",
+    "problem": "On Android 14+, SCHEDULE_EXACT_ALARM is denied by default on fresh installs, so the service falls back to `inexactAllowWhileIdle` (rest_alert_service.dart:88-90). That alert can arrive minutes late, and the Android 14 cached-app freezer stops the Dart ticker. With the phone locked, which is the normal case in a gym, \"rest over\" is therefore unreliable by default.\n- The Rest design deliberately exposes the exact-alarm grant only as a Settings row.\n- It defers the lock-screen chronometer to P3.\n- It ignores the aggressive background killers on the OEMs common in Egypt: Xiaomi, Oppo/Realme, Transsion and Samsung.",
+    "fix": "Fix it in the first phase of rest-timer work:\n- Add an exact-timing step to the pre-workout RestPermissionCard: explain, call `requestExactAlarmsPermission()`, then re-check `canScheduleExactNotifications()` on `resumed`.\n- Move the display-only ongoing chronometer notification into P1 or P2.\n- Add a battery-optimization hint for known OEMs.\n- Measure how late the alert actually arrives on real Android 14/15/16 devices, including one Xiaomi and one Samsung, before polishing the UI."
+   },
+   {
+    "area": "App lifecycle (rest alerts)",
+    "severity": "major",
+    "problem": "Two designs give `rest_timer_controller.dart` incompatible lifecycle models:\n- Rest (D8/\u00a710): the alert stays scheduled the whole time; lifecycle events only switch the channel and the lock-screen countdown.\n- UI (\u00a75.7, following lectures.json Tension 8): `onBackground()` schedules on paused or hidden, and `onForeground()` cancels.\n\nUI's own \u00a712 risk 2 says `paused` delivery under the hand-written UIScene host is unverified, and if `paused` never arrives the alert is lost. Logging \u00a75.3 and Sync's `SyncController` add more observers with their own logic.",
+    "fix": "Adopt Rest's desired-state model and drop UI's `onBackground`/`onForeground`.\n- `_ActiveSessionScreenState` gets one `WidgetsBindingObserver` that forwards to `RestTimerController.onLifecycle` and to Logging's `SessionClock` (`touch` / away gap).\n- Sync keeps its own observer at app level.\n- Note in the viva why this differs from the slide."
+   },
+   {
+    "area": "Sync engine / pull skip bug",
+    "severity": "major",
+    "problem": "Sync \u00a73.6 pull step 1 skips the pull when `lastWriteDevice` equals this device. Push-only paths exist: a debounced push 2 s after each set, and a push on `paused` (\u00a73.7). This sequence loses data:\n1. B writes at T1.\n2. A runs a push-only at T2, which sets lastWriteDevice = A.\n3. A's next `syncOnce` sees itself as the last writer and skips the pull.\n\nB's T1 changes are not pulled until some other device writes.",
+    "fix": "Skip only when `head.lastWriteAt <= sync_state.lastPulledHeadAt`, stored locally after each successful pull, and ignore the device id. Alternatively, make every push do a pull first.\n- Add a FakeRemoteStore test for exactly this sequence."
+   },
+   {
+    "area": "Sync / schema coverage across designs",
+    "severity": "major",
+    "problem": "Sync triggers and mappers know only v3 plus Sync's own columns:\n- `trg_set_upd` fires only on `UPDATE OF actual_reps, actual_weight, rpe, set_number, side`. It misses `set_type`, `exercise_id` (Logging's merge re-points it), `duration_seconds`, `distance_m` and `superset_group`.\n- Routine documents omit the item fields `target_reps_max`, `target_rpe`, `progression`, `increment_kg`, next and warm-up rest, `warmup_sets`, target duration and distance, and `superset_group`, and the routine fields `position`, `program_id` and `program_day`.\n- `programs`, `body_measurements` and `exercise_aliases` are not synced at all.\n\nConsequences:\n- A pulled routine whose `program_id` points at an unsynced program fails the deferred FK check at commit and aborts the whole page.\n- Pulled routines re-insert their items \"with fresh local ids\", which strips every other design's fields.",
+    "fix": "Generate the trigger `UPDATE OF` lists and the mappers from the canonical schema registry.\n- Add `programs` as an entity, and body measurements behind consent.\n- Write a round-trip test that every domain column survives local row \u2192 document \u2192 local row.\n- Update routine items by stable id rather than by delete and re-insert."
+   },
+   {
+    "area": "Sync / device identity vs Auto Backup",
+    "severity": "major",
+    "problem": "`sync_state.device_id` is created inside the database (`randomblob`). Meanwhile Monetization \u00a73.2 and Logging \u00a712.5 keep Android Auto Backup on, including the database domain. Restoring onto a new phone clones `device_id`, `owner_uid` and the outbox, so two devices share one identity. That breaks two things:\n- the one-writer rule for in-progress sessions;\n- the `pruneEmptySessions` guard (`device_id = <this device>`).",
+    "fix": "Keep the install id outside backed-up storage: a no-backup file, or prefs excluded in `data_extraction_rules.xml`.\n- On open, if it doesn't match `sync_state`, regenerate it and reset the outbox and cursors.\n- Alternatively, exclude the database from Auto Backup once sync exists."
+   },
+   {
+    "area": "Sync tombstones vs backup, merge and import undo",
+    "severity": "major",
+    "problem": "Deletes are final, enforced both by the local tombstone check and by the `tombFinal()` rule. That collides with the Logging design:\n- Logging \u00a712.3 Replace-restore deletes rows and then re-inserts the same UUIDs, and Merge inserts by UUID. While the user is signed in, the delete triggers record tombstones that permanently block the restored rows from syncing.\n- \"Undo import\" and a 20K-set Strong import each enqueue about 20K writes. On Spark that uses up the shared 20K writes/day quota for every user.",
+    "fix": "Run restore and import with `applying_remote = 1` (triggers suppressed), then enqueue explicitly as a new dataset, or offer \"restore replaces cloud\".\n- Rate-limit bulk pushes across days or move to Blaze with a budget alert before import ships.\n- Test that a restore followed by a sync resurrects nothing incorrectly and loses nothing."
+   },
+   {
+    "area": "Onboarding / account model",
+    "severity": "major",
+    "problem": "The designs specify three incompatible ways into the app:\n- Levels: keeps the local sign-up, runs onboarding inside AuthGate (`AuthStatus.signedIn when !onboarded`), and relies on `auth_screen.dart:50-57` `popUntil`.\n- UI \u00a75.1: Welcome, then a single `SetupScreen` with 3 SegmentedButtons at `/setup`.\n- Monetization M1: deletes AuthGate, AuthController and the users table in favor of a guest-first AppGate.\n\nThey also use different prefs keys (`training.onboardedAt` vs `onboarding.done`) and ask for notification permission in three different places. Levels' `onboarding_flow_test` and the existing `widget_test.dart` assume sign-up exists.",
+    "fix": "Decide the account model first; I recommend guest-first, as in Monetization M1.\n- Keep Levels' question pages with named routes and arguments (better for the course) and drop UI's SetupScreen.\n- Write the gate as `switch (training.isOnboarded)` with no dependency on auth.\n- Make Rest's RestPermissionCard the single place permission is requested."
+   },
+   {
+    "area": "Rest defaults ownership",
+    "severity": "major",
+    "problem": "The designs disagree on who owns default rest:\n- Levels moves `settings.defaultRestSeconds` into `training.restCompoundSeconds` / `training.restOtherSeconds` and deletes the old key.\n- Rest's resolver reads `SettingsController.defaultRestSeconds` and adds `settings.warmupRestSeconds`.\n- Monetization syncs `defaultRestSeconds` in `meta/settings`.\n\nThere are also two `RestLimits` classes, and the per-level defaults differ:\n- Levels `lib/config/training_limits.dart`: 15..600 (and Levels' and UI's Settings sliders max at 600).\n- Rest `lib/models/rest_limits.dart`: 0 = off, 15..900, matching the DB CHECK at database_helper.dart:130.\n- Levels' defaults are compound/other 90/90, 120/90 and 180/120 s; Rest proposes default/warm-up 90/60, 120/60 and 180/90 s.",
+    "fix": "Use one `RestLimits`, Rest's version: 0..900 in 15 s steps.\n- `TrainingProfile` owns the default values and exposes `RestSettings`.\n- `SettingsController` keeps only alerts, the timers-enabled switch and lock-screen controls.\n- Migrate the key once.\n- Sliders use max 900 with 59 divisions, or a stepper."
+   },
+   {
+    "area": "Product: free vs Pro split",
+    "severity": "major",
+    "problem": "Levels gives away for free exactly what Monetization \u00a71.2 plans to sell. Levels ships free:\n- double progression, RPE-based load steps and 3-miss deloads;\n- dumbbell and machine step preferences;\n- starter PPL, Upper/Lower and PHUL programs;\n- the \"Why?\" sheet.\n\nLogging ships a free warm-up ramp (40/60/80%) and per-exercise `weight_step_kg`.\n\nMonetization's Pro tier is the adaptive coach (double progression, RPE/RIR targets, deloads, plate rounding, \"Why this weight?\"), adaptive programs, a warm-up calculator and gym equipment profiles. The free promise in \u00a71.1 forbids moving features back behind Pro once they have shipped free.",
+    "fix": "Decide the line before Levels M3 ships. For example:\n- Free: linear and double progression, starter programs, warm-up ramp, step preferences.\n- Pro: periodized multi-week blocks (Levels' deferred A2 wave, `top_set`, `week_offset`), plateau and imbalance analytics, multiple gym profiles, themes.\n\nThen rewrite Monetization \u00a71.2 to match."
+   },
+   {
+    "area": "Effort / schedule realism",
+    "severity": "major",
+    "problem": "The plans are badly underestimated:\n- Levels and UI give no day estimates at all.\n- Rest P1 is \"3 d + 1 d tests\" for the resolver, two rewrites, 7 Settings rows, the lifecycle work, the bar redesign and 11 bug fixes.\n- Rest P3 is 2 d for an isolate bridge, a replay queue and device QA.\n- Sync M5 is 11 d for a custom outbox and hybrid-clock engine, emulator rule tests, and the merge and sign-out flows.\n- Logging puts items 1-9 and 12 into \"about 25 days\", while its own S/M ranges add up to about 19-37 days.\n\nAcross the five designs this is well over 150 dev-days for one student with a course deadline.",
+    "fix": "Publish one merged roadmap with an estimate for every item, padded \u00d71.5, and a hard course cut. The course cut:\n- Logging B1-B5;\n- prefill and the set table;\n- RPE after the set;\n- the minimal v4;\n- Levels M1 plus starter programs, without LevelAdvisor;\n- Rest P1-P2;\n- one summary screen;\n- the low-risk concept placements;\n- CSV export.\n\nEverything else waits until after submission."
+   },
+   {
+    "area": "Prefill / previous-values engines",
+    "severity": "major",
+    "problem": "Two engines both replace `_lastSets` (workout_launcher.dart:45-54), and both rewrite how the draft advances after a log:\n- Levels (\u00a74.4, \u00a78.6): `ExerciseHistory` plus `SessionPlanner`, matched by set number, working sets only, with `_advanceDraft`.\n- Logging (\u00a74.2-4.3): `PreviousPerformance` plus `PrefillPolicy`, scoped to the routine first, matched by (class, ordinal, side), with a delta rule.\n\nLevels' set-number matching breaks as soon as warm-ups exist. Physical set numbers 1-2 are then warm-ups, while `previous[0]` is a working set, so today's warm-up gets prefilled with the working weight.",
+    "fix": "Use Logging's `PreviousPerformance` and `seedFor` as the only data source.\n- Levels' planner wraps it as `PrefillSource.suggested`; Logging \u00a74.3 already reserves this.\n- Drop `ExerciseHistory` and `_advanceDraft`.\n- Keep Levels' progression rules on top."
+   },
+   {
+    "area": "RPE / effort rating placement",
+    "severity": "major",
+    "problem": "The designs put the rating in three different places:\n- Levels: an inline `EffortPicker` on the newest `_LoggedSetRow`, in simple, RPE or RIR scale. Calibration (\u00a78.5) depends on beginners seeing it.\n- Logging: `_RpeRow` (\"RPE for set 2\") with `rateLastSet` and `_pendingSaves`.\n- UI: inside the rest dock, and it says beginners hide the row.\n\nEach has a problem:\n- The dock fails whenever no rest is running: the last set (Rest rule 3), timers turned off (rule 2), and the first side of a unilateral set.\n- Levels' inline picker grows the card and moves the Log button, which breaks UI test 15 (`getTopLeft` unchanged).\n- Levels' `rateSet` doesn't wait for the pending insert, so it can update 0 rows.",
+    "fix": "Use one persistent row under the set table, labelled with its set number, rendering the scale from `TrainingProfile.effortScale`.\n- Use Logging's `rateLastSet`, which awaits `_pendingSaves`.\n- Remove UI's \"beginners hide RPE\". Beginners get Easy/Good/Hard."
+   },
+   {
+    "area": "Finish flow / routine write-back",
+    "severity": "major",
+    "problem": "Four mechanisms each write routine items at finish:\n- Rest \u00a76.5: a \"Save rest changes\" switch in the confirm dialog, then `updateRestPlans` by item id.\n- Levels \u00a79.3: target checkboxes, then `updateTargets` by item id.\n- Logging \u00a710: `RoutineDiff` modes, then `applyUpdate` and `RoutineRepository.save`, which deletes and re-inserts items with new UUIDs (routine_repository.dart:54-59).\n- UI \u00a75.8: an \"Update Pull Day targets\" button.\n\nAfter Logging's `applyUpdate` runs, the other two by-id updates hit 0 rows. The builder also mints fresh UUIDs on every save (routine_builder_screen.dart:170).",
+    "fix": "Use one `RoutineUpdate` diff object (Logging's), carrying Rest's `RestChange` and Levels' target suggestions, shown once on the summary screen.\n- Change `RoutineRepository.save` to update items in place by id (UPDATE then INSERT, delete removed ids) so ids stay stable; sync and resume need this too."
+   },
+   {
+    "area": "Routine builder round-trip of new columns",
+    "severity": "major",
+    "problem": "Levels adds 4 `routine_exercises` columns, Rest adds 4, and Logging adds 4 or more. The builder builds a fresh `RoutineExercise(...)` from the `_Draft` text fields (routine_builder_screen.dart:167-178). Any field that some design forgets to add to `_Draft` is reset to its default the next time the routine is edited, for example Rest's `warmup_sets`, Logging's `superset_group` or Levels' `progression`. Three designs each say they will \"add copyWith\".",
+    "fix": "`_Draft` keeps the original `RoutineExercise`, and `_save` calls `original.copyWith(sets, reps, weight, rest\u2026)`.\n- Add `copyWith` once.\n- Add a widget test: open and save an item with every optional column set, and the row is unchanged."
+   },
+   {
+    "area": "Performance with large histories",
+    "severity": "major",
+    "problem": "`HistoryStore.load()` reads every set into memory (session_repository.dart:18-21) and runs again after every finish and edit (history_store.dart:46-71, active_session_screen.dart:103). Several planned features then scan that full list on the main isolate: Logging's Strong import (20K+ sets), Sync's full pull, Levels' per-workout `ExerciseHistory`/progression, `PrBaseline`, hard sets and the rep-max tables. No design budgets for this.",
+    "fix": "Add indexed per-exercise queries for previous sets and PR baselines (`idx_set_entries_exercise` already exists).\n- Update HistoryStore incrementally after a finish or edit instead of reloading everything.\n- Add a profile-mode performance test with 20K seeded sets: start workout < 300 ms, Trends first build < 500 ms."
+   },
+   {
+    "area": "Course grading: concept placement risk",
+    "severity": "major",
+    "problem": "Almost every concept lectures.json marks \"no\" or \"partially\" lands only in the UI design. That design has no estimates and bundles the concepts with the riskiest refactors: the NavigationBar rebuild of the custom lens bar, a 2.0 text-scale cap, the full light palette, and every glass widget moved onto Material. If its Phase A slips, the grader sees none of the concepts.\n\nSome placements are also invisible on an Android phone emulator:\n- iOS only: CupertinoPageScaffold Settings, CupertinoIcons, the FAB hidden on iOS.\n- Tablets only: OrientationBuilder.",
+    "fix": "Front-load the low-risk, high-visibility placements in the first two weeks:\n- Card under GlassPanel, AppBar on pushed screens, FAB.extended on Routines, TabBar in Trends, Drawer;\n- named routes with Map arguments and ModalRoute, showDatePicker `.then`;\n- Hive favorites with ValueListenableBuilder, GridView.count browse;\n- Slider.adaptive rest, Checkbox in pick mode, WidgetsBindingObserver;\n- the Lab 2 summary screen.\n\nKeep a concept \u2192 file:line \u2192 demo-step table, and demo on both an Android phone and an iPad or iOS simulator."
+   },
+   {
+    "area": "Course: bolted-on DatabaseHelper singleton",
+    "severity": "minor",
+    "problem": "UI \u00a77 #12 adds `factory DatabaseHelper() => _instance ?? (throw StateError(...))`, set in `open()`.\n- Nothing calls it.\n- It isn't the slide's lazy `Future<Database> get database`.\n- It is wrong whenever tests hold two databases open (migration_test opens the fixture and then the helper).\n\nA grader will read it as decoration.",
+    "fix": "Either drop it and explain the design in the viva, or implement the slide's pattern for real: a lazily opened `static Future<DatabaseHelper> get instance` used by main.dart, keeping `open(factory:, path:)` for tests."
+   },
+   {
+    "area": "Rest bar vs Dynamic Type",
+    "severity": "minor",
+    "problem": "Rest \u00a76.3 fixes the bar at 64 dp in every state. UI raises the text clamp to 2.0 (app.dart:34-35), and its dock holds both the RPE chips and \"Next: Bench \u00b7 Set 3 \u00b7 8 \u00d7 60 kg\" plus 3 buttons. At 200% text the fixed-height bar overflows.",
+    "fix": "Use a minimum height of 64 dp with intrinsic growth.\n- Reserve list bottom padding from the measured bar height, without AnimatedSize.\n- Test at `TextScaler.linear(2.0)` on 360\u00d7640."
+   },
+   {
+    "area": "Provider pitfall: Selector on a mutable SessionExercise",
+    "severity": "minor",
+    "problem": "UI \u00a76 has each session card subscribe with a `Selector<ActiveSessionController,\u2026>` on its own item. SessionExercise is mutated in place: its sets list and draft fields change directly (active_session_controller.dart:13-71). The selector returns the same object reference, so `==` never reports a change and the cards stop rebuilding after a log.",
+    "fix": "Add a `revision` counter that each mutation bumps, and select `(item, item.revision)`. Alternatively, keep `watch` and only make the cards solid instead of blurred."
+   },
+   {
+    "area": "Logging API: double-tap guard and LogOutcome",
+    "severity": "minor",
+    "problem": "Logging B4 drops any second log within 600 ms for the same exercise. That silently loses taps when a user ticks several pending rows in UI's one-tap set table, or logs left and right sides in quick succession.\n\nThe designs also clash on the log API:\n- There are two different `LogOutcome` classes: Rest's (entry, error) and Logging's (entry, restSeconds, focusNext, prHits, saved).\n- They start rest at opposite points: Logging starts it before the await, Rest after the optimistic add.",
+    "fix": "Provide one `logNext` API returning one `LogOutcome`.\n- Guard only against an in-flight write for the same slot (Rest's `_logging` flag); no time-based debounce.\n- Start rest after the optimistic add, timed from the moment of the tap (Rest \u00a76.1)."
+   },
+   {
+    "area": "iOS accounts / capabilities",
+    "severity": "minor",
+    "problem": "Several planned iOS features need the paid Apple Developer Program:\n- Live Activity (`live_activities` needs App Groups on both Runner and the extension);\n- Sign in with Apple;\n- the Time Sensitive notification entitlement;\n- in-app purchases.\n\nXcode personal teams reject App Groups and Sign in with Apple. No doc budgets the $99/yr or plans a fallback. Also, `sign_in_with_apple` 8.x needs Dart \u22653.11, so on Dart 3.8 it resolves to 7.0.1.",
+    "fix": "List the Apple Developer Program as a precondition for iOS phase 4 and for billing. On a personal team, iOS gets notification actions only. Skip Apple sign-in unless the app ships to the App Store."
+   },
+   {
+    "area": "Package versions on Flutter 3.32.8 / Dart 3.8.1 (checked on pub.dev today)",
+    "severity": "minor",
+    "problem": "Several latest versions don't resolve on this SDK:\n- `share_plus` 13.x needs Dart \u22653.10; the highest that works is 12.0.2 (its v11+ API is still present).\n- `file_picker` 12/13 need \u22653.10; the highest is 11.0.3.\n- `live_activities` \u22652.4.3 needs \u22653.11, so pinning 2.4.2 is correct.\n\nThese resolve: `google_sign_in` 7.2.0 (the new 7.x API), firebase_core 4.15, cloud_firestore 6.10, firebase_auth 6.7 and purchases_flutter 10.14.\n\nFirebase's Android BoM 34 likely requires minSdk 23, while build.gradle.kts:29 uses Flutter's default of 21 [verify]. And if Monetization M6 upgrades Flutter mid-course for targetSdk 36, every pin changes in the middle of feature work.",
+    "fix": "Pin the versions listed above in one pubspec change.\n- Set `minSdk = 23` explicitly when Firebase lands.\n- Do the Flutter upgrade either before feature work starts or after the course is submitted, not in between."
+   },
+   {
+    "area": "Monetization: exact-alarm policy",
+    "severity": "minor",
+    "problem": "Monetization \u00a74.2 item 5 repeats the claim that Play restricts `SCHEDULE_EXACT_ALARM` to alarm apps, and plans to switch to inexact alarms. Rest \u00a71 has this right: only `USE_EXACT_ALARM` is restricted. Following Monetization would remove the app's only exact-timing path.",
+    "fix": "Keep `SCHEDULE_EXACT_ALARM` (granted by the user) and never declare `USE_EXACT_ALARM`. Correct synthesis.md and Monetization \u00a74.2."
+   },
+   {
+    "area": "Localization readiness of new services",
+    "severity": "minor",
+    "problem": "ProgressionService, LevelAdvisor and NextWorkout build English copy inside pure Dart services, for example \"Last time 12, 12, 12 at 8 kg\u2026\" and \"It's been 4 weeks\u2026\". Monetization M7 plans Arabic with ICU plurals, and these strings would bypass the ARB files.",
+    "fix": "Have the services return typed reasons, for example `ProgressionReason.topOfRange(reps, weightKg, nextKg)`, and format them in widgets through AppLocalizations."
+   },
+   {
+    "area": "Body-weight and Hive data handling",
+    "severity": "minor",
+    "problem": "Body weight is designed two incompatible ways:\n- UI \u00a75.13 stores `weightKg` in the Hive progress_photos box and removes the Settings body-profile UI.\n- Logging \u00a716 adds SQLite `body_measurements` with history, explicitly says not Hive, and upgrades the same Settings row.\n\nSeparately, the Hive boxes (favorites, progress photos) are left out of everything that should cover them: Logging's backup JSON (\u00a712.2), the sync entities, and Monetization's \"erase this phone\" and sign-out flows. Body photos therefore survive a privacy-driven erase.",
+    "fix": "Store body weight only in `body_measurements`; photo entries carry just a date or a measurement id. Include both Hive boxes in backup, erase and sign-out flows, and document photos as device-only."
+   },
+   {
+    "area": "Test infrastructure gaps",
+    "severity": "minor",
+    "problem": "`ActiveSessionScreen` reads the concrete `RestAlertService` (active_session_screen.dart:43-48), so the widget tests that Levels, UI and Logging each propose have no seam for a fake. No design includes any of these:\n- a combined migration test for the merged schema;\n- a performance test;\n- a DemoSeeder test.\n\nUI's `textContrastGuideline` checks over BackdropFilter glass are likely to be flaky in widget tests.",
+    "fix": "In M0, build one shared `pumpSession()` harness that provides `RestAlerts` through its interface, together with SettingsController(mock prefs) and the stores.\n- Run the contrast checks as the pure-Dart token tests (UI test 1) rather than pixel guidelines on glass."
+   },
+   {
+    "area": "Levels: Provider/select helper",
+    "severity": "minor",
+    "problem": "`extension FeatureX { bool feature(f) => select<TrainingProfile,bool>(...) }` asserts when called outside `build`, for example in an onTap handler or after an await. Settings, \u22ef menus and swaps will call it from callbacks.",
+    "fix": "Add `featureNow(f) => read<TrainingProfile>().isOn(f)` for callbacks, and keep `feature()` for build methods only."
+   },
+   {
+    "area": "Summary screen arguments",
+    "severity": "minor",
+    "problem": "`_close` pops the session route, and the screen's `dispose()` then disposes the controller (active_session_screen.dart:52-56, 98-110). Levels passes a `WorkoutSummaryArgs` object; if it holds the controller or SessionExercise references, they belong to a disposed notifier.",
+    "fix": "Pass `{'sessionId': id}` as a Map, which is also the slide's pattern. After `history.load()`, recompute everything from HistoryStore and RoutineStore."
+   },
+   {
+    "area": "Effort-scale storage",
+    "severity": "minor",
+    "problem": "Levels stores Easy/Good/Hard as RPE 6 / 8 / 9.5. Two things break:\n- Logging's hard-set rule (`rpe >= 6`) counts \"Easy\" sets as hard sets.\n- The Strong-compatible CSV export writes RPE values the user never chose.",
+    "fix": "Record which scale each rating came from: an `effort_scale` column added in the same v4, or an export rule.\n- In the Strong CSV, leave RPE blank for simple ratings.\n- Use RPE \u2265 7, or null, as the hard-set threshold."
+   },
+   {
+    "area": "Rest: Android ongoing-notification assumptions",
+    "severity": "minor",
+    "problem": "The Rest design treats the ongoing notification as persistent, but Android 14+ lets users swipe `ongoing` notifications away, and flutter_local_notifications 20.1.0 exposes no dismiss callback. After the countdown reaches zero, the chronometer counts into negative numbers, which hasn't been checked on a device.",
+    "fix": "Treat the notification as best-effort: re-post it on the next log or adjustment, and never derive state from it.\n- Use `AndroidNotificationCategory.workout` or `stopwatch`.\n- Verify the past-zero display on an API 34 device."
+   }
+  ],
+  "conflicts": [
+   "Schema versions: Levels, Rest, Logging and UI each write `migrations[4]`, and Monetization writes v5. Their columns overlap:\n- `exercises.category`: Levels and Logging.\n- `set_entries.set_type`: Levels, Rest and Logging.\n- `routine_exercises.warmup_sets`: Rest and Logging.\n- `exercises.is_custom` and `set_entries.logged_at`: Logging and Sync.\n\nThe Logging rebuild drops the columns that Rest's and Levels' ALTERs add.",
+   "`set_type` domain and naming:\n- Levels and Rest: 'normal' default, with field `type` (Rest) or `setType` (Levels).\n- Logging: 'working' default, field `setType`.\n\nRest's `completedWorkingSets` also duplicates Logging's changed `completedSets`.",
+   "Set types for which levels:\n- Levels: a `setTypes` flag, on for Advanced only, with the UI in M5.\n- Logging and Rest: warm-up rows, a \"Working \u25be\" chip and a `warmup_sets` auto-warm-up draft for everyone from v4.",
+   "Two `RestLimits` classes:\n- Levels `lib/config/training_limits.dart`: 15..600.\n- Rest `lib/models/rest_limits.dart`: 0 = off, 15..900.\n\nLevels' and UI's Settings sliders max at 600, while Rest's stepper goes to 900.",
+   "Default rest ownership:\n- Levels deletes `settings.defaultRestSeconds` in favor of `training.restCompoundSeconds/restOtherSeconds`.\n- Rest's `RestSettings` and Sync's `meta/settings` both depend on the old key.\n\nThe per-level defaults differ too: Levels B/I/A 90/90, 120/90, 180/120 s vs Rest 90/60, 120/60, 180/90 s.",
+   "Warm-up and drop-set rest:\n- Rest: warm-up rest is session value, then routine `warmup_rest_seconds`, then Settings 60 s. After a drop set, the parent set's rest restarts.\n- Logging: warm-up rest is `min(warmupRestSeconds, exercise rest)`. Switching the draft to Drop skips the running rest.\n\nBoth define `settings.warmupRestSeconds`.",
+   "App lifecycle:\n- Rest: the alert is always scheduled; lifecycle only changes how it's presented.\n- UI: schedule on paused, cancel on resumed (the lecture version).\n- Logging: its own observer for `touch()` and the away gap.\n- Sync: `SyncController` observer.\n\nRest and UI both rewrite `rest_timer_controller.dart` with different APIs: `onLifecycle`/`setEnd`/`setOngoing` vs `onBackground`/`onForeground`.",
+   "Onboarding and auth:\n- Levels: question pages over AuthGate after local sign-up.\n- UI: a single SetupScreen at `/setup`.\n- Monetization: deletes auth for a guest-first AppGate.\n\nThe prefs keys differ (`training.onboardedAt` vs `onboarding.done`), and notification permission is requested in three places: Levels' plan-page switch, Rest's RestPermissionCard, and UI's first-Start card.",
+   "Prefill engines:\n- Levels: `ExerciseHistory` plus `SessionPlanner`, matched by set number, with `_advanceDraft`.\n- Logging: `PreviousPerformance` plus `PrefillPolicy`, matched by (class, ordinal, side), with the delta rule.\n\nBoth replace `_lastSets` (workout_launcher.dart:45-54).",
+   "RPE after the set:\n- Levels: inline `EffortPicker` on the logged row, via `rateSet`.\n- Logging: `_RpeRow` with `rateLastSet`.\n- UI: inside the rest dock, and \"beginners hide RPE\", which contradicts Levels' beginner Easy/Good/Hard calibration.",
+   "Logging card, built three times:\n- Logging \u00a74.5: SET | PREVIOUS | KG | REPS | \u2713 with ghost rows.\n- UI \u00a75.7: a `Table` with `Checkbox.adaptive` rows.\n- Levels: \"one card class\" plus an M5 compact logger with a PREV column and keypad.\n\nLevels' inline effort picker also moves the Log button that UI test 15 requires to stay fixed.",
+   "Rest bar:\n- Rest: `GlassScaffold.bottom`, fixed 64 dp, no RPE.\n- UI: a `Positioned` overlay reserving 136 dp, with RPE chips inside.",
+   "Log API:\n- Rest: `logNext` returning LogOutcome{entry, error}; rest starts after the optimistic add; in-flight guard.\n- Logging: `beginLog` returning LogOutcome{entry, restSeconds, focusNext, prHits, saved}; rest starts before the await; 600 ms debounce.",
+   "Summary screen:\n- Routes: `/workout/summary` with a `WorkoutSummaryArgs` object (Levels), `/summary` (Logging), `/workout-summary` with `{'sessionId'}` (UI).\n- Formulas: completion % (Levels), % of planned volume (Logging), sets-weighted score (UI).\n- Bands: Logging's <50 / 50-89 / 90-110 / >110 breaks Lab 2's 0-49 / 50-74 / 75-100.",
+   "Routine write-back at finish:\n- Rest: \"Save rest changes\" switch, then `updateRestPlans` by item id.\n- Levels: targets checkboxes, then `updateTargets` by item id.\n- Logging: `RoutineDiff` modes, then `applyUpdate` via `RoutineRepository.save`, which mints new UUIDs.\n- UI: an \"Update targets\" button.",
+   "Up next and routine order:\n- Levels: `NextWorkout` rotates through the program; within 20 h it shows a rest-day message and keeps the routine. `getAll` orders by `program_id, program_day`, and Routines is grouped by program.\n- UI: `RoutineRotation` over `routines.position`; within 20 h it skips forward. `getAll` orders by `position`, and Routines is a ReorderableListView.\n- Levels' \"Change\" sheet and UI's CarouselView do the same job.",
+   "Trends tabs:\n- Levels: Progress / Records / Goals.\n- UI: Overview / Lifts / Goals.\n- Logging moves the e1RM chart into a new ExerciseRecordsScreen (History / Records / Chart) and makes hard sets the default muscle chart.",
+   "Library:\n- `LibraryStore.search` gains `{beginnerOnly, equipment}` in Levels and `{usage, includeArchived}` in Logging.\n- Both define `LibrarySeed.applyMetadata`, with different column sets.\n- Both change `tool/import_exercises.py`, with different output keys.",
+   "Free vs Pro: Levels' free double progression, RPE load steps, deloads, step preferences and programs; Logging's free warm-up ramp and `weight_step_kg`; and UI's free bar weight all overlap Monetization's Pro coach, programs, warm-up calculator and gym profiles.",
+   "Body weight:\n- UI: Hive `progress_photos.weightKg`, and it removes the Settings body profile.\n- Logging: SQLite `body_measurements`, and it upgrades the Settings field.\n\nSettings Language row: UI removes it, Monetization makes it real (Arabic).",
+   "Contrast tokens:\n- Logging B1: textSecondary .72, textTertiary .60.\n- UI: .76 / .62, and UI shows that .60 gives 4.48:1, which fails.",
+   "Editing a session's date: UI `moveSession(id, newDate)` keeps the duration; Logging `updateTiming(id, date, durationSeconds)` adds a time picker. Two repository methods do one job.",
+   "Exact alarms: Rest is right that only `USE_EXACT_ALARM` is Play-restricted. Monetization \u00a74.2 and synthesis.md say `SCHEDULE_EXACT_ALARM` is restricted and plan to remove exact timing.",
+   "Duplicate M0 work: `git init`, the RestLimits constants, `RoutineExercise.copyWith` and the active-session smoke test each appear in three or more designs."
+  ],
+  "missing": [
+   "A single owner for the schema: a canonical column registry plus the combined migration order across all five designs. Every doc says \"coordinate\", and none owns it.",
+   "Apple Health / Health Connect sync. It's table stake #10 in synthesis.md, and no design covers it.",
+   "DemoSeeder updates for the new features. The grader and viva see the app through `--dart-define=DEMO_DATA`, but no design seeds programs, set types, previous-session prefill, PR flags, body measurements or Hive favorites and photos. Levels only marks the demo account as onboarded.",
+   "A consolidated course-concept traceability table (concept \u2192 file:line \u2192 demo step), with a demo plan covering an Android phone plus iPad/iOS simulator, so the iOS-only and tablet-only placements are seen.",
+   "Android background-reliability QA for the Egyptian market:\n- OEM battery-killer guidance for Xiaomi, Oppo/Realme, Transsion and Samsung;\n- a real-device test matrix for Android 12-16 covering exact and inexact alarms, notification permission and the cached-app freezer.",
+   "A low-end-Android performance budget for the BackdropFilter glass across the whole app, with automatic \"reduce effects\". Only the session cards go solid in the UI design.",
+   "A plan for large histories: indexed per-exercise queries and incremental HistoryStore updates. Import and sync make 20K+ sets realistic.",
+   "Prefetching demo images for starter-program exercises at onboarding. `main.dart:70-75` prefetches only at launch, and Levels' ProgramInstaller never calls `DemoService.prefetch`, so the first guided workout has no demos offline.",
+   "A local \"erase all data / reset app\" for guest mode, covering SQLite, prefs and Hive, which also satisfies data-subject rights without an account.",
+   "A way to verify the success claims: opt-in, privacy-preserving metrics or a structured beta feedback loop for time to first set, week-2 retention and switching from Strong. Levels has only a debug TTFS log.",
+   "A specification for the routine-sharing file and QR format that Monetization's growth loop relies on. Logging's backup format is a different thing.",
+   "One end-to-end widget test of the core loop: start, three prefilled sets, rate, rest, finish, summary, routine update.",
+   "A custom number keypad with Next and RPE keys, which is Strong's main logging-speed advantage. Every doc defers it to \"later\".",
+   "Rest-alert sound and vibration choice: vibrate only, sound in silent mode, behavior with headphones."
+  ],
+  "cuts": [
+   "Logging's table rebuild together with timed, duration and distance exercises. Defer until after the course, and add `set_type` and `warmup_sets` with ALTER now.",
+   "The custom two-way sync engine (hybrid clock, triggers, outbox, tombstones, rules, merge flows). For Course Phase 4, do Firebase Auth plus a one-way snapshot backup and restore, or defer sync entirely. It is the biggest data-loss risk in the plan.",
+   "All billing, for after the course: RevenueCat, Pro features, the 14-day preview, UpsellPolicy, regional tiers, the prepaid plan, referrals and the Founding lifetime.",
+   "iOS Live Activity (Rest P4b/P4c) and the Android lock-screen actions with the isolate bridge and replay queue. Keep the display-only chronometer notification and the end alert.",
+   "Levels: drop LevelAdvisor and the level-up prompts, calibration, the harder-variant ladder, consistency tiles, the plain-language label map, the \"Something hurt?\" sheet, and all of M5 (A2 wave, `top_set`, `week_offset`, compact logger). Cut the 16 flags to about 6.",
+   "Strong/Hevy CSV import (L) and the backup/restore file with Auto Backup rules. Keep CSV export for the course.",
+   "Supersets and circuits, the rep-max table to 20, hard sets per muscle (it needs the importer re-run and muscle buckets), `bodyweight_factor`/`load_count`, and exercise merge. All after the course.",
+   "UI extras: the Home CarouselView (it duplicates Levels' Change sheet), progress-photo compare, the History heatmap, the landscape session side panel, the tablet two-pane builder, high-contrast \"Gym mode\", the commissioned muscle artwork, the Image.network double-fetch, and the DatabaseHelper singleton factory.",
+   "Rebuilding the custom lens GlassNavBar on NavigationBar. Fix the TalkBack tap mapping directly, and use the NavigationRail migration to show the concept.",
+   "Full Arabic/RTL localization (M7, about 10 days). After the course, but make new copy ARB-ready now.",
+   "Per-item `warmup_rest_seconds` and `next_rest_seconds`. Settings-level values cover most users; keep the per-set overrides.",
+   "Rest's \"Keep 1:45\" button and the separate rest save-back dialog. Fold them into the single summary diff.",
+   "Logging's 600 ms time debounce and the \"Count it\" away-gap heuristic. Keep the Pause button and the in-flight guard."
+  ]
+ }
+]

@@ -336,7 +336,7 @@ class _NewExerciseFormState extends State<_NewExerciseForm> {
             ),
             const SizedBox(height: AppSpacing.md),
             DropdownButtonFormField<String>(
-              value: _group,
+              initialValue: _group,
               dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
               decoration: const InputDecoration(labelText: 'Muscle group'),
               items: [
@@ -346,7 +346,7 @@ class _NewExerciseFormState extends State<_NewExerciseForm> {
             ),
             const SizedBox(height: AppSpacing.md),
             DropdownButtonFormField<String>(
-              value: _equipment,
+              initialValue: _equipment,
               dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
               decoration: const InputDecoration(labelText: 'Equipment'),
               items: [

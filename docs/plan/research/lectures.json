@@ -1,0 +1,693 @@
+{
+ "sources": [
+  {
+   "file": "Lecture 2 - Dart Basics and Widgets.pptx",
+   "concepts": [
+    {
+     "concept": "Project structure: lib/, pubspec.yaml dependencies, flutter pub get",
+     "usedInApp": "yes",
+     "evidence": "pubspec.yaml:36-45 (cupertino_icons, provider, sqflite, image_picker, shared_preferences, intl ...); README.md 'Run' section"
+    },
+    {
+     "concept": "main() + runApp() + MaterialApp(title, theme, home)",
+     "usedInApp": "yes",
+     "evidence": "main.dart:27,77; app.dart:28-32 (title 'Workout Tracker', theme: buildAppTheme, home: AuthGate)"
+    },
+    {
+     "concept": "Single-expression arrow shortcut (void main() => runApp(...)) and => functions generally",
+     "usedInApp": "partially",
+     "evidence": "main is async block (main.dart:27) by necessity; arrow members everywhere e.g. theme/layout.dart:18, state/settings_controller.dart:43-45",
+     "howToInclude": "Nothing to add; arrow syntax is already pervasive"
+    },
+    {
+     "concept": "Dart types String/int/double/num/var/final, nullable ?, string interpolation ${}, for loops, classes/objects",
+     "usedInApp": "yes",
+     "evidence": "utils/units.dart:36 (var); models/user_profile.dart:7-8 (double?); utils/date_grouping.dart:56 (${}); state/active_session_controller.dart:245 (for var i); models/*.dart classes"
+    },
+    {
+     "concept": "Constructors with named args, required, default values, this.-shortcut",
+     "usedInApp": "yes",
+     "evidence": "models/exercise.dart:46-48 (required this.id ...); widgets/buttons.dart:9-17 (this.expand = true, this.height = 54)"
+    },
+    {
+     "concept": "Private members with underscore",
+     "usedInApp": "yes",
+     "evidence": "screens/main_shell.dart:26 (_MainShellState), :27 (_index)"
+    },
+    {
+     "concept": "Scaffold (appBar/body/floatingActionButton slots)",
+     "usedInApp": "partially",
+     "evidence": "Only one Scaffold, inside the custom GlassScaffold (widgets/glass.dart:152-164); only body + bottomNavigationBar slots used; appBar/floatingActionButton/drawer never set",
+     "howToInclude": "Add optional appBar, floatingActionButton, floatingActionButtonLocation and drawer params to GlassScaffold and forward them to the inner Scaffold so screens can use them"
+    },
+    {
+     "concept": "AppBar(title, actions)",
+     "usedInApp": "no",
+     "evidence": "grep 'AppBar(' = 0 hits; screens use custom ScreenHeader (widgets/common.dart:15-70)",
+     "howToInclude": "Pushed screens (Settings, Exercise library, Routine builder) get a transparent AppBar(backgroundColor: Colors.transparent, title: ..., actions: [IconButton(...)]) via the new GlassScaffold.appBar slot; or a SliverAppBar on Home"
+    },
+    {
+     "concept": "Text + TextStyle + TextAlign; Theme.of(context).textTheme",
+     "usedInApp": "yes",
+     "evidence": "widgets/common.dart:33,54-60,128 (TextAlign.center); screens/history_screen.dart:82 (TextStyle)"
+    },
+    {
+     "concept": "Visible vs invisible layout widgets: Column/Row (mainAxisAlignment/crossAxisAlignment), Center, Wrap, ListView",
+     "usedInApp": "yes",
+     "evidence": "widgets/common.dart:40-52; widgets/buttons.dart:56-58 (MainAxisAlignment.center); theme/layout.dart:81 (Wrap)"
+    },
+    {
+     "concept": "Container (width: double.infinity, margin, padding, decoration)",
+     "usedInApp": "yes",
+     "evidence": "widgets/common.dart:517-523 (width: double.infinity, padding, BoxDecoration), :386-389 (margin)"
+    },
+    {
+     "concept": "Padding, SizedBox, Align, Center, ColoredBox, DecoratedBox, ConstrainedBox",
+     "usedInApp": "yes",
+     "evidence": "screens/history_screen.dart:47; screens/trends_screen.dart:101; screens/routine_builder_screen.dart:512; theme/backdrop.dart:53; widgets/glass.dart:77,136"
+    },
+    {
+     "concept": "ElevatedButton (child, onPressed, style: ButtonStyle/ElevatedButton.styleFrom)",
+     "usedInApp": "no",
+     "evidence": "grep 'ElevatedButton' = 0; primary CTA is custom PrimaryButton built from Container+InkWell (widgets/buttons.dart:8-93)",
+     "howToInclude": "Rebuild PrimaryButton on ElevatedButton/FilledButton with ElevatedButton.styleFrom(backgroundColor: p.primary, minimumSize: Size.fromHeight(height), shape: RoundedRectangleBorder(...)); look stays the same, concept becomes visible on every Start/Save button"
+    },
+    {
+     "concept": "TextButton with style foregroundColor",
+     "usedInApp": "yes",
+     "evidence": "theme/app_theme.dart:154-155 (TextButton.styleFrom(foregroundColor: p.accent)); screens/settings_screen.dart:298-308"
+    },
+    {
+     "concept": "onPressed with named function reference vs anonymous function () => / (){}",
+     "usedInApp": "yes",
+     "evidence": "screens/exercise_library_screen.dart:77 (onPressed: _createCustom); screens/settings_screen.dart:77-78 (() => _editName(...))"
+    },
+    {
+     "concept": "StatelessWidget vs StatefulWidget, createState(), State<T>, setState()",
+     "usedInApp": "yes",
+     "evidence": "59 StatelessWidget / 16 StatefulWidget classes; screens/main_shell.dart:15-38 (createState + setState(() => _index = i)); screens/history_screen.dart:72"
+    },
+    {
+     "concept": "Custom widgets in separate files, imported and reused",
+     "usedInApp": "yes",
+     "evidence": "widgets/buttons.dart, widgets/common.dart, widgets/glass.dart imported by every screen (e.g. screens/settings_screen.dart:15-18)"
+    },
+    {
+     "concept": "Callbacks passed into custom widgets: VoidCallback (no args) vs Function with args",
+     "usedInApp": "yes",
+     "evidence": "widgets/buttons.dart:20 (VoidCallback? onPressed); widgets/common.dart:471 (ValueChanged<int> onChanged); widgets/exercise_details_sheet.dart:270 (void Function(bool, Side?))"
+    },
+    {
+     "concept": "Map<K,V> / List<Map<String,Object>> as a data structure",
+     "usedInApp": "partially",
+     "evidence": "Map<String,Object?> only for DB rows (models/exercise.dart:116-129) and JSON (db/library_seed.dart:29-40); no List<Map> literal data",
+     "howToInclude": "Optional: an RPE guide or 'workout finish summary' table held as List<Map<String,Object>> (see Lab 2 row)"
+    },
+    {
+     "concept": "Generating widgets from data with .map((x){...}).toList() and the spread operator ...",
+     "usedInApp": "partially",
+     "evidence": "Spread + collection-for used (screens/exercise_library_screen.dart:112-119; widgets/common.dart:42); .map().toList() used on data (screens/trends_screen.dart:59) but never to build widgets",
+     "howToInclude": "In ExerciseLibraryScreen chips: ...MuscleGroups.all.map((g) => GlassChip(...)).toList() instead of the for-loop, so the lecture's pattern is literally visible"
+    },
+    {
+     "concept": "Ternary ? : for conditional widget trees",
+     "usedInApp": "yes",
+     "evidence": "screens/exercise_library_screen.dart:125-141 (results.isEmpty ? ... : LayoutBuilder(...)); screens/main_shell.dart:44-58"
+    },
+    {
+     "concept": "Icon(Icons.x)",
+     "usedInApp": "yes",
+     "evidence": "screens/settings_screen.dart:218; widgets/common.dart:284-291"
+    },
+    {
+     "concept": "Material components catalog: AlertDialog, BottomSheet, SnackBar, ListTile, Divider, Tooltip, PopupMenuButton, DropdownButton, IconButton, CircularProgressIndicator, LinearProgressIndicator",
+     "usedInApp": "yes",
+     "evidence": "screens/settings_screen.dart:285 (AlertDialog), :216 (ListTile), :133 (Divider); widgets/common.dart:353 (bottom sheet), :459 (SnackBar), :480 (IconButton); screens/routines_screen.dart:135 (PopupMenuButton); screens/exercise_library_screen.dart:338 (DropdownButtonFormField); screens/trends_screen.dart:424 (LinearProgressIndicator)"
+    },
+    {
+     "concept": "Catalog widgets not used: Checkbox, Radio, Slider, Chip, OutlinedButton, ExpansionTile/ExpansionPanel, SimpleDialog, CircleAvatar",
+     "usedInApp": "no",
+     "evidence": "grep = 0 hits for each",
+     "howToInclude": "Checkbox: tick off a set as done in Active Session; Slider.adaptive: RPE 1-10 or default rest; ExpansionTile: collapsible exercise instructions in exercise_details_sheet; CircleAvatar: UserAvatar (widgets/common.dart:556); OutlinedButton: 'Or start a freeform workout' (home_screen.dart)"
+    },
+    {
+     "concept": "New Material 3 widgets: FilledButton, SegmentedButton, NavigationBar, NavigationRail, NavigationDrawer, SearchBar/SearchAnchor, Badge, FilterChip/ChoiceChip, MenuAnchor, DropdownMenu, CarouselView",
+     "usedInApp": "no",
+     "evidence": "All replaced by custom glass equivalents: GlassSegmented (widgets/common.dart:176), GlassChip (:142), GlassNavBar/GlassNavRail (widgets/glass_nav_bar.dart:21,310), TextField search (exercise_library_screen.dart:83), PopupMenuButton (routines_screen.dart:135)",
+     "howToInclude": "SegmentedButton for kg/lb in Settings; FilterChip for muscle-group filter in library; SearchBar for library search; Badge on the History nav icon for in-progress workouts; CarouselView for routines on Home or demo frames; FilledButton for PrimaryButton"
+    },
+    {
+     "concept": "Dart DevTools (widget inspector, performance)",
+     "usedInApp": "partially",
+     "evidence": "Tooling, not code; app has its own frame-timing logger utils/perf_log.dart:16-18",
+     "howToInclude": "Show DevTools Widget Inspector on the Active Session screen during the demo/viva"
+    }
+   ]
+  },
+  {
+   "file": "Lecture 3 - Cards, ListViews, Input and SQLite.pptx",
+   "concepts": [
+    {
+     "concept": "Card (elevation, margin, child)",
+     "usedInApp": "no",
+     "evidence": "grep 'Card(' = 0; all surfaces are custom GlassPanel (widgets/glass.dart:35-106)",
+     "howToInclude": "Make GlassPanel return Card(color: Colors.transparent, elevation: 0, margin: EdgeInsets.zero, shape: RoundedRectangleBorder(...), clipBehavior: Clip.antiAlias, child: BackdropFilter...) so every routine/session/stat card is a real Card"
+    },
+    {
+     "concept": "Model class with required named fields incl. DateTime",
+     "usedInApp": "yes",
+     "evidence": "models/workout_session.dart:4,13 (required this.date, final DateTime date); models/set_entry.dart"
+    },
+    {
+     "concept": "BoxDecoration(border: Border.all()), FontWeight, Colors.grey style text",
+     "usedInApp": "yes",
+     "evidence": "widgets/common.dart:302-310, 306; screens/settings_screen.dart:344-346"
+    },
+    {
+     "concept": "intl package: DateFormat('...').format, DateFormat.yMd/jm",
+     "usedInApp": "yes",
+     "evidence": "pubspec.yaml:45; screens/home_screen.dart:59 (DateFormat('EEEE, MMMM d')), :287 (DateFormat.jm()); utils/date_grouping.dart:51-71"
+    },
+    {
+     "concept": "TextField + InputDecoration(labelText)",
+     "usedInApp": "yes",
+     "evidence": "screens/exercise_library_screen.dart:83-97 (TextField search); screens/settings_screen.dart:289-295, 464-491 (TextFormField labelText)"
+    },
+    {
+     "concept": "TextEditingController, reading .text, disposing",
+     "usedInApp": "yes",
+     "evidence": "screens/settings_screen.dart:387-388, 417-421, 426-429"
+    },
+    {
+     "concept": "Form input -> stateful parent via callback passed through constructor (NewExWidget/ExListWidget pattern)",
+     "usedInApp": "partially",
+     "evidence": "Constructor callbacks exist (screens/routine_builder_screen.dart:398-403 onRestChanged/onRemove) but shared lists live in Provider ChangeNotifier stores (main.dart:77-95), not a stateful parent with setState",
+     "howToInclude": "Fine as is; point out in viva that stores are the 'lifted state' and child widgets still receive callbacks via constructors"
+    },
+    {
+     "concept": "SingleChildScrollView for overflowing content",
+     "usedInApp": "yes",
+     "evidence": "screens/auth_screen.dart:74; widgets/session_tile.dart:119; screens/exercise_library_screen.dart:322"
+    },
+    {
+     "concept": "ListView(children: [...])",
+     "usedInApp": "yes",
+     "evidence": "screens/home_screen.dart:54; screens/routines_screen.dart:26"
+    },
+    {
+     "concept": "ListView.builder(itemCount, itemBuilder: (ctx, index))",
+     "usedInApp": "yes",
+     "evidence": "screens/exercise_library_screen.dart:161-184; also ReorderableListView.builder screens/routine_builder_screen.dart:253 and ListView.separated screens/settings_screen.dart:117"
+    },
+    {
+     "concept": "Fixed-height container around a ListView for partial scrolling",
+     "usedInApp": "yes",
+     "evidence": "screens/settings_screen.dart:115-131 (SizedBox(height: 132) around horizontal ListView.separated)"
+    },
+    {
+     "concept": "AppBar actions with IconButton(icon: Icon(Icons.add))",
+     "usedInApp": "partially",
+     "evidence": "Custom ScreenHeader(actions: [...]) with GlassIconButton (widgets/common.dart:27,65; screens/routines_screen.dart:34-47); IconButton itself used (widgets/common.dart:480, screens/routine_builder_screen.dart:452)",
+     "howToInclude": "Same AppBar migration as Lecture 2: put the '+' New routine IconButton in AppBar.actions"
+    },
+    {
+     "concept": "FloatingActionButton + floatingActionButtonLocation",
+     "usedInApp": "no",
+     "evidence": "grep 'FloatingActionButton' = 0",
+     "howToInclude": "Routines tab: FloatingActionButton.extended(icon: Icons.add, label: 'New routine') (like El Matbakh's 'Add Dish'); or 'Add exercise' FAB on Active Session. Use endFloat and lift it above the floating GlassNavBar (navClearance)"
+    },
+    {
+     "concept": "showModalBottomSheet(context, builder) holding an input form",
+     "usedInApp": "yes",
+     "evidence": "widgets/common.dart:349-407 (showGlassSheet wraps showModalBottomSheet at :353); used for New exercise form screens/exercise_library_screen.dart:52-55"
+    },
+    {
+     "concept": "Navigator.of(context).pop() to close the sheet after submit",
+     "usedInApp": "yes",
+     "evidence": "screens/exercise_library_screen.dart:316 (nav.pop(e) returning the created exercise)"
+    },
+    {
+     "concept": "Computing a total over the list (calculateTotal)",
+     "usedInApp": "yes",
+     "evidence": "screens/home_screen.dart:46-48 (weekly volume via fold); services/stats_service.dart:22 totalVolume"
+    },
+    {
+     "concept": "Expanded to take remaining space",
+     "usedInApp": "yes",
+     "evidence": "screens/history_screen.dart:80; widgets/glass.dart:142"
+    },
+    {
+     "concept": "showDatePicker(initialDate, firstDate, lastDate).then(...) with null check on cancel",
+     "usedInApp": "no",
+     "evidence": "grep 'showDatePicker|.then(' = 0; app uses async/await only",
+     "howToInclude": "Session detail sheet (widgets/session_tile.dart:97-130): 'Change date' button -> showDatePicker(firstDate: 2019, lastDate: now).then((picked){ if (picked == null) return; ... }) then update workout_sessions.date; or 'Log past workout' on History; or a deadline date for goals"
+    },
+    {
+     "concept": "Delete an item: IconButton(Icons.delete) + removeWhere by id",
+     "usedInApp": "yes",
+     "evidence": "state/active_session_controller.dart:243 (removeWhere); screens/routine_builder_screen.dart:452-456 (remove IconButton); screens/active_session_screen.dart:782-795 (swipe-to-delete Dismissible); db/repositories/session_repository.dart:37-38"
+    },
+    {
+     "concept": "Custom font in assets + ThemeData(fontFamily)",
+     "usedInApp": "yes",
+     "evidence": "pubspec.yaml:77-90 (BigShoulders, Barlow); theme/app_theme.dart:79 (fontFamily: AppType.body)"
+    },
+    {
+     "concept": "sqflite plugin + path join + getDatabasesPath",
+     "usedInApp": "yes",
+     "evidence": "pubspec.yaml:38; db/database_helper.dart:1-2, 34"
+    },
+    {
+     "concept": "DatabaseHelper singleton (private constructor, static _instance, factory, lazy Future<Database> get database)",
+     "usedInApp": "partially",
+     "evidence": "Private ctor db/database_helper.dart:19 and static async open() :28-45; one instance shared via Provider.value (main.dart:80) instead of static _instance + factory",
+     "howToInclude": "Optionally add 'static DatabaseHelper? _instance; factory DatabaseHelper() => _instance!' set inside open(), keeping open(factory:, path:) for tests, so the singleton slide is visible"
+    },
+    {
+     "concept": "openDatabase(path, version, onCreate) with CREATE TABLE",
+     "usedInApp": "yes",
+     "evidence": "db/database_helper.dart:33-59, 99-185 (7 tables, FKs, CHECKs; also onUpgrade migrations :61-97)"
+    },
+    {
+     "concept": "CRUD: insert / query(orderBy, where, whereArgs) / update / delete with toMap/fromMap",
+     "usedInApp": "yes",
+     "evidence": "db/repositories/session_repository.dart:13-48 (query orderBy 'date DESC' :14, update where 'id = ?' :26-34, delete :37-38); models/exercise.dart:116-145"
+    },
+    {
+     "concept": "SQLite 'settings' key/value table (slide 82)",
+     "usedInApp": "no",
+     "evidence": "No settings table; settings are in SharedPreferences (state/settings_controller.dart:11-19)",
+     "howToInclude": "Do not add; it would be a third store for the same data. Mention in viva that SharedPreferences (Lecture 5) replaces it"
+    },
+    {
+     "concept": "async/await and Future<T> for DB access",
+     "usedInApp": "yes",
+     "evidence": "db/repositories/session_repository.dart:13-16; main.dart:33"
+    }
+   ]
+  },
+  {
+   "file": "Lecture 4 - Responsive and Adaptive Design.pptx",
+   "concepts": [
+    {
+     "concept": "Responsive: different layout depending on available space",
+     "usedInApp": "yes",
+     "evidence": "theme/layout.dart:48-128 (AdaptiveColumns, AdaptiveSplit); screens/home_screen.dart (AdaptiveSplit breakpoint 820); screens/settings_screen.dart:37-38"
+    },
+    {
+     "concept": "MediaQuery.of(context).size.height * fraction (dynamic sizing)",
+     "usedInApp": "partially",
+     "evidence": "MediaQuery.sizeOf used only for size classes (theme/layout.dart:26; widgets/orientation_policy.dart:20); no fractional sizing",
+     "howToInclude": "Size the Welcome BarbellHero or the rest-timer ring / Trends chart as MediaQuery.of(context).size.height * 0.25 (minus padding.top)"
+    },
+    {
+     "concept": "WidgetsFlutterBinding.ensureInitialized + SystemChrome.setPreferredOrientations",
+     "usedInApp": "yes",
+     "evidence": "main.dart:28; widgets/orientation_policy.dart:25-27 (phones portraitUp, tablets free)"
+    },
+    {
+     "concept": "Switch with onChanged/setState to show/hide a section; if (cond) widget inside children",
+     "usedInApp": "yes",
+     "evidence": "screens/settings_screen.dart:200-213 (switch); widgets/common.dart:42,58 (collection-if)"
+    },
+    {
+     "concept": "Switch.adaptive / SwitchListTile.adaptive",
+     "usedInApp": "yes",
+     "evidence": "screens/settings_screen.dart:134, 200; widgets/exercise_details_sheet.dart:281"
+    },
+    {
+     "concept": "CircularProgressIndicator.adaptive",
+     "usedInApp": "yes",
+     "evidence": "widgets/buttons.dart:64; widgets/exercise_demo.dart:76"
+    },
+    {
+     "concept": "Slider.adaptive",
+     "usedInApp": "no",
+     "evidence": "grep 'Slider' = 0",
+     "howToInclude": "RPE picker in Active Session (screens/active_session_screen.dart:686-710) or default-rest in Settings as Slider.adaptive(min: 15, max: 600, divisions: 39)"
+    },
+    {
+     "concept": "Icons.adaptive.*",
+     "usedInApp": "no",
+     "evidence": "ScreenHeader always uses Icons.arrow_back_ios_new_rounded (widgets/common.dart:44)",
+     "howToInclude": "Icons.adaptive.arrow_back in ScreenHeader; Icons.adaptive.more for the routine card menu (screens/routines_screen.dart:137)"
+    },
+    {
+     "concept": "LayoutBuilder(builder: (context, constraints)) with constraints.maxWidth",
+     "usedInApp": "yes",
+     "evidence": "theme/layout.dart:66-86, 111-126; screens/exercise_library_screen.dart:141-146; screens/welcome_screen.dart:25"
+    },
+    {
+     "concept": "Breakpoint strategy compact <600 / medium 600-840 / expanded >840",
+     "usedInApp": "yes",
+     "evidence": "theme/layout.dart:8-23 (WindowSize.of)"
+    },
+    {
+     "concept": "NavigationRail on medium/expanded widths",
+     "usedInApp": "partially",
+     "evidence": "Custom GlassNavRail, only at expanded >=840 (screens/main_shell.dart:42-46; theme/layout.dart:29; widgets/glass_nav_bar.dart:310)",
+     "howToInclude": "Build GlassNavRail on Flutter's NavigationRail (backgroundColor transparent inside a GlassPanel) and switch to it from medium (>=600) as the slide's table says"
+    },
+    {
+     "concept": "Platform.isIOS / isAndroid from dart:io to show/hide content (e.g. hide FAB on iOS)",
+     "usedInApp": "partially",
+     "evidence": "Uses Theme.of(context).platform == TargetPlatform.iOS (widgets/common.dart:420; widgets/keyboard_dismiss.dart:25); dart:io imported only for File (services/photo_service.dart:1)",
+     "howToInclude": "When the FAB is added: Platform.isIOS ? null : FloatingActionButton(...), with the '+' kept in the header on iOS (exact slide 14 example)"
+    },
+    {
+     "concept": "Detecting orientation: MediaQuery.of(context).orientation / OrientationBuilder",
+     "usedInApp": "no",
+     "evidence": "grep 'Orientation.|OrientationBuilder' = 0 (only DeviceOrientation lock)",
+     "howToInclude": "Tablets still rotate: in ActiveSessionScreen or TrendsScreen use OrientationBuilder to put rest timer/chart beside the list in landscape; slide's exercise: show a 'chart only' switch only in landscape on Trends"
+    },
+    {
+     "concept": "Keyboard covering bottom sheet: Padding(bottom: MediaQuery.of(context).viewInsets.bottom) + SingleChildScrollView",
+     "usedInApp": "yes",
+     "evidence": "widgets/common.dart:361-363; screens/exercise_library_screen.dart:322; widgets/keyboard_dismiss.dart:24"
+    },
+    {
+     "concept": "CupertinoPageScaffold + CupertinoNavigationBar chosen by platform (PreferredSizeWidget appBar variable)",
+     "usedInApp": "no",
+     "evidence": "grep 'CupertinoPageScaffold|CupertinoNavigationBar' = 0",
+     "howToInclude": "Settings screen (pushed, simple): final PreferredSizeWidget bar = Platform.isIOS ? CupertinoNavigationBar(middle: Text('Settings')) : AppBar(title: Text('Settings')); return Platform.isIOS ? CupertinoPageScaffold(navigationBar: bar, child: body) : Scaffold(appBar: bar, body: body)"
+    },
+    {
+     "concept": "Custom adaptive widget class (AdaptiveFlatButton: CupertinoButton vs TextButton)",
+     "usedInApp": "partially",
+     "evidence": "Adaptive helper function confirmDialog picks CupertinoDialogAction vs TextButton (widgets/common.dart:412-454); no CupertinoButton or adaptive button class",
+     "howToInclude": "Add widgets/adaptive_button.dart (CupertinoButton on iOS, TextButton on Android) and use it for 'Keep going' (screens/active_session_screen.dart:139) and dialog Cancel/Save buttons"
+    },
+    {
+     "concept": "CupertinoIcons",
+     "usedInApp": "no",
+     "evidence": "cupertino_icons in pubspec.yaml:36 but CupertinoIcons never referenced",
+     "howToInclude": "Nav items on iOS: CupertinoIcons.house / list_bullet / calendar / chart_bar (screens/main_shell.dart:29-34)"
+    },
+    {
+     "concept": "Cupertino route transitions on iOS",
+     "usedInApp": "yes",
+     "evidence": "theme/app_theme.dart:99 (TargetPlatform.iOS: CupertinoPageTransitionsBuilder())"
+    },
+    {
+     "concept": "const constructors/widgets for efficiency",
+     "usedInApp": "yes",
+     "evidence": "app.dart:14; screens/settings_screen.dart:89-93; screens/main_shell.dart:49-54"
+    },
+    {
+     "concept": "Widget lifecycle: initState, didUpdateWidget, didChangeDependencies, dispose",
+     "usedInApp": "yes",
+     "evidence": "screens/settings_screen.dart:395-430; widgets/glass_nav_bar.dart:59-60"
+    },
+    {
+     "concept": "App lifecycle: WidgetsBindingObserver.didChangeAppLifecycleState (paused/resumed)",
+     "usedInApp": "no",
+     "evidence": "grep 'Lifecycle|AppLifecycleState' = 0; rest notification is scheduled up-front (services/rest_alert_service.dart:60-90)",
+     "howToInclude": "ActiveSessionScreen mixes in WidgetsBindingObserver: on paused -> schedule the rest-over notification for the remaining time; on resumed -> cancel it and refresh the timer UI (mirrors the streaming example)"
+    },
+    {
+     "concept": "Keys: ValueKey(id) on list items, super.key",
+     "usedInApp": "yes",
+     "evidence": "screens/active_session_screen.dart:783 (ValueKey of set ids), :443 (ObjectKey); app.dart:53-54; screens/routine_builder_screen.dart:38 (UniqueKey)"
+    }
+   ]
+  },
+  {
+   "file": "Lecture 5 - Navigation, Hive and Images.pptx",
+   "concepts": [
+    {
+     "concept": "Model classes + dummy/seed data list",
+     "usedInApp": "yes",
+     "evidence": "models/exercise.dart; db/seed_data.dart (seedExercises used at db/database_helper.dart:54-56); assets/data/exercises.json via db/library_seed.dart:23-40"
+    },
+    {
+     "concept": "GridView.count(crossAxisCount, crossAxisSpacing)",
+     "usedInApp": "no",
+     "evidence": "grep 'GridView' = 0; grids are hand-built rows (screens/exercise_library_screen.dart:141-184) and Wrap (theme/layout.dart:81)",
+     "howToInclude": "'Browse by muscle' grid on Exercise Library: GridView.count(crossAxisCount: 2) of muscle-group cards (Chest, Back, Legs...) that open the filtered list, exactly like El Matbakh's category grid -> kitchen screen; or Home stat tiles"
+    },
+    {
+     "concept": "Navigator.of(context).push(MaterialPageRoute(builder: ...)) and pop()",
+     "usedInApp": "yes",
+     "evidence": "screens/home_screen.dart:64-67; screens/routines_screen.dart:38-39; screens/workout_launcher.dart:36-39"
+    },
+    {
+     "concept": "Passing data to a screen through its constructor",
+     "usedInApp": "yes",
+     "evidence": "screens/routine_builder_screen.dart:25-27 (RoutineBuilderScreen(routine: routine)); screens/workout_launcher.dart:38 (ActiveSessionScreen(controller: controller))"
+    },
+    {
+     "concept": "Returning data from a route (await push<T>, pop(value))",
+     "usedInApp": "yes",
+     "evidence": "screens/active_session_screen.dart:61-72 (push<List<Exercise>>); screens/exercise_library_screen.dart:200 (pop(List<Exercise>.of(_selected)))"
+    },
+    {
+     "concept": "CupertinoPageRoute for iOS",
+     "usedInApp": "partially",
+     "evidence": "Theme-level CupertinoPageTransitionsBuilder (theme/app_theme.dart:99) gives MaterialPageRoute iOS transitions; CupertinoPageRoute itself not used",
+     "howToInclude": "Acceptable; optionally Platform.isIOS ? CupertinoPageRoute(...) : MaterialPageRoute(...) in openRoutineBuilder"
+    },
+    {
+     "concept": "GestureDetector / InkWell to make a container tappable; gesture list (onTap, onLongPress, onDoubleTap, drag)",
+     "usedInApp": "yes",
+     "evidence": "screens/home_screen.dart:64; widgets/glass.dart:64-75 (InkWell onTap/onLongPress); screens/trends_screen.dart:379 (onLongPress); widgets/glass_nav_bar.dart:130-135 (onHorizontalDrag*)"
+    },
+    {
+     "concept": "Named routes: MaterialApp routes map, '/' convention, initialRoute",
+     "usedInApp": "no",
+     "evidence": "app.dart:32 uses home: AuthGate; grep 'routes:|initialRoute' = 0",
+     "howToInclude": "In app.dart: routes: {'/': (_) => AuthGate(), '/settings': (_) => SettingsScreen(), '/library': (_) => ExerciseLibraryScreen(), '/routine-builder': (_) => RoutineBuilderScreen()}, initialRoute: '/' (remove home:)"
+    },
+    {
+     "concept": "pushNamed(route, arguments: {...}) + ModalRoute.of(context)!.settings.arguments as Map",
+     "usedInApp": "no",
+     "evidence": "grep 'pushNamed|ModalRoute' = 0",
+     "howToInclude": "Home avatar -> pushNamed('/settings') (screens/home_screen.dart:65); openRoutineBuilder -> pushNamed('/routine-builder', arguments: {'routine': routine}) and read it with ModalRoute in RoutineBuilderScreen; library pick mode via arguments {'pickMode': true, 'alreadyAdded': ids}"
+    },
+    {
+     "concept": "go_router (mentioned as further reading)",
+     "usedInApp": "no",
+     "evidence": "not in pubspec",
+     "howToInclude": "Optional; not needed. Named routes cover the course requirement"
+    },
+    {
+     "concept": "Filtering lists with where(...).toList() / contains",
+     "usedInApp": "yes",
+     "evidence": "screens/home_screen.dart:46; state/active_session_controller.dart:241; LibraryStore.search used at screens/exercise_library_screen.dart:65"
+    },
+    {
+     "concept": "Stack + Positioned / Positioned.fill + ClipRRect overlay",
+     "usedInApp": "yes",
+     "evidence": "widgets/common.dart:322-343; widgets/glass_nav_bar.dart:168; widgets/glass.dart:91"
+    },
+    {
+     "concept": "Image.network(url, fit: BoxFit.cover)",
+     "usedInApp": "no",
+     "evidence": "Remote demo frames are downloaded with http and cached (services/demo_service.dart:53-70) then shown with Image.file (widgets/exercise_demo.dart:108,115)",
+     "howToInclude": "In ExerciseDemo, while the cache download is still in flight, show Image.network(DemoService.baseUrl + path, loadingBuilder:, errorBuilder:) and switch to Image.file once cached (keeps offline-first)"
+    },
+    {
+     "concept": "Image.asset with bundled image assets",
+     "usedInApp": "no",
+     "evidence": "pubspec.yaml:73-74 bundles only assets/data/exercises.json; no image assets (not explicitly shown in slides, but in the catalog 'Assets, images and icons')",
+     "howToInclude": "Bundle muscle-group illustrations for the GridView cards above, or a logo on the Welcome screen, and show them with Image.asset"
+    },
+    {
+     "concept": "Card with RoundedRectangleBorder shape + elevation, wrapped in InkWell",
+     "usedInApp": "partially",
+     "evidence": "InkWell (widgets/glass.dart:67) and RoundedRectangleBorder (screens/routines_screen.dart:139) used, but no Card",
+     "howToInclude": "See Lecture 3 Card row: GlassPanel built on Card(shape: RoundedRectangleBorder(...))"
+    },
+    {
+     "concept": "Tabs: DefaultTabController + TabBar(tabs: [Tab(icon)]) + TabBarView",
+     "usedInApp": "no",
+     "evidence": "grep 'TabBar|DefaultTabController' = 0",
+     "howToInclude": "TrendsScreen (547 lines, distinct sections): DefaultTabController(length: 3) with tabs Progress / Records / Goals; or History List / Calendar"
+    },
+    {
+     "concept": "BottomNavigationBar(items, currentIndex, onTap) with setState switching pages by index",
+     "usedInApp": "partially",
+     "evidence": "Custom GlassNavBar(items, index, onChanged) (screens/main_shell.dart:56-58), setState in _select (:36-38), IndexedStack body by index (:47)",
+     "howToInclude": "Keep the custom bar but explain it is the same index/onTap pattern; or build it on NavigationBar/BottomNavigationBar with transparent background"
+    },
+    {
+     "concept": "Drawer + ListTile navigation (drawer: MainDrawer())",
+     "usedInApp": "no",
+     "evidence": "grep 'Drawer' = 0; ListTile exists (screens/settings_screen.dart:216)",
+     "howToInclude": "MainDrawer with ListTiles: Exercise library, Settings, Log out; opened from a menu icon in the Home ScreenHeader via the new GlassScaffold.drawer slot (Scaffold.of(context).openDrawer())"
+    },
+    {
+     "concept": "SwitchListTile(title, subtitle, value, onChanged)",
+     "usedInApp": "yes",
+     "evidence": "screens/settings_screen.dart:200-213 ('Alert when rest ends')"
+    },
+    {
+     "concept": "SharedPreferences: getInstance, getBool/getInt/getString ?? default, setX, remove",
+     "usedInApp": "yes",
+     "evidence": "main.dart:35; state/settings_controller.dart:11-19 (?? defaults), :37-41 (setBool); state/auth_controller.dart:35 (getString), :70 (remove)"
+    },
+    {
+     "concept": "Loading prefs in initState() through an async function then setState",
+     "usedInApp": "partially",
+     "evidence": "Prefs are read synchronously in the SettingsController constructor (state/settings_controller.dart:11-19); the initState-async-load-setState pattern is used for the body profile (screens/settings_screen.dart:395-412)",
+     "howToInclude": "Fine; point to settings_screen.dart:395-412 as the same lifecycle pattern"
+    },
+    {
+     "concept": "Using stored preferences to filter/alter what other screens show",
+     "usedInApp": "yes",
+     "evidence": "kg/lb unit pref applied across screens (screens/settings_screen.dart:441; screens/active_session_screen.dart:94); default rest pref used when starting a workout (screens/workout_launcher.dart:34)"
+    },
+    {
+     "concept": "Hive setup: hive + hive_flutter, Hive.initFlutter(), openBox before runApp",
+     "usedInApp": "no",
+     "evidence": "grep 'Hive|hive' = 0 in lib and pubspec.yaml",
+     "howToInclude": "main.dart after ensureInitialized(): await Hive.initFlutter(); await Hive.openBox('favorites'); await Hive.openBox('progress_photos');"
+    },
+    {
+     "concept": "Hive CRUD without adapters: box.put(id, Map), box.get, box.delete, DateTime as epoch ms",
+     "usedInApp": "no",
+     "evidence": "not present",
+     "howToInclude": "Favorite exercises: star toggle in the exercise details sheet -> Hive.box('favorites').put(exercise.id, true) / delete(id); progress photos: box.put(id, {'imagePath':..., 'takenAt': ms, 'weightKg':...})"
+    },
+    {
+     "concept": "Reactive UI: box.listenable() + ValueListenableBuilder",
+     "usedInApp": "no",
+     "evidence": "grep 'ValueListenableBuilder|listenable' = 0",
+     "howToInclude": "Wrap the Exercise Library list (or a new 'Favorites' chip filter) in ValueListenableBuilder(valueListenable: Hive.box('favorites').listenable(), ...) so stars update instantly"
+    },
+    {
+     "concept": "image_picker: pickImage(source: gallery/camera, imageQuality, maxWidth, maxHeight) returning XFile",
+     "usedInApp": "yes",
+     "evidence": "services/photo_service.dart:45-57; widgets/exercise_details_sheet.dart:231, 241 (camera / gallery buttons)"
+    },
+    {
+     "concept": "iOS Info.plist NSCameraUsageDescription / NSPhotoLibraryUsageDescription",
+     "usedInApp": "yes",
+     "evidence": "ios/Runner/Info.plist:61-64"
+    },
+    {
+     "concept": "Copy XFile into getApplicationDocumentsDirectory with path.join + timestamped name",
+     "usedInApp": "yes",
+     "evidence": "services/photo_service.dart:32-33, 59-64"
+    },
+    {
+     "concept": "Save the image path in Hive",
+     "usedInApp": "partially",
+     "evidence": "Relative path saved in SQLite exercises.machine_photo_url (db/repositories/exercise_repository.dart:29)",
+     "howToInclude": "Keep machine photos in SQLite (exercise row); store body progress photo paths in the Hive 'progress_photos' box as on slide 94"
+    },
+    {
+     "concept": "Image.file with File(path).existsSync() check and Icon fallback",
+     "usedInApp": "yes",
+     "evidence": "widgets/common.dart:297, 312-319; services/photo_service.dart:35-39"
+    },
+    {
+     "concept": "pickMultiImage / preferredCameraDevice (front camera)",
+     "usedInApp": "no",
+     "evidence": "grep = 0",
+     "howToInclude": "Progress photos: pickImage(source: ImageSource.camera, preferredCameraDevice: CameraDevice.front) for mirror selfies; pickMultiImage to import several at once"
+    },
+    {
+     "concept": "Delete/replace image file together with its record",
+     "usedInApp": "yes",
+     "evidence": "state/library_store.dart:84 (deletes old photo on replace); services/photo_service.dart:68-71"
+    },
+    {
+     "concept": "AlertDialog containing a form (New Recipe dialog) and FloatingActionButton.extended ('Add Dish') from the demo screenshots",
+     "usedInApp": "partially",
+     "evidence": "AlertDialog + Form + TextFormField: screens/settings_screen.dart:283-312; FAB.extended not used",
+     "howToInclude": "FloatingActionButton.extended('New routine') on Routines tab"
+    }
+   ]
+  },
+  {
+   "file": "Lab 2 - Signal Room Flutter App.pdf",
+   "concepts": [
+    {
+     "concept": "Content modelled as List<Map<String,Object>> with nested answer lists",
+     "usedInApp": "partially",
+     "evidence": "App uses typed models; nested Map/List decoding only from JSON (db/library_seed.dart:29-40)",
+     "howToInclude": "RPE guide (screens/active_session_screen.dart:731-760) as a List<Map<String,Object>> of {'value': 8, 'label': 'Could do 2 more'} rendered with ...list.map(...)"
+    },
+    {
+     "concept": "Variable number of buttons generated from data",
+     "usedInApp": "yes",
+     "evidence": "screens/exercise_library_screen.dart:112-119 (chips per muscle group); screens/routines_screen.dart:149-157 (PopupMenuItems built conditionally)"
+    },
+    {
+     "concept": "Child button reports a value to parent through a callback with argument",
+     "usedInApp": "yes",
+     "evidence": "widgets/common.dart:471-483 (RestStepper onChanged(next)); screens/active_session_screen.dart:710 (updateDraft(item, rpe: r))"
+    },
+    {
+     "concept": "Weighted score formula -> percentage",
+     "usedInApp": "partially",
+     "evidence": "services/stats_service.dart:12 (estimated 1RM), :22 (volume = sum reps*weight), :143-144 (goal progress 0..1 shown at screens/trends_screen.dart:424)",
+     "howToInclude": "Workout-finish summary: % of planned volume = sum(actual reps*weight) / sum(target sets*reps*weight) * 100"
+    },
+    {
+     "concept": "Final result screen with threshold-based profile (0-49 / 50-74 / 75-100)",
+     "usedInApp": "no",
+     "evidence": "Finishing a workout only shows a SnackBar (screens/active_session_screen.dart:108)",
+     "howToInclude": "Push a WorkoutSummaryScreen after Finish that shows the % and a label by threshold (e.g. Light day / Solid session / On target / PR day)"
+    },
+    {
+     "concept": "Restart that clears selected values and returns to the start (setState reset)",
+     "usedInApp": "partially",
+     "evidence": "Discard workout (screens/active_session_screen.dart:136; _c.discard() at :104)",
+     "howToInclude": "'Start again' button on the summary screen that resets and relaunches the same routine"
+    }
+   ]
+  },
+  {
+   "file": "Assignment 1 - Flutter Setup and First App.pdf",
+   "concepts": [
+    {
+     "concept": "Flutter + Android Studio setup, run on emulator",
+     "usedInApp": "yes",
+     "evidence": "README.md Run section; android/ and ios/ hosts configured"
+    },
+    {
+     "concept": "Change app bar title",
+     "usedInApp": "partially",
+     "evidence": "No AppBar; titles come from ScreenHeader (widgets/common.dart:54-57)",
+     "howToInclude": "Covered once AppBars are added (Lecture 2 row)"
+    },
+    {
+     "concept": "Change the app name",
+     "usedInApp": "yes",
+     "evidence": "ios/Runner/Info.plist:7-8 and android/app/src/main/AndroidManifest.xml:7 ('Workout Tracker'); app.dart:29. pubspec.yaml:2 description still 'A new Flutter project.'",
+     "howToInclude": "Update pubspec.yaml description"
+    },
+    {
+     "concept": "Change the shape of the floating action button",
+     "usedInApp": "no",
+     "evidence": "No FAB",
+     "howToInclude": "Give the new Routines FAB shape: RoundedRectangleBorder(borderRadius: AppRadii.md) or StadiumBorder to match the plate style"
+    },
+    {
+     "concept": "Dark/light mode toggle",
+     "usedInApp": "no",
+     "evidence": "theme/app_theme.dart:77 hardcodes Brightness.dark; 'Dark mode' SwitchListTile is disabled (screens/settings_screen.dart:134-146: value: true, onChanged: null)",
+     "howToInclude": "Add a light AppPalette, ThemeMode stored in SharedPreferences ('settings.themeMode') in SettingsController, MaterialApp(theme:, darkTheme:, themeMode:), and enable that switch"
+    },
+    {
+     "concept": "+ and - buttons to increment/decrement a number",
+     "usedInApp": "yes",
+     "evidence": "widgets/common.dart:462-499 (RestStepper -15/+15 s)"
+    },
+    {
+     "concept": "Change the app icon",
+     "usedInApp": "no",
+     "evidence": "ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png and android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png are the default Flutter logo",
+     "howToInclude": "Add a plate/barbell icon via flutter_launcher_icons (dev dependency) or by replacing the mipmap/AppIcon sets"
+    },
+    {
+     "concept": "Change fonts (Google Fonts)",
+     "usedInApp": "yes",
+     "evidence": "pubspec.yaml:77-90 (Big Shoulders Display + Barlow, bundled offline); theme/app_theme.dart:24,33,79"
+    }
+   ]
+  }
+ ],
+ "notes": "The app is technically strong (sqflite with FKs, CHECKs, migrations and transactions; image_picker; SharedPreferences; LayoutBuilder breakpoints; adaptive dialogs). But its custom \"glass\" design system hides many of the exact Material widgets the slides teach. Missing entirely: Card, AppBar, ElevatedButton, FloatingActionButton, GridView, Drawer, TabBar, BottomNavigationBar/NavigationBar, NavigationRail, CupertinoPageScaffold/NavigationBar/Button, CupertinoIcons, showDatePicker, named routes with arguments/ModalRoute, orientation detection, app lifecycle, Image.network, and Hive/ValueListenableBuilder. Assignment 1 also shows the default Flutter icon and the dark/light switch is disabled. Ranked: biggest visible gains are Hive, named routes, Card/AppBar/FAB/ElevatedButton, showDatePicker, TabBar, GridView, Drawer, Cupertino scaffold, lifecycle, then orientation, Slider and Image.network.\n\nTENSION 1: Hive vs sqflite. The course says Hive is for simple models with no joins, and SQLite is for relations, constraints and complex queries (Lecture 5 slide 82). This app's workout data is relational. routines -> routine_exercises -> exercises and workout_sessions -> set_entries use ON DELETE CASCADE/RESTRICT/SET NULL (db/database_helper.dart:120-155), CHECK constraints, transactions (db/repositories/routine_repository.dart:44-61) and cross-table subqueries (db/repositories/session_repository.dart:70-73). Keep ALL of it in SQLite and do not mirror it into Hive. Use Hive only for small, non-relational, local-only documents that benefit from box.listenable():\n(a) a 'favorites' box with starred exercise ids, toggled in the exercise details sheet and shown through a 'Favorites' chip with ValueListenableBuilder. Clean up orphaned ids if a custom exercise is deleted.\n(b) a 'progress_photos' box holding {imagePath, takenAt, weightKg, note} Maps. These come from image_picker (front camera) copied to the documents dir, shown with Image.file, and the file is deleted with its record. This mirrors slides 92-97 one to one.\n(c) optionally a 'ui_cache' box (recent library searches, last History period or Trends tab).\nOpen the boxes in main.dart right after ensureInitialized(), next to DatabaseHelper.open. Store Maps with no TypeAdapters, as slide 85 shows. That avoids hive_generator/build_runner, whose analyzer pins can clash with the app's Dart ^3.8 SDK. The slides' hive ^2.2.3 / hive_flutter ^1.1.0 are pure Dart and should resolve, but run `flutter pub get` to confirm. In tests, use Hive.init(tempDir) instead of initFlutter, since the existing tests use sqflite_common_ffi without path_provider.\n\nTENSION 2: SharedPreferences vs Hive vs SQLite settings table. Settings already live in SharedPreferences (state/settings_controller.dart), which Lecture 5 teaches. Do not move them to Hive and do not add Lecture 3's SQLite settings table; that would give one setting three possible homes. In the viva, explain the split: SharedPreferences for a few scalar prefs (theme, unit, rest, alerts, session id, and the new themeMode), Hive for small NoSQL documents and reactive lists, SQLite for relational history.\n\nTENSION 3: Glass design vs visible Material widgets. Fix it without changing the look by building the wrappers on real widgets:\n- GlassPanel becomes a transparent, zero-elevation Card with RoundedRectangleBorder.\n- PrimaryButton becomes ElevatedButton/FilledButton.styleFrom.\n- GlassScaffold forwards appBar, floatingActionButton (+location) and drawer to its inner Scaffold.\n- GlassNavRail is built on NavigationRail, and the bottom bar can wrap NavigationBar with a transparent background.\n\nTENSION 4: Provider vs setState/constructor callbacks. The course only teaches setState and passing callbacks; the app lifts state into ChangeNotifier stores. That is acceptable, since setState and constructor callbacks still appear in many widgets. Frame the stores as \"lifted state\" when presenting.\n\nTENSION 5: Named routes vs object arguments. MaterialApp cannot have both home: and a '/' route, so replace home: AuthGate with routes {'/': AuthGate, ...} plus initialRoute '/'. Use named routes for Settings, Library and Routine builder. ActiveSessionScreen can keep constructor injection of its controller, or receive it through arguments: {'controller': c}.\n\nTENSION 6: Portrait lock vs orientation lecture. Phones are locked to portrait (widgets/orientation_policy.dart), so put the OrientationBuilder or MediaQuery.orientation behaviour where rotation is possible: tablets, on ActiveSession or Trends.\n\nTENSION 7: Offline-first vs Image.network. The demos are deliberately cached as files. Use Image.network only as the first-view fallback while the cache downloads, so offline behaviour is unchanged.\n\nTENSION 8: Lifecycle vs current rest alerts. Rest alerts are scheduled up front. Moving the scheduling into didChangeAppLifecycleState (schedule on paused, cancel on resumed) both demonstrates the concept and avoids a duplicate alert while the app is open.\n\nExtraction notes: slide text and speaker notes came from every slide XML. Image-only slides were checked visually: Dart basics, the widget catalog, the DB helper CRUD code (insertExpense/getAllExpenses/getExpense/updateExpense) and the Lecture 5 Hive/image demo screenshots, which show an AlertDialog form and a FloatingActionButton.extended. Temp files are in the scratchpad only; nothing in the project or course folders was modified."
+}

@@ -1,0 +1,268 @@
+{
+ "themes": [
+  {
+   "theme": "Reliability, phone-watch sync and data loss are what break trust",
+   "audience": "intermediate",
+   "frequency": "very common",
+   "detail": "This is the most damaging complaint from long-time users, who often have years of logged history. Sync, data-loss or missing-history problems appear in about 13% of 1-2 star reviews from 2025-26, crashes and freezes in 14%, and Apple Watch in 9%. Strong is the clearest case. After v6.0 (mid-2025) moved the app to a watch-first design, reviewers through 2026 describe 'ghost' workouts, sets that uncheck themselves, workouts missing from history, false PR labels, and the watch and phone running separate sessions. Many paid users who had logged 800 to 1,000+ workouts said they would cancel. Hevy is rated far better but has the same kind of complaint: watch live sync breaks between updates, Apple Health has to be reconnected weekly, and some workouts vanish after sync. Boostcamp's 2026 builds (v255-265) reload the app whenever you switch apps, and one user lost a year of data. JEFIT needs an internet connection to open, which fails in gyms without signal. The lesson: offline-first logging plus sync that never drops a set matters more than any new feature.",
+   "appsMentioned": [
+    "Strong",
+    "Hevy",
+    "Boostcamp",
+    "JEFIT",
+    "StrongLifts",
+    "Alpha Progression"
+   ],
+   "sources": [
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=464254577/sortby=mostrecent/json",
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=1458862350/sortby=mostrecent/json",
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=1529354455/sortby=mostrecent/json",
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=449810000/sortby=mostrecent/json"
+   ]
+  },
+  {
+   "theme": "Redesigns that add taps or clutter push loyal users away",
+   "audience": "intermediate",
+   "frequency": "very common",
+   "detail": "About 20% of 1-2 star reviews from 2025-26 blame a recent update. The recurring view is 'don't fix what isn't broken': people want a fast notebook, not more screens. Examples: Strong 6.x made the watch flow slower and crowded the set view. JEFIT changed set and weight input with no toggle back, and added AI and premium pop-ups before every workout. Boostcamp buried the calendar history view behind extra taps. Setgraph removed in-workout exercise search and its rest timers. One Hevy user called it 'Strava for lifting' and too many taps for basic logging. The reverse shows in praise: speed and simplicity ('fast', 'simple', 'clean', 'intuitive') appear in about 16% of all 2025-26 reviews, most often for Hevy and Strong.",
+   "appsMentioned": [
+    "Strong",
+    "JEFIT",
+    "Boostcamp",
+    "Setgraph",
+    "Hevy"
+   ],
+   "sources": [
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=464254577/sortby=mostrecent/json",
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=449810000/sortby=mostrecent/json",
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=1209781676/sortby=mostrecent/json",
+    "https://news.ycombinator.com/item?id=44309320"
+   ]
+  },
+  {
+   "theme": "Rest timer: per-set vs per-exercise, auto-start, background reliability and lock screen",
+   "audience": "all",
+   "frequency": "common",
+   "detail": "Timers come up in about 255 of 6,031 reviews from 2025-26; about 29% of those are 1-2 stars, and Strong accounts for nearly half. (1) Per-set vs per-exercise. Strong v6.1 (June 2025) added an editable rest timer under every set. Users disliked it: it bloats the screen, they edit rest when they meant to edit reps, timers were auto-added to every set and kept alarming unless swiped away, there was no global 'no timers' option, the total-rest display was removed, and timers had to be edited in the template. Strong's help docs still describe per-exercise defaults with separate warm-up and working values; that article is dated 2021, so it may predate v6. Hevy's timer is per exercise, auto-starts when a set is marked done, has +/-15s buttons, a 5 s to 5 min range in its docs, and can be turned off per exercise; Hevy's docs do not mention a separate warm-up value. Hevy users still ask for clearer per-exercise timers and say Trainer mode ignores the default they set. Conclusion: people want a per-exercise default, optional per-set-type overrides (warm-up, top set, back-off), and a timer shown only on the active set, not under every set. (2) Auto-start is expected. RP Hypertrophy has no rest timer at all, and requests for one auto-starting after a logged set keep coming in 2026. (3) Background and lock screen. Requests for a Live Activity / Dynamic Island countdown were constant for Strong; one lifetime buyer switched to Hevy over it in April 2026, and Strong finally shipped it in v6.5.0 (Aug 2026). Hevy's Live Activity, which shows the next set's weight, gets praise. Timers that die in the background are a top bug: Boostcamp reloads, JEFIT 16.0 timers vanished, Setgraph went blank when opened from the lock screen, Strong's watch timer stopped when the watch slept, and a Strong push notification fired while the app still showed time remaining. (4) Other requests: sound, haptic and voice countdown, pause, a global off switch (JEFIT users had to disable it every workout), timers for timed holds like planks and for HIIT/tabata, and a 'complete set / next set' control on the lock screen.",
+   "appsMentioned": [
+    "Strong",
+    "Hevy",
+    "JEFIT",
+    "Boostcamp",
+    "Setgraph",
+    "RP Hypertrophy",
+    "Liftoff",
+    "Alpha Progression",
+    "Fitbod"
+   ],
+   "sources": [
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=464254577/sortby=mostrecent/json",
+    "https://apps.apple.com/us/app/strong-workout-tracker-gym-log/id464254577",
+    "https://help.strongapp.io/article/231-rest-timer",
+    "https://www.hevyapp.com/features/workout-rest-timer/",
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=1555614554/sortby=mostrecent/json",
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=1529354455/sortby=mostrecent/json"
+   ]
+  },
+  {
+   "theme": "Paywalls, removed free tiers and broken 'lifetime' promises",
+   "audience": "all",
+   "frequency": "very common",
+   "detail": "Pricing, paywall or billing language appears in 51% of 1-2 star reviews from 2025-26, and still 40% if StrongLifts is excluded. StrongLifts is the big 2025-26 story: it ended its free tier and retired the Power Pack, a $9.99 one-time unlock sold 2014-18. Hundreds of 1-star reviews (especially Sept 2026) say they are locked out of their own history and asked for roughly $60-80 a year or multi-year plans ($180-720). The company's support page says the Power Pack was never a 'lifetime of all features' deal and offers 50% off the first year. Fitbod gets an unskippable paywall after a long onboarding quiz, trials that roll into $95.99/yr charges, and attempts to bill after cancelling. Liftoff draws similar billing complaints. JEFIT and StrongLifts annoy users with constant upgrade pop-ups. Strong's 3-routine free cap and Hevy's 4-routine cap plus 3-month history limit are recurring gripes but mostly tolerated. Hevy gets goodwill because it doesn't nag and has no ads.",
+   "appsMentioned": [
+    "StrongLifts",
+    "Fitbod",
+    "Liftoff",
+    "JEFIT",
+    "Strong",
+    "Hevy",
+    "Boostcamp"
+   ],
+   "sources": [
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=488580022/sortby=mostrecent/json",
+    "https://support.stronglifts.com/article/188-power-pack",
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=1041517543/sortby=mostrecent/json",
+    "https://www.trustpilot.com/review/www.fitbod.me",
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=6448081563/sortby=mostrecent/json"
+   ]
+  },
+  {
+   "theme": "Beginners: what to do, how to do it, and feeling less intimidated",
+   "audience": "beginner",
+   "frequency": "very common",
+   "detail": "Beginner reviews, dominated by Hevy and Fitbod, repeat the same needs. (a) What to do today: ready-made plans, an auto-generated 'trainer', or a routine built in ChatGPT and imported. (b) How to do it: short demo videos and animations for each machine, and which muscles an exercise works. Videos and demos appear in about 190 reviews from 2025-26, muscle maps in about 110. (c) Swapping an exercise when a machine is busy (about 70 mentions). (d) Picking a starting weight. (e) Confidence: several say the app took away confusion or intimidation, replaced contradictory TikTok and Instagram advice, or let them train alone with no one to ask. External data agrees. PureGym's UK Fitness Report 2025/26 found 12% find gyms intimidating (women 17%, men 5%); 79% of those name exercising in front of others, and 53% say they don't know how to use the equipment. Beginner complaints: Fitbod doesn't ask about injuries or medical issues, makes erratic progression jumps (sometimes doubling load or sets), and suggests novice weights for any new equipment. Rotating workouts confuse people. Some found routine creation confusing at first. RP's mesocycle jargon is unintuitive for people who 'just want a workout'.",
+   "appsMentioned": [
+    "Hevy",
+    "Fitbod",
+    "JEFIT",
+    "RP Hypertrophy",
+    "Liftoff",
+    "StrongLifts"
+   ],
+   "sources": [
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=1458862350/sortby=mostrecent/json",
+    "https://itunes.apple.com/gb/rss/customerreviews/page=1/id=1458862350/sortby=mostrecent/json",
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=1041517543/sortby=mostrecent/json",
+    "https://www.puregym.com/blog/uk-fitness-report-gym-statistics/"
+   ]
+  },
+  {
+   "theme": "Advanced lifters: RPE/RIR, progression logic, unilateral sets, plate math, fast entry",
+   "audience": "advanced",
+   "frequency": "common",
+   "detail": "Detailed feature requests come mostly from experienced users. RPE/RIR: people want it per set, carried over to the next session, and on timed exercises. They also want load suggestions computed from RPE; a Boostcamp Pro user asked why it can't do what JuggernautAI does. Setgraph lacks RPE, and some users log RIR in notes for their coach. Progression and periodization: people want auto-progression from estimated 1RM with periodic test weeks (Hevy), and a deload toggle that doesn't reset auto-progression (Fitbod). RP Hypertrophy's mesocycles and deloads are praised, but it keeps adding sets even when performance stalls, and its price pushes some to Liftosaur, which allows scripted progressions. Hevy users want its 1RM formula disclosed. Unilateral tracking (left vs right) is one of the most repeated asks across Hevy, RP, StrongLifts and Strong. Other asks: all-time best shown next to 'previous' during a set, rep records up to 20 instead of 12, logging failed 1RM attempts, mixed units per exercise (kg plates, lb machines), single-side plate math, fractional plates, and machine brand or per-gym equipment profiles. Fast entry: one tap to check all sets, thumb-reachable +/- buttons for one-handed use, and editing a routine mid-workout with a choice to save it as new. Data and integrations: CSV export in the user's chosen units (Strong forced kg in export), an API or MCP connection (Hevy praised), and Strava, Garmin and WHOOP sync, which Strong lacks.",
+   "appsMentioned": [
+    "Hevy",
+    "Strong",
+    "RP Hypertrophy",
+    "Boostcamp",
+    "Setgraph",
+    "Fitbod",
+    "Liftosaur",
+    "JuggernautAI",
+    "Alpha Progression",
+    "StrongLifts"
+   ],
+   "sources": [
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=1458862350/sortby=mostrecent/json",
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=1555614554/sortby=mostrecent/json",
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=1529354455/sortby=mostrecent/json",
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=464254577/sortby=mostrecent/json",
+    "https://www.liftosaur.com/"
+   ]
+  },
+  {
+   "theme": "AI coaching and ChatGPT: welcomed by beginners, distrusted by experienced lifters",
+   "audience": "all",
+   "frequency": "common",
+   "detail": "Hevy launched an algorithmic Trainer in Feb 2026 and a ChatGPT/Claude integration. Beginners praise being able to build a plan in ChatGPT and import it. But in Jul-Aug 2026 several reviews (including from Egypt) said the connection broke or ChatGPT claimed exercises weren't in Hevy's library. Fitbod's new AI Coach is called generic, and one user said it suggested a +40 lb jump labelled 'conservative'. JEFIT users dislike AI suggestions forced on them with no opt-out. Some users now see ChatGPT plus a timer as a substitute for paid planners such as Fitbod. Takeaway: AI should be optional, explain its reasoning, never override what the user logs, and stay within safe progression limits.",
+   "appsMentioned": [
+    "Hevy",
+    "Fitbod",
+    "JEFIT",
+    "ChatGPT",
+    "Alpha Progression"
+   ],
+   "sources": [
+    "https://www.hevyapp.com/features/hevy-chatgpt/",
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=1041517543/sortby=mostrecent/json",
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=449810000/sortby=mostrecent/json",
+    "https://itunes.apple.com/eg/rss/customerreviews/page=1/id=1458862350/sortby=mostrecent/xml"
+   ]
+  },
+  {
+   "theme": "Social features and gamification help motivation but are optional",
+   "audience": "beginner",
+   "frequency": "common",
+   "detail": "Hevy's feed, friends, milestone badges and total-weight-lifted stats are frequently credited with keeping users consistent, including friend competitions like a '1000-lb club'. Liftoff's rankings appeal to some (one user called it ADHD-friendly), but strength athletes say its ranks ignore weight class. A minority finds the social layer distracting; an Egyptian reviewer disliked suggested-athlete photos. Recommendation: make social features opt-in.",
+   "appsMentioned": [
+    "Hevy",
+    "Liftoff"
+   ],
+   "sources": [
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=1458862350/sortby=mostrecent/json",
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=6448081563/sortby=mostrecent/json"
+   ]
+  },
+  {
+   "theme": "Gaps in exercise library and equipment coverage",
+   "audience": "all",
+   "frequency": "common",
+   "detail": "People regularly report missing common variations, machines, band, home, cardio and stretching movements, and timed or bodyweight exercises. In Fitbod, one user found about 30% of their gym's equipment missing. Free-tier caps on custom exercises (7 on Hevy) hurt people with unusual exercises. Requests for more home, band and bodyweight content are notable from Egypt and India.",
+   "appsMentioned": [
+    "Hevy",
+    "Strong",
+    "Fitbod",
+    "JEFIT",
+    "Liftoff"
+   ],
+   "sources": [
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=1458862350/sortby=mostrecent/json",
+    "https://itunes.apple.com/eg/rss/customerreviews/page=1/id=1458862350/sortby=mostrecent/xml",
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=1041517543/sortby=mostrecent/json"
+   ]
+  },
+  {
+   "theme": "Unresponsive support and in-app nagging",
+   "audience": "all",
+   "frequency": "common",
+   "detail": "About 8% of 1-2 star reviews mention support: unanswered emails about timer bugs (Strong), surly replies to export requests (JEFIT), refunds deflected to Apple (Fitbod), and boilerplate developer replies (StrongLifts). Repeated prompts to rate the app (Fitbod daily) and upgrade pop-ups at workout start (JEFIT) lead users to leave 1-star reviews in protest.",
+   "appsMentioned": [
+    "Strong",
+    "JEFIT",
+    "Fitbod",
+    "StrongLifts",
+    "Liftoff"
+   ],
+   "sources": [
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=1041517543/sortby=mostrecent/json",
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=449810000/sortby=mostrecent/json"
+   ]
+  },
+  {
+   "theme": "Emerging markets / Egypt: free tier first, regional pricing, localization",
+   "audience": "all",
+   "frequency": "common",
+   "detail": "Egypt is about 84% Android and 16% iOS (StatCounter, Oct 2025), so Google Play matters most; I could not verify Play prices. On the Egypt App Store, Hevy dominates the review feed: 205 reviews vs 8 for Strong and 5 for Fitbod, 92% of Hevy's 5 stars, mostly in English. The repeated praise is that it works fully without paying and has no ads. Asks: an Arabic UI, more home and band exercises, more free routines, and a working ChatGPT link. In India, one review said an app's monthly fee equalled a real gym membership, which is a useful benchmark. Saudi users say they are grateful for a one-time lifetime option. Egypt App Store prices as of Oct 2026 are in pricingSentiment.",
+   "appsMentioned": [
+    "Hevy",
+    "Strong",
+    "Fitbod",
+    "JEFIT",
+    "Alpha Progression",
+    "Boostcamp",
+    "Gymverse"
+   ],
+   "sources": [
+    "https://itunes.apple.com/eg/rss/customerreviews/page=1/id=1458862350/sortby=mostrecent/xml",
+    "https://apps.apple.com/eg/app/hevy-workout-tracker-gym-log/id1458862350",
+    "https://gs.statcounter.com/os-market-share/mobile/egypt",
+    "https://itunes.apple.com/in/rss/customerreviews/page=1/id=1048454034/sortby=mostrecent/xml"
+   ]
+  },
+  {
+   "theme": "METHOD NOTE / caveats",
+   "audience": "all",
+   "frequency": "n/a",
+   "detail": "Reddit could not be read: reddit.com is blocked for both WebSearch and WebFetch, so there is no direct r/fitness, r/weightroom or similar evidence here. Many 'what Reddit says' blog posts are SEO content from competing apps (sensai.fit, push-pull.app, gymnoteplus, loadmuscle, Boostcamp's own site), so I used them only for prices and feature facts. The main evidence is 11,732 public App Store reviews pulled from Apple's RSS feeds (US, UK, AU, CA) for 10 apps, of which 6,031 are dated 2025-01-01 to 2026-10-04. I also pulled 2,114 reviews from the EG, SA, AE and IN storefronts, plus app listings, help docs, Hacker News threads and the PureGym report. Biases: Hevy's in-app review prompts inflate its ratings (4.89 average in the sample), and some feeds mix in older reviews. Google Play reviews could not be scraped, which matters most for Android-heavy markets like Egypt. Counts come from keyword matching and are approximate.",
+   "appsMentioned": [],
+   "sources": [
+    "https://itunes.apple.com/us/rss/customerreviews/page=1/id=464254577/sortby=mostrecent/json",
+    "https://news.ycombinator.com/item?id=42526769"
+   ]
+  }
+ ],
+ "switchingReasons": [
+  "Phone-Apple Watch sync failures and lost workouts after a big update. Strong v6.x (2025-26) users report moving to Hevy.",
+  "A redesign that adds taps or clutter, e.g. Strong's inline per-set timers or JEFIT's new input. Long-time users leave rather than relearn.",
+  "A free tier removed, or a one-time 'lifetime' purchase revoked (StrongLifts 2025-26). Users export their data and move to Hevy, Boostcamp, Lift5x5, StrengthLog, or back to pen and paper.",
+  "A missing lock-screen Live Activity or Dynamic Island rest timer. One Strong lifetime buyer left for Hevy in April 2026; Strong added it in Aug 2026.",
+  "Free-tier caps: Strong's 3 templates push people to Hevy; Hevy's 4 routines push a few to RepCount or Gymstro.",
+  "The app reloads or resets the rest timer when you switch apps mid-workout (Boostcamp 2026). Users move to Hevy, where an open workout survives.",
+  "AI planners priced too high for what they deliver. Fitbod at $15.99/mo loses users to ChatGPT; RP Hypertrophy's price pushes some to Liftosaur.",
+  "Basic loggers don't suggest progression, so users move to Alpha Progression, RP Hypertrophy or JuggernautAI for overload and RPE-based guidance.",
+  "Forced login or internet to log a set, which fails in gyms without signal (JEFIT, Strong's re-authentication).",
+  "Aggressive billing: trials rolling into annual charges, charges after cancelling, refunds deflected (Fitbod, Liftoff).",
+  "Missing integrations such as Strava, Garmin or WHOOP (Strong).",
+  "What keeps people from switching: years of history trapped in the app. Several stay only because of their logs, so easy import and export lowers the cost of switching."
+ ],
+ "wishlist": [
+  "A rest timer that stays out of the way: per-exercise default with optional per-set-type overrides (warm-up, top set, back-off), auto-start on set completion, shown only on the active set, a global off switch, and reliable when the app is backgrounded or the watch sleeps.",
+  "Lock-screen and watch controls for the live workout: a countdown plus the next set's weight and reps, and a 'complete set / next set' button so you don't have to open the app.",
+  "Sound, haptic and voice countdown cues, pause, total-rest display, and timers for timed holds (planks) and HIIT/tabata.",
+  "Offline-first logging with bulletproof phone-watch sync and conflict resolution: no ghost workouts, no unchecked or lost sets, no login needed to log.",
+  "Unilateral left/right logging for single-arm and single-leg work, with correct volume totals.",
+  "RPE/RIR per set that carries over, RPE- or %1RM-based load suggestions, and a disclosed 1RM formula.",
+  "Progression that holds or deloads when performance stalls instead of piling on sets, plus deload weeks that don't reset auto-progression.",
+  "All-time best shown next to 'previous' during a set, rep records up to 20, logging of failed attempts, and a way to undo a wrong PR.",
+  "Units per exercise (kg plates, lb machines), single-side and fractional plate math, and equipment profiles per gym or machine brand.",
+  "One-tap 'check all sets', thumb-reachable one-handed controls, and editing the routine mid-workout with an option to save it as new.",
+  "Free data portability: CSV export and import in the user's chosen units, importers from Strong, Hevy and StrongLifts, and history that is never locked away.",
+  "Beginner guidance: form videos, muscle maps, quick swaps when a machine is busy, starting-weight estimates, injury-aware plans, and a calm, non-judgmental first-week flow.",
+  "Reliable integrations: Apple Health and Health Connect without weekly resets, Strava, Garmin, WHOOP, and stable ChatGPT/Claude links.",
+  "Localization (Arabic) and home, band and bodyweight content for emerging markets.",
+  "Fair pricing: try before any paywall, clear trial reminders and one-tap cancel, regionally priced subscriptions and lifetime plans, and lifetime purchases that are always honored.",
+  "A web or desktop app for planning programs."
+ ],
+ "pricingSentiment": "US list prices (App Store, Oct 2026): Hevy Pro $2.99/mo, $23.99/yr, $74.99 lifetime. Strong PRO $4.99/mo, $23.99-29.99/yr, $79.99-99.99 'Forever'. Fitbod $12.99-15.99/mo, $79.99-95.99/yr. Alpha Progression $12.99/mo, $79.99/yr. Boostcamp Pro IAPs from $11.99 to $79.99 (its own site says $59.99/yr or $14.99/mo). JEFIT Elite about $12.99/mo or $69.99/yr (third-party figure). StrongLifts Pro is roughly $12/mo or $60-80/yr according to reviews, with no free tier.\n\nWhat feels fair: Hevy is the reference point. Reviewers keep praising that the free version is usable, has no ads, doesn't push upgrades, and that Pro is cheap with a lifetime option ('affordable', 'good price', 'bought lifetime to support them'). Strong's annual price is seen as cheap, but its 3-template free cap is resented. Fitbod at $15.99/mo is called 'hideously expensive' or not worth it next to ChatGPT. RP is called a great app at an 'offensive' price. Paying users are much angrier about bugs.\n\nWhat should never be paywalled: logging sets, viewing your own past workouts and history, exporting your data, the basic rest timer, and being able to look around the app before paying. StrongLifts lost goodwill by gating the plate calculator and warm-ups, then history itself; Fitbod's hard paywall after the onboarding quiz is resented. Routine and custom-exercise caps (Strong 3, Hevy 4 routines and 7 custom exercises) and Hevy's 3-month history limit are grumbled about but tolerated. Users accept paying for AI programming, advanced analytics, coach programs and unlimited templates.\n\nLifetime vs monthly: there is a strong and repeated preference for one-time or lifetime purchases ('give me a $10-20 one-time payment'; thanks for a lifetime option instead of monthly). The StrongLifts revocation of a $9.99 'Power Pack' after 7+ years caused a wave of 1-star reviews, some calling it bait-and-switch or questioning whether it is legal. Lesson: if you sell lifetime, honor it forever or don't sell it.\n\nEgypt / emerging markets (Egypt App Store, Oct 2026; listings include legacy and alternate tiers, so the exact current tier is uncertain; USD = about EGP 51.9 on 30 Sep 2026):\n- Hevy: EGP 47.99/mo (~$0.92), 389.99/yr (~$7.5, about a third of the US price), 3,999.99 lifetime (~$77, NOT discounted versus the US).\n- Strong: EGP 97.99-104.99/mo, 479.99-619.99/yr (~$9-12), 3,999.99-4,999.99 forever.\n- Fitbod: EGP 69.99-115/mo, 499.99-679.99/yr (~$10-13, heavily discounted from $95.99).\n- JEFIT: EGP 199.99/mo, 549.99-1,099.99/yr.\n- Alpha Progression: EGP 399.99/mo, 2,499.99/yr (~$48, only about 40% off the US price).\n- Boostcamp: EGP 189.99 to 2,999.99.\n\nContext: the private-sector minimum wage is EGP 7,000/month (public sector EGP 8,000 from July 2026). Cairo gyms cost about EGP 500-1,500/month at budget level and up to EGP 5,000 at premium. So Hevy's yearly plan is about 5.6% of one month's minimum wage and less than one month at a budget gym, while its lifetime plan is about 57% of a month's minimum wage. Alpha's yearly plan is about 36% of a month's minimum wage, equal to 2-5 months of a budget gym. Egypt is about 84% Android, so Play Store regional pricing matters most; I did not verify it.\n\nMy inference, not sourced: what reads as affordable in Egypt is a fully usable free tier, roughly EGP 30-60/mo or EGP 300-450/yr, and a regionally priced lifetime around EGP 1,000-1,500. Ads are tolerated less than a cheap subscription."
+}

@@ -509,7 +509,7 @@ class _NewGoalFormState extends State<_NewGoalForm> {
             const SizedBox(height: AppSpacing.lg),
             if (isOneRm) ...[
               DropdownButtonFormField<String>(
-                value: _exerciseId,
+                initialValue: _exerciseId,
                 isExpanded: true,
                 dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
                 decoration: const InputDecoration(labelText: 'Exercise'),
