@@ -1,0 +1,88 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+enum PhotoFailure { cameraDenied, libraryDenied, cameraUnavailable, unknown }
+
+class PhotoException implements Exception {
+  const PhotoException(this.failure, [this.detail]);
+  final PhotoFailure failure;
+  final String? detail;
+}
+
+/// Captures/picks machine photos and stores them in the app's documents
+/// directory. Only a path *relative* to that directory is persisted, since
+/// the absolute container path can change across iOS app updates.
+class PhotoService {
+  PhotoService._(this._docsDir);
+
+  /// For tests: a service rooted in the system temp folder.
+  @visibleForTesting
+  factory PhotoService.forTesting() => PhotoService._(Directory.systemTemp);
+
+  static const folder = 'machine_photos';
+
+  final Directory _docsDir;
+  final ImagePicker _picker = ImagePicker();
+
+  static Future<PhotoService> init() async =>
+      PhotoService._(await getApplicationDocumentsDirectory());
+
+  File? resolve(String? relativePath) {
+    if (relativePath == null || relativePath.isEmpty) return null;
+    final f = File(p.join(_docsDir.path, relativePath));
+    return f.existsSync() ? f : null;
+  }
+
+  bool get cameraSupported => _picker.supportsImageSource(ImageSource.camera);
+
+  /// Returns the stored relative path, or null if the user cancelled.
+  /// Throws [PhotoException] on permission problems.
+  Future<String?> pickAndStore(ImageSource source, String exerciseId) async {
+    final XFile? picked;
+    try {
+      picked = await _picker.pickImage(
+        source: source,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 85,
+      );
+    } on PlatformException catch (e) {
+      throw PhotoException(_mapError(e.code, source), e.message);
+    }
+    if (picked == null) return null;
+
+    final dir = Directory(p.join(_docsDir.path, folder));
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+    final ext = p.extension(picked.path).isEmpty ? '.jpg' : p.extension(picked.path);
+    final relative =
+        p.join(folder, '${exerciseId}_${DateTime.now().millisecondsSinceEpoch}$ext');
+    await File(picked.path).copy(p.join(_docsDir.path, relative));
+    return relative;
+  }
+
+  Future<void> delete(String? relativePath) async {
+    final f = resolve(relativePath);
+    if (f != null) await f.delete();
+  }
+
+  static PhotoFailure _mapError(String code, ImageSource source) {
+    switch (code) {
+      case 'camera_access_denied':
+        return PhotoFailure.cameraDenied;
+      case 'photo_access_denied':
+        return PhotoFailure.libraryDenied;
+      case 'no_available_camera':
+        return PhotoFailure.cameraUnavailable;
+      default:
+        // Android reports denials with less specific codes.
+        return source == ImageSource.camera
+            ? PhotoFailure.cameraDenied
+            : PhotoFailure.unknown;
+    }
+  }
+}

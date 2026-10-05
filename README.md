@@ -1,0 +1,120 @@
+# workout_tracker
+
+CSEN 1114 Phase 2: Flutter workout tracker (iOS + Android), fully offline.
+
+## Run
+
+```bash
+flutter pub get
+flutter test
+flutter run
+```
+
+Xcode 27 note: `flutter build ios --simulator` fails on Flutter 3.32 because of a
+`lipo -verify_arch` change. `flutter run -d <simulator>` works because it builds
+the active architecture only. The iOS deployment target is 15.0 (the Xcode 27 minimum).
+
+The iOS host uses the UIScene lifecycle (`ios/Runner/SceneDelegate.swift`, scene manifest
+in `Info.plist`, engine created in `AppDelegate.swift`). Apps built with the iOS 27 SDK
+without it are terminated at launch on a real device (the simulator doesn't enforce this).
+Flutter 3.38+ generates this itself; on 3.32 it's hand-written.
+
+## Structure
+
+```
+lib/
+  models/        Plain data classes, one per table (toMap/fromMap)
+  db/            DatabaseHelper (schema, FKs, CHECKs, seed) + repositories/
+  services/      StatsService (volume, PRs, 1RM, goals), PasswordHasher, PhotoService
+  state/         Provider ChangeNotifiers (auth, settings, stores, active session, rest timer)
+  theme/         AppPalette theme object + presets, type and spacing tokens
+  widgets/       Glass panels, buttons, nav bar, barbell loadout, charts
+  screens/       The 11 screens
+  utils/         Units (kg/lb), validators, history grouping
+test/            DB constraints, repositories, stats, session logging, widget test
+```
+
+## Data
+
+SQLite with `PRAGMA foreign_keys = ON` plus CHECK constraints (no negative reps or
+weight, RPE 1-10, 1RM goals must reference an exercise). IDs are UUID strings and
+timestamps are epoch ms, so rows map 1:1 onto Firestore documents in Phase 4.
+Repositories read one table per query and never JOIN.
+
+- Deleting a routine cascades its items; past sessions keep their data (`routine_id` becomes NULL).
+- Exercises referenced by history can't be deleted (RESTRICT).
+- The extra `users` table exists only for local auth (PBKDF2-hashed passwords);
+  Firebase Auth replaces it in Phase 4.
+- Machine photos are copied into the app documents folder, and only the
+  *relative* path is stored, because iOS moves the app container on update.
+- Schema v3 adds exercise `instructions` / `demo_images`, `set_entries.side`
+  and `workout_sessions.finished_at` (NULL = in progress, resumable).
+- Schema v2 (migrated in place from v1) adds exercise `notes`, `is_unilateral`,
+  `weaker_side`, and `routine_exercises.rest_seconds` (0-900 s). This extends
+  the original data model: notes and single-side setup belong to the lifter's
+  exercise, and rest time belongs to each exercise within a routine.
+
+## Design: "Plate room"
+
+The identity comes from competition bumper plates. Plate colors (red 25, blue 20,
+yellow 15, green 10, white 5) carry meaning: primary actions, muscle-group
+tags, chart series. Backgrounds are drawn from gym surfaces. Barbell exercises show the
+weight as a loaded bar with the correct plates. Type: Big Shoulders Display
+(titles and numbers) and Barlow (text), both bundled under the OFL in `assets/fonts`.
+Settings switches between three color presets (Competition, Blue plate, Garage) via
+`AppPalette`, and five backgrounds (Plain, Rubber floor, Tread plate, Plate face, Concrete)
+via `BackdropStyle`; see `docs/background-options.png`. The tab bar is a floating
+"liquid glass" capsule whose selection lens can be tapped or dragged. Settings opens
+from the avatar on Home.
+
+## Responsive and adaptive layout
+
+`lib/theme/layout.dart` defines Material 3 window size classes (compact < 600,
+medium < 840, expanded). Phones get the floating glass tab bar and single-column
+lists; tablets get a glass side rail, two-pane Home and Settings, and card grids
+(Routines, History, Trends, Library, workout cards). Phones are locked to portrait
+and tablets rotate; this is decided from the real window size, so foldables and
+split-screen work. Dialogs and spinners use Cupertino on iOS and Material on
+Android; Android gets predictive back and edge-to-edge system bars; text size
+follows the system setting up to 130%. Screenshots: `docs/responsive-devices.png`.
+
+Keyboard: tap outside a field to close it; on iOS a Done bar sits above the number
+pad (which has no return key).
+
+Demo data for screenshots: `flutter run --dart-define=DEMO_DATA=true` seeds 8 weeks
+of workouts on an empty install (local account `demo@example.test` / `demo1234`).
+
+## Workout features
+
+- Rest per routine: one time for every exercise, or a time per exercise; default in
+  Settings; adjustable per exercise mid-workout.
+- Exercise details (tap any thumbnail): single-side setup with the weaker side to
+  start on, free-text notes with quick cues, machine photo.
+- RPE explainer (ⓘ next to the RPE buttons).
+- Single-side exercises log left and right separately (weaker side first); a set
+  counts once both sides are done, and rest starts after the second side.
+- Finished workouts: tap any set in History to correct or delete it.
+- Interrupted workouts (app closed mid-workout) show a Resume / Discard banner on Home.
+- Rest alerts: a local notification when rest ends, even with the phone locked
+  (toggle in Settings).
+
+## Exercise library
+
+866 exercises from [free-exercise-db](https://github.com/yuhonas/free-exercise-db)
+(public domain, The Unlicense) are bundled in `assets/data/exercises.json`
+(~750 KB: names, instructions, photo paths), generated by
+`python3 tool/import_exercises.py <exercises.json>`. Each demo has two photos (start
+and end position) that loop like a GIF. They're downloaded the first time you
+open that exercise, or ahead of time for exercises in saved routines, and then kept
+on the device. Bundling all ~1,750 photos would add roughly 100 MB, so they are
+not in the app itself.
+
+## Simulator test account
+
+Created during development on the local simulator only:
+`lifter@example.test` / `devpass123`.
+
+## Not in Phase 2
+
+Light theme, languages, full settings persistence and chart polish (Phase 3);
+Firebase and AI features (Phase 4).

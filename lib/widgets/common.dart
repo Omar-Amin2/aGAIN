@@ -1,0 +1,586 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../models/exercise.dart';
+import '../services/photo_service.dart';
+import '../theme/app_palette.dart';
+import '../theme/app_theme.dart';
+import '../utils/units.dart';
+import 'barbell.dart';
+import 'buttons.dart';
+import 'glass.dart';
+
+/// Large screen title with optional subtitle, leading back button and actions.
+class ScreenHeader extends StatelessWidget {
+  const ScreenHeader({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.actions = const [],
+    this.showBack = false,
+    this.onBack,
+  });
+
+  final String title;
+  final String? subtitle;
+  final List<Widget> actions;
+  final bool showBack;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+          showBack ? AppSpacing.gutter : AppSpacing.gutter + AppSpacing.cardInset,
+          AppSpacing.md,
+          AppSpacing.gutter,
+          AppSpacing.md),
+      child: Row(
+        children: [
+          if (showBack) ...[
+            GlassIconButton(
+              icon: Icons.arrow_back_ios_new_rounded,
+              tooltip: 'Back',
+              onPressed: onBack ?? () => Navigator.of(context).maybePop(),
+            ),
+            const SizedBox(width: AppSpacing.md),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: showBack ? t.titleLarge : t.headlineMedium),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 2),
+                  Text(subtitle!, style: t.bodyMedium),
+                ],
+              ],
+            ),
+          ),
+          for (final a in actions) ...[const SizedBox(width: AppSpacing.sm), a],
+        ],
+      ),
+    );
+  }
+}
+
+class SectionLabel extends StatelessWidget {
+  const SectionLabel(this.text, {super.key, this.trailing});
+  final String text;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          AppSpacing.cardInset, AppSpacing.xl, AppSpacing.cardInset, AppSpacing.sm),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: Text(text,
+                style: AppType.title(22, color: context.palette.textPrimary)),
+          ),
+          if (trailing != null) trailing!,
+        ],
+      ),
+    );
+  }
+}
+
+/// Screen #11: what a list looks like with zero data.
+class EmptyState extends StatelessWidget {
+  const EmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.message,
+    this.actionLabel,
+    this.onAction,
+    this.plateColor,
+  });
+
+  final IconData icon;
+
+  /// Color of the plate glyph; defaults to the theme's primary.
+  final Color? plateColor;
+  final String title;
+  final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final t = Theme.of(context).textTheme;
+    return GlassPanel(
+      padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          PlateGlyph(color: plateColor ?? p.primary, icon: icon),
+          const SizedBox(height: AppSpacing.lg),
+          Text(title, style: t.titleLarge, textAlign: TextAlign.center),
+          const SizedBox(height: AppSpacing.sm),
+          Text(message, style: t.bodyMedium, textAlign: TextAlign.center),
+          if (actionLabel != null) ...[
+            const SizedBox(height: AppSpacing.xl),
+            PrimaryButton(
+                label: actionLabel!, icon: Icons.add, onPressed: onAction),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class GlassChip extends StatelessWidget {
+  const GlassChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return GlassPanel(
+      radius: AppRadii.pill,
+      strong: selected,
+      shadow: false,
+      borderColor: selected ? p.accent.withValues(alpha: 0.7) : null,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      onTap: onTap,
+      child: Text(
+        label,
+        style: TextStyle(
+          color: selected ? p.textPrimary : p.textSecondary,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        ),
+      ),
+    );
+  }
+}
+
+/// Glass segmented control (e.g. Day / Week / Month).
+class GlassSegmented<T> extends StatelessWidget {
+  const GlassSegmented({
+    super.key,
+    required this.values,
+    required this.selected,
+    required this.labelOf,
+    required this.onChanged,
+  });
+
+  final List<T> values;
+  final T selected;
+  final String Function(T) labelOf;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return GlassPanel(
+      radius: AppRadii.md,
+      shadow: false,
+      padding: const EdgeInsets.all(4),
+      child: Row(
+        children: [
+          for (final v in values)
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onChanged(v),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  height: 38,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: v == selected ? p.glassFillStrong : Colors.transparent,
+                    borderRadius: BorderRadius.circular(AppRadii.sm),
+                    border: Border.all(
+                      color: v == selected ? p.glassBorder : Colors.transparent,
+                    ),
+                  ),
+                  child: Text(
+                    labelOf(v),
+                    style: TextStyle(
+                      color: v == selected ? p.textPrimary : p.textSecondary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class StatTile extends StatelessWidget {
+  const StatTile({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.icon,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return GlassPanel(
+      padding: const EdgeInsets.all(AppSpacing.cardInset),
+      radius: AppRadii.md,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: p.textTertiary),
+          const SizedBox(height: AppSpacing.sm),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(value, style: AppType.numeral(30, color: p.textPrimary)),
+          ),
+          Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: p.textSecondary, fontSize: 12)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Machine photo if one is attached, otherwise a muscle-group icon.
+class ExerciseThumb extends StatelessWidget {
+  const ExerciseThumb({
+    super.key,
+    required this.exercise,
+    this.size = 48,
+    this.showCameraBadge = false,
+  });
+
+  final Exercise exercise;
+  final double size;
+
+  /// Small camera badge hinting that tapping attaches a machine photo.
+  final bool showCameraBadge;
+
+  static IconData iconFor(String muscleGroup) => switch (muscleGroup) {
+        MuscleGroups.chest => Icons.fitness_center_rounded,
+        MuscleGroups.back => Icons.rowing_rounded,
+        MuscleGroups.legs => Icons.directions_run_rounded,
+        MuscleGroups.shoulders => Icons.accessibility_new_rounded,
+        MuscleGroups.arms => Icons.sports_gymnastics_rounded,
+        MuscleGroups.core => Icons.self_improvement_rounded,
+        _ => Icons.fitness_center_rounded,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final file = context.read<PhotoService>().resolve(exercise.machinePhotoUrl);
+    final br = BorderRadius.circular(AppRadii.sm);
+    final thumb = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: br,
+        color: p.glassFillStrong,
+        // Rounded borders must be uniform, so the plate color rings it.
+        border: Border.all(
+          color: PlateColors.forMuscle(exercise.muscleGroup).withValues(alpha: 0.85),
+          width: 1.5,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: file != null
+          ? Image.file(file,
+              fit: BoxFit.cover,
+              cacheWidth: (size * 3).round(),
+              errorBuilder: (_, __, ___) =>
+                  Icon(iconFor(exercise.muscleGroup), color: p.textSecondary))
+          : Icon(iconFor(exercise.muscleGroup),
+              size: size * 0.5, color: p.textSecondary),
+    );
+    if (!showCameraBadge) return thumb;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        thumb,
+        Positioned(
+          right: -4,
+          bottom: -4,
+          child: Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: p.primary,
+              border: Border.all(color: p.base, width: 1.5),
+            ),
+            child: Icon(
+              file != null ? Icons.photo_rounded : Icons.photo_camera_rounded,
+              size: 11,
+              color: p.onPrimary,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Modal bottom sheet rendered as a glass panel.
+Future<T?> showGlassSheet<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+}) {
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    barrierColor: Colors.black54,
+    builder: (ctx) {
+      final p = ctx.palette;
+      return Padding(
+        padding: EdgeInsets.only(
+            bottom: MediaQuery.of(ctx).viewInsets.bottom),
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Container(
+              decoration: BoxDecoration(
+                color: Color.alphaBlend(p.glassFill, p.base).withValues(alpha: 0.92),
+                borderRadius: BorderRadius.circular(AppRadii.lg),
+                border: Border.all(color: p.glassBorder),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: BackdropFilter(
+                filter: glassFilter(),
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: Container(
+                            width: 36,
+                            height: 4,
+                            margin: const EdgeInsets.only(bottom: 16),
+                            decoration: BoxDecoration(
+                              color: p.textTertiary,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                        ),
+                        Flexible(child: builder(ctx)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// Yes/no confirmation that looks native: a Cupertino alert on iOS,
+/// a Material dialog on Android.
+Future<bool> confirmDialog(
+  BuildContext context, {
+  required String title,
+  required String message,
+  String confirmLabel = 'Delete',
+  bool destructive = true,
+}) async {
+  final p = context.palette;
+  final ios = Theme.of(context).platform == TargetPlatform.iOS;
+  Widget action(BuildContext ctx, String label, bool value) {
+    if (ios) {
+      return CupertinoDialogAction(
+        isDestructiveAction: value && destructive,
+        isDefaultAction: value && !destructive,
+        onPressed: () => Navigator.pop(ctx, value),
+        child: Text(label),
+      );
+    }
+    return TextButton(
+      onPressed: () => Navigator.pop(ctx, value),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: !value ? p.textSecondary : (destructive ? p.danger : p.accent),
+          fontWeight: value ? FontWeight.w700 : FontWeight.w500,
+        ),
+      ),
+    );
+  }
+
+  final ok = await showAdaptiveDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog.adaptive(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        action(ctx, 'Cancel', false),
+        action(ctx, confirmLabel, true),
+      ],
+    ),
+  );
+  return ok ?? false;
+}
+
+void showSnack(BuildContext context, String message) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(message)));
+}
+
+/// −/+ in 15-second steps between 15 s and 10 min.
+class RestStepper extends StatelessWidget {
+  const RestStepper({
+    super.key,
+    required this.seconds,
+    required this.onChanged,
+    this.size = 26,
+  });
+  final int seconds;
+  final ValueChanged<int> onChanged;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    Widget btn(IconData icon, int delta, String label) {
+      final next = seconds + delta;
+      final enabled = next >= 15 && next <= 600;
+      return IconButton(
+        tooltip: label,
+        onPressed: enabled ? () => onChanged(next) : null,
+        icon: Icon(icon, color: enabled ? p.textPrimary : p.textTertiary),
+      );
+    }
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        btn(Icons.remove_rounded, -15, 'Shorter rest'),
+        SizedBox(
+          width: size * 2.2,
+          child: Text(formatDuration(seconds),
+              textAlign: TextAlign.center, style: AppType.numeral(size, color: p.textPrimary)),
+        ),
+        btn(Icons.add_rounded, 15, 'Longer rest'),
+      ],
+    );
+  }
+}
+
+
+/// Compact read-only view of an exercise's single-side setup and notes.
+class ExerciseNotesSummary extends StatelessWidget {
+  const ExerciseNotesSummary({super.key, required this.exercise, this.onTap});
+  final Exercise exercise;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final side = exercise.weakerSide;
+    final notes = exercise.notes?.trim();
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: p.accent.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(AppRadii.sm),
+          border: Border.all(color: p.accent.withValues(alpha: 0.35)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (exercise.isUnilateral)
+              Row(
+                children: [
+                  Icon(Icons.swap_horiz_rounded, size: 18, color: p.accent),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      side == null
+                          ? 'Single side: do both sides each set'
+                          : 'Single side: start with your ${side.label.toLowerCase()} (weaker) side',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            if (notes != null && notes.isNotEmpty) ...[
+              if (exercise.isUnilateral) const SizedBox(height: 6),
+              Text(notes, style: TextStyle(color: p.textSecondary, height: 1.35)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+/// Initials in a plate-colored circle; opens Settings from Home.
+class UserAvatar extends StatelessWidget {
+  const UserAvatar({super.key, required this.name, this.size = 44});
+  final String name;
+  final double size;
+
+  static String initialsOf(String name) => name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((w) => w.isNotEmpty)
+      .take(2)
+      .map((w) => w[0].toUpperCase())
+      .join();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final initials = initialsOf(name);
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: p.primary,
+        border: Border.all(color: p.glassBorder, width: 1.5),
+      ),
+      child: Text(initials.isEmpty ? '?' : initials,
+          style: AppType.numeral(size * 0.45, color: p.onPrimary)),
+    );
+  }
+}
