@@ -41,6 +41,7 @@ void main() {
       'settings.weekStart': DateTime.sunday,
       'training.level': 'beginner',
       'training.onboardedAt': 1,
+      'training.flag.restControls': true,
       LibrarySeed.versionKey: LibrarySeed.assetVersion,
     });
     prefs = await SharedPreferences.getInstance();

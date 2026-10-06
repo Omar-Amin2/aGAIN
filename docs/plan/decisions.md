@@ -4126,3 +4126,119 @@ finding was checked against the code first, and three pairs were the same findin
   offline demo box, the photo box in memory, Chalk's import yellow, the minimised
   workout's store messages, the Undo and relaunch holds, the banner's warm-ups).
 - `DemoSeeder` (`demo_seeder_test.dart`) and `test/layout_test.dart` pass.
+
+## Feature flags core (pre-P4/P5)
+
+The experience-level flag core (roadmap §4.1–§4.4, the first two test bullets of §4.13),
+built on main before P4 and P5 start in parallel. Nothing in the UI reads a flag yet: P4's
+rest UI consumes `Feature.restControls`, and P5 builds onboarding, Training settings,
+programs and progression on top.
+
+**The API (kept small; P4 and P5 build on it as is).**
+- `lib/models/feature.dart`: `enum Feature { restControls, builderAdvanced, setTypePicker,
+  strengthCharts, formCues, autoApplyProgression }`, each documented with what it controls
+  (§4.3), plus `Feature.fromName`.
+- `lib/config/level_presets.dart`: `LevelPresets.flags` (the B/I/A table as a const
+  `Map<ExperienceLevel, Map<Feature, bool>>`), `LevelPresets.defaults` (a `LevelDefaults`
+  per level), `LevelPresets.isOn(level, feature)` and `LevelPresets.defaultsFor(level)`.
+- `TrainingProfile`: `isOn(Feature)`, `overrides`, `setFlag(Feature, bool)`,
+  `resetOverrides()`, `setLevel(ExperienceLevel)` and `defaultEffortScale`.
+- `lib/widgets/feature_gate.dart`: `context.feature(f)` (a `select`, for build methods),
+  `context.featureNow(f)` (a `read`, for callbacks) and `FeatureGate(feature:, child:,
+  fallback:)`, whose fallback is nothing unless given.
+
+**Flags.**
+- `isOn(f)` is the stored `training.flag.<f.name>` when it is a bool, else
+  `LevelPresets.isOn(effectiveLevel, f)`. No level chosen means Intermediate, as before, and
+  P1's `migrateLegacy` already stores Intermediate for legacy installs.
+- Intermediate is on for the four flags whose controls exist today and off for `formCues`
+  and `autoApplyProgression`, which are P5's Beginner help. So no existing control can
+  disappear for a current install. The presets test lists the four "today" flags
+  explicitly, so a new `Feature` fails it until someone decides which group it is in.
+- `setFlag` to the value the current level's preset gives removes the key, so the flag
+  follows the level again. Any other value stores the bool. Both notify.
+- Overrides outlive `setLevel`, including one that now matches the new preset: it applies
+  again if the level changes back, and it still counts as the lifter's in `overrides` (P5's
+  "Your 2 custom settings stay"). Considered and rejected: dropping overrides that match the
+  new level on a level change, because that would make a round trip B → I → B lose them.
+- Unknown `training.flag.*` keys (from a newer build, or a restored backup) and values of
+  the wrong type are ignored by `isOn` and `overrides`. `resetOverrides` removes every
+  `training.flag.*` key, unknown ones included, because "Reset to level defaults" means all
+  of them.
+- `setLevel` stamps `levelSetAt` and keeps the overrides. Choosing the level already
+  stored does nothing, so the level-up rule's weeks at the level keep counting (§4.10).
+  Choosing Intermediate with no level stored does store it. It doesn't touch `onboardedAt`.
+  `completeOnboarding` and `migrateLegacy` now write the level through the same private
+  `_writeLevel`.
+
+**Defaults.** `LevelDefaults` is a small const class, not a record, so P5 can add the rest
+of §4.4 (new builder items, start weights, freeform reps, the NULL progression rule) as
+fields without touching every caller. This pass holds only rest compound/other (90/90,
+120/90, 180/120) and the effort scale (simple, rpe, rpe). P1's private `_restPreset` is
+gone: `restCompoundSeconds` and `restOtherSeconds` read `LevelPresets`, and nothing they
+return has changed. P5 still owns `training_defaults.dart` and `training_limits.dart`'s
+start weights and steps.
+
+**The effort scale follows the level until picked.**
+- The key stays P3's `settings.effortScale` in `SettingsController`. Moving it to
+  `TrainingProfile` (as the roadmap says for P5) would need a key migration, and the P3
+  tests and widgets all select it there, so that is left to P5.
+- A stored value is the lifter's pick and always wins, even one that equals the level's
+  default (unlike a flag, no key is removed). The Settings row is a choice between four
+  options, not a toggle away from a preset. With no stored value the controller returns
+  `TrainingProfile.defaultEffortScale`: `simple` for Beginners, `rpe` otherwise.
+- Existing installs don't change. Any install with a stored scale keeps it. Every install
+  from before levels has no level or Intermediate, so it gets `rpe`, the old default. Only
+  a Beginner (P5's onboarding, or a backup with `training.level: beginner`) gets
+  Easy/Good/Hard.
+- `SettingsController(prefs, {defaultWeekStart, TrainingProfile? training})`. `main` now
+  builds the profile first and passes it, and the test harness does the same. The
+  controller listens and notifies only when the level's scale actually changes while
+  nothing is picked, so a rest change doesn't rebuild every effort row. `dispose` removes
+  the listener. Without a profile (unit tests that build the controller alone) it uses a
+  private `TrainingProfile` over the same preferences, so it still reads the stored level
+  but hears of no change. Rejected: having the controller read `training.level` itself
+  (a second owner of the key), and wiring the listener in `appProviders` (the harness
+  would have to repeat it).
+
+**Storage.** `training.flag.*` follows the other `training.*` keys, all by prefix, so no
+registry needed a new entry:
+- The backup file carries it (`PreferencePolicy`'s `training.` prefix; its doc now names
+  the flags).
+- "Erase all data" clears it (not in `AppStorage.keptPreferences`).
+- `InstallMarker` leaves it alone: it is the lifter's choice, so Android Auto Backup
+  bringing it to a new phone is right.
+- Sync carries no preferences.
+- Tests: `backup_service_test`'s portable set gained `training.flag.restControls` and
+  `training.flag.formCues` (the file must hold exactly the portable keys), and
+  `data_eraser_test`'s setup gained `training.flag.restControls` (the erase must leave only
+  the library version).
+
+**Small fix.** `integration_test/session_perf_test.dart` now writes the install marker
+(`InstallMarker.resetIfNewInstall(prefs, await InstallMarker.directory())`) before setting
+`rest.permissionAsked`, as `demo_script_test.dart` does. Before this, on a fresh install
+`main` forgot the key at launch and the notification prompt blocked Start on iOS and
+Android 13+. Only `flutter analyze` covers it; the integration tests weren't run.
+
+**Tests added.**
+- `test/config/level_presets_test.dart` (5 tests): every level lists every feature and has
+  defaults; Intermediate hides nothing that exists today; B/A match §4.3; the §4.4 rest and
+  effort defaults; `Feature.fromName`.
+- `test/state/training_profile_test.dart`, 17 more:
+  - feature flags (10): the Intermediate preset with no level; flags follow the level;
+    `setFlag` stores and wins; back to the preset removes the key; `setLevel` keeps
+    overrides and stamps `levelSetAt`; the same level is a no-op and none → Intermediate
+    stores; `resetOverrides`; unknown keys and wrong types are ignored; each setter
+    notifies once; rest and effort defaults come from the presets.
+  - the effort scale (7): by level; a level change moves it and notifies until picked; a
+    pick that matches the level is kept; a stored scale is kept; no profile still reads the
+    level; after an erase; dispose stops listening (checked to fail without the
+    `removeListener`).
+- `test/widgets/feature_gate_test.dart` (3): `context.feature` rebuilds on a flip and only
+  then; `context.featureNow` reads without subscribing; `FeatureGate` child, fallback,
+  default nothing, and an override outliving a level change.
+- `test/widgets/effort_picker_test.dart` (1): a Beginner's open workout rates
+  Easy/Good/Hard, and a level change switches it to RPE in place.
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 1586 passed (main's 1560 plus the
+26 above). `DemoSeeder` (`demo_seeder_test.dart`) and `test/layout_test.dart` pass.

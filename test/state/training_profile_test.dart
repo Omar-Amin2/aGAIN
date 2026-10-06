@@ -1,9 +1,13 @@
 import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workout_tracker/config/level_presets.dart';
 import 'package:workout_tracker/config/rest_limits.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/experience_level.dart';
+import 'package:workout_tracker/models/feature.dart';
+import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/state/training_profile.dart';
 
 void main() {
@@ -208,6 +212,211 @@ void main() {
       final (t, _) = await profile({'training.level': 'elite'});
       expect(t.level, isNull);
       expect(t.effectiveLevel, ExperienceLevel.intermediate);
+    });
+  });
+  group('feature flags', () {
+    /// Every flag's value, by feature.
+    Map<Feature, bool> flags(TrainingProfile t) => {for (final f in Feature.values) f: t.isOn(f)};
+
+    test('with no level and no override, every flag is the Intermediate preset', () async {
+      final (t, _) = await profile();
+      expect(flags(t), LevelPresets.flags[ExperienceLevel.intermediate]);
+      expect(t.overrides, isEmpty);
+    });
+
+    test('with no override, the flags follow the level', () async {
+      final (t, _) = await profile({'training.level': 'beginner'});
+      expect(flags(t), LevelPresets.flags[ExperienceLevel.beginner]);
+      await t.setLevel(ExperienceLevel.advanced);
+      expect(flags(t), LevelPresets.flags[ExperienceLevel.advanced]);
+    });
+
+    test('setFlag stores an override under training.flag.<name>, and it wins over the level',
+        () async {
+      final (t, prefs) = await profile({'training.level': 'beginner'});
+      await t.setFlag(Feature.restControls, true);
+      expect(prefs.getBool('training.flag.restControls'), isTrue);
+      expect(t.isOn(Feature.restControls), isTrue, reason: 'a Beginner who turned the rest chip on');
+      expect(t.isOn(Feature.setTypePicker), isFalse, reason: 'the others still follow the level');
+      expect(t.overrides, {Feature.restControls: true});
+    });
+
+    test('setting a flag back to the preset value removes the key', () async {
+      final (t, prefs) = await profile();
+      await t.setFlag(Feature.strengthCharts, false);
+      expect(prefs.getBool('training.flag.strengthCharts'), isFalse);
+      await t.setFlag(Feature.strengthCharts, true);
+      expect(prefs.containsKey('training.flag.strengthCharts'), isFalse);
+      expect(t.overrides, isEmpty);
+
+      await t.setFlag(Feature.formCues, false);
+      expect(prefs.containsKey('training.flag.formCues'), isFalse,
+          reason: 'already the Intermediate preset: nothing to store');
+    });
+
+    test('setLevel keeps the overrides and stamps levelSetAt', () async {
+      final (t, prefs) = await profile({'training.level': 'intermediate', 'training.levelSetAt': 1});
+      await t.setFlag(Feature.restControls, false);
+      await t.setFlag(Feature.formCues, true);
+
+      await withClock(Clock.fixed(now), () => t.setLevel(ExperienceLevel.beginner));
+      expect(t.level, ExperienceLevel.beginner);
+      expect(prefs.getString('training.level'), 'beginner');
+      expect(prefs.getInt('training.levelSetAt'), now.millisecondsSinceEpoch);
+      expect(t.overrides, {Feature.restControls: false, Feature.formCues: true},
+          reason: 'the same as the Beginner preset now, and still the lifter\'s');
+      expect(t.isOn(Feature.restControls), isFalse);
+      expect(t.isOn(Feature.builderAdvanced), isFalse, reason: 'the Beginner preset');
+
+      await t.setLevel(ExperienceLevel.advanced);
+      expect(t.isOn(Feature.restControls), isFalse, reason: 'the override outlived two changes');
+      expect(t.isOn(Feature.formCues), isTrue);
+      expect(t.isOn(Feature.builderAdvanced), isTrue, reason: 'the Advanced preset');
+      expect(prefs.getKeys().where((k) => k.startsWith('training.flag.')),
+          unorderedEquals(['training.flag.restControls', 'training.flag.formCues']));
+    });
+
+    test('setLevel to the level already chosen keeps levelSetAt; from none it stores the level',
+        () async {
+      final (t, prefs) = await profile({'training.level': 'beginner', 'training.levelSetAt': 1});
+      var notified = 0;
+      t.addListener(() => notified++);
+      await withClock(Clock.fixed(now), () => t.setLevel(ExperienceLevel.beginner));
+      expect(prefs.getInt('training.levelSetAt'), 1, reason: 'the weeks at the level keep counting');
+      expect(notified, 0);
+
+      final (fresh, freshPrefs) = await profile();
+      await withClock(Clock.fixed(now), () => fresh.setLevel(ExperienceLevel.intermediate));
+      expect(fresh.level, ExperienceLevel.intermediate, reason: 'chosen now, not only effective');
+      expect(freshPrefs.getInt('training.levelSetAt'), now.millisecondsSinceEpoch);
+    });
+
+    test('resetOverrides removes every flag key and nothing else', () async {
+      final (t, prefs) = await profile({
+        'training.level': 'beginner',
+        'training.restCompoundSeconds': 150,
+        // A newer build's flag: "Reset to level defaults" means all of them.
+        'training.flag.supersets': true,
+      });
+      await t.setFlag(Feature.restControls, true);
+      await t.setFlag(Feature.formCues, false);
+      await t.resetOverrides();
+      expect(t.overrides, isEmpty);
+      expect(prefs.getKeys().where((k) => k.startsWith('training.flag.')), isEmpty);
+      expect(flags(t), LevelPresets.flags[ExperienceLevel.beginner]);
+      expect(t.restCompoundSeconds, 150);
+      expect(t.level, ExperienceLevel.beginner);
+    });
+
+    test('unknown keys and values of the wrong type are ignored', () async {
+      final (t, _) = await profile({
+        'training.flag.supersets': true,
+        'training.flag.restControls': 'off',
+        'training.flag.strengthCharts': 0,
+        'training.flag.': false,
+      });
+      expect(t.overrides, isEmpty);
+      expect(flags(t), LevelPresets.flags[ExperienceLevel.intermediate]);
+    });
+
+    test('setFlag, setLevel and resetOverrides each notify once', () async {
+      final (t, _) = await profile();
+      var notified = 0;
+      t.addListener(() => notified++);
+      await t.setFlag(Feature.setTypePicker, false);
+      expect(notified, 1);
+      await t.setLevel(ExperienceLevel.advanced);
+      expect(notified, 2);
+      await t.resetOverrides();
+      expect(notified, 3);
+    });
+
+    test('rest defaults come from the level presets', () async {
+      for (final level in ExperienceLevel.values) {
+        final (t, _) = await profile({'training.level': level.name});
+        final d = LevelPresets.defaultsFor(level);
+        expect((t.restCompoundSeconds, t.restOtherSeconds), (d.restCompoundSeconds, d.restOtherSeconds),
+            reason: level.name);
+        expect(t.defaultEffortScale, d.effortScale, reason: level.name);
+      }
+    });
+  });
+
+  group('the effort scale follows the level until chosen', () {
+    Future<(SettingsController, TrainingProfile, SharedPreferences)> both(
+        [Map<String, Object> values = const {}]) async {
+      final (t, prefs) = await profile(values);
+      return (SettingsController(prefs, training: t), t, prefs);
+    }
+
+    test('Beginner rates Easy/Good/Hard; Intermediate, Advanced and no level rate RPE', () async {
+      for (final (level, scale) in [
+        (null, EffortScale.rpe),
+        (ExperienceLevel.beginner, EffortScale.simple),
+        (ExperienceLevel.intermediate, EffortScale.rpe),
+        (ExperienceLevel.advanced, EffortScale.rpe),
+      ]) {
+        final (settings, _, _) = await both({'training.level': ?level?.name});
+        expect(settings.effortScale, scale, reason: '$level');
+      }
+    });
+
+    test('a level change moves it and notifies, until the lifter picks one', () async {
+      final (settings, t, prefs) = await both();
+      var notified = 0;
+      settings.addListener(() => notified++);
+      await t.setRest(compound: 150);
+      expect(notified, 0, reason: 'nothing the scale reads changed');
+
+      await t.setLevel(ExperienceLevel.beginner);
+      expect(settings.effortScale, EffortScale.simple);
+      expect(notified, 1);
+      expect(prefs.containsKey('settings.effortScale'), isFalse, reason: 'a default, not a choice');
+
+      await settings.setEffortScale(EffortScale.rir);
+      notified = 0;
+      await t.setLevel(ExperienceLevel.intermediate);
+      await t.setLevel(ExperienceLevel.beginner);
+      expect(settings.effortScale, EffortScale.rir, reason: 'the choice wins over the level');
+      expect(notified, 0);
+    });
+
+    test('a pick that matches the level is still kept over a level change', () async {
+      final (settings, t, _) = await both({'training.level': 'beginner'});
+      await settings.setEffortScale(EffortScale.simple);
+      await t.setLevel(ExperienceLevel.advanced);
+      expect(settings.effortScale, EffortScale.simple);
+    });
+
+    test('an install with a stored scale keeps it at any level', () async {
+      final (settings, _, _) = await both({'training.level': 'beginner', 'settings.effortScale': 'rpe'});
+      expect(settings.effortScale, EffortScale.rpe);
+    });
+
+    test('without the app profile it still reads the stored level', () async {
+      SharedPreferences.setMockInitialValues({'training.level': 'beginner'});
+      final settings = SettingsController(await SharedPreferences.getInstance());
+      expect(settings.effortScale, EffortScale.simple);
+    });
+
+    test('after an erase (preferences cleared) it is the Intermediate default again', () async {
+      final (settings, t, prefs) = await both({'training.level': 'beginner', 'settings.effortScale': 'rir'});
+      await prefs.clear();
+      settings.reload();
+      t.reload();
+      expect(settings.effortScale, EffortScale.rpe);
+    });
+
+    test('dispose stops listening to the profile', () async {
+      final (settings, t, _) = await both();
+      // A disposed notifier that is told to notify reports an error.
+      final errors = <FlutterErrorDetails>[];
+      final previous = FlutterError.onError;
+      FlutterError.onError = errors.add;
+      addTearDown(() => FlutterError.onError = previous);
+      settings.dispose();
+      await t.setLevel(ExperienceLevel.beginner);
+      expect(errors, isEmpty);
     });
   });
 }

@@ -21,6 +21,7 @@ import 'package:workout_tracker/main.dart' as app;
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
+import 'package:workout_tracker/services/install_marker.dart';
 import 'package:workout_tracker/state/routine_store.dart';
 
 /// Pumps frames for [d] of real time: a running rest timer never lets
@@ -47,8 +48,11 @@ void main() {
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
 
   testWidgets('the workout screen: log, step and scroll', (tester) async {
-    // No notification prompt: a system dialog would sit over the app.
+    // No notification prompt: a system dialog would sit over the app. The
+    // install marker goes down first: on a fresh install the app would
+    // otherwise forget the key at launch (InstallMarker.deviceLocalKeys).
     final prefs = await SharedPreferences.getInstance();
+    await InstallMarker.resetIfNewInstall(prefs, await InstallMarker.directory());
     await prefs.setBool('rest.permissionAsked', true);
     await app.main();
     await _waitFor(tester, find.byType(MainShell));

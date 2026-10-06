@@ -161,6 +161,9 @@ const _portable = <String, Object>{
   'training.level': 'beginner',
   'training.onboardedAt': 1,
   'training.restCompoundSeconds': 150,
+  // The flags core's overrides travel with the level they override.
+  'training.flag.restControls': false,
+  'training.flag.formCues': true,
 };
 
 /// Every backed-up table's rows by primary key, the photos and the

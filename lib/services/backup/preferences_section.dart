@@ -19,7 +19,9 @@ class PreferencePolicy {
   /// - `settings.*`: theme, light or dark, backdrop, unit, rest alerts,
   ///   week start, what sets pre-fill from and the rating scale
   ///   (`SettingsController`);
-  /// - `training.*`: level, onboarding, rest defaults (`TrainingProfile`);
+  /// - `training.*`: level, onboarding, rest defaults and the feature flags
+  ///   the lifter set by hand (`training.flag.<Feature.name>`)
+  ///   (`TrainingProfile`);
   /// - `profile.*`: the lifter's name.
   ///
   /// Left out on purpose:

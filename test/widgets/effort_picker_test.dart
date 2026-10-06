@@ -79,6 +79,20 @@ void main() {
     expect((await onlySet(s)).effort, isNull, reason: 'the selected one clears');
   });
 
+  testWidgets('until a scale is picked it follows the level: Beginners rate Easy / Good / Hard',
+      (tester) async {
+    final s = await pumpSession(tester, prefs: {'training.level': 'beginner'});
+    await logSet1(tester);
+    expect(find.bySemanticsLabel('Effort for set 1: Good'), findsOneWidget);
+    expect(find.bySemanticsLabel('RPE for set 1: 8'), findsNothing);
+
+    // The flags core: a level change reaches the open workout.
+    await s.app.training.setLevel(ExperienceLevel.intermediate);
+    await tester.pump();
+    expect(find.bySemanticsLabel('RPE for set 1: 8'), findsOneWidget);
+    expect(s.app.prefs.containsKey('settings.effortScale'), isFalse);
+  });
+
   testWidgets('with effort off there is no effort row, and logging is unchanged', (tester) async {
     final s = await pumpSession(tester, prefs: {'settings.effortScale': 'off'});
     expect(find.text('Rate after logging'), findsNothing);

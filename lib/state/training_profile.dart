@@ -2,13 +2,15 @@ import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config/level_presets.dart';
 import '../config/rest_limits.dart';
 import '../models/exercise.dart';
 import '../models/experience_level.dart';
+import '../models/feature.dart';
 
-/// How the lifter trains: their experience level, whether they are past
-/// Welcome, and the rest defaults for new routine exercises and freeform
-/// workouts.
+/// How the lifter trains: their experience level, the features it shows
+/// ([isOn]), whether they are past Welcome, and the rest defaults for new
+/// routine exercises and freeform workouts.
 ///
 /// Device-wide, in SharedPreferences under `training.<name>` ([_k]). No
 /// table has a user id, so a profile per user would contradict the data it
@@ -35,6 +37,10 @@ class TrainingProfile extends ChangeNotifier {
   static final _kWarmupRest = _k('warmupRestSeconds');
   static final _kRestBeforeNext = _k('restBeforeNextSeconds');
 
+  /// Where a [Feature]'s override is kept: `training.flag.<name>`.
+  static final _flagPrefix = _k('flag.');
+  static String _flagKey(Feature f) => '$_flagPrefix${f.name}';
+
   final SharedPreferences _prefs;
 
   /// The level the lifter chose; null until they choose one. Unknown stored
@@ -43,6 +49,56 @@ class TrainingProfile extends ChangeNotifier {
 
   /// [level], or Intermediate (today's app) when none is chosen.
   ExperienceLevel get effectiveLevel => level ?? ExperienceLevel.intermediate;
+
+  /// Whether the app shows [feature]: the lifter's override when there is
+  /// one, otherwise [effectiveLevel]'s preset ([LevelPresets.flags]).
+  /// Widgets read it through `context.feature` / `context.featureNow`
+  /// (`widgets/feature_gate.dart`).
+  bool isOn(Feature feature) => _override(feature) ?? LevelPresets.isOn(effectiveLevel, feature);
+
+  /// The flags the lifter set by hand, by feature. One can match the
+  /// current preset after a level change: overrides outlive it ([setLevel])
+  /// and apply again if the level changes back. Stored values of a feature
+  /// this build doesn't know, or of the wrong type, are left out.
+  Map<Feature, bool> get overrides => {for (final f in Feature.values) f: ?_override(f)};
+
+  /// Shows or hides [feature] whatever the level. Setting it to what
+  /// [effectiveLevel]'s preset says removes the override, so the flag
+  /// follows the level again.
+  Future<void> setFlag(Feature feature, bool on) async {
+    if (on == LevelPresets.isOn(effectiveLevel, feature)) {
+      await _prefs.remove(_flagKey(feature));
+    } else {
+      await _prefs.setBool(_flagKey(feature), on);
+    }
+    notifyListeners();
+  }
+
+  /// Training settings' "Reset to level defaults": every flag follows the
+  /// level again. Overrides of features this build doesn't know go too.
+  Future<void> resetOverrides() async {
+    for (final key in _prefs.getKeys().where((k) => k.startsWith(_flagPrefix)).toList()) {
+      await _prefs.remove(key);
+    }
+    notifyListeners();
+  }
+
+  /// Switches to [level] and stamps `levelSetAt`. Overrides stay
+  /// ([overrides]), and nothing in the database changes (roadmap §4.1).
+  /// Choosing the level already chosen changes nothing, so the time at the
+  /// level keeps counting.
+  Future<void> setLevel(ExperienceLevel level) async {
+    if (level == this.level) return;
+    await _writeLevel(level, clock.now().millisecondsSinceEpoch);
+    notifyListeners();
+  }
+
+  /// The effort scale for sets until the lifter picks one, by
+  /// [effectiveLevel]: Easy/Good/Hard for Beginners, RPE otherwise.
+  /// `SettingsController.effortScale` falls back to it.
+  EffortScale get defaultEffortScale => _defaults.effortScale;
+
+  LevelDefaults get _defaults => LevelPresets.defaultsFor(effectiveLevel);
 
   /// When the lifter got past Welcome; null on a fresh install.
   DateTime? get onboardedAt => _time(_kOnboardedAt);
@@ -53,11 +109,13 @@ class TrainingProfile extends ChangeNotifier {
   bool get legacyChecked => _prefs.getBool(_kLegacyChecked) ?? false;
 
   /// Rest after each set of a big lift ([Exercise.isBigLift]), for new
-  /// routine exercises and freeform workouts.
-  int get restCompoundSeconds => _rest(_kRestCompound) ?? _restPreset(effectiveLevel).compound;
+  /// routine exercises and freeform workouts; until set, [effectiveLevel]'s
+  /// ([LevelDefaults.restCompoundSeconds]).
+  int get restCompoundSeconds => _rest(_kRestCompound) ?? _defaults.restCompoundSeconds;
 
-  /// Rest after each set of every other exercise.
-  int get restOtherSeconds => _rest(_kRestOther) ?? _restPreset(effectiveLevel).other;
+  /// Rest after each set of every other exercise; until set,
+  /// [effectiveLevel]'s ([LevelDefaults.restOtherSeconds]).
+  int get restOtherSeconds => _rest(_kRestOther) ?? _defaults.restOtherSeconds;
 
   /// Rest after a warm-up set.
   int get warmupRestSeconds => _rest(_kWarmupRest) ?? RestLimits.warmup;
@@ -71,13 +129,6 @@ class TrainingProfile extends ChangeNotifier {
   /// [restOtherSeconds].
   int restFor(Exercise? exercise) =>
       exercise != null && exercise.isBigLift ? restCompoundSeconds : restOtherSeconds;
-
-  /// Rest defaults by level until P5's presets: B 90/90, I 120/90, A 180/120.
-  static ({int compound, int other}) _restPreset(ExperienceLevel level) => switch (level) {
-        ExperienceLevel.beginner => (compound: 90, other: 90),
-        ExperienceLevel.intermediate => (compound: 120, other: 90),
-        ExperienceLevel.advanced => (compound: 180, other: 120),
-      };
 
   /// Stores the rest for compound lifts and/or other exercises, brought into
   /// [RestLimits].
@@ -107,10 +158,7 @@ class TrainingProfile extends ChangeNotifier {
   /// calls it with no level; P5's questions pass the answer.
   Future<void> completeOnboarding({ExperienceLevel? level}) async {
     final now = clock.now().millisecondsSinceEpoch;
-    if (level != null) {
-      await _prefs.setString(_kLevel, level.name);
-      await _prefs.setInt(_kLevelSetAt, now);
-    }
+    if (level != null) await _writeLevel(level, now);
     await _prefs.setInt(_kOnboardedAt, now);
     notifyListeners();
   }
@@ -132,8 +180,7 @@ class TrainingProfile extends ChangeNotifier {
         !(_prefs.getBool(_kOnboardingStarted) ?? false);
     if (firstRun && hasData && neverOnboarded) {
       final now = clock.now().millisecondsSinceEpoch;
-      await _prefs.setString(_kLevel, ExperienceLevel.intermediate.name);
-      await _prefs.setInt(_kLevelSetAt, now);
+      await _writeLevel(ExperienceLevel.intermediate, now);
       await _prefs.setInt(_kOnboardedAt, now);
       // P5's one-time "Pick your level" card on Home.
       await _prefs.setBool(_kLegacyIntro, true);
@@ -150,6 +197,16 @@ class TrainingProfile extends ChangeNotifier {
   /// Tells listeners to read again, e.g. after "Erase all data" cleared the
   /// preferences. Every getter reads the stored value, so nothing is cached.
   void reload() => notifyListeners();
+
+  Future<void> _writeLevel(ExperienceLevel level, int at) async {
+    await _prefs.setString(_kLevel, level.name);
+    await _prefs.setInt(_kLevelSetAt, at);
+  }
+
+  bool? _override(Feature f) {
+    final v = _prefs.get(_flagKey(f));
+    return v is bool ? v : null;
+  }
 
   int? _rest(String key) {
     final v = _prefs.get(key);

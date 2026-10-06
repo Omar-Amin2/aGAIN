@@ -11,6 +11,7 @@ import '../theme/backdrop.dart';
 import '../utils/units.dart';
 import '../utils/week_start.dart';
 import 'session_layout_store.dart';
+import 'training_profile.dart';
 
 /// Local app preferences: theme preset, light or dark, backdrop, weight
 /// unit, rest alerts, the day weeks start on, the lifter's name, and how
@@ -19,10 +20,19 @@ import 'session_layout_store.dart';
 class SettingsController extends ChangeNotifier {
   /// [defaultWeekStart] applies until the lifter picks a day; `main` passes
   /// [WeekStart.deviceDefault].
-  SettingsController(this._prefs, {int defaultWeekStart = WeekStart.fallback})
+  ///
+  /// [training] gives the level's effort scale until the lifter picks one
+  /// ([effortScale]). `main` and the test harness pass the app's profile, so
+  /// a level change reaches this controller's listeners; without one (unit
+  /// tests) it reads the level from the same preferences but hears of no
+  /// change.
+  SettingsController(this._prefs,
+      {int defaultWeekStart = WeekStart.fallback, TrainingProfile? training})
       : _defaultWeekStart =
-            WeekStart.isValid(defaultWeekStart) ? defaultWeekStart : WeekStart.fallback {
+            WeekStart.isValid(defaultWeekStart) ? defaultWeekStart : WeekStart.fallback,
+        _training = training ?? TrainingProfile(_prefs) {
     _read();
+    _training.addListener(_onTrainingChanged);
   }
 
   /// Fills every field from the stored preferences.
@@ -43,7 +53,8 @@ class SettingsController extends ChangeNotifier {
     final week = _prefs.getInt(_kWeekStart);
     _weekStart = WeekStart.isValid(week) ? week! : _defaultWeekStart;
     _prefillFrom = PrefillFrom.fromName(_prefs.getString(_kPrefillFrom));
-    _effortScale = EffortScale.fromName(_prefs.getString(_kEffortScale)) ?? EffortScale.rpe;
+    _chosenEffortScale = EffortScale.fromName(_prefs.getString(_kEffortScale));
+    _levelEffortScale = _training.defaultEffortScale;
     _platesExpanded = _prefs.getBool(_kPlatesExpanded) ?? false;
   }
 
@@ -76,6 +87,7 @@ class SettingsController extends ChangeNotifier {
 
   final SharedPreferences _prefs;
   final int _defaultWeekStart;
+  final TrainingProfile _training;
   late AppPalette _palette;
   late ThemeMode _themeMode;
   late WeightUnit _unit;
@@ -85,7 +97,12 @@ class SettingsController extends ChangeNotifier {
   late bool _restPermissionAsked;
   late int _weekStart;
   late PrefillFrom _prefillFrom;
-  late EffortScale _effortScale;
+  /// The scale the lifter picked; null until they pick one.
+  EffortScale? _chosenEffortScale;
+
+  /// The level's scale when last read, so a level change that moves it
+  /// notifies once.
+  late EffortScale _levelEffortScale;
   late bool _platesExpanded;
 
   /// The [DateTime.weekday] weeks start on: one of [WeekStart.options].
@@ -129,13 +146,31 @@ class SettingsController extends ChangeNotifier {
   }
 
   /// How sets are rated in a workout (RPE, RIR, Easy/Good/Hard, or not at
-  /// all); RPE when never chosen. Moves to `TrainingProfile` in P5.
-  EffortScale get effortScale => _effortScale;
+  /// all). Until the lifter picks one, their level's
+  /// (`TrainingProfile.defaultEffortScale`): Easy/Good/Hard for Beginners,
+  /// RPE otherwise, as before levels. A pick is kept whatever the level
+  /// does later, even one that matches the level's. Moves to
+  /// `TrainingProfile` in P5.
+  EffortScale get effortScale => _chosenEffortScale ?? _training.defaultEffortScale;
 
   Future<void> setEffortScale(EffortScale scale) async {
-    _effortScale = scale;
+    _chosenEffortScale = scale;
     notifyListeners();
     await _prefs.setString(_kEffortScale, scale.name);
+  }
+
+  /// A level change moves [effortScale] while the lifter hasn't picked one.
+  void _onTrainingChanged() {
+    final scale = _training.defaultEffortScale;
+    if (scale == _levelEffortScale) return;
+    _levelEffortScale = scale;
+    if (_chosenEffortScale == null) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _training.removeListener(_onTrainingChanged);
+    super.dispose();
   }
 
   /// Whether barbell cards draw the plates on the bar, or show them as one

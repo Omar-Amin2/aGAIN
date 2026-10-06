@@ -92,8 +92,10 @@ Future<void> main() async {
     debugPrint('Install marker: $e');
   }
 
-  final settings = SettingsController(prefs, defaultWeekStart: await WeekStart.deviceDefault());
   final training = TrainingProfile(prefs);
+  // Listens to the profile: the effort scale follows the level until picked.
+  final settings = SettingsController(prefs,
+      defaultWeekStart: await WeekStart.deviceDefault(), training: training);
 
   // `flutter run --dart-define=DEMO_DATA=true`: sample data for demos.
   if (DemoSeeder.enabled) {

@@ -595,7 +595,7 @@ Future<AppHarness> pumpApp(
   if (onboarded && !training.isOnboarded) await training.completeOnboarding();
   await LegacyAuthMigration.run(db, sharedPrefs);
 
-  final settings = SettingsController(sharedPrefs);
+  final settings = SettingsController(sharedPrefs, training: training);
   final library = LibraryStore(exerciseRepository?.call(db) ?? ExerciseRepository(db), photos);
   final routines = RoutineStore(RoutineRepository(db));
   final history = HistoryStore(sessionRepo);
