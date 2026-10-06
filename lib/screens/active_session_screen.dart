@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../config/rest_limits.dart';
 import '../models/exercise.dart';
+import '../services/rest_permission_flow.dart';
 import '../state/active_session_controller.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
@@ -55,8 +56,9 @@ class ActiveSessionScreen extends StatefulWidget {
 
 /// One lifecycle observer for the workout (roadmap §3.13): leaving the app
 /// marks the workout active ([ActiveSessionController.touch]); coming back
-/// leaves out any long time away. P4 forwards rest-timer events through
-/// this same observer.
+/// leaves out any long time away. The rest timer hears the same events
+/// ([RestTimerController.onLifecycle]): its alert moves between the in-app
+/// and heads-up channels, and a rest that ran out while away is caught up.
 class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsBindingObserver {
   late final SettingsController _settings = context.read<SettingsController>();
 
@@ -89,6 +91,11 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   /// Saving or discarding is under way; Finish shows a spinner meanwhile.
   bool _closing = false;
 
+  /// What the rest last followed: the workout's Pause, and the Settings
+  /// switch for timers (turned off mid-rest, the rest is skipped).
+  bool _pausedBefore = false;
+  bool _timersBefore = true;
+
   ActiveSessionController get _c => widget.controller;
 
   @override
@@ -97,14 +104,27 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     final library = context.read<LibraryStore>();
     // A workout opened again takes back the rest it was minimised with;
     // any other workout kept is ended.
-    _rest = _live?.open(_c) ??
-        RestTimerController(
+    final kept = _live?.open(_c);
+    final rests = _settings.rest;
+    _rest = kept ??
+        (RestTimerController(
+          sessionId: _c.session.id,
           // The header's ⏱ with no exercise to go by.
           defaultSeconds: context.read<TrainingProfile>().restFor(null),
           alerts: context.read<RestAlerts>(),
-          // Read at each rest, so the switch applies without a restart.
+          // Read at each sync, so the switches apply at once.
           alertsEnabled: () => _settings.restAlerts,
-        );
+          lockScreenEnabled: () => _settings.restLockScreen,
+          store: rests,
+          onLateAlert: context.read<RestPermissionFlow?>()?.noteLateAlert,
+        )
+          // A rest the app was closed on, if it was this workout's.
+          ..restore(rests.loadSnapshot()));
+    // Paused workouts keep their rest paused too.
+    _pausedBefore = _c.isPaused;
+    if (_pausedBefore) _rest.pause();
+    _timersBefore = _settings.restTimersEnabled;
+    _settings.addListener(_onSettingsChanged);
     _c
       ..resolveExercise = library.find
       ..addListener(_onSessionChanged);
@@ -120,6 +140,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _settings.removeListener(_onSettingsChanged);
     _c.removeListener(_onSessionChanged);
     _toaster.dispose();
     _scroll.dispose();
@@ -132,6 +153,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Idempotent on its side: hidden then paused is one leave.
+    _rest.onLifecycle(state);
     switch (state) {
       // Handled alike: leaving passes through hidden to paused, so the
       // first of them is when the lifter left. Coming back passes through
@@ -160,9 +183,24 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     showSnack(context, 'Paused while you were away · ${formatWorkoutLength(gap.inSeconds)}');
   }
 
-  /// When the focus moves to another exercise (its sets are done), its card
-  /// scrolls into view if it isn't already.
+  /// Settings changed: the rest follows the alert and lock-screen switches
+  /// at once, and turning timers off ends the rest under way.
+  void _onSettingsChanged() {
+    final timers = _settings.restTimersEnabled;
+    if (_timersBefore && !timers) _rest.skip();
+    _timersBefore = timers;
+    _rest.resync();
+  }
+
+  /// Pausing the workout pauses its rest; resuming (or logging, which
+  /// resumes) carries it on. When the focus moves to another exercise (its
+  /// sets are done), its card scrolls into view if it isn't already.
   void _onSessionChanged() {
+    final paused = _c.isPaused;
+    if (paused != _pausedBefore) {
+      _pausedBefore = paused;
+      paused ? _rest.pause() : _rest.resume();
+    }
     final focus = _c.focusedExercise;
     if (identical(focus, _shownFocus)) return;
     _shownFocus = focus;
@@ -208,14 +246,23 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     }
   }
 
-  /// The header's ⏱: rest now, as long as the focused exercise rests (H7).
+  /// The header's ⏱ (H7): the rest the focused exercise's next set would
+  /// start (`previewRest`, the value its chip shows). With timers off it is
+  /// the fallback rest; with nothing in focus, the lifter's rest.
   void _startRest() {
     final focus = _c.focusedExercise;
     if (focus == null) {
       startRestByHand(_rest);
-    } else {
-      startRestByHand(_rest, focus.restSeconds, focus.exercise.name);
+      return;
     }
+    startRestByHand(
+      _rest,
+      decision: _settings.restTimersEnabled ? _c.previewRest(focus) : null,
+      seconds: _settings.restTimersEnabled ? focus.restSeconds : RestLimits.fallback,
+      exercise: focus.exercise.name,
+      next: _c.nextUpLabel(_settings.unit),
+      subject: focus,
+    );
   }
 
   /// With nothing logged there is nothing to save: the workout is

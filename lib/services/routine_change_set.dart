@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../config/rest_limits.dart';
+import '../models/rest_plan.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
 import '../models/set_entry.dart';
@@ -24,6 +25,7 @@ class PlannedExercise {
     this.itemId,
     required this.rows,
     required this.restSeconds,
+    this.rest,
   });
 
   final String exerciseId;
@@ -37,6 +39,12 @@ class PlannedExercise {
 
   /// Its rest in the workout, as last set on its card.
   final int restSeconds;
+
+  /// Its whole rest plan in the workout (per-set values and "→ Next"
+  /// too), at the finish. Not kept in the layout JSON: the workout's rest
+  /// edits have their own prefs (`rest.sessionPlan.<id>`). Null means
+  /// [restSeconds] with the routine's other values.
+  final RestPlan? rest;
 
   /// Rows that count toward the target ([SetType.countsTowardTarget]).
   int get workingRows => rows.where((t) => t.countsTowardTarget).length;
@@ -116,7 +124,8 @@ enum RoutineChangeKind {
   /// Weight × reps: the most frequent working set of the day.
   target,
 
-  /// The exercise's rest. P4 adds the per-set plan and "→ Next".
+  /// The exercise's rest plan: the rest after each set, per-set values and
+  /// "→ Next" (roadmap §3.9, the workout's own rest edits).
   rest,
 
   /// The routine's exercises in the order the workout had them (Reorder,
@@ -140,6 +149,8 @@ class RoutineChange {
     this.toWeightKg,
     this.added,
     this.order,
+    this.fromRest,
+    this.toRest,
   });
 
   final RoutineChangeKind kind;
@@ -170,6 +181,11 @@ class RoutineChange {
   /// [RoutineChangeKind.order]'s exercises (ids), in the workout's order.
   final List<String>? order;
 
+  /// [RoutineChangeKind.rest]'s plans, the routine's and the workout's
+  /// ([from] and [to] are their rest after each set).
+  final RestPlan? fromRest;
+  final RestPlan? toRest;
+
   /// Stable within a change set: what the summary's checkboxes key on.
   String get id => '${kind.name}:${itemId ?? exerciseId}';
 
@@ -177,7 +193,13 @@ class RoutineChange {
   RoutineExercise applyTo(RoutineExercise item) => switch (kind) {
         RoutineChangeKind.setCount => item.copyWith(targetSets: to),
         RoutineChangeKind.warmups => item.copyWith(warmupSets: to),
-        RoutineChangeKind.rest => item.copyWith(restSeconds: to),
+        RoutineChangeKind.rest => toRest == null
+            ? item.copyWith(restSeconds: to)
+            : item.copyWith(
+                restSeconds: toRest!.defaultSeconds,
+                setRestOverrides: toRest!.overrides,
+                nextRestSeconds: () => toRest!.nextSeconds,
+              ),
         RoutineChangeKind.target => item.copyWith(targetReps: toReps, targetWeight: toWeightKg),
         RoutineChangeKind.added || RoutineChangeKind.order => item,
       };
@@ -290,15 +312,19 @@ class RoutineChangeSet {
         }
       }
       if (planned != null) {
-        final rest = RestLimits.clamp(planned.restSeconds);
-        if (rest != item.restSeconds) {
+        // The workout's whole plan, or its rest after each set over the
+        // routine's other values.
+        final today = planned.rest ?? item.rest.withSet(1, RestLimits.clamp(planned.restSeconds));
+        if (restDiffers(item, today, todayWorking)) {
           changes.add(RoutineChange._(
             kind: RoutineChangeKind.rest,
             exerciseId: item.exerciseId,
             itemId: item.id,
             explicit: true,
             from: item.restSeconds,
-            to: rest,
+            to: today.defaultSeconds,
+            fromRest: item.rest,
+            toRest: today,
           ));
         }
       }
@@ -424,12 +450,39 @@ class RoutineChangeSet {
     return [for (final (i, item) in out.indexed) item.copyWith(orderInRoutine: i)];
   }
 
-  /// Saves the [selected] changes to the routine in one transaction. Throws
-  /// if the routine is gone or the write fails.
-  Future<void> save(RoutineStore store, Set<String> selected) async {
+  /// Whether the workout's rest plan [today] for [item] saves differently
+  /// from the item's own: compared as stored, for the larger of the item's
+  /// sets and today's [workingSets] (the set count the change set may also
+  /// save).
+  static bool restDiffers(RoutineExercise item, RestPlan today, int workingSets) {
+    final n = math.max(item.targetSets, workingSets);
+    return today.normalizedFor(n) != item.rest.normalizedFor(n);
+  }
+
+  /// What [save] says when the rest times ticked had no item left to go
+  /// to: the routine was edited or deleted since the workout started.
+  static const restNotSaved = 'Routine changed; rest times not saved.';
+
+  /// Saves the [selected] changes to the routine in one transaction, each
+  /// item by its id. Returns [restNotSaved] when rest changes were ticked
+  /// and none of their items is in the routine any more (they were applied
+  /// to nothing), else null. Throws if the write fails, or if the routine
+  /// is gone and something other than rest was ticked.
+  Future<String?> save(RoutineStore store, Set<String> selected) async {
+    final rest = {
+      for (final c in changes)
+        if (c.kind == RoutineChangeKind.rest && selected.contains(c.id)) c.itemId,
+    };
     final now = store.find(routine.id);
-    if (now == null) throw StateError('The routine ${routine.id} was deleted');
-    await store.save(now, apply(store.itemsFor(routine.id), selected));
+    if (now == null) {
+      final onlyRest = changes.where((c) => selected.contains(c.id)).every((c) => c.kind == RoutineChangeKind.rest);
+      if (rest.isNotEmpty && onlyRest) return restNotSaved;
+      throw StateError('The routine ${routine.id} was deleted');
+    }
+    final current = store.itemsFor(routine.id);
+    await store.save(now, apply(current, selected));
+    final matched = current.where((i) => rest.contains(i.id)).length;
+    return rest.isNotEmpty && matched == 0 ? restNotSaved : null;
   }
 
   /// How many sets of [sets] (one exercise's) are of a type [test]

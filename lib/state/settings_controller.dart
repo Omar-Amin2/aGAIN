@@ -1,11 +1,14 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/experience_level.dart';
+import '../services/nudge_queue.dart';
 import '../services/prefill_policy.dart';
 import '../theme/app_palette.dart';
 import '../theme/backdrop.dart';
 import '../utils/units.dart';
+import 'rest_store.dart';
 import 'session_layout_store.dart';
 
 /// Local app preferences: theme preset, backdrop, weight unit, rest alerts
@@ -19,14 +22,14 @@ class SettingsController extends ChangeNotifier {
         ),
         _backdrop = BackdropStyle.byName(_prefs.getString(_kBackdrop)),
         _displayName = _prefs.getString(displayNameKey) ?? '',
-        _restAlerts = _prefs.getBool(_kRestAlerts) ?? true,
-        _restPermissionAsked = _prefs.getBool(_kRestPermissionAsked) ?? false;
+        _restAlerts = _prefs.getBool(_kRestAlerts) ?? true;
 
   static const _kTheme = 'settings.theme';
   static const _kUnit = 'settings.unit';
   static const _kBackdrop = 'settings.backdrop';
   static const _kRestAlerts = 'settings.restAlerts';
-  static const _kRestPermissionAsked = 'rest.permissionAsked';
+  static const _kRestTimersEnabled = 'settings.restTimersEnabled';
+  static const _kRestLockScreen = 'settings.restLockScreen';
   static const _kPrefillFrom = 'settings.prefillFrom';
   static const _kEffortScale = 'settings.effortScale';
   static const _kPlatesExpanded = 'session.platesExpanded';
@@ -41,9 +44,9 @@ class SettingsController extends ChangeNotifier {
   BackdropStyle _backdrop;
   String _displayName;
   bool _restAlerts;
-  bool _restPermissionAsked;
 
   /// Notify when rest ends while the phone is locked / app in background.
+  /// Read at each rest, and on a change the running rest follows at once.
   bool get restAlerts => _restAlerts;
 
   Future<void> setRestAlerts(bool on) async {
@@ -52,14 +55,34 @@ class SettingsController extends ChangeNotifier {
     await _prefs.setBool(_kRestAlerts, on);
   }
 
-  /// Whether the notification prompt for rest alerts has been shown. It is
-  /// shown once, before a workout opens, whatever the answer.
-  bool get restPermissionAsked => _restPermissionAsked;
+  /// The global rest switch (roadmap §3.4): off, logging a set starts no
+  /// rest; the header's ⏱ still starts one by hand.
+  bool get restTimersEnabled => _prefs.getBool(_kRestTimersEnabled) ?? true;
 
-  Future<void> markRestPermissionAsked() async {
-    _restPermissionAsked = true;
-    await _prefs.setBool(_kRestPermissionAsked, true);
+  Future<void> setRestTimersEnabled(bool on) async {
+    await _prefs.setBool(_kRestTimersEnabled, on);
+    notifyListeners();
   }
+
+  /// The Android lock-screen countdown while resting with the app away.
+  bool get restLockScreen => _prefs.getBool(_kRestLockScreen) ?? true;
+
+  Future<void> setRestLockScreen(bool on) async {
+    await _prefs.setBool(_kRestLockScreen, on);
+    notifyListeners();
+  }
+
+  /// Rest's own prefs: the running rest, each open workout's rest edits,
+  /// the permission flow's flags.
+  late final RestStore rest = RestStore(_prefs);
+
+  /// The no-nagging caps for cards the app shows unasked, and the cards
+  /// waiting for a screen that may show them.
+  late final NudgeQueue nudges = NudgeQueue(_prefs, clock: () => clock.now());
+
+  /// Whether the notification prompt for rest alerts has been offered
+  /// ([RestStore.permissionAsked]).
+  bool get restPermissionAsked => rest.permissionAsked;
 
   /// What a workout's sets are pre-filled from: last time (the default) or
   /// the routine's targets. Read when a workout starts.

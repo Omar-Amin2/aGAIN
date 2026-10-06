@@ -79,4 +79,17 @@ void main() {
         reason: 'the tile already shown may stay');
     expect(queue.pick(NudgeScreen.activeSession, [Nudge.restPermission]), [Nudge.restPermission]);
   });
+
+  test('a nudge asked for mid-workout waits, once, for a screen that may show it', () async {
+    expect(queue.isRequested(Nudge.lateRestAlerts), isFalse);
+    await queue.request(Nudge.lateRestAlerts);
+    await queue.request(Nudge.lateRestAlerts);
+    expect(prefs.getStringList(NudgeQueue.kRequested), ['lateRestAlerts'], reason: 'asking again changes nothing');
+    expect(queue.isRequested(Nudge.lateRestAlerts), isTrue);
+    expect(queue.pick(NudgeScreen.activeSession, [Nudge.lateRestAlerts]), isEmpty, reason: 'never mid-set');
+    expect(queue.pick(NudgeScreen.workoutSummary, [Nudge.lateRestAlerts]), [Nudge.lateRestAlerts]);
+
+    await queue.resolve(Nudge.lateRestAlerts);
+    expect(queue.isRequested(Nudge.lateRestAlerts), isFalse);
+  });
 }

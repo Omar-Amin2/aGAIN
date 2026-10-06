@@ -1,138 +1,459 @@
 import 'dart:async';
 
 import 'package:clock/clock.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workout_tracker/config/rest_limits.dart';
 import 'package:workout_tracker/services/rest_alert_service.dart';
+import 'package:workout_tracker/services/rest_resolver.dart';
+import 'package:workout_tracker/state/rest_store.dart';
 import 'package:workout_tracker/state/rest_timer_controller.dart';
 
 import '../support/fake_notifications.dart';
 import '../support/harness.dart';
 
-void main() {
-  // The timer buzzes when rest runs out.
-  TestWidgetsFlutterBinding.ensureInitialized();
+/// Counts the buzz at the end of rest, with when each pulse came.
+class FakeHaptics implements RestHaptics {
+  final pulses = <DateTime>[];
 
-  // The service reports plugin trouble with debugPrint; keep the output clean.
+  @override
+  void pulse() => pulses.add(clock.now());
+}
+
+/// The rest timer engine (roadmap §3.10, tests §3.17) on fake time.
+void main() {
+  late RestStore store;
+  late SharedPreferences prefs;
   late DebugPrintCallback savedPrint;
-  setUp(() {
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    prefs = await SharedPreferences.getInstance();
+    store = RestStore(prefs);
     savedPrint = debugPrint;
     debugPrint = (String? message, {int? wrapWidth}) {};
   });
   tearDown(() => debugPrint = savedPrint);
 
-  /// A timer on a frozen [FakeClock], disposed when the test ends.
-  RestTimerController timer({RestAlerts? alerts, bool Function()? alertsEnabled}) {
-    final rest = RestTimerController(alerts: alerts, alertsEnabled: alertsEnabled);
-    addTearDown(rest.dispose);
-    return rest;
+  /// Runs [body] in fake time, with `clock.now()` at 18:00 following it.
+  void inFakeTime(void Function(FakeAsync async) body) => fakeAsync((async) => FakeClock().run(() => body(async)));
+
+  ({RestTimerController rest, FakeRestAlerts alerts, FakeHaptics haptics, List<String> said}) make({
+    String? sessionId = 's1',
+    bool Function()? alertsEnabled,
+    bool Function()? lockScreenEnabled,
+  }) {
+    final alerts = FakeRestAlerts();
+    final haptics = FakeHaptics();
+    final said = <String>[];
+    final rest = RestTimerController(
+      sessionId: sessionId,
+      alerts: alerts,
+      alertsEnabled: alertsEnabled,
+      lockScreenEnabled: lockScreenEnabled,
+      haptics: haptics,
+      store: store,
+      announce: said.add,
+    );
+    return (rest: rest, alerts: alerts, haptics: haptics, said: said);
   }
 
-  group('with a recording RestAlerts', () {
-    test('the alert is set for the absolute end of the rest', () {
-      FakeClock().run(() {
-        final alerts = FakeRestAlerts();
-        final rest = timer(alerts: alerts)..start(90, 'Bench Press');
-        expect(rest.endsAt, FakeClock.defaultStart.add(const Duration(seconds: 90)));
-        expect(alerts.endsAt, rest.endsAt);
-        expect(alerts.calls, ['schedule 90s Bench Press']);
+  final start = FakeClock.defaultStart;
 
-        rest.adjust(15);
-        expect(alerts.endsAt, FakeClock.defaultStart.add(const Duration(seconds: 105)),
-            reason: 'the alert moves with the timer');
+  test('start produces a single setEnd at the absolute end of the rest', () {
+    inFakeTime((async) {
+      final t = make();
+      t.rest.start(90, title: 'Bench Press');
+      expect(t.rest.phase, RestPhase.running);
+      expect(t.rest.endsAt, start.add(const Duration(seconds: 90)));
+      expect(t.alerts.calls, ['schedule 90s Bench Press']);
+      expect(t.alerts.end!.inApp, isTrue, reason: 'the app is in front');
+      async.elapse(const Duration(seconds: 30));
+      expect(t.alerts.calls, hasLength(1), reason: 'ticks never touch the alert');
+      expect(t.rest.remainingSeconds, 60);
+
+      t.rest.adjust(15);
+      expect(t.alerts.endsAt, start.add(const Duration(seconds: 105)), reason: 'the alert moves with the timer');
+      expect(t.rest.totalSeconds, 105);
+      expect(t.rest.adjusted, isTrue);
+      t.rest.dispose();
+    });
+  });
+
+  test('the rest is timed from the tap, not from when it got started', () {
+    inFakeTime((async) {
+      final t = make();
+      t.rest.start(90, startedAt: start.subtract(const Duration(milliseconds: 400)));
+      expect(t.rest.endsAt, start.add(const Duration(seconds: 89, milliseconds: 600)));
+      t.rest.dispose();
+    });
+  });
+
+  test('−15 down to 0 (or past it) gives idle and setEnd(null)', () {
+    inFakeTime((async) {
+      final t = make();
+      t.rest.start(15);
+      t.rest.adjust(-15);
+      expect(t.rest.phase, RestPhase.idle);
+      expect(t.alerts.calls, ['schedule 15s', 'cancel']);
+      expect(t.alerts.end, isNull);
+
+      t.rest.start(20);
+      async.elapse(const Duration(seconds: 10));
+      t.rest.adjust(-15);
+      expect(t.rest.phase, RestPhase.idle);
+      expect(t.alerts.calls.last, 'cancel');
+      t.rest.dispose();
+    });
+  });
+
+  test('start(0) does nothing, not even to a rest under way', () {
+    inFakeTime((async) {
+      final t = make();
+      t.rest.start(0);
+      expect(t.rest.phase, RestPhase.idle);
+      expect(t.alerts.calls, isEmpty);
+      expect(prefs.getString(RestStore.activeKey), isNull);
+
+      t.rest.start(60);
+      t.rest.start(0);
+      expect(t.rest.isRunning, isTrue);
+      expect(t.alerts.calls, ['schedule 60s']);
+      t.rest.dispose();
+    });
+  });
+
+  test('adjust: never past the maximum; nothing while idle', () {
+    inFakeTime((async) {
+      final t = make();
+      t.rest.adjust(15);
+      expect(t.rest.phase, RestPhase.idle, reason: 'no ±15 while idle (H7)');
+      t.rest.start(RestLimits.max - 5);
+      t.rest.adjust(RestLimits.step);
+      expect(t.rest.remainingSeconds, RestLimits.max);
+      t.rest.dispose();
+    });
+  });
+
+  test('reaching zero while visible: overtime, one buzz of three pulses, idle after 5 minutes', () {
+    inFakeTime((async) {
+      final t = make();
+      t.rest.start(60, title: 'Bench Press', next: 'Bench Press · Set 3 · 8 × 60 kg');
+      async.elapse(const Duration(seconds: 59));
+      expect(t.haptics.pulses, isEmpty);
+      async.elapse(const Duration(seconds: 1, milliseconds: 600));
+      expect(t.rest.phase, RestPhase.overtime);
+      expect(t.haptics.pulses, hasLength(RestTimerController.pulses));
+      expect(t.haptics.pulses[1].difference(t.haptics.pulses[0]), RestTimerController.pulseGap);
+      expect(t.haptics.pulses[2].difference(t.haptics.pulses[1]), RestTimerController.pulseGap);
+      expect(t.said, ['Rest over. Next: Bench Press · Set 3 · 8 × 60 kg']);
+      expect(t.alerts.calls, ['schedule 60s Bench Press'],
+          reason: 'not cancelled at zero: the in-app sound is due now');
+
+      async.elapse(const Duration(seconds: 12));
+      expect(t.rest.overtimeSeconds, 12);
+      async.elapse(const Duration(minutes: 5));
+      expect(t.rest.phase, RestPhase.idle);
+      expect(t.haptics.pulses, hasLength(3), reason: 'once');
+      expect(t.alerts.calls.last, 'cancel');
+      expect(prefs.getString(RestStore.activeKey), isNull);
+      t.rest.dispose();
+    });
+  });
+
+  test('at most 11 notifies in 10 s: only when the second shown or the phase changes', () {
+    inFakeTime((async) {
+      final t = make();
+      var notifies = 0;
+      t.rest.addListener(() => notifies++);
+      t.rest.start(60);
+      async.elapse(const Duration(seconds: 10));
+      expect(notifies, lessThanOrEqualTo(11));
+      expect(notifies, greaterThanOrEqualTo(10), reason: 'once a second');
+      t.rest.dispose();
+    });
+  });
+
+  test('toggling alertsEnabled and calling resync flips setEnd', () {
+    inFakeTime((async) {
+      var enabled = false;
+      final t = make(alertsEnabled: () => enabled);
+      t.rest.start(60);
+      expect(t.alerts.calls, isEmpty);
+
+      enabled = true;
+      t.rest.resync();
+      expect(t.alerts.calls, ['schedule 60s']);
+      enabled = false;
+      t.rest.resync();
+      expect(t.alerts.calls, ['schedule 60s', 'cancel']);
+      expect(t.rest.isRunning, isTrue, reason: 'the rest runs on in the app');
+      t.rest.dispose();
+    });
+  });
+
+  test('lifecycle: away moves the alert to the heads-up channel and posts the countdown; back undoes it', () {
+    inFakeTime((async) {
+      final t = make();
+      t.rest.start(90, title: 'Bench Press', next: 'Bench Press · Set 2 · 8 × 60 kg');
+      expect(t.alerts.ongoing, isNull, reason: 'none while the app is in front');
+
+      t.rest.onLifecycle(AppLifecycleState.inactive);
+      expect(t.alerts.calls, hasLength(1), reason: 'a pulled-down shade is not leaving');
+
+      t.rest.onLifecycle(AppLifecycleState.hidden);
+      expect(t.alerts.end!.inApp, isFalse);
+      expect(t.alerts.ongoing!.title, 'Resting · Bench Press');
+      expect(t.alerts.ongoing!.body, 'Next: Bench Press · Set 2 · 8 × 60 kg');
+      expect(t.alerts.ongoing!.endsAt, t.rest.endsAt);
+      t.rest.onLifecycle(AppLifecycleState.paused);
+      expect(t.alerts.calls, ['schedule 90s Bench Press', 'schedule 90s Bench Press hidden'],
+          reason: 'hidden then paused is one leave');
+      expect(t.alerts.ongoingCalls, ['show 90s Resting · Bench Press']);
+      expect(store.loadSnapshot()!.endsAt, t.rest.endsAt, reason: 'the snapshot is saved');
+
+      async.elapse(const Duration(seconds: 20));
+      t.rest.onLifecycle(AppLifecycleState.hidden);
+      t.rest.onLifecycle(AppLifecycleState.resumed);
+      expect(t.alerts.end!.inApp, isTrue);
+      expect(t.alerts.ongoing, isNull);
+      expect(t.alerts.permissionChecks, 1, reason: 'permissions are read again on resume');
+      expect(t.rest.remainingSeconds, 70);
+      t.rest.dispose();
+    });
+  });
+
+  test('the lock-screen switch is read at each sync', () {
+    inFakeTime((async) {
+      var lockScreen = false;
+      final t = make(lockScreenEnabled: () => lockScreen);
+      t.rest.start(90);
+      t.rest.onLifecycle(AppLifecycleState.paused);
+      expect(t.alerts.ongoing, isNull);
+      lockScreen = true;
+      t.rest.resync();
+      expect(t.alerts.ongoing, isNotNull);
+      t.rest.dispose();
+    });
+  });
+
+  test('resumed after endsAt gives overtime with no haptic, and drops the alert after the late check', () {
+    inFakeTime((async) {
+      final t = make();
+      var late = 0;
+      t.rest.onLateAlert = () => late++;
+      t.alerts.late = true;
+      t.rest.start(60, title: 'Bench Press');
+      t.rest.onLifecycle(AppLifecycleState.paused);
+      // Locked: the app's timers may run on, but it doesn't buzz.
+      async.elapse(const Duration(seconds: 90));
+      expect(t.rest.phase, RestPhase.overtime);
+      expect(t.haptics.pulses, isEmpty);
+      expect(t.alerts.end, isNotNull, reason: 'an alert running late must still arrive while away');
+
+      t.rest.onLifecycle(AppLifecycleState.resumed);
+      async.flushMicrotasks();
+      expect(t.rest.phase, RestPhase.overtime);
+      expect(t.rest.overtimeSeconds, 30);
+      expect(t.haptics.pulses, isEmpty, reason: 'the lifter was not there for it');
+      expect(t.alerts.lateChecks, [start.add(const Duration(seconds: 60))]);
+      expect(late, 1);
+      expect(t.alerts.end, isNull, reason: 'back in the app, a late alert is only noise');
+      expect(t.alerts.ongoing, isNull);
+      t.rest.dispose();
+    });
+  });
+
+  test('away past the 5-minute overtime: the alert stays for a late delivery; back, it is checked, then idle', () {
+    inFakeTime((async) {
+      final t = make();
+      var late = 0;
+      t.rest.onLateAlert = () => late++;
+      t.alerts.late = true;
+      t.rest.start(60);
+      t.rest.onLifecycle(AppLifecycleState.paused);
+      // The app's timers keep running in the background.
+      async.elapse(const Duration(minutes: 9));
+      expect(t.rest.phase, RestPhase.overtime);
+      expect(t.alerts.end, isNotNull, reason: 'an inexact alarm can be minutes late');
+      expect(async.periodicTimerCount, 0, reason: 'nothing ticks once there is nothing to count');
+
+      t.rest.onLifecycle(AppLifecycleState.resumed);
+      async.flushMicrotasks();
+      expect(late, 1);
+      expect(t.rest.phase, RestPhase.idle);
+      expect(t.alerts.end, isNull);
+      t.rest.dispose();
+    });
+  });
+
+  test('resumed long after the rest: straight to idle', () {
+    inFakeTime((async) {
+      final t = make();
+      t.rest.start(60);
+      t.rest.onLifecycle(AppLifecycleState.paused);
+      // Suspended: no timer ran.
+      final clockNow = FakeClock(start.add(const Duration(minutes: 10)));
+      clockNow.run(() => t.rest.onLifecycle(AppLifecycleState.resumed));
+      expect(t.rest.phase, RestPhase.idle);
+      expect(t.alerts.end, isNull);
+      t.rest.dispose();
+    });
+  });
+
+  test('pausing the workout pauses the rest; resuming carries on from there', () {
+    inFakeTime((async) {
+      final t = make();
+      t.rest.start(90);
+      async.elapse(const Duration(seconds: 30));
+      t.rest.pause();
+      expect(t.rest.isPaused, isTrue);
+      expect(t.alerts.end, isNull, reason: 'no alert for a rest on hold');
+      async.elapse(const Duration(minutes: 3));
+      expect(t.rest.remainingSeconds, 60);
+      expect(t.rest.phase, RestPhase.running);
+
+      t.rest.resume();
+      expect(t.rest.endsAt, clock.now().add(const Duration(seconds: 60)));
+      expect(t.alerts.calls.last, 'schedule 60s');
+      async.elapse(const Duration(seconds: 61));
+      expect(t.rest.phase, RestPhase.overtime);
+
+      t.rest.pause();
+      expect(t.rest.phase, RestPhase.idle, reason: 'a rest already over just ends');
+      t.rest.dispose();
+    });
+  });
+
+  test('a new rest replaces the one under way (a drop set restarts it)', () {
+    inFakeTime((async) {
+      final t = make();
+      t.rest.start(180, decision: const RestDecision(180, RestSource.setOverride, setIndex: 3));
+      async.elapse(const Duration(seconds: 40));
+      t.rest.start(180, decision: const RestDecision(180, RestSource.setOverride, setIndex: 3));
+      expect(t.rest.remainingSeconds, 180);
+      expect(t.rest.decision!.setIndex, 3);
+      expect(t.alerts.calls, ['schedule 180s', 'schedule 180s']);
+      t.rest.dispose();
+    });
+  });
+
+  group('snapshot', () {
+    test('kept while resting, gone when idle', () {
+      inFakeTime((async) {
+        final t = make();
+        t.rest.start(90, title: 'Bench Press', next: 'Set 2');
+        final saved = store.loadSnapshot()!;
+        expect((saved.sessionId, saved.phase, saved.endsAt, saved.totalSeconds, saved.title, saved.next),
+            ('s1', RestPhase.running, start.add(const Duration(seconds: 90)), 90, 'Bench Press', 'Set 2'));
+        t.rest.skip();
+        expect(store.loadSnapshot(), isNull);
+        t.rest.dispose();
       });
     });
 
-    test('−15 down to 0 skips, so the alert is cancelled', () {
-      FakeClock().run(() {
-        final alerts = FakeRestAlerts();
-        final rest = timer(alerts: alerts)..start(15);
-        rest.adjust(-15);
-        expect(rest.isRunning, isFalse);
-        expect(alerts.calls, ['schedule 15s', 'cancel']);
-        expect(alerts.pending, isNull);
+    test('restore: the right time left; overtime if it ran out, without haptics', () {
+      inFakeTime((async) {
+        final first = make();
+        first.rest.start(120, title: 'Bench Press');
+        final snapshot = store.loadSnapshot();
+        // The app is killed: no dispose.
+        async.elapse(const Duration(seconds: 50));
+
+        final again = make();
+        again.rest.restore(snapshot);
+        expect(again.rest.phase, RestPhase.running);
+        expect(again.rest.remainingSeconds, 70);
+        expect(again.rest.title, 'Bench Press');
+        expect(again.alerts.calls, ['schedule 70s Bench Press']);
+
+        final later = make();
+        FakeClock(start.add(const Duration(minutes: 3))).run(() => later.rest.restore(snapshot));
+        expect(later.rest.phase, RestPhase.overtime);
+        expect(later.haptics.pulses, isEmpty);
+        expect(later.alerts.lateChecks, hasLength(1), reason: "the killed run's alarm may be late");
+        again.rest.dispose();
+        later.rest.dispose();
       });
     });
 
-    test('−15 past 0 cancels too', () {
-      final fake = FakeClock();
-      fake.run(() {
-        final alerts = FakeRestAlerts();
-        final rest = timer(alerts: alerts)..start(20);
-        fake.advance(const Duration(seconds: 10));
-        rest.adjust(-15);
-        expect(rest.isRunning, isFalse);
-        expect(alerts.calls.last, 'cancel');
+    test('restore: a stale snapshot is cleared; another session’s is ignored', () {
+      inFakeTime((async) {
+        final first = make();
+        first.rest.start(60);
+        final snapshot = store.loadSnapshot();
+
+        final other = make(sessionId: 's2');
+        other.rest.restore(snapshot);
+        expect(other.rest.phase, RestPhase.idle);
+        expect(store.loadSnapshot(), isNotNull, reason: 'not ours to clear');
+
+        final stale = make();
+        FakeClock(start.add(const Duration(minutes: 7))).run(() => stale.rest.restore(snapshot));
+        expect(stale.rest.phase, RestPhase.idle);
+        expect(store.loadSnapshot(), isNull, reason: 'past endsAt + 5 min');
+        other.rest.dispose();
+        stale.rest.dispose();
       });
     });
 
-    test('a rest of 0 is no rest and no alert', () {
-      FakeClock().run(() {
-        final alerts = FakeRestAlerts();
-        final rest = timer(alerts: alerts)..start(0);
-        expect(rest.isRunning, isFalse);
-        expect(alerts.calls, isEmpty);
+    test('a paused rest comes back paused', () {
+      inFakeTime((async) {
+        final first = make();
+        first.rest.start(90);
+        async.elapse(const Duration(seconds: 10));
+        first.rest.pause();
+        final snapshot = store.loadSnapshot();
+        expect(snapshot!.pausedLeft, const Duration(seconds: 80));
+
+        final again = make();
+        FakeClock(start.add(const Duration(hours: 1))).run(() => again.rest.restore(snapshot));
+        expect((again.rest.isPaused, again.rest.remainingSeconds), (true, 80));
+        again.rest.dispose();
       });
     });
+  });
 
-    test('the alerts switch is read each time an alert would be set', () {
-      FakeClock().run(() {
-        final alerts = FakeRestAlerts();
-        var enabled = false;
-        final rest = timer(alerts: alerts, alertsEnabled: () => enabled)..start(60);
-        expect(alerts.calls, isEmpty);
-        rest.skip();
-        expect(alerts.calls, isEmpty, reason: 'nothing to cancel');
-
-        enabled = true;
-        rest.start(60);
-        expect(alerts.calls, ['schedule 60s']);
-
-        // Switched off mid-rest: the next change drops the alert.
-        enabled = false;
-        rest.adjust(15);
-        expect(alerts.calls, ['schedule 60s', 'cancel']);
-        expect(alerts.pending, isNull);
-      });
+  test('dispose clears the alert, the countdown and the snapshot, also after the countdown ran out', () {
+    inFakeTime((async) {
+      final t = make();
+      t.rest.start(60);
+      t.rest.onLifecycle(AppLifecycleState.paused);
+      async.elapse(const Duration(seconds: 61));
+      expect(t.alerts.end, isNotNull, reason: 'a late alert must still arrive');
+      t.rest.dispose();
+      expect(t.alerts.end, isNull);
+      expect(t.alerts.ongoing, isNull);
+      expect(t.alerts.calls.last, 'cancel');
+      expect(store.loadSnapshot(), isNull);
+      async.elapse(const Duration(seconds: 5));
     });
+  });
 
-    test('leaving cancels the alert, also after the countdown ran out', () async {
-      final fake = FakeClock();
-      await fake.run(() async {
-        final alerts = FakeRestAlerts();
-        RestTimerController(alerts: alerts)
-          ..start(60)
-          ..dispose();
-        expect(alerts.calls, ['schedule 60s', 'cancel']);
+  test("restColdStart: the countdown always goes; the alert too when its workout isn't open", () async {
+    final alerts = FakeRestAlerts();
+    final end = DateTime.now().add(const Duration(minutes: 1));
+    alerts
+      ..setEnd(RestEndAlert(endsAt: end))
+      ..setOngoing(RestOngoing(endsAt: end, title: 'Resting', body: ''));
+    store.saveSnapshot('open', RestSnapshot(sessionId: 'open', phase: RestPhase.running, totalSeconds: 60, endsAt: end));
+    await store.saveSessionPlan('open', const SessionRestPlan(warmupSeconds: 45));
+    await store.saveSessionPlan('gone', const SessionRestPlan(warmupSeconds: 30));
 
-        alerts.calls.clear();
-        final rest = RestTimerController(alerts: alerts)..start(60);
-        fake.advance(const Duration(seconds: 61));
-        await Future<void>.delayed(const Duration(milliseconds: 300)); // one tick
-        expect(rest.isRunning, isFalse);
-        expect(alerts.calls, ['schedule 60s'], reason: 'a late alert must still arrive');
-        rest.dispose();
-        expect(alerts.calls, ['schedule 60s', 'cancel'],
-            reason: 'an inexact alarm can fire after the countdown, so it is cancelled');
-      });
-    });
+    await restColdStart(alerts: alerts, store: store, openSessions: {'open'});
+    expect(alerts.ongoing, isNull);
+    expect(alerts.end, isNotNull, reason: 'its workout is open: the alarm still fires');
+    expect(store.loadSnapshot(), isNotNull);
+    expect(store.loadSessionPlan('open'), isNotNull);
+    expect(store.loadSessionPlan('gone'), isNull);
 
-    test('a late alert from a finished rest is dropped once alerts are off', () async {
-      final fake = FakeClock();
-      await fake.run(() async {
-        final alerts = FakeRestAlerts();
-        var enabled = true;
-        final rest = timer(alerts: alerts, alertsEnabled: () => enabled)..start(60);
-        fake.advance(const Duration(seconds: 61));
-        await Future<void>.delayed(const Duration(milliseconds: 300)); // one tick
-        expect(rest.isRunning, isFalse);
-
-        enabled = false;
-        rest.start(60);
-        expect(alerts.calls, ['schedule 60s', 'cancel']);
-        expect(alerts.pending, isNull);
-      });
-    });
+    await restColdStart(alerts: alerts, store: store, openSessions: const {});
+    expect(alerts.end, isNull);
+    expect(store.loadSnapshot(), isNull);
+    expect(store.loadSessionPlan('open'), isNull);
   });
 
   group('with the real alert service', () {
@@ -145,55 +466,36 @@ void main() {
       await service.init();
     });
 
-    test('a schedule that completes after skip is dropped', () async {
+    test('a schedule that completes after skip is taken down', () async {
       await FakeClock().run(() async {
         os.scheduleGate = Completer<void>();
-        final rest = timer(alerts: service)..start(90);
+        final rest = RestTimerController(alerts: service)..start(90);
         await pumpEventQueue();
-        expect(os.log, ['cancel', 'schedule exact 18:01:30'], reason: 'the platform is busy');
+        expect(os.log, ['cancel 1114', 'schedule exact 18:01:30 in-app'], reason: 'the platform is busy');
 
         rest.skip();
         await pumpEventQueue();
         os.scheduleGate!.complete();
         await pumpEventQueue();
         expect(os.pending, isEmpty, reason: 'no alert for a rest that was skipped');
-        expect(os.log.last, 'cancel');
+        rest.dispose();
       });
     });
 
-    test('a skip before the platform is reached never schedules', () async {
+    test('starting, adjusting and leaving never ask for permission', () async {
       await FakeClock().run(() async {
-        timer(alerts: service)
-          ..start(90)
-          ..skip();
-        await pumpEventQueue();
-        expect(os.log.where((l) => l.startsWith('schedule')), isEmpty);
-        expect(os.pending, isEmpty);
-      });
-    });
-
-    test('a new rest during a busy schedule leaves only the new alert', () async {
-      await FakeClock().run(() async {
-        os.scheduleGate = Completer<void>();
-        final rest = timer(alerts: service)..start(90);
-        await pumpEventQueue();
-        rest.start(120);
-        await pumpEventQueue();
-        os.scheduleGate!.complete();
-        await pumpEventQueue();
-        expect(os.pending.values, [FakeClock.defaultStart.add(const Duration(seconds: 120))]);
-      });
-    });
-
-    test('starting and adjusting rest never asks for permission', () async {
-      await FakeClock().run(() async {
-        timer(alerts: service)
+        final rest = RestTimerController(alerts: service)
           ..start(90)
           ..adjust(15)
-          ..adjust(-15);
+          ..adjust(-15)
+          ..onLifecycle(AppLifecycleState.paused)
+          ..onLifecycle(AppLifecycleState.resumed);
         await pumpEventQueue();
-        expect(os.log, isNot(contains('requestPermission')));
+        expect(os.log, isNot(anyOf(contains('requestPermission'), contains('requestExactAlarms'))));
         expect(os.pending.values, [clock.now().add(const Duration(seconds: 90))]);
+        rest.dispose();
+        await pumpEventQueue();
+        expect(os.pending, isEmpty);
       });
     });
   });

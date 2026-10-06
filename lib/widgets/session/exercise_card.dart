@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../config/rest_limits.dart';
 import '../../models/exercise.dart';
 import '../../models/experience_level.dart';
+import '../../services/rest_resolver.dart';
 import '../../state/active_session_controller.dart';
 import '../../state/library_store.dart';
 import '../../state/settings_controller.dart';
@@ -77,7 +78,6 @@ class SessionExerciseCard extends StatelessWidget {
   }
 
   Future<void> _pickType(BuildContext context, int setNumber) async {
-    final c = context.read<ActiveSessionController>();
     final choice = await showSetTypeSheet(
       context,
       current: item.typeOf(setNumber),
@@ -86,8 +86,7 @@ class SessionExerciseCard extends StatelessWidget {
     if (!context.mounted) return;
     switch (choice) {
       case ChangeSetType(:final type):
-        final error = await c.setSetType(item, setNumber, type);
-        if (error != null && context.mounted) showSnack(context, error);
+        await changeSetType(context, item, setNumber, type);
       case RemoveSetChoice():
         removeSetWithUndo(context, item, setNumber);
       case null:
@@ -158,6 +157,15 @@ class SessionExerciseCard extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
     final error = await c.removeExercise(item);
     if (error != null) messenger.showSnackBar(SnackBar(content: Text(error)));
+  }
+
+  /// The rest the next set starts, as the rest bar and the header's ⏱
+  /// have it (`previewRest`, one resolver for all of them). When the next
+  /// set starts none for another reason (the last set, a drop set next,
+  /// timers off), the exercise's rest after each set.
+  int _restShown(ActiveSessionController c, Exercise exercise) {
+    final next = c.previewRest(item, exercise: exercise);
+    return next.startsTimer || next.source == RestSource.off ? next.seconds : item.restSeconds;
   }
 
   Future<void> _editRest(BuildContext context) {
@@ -238,6 +246,7 @@ class SessionExerciseCard extends StatelessWidget {
                     ? item.exercise.muscleGroup
                     : '${t.targetSets} × ${t.targetReps} · ${unit.format(t.targetWeight)}',
                 onDetails: () => showExerciseDetails(context, item.exercise),
+                restSeconds: _restShown(c, exercise),
                 onRest: () => _editRest(context),
                 onMenu: () => _openMenu(context, exercise),
               ),
@@ -283,6 +292,7 @@ class _CardHeader extends StatelessWidget {
   const _CardHeader({
     required this.item,
     required this.subtitle,
+    required this.restSeconds,
     required this.onDetails,
     required this.onRest,
     required this.onMenu,
@@ -290,6 +300,9 @@ class _CardHeader extends StatelessWidget {
 
   final SessionExercise item;
   final String subtitle;
+
+  /// What the rest chip shows ([SessionExerciseCard._restShown]).
+  final int restSeconds;
   final VoidCallback onDetails;
   final VoidCallback onRest;
 
@@ -346,7 +359,7 @@ class _CardHeader extends StatelessWidget {
               ),
               Row(
                 children: [
-                  _RestChip(seconds: item.restSeconds, onTap: onRest),
+                  _RestChip(seconds: restSeconds, onTap: onRest),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Text(
@@ -433,9 +446,10 @@ class _RestChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final br = BorderRadius.circular(AppRadii.pill);
+    final time = seconds == 0 ? 'off' : formatDuration(seconds);
     return Semantics(
       button: true,
-      label: 'Rest ${formatDuration(seconds)}, change',
+      label: 'Rest $time, change',
       onTap: onTap,
       excludeSemantics: true,
       // The pill stays compact; taps in the padding around it count too, so
@@ -468,8 +482,8 @@ class _RestChip extends StatelessWidget {
                       // off (the ⏳ and the label say what it is).
                       Text(
                           MediaQuery.textScalerOf(context).scale(10) > 13
-                              ? formatDuration(seconds)
-                              : 'Rest ${formatDuration(seconds)}',
+                              ? time
+                              : 'Rest $time',
                           maxLines: 1,
                           style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                     ],

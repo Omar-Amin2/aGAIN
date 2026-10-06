@@ -79,6 +79,27 @@ Each names the phase that added it.
   200% text: start an 8-set exercise and count the rows above the dock, idle and resting;
   check that Log never moves from the first set to the last, and that nothing is cut off.
 
+## P4 (rest engine, chunk p4a)
+
+The engine, the alerts service and the permission flow are tested on fakes (fake time, a
+fake notification plugin). Nothing has run on a phone yet. The device checklist from
+roadmap §3.17, once the rest bar (P4's UI chunk) is in:
+
+- [ ] **Android 14 with exact alarms denied** (Settings › Apps › Special app access ›
+  Alarms & reminders off): a 2-minute rest gives an inexact alert plus the lock-screen
+  countdown, and after the workout the late-alert card appears if the alert came late
+  (`rest.lateAlertSeen` set).
+- [ ] **A Xiaomi and a Samsung A-series phone**, screen locked, with a 2-minute rest: the
+  alert arrives on time (or the late card explains why not).
+- [ ] **`adb shell am kill com.csen1114.workout_tracker` mid-rest**: the alarm still
+  fires, and reopening the workout from Home restores the rest (`rest.active`).
+- [ ] **API 34**: check what the lock-screen chronometer shows past zero (it keeps
+  counting until the overtime ends or it times out 5 minutes after the end). The
+  roadmap's API 21–23 check (the chronometer counts up there) doesn't apply: `minSdk` is
+  24 (see P1).
+- [ ] **iOS**: the alert arrives with the phone locked, and with the app in front only
+  the sound plays (no banner over the workout).
+
 Steps that need a console, an account we don't have yet, or a person. Each one says
 when it is needed. Tick them off here when done.
 

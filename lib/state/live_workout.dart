@@ -1,3 +1,5 @@
+import 'package:flutter/widgets.dart';
+
 import 'active_session_controller.dart';
 import 'history_store.dart';
 import 'rest_timer_controller.dart';
@@ -12,6 +14,11 @@ import 'rest_timer_controller.dart';
 /// One workout at a time: opening another ends the one kept. A kept
 /// workout discarded from Home (it leaves [HistoryStore.inProgress]) is
 /// ended too, so its rest doesn't go off for a workout that is gone.
+///
+/// While it keeps a workout it forwards the app's lifecycle to the kept
+/// rest, as the workout screen does while it is up (roadmap §3.13): a rest
+/// minimised and then left with the phone locked still moves its alert to
+/// the heads-up channel and posts the lock-screen countdown.
 class LiveWorkout {
   LiveWorkout(this._history) {
     _history.addListener(_onHistory);
@@ -20,6 +27,7 @@ class LiveWorkout {
   final HistoryStore _history;
   ActiveSessionController? _kept;
   RestTimerController? _rest;
+  AppLifecycleListener? _lifecycle;
 
   /// Whether the kept workout has shown in [HistoryStore.inProgress]: it
   /// is read back there when minimised, so until then its absence means
@@ -41,6 +49,7 @@ class LiveWorkout {
       return null;
     }
     final rest = _rest;
+    _stopForwarding();
     _kept = null;
     _rest = null;
     _listed = false;
@@ -54,7 +63,14 @@ class LiveWorkout {
     _kept = c;
     _rest = rest;
     _listed = false;
+    _stopForwarding();
+    _lifecycle = AppLifecycleListener(onStateChange: rest.onLifecycle);
     _onHistory();
+  }
+
+  void _stopForwarding() {
+    _lifecycle?.dispose();
+    _lifecycle = null;
   }
 
   void _onHistory() {
@@ -70,6 +86,7 @@ class LiveWorkout {
   }
 
   void _end() {
+    _stopForwarding();
     _rest?.dispose();
     _kept?.dispose();
     _kept = null;

@@ -9,6 +9,7 @@ import '../config/rest_limits.dart';
 import '../db/repositories/session_repository.dart';
 import '../models/exercise.dart';
 import '../models/experience_level.dart';
+import '../models/rest_plan.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
 import '../models/set_entry.dart';
@@ -17,10 +18,12 @@ import '../models/workout_session.dart';
 import '../services/pr_service.dart';
 import '../services/prefill_policy.dart';
 import '../services/previous_performance.dart';
+import '../services/rest_resolver.dart';
 import '../services/routine_change_set.dart';
 import '../services/session_clock.dart';
 import '../state/session_layout_store.dart';
 import '../utils/units.dart';
+import 'rest_store.dart';
 
 /// A row of the set table: one set, or one side of a single-side set
 /// (both sides share the set number).
@@ -38,13 +41,15 @@ class SessionExercise {
     this.target,
     required this.draftReps,
     required this.draftWeight,
-    required this.restSeconds,
+    required int restSeconds,
+    RestPlan? rest,
     List<SetType>? plan,
     this.previous,
     this.lastAnywhere,
     this.records,
     this.recordsReady = true,
-  }) : plan = plan ?? _planFor(target, previous) {
+  })  : rest = rest ?? RestPlan(defaultSeconds: restSeconds),
+        plan = plan ?? _planFor(target, previous) {
     _planIsFallback = plan == null && target == null && (previous?.structure.isEmpty ?? true);
   }
 
@@ -53,9 +58,19 @@ class SessionExercise {
 
   final Exercise exercise;
 
-  /// Rest started after each logged set; adjustable mid-workout.
-  int restSeconds;
+  /// This workout's rest plan for the exercise (roadmap §3.9's session
+  /// plan): the routine item's ([routineRest]) with this workout's edits,
+  /// or, without a target, the lifter's rest for it. The resolver
+  /// (`rest_resolver.dart`) reads it after each set.
+  RestPlan rest;
+
+  /// The rest after each set ([rest]'s default, its "after 1" box).
+  int get restSeconds => rest.defaultSeconds;
+
   final RoutineExercise? target;
+
+  /// The routine item's rest plan, as saved; null without a target.
+  RestPlan? get routineRest => target?.rest;
 
   /// Every logged entry, in the order logged. A single-side set is two
   /// entries (left and right) that share a set number.
@@ -234,6 +249,22 @@ class SessionExercise {
 
   bool get targetMet => target != null && completedSets >= target!.targetSets;
 
+  /// The working rows of the table, including a set [upTo] past its end: n
+  /// for rest. Rows added today count and rows taken out don't, as in
+  /// [ActiveSessionController.plannedSetsNotLogged].
+  int workingRows({int upTo = 0}) {
+    var n = 0;
+    for (var i = 1; i <= math.max(rowCount, upTo); i++) {
+      if (typeOf(i).countsTowardTarget) n++;
+    }
+    return n;
+  }
+
+  /// Whether a working row is still to do, leaving out set [except].
+  bool hasPendingWorkingRow({required bool unilateral, Side? weakerSide, int? except}) =>
+      rowKeys(unilateral: unilateral, weakerSide: weakerSide)
+          .any((r) => r.setNumber != except && !isLogged(r) && typeOf(r.setNumber).countsTowardTarget);
+
   /// The type of set [setNumber]: as logged, else as planned, else normal.
   SetType typeOf(int setNumber) {
     for (final s in sets) {
@@ -268,6 +299,16 @@ class SessionExercise {
     }
     return null;
   }
+
+  /// How set [setNumber] is named in copy (H3): "set 2" counting normal
+  /// sets only, as the SET column numbers them, else "warm-up", "drop set",
+  /// "failure set", so copy never shows a number the table doesn't.
+  String nameOf(int setNumber) => switch (typeOf(setNumber)) {
+        SetType.normal => 'set ${labelFor(setNumber)}',
+        SetType.warmup => 'warm-up',
+        SetType.drop => 'drop set',
+        SetType.failure => 'failure set',
+      };
 
   /// How the set is named on screen: normal sets are numbered among the
   /// normal sets only (W W 1 2 3 F), the others show their letter.
@@ -310,7 +351,8 @@ typedef PrLookup = Future<PrBaseline> Function(Set<String> exerciseIds);
 class LogOutcome {
   const LogOutcome._({
     this.entry,
-    this.restSeconds,
+    this.error,
+    this.decision,
     required this.saved,
     this.records = const [],
     this.resumed = false,
@@ -320,9 +362,20 @@ class LogOutcome {
   /// logged.
   final SetEntry? entry;
 
-  /// Rest to start now, or null: no rest after the first side of a
-  /// single-side set, because the other side comes straight after.
-  final int? restSeconds;
+  /// Why nothing was logged (invalid values); null when [entry] was.
+  final String? error;
+
+  /// The rest this set starts ([ActiveSessionController.restAfter], worked
+  /// out before the set went in); null when nothing was logged.
+  final RestDecision? decision;
+
+  /// Seconds of rest to start now, or null for none: the first side of a
+  /// single-side set, the last set of the workout, a drop set next, timers
+  /// off, or rest set to Off ([decision]).
+  int? get restSeconds {
+    final d = decision;
+    return d != null && d.startsTimer ? d.seconds : null;
+  }
 
   /// Completes with null once the set is stored, or with a message to show
   /// when it wasn't (the set has then been taken back off the screen).
@@ -331,6 +384,9 @@ class LogOutcome {
   /// The headline records the set broke, the one to name first first
   /// ([PrService.headline]); empty for most sets.
   final List<PrHit> records;
+
+  /// [records] (roadmap §3.9's name).
+  List<PrHit> get prHits => records;
 
   /// The workout was paused, and logging resumed it.
   final bool resumed;
@@ -386,6 +442,18 @@ class RemovedSet {
   bool get wasLogged => entries.isNotEmpty;
 }
 
+/// A routine exercise whose rest this workout changed ([session] differs
+/// from [routine], the item's as saved): offered at the finish, ticked,
+/// to save back to the routine (roadmap §3.9).
+class RestChange {
+  const RestChange({required this.exercise, required this.itemId, required this.routine, required this.session});
+
+  final SessionExercise exercise;
+  final String itemId;
+  final RestPlan routine;
+  final RestPlan session;
+}
+
 /// Drives a workout in progress. The session row is written when the workout
 /// starts and each set is written as it is logged, so nothing is lost if the
 /// app is closed mid-workout; such a session can be resumed later.
@@ -437,6 +505,18 @@ class ActiveSessionController extends ChangeNotifier {
 
   /// Rest after a warm-up, at most the exercise's own rest.
   int _warmupRest = RestLimits.warmup;
+
+  /// The rest settings now (timers on, warm-up, before next, restFor),
+  /// read at each set; null uses [_restFor] and [_warmupRest] alone.
+  RestSettings Function()? _restSettings;
+
+  /// The workout's own warm-up rest ("Keep" on a warm-up rest); null
+  /// follows Settings.
+  int? _warmupEdit;
+
+  /// Where the workout's rest edits are kept while it is open; null in
+  /// tests that don't need them.
+  RestStore? _rests;
   bool _disposed = false;
 
   /// Rest for an exercise that has no routine target (freeform, added
@@ -527,6 +607,7 @@ class ActiveSessionController extends ChangeNotifier {
             itemId: e.target?.id,
             rows: [for (var n = 1; n <= e.rowCount; n++) e.typeOf(n)],
             restSeconds: e.restSeconds,
+            rest: e.rest,
           ),
       ]);
 
@@ -544,6 +625,7 @@ class ActiveSessionController extends ChangeNotifier {
         draftReps: item.targetReps,
         draftWeight: item.targetWeight,
         restSeconds: item.restSeconds,
+        rest: item.rest,
         previous: previous.forExercise(e.id),
         lastAnywhere: previous.lastAnywhere(e.id),
         records: records.forExercise(e.id),
@@ -573,9 +655,11 @@ class ActiveSessionController extends ChangeNotifier {
     PrLookup? lookupRecords,
     int Function(Exercise exercise) restFor = _fallbackRest,
     int warmupRestSeconds = RestLimits.warmup,
+    RestSettings Function()? restSettings,
     WeightUnit unit = WeightUnit.kg,
     PrefillFrom prefillFrom = PrefillFrom.lastTime,
     SessionLayoutStore? layouts,
+    RestStore? rests,
   }) async {
     final session = WorkoutSession(
       id: _uuid.v4(),
@@ -612,9 +696,11 @@ class ActiveSessionController extends ChangeNotifier {
         lookupRecords: lookupRecords,
         restFor: restFor,
         warmupRest: warmupRestSeconds,
+        restSettings: restSettings,
         unit: unit,
         prefillFrom: prefillFrom,
         layouts: layouts,
+        rests: rests,
       );
     exercises.forEach(c._reseed);
     c._focused = c._firstWithPendingRow() ?? exercises.firstOrNull;
@@ -645,10 +731,13 @@ class ActiveSessionController extends ChangeNotifier {
     PrLookup? lookupRecords,
     int Function(Exercise exercise) restFor = _fallbackRest,
     int warmupRestSeconds = RestLimits.warmup,
+    RestSettings Function()? restSettings,
     WeightUnit unit = WeightUnit.kg,
     PrefillFrom prefillFrom = PrefillFrom.lastTime,
     SessionPlan? layout,
     SessionLayoutStore? layouts,
+    SessionRestPlan? restPlan,
+    RestStore? rests,
   }) {
     var exercises = <SessionExercise>[
       for (final item in items)
@@ -698,10 +787,14 @@ class ActiveSessionController extends ChangeNotifier {
         lookupRecords: lookupRecords,
         restFor: restFor,
         warmupRest: warmupRestSeconds,
+        restSettings: restSettings,
         unit: unit,
         prefillFrom: prefillFrom,
         layouts: layouts,
+        rests: rests,
       );
+    // The rest edits it was left with.
+    if (restPlan != null) c._restoreRests(restPlan);
     // The effort row rates the set logged last before the interruption.
     final byTime = [for (final e in exercises) ...e.sets]
       ..sort((a, b) => (a.loggedAt ?? session.date).compareTo(b.loggedAt ?? session.date));
@@ -721,17 +814,21 @@ class ActiveSessionController extends ChangeNotifier {
     required PrLookup? lookupRecords,
     required int Function(Exercise exercise) restFor,
     required int warmupRest,
+    required RestSettings Function()? restSettings,
     required WeightUnit unit,
     required PrefillFrom prefillFrom,
     required SessionLayoutStore? layouts,
+    required RestStore? rests,
   }) {
     _lookup = lookup;
     _lookupRecords = lookupRecords;
     _restFor = restFor;
     _warmupRest = warmupRest;
+    _restSettings = restSettings;
     this.unit = unit;
     _prefillFrom = prefillFrom;
     _layouts = layouts;
+    _rests = rests;
   }
 
   /// [exercises] as [layout] had them: in its order, each with its rows and
@@ -759,7 +856,7 @@ class ActiveSessionController extends ChangeNotifier {
         ..plan.clear()
         ..plan.addAll(p.rows)
         .._planIsFallback = false
-        ..restSeconds = p.restSeconds;
+        ..rest = e.rest.withSet(1, p.restSeconds);
       out.add(e);
     }
     // Sets the tables don't know of (the tables were saved before them).
@@ -986,10 +1083,236 @@ class ActiveSessionController extends ChangeNotifier {
     _changed([e]);
   }
 
-  void setRest(SessionExercise e, int seconds) {
-    e.restSeconds = seconds;
+  // ---- Rest (roadmap §3.6, §3.9) ------------------------------------------
+
+  /// The exercise whose current row the set dock shows ([focusedExercise]).
+  SessionExercise? get focus => focusedExercise;
+
+  /// The rest settings as they are now, with the workout's own warm-up
+  /// rest.
+  RestSettings get _restSettingsNow {
+    final s = _restSettings?.call() ??
+        RestSettings(
+          warmupSeconds: _warmupRest,
+          restFor: (e) => e == null ? RestLimits.fallback : _restFor(e),
+        );
+    final warmup = _warmupEdit;
+    if (warmup == null) return s;
+    return RestSettings(
+      timersEnabled: s.timersEnabled,
+      warmupSeconds: warmup,
+      beforeNextSeconds: s.beforeNextSeconds,
+      restFor: s.restFor,
+    );
+  }
+
+  /// Whether [e] (a routine exercise) has no working row left to do,
+  /// leaving out set [except] (about to be logged).
+  bool _targetDone(SessionExercise e, {int? except}) {
+    final ex = exerciseOf(e);
+    return !e.hasPendingWorkingRow(unilateral: ex.isUnilateral, weakerSide: ex.weakerSide, except: except);
+  }
+
+  /// "All sets done · Finish": every routine exercise has its working sets
+  /// done, and nothing added is still to do (an exercise added after
+  /// everything else was done makes it false again). Never for a freeform
+  /// workout.
+  bool get workoutComplete {
+    if (!exercises.any((e) => e.target != null)) return false;
+    for (final e in exercises) {
+      if (e.target == null ? _hasPending(e) : !_targetDone(e)) return false;
+    }
+    return true;
+  }
+
+  /// Whether logging set [setNumber] of [e] (a routine exercise) finishes
+  /// the workout.
+  bool _completesWorkout(SessionExercise e, int setNumber) {
+    if (e.target == null) return false;
+    for (final x in exercises) {
+      if (identical(x, e)) {
+        if (!_targetDone(x, except: setNumber)) return false;
+      } else if (x.target == null ? _hasPending(x) : !_targetDone(x)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// The rest logging [row] of [e] now would start (the resolver's rules,
+  /// roadmap §3.6): what [logNext] and [logRow] return as
+  /// [LogOutcome.decision].
+  RestDecision restAfter(SessionExercise e, SetRowKey row, {Exercise? exercise}) =>
+      _decide(e, row, exercise ?? exerciseOf(e));
+
+  /// The rest [e]'s next set will start: its current row's, and for a
+  /// single-side set the rest after both sides. What the card's chip, the
+  /// rest bar and the header's ⏱ show, so the screen has one value.
+  RestDecision previewRest(SessionExercise e, {Exercise? exercise}) {
+    final ex = exercise ?? exerciseOf(e);
+    return _decide(e, currentRowOf(e, exercise: ex), ex, wholeSet: true);
+  }
+
+  RestDecision _decide(SessionExercise e, SetRowKey row, Exercise ex, {bool wholeSet = false}) {
+    final setNumber = row.setNumber;
+    final type = e.typeOf(setNumber);
+    final otherSideLogged = e.sets.any((s) => s.setNumber == setNumber);
+    final completesSet = wholeSet || row.side == null || otherSideLogged;
+    final k = e.completedSets + (type.countsTowardTarget && completesSet ? 1 : 0);
+    final next = setNumber + 1;
+    return resolveRest(
+      plan: e.rest,
+      routinePlan: e.routineRest,
+      type: type,
+      workingIndex: k,
+      targetSets: e.target == null ? null : e.workingRows(upTo: setNumber),
+      workoutDone: completesSet && _completesWorkout(e, setNumber),
+      firstSideOnly: !completesSet,
+      settings: _restSettingsNow,
+      exercise: ex,
+      // A drop set planned right after: done straight after (H8).
+      nextIsDrop: next <= e.rowCount &&
+          e.typeOf(next) == SetType.drop &&
+          !e.sets.any((s) => s.setNumber == next),
+    );
+  }
+
+  /// Whether turning set [setNumber] of [e] into [type] skips the rest
+  /// under way: a drop set is done straight after its parent, so making the
+  /// current row a drop set ends the rest.
+  bool typeChangeSkipsRest(SessionExercise e, int setNumber, SetType type) =>
+      type == SetType.drop &&
+      identical(focusedExercise, e) &&
+      currentRowOf(e).setNumber == setNumber &&
+      !e.sets.any((s) => s.setNumber == setNumber);
+
+  /// What comes next, for the rest bar, the alert and the lock screen:
+  /// "Bench Press · Set 3 · 8 × 60 kg" (the focused row and the values it
+  /// shows). Null when nothing is left to do.
+  String? nextUpLabel(WeightUnit unit) {
+    final f = focusedExercise;
+    if (f == null || workoutComplete) return null;
+    final ex = exerciseOf(f);
+    final row = currentRowOf(f, exercise: ex);
+    final values = rowValues(f, row, exercise: ex);
+    final name = f.nameOf(row.setNumber);
+    final side = row.side == null ? '' : ', ${row.side!.label.toLowerCase()}';
+    return '${f.exercise.name} · ${name[0].toUpperCase()}${name.substring(1)}$side · '
+        '${values.reps} × ${unit.format(values.weightKg)}';
+  }
+
+  /// The rest after each set of [e], for this workout (the sheet's "Every
+  /// set", box 1). Per-set values stay.
+  void setRest(SessionExercise e, int seconds) => _editRest(e, e.rest.withSet(1, seconds));
+
+  /// The rest after working set [k] of [e], for this workout; null goes
+  /// back to the routine's value for it.
+  void setSetRest(SessionExercise e, int k, int? seconds) => _editRest(e, e.rest.withSet(k, seconds));
+
+  /// [e]'s "→ Next", for this workout; null goes back to the routine's,
+  /// then Settings'.
+  void setNextRest(SessionExercise e, int? seconds) => _editRest(e, e.rest.withNext(seconds));
+
+  /// The workout's warm-up rest; null follows Settings.
+  int? get warmupRestEdit => _warmupEdit;
+
+  void setWarmupRest(int? seconds) {
+    _warmupEdit = seconds == null ? null : RestLimits.clamp(seconds);
+    _changed(exercises);
+    _saveRests();
+  }
+
+  void _editRest(SessionExercise e, RestPlan plan) {
+    if (plan == e.rest) return;
+    e.rest = plan;
     _changed([e]);
     _saveLayout();
+    _saveRests();
+  }
+
+  /// "Keep 1:45" after a ±15: [seconds] goes into the field of [e]'s plan
+  /// that produced the rest ([decision]): the value after set k, the rest
+  /// after each set, "→ Next", or the workout's warm-up rest. For this
+  /// workout only. Returns what to tell the lifter, or null when nothing
+  /// was kept.
+  String? keepAdjusted(SessionExercise e, RestDecision decision, int seconds) {
+    if (!exercises.contains(e)) return null;
+    final s = RestLimits.clamp(seconds);
+    final name = e.exercise.name;
+    final value = _restText(s);
+    switch (decision.source) {
+      case RestSource.setOverride:
+        final k = decision.setIndex;
+        if (k == null) return null;
+        setSetRest(e, k, s);
+        return '$name rest after set $k is $value for this workout.';
+      case RestSource.exerciseDefault:
+        setRest(e, s);
+        return '$name rest is $value for this workout.';
+      case RestSource.beforeNext:
+        setNextRest(e, s);
+        return '$name rest before the next exercise is $value for this workout.';
+      case RestSource.warmup:
+        setWarmupRest(s);
+        return 'Warm-up rest is $value for this workout.';
+      case RestSource.firstSide ||
+            RestSource.timersOff ||
+            RestSource.workoutComplete ||
+            RestSource.dropNext ||
+            RestSource.off:
+        return null;
+    }
+  }
+
+  /// "1:45", or "off".
+  static String _restText(int seconds) =>
+      seconds == 0 ? 'off' : '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+
+  /// The routine exercises whose rest this workout changed: offered at the
+  /// finish, ticked, to save back (through [finalPlan] and the change set).
+  /// Exercises added during the workout are never written back.
+  List<RestChange> get restChanges => [
+        for (final e in exercises)
+          if (e.target != null && RoutineChangeSet.restDiffers(e.target!, e.rest, e.workingRows()))
+            RestChange(exercise: e, itemId: e.target!.id, routine: e.target!.rest, session: e.rest),
+      ];
+
+  /// The plan [e] starts with, before this workout changes anything.
+  RestPlan _baseRest(SessionExercise e) => e.target?.rest ?? RestPlan(defaultSeconds: _restFor(e.exercise));
+
+  /// The workout's rest edits as they stand now.
+  SessionRestPlan get sessionRestPlan => SessionRestPlan(
+        warmupSeconds: _warmupEdit,
+        plans: {
+          for (final e in exercises)
+            if (e.rest != _baseRest(e))
+              SessionRestPlan.keyFor(itemId: e.target?.id, exerciseId: e.exercise.id): e.rest,
+        },
+      );
+
+  void _restoreRests(SessionRestPlan saved) {
+    _warmupEdit = saved.warmupSeconds;
+    for (final e in exercises) {
+      final plan = saved.plans[SessionRestPlan.keyFor(itemId: e.target?.id, exerciseId: e.exercise.id)];
+      if (plan != null) e.rest = plan;
+    }
+  }
+
+  /// Keeps the workout's rest edits, so they survive the app being killed.
+  void _saveRests() {
+    final rests = _rests;
+    if (rests == null || _closed) return;
+    unawaited(rests
+        .saveSessionPlan(_session.id, sessionRestPlan)
+        .catchError((Object err) => debugPrint('Couldn\'t keep the workout\'s rest: $err')));
+  }
+
+  void _clearRests() {
+    final rests = _rests;
+    if (rests == null) return;
+    unawaited(rests
+        .clearSessionPlan(_session.id)
+        .catchError((Object err) => debugPrint('Couldn\'t clear the workout\'s rest: $err')));
   }
 
   /// What the next rows are pre-filled from (Settings, or the workout's
@@ -1190,7 +1513,9 @@ class ActiveSessionController extends ChangeNotifier {
         : values.weightKg < 0
             ? 'Weight can\'t be negative.'
             : null;
-    if (error != null) return LogOutcome._(saved: Future.value(error));
+    if (error != null) return LogOutcome._(error: error, saved: Future.value(error));
+    // Before the set goes in, so it is exactly what [previewRest] showed.
+    final decision = _decide(e, row, ex);
 
     final slot = e.slotFor(row.setNumber, side: row.side);
     final firstSide = row.side != null && !e.sets.any((s) => s.setNumber == row.setNumber);
@@ -1231,10 +1556,10 @@ class ActiveSessionController extends ChangeNotifier {
     _pendingSaves[entry.id] = stored;
     // After the insert, which stamps the activity too.
     if (resumed) _saveClock();
-    final rest = entry.setType == SetType.warmup ? math.min(_warmupRest, e.restSeconds) : e.restSeconds;
+    assert(decision.source != RestSource.firstSide || firstSide);
     return LogOutcome._(
       entry: entry,
-      restSeconds: firstSide ? null : rest,
+      decision: decision,
       records: records,
       resumed: resumed,
       saved: stored.then((ok) {
@@ -1859,6 +2184,7 @@ class ActiveSessionController extends ChangeNotifier {
       await _repo.deleteSession(_session.id);
       _closed = true;
       _clearLayout();
+      _clearRests();
       return false;
     }
     final now = clock.now();
@@ -1868,6 +2194,7 @@ class ActiveSessionController extends ChangeNotifier {
     _timing.finish(now);
     _closed = true;
     _clearLayout();
+    _clearRests();
     final renumbered = <SetEntry>[];
     for (final e in exercises) {
       final groups = e.groups;
@@ -1894,6 +2221,7 @@ class ActiveSessionController extends ChangeNotifier {
     await _repo.deleteSession(_session.id);
     _closed = true;
     _clearLayout();
+    _clearRests();
   }
 
   /// The workout is over: its tables no longer need keeping.

@@ -18,6 +18,7 @@ import 'services/demo_service.dart';
 import 'services/legacy_auth_migration.dart';
 import 'services/photo_service.dart';
 import 'services/rest_alert_service.dart';
+import 'services/rest_permission_flow.dart';
 import 'state/account_controller.dart';
 import 'state/account_links.dart';
 import 'state/goal_store.dart';
@@ -25,7 +26,7 @@ import 'state/history_store.dart';
 import 'state/live_workout.dart';
 import 'state/library_store.dart';
 import 'state/pro_controller.dart';
-import 'state/rest_timer_controller.dart';
+import 'state/rest_store.dart';
 import 'state/routine_store.dart';
 import 'state/settings_controller.dart';
 import 'state/training_profile.dart';
@@ -46,6 +47,8 @@ Future<void> main() async {
   final demos = await DemoService.init();
   final restAlerts = RestAlertService();
   await restAlerts.init();
+  // Nothing is counting a lock-screen countdown left by an earlier run.
+  restAlerts.setOngoing(null);
 
   final exerciseRepo = ExerciseRepository(db);
   final routineRepo = RoutineRepository(db);
@@ -85,6 +88,13 @@ Future<void> main() async {
     history.load(),
     goals.load(),
   ]);
+  // A rest left by an earlier run: its alert stays only while its workout
+  // is still open (reopening it restores the rest).
+  await restColdStart(
+    alerts: restAlerts,
+    store: settings.rest,
+    openSessions: {for (final s in history.inProgress) s.id},
+  );
 
   // Keep demos for every exercise in a saved routine ready for offline use.
   demos.prefetch({
@@ -144,6 +154,15 @@ List<SingleChildWidget> appProviders({
       Provider.value(value: demos),
       // Typed as the interface so tests can provide a fake.
       Provider<RestAlerts>.value(value: restAlerts),
+      // Asking for alerts, at most once and never mid-set.
+      Provider<RestPermissionFlow>(
+        create: (_) => RestPermissionFlow(
+          store: settings.rest,
+          alerts: restAlerts,
+          alertsEnabled: () => settings.restAlerts,
+          nudges: settings.nudges,
+        ),
+      ),
       Provider.value(value: sessionRepo),
       Provider.value(value: profileRepo),
       ChangeNotifierProvider.value(value: settings),

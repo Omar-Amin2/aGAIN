@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
@@ -8,6 +9,7 @@ import 'package:workout_tracker/services/rest_alert_service.dart';
 import '../support/fake_notifications.dart';
 import '../support/harness.dart';
 
+/// The desired-state alerts service (roadmap §3.11) on a fake platform.
 void main() {
   late FakeNotificationsGateway os;
   late List<String> printed;
@@ -43,87 +45,246 @@ void main() {
   }
 
   DateTime inSeconds(int s) => clock.now().add(Duration(seconds: s));
+  RestEndAlert endIn(int s, {bool inApp = true}) =>
+      RestEndAlert(endsAt: inSeconds(s), exercise: 'Bench Press', inApp: inApp);
 
-  test('posts at the absolute end time and never asks for permission', () async {
+  test('posts at the absolute end time, after taking down the last one', () async {
     await FakeClock().run(() async {
       final service = await ready();
-      await service.schedule(inSeconds(90), exercise: 'Bench Press');
-      expect(os.log, ['cancel', 'schedule exact 18:01:30']);
-      expect(os.pending.values, [inSeconds(90)]);
+      service.setEnd(endIn(90));
+      await pumpEventQueue();
+      expect(os.log, ['cancel 1114', 'schedule exact 18:01:30 in-app']);
+      expect(os.pending, {RestAlertService.endId: inSeconds(90)});
     });
   });
 
-  test('an end time less than a second away is not scheduled', () async {
+  test('a past endsAt (or one under a second away) schedules nothing', () async {
     await FakeClock().run(() async {
       final service = await ready();
-      await service.schedule(clock.now().add(const Duration(milliseconds: 500)));
-      await service.schedule(clock.now().subtract(const Duration(seconds: 5)));
+      service.setEnd(RestEndAlert(endsAt: clock.now().subtract(const Duration(seconds: 5))));
+      await pumpEventQueue();
+      service.setEnd(RestEndAlert(endsAt: clock.now().add(const Duration(milliseconds: 500))));
+      await pumpEventQueue();
       expect(os.pending, isEmpty);
-      expect(os.log, ['cancel', 'cancel']);
+      expect(os.log, ['cancel 1114', 'cancel 1114']);
     });
   });
 
-  test('without exact alarms it schedules an inexact alert and doesn\'t ask for them', () async {
-    os.exactAllowed = false;
+  test('a cancel during an in-flight schedule ends with nothing scheduled', () async {
     await FakeClock().run(() async {
       final service = await ready();
-      await service.schedule(inSeconds(60));
-      expect(os.log, ['cancel', 'schedule inexact 18:01:00']);
-      expect(os.pending, hasLength(1));
+      os.scheduleGate = Completer<void>();
+      service.setEnd(endIn(60));
+      await pumpEventQueue();
+      expect(os.log, ['cancel 1114', 'schedule exact 18:01:00 in-app'], reason: 'the platform is busy');
+
+      service.setEnd(null);
+      await pumpEventQueue();
+      expect(os.log, hasLength(2), reason: 'one call at a time: the cancel waits');
+      os.scheduleGate!.complete();
+      await pumpEventQueue();
+      expect(os.pending, isEmpty, reason: 'no alert for a rest that was skipped');
+      expect(os.log.last, 'cancel 1114');
     });
   });
 
-  test('exact alarms revoked: one inexact retry, then inexact from then on', () async {
+  test('a new rest during a busy schedule leaves only the new alert; wishes in between are skipped', () async {
+    await FakeClock().run(() async {
+      final service = await ready();
+      os.scheduleGate = Completer<void>();
+      service.setEnd(endIn(90));
+      await pumpEventQueue();
+      service
+        ..setEnd(endIn(100))
+        ..setEnd(null)
+        ..setEnd(endIn(120));
+      os.scheduleGate!.complete();
+      await pumpEventQueue();
+      expect(os.pending.values, [inSeconds(120)]);
+      expect(os.log.where((l) => l.startsWith('schedule')), hasLength(2), reason: 'only the latest wish');
+    });
+  });
+
+  test('the same wish twice is one schedule', () async {
+    await FakeClock().run(() async {
+      final service = await ready();
+      final alert = endIn(90);
+      service
+        ..setEnd(alert)
+        ..setEnd(alert);
+      await pumpEventQueue();
+      service.setEnd(alert);
+      await pumpEventQueue();
+      expect(os.log.where((l) => l.startsWith('schedule')), hasLength(1));
+    });
+  });
+
+  test('a PlatformException from an exact schedule gives one inexact retry, then inexact', () async {
     final errors = await uncaught(() async {
       final service = await ready();
       os.exactRevoked = true;
-      await service.schedule(inSeconds(60));
-      expect(os.log, ['cancel', 'schedule exact 18:01:00', 'schedule inexact 18:01:00']);
+      service.setEnd(endIn(60));
+      await pumpEventQueue();
+      expect(os.log, ['cancel 1114', 'schedule exact 18:01:00 in-app', 'schedule inexact 18:01:00 in-app']);
       expect(os.pending, hasLength(1));
 
       os.log.clear();
-      await service.schedule(inSeconds(90));
-      expect(os.log, ['cancel', 'schedule inexact 18:01:30']);
+      service.setEnd(endIn(90));
+      await pumpEventQueue();
+      expect(os.log, ['cancel 1114', 'schedule inexact 18:01:30 in-app']);
     });
     expect(errors, isEmpty);
+  });
+
+  test('without exact alarms it schedules inexact and never asks for them', () async {
+    os.exactAllowed = false;
+    await FakeClock().run(() async {
+      final service = await ready();
+      service.setEnd(endIn(60));
+      await pumpEventQueue();
+      expect(os.log, ['cancel 1114', 'schedule inexact 18:01:00 in-app']);
+    });
   });
 
   test('any other plugin failure is reported, not thrown', () async {
     os.scheduleError = StateError('plugin broke');
     final errors = await uncaught(() async {
       final service = await ready();
-      // Unawaited, as the timer calls it.
-      unawaited(service.schedule(inSeconds(60)));
+      service.setEnd(endIn(60));
+      service.setOngoing(RestOngoing(endsAt: inSeconds(60), title: 'Resting', body: ''));
     });
     expect(errors, isEmpty);
     expect(printed.single, contains('plugin broke'));
   });
 
-  test('a cancel while the platform is busy takes the alert back down', () async {
+  test('setEnd and setOngoing never request a permission', () async {
     await FakeClock().run(() async {
       final service = await ready();
-      os.scheduleGate = Completer<void>();
-      final scheduled = service.schedule(inSeconds(60));
+      service
+        ..setEnd(endIn(90))
+        ..setOngoing(RestOngoing(endsAt: inSeconds(90), title: 'Resting · Bench Press', body: 'Next: Set 2'))
+        ..setEnd(endIn(105, inApp: false))
+        ..setEnd(null)
+        ..setOngoing(null);
       await pumpEventQueue();
-      await service.cancel();
-      os.scheduleGate!.complete();
-      await scheduled;
-      expect(os.pending, isEmpty);
-      expect(os.log, ['cancel', 'schedule exact 18:01:00', 'cancel', 'cancel']);
+      expect(os.log, isNot(anyOf(contains('requestPermission'), contains('requestExactAlarms'))));
     });
   });
 
-  test('requestPermission asks the OS; init failure turns everything off', () async {
+  test('the visible/hidden switch changes the channel', () async {
+    await FakeClock().run(() async {
+      final service = await ready();
+      final end = inSeconds(90);
+      service.setEnd(RestEndAlert(endsAt: end));
+      await pumpEventQueue();
+      expect(os.channels[RestAlertService.endId], 'in-app');
+
+      service.setEnd(RestEndAlert(endsAt: end, inApp: false));
+      await pumpEventQueue();
+      expect(os.channels[RestAlertService.endId], 'heads-up');
+      expect(os.pending.values, [end], reason: 'the same end time');
+      expect(os.log.last, 'schedule exact 18:01:30 heads-up');
+    });
+  });
+
+  test('the ongoing countdown: posted with the end, times out 5 minutes after it, taken down', () async {
+    await FakeClock().run(() async {
+      final service = await ready();
+      final end = inSeconds(90);
+      service.setOngoing(RestOngoing(endsAt: end, title: 'Resting · Bench Press', body: 'Next: Set 3'));
+      await pumpEventQueue();
+      final shown = os.ongoing[RestAlertService.ongoingId]!;
+      expect((shown.endsAt, shown.title, shown.body), (end, 'Resting · Bench Press', 'Next: Set 3'));
+      expect(shown.timeout, const Duration(seconds: 90 + 300));
+
+      service.setOngoing(null);
+      await pumpEventQueue();
+      expect(os.ongoing, isEmpty);
+      expect(os.log.last, 'cancel 1115');
+    });
+  });
+
+  test("a fresh process leaves the OS alone until asked: a killed run's alarm still fires", () async {
+    await FakeClock().run(() async {
+      os.pending[RestAlertService.endId] = inSeconds(30);
+      final service = await ready();
+      service.setOngoing(null);
+      await pumpEventQueue();
+      expect(os.pending, hasLength(1), reason: 'only the countdown was asked about');
+      expect(os.log, ['cancel 1115']);
+
+      service.setEnd(null);
+      await pumpEventQueue();
+      expect(os.pending, isEmpty, reason: 'asked for none: the first wish is always applied');
+    });
+  });
+
+  test('wasLate: true only when 1114 is still pending 5 s after endsAt', () async {
+    final time = FakeClock();
+    await time.run(() async {
+      final service = await ready();
+      final end = inSeconds(60);
+      service.setEnd(RestEndAlert(endsAt: end));
+      await pumpEventQueue();
+
+      time.advance(const Duration(seconds: 62));
+      expect(await service.wasLate(end), isFalse, reason: 'too soon to tell');
+      expect(os.log, isNot(contains('pending')));
+
+      time.advance(const Duration(seconds: 10));
+      expect(await service.wasLate(end), isTrue, reason: 'the phone held it back');
+
+      os.deliver(RestAlertService.endId);
+      expect(await service.wasLate(end), isFalse, reason: 'it arrived');
+    });
+  });
+
+  test('refreshPermissions reads the OS, and posts the alert again once exact alarms are allowed', () async {
+    os.exactAllowed = false;
+    await FakeClock().run(() async {
+      final service = await ready();
+      service.setEnd(endIn(120));
+      await pumpEventQueue();
+      expect(os.log.last, 'schedule inexact 18:02:00 in-app');
+
+      expect(await service.refreshPermissions(), const RestPermissionStatus(notifications: true, exact: false));
+      os.exactAllowed = true;
+      expect(await service.refreshPermissions(), const RestPermissionStatus(notifications: true, exact: true));
+      await pumpEventQueue();
+      expect(os.log.last, 'schedule exact 18:02:00 in-app', reason: 'now on time');
+    });
+  });
+
+  test('iOS: no exact alarms to ask for, no ongoing countdown', () async {
+    os.android = false;
     final service = await ready();
-    expect(await service.requestPermission(), isTrue);
-    expect(os.log, ['requestPermission']);
+    expect(await service.requestExactAlarms(), isTrue);
+    expect((await service.refreshPermissions()).exact, isNull);
+    expect(os.log, isNot(contains('requestExactAlarms')));
+  });
+
+  test('the two requests ask the OS; init failure turns everything off', () async {
+    final service = await ready();
+    expect(await service.requestNotificationPermission(), isTrue);
+    os.exactAllowed = false;
+    expect(await service.requestExactAlarms(), isTrue);
+    expect(os.log.where((l) => l.startsWith('request')), ['requestPermission', 'requestExactAlarms']);
 
     final broken = FakeNotificationsGateway()..initError = StateError('no plugin');
     final off = RestAlertService(broken);
     await off.init();
-    expect(await off.requestPermission(), isFalse);
-    await off.schedule(DateTime.now().add(const Duration(minutes: 1)));
-    await off.cancel();
+    expect(await off.requestNotificationPermission(), isFalse);
+    expect(await off.wasLate(DateTime(2020)), isFalse);
+    off
+      ..setEnd(RestEndAlert(endsAt: DateTime.now().add(const Duration(minutes: 1))))
+      ..setOngoing(null);
+    await pumpEventQueue();
     expect(broken.log, isEmpty);
+  });
+
+  test('Android asks for exact alarms with SCHEDULE_EXACT_ALARM, never USE_EXACT_ALARM (Play policy)', () {
+    final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+    expect(manifest, contains('android.permission.SCHEDULE_EXACT_ALARM'));
+    expect(manifest, isNot(contains('android.permission.USE_EXACT_ALARM')));
   });
 }
