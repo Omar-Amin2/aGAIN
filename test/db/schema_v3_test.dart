@@ -8,30 +8,7 @@ import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
 
 import 'fixtures/schema_v3.dart';
-
-/// Columns, foreign keys and indexes of every table, in a form two databases
-/// can be compared by.
-Future<Map<String, Object?>> describeSchema(Database db) async {
-  final tables = await db.rawQuery(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
-  return {
-    for (final t in tables.map((r) => r['name'] as String))
-      t: {
-        'columns': [
-          for (final c in await db.rawQuery('PRAGMA table_info($t)'))
-            [c['name'], c['type'], c['notnull'], c['dflt_value'], c['pk']],
-        ],
-        'foreignKeys': [
-          for (final f in await db.rawQuery('PRAGMA foreign_key_list($t)'))
-            [f['table'], f['from'], f['to'], f['on_delete']],
-        ],
-        'indexes': <String>[
-          for (final i in await db.rawQuery('PRAGMA index_list($t)'))
-            if (!(i['name'] as String).startsWith('sqlite_')) i['name'] as String,
-        ]..sort(),
-      },
-  };
-}
+import 'schema_snapshot.dart';
 
 void main() {
   sqfliteFfiInit();

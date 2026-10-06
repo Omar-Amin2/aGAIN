@@ -36,7 +36,7 @@ class _TrendsScreenState extends State<TrendsScreen> {
   Widget build(BuildContext context) {
     final history = context.watch<HistoryStore>();
     final library = context.watch<LibraryStore>();
-    final unit = context.watch<SettingsController>().unit;
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final now = DateTime.now();
 
     final sessions = history.sessions;
@@ -321,7 +321,7 @@ class _GoalsSection extends StatelessWidget {
     final goals = context.watch<GoalStore>().goals;
     final history = context.watch<HistoryStore>();
     final library = context.watch<LibraryStore>();
-    final unit = context.watch<SettingsController>().unit;
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final now = DateTime.now();
 
     return Column(
@@ -506,7 +506,7 @@ class _NewGoalFormState extends State<_NewGoalForm> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final unit = context.watch<SettingsController>().unit;
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final exercises = context.watch<LibraryStore>().all;
     final isOneRm = _type == GoalType.targetOneRepMax;
 

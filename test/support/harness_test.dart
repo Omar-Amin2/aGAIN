@@ -47,17 +47,28 @@ void main() {
     });
   });
 
-  testWidgets('pumpApp starts signed in on the tabs, with stored preferences', (tester) async {
-    final app = await pumpApp(tester, prefs: {'settings.defaultRestSeconds': 120});
-    expect(app.auth.user?.displayName, 'Test Lifter');
+  testWidgets('pumpApp starts past Welcome on the tabs, with stored preferences', (tester) async {
+    final app = await pumpApp(tester, prefs: {'training.restOtherSeconds': 120});
+    expect(app.settings.displayName, testLifterName);
+    expect(app.training.isOnboarded, isTrue);
     expect(find.text('Home'), findsWidgets);
-    expect(app.settings.defaultRestSeconds, 120);
+    expect(find.text('Hi, Test'), findsOneWidget);
+    expect(app.training.restOtherSeconds, 120);
     expect(app.library.find('seed-back-squat')?.name, 'Back Squat');
   });
 
-  testWidgets('pumpApp signed out shows Welcome', (tester) async {
-    final app = await pumpApp(tester, signedIn: false);
-    expect(app.auth.user, isNull);
-    expect(find.text('Get started'), findsOneWidget);
+  testWidgets('pumpApp not onboarded starts as a fresh install, on Welcome', (tester) async {
+    final app = await pumpApp(tester, onboarded: false);
+    expect(app.training.isOnboarded, isFalse);
+    expect(app.settings.displayName, isEmpty);
+    expect(find.text('Start training'), findsOneWidget);
+  });
+
+  testWidgets('pumpApp onboarded with seeded data is a current lifter, not a legacy install',
+      (tester) async {
+    final app = await pumpApp(tester,
+        seed: (db) => db.insert('routines', {'id': 'r', 'name': 'Legs', 'created_at': 1, 'position': 0}));
+    expect(app.training.level, isNull, reason: 'the legacy migration leaves it alone');
+    expect(app.training.restCompoundSeconds, 120);
   });
 }

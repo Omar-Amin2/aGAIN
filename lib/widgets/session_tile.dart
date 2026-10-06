@@ -33,7 +33,7 @@ class SessionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final unit = context.watch<SettingsController>().unit;
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     context.watch<RoutineStore>();
     final sets = context.watch<HistoryStore>().setsFor(session.id);
     final volume = StatsService.totalVolume(sets);
@@ -108,7 +108,7 @@ class _SessionDetail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final unit = context.watch<SettingsController>().unit;
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final library = context.watch<LibraryStore>();
     final sets = context.watch<HistoryStore>().setsFor(session.id);
     final byExercise = <String, List<SetEntry>>{};

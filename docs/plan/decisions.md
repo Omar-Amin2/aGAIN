@@ -291,3 +291,285 @@ names the phase, what was decided and why.
 - **Harness:** `FlakySessionRepository` gains `failDelete`, `finishGate` and
   `updateGate`. `failUpdate` is read when each update starts, so one of two
   overlapping updates can fail.
+
+## P1: Foundation (schema v4, guest-first, TrainingProfile)
+
+- **The registry (`lib/db/schema.dart`) generates the fresh schema and the
+  generated part of v4.** `migrations[4]` runs, in order: repairs, new tables
+  (`programs`), every `since: 4` `ADD COLUMN` in registry order, the roadmap's
+  five backfills (literal SQL), then the new indexes. These are the roadmap's
+  statements, grouped. The indexes come after the backfills, so
+  `idx_set_entries_exercise_logged` is built once, over filled-in `logged_at`
+  values. v2 and v3 stay literal. A test checks that each migration's ALTERs
+  are exactly the registry's columns for that version, so a wrong `since` tag
+  fails a test. That alone can't catch an edit to a `since: 4` column once v4
+  has shipped (both sides come from the registry), so
+  `test/db/fixtures/schema_v4.dart` freezes v4 as `schemaV3` freezes v3: the
+  fresh-install statements (compared as stored SQL and `describeSchema`) and
+  `migrations[4]` statement by statement.
+- **"SQLite 3.8-safe" is a test, not a promise.** Every statement a phone
+  runs (`Schema.create()` and every migration) is checked for what Android's
+  old SQLite lacks: `RENAME`/`DROP COLUMN`, window functions, UPSERT,
+  `RETURNING`, JSON1 functions and `->`, `VACUUM INTO`, `iif`, generated
+  columns, `STRICT`, `NULLS FIRST/LAST`, aggregate `FILTER` and
+  `UPDATE ... FROM`. The desktop SQLite the tests run on (3.5x) accepts all
+  of them, so without this a later edit could slip one in. The check runs
+  on known-bad statements first, so a broken pattern fails too.
+- **The repair covers every pre-v4 table and index, not only the three
+  tables.** It runs `CREATE TABLE/INDEX IF NOT EXISTS` for each, at its v3
+  shape. The v1 fixture also has none of the four v1–v3 indexes
+  (`idx_routine_exercises_routine`, `idx_workout_sessions_date`,
+  `idx_set_entries_session`, `idx_set_entries_exercise`), so the roadmap's
+  `index_list` parity for v1→v4 needs them too. On complete installs these
+  statements do nothing.
+- **v1→v4 parity has one known exception: two foreign keys.** v1 declared
+  `routine_exercises.exercise_id` and `set_entries.exercise_id` without
+  `ON DELETE RESTRICT`, so `foreign_key_list` reports `NO ACTION` there.
+  SQLite can't change a foreign key without rebuilding the table, and the
+  roadmap moves table rebuilds to v6. With immediate (not deferred)
+  constraints, both actions refuse to delete an exercise that is in use. The
+  parity test swaps exactly those two entries and requires everything else to
+  match. The same reason leaves v1-origin tables without their v1-era
+  CHECKs. Every v4 column's CHECK is present on every install: a test runs
+  all the rejections on fresh, v1→v4 and v3→v4 databases. Another test lists
+  exactly the CHECKs a v1→v4 database lacks, so the gap is written down and
+  can't grow: the non-empty `name` of `exercises` and `routines`,
+  `workout_sessions.duration_seconds >= 0`, four on `routine_exercises` and
+  four on `set_entries`. v6 (P8) rebuilds `routine_exercises` and
+  `set_entries` from the registry, which fixes those two tables and the two
+  foreign keys. `exercises`, `routines` and `workout_sessions` are not on
+  that list, so the P8 row of the roadmap now says v6 must rebuild them on
+  v1-origin installs too, or validate those three rules in Dart. Until then
+  the repositories are the only guard there (the app never writes an empty
+  name or a negative duration). This is an exception to the roadmap's
+  parity rule, flagged for the owner's sign-off.
+- **Parity is stricter than the three PRAGMAs.** For v3→v4, the `CREATE`
+  SQL that SQLite stores (whitespace normalized) also matches a fresh
+  install, which covers every CHECK, DEFAULT and REFERENCES clause. The
+  registry at version 3 matches the frozen `schemaV3` in the same way. Index
+  comparisons include each index's columns, uniqueness and origin, not just
+  its name. `test/db/schema_snapshot.dart` holds these helpers, and
+  `schema_v3_test.dart` uses them too.
+- **Routines stay newest first, as before v4.** The roadmap's backfill SQL
+  numbers routines oldest first, but its acceptance line says a legacy
+  install shows no visible change, and before v4 the list was
+  `created_at DESC` (and Home's fallback featured the newest routine). The
+  acceptance line wins: the backfill counts the *newer* routines (ties by
+  id), and `save` puts a new routine at position 0 and moves the others
+  down one, in the same transaction, so a routine just made is at the top
+  as it always was. For an existing routine `save` updates only the name,
+  so an edit can't move the routine or detach it from its program.
+  `reorder(ids)` renumbers every routine: the listed ones first, then the
+  rest in their current order. Unknown or repeated ids are ignored. The
+  order is the roadmap's, except that `program_day` counts only while the
+  routine has a program: deleting a program clears `program_id` but not
+  `program_day`, and the former days must reorder like any of the lifter's
+  own routines (`Routine.programDay` says "ignored without a program").
+  A widget test upgrades a v3 install with three routines and checks Home
+  and the Routines tab show them as before.
+- **`save` refuses an item id that belongs to another routine.** The insert
+  hits the primary key and the whole transaction rolls back. The alternative
+  was moving the item between routines without telling anyone.
+  `updateItems` never changes an item's `routine_id`, skips ids that are
+  gone, and returns how many items it updated.
+- **`last_active_at` is kept by the repository.** `insertSession` defaults
+  it to the start, `insertSet` and `finishSession` only move it forward
+  (`MAX`), and a rejected set leaves it alone (same transaction). This
+  matches the backfill `COALESCE(finished_at, date)`. `ActiveSessionController`
+  now stamps `loggedAt` at the tap and saves the routine's name on the
+  session. Custom exercises are created with `isCustom: true`.
+  `DemoSeeder` logs its sets two minutes apart and names its sessions. It
+  makes no new random calls, so the demo numbers are unchanged.
+- **`updateTiming` moves the whole workout.** A new start shifts the sets'
+  `logged_at` and the session's `last_active_at` by the same amount.
+  `finished_at = start + duration` is set only for finished workouts. A
+  negative duration throws.
+- **`recentSetsFor` returns `Map<exerciseId, List<SetEntry>>`.** Each list
+  runs newest workout first (by session date), with each workout's sets in
+  the order they were logged. Exercises with no history are absent. Each
+  exercise costs two bounded queries. A test runs `EXPLAIN QUERY PLAN` on
+  both: the set read must use `idx_set_entries_exercise_logged`, and the
+  session lookup an index on `exercise_id` rather than a scan of every set.
+  The SQL is two `@visibleForTesting` constants, so the test explains the
+  statements the app runs.
+- **`updateSet` also writes `set_type` and `effort`.** "Correct a logged set"
+  now covers every field a set can be edited in. Otherwise P3's type change
+  would silently not persist.
+- **`RestPlan` is the full §3.7 model, not a placeholder.** Encoding clamps
+  values. Decoding is stricter: anything that isn't a whole number from 0 to
+  900 becomes null (`180.5`, `"90"`, `-5`, `901`), and malformed JSON gives
+  an empty list. `==` compares the normalized overrides without the set
+  count, so `[60, 90, null]` equals `[null, 90]`. `RoutineExercise.toMap`
+  always writes `rest.encodeOverrides(targetSets)`, so the stored JSON is
+  normalized whatever the caller passed.
+- **`SetEntry` asserts that `effort` and `rpe` aren't both set.** `fromMap`
+  of a hand-edited row that has both keeps the RPE instead of failing the
+  assert, because a crash there would block History.
+- **`Exercise.level` stays a `String`.** The library's vocabulary
+  (`beginner/intermediate/expert`) is not `ExperienceLevel`
+  (`…/advanced`). `Program` has no `weekOffset`, because the roadmap leaves
+  `programs.week_offset` to P9. `SetType` gains `label` and `badge` next to
+  its policy getters. Every enum reads unknown stored values as null, or as
+  `normal` for `SetType`.
+- **`DatabaseHelper.instance` caches the open future, not just the result.**
+  Two callers that arrive during the first open share it. A failed open is
+  forgotten, so the next call retries, and `close()` on the instance clears
+  it. `open({factory, path, library})` is unchanged for tests. The singleton
+  test has its own file, because it points sqflite's global factory at ffi
+  and uses the real default path (deleted afterwards).
+- **The builder saves from the item it opened (`_Draft.original`).** Kept
+  items are `original.copyWith(sets, reps, weight, rest, order)`, so the
+  rep range, target RPE, rule, warm-ups, per-set rest and "→ Next" survive
+  any edit, and the item keeps its id. The routine is
+  `widget.routine.copyWith(name:)`. Two edits the builder can make would
+  otherwise break things it can't show. **A weight field left as it was
+  shown keeps the stored kilograms**: the field shows one decimal, so
+  41.25 kg came back as 41.3 and 100 kg in pounds as 100.02 (the same rule
+  as P0's number entry). **Reps typed past the top of a range clear the
+  range**, so 8–12 with reps set to 15 saves as a fixed 15 instead of
+  failing the `target_reps_max >= target_reps` CHECK; the builder has no
+  range field until P5. `routine_builder_roundtrip_test.dart` checks the
+  stored rows, and that the save really wrote (`total_changes()`).
+- **`applyMetadata` skips rows the asset has no metadata for.** An asset
+  in the pre-v4 format (or a row with all three keys null) changes nothing,
+  so an older asset can't erase what a newer one wrote. Otherwise it writes
+  all three columns, `WHERE id = ? AND is_custom = 0`, as the roadmap says.
+  `LibrarySeed.parse` reads an unknown `level` or `mechanic` as null: one
+  value the CHECK refuses would fail the whole batch, and with it the
+  database's creation. The importer also stops on such a value, so it
+  can't reach the asset in the first place. `Exercise.levels` and
+  `Exercise.mechanics` hold the two vocabularies; a test inserts every
+  combination.
+- **Upgrades from before v4 apply the whole library**, `applyTo` and then
+  `applyMetadata` (before, `applyTo` ran only from v1 and v2). `applyTo`
+  only adds missing rows and fills empty how-to details, so a v3 install
+  loses nothing. "Opening applied the library" is then one fact, which the
+  asset-version check below relies on.
+- **`library.assetVersion`: the version is `LibrarySeed.assetVersion` (1)
+  in Dart, not a key in the asset.** The regenerated asset differs from
+  the old one only by the three metadata keys (checked by stripping them:
+  byte-identical). `DatabaseHelper.instance` calls `LibrarySeed.refresh`
+  after opening: when the pref is missing or older, it runs `applyTo` and
+  `applyMetadata` in one transaction and records the version. If opening
+  had just created or upgraded the database, it only records the version,
+  so a first launch doesn't apply the library twice. A failed refresh is
+  logged and retried on the next launch; the database works without it.
+  The importer's docstring says to raise the constant after a re-run.
+  The asset grew from 752 to 808 KB.
+- **`kStepOverrides` maps an exercise id to an equipment type, not to a
+  step in kg.** The roadmap says `fedb-Goblet_Squat` "gets the dumbbell
+  step", and the dumbbell step is the lifter's own setting (2.5 or 2.0 kg,
+  5 lb). A fixed 2.5 would ignore it and give 5.5 lb in pounds.
+  `Exercise.stepEquipment` is `kStepOverrides[id] ?? equipmentType`; P5's
+  step lookup is `weightStepKg`, else the step of `stepEquipment`. The
+  table has only Goblet Squat. The library's other equipment mix-ups
+  (EZ bar curls filed under Barbell and the reverse) are upper-body lifts,
+  where both bars move in 2.5 kg steps. A test checks that every key is a
+  bundled exercise and every value is a known equipment type that differs
+  from the exercise's own. The getters (`isCompound`, `isLowerBody`,
+  `isBodyweight`) are tested against real library rows too.
+- **Guest-first: AppGate on `TrainingProfile.isOnboarded`.** Welcome's "Start
+  training" calls `completeOnboarding()` with no level, so the level stays
+  unchosen (Intermediate applies) until P5 asks. Welcome asks for nothing and
+  no longer offers "I already have an account". `AuthController` and
+  `AuthScreen` are deleted, not just unrouted: the roadmap keeps `users`,
+  `PasswordHasher` and `UserRepository` (and the hashing test) until P9, and
+  nothing else used them. Settings loses "Log out", as the roadmap accepts;
+  the optional cloud account (branch `cloud-groundwork`) adds its own UI.
+- **`profile.displayName` belongs to `SettingsController`.** It is one
+  string, so it doesn't get a provider of its own. Settings' "Your name"
+  field saves as it is typed (a pref, so nothing can fail mid-word) and an
+  empty name removes the key. Every screen that needs only the unit now
+  `select`s it (History, Trends and its cards, `SessionTile`, the session
+  screen), and `WorkoutTrackerApp` `select`s the palette and backdrop, so a
+  keystroke rebuilds only what shows the name. This matters because the
+  tabs stay built under Settings (an `IndexedStack`), and Trends recomputes
+  its stats over the whole history on every build. A test counts the
+  rebuilds (`debugOnRebuildDirtyWidget`). Settings' body-profile card still
+  `watch`es in `didChangeDependencies`, where `select` isn't allowed; it
+  refills only when the unit changes. With no name, the avatar shows a
+  person icon instead of "?".
+- **`LegacyAuthMigration.run(db, prefs)` does the whole legacy upgrade in
+  one place**, before `SettingsController` is built (it caches the name):
+  1. On the first run only (`training.legacyChecked`), it copies the
+     signed-in account's name, or the only account's when no one was
+     signed in. With several accounts and no session it copies none rather
+     than guess. A name the lifter already has is never replaced, and one
+     cleared later isn't copied back.
+  2. It removes every key under `auth.` (`getKeys`, L5). Only
+     `auth.currentUserId` ever existed (checked across the history), but
+     the prefix belonged to the local accounts and is retired with them;
+     the optional cloud account on `cloud-groundwork` uses `account.`.
+  3. It calls `TrainingProfile.migrateLegacy`, with `hasData` read from the
+     database (any routine or workout, after `pruneEmptySessions`). That
+     needs no stores loaded, and the harness runs the same call.
+  It builds a short-lived `TrainingProfile` for step 3. That works because
+  `TrainingProfile` reads prefs on every get instead of caching, so the
+  app's own instance, built afterwards, sees the result.
+- **`migrateLegacy` writes both rest keys explicitly** for an install that
+  has data and was never onboarded: the legacy value, or the old 90 s
+  default. Leaving them to the Intermediate preset would quietly move a
+  legacy lifter's compound rest from 1:30 to 2:00. A legacy value is also
+  copied when there is no data or the install is already onboarded (it was
+  an explicit choice); the old key is removed in every case. It sets
+  `training.legacyIntro` for P5's one-time card.
+- **Rest presets live in `TrainingProfile` until P5** (B 90/90, I 120/90,
+  A 180/120). A fresh install now rests 2:00 after big lifts.
+  **A big lift is `Exercise.isBigLift`, not `isCompound`:** compound, a
+  strength, powerlifting, Olympic or strongman category (or none, for
+  custom exercises), and not Core. The dataset tags 45 core exercises, 11
+  stretches and 58 plyometrics as compound, so `restFor` by `isCompound`
+  gave a crunch or a stretch 2:00 (3:00 at Advanced), against Settings'
+  "Squats, presses, rows and other compound lifts". `isCompound` stays as
+  the roadmap defines it for P5's progression. `setRest`
+  stores a value even when it equals the preset: the roadmap's "remove the
+  key at the preset value" rule is for flags and the effort scale, and P5's
+  "Reset to defaults" clears these keys. `restFor(null)` is the "other" rest;
+  the session's rest panel uses it for its own Start, which has no exercise
+  to go by.
+- **Every reader of `settings.defaultRestSeconds` moved, and the key is
+  gone.** `ActiveSessionController` takes `restFor` (a function, so the
+  controller doesn't depend on the profile) for freeform, added and
+  resumed-only exercises. The Settings row became two steppers, "Big lifts"
+  and "Other exercises". `RestStepper` gained `subject`, so a screen reader
+  hears "Longer rest for big lifts" rather than two identical buttons.
+- **The builder's shared rest:** a new routine opens on "One for all" only
+  when the two defaults are equal, which is every legacy install, so it
+  looks as before. Otherwise it opens on "Per exercise", and each exercise
+  added in that mode gets `restFor(exercise)`, so a squat gets 2:00 and a
+  curl 1:30. In "One for all" an added exercise takes the shared time, as
+  before.
+- **Harness:** `pumpApp(onboarded: true)` replaces `signedIn`. It completes
+  onboarding before the legacy migration runs, so seeded data counts as a
+  current lifter's, and it names the lifter `testLifterName` through prefs.
+  `onboarded: false` starts the way a phone would: a fresh install, or a
+  legacy one when the prefs and seed say so. `v3Seed` fills a v3 database
+  file that the app then upgrades. Opening a file waits on real I/O, which
+  fake time never finishes, so that open runs in `tester.runAsync`.
+- **Existing tests changed beyond the roadmap's three.** The rule allows
+  only `active_session_test` (P0), `widget_test` and `migration_test` (P1).
+  `test/support/harness_test.dart`'s two P0 widget tests were rewritten:
+  they asserted on `app.auth`, `signedIn`, "Get started" and
+  `settings.defaultRestSeconds`, all removed by this phase. The new ones
+  check the same harness guarantees (starts on the tabs with stored
+  preferences and the library; the other mode starts on Welcome) plus that
+  seeded data isn't taken for a legacy install. `schema_v3_test.dart` lost
+  its private `describeSchema` for the shared, stricter one in
+  `schema_snapshot.dart` (it also compares `cid`, every foreign key field
+  and index columns); its assertions are unchanged. Every other existing
+  test file only gained tests.
+- **`DemoSeeder.seedIfEmpty` names and onboards the lifter** when given
+  `settings` and `training` ('Alex Demo', Intermediate), so `main` makes one
+  call and the DB-only call in `layout_test` still works. Its routines carry
+  positions 0–2 in the order the demo trains them, the same order the
+  repository gives them.
+- **Settings' backdrop strip is 4 dp taller (136).** The label overflowed by
+  1 dp at text scale 1.3, which the new 360 dp layout test found. It
+  predates P1.
+- **The old-SQLite device run is on API 24, not 21 or 23.** Since the Flutter
+  upgrade the build's `minSdk` is 24 (`flutter.minSdkVersion`), so API 21 and
+  23 can't install it; v3 installs on those phones can't receive P1 at all.
+  The oldest SQLite an upgrade meets is API 24's 3.9.2, and the statement
+  check above covers what 3.8 lacks anyway. The current-emulator half was
+  run (API 37, `manual-steps.md` has the result); the API 24 half needs an
+  image that isn't installed here, so it stays a manual step.

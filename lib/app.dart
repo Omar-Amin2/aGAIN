@@ -4,9 +4,11 @@ import 'package:provider/provider.dart';
 
 import 'screens/main_shell.dart';
 import 'screens/welcome_screen.dart';
-import 'state/auth_controller.dart';
 import 'state/settings_controller.dart';
+import 'state/training_profile.dart';
+import 'theme/app_palette.dart';
 import 'theme/app_theme.dart';
+import 'theme/backdrop.dart';
 import 'widgets/keyboard_dismiss.dart';
 import 'widgets/orientation_policy.dart';
 
@@ -15,8 +17,10 @@ class WorkoutTrackerApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final settings = context.watch<SettingsController>();
-    final palette = settings.palette;
+    // Only what the theme is built from: typing a name in Settings mustn't
+    // rebuild the whole app.
+    final palette = context.select<SettingsController, AppPalette>((s) => s.palette);
+    final backdrop = context.select<SettingsController, BackdropStyle>((s) => s.backdrop);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       // Edge-to-edge: the app draws behind both system bars on Android.
       value: SystemUiOverlayStyle.light.copyWith(
@@ -28,8 +32,8 @@ class WorkoutTrackerApp extends StatelessWidget {
       child: MaterialApp(
         title: 'Workout Tracker',
         debugShowCheckedModeBanner: false,
-        theme: buildAppTheme(palette, backdrop: settings.backdrop),
-        home: const AuthGate(),
+        theme: buildAppTheme(palette, backdrop: backdrop),
+        home: const AppGate(),
         // Honour the user's text size, but cap it where layouts would break.
         builder: (context, child) => MediaQuery.withClampedTextScaling(
           maxScaleFactor: 1.3,
@@ -40,19 +44,19 @@ class WorkoutTrackerApp extends StatelessWidget {
   }
 }
 
-/// Signed in -> main tabs; otherwise the Welcome landing screen.
-class AuthGate extends StatelessWidget {
-  const AuthGate({super.key});
+/// The main tabs once the lifter is past Welcome; Welcome before that. No
+/// account is needed for either.
+class AppGate extends StatelessWidget {
+  const AppGate({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final status = context.select<AuthController, AuthStatus>((a) => a.status);
+    final onboarded = context.select<TrainingProfile, bool>((t) => t.isOnboarded);
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 300),
-      child: switch (status) {
-        AuthStatus.signedIn => const MainShell(key: ValueKey('shell')),
-        _ => const WelcomeScreen(key: ValueKey('welcome')),
-      },
+      child: onboarded
+          ? const MainShell(key: ValueKey('shell'))
+          : const WelcomeScreen(key: ValueKey('welcome')),
     );
   }
 }

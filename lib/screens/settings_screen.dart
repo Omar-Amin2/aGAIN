@@ -4,8 +4,8 @@ import 'package:provider/provider.dart';
 
 import '../db/repositories/profile_repository.dart';
 import '../models/user_profile.dart';
-import '../state/auth_controller.dart';
 import '../state/settings_controller.dart';
+import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/layout.dart';
@@ -17,7 +17,8 @@ import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
 
-/// Screen 10: appearance, units, language, body profile, account.
+/// Screen 10: your name, appearance, units and rest, language, body
+/// profile. There is no account to manage: the app works without one.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
@@ -25,7 +26,7 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final settings = context.watch<SettingsController>();
-    final user = context.watch<AuthController>().user;
+    final training = context.watch<TrainingProfile>();
     return GlassScaffold(
       body: ListView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -39,47 +40,7 @@ class SettingsScreen extends StatelessWidget {
               start: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Account
-                  GlassPanel(
-                    child: Row(
-                      children: [
-                        UserAvatar(name: user?.displayName ?? '', size: 52),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                user?.displayName ?? '',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              Text(
-                                user?.email ?? '',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: p.textSecondary,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        GlassButton(
-                          label: 'Edit',
-                          icon: Icons.edit_outlined,
-                          height: 40,
-                          onPressed: () =>
-                              _editName(context, user?.displayName ?? ''),
-                        ),
-                      ],
-                    ),
-                  ),
+                  const _NameCard(),
 
                   const SectionLabel('Appearance'),
                   GlassPanel(
@@ -113,7 +74,8 @@ class SettingsScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: AppSpacing.md),
                         SizedBox(
-                          height: 132,
+                          // Swatch, gap and a label line at text scale 1.3.
+                          height: 136,
                           child: ListView.separated(
                             scrollDirection: Axis.horizontal,
                             itemCount: BackdropStyle.values.length,
@@ -177,31 +139,25 @@ class SettingsScreen extends StatelessWidget {
                           onChanged: settings.setUnit,
                         ),
                         const SizedBox(height: AppSpacing.lg),
-                        Row(
-                          children: [
-                            const Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Default rest',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  SizedBox(height: 2),
-                                  Text(
-                                    'Used unless a routine sets its own.',
-                                    style: TextStyle(fontSize: 13),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            RestStepper(
-                              seconds: settings.defaultRestSeconds,
-                              onChanged: settings.setDefaultRestSeconds,
-                            ),
-                          ],
+                        const Text(
+                          'Default rest',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 2),
+                        const Text(
+                          'For new routine exercises and freeform workouts.',
+                          style: TextStyle(fontSize: 13),
+                        ),
+                        _RestRow(
+                          label: 'Big lifts',
+                          detail: 'Squats, presses, rows and other compound lifts',
+                          seconds: training.restCompoundSeconds,
+                          onChanged: (v) => training.setRest(compound: v),
+                        ),
+                        _RestRow(
+                          label: 'Other exercises',
+                          seconds: training.restOtherSeconds,
+                          onChanged: (v) => training.setRest(other: v),
                         ),
                         Material(
                           type: MaterialType.transparency,
@@ -260,26 +216,6 @@ class SettingsScreen extends StatelessWidget {
                       ],
                     ),
                   ),
-
-                  const SizedBox(height: AppSpacing.xl),
-                  GlassButton(
-                    label: 'Log out',
-                    icon: Icons.logout_rounded,
-                    color: p.dangerText,
-                    expand: true,
-                    onPressed: () async {
-                      final ok = await confirmDialog(
-                        context,
-                        title: 'Log out?',
-                        message: 'Your workouts stay on this device.',
-                        confirmLabel: 'Log out',
-                      );
-                      if (ok && context.mounted) {
-                        Navigator.of(context).popUntil((r) => r.isFirst);
-                        await context.read<AuthController>().signOut();
-                      }
-                    },
-                  ),
                 ],
               ),
             ),
@@ -288,44 +224,94 @@ class SettingsScreen extends StatelessWidget {
       ),
     );
   }
+}
 
-  Future<void> _editName(BuildContext context, String current) async {
-    final ctrl = TextEditingController(text: current);
-    final formKey = GlobalKey<FormState>();
-    final name = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Edit profile'),
-        content: Form(
-          key: formKey,
-          child: TextFormField(
-            controller: ctrl,
-            autofocus: true,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(labelText: 'Display name'),
-            validator: (v) => Validators.required(v, 'Name'),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () {
-              if (formKey.currentState!.validate()) {
-                Navigator.pop(ctx, ctrl.text);
-              }
-            },
-            child: const Text('Save'),
+/// The lifter's name, for Home's greeting. Optional, and saved as it is
+/// typed.
+class _NameCard extends StatefulWidget {
+  const _NameCard();
+
+  @override
+  State<_NameCard> createState() => _NameCardState();
+}
+
+class _NameCardState extends State<_NameCard> {
+  late final _name = TextEditingController(text: context.read<SettingsController>().displayName);
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final name = context.select<SettingsController, String>((s) => s.displayName);
+    return GlassPanel(
+      child: Row(
+        children: [
+          ExcludeSemantics(child: UserAvatar(name: name, size: 52)),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: TextField(
+              controller: _name,
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.done,
+              autocorrect: false,
+              inputFormatters: [LengthLimitingTextInputFormatter(40)],
+              decoration: InputDecoration(
+                labelText: 'Your name',
+                helperText: 'For the greeting on Home',
+                helperStyle: TextStyle(color: p.textTertiary, fontSize: 12),
+              ),
+              onChanged: context.read<SettingsController>().setDisplayName,
+            ),
           ),
         ],
       ),
     );
-    ctrl.dispose();
-    if (name != null && context.mounted) {
-      await context.read<AuthController>().updateDisplayName(name);
-    }
+  }
+}
+
+/// One default rest: what it is for, then its stepper.
+class _RestRow extends StatelessWidget {
+  const _RestRow({
+    required this.label,
+    this.detail,
+    required this.seconds,
+    required this.onChanged,
+  });
+  final String label;
+  final String? detail;
+  final int seconds;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label),
+                if (detail != null)
+                  Text(detail!, style: TextStyle(color: p.textTertiary, fontSize: 12)),
+              ],
+            ),
+          ),
+          RestStepper(
+            seconds: seconds,
+            onChanged: onChanged,
+            subject: label.toLowerCase(),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -412,6 +398,7 @@ class _BodyProfileCardState extends State<_BodyProfileCard> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // `select` only works in build; this refills only when the unit changed.
     final unit = context.watch<SettingsController>().unit;
     if (_loaded && unit != _shownUnit) _fill(unit);
   }
@@ -461,7 +448,7 @@ class _BodyProfileCardState extends State<_BodyProfileCard> {
 
   @override
   Widget build(BuildContext context) {
-    final unit = context.watch<SettingsController>().unit;
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final formatter = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))];
     return GlassPanel(
       child: Form(

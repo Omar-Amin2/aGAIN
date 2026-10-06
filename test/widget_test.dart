@@ -1,42 +1,38 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:workout_tracker/screens/auth_screen.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
-import 'package:workout_tracker/theme/app_palette.dart';
-import 'package:workout_tracker/theme/app_theme.dart';
+
+import 'support/harness.dart';
 
 void main() {
-  testWidgets('Welcome -> Get started opens Sign Up with validation', (tester) async {
-    // iPhone 13-sized viewport.
-    tester.view.physicalSize = const Size(1170, 2532);
-    tester.view.devicePixelRatio = 3;
-    addTearDown(tester.view.reset);
+  testWidgets('a fresh install: Welcome -> Start training opens the tabs, with no account',
+      (tester) async {
+    // iPhone 13-sized viewport, as the app starts on a new phone.
+    final app = await pumpApp(tester, onboarded: false);
 
-    await tester.pumpWidget(MaterialApp(
-      theme: buildAppTheme(AppPalettes.competition),
-      home: const WelcomeScreen(),
-    ));
-
+    expect(find.byType(WelcomeScreen), findsOneWidget);
     expect(find.text('Workout\nTracker'), findsOneWidget);
-    await tester.ensureVisible(find.text('Get started'));
+    // Guest-first: nothing to fill in, and no way into an account.
+    expect(find.byType(TextField), findsNothing);
+    for (final account in ['Email', 'Password', 'Sign In', 'Create account', 'Get started',
+        'I already have an account']) {
+      expect(find.text(account), findsNothing, reason: account);
+    }
+    expect(find.text('No account needed. Your workouts stay on this phone.'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Start training'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Get started'));
+    await tester.tap(find.text('Start training'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(AuthScreen), findsOneWidget);
-    expect(find.text('Confirm password'), findsOneWidget);
-
-    // Submitting empty shows validation errors without touching storage.
-    await tester.ensureVisible(find.text('Create account').last);
-    await tester.tap(find.text('Create account').last);
-    await tester.pump();
-    expect(find.text('Name is required'), findsOneWidget);
-    expect(find.text('Email is required'), findsOneWidget);
-
-    // Tab toggle to Sign In hides sign-up-only fields.
-    await tester.tap(find.text('Sign In').first);
-    await tester.pumpAndSettle();
-    expect(find.text('Confirm password'), findsNothing);
-    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.byType(MainShell), findsOneWidget);
+    expect(find.byType(WelcomeScreen), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('Hello'), findsOneWidget, reason: 'no name was asked for');
+    expect(app.training.isOnboarded, isTrue);
+    expect(app.prefs.getInt('training.onboardedAt'), isNotNull, reason: 'the next launch skips Welcome');
+    expect(app.training.level, isNull, reason: 'P5 asks for the level; Intermediate applies until then');
+    expect(app.prefs.getKeys().where((k) => k.startsWith('auth.')), isEmpty);
   });
 }

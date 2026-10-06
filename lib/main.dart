@@ -8,23 +8,22 @@ import 'app.dart';
 import 'utils/perf_log.dart';
 import 'db/database_helper.dart';
 import 'db/demo_seeder.dart';
-import 'db/library_seed.dart';
 import 'db/repositories/exercise_repository.dart';
 import 'db/repositories/goal_repository.dart';
 import 'db/repositories/profile_repository.dart';
 import 'db/repositories/routine_repository.dart';
 import 'db/repositories/session_repository.dart';
-import 'db/repositories/user_repository.dart';
 import 'services/demo_service.dart';
+import 'services/legacy_auth_migration.dart';
 import 'services/photo_service.dart';
 import 'services/rest_alert_service.dart';
-import 'state/auth_controller.dart';
 import 'state/goal_store.dart';
 import 'state/history_store.dart';
 import 'state/library_store.dart';
 import 'state/rest_timer_controller.dart';
 import 'state/routine_store.dart';
 import 'state/settings_controller.dart';
+import 'state/training_profile.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,7 +31,7 @@ Future<void> main() async {
   // Orientation is decided from the real window size by OrientationPolicy.
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
-  final dbHelper = await DatabaseHelper.open(library: await LibrarySeed.load());
+  final dbHelper = await DatabaseHelper.instance;
   final db = dbHelper.db;
   final prefs = await SharedPreferences.getInstance();
   final photos = await PhotoService.init();
@@ -49,20 +48,22 @@ Future<void> main() async {
   // Drop sessions that were started but had nothing logged.
   await sessionRepo.pruneEmptySessions();
 
-  // `flutter run --dart-define=DEMO_DATA=true`: sample data for demos.
-  final seededDemo = DemoSeeder.enabled && await DemoSeeder(db).seedIfEmpty();
+  // Installs from before guest-first keep their name and rest, and skip
+  // Welcome if they have data. Before anything reads those preferences.
+  await LegacyAuthMigration.run(db, prefs);
 
   final settings = SettingsController(prefs);
-  final auth = AuthController(UserRepository(db), prefs);
+  final training = TrainingProfile(prefs);
+
+  // `flutter run --dart-define=DEMO_DATA=true`: sample data for demos.
+  if (DemoSeeder.enabled) {
+    await DemoSeeder(db).seedIfEmpty(settings: settings, training: training);
+  }
+
   final library = LibraryStore(exerciseRepo, photos);
   final routines = RoutineStore(routineRepo);
   final history = HistoryStore(sessionRepo);
   final goals = GoalStore(goalRepo);
-  await auth.restore();
-  if (seededDemo && auth.status == AuthStatus.signedOut) {
-    // Local test account for the demo data (see README).
-    await auth.signUp(name: 'Alex Demo', email: 'demo@example.test', password: 'demo1234');
-  }
   await Future.wait([
     library.load(),
     routines.load(),
@@ -87,7 +88,7 @@ Future<void> main() async {
         sessionRepo: sessionRepo,
         profileRepo: profileRepo,
         settings: settings,
-        auth: auth,
+        training: training,
         library: library,
         routines: routines,
         history: history,
@@ -108,7 +109,7 @@ List<SingleChildWidget> appProviders({
   required SessionRepository sessionRepo,
   required ProfileRepository profileRepo,
   required SettingsController settings,
-  required AuthController auth,
+  required TrainingProfile training,
   required LibraryStore library,
   required RoutineStore routines,
   required HistoryStore history,
@@ -123,7 +124,7 @@ List<SingleChildWidget> appProviders({
       Provider.value(value: sessionRepo),
       Provider.value(value: profileRepo),
       ChangeNotifierProvider.value(value: settings),
-      ChangeNotifierProvider.value(value: auth),
+      ChangeNotifierProvider.value(value: training),
       ChangeNotifierProvider.value(value: library),
       ChangeNotifierProvider.value(value: routines),
       ChangeNotifierProvider.value(value: history),

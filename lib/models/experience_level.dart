@@ -1,0 +1,93 @@
+/// The vocabulary of training experience: the lifter's level and the
+/// choices that follow from it. Each enum reads unknown stored values as
+/// null (or its documented default), so a value written by a newer build
+/// never crashes an older one.
+library;
+
+/// How much the lifter has trained, chosen at onboarding. A level is a preset
+/// for the app's defaults, not a mode.
+enum ExperienceLevel {
+  beginner,
+  intermediate,
+  advanced;
+
+  String get label => switch (this) {
+        beginner => 'Beginner',
+        intermediate => 'Intermediate',
+        advanced => 'Advanced',
+      };
+
+  String get blurb => switch (this) {
+        beginner => 'Under 6 months, or no fixed plan. Show me what to do.',
+        intermediate => 'I follow a routine and know the main lifts.',
+        advanced => '2+ years. I run programs and track effort.',
+      };
+
+  static ExperienceLevel? fromName(Object? value) => _byName(values, value);
+}
+
+/// How effort is rated after a set: not at all, Easy/Good/Hard, RPE or RIR
+/// (stored as RPE = 10 − RIR).
+enum EffortScale {
+  off,
+  simple,
+  rpe,
+  rir;
+
+  static EffortScale? fromName(Object? value) => _byName(values, value);
+}
+
+/// A simple effort rating (`set_entries.effort`). Stored apart from RPE so
+/// simple ratings never count as RPE in hard-set totals or exports.
+enum Effort {
+  easy,
+  good,
+  hard;
+
+  String get label => switch (this) {
+        easy => 'Easy',
+        good => 'Good',
+        hard => 'Hard',
+      };
+
+  static Effort? fromName(Object? value) => _byName(values, value);
+}
+
+/// How a routine item's targets move between workouts
+/// (`routine_exercises.progression`). NULL in the database means "follow
+/// the lifter's level", so changing level never rewrites routines.
+enum ProgressionRule {
+  none('none'),
+  linear('linear'),
+  doubleProgression('double'),
+  rpe('rpe'),
+  topSet('top_set');
+
+  const ProgressionRule(this.dbName);
+
+  /// The value stored in the database.
+  final String dbName;
+
+  static ProgressionRule? fromDbName(Object? value) {
+    for (final r in values) {
+      if (r.dbName == value) return r;
+    }
+    return null;
+  }
+}
+
+/// What the lifter can train with, asked at onboarding.
+enum EquipmentAccess {
+  gym,
+  dumbbells,
+  none;
+
+  static EquipmentAccess? fromName(Object? value) => _byName(values, value);
+}
+
+T? _byName<T extends Enum>(List<T> values, Object? name) {
+  for (final v in values) {
+    if (v.name == name) return v;
+  }
+  return null;
+}

@@ -2,7 +2,8 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../models/app_user.dart';
 
-/// Stored credential row for local auth.
+/// Stored credential row from the local sign-up of builds before P1. No
+/// longer used to sign in; kept with its table until P9.
 class StoredCredential {
   const StoredCredential(this.user, this.passwordHash, this.salt);
   final AppUser user;

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/db/database_helper.dart';
@@ -340,5 +341,49 @@ void main() {
       expect(await finished, isFalse, reason: 'nothing was stored, so nothing is saved');
       expect(await repo.getSessions(), isEmpty);
     });
+  });
+
+  test('a workout keeps its routine name, and each set when it was logged', () async {
+    final started = DateTime(2026, 9, 1, 18);
+    final logged = started.add(const Duration(minutes: 4));
+    final c = await withClock(Clock.fixed(started), start);
+    expect(c.session.name, 'Legs');
+    await withClock(Clock.fixed(logged), () => logNext(c, c.exercises.single));
+    expect(c.exercises.single.sets.single.loggedAt, logged);
+
+    final stored = (await repo.getSessions()).single;
+    expect((stored.name, stored.lastActiveAt), ('Legs', logged));
+    expect((await repo.getAllSets()).single.loggedAt, logged);
+  });
+
+  test('an exercise with no target rests by restFor: added, freeform, or found on resume',
+      () async {
+    int restFor(Exercise e) => e.isCompound ? 120 : 75;
+    final freeform = await ActiveSessionController.start(repo: repo, library: library, restFor: restFor);
+    freeform
+      ..addExercise(library['seed-back-squat']!)
+      ..addExercise(library['seed-bicep-curl']!);
+    expect(freeform.exercises.map((e) => e.restSeconds), [120, 75]);
+
+    final c = await ActiveSessionController.start(
+        repo: repo, routine: routine, items: const [squatItem], library: library, restFor: restFor);
+    expect(c.exercises.single.restSeconds, 150, reason: "the routine's own rest wins");
+    c.addExercise(library['seed-bicep-curl']!);
+    await logNext(c, c.exercises.last);
+
+    final history = HistoryStore(repo);
+    await history.load();
+    final open = history.inProgress.firstWhere((s) => s.id == c.session.id);
+    final resumed = ActiveSessionController.resume(
+      repo: repo,
+      session: open,
+      sets: history.setsFor(open.id),
+      routine: routine,
+      items: const [squatItem],
+      library: library,
+      restFor: restFor,
+    );
+    expect(resumed.exercises.map((e) => (e.exercise.id, e.restSeconds)),
+        [('seed-back-squat', 150), ('seed-bicep-curl', 75)]);
   });
 }

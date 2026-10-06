@@ -14,6 +14,7 @@ import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/rest_timer_controller.dart';
 import '../state/settings_controller.dart';
+import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/layout.dart';
@@ -44,7 +45,8 @@ enum _ExitChoice { finish, discard }
 class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
   late final SettingsController _settings = context.read<SettingsController>();
   late final _rest = RestTimerController(
-    defaultSeconds: _settings.defaultRestSeconds,
+    // The rest panel's own Start, with no exercise to go by.
+    defaultSeconds: context.read<TrainingProfile>().restFor(null),
     alerts: context.read<RestAlerts>(),
     // Read at each rest, so the switch applies without a restart.
     alertsEnabled: () => _settings.restAlerts,
@@ -252,7 +254,7 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.watch<ActiveSessionController>();
-    final unit = context.watch<SettingsController>().unit;
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final p = context.palette;
     return Padding(
       padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.md),
@@ -675,7 +677,7 @@ class _SessionExerciseCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final c = context.read<ActiveSessionController>();
-    final unit = context.watch<SettingsController>().unit;
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final t = item.target;
     // Read the live exercise so notes edited mid-workout show up at once.
     final exercise = context.watch<LibraryStore>().find(item.exercise.id) ?? item.exercise;

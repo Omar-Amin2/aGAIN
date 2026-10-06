@@ -41,6 +41,26 @@ Future<AppHarness> _openBuilder(WidgetTester tester, List<RoutineExercise> items
   return app;
 }
 
+/// Opens the builder on a new routine.
+Future<AppHarness> _openNew(WidgetTester tester, {Map<String, Object> prefs = const {}}) async {
+  final app = await pumpApp(tester, prefs: prefs, size: const Size(390, 1300));
+  unawaited(openRoutineBuilder(tester.element(find.byType(MainShell))));
+  await tester.pumpAndSettle();
+  return app;
+}
+
+/// Picks [names] in the library and adds them to the routine.
+Future<void> _add(WidgetTester tester, List<String> names) async {
+  await tester.tap(find.text('Add exercises'));
+  await tester.pumpAndSettle();
+  for (final n in names) {
+    await tester.tap(find.text(n));
+    await tester.pump();
+  }
+  await tester.tap(find.text('Add ${names.length} exercises'));
+  await tester.pumpAndSettle();
+}
+
 final _list = find.descendant(
     of: find.byType(ReorderableListView), matching: find.byType(Scrollable)).first;
 
@@ -163,5 +183,37 @@ void main() {
     await tester.tap(find.text('Save changes'));
     await tester.pumpAndSettle();
     expect(app.routines.itemsFor(_routine.id).map((i) => i.restSeconds), [150, 120]);
+  });
+
+  testWidgets('a new routine rests by the lifter\'s defaults: 2:00 for big lifts, 1:30 others',
+      (tester) async {
+    final app = await _openNew(tester);
+    // The two defaults differ, so each exercise gets its own.
+    expect(find.text('Set the rest on each exercise below.'), findsOneWidget);
+    await _add(tester, ['Back Squat', 'Dumbbell Bicep Curl']);
+    expect(find.text('2:00'), findsOneWidget);
+    expect(find.text('1:30'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextFormField, 'Routine name'), 'Full body');
+    await tester.tap(find.text('Save routine'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RoutineBuilderScreen), findsNothing);
+    final saved = app.routines.routines.single;
+    expect({for (final i in app.routines.itemsFor(saved.id)) i.exerciseId: i.restSeconds},
+        {'seed-back-squat': 120, 'seed-bicep-curl': 90});
+  });
+
+  testWidgets('with one rest for every exercise, a new routine uses it for all', (tester) async {
+    final app = await _openNew(tester,
+        prefs: {'training.restCompoundSeconds': 150, 'training.restOtherSeconds': 150});
+    expect(find.text('Every exercise'), findsOneWidget);
+    expect(find.text('2:30'), findsOneWidget);
+    await _add(tester, ['Back Squat', 'Dumbbell Bicep Curl']);
+
+    await tester.enterText(find.widgetWithText(TextFormField, 'Routine name'), 'Full body');
+    await tester.tap(find.text('Save routine'));
+    await tester.pumpAndSettle();
+    final saved = app.routines.routines.single;
+    expect(app.routines.itemsFor(saved.id).map((i) => i.restSeconds), [150, 150]);
   });
 }

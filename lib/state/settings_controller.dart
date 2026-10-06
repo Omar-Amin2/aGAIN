@@ -1,13 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../config/rest_limits.dart';
 import '../theme/app_palette.dart';
 import '../theme/backdrop.dart';
 import '../utils/units.dart';
 
-/// Local app preferences: theme preset, backdrop, weight unit and default
-/// rest. The rest of Settings persistence is Phase 3.
+/// Local app preferences: theme preset, backdrop, weight unit, rest alerts
+/// and the lifter's name. Rest times belong to `TrainingProfile`.
 class SettingsController extends ChangeNotifier {
   SettingsController(this._prefs)
       : _palette = AppPalettes.byId(_prefs.getString(_kTheme)),
@@ -16,22 +15,25 @@ class SettingsController extends ChangeNotifier {
           orElse: () => WeightUnit.kg,
         ),
         _backdrop = BackdropStyle.byName(_prefs.getString(_kBackdrop)),
-        _defaultRestSeconds = _prefs.getInt(_kRest) ?? RestLimits.fallback,
+        _displayName = _prefs.getString(displayNameKey) ?? '',
         _restAlerts = _prefs.getBool(_kRestAlerts) ?? true,
         _restPermissionAsked = _prefs.getBool(_kRestPermissionAsked) ?? false;
 
   static const _kTheme = 'settings.theme';
   static const _kUnit = 'settings.unit';
   static const _kBackdrop = 'settings.backdrop';
-  static const _kRest = 'settings.defaultRestSeconds';
   static const _kRestAlerts = 'settings.restAlerts';
   static const _kRestPermissionAsked = 'rest.permissionAsked';
+
+  /// The lifter's name, shown in Home's greeting. Builds before P1 kept it
+  /// on the local account; `LegacyAuthMigration` copies it here.
+  static const displayNameKey = 'profile.displayName';
 
   final SharedPreferences _prefs;
   AppPalette _palette;
   WeightUnit _unit;
   BackdropStyle _backdrop;
-  int _defaultRestSeconds;
+  String _displayName;
   bool _restAlerts;
   bool _restPermissionAsked;
 
@@ -57,19 +59,26 @@ class SettingsController extends ChangeNotifier {
   WeightUnit get unit => _unit;
   BackdropStyle get backdrop => _backdrop;
 
-  /// Rest used for new routine exercises and freeform exercises.
-  int get defaultRestSeconds => _defaultRestSeconds;
+  /// The lifter's name, trimmed; empty when they haven't given one.
+  String get displayName => _displayName;
+
+  /// Saves [name] trimmed. An empty name removes it.
+  Future<void> setDisplayName(String name) async {
+    final trimmed = name.trim();
+    if (trimmed == _displayName) return;
+    _displayName = trimmed;
+    notifyListeners();
+    if (trimmed.isEmpty) {
+      await _prefs.remove(displayNameKey);
+    } else {
+      await _prefs.setString(displayNameKey, trimmed);
+    }
+  }
 
   Future<void> setBackdrop(BackdropStyle s) async {
     _backdrop = s;
     notifyListeners();
     await _prefs.setString(_kBackdrop, s.name);
-  }
-
-  Future<void> setDefaultRestSeconds(int seconds) async {
-    _defaultRestSeconds = seconds;
-    notifyListeners();
-    await _prefs.setInt(_kRest, seconds);
   }
 
   Future<void> setPalette(AppPalette p) async {

@@ -83,4 +83,11 @@ void main() {
     expect(find.text('Freeform workout'), findsWidgets);
     expect(find.widgetWithText(GestureDetector, 'Add exercise'), findsWidgets);
   });
+
+  testWidgets("the rest panel's own Start uses the lifter's rest for other exercises",
+      (tester) async {
+    final s = await pumpSession(tester, prefs: {'training.restOtherSeconds': 75});
+    expect(s.rest.defaultSeconds, 75);
+    expect(find.text('1:15'), findsOneWidget);
+  });
 }

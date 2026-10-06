@@ -32,7 +32,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final p = context.palette;
     final history = context.watch<HistoryStore>();
     final hasRoutines = context.watch<RoutineStore>().routines.isNotEmpty;
-    final unit = context.watch<SettingsController>().unit;
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final groups = groupSessions(history.sessions, _period);
 
     return ListView(

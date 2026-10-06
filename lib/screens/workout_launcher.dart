@@ -12,6 +12,7 @@ import '../state/library_store.dart';
 import '../state/rest_timer_controller.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
+import '../state/training_profile.dart';
 import 'active_session_screen.dart';
 
 /// Starts a session against [routine] (or freeform when null) and opens the
@@ -23,6 +24,7 @@ Future<void> startWorkout(BuildContext context, {Routine? routine}) async {
   final library = context.read<LibraryStore>();
   final repo = context.read<SessionRepository>();
   final settings = context.read<SettingsController>();
+  final training = context.read<TrainingProfile>();
   final alerts = context.read<RestAlerts>();
   final items = routine == null
       ? const <RoutineExercise>[]
@@ -40,7 +42,7 @@ Future<void> startWorkout(BuildContext context, {Routine? routine}) async {
       items: items,
       library: library.byId,
       lastSetByExercise: lastSets,
-      defaultRestSeconds: settings.defaultRestSeconds,
+      restFor: training.restFor,
     );
     await nav.push(MaterialPageRoute(
       fullscreenDialog: true,
@@ -83,6 +85,7 @@ Map<String, SetEntry> _lastSets(HistoryStore history) {
 Future<void> resumeWorkout(BuildContext context, WorkoutSession session) async {
   final nav = Navigator.of(context);
   final settings = context.read<SettingsController>();
+  final training = context.read<TrainingProfile>();
   final alerts = context.read<RestAlerts>();
   final history = context.read<HistoryStore>();
   final routines = context.read<RoutineStore>();
@@ -95,7 +98,7 @@ Future<void> resumeWorkout(BuildContext context, WorkoutSession session) async {
     items: routine == null ? const [] : routines.itemsFor(routine.id),
     library: context.read<LibraryStore>().byId,
     lastSetByExercise: _lastSets(history),
-    defaultRestSeconds: settings.defaultRestSeconds,
+    restFor: training.restFor,
   );
   await _askForRestAlertsOnce(settings, alerts);
   await nav.push(MaterialPageRoute(

@@ -487,10 +487,15 @@ class RestStepper extends StatelessWidget {
     required this.seconds,
     required this.onChanged,
     this.size = 26,
+    this.subject,
   });
   final int seconds;
   final ValueChanged<int> onChanged;
   final double size;
+
+  /// What the rest is for, when several steppers share a screen: the
+  /// buttons then say "Longer rest for big lifts".
+  final String? subject;
 
   @override
   Widget build(BuildContext context) {
@@ -508,16 +513,18 @@ class RestStepper extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        btn(Icons.remove_rounded, -RestLimits.step, 'Shorter rest'),
+        btn(Icons.remove_rounded, -RestLimits.step, _forSubject('Shorter rest')),
         SizedBox(
           width: size * 2.2,
           child: Text(formatDuration(seconds),
               textAlign: TextAlign.center, style: AppType.numeral(size, color: p.textPrimary)),
         ),
-        btn(Icons.add_rounded, RestLimits.step, 'Longer rest'),
+        btn(Icons.add_rounded, RestLimits.step, _forSubject('Longer rest')),
       ],
     );
   }
+
+  String _forSubject(String action) => subject == null ? action : '$action for $subject';
 }
 
 
@@ -600,8 +607,10 @@ class UserAvatar extends StatelessWidget {
         color: p.primary,
         border: Border.all(color: p.glassBorder, width: 1.5),
       ),
-      child: Text(initials.isEmpty ? '?' : initials,
-          style: AppType.numeral(size * 0.45, color: p.onPrimary)),
+      // No name yet (the app needs none): a person instead of initials.
+      child: initials.isEmpty
+          ? Icon(Icons.person_rounded, size: size * 0.55, color: p.onPrimary)
+          : Text(initials, style: AppType.numeral(size * 0.45, color: p.onPrimary)),
     );
   }
 }

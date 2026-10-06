@@ -10,8 +10,16 @@ class RoutineRepository {
   static const routines = 'routines';
   static const items = 'routine_exercises';
 
+  /// Program days first (by program, then day), then the lifter's own
+  /// routines in their list order: newest first until they are reordered.
+  /// A routine whose program was deleted keeps its `program_day`
+  /// (`ON DELETE SET NULL` clears only `program_id`), so the day counts only
+  /// while there is a program.
+  static const _order = 'program_id IS NULL, program_id, '
+      'CASE WHEN program_id IS NOT NULL THEN program_day END, position, created_at DESC, id';
+
   Future<List<Routine>> getAll() async {
-    final rows = await _db.query(routines, orderBy: 'created_at DESC');
+    final rows = await _db.query(routines, orderBy: _order);
     return rows.map(Routine.fromMap).toList();
   }
 
@@ -37,11 +45,23 @@ class RoutineRepository {
     return rows.map(RoutineExercise.fromMap).toList();
   }
 
-  /// Creates or replaces a routine and its full exercise list atomically.
+  /// Creates or updates a routine and its full exercise list atomically.
+  ///
+  /// Items keep their ids: an item whose id the routine already has is
+  /// updated in place, a new id is inserted, and items missing from
+  /// [exercises] are deleted. Anything that refers to an item by id (a
+  /// workout's write-back, sync) keeps working across edits.
+  ///
+  /// An existing routine only gets its name updated, so editing can't move
+  /// it in the list or detach it from its program. A new routine goes to the
+  /// top of the list (position 0, the others move down one), where the
+  /// newest routine has always been.
   ///
   /// Uses UPDATE-then-INSERT rather than `INSERT OR REPLACE`: REPLACE deletes
   /// the parent row first, which would cascade into sessions' routine_id.
   Future<void> save(Routine routine, List<RoutineExercise> exercises) {
+    assert(exercises.every((e) => e.routineId == routine.id),
+        'Every item must belong to the routine being saved');
     return _db.transaction((txn) async {
       final updated = await txn.update(
         routines,
@@ -49,14 +69,69 @@ class RoutineRepository {
         where: 'id = ?',
         whereArgs: [routine.id],
       );
-      if (updated == 0) await txn.insert(routines, routine.toMap());
+      if (updated == 0) {
+        await txn.rawUpdate('UPDATE $routines SET position = position + 1');
+        await txn.insert(routines, {...routine.toMap(), 'position': 0});
+      }
 
-      await txn.delete(items, where: 'routine_id = ?', whereArgs: [routine.id]);
+      final existing = {
+        for (final r in await txn.query(items,
+            columns: ['id'], where: 'routine_id = ?', whereArgs: [routine.id]))
+          r['id'] as String,
+      };
+      final kept = {for (final e in exercises) e.id};
       final batch = txn.batch();
+      for (final id in existing.difference(kept)) {
+        batch.delete(items, where: 'id = ?', whereArgs: [id]);
+      }
       for (final e in exercises) {
-        batch.insert(items, e.toMap());
+        if (existing.contains(e.id)) {
+          batch.update(items, e.toMap()..remove('id'), where: 'id = ?', whereArgs: [e.id]);
+        } else {
+          batch.insert(items, e.toMap());
+        }
       }
       await batch.commit(noResult: true);
+    });
+  }
+
+  /// Puts the routines in the order of [ids] (positions 0, 1, 2...). Any
+  /// routine not listed keeps its relative order after them; unknown ids
+  /// are ignored.
+  Future<void> reorder(List<String> ids) {
+    return _db.transaction((txn) async {
+      final current = [
+        for (final r in await txn.query(routines, columns: ['id'], orderBy: _order))
+          r['id'] as String,
+      ];
+      final known = current.toSet();
+      final ordered = <String>{
+        for (final id in ids)
+          if (known.contains(id)) id,
+        ...current,
+      };
+      final batch = txn.batch();
+      var position = 0;
+      for (final id in ordered) {
+        batch.update(routines, {'position': position++}, where: 'id = ?', whereArgs: [id]);
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
+  /// Updates existing items in place, keyed by item id, in one transaction.
+  /// Each item stays in its routine; ids that no longer exist are skipped.
+  /// Returns how many items were updated.
+  Future<int> updateItems(Map<String, RoutineExercise> updates) {
+    return _db.transaction((txn) async {
+      var count = 0;
+      for (final entry in updates.entries) {
+        final values = entry.value.toMap()
+          ..remove('id')
+          ..remove('routine_id');
+        count += await txn.update(items, values, where: 'id = ?', whereArgs: [entry.key]);
+      }
+      return count;
     });
   }
 

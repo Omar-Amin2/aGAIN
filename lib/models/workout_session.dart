@@ -5,6 +5,11 @@ class WorkoutSession {
     required this.durationSeconds,
     this.routineId,
     this.finishedAt,
+    this.name,
+    this.pausedAt,
+    this.pausedSeconds = 0,
+    this.lastActiveAt,
+    this.deletedAt,
   });
 
   final String id;
@@ -19,15 +24,51 @@ class WorkoutSession {
   /// Null while the workout is in progress (or was interrupted).
   final DateTime? finishedAt;
 
-  bool get isFinished => finishedAt != null;
+  /// The title it was done under (the routine's name at the time), so it
+  /// survives the routine being renamed or deleted. Null for freeform.
+  final String? name;
 
-  WorkoutSession copyWith({int? durationSeconds, DateTime? finishedAt}) =>
+  /// Set while the workout is paused.
+  final DateTime? pausedAt;
+
+  /// Paused time already excluded from the workout's duration.
+  final int pausedSeconds;
+
+  /// The last time anything happened in the workout (a set logged, the app
+  /// left), for the "away" gap on resume.
+  final DateTime? lastActiveAt;
+
+  /// When it was moved to Recently deleted.
+  final DateTime? deletedAt;
+
+  bool get isFinished => finishedAt != null;
+  bool get isPaused => pausedAt != null;
+  bool get isDeleted => deletedAt != null;
+
+  /// A copy with the given fields replaced. Nullable fields take a function,
+  /// so they can be set to null: `copyWith(pausedAt: () => null)`.
+  WorkoutSession copyWith({
+    DateTime? date,
+    int? durationSeconds,
+    String? Function()? routineId,
+    DateTime? Function()? finishedAt,
+    String? Function()? name,
+    DateTime? Function()? pausedAt,
+    int? pausedSeconds,
+    DateTime? Function()? lastActiveAt,
+    DateTime? Function()? deletedAt,
+  }) =>
       WorkoutSession(
         id: id,
-        date: date,
+        date: date ?? this.date,
         durationSeconds: durationSeconds ?? this.durationSeconds,
-        routineId: routineId,
-        finishedAt: finishedAt ?? this.finishedAt,
+        routineId: routineId != null ? routineId() : this.routineId,
+        finishedAt: finishedAt != null ? finishedAt() : this.finishedAt,
+        name: name != null ? name() : this.name,
+        pausedAt: pausedAt != null ? pausedAt() : this.pausedAt,
+        pausedSeconds: pausedSeconds ?? this.pausedSeconds,
+        lastActiveAt: lastActiveAt != null ? lastActiveAt() : this.lastActiveAt,
+        deletedAt: deletedAt != null ? deletedAt() : this.deletedAt,
       );
 
   Map<String, Object?> toMap() => {
@@ -36,6 +77,11 @@ class WorkoutSession {
         'duration_seconds': durationSeconds,
         'routine_id': routineId,
         'finished_at': finishedAt?.millisecondsSinceEpoch,
+        'name': name,
+        'paused_at': pausedAt?.millisecondsSinceEpoch,
+        'paused_seconds': pausedSeconds,
+        'last_active_at': lastActiveAt?.millisecondsSinceEpoch,
+        'deleted_at': deletedAt?.millisecondsSinceEpoch,
       };
 
   factory WorkoutSession.fromMap(Map<String, Object?> m) => WorkoutSession(
@@ -43,8 +89,14 @@ class WorkoutSession {
         date: DateTime.fromMillisecondsSinceEpoch(m['date'] as int),
         durationSeconds: m['duration_seconds'] as int,
         routineId: m['routine_id'] as String?,
-        finishedAt: m['finished_at'] == null
-            ? null
-            : DateTime.fromMillisecondsSinceEpoch(m['finished_at'] as int),
+        finishedAt: _date(m['finished_at']),
+        name: m['name'] as String?,
+        pausedAt: _date(m['paused_at']),
+        pausedSeconds: m['paused_seconds'] as int? ?? 0,
+        lastActiveAt: _date(m['last_active_at']),
+        deletedAt: _date(m['deleted_at']),
       );
+
+  static DateTime? _date(Object? ms) =>
+      ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms as int);
 }

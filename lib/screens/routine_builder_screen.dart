@@ -10,6 +10,7 @@ import '../services/demo_service.dart';
 import '../state/library_store.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
+import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/units.dart';
@@ -46,13 +47,35 @@ class _Draft {
     required String weight,
     required this.restSeconds,
     this.ownRest = false,
+    this.original,
   })  : key = UniqueKey(),
         cardKey = GlobalKey(),
         sets = TextEditingController(text: '$sets'),
         reps = TextEditingController(text: '$reps'),
-        weight = TextEditingController(text: weight);
+        weight = TextEditingController(text: weight),
+        _shownWeight = weight;
+
+  /// A card for an item the routine already has.
+  factory _Draft.of(RoutineExercise item, WeightUnit unit, {required bool ownRest}) => _Draft(
+        exerciseId: item.exerciseId,
+        sets: item.targetSets,
+        reps: item.targetReps,
+        weight: formatNumber(unit.fromKg(item.targetWeight)),
+        restSeconds: item.restSeconds,
+        ownRest: ownRest,
+        original: item,
+      );
 
   final Key key;
+
+  /// The saved item this card edits; null for an exercise added since the
+  /// builder opened. Saving starts from it, so what the builder doesn't
+  /// show (rep range, target RPE, rule, warm-ups, per-set rest) survives.
+  final RoutineExercise? original;
+
+  /// The weight as the card first showed it. It is rounded for display, so
+  /// while the field still says this, saving keeps the stored kilograms.
+  final String _shownWeight;
 
   /// On the card, so save can scroll to it. Null context while the card is
   /// scrolled far enough away that the list hasn't built it.
@@ -75,6 +98,45 @@ class _Draft {
     if (Validators.positiveInt(reps.text) != null) return _Target.reps;
     if (Validators.nonNegativeDouble(weight.text) != null) return _Target.weight;
     return null;
+  }
+
+  /// The item this card saves as, at [order] in [routineId]. Call only
+  /// once [invalidTarget] is null.
+  RoutineExercise toItem({
+    required String routineId,
+    required int order,
+    required int restSeconds,
+    required WeightUnit unit,
+    required String Function() newId,
+  }) {
+    final o = original;
+    final targetSets = int.parse(sets.text.trim());
+    final targetReps = int.parse(reps.text.trim());
+    final targetWeight = o != null && weight.text.trim() == _shownWeight
+        ? o.targetWeight
+        : unit.toKg(Validators.parseDouble(weight.text)!);
+    // A range can't end below its start (the column's CHECK): reps typed
+    // past the top of the range make the target a fixed count again.
+    final rangeTop = o?.targetRepsMax;
+    final rangeLost = rangeTop != null && rangeTop < targetReps;
+    return o?.copyWith(
+          targetSets: targetSets,
+          targetReps: targetReps,
+          targetWeight: targetWeight,
+          restSeconds: restSeconds,
+          orderInRoutine: order,
+          targetRepsMax: rangeLost ? () => null : null,
+        ) ??
+        RoutineExercise(
+          id: newId(),
+          routineId: routineId,
+          exerciseId: exerciseId,
+          targetSets: targetSets,
+          targetReps: targetReps,
+          targetWeight: targetWeight,
+          restSeconds: restSeconds,
+          orderInRoutine: order,
+        );
   }
 
   void dispose() {
@@ -104,7 +166,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
   final List<_Draft> _drafts = [];
 
   /// true: one rest time for every exercise; false: each sets its own.
-  bool _restForAll = true;
+  late bool _restForAll;
   late int _sharedRest;
   bool _saving = false;
   bool _dirty = false;
@@ -118,10 +180,14 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
   @override
   void initState() {
     super.initState();
-    final settings = context.read<SettingsController>();
-    _unit = settings.unit;
-    _sharedRest = settings.defaultRestSeconds;
+    final training = context.read<TrainingProfile>();
+    _unit = context.read<SettingsController>().unit;
+    _sharedRest = training.restFor(null);
     _name = TextEditingController(text: widget.routine?.name ?? '');
+    // A new routine starts from the lifter's rest defaults: one time for
+    // every exercise when big lifts and the rest share one, otherwise each
+    // exercise gets its own as it is added.
+    _restForAll = training.restCompoundSeconds == training.restOtherSeconds;
     if (_isEdit) {
       final items = context.read<RoutineStore>().itemsFor(widget.routine!.id);
       // Existing routine: "one for all" if every exercise shares a rest time.
@@ -129,14 +195,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
       _restForAll = rests.length <= 1;
       if (rests.length == 1) _sharedRest = rests.single;
       for (final i in items) {
-        _drafts.add(_Draft(
-          exerciseId: i.exerciseId,
-          sets: i.targetSets,
-          reps: i.targetReps,
-          weight: formatNumber(_unit.fromKg(i.targetWeight)),
-          restSeconds: i.restSeconds,
-          ownRest: !_restForAll,
-        ));
+        _drafts.add(_Draft.of(i, _unit, ownRest: !_restForAll));
       }
     }
   }
@@ -168,7 +227,8 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
         ),
       ),
     );
-    if (picked == null || picked.isEmpty) return;
+    if (picked == null || picked.isEmpty || !mounted) return;
+    final training = context.read<TrainingProfile>();
     setState(() {
       _dirty = true;
       for (final e in picked) {
@@ -177,7 +237,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
           sets: 3,
           reps: 10,
           weight: '0',
-          restSeconds: _sharedRest,
+          restSeconds: _restForAll ? _sharedRest : training.restFor(e),
         ));
       }
     });
@@ -226,22 +286,18 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
 
     setState(() => _saving = true);
     try {
-      final routine = Routine(
-        id: widget.routine?.id ?? _uuid.v4(),
-        name: _name.text.trim(),
-        createdAt: widget.routine?.createdAt ?? DateTime.now(),
-      );
+      final name = _name.text.trim();
+      final routine = widget.routine?.copyWith(name: name) ??
+          Routine(id: _uuid.v4(), name: name, createdAt: DateTime.now());
+      // Kept items keep their ids, so the repository updates them in place.
       final items = [
         for (var i = 0; i < _drafts.length; i++)
-          RoutineExercise(
-            id: _uuid.v4(),
+          _drafts[i].toItem(
             routineId: routine.id,
-            exerciseId: _drafts[i].exerciseId,
-            targetSets: int.parse(_drafts[i].sets.text.trim()),
-            targetReps: int.parse(_drafts[i].reps.text.trim()),
-            targetWeight: _unit.toKg(Validators.parseDouble(_drafts[i].weight.text)!),
+            order: i,
             restSeconds: _restForAll ? _sharedRest : _drafts[i].restSeconds,
-            orderInRoutine: i,
+            unit: _unit,
+            newId: _uuid.v4,
           ),
       ];
       await store.save(routine, items);

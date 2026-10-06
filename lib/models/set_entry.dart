@@ -1,4 +1,6 @@
 import 'exercise.dart';
+import 'experience_level.dart';
+import 'set_type.dart';
 
 class SetEntry {
   const SetEntry({
@@ -10,7 +12,11 @@ class SetEntry {
     required this.setNumber,
     this.rpe,
     this.side,
-  });
+    this.setType = SetType.normal,
+    this.effort,
+    this.loggedAt,
+    this.occurrence = 0,
+  }) : assert(effort == null || rpe == null, 'A set is rated with RPE or effort, not both');
 
   final String id;
   final String sessionId;
@@ -27,13 +33,33 @@ class SetEntry {
   /// Left/right for single-side exercises; both sides share a set number.
   final Side? side;
 
+  final SetType setType;
+
+  /// A simple rating (Easy/Good/Hard), used instead of [rpe].
+  final Effort? effort;
+
+  /// When the set was logged. `SessionRepository.insertSet` fills it in
+  /// when missing; sets from before v4 have their session's start.
+  final DateTime? loggedAt;
+
+  /// Which card of this exercise in the session: 0 for the first. Always 0
+  /// until an exercise can appear twice in one workout.
+  final int occurrence;
+
   double get volume => actualReps * actualWeight;
 
+  /// A copy with the given fields replaced. Nullable fields take a function,
+  /// so they can be set to null: `copyWith(rpe: () => null)`.
   SetEntry copyWith({
     int? setNumber,
     int? actualReps,
     double? actualWeight,
     double? Function()? rpe,
+    Side? Function()? side,
+    SetType? setType,
+    Effort? Function()? effort,
+    DateTime? Function()? loggedAt,
+    int? occurrence,
   }) =>
       SetEntry(
         id: id,
@@ -43,7 +69,11 @@ class SetEntry {
         actualWeight: actualWeight ?? this.actualWeight,
         rpe: rpe != null ? rpe() : this.rpe,
         setNumber: setNumber ?? this.setNumber,
-        side: side,
+        side: side != null ? side() : this.side,
+        setType: setType ?? this.setType,
+        effort: effort != null ? effort() : this.effort,
+        loggedAt: loggedAt != null ? loggedAt() : this.loggedAt,
+        occurrence: occurrence ?? this.occurrence,
       );
 
   Map<String, Object?> toMap() => {
@@ -55,16 +85,31 @@ class SetEntry {
         'rpe': rpe,
         'set_number': setNumber,
         'side': side?.name,
+        'set_type': setType.dbName,
+        'effort': effort?.name,
+        'logged_at': loggedAt?.millisecondsSinceEpoch,
+        'occurrence': occurrence,
       };
 
-  factory SetEntry.fromMap(Map<String, Object?> m) => SetEntry(
-        id: m['id'] as String,
-        sessionId: m['session_id'] as String,
-        exerciseId: m['exercise_id'] as String,
-        actualReps: m['actual_reps'] as int,
-        actualWeight: (m['actual_weight'] as num).toDouble(),
-        rpe: (m['rpe'] as num?)?.toDouble(),
-        setNumber: m['set_number'] as int,
-        side: Side.fromName(m['side'] as String?),
-      );
+  /// Reads a row. A row holding both an RPE and an effort (only possible by
+  /// writing SQL by hand) keeps the RPE.
+  factory SetEntry.fromMap(Map<String, Object?> m) {
+    final rpe = (m['rpe'] as num?)?.toDouble();
+    return SetEntry(
+      id: m['id'] as String,
+      sessionId: m['session_id'] as String,
+      exerciseId: m['exercise_id'] as String,
+      actualReps: m['actual_reps'] as int,
+      actualWeight: (m['actual_weight'] as num).toDouble(),
+      rpe: rpe,
+      setNumber: m['set_number'] as int,
+      side: Side.fromName(m['side'] as String?),
+      setType: SetType.fromDbName(m['set_type']),
+      effort: rpe == null ? Effort.fromName(m['effort']) : null,
+      loggedAt: m['logged_at'] == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(m['logged_at'] as int),
+      occurrence: m['occurrence'] as int? ?? 0,
+    );
+  }
 }

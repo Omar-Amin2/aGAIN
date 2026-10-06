@@ -49,6 +49,7 @@ class LibraryStore extends ChangeNotifier {
       name: name.trim(),
       muscleGroup: muscleGroup,
       equipmentType: equipmentType,
+      isCustom: true,
     );
     await _repo.insert(e);
     _set([..._all, e]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())));

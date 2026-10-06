@@ -1,21 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glass.dart';
-import 'auth_screen.dart';
 
-/// Screen 1: first-run landing.
+/// Screen 1: first-run landing. No account: "Start training" goes straight
+/// to the app (P5 puts three questions in between).
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
-
-  void _openAuth(BuildContext context, AuthMode mode) {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => AuthScreen(initialMode: mode)),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -61,14 +57,15 @@ class WelcomeScreen extends StatelessWidget {
                   const Spacer(),
                   const SizedBox(height: AppSpacing.xl),
                   PrimaryButton(
-                    label: 'Get started',
-                    onPressed: () => _openAuth(context, AuthMode.signUp),
+                    label: 'Start training',
+                    // AppGate swaps this screen for the tabs.
+                    onPressed: () => context.read<TrainingProfile>().completeOnboarding(),
                   ),
-                  const SizedBox(height: AppSpacing.sm),
-                  TextButton(
-                    onPressed: () => _openAuth(context, AuthMode.signIn),
-                    child: Text('I already have an account',
-                        style: TextStyle(color: p.textSecondary)),
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    'No account needed. Your workouts stay on this phone.',
+                    textAlign: TextAlign.center,
+                    style: t.bodyMedium?.copyWith(color: p.textSecondary),
                   ),
                 ],
               ),

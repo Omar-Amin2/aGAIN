@@ -1,8 +1,10 @@
 """Converts free-exercise-db (public domain, github.com/yuhonas/free-exercise-db)
 into the compact asset the app seeds its library from.
 
-Usage: python3 tool/import_exercises.py path/to/exercises.json
-Writes assets/data/exercises.json. Re-run to refresh the library.
+Usage: python3 tool/import_exercises.py tool/data/fedb.json
+Writes assets/data/exercises.json. Re-run to refresh the library, then raise
+`LibrarySeed.assetVersion` (lib/db/library_seed.dart) so existing installs
+pick up the new rows and metadata.
 """
 import json, re, sys, pathlib
 
@@ -22,7 +24,7 @@ EQUIPMENT = {
     'exercise ball': 'Exercise ball', 'foam roll': 'Foam roller', 'other': 'Other', None: 'Other',
 }
 # Our original seeds keep their IDs (routines reference them) and gain the
-# dataset's instructions and demo frames.
+# dataset's instructions, demo frames, level, mechanic and category.
 SEEDS = {
     'seed-bench-press': 'Barbell_Bench_Press_-_Medium_Grip',
     'seed-chest-press-machine': 'Leverage_Chest_Press',
@@ -35,6 +37,11 @@ SEEDS = {
     'seed-tricep-pushdown': 'Triceps_Pushdown',
     'seed-cable-crunch': 'Cable_Crunch',
 }
+# The dataset's vocabularies, as the exercises table's CHECKs accept them. A
+# new value would make every install's library update fail, so it stops the
+# import instead.
+LEVELS = {'beginner', 'intermediate', 'expert', None}
+MECHANICS = {'compound', 'isolation', None}
 UNILATERAL = re.compile(r"\b(one|single)[- ](arm|leg|legged|handed)\b|split squat|\blunge|step[- ]?up", re.I)
 
 src = json.load(open(sys.argv[1]))
@@ -43,6 +50,10 @@ missing = [v for v in SEEDS.values() if v not in by_id]
 if missing:
     sys.exit(f'seed mapping not found in dataset: {missing}')
 seed_sources = set(SEEDS.values())
+unknown = sorted({f"level {x.get('level')!r}" for x in src if x.get('level') not in LEVELS} |
+                 {f"mechanic {x.get('mechanic')!r}" for x in src if x.get('mechanic') not in MECHANICS})
+if unknown:
+    sys.exit(f'values the database would reject: {unknown}')
 
 def row(ex_id, x):
     return {
@@ -53,10 +64,16 @@ def row(ex_id, x):
         'unilateral': bool(UNILATERAL.search(x['name'])),
         'instructions': [s.strip() for s in x['instructions'] if s.strip()],
         'images': x['images'],
+        'level': x.get('level'),
+        'mechanic': x.get('mechanic'),
+        'category': x.get('category'),
     }
 
+# What a seed takes from its dataset row: everything but its own name,
+# muscle group, equipment and single-side flag.
+SEED_KEYS = ('instructions', 'images', 'level', 'mechanic', 'category')
 library = [row('fedb-' + x['id'], x) for x in src if x['id'] not in seed_sources]
-seeds = {sid: {k: v for k, v in row(sid, by_id[fid]).items() if k in ('instructions', 'images')}
+seeds = {sid: {k: v for k, v in row(sid, by_id[fid]).items() if k in SEED_KEYS}
          for sid, fid in SEEDS.items()}
 out = pathlib.Path(__file__).resolve().parent.parent / 'assets' / 'data' / 'exercises.json'
 out.write_text(json.dumps({'source': 'free-exercise-db (The Unlicense)',

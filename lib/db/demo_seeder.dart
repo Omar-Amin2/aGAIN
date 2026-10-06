@@ -3,11 +3,14 @@ import 'dart:math' as math;
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
+import '../models/experience_level.dart';
 import '../models/goal.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
 import '../models/set_entry.dart';
 import '../models/workout_session.dart';
+import '../state/settings_controller.dart';
+import '../state/training_profile.dart';
 import 'repositories/exercise_repository.dart';
 import 'repositories/goal_repository.dart';
 import 'repositories/routine_repository.dart';
@@ -23,7 +26,19 @@ class DemoSeeder {
   static const enabled = bool.fromEnvironment('DEMO_DATA');
   static const _uuid = Uuid();
 
-  Future<bool> seedIfEmpty({DateTime? now}) async {
+  /// The demo lifter, who is past Welcome at Intermediate. There is no
+  /// account to sign in to.
+  static const displayName = 'Alex Demo';
+  static const level = ExperienceLevel.intermediate;
+
+  /// Seeds an empty database and returns true; returns false, changing
+  /// nothing, once there are routines. With [settings] and [training], the
+  /// lifter is also named [displayName] and onboarded at [level].
+  Future<bool> seedIfEmpty({
+    DateTime? now,
+    SettingsController? settings,
+    TrainingProfile? training,
+  }) async {
     final hasRoutines =
         Sqflite.firstIntValue(await _db.rawQuery('SELECT COUNT(*) FROM routines'))! > 0;
     if (hasRoutines) return false;
@@ -69,7 +84,9 @@ class DemoSeeder {
     };
     // Library exercises are optional (tests seed without the asset).
     final known = {for (final e in await ExerciseRepository(_db).getAll()) e.id};
-    for (final entry in plans.entries) {
+    // Saved oldest first, as they were created: each new routine goes to the
+    // top, so the list reads Push, Leg, Pull, the order they are trained.
+    for (final entry in plans.entries.toList().reversed) {
       await routines.save(
           entry.key, entry.value.where((i) => known.contains(i.exerciseId)).toList());
     }
@@ -97,14 +114,18 @@ class DemoSeeder {
           date: start,
           durationSeconds: 0,
           routineId: routine.id,
+          name: routine.name,
         );
         await sessions.insertSession(session);
         final progress = 1 + (7 - week) * 0.025;
+        // A set every two minutes; the longest session has 14 entries.
+        var loggedAt = start;
         for (final it in plans[routine]!.where((i) => known.contains(i.exerciseId))) {
           final sided = it.exerciseId == 'fedb-Dumbbell_Lunges';
           for (var n = 1; n <= it.targetSets; n++) {
             for (final side in sided ? ['left', 'right'] : [null]) {
               final kg = (it.targetWeight * progress / 2.5).round() * 2.5;
+              loggedAt = loggedAt.add(const Duration(minutes: 2));
               await sessions.insertSet(SetEntry.fromMap({
                 'id': _uuid.v4(),
                 'session_id': session.id,
@@ -114,6 +135,7 @@ class DemoSeeder {
                 'rpe': n == it.targetSets ? 8.0 + rnd.nextInt(2) : null,
                 'set_number': n,
                 'side': side,
+                'logged_at': loggedAt.millisecondsSinceEpoch,
               }));
             }
           }
@@ -132,6 +154,9 @@ class DemoSeeder {
         type: GoalType.targetOneRepMax,
         targetValue: 140,
         targetExerciseId: 'seed-back-squat'));
+
+    await settings?.setDisplayName(displayName);
+    await training?.completeOnboarding(level: level);
     return true;
   }
 }

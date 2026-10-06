@@ -101,7 +101,10 @@ class ActiveSessionController extends ChangeNotifier {
   final String title;
   final List<SessionExercise> exercises;
   final Map<String, SetEntry> _lastSets = {};
-  int _defaultRest = RestLimits.fallback;
+
+  /// Rest for an exercise that has no routine target (freeform, added
+  /// mid-workout, or found only in the sets of a resumed workout).
+  int Function(Exercise exercise) _restFor = _fallbackRest;
   bool _closed = false;
 
   /// Exercises with a set being written; a second tap meanwhile is ignored.
@@ -126,6 +129,8 @@ class ActiveSessionController extends ChangeNotifier {
   double get totalVolume => exercises.fold(
       0.0, (v, e) => v + e.sets.fold(0.0, (w, s) => w + s.volume));
 
+  static int _fallbackRest(Exercise _) => RestLimits.fallback;
+
   static SessionExercise _fromItem(Exercise e, RoutineExercise item) => SessionExercise(
         exercise: e,
         target: item,
@@ -140,13 +145,14 @@ class ActiveSessionController extends ChangeNotifier {
     List<RoutineExercise> items = const [],
     required Map<String, Exercise> library,
     Map<String, SetEntry> lastSetByExercise = const {},
-    int defaultRestSeconds = RestLimits.fallback,
+    int Function(Exercise exercise) restFor = _fallbackRest,
   }) async {
     final session = WorkoutSession(
       id: _uuid.v4(),
       date: clock.now(),
       durationSeconds: 0,
       routineId: routine?.id,
+      name: routine?.name,
     );
     await repo.insertSession(session);
 
@@ -157,7 +163,7 @@ class ActiveSessionController extends ChangeNotifier {
     final c = ActiveSessionController._(
         repo, session, routine?.name ?? 'Freeform workout', exercises);
     c._lastSets.addAll(lastSetByExercise);
-    c._defaultRest = defaultRestSeconds;
+    c._restFor = restFor;
     return c;
   }
 
@@ -171,7 +177,7 @@ class ActiveSessionController extends ChangeNotifier {
     List<RoutineExercise> items = const [],
     required Map<String, Exercise> library,
     Map<String, SetEntry> lastSetByExercise = const {},
-    int defaultRestSeconds = RestLimits.fallback,
+    int Function(Exercise exercise) restFor = _fallbackRest,
   }) {
     final exercises = <SessionExercise>[
       for (final item in items)
@@ -187,7 +193,7 @@ class ActiveSessionController extends ChangeNotifier {
           exercise: e,
           draftReps: s.actualReps,
           draftWeight: s.actualWeight,
-          restSeconds: defaultRestSeconds,
+          restSeconds: restFor(e),
         );
         exercises.add(ex);
       }
@@ -199,7 +205,7 @@ class ActiveSessionController extends ChangeNotifier {
     final c = ActiveSessionController._(
         repo, session, routine?.name ?? 'Freeform workout', exercises);
     c._lastSets.addAll(lastSetByExercise);
-    c._defaultRest = defaultRestSeconds;
+    c._restFor = restFor;
     return c;
   }
 
@@ -210,7 +216,7 @@ class ActiveSessionController extends ChangeNotifier {
       exercise: e,
       draftReps: last?.actualReps ?? 10,
       draftWeight: last?.actualWeight ?? 0,
-      restSeconds: _defaultRest,
+      restSeconds: _restFor(e),
     ));
     notifyListeners();
   }
@@ -261,6 +267,7 @@ class ActiveSessionController extends ChangeNotifier {
       actualWeight: e.draftWeight,
       setNumber: slot.setNumber,
       side: slot.side,
+      loggedAt: clock.now(),
     );
     e.sets.add(entry);
     _inFlight.add(e);

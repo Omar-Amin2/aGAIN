@@ -28,7 +28,6 @@ import 'package:workout_tracker/db/repositories/goal_repository.dart';
 import 'package:workout_tracker/db/repositories/profile_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
-import 'package:workout_tracker/db/repositories/user_repository.dart';
 import 'package:workout_tracker/main.dart' show appProviders;
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/goal.dart';
@@ -39,15 +38,18 @@ import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
 import 'package:workout_tracker/services/demo_service.dart';
+import 'package:workout_tracker/services/legacy_auth_migration.dart';
 import 'package:workout_tracker/services/photo_service.dart';
 import 'package:workout_tracker/state/active_session_controller.dart';
-import 'package:workout_tracker/state/auth_controller.dart';
 import 'package:workout_tracker/state/goal_store.dart';
 import 'package:workout_tracker/state/history_store.dart';
 import 'package:workout_tracker/state/library_store.dart';
 import 'package:workout_tracker/state/rest_timer_controller.dart';
 import 'package:workout_tracker/state/routine_store.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
+import 'package:workout_tracker/state/training_profile.dart';
+
+import '../db/fixtures/schema_v3.dart';
 
 /// Logical size of an iPhone 13/14, as in `widget_test.dart`.
 const phoneSize = Size(390, 844);
@@ -239,6 +241,32 @@ Future<DatabaseHelper> openTestDatabase({LibrarySeed library = LibrarySeed.empty
   return helper;
 }
 
+/// A database file at v3 (the last schema before P1) that [fill] wrote,
+/// opened through the app's helper and so upgraded, as on a phone that
+/// installed a new build over an old one. Closed and deleted when the test
+/// ends.
+Future<DatabaseHelper> openUpgradedV3Database(Future<void> Function(Database db) fill) async {
+  sqfliteFfiInit();
+  final dir = Directory.systemTemp.createTempSync('wt_v3_install');
+  addTearDown(() => dir.deleteSync(recursive: true));
+  final path = p.join(dir.path, DatabaseHelper.fileName);
+  final old = await databaseFactoryFfiNoIsolate.openDatabase(path,
+      options: OpenDatabaseOptions(
+        version: 3,
+        onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
+        onCreate: (db, _) async {
+          for (final s in schemaV3) {
+            await db.execute(s);
+          }
+          await fill(db);
+        },
+      ));
+  await old.close();
+  final helper = await DatabaseHelper.open(factory: databaseFactoryFfiNoIsolate, path: path);
+  addTearDown(helper.close);
+  return helper;
+}
+
 /// The running app from [pumpApp], with everything it was built from so
 /// tests can arrange data and check what was saved.
 class AppHarness {
@@ -248,7 +276,7 @@ class AppHarness {
     required this.alerts,
     required this.sessions,
     required this.settings,
-    required this.auth,
+    required this.training,
     required this.library,
     required this.routines,
     required this.history,
@@ -260,36 +288,55 @@ class AppHarness {
   final FakeRestAlerts alerts;
   final SessionRepository sessions;
   final SettingsController settings;
-  final AuthController auth;
+  final TrainingProfile training;
   final LibraryStore library;
   final RoutineStore routines;
   final HistoryStore history;
   final GoalStore goals;
 }
 
+/// The name [pumpApp] gives the lifter unless told otherwise.
+const testLifterName = 'Test Lifter';
+
 /// Builds the app the way `main` does, on an in-memory database with
 /// [prefs] as the stored preferences, and shows it at [size] (logical
-/// pixels). [seed] runs on the empty database before the stores load. With
-/// [signedIn], a local test account is created so the tabs show.
+/// pixels). [seed] runs on the empty database before the stores load.
+/// [v3Seed] instead fills a v3 database, which the app then upgrades
+/// ([openUpgradedV3Database]): an install from before P1.
+///
+/// With [onboarded] (the default) the lifter is past Welcome, on the tabs,
+/// and named [testLifterName] unless [prefs] says otherwise. Without it the
+/// app starts as the preferences and data leave it: a fresh install shows
+/// Welcome, and an install from before P1 (`auth.currentUserId` and data)
+/// goes through `LegacyAuthMigration` as on a phone.
+///
 /// [sessionRepository], [exerciseRepository] and [goalRepository] replace
 /// those repositories, e.g. with ones that fail on purpose.
 Future<AppHarness> pumpApp(
   WidgetTester tester, {
-  bool signedIn = true,
+  bool onboarded = true,
   Map<String, Object> prefs = const {},
   Size size = phoneSize,
   Future<void> Function(Database db)? seed,
+  Future<void> Function(Database db)? v3Seed,
   SessionRepository Function(Database db)? sessionRepository,
   ExerciseRepository Function(Database db)? exerciseRepository,
   GoalRepository Function(Database db)? goalRepository,
 }) async {
+  assert(seed == null || v3Seed == null, 'Seed one database, not both');
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
 
-  SharedPreferences.setMockInitialValues(prefs);
+  SharedPreferences.setMockInitialValues({
+    if (onboarded) SettingsController.displayNameKey: testLifterName,
+    ...prefs,
+  });
   final sharedPrefs = await SharedPreferences.getInstance();
-  final dbHelper = await openTestDatabase();
+  final dbHelper = v3Seed == null
+      ? await openTestDatabase()
+      // A file, whose open waits on real I/O that fake time never finishes.
+      : (await tester.runAsync(() => openUpgradedV3Database(v3Seed)))!;
   final db = dbHelper.db;
   await seed?.call(db);
 
@@ -302,17 +349,17 @@ Future<AppHarness> pumpApp(
   final alerts = FakeRestAlerts();
   final sessionRepo = sessionRepository?.call(db) ?? SessionRepository(db);
   await sessionRepo.pruneEmptySessions();
+  // Onboarded first, so [seed] data is a current lifter's, not a legacy
+  // install's.
+  final training = TrainingProfile(sharedPrefs);
+  if (onboarded && !training.isOnboarded) await training.completeOnboarding();
+  await LegacyAuthMigration.run(db, sharedPrefs);
 
   final settings = SettingsController(sharedPrefs);
-  final auth = AuthController(UserRepository(db), sharedPrefs);
   final library = LibraryStore(exerciseRepository?.call(db) ?? ExerciseRepository(db), photos);
   final routines = RoutineStore(RoutineRepository(db));
   final history = HistoryStore(sessionRepo);
   final goals = GoalStore(goalRepository?.call(db) ?? GoalRepository(db));
-  await auth.restore();
-  if (signedIn && auth.status != AuthStatus.signedIn) {
-    await auth.signUp(name: 'Test Lifter', email: 'lifter@example.test', password: 'harness-only');
-  }
   await Future.wait([library.load(), routines.load(), history.load(), goals.load()]);
 
   await tester.pumpWidget(MultiProvider(
@@ -324,7 +371,7 @@ Future<AppHarness> pumpApp(
       sessionRepo: sessionRepo,
       profileRepo: ProfileRepository(db),
       settings: settings,
-      auth: auth,
+      training: training,
       library: library,
       routines: routines,
       history: history,
@@ -340,7 +387,7 @@ Future<AppHarness> pumpApp(
     alerts: alerts,
     sessions: sessionRepo,
     settings: settings,
-    auth: auth,
+    training: training,
     library: library,
     routines: routines,
     history: history,

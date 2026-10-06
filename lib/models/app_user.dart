@@ -1,5 +1,6 @@
-/// A locally registered account. Only used by the local auth stand-in;
-/// replaced by Firebase Auth users in Phase 4.
+/// An account from the local sign-up of builds before P1. Nothing signs in
+/// with it any more (the app is guest-first); `LegacyAuthMigration` copies
+/// its name, and P9 drops the table.
 class AppUser {
   const AppUser({
     required this.id,

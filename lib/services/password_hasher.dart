@@ -4,8 +4,9 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
-/// PBKDF2-HMAC-SHA256 for the local-only auth stand-in.
-/// Passwords are never stored — only a salted, stretched hash.
+/// PBKDF2-HMAC-SHA256, as the local sign-up of builds before P1 stored
+/// passwords: never the password, only a salted, stretched hash. Nothing
+/// signs in with it any more; it stays with the `users` table until P9.
 class PasswordHasher {
   PasswordHasher._();
 

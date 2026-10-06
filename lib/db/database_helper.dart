@@ -1,7 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import 'library_seed.dart';
+import 'schema.dart';
 import 'seed_data.dart';
 
 /// Owns the SQLite connection and the schema.
@@ -15,14 +18,55 @@ import 'seed_data.dart';
 /// * Repositories read one table per query and assemble results in Dart
 ///   rather than relying on JOINs, so the same code shape works against
 ///   Firestore collections later.
+/// * Tables, columns and indexes are declared once, in `schema.dart`.
 class DatabaseHelper {
-  DatabaseHelper._(this.db);
+  DatabaseHelper._(this.db, {bool appliedLibrary = false}) : _appliedLibrary = appliedLibrary;
 
   final Database db;
 
-  static const fileName = 'workout_tracker.db';
-  static const schemaVersion = 3;
+  /// Whether opening created or upgraded the database and, in doing so,
+  /// applied the library it was given (rows, details and metadata).
+  final bool _appliedLibrary;
 
+  static const fileName = 'workout_tracker.db';
+  static const schemaVersion = Schema.version;
+
+  static Future<DatabaseHelper>? _instance;
+
+  /// The app's database (Lecture 3's singleton): the default file with the
+  /// bundled exercise library, opened on first use and shared from then on.
+  /// Callers that arrive while it is still opening wait for the same open.
+  /// A failed open is not cached, so the next call tries again.
+  ///
+  /// The library is kept current by [LibrarySeed.assetVersion]: a refreshed
+  /// asset reaches an existing install on its first launch.
+  static Future<DatabaseHelper> get instance => _instance ??= _openInstance();
+
+  static Future<DatabaseHelper> _openInstance() async {
+    try {
+      final library = await LibrarySeed.load();
+      final helper = await open(library: library);
+      helper._shared = true;
+      try {
+        await library.refresh(helper.db, await SharedPreferences.getInstance(),
+            alreadyApplied: helper._appliedLibrary);
+      } catch (e) {
+        // The database works without it; the version isn't recorded, so the
+        // next launch tries again.
+        debugPrint('Library refresh failed: $e');
+      }
+      return helper;
+    } catch (_) {
+      _instance = null;
+      rethrow;
+    }
+  }
+
+  /// Whether this is [instance], which [close] then forgets.
+  bool _shared = false;
+
+  /// Opens (creating or upgrading) the database at [path] with [factory].
+  /// The app uses [instance]; tests open their own, usually in memory.
   /// [library] is the bundled exercise library to seed with (tests usually
   /// pass none and get just the 10 core exercises).
   static Future<DatabaseHelper> open({
@@ -32,19 +76,29 @@ class DatabaseHelper {
   }) async {
     final f = factory ?? databaseFactory;
     final dbPath = path ?? p.join(await f.getDatabasesPath(), fileName);
+    var appliedLibrary = false;
     final db = await f.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
         version: schemaVersion,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
-        onCreate: (db, v) => _onCreate(db, v, library),
-        onUpgrade: (db, from, to) => _onUpgrade(db, from, to, library),
+        onCreate: (db, v) async {
+          await _onCreate(db, v, library);
+          appliedLibrary = true;
+        },
+        onUpgrade: (db, from, to) async {
+          await _onUpgrade(db, from, to, library);
+          appliedLibrary = _upgradeAppliesLibrary(from);
+        },
       ),
     );
-    return DatabaseHelper._(db);
+    return DatabaseHelper._(db, appliedLibrary: appliedLibrary);
   }
 
-  Future<void> close() => db.close();
+  Future<void> close() {
+    if (_shared) _instance = null;
+    return db.close();
+  }
 
   static Future<void> _onCreate(Database db, int version, LibrarySeed library) async {
     final batch = db.batch();
@@ -55,12 +109,21 @@ class DatabaseHelper {
       batch.insert('exercises', e.toMap());
     }
     library.applyTo(batch);
+    // The seeds' level, mechanic and category come from the asset.
+    library.applyMetadata(batch);
     await batch.commit(noResult: true);
   }
 
-  /// Statements that bring a database *to* the keyed version.
-  static const migrations = <int, List<String>>{
-    2: [
+  /// Statements that bring a database *to* the keyed version. sqflite runs
+  /// the whole upgrade in one transaction, so a failure leaves the old
+  /// version intact. Every statement must run on SQLite 3.8 (Android 5): no
+  /// `RENAME COLUMN`, window functions, UPSERT or JSON1.
+  ///
+  /// v2 and v3 have shipped, so they stay literal. v4 is generated from the
+  /// registry around its literal backfills; once it ships, it must never
+  /// change (later columns use `since: 5` and up).
+  static final migrations = <int, List<String>>{
+    2: const [
       'ALTER TABLE exercises ADD COLUMN notes TEXT',
       'ALTER TABLE exercises ADD COLUMN is_unilateral INTEGER NOT NULL DEFAULT 0 '
           'CHECK (is_unilateral IN (0, 1))',
@@ -69,7 +132,7 @@ class DatabaseHelper {
       'ALTER TABLE routine_exercises ADD COLUMN rest_seconds INTEGER NOT NULL '
           'DEFAULT 90 CHECK (rest_seconds BETWEEN 0 AND 900)',
     ],
-    3: [
+    3: const [
       'ALTER TABLE exercises ADD COLUMN instructions TEXT',
       'ALTER TABLE exercises ADD COLUMN demo_images TEXT',
       "ALTER TABLE set_entries ADD COLUMN side TEXT "
@@ -80,7 +143,36 @@ class DatabaseHelper {
       'UPDATE workout_sessions SET finished_at = date + duration_seconds * 1000 '
           'WHERE duration_seconds > 0',
     ],
+    4: [
+      // 1. Repair v1-origin installs: they never got goals, user_profile,
+      //    users or any index. The DDL is the registry's, so parity holds.
+      ...Schema.repairs(4),
+      // 2. New tables (programs), then every new column in registry order.
+      ...Schema.newTables(4),
+      ...Schema.addedColumns(4),
+      // 3. Backfills.
+      ..._v4Backfills,
+      // 4. New indexes, built once the backfilled values are in.
+      ...Schema.addedIndexes(4),
+    ],
   };
+
+  static const _v4Backfills = [
+    // Library and seed ids are fixed; everything else the lifter created.
+    "UPDATE exercises SET is_custom = 1 WHERE id NOT LIKE 'seed-%' AND id NOT LIKE 'fedb-%'",
+    // Routines keep the order the list showed before v4: newest first
+    // (ties broken by id).
+    'UPDATE routines SET position = (SELECT COUNT(*) FROM routines r2 '
+        'WHERE r2.created_at > routines.created_at '
+        'OR (r2.created_at = routines.created_at AND r2.id < routines.id))',
+    'UPDATE workout_sessions SET last_active_at = COALESCE(finished_at, date)',
+    // A session keeps its routine's name even if the routine is deleted later.
+    'UPDATE workout_sessions SET name = (SELECT r.name FROM routines r '
+        'WHERE r.id = workout_sessions.routine_id) WHERE routine_id IS NOT NULL',
+    // Older sets didn't record when they were logged: use the session start.
+    'UPDATE set_entries SET logged_at = (SELECT w.date FROM workout_sessions w '
+        'WHERE w.id = set_entries.session_id)',
+  ];
 
   static Future<void> _onUpgrade(
       Database db, int from, int to, LibrarySeed library) async {
@@ -89,98 +181,21 @@ class DatabaseHelper {
         await db.execute(stmt);
       }
     }
-    if (from < 3) {
+    if (_upgradeAppliesLibrary(from)) {
       final batch = db.batch();
       library.applyTo(batch);
+      library.applyMetadata(batch);
       await batch.commit(noResult: true);
     }
   }
 
-  static const schema = [
-    '''
-    CREATE TABLE exercises (
-      id                TEXT PRIMARY KEY,
-      name              TEXT NOT NULL CHECK (length(trim(name)) > 0),
-      muscle_group      TEXT NOT NULL,
-      equipment_type    TEXT NOT NULL,
-      machine_photo_url TEXT,
-      notes             TEXT,
-      is_unilateral     INTEGER NOT NULL DEFAULT 0 CHECK (is_unilateral IN (0, 1)),
-      weaker_side       TEXT CHECK (weaker_side IS NULL OR weaker_side IN ('left', 'right')),
-      instructions      TEXT,
-      demo_images       TEXT
-    )''',
-    '''
-    CREATE TABLE routines (
-      id         TEXT PRIMARY KEY,
-      name       TEXT NOT NULL CHECK (length(trim(name)) > 0),
-      created_at INTEGER NOT NULL
-    )''',
-    '''
-    CREATE TABLE routine_exercises (
-      id               TEXT PRIMARY KEY,
-      routine_id       TEXT NOT NULL
-                       REFERENCES routines(id) ON DELETE CASCADE,
-      exercise_id      TEXT NOT NULL
-                       REFERENCES exercises(id) ON DELETE RESTRICT,
-      target_sets      INTEGER NOT NULL CHECK (target_sets > 0),
-      target_reps      INTEGER NOT NULL CHECK (target_reps > 0),
-      target_weight    REAL    NOT NULL CHECK (target_weight >= 0),
-      order_in_routine INTEGER NOT NULL CHECK (order_in_routine >= 0),
-      rest_seconds     INTEGER NOT NULL DEFAULT 90 CHECK (rest_seconds BETWEEN 0 AND 900)
-    )''',
-    'CREATE INDEX idx_routine_exercises_routine ON routine_exercises(routine_id)',
-    '''
-    CREATE TABLE workout_sessions (
-      id               TEXT PRIMARY KEY,
-      date             INTEGER NOT NULL,
-      duration_seconds INTEGER NOT NULL DEFAULT 0 CHECK (duration_seconds >= 0),
-      routine_id       TEXT
-                       REFERENCES routines(id) ON DELETE SET NULL,
-      finished_at      INTEGER
-    )''',
-    'CREATE INDEX idx_workout_sessions_date ON workout_sessions(date)',
-    '''
-    CREATE TABLE set_entries (
-      id            TEXT PRIMARY KEY,
-      session_id    TEXT NOT NULL
-                    REFERENCES workout_sessions(id) ON DELETE CASCADE,
-      exercise_id   TEXT NOT NULL
-                    REFERENCES exercises(id) ON DELETE RESTRICT,
-      actual_reps   INTEGER NOT NULL CHECK (actual_reps > 0),
-      actual_weight REAL    NOT NULL CHECK (actual_weight >= 0),
-      rpe           REAL    CHECK (rpe IS NULL OR (rpe >= 1 AND rpe <= 10)),
-      set_number    INTEGER NOT NULL CHECK (set_number > 0),
-      side          TEXT CHECK (side IS NULL OR side IN ('left', 'right'))
-    )''',
-    'CREATE INDEX idx_set_entries_session ON set_entries(session_id)',
-    'CREATE INDEX idx_set_entries_exercise ON set_entries(exercise_id)',
-    '''
-    CREATE TABLE goals (
-      id                 TEXT PRIMARY KEY,
-      type               TEXT NOT NULL
-                         CHECK (type IN ('targetOneRepMax', 'weeklySessionCount')),
-      target_value       REAL NOT NULL CHECK (target_value > 0),
-      target_exercise_id TEXT
-                         REFERENCES exercises(id) ON DELETE CASCADE,
-      CHECK (type <> 'targetOneRepMax' OR target_exercise_id IS NOT NULL)
-    )''',
-    '''
-    CREATE TABLE user_profile (
-      id        INTEGER PRIMARY KEY CHECK (id = 1),
-      height_cm REAL CHECK (height_cm IS NULL OR height_cm > 0),
-      weight_kg REAL CHECK (weight_kg IS NULL OR weight_kg > 0)
-    )''',
-    // Local-auth stand-in (not part of the domain model); Firebase Auth
-    // replaces this table in Phase 4.
-    '''
-    CREATE TABLE users (
-      id            TEXT PRIMARY KEY,
-      email         TEXT NOT NULL UNIQUE COLLATE NOCASE,
-      display_name  TEXT NOT NULL,
-      password_hash TEXT NOT NULL,
-      salt          TEXT NOT NULL,
-      created_at    INTEGER NOT NULL
-    )''',
-  ];
+  /// Installs from before v3 have no library rows, and ones from before v4
+  /// no metadata, so upgrading them applies the library.
+  /// [LibrarySeed.applyTo] adds only missing rows, so a v3 install loses
+  /// nothing to it. Later asset refreshes go through [LibrarySeed.refresh].
+  static bool _upgradeAppliesLibrary(int from) => from < 4;
+
+  /// Every CREATE statement of a fresh install, generated from the registry
+  /// (`schema.dart`), so each table lists its columns in registry order.
+  static final List<String> schema = Schema.create();
 }

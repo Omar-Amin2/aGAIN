@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 import '../models/routine.dart';
 import '../models/workout_session.dart';
 import '../services/stats_service.dart';
-import '../state/auth_controller.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/routine_store.dart';
@@ -33,13 +32,13 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final user = context.watch<AuthController>().user;
+    final name = context.select<SettingsController, String>((s) => s.displayName);
     final routines = context.watch<RoutineStore>();
     final history = context.watch<HistoryStore>();
-    final unit = context.watch<SettingsController>().unit;
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final now = DateTime.now();
 
-    final firstName = (user?.displayName ?? '').split(' ').first;
+    final firstName = name.split(' ').first;
     final featured = _featuredRoutine(routines, history);
     final recent = history.sessions.take(5).toList();
     final weekStart = StatsService.startOfWeek(now);
@@ -65,7 +64,7 @@ class HomeScreen extends StatelessWidget {
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const SettingsScreen()),
                 ),
-                child: UserAvatar(name: user?.displayName ?? ''),
+                child: UserAvatar(name: name),
               ),
             ),
           ],
@@ -191,7 +190,7 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  /// Routine used most recently, falling back to the newest routine.
+  /// Routine used most recently, falling back to the first in the routine list.
   Routine? _featuredRoutine(RoutineStore routines, HistoryStore history) {
     for (final s in history.sessions) {
       final r = routines.find(s.routineId);
