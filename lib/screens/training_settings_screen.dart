@@ -1,0 +1,629 @@
+import 'dart:async';
+
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../app_routes.dart';
+import '../config/level_presets.dart';
+import '../config/training_limits.dart';
+import '../models/experience_level.dart';
+import '../models/feature.dart';
+import '../state/settings_controller.dart';
+import '../state/training_profile.dart';
+import '../theme/app_palette.dart';
+import '../theme/app_theme.dart';
+import '../utils/units.dart';
+import '../widgets/adaptive.dart';
+import '../widgets/buttons.dart';
+import '../widgets/common.dart';
+import '../widgets/glass.dart';
+
+/// Opens Training settings (`'/settings/training'`), scrolled to [focus]'s
+/// switch and marking it when one is given: a "Show" link on a hidden
+/// control comes here.
+Future<void> openTrainingSettings(BuildContext context, {Feature? focus}) =>
+    Navigator.of(context).pushNamed(AppRoutes.trainingSettings, arguments: {'focus': ?focus});
+
+/// The [Feature] a `{'focus': …}` argument names: the feature itself or its
+/// name; null for anything else.
+Feature? focusFrom(Object? value) => value is Feature ? value : Feature.fromName(value);
+
+/// Your level and what it shows (roadmap §4.9): the level, days a week and
+/// equipment, the weight steps of your gym, how sets are rated, the six
+/// features a level is a preset of, and "Reset to level defaults".
+///
+/// A level is a preset, not a mode: switching shows what will appear and
+/// disappear first, keeps every switch you set by hand, and changes nothing
+/// in your routines or history. Route `'/settings/training'`, arguments
+/// `{'focus': Feature}` ([openTrainingSettings]).
+class TrainingSettingsScreen extends StatelessWidget {
+  const TrainingSettingsScreen({super.key, this.focus});
+
+  /// The switch to scroll to and mark when the screen opens.
+  final Feature? focus;
+
+  @override
+  Widget build(BuildContext context) {
+    final body = _TrainingBody(focus: focus);
+    if (!AppPlatform.isIOS) {
+      return GlassScaffold(appBar: AppBar(title: const Text('Training')), body: body);
+    }
+    final p = context.palette;
+    return CupertinoPageScaffold(
+      backgroundColor: p.base,
+      navigationBar: CupertinoNavigationBar(
+        // One node: the SDK's back button puts its label on a child of the
+        // node that takes the tap.
+        leading: const MergeSemantics(child: CupertinoNavigationBarBackButton()),
+        middle: const Text('Training'),
+        backgroundColor: p.base.withValues(alpha: 0.7),
+        border: Border(bottom: BorderSide(color: p.glassBorder, width: 0.5)),
+      ),
+      // CupertinoPageScaffold provides no Material, which list tiles paint
+      // on, and no Scaffold for SnackBars to appear in.
+      child: GlassScaffold(body: body),
+    );
+  }
+}
+
+/// What switching from one level to another changes, worked out from the
+/// two presets and what the lifter set by hand: the switch sheet's copy.
+class LevelChange {
+  LevelChange._({
+    required this.from,
+    required this.to,
+    required this.shown,
+    required this.hidden,
+    required this.effortFrom,
+    required this.effortTo,
+    required this.customCount,
+  });
+
+  /// From [from] to [to] for a lifter with [overrides] (their flags set by
+  /// hand, `TrainingProfile.overrides`), and [effortPicked] when they chose
+  /// how to rate sets themselves.
+  factory LevelChange.between(
+    ExperienceLevel from,
+    ExperienceLevel to, {
+    Map<Feature, bool> overrides = const {},
+    bool effortPicked = false,
+  }) {
+    bool on(ExperienceLevel l, Feature f) => overrides[f] ?? LevelPresets.isOn(l, f);
+    final effortFrom = LevelPresets.defaultsFor(from).effortScale;
+    final effortTo = LevelPresets.defaultsFor(to).effortScale;
+    return LevelChange._(
+      from: from,
+      to: to,
+      shown: [for (final f in diffOrder) if (!on(from, f) && on(to, f)) f],
+      hidden: [for (final f in diffOrder) if (on(from, f) && !on(to, f)) f],
+      effortFrom: effortPicked ? null : effortFrom,
+      effortTo: effortPicked || effortFrom == effortTo ? null : effortTo,
+      customCount: overrides.length + (effortPicked ? 1 : 0),
+    );
+  }
+
+  /// The order features are listed in, the builder's first.
+  static const diffOrder = [
+    Feature.builderAdvanced,
+    Feature.restControls,
+    Feature.setTypePicker,
+    Feature.strengthCharts,
+    Feature.formCues,
+    Feature.autoApplyProgression,
+  ];
+
+  final ExperienceLevel from;
+  final ExperienceLevel to;
+
+  /// Features that appear, and features that are hidden (never deleted).
+  /// A feature the lifter set by hand stays as they set it, so it is in
+  /// neither.
+  final List<Feature> shown;
+  final List<Feature> hidden;
+
+  /// How sets are rated before and after, when that changes (null when it
+  /// doesn't, or when the lifter picked a scale, which stays).
+  final EffortScale? effortFrom;
+  final EffortScale? effortTo;
+
+  /// The lifter's own settings, which stay: their flag overrides, and a
+  /// rating scale they picked.
+  final int customCount;
+
+  static String _list(List<Feature> features) => features.map((f) => f.shortName).join(', ');
+
+  /// "You'll see: rep ranges, RPE, rest per exercise, strength charts."
+  String? get shownLine => shown.isEmpty ? null : "You'll see: ${_list(shown)}.";
+
+  /// "Hidden, not deleted: form tips."
+  String? get hiddenLine => hidden.isEmpty ? null : 'Hidden, not deleted: ${_list(hidden)}.';
+
+  /// "Sets are rated in RPE instead of Easy / Good / Hard."
+  String? get effortLine => effortTo == null
+      ? null
+      : 'Sets are rated ${effortScaleWords(effortTo!)} instead of '
+          '${effortScaleWords(effortFrom!)}.';
+
+  /// "Your 2 custom settings stay; routines and history don't change."
+  String get keptLine => switch (customCount) {
+        0 => "Routines and history don't change.",
+        1 => "Your 1 custom setting stays; routines and history don't change.",
+        final n => "Your $n custom settings stay; routines and history don't change.",
+      };
+}
+
+/// How [scale] reads in a sentence: "in RPE", "by reps in reserve".
+String effortScaleWords(EffortScale scale) => switch (scale) {
+      EffortScale.rpe => 'in RPE',
+      EffortScale.rir => 'by reps in reserve',
+      EffortScale.simple => 'Easy / Good / Hard',
+      EffortScale.off => 'not at all',
+    };
+
+/// [scale] as the effort control names it.
+String effortScaleLabel(EffortScale scale) => switch (scale) {
+      EffortScale.rpe => 'RPE',
+      EffortScale.rir => 'RIR',
+      EffortScale.simple => 'Feel',
+      EffortScale.off => 'Off',
+    };
+
+class _TrainingBody extends StatefulWidget {
+  const _TrainingBody({required this.focus});
+
+  final Feature? focus;
+
+  @override
+  State<_TrainingBody> createState() => _TrainingBodyState();
+}
+
+class _TrainingBodyState extends State<_TrainingBody> {
+  /// The switch rows, to scroll the focused one into view.
+  final Map<Feature, GlobalKey> _rowKeys = {for (final f in Feature.values) f: GlobalKey()};
+
+  /// The row marked for the lifter's eye after a focused open; it fades
+  /// after [_markFor].
+  Feature? _marked;
+  Timer? _unmark;
+
+  static const _markFor = Duration(seconds: 3);
+
+  @override
+  void initState() {
+    super.initState();
+    final focus = widget.focus;
+    if (focus == null) return;
+    _marked = focus;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final row = _rowKeys[focus]?.currentContext;
+      if (!mounted || row == null) return;
+      Scrollable.ensureVisible(row,
+          alignment: 0.3, duration: const Duration(milliseconds: 350), curve: Curves.easeOut);
+    });
+    _unmark = Timer(_markFor, () {
+      if (mounted) setState(() => _marked = null);
+    });
+  }
+
+  @override
+  void dispose() {
+    _unmark?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _switchLevel(ExperienceLevel to) async {
+    final training = context.read<TrainingProfile>();
+    final settings = context.read<SettingsController>();
+    final from = training.effectiveLevel;
+    if (to == from) return;
+    final change = LevelChange.between(from, to,
+        overrides: training.overrides, effortPicked: settings.effortScalePicked);
+    final ok = await showGlassSheet<bool>(context, builder: (_) => LevelSwitchSheet(change: change));
+    if (ok != true || !mounted) return;
+    await training.setLevel(to);
+    if (!mounted) return;
+    showSnack(context, "You're on ${to.label} now.");
+  }
+
+  Future<void> _reset() async {
+    final training = context.read<TrainingProfile>();
+    final settings = context.read<SettingsController>();
+    final level = training.effectiveLevel;
+    final count = training.overrides.length + (settings.effortScalePicked ? 1 : 0);
+    final ok = await confirmDialog(
+      context,
+      title: 'Reset to ${level.label} defaults?',
+      message: '${count == 1 ? 'Your 1 custom setting goes' : 'Your $count custom settings go'} '
+          "back to what ${level.label} shows. Routines and history don't change.",
+      confirmLabel: 'Reset',
+      destructive: false,
+    );
+    if (!ok || !mounted) return;
+    await training.resetOverrides();
+    await settings.clearEffortScale();
+    if (!mounted) return;
+    showSnack(context, 'Back to ${level.label} defaults.');
+  }
+
+  /// P5b's level-up readiness ("Ready for Intermediate: 14 workouts in 7
+  /// weeks…", from `LevelAdvisor`) goes here. Until it exists, the screen
+  /// shows no line.
+  String? _readiness(BuildContext context) => null;
+
+  @override
+  Widget build(BuildContext context) {
+    final training = context.watch<TrainingProfile>();
+    final settings = context.watch<SettingsController>();
+    final level = training.effectiveLevel;
+    final overrides = training.overrides;
+    final custom = overrides.length + (settings.effortScalePicked ? 1 : 0);
+    final readiness = _readiness(context);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(
+          AppSpacing.gutter, AppSpacing.sm, AppSpacing.gutter, AppSpacing.xxl),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionLabel('Your level'),
+          GlassPanel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                GlassSegmented<ExperienceLevel>(
+                  values: ExperienceLevel.values,
+                  selected: level,
+                  labelOf: (l) => l.label,
+                  onChanged: _switchLevel,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(level.blurb, style: context.secondaryText),
+                if (readiness != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(readiness, style: TextStyle(color: context.palette.accentText)),
+                ],
+              ],
+            ),
+          ),
+          const SectionLabel('How you train'),
+          const _HowYouTrain(),
+          const SectionLabel('What you see'),
+          GlassPanel(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final f in LevelChange.diffOrder)
+                  FeatureSwitchTile(
+                    key: _rowKeys[f],
+                    feature: f,
+                    level: level,
+                    on: training.isOn(f),
+                    custom: overrides.containsKey(f),
+                    marked: _marked == f,
+                    onChanged: (on) => training.setFlag(f, on),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: AdaptiveTextButton(
+              label: 'Reset to ${level.label} defaults',
+              onPressed: custom == 0 ? null : _reset,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.cardInset),
+            child: Text(
+              custom == 0
+                  ? 'Everything follows ${level.label}.'
+                  : '${custom == 1 ? '1 custom setting' : '$custom custom settings'}: '
+                      'they stay when you switch level.',
+              style: context.secondaryText,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Days a week, equipment, the gym's weight steps and how sets are rated.
+class _HowYouTrain extends StatelessWidget {
+  const _HowYouTrain();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final training = context.watch<TrainingProfile>();
+    final settings = context.watch<SettingsController>();
+    final days = training.daysPerWeek;
+    final unit = settings.unit;
+    const heading = TextStyle(fontWeight: FontWeight.w600);
+    final caption = TextStyle(color: p.textTertiary, fontSize: 13);
+    return GlassPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MergeSemantics(
+            child: Row(
+              children: [
+                const Expanded(child: Text('Days a week', style: heading)),
+                Text(plural(days, 'day'), style: TextStyle(color: p.accentText, fontWeight: FontWeight.w700)),
+              ],
+            ),
+          ),
+          Text('For your weekly goal and the plans that fit it.', style: caption),
+          Material(
+            type: MaterialType.transparency,
+            child: Slider.adaptive(
+              min: TrainingProfile.minDaysPerWeek.toDouble(),
+              max: TrainingProfile.maxDaysPerWeek.toDouble(),
+              divisions: TrainingProfile.maxDaysPerWeek - TrainingProfile.minDaysPerWeek,
+              value: days.toDouble(),
+              label: plural(days, 'day'),
+              semanticFormatterCallback: (v) => '${plural(v.round(), 'day')} a week',
+              onChanged: (v) {
+                final d = v.round();
+                if (d != training.daysPerWeek) training.setDaysPerWeek(d);
+              },
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          const Text('Equipment', style: heading),
+          Text('Picks the plans and swaps that fit what you train with.', style: caption),
+          const SizedBox(height: AppSpacing.sm),
+          GlassSegmented<EquipmentAccess>(
+            values: EquipmentAccess.values,
+            selected: training.equipment,
+            labelOf: (e) => switch (e) {
+              EquipmentAccess.gym => 'Gym',
+              EquipmentAccess.dumbbells => 'Dumbbells',
+              EquipmentAccess.none => 'None',
+            },
+            onChanged: training.setEquipment,
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          const Text('Weight steps', style: heading),
+          Text('How far a suggested weight moves.', style: caption),
+          const SizedBox(height: AppSpacing.sm),
+          if (unit == WeightUnit.kg) ...[
+            _StepRow(
+              label: 'Dumbbells',
+              options: StepPrefs.dumbbellOptions,
+              selected: training.dumbbellStepKg,
+              onChanged: training.setDumbbellStepKg,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _StepRow(
+              label: 'Machines and cables',
+              options: StepPrefs.machineOptions,
+              selected: training.machineStepKg,
+              onChanged: training.setMachineStepKg,
+            ),
+          ] else
+            Text(
+              'In pounds, dumbbells move 5 lb and machines and cables 10 lb. '
+              'Switch Settings to kilograms to change them.',
+              style: context.secondaryText,
+            ),
+          const SizedBox(height: AppSpacing.lg),
+          const Text('Rate each set', style: heading),
+          Text(
+            settings.effortScalePicked
+                ? 'Your pick. ${training.effectiveLevel.label} default: '
+                    '${effortScaleLabel(training.defaultEffortScale)}'
+                : '${training.effectiveLevel.label} default: '
+                    '${effortScaleLabel(training.defaultEffortScale)}',
+            style: caption,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          GlassSegmented<EffortScale>(
+            values: const [EffortScale.rpe, EffortScale.rir, EffortScale.simple, EffortScale.off],
+            selected: settings.effortScale,
+            labelOf: effortScaleLabel,
+            onChanged: settings.setEffortScale,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One weight step: its equipment, then the two steps it can take.
+class _StepRow extends StatelessWidget {
+  const _StepRow({
+    required this.label,
+    required this.options,
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final String label;
+  final List<double> options;
+  final double selected;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Expanded(child: Text(label)),
+          SizedBox(
+            width: 168,
+            child: GlassSegmented<double>(
+              values: options,
+              selected: selected,
+              labelOf: (kg) => '${formatNumber(kg)} kg',
+              onChanged: onChanged,
+            ),
+          ),
+        ],
+      );
+}
+
+/// One [Feature]'s switch: its name, what it shows, and the level's default
+/// ("Beginner default: off"), noting when the lifter set it by hand.
+class FeatureSwitchTile extends StatelessWidget {
+  const FeatureSwitchTile({
+    super.key,
+    required this.feature,
+    required this.level,
+    required this.on,
+    required this.custom,
+    required this.onChanged,
+    this.marked = false,
+  });
+
+  final Feature feature;
+
+  /// The level whose default the subtitle names.
+  final ExperienceLevel level;
+  final bool on;
+
+  /// Set by hand: an override of [level]'s preset.
+  final bool custom;
+
+  /// Tinted for a moment: the row Training settings was opened on.
+  final bool marked;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final preset = LevelPresets.isOn(level, feature);
+    final defaultLine = '${level.label} default: ${preset ? 'on' : 'off'}'
+        '${custom ? ' · changed by you' : ''}';
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 400),
+      color: marked ? p.accent.withValues(alpha: 0.16) : Colors.transparent,
+      child: Material(
+        type: MaterialType.transparency,
+        child: SwitchListTile.adaptive(
+          activeTrackColor: p.success,
+          title: Text(feature.title),
+          subtitle: Text(
+            '${feature.description}\n$defaultLine',
+            style: TextStyle(color: p.textTertiary, fontSize: 12.5),
+          ),
+          isThreeLine: true,
+          value: on,
+          onChanged: onChanged,
+        ),
+      ),
+    );
+  }
+}
+
+/// The confirm sheet a level change opens: what appears and what is hidden,
+/// that the lifter's own settings stay and nothing in the database changes,
+/// then Switch or Cancel. Pops true to switch.
+class LevelSwitchSheet extends StatelessWidget {
+  const LevelSwitchSheet({super.key, required this.change});
+
+  final LevelChange change;
+
+  /// Chunk 2's "Also start `program`" (enrolling in the new level's starter
+  /// program, old routines kept) goes here. Until programs exist the sheet
+  /// offers none.
+  Widget? _programOffer(BuildContext context) => null;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final to = change.to;
+    Widget line(IconData icon, String text, {Color? color}) => Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ExcludeSemantics(child: Icon(icon, size: 20, color: color ?? p.textSecondary)),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(child: Text(text)),
+            ],
+          ),
+        );
+    final offer = _programOffer(context);
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            header: true,
+            child: Text('Switch to ${to.label}?', style: AppType.title(24, color: p.textPrimary)),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(to.blurb, style: context.secondaryText),
+          const SizedBox(height: AppSpacing.lg),
+          if (change.shownLine case final shown?)
+            line(Icons.visibility_outlined, shown, color: p.accentText),
+          if (change.hiddenLine case final hidden?) line(Icons.visibility_off_outlined, hidden),
+          if (change.effortLine case final effort?) line(Icons.speed_rounded, effort),
+          line(Icons.lock_outline_rounded, change.keptLine),
+          ?offer,
+          const SizedBox(height: AppSpacing.md),
+          PrimaryButton(
+            label: 'Switch to ${to.label}',
+            height: 48,
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Center(
+            child: AdaptiveTextButton(
+              label: 'Cancel',
+              onPressed: () => Navigator.of(context).pop(false),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Settings' entry to Training settings: "Training", with the level and how
+/// many settings the lifter changed ("Intermediate · 2 custom").
+class TrainingSettingsEntry extends StatelessWidget {
+  const TrainingSettingsEntry({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final level = context.select<TrainingProfile, ExperienceLevel>((t) => t.effectiveLevel);
+    final flags = context.select<TrainingProfile, int>((t) => t.overrides.length);
+    final picked = context.select<SettingsController, bool>((s) => s.effortScalePicked);
+    final custom = flags + (picked ? 1 : 0);
+    final value = custom == 0 ? level.label : '${level.label} · $custom custom';
+    return GlassPanel(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+      onTap: () => openTrainingSettings(context),
+      child: Semantics(
+        label: 'Training, $value',
+        hint: 'Your level and what it shows',
+        excludeSemantics: true,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            children: [
+              Icon(Icons.fitness_center_rounded, color: p.accentText),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Training', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                    Text(value, style: context.secondaryText),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: p.textSecondary),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

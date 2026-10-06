@@ -8,6 +8,7 @@ import 'screens/exercise_library_screen.dart';
 import 'screens/progress_photos_screen.dart';
 import 'screens/routine_builder_screen.dart';
 import 'screens/settings_screen.dart';
+import 'screens/training_settings_screen.dart';
 import 'screens/workout_summary_screen.dart';
 import 'widgets/adaptive.dart';
 
@@ -19,16 +20,18 @@ import 'widgets/adaptive.dart';
 /// |---|---|---|
 /// | [home] | none | |
 /// | [settings] | none | |
+/// | [trainingSettings] | `{'focus': Feature?}` (the switch to scroll to and mark) | |
 /// | [library] | `{'pickMode': bool, 'alreadyAdded': Set<String>, 'holder': ExerciseHolder}` | `List<Exercise>` in pick mode |
 /// | [routineBuilder] | `{'routine': Routine?}` (none for a new one) | |
 /// | [progressPhotos] | none | |
 /// | [workoutSummary] | `{'sessionId': String, 'plan': SessionPlan?}` | |
 ///
 /// Callers use the typed helpers next to each screen ([openRoutineBuilder],
-/// [pickExercises], [WorkoutSummaryScreen.arguments]) rather than building
-/// the maps themselves. The workout screen isn't named: it is handed its
-/// controller ([adaptiveFullscreenRoute]). The summary replaces it
-/// (`pushReplacementNamed`), and its Done pops back to [home].
+/// [pickExercises], [openTrainingSettings], [WorkoutSummaryScreen.arguments])
+/// rather than building the maps themselves. The workout screen isn't
+/// named: it is handed its controller ([adaptiveFullscreenRoute]). The
+/// summary replaces it (`pushReplacementNamed`), and its Done pops back to
+/// [home].
 ///
 /// The account, Pro and free-promise screens (`/account`, `/pro`,
 /// `/promise`), Back up and restore, Recently deleted and the import are
@@ -37,6 +40,7 @@ import 'widgets/adaptive.dart';
 abstract final class AppRoutes {
   static const home = '/';
   static const settings = '/settings';
+  static const trainingSettings = '/settings/training';
   static const library = '/library';
   static const routineBuilder = '/routine-builder';
 
@@ -46,6 +50,8 @@ abstract final class AppRoutes {
   static final Map<String, WidgetBuilder> table = {
     home: (_) => const AppGate(),
     settings: (_) => const SettingsScreen(),
+    trainingSettings: (context) =>
+        TrainingSettingsScreen(focus: focusFrom(_arguments(context)['focus'])),
     library: (context) {
       final args = _arguments(context);
       return ExerciseLibraryScreen(

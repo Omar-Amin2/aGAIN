@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../config/training_limits.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/units.dart';
@@ -62,10 +63,11 @@ class PlateMath {
     Plate(2.5, PlateColors.steel, 0.42, 0.3),
   ];
 
-  /// Greedy plate selection per side for a 20 kg / 45 lb bar.
+  /// Greedy plate selection per side for a 20 kg / 45 lb bar
+  /// ([TrainingLimits.barWeight]).
   static PlateLoad load(double totalKg, WeightUnit unit) {
     final total = unit.fromKg(totalKg);
-    final bar = unit == WeightUnit.kg ? 20.0 : 45.0;
+    final bar = TrainingLimits.barWeight(unit);
     final plates = unit == WeightUnit.kg ? _kg : _lb;
     if (total <= bar) {
       return PlateLoad(barWeight: bar, perSide: const [], unloadable: 0);

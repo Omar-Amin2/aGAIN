@@ -56,6 +56,43 @@ void main() {
     });
   });
 
+  test('the defaults are roadmap §4.4: new routine items and freeform reps', () {
+    final rows = {
+      for (final level in ExperienceLevel.values)
+        level: (
+          LevelPresets.defaultsFor(level).newItemSets,
+          LevelPresets.defaultsFor(level).compoundReps.label,
+          LevelPresets.defaultsFor(level).otherReps.label,
+          LevelPresets.defaultsFor(level).compoundTargetRpe,
+          LevelPresets.defaultsFor(level).newItemAtStartWeight,
+          LevelPresets.defaultsFor(level).freeformReps,
+        ),
+    };
+    expect(rows, {
+      ExperienceLevel.beginner: (3, '10', '10', null, true, 10),
+      ExperienceLevel.intermediate: (3, '6–10', '8–12', null, false, 10),
+      ExperienceLevel.advanced: (3, '5–8', '8–12', 8.0, false, 8),
+    });
+  });
+
+  test('RepTarget: a count or a range', () {
+    const fixed = RepTarget(10);
+    const range = RepTarget(8, 12);
+    expect((fixed.reps, fixed.max, fixed.isRange, fixed.label), (10, null, false, '10'));
+    expect((range.reps, range.max, range.isRange, range.label), (8, 12, true, '8–12'));
+    expect(range, const RepTarget(8, 12));
+    expect(range, isNot(const RepTarget(8, 10)));
+  });
+
+  test('every Feature has its Training settings copy', () {
+    for (final f in Feature.values) {
+      expect(f.title, isNotEmpty, reason: f.name);
+      expect(f.description, isNotEmpty, reason: f.name);
+      expect(f.shortName, matches(RegExp('^[a-z]')), reason: '${f.name}: read mid-sentence');
+    }
+    expect({for (final f in Feature.values) f.title}, hasLength(Feature.values.length));
+  });
+
   test('Feature.fromName reads stored names; anything else is null', () {
     for (final f in Feature.values) {
       expect(Feature.fromName(f.name), f);
