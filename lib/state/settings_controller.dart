@@ -183,6 +183,20 @@ class SettingsController extends ChangeNotifier {
     await _prefs.setString(_kEffortScale, scale.name);
   }
 
+  /// Whether the lifter picked [effortScale] (Settings or Training
+  /// settings), rather than following their level's. Training settings
+  /// counts it among their custom settings.
+  bool get effortScalePicked => _chosenEffortScale != null;
+
+  /// Training settings' "Reset to level defaults": [effortScale] follows the
+  /// level again.
+  Future<void> clearEffortScale() async {
+    if (_chosenEffortScale == null) return;
+    _chosenEffortScale = null;
+    notifyListeners();
+    await _prefs.remove(_kEffortScale);
+  }
+
   /// A level change moves [effortScale] while the lifter hasn't picked one.
   void _onTrainingChanged() {
     final scale = _training.defaultEffortScale;
@@ -233,6 +247,12 @@ class SettingsController extends ChangeNotifier {
   }
 
   WeightUnit get unit => _unit;
+
+  /// Whether a unit was ever chosen on this install (Settings, the plan
+  /// page, a restored backup). Until then [unit] is kg and onboarding
+  /// offers the phone's default (`UnitDefault`).
+  bool get unitChosen => WeightUnit.values.any((u) => u.name == _prefs.getString(_kUnit));
+
   BackdropStyle get backdrop => _backdrop;
 
   /// The lifter's name, trimmed; empty when they haven't given one.

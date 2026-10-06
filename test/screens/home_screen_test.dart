@@ -22,7 +22,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(upNext('Legs'), findsOneWidget);
-    expect(find.text('Not done yet · 1 exercise'), findsOneWidget);
+    // 3 sets of 40 s with 90 s between them: 5 minutes.
+    expect(find.text('1 exercise · about 5 min · Not done yet'), findsOneWidget);
     expect(find.text('Back Squat'), findsOneWidget, reason: 'its exercises');
 
     await tester.tap(find.text('Start workout'));

@@ -377,7 +377,9 @@ catch the ones marked (test); the rest need doing by hand.
   - Done: the Trends goal picker (P2's `DropdownMenu` over logged lifts)
     leaves hidden exercises out, except the one chosen or the edited goal's.
   - Done: "Add a shared routine" sits under the Routines tab's list (there
-    is no tab-level ⋯), and a routine card's ⋯ has Share.
+    is no tab-level ⋯), and a routine card's ⋯ has Share. (P5a3 added a
+    tab-level ⋯ with Starter plans and Add a shared routine; the link under
+    the list stays.)
   - Sync: both stores are local-only (`SyncSchema.localOnlyStores`); see P9
     below.
 - **The cloud merge** (account and sync). Merged on main; see decisions.md, "Merge:
@@ -651,3 +653,135 @@ roadmap §3.17, once the rest bar (P4's UI chunk) is in:
   data": the alarm should not go off. Repeat with Back up and restore › Replace, and once
   with Merge, where it should still go off. Widget tests cover this on a fake alert
   service only.
+
+## P5a (chunk p5a1: level defaults, start weights and steps, Training settings)
+
+**At the P4/P5 merge** (P4 rebuilds the builder and edits the session widgets in
+parallel, so this chunk left them alone):
+- [ ] **New builder items follow the level.** In `routine_builder_screen.dart`'s add path,
+  replace the fixed `sets: 3, reps: 10, weight: '0'` with
+  `context.read<TrainingProfile>().newItemFor(exercise, lastTopSet:
+  TrainingDefaults.lastTopSet(sessions: history.sessions, setsBySession:
+  history.setsBySession, exerciseId: exercise.id), unit: unit)`. Map `weightKg == null` to
+  an empty weight field with the hint `NewItemDefaults.weightHint` ('0'), and `repsMax`
+  and `targetRpe` to H16's REPS range and the target RPE. Until this is done, the level
+  switch sheet's "New routine exercises start at …" line is ahead of the builder.
+- [ ] **"Show" links.** Hidden non-default values in the builder (§4.1.3) and P5b's
+  "Always show …" menu item open `openTrainingSettings(context, focus: feature)`.
+- [ ] **`set_table.dart`.** This chunk changed only the SET cell in `_RowLine.build`
+  (`Feature.setTypePicker`). Keep both sides: P4's rest work and the gate.
+  `test/screens/set_type_gating_test.dart` must still pass.
+- [ ] **`workout_launcher.dart` and `active_session_controller.dart`.** Keep the
+  `freshDraft:` argument on both `start` and `resume`, next to P4's permission card.
+  `test/screens/freeform_level_test.dart` covers it.
+
+**On a device:**
+- [ ] Settings › Training on an iPhone: the six switches are Cupertino switches, the days
+  slider is a `CupertinoSlider`, and the level sheet scrolls at the largest text size.
+  Widget tests check only that the layout doesn't overflow.
+- [ ] Settings › Training › a switch in VoiceOver/TalkBack: each one reads its name, what
+  it shows and "Beginner default: off".
+
+**Next: P5b** (not built; the seams are in place):
+- `ProgressionService`. It resolves the rule for an item whose `progression` is NULL
+  (`LevelDefaults` documents the rule) and moves weight by `TrainingLimits.stepFor(…,
+  prefs: training.steps)`.
+- `SessionPlanner` wrapping `PrefillPolicy.seedFor`.
+- The suggestion chip and auto-apply.
+- Calibration.
+- Swaps and "Switch exercise", from `lib/data/swap_groups.dart`.
+- Form cues (`Feature.formCues`, from `lib/data/form_cues.dart`).
+- The summary's "Next time" list, and the once-only "Want weight suggestions on your own
+  routines?" question (it writes `TrainingProfile.setSuggestOwnRoutines`).
+- `LevelAdvisor`:
+  - it fills the readiness line (`_TrainingBodyState._readiness`, hidden until then) and
+    the Settings row's badge;
+  - it uses the level-up state already stored (`levelUpLastShownAt`,
+    `levelUpSnoozedUntil`, `levelUpCount`, `recordLevelUpShown`, `snoozeLevelUp`) and
+    `levelSetAt`.
+
+## P5a (chunk p5a2: programs, the installer, bundled demos, onboarding)
+
+**At the P4/P5 merge:**
+- [ ] **The permission card.** The plan page runs `RestPermissionFlow.run()` itself when
+  "Buzz me when rest is over" is on, before the first workout opens, so P4's
+  `RestPermissionCard` (and the launcher's own ask, until the card replaces it) sees the
+  prompt was asked and stays away. Keep `_settleAlerts` in `plan_preview_page.dart`.
+  `test/screens/onboarding_flow_test.dart`'s 7-tap test counts the OS prompt on the plan
+  page and must still pass with the card in.
+- [ ] **Program days in the rebuilt builder (H16).** Installed items carry
+  `targetRepsMax`, `targetRpe` and an explicit `progression`. P4's builder must save them
+  back unchanged when the lifter edits a program day (and keep `program_id` /
+  `program_day`, which `RoutineRepository.save` already never touches on an update).
+- [ ] **`demos.prefetch` returns a `Future` now.** The builder's call ignores it, which is
+  fine; nothing to change unless P4's builder wants to show progress.
+
+**Regenerating the bundled frames** (after editing `lib/data/starter_programs.dart`):
+- [ ] `brew install webp` (for `cwebp`), then `python3 tool/demos/bundle_demos.py` from
+  the repo root. It rewrites `assets/demos/` and `lib/data/bundled_demos.dart`;
+  `test/data/starter_programs_test.dart` fails until it has run.
+
+**On a device:**
+- [ ] Fresh install in airplane mode: Start training › I'm new › 3 › Full gym › Start
+  Full Body A. Every exercise's details sheet shows its two frames with no signal.
+- [ ] The OS notification prompt appears once, on the plan page's Start (iPhone, Android
+  13+), and not again when the workout opens.
+- [ ] The units default on a phone in English (United States) set to Cairo: kg. On a US
+  phone: lb.
+- [ ] The haptic tick on each answer (an Android phone's vibration, an iPhone's Taptic
+  Engine).
+- [ ] TalkBack and VoiceOver read the answer cards as radio buttons ("I'm new, …,
+  selected") and the chips as "3 days a week".
+- [ ] Time to first set from Welcome: a median of 60 s or less on a mid-range Android
+  (`--profile`), the levels doc §6.3 target.
+- [ ] Kill the app on question 2: it reopens on question 1. Kill it just after Start
+  (before the workout opens): going through again reuses the same program (no second
+  "Full Body A").
+
+**Still to come in P5a:** done in chunk p5a3 (below).
+
+P5b (progression and the rest) is listed under p5a1 above, and again under p5a3 as next.
+
+## P5a (chunk p5a3: Home by program, the Routines tab in sections, the beginner chip)
+
+**At the P4/P5 merge:**
+- [ ] **The rebuilt builder (H16) keeps `routines.folder`.** `RoutineRepository.save`
+  updates only the name of an existing routine, so a folder (like `program_id` and
+  `program_day`) survives an edit today. If P4's builder saves another way, it must keep
+  all three. `test/state/routine_store_test.dart` ("a copy stays in the original's
+  folder") and `test/screens/routines_sections_test.dart` cover the store side.
+- [ ] **New builder items and Home's estimate.** Up next's "about N min"
+  (`WorkoutEstimate`) reads each item's `RestPlan`, warm-ups and "→ Next" through
+  `resolveRest`. Nothing to change unless P4 adds a rest field to `RoutineExercise`; then
+  the estimate picks it up from `item.rest`.
+- [ ] **The session's rest settings.** `WorkoutEstimate` builds its `RestSettings` from
+  `TrainingProfile` (warm-up rest, "before next", `restFor`), as `workout_launcher.dart`'s
+  `_restSettings` does. If P4 moves where those live (its Settings "Rest timer" section),
+  change `_UpNextCard` in `home_screen.dart` the same way.
+
+**On a device:**
+- [ ] Routines tab with a program, a folder and own routines: long-press-drag a card
+  within "My routines" and within the program (the program's order is the rotation; Home's
+  Up next should follow); a drag never lands in another section.
+- [ ] TalkBack and VoiceOver on a section header: "Starter Full Body, 2 routines, Your
+  plan · Up next follows it, expanded", double tap collapses it; on a card, the Move up /
+  Move down actions stay within the section.
+- [ ] Android Auto Backup: collapse a section, run `adb shell bmgr backupnow
+  com.csen1114.workout_tracker`, reinstall, restore: it is still collapsed
+  (`app_flutter/routine_sections.hive`).
+- [ ] A Beginner's exercise picker from the builder starts on "Beginner-friendly" and
+  "Show all 876" shows everything.
+
+**Not built (out of this chunk's scope):**
+- Creating, renaming and deleting folders, and dragging a routine between sections
+  (Hevy's folder ⋯). The tab shows the folders `routines.folder` holds; nothing writes
+  it yet but Duplicate (which keeps it) and a restored backup.
+- The Training settings "Plan" row of the levels doc §9.8 ("Starter Full Body · Change ·
+  End"); the Routines tab's section ⋯ and "Starter plans" do both.
+
+**Next: P5b** (not built; the seams are in place): `ProgressionService`, `SessionPlanner`
+wrapping `PrefillPolicy.seedFor`, the suggestion chip and auto-apply, calibration, swaps
+and "Switch exercise" (`lib/data/swap_groups.dart`; then add its ids to
+`BeginnerFriendly.swapIds`), form cues, the summary's "Next time" list and the once-only
+"Want weight suggestions on your own routines?" question, and `LevelAdvisor` (the
+readiness line and the level-up card). Details under p5a1 above.

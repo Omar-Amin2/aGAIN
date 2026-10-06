@@ -38,6 +38,10 @@ class NextWorkout {
   /// [withExercises] holds the ids of the routines that have at least one
   /// exercise, the only ones that can start. [sessions] may be in any order.
   ///
+  /// With [activeProgramId] (the program running, `RoutineStore
+  /// .activeProgram`), its days rotate first ([programDay]). Only when none
+  /// of its days has an exercise left do the rules below apply:
+  ///
   /// 1. Nothing finished yet: the first routine.
   /// 2. The newest workout was a routine: the next routine after it in list
   ///    order, wrapping round, skipping any done in the last [recentGap].
@@ -51,11 +55,21 @@ class NextWorkout {
     required Set<String> withExercises,
     required Iterable<WorkoutSession> sessions,
     required DateTime now,
+    String? activeProgramId,
   }) {
     if (routines.isEmpty) return null;
     final lastDone = lastDoneByRoutine(sessions);
     NextWorkout pick(Routine r, {bool needsExercises = false}) =>
         NextWorkout(routine: r, lastDone: lastDone[r.id], needsExercises: needsExercises);
+
+    if (activeProgramId != null) {
+      final day = programDay(
+        days: [for (final r in routines) if (r.programId == activeProgramId) r],
+        withExercises: withExercises,
+        sessions: sessions,
+      );
+      if (day != null) return pick(day);
+    }
 
     final candidates = [
       for (final r in routines)
@@ -86,6 +100,39 @@ class NextWorkout {
       if (done == null || now.difference(done) >= recentGap) return pick(r);
     }
     return pick(_doneLongestAgo(candidates, lastDone));
+  }
+
+  /// The program day to do next (roadmap §4.9): [days] are one program's
+  /// routines, rotated by `program_day`, cyclic. After the newest finished
+  /// workout of one of them comes the next day that has exercises, wrapping
+  /// round; with none finished yet, the first such day. A day the lifter
+  /// deleted isn't in [days], so the rotation skips it; a workout of a
+  /// deleted day no longer names it (`routine_id` is set to NULL) and so
+  /// doesn't count. Workouts of other routines don't move the rotation, and
+  /// unlike the lifter's own routines a day done recently isn't skipped:
+  /// the program says what comes next. Null when no day has exercises.
+  static Routine? programDay({
+    required List<Routine> days,
+    required Set<String> withExercises,
+    required Iterable<WorkoutSession> sessions,
+  }) {
+    final order = [...days]..sort((a, b) {
+        final c = (a.programDay ?? 0).compareTo(b.programDay ?? 0);
+        return c != 0 ? c : days.indexOf(a).compareTo(days.indexOf(b));
+      });
+    if (!order.any((r) => withExercises.contains(r.id))) return null;
+    final index = {for (var i = 0; i < order.length; i++) order[i].id: i};
+    WorkoutSession? newest;
+    for (final s in sessions) {
+      if (!s.isFinished || s.isDeleted || !index.containsKey(s.routineId)) continue;
+      if (newest == null || s.date.isAfter(newest.date)) newest = s;
+    }
+    final start = newest == null ? 0 : index[newest.routineId]! + 1;
+    for (var k = 0; k < order.length; k++) {
+      final r = order[(start + k) % order.length];
+      if (withExercises.contains(r.id)) return r;
+    }
+    return null;
   }
 
   /// The routine finished longest ago; a never-done one before any, and the

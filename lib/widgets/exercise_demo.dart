@@ -13,9 +13,11 @@ import 'glass.dart';
 /// Start/end frames looped like a GIF, then the numbered steps in a
 /// collapsible "How to do it" section, open when [instructionsExpanded].
 ///
-/// The frames are files kept on the phone ([DemoService]). The first time
-/// an exercise is opened they are still downloading, so its start frame is
-/// shown straight from the web meanwhile. With Reduce Motion on, both
+/// The frames come from the first place that has them ([DemoService]): the
+/// app's own bundle (the starter programs' exercises), then the files kept
+/// on the phone, then the web. The first time an exercise that isn't
+/// bundled is opened its frames are still downloading, so its start frame
+/// is shown straight from the web meanwhile. With Reduce Motion on, both
 /// frames are shown side by side instead of looping; a tap pauses the loop.
 class ExerciseDemo extends StatefulWidget {
   const ExerciseDemo({super.key, required this.exercise, this.instructionsExpanded = false});
@@ -29,6 +31,9 @@ class ExerciseDemo extends StatefulWidget {
 }
 
 class _ExerciseDemoState extends State<ExerciseDemo> {
+  /// The frames' asset names when the app ships them; null when they are
+  /// files on the phone or still on the web ([_frames]).
+  List<String>? _assets;
   late Future<List<File>?> _frames;
 
   /// Whether every frame was on the phone already when the demo opened.
@@ -45,8 +50,9 @@ class _ExerciseDemoState extends State<ExerciseDemo> {
 
   void _load() {
     final demos = context.read<DemoService>();
+    _assets = demos.bundledAssets(widget.exercise);
     _cached = demos.isCached(widget.exercise);
-    _frames = demos.frames(widget.exercise);
+    _frames = _assets != null ? Future.value(const []) : demos.frames(widget.exercise);
   }
 
   @override
@@ -95,6 +101,14 @@ class _ExerciseDemoState extends State<ExerciseDemo> {
           clipBehavior: Clip.antiAlias,
           child: child,
         );
+    final assets = _assets;
+    if (assets != null) {
+      // Bundled: no download, nothing to wait for.
+      return AspectRatio(
+        aspectRatio: aspectRatio,
+        child: framed(_player([for (final a in assets) AssetImage(a)], reduceMotion)),
+      );
+    }
     return FutureBuilder<List<File>?>(
       future: _frames,
       builder: (context, snap) {
@@ -119,61 +133,64 @@ class _ExerciseDemoState extends State<ExerciseDemo> {
               return _NetworkFrame(url: DemoService.urlFor(images.first), label: _frameLabel(0));
             }
             // Done, with frames: none is the offline box above.
-            final frames = files!;
-            if (reduceMotion) {
-              return Row(
-                children: [
-                  for (var i = 0; i < frames.length; i++)
-                    Expanded(
-                      child: Image.file(frames[i],
-                          fit: BoxFit.cover,
-                          height: double.infinity,
-                          semanticLabel: _frameLabel(i)),
-                    ),
-                ],
-              );
-            }
-            _ensureLooping(frames.length, reduceMotion);
-            final i = _frame % frames.length;
-            return Semantics(
-              button: frames.length > 1,
-              label: frames.length > 1 ? (_paused ? 'Play demo' : 'Pause demo') : null,
-              child: GestureDetector(
-                onTap: frames.length > 1 ? () => setState(() => _paused = !_paused) : null,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 350),
-                      child: Image.file(
-                        frames[i],
-                        key: ValueKey(i),
-                        fit: BoxFit.cover,
-                        width: double.infinity,
-                        height: double.infinity,
-                        gaplessPlayback: true,
-                        semanticLabel: _frameLabel(i),
-                      ),
-                    ),
-                    if (_paused)
-                      Center(
-                        child: DecoratedBox(
-                          decoration: const BoxDecoration(
-                              color: Colors.black54, shape: BoxShape.circle),
-                          child: Padding(
-                            padding: const EdgeInsets.all(AppSpacing.md),
-                            child: Icon(Icons.play_arrow_rounded,
-                                size: 32, color: PlateColors.white),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            );
+            return _player([for (final f in files!) FileImage(f)], reduceMotion);
           })),
         );
       },
+    );
+  }
+
+  /// The frames looped (a tap pauses), or side by side with Reduce Motion.
+  Widget _player(List<ImageProvider> frames, bool reduceMotion) {
+    if (reduceMotion) {
+      return Row(
+        children: [
+          for (var i = 0; i < frames.length; i++)
+            Expanded(
+              child: Image(
+                  image: frames[i],
+                  fit: BoxFit.cover,
+                  height: double.infinity,
+                  semanticLabel: _frameLabel(i)),
+            ),
+        ],
+      );
+    }
+    _ensureLooping(frames.length, reduceMotion);
+    final i = _frame % frames.length;
+    return Semantics(
+      button: frames.length > 1,
+      label: frames.length > 1 ? (_paused ? 'Play demo' : 'Pause demo') : null,
+      child: GestureDetector(
+        onTap: frames.length > 1 ? () => setState(() => _paused = !_paused) : null,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 350),
+              child: Image(
+                image: frames[i],
+                key: ValueKey(i),
+                fit: BoxFit.cover,
+                width: double.infinity,
+                height: double.infinity,
+                gaplessPlayback: true,
+                semanticLabel: _frameLabel(i),
+              ),
+            ),
+            if (_paused)
+              Center(
+                child: DecoratedBox(
+                  decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: Icon(Icons.play_arrow_rounded, size: 32, color: PlateColors.white),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

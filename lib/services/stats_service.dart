@@ -171,6 +171,39 @@ class StatsService {
     return PrSummary(list, prEvents);
   }
 
+  /// Each exercise's best set, for Trends' "Best sets" (what a lifter
+  /// without strength charts sees, roadmap §4.3): the heaviest set that can
+  /// hold a record ([PrRecords.counts]), the one with more reps on a tie and
+  /// the first done on a tie of both. An exercise only ever done at 0 kg
+  /// (bodyweight) is measured by reps alone (§4.11). Weighted exercises come
+  /// first, heaviest first, then the bodyweight ones by reps.
+  static List<BestSet> bestSets({
+    required List<WorkoutSession> sessions,
+    required Map<String, List<SetEntry>> setsBySession,
+  }) {
+    final chronological = [..._live(sessions)]..sort((a, b) => a.date.compareTo(b.date));
+    final best = <String, BestSet>{};
+    for (final s in chronological) {
+      for (final e in setsBySession[s.id] ?? const <SetEntry>[]) {
+        if (!PrRecords.counts(e)) continue;
+        final prev = best[e.exerciseId];
+        final heavier = prev == null ||
+            e.actualWeight > prev.weightKg + PrService.epsilonKg ||
+            ((e.actualWeight - prev.weightKg).abs() <= PrService.epsilonKg &&
+                e.actualReps > prev.reps);
+        if (heavier) {
+          best[e.exerciseId] = BestSet(
+              exerciseId: e.exerciseId, weightKg: e.actualWeight, reps: e.actualReps, date: s.date);
+        }
+      }
+    }
+    return best.values.toList()
+      ..sort((a, b) {
+        final byWeight = b.weightKg.compareTo(a.weightKg);
+        return byWeight != 0 ? byWeight : b.reps.compareTo(a.reps);
+      });
+  }
+
   static int sessionsInWeekOf(List<WorkoutSession> sessions, DateTime now,
       {int firstWeekday = DateTime.monday}) {
     final start = startOfWeek(now, firstWeekday: firstWeekday);
@@ -242,6 +275,26 @@ class PersonalRecord {
   final double bestOneRepMax;
   final double heaviestWeight;
   final DateTime achievedOn;
+}
+
+/// An exercise's best set ([StatsService.bestSets]).
+class BestSet {
+  const BestSet({
+    required this.exerciseId,
+    required this.weightKg,
+    required this.reps,
+    required this.date,
+  });
+
+  final String exerciseId;
+  final double weightKg;
+  final int reps;
+
+  /// The day of the workout it was done in.
+  final DateTime date;
+
+  /// Done at 0 kg: measured by reps.
+  bool get isBodyweight => weightKg <= 0;
 }
 
 class PrSummary {

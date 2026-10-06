@@ -187,13 +187,17 @@ class ExerciseSearch {
   /// The exercises that match [query] and [where], in [sort] order.
   /// Archived exercises are left out unless [includeArchived]. [usage]
   /// ranks what the lifter does above what they don't, and orders
-  /// [LibrarySort.recent].
+  /// [LibrarySort.recent]. With [rankFirst], a relevance sort lists those
+  /// exercises before every other match, each group best first (a
+  /// Beginner's search: beginner-friendly results first); A–Z and "Recently
+  /// used" ignore it, as the lifter chose that order.
   List<Exercise> search({
     String query = '',
     bool Function(Exercise e)? where,
     Map<String, ExerciseUsage> usage = const {},
     LibrarySort sort = LibrarySort.relevance,
     bool includeArchived = false,
+    Set<String>? rankFirst,
   }) {
     final terms = words(query);
     // Text with no letters or digits ("-", "!!") is a search that matches
@@ -231,6 +235,12 @@ class ExerciseSearch {
     }
 
     switch (sort) {
+      case LibrarySort.relevance when rankFirst != null:
+        scored.sort((a, b) {
+          final fa = rankFirst.contains(a.$1.id);
+          if (fa != rankFirst.contains(b.$1.id)) return fa ? -1 : 1;
+          return byScore(a, b);
+        });
       case LibrarySort.relevance:
         scored.sort(byScore);
       case LibrarySort.az:

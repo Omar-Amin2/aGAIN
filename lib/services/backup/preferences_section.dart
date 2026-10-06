@@ -19,9 +19,12 @@ class PreferencePolicy {
   /// - `settings.*`: theme, light or dark, backdrop, unit, rest alerts,
   ///   rest timers on or off, the lock-screen countdown, week start, what
   ///   sets pre-fill from and the rating scale (`SettingsController`);
-  /// - `training.*`: level, onboarding, rest defaults and the feature flags
-  ///   the lifter set by hand (`training.flag.<Feature.name>`)
-  ///   (`TrainingProfile`);
+  /// - `training.*`: level, onboarding, rest defaults, the feature flags
+  ///   the lifter set by hand (`training.flag.<Feature.name>`), onboarding's
+  ///   answers (`daysPerWeek`, `equipment`), the gym's weight steps
+  ///   (`dumbbellStepKg`, `machineStepKg`), `suggestOwnRoutines` and the
+  ///   level-up prompt's state (`levelUp.*`: shown at most twice per level
+  ///   for the lifter, not per phone) (`TrainingProfile`);
   /// - `profile.*`: the lifter's name.
   ///
   /// Left out on purpose:

@@ -140,6 +140,83 @@ void main() {
     expect(next.needsExercises, isTrue);
   });
 
+  group('program rotation (roadmap §4.9)', () {
+    // A running program's days, listed out of day order on purpose, plus
+    // the lifter's own Push / Pull / Legs.
+    final a = Routine(id: 'a', name: 'Full Body A', createdAt: DateTime(2026), programId: 'p', programDay: 0);
+    final b = Routine(id: 'b', name: 'Full Body B', createdAt: DateTime(2026), programId: 'p', programDay: 1);
+    final c = Routine(id: 'c', name: 'Full Body C', createdAt: DateTime(2026), programId: 'p', programDay: 2);
+    final all = [c, a, b, ...ppl];
+
+    NextWorkout? inProgram(List<WorkoutSession> sessions,
+            {List<Routine>? routines, Set<String>? withExercises}) =>
+        NextWorkout.resolve(
+          routines: routines ?? all,
+          withExercises: withExercises ?? {for (final r in routines ?? all) r.id},
+          sessions: sessions,
+          now: now,
+          activeProgramId: 'p',
+        );
+
+    test('nothing done yet: day 0, whatever the list order', () {
+      expect(inProgram([])!.routine, a);
+    });
+
+    test('after a day comes the next by program_day, cyclic', () {
+      expect(inProgram([done(a, daysAgo: 2)])!.routine, b);
+      expect(inProgram([done(a, daysAgo: 4), done(b, daysAgo: 2)])!.routine, c);
+      expect(inProgram([done(a, daysAgo: 6), done(b, daysAgo: 4), done(c, daysAgo: 2)])!.routine, a,
+          reason: 'wraps round to day 0');
+    });
+
+    test('a day done in the last 20 h does not hold the rotation back', () {
+      expect(inProgram([done(a, daysAgo: 0.2)])!.routine, b);
+    });
+
+    test("the lifter's own workouts and freeform ones don't move it", () {
+      final next = inProgram([done(a, daysAgo: 3), done(push, daysAgo: 1), done(null, daysAgo: 0.5)])!;
+      expect(next.routine, b);
+      expect(next.lastDone, isNull);
+    });
+
+    test('a deleted day is skipped: it is no longer in the list', () {
+      final withoutB = [c, a, ...ppl];
+      expect(inProgram([done(a, daysAgo: 2)], routines: withoutB)!.routine, c);
+      // A workout of the deleted day no longer names it (routine_id NULL).
+      expect(inProgram([done(c, daysAgo: 5), done(null, daysAgo: 1)], routines: withoutB)!.routine, a);
+    });
+
+    test('a day with no exercises is passed over, and the last one done can come round again',
+        () {
+      expect(inProgram([done(a, daysAgo: 2)], withExercises: {'a', 'c', 'push'})!.routine, c);
+      expect(inProgram([done(a, daysAgo: 2)], withExercises: {'a', 'push'})!.routine, a,
+          reason: 'the only day left with exercises');
+    });
+
+    test("with no day that has exercises, the lifter's own rotation applies", () {
+      final next = inProgram([done(push, daysAgo: 1)], withExercises: {'push', 'pull', 'legs'})!;
+      expect(next.routine, pull);
+    });
+
+    test("without a running program its days are routines like any other (P2's list order)", () {
+      final next = NextWorkout.resolve(
+        routines: [b, a, c, ...ppl],
+        withExercises: {for (final r in all) r.id},
+        sessions: [done(a, daysAgo: 2)],
+        now: now,
+      );
+      expect(next!.routine, c, reason: 'C follows A in the list, not B');
+    });
+
+    test('programDay alone', () {
+      expect(
+          NextWorkout.programDay(days: [b, a], withExercises: {'a', 'b'}, sessions: [done(b, daysAgo: 1)]),
+          a);
+      expect(NextWorkout.programDay(days: [a, b], withExercises: const {}, sessions: const []), isNull);
+      expect(NextWorkout.programDay(days: const [], withExercises: const {}, sessions: const []), isNull);
+    });
+  });
+
   test('lastDoneByRoutine keeps the newest finished workout per routine', () {
     final last = NextWorkout.lastDoneByRoutine([
       done(push, daysAgo: 1),

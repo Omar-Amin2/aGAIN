@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../models/exercise.dart';
+import '../models/feature.dart';
 import '../models/goal.dart';
 import '../models/workout_session.dart';
 import '../services/stats_service.dart';
@@ -23,6 +24,7 @@ import '../widgets/adaptive.dart';
 import '../widgets/buttons.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
+import '../widgets/feature_gate.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
 import '../widgets/pro_gate.dart';
@@ -54,6 +56,11 @@ enum WeeklyMetric {
 }
 
 /// Screen 9: weight lifted, personal records, estimated 1RM and goals.
+///
+/// The tabs are the same at every level; [Feature.strengthCharts] only
+/// swaps sections (roadmap §4.3). Without it (a Beginner's default) the
+/// muscle-group and estimated 1RM charts and the records give way to the
+/// weekly bars titled "Total weight lifted per week" and "Best sets".
 ///
 /// Phones and small tablets (under 840 dp) get a [TabBar], Overview | Lifts
 /// | Goals, so Goals is a tap away instead of at the end of a long scroll.
@@ -89,6 +96,7 @@ class _TrendsScreenState extends State<TrendsScreen> {
     final parts = _Parts(
       data: data,
       unit: unit,
+      strengthCharts: context.feature(Feature.strengthCharts),
       selectedId: selected,
       onSelect: (id) => setState(() => _exerciseId = id),
       metric: _metric,
@@ -147,6 +155,10 @@ class TrendsData {
   final List<WeeklyPoint> weekly;
   final List<MapEntry<String, double>> byGroup;
 
+  /// Each exercise's best set, for "Best sets"; worked out when first read.
+  late final List<BestSet> bestSets =
+      StatsService.bestSets(sessions: history.sessions, setsBySession: history.setsBySession);
+
   /// Each logged exercise's name.
   final Map<String, String> names;
   final HistoryStore history;
@@ -171,6 +183,7 @@ class _Parts {
   const _Parts({
     required this.data,
     required this.unit,
+    required this.strengthCharts,
     required this.selectedId,
     required this.onSelect,
     required this.metric,
@@ -179,6 +192,10 @@ class _Parts {
 
   final TrendsData data;
   final WeightUnit unit;
+
+  /// [Feature.strengthCharts]: the muscle and 1RM charts and the records,
+  /// or "Best sets" in their place.
+  final bool strengthCharts;
   final String? selectedId;
   final ValueChanged<String> onSelect;
   final WeeklyMetric metric;
@@ -245,10 +262,16 @@ class _Parts {
         WeeklyMetric.sets => plural(w.sets, 'set'),
       };
 
+  /// The weekly chart's title: plainer for volume without strength charts.
+  String get _weeklyTitle => !strengthCharts && metric == WeeklyMetric.volume
+      ? 'Total weight lifted per week'
+      : metric.title;
+
   _Card weekly(BuildContext context) {
     final p = context.palette;
     final weeks = data.weekly;
     final thisWeek = weeks.last;
+    final title = _weeklyTitle;
     String spoken(WeeklyPoint w) =>
         '${w == thisWeek ? 'this week so far' : weekLabel(w.weekStart)} ${_spokenValue(w)}';
     final caption = switch (metric) {
@@ -259,7 +282,7 @@ class _Parts {
         'Every working set logged (warm-ups left out), a left and right pair counted once',
     };
     return _section(
-      title: metric.title,
+      title: title,
       caption: '$caption, for the last 8 weeks. The outlined bar is this week so far.',
       child: (_) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -296,7 +319,7 @@ class _Parts {
                 ),
             ],
             valueLabel: _barLabel,
-            semanticLabel: '${metric.title}, last ${weeks.length} weeks: '
+            semanticLabel: '$title, last ${weeks.length} weeks: '
                 '${weeks.map(spoken).join(', ')}',
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -325,9 +348,11 @@ class _Parts {
 
   Widget emptyLifts(BuildContext context) => EmptyState(
         icon: Icons.show_chart_rounded,
-        title: 'No lifts to chart yet',
-        message: 'Log a set and its estimated one-rep max shows here, workout by workout, '
-            'with your personal records.',
+        title: strengthCharts ? 'No lifts to chart yet' : 'No best sets yet',
+        message: strengthCharts
+            ? 'Log a set and its estimated one-rep max shows here, workout by workout, '
+                'with your personal records.'
+            : 'Log a set and your best one of each exercise shows here.',
         actionLabel: 'Start freeform workout',
         onAction: () => startWorkout(context),
       );
@@ -396,6 +421,36 @@ class _Parts {
           ],
         ),
       );
+
+  /// "Best sets": each exercise's heaviest set (most reps for bodyweight),
+  /// in place of the records and the 1RM chart.
+  _Card bestSets(BuildContext context) => _section(
+        title: 'Best sets',
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        child: (_) => Column(
+          children: [
+            for (final b in data.bestSets.take(8))
+              _BestSetRow(
+                name: data.names[b.exerciseId] ?? 'Exercise',
+                best: b.isBodyweight
+                    ? plural(b.reps, 'rep')
+                    : '${unit.format(b.weightKg)} × ${b.reps}',
+                date: DateFormat.MMMd().format(b.date),
+              ),
+          ],
+        ),
+      );
+
+  /// The Lifts tab's cards: the chart over the records, or with
+  /// [sideBySide] the two in one row; "Best sets" alone without strength
+  /// charts.
+  List<Widget> liftsPage(BuildContext context, {required bool sideBySide}) {
+    if (data.isEmpty) return [emptyLifts(context)];
+    if (!strengthCharts) return [bestSets(context).stacked];
+    return sideBySide
+        ? [_pair(liftChart(context), records(context))]
+        : [liftChart(context).stacked, records(context).stacked];
+  }
 }
 
 /// A titled card: its title line, and what goes under it (an optional
@@ -541,13 +596,9 @@ class _Tabs extends StatelessWidget {
                     : [
                         parts.statTiles,
                         parts.weekly(context).stacked,
-                        parts.muscles(context).stacked,
+                        if (parts.strengthCharts) parts.muscles(context).stacked,
                       ]),
-                page(empty
-                    ? [parts.emptyLifts(context)]
-                    : liftsSideBySide
-                        ? [_pair(parts.liftChart(context), parts.records(context))]
-                        : [parts.liftChart(context).stacked, parts.records(context).stacked]),
+                page(parts.liftsPage(context, sideBySide: liftsSideBySide)),
                 page([_goals(compactTitle: true).stacked]),
               ],
             ),
@@ -581,6 +632,12 @@ class _Dashboard extends StatelessWidget {
               const ProPreviewBanner(margin: EdgeInsets.only(bottom: AppSpacing.md)),
               ...parts.data.isEmpty
                 ? [parts.emptyOverview(context), goals.stacked]
+                : !parts.strengthCharts
+                ? [
+                    parts.statTiles,
+                    parts.weekly(context).stacked,
+                    _pair(parts.bestSets(context), goals),
+                  ]
                 : [
                     parts.statTiles,
                     _pair(parts.weekly(context), parts.muscles(context)),
@@ -726,6 +783,51 @@ class _PrRow extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One exercise's best set: its name and day, then the set.
+class _BestSetRow extends StatelessWidget {
+  const _BestSetRow({required this.name, required this.best, required this.date});
+  final String name;
+
+  /// "100 kg × 5", or "20 reps" for bodyweight.
+  final String best;
+  final String date;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return MergeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 8),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
+          child: Row(
+            children: [
+              Icon(Icons.star_rounded, size: 18, color: PlateColors.yellow),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    Text(date, style: TextStyle(color: p.textTertiary, fontSize: 12)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Text(best, style: AppType.numeral(20)),
+            ],
           ),
         ),
       ),

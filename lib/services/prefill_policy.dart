@@ -136,7 +136,9 @@ class PrefillPolicy {
   /// 5. The [target]; warm-ups take the 40–80% ramp of the first working
   ///    set, never below [floorKg] (the empty bar).
   /// 6. [lastAnywhere]: the newest working set of the exercise anywhere.
-  /// 7. [defaultReps] at [defaultWeightKg].
+  /// 7. [fallback], the lifter's level's start for an exercise with nothing
+  ///    to go by (`TrainingDefaults.freeformDraft`); without one,
+  ///    [defaultReps] at [defaultWeightKg].
   /// 8. The second side of a single-side set copies what the first side
   ///    did today. It stands in for rules 2–7 there, since the lifter has
   ///    just shown the weight for this set.
@@ -159,6 +161,7 @@ class PrefillPolicy {
     PrefillFrom prefillFrom = PrefillFrom.lastTime,
     DraftSeed? edited,
     double floorKg = 0,
+    DraftSeed? fallback,
   }) {
     // 1. The lifter's own numbers.
     if (edited != null) {
@@ -189,6 +192,7 @@ class PrefillPolicy {
       unit: unit,
       prefillFrom: prefillFrom,
       floorKg: floorKg,
+      fallback: fallback,
     );
 
     // 2. Targets over history, when the lifter asked for that.
@@ -224,7 +228,7 @@ class PrefillPolicy {
     if (target != null && slot.setClass == SetClass.work) return _target(target);
 
     // 6. The last value anywhere, then 7. defaults.
-    return _fallback(lastAnywhere);
+    return _fallback(lastAnywhere, fallback);
   }
 
   /// The ramp step for warm-up [slot], from the first working set: today's
@@ -239,6 +243,7 @@ class PrefillPolicy {
     required WeightUnit unit,
     required PrefillFrom prefillFrom,
     required double floorKg,
+    required DraftSeed? fallback,
   }) {
     final count = math.max(plannedWarmups, slot.ordinal);
     final loggedWork = todayAt(SetClass.work, 1, slot.side);
@@ -255,6 +260,7 @@ class PrefillPolicy {
         target: target,
         unit: unit,
         prefillFrom: prefillFrom,
+        fallback: fallback,
       ).weightKg;
     }
     final share = warmupRamp(count)[slot.ordinal - 1];
@@ -285,11 +291,17 @@ class PrefillPolicy {
   static DraftSeed _target(RoutineExercise t) =>
       DraftSeed(reps: t.targetReps, weightKg: t.targetWeight, source: PrefillSource.target);
 
-  static DraftSeed _fallback(SetEntry? lastAnywhere) => lastAnywhere != null
+  static DraftSeed _fallback(SetEntry? lastAnywhere, DraftSeed? fallback) => lastAnywhere != null
       ? _copy(lastAnywhere, PrefillSource.lastAnywhere)
-      : const DraftSeed(
-          reps: defaultReps,
-          weightKg: defaultWeightKg,
-          source: PrefillSource.defaults,
-        );
+      : fallback == null
+          ? const DraftSeed(
+              reps: defaultReps,
+              weightKg: defaultWeightKg,
+              source: PrefillSource.defaults,
+            )
+          : DraftSeed(
+              reps: fallback.reps,
+              weightKg: fallback.weightKg,
+              source: PrefillSource.defaults,
+            );
 }

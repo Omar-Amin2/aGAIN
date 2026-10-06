@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'app_routes.dart';
 import 'config/app_info.dart';
 import 'screens/main_shell.dart';
+import 'screens/onboarding/onboarding_frame.dart';
 import 'screens/welcome_screen.dart';
 import 'state/settings_controller.dart';
 import 'state/training_profile.dart';
@@ -54,8 +55,28 @@ class WorkoutTrackerApp extends StatelessWidget {
 
 /// The main tabs once the lifter is past Welcome; Welcome before that. No
 /// account is needed for either.
-class AppGate extends StatelessWidget {
+///
+/// Welcome's "Start training" opens onboarding's questions over it. An app
+/// closed mid-way through them opens on question 1 again, its answers
+/// gone (roadmap §4.11).
+class AppGate extends StatefulWidget {
   const AppGate({super.key});
+
+  @override
+  State<AppGate> createState() => _AppGateState();
+}
+
+class _AppGateState extends State<AppGate> {
+  @override
+  void initState() {
+    super.initState();
+    final training = context.read<TrainingProfile>();
+    if (training.isOnboarded || !training.onboardingStarted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || context.read<TrainingProfile>().isOnboarded) return;
+      if (ModalRoute.of(context)?.isCurrent ?? false) startOnboarding(context);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

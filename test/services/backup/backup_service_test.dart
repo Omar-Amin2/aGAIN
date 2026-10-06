@@ -175,6 +175,15 @@ const _portable = <String, Object>{
   // The flags core's overrides travel with the level they override.
   'training.flag.restControls': false,
   'training.flag.formCues': true,
+  // P5a's answers, the gym's steps and the level-up prompt's state: the
+  // lifter's, like the level.
+  'training.daysPerWeek': 4,
+  'training.equipment': 'dumbbells',
+  'training.dumbbellStepKg': 2.0,
+  'training.machineStepKg': 2.5,
+  'training.suggestOwnRoutines': true,
+  'training.levelUp.count.beginner': 1,
+  'training.levelUp.snoozedUntil': 5,
 };
 
 /// Every backed-up table's rows by primary key, the photos and the

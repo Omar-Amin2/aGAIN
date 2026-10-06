@@ -137,6 +137,10 @@ void main() {
       expect(inCard('Legs', find.text('Not done yet · 1 exercise')), findsOneWidget);
       expect(inCard('Legs', find.text('Back Squat')), findsOneWidget);
 
+      // Clear of the floating "New routine".
+      await Scrollable.ensureVisible(tester.element(inCard('Legs', find.text('Start workout'))),
+          alignment: 0.5);
+      await tester.pumpAndSettle();
       await tester.tap(inCard('Legs', find.text('Start workout')));
       await tester.pumpAndSettle();
       expect(find.byType(ActiveSessionScreen), findsOneWidget);

@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:workout_tracker/data/beginner_friendly.dart';
 import 'package:workout_tracker/db/database_helper.dart';
 import 'package:workout_tracker/db/library_seed.dart';
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
@@ -321,5 +322,65 @@ void main() {
     expect(usage['press']!.sessions, 0);
     expect(usage['press']!.lastUsed, isNull);
     expect(usage.containsKey('row'), isFalse, reason: 'an unfinished workout is not history yet');
+  });
+
+  group('beginner-friendly (roadmap §4.9)', () {
+    test('the set: starter, swap and seed ids, and beginner strength exercises; nothing else',
+        () {
+      final ids = store.beginnerFriendlyIds;
+      expect(ids, containsAll(BeginnerFriendly.starterIds), reason: 'every starter exercise ships');
+      expect(ids, containsAll([for (final e in seedExercises) e.id]));
+      for (final e in store.all) {
+        final curated = BeginnerFriendly.starterIds.contains(e.id) ||
+            BeginnerFriendly.seedIds.contains(e.id) ||
+            BeginnerFriendly.swapIds.contains(e.id);
+        final byData = e.level == 'beginner' && e.category == 'strength';
+        expect(ids.contains(e.id), curated || byData, reason: '${e.name} (${e.level}, ${e.category})');
+      }
+      // The stretches stay out, but for a starter program's Superman.
+      expect({
+        for (final e in store.all)
+          if (e.category == 'stretching' && ids.contains(e.id)) e.id,
+      }, {'fedb-Superman'});
+      expect(ids.length, lessThan(store.all.length ~/ 2));
+      expect(BeginnerFriendly.idsIn(const [
+        Exercise(id: 'mine', name: 'Mine', muscleGroup: 'Arms', equipmentType: 'Band', isCustom: true),
+      ]), isEmpty, reason: 'custom exercises have no level');
+    });
+
+    test('beginnerOnly filters, and combines with the other filters', () {
+      final chest = store.search(muscleGroup: 'Chest', beginnerOnly: true);
+      expect(chest, isNotEmpty);
+      expect(chest.every((e) => store.beginnerFriendlyIds.contains(e.id) && e.muscleGroup == 'Chest'),
+          isTrue);
+      expect(chest.length, lessThan(store.search(muscleGroup: 'Chest').length));
+      expect(store.search(query: 'pec deck', beginnerOnly: true).first.name, 'Butterfly');
+    });
+
+    test('beginnerFirst ranks the beginner-friendly matches first and still finds everything', () {
+      final all = store.search(query: 'bench press');
+      final ranked = store.search(query: 'bench press', beginnerFirst: true);
+      expect(ranked.toSet(), all.toSet(), reason: 'a search finds everything');
+      final friendly = [for (final e in ranked) store.beginnerFriendlyIds.contains(e.id)];
+      expect(friendly.indexOf(false), greaterThan(0));
+      expect(friendly.skip(friendly.indexOf(false)), everyElement(isFalse),
+          reason: 'every beginner-friendly match comes first');
+      expect(ranked.first.name, 'Barbell Bench Press', reason: 'still best first among them');
+      // A–Z is the lifter's order: no ranking.
+      expect(store.search(query: 'bench press', beginnerFirst: true, sort: LibrarySort.az),
+          store.search(query: 'bench press', sort: LibrarySort.az));
+    });
+
+    test('ExerciseSearch.rankFirst alone', () {
+      const a = Exercise(id: 'a', name: 'Bench Press', muscleGroup: 'Chest', equipmentType: 'Barbell');
+      const b = Exercise(id: 'b', name: 'Bench Dip', muscleGroup: 'Arms', equipmentType: 'Bodyweight');
+      final search = ExerciseSearch([a, b]);
+      expect(search.search(query: 'bench press').first, a);
+      expect(search.search(query: 'bench', rankFirst: {'b'}), [b, a]);
+      expect(search.search(query: 'bench', rankFirst: {'b'}, sort: LibrarySort.az), [b, a],
+          reason: 'by name anyway');
+      expect(search.search(query: 'bench press', rankFirst: {'b'}), [a],
+          reason: 'only what matches');
+    });
   });
 }

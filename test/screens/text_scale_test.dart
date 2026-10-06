@@ -179,8 +179,9 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final semantics = tester.ensureSemantics();
-    // The app's own library, so the core lifts have demos; the harness's
-    // downloads fail, so each sheet shows the offline box.
+    // The app's own library, so exercises have demos. The harness's
+    // downloads fail, so a library exercise's sheet shows the offline box;
+    // a starter program's (Back Squat) ships its frames, so it shows them.
     final app = await pumpApp(tester,
         size: small,
         librarySeed: bundledLibrary,
@@ -205,7 +206,7 @@ void main() {
       }
     }
 
-    for (final id in ['seed-back-squat', 'seed-bench-press']) {
+    for (final id in ['fedb-Barbell_Shrug', 'fedb-Bent-Arm_Barbell_Pullover']) {
       unawaited(showExerciseDetails(shell, app.library.find(id)!));
       await tester.pumpAndSettle();
       await checkSheet(id);
@@ -217,9 +218,23 @@ void main() {
     unawaited(startWorkout(shell, routine: legs));
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('Details for Back Squat'));
-    await tester.pumpAndSettle();
-    await checkSheet('the workout');
+    // Not pumpAndSettle: the bundled frames loop.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.textContaining('Connect to the internet once'), findsNothing);
+    expect(
+        tester.widgetList<Image>(find.byType(Image)).map((i) => i.image).whereType<AssetImage>(),
+        isNotEmpty,
+        reason: 'the bundled start frame, offline');
+    for (final list in tester.stateList<ScrollableState>(find.byType(Scrollable)).toList()) {
+      if (!list.mounted || list.position.axis != Axis.vertical) continue;
+      list.position.jumpTo(list.position.maxScrollExtent);
+      await tester.pump();
+    }
     semantics.dispose();
+    // Close the sheet and the workout: the loop's timer must not outlive the test.
+    Navigator.of(shell).popUntil((r) => r.isFirst);
+    await tester.pump(const Duration(seconds: 1));
     // A RenderFlex overflow anywhere would have failed the test by now.
   }, variant: platforms);
 
