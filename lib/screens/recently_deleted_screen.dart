@@ -33,10 +33,10 @@ class RecentlyDeletedScreen extends StatelessWidget {
     final p = context.palette;
     final deleted = context.watch<HistoryStore>().recentlyDeleted;
     return GlassScaffold(
+      appBar: AppBar(title: const Text('Recently deleted')),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
+        padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xxl),
         children: [
-          const ScreenHeader(title: 'Recently deleted', showBack: true),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
             child: deleted.isEmpty

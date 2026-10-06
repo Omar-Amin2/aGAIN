@@ -4,10 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../services/upsell_policy.dart';
+import '../state/history_store.dart';
 import '../state/pro_controller.dart';
 import '../theme/layout.dart';
+import '../widgets/adaptive.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
+import '../widgets/main_drawer.dart';
 import 'history_screen.dart';
 import 'home_screen.dart';
 import 'routines_screen.dart';
@@ -25,8 +28,10 @@ enum AppTab {
   final UpsellPlace upsellPlace;
 }
 
-/// Tab container: floating glass tab bar on phones, glass side rail on
-/// tablets (expanded width).
+/// Tab container: floating glass tab bar on phones, a glass
+/// [NavigationRail] from 600 dp. The [MainDrawer] (end drawer) holds the
+/// places that aren't tabs; the Routines tab gets a floating "New …"
+/// button on Android.
 ///
 /// When the app comes back from the background to the tabs, Pro asks the
 /// store again (a renewal or refund made elsewhere) and lets it show a
@@ -45,6 +50,7 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   int _index = 0;
+  final _routines = RoutinesTabController();
 
   /// The app really left the screen (paused or hidden). A system prompt,
   /// such as the notification permission, or Control Center only makes it
@@ -60,6 +66,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _routines.dispose();
     super.dispose();
   }
 
@@ -90,36 +97,55 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     await pro.showStoreMessages(place: AppTab.values[_index].upsellPlace);
   }
 
-  static const _items = [
-    NavItem(Icons.home_outlined, Icons.home_rounded, 'Home'),
-    NavItem(Icons.list_alt_outlined, Icons.list_alt_rounded, 'Routines'),
-    NavItem(Icons.calendar_month_outlined, Icons.calendar_month_rounded, 'History'),
-    NavItem(Icons.insights_outlined, Icons.insights_rounded, 'Trends'),
-  ];
+  // Cupertino glyphs on iOS, Material elsewhere. History carries a badge
+  // while a workout is unfinished.
+  static List<NavItem> _items({required bool unfinished}) => [
+        NavItem(AppIcons.home, AppIcons.homeSelected, 'Home'),
+        NavItem(AppIcons.routines, AppIcons.routinesSelected, 'Routines'),
+        NavItem(AppIcons.history, AppIcons.historySelected, 'History',
+            badge: unfinished ? 'unfinished workout' : null),
+        NavItem(AppIcons.trends, AppIcons.trendsSelected, 'Trends'),
+      ];
 
   void _select(int i) {
     if (i != _index) setState(() => _index = i);
   }
 
+  void _openExercises() {
+    _routines.show(RoutinesSection.exercises);
+    _select(AppTab.routines.index);
+  }
+
   @override
   Widget build(BuildContext context) {
     final rail = context.useNavRail;
+    final unfinished = context.select<HistoryStore, bool>((h) => h.inProgress.isNotEmpty);
+    final items = _items(unfinished: unfinished);
     return GlassScaffold(
+      endDrawer: MainDrawer(onOpenExercises: _openExercises),
+      floatingActionButton: _index == AppTab.routines.index && RoutinesFab.shown
+          ? RoutinesFab(controller: _routines)
+          : null,
       sideRail: rail
-          ? GlassNavRail(items: _items, index: _index, onChanged: _select)
+          ? GlassNavRail(
+              items: items,
+              index: _index,
+              onChanged: _select,
+              trailing: const MenuAvatarButton(size: 40),
+            )
           : null,
       body: IndexedStack(
         index: _index,
-        children: const [
-          HomeScreen(),
-          RoutinesScreen(),
-          HistoryScreen(),
-          TrendsScreen(),
+        children: [
+          const HomeScreen(),
+          RoutinesScreen(controller: _routines),
+          const HistoryScreen(),
+          const TrendsScreen(),
         ],
       ),
       navigationBar: rail
           ? null
-          : GlassNavBar(items: _items, index: _index, onChanged: _select),
+          : GlassNavBar(items: items, index: _index, onChanged: _select),
     );
   }
 }

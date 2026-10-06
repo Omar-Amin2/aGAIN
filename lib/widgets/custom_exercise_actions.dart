@@ -60,7 +60,7 @@ class CustomExerciseMenu extends StatefulWidget {
   final ExerciseHolder? holder;
 
   /// "3 workouts and 1 routine": what [usage] counts, for messages.
-  static String describeUsage(ExerciseUsage usage) {
+  static String describeUsage(ExerciseReferences usage) {
     final parts = [
       if (usage.workouts > 0) plural(usage.workouts, 'workout'),
       if (usage.routines > 0) plural(usage.routines, 'routine'),
@@ -127,7 +127,7 @@ class _CustomExerciseMenuState extends State<CustomExerciseMenu> {
     final library = context.read<LibraryStore>();
     final nav = Navigator.of(context);
     final name = _exercise.name;
-    final ExerciseUsage usage;
+    final ExerciseReferences usage;
     try {
       usage = await library.usage(_exercise.id);
     } catch (e) {
@@ -172,7 +172,7 @@ class _CustomExerciseMenuState extends State<CustomExerciseMenu> {
     final from = _exercise;
     final into = await showMergeTargetSheet(context, from);
     if (into == null || !mounted) return;
-    final ExerciseUsage usage;
+    final ExerciseReferences usage;
     try {
       usage = await library.usage(from.id);
     } catch (e) {
@@ -216,7 +216,7 @@ class _CustomExerciseMenuState extends State<CustomExerciseMenu> {
 
   /// Deleting is blocked while something uses it: say what, and offer to
   /// hide it instead (or, when it is hidden already, just say so).
-  Future<void> _offerHide(ExerciseUsage usage) async {
+  Future<void> _offerHide(ExerciseReferences usage) async {
     final title = 'Can\'t delete ${_exercise.name}';
     final where = 'It\'s used in ${CustomExerciseMenu.describeUsage(usage)}.';
     if (_exercise.isArchived) {

@@ -1,0 +1,109 @@
+// Home: Up next in rotation, the Change sheet, one Freeform button.
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/models/routine.dart';
+import 'package:workout_tracker/screens/active_session_screen.dart';
+import 'package:workout_tracker/screens/home_screen.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
+
+import '../support/harness.dart';
+import '../support/workouts.dart';
+
+/// The Up next card's title (the 40 pt routine name).
+Finder upNext(String name) => find.descendant(
+    of: find.byType(HomeScreen), matching: find.byWidgetPredicate((w) => w is Text && w.data == name && (w.style?.fontSize ?? 0) >= 40));
+
+void main() {
+  testWidgets('Up next is the routine after the last one done, not the last one', (tester) async {
+    final app = await pumpApp(tester);
+    final [push, pull, _] = await savePushPullLegs(app);
+    await logFinished(app, push, ago: const Duration(days: 3));
+    await logFinished(app, pull, ago: const Duration(days: 1));
+    await tester.pumpAndSettle();
+
+    expect(upNext('Legs'), findsOneWidget);
+    expect(find.text('Not done yet · 1 exercise'), findsOneWidget);
+    expect(find.text('Back Squat'), findsOneWidget, reason: 'its exercises');
+
+    await tester.tap(find.text('Start workout'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller.session.routineId,
+        'legs');
+  });
+
+  testWidgets('"Change" picks another routine for Up next without starting it', (tester) async {
+    final app = await pumpApp(tester);
+    final [push, pull, legs] = await savePushPullLegs(app);
+    await logFinished(app, push, ago: const Duration(days: 3));
+    await logFinished(app, pull, ago: const Duration(days: 1));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(TextButton, 'Change'));
+    await tester.pumpAndSettle();
+    final radios = find.byType(RadioListTile<String>);
+    expect(radios, findsNWidgets(3));
+    expect(tester.widget<RadioGroup<String>>(find.byType(RadioGroup<String>)).groupValue, legs.id);
+    expect(find.text('Last done yesterday · 1 exercise'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(RadioListTile<String>, 'Push'));
+    await tester.pumpAndSettle();
+    expect(radios, findsNothing);
+    expect(find.byType(ActiveSessionScreen), findsNothing, reason: 'picking never starts');
+    expect(upNext('Push'), findsOneWidget);
+
+    // Finishing a workout hands Up next back to the rotation.
+    await logFinished(app, push, ago: const Duration(minutes: 90));
+    await tester.pumpAndSettle();
+    expect(upNext('Pull'), findsOneWidget);
+  });
+
+  testWidgets('no "Change" with a single routine to offer', (tester) async {
+    final app = await pumpApp(tester);
+    await savePushPullLegs(app);
+    await app.routines.delete('pull');
+    await app.routines.delete('legs');
+    await tester.pumpAndSettle();
+    expect(upNext('Push'), findsOneWidget);
+    expect(find.text('Change'), findsNothing);
+  });
+
+  testWidgets('one Freeform button, and no "All routines"', (tester) async {
+    final app = await pumpApp(tester);
+    await savePushPullLegs(app);
+    await tester.pumpAndSettle();
+    expect(find.text('All routines'), findsNothing);
+    final freeform = find.widgetWithText(OutlinedButton, 'Freeform workout');
+    expect(freeform, findsOneWidget);
+    await tester.tap(freeform);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller.isFreeform,
+        isTrue);
+  });
+
+  testWidgets('a routine with no exercises offers to add some instead of Start', (tester) async {
+    final app = await pumpApp(tester);
+    await app.routines.save(Routine(id: 'e', name: 'Empty', createdAt: DateTime(2026)), const []);
+    await tester.pumpAndSettle();
+    expect(upNext('Empty'), findsOneWidget);
+    expect(find.text('Start workout'), findsNothing);
+    await tester.tap(find.text('Add exercises to start'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Edit routine'), findsOneWidget);
+  });
+
+  testWidgets('"See all" is a text button to History', (tester) async {
+    final app = await pumpApp(tester);
+    final [push, _, _] = await savePushPullLegs(app);
+    await logFinished(app, push, ago: const Duration(days: 1));
+    await tester.pumpAndSettle();
+    final seeAll = find.widgetWithText(TextButton, 'See all');
+    await tester.ensureVisible(seeAll);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(seeAll).height, greaterThanOrEqualTo(48));
+    await tester.tap(seeAll);
+    await tester.pumpAndSettle();
+    final shell = tester.widget<IndexedStack>(
+        find.descendant(of: find.byType(MainShell), matching: find.byType(IndexedStack)));
+    expect(shell.index, AppTab.history.index);
+  });
+}

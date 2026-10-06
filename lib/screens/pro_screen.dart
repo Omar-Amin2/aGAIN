@@ -164,10 +164,10 @@ class _ProScreenState extends State<ProScreen> {
     final feature = _featureArg(context);
     final source = pro.source;
     return GlassScaffold(
+      appBar: AppBar(title: const Text('Pro')),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
+        padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xxl),
         children: [
-          const ScreenHeader(title: 'Pro', showBack: true),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
             child: Column(

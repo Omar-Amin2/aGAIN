@@ -5,11 +5,11 @@ import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/screens/trends_screen.dart';
 import 'package:workout_tracker/state/training_profile.dart';
-import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
+import '../support/navigation.dart';
 
 void main() {
   // Real glyph widths, for the layout checks.
@@ -17,8 +17,7 @@ void main() {
 
   testWidgets('Settings opens cleanly and the rest-alerts switch saves', (tester) async {
     final app = await pumpApp(tester);
-    await tester.tap(find.byType(UserAvatar)); // Home's "Profile and settings"
-    await tester.pumpAndSettle();
+    await openSettings(tester); // Home's avatar, then the drawer
     // A framework error (e.g. a ListTile painting under a glass fill) would
     // have failed the test by now.
     expect(find.byType(SettingsScreen), findsOneWidget);
@@ -32,13 +31,6 @@ void main() {
     expect(app.settings.restAlerts, isFalse);
     expect(app.prefs.getBool('settings.restAlerts'), isFalse);
   });
-
-  /// Opens Settings from Home's avatar.
-  Future<void> openSettings(WidgetTester tester) async {
-    await tester.tap(find.byType(UserAvatar));
-    await tester.pumpAndSettle();
-    expect(find.byType(SettingsScreen), findsOneWidget);
-  }
 
   testWidgets("'Your name' is saved as it is typed and greets the lifter on Home",
       (tester) async {

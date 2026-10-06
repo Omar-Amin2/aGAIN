@@ -50,6 +50,19 @@ void main() {
     expect(weeks.map((w) => w.weekStart),
         [DateTime(2026, 9, 14), DateTime(2026, 9, 21), DateTime(2026, 9, 28)]);
     expect(weeks.map((w) => w.volume), [900, 812.5, 270]);
+    expect(weeks.map((w) => w.sets), [2, 2, 1]);
+    expect(weeks.map((w) => w.sessions), [1, 1, 1]);
+  });
+
+  test('weekly time trained adds up the workouts\' lengths', () {
+    final timed = [
+      WorkoutSession(id: 'x', date: DateTime(2026, 9, 29, 9), durationSeconds: 3000),
+      WorkoutSession(id: 'y', date: DateTime(2026, 9, 30, 9), durationSeconds: 2400),
+    ];
+    final weeks =
+        StatsService.weeklyVolume(sessions: timed, setsBySession: const {}, now: now, weeks: 2);
+    expect(weeks.map((w) => w.durationSeconds), [0, 5400]);
+    expect(weeks.last.sets, 0, reason: 'no sets logged');
   });
 
   test('volume by muscle group', () {

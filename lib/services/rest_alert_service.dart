@@ -36,6 +36,16 @@ class PluginNotificationsGateway implements NotificationsGateway {
   PluginNotificationsGateway([FlutterLocalNotificationsPlugin? plugin])
       : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
+  /// Android's status-bar icon for the alert: a white stopwatch
+  /// (`res/drawable/ic_stat_rest.xml`, kept from resource shrinking by
+  /// `res/raw/keep.xml`). Android draws small icons as a silhouette, so the
+  /// full-colour launcher icon would show as a white square.
+  static const androidSmallIcon = '@drawable/ic_stat_rest';
+
+  /// The notification's accent on Android (icon and app name in the shade):
+  /// the plate red of the app icon, `PlateColors.red`.
+  static const androidAccent = Color(0xFFE0393E);
+
   final FlutterLocalNotificationsPlugin _plugin;
 
   IOSFlutterLocalNotificationsPlugin? get _ios => _plugin
@@ -49,7 +59,7 @@ class PluginNotificationsGateway implements NotificationsGateway {
     tzdata.initializeTimeZones();
     await _plugin.initialize(
       settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        android: AndroidInitializationSettings(androidSmallIcon),
         // Permission is asked before the first workout opens, not here.
         iOS: DarwinInitializationSettings(
           requestAlertPermission: false,
@@ -94,6 +104,8 @@ class PluginNotificationsGateway implements NotificationsGateway {
             importance: Importance.high,
             priority: Priority.high,
             category: AndroidNotificationCategory.alarm,
+            icon: androidSmallIcon,
+            color: androidAccent,
           ),
           // In the foreground the app already buzzes; only play the sound.
           iOS: DarwinNotificationDetails(

@@ -1,0 +1,110 @@
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+
+import 'app.dart';
+import 'models/routine.dart';
+import 'widgets/custom_exercise_actions.dart' show ExerciseHolder;
+import 'screens/exercise_library_screen.dart';
+import 'screens/progress_photos_screen.dart';
+import 'screens/routine_builder_screen.dart';
+import 'screens/settings_screen.dart';
+import 'widgets/adaptive.dart';
+
+/// The app's named routes (`MaterialApp.routes`). A route's arguments are
+/// a `Map` passed to `pushNamed` and read back with
+/// `ModalRoute.of(context)!.settings.arguments`:
+///
+/// | Route | Arguments | Returns |
+/// |---|---|---|
+/// | [home] | none | |
+/// | [settings] | none | |
+/// | [library] | `{'pickMode': bool, 'alreadyAdded': Set<String>, 'holder': ExerciseHolder}` | `List<Exercise>` in pick mode |
+/// | [routineBuilder] | `{'routine': Routine?}` (none for a new one) | |
+/// | [progressPhotos] | none | |
+///
+/// Callers use the typed helpers next to each screen ([openRoutineBuilder],
+/// [pickExercises]) rather than building the maps themselves. The workout
+/// screen isn't named: it is handed its controller ([adaptiveFullscreenRoute]).
+///
+/// The account, Pro and free-promise screens (`/account`, `/pro`,
+/// `/promise`), Back up and restore, Recently deleted and the import are
+/// pushed as page routes by their own `push`/`route()` helpers, which hand
+/// them a controller or arguments, so they aren't in [table].
+abstract final class AppRoutes {
+  static const home = '/';
+  static const settings = '/settings';
+  static const library = '/library';
+  static const routineBuilder = '/routine-builder';
+
+  static const progressPhotos = '/progress-photos';
+
+  static final Map<String, WidgetBuilder> table = {
+    home: (_) => const AppGate(),
+    settings: (_) => const SettingsScreen(),
+    library: (context) {
+      final args = _arguments(context);
+      return ExerciseLibraryScreen(
+        pickMode: args['pickMode'] as bool? ?? false,
+        alreadyAdded: {...?(args['alreadyAdded'] as Iterable<Object?>?)?.cast<String>()},
+        holder: args['holder'] as ExerciseHolder?,
+      );
+    },
+    // The builder reads its routine once, in initState, so it gets it here
+    // rather than looking the arguments up itself.
+    routineBuilder: (context) =>
+        RoutineBuilderScreen(routine: _arguments(context)['routine'] as Routine?),
+    progressPhotos: (_) => const ProgressPhotosScreen(),
+  };
+
+  static Map<Object?, Object?> _arguments(BuildContext context) =>
+      ModalRoute.of(context)!.settings.arguments as Map<Object?, Object?>? ?? const {};
+
+  /// Any other name lands on Home. At launch it is Home; pushed from inside
+  /// the app, it goes back to the Home underneath instead of stacking a
+  /// second copy of the tabs.
+  static Route<void> unknown(RouteSettings settings) {
+    debugPrint('Unknown route ${settings.name}: back to Home');
+    return PageRouteBuilder<void>(
+      settings: settings,
+      // Over the tabs, the frame before it pops shows them, not a blank.
+      opaque: false,
+      transitionDuration: Duration.zero,
+      reverseTransitionDuration: Duration.zero,
+      pageBuilder: (_, _, _) => const _BackToHome(),
+    );
+  }
+}
+
+class _BackToHome extends StatefulWidget {
+  const _BackToHome();
+
+  @override
+  State<_BackToHome> createState() => _BackToHomeState();
+}
+
+class _BackToHomeState extends State<_BackToHome> {
+  bool _first = true;
+  bool _leaving = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _first = ModalRoute.of(context)?.isFirst ?? true;
+    if (!_first && !_leaving) {
+      _leaving = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _first ? const AppGate() : const SizedBox.shrink();
+}
+
+/// A full-screen page that slides up over the tabs: a [CupertinoPageRoute]
+/// on iOS, a [MaterialPageRoute] elsewhere. The workout screen opens in one,
+/// with its controller passed to its constructor.
+Route<T> adaptiveFullscreenRoute<T>({required WidgetBuilder builder}) => AppPlatform.isIOS
+    ? CupertinoPageRoute<T>(fullscreenDialog: true, builder: builder)
+    : MaterialPageRoute<T>(fullscreenDialog: true, builder: builder);

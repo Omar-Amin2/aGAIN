@@ -15,17 +15,12 @@ import 'package:workout_tracker/screens/workout_launcher.dart';
 import 'package:workout_tracker/services/billing/entitlement_cache.dart';
 import 'package:workout_tracker/services/upsell_policy.dart';
 import 'package:workout_tracker/state/account_controller.dart';
-import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/pro_gate.dart';
 
 import '../support/harness.dart';
+import '../support/navigation.dart';
 
 void main() {
-  Future<void> openSettings(WidgetTester tester) async {
-    await tester.tap(find.byType(UserAvatar)); // Home's "Profile and settings"
-    await tester.pumpAndSettle();
-    expect(find.byType(SettingsScreen), findsOneWidget);
-  }
 
   /// The app goes to the background and comes back, through every state the
   /// engine reports on the way (AppLifecycleListener asserts on skipped ones).

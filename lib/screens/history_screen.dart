@@ -13,12 +13,36 @@ import '../utils/units.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass_nav_bar.dart';
+import '../widgets/history_calendar.dart';
+import '../widgets/resume_banner.dart';
 import '../widgets/session_tile.dart';
 import 'main_shell.dart';
 import 'recently_deleted_screen.dart';
 import 'routine_builder_screen.dart';
 
-/// Screen 8: past sessions grouped by day / week / month.
+/// How History shows the workouts: a list grouped by day, week or month,
+/// or a calendar.
+enum HistoryView {
+  day('Day'),
+  week('Week'),
+  month('Month'),
+  calendar('Calendar');
+
+  const HistoryView(this.label);
+  final String label;
+
+  /// The list's grouping; null for the calendar.
+  HistoryPeriod? get period => switch (this) {
+        HistoryView.day => HistoryPeriod.day,
+        HistoryView.week => HistoryPeriod.week,
+        HistoryView.month => HistoryPeriod.month,
+        HistoryView.calendar => null,
+      };
+}
+
+/// Screen 8: past sessions grouped by day / week / month, or on a calendar
+/// with the week streak, under any unfinished workout (the tab is badged
+/// while there is one).
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
 
@@ -27,7 +51,7 @@ class HistoryScreen extends StatefulWidget {
 }
 
 class _HistoryScreenState extends State<HistoryScreen> {
-  HistoryPeriod _period = HistoryPeriod.week;
+  HistoryView _view = HistoryView.week;
 
   @override
   Widget build(BuildContext context) {
@@ -36,7 +60,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final hasRoutines = context.watch<RoutineStore>().routines.isNotEmpty;
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final weekStart = context.select<SettingsController, int>((s) => s.weekStart);
-    final groups = groupSessions(history.sessions, _period, firstWeekday: weekStart);
+    final period = _view.period;
+    final groups = period == null
+        ? const <SessionGroup>[]
+        : groupSessions(history.sessions, period, firstWeekday: weekStart);
 
     return ListView(
       padding: EdgeInsets.only(bottom: navClearance(context)),
@@ -55,64 +82,90 @@ class _HistoryScreenState extends State<HistoryScreen> {
               ),
           ],
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-          child: history.sessions.isEmpty
-              ? EmptyState(
-                  icon: Icons.calendar_month_rounded,
-                  title: 'No workouts yet',
-                  message: hasRoutines
-                      ? 'Finish a workout and it\'ll appear here, grouped by day, week or month.'
-                      : 'Create your first routine, then log a workout — it\'ll appear here.',
-                  actionLabel: hasRoutines ? 'Go to routines' : 'Create a routine',
-                  onAction: () => hasRoutines
-                      ? MainShell.goTo(context, AppTab.routines)
-                      : openRoutineBuilder(context),
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    GlassSegmented<HistoryPeriod>(
-                      values: HistoryPeriod.values,
-                      selected: _period,
-                      labelOf: (v) => switch (v) {
-                        HistoryPeriod.day => 'Day',
-                        HistoryPeriod.week => 'Week',
-                        HistoryPeriod.month => 'Month',
-                      },
-                      onChanged: (v) => setState(() => _period = v),
-                    ),
-                    for (final g in groups) ...[
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(
-                            AppSpacing.cardInset, AppSpacing.xl, AppSpacing.cardInset, AppSpacing.sm),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(g.label,
-                                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                            ),
-                            Text(
-                              '${g.sessions.length} workout${g.sessions.length == 1 ? '' : 's'} · '
-                              '${formatCompact(unit.fromKg(g.sessions.fold(0.0, (v, s) => v + StatsService.totalVolume(history.setsFor(s.id)))))} ${unit.label}',
-                              style: TextStyle(color: p.textTertiary, fontSize: 12.5),
-                            ),
-                          ],
-                        ),
-                      ),
-                      AdaptiveColumns(
-                        minItemWidth: 360,
-                        runSpacing: 0,
+        // What the tab's badge points at.
+        for (final open in history.inProgress)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.md),
+            child: ResumeBanner(session: open),
+          ),
+        if (history.sessions.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            child: EmptyState(
+              icon: Icons.calendar_month_rounded,
+              title: 'No workouts yet',
+              message: hasRoutines
+                  ? 'Finish a workout and it\'ll appear here, grouped by day, week or month.'
+                  : 'Create your first routine, then log a workout — it\'ll appear here.',
+              actionLabel: hasRoutines ? 'Go to routines' : 'Create a routine',
+              onAction: () => hasRoutines
+                  ? MainShell.goTo(context, AppTab.routines)
+                  : openRoutineBuilder(context),
+            ),
+          )
+        else ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            child: GlassSegmented<HistoryView>(
+              values: HistoryView.values,
+              selected: _view,
+              labelOf: (v) => v.label,
+              onChanged: (v) => setState(() => _view = v),
+            ),
+          ),
+          if (period == null)
+            LayoutBuilder(
+              // Each day is a 48 dp target: on a 360 dp phone that takes a
+              // narrower margin than the list's.
+              builder: (context, c) => Padding(
+                padding: EdgeInsets.fromLTRB(
+                    _calendarGutter(c.maxWidth), AppSpacing.lg, _calendarGutter(c.maxWidth), 0),
+                child: HistoryCalendar(sessions: history.sessions, firstWeekday: weekStart),
+              ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final g in groups) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.cardInset, AppSpacing.xl, AppSpacing.cardInset, AppSpacing.sm),
+                      child: Row(
                         children: [
-                          for (final s in g.sessions)
-                            SessionTile(session: s, showDay: _period != HistoryPeriod.day),
+                          Expanded(
+                            child: Text(g.label,
+                                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                          ),
+                          Text(
+                            '${g.sessions.length} workout${g.sessions.length == 1 ? '' : 's'} · '
+                            '${formatCompact(unit.fromKg(g.sessions.fold(0.0, (v, s) => v + StatsService.totalVolume(history.setsFor(s.id)))))} ${unit.label}',
+                            style: TextStyle(color: p.textTertiary, fontSize: 12.5),
+                          ),
                         ],
                       ),
-                    ],
+                    ),
+                    AdaptiveColumns(
+                      minItemWidth: 360,
+                      runSpacing: 0,
+                      children: [
+                        for (final s in g.sessions)
+                          SessionTile(session: s, showDay: period != HistoryPeriod.day),
+                      ],
+                    ),
                   ],
-                ),
-        ),
+                ],
+              ),
+            ),
+        ],
       ],
     );
   }
 }
+
+/// The calendar's side margin in [width]: the list's, unless a month in one
+/// column would then make its days narrower than 48 dp.
+double _calendarGutter(double width) =>
+    (width - 2 * AppSpacing.lg) / 7 >= 48 ? AppSpacing.lg : AppSpacing.sm;

@@ -17,11 +17,11 @@ import 'package:workout_tracker/screens/welcome_screen.dart';
 import 'package:workout_tracker/services/document_picker.dart';
 import 'package:workout_tracker/services/import/import_service.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
-import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
+import '../support/navigation.dart';
 
 PickedDocument _doc(String name, [String? text]) => PickedDocument(
       name: name,
@@ -35,8 +35,7 @@ Future<int> _count(Database db, String table) async =>
 
 /// Opens the import screen from Settings › Data.
 Future<void> _openImport(WidgetTester tester) async {
-  await tester.tap(find.byType(UserAvatar));
-  await tester.pumpAndSettle();
+  await openSettings(tester);
   await tester.ensureVisible(find.text('Import from Strong or Hevy'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('Import from Strong or Hevy'));

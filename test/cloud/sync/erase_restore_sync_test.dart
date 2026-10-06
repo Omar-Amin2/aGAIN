@@ -67,6 +67,8 @@ void main() {
       exports: CsvExportService(db, directory: () => sub('exports')),
       routineFiles: RoutineShareFiles(directory: () => sub('routines')),
       temporaryFiles: TemporaryFiles(directory: () => sub('temporary')),
+      favorites: await openTestFavorites(),
+      progressPhotos: await openTestProgressPhotos(dir),
       sync: d.engine,
     );
     return (eraser, backup);

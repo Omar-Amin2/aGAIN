@@ -12,6 +12,7 @@ import '../models/set_entry.dart';
 import '../models/workout_session.dart';
 import '../services/import/imported_workout.dart';
 import '../services/import/workout_csv_parser.dart';
+import '../state/favorites_store.dart';
 import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
 import 'repositories/exercise_repository.dart';
@@ -34,13 +35,20 @@ class DemoSeeder {
   static const displayName = 'Alex Demo';
   static const level = ExperienceLevel.intermediate;
 
+  /// What the demo lifter has starred: the Favorites card and the ★ in the
+  /// library have something to show, and the viva's "star syncs" step
+  /// starts from a list. Ids missing from the library are skipped.
+  static const favoriteIds = ['seed-bench-press', 'seed-back-squat', 'fedb-Dumbbell_Lunges'];
+
   /// Seeds an empty database and returns true; returns false, changing
   /// nothing, once there are routines. With [settings] and [training], the
-  /// lifter is also named [displayName] and onboarded at [level].
+  /// lifter is also named [displayName] and onboarded at [level]; with
+  /// [favorites], [favoriteIds] are starred.
   Future<bool> seedIfEmpty({
     DateTime? now,
     SettingsController? settings,
     TrainingProfile? training,
+    FavoritesStore? favorites,
   }) async {
     final hasRoutines =
         Sqflite.firstIntValue(await _db.rawQuery('SELECT COUNT(*) FROM routines'))! > 0;
@@ -205,6 +213,12 @@ class DemoSeeder {
         type: GoalType.targetOneRepMax,
         targetValue: 140,
         targetExerciseId: 'seed-back-squat'));
+
+    if (favorites != null) {
+      for (final id in favoriteIds) {
+        if (known.contains(id) && !favorites.contains(id)) await favorites.toggle(id);
+      }
+    }
 
     await settings?.setDisplayName(displayName);
     await training?.completeOnboarding(level: level);

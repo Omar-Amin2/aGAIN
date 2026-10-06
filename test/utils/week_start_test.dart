@@ -43,11 +43,12 @@ void main() {
     });
   });
 
+  WorkoutSession at(String id, DateTime d) => WorkoutSession(id: id, date: d, durationSeconds: 60);
+  SetEntry set(String session) => SetEntry(
+      id: session, sessionId: session, exerciseId: 'x', actualReps: 10, actualWeight: 10,
+      setNumber: 1);
+
   group('a Saturday week', () {
-    WorkoutSession at(String id, DateTime d) => WorkoutSession(id: id, date: d, durationSeconds: 60);
-    SetEntry set(String session) => SetEntry(
-        id: session, sessionId: session, exerciseId: 'x', actualReps: 10, actualWeight: 10,
-        setNumber: 1);
     final sessions = [
       at('fri', DateTime(2026, 10, 2, 19)), // the week of Sat 26 Sep
       at('sat', DateTime(2026, 10, 3, 9)), // starts the week of Sat 3 Oct
@@ -85,6 +86,62 @@ void main() {
       expect(progress.current, 2);
       expect(StatsService.sessionsInWeekOf(sessions, now, firstWeekday: sun), 1,
           reason: 'a Sunday week leaves out Saturday');
+    });
+  });
+
+  group("Saturday weeks across Egypt's clock changes", () {
+    // Egypt moves its clocks at midnight: forward on Fri 24 Apr 2026, back
+    // on Fri 30 Oct. Run with TZ=Africa/Cairo to check them (elsewhere these
+    // pass trivially): counting back in 24-hour steps put Fri 30 Oct's week
+    // at 01:00 on Sat 24 Oct, a week of its own. P2 counted calendar days for
+    // Monday weeks; this is the same with main's week-start setting.
+    test("every hour around each change starts its week at Saturday midnight", () {
+      for (final (from, to) in [
+        (DateTime(2026, 4, 11), DateTime(2026, 5, 9)),
+        (DateTime(2026, 10, 17), DateTime(2026, 11, 14)),
+      ]) {
+        for (var day = from; day.isBefore(to); day = DateTime(day.year, day.month, day.day + 1)) {
+          for (final hour in [0, 1, 12, 23]) {
+            final d = DateTime(day.year, day.month, day.day, hour, 30);
+            final start = StatsService.startOfWeek(d, firstWeekday: sat);
+            final back = (day.weekday - sat) % 7;
+            expect(start, DateTime(day.year, day.month, day.day - back), reason: '$d');
+            expect((start.hour, start.minute, start.weekday), (0, 0, sat), reason: '$d');
+          }
+        }
+      }
+    });
+
+    test('History, the weekly chart, the weekly goal and the streak each see one week', () {
+      // Sat 24 to Fri 30 Oct 2026: the clocks go back as Friday begins.
+      final sessions = [
+        at('before', DateTime(2026, 10, 23, 23, 59)), // the week of Sat 17 Oct
+        at('sat', DateTime(2026, 10, 24, 0, 30)),
+        at('thu', DateTime(2026, 10, 29, 22, 30)),
+        at('fri', DateTime(2026, 10, 30, 0, 30)),
+        at('fri-late', DateTime(2026, 10, 30, 23, 59)),
+        at('next', DateTime(2026, 10, 31)), // starts the week of Sat 31 Oct
+      ];
+      final sets = {for (final s in sessions) s.id: [set(s.id)]};
+      final now = DateTime(2026, 10, 31, 12);
+
+      final groups = groupSessions(sessions, HistoryPeriod.week, now: now, firstWeekday: sat);
+      expect(groups.map((g) => g.key),
+          [DateTime(2026, 10, 31), DateTime(2026, 10, 24), DateTime(2026, 10, 17)]);
+      expect(groups.map((g) => g.label).take(2), ['This week', 'Last week']);
+      expect({for (final s in groups[1].sessions) s.id}, {'sat', 'thu', 'fri', 'fri-late'});
+
+      final weeks = StatsService.weeklyVolume(
+          sessions: sessions, setsBySession: sets, now: now, weeks: 3, firstWeekday: sat);
+      expect(weeks.map((w) => w.weekStart),
+          [DateTime(2026, 10, 17), DateTime(2026, 10, 24), DateTime(2026, 10, 31)]);
+      expect(weeks.map((w) => w.sessions), [1, 4, 1]);
+
+      expect(StatsService.sessionsInWeekOf(sessions, DateTime(2026, 10, 30, 23), firstWeekday: sat),
+          4);
+      expect(weekStreak([for (final s in sessions) s.date], now: now, firstWeekday: sat), 3);
+      expect(weekStreak([for (final s in sessions) s.date], now: now), 2,
+          reason: 'Monday weeks: 19 and 26 Oct');
     });
   });
 

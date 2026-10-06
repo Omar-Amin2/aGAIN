@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Android 11 and below (API 30 and lower): the same include list as
-  data_extraction_rules.xml, in the older full-backup-content format.
+  data_extraction_rules.xml's cloud backup, in the older full-backup-content
+  format. These versions have one list for Drive backup and device
+  transfer, so the progress photos, which data_extraction_rules.xml sends
+  by device transfer only (Drive backup's 25 MB quota), are left out here.
 -->
 <full-backup-content>
     <include domain="database" path="." />
     <include domain="sharedpref" path="FlutterSharedPreferences.xml" />
     <include domain="root" path="app_flutter/machine_photos" />
+    <include domain="root" path="app_flutter/favorites.hive" />
 </full-backup-content>

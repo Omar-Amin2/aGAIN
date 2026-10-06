@@ -21,11 +21,11 @@ import 'package:workout_tracker/state/account_controller.dart';
 import 'package:workout_tracker/theme/layout.dart';
 import 'package:workout_tracker/utils/csv.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
-import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
+import '../support/navigation.dart';
 
 final _start = DateTime(2026, 1, 5, 18);
 
@@ -57,11 +57,8 @@ Future<void> _seedWorkout(Database db, {int sets = 2, bool custom = false}) asyn
   }
 }
 
-Future<void> _openSettings(WidgetTester tester) async {
-  await tester.tap(find.byType(UserAvatar));
-  await tester.pumpAndSettle();
-  expect(find.byType(SettingsScreen), findsOneWidget);
-}
+/// Avatar, then the drawer's Settings (`support/navigation.dart`).
+Future<void> _openSettings(WidgetTester tester) => openSettings(tester);
 
 Future<void> _tapRow(WidgetTester tester, String text) async {
   await tester.ensureVisible(find.text(text));
@@ -422,12 +419,13 @@ void main() {
       // Close the sheet (it is taller than the barrier left above it).
       Navigator.of(tester.element(find.textContaining('Hidden: it isn\'t'))).pop();
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).first, '');
+      // Searched for, it isn't found; the library's other rows are.
+      await tester.enterText(find.byType(TextField).first, 'row');
       await tester.pump();
 
       expect(inList('Meadows Row'), findsNothing);
-      expect(inList('Back Squat'), findsOneWidget);
-      // At the end of the muscle chips.
+      expect(inList('Seated Cable Row'), findsOneWidget);
+      // At the end of the filter chips.
       await tester.scrollUntilVisible(find.text('Hidden (1)'), 200,
           scrollable: find
               .descendant(

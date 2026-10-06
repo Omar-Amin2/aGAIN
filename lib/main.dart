@@ -34,10 +34,13 @@ import 'services/routine_share.dart';
 import 'services/temporary_files.dart';
 import 'state/account_controller.dart';
 import 'state/account_links.dart';
+import 'state/favorites_store.dart';
 import 'state/goal_store.dart';
+import 'state/hive_boxes.dart';
 import 'state/history_store.dart';
 import 'state/library_store.dart';
 import 'state/pro_controller.dart';
+import 'state/progress_photo_store.dart';
 import 'state/rest_timer_controller.dart';
 import 'state/routine_store.dart';
 import 'state/settings_controller.dart';
@@ -60,6 +63,11 @@ Future<void> main() async {
   final demos = await DemoService.init();
   final restAlerts = RestAlertService();
   await restAlerts.init();
+  // Hive holds small device-local documents (favorites, progress photos);
+  // SQLite the relational data, SharedPreferences the settings.
+  await initHive();
+  final favorites = await FavoritesStore.open();
+  final progressPhotos = await ProgressPhotoStore.open(photos.documents);
 
   final exerciseRepo = ExerciseRepository(db);
   final routineRepo = RoutineRepository(db);
@@ -88,7 +96,8 @@ Future<void> main() async {
 
   // `flutter run --dart-define=DEMO_DATA=true`: sample data for demos.
   if (DemoSeeder.enabled) {
-    await DemoSeeder(db).seedIfEmpty(settings: settings, training: training);
+    await DemoSeeder(db)
+        .seedIfEmpty(settings: settings, training: training, favorites: favorites);
   }
 
   final library = LibraryStore(exerciseRepo, photos);
@@ -108,20 +117,25 @@ Future<void> main() async {
     history.load(),
     goals.load(),
   ]);
+  // Stars on exercises that are gone (a deleted custom one), and from now
+  // on a merge or delete moves or drops its star.
+  await favorites.prune(library.byId.keys);
+  linkFavoritesToLibrary(library, favorites);
 
   final csvExport = CsvExportService(db);
   final importService = ImportService(db);
-  // Later storage (P2's Hive boxes and progress photos) adds a section in
+  // The Hive boxes and progress photos add their sections in
   // AppStorage.register; v7 lists sync's tables in BackupTables.
   final backup = BackupService.standard(
     db: db,
     prefs: prefs,
     machinePhotos: () async => photos.directory,
   );
-  // Later storage (P2's Hive boxes and progress photos) registers its erase
-  // step and backup section in AppStorage.register. P9 passes its sync
-  // engine there too (`sync:`), so an erase or a restore keeps sync's
-  // bookkeeping right; main has no engine yet, so nothing uploads.
+  // Every store outside the database and the preferences (P2's Hive boxes
+  // and progress photos too) registers its erase step and backup section
+  // in AppStorage.register. P9 passes its sync engine there too (`sync:`),
+  // so an erase or a restore keeps sync's bookkeeping right; main has no
+  // engine yet, so nothing uploads.
   final eraser = DataEraser(db: db, prefs: prefs, photos: photos, loadLibrary: LibrarySeed.load);
   AppStorage.register(
     eraser: eraser,
@@ -129,6 +143,8 @@ Future<void> main() async {
     exports: csvExport,
     routineFiles: const RoutineShareFiles(),
     temporaryFiles: const TemporaryFiles(),
+    favorites: favorites,
+    progressPhotos: progressPhotos,
   );
   eraser.addStep('rest alert', restAlerts.cancel);
   // iOS: the demo cache and the safety copies stay out of iCloud backups
@@ -177,6 +193,8 @@ Future<void> main() async {
         eraser: eraser,
         importService: importService,
         backup: backup,
+        favorites: favorites,
+        progressPhotos: progressPhotos,
       ),
       child: const WorkoutTrackerApp(),
     ),
@@ -206,6 +224,8 @@ List<SingleChildWidget> appProviders({
   required DataEraser eraser,
   required ImportService importService,
   required BackupService backup,
+  required FavoritesStore favorites,
+  required ProgressPhotoStore progressPhotos,
   FileSharer fileSharer = const SystemFileSharer(),
   DocumentPicker documentPicker = const SystemDocumentPicker(),
   RoutineShareFiles routineFiles = const RoutineShareFiles(),
@@ -219,6 +239,9 @@ List<SingleChildWidget> appProviders({
       Provider<RestAlerts>.value(value: restAlerts),
       Provider.value(value: sessionRepo),
       Provider.value(value: profileRepo),
+      // Views listen to the boxes themselves (`favorites.listenable()`).
+      Provider.value(value: favorites),
+      Provider.value(value: progressPhotos),
       ChangeNotifierProvider.value(value: settings),
       ChangeNotifierProvider.value(value: training),
       ChangeNotifierProvider.value(value: library),

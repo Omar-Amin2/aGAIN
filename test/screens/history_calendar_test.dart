@@ -1,0 +1,194 @@
+// History › Calendar (Hevy H19): the week streak and rest days, a month
+// grid per month with workout days filled, and a workout day opening its
+// workout (or a list of them).
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
+import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/screens/history_screen.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/utils/date_grouping.dart';
+import 'package:workout_tracker/widgets/common.dart';
+import 'package:workout_tracker/widgets/history_calendar.dart';
+import 'package:workout_tracker/widgets/session_tile.dart';
+
+import '../support/fonts.dart';
+import '../support/harness.dart';
+
+DateTime get _today => DateUtils.dateOnly(DateTime.now());
+
+var _n = 0;
+
+/// A finished one-set workout [daysAgo] days back at [hour].
+Future<void> _log(AppHarness app, int daysAgo, {int hour = 9}) async {
+  final id = 'cal-${_n++}';
+  final start = DateTime(_today.year, _today.month, _today.day - daysAgo, hour);
+  await app.sessions.insertSession(WorkoutSession(id: id, date: start, durationSeconds: 0));
+  await app.sessions.insertSet(SetEntry(
+    id: '$id-1',
+    sessionId: id,
+    exerciseId: 'seed-back-squat',
+    actualReps: 5,
+    actualWeight: 100,
+    setNumber: 1,
+    loggedAt: start.add(const Duration(minutes: 5)),
+  ));
+  await app.sessions.finishSession(id, 3000, start.add(const Duration(minutes: 50)));
+}
+
+Future<void> _openCalendar(WidgetTester tester, AppHarness app) async {
+  await app.history.load();
+  MainShell.goTo(
+      tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
+      AppTab.history);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Calendar'));
+  await tester.pumpAndSettle();
+  expect(find.byType(HistoryCalendar), findsOneWidget);
+}
+
+/// The workout day [day] as a screen reader finds it.
+Finder _day(DateTime day) =>
+    find.bySemanticsLabel(RegExp('^${RegExp.escape(DateFormat.MMMMEEEEd().format(day))}(, today)?, '));
+
+void main() {
+  setUpAll(loadAppFonts);
+
+  testWidgets('Calendar is a fourth view: the streak, rest days and this month', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final app = await pumpApp(tester);
+    await _log(app, 3);
+    await _openCalendar(tester, app);
+
+    final dates = [for (final s in app.history.sessions) s.date];
+    final streak = weekStreak(dates, now: DateTime.now());
+    StatTile tile(String label) =>
+        tester.widget<StatTile>(find.ancestor(of: find.text(label), matching: find.byType(StatTile)));
+    expect(tile(streak == 1 ? 'week in a row' : 'weeks in a row').value, '$streak');
+    expect(tile('rest days').value, '3', reason: 'three days since the workout');
+    expect(find.text(DateFormat.yMMMM().format(_today)), findsOneWidget);
+
+    final day = DateTime(_today.year, _today.month, _today.day - 3);
+    expect(_day(day), findsOneWidget, reason: 'the workout day is a labelled button');
+    expect(tester.getSemantics(_day(day)), isSemantics(isButton: true, hasTapAction: true));
+    semantics.dispose();
+  });
+
+  testWidgets('a workout day opens its workout; a day with two lists them', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final app = await pumpApp(tester);
+    await _log(app, 1);
+    await _log(app, 0, hour: 6);
+    await _log(app, 0, hour: 7);
+    await _openCalendar(tester, app);
+    expect(find.text('Today'), findsOneWidget, reason: 'trained today: no rest days');
+
+    await tester.tap(_day(_today.subtract(const Duration(days: 1))));
+    await tester.pumpAndSettle();
+    expect(find.text('Change date'), findsOneWidget, reason: 'the workout\'s own sheet');
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    expect(find.bySemanticsLabel(RegExp(r', today, 2 workouts$')), findsOneWidget);
+    await tester.tap(_day(_today));
+    await tester.pumpAndSettle();
+    expect(find.text(DateFormat.MMMMEEEEd().format(_today)), findsOneWidget);
+    expect(find.byType(SessionTile), findsNWidgets(2));
+    await tester.tap(find.byType(SessionTile).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Change date'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('months go back to the first workout, six at a time', (tester) async {
+    final app = await pumpApp(tester);
+    await _log(app, 0);
+    await _log(app, 300); // about ten months back
+    await _openCalendar(tester, app);
+    final firstMonth = DateTime(_today.year, _today.month, _today.day - 300);
+    final months = (_today.year - firstMonth.year) * 12 + _today.month - firstMonth.month + 1;
+
+    Finder header(DateTime m) => find.text(DateFormat.yMMMM().format(m));
+    final oldest = find.text(DateFormat.yMMMM().format(firstMonth));
+    expect(oldest, findsNothing);
+    final list = find.descendant(of: find.byType(HistoryScreen), matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(find.text('Show earlier months'), 300, scrollable: list);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show earlier months'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(oldest, 300, scrollable: list);
+    await tester.pumpAndSettle();
+    expect(oldest, findsOneWidget);
+    expect(find.text('Show earlier months'), findsNothing, reason: 'all $months months shown');
+    expect(header(DateTime(firstMonth.year, firstMonth.month - 1)), findsNothing,
+        reason: 'nothing before the first workout');
+  });
+
+  for (final size in [const Size(360, 640), phoneSize, const Size(1024, 768)]) {
+    testWidgets('at ${size.width.toInt()} dp every workout day is a 48 dp target', (tester) async {
+      final semantics = tester.ensureSemantics();
+      tester.platformDispatcher.textScaleFactorTestValue = size.width == 360 ? 1.3 : 1;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final app = await pumpApp(tester, size: size);
+      for (final d in [0, 2, 4, 9, 16]) {
+        await _log(app, d);
+      }
+      await _openCalendar(tester, app);
+      expect(tester.takeException(), isNull);
+      final day = _day(_today);
+      expect(tester.getSize(day).width, greaterThanOrEqualTo(48));
+      for (final g in [androidTapTargetGuideline, labeledTapTargetGuideline]) {
+        await expectLater(tester, meetsGuideline(g));
+      }
+      semantics.dispose();
+    });
+  }
+
+  for (final (first, name) in [(DateTime.monday, 'Monday'), (DateTime.saturday, 'Saturday')]) {
+    testWidgets('with weeks starting on $name, the months and the streak start on $name',
+        (tester) async {
+      final app = await pumpApp(tester, prefs: {'settings.weekStart': first});
+      expect(app.settings.weekStart, first);
+      await _log(app, 0);
+      await _openCalendar(tester, app);
+      expect(tester.widget<HistoryCalendar>(find.byType(HistoryCalendar)).firstWeekday, first);
+
+      // This month's first day sits in the column of its weekday, counted
+      // from the first weekday.
+      final month = DateTime(_today.year, _today.month);
+      final grid = find.byType(GridView).first;
+      final one = find.descendant(of: grid, matching: find.text('1')).first;
+      final column = ((tester.getCenter(one).dx - tester.getTopLeft(grid).dx) /
+              (tester.getSize(grid).width / 7))
+          .floor();
+      expect(column, (month.weekday - first) % 7);
+
+      // The weekday initials above the grid start from it too.
+      final initials = [
+        for (var i = 0; i < 7; i++)
+          DateFormat.E().format(DateTime(2026, 1, 5 + (first - DateTime.monday) + i))[0],
+      ];
+      final row = find.ancestor(of: find.text(initials[1]).first, matching: find.byType(Row)).first;
+      expect([for (final t in tester.widgetList<Text>(find.descendant(of: row, matching: find.byType(Text)))) t.data],
+          initials);
+
+      final dates = [for (final s in app.history.sessions) s.date];
+      StatTile tile(String label) =>
+          tester.widget<StatTile>(find.ancestor(of: find.text(label), matching: find.byType(StatTile)));
+      final streak = weekStreak(dates, now: DateTime.now(), firstWeekday: first);
+      expect(tile(streak == 1 ? 'week in a row' : 'weeks in a row').value, '$streak');
+    });
+  }
+
+  testWidgets('switching back to a list keeps the grouping working', (tester) async {
+    final app = await pumpApp(tester);
+    await _log(app, 1);
+    await _openCalendar(tester, app);
+    await tester.tap(find.text('Month'));
+    await tester.pumpAndSettle();
+    expect(find.byType(HistoryCalendar), findsNothing);
+    expect(find.byType(SessionTile), findsOneWidget);
+    expect(HistoryView.values.map((v) => v.label), ['Day', 'Week', 'Month', 'Calendar']);
+  });
+}

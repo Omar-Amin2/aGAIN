@@ -1,8 +1,14 @@
+import 'dart:math' as math;
+
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../models/exercise.dart';
 import '../models/goal.dart';
+import '../models/workout_session.dart';
 import '../services/stats_service.dart';
 import '../state/goal_store.dart';
 import '../state/history_store.dart';
@@ -13,6 +19,7 @@ import '../theme/app_theme.dart';
 import '../theme/layout.dart';
 import '../utils/units.dart';
 import '../utils/validators.dart';
+import '../widgets/adaptive.dart';
 import '../widgets/buttons.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
@@ -21,8 +28,39 @@ import '../widgets/glass_nav_bar.dart';
 import '../widgets/pro_gate.dart';
 import 'workout_launcher.dart';
 
-/// Screen 9: volume, sessions, PRs, 1RM progression and goals.
-/// Charts are intentionally basic in Phase 2.
+/// Trends' three pages, as tabs on phones and small tablets.
+enum TrendsSection {
+  overview('Overview'),
+  lifts('Lifts'),
+  goals('Goals');
+
+  const TrendsSection(this.label);
+  final String label;
+}
+
+/// What Overview's weekly chart counts (Hevy's Duration / Volume / Sets).
+enum WeeklyMetric {
+  duration('Duration', 'Time trained per week'),
+  volume('Volume', 'Weight lifted per week'),
+  sets('Sets', 'Sets per week');
+
+  const WeeklyMetric(this.label, this.title);
+
+  /// The chip's label.
+  final String label;
+
+  /// The card's title while it is chosen.
+  final String title;
+}
+
+/// Screen 9: weight lifted, personal records, estimated 1RM and goals.
+///
+/// Phones and small tablets (under 840 dp) get a [TabBar], Overview | Lifts
+/// | Goals, so Goals is a tap away instead of at the end of a long scroll.
+/// Wider windows keep the dashboard, with its cards paired in rows of equal
+/// height. Lifts (the 1RM chart and the records) sits side by side when
+/// Trends is wider than it is tall, where height is short, and stacked
+/// otherwise.
 class TrendsScreen extends StatefulWidget {
   const TrendsScreen({super.key});
 
@@ -31,51 +69,507 @@ class TrendsScreen extends StatefulWidget {
 }
 
 class _TrendsScreenState extends State<TrendsScreen> {
+  /// The lift on the 1RM chart. Null (or a lift with no sets any more)
+  /// charts the strongest.
   String? _exerciseId;
+
+  /// What the weekly chart counts; volume until the lifter picks another.
+  WeeklyMetric _metric = WeeklyMetric.volume;
 
   @override
   Widget build(BuildContext context) {
     final history = context.watch<HistoryStore>();
     final library = context.watch<LibraryStore>();
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
-    final now = DateTime.now();
+    final data = TrendsData.from(history, library,
+        now: clock.now(),
+        firstWeekday: context.select<SettingsController, int>((s) => s.weekStart));
+    final selected =
+        data.trackedIds.contains(_exerciseId) ? _exerciseId : data.trackedIds.firstOrNull;
+    final parts = _Parts(
+      data: data,
+      unit: unit,
+      selectedId: selected,
+      onSelect: (id) => setState(() => _exerciseId = id),
+      metric: _metric,
+      onMetric: (m) => setState(() => _metric = m),
+    );
+    final size = context.windowSize;
+    // The orientation of the space Trends gets (a rail takes part of a
+    // tablet's width), not of the device.
+    return OrientationBuilder(builder: (context, orientation) {
+      final landscape = orientation == Orientation.landscape;
+      return size == WindowSize.expanded
+          ? _Dashboard(parts: parts, landscape: landscape)
+          : _Tabs(parts: parts, liftsSideBySide: landscape && size != WindowSize.compact);
+    });
+  }
+}
 
-    final sessions = history.sessions;
-    final bySession = history.setsBySession;
-    final totalVolume = StatsService.totalVolume(history.allSets);
+/// Everything Trends derives from the history, computed once per build.
+class TrendsData {
+  TrendsData._({
+    required this.sessions,
+    required this.totalVolume,
+    required this.prs,
+    required this.weekly,
+    required this.byGroup,
+    required this.names,
+    required this.history,
+  });
+
+  /// Weeks start on [firstWeekday] (Settings' "Week starts on").
+  factory TrendsData.from(HistoryStore history, LibraryStore library,
+      {required DateTime now, int firstWeekday = DateTime.monday}) {
     final prs = StatsService.personalRecords(
-      sessions: sessions,
-      setsBySession: bySession,
+      sessions: history.sessions,
+      setsBySession: history.setsBySession,
     );
-    final weekly = StatsService.weeklyVolume(
-      sessions: sessions,
-      setsBySession: bySession,
-      now: now,
-      firstWeekday: context.select<SettingsController, int>((s) => s.weekStart),
+    return TrendsData._(
+      sessions: history.sessions,
+      totalVolume: StatsService.totalVolume(history.allSets),
+      prs: prs,
+      weekly: StatsService.weeklyVolume(
+        sessions: history.sessions,
+        setsBySession: history.setsBySession,
+        now: now,
+        firstWeekday: firstWeekday,
+      ),
+      byGroup: StatsService.volumeByMuscleGroup(history.allSets, library.byId),
+      names: {for (final r in prs.records) r.exerciseId: library.find(r.exerciseId)?.name ?? 'Exercise'},
+      history: history,
     );
-    final byGroup = StatsService.volumeByMuscleGroup(
-      history.allSets,
-      library.byId,
+  }
+
+  final List<WorkoutSession> sessions;
+  final double totalVolume;
+  final PrSummary prs;
+  final List<WeeklyPoint> weekly;
+  final List<MapEntry<String, double>> byGroup;
+
+  /// Each logged exercise's name.
+  final Map<String, String> names;
+  final HistoryStore history;
+
+  /// Exercises with logged sets, strongest first (the records' order).
+  List<String> get trackedIds => [for (final r in prs.records) r.exerciseId];
+
+  bool get isEmpty => sessions.isEmpty;
+
+  List<OneRepMaxPoint> progressionOf(String exerciseId) => StatsService.oneRepMaxProgression(
+        exerciseId: exerciseId,
+        sessions: history.sessions,
+        setsBySession: history.setsBySession,
+      );
+}
+
+/// A week's label under its bar: "Oct 5".
+String weekLabel(DateTime weekStart) => DateFormat.MMMd().format(weekStart);
+
+/// The cards Trends is made of, shared by the tabs and the dashboard.
+class _Parts {
+  const _Parts({
+    required this.data,
+    required this.unit,
+    required this.selectedId,
+    required this.onSelect,
+    required this.metric,
+    required this.onMetric,
+  });
+
+  final TrendsData data;
+  final WeightUnit unit;
+  final String? selectedId;
+  final ValueChanged<String> onSelect;
+  final WeeklyMetric metric;
+  final ValueChanged<WeeklyMetric> onMetric;
+
+  String _vol(double kg) => formatCompact(unit.fromKg(kg));
+
+  Widget emptyOverview(BuildContext context) => EmptyState(
+        icon: Icons.insights_rounded,
+        title: 'Trends need a workout',
+        message:
+            'Log your first session to see weight lifted, personal records and estimated 1RM here.',
+        actionLabel: 'Start freeform workout',
+        onAction: () => startWorkout(context),
+      );
+
+  Widget get statTiles => Row(
+        children: [
+          Expanded(
+            child: StatTile(
+              label: '${unit.label} lifted',
+              value: _vol(data.totalVolume),
+              icon: Icons.stacked_bar_chart_rounded,
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: StatTile(
+              label: 'Sessions',
+              value: '${data.sessions.length}',
+              icon: Icons.event_available_rounded,
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: StatTile(
+              label: 'PRs set',
+              value: '${data.prs.prEvents}',
+              icon: Icons.emoji_events_rounded,
+            ),
+          ),
+        ],
+      );
+
+  /// [w]'s value of the chosen metric, in the chart's units (minutes,
+  /// weight in the lifter's unit, sets).
+  double _weekValue(WeeklyPoint w) => switch (metric) {
+        WeeklyMetric.duration => w.durationSeconds / 60,
+        WeeklyMetric.volume => unit.fromKg(w.volume),
+        WeeklyMetric.sets => w.sets.toDouble(),
+      };
+
+  /// A bar's label, short enough for a narrow bar: "45m", "2.5h", "4.7k", "18".
+  String _barLabel(double v) => switch (metric) {
+        WeeklyMetric.duration => v < 60 ? '${v.round()}m' : '${formatNumber((v / 6).round() / 10)}h',
+        WeeklyMetric.volume => formatCompact(v),
+        WeeklyMetric.sets => formatNumber(v),
+      };
+
+  /// A week's value as words: "1h 05m", "4.7k kg", "18 sets".
+  String _spokenValue(WeeklyPoint w) => switch (metric) {
+        WeeklyMetric.duration => formatWorkoutLength(w.durationSeconds),
+        WeeklyMetric.volume => '${_vol(w.volume)} ${unit.label}',
+        WeeklyMetric.sets => plural(w.sets, 'set'),
+      };
+
+  _Card weekly(BuildContext context) {
+    final p = context.palette;
+    final weeks = data.weekly;
+    final thisWeek = weeks.last;
+    String spoken(WeeklyPoint w) =>
+        '${w == thisWeek ? 'this week so far' : weekLabel(w.weekStart)} ${_spokenValue(w)}';
+    final caption = switch (metric) {
+      WeeklyMetric.duration => 'Each workout from start to finish, added up',
+      WeeklyMetric.volume => 'Reps × weight, added up over every set',
+      WeeklyMetric.sets => 'Every set logged, a left and right pair counted once',
+    };
+    return _section(
+      title: metric.title,
+      caption: '$caption, for the last 8 weeks. The outlined bar is this week so far.',
+      child: (_) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // "This week" first, as Hevy's chart leads with it.
+          MergeSemantics(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(_spokenValue(thisWeek), style: AppType.numeral(26, color: p.textPrimary)),
+                const SizedBox(width: AppSpacing.sm),
+                Flexible(
+                  child: Text(
+                    'this week · ${plural(thisWeek.sessions, 'workout')}',
+                    style: context.secondaryText,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          SimpleBarChart(
+            data: [
+              for (final w in weeks)
+                BarDatum(
+                  weekLabel(w.weekStart),
+                  _weekValue(w),
+                  // This week is still filling up: outlined, so it doesn't
+                  // read as a drop next to the finished weeks.
+                  color: w == thisWeek ? p.selectionEdge : null,
+                  partial: w == thisWeek,
+                  note: w == thisWeek ? 'so far' : null,
+                ),
+            ],
+            valueLabel: _barLabel,
+            semanticLabel: '${metric.title}, last ${weeks.length} weeks: '
+                '${weeks.map(spoken).join(', ')}',
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            children: [
+              for (final m in WeeklyMetric.values)
+                GlassChip(label: m.label, selected: m == metric, onTap: () => onMetric(m)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  _Card muscles(BuildContext context) => _section(
+        title: 'Weight lifted by muscle group',
+        child: (_) => HorizontalBars(
+          data: [
+            for (final e in data.byGroup)
+              BarDatum(e.key, unit.fromKg(e.value), color: context.palette.muscle(e.key)),
+          ],
+          valueLabel: formatCompact,
+        ),
+      );
+
+  Widget emptyLifts(BuildContext context) => EmptyState(
+        icon: Icons.show_chart_rounded,
+        title: 'No lifts to chart yet',
+        message: 'Log a set and its estimated one-rep max shows here, workout by workout, '
+            'with your personal records.',
+        actionLabel: 'Start freeform workout',
+        onAction: () => startWorkout(context),
+      );
+
+  _Card liftChart(BuildContext context) {
+    final id = selectedId;
+    final progression = id == null ? const <OneRepMaxPoint>[] : data.progressionOf(id);
+    final name = id == null ? '' : data.names[id] ?? 'Exercise';
+    final values = [for (final pt in progression) unit.fromKg(pt.value)];
+    final spoken = progression.isEmpty
+        ? null
+        : 'Estimated one-rep max for $name over ${plural(progression.length, 'workout')}: '
+            'from ${unit.format(progression.first.value)} to '
+            '${unit.format(progression.last.value)}';
+    return _section(
+      title: 'Estimated 1RM progression',
+      child: (fill) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _LiftPicker(
+            names: data.names,
+            selectedId: id,
+            onSelected: onSelect,
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          // Filling, the chart grows with the card it is paired with.
+          if (fill) Expanded(child: SparkLine.fill(values: values, semanticLabel: spoken))
+          else SparkLine(values: values, semanticLabel: spoken),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            _progressCaption(progression),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// "Latest 105 kg · +12.5 kg since Aug 10".
+  String _progressCaption(List<OneRepMaxPoint> points) {
+    if (points.isEmpty) return 'No weighted sets of this exercise yet.';
+    final latest = 'Latest ${unit.format(points.last.value)}';
+    if (points.length == 1) {
+      return '$latest · first logged ${DateFormat.MMMd().format(points.first.date)}';
+    }
+    final change = points.last.value - points.first.value;
+    final sign = change < 0 ? '−' : '+';
+    return '$latest · $sign${unit.format(change.abs())} since '
+        '${DateFormat.MMMd().format(points.first.date)}';
+  }
+
+  _Card records(BuildContext context) => _section(
+        title: 'Personal records',
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        child: (_) => Column(
+          children: [
+            for (final r in data.prs.records.take(8))
+              _PrRow(
+                name: data.names[r.exerciseId] ?? 'Exercise',
+                oneRm: unit.format(r.bestOneRepMax),
+                heaviest: unit.format(r.heaviestWeight),
+                date: DateFormat.MMMd().format(r.achievedOn),
+                selected: r.exerciseId == selectedId,
+                onTap: () => onSelect(r.exerciseId),
+              ),
+          ],
+        ),
+      );
+}
+
+/// A titled card: its title line, and what goes under it (an optional
+/// caption, then the panel). The two are built apart so a dashboard row
+/// can put two titles on one line and end two cards on one line ([_pair]).
+class _Card {
+  const _Card({required this.label, required this.body});
+
+  final Widget label;
+
+  /// With `fill` true the panel takes the height it is given.
+  final Widget Function(bool fill) body;
+
+  /// The title over its card, at the card's own height.
+  Widget get stacked => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [label, body(false)],
+      );
+}
+
+/// A [_Card] of [title] over a glass panel holding [child]. The child is
+/// told whether the panel fills a given height.
+_Card _section({
+  required String title,
+  required Widget Function(bool fill) child,
+  String? caption,
+  EdgeInsetsGeometry padding = const EdgeInsets.all(AppSpacing.lg),
+}) =>
+    _Card(
+      label: SectionLabel(title),
+      body: (fill) {
+        final panel = GlassPanel(padding: padding, child: child(fill));
+        return Builder(
+          builder: (context) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (caption != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.cardInset, 0, AppSpacing.cardInset, AppSpacing.sm),
+                  child: Text(caption, style: Theme.of(context).textTheme.bodySmall),
+                ),
+              fill ? Expanded(child: panel) : panel,
+            ],
+          ),
+        );
+      },
     );
 
-    final trackedIds = prs.records.map((r) => r.exerciseId).toList();
-    final selectedId = trackedIds.contains(_exerciseId)
-        ? _exerciseId
-        : trackedIds.firstOrNull;
-    final progression = selectedId == null
-        ? const <OneRepMaxPoint>[]
-        : StatsService.oneRepMaxProgression(
-            exerciseId: selectedId,
-            sessions: sessions,
-            setsBySession: bySession,
-          );
+/// The screen's title, read as one heading ("Trends, All-time progress"):
+/// above the tab bar its two lines would otherwise be separate nodes, and
+/// "Trends" a second match for the tab bar's own button.
+class _Header extends StatelessWidget {
+  const _Header();
 
-    String vol(double kg) => formatCompact(unit.fromKg(kg));
+  @override
+  Widget build(BuildContext context) => MergeSemantics(
+        child: Semantics(
+          header: true,
+          child: const ScreenHeader(title: 'Trends', subtitle: 'All-time progress'),
+        ),
+      );
+}
 
+/// Two cards side by side: their titles on one line (a title with a text
+/// button beside it sits a little lower, and the other follows it), and
+/// the cards as tall as the taller one, so no gap opens under the shorter.
+/// A screen reader still reads each title with its own card.
+Widget _pair(_Card start, _Card end) {
+  Widget ordered(double order, Widget child) =>
+      Semantics(container: true, sortKey: OrdinalSortKey(order), child: child);
+  const gap = SizedBox(width: AppSpacing.xl);
+  return Semantics(
+    container: true,
+    explicitChildNodes: true,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Expanded(child: ordered(0, start.label)),
+            gap,
+            Expanded(child: ordered(2, end.label)),
+          ],
+        ),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: ordered(1, start.body(true))),
+              gap,
+              Expanded(child: ordered(3, end.body(true))),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Phones and small tablets: Overview | Lifts | Goals.
+class _Tabs extends StatelessWidget {
+  const _Tabs({required this.parts, required this.liftsSideBySide});
+
+  final _Parts parts;
+
+  /// Chart and records side by side (a tablet held sideways).
+  final bool liftsSideBySide;
+
+  @override
+  Widget build(BuildContext context) {
+    final empty = parts.data.isEmpty;
+    Widget page(List<Widget> children) => _KeepAlive(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+                AppSpacing.lg, AppSpacing.md, AppSpacing.lg, navClearance(context)),
+            children: children,
+          ),
+        );
+    return DefaultTabController(
+      length: TrendsSection.values.length,
+      child: Column(
+        children: [
+          const _Header(),
+          // Only in the last two days of a Pro preview the lifter started.
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            child: ProPreviewBanner(margin: EdgeInsets.only(bottom: AppSpacing.md)),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            child: TabBar(
+              tabs: [for (final s in TrendsSection.values) Tab(text: s.label, height: 48)],
+            ),
+          ),
+          Expanded(
+            child: TabBarView(
+              children: [
+                page(empty
+                    ? [parts.emptyOverview(context)]
+                    : [
+                        parts.statTiles,
+                        parts.weekly(context).stacked,
+                        parts.muscles(context).stacked,
+                      ]),
+                page(empty
+                    ? [parts.emptyLifts(context)]
+                    : liftsSideBySide
+                        ? [_pair(parts.liftChart(context), parts.records(context))]
+                        : [parts.liftChart(context).stacked, parts.records(context).stacked]),
+                page([_goals(compactTitle: true).stacked]),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// From 840 dp: everything on one page, the cards paired in rows.
+class _Dashboard extends StatelessWidget {
+  const _Dashboard({required this.parts, required this.landscape});
+
+  final _Parts parts;
+  final bool landscape;
+
+  @override
+  Widget build(BuildContext context) {
+    final goals = _goals();
     return ListView(
       padding: EdgeInsets.only(bottom: navClearance(context)),
       children: [
-        const ScreenHeader(title: 'Trends', subtitle: 'All-time progress'),
+        const _Header(),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: Column(
@@ -83,181 +577,82 @@ class _TrendsScreenState extends State<TrendsScreen> {
             children: [
               // Only in the last two days of a Pro preview the lifter started.
               const ProPreviewBanner(margin: EdgeInsets.only(bottom: AppSpacing.md)),
-              if (sessions.isEmpty)
-                EmptyState(
-                  icon: Icons.insights_rounded,
-                  title: 'Trends need a workout',
-                  message:
-                      'Log your first session to see weight lifted, personal records and estimated 1RM here.',
-                  actionLabel: 'Start freeform workout',
-                  onAction: () => startWorkout(context),
-                )
-              else ...[
-                Row(
-                  children: [
-                    Expanded(
-                      child: StatTile(
-                        label: '${unit.label} lifted',
-                        value: vol(totalVolume),
-                        icon: Icons.stacked_bar_chart_rounded,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: StatTile(
-                        label: 'Sessions',
-                        value: '${sessions.length}',
-                        icon: Icons.event_available_rounded,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: StatTile(
-                        label: 'PRs set',
-                        value: '${prs.prEvents}',
-                        icon: Icons.emoji_events_rounded,
-                      ),
-                    ),
+              ...parts.data.isEmpty
+                ? [parts.emptyOverview(context), goals.stacked]
+                : [
+                    parts.statTiles,
+                    _pair(parts.weekly(context), parts.muscles(context)),
+                    // Sideways the lift's chart and records read as one;
+                    // upright, the chart pairs with the goals and the
+                    // records take the full width.
+                    if (landscape) ...[
+                      _pair(parts.liftChart(context), parts.records(context)),
+                      goals.stacked,
+                    ] else ...[
+                      _pair(parts.liftChart(context), goals),
+                      parts.records(context).stacked,
+                    ],
                   ],
-                ),
-                AdaptiveColumns(
-                  minItemWidth: 420,
-                  maxColumns: 2,
-                  spacing: AppSpacing.xl,
-                  runSpacing: 0,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const SectionLabel('Weight lifted per week'),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            AppSpacing.cardInset,
-                            0,
-                            AppSpacing.cardInset,
-                            AppSpacing.sm,
-                          ),
-                          child: Text(
-                            'Reps × weight, added up over every set. Last 8 weeks, this week in yellow.',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ),
-                        GlassPanel(
-                          child: SimpleBarChart(
-                            data: [
-                              for (final w in weekly)
-                                BarDatum(
-                                  DateFormat('d/M').format(w.weekStart),
-                                  unit.fromKg(w.volume),
-                                  // This week stands out; past weeks stay quiet.
-                                  color: w == weekly.last
-                                      ? context.palette.accent
-                                      : null,
-                                ),
-                            ],
-                            valueLabel: formatCompact,
-                          ),
-                        ),
-                      ],
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const SectionLabel('Weight lifted by muscle group'),
-                        GlassPanel(
-                          child: HorizontalBars(
-                            data: [
-                              for (final e in byGroup)
-                                BarDatum(
-                                  e.key,
-                                  unit.fromKg(e.value),
-                                  color: PlateColors.forMuscle(e.key),
-                                ),
-                            ],
-                            valueLabel: formatCompact,
-                          ),
-                        ),
-                      ],
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const SectionLabel('Estimated 1RM progression'),
-                        GlassPanel(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              SizedBox(
-                                height: 40,
-                                child: ListView(
-                                  scrollDirection: Axis.horizontal,
-                                  children: [
-                                    for (final id in trackedIds) ...[
-                                      GlassChip(
-                                        label:
-                                            library.find(id)?.name ??
-                                            'Exercise',
-                                        selected: id == selectedId,
-                                        onTap: () =>
-                                            setState(() => _exerciseId = id),
-                                      ),
-                                      const SizedBox(width: AppSpacing.sm),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: AppSpacing.lg),
-                              SparkLine(
-                                values: [
-                                  for (final pt in progression)
-                                    unit.fromKg(pt.value),
-                                ],
-                              ),
-                              const SizedBox(height: AppSpacing.sm),
-                              if (progression.isNotEmpty)
-                                Text(
-                                  'Latest ${unit.format(progression.last.value)} · '
-                                  '${progression.length} session${progression.length == 1 ? '' : 's'} (Epley formula)',
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const SectionLabel('Personal records'),
-                        GlassPanel(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.lg,
-                            vertical: AppSpacing.sm,
-                          ),
-                          child: Column(
-                            children: [
-                              for (final r in prs.records.take(8))
-                                _PrRow(
-                                  name:
-                                      library.find(r.exerciseId)?.name ??
-                                      'Exercise',
-                                  oneRm: unit.format(r.bestOneRepMax),
-                                  heaviest: unit.format(r.heaviestWeight),
-                                  date: DateFormat.MMMd().format(r.achievedOn),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ],
-              const _GoalsSection(),
             ],
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Keeps a tab's page (and its scroll position) while another tab shows.
+class _KeepAlive extends StatefulWidget {
+  const _KeepAlive({required this.child});
+  final Widget child;
+
+  @override
+  State<_KeepAlive> createState() => _KeepAliveState();
+}
+
+class _KeepAliveState extends State<_KeepAlive> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
+}
+
+/// Which lift the 1RM chart shows: a [DropdownMenu] of the exercises with
+/// logged sets, A–Z. A long list can be filtered by typing; a short one
+/// opens as a plain menu, without the keyboard.
+class _LiftPicker extends StatelessWidget {
+  const _LiftPicker({required this.names, required this.selectedId, required this.onSelected});
+
+  final Map<String, String> names;
+  final String? selectedId;
+  final ValueChanged<String> onSelected;
+
+  /// From this many lifts the menu takes typing.
+  static const filterFrom = 9;
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = names.entries.toList()
+      ..sort((a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()));
+    final searchable = entries.length >= filterFrom;
+    return DropdownMenu<String>(
+      initialSelection: selectedId,
+      label: const Text('Exercise'),
+      expandedInsets: EdgeInsets.zero,
+      menuHeight: 320,
+      enableFilter: searchable,
+      requestFocusOnTap: searchable,
+      leadingIcon: const Icon(Icons.show_chart_rounded),
+      dropdownMenuEntries: [
+        for (final e in entries) DropdownMenuEntry(value: e.key, label: e.value),
+      ],
+      onSelected: (id) {
+        if (id != null) onSelected(id);
+      },
     );
   }
 }
@@ -268,82 +663,102 @@ class _PrRow extends StatelessWidget {
     required this.oneRm,
     required this.heaviest,
     required this.date,
+    required this.selected,
+    required this.onTap,
   });
   final String name;
   final String oneRm;
   final String heaviest;
   final String date;
 
+  /// Whether this lift is on the chart.
+  final bool selected;
+
+  /// Charts this lift.
+  final VoidCallback onTap;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          Icon(Icons.emoji_events_rounded, size: 18, color: PlateColors.yellow),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return Semantics(
+      selected: selected,
+      button: true,
+      hint: 'Show on the chart',
+      child: InkWell(
+        onTap: onTap,
+        child: Ink(
+          color: selected ? p.glassFillStrong : Colors.transparent,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 8),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40),
+            child: Row(
               children: [
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+                Icon(Icons.emoji_events_rounded, size: 18, color: PlateColors.yellow),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      Text(
+                        'Heaviest $heaviest · $date',
+                        style: TextStyle(color: p.textTertiary, fontSize: 12),
+                      ),
+                    ],
+                  ),
                 ),
-                Text(
-                  'Heaviest $heaviest · $date',
-                  style: TextStyle(color: p.textTertiary, fontSize: 12),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(oneRm, style: AppType.numeral(20)),
+                    Text(
+                      'est. 1RM',
+                      style: TextStyle(color: p.textTertiary, fontSize: 11),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(oneRm, style: AppType.numeral(20)),
-              Text(
-                'est. 1RM',
-                style: TextStyle(color: p.textTertiary, fontSize: 11),
-              ),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _GoalsSection extends StatelessWidget {
-  const _GoalsSection();
+enum _GoalAction { edit, delete }
+
+/// The goals as a [_Card]: the title with "Add goal", then the goal cards.
+/// [compactTitle] (the Goals tab, whose name is already on the tab) titles
+/// the list "Your goals".
+_Card _goals({bool compactTitle = false}) => _Card(
+      label: Builder(
+        builder: (context) => SectionLabel(
+          compactTitle ? 'Your goals' : 'Goals',
+          trailing: AdaptiveTextButton(
+            label: 'Add goal',
+            onPressed: () => showGoalForm(context),
+          ),
+        ),
+      ),
+      body: (_) => const _GoalList(),
+    );
+
+class _GoalList extends StatelessWidget {
+  const _GoalList();
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final goals = context.watch<GoalStore>().goals;
-    final history = context.watch<HistoryStore>();
-    final library = context.watch<LibraryStore>();
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
-    final now = DateTime.now();
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SectionLabel(
-          'Goals',
-          trailing: GestureDetector(
-            onTap: () => showGlassSheet<void>(
-              context,
-              builder: (_) => const _NewGoalForm(),
-            ),
-            child: Text(
-              '+ Add goal',
-              style: TextStyle(color: p.accentText, fontWeight: FontWeight.w600),
-            ),
-          ),
-        ),
         if (goals.isEmpty)
           GlassPanel(
             child: Row(
@@ -359,115 +774,173 @@ class _GoalsSection extends StatelessWidget {
               ],
             ),
           ),
-        for (final g in goals) ...[
-          Builder(
-            builder: (context) {
-              final prog = StatsService.goalProgress(
-                goal: g,
-                sessions: history.sessions,
-                setsBySession: history.setsBySession,
-                now: now,
-                firstWeekday: context.select<SettingsController, int>((s) => s.weekStart),
-              );
-              final isOneRm = g.type == GoalType.targetOneRepMax;
-              final title = isOneRm
-                  ? '${library.find(g.targetExerciseId ?? '')?.name ?? 'Exercise'} 1RM'
-                  : 'Workouts this week';
-              final progressText = isOneRm
-                  ? '${unit.format(prog.current)} / ${unit.format(g.targetValue)}'
-                  : '${prog.current.toInt()} / ${g.targetValue.toInt()}';
-              return Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                child: GlassPanel(
-                  radius: AppRadii.md,
-                  padding: const EdgeInsets.all(AppSpacing.cardInset),
-                  onLongPress: () async {
-                    final ok = await confirmDialog(
-                      context,
-                      title: 'Delete goal?',
-                      message: 'Remove "$title"?',
-                    );
-                    if (ok && context.mounted) {
-                      await context.read<GoalStore>().delete(g.id);
-                    }
-                  },
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            prog.achieved
-                                ? Icons.verified_rounded
-                                : Icons.flag_rounded,
-                            size: 18,
-                            color: prog.achieved ? p.success : p.accent,
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Expanded(
-                            child: Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            progressText,
-                            style: TextStyle(
-                              color: p.textSecondary,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: LinearProgressIndicator(
-                          value: prog.fraction,
-                          minHeight: 8,
-                          backgroundColor: p.glassFill,
-                          color: prog.achieved ? p.success : p.accent,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ],
-        if (goals.isNotEmpty)
-          Text(
-            'Long-press a goal to delete it.',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodySmall,
+        for (final g in goals)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
+            child: _GoalCard(goal: g),
           ),
       ],
     );
   }
 }
 
-class _NewGoalForm extends StatefulWidget {
-  const _NewGoalForm();
+class _GoalCard extends StatelessWidget {
+  const _GoalCard({required this.goal});
+  final Goal goal;
+
+  Future<void> _delete(BuildContext context, String title) async {
+    final ok = await confirmDialog(
+      context,
+      title: 'Delete goal?',
+      message: 'Remove "$title"? Your workouts aren\'t affected.',
+    );
+    if (!ok || !context.mounted) return;
+    try {
+      await context.read<GoalStore>().delete(goal.id);
+    } catch (_) {
+      if (context.mounted) showSnack(context, 'Couldn\'t delete the goal. Try again.');
+    }
+  }
 
   @override
-  State<_NewGoalForm> createState() => _NewGoalFormState();
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final history = context.watch<HistoryStore>();
+    final library = context.watch<LibraryStore>();
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final prog = StatsService.goalProgress(
+      goal: goal,
+      sessions: history.sessions,
+      setsBySession: history.setsBySession,
+      now: clock.now(),
+      firstWeekday: context.select<SettingsController, int>((s) => s.weekStart),
+    );
+    final isOneRm = goal.type == GoalType.targetOneRepMax;
+    final title = isOneRm
+        ? '${library.find(goal.targetExerciseId ?? '')?.name ?? 'Exercise'} 1RM'
+        : 'Workouts this week';
+    final progressText = isOneRm
+        ? '${unit.format(prog.current)} / ${unit.format(goal.targetValue)}'
+        : '${prog.current.toInt()} / ${goal.targetValue.toInt()}';
+    // What the bar says to a screen reader after the title, before its
+    // percentage (a progress bar's value must be a number): "1 of 3
+    // workouts, 33%".
+    final spoken = isOneRm
+        ? '${unit.format(prog.current)} of ${unit.format(goal.targetValue)}'
+        : '${prog.current.toInt()} of ${plural(goal.targetValue.toInt(), 'workout')}';
+
+    return GlassPanel(
+      radius: AppRadii.md,
+      padding: const EdgeInsets.fromLTRB(
+          AppSpacing.cardInset, AppSpacing.xs, AppSpacing.xs, AppSpacing.cardInset),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                prog.achieved ? Icons.verified_rounded : Icons.flag_rounded,
+                size: 18,
+                color: prog.achieved ? p.success : p.selectionEdge,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+              // The bar reads it out.
+              ExcludeSemantics(
+                child: Text(progressText, style: TextStyle(color: p.textSecondary, fontSize: 13)),
+              ),
+              PopupMenuButton<_GoalAction>(
+                tooltip: 'Goal options',
+                icon: Icon(AppIcons.more, color: p.textSecondary),
+                onSelected: (a) => switch (a) {
+                  _GoalAction.edit => showGoalForm(context, goal: goal),
+                  _GoalAction.delete => _delete(context, title),
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(value: _GoalAction.edit, child: Text('Edit')),
+                  PopupMenuItem(
+                    value: _GoalAction.delete,
+                    child: Text('Delete', style: TextStyle(color: p.dangerText)),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: AppSpacing.cardInset - AppSpacing.xs),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: LinearProgressIndicator(
+                value: prog.fraction,
+                minHeight: 8,
+                backgroundColor: p.glassFill,
+                color: prog.achieved ? p.success : p.selectionEdge,
+                semanticsLabel: spoken,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
-class _NewGoalFormState extends State<_NewGoalForm> {
+/// Opens the goal sheet: a new goal, or [goal] to edit.
+Future<void> showGoalForm(BuildContext context, {Goal? goal}) =>
+    showGlassSheet<void>(context, builder: (_) => _GoalForm(goal: goal));
+
+class _GoalForm extends StatefulWidget {
+  const _GoalForm({this.goal});
+
+  /// The goal being edited; null for a new one.
+  final Goal? goal;
+
+  @override
+  State<_GoalForm> createState() => _GoalFormState();
+}
+
+class _GoalFormState extends State<_GoalForm> {
   final _form = GlobalKey<FormState>();
   final _value = TextEditingController();
-  GoalType _type = GoalType.weeklySessionCount;
-  String? _exerciseId;
+  late GoalType _type = widget.goal?.type ?? GoalType.weeklySessionCount;
+  late String? _exerciseId = widget.goal?.targetExerciseId;
+
+  /// The weekly target: whole workouts, from one a week to every day. A
+  /// slider can't land on 0 or a fraction, which the database refuses.
+  late double _perWeek = widget.goal?.type == GoalType.weeklySessionCount
+      ? widget.goal!.targetValue.roundToDouble().clamp(minPerWeek, _maxPerWeek)
+      : 3;
+
+  static const double minPerWeek = 1;
+  static const double maxPerWeek = 7;
+
+  /// The slider's end: every day, or further for a goal saved before the
+  /// slider (the old field took up to 14), so opening and saving it never
+  /// rewrites it to 7.
+  late final double _maxPerWeek = widget.goal?.type == GoalType.weeklySessionCount
+      ? math.max(maxPerWeek, widget.goal!.targetValue.roundToDouble())
+      : maxPerWeek;
+
   bool _saving = false;
   String? _error;
+  String? _exerciseError;
 
-  /// Most workouts a week a goal can ask for.
-  static const _maxPerWeek = 14;
+  @override
+  void initState() {
+    super.initState();
+    final goal = widget.goal;
+    if (goal != null && goal.type == GoalType.targetOneRepMax) {
+      final unit = context.read<SettingsController>().unit;
+      _value.text = formatNumber(unit.fromKg(goal.targetValue));
+    }
+  }
 
   @override
   void dispose() {
@@ -476,7 +949,11 @@ class _NewGoalFormState extends State<_NewGoalForm> {
   }
 
   Future<void> _save() async {
-    if (_saving || !_form.currentState!.validate()) return;
+    final isOneRm = _type == GoalType.targetOneRepMax;
+    final exerciseMissing = isOneRm && _exerciseId == null;
+    setState(() => _exerciseError = exerciseMissing ? 'Choose an exercise' : null);
+    final valid = _form.currentState!.validate();
+    if (_saving || exerciseMissing || !valid) return;
     final unit = context.read<SettingsController>().unit;
     final store = context.read<GoalStore>();
     final nav = Navigator.of(context);
@@ -485,10 +962,19 @@ class _NewGoalFormState extends State<_NewGoalForm> {
       _error = null;
     });
     try {
-      final double target = _type == GoalType.targetOneRepMax
-          ? unit.toKg(Validators.parseDouble(_value.text)!)
-          : int.parse(_value.text.trim()).toDouble();
-      await store.add(type: _type, targetValue: target, exerciseId: _exerciseId);
+      final target =
+          isOneRm ? unit.toKg(Validators.parseDouble(_value.text)!) : _perWeek.roundToDouble();
+      final editing = widget.goal;
+      if (editing == null) {
+        await store.add(type: _type, targetValue: target, exerciseId: _exerciseId);
+      } else {
+        await store.update(Goal(
+          id: editing.id,
+          type: _type,
+          targetValue: target,
+          targetExerciseId: _exerciseId,
+        ));
+      }
       nav.pop();
     } catch (_) {
       if (mounted) {
@@ -502,22 +988,32 @@ class _NewGoalFormState extends State<_NewGoalForm> {
 
   String? _validateTarget(String? v) {
     if (v == null || v.trim().isEmpty) return 'Enter a target';
-    return _type == GoalType.targetOneRepMax
-        ? Validators.optionalPositiveDouble(v, max: 1000)
-        // The database refuses 0, so 0.4 must not round down to it.
-        : Validators.wholeNumber(v, max: _maxPerWeek);
+    return Validators.optionalPositiveDouble(v, max: 1000);
+  }
+
+  /// Exercises with logged sets, A–Z: what a 1RM can be measured on. An
+  /// edited goal keeps its own exercise even if its sets were deleted.
+  /// Hidden exercises leave the picker; the one chosen, or the edited
+  /// goal's own, stays listed.
+  List<Exercise> _choices(HistoryStore history, LibraryStore library) {
+    final ids = {
+      for (final s in history.allSets) s.exerciseId,
+      ?widget.goal?.targetExerciseId,
+    };
+    final keep = {?_exerciseId, ?widget.goal?.targetExerciseId};
+    return [
+      for (final id in ids)
+        if (library.find(id) case final e? when !e.isArchived || keep.contains(e.id)) e,
+    ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
   }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
-    // Hidden exercises leave the pickers (one already chosen stays listed).
-    final exercises = [
-      for (final e in context.watch<LibraryStore>().all)
-        if (!e.isArchived || e.id == _exerciseId) e,
-    ];
+    final choices = _choices(context.watch<HistoryStore>(), context.watch<LibraryStore>());
     final isOneRm = _type == GoalType.targetOneRepMax;
+    final perWeek = _perWeek.round();
 
     return SingleChildScrollView(
       child: Form(
@@ -525,7 +1021,8 @@ class _NewGoalFormState extends State<_NewGoalForm> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('New goal', style: Theme.of(context).textTheme.titleLarge),
+            Text(widget.goal == null ? 'New goal' : 'Edit goal',
+                style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: AppSpacing.lg),
             GlassSegmented<GoalType>(
               values: const [
@@ -536,40 +1033,99 @@ class _NewGoalFormState extends State<_NewGoalForm> {
               labelOf: (t) => t == GoalType.weeklySessionCount
                   ? 'Weekly workouts'
                   : 'Target 1RM',
-              onChanged: (t) => setState(() => _type = t),
+              onChanged: (t) => setState(() {
+                _type = t;
+                _exerciseError = null;
+              }),
             ),
             const SizedBox(height: AppSpacing.lg),
             if (isOneRm) ...[
-              DropdownButtonFormField<String>(
-                initialValue: _exerciseId,
-                isExpanded: true,
-                dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
-                decoration: const InputDecoration(labelText: 'Exercise'),
-                items: [
-                  for (final e in exercises)
-                    DropdownMenuItem(value: e.id, child: Text(e.name)),
-                ],
-                validator: (v) => v == null ? 'Choose an exercise' : null,
-                onChanged: (v) => setState(() => _exerciseId = v),
-              ),
+              if (choices.isEmpty)
+                Text(
+                  'Log a set of an exercise first: a 1RM goal is measured from your logged sets.',
+                  style: context.secondaryText,
+                )
+              else
+                DropdownMenu<String>(
+                  initialSelection: _exerciseId,
+                  label: const Text('Exercise'),
+                  hintText: 'Type to search',
+                  errorText: _exerciseError,
+                  expandedInsets: EdgeInsets.zero,
+                  menuHeight: 280,
+                  enableFilter: true,
+                  requestFocusOnTap: true,
+                  dropdownMenuEntries: [
+                    for (final e in choices) DropdownMenuEntry(value: e.id, label: e.name),
+                  ],
+                  onSelected: (id) => setState(() {
+                    _exerciseId = id;
+                    if (id != null) _exerciseError = null;
+                  }),
+                ),
               const SizedBox(height: AppSpacing.md),
-            ],
-            TextFormField(
-              controller: _value,
-              keyboardType: TextInputType.numberWithOptions(decimal: isOneRm),
-              decoration: InputDecoration(
-                labelText: isOneRm
-                    ? 'Target 1RM (${unit.label})'
-                    : 'Workouts per week',
+              TextFormField(
+                controller: _value,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(labelText: 'Target 1RM (${unit.label})'),
+                validator: _validateTarget,
               ),
-              validator: _validateTarget,
-            ),
+            ] else ...[
+              // The slider below says both to a screen reader.
+              ExcludeSemantics(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text('Workouts per week',
+                          style: TextStyle(color: p.textSecondary, fontWeight: FontWeight.w600)),
+                    ),
+                    // CupertinoSlider shows no value, so the number is always
+                    // written out (and stands in for Material's bubble).
+                    Text('$perWeek', style: AppType.numeral(30, color: p.textPrimary)),
+                  ],
+                ),
+              ),
+              // One node: "Workouts per week, slider, 3 workouts". The values
+              // are given here because CupertinoSlider ignores
+              // semanticFormatterCallback and reads a percentage; a value
+              // set on the merged parent wins over the slider's own.
+              MergeSemantics(
+                child: Semantics(
+                  label: 'Workouts per week',
+                  value: plural(perWeek, 'workout'),
+                  increasedValue:
+                      plural(math.min(perWeek + 1, _maxPerWeek.round()), 'workout'),
+                  decreasedValue:
+                      plural(math.max(perWeek - 1, minPerWeek.round()), 'workout'),
+                  child: Slider.adaptive(
+                    value: _perWeek,
+                    min: minPerWeek,
+                    max: _maxPerWeek,
+                    divisions: (_maxPerWeek - minPerWeek).round(),
+                    semanticFormatterCallback: (v) => plural(v.round(), 'workout'),
+                    onChanged: (v) => setState(() => _perWeek = v),
+                  ),
+                ),
+              ),
+              Text(
+                switch (perWeek) {
+                  7 => 'Every day of the week.',
+                  > 7 => 'More than one a day. New goals go up to 7.',
+                  _ => '$perWeek of the 7 days, Monday to Sunday.',
+                },
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
             if (_error != null) ...[
               const SizedBox(height: AppSpacing.md),
               InlineError(_error!),
             ],
             const SizedBox(height: AppSpacing.xl),
-            PrimaryButton(label: 'Save goal', loading: _saving, onPressed: _save),
+            PrimaryButton(
+              label: widget.goal == null ? 'Save goal' : 'Save changes',
+              loading: _saving,
+              onPressed: isOneRm && choices.isEmpty ? null : _save,
+            ),
           ],
         ),
       ),

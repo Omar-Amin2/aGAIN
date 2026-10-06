@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 
+import '../app_routes.dart';
 import '../models/exercise.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
@@ -16,6 +17,7 @@ import '../theme/app_theme.dart';
 import '../theme/layout.dart';
 import '../utils/units.dart';
 import '../utils/validators.dart';
+import '../widgets/adaptive.dart';
 import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
@@ -24,11 +26,10 @@ import '../widgets/glass.dart';
 import '../widgets/exercise_details_sheet.dart';
 import 'exercise_library_screen.dart';
 
-Future<void> openRoutineBuilder(BuildContext context, {Routine? routine}) {
-  return Navigator.of(context).push(
-    MaterialPageRoute(builder: (_) => RoutineBuilderScreen(routine: routine)),
-  );
-}
+/// Opens the builder on [routine], or on a new routine when null: the
+/// named route [AppRoutes.routineBuilder] with `{'routine': routine}`.
+Future<void> openRoutineBuilder(BuildContext context, {Routine? routine}) =>
+    Navigator.of(context).pushNamed(AppRoutes.routineBuilder, arguments: {'routine': routine});
 
 /// A target on an exercise card, as the save check names it.
 enum _Target {
@@ -221,13 +222,10 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
   }
 
   Future<void> _addExercises() async {
-    final picked = await Navigator.of(context).push<List<Exercise>>(
-      MaterialPageRoute(
-        builder: (_) => ExerciseLibraryScreen(
-          pickMode: true,
-          alreadyAdded: _drafts.map((d) => d.exerciseId).toSet(),
-        ),
-      ),
+    final picked = await pickExercises(
+      context,
+      alreadyAdded: _drafts.map((d) => d.exerciseId).toSet(),
+      holder: ExerciseHolder.routineBuilder,
     );
     if (picked == null || picked.isEmpty || !mounted) return;
     final training = context.read<TrainingProfile>();
@@ -392,24 +390,25 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
       child: GlassScaffold(
         // A form: 480 dp at most on a tablet (roadmap P6).
         maxWidth: kFormMaxWidth,
+        // Back goes through the PopScope above, which asks before
+        // discarding edits.
+        appBar: AppBar(
+          title: Text(_isEdit ? 'Edit routine' : 'New routine'),
+          actions: [
+            if (_isEdit)
+              IconButton(
+                icon: Icon(AppIcons.delete),
+                tooltip: 'Delete routine',
+                color: context.palette.dangerText,
+                onPressed: _delete,
+              ),
+            const SizedBox(width: AppSpacing.xs),
+          ],
+        ),
         body: Form(
           key: _form,
           child: Column(
             children: [
-              ScreenHeader(
-                title: _isEdit ? 'Edit routine' : 'New routine',
-                showBack: true,
-                onBack: _maybeLeave,
-                actions: [
-                  if (_isEdit)
-                    GlassIconButton(
-                      icon: Icons.delete_outline_rounded,
-                      tooltip: 'Delete routine',
-                      color: context.palette.dangerText,
-                      onPressed: _delete,
-                    ),
-                ],
-              ),
               Expanded(
                 child: ReorderableListView.builder(
                   scrollController: _scroll,

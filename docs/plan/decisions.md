@@ -2253,3 +2253,957 @@ v5 database, and parity makes every upgraded one the same.
 **Checked.** `flutter analyze`: no issues. `flutter test`: 922 passed (911 after the
 merge before these additions, 3 of them failing until the registry and the install id
 entry were placed). `flutter build apk --debug` builds.
+
+---
+
+## P2: Course concept pass and navigation
+
+### P2a: glass skin on Material widgets, scaffold slots, Settings, light theme
+
+- **The glass widgets keep their API and look; the widget underneath is
+  Material.** `GlassPanel` is a `Card` (transparent, elevation 0, the glass
+  edge as its shape) inside the same blur and shadow; `PrimaryButton` an
+  `ElevatedButton`; `GlassButton` an `OutlinedButton` over the blur;
+  `GlassIconButton` an `IconButton`; `GlassSegmented` a `SegmentedButton<T>`;
+  `GlassChip` a `ChoiceChip`, with `GlassChip.filter` (`FilterChip`, the
+  library's muscle row) and `GlassChip.action` (`ActionChip`, the notes
+  cues). The look lives in `buildAppTheme` as component themes written with
+  `styleFrom` (elevated, filled, outlined, segmented, plus card, chip, app
+  bar, FAB and drawer), so a plain Material widget anywhere is on-brand. The
+  P0 screenshot script, rendered before and after into a scratch folder,
+  shows Home, the session, the dialogs and the builder unchanged apart from
+  the AppBars. No call site changed except the two new chip kinds.
+- **The plate's lower lip is a `backgroundBuilder` of translucent black**
+  (`0x40000000` bottom border over the fill), which is exactly the old
+  `alphaBlend(0x40000000, primary)` and follows any background colour. It
+  insets the label by 3 dp, as the old `Container` border did.
+- **Disabled glass buttons dim as a whole, as before.** `PrimaryButton` and
+  `GlassButton` keep their `Opacity` and give the button its enabled colours
+  for the disabled state; the theme's own disabled colours (primary at .5,
+  `textDisabled`) are for plain Material buttons. Press feedback is now the
+  M3 overlay (the label colour at 10 %) instead of a 20 % splash.
+- **Component text styles carry the type geometry.** The text theme gets
+  letter spacing and line height merged in when it is read; component
+  themes don't. Button and chip labels are built from
+  `typography.englishLike.bodyMedium` merged with the palette's colours,
+  which is what the hand-built labels inherited. Without it the labels were
+  1–3 % narrower than before.
+- **`GlassIconButton` keeps its 44 dp circle in a 48 dp target.** It is an
+  `IconButton` with `fixedSize: 44` and the padded tap target. Its tooltip
+  wraps the whole target under a `MergeSemantics` (an `IconButton` puts its
+  own tooltip inside the 44 dp circle), so the button and its name are one
+  node and `active_session_input_test`'s 48 dp check is unchanged. The blur
+  sits behind the circle in a `Stack` under `IgnorePointer`: a clip around
+  the button would also clip its taps to the circle. A disabled icon is now
+  `textDisabled` (it looked enabled before).
+- **`GlassSegmented` draws its pill as the segment's label.**
+  `SegmentedButton` forces square segment shapes and can only fill a whole
+  segment, so the segments are bare (no fill, no side, no splash, as the
+  hand-built control had none) and each label is the inset pill. The track
+  grows from 46 to 48 dp so each segment is a 48 dp target (`ux.md` §6). An
+  optional `iconOf` puts an icon before the label (the Mode control).
+- **Chips are 36 dp pills in 48 dp targets, without their own blur.**
+  `ux.md` §2 keeps only the pill radius and accent edge for chips; a blur
+  clipped to the 48 dp target would show a halo around the 36 dp pill, and
+  chips sit on panels that are already blurred. The library's and Trends'
+  chip rows are 48 dp tall to hold the target; rows of chips in a `Wrap`
+  (rest presets, RPE in the edit sheet, cues) are further apart.
+- **Tappable panels are one button node.** A `GlassPanel` with `onTap` is a
+  `Semantics(container, button)` around its `InkWell`, so a routine card or
+  history row reads its text with the button role. Other panels set
+  `semanticContainer: false` on the `Card`, so their text stays separate
+  nodes, as before.
+- **`GlassPanel(blur: false)` exists, but the session cards don't use it
+  yet.** P3 rewrites `active_session_screen.dart` and the session widgets in
+  parallel; the one-word change belongs in that rewrite (the set table on a
+  solid surface, `hevy-reference.md` §7.1). The solid path is also taken
+  when the system asks for more contrast (`MediaQuery.highContrastOf`).
+- **GlassScaffold slots:** `appBar` (the backdrop runs behind it:
+  `extendBodyBehindAppBar`), `floatingActionButton` (+ location, default
+  `endFloat`), `drawer`, `endDrawer` and `endDrawerEnableOpenDragGesture`
+  (default false: the right-edge swipe is Android's back gesture).
+- **AppBars on Library, the routine builder and Settings (Android).** The
+  title keeps the Big Shoulders face (26). The bar is transparent and takes
+  the card fill once its list scrolls (`WidgetState.scrolledUnder`); the
+  roadmap's "blur when content scrolls under it" doesn't apply, because the
+  body's `SafeArea` keeps content below the bar. The back arrow is the
+  theme's `actionIconTheme` (`AppIcons.back`). The builder's back still goes
+  through its `PopScope`, which asks before discarding edits. Library's
+  "New exercise" and the builder's "Delete routine" are plain `IconButton`s
+  in `actions`. `ScreenHeader` lost `showBack`/`onBack`, which nothing uses
+  any more.
+- **iOS Settings is a `CupertinoPageScaffold` with a translucent
+  `CupertinoNavigationBar`, and a transparent `GlassScaffold` inside it** for
+  the Material that list tiles and fields need and for SnackBars (the
+  adaptive test saves the body profile and finds the SnackBar inside the
+  Cupertino page). The bar's back button is wrapped in `MergeSemantics`: the
+  SDK's button puts its "Back" label on a child of the node that takes the
+  tap, which the label guideline flags. The body (`_SettingsBody`) is shared.
+- **`AppPlatform.isIOS` reads `defaultTargetPlatform`, not `dart:io`'s
+  `Platform.isIOS`** (`lib/utils/app_platform.dart`, exported by
+  `lib/widgets/adaptive.dart`). On a phone they agree; this one follows
+  `TargetPlatformVariant` in tests, works on the host, and matches what the
+  theme's page transitions read. `AppPlatform.debugIsIOS` forces it alone.
+- **`confirmDialog` picks its dialog with `AppPlatform.isIOS`**
+  (`showCupertinoDialog` + `CupertinoAlertDialog`, or `showDialog` +
+  `AlertDialog`) instead of `showAdaptiveDialog`, so the dialog and its
+  `AdaptiveTextButton.dialogAction`s always agree. The Material actions look
+  as before (muted Cancel, bold confirm in accent or danger text).
+- **`AdaptiveTextButton`** is `CupertinoButton` / `TextButton`, and
+  `.dialogAction` is `CupertinoDialogAction` / `TextButton`. Its first user
+  is `confirmDialog`, the course's "Dialogs" demo step; text links elsewhere
+  ("See all", "+ Add goal") belong to the Home and Trends chunks.
+- **Cupertino widgets take `accentText` as their primary colour**
+  (`cupertinoOverrideTheme`). They used the CTA red, about 3:1 as text on a
+  dark Cupertino dialog; now an iOS confirm reads in the same accent as the
+  Android one, and the iOS back chevron is accent too.
+- **`AppIcons`** (`lib/widgets/adaptive.dart`): Cupertino glyphs on iOS for
+  the tabs (house, list, calendar, chart), add, delete and the theme modes;
+  `Icons.adaptive.arrow_back_rounded` and `.more_rounded` for back and the
+  routine card's ⋯/⋮ menu. The shell's tab items use them; the nav widgets
+  themselves are the navigation chunk's.
+- **Theme mode:** `SettingsController.themeMode`, key `settings.themeMode`
+  (`system | light | dark`, default and fallback dark). `MaterialApp` gets
+  `theme` (Chalk), `darkTheme` and `themeMode`; the preset id is shared, so
+  Garage stays Garage in light. Settings' Appearance card starts with
+  "Mode", a `GlassSegmented<ThemeMode>` (a `SegmentedButton<ThemeMode>`)
+  with System / Light / Dark and icons; the preset swatches show the preset
+  in the mode on screen. The `AnnotatedRegion` moved into
+  `MaterialApp.builder`, under the theme, so "System" is already resolved;
+  the AppBar theme sets the same overlay style, because a transparent bar
+  can't work out its icons from its colour. Both bars stay transparent
+  (edge to edge) and both bars' icons follow the brightness.
+- **Chalk is one set of surfaces for all three presets**; each keeps its
+  primary and accent. A warmer chalk for Garage left the met-target badge at
+  4.47:1. Values follow `ux.md` §3 with two changes found by the contrast
+  test: `successText` is `#1B733E` (`ux.md`'s `#1E7F45` is 4.18:1 on the base
+  and 3.89:1 on the badge tint), and Garage's `accentText` is that green. The
+  CTA red is `#C62D32` (5.5:1 under white), Blue plate keeps the 20 kg blue
+  (4.8:1), Garage keeps yellow with dark text.
+- **What else a light theme needed:** `buildAppTheme` takes the brightness
+  from the palette (it was hard-coded dark); `AppPalette.muscle(group)`
+  swaps the white 5 kg plate for steel `#6B7178` on chalk (muscle tags,
+  thumbnail rims, Trends' muscle bars); `selectionEdge` (accent, or
+  `accentText` on chalk, where the yellow is 1.6:1) outlines the chosen chip,
+  the chosen backdrop swatch and the focused field; `shadow` and `barShadow`
+  are fainter on chalk, where the dark palettes' black read as a grey slab
+  under every card and the tab bar. The scheme's `secondaryContainer` is the
+  highlighted glass, so `FilledButton.tonal` and other M3 "selected" fills
+  stay glass.
+- **Dead Settings rows removed:** the disabled "Dark mode" switch and its
+  "Light glass themes arrive in Phase 3", the "Language" placeholder, and the
+  "Coming soon: Cloud sync & AI coach — Phase 4" card. The Body profile card
+  stays: roadmap P2 #11 doesn't list it (`ux.md` §5.11 would remove it).
+  "Save profile" is 48 dp tall (it was 46, which the tap-target guideline
+  fails).
+- **The keyboard-dismiss tap is excluded from semantics.** The app-wide
+  `GestureDetector` in `KeyboardDismissScope` gave the root semantics node
+  an unlabelled tap action; the label guideline found it on every screen.
+- **Tests added:** `test/platform/adaptive_test.dart` (Settings chrome on
+  both platforms with a SnackBar on iOS, `debugIsIOS`, tab and back icons,
+  `AdaptiveTextButton`, `confirmDialog`), `test/state/theme_mode_test.dart`
+  (stored mode, `MaterialApp` switching, System following the phone, status
+  bar icons, the Mode control), `test/a11y/guidelines_test.dart` (Settings in
+  dark, light, at 360 dp × 1.3, and on iOS, checked a page at a time down the
+  whole list), `test/widgets/glass_widgets_test.dart` (each glass widget's
+  Material widget, role, state and target), and the contrast test now covers
+  the three Chalk palettes, `selectionEdge`, the theme's brightness and the
+  steel Arms colour. The roadmap's "no FAB and a header +" adaptive case
+  belongs to the Routines-tab chunk, which adds the FAB.
+
+### P2b: named routes, Routines tab, drawer, rail, Up next
+
+- **Named routes live in `lib/app_routes.dart`** (`AppRoutes.table`, given
+  to `MaterialApp.routes` with `initialRoute: '/'`; `home:` is gone). `'/'`
+  is `AppGate`, then `/settings`, `/library` `{'pickMode', 'alreadyAdded'}`
+  and `/routine-builder` `{'routine'}`. The table's builders read the map
+  with `ModalRoute.of(context)!.settings.arguments`; the builder gets its
+  routine there because it reads it once in `initState`. Callers use typed
+  helpers: `openRoutineBuilder` is now a `pushNamed`, and the builder's "Add
+  exercises" calls the new `pickExercises()`.
+- **`pickExercises` casts the result instead of `pushNamed<List<Exercise>>`.**
+  A route built from `MaterialApp.routes` is a `MaterialPageRoute<dynamic>`,
+  and a typed `pushNamed` throws a cast error on it (checked on this SDK).
+- **`/progress-photos` is named (`AppRoutes.progressPhotos`) but not
+  registered**: its screen is P2 #12, a later chunk, which adds the builder
+  and the drawer tile together. A tile that led nowhere would be the kind of
+  dead row P2a removed.
+- **An unknown route lands on `/` without stacking a second shell.**
+  `onUnknownRoute` returns a zero-duration page that is `AppGate` when it is
+  the first route (a bad link at launch) and otherwise pops back to the first
+  route, so a typo'd `pushNamed` returns to the tabs underneath.
+- **The workout screen keeps constructor injection** through
+  `adaptiveFullscreenRoute()` (`CupertinoPageRoute(fullscreenDialog: true)`
+  on iOS, `MaterialPageRoute` otherwise) in `workout_launcher.dart`.
+  `active_session_screen.dart` is untouched (P3 rewrites it in parallel): its
+  "Add exercise" still pushes `ExerciseLibraryScreen` directly. **Merge
+  note:** P3's version should call `pickExercises(context, alreadyAdded: …)`.
+- **Routines tab = `DefaultTabController(2)`: Routines | Exercises.** The
+  Exercises page is `ExerciseLibraryView`, the body of the library screen
+  moved to `lib/screens/exercise_library_view.dart` (search, muscle chips,
+  rows, new-exercise sheet; keep-alive, so the search survives a page
+  switch). `ExerciseLibraryScreen` is that view plus its AppBar and the
+  pick-mode button. P2 #5 (SearchBar, browse grid, sort, favourites) builds
+  on the view. The unlabelled book icon is gone.
+- **`RoutinesTabController`** (owned by `MainShell`) holds the page on show
+  (`ValueNotifier<RoutinesSection>`) and the "New …" action, so the shell's
+  FAB follows the page and the drawer can open Exercises. A small sync
+  widget keeps it and the `DefaultTabController` in step either way; a jump
+  from the drawer sets the index without the slide.
+- **FAB:** `FloatingActionButton.extended` "New routine" / "New exercise" on
+  the shell's Scaffold while the Routines tab shows, `endFloat`, the P2a FAB
+  theme (`RoundedRectangleBorder(AppRadii.md)`), hidden while the keyboard
+  is up. Android only (`RoutinesFab.shown` = `!AppPlatform.isIOS`); iOS gets
+  a header `GlassIconButton(AppIcons.add)` (an `IconButton`) whose tooltip
+  follows the page. "New exercise" opens the same sheet as the library's +,
+  prefilled from the page's search.
+- **Routine cards follow Hevy (`hevy-reference.md` §3.1, H14):** name,
+  "Last done Tue · 3 exercises" (or "Not done yet"), the exercise names on
+  two lines, and a full-width **Start workout**, replacing the small play
+  icon. The Start is `FilledButton.tonalIcon`, not the red plate: a list of
+  red Starts breaks "one red fill per screen" (§7.1). A routine with no
+  exercises shows "Add exercises" instead. Tapping the card edits it.
+- **Reorder:** `ReorderableListView.builder` (`onReorderItem`; `onReorder`
+  is deprecated on this SDK) with a 48 dp drag handle and a long press
+  anywhere on the card (Hevy). `RoutineStore.reorder(ids)` shows the new
+  order at once and writes `routines.position` through the existing
+  `RoutineRepository.reorder`; a failed save returns to the saved order with
+  a SnackBar. Screen readers get the list's own Move up / Move down actions,
+  so the handle is excluded from semantics. Cards cap at 720 dp wide, centred,
+  with the margins still scrolling.
+- **The ⋯ menu is Edit / Duplicate / Delete.** "Start" left the menu (the
+  card has it). `RoutineStore.duplicate` saves "Push Day (copy)" with new
+  item ids and every target (rep range, rest plan, warm-ups) right after the
+  original, as the lifter's own routine even when the original is a program
+  day. Hevy's Share is skipped: no sharing until P6 brings `share_plus`.
+- **Up next is `NextWorkout.resolve`** (`lib/services/next_workout.dart`,
+  pure; replaces `_featuredRoutine`): the routine after the newest finished
+  workout's, in list order, wrapping round. Freeform (or a deleted
+  routine's) last: never-done routines first, then the one done longest
+  ago. No finished workout: the first routine. No routine with exercises:
+  the first routine with "Add exercises to start" (no more disabled Start).
+  Added from `ux.md` §4.7: a routine finished in the last 20 h is skipped
+  (it was done out of turn), and if all were, the one done longest ago.
+  Sessions are ordered by start date, so a backfilled workout never counts
+  as the newest.
+- **"Change" is a sheet, not a carousel.** A `RadioGroup` of
+  `RadioListTile.adaptive` rows (the deprecated `groupValue` is avoided)
+  lists the routines with exercises; picking one makes it Up next without
+  starting it. The pick lasts until another workout is finished, then the
+  rotation takes over again. It shows only when there are two or more to
+  choose from. `ux.md`'s `CarouselView` is skipped, as the §6 matrix already
+  says: it duplicates the sheet.
+- **Home keeps no routine list (Hevy H14 #4 skipped).** Hevy's Workout tab
+  is both its Home and its routine list; ours are two tabs, and the Change
+  sheet starts any routine from Home in three taps. A list on Home would
+  bring back the "All routines" duplication `ux.md` §5.3 removed.
+- **Freeform is one full-width `GlassButton`** (the P2a glass-skinned
+  `OutlinedButton`, icon and label) under Up next; "All routines" is gone.
+  "See all" and "Change" are `AdaptiveTextButton`s (48 dp; "See all" was a
+  bare `GestureDetector`). `SectionLabel` now aligns its trailing widget on
+  the title's baseline, so a 48 dp text button reads on the title's line.
+- **The drawer is kept: it is where every tab, and every tablet layout,
+  reaches Settings.** Before, only Home's avatar did. `MainDrawer`
+  (`lib/widgets/main_drawer.dart`) is the shell's `endDrawer` (the avatar is
+  on the right), edge drag off. A `DrawerHeader` with the `CircleAvatar`,
+  the name and the workout count, then `ListTile`s: Exercise library (opens
+  Routines › Exercises), Settings (`pushNamed('/settings')`), and About &
+  licences (`showAboutDialog` with the free-exercise-db credit; its licence
+  page lists the Unlicense next to the packages', registered once by
+  `AppInfo.registerLicenses`). The app had no licence page at all before.
+  Settings costs one tap more from Home.
+- **Drawer rows not added yet:** Progress photos (with its screen, P2 #12),
+  RPE guide (P3 writes `lib/data/rpe_guide.dart` in parallel; the tile
+  comes with it at the merge), Log out (accounts arrive with the cloud
+  merge, whose Account rows are in Settings), the app mark (`Image.asset`
+  waits for P2 #14's icon art), and the app version (needs
+  `package_info_plus`, not worth a dependency here).
+- **`MenuAvatarButton`** (Home's header and the rail's foot) is an
+  `IconButton` around `UserAvatar`, which is now a `CircleAvatar` ring around
+  a plate-coloured `CircleAvatar`. Its tooltip is Material's "Open
+  navigation menu"; the initials are excluded from semantics. **Merge
+  note:** tests that opened Settings by tapping `UserAvatar` now call
+  `openSettings(tester)` from `test/support/navigation.dart` (avatar, then
+  the drawer's Settings); the cloud merge's `test/cloud/app_cloud_test.dart`
+  needs the same one-line change.
+- **The rail is a `NavigationRail` from 600 dp** (`useNavRail` is now
+  `windowSize != compact`, so an 800 dp tablet in portrait gets it). It sits
+  in the same glass capsule, sized to its tabs with `IntrinsicHeight`, with
+  `MenuAvatarButton` as `trailing`. Its look is `navigationRailTheme`
+  (transparent, labels always, highlighted-glass stadium indicator, primary
+  icon, readable labels). The custom easeOutBack pill is gone with it. The
+  phone keeps the lens bar (`NavigationBar` not adopted, as the §6 matrix
+  says). The rail's screen-reader label gains NavigationRail's "Tab n of 4";
+  the TalkBack test matches the name at the start.
+- **History's badge leads somewhere.** `NavItem.badge` ("unfinished
+  workout") puts a `Badge` dot on the History icon in the bar and the rail
+  while `history.inProgress` is not empty, and is read after the label
+  ("History, unfinished workout"). History now shows the unfinished workout
+  at the top, with Resume and Discard, so a tap on the badged tab finds it.
+  The banner moved from Home to `lib/widgets/resume_banner.dart`; its
+  buttons are 48 dp (they were 46). `badgeTheme` uses `selectionEdge`.
+- **Theme additions:** `tabBarTheme` (primary-text label over a 3 dp
+  `selectionEdge` bar; the Routines tabs are 48 dp), `navigationRailTheme`,
+  `badgeTheme`, and
+  `listTileTheme` (secondary icons and subtitles, for the drawer and the
+  sheet).
+- **"Last done" copy is one function**, `lastDoneLabel` in
+  `utils/date_grouping.dart`: today / yesterday / short weekday within the
+  week / date. It counts calendar days in UTC, so a daylight-saving night
+  can't turn yesterday into today.
+- **The app name is `AppInfo.name`** (`lib/config/app_info.dart`), used by
+  `MaterialApp.title`, the About dialog, the drawer and the photo-permission
+  copy, so a rename is one line plus the platform launcher labels.
+- **Tests added:** `test/nav/navigation_test.dart` (bar at 599, rail at
+  600, rail selection and its drawer avatar, the badge on bar and rail and in
+  semantics, History's banner, the drawer and its edge drag, Settings,
+  Exercise library, About & licences), `test/nav/routes_test.dart` (each
+  route and its arguments, `openRoutineBuilder` through ModalRoute, pick mode
+  returning a `List<Exercise>`, back-out null, unknown routes from the tabs,
+  from a screen and as the only route, the session route on both platforms),
+  `test/services/next_workout_test.dart` (PPL rotation, wrap, 20 h skip,
+  freeform last, never-done first, deleted routine, emptied routine,
+  unfinished/deleted sessions, the empty-routine CTA),
+  `test/screens/routines_screen_test.dart`, `test/screens/home_screen_test.dart`,
+  `test/state/routine_store_test.dart`, `test/utils/date_grouping_test.dart`,
+  the adaptive "no FAB and a header +" case, and the guideline checks on
+  Home, both Routines pages, the drawer, and iOS Home and Routines.
+
+### P2c: exercise library (search, browse, filters, favorites, details)
+
+- **Search is `lib/services/exercise_search.dart`, an index built once per
+  library change** (`LibraryStore._set`), and `LibraryStore.search`
+  delegates to it, gaining `equipment`, `ids`, `customOnly`, `usage` and
+  `sort`. Matching follows `design/logging.md` §6: every word (or its
+  stem) is a word prefix in the name, muscle or equipment; or the query run
+  together (5+ letters) is inside the name run together ("pull up" →
+  Pullups, "lat pull down" → Lat Pulldown); or either after synonyms. The
+  stemmer is a little stronger than §6.2's "strip s/es": flies, flyes and
+  flye are all "fly", crunches "crunch", presses "press", biceps "bicep".
+- **Synonyms:** the roadmap's rdl, ohp, db, bb, kb, ez, bw and pec deck
+  (also pecdeck, pec fly) → Butterfly, plus `logging.md`'s sldl and a few
+  that resolve to real library names: dl, ohs, bp, cgbp, ghr, hspu, pec/pecs
+  → chest, abs → core. Whole words only ("rdl" is not inside "hurdle"), and
+  the typed word still counts, so "db bench" also finds "… DB Bench Press".
+- **Ranking weights differ from `logging.md` §6.4**, tuned on the real
+  library with a scratch script: §6.4's +40 "compact name starts with the
+  query" put Lunge Sprint above Dumbbell Lunges for "lunges", and Deadlift
+  with Bands above Barbell Deadlift. Now: the whole name equal to the query
+  +100; per word, an exact word 30, a stem match 15, a prefix 5; every word
+  in the name +20; the first word that isn't equipment ("Barbell Lunge"
+  starts at Lunge) matching +10; the original ten seed lifts +50;
+  stretching, plyometrics, cardio and strongman −30 (uxOther's "default to
+  strength" without hiding anything); −5 per name word. Done before: +100,
+  +5 a workout up to 10; only planned in a routine: +60. Ties A–Z. With no
+  search, Relevance is: the lifter's exercises, the seed lifts, then A–Z
+  with the non-lifts last.
+- **Usage comes from finished workouts and saved routines**
+  (`ExerciseUsage.from`): sessions, the last date, and "in a routine". An
+  unfinished workout isn't history yet. The view rebuilds it only when
+  History's or Routines' lists change.
+- **Archived exercises are left out of the library** (`includeArchived` is
+  for later; nothing archives yet).
+- **Hevy's two filters replace the muscle chip row** (`hevy-reference.md`
+  H17). "All muscles ▾" and "All equipment ▾" are `FilterChip`s that open
+  a radio sheet with counts; once chosen the chip reads "Legs", lights up
+  and gets a ✕ (the chip's delete button, "Clear muscle filter", 48 dp to a
+  screen reader). Each sheet counts within the other filter and hides
+  empty options, so the two visibly combine (AND). Then ours: ★ Favorites,
+  and My exercises when the lifter has made any.
+- **Browsing (no search, no filter): Recent, "Browse by muscle", All
+  exercises.** Recent is the last 5 done, not H17's 10: on a phone 10 rows
+  push the grid off the first two screens. It is hidden when sorted by
+  Recently used, which lists them first anyway. In pick mode a recent
+  exercise already in the routine shows "Added" and can't be picked.
+- **The grid is a `GridView.count` of 8 cards**: the six muscle groups,
+  then Favorites and My exercises, each with its count (or "None yet"). The
+  columns (2, 4, 8) follow the width the grid gets, not the window: at 840
+  dp the rail takes ~100 dp and 8 columns would be 76 dp wide. Card height
+  follows the text scale. Cards are built with `tiles.map(...).toList()`.
+- **Muscle art is drawn, as masks.** `tool/art/muscle_art.py` describes a
+  pictogram lifter (head, delts, pecs, abs, arms, legs; a rear view with
+  traps, lats and lower back) and renders, with `rsvg-convert`, white masks
+  at 1x/2x/3x: `body_front`, `body_back` and one per group. `MuscleArt`
+  stacks the body tinted faint and the group tinted in its plate colour
+  (`BlendMode.srcIn`), so one set works on graphite and chalk and follows
+  `AppPalette.muscle` (steel Arms on chalk). PNG rather than the roadmap's
+  webp: no webp encoder is installed, and the masks are 0.3–5 KB each.
+  Favorites and My exercises use icons: they aren't muscles.
+- **Sort sheet:** `RadioGroup` + `RadioListTile.adaptive<LibrarySort>`
+  (Relevance, A–Z, Recently used, each with a one-line explanation), as
+  Home's Change sheet. It opens from "Sort: Relevance" on the list's header
+  rather than `ux.md`'s icon button in the search bar: the current order is
+  visible. The header wraps the button under the count when both don't fit.
+  A new `radioTheme` gives selected radios the selection edge on Android
+  (they were the CTA red); iOS keeps its own radios and checkboxes.
+- **The `SearchBar` is one node to a screen reader.** Its text field is a
+  single line (the SDK sets it dense with no padding), which failed the
+  48 dp guideline, so the bar is wrapped in `MergeSemantics` with the label
+  "Search" (the hint labels it only while empty). The clear ✕ sits over the
+  bar in a `Stack`, outside the merge, so it stays its own button.
+- **Favorites are a Hive box, `favorites`**: the exercise id → `{'addedAt':
+  epoch ms}`, no adapters. `FavoritesStore` wraps the box (not a
+  ChangeNotifier): each ★ is a `ValueListenableBuilder` on
+  `listenable(keys: [id])`, and the list on the whole box, so a star
+  toggled in a row, in the details sheet or from anywhere shows everywhere
+  at once. `main.dart` calls `Hive.initFlutter()`, opens the box and
+  prunes stars on exercises that no longer exist after the library loads.
+  A box that can't be opened falls back to an in-memory box for that
+  launch; hive 2.2.3 also fails a future nobody awaits, which `open`
+  swallows in a guarded zone. A failed write puts the star back with a
+  SnackBar.
+- **New dependencies: `hive ^2.2.3` and `hive_flutter ^1.1.0`** (the
+  roadmap's versions; they resolve on Flutter 3.47.6). Pure Dart with Map
+  values, so no `hive_generator`/`build_runner`. They hold device-local,
+  non-relational, reactive state; nothing relational moves out of SQLite.
+- **Tests use Hive two ways.** The store test uses `Hive.init(tempDir)` and
+  real files, as the roadmap asks. Widget tests get an in-memory box per
+  test (`openTestFavorites` in the harness, `bytes: Uint8List(0)`): file
+  I/O never completes in `testWidgets`' fake time. `pumpApp` takes a
+  `librarySeed` (`bundledLibrary` is the real asset) for the screenshots.
+- **Pick mode: `Checkbox.adaptive`, and the row is the checkbox to a screen
+  reader.** `GlassPanel` gained `checked`: a tappable panel with it reads
+  as one checked/unchecked node with the exercise's text; the visual
+  checkbox is excluded from semantics (it still takes taps). The ⓘ
+  (`AppIcons.about`, "About Overhead Press") opens the details sheet,
+  demo first, without picking. It sits before the checkbox rather than at
+  `ux.md`'s leading edge, where it would push the thumbnail and name in.
+  "Select exercises" stays as the disabled button at 0 (Hevy hides it):
+  the button doesn't jump in, and the label says what to do.
+- **Rows:** name on up to two lines, the muscle tag, the equipment, a
+  "Custom" badge for the lifter's own (H17), the camera badge only when a
+  photo exists (`ux.md` §5.4; it showed on every row), and ★ while browsing.
+  Pick mode has no ★ (three targets on a row); the Favorites chip and card
+  are one tap away.
+- **"New exercise" now also starts from the equipment filter**, as it did
+  from the search and the muscle filter.
+- **Exercise details (P2 #13):** the sheet's header has the name, its ★,
+  and muscle · equipment · level. `ExerciseDemo` shows the start frame with
+  `Image.network(DemoService.urlFor(path))` (progress while loading, a
+  spinner if the web fails while the download keeps trying) only when the
+  frames aren't on the phone yet; after that it is `Image.file`, so offline
+  is unchanged. Frames are labelled "Squat, start position" / "end
+  position", and a tap pauses the loop (WCAG 2.2.2). The steps are an
+  `ExpansionTile` "How to do it · N steps" on a glass panel, open when the
+  lifter has done the exercise in fewer than 3 workouts (`ux.md` §5.6),
+  closed otherwise so long instructions no longer bury the notes. Step
+  numbers are `accentText` (the yellow is 1.6:1 on chalk).
+- **Theme additions:** `searchBarTheme` (glass fill, control outline, the
+  selection edge while typing), `checkboxTheme` (selection-edge fill),
+  `radioTheme`, `expansionTileTheme` (no rules above and below).
+- **Skipped or deferred (best fit):**
+  - Hevy H18, exercise detail as a full screen with Summary | History |
+    How to tabs: its Summary needs P3's `pr_service` (rep-max table,
+    records), built in parallel. The sheet keeps the role; the How-to
+    section is ready to move into that tab.
+  - `ux.md` §5.4's cached demo frame as the row thumbnail: only viewed and
+    routine exercises have frames, so the list would mix photos and icons.
+  - `ux.md` §5.5's separate Favorites section in pick mode: the Favorites
+    chip and card do it in one tap without a third list.
+  - `ux.md` §5.6's "Setup photo" ExpansionTile (a P2 item there, not in the
+    roadmap): the machine photo section is unchanged.
+  - The levels doc's "Beginner-friendly" chip is P5a; `search` takes the
+    filters it will need.
+- **Tests added:** `test/services/library_search_test.dart` on the real
+  asset (the roadmap's five queries plus `logging.md` §6.5's, stems, run
+  together, shorthand, ranking by past use, routines, non-lifts after
+  lifts, sorting, AND filters, archived, `ExerciseUsage`),
+  `test/state/favorites_store_test.dart` (toggle and its Map, reopen,
+  listeners, prune, the in-memory fallback), `test/screens/exercise_library_view_test.dart`
+  (Recent, grid counts and art, grid filters, the facet sheets combining,
+  sort, shorthand and clear, stars syncing across row/sheet/filter, pick
+  mode's checkbox, ⓘ and semantics, Recent and `alreadyAdded`, New exercise
+  from the filters), `test/widgets/exercise_demo_test.dart` (web frame then
+  files, cached frames never fetch, pause, offline retry, How to), two
+  details-sheet tests, and the guidelines on Library pick mode (dark, light,
+  360 dp × 1.3, iOS) and on the filtered list, both sheets, a search and
+  the details sheet. The screenshot script adds the library in both modes,
+  on iOS and on two tablet widths.
+- **Merge notes:** `appProviders` takes a required `favorites:` (the cloud
+  merge adds its own providers there; anything else that builds the list
+  must pass a `FavoritesStore`, e.g. `openTestFavorites()` in tests).
+  `active_session_screen.dart` (P3) still pushes `ExerciseLibraryScreen`
+  directly, which keeps working; `pickExercises()` is the intended call.
+
+### P2d: Trends, History "Change date", progress photos, app identity
+
+- **Trends is a `TabBar` (Overview | Lifts | Goals) under 840 dp and a
+  dashboard from 840** (`TrendsScreen`, roadmap P2 #8). Overview has the
+  totals, the weekly bars and the muscle bars; Lifts has the 1RM chart and
+  the records; Goals has the goals. Each page keeps its scroll position
+  while another shows. The page heading is one header node, so "Trends" is
+  not read twice beside the tab bar.
+- **Dashboard rows are pairs (`_pair`): the titles share one
+  baseline-aligned row, and the cards share an `IntrinsicHeight` row.**
+  Wrapping whole sections in `IntrinsicHeight` lined up the cards but not the
+  titles: the Goals title sits about 10 dp lower than the 1RM title because
+  of its 48 dp "Add goal" link. Titles and cards are built apart (`_Card`),
+  and `OrdinalSortKey`s keep each title read with its own card; a test
+  checks that order. The pairs are (weekly, muscles), then upright
+  (1RM chart, Goals) with the records full width, as `ux.md` §5.10 asks.
+  Sideways, the pair is (chart, records) with Goals full width. The chart
+  card grows to its neighbour's height (`SparkLine.fill`).
+- **`OrientationBuilder` reads the space Trends gets, not the device's
+  orientation.** The rail takes part of a tablet's width. Sideways, the Lifts
+  tab on a medium window (an 800 × 600 tablet) shows chart and records side
+  by side, and the dashboard swaps its second pair. Rotating an iPad
+  visibly changes the layout, which is the course's demo step. Phones are
+  locked to portrait, so they never see it.
+- **Weeks are labelled `DateFormat.MMMd` ("Oct 5").** The current week is an
+  outlined bar in the selection colour with "so far" under it, so a
+  half-finished week doesn't read as a drop. The chart is one screen-reader
+  node that reads the weeks as words ("…, this week so far 4.7k kg").
+- **The 1RM chart's lift is a `DropdownMenu<String>` of the logged lifts,
+  A–Z.** Typing to filter turns on only from 9 lifts (`_LiftPicker.filterFrom`).
+  With fewer, it opens as a plain menu without raising the keyboard over
+  the chart. A record row also charts its lift and is marked selected. The
+  caption reads "Latest 105 kg · +12.5 kg since Aug 10". The chart's line is
+  the selection colour (accent on dark, accent text on chalk), so it passes
+  contrast on both themes.
+- **The goal sheet's exercise picker is a `DropdownMenu(enableFilter: true,
+  requestFocusOnTap: true)` over the exercises with logged sets** (a 1RM is
+  measured from them), instead of the 866-entry list. An edited goal keeps
+  its own exercise even if its sets were deleted. With nothing logged, the
+  sheet says so and Save is off. A missing exercise is an inline error.
+- **The weekly target is `Slider.adaptive(1..7, divisions: 6)` with the
+  number written beside it.** CupertinoSlider shows no value, so the number
+  is always written. A screen reader hears one node, "Workouts per week,
+  3 workouts". The slider can't produce 0 or 0.4, which the database's CHECK
+  refuses. A goal saved before the slider (up to 14) keeps its value (see
+  the review fixes below).
+- **Goal cards get a ⋯ (`AppIcons.more`) menu with Edit and Delete**, which
+  replaces long-press. Delete asks first. Edit reuses the sheet and can change
+  the type too. `GoalStore.update` / `GoalRepository.update` are new, and a
+  weekly goal drops any exercise id. "Add goal" is a 48 dp
+  `AdaptiveTextButton` beside the section title.
+- **History "Change date" sits beside the date line in the session
+  sheet**, as an `AdaptiveTextButton`. That is the slide's `Row(Text, TextButton)`
+  pattern, rather than `ux.md`'s outlined button among the actions at the end
+  of a long set list. It opens `showDatePicker(...).then((picked) { if
+  (picked == null) return; ... })` with "Workout date" as help text and
+  dates from 2000 (old logs) to today. `HistoryStore.updateTiming` calls P1's
+  `SessionRepository.updateTiming`, which moves the end, `last_active_at`
+  and every set's `logged_at` by the same amount.
+  `movedSessionStart` keeps the time of day to the millisecond. If the
+  workout would end in the future (today, at a later hour), it ends now
+  instead (`ux.md` §5.9). The same day, or a cancel, changes nothing. The
+  open sheet follows the stored workout, and a failed save is an inline
+  error (a SnackBar would sit under the sheet).
+- **Progress photos (`/progress-photos`, from the drawer's first row)** use a
+  Hive box, `progress_photos`: a uuid key → `{'imagePath':
+  'progress/<epoch ms>.jpg', 'takenAt': ms, 'note': String?}`. There is no
+  body weight, as the roadmap says. The files go to `<documents>/progress/`,
+  never the gallery, under relative paths. `ProgressPhotoStore` copies and
+  deletes them synchronously (a few hundred KB after compression), and
+  writes a record only once its file is in place. A failed write removes the
+  copy. A missing file still lists, as a "File missing" tile, and can be
+  deleted. A record this version can't read is skipped.
+- **One Hive opener for both boxes**: `openBoxOrMemory` (`lib/state/hive_boxes.dart`)
+  is P2c's favorites fallback moved out of `FavoritesStore`. A damaged box
+  becomes an in-memory one for the launch (for photos, adding is then off;
+  see the review fixes below).
+- **Capture:** `PhotoService.takeProgressPhoto()` is
+  `pickImage(camera, preferredCameraDevice: front, imageQuality: 85,
+  maxWidth: 1440)`, dated now. `chooseProgressPhotos()` is
+  `pickMultiImage(limit: 10)` (same compression), then one `showDatePicker`
+  for the batch ("When were these taken?", today by default). A past day is
+  stored at noon, clear of either midnight. Cancelling the date adds
+  nothing. Android before 13 can't enforce the limit, so the app takes the
+  first 10 and says so. Permission errors explain themselves as the
+  machine-photo ones do. `PhotoService.forTesting` takes a fake
+  `ImagePicker` (a subclass), so no extra test package is needed.
+- **The source chooser is `showAdaptiveChooser`** in `lib/widgets/adaptive.dart`:
+  a `SimpleDialog` of 48 dp `SimpleDialogOption`s on Android, and a
+  `CupertinoActionSheet` with a separate Cancel on iOS. Android adds with a
+  `FloatingActionButton.extended` "Add photos" and iOS with a + in the app bar.
+  The empty page's own Add button shows only on iOS, beside the small bar
+  icon; on Android it would be a second red button doing the FAB's job.
+- **The grid is a `GridView.builder`** (3, 4 or 5 columns, 3:4 tiles,
+  newest first) inside `ValueListenableBuilder(box.listenable())`. Each
+  tile decodes at its own pixel width (`cacheWidth`) and has a date caption
+  over a shade (Hevy H21), and is one screen-reader button: "Progress photo,
+  Oct 3, 2026, <note>". A tap opens the photo zoomable, with its note
+  (Add/Edit in a sheet, 140 characters) and Delete, which confirms, leaves
+  the page, then removes the file and the record.
+- **Info.plist copy** now covers progress photos as well as machine photos,
+  and says the photos stay on the device. Android needs no new permission:
+  `image_picker` uses the system camera and photo picker.
+- **App icon: a red 25 kg competition plate on the bar, end on, on the app's
+  graphite** (`PlateColors.red`, `PlateColors.steel`, `#1E2124`).
+  `tool/art/app_icon.py` draws it as SVG and renders it with `rsvg-convert`,
+  as the muscle art is made. A first draft with an empty hole read as a
+  disc, so the bar's sleeve fills the hub. The variants are: the opaque
+  1024 px icon; an adaptive foreground inside the 66 dp safe circle (so
+  `adaptive_icon_foreground_inset: 0`); an Android 13 themed silhouette; and
+  an iOS 18 dark version on transparent, which the tool also desaturates
+  for the tinted icon. It also writes a 48 dp `assets/images/app_mark.png`
+  for the About dialog.
+- **New dev dependency: `flutter_launcher_icons ^0.14.4`** (the roadmap's
+  pin, resolved on Flutter 3.47). It writes the mipmaps, the adaptive and
+  themed XML, `colors.xml` and the iOS AppIcon set. Two clean-ups follow
+  each run, noted in `pubspec.yaml`. It rewrites
+  `ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS` in
+  `project.pbxproj` from YES to "AppIcon" (a bug), which I restored; a
+  test checks it. It also leaves the old 1x Flutter icons unreferenced in
+  the set (Xcode warns about them), so I removed them.
+- **The rest alert's status-bar icon is `res/drawable/ic_stat_rest.xml`, a white
+  stopwatch whose face is a plate.** `ux.md` asks for an hourglass, but a
+  stopwatch is what the rest timer is. `AndroidInitializationSettings` and the
+  notification use it, with the plate red as the accent.
+  `res/raw/keep.xml` keeps it through release resource shrinking, because
+  only Dart names it.
+- **`pubspec.yaml` description:** "Offline-first strength training logger:
+  routines, per-set rest, plate math and progress charts (CSEN 1114, GUC)."
+- **Screenshots:** `tool/screenshots/p2_compare_test.dart` renders Home,
+  Routines, the library, Trends, Settings and the workout screen at 360 × 640 dp into
+  `docs/devices/p2/after/` (dark and light) and, run in a copy of the
+  `phase-1` tag, into `docs/devices/p2/before/`. The before set is dark only,
+  because phase 1 had no light mode. `capture_test.dart` adds this chunk's
+  screens (Trends tabs and iPad dashboards, the goal sheet, Change date, the
+  photos in both modes, About). Images are pre-decoded with the widgets' own
+  keys, because a load a widget starts never finishes in fake time.
+- **Skipped or deferred (best fit):**
+  - `ux.md` §5.10's 4W | 12W | All range on Overview: the totals are
+    all-time and the weekly chart is a fixed 8 weeks, which the caption
+    says. A range would change what three cards mean at once.
+  - Hevy H20's sets per muscle per week: it belongs behind P5's
+    `strengthCharts` flag, which doesn't exist yet. Overview keeps volume
+    by muscle.
+  - Renaming "1RM" to "Estimated max (1 rep)" with an (i): the title says
+    "Estimated 1RM" and each record "est. 1RM". Another control there earns
+    little.
+  - Record rows opening an exercise-history sheet: they chart the lift
+    instead, which keeps the two halves of Lifts working together. Per-lift
+    history belongs to Hevy H18's full-screen exercise detail.
+  - Hevy H21's photo Compare, the ghost overlay, and `ux.md`'s weight on a
+    photo: Compare needs a two-photo selection mode and a side-by-side page,
+    and the overlay needs a custom camera. Both go to P8, with
+    measurements, where a weight belongs.
+  - `ux.md` §5.9's "Save as routine" / "Repeat workout" in session detail
+    are not roadmap P2 items.
+- **Tests added:** `test/screens/trends_screen_test.dart` (tabs in both
+  themes, MMMd labels and "so far", the lift picker A–Z and record rows,
+  empty tabs, the dashboard's paired titles and cards in both themes,
+  reading order, iPad sideways, small tablet both ways) and
+  `test/screens/trends_goal_test.dart` (slider bounds and semantics, the
+  filtered exercise picker, the 1RM goal's guards, Edit and Delete,
+  pre-slider goals, failed edits, `GoalStore.update`).
+  `test/screens/history_change_date_test.dart` (the move keeps time,
+  length and sets; picker bounds; cancel and same day; the clamp to now; a
+  failed save). `test/state/progress_photo_store_test.dart` (relative path
+  and the Map shape, batches and order, delete removes the file, a missing
+  file is tolerated, a moved documents folder, notes, unreadable records,
+  listeners, the in-memory fallback). `test/screens/progress_photos_screen_test.dart`
+  (drawer route, SimpleDialog vs CupertinoActionSheet, FAB vs bar +, front
+  camera arguments, the batch date, the limit, cancels, the permission
+  explanation, note and delete, a missing file, tap targets and labels).
+  `test/app_identity_test.dart` (icon sizes and alpha, adaptive and themed
+  icons, the iOS set, the pbxproj setting, the white notification icon and
+  its keep rule, the description). Also a `/progress-photos` route test.
+- **Merge notes:** `appProviders` now also requires `progressPhotos:` (a
+  `ProgressPhotoStore`, opened in `main.dart` after `Hive.initFlutter()`
+  with `photos.documents`). Anything else that builds the list, such as the
+  cloud branch's `test/cloud/app_cloud_test.dart` if it calls it directly,
+  must pass one (`openTestProgressPhotos(dir)` in tests).
+  `PhotoService.forTesting` takes optional named `documents:` and
+  `picker:`, so existing calls still compile. `pumpApp` gives every test its
+  own temporary documents folder and accepts `imagePicker:`.
+  `rest_alert_service.dart` (rewritten in P4) only changed its icon and
+  accent: keep `PluginNotificationsGateway.androidSmallIcon`.
+
+### P2 review fixes
+
+- **A progress photo opens from a screen reader.** Each grid tile is one
+  `Semantics(button: true, excludeSemantics: true)` node, which dropped the
+  `InkWell`'s tap: TalkBack heard a button it couldn't press, so the
+  viewer, its note and Delete were out of reach. The node now has
+  `onTap` as well, like the other excluded wrappers. A test activates it
+  through the semantics tree.
+- **A photo box that can't be opened turns adding off.** `openBoxOrMemory`
+  now returns `(box, inMemory)`. `ProgressPhotoStore.canSave` is false on
+  the in-memory stand-in: there is no Add button or bar +, the page says
+  "Photos can't be opened right now" and why, and `add` throws. Before, a
+  photo added then was copied into `progress/` and its record forgotten at
+  the next launch, leaving a file the grid never shows. Rebuilding records
+  from stray files is skipped: none are made now, and a file name is when
+  it was added, not when it was taken. Favorites keep the quiet fallback (a
+  star kept for one launch is harmless).
+- **Search reads any script.** `ExerciseSearch.words` splits on
+  `[^\p{L}\p{N}]+` (Unicode) and drops combining marks (`\p{Mn}`, Arabic
+  short vowels), so an Arabic or accented custom exercise has words and is
+  found. Text with no letters or digits ("-", "!!") matches nothing instead
+  of listing all 876, so the "Create" action shows. Tests cover an Arabic and
+  a French name.
+- **A weekly goal above 7 keeps its value.** The old field took up to 14.
+  The slider now ends at the stored value when it is higher, so opening
+  Edit and saving changes nothing; a line under it says "More than one a
+  day. New goals go up to 7." New goals still stop at 7.
+- **VoiceOver reads the weekly slider in workouts.** `Slider.adaptive`
+  builds a `CupertinoSlider`, which ignores `semanticFormatterCallback` and
+  reads "33%". The slider sits in `MergeSemantics` under a `Semantics` with
+  the label and the value, increased and decreased value in workouts; the
+  parent's value wins. An iOS test checks the node and an increase.
+- **The rail fits short windows.** Below 480 dp of height the capsule
+  leaves the 96 dp inset under the title for the top margin, and
+  `NavigationRail(scrollable: true)` scrolls the tabs and the avatar when
+  even that is too short (a split-screen or resized tablet window). Tests at
+  1280 × 420 and 1280 × 300 open the drawer from the avatar.
+- **Hevy H19, History's Calendar, is built** (`lib/widgets/history_calendar.dart`).
+  It is a fourth `GlassSegmented` option. Two `StatTile`s: weeks in a row
+  with a workout (`weekStreak`; this week joins once trained, so a Monday
+  morning doesn't read 0) and rest days since the last workout
+  (`restDays`). Then one month per card, newest first, six at a time back
+  to the first workout ("Show earlier months"). A `GridView.count(7)` from
+  Monday (History's week start until P6's setting) has workout days as
+  filled circles in the selection colour and today outlined. A workout day
+  is a 48 dp button that opens the workout, or a sheet listing them when
+  there are several; empty days are not targets, and a screen reader hears
+  the month's count and each workout day. The numeral on a filled day is
+  white or ink, whichever contrasts more (a contrast test checks every
+  preset). The side margin narrows on a 360 dp phone so each day stays 48 dp.
+  **Deferred: "Log a past workout" on an empty past day.** It starts a
+  workout and sets its date when it finishes, which is the session
+  controller's finish path that P3 is rewriting on `main`; it comes after
+  the merge, with P6's week-start setting. Until then a freeform workout
+  and "Change date" do the same.
+- **Hevy H20's Overview chart is built:** Duration, Volume and Sets
+  `GlassChip`s (`ChoiceChip`) under the weekly bars, with "this week" first
+  as a headline ("4.7k kg this week · 2 workouts"). The title, the
+  caption, the bar labels and the spoken summary follow the metric.
+  `WeeklyPoint` gains `durationSeconds` and `sets` (`StatsService.setCount`,
+  so a left and right pair is one set). The choice lasts until the app
+  closes (the tabs live in an `IndexedStack`); it isn't saved.
+- **Hevy H15, routines grouped by program, is deferred to P5.** No program
+  exists until P5's `ProgramInstaller` makes one, so the only section would
+  be "My routines" over the same list, and its Hive collapse state would
+  keep nothing. It arrives with the first program.
+- **Hevy H14 #3 is not followed: Home keeps "Freeform workout" as an
+  `OutlinedButton`** (`GlassButton`) instead of a tonal "+ Start empty
+  workout". The §6 matrix shows `OutlinedButton` on Home through this
+  button, and roadmap P2 #10 names it. "Freeform workout" is also what the
+  workout screen and History call such a workout, and Trends' empty states
+  offer "Start freeform workout".
+- **`DemoSeeder` stars three exercises** (Bench Press, Back Squat, Dumbbell
+  Lunges; one missing from the library is skipped) through an optional
+  `favorites:`, which `main.dart` passes when `DEMO_DATA` is set. The
+  Favorites card and the "Star syncs" demo step start with something.
+  Progress photos are not seeded: they are image files on the device, and
+  the demo adds one live.
+- **`StatsService.startOfWeek` counts calendar days.** It subtracted
+  24-hour days from midnight. Egypt changes its clocks at midnight, so
+  across the autumn change it returned Sunday 23:00: History grouped that
+  week twice, the weekly chart lost a week's workouts, and the new streak
+  broke there. It is now `DateTime(y, m, d - (weekday - 1))`, and the
+  week's end in `sessionsInWeekOf` likewise. A test checks every day of
+  2026 (run with `TZ=Africa/Cairo` it failed before).
+- **New dev dependency: `integration_test` (SDK).** It runs the §6 demo
+  steps (`integration_test/demo_script_test.dart`) and the workout screen's
+  frame timings (`integration_test/session_perf_test.dart`, with
+  `test_driver/integration_test.dart`) on an emulator or simulator. It
+  ships with Flutter, so there is no version to pin. `flutter test` alone
+  doesn't run that folder. Results are in `manual-steps.md` under P2.
+- **The demo script on iPadOS turns the app's window, not the device.**
+  iPadOS ignores `SystemChrome.setPreferredOrientations` for an app that
+  supports multitasking, so when the window doesn't turn the script swaps
+  the view's width and height and checks that Trends swaps its pairs.
+  Turning the simulator itself stays a manual step.
+- **The logging loop is tested through real taps**
+  (`test/screens/logging_loop_test.dart`, with
+  `WidgetController.hitTestWarningShouldBeFatal`): Log alone stores the
+  prefilled set, and one weight + then Log stores +2.5 kg (5 lb in lb), two
+  taps; − then Log goes back down.
+- **The workout screen is in the before/after screenshots**
+  (`docs/devices/p2/{before,after}/session_*.png`, before from the
+  `phase-1` tree). The dark pair differs in 307 of 921,600 pixels, all
+  anti-aliasing: no padding moved.
+
+---
+
+## Merge: p2-ui into main (P2, after the cloud and p6-data merges)
+
+`git merge --no-ff --no-commit p2-ui` on top of main (P0, P1, the cloud groundwork and
+p6-data). 23 files conflicted. P2's look and navigation (component themes, Chalk and
+the Mode setting, named routes, the Routines | Exercises tabs, the drawer and rail,
+adaptive widgets) is the shell; every main feature is reachable inside it. This entry
+covers the conflicts, the hooks both sides left (main's "Merge checklist" in
+`manual-steps.md`, P2's "Merge notes"), and what the merge changed beyond them.
+
+**Conflicts.**
+- `decisions.md` and `manual-steps.md`: both only appended after P1. Main's sections
+  come first (cloud 07:27, p6-data 14:12, its merge 18:09), then P2's (18:29), then this
+  entry. Nothing was in both. The checklist's P2 items are marked done.
+- `pubspec.yaml` is the union: P2's `hive`, `hive_flutter`, the `integration_test` and
+  `flutter_launcher_icons` dev dependencies, the icon config, the muscle art and app
+  mark assets and the description. No constraint changed. `pubspec.lock` was
+  regenerated with `flutter pub get` from main's lock. It added only P2's 11 packages,
+  at P2's versions: pub picked `webdriver` 3.2.0 (a transitive of `flutter_driver`),
+  which was set back to P2's locked 3.1.0. No shared package moved.
+- `main.dart`: one `appProviders()` with main's cloud, Pro, account and data services
+  and P2's `favorites` and `progressPhotos`. Hive starts through `initHive()` (moved
+  into `state/hive_boxes.dart`, so the storage scan finds one opener), the boxes open
+  before the stores load, `favorites.prune` runs after the library loads, then
+  `linkFavoritesToLibrary`. `AppStorage.register` takes both stores.
+- `test/support/harness.dart`: one harness with both sides' fakes. P2's per-test
+  `documents` folder is the one folder; `photoDir` (main's name) is a getter for it, so
+  exports, shares and backups land there as before. Favourites and photos are
+  in-memory Hive boxes, registered with `AppStorage` and linked to the library as in
+  `main`.
+- `PhotoService.forTesting([documents, picker])`: main's ten callers pass the folder
+  positionally, P2's one passed named `documents:`/`picker:`. Dart can't mix optional
+  positional and named parameters, so both are positional now.
+- `settings_screen.dart`: P2's chrome (an AppBar on Android, a `CupertinoNavigationBar`
+  on iOS, around one `_SettingsBody`) and its Appearance › Mode control. Main's rows go
+  where main had them: "Backup and Pro" (`CloudSettingsCard`) under the name, "Week
+  starts on" in Preferences, the Data section after Body profile, and the 480 dp
+  `contentMaxWidth` on the name and body profile cards. P2's dead-row removals stand
+  (Language, the Phase 4 teaser), so every row does something.
+- `settings_controller.dart`: main's `_read()`/`reload()` and `defaultWeekStart`, with
+  P2's `themeMode` read in `_read`, so "Erase all data" puts the mode back to dark.
+  `settings.themeMode` is under `settings.`, so the backup file carries it.
+- `library_store.dart`: P2's `ExerciseSearch` index, with main's `hidden:` (only the
+  hidden exercises, through `includeArchived`).
+- `exercise_library_screen.dart`: P2's screen (AppBar, the shared
+  `ExerciseLibraryView`). Main's "Hidden (n)" chip moved into the view's filter row as a
+  `FilterChip`, outside pick mode, shown once something is hidden. While it is on, the
+  muscle and equipment sheets count the hidden exercises, and an emptied Hidden list says
+  so with "Clear filters".
+- `exercise_details_sheet.dart`: the header is the name, P2's ★, then main's ⋮ for a
+  custom exercise; P2's muscle, equipment and level line; then main's hidden or "can't
+  merge here" note.
+- `routines_screen.dart`: P2's tab, cards and reorder. Main's Share joins P2's ⋯ (Edit,
+  Duplicate, Share, Delete), for routines with exercises, as on main.
+- `routine_builder_screen.dart`: P2's AppBar with main's `kFormMaxWidth` and
+  `ExerciseHolderScope`.
+- `main_shell.dart`: main's lifecycle observer (Pro refreshes on a return from the
+  background) with P2's tab controller, drawer, rail and History badge; one `dispose`.
+- `home_screen.dart`: imports only; main's `BackupNudge` had merged into P2's Home.
+- `history_screen.dart`: P2's Day | Week | Month | Calendar with main's week start, and
+  main's Recently deleted button in the header.
+- `trends_screen.dart`: P2's tabs and dashboard. `TrendsData.from` takes `firstWeekday`
+  for the weekly chart, and `_GoalCard` passes it to `goalProgress`. Main's
+  `ProPreviewBanner` sits above the tab bar, and at the top of the dashboard. P2's goal
+  picker (a `DropdownMenu` of logged lifts) leaves hidden exercises out, as main's
+  did, keeping the one chosen and the edited goal's own.
+- `stats_service.dart`: both sides had made `startOfWeek` count calendar days (P2 for
+  Egypt's midnight clock changes, main with its week-start setting). The result is
+  main's signature with both reasons in the comment; `sessionsInWeekOf` keeps main's
+  Recently deleted filter.
+- `glass.dart`: both sides' parameters (`contentMaxWidth` and `checked` on
+  `GlassPanel`; `maxWidth` and P2's Scaffold slots on `GlassScaffold`).
+- `demo_service.dart`, `demo_seeder.dart`, `photo_service.dart`: both sides' members
+  and imports.
+- `test/theme/contrast_test.dart`: P2's version (the Chalk palettes, the calendar day)
+  on main's shared `test/support/contrast.dart` helpers.
+
+**What else the merge needed.**
+- **Two `ExerciseUsage` classes.** Main's (what references an exercise and blocks its
+  delete: workouts, routines, goals) and P2's (how much the lifter uses it, for search
+  ranking) clashed. Main's is now `ExerciseReferences`; P2's keeps the name, since search
+  ranking is what "usage" reads as.
+- **Main's pushed screens get P2's AppBar.** P2 dropped `ScreenHeader.showBack`. Back up
+  and restore, Recently deleted, Import, Back up & sync (titled "Account" once signed
+  in), Pro and the free promise now use `GlassScaffold(appBar: AppBar(...))` like the
+  Library and the builder. The back button still goes through each screen's
+  `PopScope`, and Back up and restore hides it while a backup is checked or restored,
+  as before.
+- **Weeks follow the setting everywhere.** `HistoryCalendar` takes `firstWeekday` (its
+  first column, the weekday initials and "weeks in a row"), and so does `weekStreak`.
+  P2 had deferred this to "P6's setting".
+- **The picker knows who opened it.** P2's pick mode has an ⓘ that opens the details
+  sheet, which on main offers Merge and Delete for a custom exercise: from the routine
+  builder's picker that would leave the builder's draft pointing at nothing, the bug
+  main's `ExerciseHolder` prevents. `pickExercises` takes a `holder` (the builder passes
+  `routineBuilder`), and `/library` reads it from its arguments. Pick mode without one
+  counts as a workout's, since the workout screen still pushes the picker directly
+  (P3 should call `pickExercises(..., holder: ExerciseHolder.workout)`).
+- **"Add a shared routine" is under the Routines list**, and under its empty state, as a
+  text button. Main's checklist said "the Routines tab's ⋯", but the tab has no ⋯ (only
+  the iOS +), and a menu for one item would hide it.
+- **Pro stays off the progress photos.** `ProGate.forbiddenScreens` gains
+  `ProgressPhotosScreen`, with the other screens of the lifter's own data. The free
+  promise's text is unchanged; whether it names progress photos and favourites is the
+  owner's call, since it is published word for word.
+- **Routes.** Main's screens keep their typed `push`/`route()` helpers (`/account`,
+  `/pro` and `/promise` are names on their `RouteSettings`, and they take a controller or
+  arguments); `AppRoutes` documents them but doesn't register them, and nothing pushes
+  them by name. `/library` gains `holder`. `/workout-summary` is P3's.
+- **Tests that changed with the shell.** Main's tests opened Settings by tapping
+  `UserAvatar`; they use P2's `openSettings` (avatar, then the drawer). The restore and
+  merge dialogs' buttons are found inside the `AlertDialog`: P2's Replace | Merge control
+  is a `SegmentedButton`, made of `TextButton`s. The hidden-exercise picker test checks
+  P2's `DropdownMenu`, and the hidden-library test searches instead of reading the
+  lazily built "All exercises" list.
+
+**The storage hooks** (`AppStorage`, the backup, the erase, Auto Backup, sync).
+- **Registry.** Three entries: the `favorites` box and the `progress_photos` box (owner
+  `state/hive_boxes.dart`, which opens both and holds `initHive`), and the progress
+  photo folder (owner `services/photo_service.dart`, whose documents folder it is in).
+  `StoredData` gains `hiveBox` and `autoBackup`.
+- **Erase.** Steps `favorites` (clear the box) and `progress photos` (clear the box,
+  delete `documents/progress`). The boxes are cleared, not closed and deleted as the
+  checklist planned: the app carries on after an erase (it reloads and goes to
+  Welcome), and the open boxes keep every `ValueListenableBuilder` working.
+- **Backup file: favourites yes, progress photos yes.** The format carries folders
+  (machine photos already travel), so the records go as the `progress_photos`
+  `JsonBackupSection` and the images as `progress_photo_files`, a
+  `DirectoryBackupSection` restored first, so a record is only there once its image is.
+  They are the lifter's own and can't be downloaded again, and leaving them out would
+  lose them on a phone switch. The cost, written down for a device check: a file grows
+  a few hundred KB per photo, the three safety copies and four weekly copies carry them
+  too, and a restore reads the whole file into memory. A record whose image path
+  leaves `progress/` is refused in the dry run. Merge adds records by id and images by
+  name, never overwriting; two phones would need photos added in the same millisecond
+  to collide. A restore while the photo box is the in-memory stand-in fails that section
+  (reported), since its records would be forgotten at the next launch.
+- **Android Auto Backup.** `app_flutter/favorites.hive` goes everywhere (it is tiny).
+  The progress photos (`app_flutter/progress` and `progress_photos.hive`) go by
+  device-to-device transfer only (`AutoBackupScope.deviceTransferOnly`): Drive backup
+  stops altogether once an app passes 25 MB, and the photos would take the database's
+  backup down with them. `backup_rules.xml` (Android 11 and below) has one list for both,
+  so it leaves them out. The registry test checks each of the three lists. The Hive
+  `.lock` files stay out. iOS keeps Documents in the iCloud backup, as for machine
+  photos.
+- **Sync.** The engine syncs SQLite rows only, so both boxes are local-only, listed in
+  the new `SyncSchema.localOnlyStores` with their reasons. The registry test fails on a
+  Hive box that is neither there nor synced. P9 note in `manual-steps.md`: favourites
+  could sync as a field set; progress photos need Cloud Storage and their own consent
+  line.
+- **Favourites follow the library.** `linkFavoritesToLibrary` (called in `main` and the
+  harness) moves a star on a custom exercise's merge (the earlier date wins when both
+  were starred) and drops it on a delete, through `addMergeListener` and a new
+  `addDeleteListener`. The startup `prune` stays as the fallback (an import's undo
+  deletes exercises without the store).
+
+**Tests added** (17):
+- `test/services/hive_storage_test.dart` (7): erase empties both boxes and the folder,
+  and the stores still work after; a backup round trip replaces the stars and photos
+  (images, notes and dates) of the other phone; merge adds what is missing and a second
+  merge adds nothing; a record outside `progress/` is refused in the dry run; a star
+  follows a merge, keeps the earlier date, and goes with a delete.
+- `app_storage_test.dart` (2 new, 1 rewritten): the Hive boxes are `<name>.hive` and
+  local-only for sync; the photo folder entry is where the store keeps its images; and
+  the rules check now reads Drive backup, device transfer and the Android 11 list
+  apart.
+- `test/utils/week_start_test.dart` (2): Saturday weeks across Egypt's two 2026
+  changeovers, every day at four hours, and one week of History, the weekly chart, the
+  weekly goal and the streak across Fri 30 Oct. Under `TZ=Africa/Cairo` both fail with
+  the old 24-hour steps.
+- `test/screens/history_calendar_test.dart` (2): with Monday and with Saturday weeks,
+  the month's first day sits in its weekday's column, the initials start on the setting
+  and the streak follows it.
+- `test/screens/exercise_library_view_test.dart` (3): from the builder's and the
+  workout's picker a custom exercise offers no Merge or Delete; from the library it
+  does.
+- `test/screens/routines_screen_test.dart` (1): Share on a card's ⋯ (not for an empty
+  routine) and "Add a shared routine" under the list.
+- The ProGate test covers `ProgressPhotosScreen`.
+
+**Checked.**
+- `flutter analyze`: no issues.
+- `flutter test`: 1211 passed, also under `TZ=Africa/Cairo`. When the resolution first
+  compiled (with the two new registry tests) it ran 1196, 43 of them failing: main's
+  tests reaching Settings through `UserAvatar`, the dialog finders and the two picker
+  tests above.
+- `flutter build apk --debug` and `flutter build ios --simulator --debug --no-codesign`
+  both build.
+- `DemoSeeder` (`demo_seeder_test.dart`) and `test/layout_test.dart` pass unchanged.

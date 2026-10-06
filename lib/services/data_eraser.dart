@@ -30,9 +30,9 @@ class EraseIncompleteException implements Exception {
 /// optional account and the store's purchase, whose preferences
 /// `AppStorage.register` keeps.
 ///
-/// Storage added by later work registers a step in `AppStorage.register`
-/// rather than editing this class: P2's Hive boxes (`favorites`,
-/// `progress_photos`) and their photo files, and any sync cache
+/// Other storage registers a step in `AppStorage.register` rather than
+/// editing this class: P2's Hive boxes (`favorites`, `progress_photos`) and
+/// the progress photo folder do, and any sync cache will
 /// (`AppStorage.entries` lists them, and its test fails until each is
 /// registered). Sync's [beforeDatabase] step (`AppStorage.register`'s
 /// `sync`) stops it and drops its bookkeeping before anything is deleted,

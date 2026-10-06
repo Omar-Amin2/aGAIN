@@ -24,6 +24,7 @@ import 'package:workout_tracker/widgets/common.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
+import '../support/navigation.dart';
 
 final _start = DateTime(2026, 1, 5, 18);
 
@@ -58,11 +59,8 @@ Future<void> _seedWorkout(Database db, {bool custom = false}) async {
   }
 }
 
-Future<void> _openSettings(WidgetTester tester) async {
-  await tester.tap(find.byType(UserAvatar));
-  await tester.pumpAndSettle();
-  expect(find.byType(SettingsScreen), findsOneWidget);
-}
+/// Avatar, then the drawer's Settings (`support/navigation.dart`).
+Future<void> _openSettings(WidgetTester tester) => openSettings(tester);
 
 Future<void> _tapRow(WidgetTester tester, String text) async {
   await tester.ensureVisible(find.text(text));
@@ -151,7 +149,9 @@ void main() {
       await tester.tap(find.text('Restore'));
       await tester.pumpAndSettle();
       expect(find.text('Replace this phone\'s data?'), findsOneWidget);
-      await tester.tap(find.widgetWithText(TextButton, 'Replace'));
+      // The dialog's button; the Replace | Merge control is built of TextButtons too.
+      await tester.tap(find.descendant(
+          of: find.byType(AlertDialog), matching: find.widgetWithText(TextButton, 'Replace')));
       await _pumpUntil(tester, () => find.byType(BackupScreen).evaluate().isEmpty);
       await tester.pumpAndSettle();
 
@@ -246,7 +246,9 @@ void main() {
       await tester.tap(find.widgetWithText(GlassButton, 'Merge'));
       await tester.pumpAndSettle();
       expect(find.text('Add the backup to this phone?'), findsOneWidget);
-      await tester.tap(find.widgetWithText(TextButton, 'Merge'));
+      // The dialog's button; the Replace | Merge control is built of TextButtons too.
+      await tester.tap(find.descendant(
+          of: find.byType(AlertDialog), matching: find.widgetWithText(TextButton, 'Merge')));
       await _pumpUntil(tester, () => find.byType(BackupScreen).evaluate().isEmpty);
       await tester.pumpAndSettle();
 

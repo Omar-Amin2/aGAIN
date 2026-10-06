@@ -9,6 +9,7 @@ import 'package:workout_tracker/screens/backup_screen.dart';
 import 'package:workout_tracker/screens/data_settings.dart';
 import 'package:workout_tracker/screens/import/workout_import_screen.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
+import 'package:workout_tracker/screens/progress_photos_screen.dart';
 import 'package:workout_tracker/screens/recently_deleted_screen.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart' as welcome;
 import 'package:workout_tracker/services/billing/entitlement_cache.dart';
@@ -213,6 +214,7 @@ void main() {
         '$BackupScreen',
         '$WorkoutImportScreen',
         '$RecentlyDeletedScreen',
+        '$ProgressPhotosScreen',
       ]) {
         expect(ProGate.isForbiddenScreen(name), isTrue, reason: name);
       }
@@ -224,7 +226,8 @@ void main() {
         'onboarding or History (roadmap §5.3 item 1)', () {
       final forbidden = RegExp(
         r'(active_session|routine_builder|history|session_tile|onboarding|summary|'
-        r'workout_launcher|welcome|data_settings|backup_screen|recently_deleted|/import/)',
+        r'workout_launcher|welcome|data_settings|backup_screen|recently_deleted|/import/|'
+        r'progress_photo)',
       );
       final files = Directory('lib')
           .listSync(recursive: true)
@@ -243,6 +246,7 @@ void main() {
           'backup_screen.dart',
           'recently_deleted_screen.dart',
           'workout_import_screen.dart',
+          'progress_photos_screen.dart',
         ]),
       );
       final upsell = RegExp(

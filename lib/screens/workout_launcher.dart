@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../app_routes.dart';
 import '../db/repositories/session_repository.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
@@ -16,7 +17,8 @@ import '../state/training_profile.dart';
 import 'active_session_screen.dart';
 
 /// Starts a session against [routine] (or freeform when null) and opens the
-/// active-session screen.
+/// active-session screen, full screen over the tabs and handed its
+/// controller (not a named route).
 Future<void> startWorkout(BuildContext context, {Routine? routine}) async {
   final nav = Navigator.of(context);
   final messenger = ScaffoldMessenger.of(context);
@@ -44,8 +46,7 @@ Future<void> startWorkout(BuildContext context, {Routine? routine}) async {
       lastSetByExercise: lastSets,
       restFor: training.restFor,
     );
-    await nav.push(MaterialPageRoute(
-      fullscreenDialog: true,
+    await nav.push(adaptiveFullscreenRoute<void>(
       builder: (_) => ActiveSessionScreen(controller: controller),
     ));
   } catch (_) {
@@ -101,8 +102,7 @@ Future<void> resumeWorkout(BuildContext context, WorkoutSession session) async {
     restFor: training.restFor,
   );
   await _askForRestAlertsOnce(settings, alerts);
-  await nav.push(MaterialPageRoute(
-    fullscreenDialog: true,
+  await nav.push(adaptiveFullscreenRoute<void>(
     builder: (_) => ActiveSessionScreen(controller: controller),
   ));
 }

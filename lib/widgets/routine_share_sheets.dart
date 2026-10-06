@@ -23,8 +23,8 @@ import 'common.dart';
 Future<void> shareRoutine(BuildContext context, Routine routine) =>
     showGlassSheet<void>(context, builder: (_) => _ShareRoutineSheet(routine: routine));
 
-/// "Add a shared routine" (Settings › Data; P2 also puts it on its
-/// Routines tab): paste the message or choose the file, see how its
+/// "Add a shared routine" (Settings › Data, and under the Routines tab's
+/// list): paste the message or choose the file, see how its
 /// exercises land here, add it.
 Future<void> showAddSharedRoutine(BuildContext context) =>
     showGlassSheet<void>(context, builder: (_) => const _AddSharedRoutineSheet());

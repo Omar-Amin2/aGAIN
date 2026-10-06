@@ -30,15 +30,16 @@ class StatsService {
 
   /// Midnight starting the week that contains [d], for weeks that begin on
   /// [firstWeekday] (a [DateTime.weekday]; Settings' "Week starts on").
-  /// Built from the calendar date, not by subtracting days, so a daylight
-  /// saving change inside the week can't move it off midnight.
+  /// Counted in calendar days, not 24-hour steps: in Egypt the clocks change
+  /// at midnight, and stepping back over that landed on 23:00 the day
+  /// before, a week of its own.
   static DateTime startOfWeek(DateTime d, {int firstWeekday = DateTime.monday}) {
     final back = (d.weekday - firstWeekday) % 7;
     return DateTime(d.year, d.month, d.day - back);
   }
 
-  /// Volume per week for the last [weeks] weeks (oldest first), ending with
-  /// the week containing [now].
+  /// Volume, time trained and sets per week for the last [weeks] weeks
+  /// (oldest first), ending with the week containing [now].
   static List<WeeklyPoint> weeklyVolume({
     required List<WorkoutSession> sessions,
     required Map<String, List<SetEntry>> setsBySession,
@@ -57,10 +58,13 @@ class StatsService {
       final idx = points.indexWhere((p) => p.weekStart == w);
       if (idx < 0) continue;
       final p = points[idx];
+      final logged = setsBySession[s.id] ?? const <SetEntry>[];
       points[idx] = WeeklyPoint(
         p.weekStart,
-        p.volume + totalVolume(setsBySession[s.id] ?? const []),
+        p.volume + totalVolume(logged),
         p.sessions + 1,
+        durationSeconds: p.durationSeconds + s.durationSeconds,
+        sets: p.sets + setCount(logged),
       );
     }
     return points;
@@ -185,10 +189,17 @@ class StatsService {
 }
 
 class WeeklyPoint {
-  const WeeklyPoint(this.weekStart, this.volume, this.sessions);
+  const WeeklyPoint(this.weekStart, this.volume, this.sessions,
+      {this.durationSeconds = 0, this.sets = 0});
   final DateTime weekStart;
   final double volume;
   final int sessions;
+
+  /// The week's workouts' lengths, added up.
+  final int durationSeconds;
+
+  /// Sets logged, a left and right pair counted once ([StatsService.setCount]).
+  final int sets;
 }
 
 class OneRepMaxPoint {

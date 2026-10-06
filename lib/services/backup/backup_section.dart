@@ -55,7 +55,7 @@ class BackupReader {
 }
 
 /// One part of the phone's data in a backup: the database, the settings,
-/// a folder of photos, and (registered at merge) P2's Hive boxes.
+/// a folder of photos, and P2's Hive boxes (`AppStorage.register`).
 ///
 /// A section writes its own entries under names it owns, reads them back,
 /// and replaces this phone's copy on restore. Sections are kept in a
@@ -127,17 +127,17 @@ class _Prepared implements PreparedSection {
 }
 
 /// A section that is one JSON value: the shape for a small key-value store
-/// such as a Hive box. P2's boxes register as, for example:
+/// such as a Hive box. P2's boxes register this way in
+/// `AppStorage.register`, for example:
 ///
 /// ```dart
 /// JsonBackupSection(
 ///   id: 'favorites', label: 'Favourite exercises', countLabel: 'Favourites',
-///   read: () async => box.keys.cast<String>().toList(),
-///   write: (json) async {
-///     await box.clear();
-///     await box.addAll(List<String>.from(json! as List));
-///   },
-///   count: (json) => (json! as List).length,
+///   read: () async => favorites.toJson(),
+///   validate: FavoritesStore.parse,
+///   write: (json) => favorites.replaceAll(FavoritesStore.parse(json)),
+///   merge: (json) => favorites.addMissing(FavoritesStore.parse(json)),
+///   count: (json) => FavoritesStore.parse(json).length,
 /// )
 /// ```
 ///
@@ -217,7 +217,7 @@ class JsonBackupSection implements BackupSection {
 }
 
 /// A folder of files the lifter made (machine photos; P2's progress
-/// photos at merge), stored under `files/<id>/` with their paths relative
+/// photo images), stored under `files/<id>/` with their paths relative
 /// to the folder. Restoring replaces the whole folder: the backup's files
 /// are unpacked next to it first, then swapped in, so a failure part way
 /// leaves the old folder as it was. Merging adds the backup's files the

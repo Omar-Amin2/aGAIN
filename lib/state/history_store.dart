@@ -83,6 +83,21 @@ class HistoryStore extends ChangeNotifier {
     await load();
   }
 
+  /// The finished workout [id], or null if there is none.
+  WorkoutSession? find(String id) {
+    for (final s in _sessions) {
+      if (s.id == id) return s;
+    }
+    return null;
+  }
+
+  /// Moves a finished workout to [start] and/or gives it [durationSeconds];
+  /// its end and its sets move with it (`SessionRepository.updateTiming`).
+  Future<void> updateTiming(String id, {DateTime? start, int? durationSeconds}) async {
+    await _repo.updateTiming(id, start: start, durationSeconds: durationSeconds);
+    await load();
+  }
+
   /// Fixes a set in a finished workout.
   Future<void> updateSet(SetEntry e) async {
     await _repo.updateSet(e);

@@ -281,12 +281,13 @@ class _BackupScreenState extends State<BackupScreen> {
         });
       },
       child: GlassScaffold(
+        appBar: AppBar(
+          title: Text(_stage == _Stage.preview ? 'Restore this backup?' : 'Back up and restore'),
+          // Nothing leaves while a backup is checked or restored.
+          automaticallyImplyLeading: !busy,
+        ),
         body: Column(
           children: [
-            ScreenHeader(
-              title: _stage == _Stage.preview ? 'Restore this backup?' : 'Back up and restore',
-              showBack: !busy,
-            ),
             Expanded(
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 200),

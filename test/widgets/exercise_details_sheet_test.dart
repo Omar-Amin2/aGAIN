@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,7 @@ import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/widgets/exercise_details_sheet.dart';
 
 import '../support/harness.dart';
+import '../support/workouts.dart';
 
 const _squat = 'seed-back-squat';
 
@@ -143,5 +145,43 @@ void main() {
     repo.updateGate!.complete();
     await tester.pumpAndSettle();
     expect(find.text('Couldn\'t save your notes for Back Squat.'), findsOneWidget);
+  });
+
+  testWidgets('the header: name, a star, muscle, equipment and level', (tester) async {
+    final app = await pumpApp(tester,
+        seed: (db) =>
+            db.update('exercises', {'level': 'beginner'}, where: 'id = ?', whereArgs: [_squat]));
+    await _openSheet(tester, app);
+    final sheet = find.byType(BottomSheet);
+    expect(find.descendant(of: sheet, matching: find.text('Legs')), findsOneWidget);
+    expect(find.descendant(of: sheet, matching: find.text('Barbell')), findsOneWidget);
+    expect(find.descendant(of: sheet, matching: find.text('Beginner')), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Add Back Squat to favorites'));
+    await tester.pump();
+    expect(app.favorites.contains(_squat), isTrue);
+    expect(find.byTooltip('Remove Back Squat from favorites'), findsOneWidget);
+  });
+
+  testWidgets('the how-to starts open for an exercise new to the lifter, closed once it is not',
+      (tester) async {
+    const steps = ['Brace and sit back.', 'Drive up through the floor.'];
+    final app = await pumpApp(tester,
+        seed: (db) => db.update('exercises', {'instructions': jsonEncode(steps)},
+            where: 'id = ?', whereArgs: [_squat]));
+    await _openSheet(tester, app);
+    expect(find.text('How to do it · 2 steps'), findsOneWidget);
+    expect(find.text('Drive up through the floor.'), findsOneWidget);
+    await _closeSheet(tester);
+
+    for (final days in [9, 6, 3]) {
+      await logExercises(app, [_squat], ago: Duration(days: days));
+    }
+    await _openSheet(tester, app);
+    expect(find.text('How to do it · 2 steps'), findsOneWidget);
+    expect(find.text('Drive up through the floor.'), findsNothing, reason: 'done 3 times');
+    await tester.tap(find.text('How to do it · 2 steps'));
+    await tester.pumpAndSettle();
+    expect(find.text('Drive up through the floor.'), findsOneWidget);
   });
 }

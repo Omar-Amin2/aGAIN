@@ -149,9 +149,10 @@ class MergeResult {
 /// restored in one transaction, and the engine's own calls wait for a
 /// running sync, so the adopt always comes after it.
 ///
-/// Later storage plugs in with [addSection] (P2's `favorites` and
-/// `progress_photos` boxes as [JsonBackupSection]s, the progress photo
-/// folder as a [DirectoryBackupSection]).
+/// Other storage plugs in with [addSection] in `AppStorage.register`: P2's
+/// `favorites` and `progress_photos` boxes as [JsonBackupSection]s and the
+/// progress photo folder as a [DirectoryBackupSection], restored before
+/// the records that point at it.
 class BackupService {
   BackupService({
     required SharedPreferences prefs,

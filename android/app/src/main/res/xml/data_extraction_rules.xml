@@ -2,13 +2,23 @@
 <!--
   Android 12+ (API 31): what Auto Backup (Google Drive) and device-to-device
   transfer copy (logging.md §12.5). An include list, so new storage is left
-  out until it is added here on purpose, matching the app's .wtbackup file:
+  out until it is added here on purpose, matching the app's .wtbackup file
+  (lib/services/app_storage.dart lists every store and where it goes):
 
   - database: workout_tracker.db (sqflite's databases folder);
   - sharedpref: FlutterSharedPreferences.xml only (settings, training,
     name), not the notification plugin's scheduled alerts;
   - root app_flutter/machine_photos: the lifter's machine photos
-    (path_provider's documents folder is app_flutter, beside files/).
+    (path_provider's documents folder is app_flutter, beside files/);
+  - root app_flutter/favorites.hive: the starred exercises (Hive keeps
+    each box as <name>.hive in the documents folder; the .lock beside it
+    is left out);
+  - device transfer only, root app_flutter/progress and
+    app_flutter/progress_photos.hive: the progress photos and their
+    records. Drive backup stops altogether once an app passes 25 MB, and
+    the photos grow a few hundred KB each with no limit, so they would end
+    the database's backup too. A phone-to-phone transfer has no such
+    quota; the .wtbackup file carries them as well.
 
   Left out: app_flutter/demos (exercise demo images, downloaded again when
   needed), app_flutter/backups (safety and weekly copies of what is backed
@@ -17,19 +27,21 @@
   as rest.permissionAsked, start afresh: InstallMarker), cache and
   code_cache, and no_backup, which holds the cloud merge's install id:
   Android never backs up or transfers no_backup, so a new phone always
-  makes its own id. P2's Hive boxes and progress photos are added here when
-  they merge (Auto Backup to Drive stops above 25 MB, so a large photo
-  folder may belong in device-transfer only).
+  makes its own id.
 -->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="database" path="." />
         <include domain="sharedpref" path="FlutterSharedPreferences.xml" />
         <include domain="root" path="app_flutter/machine_photos" />
+        <include domain="root" path="app_flutter/favorites.hive" />
     </cloud-backup>
     <device-transfer>
         <include domain="database" path="." />
         <include domain="sharedpref" path="FlutterSharedPreferences.xml" />
         <include domain="root" path="app_flutter/machine_photos" />
+        <include domain="root" path="app_flutter/favorites.hive" />
+        <include domain="root" path="app_flutter/progress_photos.hive" />
+        <include domain="root" path="app_flutter/progress" />
     </device-transfer>
 </data-extraction-rules>

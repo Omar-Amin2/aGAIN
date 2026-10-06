@@ -60,6 +60,8 @@ class ProGate extends StatelessWidget {
     'BackupScreen',
     'WorkoutImportScreen',
     'RecentlyDeletedScreen',
+    // P2's progress photos: the lifter's own (body) photos.
+    'ProgressPhotosScreen',
   };
   static const forbiddenScreenPrefixes = ['Onboarding'];
 

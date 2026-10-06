@@ -356,29 +356,30 @@ Each is a place where P2, P3, the cloud merge or P8 must plug in. Tests
 catch the ones marked (test); the rest need doing by hand.
 
 - **P2's Hive boxes and progress photos** (`favorites`, `progress_photos`,
-  the progress photo folder):
-  - (test) Add a `StoredData` per box and folder to `AppStorage.entries`
-    (`lib/services/app_storage.dart`). `app_storage_test.dart` fails while
-    any `lib/` file opens a box or finds a path_provider folder without an
-    entry.
-  - (test) In `AppStorage.register`, add each one's `DataEraser.addStep`
-    (close and delete the box; delete the photo folder) and its
-    `BackupService.addSection` (`JsonBackupSection` per box,
-    `DirectoryBackupSection` for the folder). The same test fails until
-    the entry's step and section are registered.
-  - (test) Add each backed-up box file and folder to both
-    `android/app/src/main/res/xml/data_extraction_rules.xml` (cloud-backup
-    and device-transfer) and `backup_rules.xml`, and set the entry's
-    `autoBackupPath` (with `Hive.initFlutter()` the boxes are
-    `app_flutter/<name>.hive`). Weigh Auto Backup's 25 MB quota for the
-    photo folder.
-  - Favourites hold exercise ids: register `LibraryStore.addMergeListener`
-    to re-point them when a custom exercise is merged, and drop ids that a
-    delete removes.
-  - The Trends goal picker leaves hidden exercises out
-    (`!e.isArchived`); keep that in P2's replacement, and in any new
-    exercise picker (`LibraryStore.search` already does).
-  - `showAddSharedRoutine(context)` is for the Routines tab's ⋯.
+  the progress photo folder). Merged on main; see decisions.md, "Merge: p2-ui
+  into main". Done there:
+  - Done: three `StoredData` entries (the two boxes, owned by
+    `state/hive_boxes.dart`, which now also has `initHive()`; the image
+    folder, found through `PhotoService`'s documents folder).
+  - Done: `AppStorage.register` takes `favorites:` and `progressPhotos:`. The
+    erase clears both boxes (they stay open: the app carries on) and deletes
+    the folder. The backup gains `favorites` and `progress_photos`
+    (`JsonBackupSection`s) and `progress_photo_files` (a
+    `DirectoryBackupSection`, restored before the records).
+  - Done: Auto Backup carries `app_flutter/favorites.hive` everywhere. The
+    progress photos (`app_flutter/progress` and `progress_photos.hive`) go by
+    device transfer only, because of Drive's 25 MB quota; `backup_rules.xml`
+    (API 30 and below) leaves them out. `StoredData.autoBackup` records it,
+    and the test checks each list.
+  - Done: `linkFavoritesToLibrary` re-points a star on a merge
+    (`addMergeListener`) and drops it on a delete (the new
+    `addDeleteListener`).
+  - Done: the Trends goal picker (P2's `DropdownMenu` over logged lifts)
+    leaves hidden exercises out, except the one chosen or the edited goal's.
+  - Done: "Add a shared routine" sits under the Routines tab's list (there
+    is no tab-level ⋯), and a routine card's ⋯ has Share.
+  - Sync: both stores are local-only (`SyncSchema.localOnlyStores`); see P9
+    below.
 - **The cloud merge** (account and sync). Merged on main; see decisions.md, "Merge:
   p6-data into main". Done there:
   - Done: the SyncSchema registry covers v5. `folder`, the import source and key, the
@@ -407,6 +408,10 @@ catch the ones marked (test); the rest need doing by hand.
       key never parks sets forever.
     - Once backup uploads, the erase confirmation says the phone downloads the account
       again unless the lifter signs out first.
+    - Favourites and progress photos are local-only (`SyncSchema.localOnlyStores`):
+      the engine syncs SQLite rows only. Favourites could sync as a field set; progress
+      photos need Cloud Storage and their own consent line (body photos). Either one
+      moves out of `localOnlyStores` when it is built.
   - Welcome: keep the "Coming from Strong or Hevy?" button (`kImportPrompt`,
     `openWorkoutImport`) in the merged Welcome (kept). "Restore from a backup" there
     (`openBackupScreen`) is still open, for P5's onboarding.
@@ -419,6 +424,131 @@ catch the ones marked (test); the rest need doing by hand.
     out Merge and Delete.
   - The same exercise twice in a workout: the full CSV's `occurrence`
     column and the importer already keep the cards apart.
+  - (from the P2 merge) "Add exercise" in the workout calls
+    `pickExercises(context, alreadyAdded: …, holder: ExerciseHolder.workout)`
+    instead of pushing `ExerciseLibraryScreen` (which still works: pick mode
+    without a holder counts as a workout's). Register `/workout-summary` in
+    `AppRoutes.table`.
+  - (from the P2 merge) P2's drawer has no RPE guide row yet: add it with
+    `lib/data/rpe_guide.dart`.
 - **P8** (schema v6): register row backfills in
   `DatabaseBackupSection.upgrades` for v5 backups, and match existing
   `import_key`s to add the timed sets that v5 kept in notes.
+
+## P2
+
+- **Check the light theme and the iOS Settings bar on devices.** Widget
+  tests can't show system bars or the San Francisco font. On an Android
+  emulator, switch Settings › Appearance › Mode to Light, then System with the
+  phone in light and dark mode: the status bar and gesture bar icons should
+  be dark on chalk and light on graphite, on Home and on Settings. On an iOS
+  simulator, open Settings: the translucent bar should blur the backdrop,
+  its title and ‹ back should be legible in both modes, and "Save profile"
+  should show its SnackBar.
+- **Check the new navigation on devices.** On an Android phone: the Routines
+  tab's "New routine" button sits above the tab bar, hides with the
+  keyboard, and its shadow is soft (widget tests draw shadows as a black
+  outline); long-press a routine card and drag it, then relaunch: the order
+  stays. On an iPad simulator, or an Android tablet or foldable between 600
+  and 840 dp: the glass rail shows with the avatar at its foot, the avatar
+  opens the drawer, and the drawer's Settings and About & licences open.
+- **Check the exercise library on devices.** Widget tests run offline and
+  can't load CupertinoIcons or the San Francisco font. Online, on a fresh
+  install: open Routines › Exercises, tap an exercise you've never opened
+  (e.g. "Zottman Curl"): its start photo should appear from the web almost
+  at once, then the demo starts looping; close and reopen it in airplane
+  mode and it should still loop. Star an exercise in its sheet: the row's
+  star and the Favorites card follow; quit and relaunch, and it is still
+  starred. Search "rdl", "ohp", "pec deck" and "pull up". On the iOS
+  simulator, open "Add exercises" from the routine builder: the ⓘ and the
+  checkboxes should be the Cupertino ones, the sort and filter sheets
+  Cupertino radios, and "Sort: Relevance" should sit on the same line as
+  the count.
+- **Check progress photos on devices.** Widget tests use a fake camera and
+  library. On an Android phone (API 33+) and an iPhone: open the drawer ›
+  Progress photos › Add photos › Take a photo. The front camera should open,
+  and the iOS prompt should read the new camera text. Then Choose from
+  library, pick three photos, set a date three weeks back: three tiles with
+  that date. Open one, add a note, delete it; relaunch, and the rest are
+  still there. On Android 12 or older, pick more than ten: ten are added and
+  the SnackBar says so. Deny camera access once and check the explanation.
+  The photos must not appear in the phone's gallery.
+- **Check the app icon and the rest notification on devices.** On an Android
+  launcher, the adaptive icon should show the whole plate under circle and
+  squircle masks. With themed icons on (Android 13+, Wallpaper & style), it
+  should be the white silhouette. On iOS 18+, check the home screen in
+  light, dark and tinted. Start a rest, lock an Android phone: the status
+  bar should show the white stopwatch, not a white square, and the shade
+  the plate-red accent. Check it in a release build too
+  (`flutter build apk --release`), where resource shrinking runs.
+- **Check Trends on an iPad.** Rotate an iPad simulator on Trends: upright,
+  the 1RM chart pairs with Goals and Personal records spans the width.
+  Sideways, the chart pairs with the records and Goals spans the width.
+  With VoiceOver, swiping through the dashboard should read each title with
+  its own card.
+- **Run the §6 demo steps (P2 acceptance).** `integration_test/demo_script_test.dart`
+  walks the P2 rows of roadmap §6 through the real app, branching for the
+  platform and the window, and prints `DEMO ✓ <step>` for each:
+  `flutter test integration_test/demo_script_test.dart --dart-define=DEMO_DATA=true -d <device>`
+  on a fresh install.
+  - **Done (2026-10-06):** the Pixel_7 AVD (API 37, 411 × 914 dp, run
+    read-only), all 21 steps; and the iPad Pro 13-inch (M5) simulator (iOS
+    26.5, 1032 × 1376 dp), all 22 steps (the rail is one more). On the iPad
+    the script turned the app's window for the rotation step, because
+    iPadOS ignores an app's preferred orientations, and Trends swapped its
+    pairs.
+  - **Still by hand,** since a test can't reach them: the system camera and
+    photo picker (Progress photos, above), the launcher icon, a first view
+    online (`Image.network`), turning the iPad simulator itself (Device ›
+    Rotate) on Trends, and VoiceOver and TalkBack.
+- **Check the session screen's frame times (P2 acceptance).**
+  `integration_test/session_perf_test.dart` logs three sets with the
+  weight stepper, flings the list up and down three times and lets the
+  rest timer tick, inside `watchPerformance` (the `FrameTiming` data
+  DevTools' frame chart shows). Run it in profile mode with
+  `flutter drive --profile --dart-define=DEMO_DATA=true
+  --driver=test_driver/integration_test.dart
+  --target=integration_test/session_perf_test.dart -d <device>`, here and
+  in a copy of the `phase-1` tag (with the two files copied in).
+  - **Done on the Pixel_7 emulator (API 37, 2026-10-06), three runs each,
+    medians, in ms:**
+
+    | | phase-1 | P2 |
+    |---|---|---|
+    | build, average / p90 / p99 | 0.81 / 1.68 / 4.16 | 1.02 / 2.42 / 4.87 |
+    | raster, average / p90 / p99 | 9.58 / 16.70 / 19.16 | 10.21 / 17.09 / 21.20 |
+    | frames over budget (raster) | 142–184 of ~805 | 113–205 of ~795 |
+    | frames over budget (build) | 0–1 | 0–2 |
+
+    Raster time, which decides the missed frames here, overlaps from run to
+    run. Build time is up about 0.2 ms on average and 0.7 ms at the 90th
+    percentile (likely the Material widgets now under the glass), far inside the
+    16 ms frame. No regression a lifter would see.
+  - **Still to do:** the same check in DevTools' Performance view on a
+    physical Android phone in profile mode. The emulator rasterises
+    through the host, so its raster numbers say little about a phone's GPU.
+
+## Merge: p2-ui into main
+
+- **Progress photos by device transfer, not by Drive.** On an Android 12+ emulator with a
+  Google account, add three progress photos and star two exercises, then
+  `adb shell bmgr backupnow com.csen1114.workout_tracker`, uninstall and reinstall: the
+  stars should be back, and the photos should not (Drive backup leaves them out, as
+  `data_extraction_rules.xml` says). Then try a device-to-device transfer (Pixel setup's
+  "Copy apps & data", or `adb shell bmgr` with the D2D transport): the photos and their
+  notes should arrive. On Android 11 or older neither carries the photos.
+- **A backup file with progress photos.** Add 30 or so progress photos (the camera at
+  1440 px), back up to a file, restore it on a second phone: every photo, date and note
+  should be there, and the summary should list "Progress photos" and "Progress photo
+  images". Time the restore and watch memory on a low-end Android phone: the restore
+  reads the whole file into memory. Also check the size of `documents/backups/` after a
+  few weekly copies: each copy carries the photos too.
+- **Week start in the new shell.** In Settings › Preferences set "Week starts on" to
+  Saturday: History's Week groups, the Calendar's first column and its "weeks in a row",
+  Trends' weekly chart and a weekly goal on Home and Trends should all start on Saturday.
+  With the phone in Cairo's time zone, check the week of 30 Oct 2026 (the clocks go back
+  that Friday) groups as one week.
+- **iOS Settings with the data rows.** On the iOS simulator, scroll Settings past Body
+  profile to the Data section: each row should open its screen (export sheet, import,
+  Back up and restore, Recently deleted, erase), and "Back up & sync" and "Pro" under the
+  name should open theirs, each with the AppBar's back chevron.

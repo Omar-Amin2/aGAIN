@@ -6,8 +6,8 @@ import '../../models/exercise.dart';
 
 /// Where an exercise is used. Any use blocks deleting it
 /// ([ExerciseRepository.deleteCustom]); hiding it is always allowed.
-class ExerciseUsage {
-  const ExerciseUsage({this.workouts = 0, this.routines = 0, this.goals = 0});
+class ExerciseReferences {
+  const ExerciseReferences({this.workouts = 0, this.routines = 0, this.goals = 0});
 
   /// Workouts with a set of it, those in Recently deleted included (they can
   /// still be restored).
@@ -21,7 +21,7 @@ class ExerciseUsage {
 /// Thrown when deleting an exercise that is still used somewhere.
 class ExerciseInUseException implements Exception {
   const ExerciseInUseException(this.usage);
-  final ExerciseUsage usage;
+  final ExerciseReferences usage;
 
   @override
   String toString() => 'ExerciseInUseException(workouts: ${usage.workouts}, '
@@ -114,12 +114,12 @@ class ExerciseRepository {
         whereArgs: [exerciseId],
       );
 
-  Future<ExerciseUsage> usage(String exerciseId) => _usage(_db, exerciseId);
+  Future<ExerciseReferences> usage(String exerciseId) => _usage(_db, exerciseId);
 
-  static Future<ExerciseUsage> _usage(DatabaseExecutor db, String id) async {
+  static Future<ExerciseReferences> _usage(DatabaseExecutor db, String id) async {
     Future<int> count(String sql) async =>
         Sqflite.firstIntValue(await db.rawQuery(sql, [id]))!;
-    return ExerciseUsage(
+    return ExerciseReferences(
       workouts: await count(
           'SELECT COUNT(DISTINCT session_id) FROM set_entries WHERE exercise_id = ?'),
       routines: await count(

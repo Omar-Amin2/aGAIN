@@ -286,6 +286,20 @@ class SyncSchema {
         'by name rather than a UUID, and the next import on another phone asks again.',
   };
 
+  /// The lifter's stores outside SQLite (P2's Hive boxes, by name), which
+  /// sync leaves on this phone, and why. The engine syncs SQLite rows only
+  /// ([entities]); `AppStorage.entries` lists each box, and its test fails
+  /// on a box that is neither here nor synced. The backup file and Android's
+  /// device transfer carry them to a new phone.
+  static const localOnlyStores = <String, String>{
+    'favorites': 'Starred exercise ids in a Hive box, outside the tables the engine syncs. '
+        'P9 can sync them as a field set (last writer wins per star) once it has a '
+        'document for them; until then each phone keeps its own stars.',
+    'progress_photos': 'Progress photo records whose images are files on this phone '
+        '(documents/progress). Syncing them needs file storage (Cloud Storage, not '
+        'Firestore) and its own consent text, as body photos are sensitive: P9 or later.',
+  };
+
   /// Columns every synced table gets in v7 that are bookkeeping, not data.
   static const bookkeepingColumns = {'id', 'updated_at'};
 

@@ -70,9 +70,9 @@ class _ImportView extends StatelessWidget {
         if (reviewing) c.reset();
       },
       child: GlassScaffold(
+        appBar: AppBar(title: const Text('Import workouts')),
         body: Column(
           children: [
-            const ScreenHeader(title: 'Import workouts', showBack: true),
             Expanded(
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 200),

@@ -1,5 +1,5 @@
 name: workout_tracker
-description: "A new Flutter project."
+description: "Offline-first strength training logger: routines, per-set rest, plate math and progress charts (CSEN 1114, GUC)."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -59,9 +59,18 @@ dependencies:
   file_selector: ^1.1.0
   # The .wtbackup file is a zip (pure Dart; flutter_tools uses it too).
   archive: ^4.3.0
+  # Small device-local documents with change listeners (exercise
+  # favorites, progress photos); no adapters, so no code generation.
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
 
 dev_dependencies:
   flutter_test:
+    sdk: flutter
+  # Runs integration_test/ on a phone, tablet or simulator: the course demo
+  # walk-through and the workout screen's frame timings (how to run each is
+  # at the top of its file).
+  integration_test:
     sdk: flutter
 
   # The "flutter_lints" package below contains a set of recommended lints to
@@ -71,6 +80,31 @@ dev_dependencies:
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
   sqflite_common_ffi: ^2.3.6
+  # Generates the launcher icons from assets/icon/ (see below); run
+  # `dart run flutter_launcher_icons` after tool/art/app_icon.py.
+  flutter_launcher_icons: ^0.14.4
+
+# The app icon: a red competition plate loaded on a bar, drawn by
+# tool/art/app_icon.py. `dart run flutter_launcher_icons` writes the Android
+# mipmaps (legacy, adaptive and Android 13 themed) and the iOS AppIcon set
+# (with iOS 18's dark and tinted icons). It also rewrites a build setting in
+# ios/Runner.xcodeproj/project.pbxproj
+# (ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS); restore that
+# line to YES after running it.
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: assets/icon/app_icon.png
+  remove_alpha_ios: true
+  background_color_ios: "#1E2124"
+  image_path_ios_dark_transparent: assets/icon/app_icon_ios_dark.png
+  image_path_ios_tinted_grayscale: assets/icon/app_icon_ios_dark.png
+  desaturate_tinted_to_grayscale_ios: true
+  adaptive_icon_background: "#1E2124"
+  adaptive_icon_foreground: assets/icon/app_icon_foreground.png
+  # The art already sits inside the 66 dp safe circle.
+  adaptive_icon_foreground_inset: 0
+  adaptive_icon_monochrome: assets/icon/app_icon_monochrome.png
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -85,6 +119,11 @@ flutter:
 
   assets:
     - assets/data/exercises.json
+    # Browse-by-muscle art (white masks the app tints), drawn by
+    # tool/art/muscle_art.py; 2.0x/ and 3.0x/ variants are picked up too.
+    - assets/images/muscles/
+    # The app icon, small, for the About dialog (tool/art/app_icon.py).
+    - assets/images/app_mark.png
 
   # Bundled (no runtime download) so the app works fully offline.
   fonts:
