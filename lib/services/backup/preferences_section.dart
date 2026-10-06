@@ -16,7 +16,8 @@ class PreferencePolicy {
   });
 
   /// The lifter's choices, which a new phone should have too:
-  /// - `settings.*`: theme, backdrop, unit, rest alerts, week start
+  /// - `settings.*`: theme, light or dark, backdrop, unit, rest alerts,
+  ///   week start, what sets pre-fill from and the rating scale
   ///   (`SettingsController`);
   /// - `training.*`: level, onboarding, rest defaults (`TrainingProfile`);
   /// - `profile.*`: the lifter's name.
@@ -27,7 +28,12 @@ class PreferencePolicy {
   /// - `library.assetVersion`: which bundled library this phone's database
   ///   has (a restore keeps the phone's library rows);
   /// - `auth.*`: the pre-guest-first login;
-  /// - `data.*`: this phone's backup bookkeeping (`BackupService`).
+  /// - `data.*`: this phone's backup bookkeeping (`BackupService`);
+  /// - `session.*`: how this phone's workout screen was left: the plates
+  ///   drawing (`session.platesExpanded`) and an open workout's tables
+  ///   (`session.order.<id>`, `SessionLayoutStore`). A restored unfinished
+  ///   workout comes back as its routine and sets have it;
+  /// - `nudge.*`: which nudge this phone showed today (`NudgeQueue`).
   static const defaultPrefixes = ['settings.', 'training.', 'profile.'];
 
   final List<String> portablePrefixes;

@@ -6,6 +6,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/config/app_info.dart';
 import 'package:workout_tracker/services/rest_alert_service.dart';
 
 const _res = 'android/app/src/main/res';
@@ -26,6 +27,22 @@ void main() {
     expect(pubspec, isNot(contains('A new Flutter project')));
     expect(RegExp(r'^description: ".*strength training.*"$', multiLine: true).hasMatch(pubspec),
         isTrue);
+  });
+
+  test('the app name is written once, in AppInfo (a rename is one line)', () {
+    final found = <String>[];
+    for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
+      if (!f.path.endsWith('.dart') || f.path.endsWith('config/app_info.dart')) continue;
+      // Code only (comments may name the app), with adjacent string
+      // literals joined, so a name split across two lines is found too.
+      final code = f
+          .readAsLinesSync()
+          .where((l) => !l.trimLeft().startsWith('//'))
+          .join('\n')
+          .replaceAll(RegExp(r"'\s*\n\s*'"), '');
+      if (code.contains(AppInfo.name)) found.add(f.path);
+    }
+    expect(found, isEmpty, reason: 'use AppInfo.name');
   });
 
   test('the icon art is 1024 px, and the opaque one has no alpha', () {

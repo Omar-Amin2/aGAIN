@@ -26,6 +26,9 @@ class RoutineExercise {
 
   static const defaultRestSeconds = RestLimits.fallback;
 
+  /// The most warm-up sets an item can plan (the column's CHECK).
+  static const maxWarmupSets = 10;
+
   final String id;
   final String routineId;
   final String exerciseId;
@@ -75,6 +78,26 @@ class RoutineExercise {
 
   /// "10", or "8–12" for a range.
   String get targetRepsLabel => hasRange ? '$targetReps–$targetRepsMax' : '$targetReps';
+
+  /// [items] (in routine order) with their superset groups: [groups] holds
+  /// each item's group as its source had it (a file's superset key, a
+  /// workout's `SetEntry.supersetGroup`), or null. A superset needs 2 or
+  /// more members next to each other; groups are renumbered 0, 1, 2… in
+  /// routine order. Main's importer and P3's "Save as routine" both use it,
+  /// so a workout saved as a routine keeps the supersets an import's
+  /// routine would.
+  static List<RoutineExercise> withSupersets(List<RoutineExercise> items, List<int?> groups) {
+    assert(items.length == groups.length);
+    final renumbered = <int, int>{};
+    return [
+      for (var i = 0; i < items.length; i++)
+        if (groups[i] case final g?
+            when (i > 0 && groups[i - 1] == g) || (i + 1 < items.length && groups[i + 1] == g))
+          items[i].copyWith(supersetGroup: () => renumbered.putIfAbsent(g, () => renumbered.length))
+        else
+          items[i],
+    ];
+  }
 
   /// A copy with the given fields replaced. Nullable fields take a function,
   /// so they can be set to null: `copyWith(targetRpe: () => null)`.

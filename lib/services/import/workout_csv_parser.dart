@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../../config/app_info.dart';
 import '../../models/exercise.dart';
 import '../../models/experience_level.dart';
 import '../../models/set_type.dart';
@@ -349,7 +350,7 @@ class WorkoutCsvParser {
               equipment: _nonEmpty(_cell(row, equipment))),
           set);
     }
-    return b.result(format: 'Workout Tracker', rows: rows.length, skipped: skipped);
+    return b.result(format: AppInfo.name, rows: rows.length, skipped: skipped);
   }
 
   // ---- Values ----

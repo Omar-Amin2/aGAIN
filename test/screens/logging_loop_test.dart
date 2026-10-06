@@ -4,6 +4,8 @@
 // and ±2.5 kg in two. A missed hit test fails instead of only warning, so
 // a blur or a stack in front of a button would be caught.
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/widgets/session/set_dock.dart';
+import 'package:workout_tracker/widgets/session/set_table.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
@@ -34,7 +36,9 @@ void main() {
 
     taps = 0;
     await tap(find.bySemanticsLabel('Increase Weight (kg)'));
-    expect(find.text('102.5'), findsOneWidget);
+    // P3's dock and the set table's current row both show it.
+    expect(find.descendant(of: find.byType(SetDock), matching: find.text('102.5')), findsOneWidget);
+    expect(find.descendant(of: find.byType(SetTable), matching: find.text('102.5')), findsOneWidget);
     await tap(find.text('Log set 2'));
     expect(taps, 2);
     expect(await stored(), [(1, 5, 100.0), (2, 5, 102.5)]);

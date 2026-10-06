@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:workout_tracker/screens/account_screen.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
@@ -15,6 +16,7 @@ import 'package:workout_tracker/screens/workout_launcher.dart';
 import 'package:workout_tracker/services/billing/entitlement_cache.dart';
 import 'package:workout_tracker/services/upsell_policy.dart';
 import 'package:workout_tracker/state/account_controller.dart';
+import 'package:workout_tracker/state/live_workout.dart';
 import 'package:workout_tracker/widgets/pro_gate.dart';
 
 import '../support/harness.dart';
@@ -182,6 +184,23 @@ void main() {
 
     testWidgets('during a workout: nothing at all', (tester) async {
       final s = await pumpSession(tester);
+      s.app.billing.grantLifetime();
+
+      await leaveAndReturn(tester);
+      expect(s.app.pro.isPro, isFalse, reason: 'no store call mid-workout');
+      expect(s.app.billing.storeMessagesShown, 0);
+    });
+
+    testWidgets('with a workout minimised to the tabs: nothing at all, as with it open',
+        (tester) async {
+      // H11: the tabs are on top, but the workout and its rest go on.
+      final s = await pumpSession(tester);
+      await tester.tap(find.text('Log set 1')); // an empty workout isn't kept
+      await tester.pump();
+      await tester.tap(find.byTooltip('Minimise workout'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ActiveSessionScreen), findsNothing);
+      expect(tester.element(find.byType(MainShell)).read<LiveWorkout>().keeping, isTrue);
       s.app.billing.grantLifetime();
 
       await leaveAndReturn(tester);

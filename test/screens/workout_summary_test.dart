@@ -1,0 +1,300 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/app_routes.dart';
+import 'package:workout_tracker/models/routine_exercise.dart';
+import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/screens/active_session_screen.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/screens/workout_summary_screen.dart';
+import 'package:workout_tracker/theme/app_theme.dart';
+import 'package:workout_tracker/widgets/session/pr_chip.dart';
+import 'package:workout_tracker/widgets/session/set_dock.dart';
+
+import '../support/fonts.dart';
+import '../support/harness.dart';
+
+/// The workout summary (roadmap P3 item 7), its route, and the finish
+/// flow that leads to it.
+void main() {
+  setUpAll(loadAppFonts);
+
+  final start = FakeClock.defaultStart;
+
+  /// A finished workout [id] of [sets] `(exercise, kg, reps)`, [daysAgo]
+  /// days before the default start.
+  Future<WorkoutSession> finished(AppHarness app, String id, List<(String, double, int)> sets,
+      {String? routineId = 'routine-legs', int daysAgo = 0}) async {
+    final date = start.subtract(Duration(days: daysAgo));
+    final session = WorkoutSession(
+      id: id,
+      date: date,
+      durationSeconds: 2700,
+      routineId: routineId,
+      finishedAt: date.add(const Duration(minutes: 45)),
+    );
+    await app.sessions.insertSession(session);
+    var n = 0;
+    final numbers = <String, int>{};
+    for (final (exercise, kg, reps) in sets) {
+      await app.sessions.insertSet(SetEntry(
+        id: '$id-${n++}',
+        sessionId: id,
+        exerciseId: exercise,
+        actualReps: reps,
+        actualWeight: kg,
+        setNumber: numbers[exercise] = (numbers[exercise] ?? 0) + 1,
+        loggedAt: date.add(Duration(minutes: n)),
+      ));
+    }
+    await app.history.load();
+    return session;
+  }
+
+  /// Opens the summary of [sessionId] over the tabs, as the workout screen
+  /// does.
+  Future<void> openSummary(WidgetTester tester, String sessionId) async {
+    Navigator.of(tester.element(find.byType(MainShell)))
+        .pushNamed(AppRoutes.workoutSummary, arguments: WorkoutSummaryScreen.arguments(sessionId))
+        .ignore();
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> finishWorkout(WidgetTester tester) async {
+    await tester.tap(find.text('Finish'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Finish').last);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets("finishing opens the summary in the workout's place, under its route name", (tester) async {
+    final s = await pumpSession(tester);
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.byType(LogSetButton));
+      await tester.pump();
+    }
+    await finishWorkout(tester);
+
+    expect(find.byType(ActiveSessionScreen), findsNothing);
+    final route = ModalRoute.of(tester.element(find.byType(WorkoutSummaryScreen)))!;
+    expect(route.settings.name, '/workout-summary');
+    expect((route.settings.arguments! as Map)['sessionId'], s.controller.session.id);
+    expect(find.text('100%'), findsOneWidget);
+    expect(find.text('Full session'), findsOneWidget);
+    expect(find.text('3 of 3 planned sets done'), findsOneWidget);
+    expect(find.text('Workout #1'), findsOneWidget);
+    expect(find.text('Legs'), findsOneWidget);
+    expect(find.text('Workout saved 💪'), findsNothing, reason: 'the summary replaces the snackbar');
+
+    // Back leaves it, as Done does: the workout is not under it.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(WorkoutSummaryScreen), findsNothing);
+    expect(find.byType(MainShell), findsOneWidget);
+  });
+
+  testWidgets('Done closes everything above Home (Lab 2 restart)', (tester) async {
+    final app = await pumpApp(tester);
+    await finished(app, 'today', [('seed-back-squat', 100, 5)], routineId: null);
+    final nav = Navigator.of(tester.element(find.byType(MainShell)));
+    nav.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('In between')))).ignore();
+    await tester.pumpAndSettle();
+    nav.pushNamed(AppRoutes.workoutSummary, arguments: WorkoutSummaryScreen.arguments('today')).ignore();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('In between'), findsNothing);
+    expect(find.byType(MainShell), findsOneWidget);
+  });
+
+  testWidgets('the score is weighted by planned sets, with its band and the scale of every band', (tester) async {
+    final app = await pumpApp(tester);
+    await app.routines.save(testRoutine, [
+      ...testRoutineItems,
+      const RoutineExercise(
+          id: 'item-press', routineId: 'routine-legs', exerciseId: 'seed-leg-press', targetSets: 1,
+          targetReps: 10, targetWeight: 120, orderInRoutine: 1),
+    ]);
+    // Squat 1 of 3, leg press 1 of 1: (3 × ⅓ + 1 × 1) / 4 = 50%.
+    await finished(app, 'today', [('seed-back-squat', 100, 5), ('seed-leg-press', 120, 10)]);
+    await openSummary(tester, 'today');
+    expect(find.text('50%'), findsOneWidget);
+    expect(find.text('Solid session'), findsOneWidget);
+    for (final range in ['0–49', '50–74', '75–99', '100']) {
+      expect(find.text(range), findsOneWidget, reason: 'the scale, from summary_bands');
+    }
+    expect(find.bySemanticsLabel('Score 50 percent. Solid session. 2 of 4 planned sets done.'), findsOneWidget);
+  });
+
+  testWidgets('a freeform workout has no score; Save as routine plans one and links the workout', (tester) async {
+    final app = await pumpApp(tester);
+    await finished(app, 'today', [
+      ('seed-back-squat', 100, 5),
+      ('seed-back-squat', 100, 5),
+      ('seed-bicep-curl', 12.5, 12),
+    ], routineId: null);
+    await openSummary(tester, 'today');
+
+    expect(find.textContaining('%'), findsNothing);
+    for (final band in ['Good start: every session counts', 'Solid session', 'On target', 'Full session']) {
+      expect(find.text(band), findsNothing);
+    }
+    expect(find.text('Freeform workout'), findsOneWidget);
+    expect(find.textContaining('Update'), findsNothing, reason: 'no routine to change');
+
+    final name = find.widgetWithText(TextField, 'Workout Jan 5');
+    expect(name, findsOneWidget, reason: 'named for its day');
+    await tester.enterText(name, 'Arms and legs');
+    await tester.ensureVisible(find.text('Save routine'));
+    await tester.tap(find.text('Save routine'));
+    await tester.pumpAndSettle();
+
+    final routine = app.routines.routines.single;
+    expect(routine.name, 'Arms and legs');
+    expect(app.routines.itemsFor(routine.id).map((i) => (i.exerciseId, i.targetSets, i.targetReps, i.targetWeight)),
+        [('seed-back-squat', 2, 5, 100.0), ('seed-bicep-curl', 1, 12, 12.5)]);
+    expect(app.history.sessions.single.routineId, routine.id, reason: "now that routine's last workout");
+    expect(find.text('Saved as routine “Arms and legs”'), findsOneWidget);
+
+    // Scrolled away and back, it is still saved: never offered twice.
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, 2000));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(Scrollable).last, const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    expect(find.text('Saved as routine “Arms and legs”'), findsOneWidget);
+    expect(find.text('Save routine'), findsNothing);
+  });
+
+  testWidgets('volume against the last workout of the routine, and one record per exercise with a medal',
+      (tester) async {
+    final app = await pumpApp(tester);
+    await app.routines.save(testRoutine, testRoutineItems);
+    await finished(app, 'last', [for (var i = 0; i < 3; i++) ('seed-back-squat', 100, 5)], daysAgo: 7);
+    await finished(app, 'today', [
+      ('seed-back-squat', 105, 5),
+      ('seed-back-squat', 110, 5),
+      ('seed-back-squat', 115, 5),
+    ]);
+    await openSummary(tester, 'today');
+
+    expect(find.text('+10% vs last time'), findsOneWidget);
+    expect(find.text('Workout #2'), findsOneWidget);
+    await tester.scrollUntilVisible(find.byType(PrMedal), 200, scrollable: find.byType(Scrollable).last);
+    expect(find.byType(PrMedal), findsOneWidget, reason: 'one per exercise, however many sets broke it');
+    expect(find.text('New best e1RM · 134.2 kg · +2 more'), findsOneWidget);
+    expect(find.text('Personal record'), findsOneWidget);
+  });
+
+  testWidgets("the change set is collapsed; Keep original changes nothing", (tester) async {
+    final app = await pumpApp(tester);
+    await app.routines.save(testRoutine, testRoutineItems);
+    await finished(app, 'today', [for (var i = 0; i < 4; i++) ('seed-back-squat', 105, 5)]);
+    await openSummary(tester, 'today');
+
+    await tester.scrollUntilVisible(find.text('Update Legs?'), 200, scrollable: find.byType(Scrollable).last);
+    expect(find.text('2 changes · 1 selected · Details'), findsOneWidget);
+    expect(find.byType(CheckboxListTile), findsNothing, reason: 'collapsed');
+    await tester.tap(find.text('Update Legs?'));
+    await tester.pumpAndSettle();
+    final boxes = tester.widgetList<CheckboxListTile>(find.byType(CheckboxListTile)).toList();
+    expect(boxes.map((b) => b.value), [true, false], reason: 'sets logged past the plan on; the weight off');
+    expect(find.text('Back Squat: 4 sets (was 3)'), findsOneWidget);
+    expect(find.text('Back Squat: 5 × 105 kg (was 5 × 100 kg)'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Keep original'));
+    await tester.tap(find.text('Keep original'));
+    await tester.pumpAndSettle();
+    expect(find.text('Legs kept as it was'), findsOneWidget);
+    expect(app.routines.itemsFor('routine-legs').single.toMap(), testRoutineItems.single.toMap());
+  });
+
+  group('hero numeral: 12% of the screen height, from 56 to 120', () {
+    for (final (size, expected) in [
+      (const Size(360, 640), 76.8),
+      (const Size(360, 420), 56.0),
+      (const Size(820, 1180), 120.0),
+    ]) {
+      testWidgets('${size.width.toInt()} × ${size.height.toInt()}: $expected', (tester) async {
+        final app = await pumpApp(tester, size: size);
+        await app.routines.save(testRoutine, testRoutineItems);
+        await finished(app, 'today', [('seed-back-squat', 100, 5)]);
+        await openSummary(tester, 'today');
+        final hero = tester.widget<Text>(find.text('33%'));
+        expect(hero.style!.fontSize, closeTo(expected, 1e-9));
+        expect(hero.style!.fontFamily, AppType.display);
+      });
+    }
+  });
+
+  testWidgets('at 200% text on a 360 × 640 phone nothing overflows', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final app = await pumpApp(tester, size: const Size(360, 640));
+    await app.routines.save(testRoutine, testRoutineItems);
+    await finished(app, 'last', [('seed-back-squat', 100, 5)], daysAgo: 7);
+    await finished(app, 'today', [
+      for (var i = 0; i < 4; i++) ('seed-back-squat', 110, 5),
+      ('seed-bicep-curl', 12.5, 12),
+    ]);
+    await openSummary(tester, 'today');
+    await tester.scrollUntilVisible(find.text('Update Legs?'), 200, scrollable: find.byType(Scrollable).last);
+    await tester.tap(find.text('Update Legs?'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Keep original'), 200, scrollable: find.byType(Scrollable).last);
+    expect(tester.takeException(), isNull);
+    expect(find.text('Done'), findsOneWidget);
+  });
+
+  group('the finish flow', () {
+    testWidgets('the dialog says how many planned sets were not logged', (tester) async {
+      await pumpSession(tester);
+      await tester.tap(find.byType(LogSetButton));
+      await tester.pump();
+      await tester.tap(find.text('Finish'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('2 planned sets not logged.'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.byType(LogSetButton));
+        await tester.pump();
+      }
+      await tester.tap(find.text('Finish'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('planned set'), findsNothing);
+      expect(find.text('3 sets, 1.5k kg lifted in total.'), findsOneWidget);
+    });
+
+    testWidgets('minimising with nothing logged discards the workout without asking', (tester) async {
+      final s = await pumpSession(tester);
+      await tester.tap(find.byTooltip('Minimise workout'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(ActiveSessionScreen), findsNothing);
+      expect(find.byType(WorkoutSummaryScreen), findsNothing);
+      expect(await s.app.sessions.getSessions(), isEmpty);
+      expect(s.app.history.inProgress, isEmpty);
+    });
+
+    testWidgets('Finish with nothing logged discards too: no dialog, no summary', (tester) async {
+      final s = await pumpSession(tester);
+      await tester.tap(find.text('Finish'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(ActiveSessionScreen), findsNothing);
+      expect(find.byType(WorkoutSummaryScreen), findsNothing);
+      expect(await s.app.sessions.getSessions(), isEmpty);
+    });
+  });
+
+  testWidgets('a summary for a workout that is gone just says it was saved', (tester) async {
+    await pumpApp(tester);
+    await openSummary(tester, 'nothing');
+    expect(find.text('Workout saved'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MainShell), findsOneWidget);
+  });
+}

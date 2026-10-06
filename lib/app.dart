@@ -17,6 +17,9 @@ import 'widgets/orientation_policy.dart';
 class WorkoutTrackerApp extends StatelessWidget {
   const WorkoutTrackerApp({super.key});
 
+  /// The largest text the app follows the system to.
+  static const maxTextScale = 2.0;
+
   @override
   Widget build(BuildContext context) {
     // Only what the theme is built from: typing a name in Settings mustn't
@@ -38,9 +41,10 @@ class WorkoutTrackerApp extends StatelessWidget {
         // Here, under the theme, "System" is already resolved to light or
         // dark, so the status bar icons match what is drawn under them.
         value: appOverlayStyle(Theme.of(context).brightness),
-        // Honour the user's text size, but cap it where layouts would break.
+        // Honour the user's text size up to 200% (roadmap P3 item 12);
+        // layouts are tested there on a 360 × 640 phone.
         child: MediaQuery.withClampedTextScaling(
-          maxScaleFactor: 1.3,
+          maxScaleFactor: WorkoutTrackerApp.maxTextScale,
           child: OrientationPolicy(child: KeyboardDismissScope(child: child!)),
         ),
       ),

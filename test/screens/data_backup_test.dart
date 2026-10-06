@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -18,10 +19,15 @@ import 'package:workout_tracker/services/backup/backup_format.dart';
 import 'package:workout_tracker/services/backup/backup_service.dart';
 import 'package:workout_tracker/services/document_picker.dart';
 import 'package:workout_tracker/services/file_sharer.dart';
+import 'package:workout_tracker/services/nudge_queue.dart';
 import 'package:workout_tracker/services/routine_share.dart';
+import 'package:workout_tracker/services/upsell_policy.dart';
+import 'package:workout_tracker/state/settings_controller.dart';
+import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/common.dart';
 
+import '../support/contrast.dart';
 import '../support/fonts.dart';
 import '../support/harness.dart';
 import '../support/navigation.dart';
@@ -123,9 +129,12 @@ void main() {
 
     testWidgets('a backup is checked, summed up, and restored over this phone\'s data',
         (tester) async {
-      final app = await pumpApp(tester, seed: _seedWorkout);
+      // P2's Mode is a setting (`settings.`), so it travels in the file.
+      final app = await pumpApp(tester,
+          seed: _seedWorkout, prefs: {SettingsController.themeModeKey: 'light'});
       final backup = (await tester.runAsync(app.backup.createBackup))!;
       final bytes = (await tester.runAsync(backup.file.readAsBytes))!;
+      await app.settings.setThemeMode(ThemeMode.system);
       // Afterwards the workout is deleted for good and a routine added.
       await app.db.db.delete('workout_sessions');
       await app.routines.save(Routine(id: 'legs', name: 'Legs', createdAt: _start), const [
@@ -157,6 +166,7 @@ void main() {
 
       expect(find.byType(SettingsScreen), findsOneWidget);
       expect(find.textContaining('Restored the backup from'), findsOneWidget);
+      expect(app.settings.themeMode, ThemeMode.light, reason: "the backup's Mode");
       expect(app.history.sessions.map((s) => s.id), ['s']);
       expect(app.routines.routines.map((r) => r.name), ['Push']);
       final copies = (await tester.runAsync(app.backup.safetyCopies))!;
@@ -173,6 +183,47 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.descendant(of: row('Routines'), matching: find.text('2')), findsOneWidget);
     });
+
+    testWidgets('the Back up card names progress photos and favourites, and counts the photos',
+        (tester) async {
+      final app = await pumpApp(tester, seed: _seedWorkout);
+      final picked = File(p.join(app.documents.path, 'picked.jpg'))..writeAsStringSync('jpeg');
+      await app.progressPhotos.add([picked.path], takenAt: _start);
+      await _openBackup(tester);
+      expect(find.textContaining('favourites, machine photos and progress photos'), findsOneWidget);
+      // Body photos go in the file: the lifter sees so before sharing it.
+      expect(find.text('1 workout · 1 routine · 1 progress photo'), findsOneWidget);
+    });
+
+    for (final palette in [...AppPalettes.all, ...AppPalettes.chalk]) {
+      testWidgets('${palette.name} (${palette.brightness.name}): the screen\'s text reads at '
+          '4.5:1', (tester) async {
+        final app = await pumpApp(tester, seed: _seedWorkout, prefs: {
+          'settings.theme': palette.id,
+          SettingsController.themeModeKey: palette.brightness.name,
+        });
+        await _openBackup(tester);
+        final shown = tester.element(find.byType(BackupScreen)).palette;
+        expect((shown.id, shown.brightness), (palette.id, palette.brightness));
+        for (final text in [
+          find.text('Back up'),
+          find.textContaining('One file with everything'),
+          find.text('1 workout · 1 routine'),
+          find.text('No backup from this phone yet'),
+          find.text('Restore'),
+          find.textContaining('Replaces what'),
+        ]) {
+          expectReadableText(tester, text, palette);
+        }
+        // A file that isn't a backup: the error under Restore.
+        app.picker.next = PickedDocument(name: 'x.csv', bytes: Uint8List.fromList([1, 2, 3]));
+        await tester.tap(find.text('Choose a backup file'));
+        await _pumpUntil(tester, () => find.byType(InlineError).evaluate().isNotEmpty);
+        await tester.pumpAndSettle();
+        expectReadableText(
+            tester, find.descendant(of: find.byType(InlineError), matching: find.byType(Text)), palette);
+      });
+    }
 
     testWidgets('a share sheet closed without saving is no backup', (tester) async {
       final app = await pumpApp(tester, seed: _seedWorkout);
@@ -346,6 +397,32 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pageBack();
       await tester.pumpAndSettle();
+      expect(find.text('Back up your workouts'), findsNothing);
+    });
+
+    testWidgets("it goes through P3's NudgeQueue: once shown it is the day's one nudge",
+        (tester) async {
+      final app = await pumpApp(tester, seed: (db) => seedWorkouts(db, 10));
+      expect(find.text('Back up your workouts'), findsOneWidget);
+      await tester.pump();
+      expect(app.prefs.getString(NudgeQueue.kLastShown), 'backup@home');
+      expect(NudgeQueue.shownToday(app.prefs, DateTime.now()), isTrue,
+          reason: "so Pro's unasked-for tile waits for tomorrow");
+    });
+
+    testWidgets('with another nudge shown today, the backup card waits for another day',
+        (tester) async {
+      await pumpApp(tester, seed: (db) => seedWorkouts(db, 10), prefs: {
+        NudgeQueue.kLastShownDay: NudgeQueue.dayKey(DateTime.now()),
+        NudgeQueue.kLastShown: 'rating@workoutSummary',
+      });
+      expect(find.text('Back up your workouts'), findsNothing);
+    });
+
+    testWidgets("after Pro's unasked-for tile today, the backup card waits too", (tester) async {
+      await pumpApp(tester,
+          seed: (db) => seedWorkouts(db, 10),
+          prefs: {UpsellPolicy.kLastShownDay: NudgeQueue.dayKey(DateTime.now())});
       expect(find.text('Back up your workouts'), findsNothing);
     });
 

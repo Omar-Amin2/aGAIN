@@ -10,6 +10,7 @@ import '../../services/import/imported_workout.dart';
 import '../../state/history_store.dart';
 import '../../state/import_controller.dart';
 import '../../state/library_store.dart';
+import '../../state/live_workout.dart';
 import '../../state/routine_store.dart';
 import '../../state/settings_controller.dart';
 import '../../state/training_profile.dart';
@@ -46,6 +47,7 @@ class WorkoutImportScreen extends StatelessWidget {
         history: ctx.read<HistoryStore>(),
         defaultUnit: ctx.read<SettingsController>().unit,
         restFor: ctx.read<TrainingProfile>().restFor,
+        inOpenWorkout: ctx.read<LiveWorkout?>()?.holds,
       )..loadBatches(),
       child: const _ImportView(),
     );
@@ -471,7 +473,7 @@ class _StatusChip extends StatelessWidget {
     final p = context.palette;
     final (label, icon, color) = switch (status) {
       MatchStatus.matched => ('Matched', Icons.check_circle_outline_rounded, p.successText),
-      MatchStatus.check => ('Check', Icons.help_outline_rounded, PlateColors.yellow),
+      MatchStatus.check => ('Check', Icons.help_outline_rounded, p.warningText),
       MatchStatus.create => ('New', Icons.add_circle_outline_rounded, p.textSecondary),
     };
     return Row(

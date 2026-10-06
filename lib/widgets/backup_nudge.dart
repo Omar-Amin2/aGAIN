@@ -3,7 +3,9 @@ import 'package:provider/provider.dart';
 
 import '../screens/backup_screen.dart';
 import '../services/backup/backup_service.dart';
+import '../services/nudge_queue.dart';
 import '../state/history_store.dart';
+import '../state/settings_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/units.dart';
@@ -14,17 +16,43 @@ import 'glass.dart';
 /// there are 10 workouts and none has been in a backup file for 30 days
 /// ([BackupService.shouldNudge]), and closed for 30 days with ×. It never
 /// blocks anything. Nothing shows otherwise.
-class BackupNudge extends StatelessWidget {
+///
+/// It is [Nudge.backup] in P3's [NudgeQueue]: it waits for a day on which
+/// no other nudge (or Pro's unasked-for tile) has shown, and once it shows
+/// it is that day's one.
+class BackupNudge extends StatefulWidget {
   const BackupNudge({super.key});
+
+  @override
+  State<BackupNudge> createState() => _BackupNudgeState();
+}
+
+class _BackupNudgeState extends State<BackupNudge> {
+  /// Whether this card's showing is recorded with the queue yet.
+  bool _recorded = false;
+
+  void _recordShown(NudgeQueue nudges) {
+    if (_recorded) return;
+    _recorded = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      nudges.recordShown(NudgeScreen.home, Nudge.backup).catchError(
+          (Object e) => debugPrint('Couldn\'t record the backup nudge: $e'));
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final backup = context.read<BackupService>();
+    final nudges = context.read<SettingsController>().nudges;
     final workouts = context.select<HistoryStore, int>((h) => h.sessions.length);
     return ListenableBuilder(
       listenable: Listenable.merge([backup.lastBackupAt, backup.nudgeDismissedAt]),
       builder: (context, _) {
-        if (!backup.shouldNudge(workouts: workouts)) return const SizedBox.shrink();
+        if (!backup.shouldNudge(workouts: workouts) ||
+            !nudges.mayShow(NudgeScreen.home, Nudge.backup)) {
+          return const SizedBox.shrink();
+        }
+        _recordShown(nudges);
         final p = context.palette;
         return Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.md),

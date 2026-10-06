@@ -9,12 +9,15 @@ import '../models/import_batch.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
 import '../models/set_entry.dart';
+import '../models/set_type.dart';
 import '../models/workout_session.dart';
 import '../services/import/imported_workout.dart';
 import '../services/import/workout_csv_parser.dart';
+import '../services/prefill_policy.dart';
 import '../state/favorites_store.dart';
 import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
+import '../utils/units.dart';
 import 'repositories/exercise_repository.dart';
 import 'repositories/goal_repository.dart';
 import 'repositories/routine_repository.dart';
@@ -59,7 +62,7 @@ class DemoSeeder {
     final sessions = SessionRepository(_db);
 
     RoutineExercise item(String routineId, String exerciseId, int order, int sets,
-            int reps, double kg, {int rest = 120}) =>
+            int reps, double kg, {int rest = 120, int warmups = 0}) =>
         RoutineExercise(
           id: _uuid.v4(),
           routineId: routineId,
@@ -69,6 +72,7 @@ class DemoSeeder {
           targetWeight: kg,
           orderInRoutine: order,
           restSeconds: rest,
+          warmupSets: warmups,
         );
 
     final push = Routine(id: _uuid.v4(), name: 'Push Day', createdAt: today);
@@ -78,7 +82,7 @@ class DemoSeeder {
         id: _uuid.v4(), name: 'Pull Day', createdAt: today.subtract(const Duration(days: 2)));
     final plans = {
       push: [
-        item(push.id, 'seed-bench-press', 0, 4, 6, 80, rest: 180),
+        item(push.id, 'seed-bench-press', 0, 4, 6, 80, rest: 180, warmups: 2),
         item(push.id, 'seed-overhead-press', 1, 3, 8, 45),
         item(push.id, 'seed-tricep-pushdown', 2, 3, 12, 30, rest: 90),
       ],
@@ -133,9 +137,25 @@ class DemoSeeder {
         var loggedAt = start;
         for (final it in plans[routine]!.where((i) => known.contains(i.exerciseId))) {
           final sided = it.exerciseId == 'fedb-Dumbbell_Lunges';
+          final kg = (it.targetWeight * progress / 2.5).round() * 2.5;
+          // Warm-ups as the workout pre-fills them, before the working sets.
+          // They make no random calls, so the demo's numbers stay the same.
+          final ramp = PrefillPolicy.warmupRamp(it.warmupSets);
+          for (var w = 0; w < ramp.length; w++) {
+            loggedAt = loggedAt.add(const Duration(minutes: 2));
+            await sessions.insertSet(SetEntry(
+              id: _uuid.v4(),
+              sessionId: session.id,
+              exerciseId: it.exerciseId,
+              actualReps: PrefillPolicy.warmupReps(ramp[w]),
+              actualWeight: math.max(20, PrefillPolicy.snap(kg * ramp[w], WeightUnit.kg)),
+              setNumber: w + 1,
+              setType: SetType.warmup,
+              loggedAt: loggedAt,
+            ));
+          }
           for (var n = 1; n <= it.targetSets; n++) {
             for (final side in sided ? ['left', 'right'] : [null]) {
-              final kg = (it.targetWeight * progress / 2.5).round() * 2.5;
               loggedAt = loggedAt.add(const Duration(minutes: 2));
               await sessions.insertSet(SetEntry.fromMap({
                 'id': _uuid.v4(),
@@ -144,7 +164,7 @@ class DemoSeeder {
                 'actual_reps': math.max(1, it.targetReps - (n > 2 ? rnd.nextInt(2) : 0)),
                 'actual_weight': kg,
                 'rpe': n == it.targetSets ? 8.0 + rnd.nextInt(2) : null,
-                'set_number': n,
+                'set_number': ramp.length + n,
                 'side': side,
                 'logged_at': loggedAt.millisecondsSinceEpoch,
               }));

@@ -50,7 +50,8 @@ class ResumeBanner extends StatelessWidget {
           Text(
             '${sessionTitle(context, session)}, started ${_started(session.date)} '
             'at ${DateFormat.jm().format(session.date)}. '
-            '${plural(StatsService.setCount(sets), 'set')} saved.',
+            // Warm-ups too: Resume brings every one back.
+            '${plural(StatsService.loggedCount(sets), 'set')} saved.',
             style: TextStyle(color: p.textSecondary),
           ),
           const SizedBox(height: AppSpacing.md),

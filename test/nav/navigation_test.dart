@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/config/app_info.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
+import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/exercise_library_view.dart';
@@ -151,10 +152,28 @@ void main() {
       final drawer = find.byType(Drawer);
       expect(find.descendant(of: drawer, matching: find.byType(CircleAvatar)), findsWidgets);
       expect(find.descendant(of: drawer, matching: find.text(testLifterName)), findsOneWidget);
-      for (final item in ['Exercise library', 'Settings', 'About & licences']) {
+      for (final item in ['Exercise library', 'RPE guide', 'Settings', 'About & licences']) {
         expect(find.descendant(of: drawer, matching: find.widgetWithText(ListTile, item)),
             findsOneWidget, reason: item);
       }
+    });
+
+    testWidgets("the guide row opens the workout's effort guide, in the scale Settings rates in",
+        (tester) async {
+      final app = await pumpApp(tester);
+      await openDrawer(tester);
+      await tester.tap(find.text('RPE guide'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MainDrawer), findsNothing);
+      expect(find.text('RPE: how hard was that set?'), findsOneWidget);
+      await tester.tap(find.text('Got it'));
+      await tester.pumpAndSettle();
+
+      await app.settings.setEffortScale(EffortScale.rir);
+      await openDrawer(tester);
+      await tester.tap(find.text('RIR guide'));
+      await tester.pumpAndSettle();
+      expect(find.text('RIR: how many reps were left?'), findsOneWidget);
     });
 
     testWidgets("doesn't open with a swipe from the edge (that's Android's back)", (tester) async {

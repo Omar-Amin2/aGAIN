@@ -167,6 +167,31 @@ void main() {
     expect(requests, 4);
   });
 
+  testWidgets('offline at 200% text the box grows: the message and Try again fit, 48 dp',
+      (tester) async {
+    // A 360 dp phone's sheet: the box is a frame's height (3:2) at 100%.
+    tester.view.physicalSize = const Size(328, 900) * 3;
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final offline = DemoService(dir, MockClient((_) async => http.Response('', 404)));
+    for (final scale in [1.0, 2.0]) {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpDemo(tester, offline);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'no overflow at $scale');
+      final message = find.textContaining('Connect to the internet once');
+      // The frame's rounded box.
+      final box = tester.getRect(find.ancestor(of: message, matching: find.byType(DecoratedBox)).first);
+      expect(box.height, greaterThanOrEqualTo(328 / 1.5 - 0.5), reason: 'a frame\'s height');
+      final retry = tester.getRect(find.widgetWithText(TextButton, 'Try again'));
+      expect(box.contains(retry.topLeft) && box.contains(retry.bottomRight - const Offset(1, 1)),
+          isTrue, reason: 'Try again inside the box at $scale');
+      expect(retry.height, greaterThanOrEqualTo(48));
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('"How to do it · 3 steps" is collapsed until tapped, or open when asked', (
     tester,
   ) async {

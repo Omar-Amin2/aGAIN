@@ -2,8 +2,15 @@ import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 
+import '../../models/exercise.dart';
 import '../../models/set_entry.dart';
+import '../../models/set_type.dart';
 import '../../models/workout_session.dart';
+
+/// One exercise's sets of one side, load and reps in finished workouts
+/// ([SessionRepository.setBestsFor]): how many there were, and the day of
+/// the first.
+typedef SetBest = ({Side? side, int reps, double weightKg, DateTime firstDone, int count});
 
 class SessionRepository {
   SessionRepository(this._db);
@@ -35,6 +42,29 @@ class SessionRepository {
     return rows.map(SetEntry.fromMap).toList();
   }
 
+  /// The sets of one session, in set-number order: what HistoryStore reads
+  /// again after one workout changes, through `idx_set_entries_session`.
+  Future<List<SetEntry>> getSetsForSession(String sessionId) async {
+    final rows = await _db.query(
+      sets,
+      where: 'session_id = ?',
+      whereArgs: [sessionId],
+      orderBy: 'set_number',
+    );
+    return rows.map(SetEntry.fromMap).toList();
+  }
+
+  /// Makes a workout one of routine [routineId] (a freeform workout saved as
+  /// a routine), under the routine's [name], so it counts as that
+  /// routine's last workout for "last done" and for prefill.
+  Future<void> linkRoutine(String sessionId, String routineId, {required String name}) =>
+      _db.update(
+        sessions,
+        {'routine_id': routineId, 'name': name},
+        where: 'id = ?',
+        whereArgs: [sessionId],
+      );
+
   /// Saves a new session. A session is active from its start, so
   /// `last_active_at` defaults to [WorkoutSession.date].
   Future<void> insertSession(WorkoutSession s) => _db.insert(sessions, {
@@ -42,12 +72,63 @@ class SessionRepository {
         'last_active_at': (s.lastActiveAt ?? s.date).millisecondsSinceEpoch,
       });
 
-  Future<void> finishSession(String sessionId, int seconds, DateTime finishedAt) {
+  /// The session [id] as stored now; null when there is none.
+  Future<WorkoutSession?> getSession(String id) async {
+    final rows = await _db.query(sessions, where: 'id = ?', whereArgs: [id]);
+    return rows.isEmpty ? null : WorkoutSession.fromMap(rows.single);
+  }
+
+  /// Marks a session finished after [seconds] of working out. A finished
+  /// workout is never paused: an open pause is cleared, and [pausedSeconds]
+  /// (the paused time, that pause included) is saved when given.
+  Future<void> finishSession(String sessionId, int seconds, DateTime finishedAt, {int? pausedSeconds}) {
     final ms = finishedAt.millisecondsSinceEpoch;
     return _db.rawUpdate(
-      'UPDATE $sessions SET duration_seconds = ?, finished_at = ?, '
+      'UPDATE $sessions SET duration_seconds = ?, finished_at = ?, paused_at = NULL, '
+      'paused_seconds = COALESCE(?, paused_seconds), '
       'last_active_at = MAX(COALESCE(last_active_at, 0), ?) WHERE id = ?',
-      [seconds, ms, ms, sessionId],
+      [seconds, ms, pausedSeconds, ms, sessionId],
+    );
+  }
+
+  /// Saves a workout's pause state: the open pause ([pausedAt], null while
+  /// running) and the paused time before it. With [lastActiveAt] it also
+  /// marks the workout active then (never earlier than it was). Each call
+  /// writes the whole state, so a later one corrects an earlier one that
+  /// failed.
+  Future<void> updateClock(String id, {required DateTime? pausedAt, required int pausedSeconds, DateTime? lastActiveAt}) {
+    if (pausedSeconds < 0) {
+      throw ArgumentError.value(pausedSeconds, 'pausedSeconds', 'must not be negative');
+    }
+    final active = lastActiveAt?.millisecondsSinceEpoch;
+    return _db.rawUpdate(
+      'UPDATE $sessions SET paused_at = ?, paused_seconds = ?, '
+      'last_active_at = CASE WHEN ? IS NULL THEN last_active_at '
+      'ELSE MAX(COALESCE(last_active_at, 0), ?) END WHERE id = ?',
+      [pausedAt?.millisecondsSinceEpoch, pausedSeconds, active, active, id],
+    );
+  }
+
+  /// Marks a workout active at [at] (the app was left mid-workout), never
+  /// earlier than it was. Only `last_active_at` changes: it is local to this
+  /// phone, so a touch never makes the session sync.
+  Future<void> touchSession(String id, DateTime at) => _db.rawUpdate(
+        'UPDATE $sessions SET last_active_at = MAX(COALESCE(last_active_at, 0), ?) WHERE id = ?',
+        [at.millisecondsSinceEpoch, id],
+      );
+
+  /// Moves the start of a workout in progress to [start] (the lifter
+  /// started the timer late), with its paused time now [pausedSeconds] when
+  /// given (`SessionClock.moveStart`). Unlike [updateTiming], its sets keep
+  /// their log times: they happened when they happened.
+  Future<void> updateStart(String id, DateTime start, {int? pausedSeconds}) {
+    if (pausedSeconds != null && pausedSeconds < 0) {
+      throw ArgumentError.value(pausedSeconds, 'pausedSeconds', 'must not be negative');
+    }
+    return _db.rawUpdate(
+      'UPDATE $sessions SET date = ?, paused_seconds = COALESCE(?, paused_seconds), '
+      'last_active_at = MAX(COALESCE(last_active_at, 0), ?) WHERE id = ?',
+      [start.millisecondsSinceEpoch, pausedSeconds, start.millisecondsSinceEpoch, id],
     );
   }
 
@@ -175,22 +256,45 @@ class SessionRepository {
     });
   }
 
+  /// Puts back entries [deleteSets] removed (Undo in the workout), with
+  /// their ids, types, ratings and log times, after moving [renumbered]
+  /// to their new set numbers, in one transaction. Unlike [insertSet] it
+  /// leaves `last_active_at` alone: putting a set back isn't activity.
+  Future<void> restoreSets(List<SetEntry> entries, List<SetEntry> renumbered) {
+    return _db.transaction((txn) async {
+      for (final s in renumbered) {
+        await txn.update(
+          sets,
+          {'set_number': s.setNumber},
+          where: 'id = ?',
+          whereArgs: [s.id],
+        );
+      }
+      for (final e in entries) {
+        await txn.insert(sets, e.copyWith(loggedAt: () => e.loggedAt ?? clock.now()).toMap());
+      }
+    });
+  }
+
   /// The sets of each exercise in [exerciseIds] from the [maxSessions] most
   /// recent finished, non-deleted workouts that include it: "last time"
-  /// for prefill. Each list is newest workout first, and within a workout
-  /// in the order the sets were logged. Exercises with no such history are
-  /// left out.
+  /// for prefill. With [routineId], only workouts of that routine count.
+  /// Each list is newest workout first, and within a workout in the order
+  /// the sets were logged. Exercises with no such history are left out.
   ///
   /// Reads only those workouts' rows of the exercise, through
   /// `idx_set_entries_exercise_logged`, so the cost doesn't grow with the
   /// length of the history.
   Future<Map<String, List<SetEntry>>> recentSetsFor(Set<String> exerciseIds,
-      {int maxSessions = 6}) async {
+      {int maxSessions = 6, String? routineId}) async {
     final result = <String, List<SetEntry>>{};
     if (maxSessions <= 0) return result;
     for (final exerciseId in exerciseIds) {
       final recent = [
-        for (final r in await _db.rawQuery(recentSessionsSql, [exerciseId, maxSessions]))
+        for (final r in await _db.rawQuery(
+          routineId == null ? recentSessionsSql : recentRoutineSessionsSql,
+          [exerciseId, ?routineId, maxSessions],
+        ))
           r['id'] as String,
       ];
       if (recent.isEmpty) continue;
@@ -212,12 +316,57 @@ class SessionRepository {
       'AND id IN (SELECT session_id FROM $sets WHERE exercise_id = ?) '
       'ORDER BY date DESC, id LIMIT ?';
 
+  /// [recentSessionsSql] for one routine's workouts. Arguments: the exercise
+  /// id, the routine id, then the limit.
+  @visibleForTesting
+  static const recentRoutineSessionsSql = 'SELECT id FROM $sessions '
+      'WHERE finished_at IS NOT NULL AND deleted_at IS NULL '
+      'AND id IN (SELECT session_id FROM $sets WHERE exercise_id = ?) '
+      'AND routine_id = ? '
+      'ORDER BY date DESC, id LIMIT ?';
+
   /// [recentSetsFor]'s read of one exercise's sets in [sessionCount]
   /// workouts. Arguments: the exercise id, then the session ids.
   @visibleForTesting
   static String recentSetsSql(int sessionCount) => 'SELECT * FROM $sets '
       'WHERE exercise_id = ? AND session_id IN (${List.filled(sessionCount, '?').join(', ')}) '
       'ORDER BY logged_at, set_number';
+
+  /// What personal records are measured against (`PrBaseline.load`): per
+  /// exercise in [exerciseIds], its sets of [types] in finished, non-deleted
+  /// workouts, grouped by side, reps and load, each with the date of the
+  /// first such workout and how many sets there were. Years of history come
+  /// back as a few dozen rows per exercise.
+  Future<Map<String, List<SetBest>>> setBestsFor(Set<String> exerciseIds, {required Set<SetType> types}) async {
+    final result = <String, List<SetBest>>{};
+    if (types.isEmpty) return result;
+    final names = [for (final t in types) t.dbName];
+    for (final exerciseId in exerciseIds) {
+      final rows = await _db.rawQuery(setBestsSql(names.length), [exerciseId, ...names]);
+      if (rows.isEmpty) continue;
+      result[exerciseId] = [
+        for (final r in rows)
+          (
+            side: Side.fromName(r['side'] as String?),
+            reps: r['actual_reps'] as int,
+            weightKg: (r['actual_weight'] as num).toDouble(),
+            firstDone: DateTime.fromMillisecondsSinceEpoch(r['first_done'] as int),
+            count: r['n'] as int,
+          ),
+      ];
+    }
+    return result;
+  }
+
+  /// [setBestsFor]'s read of one exercise. Arguments: the exercise id, then
+  /// [typeCount] set type names.
+  @visibleForTesting
+  static String setBestsSql(int typeCount) =>
+      'SELECT s.side, s.actual_reps, s.actual_weight, MIN(w.date) AS first_done, COUNT(*) AS n '
+      'FROM $sets s JOIN $sessions w ON w.id = s.session_id '
+      'WHERE s.exercise_id = ? AND w.finished_at IS NOT NULL AND w.deleted_at IS NULL '
+      'AND s.set_type IN (${List.filled(typeCount, '?').join(', ')}) '
+      'GROUP BY s.side, s.actual_reps, s.actual_weight';
 
   /// Removes sessions that were started but never had a set logged
   /// (e.g. the app was killed mid-workout before logging anything).

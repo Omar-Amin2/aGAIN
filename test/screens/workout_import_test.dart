@@ -16,9 +16,12 @@ import 'package:workout_tracker/screens/import/workout_import_screen.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
 import 'package:workout_tracker/services/document_picker.dart';
 import 'package:workout_tracker/services/import/import_service.dart';
+import 'package:workout_tracker/state/settings_controller.dart';
+import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
 
+import '../support/contrast.dart';
 import '../support/fonts.dart';
 import '../support/harness.dart';
 import '../support/navigation.dart';
@@ -371,6 +374,37 @@ void main() {
     await _tap(tester, find.text('Import 3 workouts'));
     expect(tester.takeException(), isNull);
     expect(find.byType(PrimaryButton), findsOneWidget);
+  });
+
+  group('text contrast (4.5:1) in every palette', () {
+    // P2's Chalk too: the plate yellow "Check" was 1.6:1 there.
+    for (final palette in [...AppPalettes.all, ...AppPalettes.chalk]) {
+      testWidgets('${palette.name} (${palette.brightness.name}): the review list and the '
+          'mapping sheet', (tester) async {
+        final app = await pumpApp(tester, prefs: {
+          'settings.theme': palette.id,
+          SettingsController.themeModeKey: palette.brightness.name,
+        });
+        await _openImport(tester);
+        await _chooseFile(tester, app, _doc('hevy_sample.csv'));
+        final shown = tester.element(find.byType(WorkoutImportScreen)).palette;
+        expect((shown.id, shown.brightness), (palette.id, palette.brightness));
+        for (final status in ['Matched', 'Check', 'New']) {
+          expectReadableText(tester, find.text(status), palette);
+        }
+        // The Check icon: 3:1, as any icon that carries meaning.
+        final icon = tester.widget<Icon>(find.byIcon(Icons.help_outline_rounded).first);
+        for (final s in surfaces(palette).entries) {
+          expect(contrast(icon.color!, s.value), greaterThanOrEqualTo(3.0),
+              reason: 'the Check icon on ${s.key}');
+        }
+
+        await _tap(tester, find.text('Pull Up (Assisted)'));
+        expect(find.byType(ImportMappingSheet), findsOneWidget);
+        expectReadableText(tester, find.textContaining('Its weight is assistance'), palette);
+        expectReadableText(tester, find.textContaining('in this file'), palette);
+      });
+    }
   });
 
   testWidgets('the mapping sheet tiles are labelled for screen readers', (tester) async {

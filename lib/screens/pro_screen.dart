@@ -655,14 +655,15 @@ class _PlanCard extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 64),
         child: GlassPanel(
           strong: selected,
-          borderColor: selected ? p.accent : null,
+          // The selection edge: the yellow is 1.6:1 on chalk.
+          borderColor: selected ? p.selectionEdge : null,
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
           onTap: onTap,
           child: Row(
             children: [
               Icon(
                 selected ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
-                color: selected ? p.accent : p.textSecondary,
+                color: selected ? p.selectionEdge : p.textSecondary,
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(

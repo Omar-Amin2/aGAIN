@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../config/app_info.dart';
 import '../models/routine.dart';
 import '../services/document_picker.dart';
 import '../services/file_sharer.dart';
@@ -117,8 +118,8 @@ class _ShareRoutineSheetState extends State<_ShareRoutineSheet> {
             Text('Share ${widget.routine.name}', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
             Text(
-              'Send it as a message or a file. The person who gets it adds it in Workout '
-              'Tracker from Settings › Data › Add a shared routine.',
+              'Send it as a message or a file. The person who gets it adds it in '
+              '${AppInfo.name} from Settings › Data › Add a shared routine.',
               style: context.secondaryText,
             ),
             const SizedBox(height: AppSpacing.md),

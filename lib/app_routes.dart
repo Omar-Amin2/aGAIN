@@ -8,6 +8,7 @@ import 'screens/exercise_library_screen.dart';
 import 'screens/progress_photos_screen.dart';
 import 'screens/routine_builder_screen.dart';
 import 'screens/settings_screen.dart';
+import 'screens/workout_summary_screen.dart';
 import 'widgets/adaptive.dart';
 
 /// The app's named routes (`MaterialApp.routes`). A route's arguments are
@@ -21,10 +22,13 @@ import 'widgets/adaptive.dart';
 /// | [library] | `{'pickMode': bool, 'alreadyAdded': Set<String>, 'holder': ExerciseHolder}` | `List<Exercise>` in pick mode |
 /// | [routineBuilder] | `{'routine': Routine?}` (none for a new one) | |
 /// | [progressPhotos] | none | |
+/// | [workoutSummary] | `{'sessionId': String, 'plan': SessionPlan?}` | |
 ///
 /// Callers use the typed helpers next to each screen ([openRoutineBuilder],
-/// [pickExercises]) rather than building the maps themselves. The workout
-/// screen isn't named: it is handed its controller ([adaptiveFullscreenRoute]).
+/// [pickExercises], [WorkoutSummaryScreen.arguments]) rather than building
+/// the maps themselves. The workout screen isn't named: it is handed its
+/// controller ([adaptiveFullscreenRoute]). The summary replaces it
+/// (`pushReplacementNamed`), and its Done pops back to [home].
 ///
 /// The account, Pro and free-promise screens (`/account`, `/pro`,
 /// `/promise`), Back up and restore, Recently deleted and the import are
@@ -37,6 +41,7 @@ abstract final class AppRoutes {
   static const routineBuilder = '/routine-builder';
 
   static const progressPhotos = '/progress-photos';
+  static const workoutSummary = WorkoutSummaryScreen.routeName;
 
   static final Map<String, WidgetBuilder> table = {
     home: (_) => const AppGate(),
@@ -54,6 +59,8 @@ abstract final class AppRoutes {
     routineBuilder: (context) =>
         RoutineBuilderScreen(routine: _arguments(context)['routine'] as Routine?),
     progressPhotos: (_) => const ProgressPhotosScreen(),
+    // The screen reads its arguments itself, once, when it opens.
+    workoutSummary: (_) => const WorkoutSummaryScreen(),
   };
 
   static Map<Object?, Object?> _arguments(BuildContext context) =>

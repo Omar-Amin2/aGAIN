@@ -1,10 +1,14 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../db/repositories/profile_repository.dart';
+import '../models/experience_level.dart';
 import '../models/user_profile.dart';
+import '../services/prefill_policy.dart';
 import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
@@ -140,8 +144,10 @@ class _SettingsBody extends StatelessWidget {
                       ),
                       const SizedBox(height: AppSpacing.md),
                       SizedBox(
-                        // Swatch, gap and a label line at text scale 1.3.
-                        height: 136,
+                        // Swatch, gap and a label line, which grows with
+                        // the text size (up to 200%).
+                        height: math.max(
+                            136, 104 + 6 + MediaQuery.textScalerOf(context).scale(12.5 * 1.6)),
                         child: ListView.separated(
                           scrollDirection: Axis.horizontal,
                           itemCount: BackdropStyle.values.length,
@@ -185,6 +191,50 @@ class _SettingsBody extends StatelessWidget {
                       ),
                       const SizedBox(height: AppSpacing.lg),
                       const WeekStartSetting(),
+                      const SizedBox(height: AppSpacing.lg),
+                      const Text(
+                        'Rate each set',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 2),
+                      const Text(
+                        'RPE 6–10, reps in reserve, or Easy / Good / Hard.',
+                        style: TextStyle(fontSize: 13),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      GlassSegmented<EffortScale>(
+                        values: const [
+                          EffortScale.rpe,
+                          EffortScale.rir,
+                          EffortScale.simple,
+                          EffortScale.off,
+                        ],
+                        selected: settings.effortScale,
+                        labelOf: (s) => switch (s) {
+                          EffortScale.rpe => 'RPE',
+                          EffortScale.rir => 'RIR',
+                          EffortScale.simple => 'Feel',
+                          EffortScale.off => 'Off',
+                        },
+                        onChanged: settings.setEffortScale,
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      const Text(
+                        'Pre-fill sets from',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 2),
+                      const Text(
+                        'What a routine\'s sets start at: your last workout, or its targets.',
+                        style: TextStyle(fontSize: 13),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      GlassSegmented<PrefillFrom>(
+                        values: PrefillFrom.values,
+                        selected: settings.prefillFrom,
+                        labelOf: prefillFromLabel,
+                        onChanged: settings.setPrefillFrom,
+                      ),
                       const SizedBox(height: AppSpacing.lg),
                       const Text(
                         'Default rest',

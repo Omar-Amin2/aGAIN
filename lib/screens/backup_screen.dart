@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 
+import '../config/app_info.dart';
 import '../services/backup/backup_format.dart';
 import '../services/backup/backup_service.dart';
 import '../services/document_picker.dart';
@@ -13,6 +14,8 @@ import '../services/file_sharer.dart';
 import '../state/goal_store.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
+import '../state/live_workout.dart';
+import '../state/progress_photo_store.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
@@ -103,7 +106,7 @@ class _BackupScreenState extends State<BackupScreen> {
       final box = _backupButton.currentContext?.findRenderObject() as RenderBox?;
       final origin = box == null || !box.hasSize ? null : box.localToGlobal(Offset.zero) & box.size;
       final outcome = await sharer.shareFile(backup.file,
-          mimeType: BackupFormat.mimeType, subject: 'Workout Tracker backup', origin: origin);
+          mimeType: BackupFormat.mimeType, subject: '${AppInfo.name} backup', origin: origin);
       // A closed sheet saved nothing: no date, no "Backed up".
       if (outcome == ShareOutcome.dismissed) return;
       await _service.markBackedUp(backup);
@@ -197,6 +200,7 @@ class _BackupScreenState extends State<BackupScreen> {
     if (!ok || !mounted) return;
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    final live = context.read<LiveWorkout?>();
     final settings = context.read<SettingsController>();
     final training = context.read<TrainingProfile>();
     final stores = (
@@ -216,6 +220,9 @@ class _BackupScreenState extends State<BackupScreen> {
       if (mode == RestoreMode.merge) {
         merged = await _service.merge(preview);
       } else {
+        // The restore replaces an unfinished workout (the summary warns),
+        // so a minimised one ends first; a merge leaves it alone.
+        live?.end();
         await _service.restore(preview);
       }
     } on RestoreIncompleteException catch (e) {
@@ -331,12 +338,12 @@ class _BackupScreenState extends State<BackupScreen> {
               const SizedBox(height: AppSpacing.sm),
               const Text(
                 'One file with everything on this phone: workouts (Recently deleted too), '
-                'routines, exercises, goals, settings and machine photos. Save it to Drive or '
-                'Files, or send it to yourself, then restore it here or on a new phone.',
+                'routines, exercises, goals, settings, favourites, machine photos and progress '
+                'photos. Save it to Drive or Files, or send it to yourself, then restore it '
+                'here or on a new phone.',
               ),
               const SizedBox(height: AppSpacing.md),
-              Text('${plural(workouts, 'workout')} · ${plural(routines, 'routine')}',
-                  style: const TextStyle(fontWeight: FontWeight.w600)),
+              _Counts(workouts: workouts, routines: routines),
               ValueListenableBuilder<DateTime?>(
                 valueListenable: _service.lastBackupAt,
                 builder: (_, at, _) => Text(lastBackupLabel(at) ?? 'No backup from this phone yet',
@@ -447,6 +454,33 @@ class _BackupScreenState extends State<BackupScreen> {
     final at = BackupFormat.timeOf(p.basename(f.path));
     if (at == null) return p.basename(f.path);
     return 'Copy of ${DateFormat('EEE, MMM d, y').format(at)}';
+  }
+}
+
+/// "12 workouts · 3 routines", and the progress photos when there are any:
+/// the file carries those body photos too, so the lifter sees that before
+/// sharing it.
+class _Counts extends StatelessWidget {
+  const _Counts({required this.workouts, required this.routines});
+  final int workouts;
+  final int routines;
+
+  @override
+  Widget build(BuildContext context) {
+    final photos = context.read<ProgressPhotoStore?>();
+    Widget line(int photoCount) => Text(
+          [
+            plural(workouts, 'workout'),
+            plural(routines, 'routine'),
+            if (photoCount > 0) plural(photoCount, 'progress photo'),
+          ].join(' · '),
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        );
+    if (photos == null) return line(0);
+    return ValueListenableBuilder(
+      valueListenable: photos.listenable(),
+      builder: (_, _, _) => line(photos.length),
+    );
   }
 }
 

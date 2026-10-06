@@ -44,7 +44,9 @@ class ImportController extends ChangeNotifier {
     required HistoryStore history,
     required WeightUnit defaultUnit,
     required int Function(Exercise? exercise) restFor,
+    bool Function(String exerciseId)? inOpenWorkout,
   })  : _service = service,
+        _inOpenWorkout = inOpenWorkout,
         _picker = picker,
         _library = library,
         _routines = routines,
@@ -58,6 +60,11 @@ class ImportController extends ChangeNotifier {
   final RoutineStore _routines;
   final HistoryStore _history;
   final int Function(Exercise? exercise) _restFor;
+
+  /// Whether an open workout (minimised, or one the app was closed on) has
+  /// the exercise on its list (`LiveWorkout.holds`): Undo keeps such an
+  /// exercise, which its card would otherwise log sets to in vain.
+  final bool Function(String exerciseId)? _inOpenWorkout;
 
   ImportStage _stage = ImportStage.start;
   ImportStage get stage => _stage;
@@ -283,7 +290,7 @@ class ImportController extends ChangeNotifier {
     _busy = true;
     _changed();
     try {
-      final result = await _service.undo(batchId);
+      final result = await _service.undo(batchId, keepExercise: _inOpenWorkout);
       if (_report?.batchId == batchId) _undone = true;
       await _reloadStores();
       await loadBatches();

@@ -415,22 +415,34 @@ catch the ones marked (test); the rest need doing by hand.
   - Welcome: keep the "Coming from Strong or Hevy?" button (`kImportPrompt`,
     `openWorkoutImport`) in the merged Welcome (kept). "Restore from a backup" there
     (`openBackupScreen`) is still open, for P5's onboarding.
-- **P3** (session and logging rewrite):
-  - The minimised workout must end or block before a restore
-    (`BackupScreen`), since a restore replaces an unfinished workout.
-  - A screen that keeps exercise ids in memory (the minimised workout, a
-    new editor) provides `ExerciseHolderScope` or an
-    `ActiveSessionController`, so the details sheet opened from it leaves
-    out Merge and Delete.
-  - The same exercise twice in a workout: the full CSV's `occurrence`
-    column and the importer already keep the cards apart.
-  - (from the P2 merge) "Add exercise" in the workout calls
-    `pickExercises(context, alreadyAdded: …, holder: ExerciseHolder.workout)`
-    instead of pushing `ExerciseLibraryScreen` (which still works: pick mode
-    without a holder counts as a workout's). Register `/workout-summary` in
-    `AppRoutes.table`.
-  - (from the P2 merge) P2's drawer has no RPE guide row yet: add it with
-    `lib/data/rpe_guide.dart`.
+- **P3** (session and logging rewrite). Merged on main; see decisions.md, "Merge: P3
+  into main". Done there:
+  - Done: a minimised workout ends (`LiveWorkout.end`) before a replacing restore
+    (`BackupScreen`) and before "Erase all data"; a merge leaves it alone. Its sets stay
+    in the database, so a failed restore leaves it resumable from Home.
+  - Done: the minimised workout has no screen, so `LiveWorkout.holds` stands in for one:
+    the library's details sheet leaves out Merge and Delete for an exercise it holds,
+    logged or not ("after your workout").
+  - Done (review round): the same exercise twice in a workout. The workout's picker passes
+    `alreadyAdded`, so a workout logged here has one card per exercise; the full CSV's
+    `occurrence` column and the importer keep imported cards apart, each numbered from 1.
+    P3's readers of a past workout (PREVIOUS and prefill, Repeat workout, Save as routine)
+    number an exercise's later cards after its first (`numberedAsOneCard`), so neither
+    block is lost, and the set counts count each card's sets (`StatsService.loggedCount`).
+  - Done (review round): an exercise on an open workout's list before its first set is
+    held (`LiveWorkout.holds`) whether the workout is minimised or the app was closed on
+    it (its `session.order.<id>` tables): no Merge or Delete in the library, and an
+    import's Undo keeps it. A minimised workout counts as open for the shell's return
+    from the background (`LiveWorkout.keeping`): no store refresh or billing message.
+  - Done: "Add exercise" (and the ⋮ menu's "Add exercise below") calls
+    `pickExercises(context, alreadyAdded: …, holder: ExerciseHolder.workout)`.
+    `/workout-summary` is in `AppRoutes.table`; the workout pushes it with
+    `pushReplacementNamed`.
+  - Done: the drawer's guide row ("RPE guide", "RIR guide" or "Effort guide", after the
+    Settings scale) opens `showEffortGuide` with `lib/data/rpe_guide.dart`.
+  - Done: P3's preferences are sorted. `settings.prefillFrom` and `settings.effortScale`
+    travel in the backup file; `session.platesExpanded`, `session.order.<id>` and
+    `nudge.*` stay on the phone (`PreferencePolicy`); the erase clears all five.
 - **P8** (schema v6): register row backfills in
   `DatabaseBackupSection.upgrades` for v5 backups, and match existing
   `import_key`s to add the timed sets that v5 kept in notes.
@@ -552,3 +564,53 @@ catch the ones marked (test); the rest need doing by hand.
   profile to the Data section: each row should open its screen (export sheet, import,
   Back up and restore, Recently deleted, erase), and "Back up & sync" and "Pro" under the
   name should open theirs, each with the AppBar's back chevron.
+
+## P3
+
+- [ ] **Profile on a mid-range Android** (roadmap P3 performance). The budgets:
+  `startWorkout` under 300 ms from the tap on Start to the workout's first frame, and a
+  History edit (correct a set in a finished workout) under 100 ms to the sheet closing
+  with the new value shown. Build with `flutter run --profile` (demo data:
+  `--dart-define=DEMO_DATA=true`, or import a long history) on a phone of the Pixel 6a /
+  Galaxy A54 class, open DevTools › Performance, record the tap, and read the frame
+  timeline (the `startWorkout` reads, the session insert and the first frame of
+  `ActiveSessionScreen`; for the edit, `updateSet` through the rebuilt row). Note the
+  slowest of 3 runs. Only the 20k-set guard in `test/services/large_history_test.dart`
+  runs today (about 12 ms of reads and under 1 ms per edit on the test machine), which
+  says nothing about a phone's disk or GPU.
+- [ ] **Try the set table with 3 gym users before the merge** (roadmap P3 risks). In a
+  real session each: start a routine, log 3 sets with ✓ and 2 with the dock's Log,
+  change a weight by ±2.5 and by typing, rate a set, swipe one away and bring it back,
+  change a set to warm-up from the SET cell, minimise the workout (chevron) and open it
+  again from Home, and finish. Watch for: a ✓ tapped on the wrong row, the dock's Undo
+  being missed (it lasts 10 s), the effort row read as the next set's, and whether the
+  PREVIOUS tap-to-copy is found. Write what each did in `decisions.md` and fix before
+  merging.
+  **Still not run when the P3 merge was staged.** This gate is the owner's: either run it
+  before the orchestrator commits the merge, or record in `decisions.md` that the merge
+  goes first and the trial runs on main afterwards (then reword this step). See
+  decisions.md, "Merge: P3 into main", review round.
+- [ ] **Check the 360 × 640 layout on a device with real insets** (hevy-reference §7.6).
+  `test/screens/session_layout_test.dart` checks it with a 24 dp status bar and a 16 dp
+  home indicator (5 rows in view idle, 4 while resting, the next exercise's name and Log
+  above the home indicator). On a 360 × 640 dp Android (or an emulator with that size and
+  gesture navigation) and on an iPhone SE (375 × 667, no home indicator) at 100% and
+  200% text: start an 8-set exercise and count the rows above the dock, idle and resting;
+  check that Log never moves from the first set to the last, and that nothing is cut off.
+
+## Merge: P3 into main
+
+- **The workout in the light theme.** Settings › Appearance › Mode › Light, then start a
+  routine with a warm-up and log through it: W (gold), D (dark blue) and F (red) should
+  read on every row shade, the zebra should show, the current row's bar and ✓ should be
+  the dark gold, and a PR's medal and toast gold, not the plate yellow. Check the rest
+  countdown and the Duration sheet too. Widget tests read the colours, not the screen.
+- **200% text across main's screens on a device.** P3's clamp is 2.0 (P2's was 1.3). At
+  the system's largest text on a 360 dp Android and an iPhone SE, open the drawer,
+  Settings to its end, Back up and restore, Recently deleted, Import, Progress photos,
+  Back up & sync and Pro, a History workout's detail (Change date under the date), and an
+  exercise's details in flight mode (the demo's "Try again" box): nothing should be cut
+  off. `text_scale_test` checks layout overflow only, on Android and iOS widgets.
+- **Minimise, then restore or erase.** With a workout minimised and a rest running,
+  restore a backup (Replace) from Settings › Data: the rest alert should not go off, and
+  Home should show the backup's state. Repeat with "Erase all data".

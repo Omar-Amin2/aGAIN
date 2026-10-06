@@ -10,6 +10,7 @@ import '../services/photo_service.dart';
 import '../state/active_session_controller.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
+import '../state/live_workout.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import 'buttons.dart';
@@ -25,10 +26,11 @@ import 'glass.dart';
 /// (camera or library). Permission problems are explained, never crash.
 Future<void> showExerciseDetails(BuildContext context, Exercise exercise) {
   // Opened from a workout or the routine builder, whose screen holds the
-  // exercise: no merging or deleting it there (logging.md §13.2).
-  final holder = context.read<ActiveSessionController?>() != null
-      ? ExerciseHolder.workout
-      : ExerciseHolderScope.of(context);
+  // exercise, or while a minimised workout holds it: no merging or
+  // deleting it there (logging.md §13.2).
+  final inWorkout = context.read<ActiveSessionController?>() != null ||
+      (context.read<LiveWorkout?>()?.holds(exercise.id) ?? false);
+  final holder = inWorkout ? ExerciseHolder.workout : ExerciseHolderScope.of(context);
   return showGlassSheet<void>(
     context,
     builder: (_) => _ExerciseDetailsSheet(exerciseId: exercise.id, holder: holder),

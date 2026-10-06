@@ -28,6 +28,8 @@ import 'package:workout_tracker/screens/progress_photos_screen.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/screens/trends_screen.dart';
+import 'package:workout_tracker/screens/workout_summary_screen.dart';
+import 'package:workout_tracker/services/install_marker.dart';
 import 'package:workout_tracker/state/history_store.dart';
 import 'package:workout_tracker/theme/layout.dart';
 import 'package:workout_tracker/widgets/adaptive.dart';
@@ -36,6 +38,7 @@ import 'package:workout_tracker/widgets/history_calendar.dart';
 import 'package:workout_tracker/widgets/main_drawer.dart';
 import 'package:workout_tracker/widgets/muscle_grid.dart';
 import 'package:workout_tracker/widgets/resume_banner.dart';
+import 'package:workout_tracker/widgets/session/set_dock.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
 
 late WidgetTester _t;
@@ -130,8 +133,11 @@ void main() {
 
   testWidgets('the P2 demo steps', (tester) async {
     _t = tester;
-    // No notification prompt: a system dialog would sit over the app.
+    // No notification prompt: a system dialog would sit over the app. The
+    // install marker goes down first: on a fresh install the app would
+    // otherwise forget the key at launch (InstallMarker.deviceLocalKeys).
     final prefs = await SharedPreferences.getInstance();
+    await InstallMarker.resetIfNewInstall(prefs, await InstallMarker.directory());
     await prefs.setBool('rest.permissionAsked', true);
     await app.main();
     await _waitFor(find.byType(MainShell));
@@ -252,14 +258,24 @@ void main() {
     });
 
     await _step('Log a set: 1 tap unchanged, 2 taps for +2.5; the rest ChoiceChips', () async {
-      await _t.tap(find.text('Log set 1').first);
+      // The dock's Log names the row it logs (P3's set types): Push Day's
+      // bench opens with its two warm-ups, then set 1.
+      final log = find.byType(LogSetButton);
+      String label() => _t.widget<LogSetButton>(log).label;
+      for (var i = 0; i < 2; i++) {
+        expect(label(), 'Log warm-up');
+        await _t.tap(log);
+        await _settle(const Duration(seconds: 1));
+      }
+      expect(label(), 'Log set 1');
+      await _t.tap(log);
       await _settle(const Duration(seconds: 1));
-      expect(find.text('Log set 2'), findsWidgets);
+      expect(label(), 'Log set 2');
       await _t.tap(find.bySemanticsLabel(RegExp(r'^Increase Weight')).first);
       await _pumpFor(const Duration(milliseconds: 300));
-      await _t.tap(find.text('Log set 2').first);
+      await _t.tap(log);
       await _settle(const Duration(seconds: 1));
-      expect(find.text('Log set 3'), findsWidgets);
+      expect(label(), 'Log set 3');
       // The rest presets are ChoiceChips (the effort chips are P3's).
       await _t.tap(find.bySemanticsLabel(RegExp(r'^Rest \d+:\d\d, change')).first);
       await _settle(const Duration(seconds: 1));
@@ -283,8 +299,12 @@ void main() {
       await _t.tap(find.text('Finish'));
       await _settle(const Duration(seconds: 1));
       await _t.tap(find.text('Finish').last);
-      await _settle(const Duration(seconds: 2));
+      // The summary (P3) takes the workout's place; Done goes back to History.
+      await _waitFor(find.byType(WorkoutSummaryScreen));
+      await _settle(const Duration(seconds: 1));
+      await _tap(find.text('Done'));
       expect(find.byType(ActiveSessionScreen), findsNothing);
+      expect(find.byType(WorkoutSummaryScreen), findsNothing);
       expect(find.byType(ResumeBanner), findsNothing);
     });
 

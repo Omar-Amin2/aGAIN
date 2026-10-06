@@ -187,8 +187,9 @@ abstract final class AppStorage {
   /// Preferences "Erase all data" keeps, by prefix, with the reason: state
   /// that belongs to what the erase leaves alone (the account and the
   /// store's purchase), which only its owner's flows clear (sign-out,
-  /// deletion, withdrawing consent). Everything else goes, `upsell.*`
-  /// included.
+  /// deletion, withdrawing consent). Everything else goes, `upsell.*`,
+  /// `nudge.*` and P3's `session.*` (an open workout's tables go with the
+  /// workout) included.
   static const keptPreferences = {
     'account.': 'AccountController: the account this phone backs up to, and a cloud erase '
         'the lifter asked for that has not finished',
@@ -253,6 +254,9 @@ abstract final class AppStorage {
         label: 'Progress photo images',
         countLabel: 'Progress photo images',
         directory: () async => progressPhotos.directory,
+        // With the box in memory the records below can't be restored, so
+        // the images aren't either: the phone's own stay with their records.
+        writable: () => progressPhotos.canSave,
       ))
       ..addSection(JsonBackupSection(
         id: ProgressPhotoStore.boxName,

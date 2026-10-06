@@ -41,7 +41,9 @@ class _Phone {
   final DataEraser eraser;
   final BackupService backup;
 
-  static Future<_Phone> open(String name) async {
+  /// [photoBoxOpens] false starts the progress photos as a damaged box
+  /// leaves them: in memory, saving off.
+  static Future<_Phone> open(String name, {bool photoBoxOpens = true}) async {
     sqfliteFfiInit();
     final docs = await Directory.systemTemp.createTemp('wt_hive_$name');
     addTearDown(() => docs.delete(recursive: true));
@@ -64,7 +66,7 @@ class _Phone {
     final eraser = DataEraser(
         db: helper.db, prefs: prefs, photos: machinePhotos, loadLibrary: () async => LibrarySeed.empty);
     final favorites = await openTestFavorites();
-    final photos = await openTestProgressPhotos(docs);
+    final photos = await openTestProgressPhotos(docs, canSave: photoBoxOpens);
     AppStorage.register(
       eraser: eraser,
       backup: backup,
@@ -168,6 +170,34 @@ void main() {
     expect(again.count(ProgressPhotoStore.boxName), 0);
     expect(again.count(AppStorage.progressPhotoFilesSection), 0);
     expect(b.photos.length, 2);
+  });
+
+  test("with the photo box in memory, a restore leaves this phone's images alone", () async {
+    // The records of these images are in the .hive file that didn't open;
+    // swapping the folder now would leave them pointing at nothing at the
+    // next launch, and the backup's images without records.
+    final a = await _Phone.open('a');
+    await a.favorites.toggle('seed-back-squat');
+    await a.addPhoto('front', DateTime(2026, 9, 1));
+    final bytes = await (await a.backup.createBackup()).file.readAsBytes();
+
+    final b = await _Phone.open('b', photoBoxOpens: false);
+    final mine = File(p.join(b.photos.directory.path, '1.jpg'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync('mine');
+    for (final merge in [false, true]) {
+      final preview = await b.backup.inspect(bytes);
+      final restoring = merge ? b.backup.merge(preview) : b.backup.restore(preview);
+      await expectLater(
+          restoring,
+          throwsA(isA<RestoreIncompleteException>().having((e) => e.failedSteps, 'failed',
+              containsAll(['Progress photo images', 'Progress photos']))),
+          reason: merge ? 'merge' : 'replace');
+      expect(b.photos.directory.listSync().map((f) => p.basename(f.path)), ['1.jpg']);
+      expect(mine.readAsStringSync(), 'mine');
+      expect(Directory('${b.photos.directory.path}.restoring').existsSync(), isFalse);
+    }
+    expect(b.favorites.ids, {'seed-back-squat'}, reason: 'the rest restores as usual');
   });
 
   test('a progress photo record pointing outside its folder is refused before anything changes',

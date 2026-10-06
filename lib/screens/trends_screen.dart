@@ -253,8 +253,10 @@ class _Parts {
         '${w == thisWeek ? 'this week so far' : weekLabel(w.weekStart)} ${_spokenValue(w)}';
     final caption = switch (metric) {
       WeeklyMetric.duration => 'Each workout from start to finish, added up',
-      WeeklyMetric.volume => 'Reps × weight, added up over every set',
-      WeeklyMetric.sets => 'Every set logged, a left and right pair counted once',
+      // P3's counting: warm-ups are left out (SetType.countsForVolume).
+      WeeklyMetric.volume => 'Reps × weight, added up over every working set (warm-ups left out)',
+      WeeklyMetric.sets =>
+        'Every working set logged (warm-ups left out), a left and right pair counted once',
     };
     return _section(
       title: metric.title,

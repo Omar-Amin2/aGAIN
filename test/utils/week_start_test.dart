@@ -1,8 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/goal.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/services/prefill_policy.dart';
 import 'package:workout_tracker/services/stats_service.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/utils/date_grouping.dart';
@@ -186,15 +188,26 @@ void main() {
     });
 
     test('reload reads every preference again', () async {
-      SharedPreferences.setMockInitialValues(
-          {'settings.weekStart': sun, 'settings.unit': 'lb', 'profile.displayName': 'Mona'});
+      SharedPreferences.setMockInitialValues({
+        'settings.weekStart': sun,
+        'settings.unit': 'lb',
+        'profile.displayName': 'Mona',
+        // P3's, read in the same place.
+        'settings.prefillFrom': 'routineTarget',
+        'settings.effortScale': 'rir',
+        'session.platesExpanded': true,
+      });
       final prefs = await SharedPreferences.getInstance();
       final settings = SettingsController(prefs, defaultWeekStart: sat);
+      expect((settings.prefillFrom, settings.effortScale, settings.platesExpanded),
+          (PrefillFrom.routineTarget, EffortScale.rir, true));
       var notified = 0;
       settings.addListener(() => notified++);
       await prefs.clear();
       settings.reload();
       expect((settings.weekStart, settings.unit.name, settings.displayName), (sat, 'kg', ''));
+      expect((settings.prefillFrom, settings.effortScale, settings.platesExpanded),
+          (PrefillFrom.lastTime, EffortScale.rpe, false));
       expect(notified, 1);
     });
   });

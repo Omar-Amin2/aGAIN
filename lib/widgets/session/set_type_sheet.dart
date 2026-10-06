@@ -1,0 +1,206 @@
+import 'package:flutter/material.dart';
+
+import '../../data/set_type_guide.dart';
+import '../../models/set_type.dart';
+import '../../theme/app_palette.dart';
+import '../../theme/app_theme.dart';
+import '../common.dart';
+import 'set_labels.dart';
+
+/// What the set-type sheet chose: a type, or to remove the set.
+sealed class SetTypeChoice {
+  const SetTypeChoice();
+}
+
+/// Change the set to [type].
+class ChangeSetType extends SetTypeChoice {
+  const ChangeSetType(this.type);
+  final SetType type;
+}
+
+/// Take the set out of the table (a second way besides swiping).
+class RemoveSetChoice extends SetTypeChoice {
+  const RemoveSetChoice();
+}
+
+/// Hevy's "Set type" sheet (H2), opened from the SET cell of any row,
+/// logged or not: Warm-up, Normal, Failure, Drop set, each with a (?) that
+/// explains it, then Remove set. [current] is checked. With [full] off
+/// (beginners, once P5's `setTypePicker` flag exists) only Warm-up and
+/// Normal are offered, with Remove set. Null when dismissed.
+Future<SetTypeChoice?> showSetTypeSheet(
+  BuildContext context, {
+  required SetType current,
+  required String setName,
+  bool full = true,
+}) {
+  return showGlassSheet<SetTypeChoice>(
+    context,
+    builder: (ctx) => _SetTypeSheet(current: current, setName: setName, full: full),
+  );
+}
+
+class _SetTypeSheet extends StatefulWidget {
+  const _SetTypeSheet({required this.current, required this.setName, required this.full});
+
+  final SetType current;
+  final String setName;
+  final bool full;
+
+  @override
+  State<_SetTypeSheet> createState() => _SetTypeSheetState();
+}
+
+class _SetTypeSheetState extends State<_SetTypeSheet> {
+  /// The row whose explanation is open.
+  SetType? _explained;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final rows = [
+      for (final r in setTypeGuide)
+        if (widget.full || basicSetTypes.contains(r['type'])) r,
+    ];
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Set type', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 2),
+          Text(capitalized(widget.setName), style: context.secondaryText),
+          const SizedBox(height: AppSpacing.md),
+          ...rows.map((r) {
+            final type = r['type']! as SetType;
+            return _TypeRow(
+              type: type,
+              title: r['title']! as String,
+              help: r['help']! as String,
+              checked: type == widget.current,
+              explained: _explained == type,
+              onPick: () => Navigator.pop(context, ChangeSetType(type)),
+              onExplain: () => setState(() => _explained = _explained == type ? null : type),
+            );
+          }),
+          const SizedBox(height: AppSpacing.xs),
+          Divider(color: p.glassBorder),
+          Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppRadii.sm),
+              onTap: () => Navigator.pop(context, const RemoveSetChoice()),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 52),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 44,
+                      child: Icon(Icons.close_rounded, color: p.dangerText),
+                    ),
+                    Expanded(
+                      child: Text('Remove set',
+                          style: TextStyle(
+                              color: p.dangerText, fontWeight: FontWeight.w700, fontSize: 16)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TypeRow extends StatelessWidget {
+  const _TypeRow({
+    required this.type,
+    required this.title,
+    required this.help,
+    required this.checked,
+    required this.explained,
+    required this.onPick,
+    required this.onExplain,
+  });
+
+  final SetType type;
+  final String title;
+  final String help;
+  final bool checked;
+  final bool explained;
+  final VoidCallback onPick;
+  final VoidCallback onExplain;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              // A radio: one type per set.
+              child: Semantics(
+                inMutuallyExclusiveGroup: true,
+                checked: checked,
+                button: true,
+                label: title,
+                onTap: onPick,
+                excludeSemantics: true,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(AppRadii.sm),
+                    onTap: onPick,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 52),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 44,
+                            child: Text(
+                              type.badge ?? '1',
+                              textAlign: TextAlign.center,
+                              style: AppType.numeral(22, color: setTypeColor(type, p)),
+                            ),
+                          ),
+                          Expanded(
+                            child: Text(title,
+                                style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: checked ? FontWeight.w700 : FontWeight.w500)),
+                          ),
+                          if (checked) Icon(Icons.check_rounded, color: p.selectionEdge),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'About $title',
+              icon: Icon(
+                explained ? Icons.help_rounded : Icons.help_outline_rounded,
+                size: 20,
+                color: p.textSecondary,
+              ),
+              onPressed: onExplain,
+            ),
+          ],
+        ),
+        if (explained)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(44, 0, 8, AppSpacing.sm),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(help, style: TextStyle(color: p.textSecondary, height: 1.35)),
+            ),
+          ),
+      ],
+    );
+  }
+}

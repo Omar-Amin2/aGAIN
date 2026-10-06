@@ -22,6 +22,7 @@ import 'package:workout_tracker/services/cloud/sync_schema.dart';
 import 'package:workout_tracker/services/cloud/sync_store.dart';
 import 'package:workout_tracker/services/data_eraser.dart';
 import 'package:workout_tracker/services/export/csv_export_service.dart';
+import 'package:workout_tracker/services/nudge_queue.dart';
 import 'package:workout_tracker/services/photo_service.dart';
 import 'package:workout_tracker/services/routine_share.dart';
 import 'package:workout_tracker/services/temporary_files.dart';
@@ -29,6 +30,7 @@ import 'package:workout_tracker/services/upsell_policy.dart';
 import 'package:workout_tracker/state/account_controller.dart';
 import 'package:workout_tracker/state/favorites_store.dart';
 import 'package:workout_tracker/state/progress_photo_store.dart';
+import 'package:workout_tracker/state/session_layout_store.dart';
 
 import '../support/harness.dart';
 
@@ -188,6 +190,13 @@ void main() {
       await prefs.setInt(UpsellPolicy.kLaunches, 4);
       await prefs.setString('settings.unit', 'lb');
       await prefs.setString('profile.displayName', 'Mona');
+      // P3's: its settings, the plates drawing, an open workout's tables and
+      // the nudge bookkeeping all go with the workouts.
+      await prefs.setString('settings.prefillFrom', 'routineTarget');
+      await prefs.setString('settings.effortScale', 'rir');
+      await prefs.setBool('session.platesExpanded', true);
+      await prefs.setString(SessionLayoutStore.keyFor('open'), '{}');
+      await prefs.setString(NudgeQueue.kLastShownDay, '2026-10-06');
 
       await eraser.eraseAll();
 

@@ -10,7 +10,8 @@ void main() {
     await clock.run(() async {
       final s = await pumpSession(tester);
       expect(find.text('Legs'), findsOneWidget);
-      expect(find.text('Back Squat'), findsOneWidget);
+      // The card, and the set dock saying what it logs.
+      expect(find.text('Back Squat'), findsNWidgets(2));
       expect(find.text('0/3'), findsOneWidget);
 
       await tester.tap(find.text('Log set 1'));
@@ -40,7 +41,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(ActiveSessionScreen), findsNothing);
-      expect(find.text('Workout saved 💪'), findsOneWidget);
+      // The summary takes the workout's place: 1 of 3 planned sets.
+      expect(find.text('33%'), findsOneWidget);
+      expect(find.text('Good start: every session counts'), findsOneWidget);
+      await leaveSummary(tester);
       final session = s.app.history.sessions.single;
       expect(session.isFinished, isTrue);
       expect(session.date.difference(FakeClock.defaultStart), lessThan(const Duration(seconds: 1)),
@@ -56,12 +60,7 @@ void main() {
     await tester.pump();
     expect(s.alerts.pending, const Duration(seconds: 90));
 
-    await tester.tap(find.byTooltip('Leave workout'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Discard workout'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Discard'));
-    await tester.pumpAndSettle();
+    await discardFromList(tester);
 
     expect(find.byType(ActiveSessionScreen), findsNothing);
     expect(s.alerts.calls.last, 'cancel');
@@ -84,10 +83,29 @@ void main() {
     expect(find.widgetWithText(GestureDetector, 'Add exercise'), findsWidgets);
   });
 
-  testWidgets("the rest panel's own Start uses the lifter's rest for other exercises",
+  testWidgets('the rest panel shows only while resting; the header starts one by hand',
       (tester) async {
-    final s = await pumpSession(tester, prefs: {'training.restOtherSeconds': 75});
+    final s = await pumpSession(tester);
+    expect(find.text('Resting'), findsNothing, reason: 'no idle panel (H7)');
+
+    // With an exercise in focus, its own rest.
+    await tester.tap(find.byTooltip('Start rest'));
+    await tester.pump();
+    expect(find.text('Resting'), findsOneWidget);
+    expect(s.alerts.calls, ['schedule 90s Back Squat']);
+    expect(find.text('1:30'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Skip rest'));
+    await tester.pump();
+    expect(find.text('Resting'), findsNothing);
+  });
+
+  testWidgets("with nothing in focus, the header's rest is the lifter's rest for other exercises",
+      (tester) async {
+    final s = await pumpSession(tester, freeform: true, prefs: {'training.restOtherSeconds': 75});
     expect(s.rest.defaultSeconds, 75);
+    await tester.tap(find.byTooltip('Start rest'));
+    await tester.pump();
+    expect(s.rest.totalSeconds, 75);
     expect(find.text('1:15'), findsOneWidget);
   });
 }

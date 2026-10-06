@@ -1,0 +1,232 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/data/summary_bands.dart';
+import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/routine_exercise.dart';
+import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/set_type.dart';
+import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/services/pr_service.dart';
+import 'package:workout_tracker/services/workout_summary.dart';
+
+/// The workout summary's numbers (roadmap P3 item 7): Lab 2's weighted
+/// score and its bands, the totals against last time, one record per
+/// exercise.
+void main() {
+  final today = DateTime(2026, 10, 6, 18);
+
+  var n = 0;
+  SetEntry set(
+    String exerciseId,
+    int setNumber, {
+    double kg = 100,
+    int reps = 5,
+    SetType type = SetType.normal,
+    Side? side,
+    String session = 'today',
+    DateTime? at,
+  }) =>
+      SetEntry(
+        id: 'set-${n++}',
+        sessionId: session,
+        exerciseId: exerciseId,
+        actualReps: reps,
+        actualWeight: kg,
+        setNumber: setNumber,
+        setType: type,
+        side: side,
+        loggedAt: at ?? today.add(Duration(minutes: n)),
+      );
+
+  RoutineExercise item(String exerciseId, int sets, {int order = 0}) => RoutineExercise(
+        id: 'item-$exerciseId-$order',
+        routineId: 'legs',
+        exerciseId: exerciseId,
+        targetSets: sets,
+        targetReps: 5,
+        targetWeight: 100,
+        orderInRoutine: order,
+      );
+
+  WorkoutSession session(String id, DateTime date, {String? routineId = 'legs', bool deleted = false}) =>
+      WorkoutSession(
+        id: id,
+        date: date,
+        durationSeconds: 3600,
+        routineId: routineId,
+        finishedAt: date.add(const Duration(hours: 1)),
+        deletedAt: deleted ? date : null,
+      );
+
+  /// [done] working sets of exercise `x` against a target of [target].
+  int scoreFor(int done, int target) => WorkoutScore.of(
+        [item('x', target)],
+        [for (var i = 1; i <= done; i++) set('x', i)],
+      )!.score;
+
+  group('bands', () {
+    test('the edges: 49 / 50, 74 / 75, 99 / 100', () {
+      const expected = {
+        0: 'Good start: every session counts',
+        49: 'Good start: every session counts',
+        50: 'Solid session',
+        74: 'Solid session',
+        75: 'On target',
+        99: 'On target',
+        100: 'Full session',
+      };
+      expected.forEach((score, label) {
+        expect(bandLabel(summaryBandFor(score)), label, reason: '$score');
+      });
+    });
+
+    test('each score from 0 to 100 is in exactly one band, and the bands are data', () {
+      for (var s = 0; s <= 100; s++) {
+        final holding = summaryBands.where((b) => s >= (b['min'] as int) && s <= (b['max'] as int));
+        expect(holding, hasLength(1), reason: '$s');
+      }
+      expect(summaryBands, isA<List<Map<String, Object>>>());
+    });
+
+    test('scores land on the band edges as the Lab 2 formula rounds them', () {
+      expect(bandLabel(summaryBandFor(scoreFor(49, 100))), 'Good start: every session counts');
+      expect(bandLabel(summaryBandFor(scoreFor(50, 100))), 'Solid session');
+      expect(bandLabel(summaryBandFor(scoreFor(74, 100))), 'Solid session');
+      expect(bandLabel(summaryBandFor(scoreFor(75, 100))), 'On target');
+      expect(bandLabel(summaryBandFor(scoreFor(99, 100))), 'On target');
+      expect(bandLabel(summaryBandFor(scoreFor(100, 100))), 'Full session');
+    });
+  });
+
+  group('score', () {
+    test("weighted by each exercise's target sets, each capped at its own plan", () {
+      // Squat 2 of 4, bench 2 of 2: (4 × 0.5 + 2 × 1) / 6 = 67%.
+      final s = WorkoutScore.of(
+        [item('squat', 4), item('bench', 2, order: 1)],
+        [set('squat', 1), set('squat', 2), set('bench', 1), set('bench', 2)],
+      )!;
+      expect((s.score, s.done, s.planned), (67, 4, 6));
+
+      // Extra sets on one exercise never make up for another.
+      final extra = WorkoutScore.of(
+        [item('squat', 3), item('bench', 3, order: 1)],
+        [for (var i = 1; i <= 6; i++) set('squat', i)],
+      )!;
+      expect(extra.score, 50);
+    });
+
+    test("warm-ups and drops don't count; a single-side set counts once both sides are done", () {
+      final s = WorkoutScore.of([item('lunge', 3)], [
+        set('lunge', 1, type: SetType.warmup),
+        set('lunge', 2, side: Side.left),
+        set('lunge', 2, side: Side.right),
+        set('lunge', 3, side: Side.left), // the right side is still to do
+        set('lunge', 4, type: SetType.drop),
+        set('lunge', 5, type: SetType.failure),
+      ])!;
+      expect((s.done, s.score), (2, 67));
+    });
+
+    test('a skipped exercise counts as 0 done; added exercises count toward nothing', () {
+      final s = WorkoutScore.of(
+        [item('squat', 3), item('curl', 3, order: 1)],
+        [for (var i = 1; i <= 3; i++) set('squat', i), set('calf', 1)],
+      )!;
+      expect(s.score, 50);
+    });
+
+    test('nothing planned: no score', () {
+      expect(WorkoutScore.of(const [], [set('squat', 1)]), isNull);
+    });
+  });
+
+  group('summary', () {
+    test('a freeform workout has no score', () {
+      final s = WorkoutSummary.build(
+        session: session('today', today, routineId: null),
+        sets: [set('squat', 1)],
+        items: [item('squat', 3)],
+        history: const [],
+        setsBySession: const {},
+      );
+      expect(s.isFreeform, isTrue);
+      expect(s.score, isNull);
+      expect(s.previousVolume, isNull);
+    });
+
+    test('totals leave warm-ups out; volume is against the last workout of the same routine', () {
+      final week = today.subtract(const Duration(days: 7));
+      final older = today.subtract(const Duration(days: 14));
+      final history = [
+        session('push', today.subtract(const Duration(days: 2)), routineId: 'push'),
+        session('deleted', today.subtract(const Duration(days: 3)), deleted: true),
+        session('week', week),
+        session('older', older),
+        session('today', today),
+      ];
+      final sets = {
+        'push': [set('bench', 1, kg: 999, session: 'push')],
+        'deleted': [set('squat', 1, kg: 999, session: 'deleted')],
+        'week': [set('squat', 1, kg: 100, session: 'week', at: week)],
+        'older': [set('squat', 1, kg: 50, session: 'older', at: older)],
+      };
+      final s = WorkoutSummary.build(
+        session: history.last,
+        sets: [set('squat', 1, kg: 60, type: SetType.warmup), set('squat', 2, kg: 110)],
+        items: [item('squat', 1)],
+        history: history,
+        setsBySession: sets,
+      );
+      expect(s.sets, 1);
+      expect(s.volume, 550);
+      expect(s.previousVolume, 500, reason: "last week's Legs, not Push or the deleted one");
+      expect(s.volumeChangePercent, 10);
+      expect(s.workoutNumber, 4, reason: 'the 4th finished workout, deleted ones aside');
+    });
+
+    test("one record per exercise, the headline kind first at the day's best; warm-ups never", () {
+      final week = today.subtract(const Duration(days: 7));
+      final history = [session('week', week), session('today', today)];
+      final before = {
+        'week': [
+          set('squat', 1, kg: 100, reps: 5, session: 'week', at: week),
+          set('bench', 1, kg: 80, reps: 5, session: 'week', at: week),
+        ],
+      };
+      final s = WorkoutSummary.build(
+        session: history.last,
+        sets: [
+          set('squat', 1, kg: 105, reps: 5),
+          set('squat', 2, kg: 107.5, reps: 5),
+          set('bench', 1, kg: 200, reps: 5, type: SetType.warmup),
+          set('bench', 2, kg: 80, reps: 5),
+          set('row', 1, kg: 60, reps: 10), // its first ever: a baseline
+        ],
+        items: const [],
+        history: history,
+        setsBySession: before,
+      );
+      expect(s.records.map((r) => r.exerciseId), ['squat']);
+      final squat = s.records.single;
+      expect(squat.hit.kind, PrKind.e1rm);
+      expect(squat.hit.value, closeTo(PrService.epley(107.5, 5), 1e-9), reason: "the day's best");
+      expect(squat.hit.previous, closeTo(PrService.epley(100, 5), 1e-9), reason: 'against before today');
+      expect(squat.others, 2, reason: 'heaviest weight and best set volume too');
+    });
+
+    test('only workouts before this one are records to beat', () {
+      final later = today.add(const Duration(days: 1));
+      final history = [session('today', today), session('later', later)];
+      final s = WorkoutSummary.build(
+        session: history.first,
+        sets: [set('squat', 1, kg: 100), set('squat', 2, kg: 110)],
+        items: const [],
+        history: history,
+        setsBySession: {
+          'later': [set('squat', 1, kg: 200, session: 'later', at: later)],
+        },
+      );
+      expect(s.records.single.hit.kind, PrKind.e1rm, reason: 'set 2 beat set 1; tomorrow is not before');
+      expect(s.workoutNumber, 1);
+    });
+  });
+}

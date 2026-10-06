@@ -274,6 +274,9 @@ void main() {
     await tester.tap(find.byTooltip('Delete photo'));
     await tester.pumpAndSettle();
     expect(find.text('Delete photo?'), findsOneWidget);
+    // Backup files and this phone's copies carry it; the dialog says so.
+    expect(find.text(kDeletePhotoMessage), findsOneWidget);
+    expect(kDeletePhotoMessage, contains('safety and weekly copies'));
     await tester.tap(find.widgetWithText(TextButton, 'Delete'));
     await tester.pumpAndSettle();
     expect(find.byType(ProgressPhotosScreen), findsOneWidget, reason: 'back on the grid');

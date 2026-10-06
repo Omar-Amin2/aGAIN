@@ -86,6 +86,28 @@ class PlateMath {
   }
 }
 
+/// The load on one line, bar first: "20 + 2×25 + 2×2.5" for 75 kg. Each
+/// count is the plates of that weight on the whole bar (half on each
+/// side). [totalKg] below the bar reads "Lighter than the bar".
+String plateSummary(double totalKg, WeightUnit unit) {
+  final load = PlateMath.load(totalKg, unit);
+  final bar = formatPlateWeight(load.barWeight);
+  if (load.isEmptyBar) {
+    return unit.fromKg(totalKg) < load.barWeight - 1e-6
+        ? 'Lighter than the $bar ${unit.label} bar'
+        : 'Empty bar ($bar ${unit.label})';
+  }
+  final counts = <double, int>{};
+  for (final p in load.perSide) {
+    counts[p.weight] = (counts[p.weight] ?? 0) + 2;
+  }
+  return [
+    bar,
+    for (final c in counts.entries) '${c.value}×${formatPlateWeight(c.key)}',
+    if (load.unloadable > 0) '${formatPlateWeight(load.unloadable)} micro',
+  ].join(' + ');
+}
+
 /// The app's signature element: a weight drawn as a loaded barbell, with
 /// the right competition plates on each sleeve.
 class BarbellLoadout extends StatelessWidget {

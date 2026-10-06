@@ -417,6 +417,30 @@ void main() {
       expect(back.loggedAt, logged.loggedAt);
     });
 
+    test('restoreSets puts deleted entries back as they were, after the renumbering', () async {
+      final start = DateTime(2026, 9, 1, 18);
+      await repo.insertSession(WorkoutSession(id: 's1', date: start, durationSeconds: 0));
+      SetEntry at(String id, int n) => set(id).copyWith(
+          setNumber: n, loggedAt: () => start.add(Duration(minutes: n)));
+      await repo.insertSet(at('a', 1));
+      await repo.insertSet(at('b', 2).copyWith(rpe: () => 8, setType: SetType.failure));
+      await repo.insertSet(at('c', 3));
+      final active = (await row('workout_sessions', 's1'))['last_active_at'];
+
+      // Undo of a delete: set 2 goes, set 3 moves up, then both go back.
+      final b = (await repo.getAllSets()).firstWhere((s) => s.id == 'b');
+      await repo.deleteSets(['b'], [at('c', 2)]);
+      expect([for (final s in await repo.getAllSets()) (s.id, s.setNumber)], [('a', 1), ('c', 2)]);
+      await repo.restoreSets([b], [at('c', 3)]);
+
+      final back = await repo.getAllSets();
+      expect([for (final s in back) (s.id, s.setNumber)], [('a', 1), ('b', 2), ('c', 3)]);
+      final restored = back.firstWhere((s) => s.id == 'b');
+      expect((restored.rpe, restored.setType, restored.loggedAt), (8, SetType.failure, b.loggedAt));
+      expect((await row('workout_sessions', 's1'))['last_active_at'], active,
+          reason: 'putting a set back is not activity');
+    });
+
     test('recentSetsFor: finished, non-deleted workouts, newest first, sets in order', () async {
       Future<void> workout(String id, int day,
           {bool finished = true, bool deleted = false, List<String> exercises = const [
@@ -479,6 +503,65 @@ void main() {
       expect(workouts, contains('set_entries USING INDEX idx_set_entries_exercise'),
           reason: workouts);
       expect(workouts, isNot(contains('SCAN set_entries')), reason: workouts);
+      final routine =
+          await plan(SessionRepository.recentRoutineSessionsSql, ['seed-bench-press', 'r1', 1]);
+      expect(routine, contains('set_entries USING INDEX idx_set_entries_exercise'), reason: routine);
+      expect(routine, isNot(contains('SCAN set_entries')), reason: routine);
+    });
+
+    test('getSetsForSession reads one workout through idx_set_entries_session, in set order', () async {
+      final plan = [
+        for (final r in await db.rawQuery(
+            'EXPLAIN QUERY PLAN SELECT * FROM set_entries WHERE session_id = ? ORDER BY set_number', ['s']))
+          r['detail'],
+      ].join('; ');
+      expect(plan, contains('USING INDEX idx_set_entries_session (session_id=?)'), reason: plan);
+
+      await repo.insertSession(WorkoutSession(id: 'one', date: DateTime(2026, 9, 1), durationSeconds: 0));
+      await repo.insertSession(WorkoutSession(id: 'two', date: DateTime(2026, 9, 2), durationSeconds: 0));
+      for (final (id, session, n) in [('b', 'one', 2), ('x', 'two', 1), ('a', 'one', 1)]) {
+        await repo.insertSet(SetEntry(
+            id: id, sessionId: session, exerciseId: 'seed-bench-press', actualReps: 5,
+            actualWeight: 60, setNumber: n));
+      }
+      expect((await repo.getSetsForSession('one')).map((s) => s.id), ['a', 'b']);
+      expect(await repo.getSetsForSession('none'), isEmpty);
+    });
+
+    test('recentSetsFor with a routine reads only that routine\'s workouts', () async {
+      Future<void> workout(String id, int day, String? routineId) async {
+        final date = DateTime(2026, 9, day, 18);
+        await repo.insertSession(WorkoutSession(
+          id: id,
+          date: date,
+          durationSeconds: 3600,
+          routineId: routineId,
+          finishedAt: date.add(const Duration(hours: 1)),
+        ));
+        await repo.insertSet(SetEntry(
+            id: '$id-1',
+            sessionId: id,
+            exerciseId: 'seed-bench-press',
+            actualReps: 5,
+            actualWeight: day.toDouble(),
+            setNumber: 1));
+      }
+
+      for (final id in ['heavy', 'light']) {
+        await db.insert('routines', Routine(id: id, name: id, createdAt: DateTime(2026)).toMap());
+      }
+      await workout('h1', 1, 'heavy');
+      await workout('h2', 2, 'heavy');
+      await workout('l3', 3, 'light');
+      await workout('f4', 4, null);
+
+      final heavy = await repo.recentSetsFor({'seed-bench-press'}, routineId: 'heavy');
+      expect(heavy['seed-bench-press']!.map((s) => s.sessionId), ['h2', 'h1']);
+      final one = await repo.recentSetsFor({'seed-bench-press'}, routineId: 'heavy', maxSessions: 1);
+      expect(one['seed-bench-press']!.map((s) => s.sessionId), ['h2']);
+      expect(await repo.recentSetsFor({'seed-bench-press'}, routineId: 'none'), isEmpty);
+      final any = await repo.recentSetsFor({'seed-bench-press'}, maxSessions: 1);
+      expect(any['seed-bench-press']!.map((s) => s.sessionId), ['f4']);
     });
 
     test('updateTiming moves a workout, its end and its sets together', () async {

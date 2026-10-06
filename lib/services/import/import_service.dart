@@ -699,18 +699,13 @@ class ImportService {
     }
     // A superset needs 2 or more members next to each other; groups are
     // renumbered 0, 1, 2… in routine order.
-    final renumbered = <int, int>{};
-    return [
-      for (var i = 0; i < items.length; i++)
-        if (groupOf[i] case final g?
-            when (i > 0 && groupOf[i - 1] == g) || (i + 1 < items.length && groupOf[i + 1] == g))
-          items[i].copyWith(supersetGroup: () => renumbered.putIfAbsent(g, () => renumbered.length))
-        else
-          items[i],
-    ];
+    return RoutineExercise.withSupersets(items, [for (var i = 0; i < items.length; i++) groupOf[i]]);
   }
 
-  Future<ImportUndoResult> undo(String batchId) => _imports.undo(batchId);
+  /// Takes back the import [batchId] ([ImportRepository.undo]), keeping a
+  /// created exercise that [keepExercise] says an open workout still has.
+  Future<ImportUndoResult> undo(String batchId, {bool Function(String exerciseId)? keepExercise}) =>
+      _imports.undo(batchId, keepExercise: keepExercise);
 
   Future<List<ImportBatchSummary>> batches() => _imports.summaries();
 }

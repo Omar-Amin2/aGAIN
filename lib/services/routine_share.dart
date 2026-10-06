@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
+import '../config/app_info.dart';
 import '../config/rest_limits.dart';
 import '../models/exercise.dart';
 import '../models/experience_level.dart';
@@ -187,7 +188,7 @@ class SharedRoutine {
       name,
       for (final (i, e) in exercises.indexed) '${i + 1}. ${e.name}: ${e.describe(unit)}',
       '',
-      'To add it in Workout Tracker: Settings › Data › Add a shared routine, then paste '
+      'To add it in ${AppInfo.name}: Settings › Data › Add a shared routine, then paste '
           'this message.',
       '$textPrefix$_payload.',
     ];
@@ -240,7 +241,7 @@ class SharedRoutine {
     if (v is! int || v < 1) throw const RoutineShareException('This shared routine is damaged.');
     if (v > version) {
       throw const RoutineShareException(
-          'This routine was shared from a newer version of Workout Tracker. Update the app, '
+          'This routine was shared from a newer version of ${AppInfo.name}. Update the app, '
           'then add it.',
           tooNew: true);
     }

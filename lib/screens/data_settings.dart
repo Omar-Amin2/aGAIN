@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../config/app_info.dart';
 import '../db/repositories/session_repository.dart';
 import '../services/backup/backup_service.dart';
 import '../services/routine_share.dart';
@@ -14,6 +15,7 @@ import '../state/account_controller.dart';
 import '../state/goal_store.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
+import '../state/live_workout.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
@@ -155,7 +157,7 @@ class _ExportSheetState extends State<_ExportSheet> {
       final box = _button.currentContext?.findRenderObject() as RenderBox?;
       final origin = box == null || !box.hasSize ? null : box.localToGlobal(Offset.zero) & box.size;
       final outcome = await sharer.shareFile(export.file,
-          mimeType: 'text/csv', subject: 'Workout Tracker export', origin: origin);
+          mimeType: 'text/csv', subject: '${AppInfo.name} export', origin: origin);
       // A closed share sheet exported nothing: stay, to try again.
       if (outcome == ShareOutcome.dismissed) {
         if (mounted) setState(() => _busy = false);
@@ -239,6 +241,7 @@ Future<void> eraseAllData(BuildContext context) async {
   if (ok != true || !context.mounted) return;
 
   final eraser = context.read<DataEraser>();
+  final live = context.read<LiveWorkout?>();
   final settings = context.read<SettingsController>();
   final training = context.read<TrainingProfile>();
   final library = context.read<LibraryStore>();
@@ -258,6 +261,8 @@ Future<void> eraseAllData(BuildContext context) async {
   ));
   // Welcome is the confirmation; only a partial erase needs words.
   String? incomplete;
+  // A minimised workout goes with the data: nothing of it may write after.
+  live?.end();
   try {
     await eraser.eraseAll();
   } on EraseIncompleteException catch (e) {

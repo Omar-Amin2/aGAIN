@@ -58,6 +58,13 @@ class ScreenHeader extends StatelessWidget {
   }
 }
 
+/// Whether text is set larger than the 130% these layouts were first drawn
+/// for (P2's clamp; the app follows the system to 200% since P3). A row
+/// that puts an action beside a title or a line then stacks the action
+/// under it: on iOS an [AdaptiveTextButton] is a CupertinoButton, which
+/// doesn't shrink, and at 200% it took the whole row.
+bool isLargeText(BuildContext context) => MediaQuery.textScalerOf(context).scale(1) > 1.3;
+
 class SectionLabel extends StatelessWidget {
   const SectionLabel(this.text, {super.key, this.trailing});
   final String text;
@@ -65,21 +72,21 @@ class SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final title = Text(text, style: AppType.title(22, color: context.palette.textPrimary));
     return Padding(
       padding: const EdgeInsets.fromLTRB(
           AppSpacing.cardInset, AppSpacing.xl, AppSpacing.cardInset, AppSpacing.sm),
-      child: Row(
-        // A text link (48 dp tall, its text centred) reads on the title's line.
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        children: [
-          Expanded(
-            child: Text(text,
-                style: AppType.title(22, color: context.palette.textPrimary)),
-          ),
-          ?trailing,
-        ],
-      ),
+      child: trailing != null && isLargeText(context)
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [title, trailing!],
+            )
+          : Row(
+              // A text link (48 dp tall, its text centred) reads on the title's line.
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [Expanded(child: title), ?trailing],
+            ),
     );
   }
 }

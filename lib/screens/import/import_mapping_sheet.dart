@@ -142,7 +142,7 @@ class _ImportMappingSheetState extends State<ImportMappingSheet> {
                 Text(
                   'Its weight is assistance. On an ordinary exercise it would count as added '
                   'weight, so keep it as its own exercise unless you have an assisted one.',
-                  style: TextStyle(color: PlateColors.yellow, fontSize: 13),
+                  style: TextStyle(color: p.warningText, fontSize: 13),
                 ),
               ],
               if (suggestions.isNotEmpty) ...[

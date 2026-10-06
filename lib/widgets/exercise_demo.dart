@@ -84,32 +84,48 @@ class _ExerciseDemoState extends State<ExerciseDemo> {
   Widget _frameBox(BuildContext context, bool reduceMotion) {
     final p = context.palette;
     final images = widget.exercise.demoImages;
-    return AspectRatio(
-      // Dataset photos are 3:2.
-      aspectRatio: reduceMotion ? 3.0 : 3 / 2,
-      child: Container(
-        decoration: BoxDecoration(
-          color: p.base,
-          borderRadius: BorderRadius.circular(AppRadii.md),
-          border: Border.all(color: p.glassBorder),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: FutureBuilder<List<File>?>(
-          future: _frames,
-          builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done) {
+    // Dataset photos are 3:2.
+    final aspectRatio = reduceMotion ? 3.0 : 3 / 2;
+    Widget framed(Widget child) => Container(
+          decoration: BoxDecoration(
+            color: p.base,
+            borderRadius: BorderRadius.circular(AppRadii.md),
+            border: Border.all(color: p.glassBorder),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: child,
+        );
+    return FutureBuilder<List<File>?>(
+      future: _frames,
+      builder: (context, snap) {
+        final done = snap.connectionState == ConnectionState.done;
+        final files = snap.data;
+        if (done && (files == null || files.isEmpty)) {
+          // Text, not a picture: the box is a frame's height or, at large
+          // text sizes, as tall as the message and Try again need.
+          return LayoutBuilder(
+            builder: (context, constraints) => ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxWidth / aspectRatio),
+              child: framed(_Offline(onRetry: () => setState(_load))),
+            ),
+          );
+        }
+        return AspectRatio(
+          aspectRatio: aspectRatio,
+          child: framed(Builder(builder: (context) {
+            if (!done) {
               // Already on the phone: the files are a moment away.
               if (_cached) return ColoredBox(color: p.glassFill);
               return _NetworkFrame(url: DemoService.urlFor(images.first), label: _frameLabel(0));
             }
-            final files = snap.data;
-            if (files == null || files.isEmpty) return _Offline(onRetry: () => setState(_load));
+            // Done, with frames: none is the offline box above.
+            final frames = files!;
             if (reduceMotion) {
               return Row(
                 children: [
-                  for (var i = 0; i < files.length; i++)
+                  for (var i = 0; i < frames.length; i++)
                     Expanded(
-                      child: Image.file(files[i],
+                      child: Image.file(frames[i],
                           fit: BoxFit.cover,
                           height: double.infinity,
                           semanticLabel: _frameLabel(i)),
@@ -117,20 +133,20 @@ class _ExerciseDemoState extends State<ExerciseDemo> {
                 ],
               );
             }
-            _ensureLooping(files.length, reduceMotion);
-            final i = _frame % files.length;
+            _ensureLooping(frames.length, reduceMotion);
+            final i = _frame % frames.length;
             return Semantics(
-              button: files.length > 1,
-              label: files.length > 1 ? (_paused ? 'Play demo' : 'Pause demo') : null,
+              button: frames.length > 1,
+              label: frames.length > 1 ? (_paused ? 'Play demo' : 'Pause demo') : null,
               child: GestureDetector(
-                onTap: files.length > 1 ? () => setState(() => _paused = !_paused) : null,
+                onTap: frames.length > 1 ? () => setState(() => _paused = !_paused) : null,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
                     AnimatedSwitcher(
                       duration: const Duration(milliseconds: 350),
                       child: Image.file(
-                        files[i],
+                        frames[i],
                         key: ValueKey(i),
                         fit: BoxFit.cover,
                         width: double.infinity,
@@ -155,9 +171,9 @@ class _ExerciseDemoState extends State<ExerciseDemo> {
                 ),
               ),
             );
-          },
-        ),
-      ),
+          })),
+        );
+      },
     );
   }
 }

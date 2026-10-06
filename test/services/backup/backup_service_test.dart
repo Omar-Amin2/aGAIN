@@ -42,6 +42,12 @@ const _deviceLocal = <String, Object>{
   'consent.version': 2,
   BackupService.lastBackupKey: 1,
   LibrarySeed.versionKey: LibrarySeed.assetVersion,
+  // P3: how this phone's workout screen was left (the plates drawing, an
+  // open workout's tables) and the nudge bookkeeping.
+  'session.platesExpanded': true,
+  'session.order.open': '{"exercises":[]}',
+  'nudge.lastShownDay': '2026-10-06',
+  'nudge.lastShown': 'rating@home',
 };
 
 /// One phone: its database, preferences, documents folder and backup
@@ -149,6 +155,9 @@ const _portable = <String, Object>{
   'settings.unit': 'lb',
   'settings.weekStart': DateTime.saturday,
   'settings.restAlerts': false,
+  // P3's settings travel: they are the lifter's choices.
+  'settings.prefillFrom': 'routineTarget',
+  'settings.effortScale': 'rir',
   'training.level': 'beginner',
   'training.onboardedAt': 1,
   'training.restCompoundSeconds': 150,

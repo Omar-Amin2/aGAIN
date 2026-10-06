@@ -1,32 +1,40 @@
 import '../models/exercise.dart';
 import '../models/goal.dart';
 import '../models/set_entry.dart';
+import '../models/set_type.dart';
 import '../models/workout_session.dart';
+import 'pr_service.dart';
 
 /// Pure functions that derive trends, PRs and goal progress from raw history.
 /// Nothing here is persisted — it is recomputed on read.
 ///
 /// Workouts in Recently deleted (`WorkoutSession.isDeleted`) never count,
-/// even when a caller passes them in.
+/// even when a caller passes them in. What each set counts toward follows
+/// its type ([SetType]): warm-ups add nothing to set counts or volume, and
+/// only working and failure sets can set a record or an estimated 1RM.
 class StatsService {
   StatsService._();
 
   static Iterable<WorkoutSession> _live(Iterable<WorkoutSession> sessions) =>
       sessions.where((s) => !s.isDeleted);
 
-  /// Epley estimate. A single rep is its own 1RM.
-  static double estimatedOneRepMax(double weight, int reps) {
-    if (reps <= 0 || weight <= 0) return 0;
-    if (reps == 1) return weight;
-    return weight * (1 + reps / 30);
-  }
+  /// Epley estimate. A single rep is its own 1RM ([PrService.epley]).
+  static double estimatedOneRepMax(double weight, int reps) => PrService.epley(weight, reps);
 
   /// Number of sets, counting a single-side left + right pair once.
+  /// Warm-ups don't count ([SetType.countsForVolume]).
   static int setCount(Iterable<SetEntry> sets) =>
-      sets.map((s) => '${s.exerciseId}#${s.setNumber}').toSet().length;
+      loggedCount(sets.where((s) => s.setType.countsForVolume));
 
+  /// Every set in [sets], warm-ups too, a left + right pair once: what is
+  /// saved of a workout. An imported workout can have an exercise twice,
+  /// each card numbered from 1 ([SetEntry.occurrence]), so the card counts.
+  static int loggedCount(Iterable<SetEntry> sets) =>
+      sets.map((s) => '${s.exerciseId}#${s.occurrence}#${s.setNumber}').toSet().length;
+
+  /// Reps × weight over [sets], warm-ups excluded.
   static double totalVolume(Iterable<SetEntry> sets) =>
-      sets.fold(0.0, (sum, s) => sum + s.volume);
+      sets.fold(0.0, (sum, s) => sum + s.countedVolume);
 
   /// Midnight starting the week that contains [d], for weeks that begin on
   /// [firstWeekday] (a [DateTime.weekday]; Settings' "Week starts on").
@@ -77,6 +85,7 @@ class StatsService {
   ) {
     final map = <String, double>{};
     for (final s in sets) {
+      if (!s.setType.countsForVolume) continue;
       final group = exercises[s.exerciseId]?.muscleGroup ?? 'Other';
       map[group] = (map[group] ?? 0) + s.volume;
     }
@@ -96,7 +105,7 @@ class StatsService {
     for (final s in chronological) {
       double best = 0;
       for (final e in setsBySession[s.id] ?? const <SetEntry>[]) {
-        if (e.exerciseId != exerciseId) continue;
+        if (e.exerciseId != exerciseId || !e.setType.countsForPr) continue;
         final est = estimatedOneRepMax(e.actualWeight, e.actualReps);
         if (est > best) best = est;
       }
@@ -106,21 +115,37 @@ class StatsService {
   }
 
   /// Personal records per exercise, plus how many times a PR was set: a
-  /// session counts once for each exercise in which some set beat the best
-  /// estimated 1RM before it, however many sets did. An exercise's very first
-  /// set is a baseline, not a PR.
+  /// session counts once for each exercise in which some set broke a
+  /// headline record, however many sets did. The rules are the workout's
+  /// own ([PrRecords]): an exercise's very first set is a baseline, not a
+  /// PR; warm-ups and drop sets never count ([SetType.countsForPr]);
+  /// weights compare within [PrService.epsilonKg]; single-side sets are
+  /// measured per side. Sets are replayed in the order they were logged.
+  ///
+  /// [PersonalRecord.bestOneRepMax] is the best Epley estimate at any reps
+  /// (as the e1RM chart plots it), [PersonalRecord.heaviestWeight] the
+  /// heaviest set.
   static PrSummary personalRecords({
     required List<WorkoutSession> sessions,
     required Map<String, List<SetEntry>> setsBySession,
   }) {
     final chronological = [..._live(sessions)]..sort((a, b) => a.date.compareTo(b.date));
+    final books = <String, PrRecords>{};
     final records = <String, PersonalRecord>{};
     var prEvents = 0;
     for (final s in chronological) {
-      final sets = [...?setsBySession[s.id]]
-        ..sort((a, b) => a.setNumber.compareTo(b.setNumber));
+      DateTime at(SetEntry e) => e.loggedAt ?? s.date;
+      final sets = [
+        for (final e in setsBySession[s.id] ?? const <SetEntry>[])
+          if (PrRecords.counts(e)) e,
+      ]..sort((a, b) {
+          final byTime = at(a).compareTo(at(b));
+          return byTime != 0 ? byTime : a.setNumber.compareTo(b.setNumber);
+        });
       final prExercises = <String>{};
       for (final e in sets) {
+        final hits = books.putIfAbsent(e.exerciseId, PrRecords.new).record(e, s.date);
+        if (PrService.headline(hits) != null && prExercises.add(e.exerciseId)) prEvents++;
         final est = estimatedOneRepMax(e.actualWeight, e.actualReps);
         final prev = records[e.exerciseId];
         if (prev == null) {
@@ -132,14 +157,12 @@ class StatsService {
           );
           continue;
         }
-        final isPr = est > prev.bestOneRepMax;
-        if (isPr && prExercises.add(e.exerciseId)) prEvents++;
+        final better = est > prev.bestOneRepMax + PrService.epsilonKg;
         records[e.exerciseId] = PersonalRecord(
           exerciseId: e.exerciseId,
-          bestOneRepMax: isPr ? est : prev.bestOneRepMax,
-          heaviestWeight:
-              e.actualWeight > prev.heaviestWeight ? e.actualWeight : prev.heaviestWeight,
-          achievedOn: isPr ? s.date : prev.achievedOn,
+          bestOneRepMax: better ? est : prev.bestOneRepMax,
+          heaviestWeight: e.actualWeight > prev.heaviestWeight ? e.actualWeight : prev.heaviestWeight,
+          achievedOn: better ? s.date : prev.achievedOn,
         );
       }
     }
@@ -175,7 +198,7 @@ class StatsService {
         var best = 0.0;
         for (final s in _live(sessions)) {
           for (final e in setsBySession[s.id] ?? const <SetEntry>[]) {
-            if (e.exerciseId != goal.targetExerciseId) continue;
+            if (e.exerciseId != goal.targetExerciseId || !e.setType.countsForPr) continue;
             final est = estimatedOneRepMax(e.actualWeight, e.actualReps);
             if (est > best) best = est;
           }

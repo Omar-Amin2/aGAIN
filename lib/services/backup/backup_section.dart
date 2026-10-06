@@ -228,8 +228,10 @@ class DirectoryBackupSection implements BackupSection {
     required this.label,
     required this.countLabel,
     required Future<Directory> Function() directory,
+    bool Function()? writable,
     this.version = 1,
-  }) : _directory = directory;
+  })  : _directory = directory,
+        _writable = writable;
 
   @override
   final String id;
@@ -242,10 +244,21 @@ class DirectoryBackupSection implements BackupSection {
   final String countLabel;
   final Future<Directory> Function() _directory;
 
+  /// False while the folder's files can't be kept with what lists them
+  /// (P2's progress photos while their box is the in-memory stand-in): a
+  /// restore or merge of this section then fails before it touches the
+  /// folder, so the phone's files stay with their records. Backing up
+  /// still reads the folder.
+  final bool Function()? _writable;
+
   @override
   bool get isRequired => false;
 
   String get _prefix => 'files/$id/';
+
+  void _checkWritable() {
+    if (!(_writable?.call() ?? true)) throw StateError('$id can\'t be restored this launch');
+  }
 
   /// Regular files under [dir], with their `/`-separated relative paths
   /// (links and anything odd left out), A–Z.
@@ -300,6 +313,7 @@ class DirectoryBackupSection implements BackupSection {
     }
 
     Future<List<BackupCount>> merge() async {
+      _checkWritable();
       final dir = await _directory();
       var added = 0;
       for (final name in names) {
@@ -316,6 +330,7 @@ class DirectoryBackupSection implements BackupSection {
     }
 
     return PreparedSection([BackupCount(id, countLabel, names.length)], merge: merge, () async {
+      _checkWritable();
       final dir = await _directory();
       final staging = Directory('${dir.path}.restoring');
       if (await staging.exists()) await staging.delete(recursive: true);

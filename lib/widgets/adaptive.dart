@@ -36,6 +36,7 @@ abstract final class AppIcons {
       _ios ? CupertinoIcons.photo_on_rectangle : Icons.photo_library_outlined;
   static IconData get library => _ios ? CupertinoIcons.book : Icons.menu_book_outlined;
   static IconData get settings => _ios ? CupertinoIcons.settings : Icons.settings_outlined;
+  static IconData get effortGuide => _ios ? CupertinoIcons.speedometer : Icons.speed_rounded;
   static IconData get about => _ios ? CupertinoIcons.info_circle : Icons.info_outline_rounded;
 
   // Photo sources.

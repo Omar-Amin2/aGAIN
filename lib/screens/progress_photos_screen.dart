@@ -360,6 +360,12 @@ void _openPhoto(BuildContext context, String id) => Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => _PhotoViewer(id: id)),
     );
 
+/// What deleting a photo does. The app can't take it back, but a backup
+/// made before it can.
+const kDeletePhotoMessage = 'It\'s removed from the app, and this can\'t be undone here. '
+    'Backups made before now, this phone\'s safety and weekly copies included, still '
+    'have it until they\'re replaced.';
+
 /// One photo, full size and zoomable, with its note and Delete.
 class _PhotoViewer extends StatelessWidget {
   const _PhotoViewer({required this.id});
@@ -371,7 +377,9 @@ class _PhotoViewer extends StatelessWidget {
     final ok = await confirmDialog(
       context,
       title: 'Delete photo?',
-      message: 'It\'s removed from this phone. This can\'t be undone.',
+      // Every backup file carries the photos, this phone's safety and
+      // weekly copies too (`AppStorage.register`).
+      message: kDeletePhotoMessage,
     );
     if (!ok || !context.mounted) return;
     final messenger = ScaffoldMessenger.of(context);

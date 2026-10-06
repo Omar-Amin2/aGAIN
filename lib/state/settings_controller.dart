@@ -1,15 +1,21 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/experience_level.dart';
+import '../services/nudge_queue.dart';
+import '../services/prefill_policy.dart';
 import '../theme/app_palette.dart';
 import '../theme/backdrop.dart';
 import '../utils/units.dart';
 import '../utils/week_start.dart';
+import 'session_layout_store.dart';
 
 /// Local app preferences: theme preset, light or dark, backdrop, weight
-/// unit, rest alerts, the day weeks start on and the lifter's name. Rest
-/// times belong to `TrainingProfile`.
+/// unit, rest alerts, the day weeks start on, the lifter's name, and how
+/// workouts pre-fill, rate and draw sets. Rest times belong to
+/// `TrainingProfile`.
 class SettingsController extends ChangeNotifier {
   /// [defaultWeekStart] applies until the lifter picks a day; `main` passes
   /// [WeekStart.deviceDefault].
@@ -36,6 +42,9 @@ class SettingsController extends ChangeNotifier {
     _restPermissionAsked = _prefs.getBool(_kRestPermissionAsked) ?? false;
     final week = _prefs.getInt(_kWeekStart);
     _weekStart = WeekStart.isValid(week) ? week! : _defaultWeekStart;
+    _prefillFrom = PrefillFrom.fromName(_prefs.getString(_kPrefillFrom));
+    _effortScale = EffortScale.fromName(_prefs.getString(_kEffortScale)) ?? EffortScale.rpe;
+    _platesExpanded = _prefs.getBool(_kPlatesExpanded) ?? false;
   }
 
   /// Reads the preferences again, e.g. after "Erase all data" cleared them.
@@ -50,6 +59,13 @@ class SettingsController extends ChangeNotifier {
   static const _kRestAlerts = 'settings.restAlerts';
   static const _kRestPermissionAsked = 'rest.permissionAsked';
   static const _kWeekStart = 'settings.weekStart';
+  static const _kPrefillFrom = 'settings.prefillFrom';
+  static const _kEffortScale = 'settings.effortScale';
+
+  /// The plates drawing's last state. Under `session.`, not `settings.`, so
+  /// a backup file leaves it out: it is how the workout screen was last
+  /// left, not a setting ([PreferencePolicy]).
+  static const _kPlatesExpanded = 'session.platesExpanded';
 
   /// `system`, `light` or `dark` (the default, and the only look before P2).
   static const themeModeKey = 'settings.themeMode';
@@ -68,6 +84,9 @@ class SettingsController extends ChangeNotifier {
   late bool _restAlerts;
   late bool _restPermissionAsked;
   late int _weekStart;
+  late PrefillFrom _prefillFrom;
+  late EffortScale _effortScale;
+  late bool _platesExpanded;
 
   /// The [DateTime.weekday] weeks start on: one of [WeekStart.options].
   int get weekStart => _weekStart;
@@ -98,6 +117,45 @@ class SettingsController extends ChangeNotifier {
     _restPermissionAsked = true;
     await _prefs.setBool(_kRestPermissionAsked, true);
   }
+
+  /// What a workout's sets are pre-filled from: last time (the default) or
+  /// the routine's targets. Read when a workout starts.
+  PrefillFrom get prefillFrom => _prefillFrom;
+
+  Future<void> setPrefillFrom(PrefillFrom from) async {
+    _prefillFrom = from;
+    notifyListeners();
+    await _prefs.setString(_kPrefillFrom, from.name);
+  }
+
+  /// How sets are rated in a workout (RPE, RIR, Easy/Good/Hard, or not at
+  /// all); RPE when never chosen. Moves to `TrainingProfile` in P5.
+  EffortScale get effortScale => _effortScale;
+
+  Future<void> setEffortScale(EffortScale scale) async {
+    _effortScale = scale;
+    notifyListeners();
+    await _prefs.setString(_kEffortScale, scale.name);
+  }
+
+  /// Whether barbell cards draw the plates on the bar, or show them as one
+  /// line ("20 + 2×25"). The lifter's last choice; one line at first.
+  bool get platesExpanded => _platesExpanded;
+
+  Future<void> setPlatesExpanded(bool expanded) async {
+    _platesExpanded = expanded;
+    notifyListeners();
+    await _prefs.setBool(_kPlatesExpanded, expanded);
+  }
+
+  /// Where open workouts keep their tables (order, rows, rest) between
+  /// being minimised or closed and reopened. It reads prefs on each call,
+  /// so it holds nothing for [reload] to refresh.
+  late final SessionLayoutStore sessionLayouts = SessionLayoutStore(_prefs);
+
+  /// The no-nagging caps every unasked-for card goes through (roadmap P3
+  /// item 10). It reads prefs on each call too.
+  late final NudgeQueue nudges = NudgeQueue(_prefs, clock: () => clock.now());
 
   /// The preset, as its dark variant; the app shows it through
   /// `AppPalettes.resolve` in the brightness [themeMode] picks.

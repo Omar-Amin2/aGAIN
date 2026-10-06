@@ -13,6 +13,7 @@ import 'package:workout_tracker/state/pro_controller.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
+import 'package:workout_tracker/widgets/glass.dart';
 
 import '../support/contrast.dart';
 
@@ -277,10 +278,23 @@ void main() {
   });
 
   group('text contrast (4.5:1) in every palette', () {
-    for (final palette in AppPalettes.all) {
-      testWidgets('${palette.name}: an error, a payment problem and "Your plan"', (tester) async {
+    // P2's Chalk too: the plate yellow is 1.6:1 there.
+    for (final palette in [...AppPalettes.all, ...AppPalettes.chalk]) {
+      testWidgets('${palette.name} (${palette.brightness.name}): an error, a payment problem '
+          'and "Your plan"', (tester) async {
         final handle = tester.ensureSemantics();
         await open(tester, palette: palette);
+        // The chosen plan is marked by its edge and radio alone: 3:1, as
+        // for any control's state, on the strong glass it sits on.
+        final radio = find.byIcon(Icons.radio_button_checked_rounded);
+        final mark = tester.widget<Icon>(radio).color!;
+        final edge = tester
+            .widget<GlassPanel>(find.ancestor(of: radio, matching: find.byType(GlassPanel)).first)
+            .borderColor!;
+        for (final c in [mark, edge]) {
+          expect(contrast(c, surfaces(palette)['strong']!), greaterThanOrEqualTo(3.0),
+              reason: 'the chosen plan in ${palette.name}');
+        }
         store.nextFailure = const BillingFailure(BillingErrorCode.storeProblem);
         await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
         final error = find.text('Google Play had a problem. Try again in a moment.');

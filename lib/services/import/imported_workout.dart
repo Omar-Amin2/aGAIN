@@ -226,7 +226,7 @@ class ParseSkips {
       };
 }
 
-/// A Strong, Hevy or Workout Tracker CSV export, read into plain workouts,
+/// A Strong, Hevy or our own CSV export, read into plain workouts,
 /// oldest first. Plain values only, so it can come back from an isolate.
 class ParsedWorkoutCsv {
   ParsedWorkoutCsv({

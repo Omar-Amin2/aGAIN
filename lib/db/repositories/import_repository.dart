@@ -158,9 +158,11 @@ class ImportRepository {
   /// Undoes an import in one transaction: its workouts go (their sets
   /// cascade), then the routines it created unless a workout logged here
   /// since uses one, then the aliases it saved go back to what they were,
-  /// then the custom exercises it created unless something still uses one,
-  /// then the batch. Nothing the lifter made is touched.
-  Future<ImportUndoResult> undo(String batchId) => _db.transaction((txn) async {
+  /// then the custom exercises it created unless something still uses one
+  /// (or [keepExercise] says an open workout has it on its list, before its
+  /// first set), then the batch. Nothing the lifter made is touched.
+  Future<ImportUndoResult> undo(String batchId, {bool Function(String exerciseId)? keepExercise}) =>
+      _db.transaction((txn) async {
         final rows = await txn.query(batches, where: 'id = ?', whereArgs: [batchId]);
         if (rows.isEmpty) return const ImportUndoResult();
         final batch = ImportBatch.fromMap(rows.single);
@@ -202,7 +204,7 @@ class ImportRepository {
           final used = await count('SELECT COUNT(*) FROM $sets WHERE exercise_id = ?') +
               await count('SELECT COUNT(*) FROM routine_exercises WHERE exercise_id = ?') +
               await count('SELECT COUNT(*) FROM goals WHERE target_exercise_id = ?');
-          if (used > 0) continue;
+          if (used > 0 || (keepExercise?.call(id) ?? false)) continue;
           exercises +=
               await txn.delete('exercises', where: 'id = ? AND is_custom = 1', whereArgs: [id]);
         }

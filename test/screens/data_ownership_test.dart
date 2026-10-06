@@ -18,6 +18,7 @@ import 'package:workout_tracker/services/export/workout_csv.dart';
 import 'package:workout_tracker/services/file_sharer.dart';
 import 'package:workout_tracker/services/photo_service.dart';
 import 'package:workout_tracker/state/account_controller.dart';
+import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/theme/layout.dart';
 import 'package:workout_tracker/utils/csv.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
@@ -288,7 +289,12 @@ void main() {
             await db.insert('routines', {'id': 'r', 'name': 'Legs', 'created_at': 1});
             await db.insert('goals', {'id': 'g', 'type': 'weeklySessionCount', 'target_value': 3});
           },
-          prefs: {'settings.unit': 'lb', 'training.level': 'advanced'});
+          prefs: {
+            'settings.unit': 'lb',
+            'training.level': 'advanced',
+            SettingsController.themeModeKey: 'light',
+          });
+      expect(app.settings.themeMode, ThemeMode.light);
       final photos = Directory(p.join(app.photoDir.path, PhotoService.folder))..createSync();
       File(p.join(photos.path, 'meadows.jpg')).writeAsStringSync('jpeg');
       expect(app.history.sessions, hasLength(1));
@@ -321,6 +327,7 @@ void main() {
       // Only what the account and Pro own is kept (AppStorage.keptPreferences).
       expect(app.prefs.getKeys().where((k) => !app.eraser.keepsPreference(k)), isEmpty);
       expect((app.settings.displayName, app.settings.unit.name), ('', 'kg'));
+      expect(app.settings.themeMode, ThemeMode.dark, reason: "P2's Mode goes back to dark too");
       expect(app.training.isOnboarded, isFalse);
       expect(app.training.level, isNull);
       expect(photos.existsSync(), isFalse);

@@ -78,8 +78,11 @@ class CloudConsentPanel extends StatelessWidget {
               CheckboxListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
                 controlAffinity: ListTileControlAffinity.leading,
-                activeColor: p.accent,
-                checkColor: p.base,
+                // P2's checkbox colours (the theme's), spelled out: the
+                // adaptive box is a CupertinoCheckbox on iOS, which doesn't
+                // read the theme. The yellow is 1.6:1 on chalk.
+                activeColor: p.selectionEdge,
+                checkColor: p.brightness == Brightness.dark ? p.base : Colors.white,
                 value: agreed,
                 onChanged: onAgreedChanged == null ? null : (v) => onAgreedChanged!(v ?? false),
                 title: const Text(

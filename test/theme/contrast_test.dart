@@ -8,7 +8,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
+import 'package:workout_tracker/models/set_type.dart';
 import 'package:workout_tracker/widgets/history_calendar.dart';
+import 'package:workout_tracker/widgets/session/set_labels.dart';
+import 'package:workout_tracker/widgets/session/set_table.dart';
 
 import '../support/contrast.dart';
 
@@ -80,6 +83,63 @@ void main() {
             .toList();
         expect(steps, orderedEquals([...steps]..sort((a, b) => b.compareTo(a))));
         expect(steps.toSet(), hasLength(4), reason: 'each step is distinct');
+      });
+
+      test('the set table reads at 4.5:1 on every row state (H4, H5)', () {
+        // The session card is solid; rows are striped, or tinted once done.
+        final rows = {
+          'pending': SetTable.rowColor(p, logged: false, striped: false),
+          'striped': SetTable.rowColor(p, logged: false, striped: true),
+          'done': SetTable.rowColor(p, logged: true, striped: false),
+        };
+        expect(rows.values.map((c) => c.a), everyElement(1.0), reason: 'solid shades (H5)');
+        expect(rows['striped'], isNot(rows['pending']), reason: 'the zebra shows');
+        expect(contrast(rows['striped']!, rows['pending']!), greaterThan(1.05),
+            reason: 'the zebra shows on chalk too, where a lighter stripe would not');
+        final ink = {
+          'values': p.textPrimary,
+          'PREVIOUS, placeholders and a logged rating': p.textSecondary,
+          'W': setTypeColor(SetType.warmup, p),
+          'D': setTypeColor(SetType.drop, p),
+          'F': setTypeColor(SetType.failure, p),
+          'a record (the PR medal and toast)': p.recordText,
+        };
+        for (final r in rows.entries) {
+          for (final t in ink.entries) {
+            final ratio = contrast(t.value, r.value);
+            expect(ratio, greaterThanOrEqualTo(4.5),
+                reason: '${t.key} on a ${r.key} row is ${ratio.toStringAsFixed(2)}:1');
+          }
+        }
+      });
+
+      test("the workout's records, set types and accent read on cards and sheets too", () {
+        // The PR toast and the summary's records sit on a card; the set
+        // type sheet's letters on a sheet (strong glass).
+        for (final sf in surfaces(p).entries) {
+          for (final (name, c, min) in [
+            ('recordText', p.recordText, 4.5),
+            ('warmupText', p.warmupText, 4.5),
+            ('dropText', p.dropText, 4.5),
+            // Large numerals (rest countdown, effort guide) and the current
+            // row's marks: 3:1.
+            ('accentLarge', p.accentLarge, 3.0),
+          ]) {
+            final ratio = contrast(c, sf.value);
+            expect(ratio, greaterThanOrEqualTo(min),
+                reason: '$name on ${sf.key} is ${ratio.toStringAsFixed(2)}:1');
+          }
+        }
+      });
+
+      test('the dark palettes keep P3\'s colours; chalk gets its own shades', () {
+        if (p.brightness == Brightness.dark) {
+          expect((p.warmupText, p.recordText, p.accentLarge), (PlateColors.yellow, PlateColors.yellow, p.accent));
+          expect(p.dropText, const Color(0xFF8AB4F8));
+        } else {
+          expect(p.warmupText, isNot(PlateColors.yellow), reason: 'the yellow is 1.6:1 on chalk');
+          expect(p.accentLarge, p.accentText);
+        }
       });
 
       test('plain body text is primary; small print is tertiary', () {

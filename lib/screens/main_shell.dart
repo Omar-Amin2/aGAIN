@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../services/upsell_policy.dart';
 import '../state/history_store.dart';
+import '../state/live_workout.dart';
 import '../state/pro_controller.dart';
 import '../theme/layout.dart';
 import '../widgets/adaptive.dart';
@@ -36,7 +37,7 @@ enum AppTab {
 /// When the app comes back from the background to the tabs, Pro asks the
 /// store again (a renewal or refund made elsewhere) and lets it show a
 /// billing problem. Never while a workout, or any other screen, is open over
-/// the tabs, and never on History.
+/// the tabs (a minimised workout counts), and never on History.
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
@@ -83,8 +84,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   }
 
   /// The workout opens as a route over the tabs, so "the tabs are on top"
-  /// means no workout, and no other screen, is open.
-  bool get _tabsOnTop => mounted && (ModalRoute.of(context)?.isCurrent ?? true);
+  /// means no workout screen, and no other screen, is open. A workout
+  /// minimised to the tabs (H11) still goes on, rest timer and all, so it
+  /// counts as open too ([LiveWorkout.keeping]).
+  bool get _tabsOnTop =>
+      mounted &&
+      (ModalRoute.of(context)?.isCurrent ?? true) &&
+      !(context.read<LiveWorkout?>()?.keeping ?? false);
 
   Future<void> _backFromBackground() async {
     if (!_tabsOnTop) return;

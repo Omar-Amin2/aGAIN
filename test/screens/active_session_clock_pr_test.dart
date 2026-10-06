@@ -1,0 +1,322 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/screens/active_session_screen.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/screens/workout_launcher.dart';
+import 'package:workout_tracker/utils/units.dart';
+import 'package:workout_tracker/widgets/session/duration_sheet.dart';
+import 'package:workout_tracker/widgets/session/pr_chip.dart';
+import 'package:workout_tracker/widgets/session/pr_toast.dart';
+import 'package:workout_tracker/widgets/session/set_dock.dart';
+
+import '../support/fonts.dart';
+import '../support/harness.dart';
+
+/// The workout's PR feedback (P3 item 5, H6) and its honest clock (P3
+/// item 6, H12), on the real screen.
+void main() {
+  setUpAll(loadAppFonts);
+
+  /// Haptics the screen asked for, e.g. `HapticFeedbackType.heavyImpact`.
+  List<String> recordHaptics(WidgetTester tester) {
+    final haptics = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') haptics.add(call.arguments as String);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    return haptics;
+  }
+
+  /// A finished Legs workout a week ago with [sets] of Back Squat.
+  Future<void> lastWeek(AppHarness app, List<(double, int)> sets) async {
+    final date = FakeClock.defaultStart.subtract(const Duration(days: 7));
+    await app.sessions.insertSession(WorkoutSession(
+      id: 'last-week',
+      date: date,
+      durationSeconds: 3600,
+      routineId: testRoutine.id,
+      finishedAt: date.add(const Duration(hours: 1)),
+    ));
+    var n = 1;
+    for (final (kg, reps) in sets) {
+      await app.sessions.insertSet(SetEntry(
+        id: 'last-week-$n',
+        sessionId: 'last-week',
+        exerciseId: 'seed-back-squat',
+        actualReps: reps,
+        actualWeight: kg,
+        setNumber: n++,
+        loggedAt: date,
+      ));
+    }
+    await app.history.load();
+  }
+
+  Iterable<String> announced(WidgetTester tester) => tester.takeAnnouncements().map((a) => a.message);
+
+  group('personal records', () {
+    testWidgets('a heavier set than ever: the medal, a heavy haptic, an announcement, and a toast that moves nothing',
+        (tester) async {
+      final haptics = recordHaptics(tester);
+      final s = await pumpSession(tester, beforeStart: (app) => lastWeek(app, [(100, 5), (100, 5)]));
+      final squat = s.controller.exercises.single;
+      final log = tester.getTopLeft(find.byType(LogSetButton));
+
+      s.controller.updateDraft(squat, weight: 105);
+      await tester.pump();
+      await tester.tap(find.byType(LogSetButton));
+      await tester.pump();
+
+      expect(find.byType(PrMedal), findsOneWidget);
+      expect(find.bySemanticsLabel('Set 1, personal record. Change set type'), findsOneWidget);
+      expect(haptics, contains('HapticFeedbackType.heavyImpact'));
+      expect(announced(tester), contains('Personal record, Back Squat: best estimated one-rep max, 122.5 kilograms'));
+
+      expect(find.byType(PrToast), findsOneWidget);
+      expect(find.textContaining('New best e1RM · 122.5 kg'), findsOneWidget);
+      expect(find.textContaining('+2 more'), findsOneWidget, reason: 'heaviest weight and set volume too');
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.getTopLeft(find.byType(LogSetButton)), log, reason: 'an overlay: nothing moves');
+      final toast = tester.getRect(find.byType(PrToast));
+      expect(toast.top, greaterThanOrEqualTo(0));
+
+      // It goes by itself; the medal stays.
+      await tester.pump(PrToast.hold + PrToast.slide * 2);
+      await tester.pump();
+      expect(find.byType(PrToast), findsNothing);
+      expect(find.byType(PrMedal), findsOneWidget);
+
+      // A set that only ties is no record.
+      await tester.tap(find.byType(LogSetButton));
+      await tester.pump();
+      expect(find.byType(PrMedal), findsOneWidget);
+      expect(find.byType(PrToast), findsNothing);
+    });
+
+    testWidgets('a rep max alone is recorded quietly: no toast, no medal', (tester) async {
+      final haptics = recordHaptics(tester);
+      final s = await pumpSession(tester, beforeStart: (app) => lastWeek(app, [(100, 5), (60, 12)]));
+      final squat = s.controller.exercises.single;
+      s.controller.updateDraft(squat, weight: 65, reps: 8);
+      await tester.pump();
+      await tester.tap(find.byType(LogSetButton));
+      await tester.pump();
+      expect(squat.prHits.values.single.single.kind.name, 'repMax');
+      expect(find.byType(PrToast), findsNothing);
+      expect(find.byType(PrMedal), findsNothing);
+      expect(haptics, ['HapticFeedbackType.lightImpact']);
+      expect(announced(tester).where((m) => m.startsWith('Personal record')), isEmpty);
+    });
+
+    testWidgets("PREVIOUS's long press reads the best from the records", (tester) async {
+      await pumpSession(tester, beforeStart: (app) => lastWeek(app, [(100, 5), (90, 8)]));
+      await tester.longPress(find.textContaining('100 × 5').first);
+      await tester.pump();
+      expect(find.textContaining('Best: 100 × 5'), findsOneWidget);
+    });
+
+    testWidgets('taps reach the header through the toast, and the toast goes with the workout', (tester) async {
+      final s = await pumpSession(tester, beforeStart: (app) => lastWeek(app, [(100, 5)]));
+      s.controller.updateDraft(s.controller.exercises.single, weight: 110);
+      await tester.pump();
+      await tester.tap(find.byType(LogSetButton));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(PrToast), findsOneWidget);
+
+      // Finish sits under the toast.
+      await tester.tap(find.text('Finish'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Finish workout?'), findsOneWidget);
+      await tester.tap(find.text('Finish').last);
+      for (var i = 0; i < 15 && find.byType(ActiveSessionScreen).evaluate().isNotEmpty; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(ActiveSessionScreen), findsNothing);
+      await tester.pump();
+      expect(find.byType(PrToast), findsNothing, reason: 'well before its 3 s were up');
+    });
+  });
+
+  group('the clock', () {
+    testWidgets('Pause in the Duration sheet stops the clock; the banner sits above the dock; a set resumes',
+        (tester) async {
+      final time = FakeClock();
+      await time.run(() async {
+        final s = await pumpSession(tester);
+        final c = s.controller;
+        final log = tester.getTopLeft(find.byType(LogSetButton));
+        await tester.pump(const Duration(seconds: 65));
+        expect(find.text('1:05'), findsOneWidget, reason: 'the header shows the active time');
+
+        await tester.tap(find.bySemanticsLabel(RegExp(r'^Legs\. Duration 1 minute 5 seconds')));
+        await tester.pumpAndSettle();
+        expect(find.text('Started at'), findsOneWidget);
+        await tester.tap(find.text('Pause workout'));
+        await tester.pump();
+        expect(c.isPaused, isTrue);
+        expect(find.text('Resume workout'), findsOneWidget, reason: 'the button turns into Resume');
+        await tester.tapAt(const Offset(20, 20));
+        await tester.pumpAndSettle();
+
+        expect(find.byType(PausedBanner), findsOneWidget);
+        final frozen = c.activeSeconds;
+        await tester.pump(const Duration(seconds: 30));
+        expect(c.activeSeconds, frozen);
+        expect(find.text(formatDuration(frozen)), findsOneWidget, reason: 'the header clock is frozen');
+        expect(find.textContaining('Paused · 0:3'), findsOneWidget);
+        expect(tester.getTopLeft(find.byType(LogSetButton)), log, reason: 'the glass grows upward; Log stays put');
+
+        await tester.tap(find.bySemanticsLabel('Mark set 1 done').first);
+        await tester.pump();
+        expect(c.isPaused, isFalse);
+        expect(find.byType(PausedBanner), findsNothing);
+        expect(announced(tester), contains('Workout resumed'));
+        expect(s.controller.exercises.single.sets, hasLength(1));
+      });
+    });
+
+    testWidgets('a start picked later than now is turned down, not moved to yesterday', (tester) async {
+      final time = FakeClock();
+      await time.run(() async {
+        final s = await pumpSession(tester);
+        final c = s.controller;
+        final start = c.startedAt;
+        await tester.pump(const Duration(minutes: 1));
+        await tester.tap(find.bySemanticsLabel(RegExp(r'^Legs\. Duration')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Started at'));
+        await tester.pumpAndSettle();
+        // 6:15 PM, a quarter of an hour from now, typed in the picker.
+        await tester.tap(find.byIcon(Icons.keyboard_outlined));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).at(1), '15');
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+        expect(find.text('The start can\'t be in the future.'), findsOneWidget);
+        expect(c.startedAt, start, reason: 'not 18:15 yesterday, a 24-hour workout');
+        expect(c.activeSeconds, lessThan(5 * 60));
+        expect((await s.app.sessions.getSession(c.session.id))!.date, start);
+      });
+    });
+
+    test('a picked start is today, or yesterday only for a workout that crossed midnight', () {
+      final now = DateTime(2026, 10, 6, 0, 20);
+      expect(startFromPickedTime(const TimeOfDay(hour: 23, minute: 15),
+              startedAt: DateTime(2026, 10, 5, 23, 30), now: now),
+          DateTime(2026, 10, 5, 23, 15));
+      expect(startFromPickedTime(const TimeOfDay(hour: 0, minute: 10),
+              startedAt: DateTime(2026, 10, 5, 23, 30), now: now),
+          DateTime(2026, 10, 6, 0, 10));
+      final morning = DateTime(2026, 10, 6, 10, 30);
+      expect(startFromPickedTime(const TimeOfDay(hour: 10, minute: 45),
+              startedAt: DateTime(2026, 10, 6, 10, 30), now: morning),
+          DateTime(2026, 10, 6, 10, 45), reason: 'in the future, for changeStart to turn down');
+      expect(startFromPickedTime(const TimeOfDay(hour: 10, minute: 5),
+              startedAt: DateTime(2026, 10, 6, 10, 30), now: morning),
+          DateTime(2026, 10, 6, 10, 5));
+    });
+
+    testWidgets('the banner resumes the workout too', (tester) async {
+      final s = await pumpSession(tester);
+      s.controller.pause();
+      await tester.pump();
+      await tester.tap(find.bySemanticsLabel('Resume workout'));
+      await tester.pump();
+      expect(s.controller.isPaused, isFalse);
+      expect(find.byType(PausedBanner), findsNothing);
+    });
+
+    testWidgets('after 14 h away the gap is left out, with a passive note; a pulled-down shade is not away',
+        (tester) async {
+      final time = FakeClock();
+      await time.run(() async {
+        final s = await pumpSession(tester);
+        await tester.tap(find.text('Log set 1'));
+        await tester.pump();
+        s.rest.skip();
+        await tester.pump();
+
+        // The notification shade: inactive, then back. Not time away.
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        time.advance(const Duration(minutes: 40));
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pump();
+        expect(find.textContaining('Paused while you were away'), findsNothing);
+        expect(s.controller.activeSeconds, greaterThanOrEqualTo(40 * 60));
+
+        // The phone goes in the bag overnight.
+        for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+        final before = s.controller.activeSeconds;
+        time.advance(const Duration(hours: 14));
+        for (final state in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+        await tester.pump();
+        expect(find.text('Paused while you were away · 14h 00m'), findsOneWidget);
+        expect(find.byType(SnackBarAction), findsNothing, reason: 'no undo');
+        expect(s.controller.activeSeconds, before);
+        expect(s.controller.isPaused, isFalse, reason: 'the gap is left out; the workout goes on');
+        final stored = await s.app.sessions.getSession(s.controller.session.id);
+        expect(stored!.pausedSeconds, 14 * 3600);
+      });
+    });
+
+    testWidgets('a workout reopened from Home leaves out the time since it was left', (tester) async {
+      final time = FakeClock();
+      await time.run(() async {
+        final app = await pumpApp(tester);
+        await app.routines.save(testRoutine, testRoutineItems);
+        final start = FakeClock.defaultStart.subtract(const Duration(hours: 20));
+        await app.sessions.insertSession(WorkoutSession(
+          id: 'left',
+          date: start,
+          durationSeconds: 0,
+          routineId: testRoutine.id,
+          name: testRoutine.name,
+        ));
+        await app.sessions.insertSet(SetEntry(
+          id: 'left-1',
+          sessionId: 'left',
+          exerciseId: 'seed-back-squat',
+          actualReps: 5,
+          actualWeight: 100,
+          setNumber: 1,
+          loggedAt: start.add(const Duration(minutes: 40)),
+        ));
+        await app.history.load();
+        await tester.pumpAndSettle();
+        final session = app.history.inProgress.single;
+        unawaited(resumeWorkout(tester.element(find.byType(MainShell)), session));
+        await tester.pumpAndSettle();
+        final screen = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen));
+        expect(find.textContaining('Paused while you were away · 19h 20m'), findsOneWidget);
+        expect(screen.controller.activeSeconds, closeTo(40 * 60, 2), reason: 'the 40 minutes it really took');
+      });
+    });
+
+    testWidgets('the Duration sheet and the banner hold up at 200% on a 360 × 640 phone', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final s = await pumpSession(tester, size: const Size(360, 640));
+      await tester.tap(find.bySemanticsLabel(RegExp(r'^Legs\. Duration')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pause workout'));
+      await tester.pumpAndSettle();
+      expect(s.controller.isPaused, isTrue);
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pumpAndSettle();
+      expect(find.byType(PausedBanner), findsOneWidget);
+      expect(tester.getRect(find.byType(LogSetButton)).bottom, lessThanOrEqualTo(640));
+      // A RenderFlex overflow would have failed the test by now.
+    });
+  });
+}

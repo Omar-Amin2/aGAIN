@@ -1,5 +1,7 @@
 import 'package:path/path.dart' as p;
 
+import '../../config/app_info.dart';
+
 /// The `.wtbackup` file (logging.md §12): a zip holding `manifest.json`
 /// and each section's entries.
 ///
@@ -110,7 +112,7 @@ class NotABackupException extends BackupException {
   const NotABackupException(super.detail);
 
   @override
-  String get message => 'This file isn\'t a Workout Tracker backup. '
+  String get message => 'This file isn\'t a ${AppInfo.name} backup. '
       'Backups end in ${BackupFormat.extension}.';
 }
 
@@ -128,7 +130,7 @@ class BackupTooNewException extends BackupException {
   const BackupTooNewException(super.detail);
 
   @override
-  String get message => 'This backup was made by a newer version of Workout Tracker. '
+  String get message => 'This backup was made by a newer version of ${AppInfo.name}. '
       'Update the app, then restore it.';
 }
 

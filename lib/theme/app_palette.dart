@@ -141,6 +141,49 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   static const _steelOnChalk = Color(0xFF6B7178);
 
+  /// The solid surface a workout's exercise cards, and so their set
+  /// tables, sit on: [glassFill] over [base], without the blur (only chrome
+  /// is frosted).
+  Color get cardSurface => Color.alphaBlend(glassFill, base);
+
+  /// The other shade of a set table's zebra stripes: every second pending
+  /// row, one step lighter than [cardSurface] in this palette's own tint.
+  /// On chalk the card is already near white, so the step goes the other
+  /// way: a 4% veil of ink. Opaque, so the text contrast on it is fixed.
+  Color get rowAlt => brightness == Brightness.dark
+      ? Color.alphaBlend(glassFill.withValues(alpha: glassFill.a / 2), cardSurface)
+      : Color.alphaBlend(textPrimary.withValues(alpha: 0.04), cardSurface);
+
+  /// [accent] where it must read at 3:1 on a card: large numerals (the rest
+  /// countdown, the effort guide) and marks of state (the current set row's
+  /// bar and ✓, the summary's band). The accent itself on the dark
+  /// palettes; its text shade on chalk, where the yellow is 1.6:1.
+  Color get accentLarge => brightness == Brightness.dark ? accent : accentText;
+
+  /// The SET column's warm-up "W": the 15 kg plate's yellow, or its text
+  /// shade on chalk ([AppPalettes._goldText]).
+  Color get warmupText =>
+      brightness == Brightness.dark ? PlateColors.yellow : AppPalettes._goldText;
+
+  /// The SET column's drop set "D": the 20 kg plate's blue, lightened on the
+  /// dark palettes and darkened on chalk until it reads at 4.5:1 on every
+  /// row shade (the plate blue itself is about 3:1 on dark, 3.9:1 on a
+  /// done chalk row).
+  Color get dropText =>
+      brightness == Brightness.dark ? AppPalettes._dropTextDark : AppPalettes._dropTextChalk;
+
+  /// Personal records: H3's medal, the PR toast and the summary's records.
+  /// Gold, as the yellow plate; its text shade on chalk.
+  Color get recordText =>
+      brightness == Brightness.dark ? PlateColors.yellow : AppPalettes._goldText;
+
+  /// "Look at this" text and its icon, short of an error: the import's
+  /// "Check" status and its assisted-weight note. The plate yellow on the
+  /// dark palettes (whatever their accent), its text shade on chalk, where
+  /// the yellow is 1.6:1.
+  Color get warningText =>
+      brightness == Brightness.dark ? PlateColors.yellow : AppPalettes._goldText;
+
   @override
   AppPalette copyWith() => this;
 
@@ -279,6 +322,11 @@ class AppPalettes {
 
   /// The 15 kg yellow is a fill on chalk (1.6:1 as text); this is its text.
   static const _goldText = Color(0xFF7A5C00);
+
+  /// [PlateColors.blue] as text: lightened for the dark palettes (5:1 on a
+  /// done row's tint), darkened for chalk (5.1:1 there).
+  static const _dropTextDark = Color(0xFF8AB4F8);
+  static const _dropTextChalk = Color(0xFF1F5BBF);
   static const _chalkDanger = Color(0xFFB3261E);
 
   /// Dark enough for 4.5:1 on the met-target badge's green tint too
