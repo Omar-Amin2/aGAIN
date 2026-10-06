@@ -105,13 +105,20 @@ class DatabaseHelper {
     for (final stmt in schema) {
       batch.execute(stmt);
     }
+    addSeedRows(batch, library);
+    await batch.commit(noResult: true);
+  }
+
+  /// The rows a fresh install starts with: the core seed exercises, then
+  /// [library] with its metadata. "Erase all data" (`DataEraser`) reuses it,
+  /// so an erased phone matches a fresh install.
+  static void addSeedRows(Batch batch, LibrarySeed library) {
     for (final e in seedExercises) {
       batch.insert('exercises', e.toMap());
     }
     library.applyTo(batch);
     // The seeds' level, mechanic and category come from the asset.
     library.applyMetadata(batch);
-    await batch.commit(noResult: true);
   }
 
   /// Statements that bring a database *to* the keyed version. sqflite runs
@@ -119,9 +126,9 @@ class DatabaseHelper {
   /// version intact. Every statement must run on SQLite 3.8 (Android 5): no
   /// `RENAME COLUMN`, window functions, UPSERT or JSON1.
   ///
-  /// v2 and v3 have shipped, so they stay literal. v4 is generated from the
-  /// registry around its literal backfills; once it ships, it must never
-  /// change (later columns use `since: 5` and up).
+  /// v2 and v3 have shipped, so they stay literal. v4 and v5 are generated
+  /// from the registry (v4 around its literal backfills); once a version
+  /// ships, it must never change (later columns use the next `since`).
   static final migrations = <int, List<String>>{
     2: const [
       'ALTER TABLE exercises ADD COLUMN notes TEXT',
@@ -154,6 +161,14 @@ class DatabaseHelper {
       ..._v4Backfills,
       // 4. New indexes, built once the backfilled values are in.
       ...Schema.addedIndexes(4),
+    ],
+    // Import (batches, aliases, the workout's source and key), workout
+    // notes and superset groups. Every new column is nullable, so nothing
+    // needs a backfill.
+    5: [
+      ...Schema.newTables(5),
+      ...Schema.addedColumns(5),
+      ...Schema.addedIndexes(5),
     ],
   };
 

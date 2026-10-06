@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -43,10 +44,15 @@ class GlassPanel extends StatelessWidget {
     this.strong = false,
     this.shadow = true,
     this.borderColor,
+    this.contentMaxWidth,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
+
+  /// Keeps [child] at most this wide, at the start, while the panel spans
+  /// the column: `kFormMaxWidth` for a card of form fields on a tablet.
+  final double? contentMaxWidth;
   final double radius;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
@@ -60,7 +66,19 @@ class GlassPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final br = BorderRadius.circular(radius);
-    Widget content = Padding(padding: padding, child: child);
+    Widget content = Padding(
+      padding: padding,
+      child: contentMaxWidth == null
+          ? child
+          : Align(
+              alignment: AlignmentDirectional.centerStart,
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: contentMaxWidth!),
+                child: child,
+              ),
+            ),
+    );
     if (onTap != null || onLongPress != null) {
       content = Material(
         type: MaterialType.transparency,
@@ -121,6 +139,7 @@ class GlassScaffold extends StatelessWidget {
     this.bottom,
     this.navigationBar,
     this.sideRail,
+    this.maxWidth,
   });
 
   final Widget body;
@@ -128,13 +147,20 @@ class GlassScaffold extends StatelessWidget {
   final Widget? navigationBar;
   final Widget? sideRail;
 
+  /// A narrower column than the screen's usual one, e.g. `kFormMaxWidth`
+  /// for a form screen on a tablet.
+  final double? maxWidth;
+
   @override
   Widget build(BuildContext context) {
     // Screens pad themselves by the phone gutter; add the rest on big screens.
     final extraPadding = context.pagePadding - AppSpacing.gutter;
+    final width = maxWidth == null
+        ? context.contentMaxWidth
+        : math.min(context.contentMaxWidth, maxWidth! + extraPadding * 2);
     Widget content = Center(
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: context.contentMaxWidth),
+        constraints: BoxConstraints(maxWidth: width),
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: extraPadding),
           child: Column(

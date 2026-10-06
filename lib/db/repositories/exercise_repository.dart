@@ -1,6 +1,66 @@
+import 'dart:convert';
+
 import 'package:sqflite/sqflite.dart';
 
 import '../../models/exercise.dart';
+
+/// Where an exercise is used. Any use blocks deleting it
+/// ([ExerciseRepository.deleteCustom]); hiding it is always allowed.
+class ExerciseUsage {
+  const ExerciseUsage({this.workouts = 0, this.routines = 0, this.goals = 0});
+
+  /// Workouts with a set of it, those in Recently deleted included (they can
+  /// still be restored).
+  final int workouts;
+  final int routines;
+  final int goals;
+
+  bool get isUsed => workouts > 0 || routines > 0 || goals > 0;
+}
+
+/// Thrown when deleting an exercise that is still used somewhere.
+class ExerciseInUseException implements Exception {
+  const ExerciseInUseException(this.usage);
+  final ExerciseUsage usage;
+
+  @override
+  String toString() => 'ExerciseInUseException(workouts: ${usage.workouts}, '
+      'routines: ${usage.routines}, goals: ${usage.goals})';
+}
+
+/// Thrown when merging an exercise that the workout still open on this
+/// phone uses: its screen holds the exercise, so it must finish first.
+class ExerciseInWorkoutException implements Exception {
+  const ExerciseInWorkoutException();
+
+  @override
+  String toString() => 'ExerciseInWorkoutException';
+}
+
+/// What [ExerciseRepository.mergeCustom] moved.
+class ExerciseMergeResult {
+  const ExerciseMergeResult({
+    this.sets = 0,
+    this.routineItems = 0,
+    this.goals = 0,
+    this.aliases = 0,
+    this.photoToDelete,
+  });
+
+  final int sets;
+
+  /// Routine items moved; one in a routine that had both is dropped and
+  /// not counted.
+  final int routineItems;
+  final int goals;
+
+  /// Aliases moved or learned (the name it was imported under).
+  final int aliases;
+
+  /// The merged exercise's photo, when it wasn't carried over: the caller
+  /// deletes the file.
+  final String? photoToDelete;
+}
 
 class ExerciseRepository {
   ExerciseRepository(this._db);
@@ -32,4 +92,172 @@ class ExerciseRepository {
         where: 'id = ?',
         whereArgs: [exerciseId],
       );
+
+  /// Changes the name, muscle group and equipment of an exercise the
+  /// lifter created. Library rows belong to the asset, so they are left
+  /// alone.
+  Future<void> updateCustom(String exerciseId,
+          {required String name, required String muscleGroup, required String equipmentType}) =>
+      _db.update(
+        table,
+        {'name': name, 'muscle_group': muscleGroup, 'equipment_type': equipmentType},
+        where: 'id = ? AND is_custom = 1',
+        whereArgs: [exerciseId],
+      );
+
+  /// Hides an exercise from the library (`archived_at` = [at]) or, with
+  /// null, shows it again. History keeps it either way.
+  Future<void> setArchived(String exerciseId, DateTime? at) => _db.update(
+        table,
+        {'archived_at': at?.millisecondsSinceEpoch},
+        where: 'id = ?',
+        whereArgs: [exerciseId],
+      );
+
+  Future<ExerciseUsage> usage(String exerciseId) => _usage(_db, exerciseId);
+
+  static Future<ExerciseUsage> _usage(DatabaseExecutor db, String id) async {
+    Future<int> count(String sql) async =>
+        Sqflite.firstIntValue(await db.rawQuery(sql, [id]))!;
+    return ExerciseUsage(
+      workouts: await count(
+          'SELECT COUNT(DISTINCT session_id) FROM set_entries WHERE exercise_id = ?'),
+      routines: await count(
+          'SELECT COUNT(DISTINCT routine_id) FROM routine_exercises WHERE exercise_id = ?'),
+      goals: await count('SELECT COUNT(*) FROM goals WHERE target_exercise_id = ?'),
+    );
+  }
+
+  /// Merges the custom exercise [fromId] into [intoId] (any exercise) in
+  /// one transaction (logging.md §13.1):
+  /// - its sets move; in a workout that has both, they are numbered after
+  ///   [intoId]'s so numbers don't collide;
+  /// - its routine items move, except in a routine that has both, where
+  ///   it is dropped and the order closed up;
+  /// - its goals and import aliases move, and the name an import created
+  ///   it under becomes an alias, so importing that file again matches;
+  /// - its notes and photo go to [intoId] when that has none;
+  /// - then it is deleted.
+  ///
+  /// Throws [ArgumentError] unless [fromId] is a custom exercise and
+  /// [intoId] another exercise, and [ExerciseInWorkoutException] while an
+  /// unfinished workout (or its routine) uses [fromId].
+  Future<ExerciseMergeResult> mergeCustom(String fromId, String intoId) =>
+      _db.transaction((txn) async {
+        if (fromId == intoId) throw ArgumentError.value(intoId, 'intoId', 'is the same exercise');
+        final fromRows =
+            await txn.query(table, where: 'id = ? AND is_custom = 1', whereArgs: [fromId]);
+        if (fromRows.isEmpty) {
+          throw ArgumentError.value(fromId, 'fromId', 'only custom exercises can be merged');
+        }
+        final intoRows = await txn.query(table, where: 'id = ?', whereArgs: [intoId]);
+        if (intoRows.isEmpty) throw ArgumentError.value(intoId, 'intoId', 'no such exercise');
+        final from = Exercise.fromMap(fromRows.single);
+        final into = Exercise.fromMap(intoRows.single);
+
+        const open =
+            'SELECT id FROM workout_sessions WHERE finished_at IS NULL AND deleted_at IS NULL';
+        final inWorkout = Sqflite.firstIntValue(await txn.rawQuery(
+            'SELECT (SELECT COUNT(*) FROM set_entries WHERE exercise_id = ? '
+            'AND session_id IN ($open)) + '
+            '(SELECT COUNT(*) FROM routine_exercises WHERE exercise_id = ? AND routine_id IN '
+            '(SELECT routine_id FROM workout_sessions WHERE id IN ($open)))',
+            [fromId, fromId]))!;
+        if (inWorkout > 0) throw const ExerciseInWorkoutException();
+
+        // Sets: numbered after the other exercise's in workouts with both.
+        final shared = await txn.rawQuery(
+            'SELECT session_id, MAX(set_number) AS last FROM set_entries WHERE exercise_id = ? '
+            'AND session_id IN (SELECT session_id FROM set_entries WHERE exercise_id = ?) '
+            'GROUP BY session_id',
+            [intoId, fromId]);
+        for (final r in shared) {
+          await txn.rawUpdate(
+              'UPDATE set_entries SET set_number = set_number + ? '
+              'WHERE session_id = ? AND exercise_id = ?',
+              [r['last'], r['session_id'], fromId]);
+        }
+        final sets = await txn.update('set_entries', {'exercise_id': intoId},
+            where: 'exercise_id = ?', whereArgs: [fromId]);
+
+        // Routine items: one per routine.
+        final both = await txn.rawQuery(
+            'SELECT DISTINCT routine_id FROM routine_exercises WHERE exercise_id = ? '
+            'AND routine_id IN (SELECT routine_id FROM routine_exercises WHERE exercise_id = ?)',
+            [fromId, intoId]);
+        for (final r in both) {
+          final routineId = r['routine_id'] as String;
+          await txn.delete('routine_exercises',
+              where: 'routine_id = ? AND exercise_id = ?', whereArgs: [routineId, fromId]);
+          final items = await txn.query('routine_exercises',
+              columns: ['id'], where: 'routine_id = ?', whereArgs: [routineId],
+              orderBy: 'order_in_routine, rowid');
+          for (final (i, item) in items.indexed) {
+            await txn.update('routine_exercises', {'order_in_routine': i},
+                where: 'id = ?', whereArgs: [item['id']]);
+          }
+        }
+        final routineItems = await txn.update('routine_exercises', {'exercise_id': intoId},
+            where: 'exercise_id = ?', whereArgs: [fromId]);
+
+        final goals = await txn.update('goals', {'target_exercise_id': intoId},
+            where: 'target_exercise_id = ?', whereArgs: [fromId]);
+        var aliases = await txn.update('exercise_aliases', {'exercise_id': intoId},
+            where: 'exercise_id = ?', whereArgs: [fromId]);
+        // An import that created it: its name now means the other exercise,
+        // and Undo no longer looks for it.
+        final batches =
+            await txn.query('import_batches', where: 'created_exercise_ids IS NOT NULL');
+        for (final b in batches) {
+          final ids = _ids(b['created_exercise_ids']);
+          if (!ids.remove(fromId)) continue;
+          await txn.update('import_batches',
+              {'created_exercise_ids': ids.isEmpty ? null : jsonEncode(ids)},
+              where: 'id = ?', whereArgs: [b['id']]);
+          await txn.insert('exercise_aliases',
+              {'source': b['source'], 'external_name': from.name, 'exercise_id': intoId},
+              conflictAlgorithm: ConflictAlgorithm.replace);
+          aliases++;
+        }
+
+        final carryPhoto = into.machinePhotoUrl == null && from.machinePhotoUrl != null;
+        final carried = {
+          if (into.notes == null && from.notes != null) 'notes': from.notes,
+          if (carryPhoto) 'machine_photo_url': from.machinePhotoUrl,
+        };
+        if (carried.isNotEmpty) {
+          await txn.update(table, carried, where: 'id = ?', whereArgs: [intoId]);
+        }
+        await txn.delete(table, where: 'id = ?', whereArgs: [fromId]);
+        return ExerciseMergeResult(
+          sets: sets,
+          routineItems: routineItems,
+          goals: goals,
+          aliases: aliases,
+          photoToDelete: carryPhoto ? null : from.machinePhotoUrl,
+        );
+      });
+
+  /// A JSON list of ids (`import_batches.created_exercise_ids`); anything
+  /// unreadable is an empty list.
+  static List<String> _ids(Object? json) {
+    try {
+      return List<String>.from(jsonDecode(json as String) as List);
+    } on Object {
+      return [];
+    }
+  }
+
+  /// Deletes an exercise the lifter created, if nothing uses it. Throws
+  /// [ExerciseInUseException] when a workout (Recently deleted included),
+  /// routine or goal still does; the check and the delete share a
+  /// transaction. Returns whether a row was deleted (false for a library
+  /// exercise or an unknown id).
+  Future<bool> deleteCustom(String exerciseId) => _db.transaction((txn) async {
+        final usage = await _usage(txn, exerciseId);
+        if (usage.isUsed) throw ExerciseInUseException(usage);
+        final n =
+            await txn.delete(table, where: 'id = ? AND is_custom = 1', whereArgs: [exerciseId]);
+        return n > 0;
+      });
 }

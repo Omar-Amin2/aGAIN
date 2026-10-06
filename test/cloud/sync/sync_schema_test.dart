@@ -253,6 +253,28 @@ void main() {
       expect(SyncSchema.of(SyncEntity.session).trackedColumns(7), isNot(contains('last_active_at')));
     });
 
+    test("v5 (p6-data's import, notes, supersets, folders) is placed", () {
+      // The import helpers stay on the phone that imported.
+      expect(SyncSchema.localOnlyTables.keys, containsAll(['import_batches', 'exercise_aliases']));
+      final session = SyncSchema.of(SyncEntity.session);
+      expect(session.trackedColumns(5), containsAll(['import_source', 'import_key', 'notes']));
+      // It points at a local-only row, so another phone's foreign key would
+      // refuse the workout.
+      expect(session.trackedColumns(7), isNot(contains('import_batch')));
+      expect(session.localOnly, contains('import_batch'));
+      final row = {'id': 's', 'date': 1, 'import_source': 'strong', 'import_key': 'k', 'import_batch': 'b'};
+      final fields = SyncCodec.rowToFields(session, row);
+      expect(fields, {'date': 1, 'importSource': 'strong', 'importKey': 'k'});
+      expect(SyncCodec.fieldsToRow(session, {...fields, 'importBatch': 'b'}), isNot(contains('import_batch')),
+          reason: "a newer app's field never reaches the column");
+      expect(SyncSchema.of(SyncEntity.routine).trackedColumns(5), contains('folder'));
+      expect(SyncSchema.of(SyncEntity.routine).trackedChildColumns(5), contains('superset_group'));
+      expect(SyncSchema.of(SyncEntity.set).trackedColumns(5), contains('superset_group'));
+      // Recently deleted is a synced field; deleting for good is a tombstone.
+      final deletedAt = session.field('deletedAt')!;
+      expect((deletedAt.column, deletedAt.sticky), ('deleted_at', false));
+    });
+
     test('programs are an entity, pulled before the routines that point at them', () {
       final order = SyncSchema.entities.map((s) => s.entity).toList();
       expect(order, contains(SyncEntity.program));

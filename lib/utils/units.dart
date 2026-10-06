@@ -48,8 +48,10 @@ String formatCompact(double v) {
 /// 1 -> "1 set", 3 -> "3 sets".
 String plural(int n, String noun) => '$n $noun${n == 1 ? '' : 's'}';
 
-/// Length of a workout: "48 min", "1h 04m".
+/// Length of a workout: "48 min", "1h 04m"; "—" for 0, an unknown length
+/// (an imported workout whose file had none).
 String formatWorkoutLength(int seconds) {
+  if (seconds <= 0) return '—';
   final minutes = (seconds / 60).round();
   if (minutes < 60) return '$minutes min';
   return '${minutes ~/ 60}h ${(minutes % 60).toString().padLeft(2, '0')}m';

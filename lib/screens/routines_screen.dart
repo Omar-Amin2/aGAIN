@@ -11,6 +11,7 @@ import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
+import '../widgets/routine_share_sheets.dart';
 import 'exercise_library_screen.dart';
 import 'routine_builder_screen.dart';
 import 'workout_launcher.dart';
@@ -68,7 +69,7 @@ class RoutinesScreen extends StatelessWidget {
   }
 }
 
-enum _RoutineAction { start, edit, delete }
+enum _RoutineAction { start, edit, share, delete }
 
 class _RoutineCard extends StatelessWidget {
   const _RoutineCard({required this.routine});
@@ -143,12 +144,15 @@ class _RoutineCard extends StatelessWidget {
               onSelected: (a) => switch (a) {
                 _RoutineAction.start => startWorkout(context, routine: routine),
                 _RoutineAction.edit => openRoutineBuilder(context, routine: routine),
+                _RoutineAction.share => shareRoutine(context, routine),
                 _RoutineAction.delete => _delete(context),
               },
               itemBuilder: (_) => [
                 if (items.isNotEmpty)
                   const PopupMenuItem(value: _RoutineAction.start, child: Text('Start workout')),
                 const PopupMenuItem(value: _RoutineAction.edit, child: Text('Edit')),
+                if (items.isNotEmpty)
+                  const PopupMenuItem(value: _RoutineAction.share, child: Text('Share')),
                 PopupMenuItem(
                   value: _RoutineAction.delete,
                   child: Text('Delete', style: TextStyle(color: p.dangerText)),

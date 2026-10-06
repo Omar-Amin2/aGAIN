@@ -1,0 +1,565 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:workout_tracker/models/routine.dart';
+import 'package:workout_tracker/models/routine_exercise.dart';
+import 'package:workout_tracker/screens/backup_screen.dart';
+import 'package:workout_tracker/screens/exercise_library_screen.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/screens/routine_builder_screen.dart';
+import 'package:workout_tracker/screens/routines_screen.dart';
+import 'package:workout_tracker/screens/settings_screen.dart';
+import 'package:workout_tracker/services/backup/backup_format.dart';
+import 'package:workout_tracker/services/backup/backup_service.dart';
+import 'package:workout_tracker/services/document_picker.dart';
+import 'package:workout_tracker/services/file_sharer.dart';
+import 'package:workout_tracker/services/routine_share.dart';
+import 'package:workout_tracker/widgets/buttons.dart';
+import 'package:workout_tracker/widgets/common.dart';
+
+import '../support/fonts.dart';
+import '../support/harness.dart';
+
+final _start = DateTime(2026, 1, 5, 18);
+
+/// A finished "Push" workout: two bench sets and, with [custom], a set of
+/// the custom exercise "Meadows Row".
+Future<void> _seedWorkout(Database db, {bool custom = false}) async {
+  final ms = _start.millisecondsSinceEpoch;
+  await db.insert('routines', {'id': 'push', 'name': 'Push', 'created_at': ms});
+  await db.insert('routine_exercises', {
+    'id': 'push-1', 'routine_id': 'push', 'exercise_id': 'seed-bench-press', 'target_sets': 3,
+    'target_reps': 5, 'target_weight': 100, 'order_in_routine': 0,
+  });
+  await db.insert('workout_sessions', {
+    'id': 's', 'date': ms, 'duration_seconds': 3600, 'finished_at': ms + 3600000, 'name': 'Push',
+    'routine_id': 'push',
+  });
+  for (var n = 1; n <= 2; n++) {
+    await db.insert('set_entries', {
+      'id': 'e$n', 'session_id': 's', 'exercise_id': 'seed-bench-press', 'actual_reps': 5,
+      'actual_weight': 100, 'set_number': n, 'logged_at': ms + n * 60000,
+    });
+  }
+  if (custom) {
+    await db.insert('exercises', {
+      'id': 'meadows', 'name': 'Meadows Row', 'muscle_group': 'Back',
+      'equipment_type': 'Barbell', 'is_custom': 1,
+    });
+    await db.insert('set_entries', {
+      'id': 'm1', 'session_id': 's', 'exercise_id': 'meadows', 'actual_reps': 10,
+      'actual_weight': 40, 'set_number': 1, 'logged_at': ms + 600000,
+    });
+  }
+}
+
+Future<void> _openSettings(WidgetTester tester) async {
+  await tester.tap(find.byType(UserAvatar));
+  await tester.pumpAndSettle();
+  expect(find.byType(SettingsScreen), findsOneWidget);
+}
+
+Future<void> _tapRow(WidgetTester tester, String text) async {
+  await tester.ensureVisible(find.text(text));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(text));
+  await tester.pumpAndSettle();
+}
+
+/// Lets real file I/O finish (fake time never does), pumping frames until
+/// [done].
+Future<void> _pumpUntil(WidgetTester tester, bool Function() done) async {
+  for (var i = 0; i < 300 && !done(); i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  expect(done(), isTrue, reason: 'timed out');
+}
+
+Future<void> _openBackup(WidgetTester tester) async {
+  await _openSettings(tester);
+  await _tapRow(tester, 'Back up and restore');
+  expect(find.byType(BackupScreen), findsOneWidget);
+  // The safety copy list loads from disk.
+  await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  setUpAll(loadAppFonts);
+
+  group('Back up and restore', () {
+    testWidgets('Back up sends one .wtbackup to the share sheet, and Settings shows when',
+        (tester) async {
+      final app = await pumpApp(tester, seed: (db) => _seedWorkout(db, custom: true));
+      await _openSettings(tester);
+      expect(find.text('Everything in one file, for safekeeping or a new phone'), findsOneWidget);
+      await _tapRow(tester, 'Back up and restore');
+      expect(find.text('No backup from this phone yet'), findsOneWidget);
+      expect(find.text('1 workout · 1 routine'), findsOneWidget);
+
+      await tester.tap(find.text('Back up to a file'));
+      await _pumpUntil(tester, () => app.sharer.shared.isNotEmpty);
+      await tester.pumpAndSettle();
+      final (path, bytes, mime) = app.sharer.shared.single;
+      expect(p.basename(path), matches(RegExp(r'^workout_tracker_\d{4}-\d\d-\d\d\.wtbackup$')));
+      expect(mime, BackupFormat.mimeType);
+      expect(find.text('Backed up 1 workout and 1 routine.'), findsOneWidget);
+      expect(find.textContaining('Last backup: '), findsOneWidget);
+
+      // The file reads back with everything in it.
+      final preview = (await tester.runAsync(() => app.backup.inspect(Uint8List.fromList(bytes))))!;
+      expect(preview.backupCount('workouts'), 1);
+      expect(preview.backupCount('custom_exercises'), 1);
+      expect(preview.backupCount('sets'), 3);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Last backup: '), findsOneWidget, reason: 'the Settings row');
+    });
+
+    testWidgets('a backup is checked, summed up, and restored over this phone\'s data',
+        (tester) async {
+      final app = await pumpApp(tester, seed: _seedWorkout);
+      final backup = (await tester.runAsync(app.backup.createBackup))!;
+      final bytes = (await tester.runAsync(backup.file.readAsBytes))!;
+      // Afterwards the workout is deleted for good and a routine added.
+      await app.db.db.delete('workout_sessions');
+      await app.routines.save(Routine(id: 'legs', name: 'Legs', createdAt: _start), const [
+        RoutineExercise(id: 'l1', routineId: 'legs', exerciseId: 'seed-back-squat', targetSets: 3,
+            targetReps: 5, targetWeight: 100, orderInRoutine: 0),
+      ]);
+      await app.history.load();
+      expect(app.history.sessions, isEmpty);
+
+      app.picker.next = PickedDocument(name: 'my backup.wtbackup', bytes: bytes);
+      await _openBackup(tester);
+      await tester.tap(find.text('Choose a backup file'));
+      await _pumpUntil(tester, () => find.text('Restore this backup?').evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('my backup.wtbackup'), findsOneWidget);
+      Finder row(String label) => find.ancestor(of: find.text(label), matching: find.byType(Row)).first;
+      expect(find.descendant(of: row('Workouts'), matching: find.text('1')), findsOneWidget);
+      expect(find.descendant(of: row('Workouts'), matching: find.text('0')), findsOneWidget);
+      expect(find.descendant(of: row('Routines'), matching: find.text('2')), findsOneWidget);
+
+      await tester.tap(find.text('Restore'));
+      await tester.pumpAndSettle();
+      expect(find.text('Replace this phone\'s data?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Replace'));
+      await _pumpUntil(tester, () => find.byType(BackupScreen).evaluate().isEmpty);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(find.textContaining('Restored the backup from'), findsOneWidget);
+      expect(app.history.sessions.map((s) => s.id), ['s']);
+      expect(app.routines.routines.map((r) => r.name), ['Push']);
+      final copies = (await tester.runAsync(app.backup.safetyCopies))!;
+      expect(copies, hasLength(1), reason: 'what was here before is kept');
+
+      // The safety copy is offered next time, and brings Legs back.
+      await _tapRow(tester, 'Back up and restore');
+      await _pumpUntil(tester, () => find.textContaining('Before the restore of').evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.textContaining('Before the restore of'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Before the restore of'));
+      await _pumpUntil(tester, () => find.text('Restore this backup?').evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: row('Routines'), matching: find.text('2')), findsOneWidget);
+    });
+
+    testWidgets('a share sheet closed without saving is no backup', (tester) async {
+      final app = await pumpApp(tester, seed: _seedWorkout);
+      app.sharer.outcome = ShareOutcome.dismissed;
+      await _openBackup(tester);
+      await tester.tap(find.text('Back up to a file'));
+      await _pumpUntil(tester, () => app.sharer.shared.isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Backed up'), findsNothing);
+      expect(find.text('No backup from this phone yet'), findsOneWidget);
+      expect(app.backup.lastBackupAt.value, isNull);
+      expect(app.prefs.containsKey(BackupService.lastBackupKey), isFalse);
+
+      // When the platform can't tell, it counts, said less firmly.
+      app.sharer.outcome = ShareOutcome.unknown;
+      await tester.tap(find.text('Back up to a file'));
+      await _pumpUntil(tester, () => app.sharer.shared.length == 2);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('handed over. Check that it was saved.'), findsOneWidget);
+      expect(app.backup.lastBackupAt.value, isNotNull);
+    });
+
+    testWidgets('the summary warns that an unfinished workout will be replaced; Merge keeps it',
+        (tester) async {
+      final app = await pumpApp(tester, seed: _seedWorkout);
+      final backup = (await tester.runAsync(app.backup.createBackup))!;
+      app.picker.next = PickedDocument(
+          name: 'b.wtbackup', bytes: (await tester.runAsync(backup.file.readAsBytes))!);
+      await app.db.db.insert('workout_sessions', {'id': 'open', 'date': 1});
+      await _openBackup(tester);
+      await tester.tap(find.text('Choose a backup file'));
+      await _pumpUntil(tester, () => find.text('Restore this backup?').evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      const warning = 'The workout you haven\'t finished on this phone will be replaced too.';
+      expect(find.text(warning, skipOffstage: false), findsOneWidget);
+      await tester.tap(find.text('Merge').first);
+      await tester.pumpAndSettle();
+      expect(find.text(warning, skipOffstage: false), findsNothing,
+          reason: 'a merge keeps it');
+      expect(find.textContaining('Merge: the backup\'s workouts', skipOffstage: false),
+          findsOneWidget);
+    });
+
+    testWidgets('Merge adds the backup\'s workouts and keeps this phone\'s', (tester) async {
+      final app = await pumpApp(tester, seed: _seedWorkout);
+      final backup = (await tester.runAsync(app.backup.createBackup))!;
+      final bytes = (await tester.runAsync(backup.file.readAsBytes))!;
+      // Since the backup: the workout went for good, and a new one and a
+      // routine were added here.
+      await app.db.db.delete('workout_sessions');
+      await app.db.db.insert('workout_sessions',
+          {'id': 'later', 'date': _start.millisecondsSinceEpoch + 86400000,
+            'finished_at': _start.millisecondsSinceEpoch + 86400000 + 3600000});
+      await app.db.db.insert('set_entries', {
+        'id': 'later-1', 'session_id': 'later', 'exercise_id': 'seed-back-squat',
+        'actual_reps': 5, 'actual_weight': 120, 'set_number': 1,
+      });
+      await app.routines.save(Routine(id: 'legs', name: 'Legs', createdAt: _start), const [
+        RoutineExercise(id: 'l1', routineId: 'legs', exerciseId: 'seed-back-squat', targetSets: 3,
+            targetReps: 5, targetWeight: 100, orderInRoutine: 0),
+      ]);
+      await app.history.load();
+
+      app.picker.next = PickedDocument(name: 'b.wtbackup', bytes: bytes);
+      await _openBackup(tester);
+      await tester.tap(find.text('Choose a backup file'));
+      await _pumpUntil(tester, () => find.text('Restore this backup?').evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Merge').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(GlassButton, 'Merge'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add the backup to this phone?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Merge'));
+      await _pumpUntil(tester, () => find.byType(BackupScreen).evaluate().isEmpty);
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Added 1 workout and 0 routines from the backup'), findsOneWidget);
+      expect(app.history.sessions.map((s) => s.id).toSet(), {'s', 'later'});
+      expect(app.routines.routines.map((r) => r.name).toSet(), {'Push', 'Legs'});
+      expect((await tester.runAsync(app.backup.safetyCopies))!, hasLength(1));
+    });
+
+    testWidgets('weekly copies are listed and open like a backup', (tester) async {
+      final app = await pumpApp(tester, seed: _seedWorkout);
+      expect(await tester.runAsync(app.backup.writeWeeklyCopyIfDue), isNotNull);
+      await _openBackup(tester);
+      await _pumpUntil(tester,
+          () => find.text('Weekly copies on this phone', skipOffstage: false).evaluate().isNotEmpty);
+      await tester.scrollUntilVisible(find.text('Weekly copies on this phone'), 200,
+          scrollable: find.byType(Scrollable).first);
+      final copy = find.textContaining('Copy of ');
+      expect(copy, findsOneWidget);
+      await tester.tap(copy);
+      await _pumpUntil(tester, () => find.text('Restore this backup?').evaluate().isNotEmpty);
+    });
+
+    testWidgets('a file that isn\'t a backup is explained and changes nothing', (tester) async {
+      final app = await pumpApp(tester, seed: _seedWorkout);
+      app.picker.next =
+          PickedDocument(name: 'strong.csv', bytes: Uint8List.fromList(utf8.encode('Date,Workout Name\n')));
+      await _openBackup(tester);
+      await tester.tap(find.text('Choose a backup file'));
+      await _pumpUntil(tester, () => find.byType(InlineError).evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('This file isn\'t a Workout Tracker backup.'), findsOneWidget);
+      expect(find.text('Back up and restore'), findsOneWidget, reason: 'still the start page');
+      expect(app.history.sessions, hasLength(1));
+      expect((await tester.runAsync(app.backup.safetyCopies))!, isEmpty);
+    });
+
+    testWidgets('the screen and the summary fit a 360 dp phone at text scale 1.3', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final app = await pumpApp(tester, size: const Size(360, 640), seed: _seedWorkout);
+      final backup = (await tester.runAsync(app.backup.createBackup))!;
+      app.picker.next = PickedDocument(
+          name: 'workout_tracker_2026-01-05.wtbackup',
+          bytes: (await tester.runAsync(backup.file.readAsBytes))!);
+      await app.db.db.insert('workout_sessions', {'id': 'open', 'date': 1});
+      await _openBackup(tester);
+      await tester.ensureVisible(find.text('Choose a backup file'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Choose a backup file'));
+      await _pumpUntil(tester, () => find.text('Restore this backup?').evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+          find.textContaining('haven\'t finished on this phone will be replaced'), 100,
+          scrollable: find.byType(Scrollable).first);
+      // Back returns to the start page, not to Settings.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Back up to a file'), findsOneWidget);
+      // A RenderFlex overflow would have failed the test by now.
+    });
+  });
+
+  group('Home backup nudge', () {
+    Future<void> seedWorkouts(Database db, int n) async {
+      for (var i = 0; i < n; i++) {
+        final ms = _start.millisecondsSinceEpoch - i * 86400000;
+        await db.insert('workout_sessions',
+            {'id': 'w$i', 'date': ms, 'finished_at': ms + 3600000, 'duration_seconds': 3600});
+        await db.insert('set_entries', {
+          'id': 'w$i-1', 'session_id': 'w$i', 'exercise_id': 'seed-back-squat',
+          'actual_reps': 5, 'actual_weight': 100, 'set_number': 1,
+        });
+      }
+    }
+
+    testWidgets('with 10 workouts and no backup, Home suggests one; Not now hides it',
+        (tester) async {
+      final app = await pumpApp(tester, seed: (db) => seedWorkouts(db, 10));
+      expect(find.text('Back up your workouts'), findsOneWidget);
+      expect(find.textContaining('10 workouts live only on this phone'), findsOneWidget);
+      await tester.tap(find.byTooltip('Not now'));
+      await tester.pumpAndSettle();
+      expect(find.text('Back up your workouts'), findsNothing);
+      expect(app.prefs.getInt(BackupService.nudgeDismissedKey), isNotNull);
+    });
+
+    testWidgets('Back up opens the backup screen, and a backup ends the nudge', (tester) async {
+      final app = await pumpApp(tester, seed: (db) => seedWorkouts(db, 12));
+      await tester.tap(find.widgetWithText(GlassButton, 'Back up'));
+      await tester.pumpAndSettle();
+      expect(find.byType(BackupScreen), findsOneWidget);
+      await tester.tap(find.text('Back up to a file'));
+      await _pumpUntil(tester, () => app.sharer.shared.isNotEmpty);
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Back up your workouts'), findsNothing);
+    });
+
+    testWidgets('fewer than 10 workouts: no nudge', (tester) async {
+      await pumpApp(tester, seed: (db) => seedWorkouts(db, 9));
+      expect(find.text('Back up your workouts'), findsNothing);
+    });
+  });
+
+  group('Routine sharing', () {
+    Future<void> openRoutines(WidgetTester tester) async {
+      Navigator.of(tester.element(find.byType(MainShell)))
+          .push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: RoutinesScreen())));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a routine goes out as a message, with weights only when asked', (tester) async {
+      final app = await pumpApp(tester, seed: _seedWorkout);
+      await openRoutines(tester);
+      await tester.tap(find.byTooltip('More'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Share'));
+      await tester.pumpAndSettle();
+      expect(find.text('Share Push'), findsOneWidget);
+      expect(find.text('1. Barbell Bench Press: 3 × 5, rest 1:30'), findsOneWidget);
+
+      await tester.tap(find.text('Share as a message'));
+      await tester.pumpAndSettle();
+      final text = app.sharer.sharedText.single;
+      expect(text, startsWith('Push\n1. Barbell Bench Press: 3 × 5, rest 1:30\n'));
+      expect(SharedRoutine.decode(text).exercises.single.weightKg, isNull);
+
+      await tester.tap(find.text('Include my weights'));
+      await tester.pumpAndSettle();
+      expect(find.text('1. Barbell Bench Press: 3 × 5 at 100 kg, rest 1:30'), findsOneWidget);
+      await tester.tap(find.text('Share as a message'));
+      await tester.pumpAndSettle();
+      expect(SharedRoutine.decode(app.sharer.sharedText.last).exercises.single.weightKg, 100);
+
+      await tester.tap(find.text('As a file'));
+      await _pumpUntil(tester, () => app.sharer.shared.isNotEmpty);
+      final (path, bytes, mime) = app.sharer.shared.single;
+      expect(p.basename(path), 'Push.wtroutine');
+      expect(mime, SharedRoutine.mimeType);
+      expect(SharedRoutine.decode(utf8.decode(bytes)).name, 'Push');
+    });
+
+    testWidgets('a pasted routine is previewed and added, its new exercise created',
+        (tester) async {
+      final app = await pumpApp(tester);
+      final message = const SharedRoutine(name: 'Back Day', exercises: [
+        SharedExercise(exerciseId: 'seed-lat-pulldown', name: 'Lat Pulldown', muscleGroup: 'Back',
+            equipment: 'Cable', sets: 3, reps: 10),
+        SharedExercise(exerciseId: 'someone-elses-id', name: 'Meadows Row', muscleGroup: 'Back',
+            equipment: 'Barbell', sets: 3, reps: 8, repsMax: 12),
+      ]).encodeText(app.settings.unit);
+
+      await _openSettings(tester);
+      await _tapRow(tester, 'Add a shared routine');
+      expect(tester.widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Add routine')).onPressed,
+          isNull);
+      await tester.enterText(find.widgetWithText(TextField, 'Shared routine'), message);
+      await tester.pumpAndSettle();
+      expect(find.text('Back Day'), findsOneWidget);
+      expect(find.text('2 exercises · 1 new exercise to add'), findsOneWidget);
+      expect(find.textContaining('On this phone · 3 × 10'), findsOneWidget);
+      expect(find.textContaining('New exercise · 3 × 8–12'), findsOneWidget);
+      await tester.ensureVisible(find.text('Add routine'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add routine'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Added Back Day to your routines.'), findsOneWidget);
+      final routine = app.routines.routines.single;
+      final items = app.routines.itemsFor(routine.id);
+      expect(items.first.exerciseId, 'seed-lat-pulldown');
+      final meadows = app.library.find(items.last.exerciseId)!;
+      expect([meadows.name, meadows.isCustom], ['Meadows Row', true]);
+      expect(items.last.targetRepsLabel, '8–12');
+    });
+
+    testWidgets('a .wtroutine file is added through Choose a file', (tester) async {
+      final app = await pumpApp(tester);
+      const shared = SharedRoutine(name: 'Back Day', exercises: [
+        SharedExercise(exerciseId: 'seed-lat-pulldown', name: 'Lat Pulldown', muscleGroup: 'Back',
+            equipment: 'Cable', sets: 3, reps: 10),
+      ]);
+      app.picker.next = PickedDocument(
+          name: 'Back Day.wtroutine', bytes: Uint8List.fromList(shared.encodeFile()));
+      await _openSettings(tester);
+      await _tapRow(tester, 'Add a shared routine');
+      await _tapRow(tester, 'Choose a file');
+      expect(app.picker.picks, 1);
+      expect(find.text('Back Day'), findsOneWidget);
+      await tester.ensureVisible(find.text('Add routine'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add routine'));
+      await tester.pumpAndSettle();
+      expect(find.text('Added Back Day to your routines.'), findsOneWidget);
+      expect(app.routines.itemsFor(app.routines.routines.single.id).single.exerciseId,
+          'seed-lat-pulldown');
+
+      // A file that isn't text, or isn't a routine, says so.
+      app.picker.next = PickedDocument(name: 'photo.jpg', bytes: Uint8List.fromList([0xff, 0xd8, 0xff]));
+      await _tapRow(tester, 'Add a shared routine');
+      await _tapRow(tester, 'Choose a file');
+      expect(find.text('This file isn\'t a shared routine.'), findsOneWidget);
+    });
+
+    testWidgets('a routine shared nowhere (sheet closed) doesn\'t say Shared', (tester) async {
+      final app = await pumpApp(tester, seed: _seedWorkout);
+      app.sharer.outcome = ShareOutcome.dismissed;
+      await openRoutines(tester);
+      await tester.tap(find.byTooltip('More'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Share'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Share as a message'));
+      await tester.pumpAndSettle();
+      expect(app.sharer.sharedText, hasLength(1));
+      expect(find.text('Shared.'), findsNothing);
+    });
+
+    testWidgets('pasting something else says why', (tester) async {
+      await pumpApp(tester);
+      await _openSettings(tester);
+      await _tapRow(tester, 'Add a shared routine');
+      await tester.enterText(find.widgetWithText(TextField, 'Shared routine'), 'see you at the gym');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('No shared routine here.'), findsOneWidget);
+    });
+  });
+
+  group('Exercise merge', () {
+    Future<void> openExercise(WidgetTester tester, String name) async {
+      Navigator.of(tester.element(find.byType(MainShell)))
+          .push(MaterialPageRoute<void>(builder: (_) => const ExerciseLibraryScreen()));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).first, name);
+      await tester.pump();
+      await tester.tap(find.text(name).last);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a custom exercise merges into the one picked, history and all', (tester) async {
+      final app = await pumpApp(tester, seed: (db) => _seedWorkout(db, custom: true));
+      await openExercise(tester, 'Meadows Row');
+      await tester.tap(find.byTooltip('More for Meadows Row'));
+      await tester.pumpAndSettle();
+      await _tapRow(tester, 'Merge into…');
+      expect(find.text('Merge Meadows Row into…'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'Search the library'), 'seated row');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Seated Cable Row').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Merge into Seated Cable Row?'), findsOneWidget);
+      expect(find.textContaining('Everything that uses Meadows Row (1 workout) moves to Seated Cable Row'),
+          findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Merge'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Merged Meadows Row into Seated Cable Row.'), findsOneWidget);
+      expect(find.byTooltip('More for Meadows Row'), findsNothing,
+          reason: 'the details sheet closed');
+      expect(app.library.find('meadows'), isNull);
+      expect(app.history.setsFor('s').map((e) => e.exerciseId),
+          containsAll(['seed-bench-press', 'seed-seated-cable-row']));
+    });
+
+    testWidgets('in a workout, a custom exercise can\'t be merged or deleted', (tester) async {
+      final s = await pumpSession(
+        tester,
+        seed: (db) => db.insert('exercises', {
+          'id': 'meadows', 'name': 'Meadows Row', 'muscle_group': 'Back',
+          'equipment_type': 'Barbell', 'is_custom': 1,
+        }),
+        items: const [
+          RoutineExercise(id: 'i', routineId: 'routine-legs', exerciseId: 'meadows', targetSets: 3,
+              targetReps: 8, targetWeight: 40, orderInRoutine: 0),
+        ],
+      );
+      expect(s.controller.exercises.single.exercise.id, 'meadows');
+      await tester.tap(find.byType(ExerciseThumb).first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Merge or delete it after your workout.'), findsOneWidget);
+      await tester.tap(find.byTooltip('More for Meadows Row'));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit…'), findsOneWidget);
+      expect(find.text('Hide from library'), findsOneWidget);
+      expect(find.text('Merge into…'), findsNothing);
+      expect(find.text('Delete'), findsNothing);
+    });
+
+    testWidgets('in the routine builder, a custom exercise can\'t be merged or deleted',
+        (tester) async {
+      // Its cards hold the exercise's id until saved: a merge or delete from
+      // there would leave an invisible card that can't be saved.
+      final app = await pumpApp(tester, seed: (db) => db.insert('exercises', {
+            'id': 'meadows', 'name': 'Meadows Row', 'muscle_group': 'Back',
+            'equipment_type': 'Barbell', 'is_custom': 1,
+          }));
+      final routine = Routine(id: 'r', name: 'Back', createdAt: DateTime(2026));
+      await app.routines.save(routine, const [
+        RoutineExercise(id: 'i', routineId: 'r', exerciseId: 'meadows', targetSets: 3,
+            targetReps: 8, targetWeight: 40, orderInRoutine: 0),
+      ]);
+      unawaited(openRoutineBuilder(tester.element(find.byType(MainShell)), routine: routine));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(ExerciseThumb).first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('outside the routine editor'), findsOneWidget);
+      await tester.tap(find.byTooltip('More for Meadows Row'));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit…'), findsOneWidget);
+      expect(find.text('Merge into…'), findsNothing);
+      expect(find.text('Delete'), findsNothing);
+    });
+  });
+}

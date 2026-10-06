@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 11 and below (API 30 and lower): the same include list as
+  data_extraction_rules.xml, in the older full-backup-content format.
+-->
+<full-backup-content>
+    <include domain="database" path="." />
+    <include domain="sharedpref" path="FlutterSharedPreferences.xml" />
+    <include domain="root" path="app_flutter/machine_photos" />
+</full-backup-content>

@@ -1,0 +1,126 @@
+{
+  "source": "hevy",
+  "format": "Hevy",
+  "rows": 10,
+  "skipped": {
+    "notSets": 0,
+    "empty": 1,
+    "badDates": 0
+  },
+  "workouts": [
+    {
+      "key": "hevy:2024-01-15T07:05:00|Upper",
+      "name": "Upper",
+      "startedAt": "2024-01-15T07:05:00.000",
+      "endedAt": "2024-01-15T08:10:00.000",
+      "exercises": [
+        {
+          "name": "Bench Press (Barbell)",
+          "supersetKey": "0",
+          "sets": [
+            {
+              "type": "warmup",
+              "weight": 40.0,
+              "weightUnit": "kg",
+              "reps": 10
+            },
+            {
+              "type": "normal",
+              "weight": 80.0,
+              "weightUnit": "kg",
+              "reps": 5,
+              "rpe": 9.0
+            }
+          ]
+        },
+        {
+          "name": "Bent Over Row (Barbell)",
+          "supersetKey": "0",
+          "sets": [
+            {
+              "type": "failure",
+              "weight": 70.0,
+              "weightUnit": "kg",
+              "reps": 8
+            }
+          ]
+        },
+        {
+          "name": "Triceps Pushdown",
+          "sets": [
+            {
+              "type": "drop",
+              "weight": 30.0,
+              "weightUnit": "kg",
+              "reps": 12
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "hevy:2024-01-17T18:30:00|Legs",
+      "name": "Legs",
+      "startedAt": "2024-01-17T18:30:00.000",
+      "endedAt": "2024-01-17T19:20:00.000",
+      "notes": "Quads \"on fire\".\nNext time: more depth",
+      "exercises": [
+        {
+          "name": "Squat (Barbell)",
+          "notes": "Belt from set 2",
+          "sets": [
+            {
+              "type": "normal",
+              "weight": 120.0,
+              "weightUnit": "kg",
+              "reps": 5,
+              "rpe": 8.5
+            },
+            {
+              "type": "normal",
+              "weight": 120.5,
+              "weightUnit": "kg",
+              "reps": 5,
+              "rpe": 11.0
+            }
+          ]
+        },
+        {
+          "name": "سكوات بلغاري",
+          "supersetKey": "1",
+          "sets": [
+            {
+              "type": "normal",
+              "weight": 20.0,
+              "weightUnit": "kg",
+              "reps": 10
+            }
+          ]
+        },
+        {
+          "name": "Leg Extension (Machine)",
+          "supersetKey": "1",
+          "sets": [
+            {
+              "type": "normal",
+              "weight": 50.0,
+              "weightUnit": "kg",
+              "reps": 15
+            }
+          ]
+        },
+        {
+          "name": "Running (Treadmill)",
+          "sets": [
+            {
+              "type": "normal",
+              "durationSeconds": 1200,
+              "distance": 3.2,
+              "distanceUnit": "km"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

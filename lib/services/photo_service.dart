@@ -20,9 +20,10 @@ class PhotoException implements Exception {
 class PhotoService {
   PhotoService._(this._docsDir);
 
-  /// For tests: a service rooted in the system temp folder.
+  /// For tests: a service rooted in [dir], the system temp folder by
+  /// default.
   @visibleForTesting
-  factory PhotoService.forTesting() => PhotoService._(Directory.systemTemp);
+  factory PhotoService.forTesting([Directory? dir]) => PhotoService._(dir ?? Directory.systemTemp);
 
   static const folder = 'machine_photos';
 
@@ -31,6 +32,9 @@ class PhotoService {
 
   static Future<PhotoService> init() async =>
       PhotoService._(await getApplicationDocumentsDirectory());
+
+  /// The folder the photos are kept in (a backup copies it whole).
+  Directory get directory => Directory(p.join(_docsDir.path, folder));
 
   File? resolve(String? relativePath) {
     if (relativePath == null || relativePath.isEmpty) return null;
@@ -68,6 +72,12 @@ class PhotoService {
   Future<void> delete(String? relativePath) async {
     final f = resolve(relativePath);
     if (f != null) await f.delete();
+  }
+
+  /// Deletes every stored machine photo ("Erase all data").
+  Future<void> deleteAll() async {
+    final dir = Directory(p.join(_docsDir.path, folder));
+    if (await dir.exists()) await dir.delete(recursive: true);
   }
 
   static PhotoFailure _mapError(String code, ImageSource source) {

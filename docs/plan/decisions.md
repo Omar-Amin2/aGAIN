@@ -1560,3 +1560,696 @@ that the docs resolution had left in the middle of this file.
   samples the screenshot per semantics label) passed the Pro screen's old error colour.
 - **Welcome is onboarding.** `ProGate.forbiddenScreens` gains `WelcomeScreen`, P1's only
   onboarding screen; the `Onboarding*` prefix stays for P5's pages.
+
+---
+
+## P6: Data ownership and polish (no migration)
+
+Built on its own branch (`p6-data`) beside P2, P3 and the cloud merge, so new
+code is in new files and the shared screens only gained a line or two each.
+
+- **Two new dependencies.** `share_plus ^13.3.1`, the newest that resolves on
+  the upgraded SDK (the roadmap's 12.0.2 pin is lifted by override 4), for
+  the export's share sheet. `flutter_timezone ^5.1.1`, because the "Week
+  starts on" default needs the IANA zone id (`Africa/Cairo` means Saturday,
+  roadmap P6) and Dart only exposes abbreviations such as "EET", which
+  several countries share. It needs no permission, and if it fails the
+  default comes from the locale alone.
+- **The full CSV adds `effort`** after `rpe`. `logging.md` §9.1 predates the
+  Easy/Good/Hard rating, and a "full" export that dropped it would lose data.
+  The columns for later schema (`workout_notes` and `superset_group` in v5;
+  `tracking`, `duration_seconds` and `distance_m` in v6) are written empty
+  now, so the layout won't change when they arrive. `workout_name` is the
+  stored title (empty for freeform workouts) and `routine_name` the routine's
+  current name. In the Strong format, Workout Name falls back to the routine
+  and then to "Freeform workout". Weights go out to 3 decimals in kg and 2 in
+  lb; the Strong format uses the Settings unit.
+- **Row order:** workouts by start, then exercise cards in the order their
+  first set was logged, then sets by set number with left before right.
+  `logging.md` said "rowid", which gives the same order for straight sets and
+  splits a superset's cards apart.
+- **Strong's Set Order counts normal sets only**, as the reference parser in
+  `tool/data/csvref` does. Failure sets are `F` and drop sets `D`, as
+  `logging.md` §9.2 says, and both sides of a single-side set share one
+  ordinal.
+- **The codec decodes too.** `lib/utils/csv.dart` handles BOM, sniffing and
+  quoted line breaks, so P7's importer can reuse it; decimal commas belong to
+  the importer's number parsing. Dart's `utf8.decode` drops a leading BOM by
+  itself.
+- **`Isolate.run` is injected** (`BackgroundRunner`). Widget tests run the
+  encoder in place, because work on another isolate never finishes under
+  fake time, and one unit test uses the real `Isolate.run`. Sharing sits
+  behind `FileSharer` (`SystemFileSharer` in the app, `FakeFileSharer` in the
+  harness). `appProviders` gains `csvExport` and `eraser` (both required) and
+  `fileSharer` (the system one by default).
+- **`SessionRepository.getSessions()` leaves out Recently deleted**, and the
+  new `getDeletedSessions()` lists those workouts. Hiding them by default is
+  safer for every reader, including the ones the parallel phases add. One
+  line of an existing test changed because of this: `database_test.dart`'s v4
+  round-trip inserts a session that has a `deleted_at`, so it now reads that
+  session back with `getDeletedSessions()`. Its assertion is unchanged.
+- **What a delete means.** `HistoryStore.deleteSession` moves a finished
+  workout to Recently deleted and deletes an unfinished one for good, so
+  Home's Discard keeps its meaning. The session screen's discard and its
+  empty-finish path call the repository directly and stay hard deletes.
+  Deleting a workout's last set in History moves the whole workout, that set
+  included, to Recently deleted, where it used to delete the set and then the
+  workout. Restoring it gives back the workout as it was, and both sheets
+  close with an Undo snackbar.
+- **`StatsService` ignores `isDeleted` sessions** even when a caller passes
+  them in. `HistoryStore` already filters them, so this is belt and braces.
+- **The purge** runs at startup after `pruneEmptySessions` and removes
+  workouts whose `deleted_at` is at least 30 days old
+  (`SessionRepository.deletedRetention`); their sets cascade. The harness
+  runs it too.
+- **Entry points:** an icon in History's header (shown only while something
+  is there), a Settings › Data row, and an Undo snackbar after each delete.
+  The snackbar uses `persist: false`: Flutter keeps a snackbar with an action
+  until it is dismissed, and Recently deleted is the lasting way back.
+- **The demo seeds one workout in Recently deleted.** `layout_test`'s count of
+  24 is unaffected, because `getSessions` hides it.
+- **`sessionTitle` still ignores `WorkoutSession.name`.** That change is P3's
+  (`logging.md` §2.6). Recently deleted uses the same title as History.
+- **Erase all data (`DataEraser`).**
+  - One transaction empties every registry table, children first (the
+    registry's reverse order), then any other user table, and re-seeds with
+    `DatabaseHelper.addSeedRows`. That function was extracted from
+    `_onCreate`, so an erased phone matches a fresh install row for row (the
+    test compares them). Edits to library rows (notes, photos, single-side)
+    reset because the rows are seeded again.
+  - It then deletes the machine photos and clears every preference. If the
+    library was applied it keeps `library.assetVersion`, so the next launch
+    doesn't apply it again. Last, it runs the registered steps.
+  - `addStep(name, step, {beforeDatabase})` is the hook list. At merge, P2
+    registers clearing the Hive `favorites` and `progress_photos` boxes and
+    the progress-photo folder, and sync registers a `beforeDatabase` step that
+    stops it pushing what follows, so erasing the phone never deletes
+    anything in the account.
+  - A failed `beforeDatabase` step stops the erase before anything is lost.
+    Failures after the database step are collected into an
+    `EraseIncompleteException`, and every remaining step still runs.
+  - The demo-image cache stays: it holds the public library's images, not
+    the lifter's data, and keeps demos working offline.
+- **The erase UI.** The lifter types ERASE (any case, trimmed) to confirm.
+  Afterwards the stores reload, the app returns to the root, and Welcome
+  shows. `SettingsController` now reads its fields in `_read()` so that
+  `reload()` can reuse it; `TrainingProfile.reload()` only notifies. There is
+  no success snackbar: during Welcome's crossfade two Scaffolds show it at
+  once, which is a Hero clash, and Welcome already says enough. A partial
+  erase shows a dialog instead.
+- **Custom exercises.**
+  - Only custom exercises can be edited, because library names belong to
+    the asset and its refresh. `LibraryStore.updateCustom` (logging.md
+    §13.1) changes the name, muscle group and equipment: the name is
+    trimmed, 1 to 80 characters, and re-sorts the list; another custom
+    exercise's name (any case) is refused with
+    `DuplicateExerciseNameException`; a library exercise's name only warns
+    in the form ("The library has a Back Squat"), since a lifter may mean
+    their own variant. The edit is how an import's guessed muscle group
+    (Chest when it couldn't tell) gets fixed.
+  - Hide sets `archived_at`. `LibraryStore.search` (the library and the
+    picker) leaves hidden exercises out; `all`, `byId` and `find` keep them,
+    so History, routines and charts still show them. The library gets a
+    "Hidden (n)" chip after the muscle chips (not in pick mode) for finding
+    and showing them again. The UI hides custom exercises only, as the
+    roadmap scopes it.
+  - Delete is blocked while any workout (Recently deleted included, since it
+    can still be restored), routine or goal uses the exercise. Goals count
+    because `goals.target_exercise_id` cascades and would silently delete the
+    goal. The check and the delete share a transaction, and `ON DELETE
+    RESTRICT` still backs them. The blocked dialog offers Hide. The actions
+    are a ⋮ menu in the details sheet's header (`CustomExerciseMenu`, with
+    a "More for <name>" tooltip), as in Hevy's exercise header and
+    logging.md §13.2: Edit…, Merge into…, Hide from library (or Show), and
+    Delete in the danger colour.
+  - Trends' goal picker leaves hidden exercises out, keeping one a goal
+    being edited already has. P2's replacement picker must do the same.
+- **Week start.** `SettingsController.weekStart` (`settings.weekStart`, a
+  `DateTime.weekday`) defaults to `WeekStart.deviceDefault()`: `Africa/Cairo`
+  gives Saturday; otherwise a CLDR region table gives Saturday or Sunday, and
+  Monday everywhere else (the Maldives' Friday start becomes Saturday). The
+  default isn't stored until the lifter picks a day, so it follows the phone.
+  The setting reaches `startOfWeek`, `weeklyVolume`, `sessionsInWeekOf`,
+  `goalProgress` and `groupSessions` (each defaults to Monday, so the
+  existing tests pass unchanged), and from there History, Home and Trends.
+  The control's labels shorten to Sat, Sun and Mon when the measured full
+  names don't fit.
+- **`startOfWeek` builds the date from the calendar**
+  (`DateTime(y, m, d − back)`). The old `subtract(Duration(days: …))` landed
+  on 23:00 when a daylight-saving change fell inside the week, and the
+  session then dropped out of its weekly bucket. Egypt has had DST again
+  since 2023. A test checks every day of two years for each start day.
+- **480 dp.** `kFormMaxWidth` lives in `layout.dart`. `showGlassSheet`
+  went from 640 to 480, which covers the forms that open in a sheet: new
+  exercise, new goal, edit set, edit exercise and export. The new dialogs
+  (typed erase) size to it as well. The routine builder, a form screen,
+  passes it to `GlassScaffold.maxWidth`, and the Settings name and
+  body-profile cards keep their fields to it with
+  `GlassPanel.contentMaxWidth` while the card spans the column, so the
+  cards still line up with the rest of Settings. A 1024 × 768 test checks
+  each. Welcome is unchanged: it is shared with the cloud merge. (A
+  `FormWidth` widget was dropped: nothing needed it.)
+
+## P7 (data): schema v5 and Strong/Hevy import
+
+Built on `p6-data` with P6. This track owns the v4→v5 migration; the UI
+for supersets, workout notes and folders comes later on main.
+
+- **Schema v5 is generated from the registry**, like v4: new tables, then
+  every `since: 5` column in registry order, then the new indexes. Every
+  new column is nullable, so there is no backfill. `test/db/fixtures/
+  schema_v5.dart` freezes it, and the parity tests now run v1, v3 and v4
+  to the latest version against a fresh install. `IndexDef` gained `unique`
+  and `where` for the partial unique index on `(import_source,
+  import_key) WHERE import_key IS NOT NULL` (partial indexes need SQLite
+  3.8.0, which Android 5 has).
+- **One table more than the roadmap lists: `import_batches`.** Undo has to
+  know what a run created besides workouts (the custom exercises and the
+  routines from frequent titles) and when it ran, and that belongs next to
+  the rows it describes rather than in preferences: it is erased, backed up
+  and (later) synced with them, and it is written in the same transactions.
+  `workout_sessions.import_batch` references it `ON DELETE CASCADE`, so
+  deleting a batch removes its workouts and their sets; Undo still runs the
+  roadmap's `DELETE FROM workout_sessions WHERE import_batch = ?` first.
+  The created ids are JSON lists read by Dart (no JSON1, as with
+  `set_rest_seconds`). The table is in the registry, so the cloud merge's
+  sync registry sees it.
+- **Vocabularies live in Dart.** `import_source`, `exercise_aliases.source`
+  and `import_batches.source` only CHECK that they aren't empty
+  (`ImportSource` holds `strong`, `hevy`, `workout_tracker`). A CHECK can't
+  change without rebuilding `workout_sessions`, and another importer is
+  likely. `import_key` and `import_batch` CHECK that `import_source` is set.
+- **`exercise_aliases`** is `(source, external_name COLLATE NOCASE,
+  exercise_id)` with that pair as the primary key, cascading from the
+  exercise (logging.md §2.3). A second partial index covers
+  `import_batch`, for Undo and the batch list.
+- **`routines.folder TEXT` is in v5** (hevy-reference H15 defers user
+  folders to the P7 migration): the folder's name, NULL for "My routines",
+  with a CHECK that it isn't blank. A text column needs no table and no
+  join, and the folders UI can still add an order later without a
+  rebuild. Until that UI exists it stays NULL; a backup carries it.
+- **`file_selector ^1.1.0`, not `file_picker`.** logging.md names
+  file_picker; file_selector is the Flutter team's own plugin, adds four
+  packages here (its desktop parts already came with `image_picker`) where
+  file_picker adds seven, and also uses the Storage Access Framework on
+  Android (no storage permission) and the Files picker on iOS. It sits
+  behind `DocumentPicker` (`FakeDocumentPicker` in the harness). Every file
+  type is offered, because a CSV from Drive or mail often arrives as
+  `text/plain`; the parser decides from the header.
+- **Parsing follows `tool/data/csvref/workout-csv.ts`** (formats, set kinds,
+  0 as "not tracked", grouping, sorting) and adds what logging.md §11 asks
+  for beyond it: Strong 6's units in the header (`Weight (kg)`,
+  `Distance (meters)`, `Duration (sec)`), `Workout #` grouping that is
+  never the title, AM/PM and full month names in Hevy dates, the first
+  unreadable date in the error, and our own full export. Strong rows
+  noted "Left side" / "Right side" (our Strong-compatible export) become
+  the two sides of one set. Parsing runs in `Isolate.run` (injected, as in
+  the exporter); matching and writing stay on the main isolate.
+- **Sets without reps can't be stored until v6** (`actual_reps > 0`).
+  Timed, distance and weight-only sets are written into the workout's notes
+  ("Sets without reps, kept as a note: Plank: 1:00"), and a workout with
+  nothing else is left out and counted. Re-importing after v6 adds those
+  workouts, but not the timed sets of workouts already imported: P8's v6
+  work should match existing `import_key`s and add only the missing sets.
+- **Workout notes** take the other app's workout notes, then its exercise
+  notes as "Bench Press (Barbell): …", then the sets without reps. Strong
+  keeps notes per set: every distinct one is kept with its sets' numbers
+  ("Set 2: paused · Sets 4, 5: belt on"), and the text of a Strong "Note"
+  row joins its exercise's note instead of being skipped. History's
+  workout detail shows the notes, selectable, under the header.
+- **`logged_at` is the workout's start** for Strong and Hevy sets (§11.5
+  said NULL): v4 backfilled unknown times the same way, and "last time"
+  orders by it. Our own export keeps each set's time.
+- **Weights are converted to kg without rounding**, so 225 lb shows as 225
+  lb again. A unitless (Strong classic) file asks "kg or lb?", defaulting
+  to the Settings unit with a sample set; distances follow (km with kg,
+  miles with lb).
+- **Limits:** a set with more than 999 reps or 2000 kg is skipped as a
+  typo, an RPE outside 1–10 is dropped from its set, and each is counted
+  in the report.
+- **Matching order:** our export's exercise id, then a saved alias, the
+  exact name (case, punctuation, plurals, spacing and word order aside),
+  `kKnownAliases` (105 Strong/Hevy names, each checked against the
+  asset), "Name (Equipment)" read as "Equipment Name", then a score on the
+  words in common. A saved alias comes before the exact name because it is
+  the lifter's own choice. A fuzzy match is accepted without review only
+  when it has every word, no extra ones, the right equipment and a clear
+  lead; otherwise it is preselected as "Check". The matcher is its own
+  file because §6's library search belongs to P2.
+- **Assisted guard without a tracking column:** an "(Assisted)" name only
+  meets exercises whose name says "assist" (known aliases and guesses
+  alike); an exact name or a saved alias still wins. The review warns that
+  the weight is assistance.
+- **Aliases** are saved for every choice the matcher wouldn't make by
+  itself (not for exact names or unchanged aliases), per source, and a
+  file from one app falls back on what was learned from the other. Our own
+  format saves none: its names are ours.
+- **Our own full export imports too** (§9.4's round trip). Workouts keep
+  their ids, so importing a phone's export back into that phone adds
+  nothing, and a custom exercise keeps its id on another phone. A
+  `seed-` or `fedb-` id the library doesn't have becomes a new id.
+- **Dedupe:** a workout whose key is already here, Recently deleted
+  included, is left alone. The key is
+  `<source>:<local start>|<title>` (logging.md §11.5); two Strong 6
+  workouts in the same minute with the same title but different numbers
+  get `|2`. Each chunk re-checks keys inside its transaction.
+- **Routines from frequent titles:** titles with 3 or more workouts in the
+  file, except ones that only say when ("Morning Workout"). Each routine is
+  built from the latest imported workout with that title (the most
+  frequent weight × reps of its working sets, the heavier on a tie; its
+  warm-up count; rest from `TrainingProfile.restFor`; superset groups only
+  for neighbouring members) through `RoutineRepository.save`, then the
+  roadmap's `UPDATE workout_sessions SET routine_id=? WHERE import_batch=?
+  AND name=?`. A routine with that name already is used instead. The
+  option is on by default and lists the titles; a stopped import makes no
+  routines.
+- **Undo** removes the batch's workouts, then the routines it created
+  unless a workout logged since uses one, then puts back the aliases it
+  learned, then the custom exercises it created unless anything uses one,
+  then the batch, in one transaction. The batch records each alias it
+  saved with the exercise the name meant before
+  (`import_batches.learned_aliases`, JSON like the id lists): Undo deletes
+  a new one and restores a replaced one, unless something changed it
+  since. A wrong match is the likeliest reason to undo, so importing the
+  file again asks about it instead of marking it "Matched".
+  The report has Undo, and the import screen lists earlier imports with
+  Undo. A run that wrote nothing keeps no batch.
+- **Progress and Stop:** 100 workouts per transaction, with
+  `onProgress` awaited between chunks. Stop ends after the current chunk;
+  what was written stays (and can be undone), and importing the file again
+  adds the rest. Leaving the screen is blocked while it runs; back from the
+  review returns to the start page.
+- **The review** lists each exercise of the new workouts (most sets
+  first) with Matched / Check / New, always as an icon and a word, and
+  filters "Needs check (n)" and "New (n)". A row opens a sheet with the
+  suggestions, a library search and "Create a new exercise" (name, group,
+  equipment) rather than `ExerciseLibraryScreen`, whose pick mode is
+  multi-select and which P2 is reworking. Exercises with only timed sets
+  aren't listed: their sets go into the notes, so there is nothing to
+  match, and none is created for them.
+- **The entry points:** Settings › Data › "Import from Strong or Hevy", and
+  a "Coming from Strong or Hevy?" text button on Welcome (`kImportPrompt`,
+  `openWorkoutImport`), one self-contained widget so the cloud merge's
+  Welcome can keep it. After the import the lifter is back on Welcome:
+  "Start training" still comes next. P5's onboarding reuses the same pair.
+- **Imported workouts show their own title in History.** One line in
+  `sessionTitle` uses `WorkoutSession.name` when the workout was imported;
+  P3 makes every workout do so.
+- **The full CSV export now fills `workout_notes` and `superset_group`**,
+  and the Strong format's Workout Notes, from the v5 columns.
+- **The full CSV gained an `occurrence` column** after `equipment`
+  (logging.md §9.1 fixed the header without it). Without it the importer
+  grouped our own rows by exercise id, so a workout with the same
+  exercise twice came back as one card with two "set 1"s, and deleting
+  one deleted both. Our own rows now group by (exercise id, occurrence);
+  a file from before the column starts a new card when a set number (and
+  side) repeats.
+- **The demo's first week is marked as a Strong import** (one batch, notes
+  on its first workout), so the import screen has an earlier import to show
+  and undo. The workout count `layout_test` checks is unchanged.
+- **Existing tests changed on purpose:** `migration_test.dart` expects
+  migrations 2–5 and version 5, reads the upgraded version from
+  `DatabaseHelper.schemaVersion`, names its parity tests "→ latest", and
+  its ADD COLUMN rule no longer mistakes a CHECK's `IS NOT NULL` for a
+  `NOT NULL` constraint. `data_eraser_test.dart` fills the v5 tables, checks
+  that every registry table had a row, and expects 3 sessions where it had
+  2. Its "fresh install" comparison opened a second in-memory database,
+  which sqflite hands back as the same one, so it compared the database
+  with itself; it now opens a file (and the harness comment says so).
+
+## P7 (data): backup and restore, exercise merge, routine sharing
+
+- **The `.wtbackup` file is a zip, through `archive ^4.3.0`** (logging.md
+  §12.2 said gzip JSON). Photos then travel as files, written into the zip
+  one at a time, instead of as base64 inside one JSON string held in
+  memory with everything else. `archive` is pure Dart and is what
+  `flutter_tools` itself uses; it adds two packages (`archive`, `posix`;
+  `posix`'s FFI is only reached by extracting to disk, which the app never
+  does). Layout: a `format` entry stored first (EPUB's `mimetype` trick, so
+  a download cut short reads as damaged rather than "not a backup"), the
+  sections' entries, then `manifest.json` with each entry's SHA-256 and
+  size. The checksums matter: archive 4.3 doesn't check the zip's CRCs (the
+  code is commented out). Entry names are checked against "zip slip", and
+  a zip claiming more than 1 GiB is refused before unpacking.
+- **Sections are a registry** (`BackupSection`, `BackupService.addSection`):
+  the database (required, restored first), the portable preferences and
+  the machine photo folder. P2's two Hive boxes plug in as
+  `JsonBackupSection`s and its progress photo folder as a
+  `DirectoryBackupSection` at merge, with no format change. A backup
+  without a section leaves that part of the phone as it is; a section this
+  build doesn't know is skipped and named in the summary. Each section has
+  its own version; a newer one is refused like a newer schema.
+- **The database section is generated from the schema registry**: every
+  table as columns plus rows in rowid order, so the format follows
+  `schema.dart` with no per-table code. Every registry table must have a
+  `TableBackupPolicy` (a test checks), so a migration that adds a table
+  decides whether it travels. `users` stays behind (password hashes,
+  §12.2). The cloud merge lists its sync bookkeeping tables as excluded and
+  `workout_sessions.device_id` as a device-local column.
+- **Library exercises are backed up whole, but restore only the lifter's
+  columns.** A restore adds library rows the phone lacks (a backup from a
+  phone with a newer library) and copies notes, photo, single side, hidden
+  and weight step onto the rest; the name, instructions, images and
+  metadata stay the phone's library's. "The lifter's columns" are every
+  column except `BackupTables.libraryColumns`, so a later user column
+  travels without a code change. Library rows the backup doesn't have lose
+  the lifter's nullable columns (Replace means the phone becomes the
+  backup).
+- **Preferences are allow-listed** by prefix (`settings.`, `training.`,
+  `profile.`). Left out: `rest.permissionAsked` (this phone's prompt),
+  `library.assetVersion` (this phone's library), `auth.*` and `data.*`
+  (this phone's backup date). A key no group claims never enters a backup
+  and is never overwritten by one, so the cloud merge's `account.*` and
+  `consent.*` stay put unless added on purpose.
+- **Device-local ids never travel.** The cloud merge keeps the install id
+  in the no-backup folder (Android `no_backup`, iOS `Library/Caches`),
+  outside the database and the preferences, so no backup file can carry
+  it, and Auto Backup can't either. Sync registers `BackupService.addStep`s:
+  one before a restore (pause uploads; a failure stops the restore) and one
+  after (mark the restored rows for upload).
+- **Replace and Merge** (§12.3). Merge adds what the phone lacks, by id,
+  and keeps every row it has: a workout or routine this phone has keeps
+  its own children (`BackupTables.containers`), so a workout never mixes
+  two phones' sets; a workout this phone has under another id (its import
+  key) stays out with its sets; the backup's unfinished workout stays out
+  while one is open here; preferences and photos already here are kept.
+  Both write a safety copy first. "Merging into the phone it came from
+  ignores every duplicate" is a test.
+- **The dry run checks everything before the safety copy**: container,
+  schema and section versions, checksums, known tables and columns, value
+  types, columns the backup's schema must have, duplicate ids, and every
+  link (the `REFERENCES` in the registry, a library exercise on this phone
+  counting as a target), naming the row. Only CHECKs are left to SQLite: a
+  row it refuses rolls the whole restore back, naming the table.
+- **Safety copies** go to `documents/backups/pre-restore_<time>.wtbackup`,
+  the newest 3 kept, and are listed on the screen so going back is a tap.
+  If the copy can't be written, nothing is restored. "Erase all data"
+  deletes them (they are the lifter's data) and the last backup date.
+- **Row upgraders exist but are empty at v5**, the first schema with
+  backups. P8's v6 must register its backfills in
+  `DatabaseBackupSection.upgrades` (rows from a v5 backup lack the new
+  columns, which otherwise take their defaults).
+- **The weekly local copy and the Home nudge** (§12.4).
+  `BackupService.writeWeeklyCopyIfDue` runs 20 seconds after launch, off
+  the first frame: when the newest copy in `documents/backups/weekly/` is
+  7 days old or there is none, it writes one and keeps the newest 4. An
+  empty phone writes none. Weekly copies are listed and open like any
+  backup, are kept out of iCloud with the safety copies, and are erased
+  with them. The nudge (`BackupNudge`, one self-contained card at the top
+  of Home so P2's Home can keep it) shows from 10 workouts when no backup
+  file was made for 30 days; Not now hides it for 30 days. Only a file the
+  lifter shared counts, not a weekly copy, which stays on the phone.
+- **One screen, not two sheets.** The summary is a three-column table that
+  needs room at text scale 1.3, and the safety copies list goes under it.
+  Settings › Data gets one row, "Back up and restore", which shows the last
+  backup's date. Welcome is shared with the cloud merge, so it has no
+  "Restore from a backup" yet; `openBackupScreen` is there for onboarding.
+- **A restore doesn't reach a workout's live screen.** On this branch a
+  workout covers the whole app, so Settings can't be opened during one;
+  the summary warns when an unfinished workout would be replaced. P3's
+  minimise (on main) must end or block the live workout before a restore.
+- **Android Auto Backup uses an include list** (`data_extraction_rules.xml`
+  for API 31+, `backup_rules.xml` below): the database,
+  `FlutterSharedPreferences.xml` (not the notification plugin's file of
+  scheduled alerts) and `app_flutter/machine_photos`. An include list leaves out
+  new storage until it is added on purpose, as the backup file does, and
+  keeps a large photo folder from pushing Auto Backup past its 25 MB quota,
+  above which it stops. §12.5 named `file/app_flutter/…`, but
+  path_provider's documents folder on Android is `app_flutter` beside
+  `files`, which is the `root` domain.
+- **iOS exclusions are set natively**: a `workout_tracker/backup_exclusion`
+  method channel in `AppDelegate.swift` sets `isExcludedFromBackup` on
+  `Documents/demos` (downloadable again; Apple's storage guidelines) and
+  `Documents/backups` (copies of what is backed up already), called at
+  launch through `PlatformBackupExclusion`. Moving the folders to
+  `Library/Caches` instead would let iOS empty the safety copies.
+- **Exercise merge** (`ExerciseRepository.mergeCustom`, §13.1): only a
+  custom exercise merges, into any other. Sets move (numbered after the
+  kept exercise's in a workout with both; left and right stay a pair),
+  routine slots move (dropped where the routine had both, the order closed
+  up), goals and aliases move, and the name an import created it under
+  becomes an alias for that source, so importing the file again matches;
+  the import's Undo stops looking for it. Notes and the photo carry over
+  when the kept exercise has none, else the photo file is deleted. Goals
+  aren't de-duplicated: two targets on one exercise are both kept, rather
+  than one silently lost. Blocked while an unfinished workout uses it (its
+  sets or its routine), and left out of the details sheet when that is
+  opened from a workout (found through the opener's
+  `ActiveSessionController`) or from the routine builder (an
+  `ExerciseHolderScope`), whose screens hold the exercise's id: a merge or
+  delete from there left a builder draft pointing at nothing, invisible,
+  and Save then failed on the foreign key.
+  `LibraryStore.addMergeListener` lets P2's favourites box re-point ids.
+- **The target picker reuses the import's matcher** for "Closest names",
+  then a library search; a confirmation names what moves.
+- **Routine sharing** (`lib/services/routine_share.dart`): a `.wtroutine`
+  JSON file, or a message for chat apps (the routine as readable lines,
+  then `wtr1:` + gzipped JSON as base64url + a closing `.`, which base64url
+  never contains, so text a chat app adds after it is ignored). Weights
+  stay out unless "Include my weights" is on, as in Hevy. Adding resolves
+  each exercise by our id (library ids are the same on every phone), then
+  by the import matcher's no-review matches only; anything else becomes a
+  custom exercise with the sharer's name (never a guess; merge fixes a
+  duplicate later, history and all). Values are brought into range, so a
+  hand-edited file can't hit a CHECK. Entry points: a routine's ⋯ › Share,
+  and Settings › Data › "Add a shared routine" (`showAddSharedRoutine` is
+  for P2's Routines tab). Opening a `.wtroutine` straight from Files or a
+  chat app needs an Android intent filter and an iOS document type:
+  deferred.
+- **`FileSharer` gained `shareText`** for the message; the harness's fake
+  records it.
+
+## P6 and P7 (data): review fixes
+
+Two reviews of the uncommitted track. The entries above were corrected in
+place where a fix changed them (480 dp, custom exercise edit, the ⋮ menu,
+the Trends picker, `routines.folder`, notes, Undo and aliases, the Welcome
+entry, `occurrence`, Merge, the weekly copy and nudge, Auto Backup, the
+exercise holder). New calls:
+
+- **A share sheet closed without a target is not a backup.**
+  `FileSharer.shareFile` and `shareText` return a `ShareOutcome` from
+  share_plus's `ShareResult`: `shared`, `dismissed`, or `unknown` (the
+  platform can't tell, e.g. some Android targets). Only `shared` and
+  `unknown` record `data.lastBackupAt`; `unknown` words its snackbar as
+  "handed over. Check that it was saved." A dismissed export keeps its
+  sheet open, and a routine shared nowhere doesn't say "Shared".
+- **Device-local preferences and Auto Backup.** Android backs up a
+  preferences file whole (the rules can include a file, not keys), so
+  `rest.permissionAsked` would come back on a new phone and its
+  notification prompt never show. Splitting the preferences into a second
+  file would mean a second store beside `shared_preferences`; instead
+  `InstallMarker` keeps a marker file where no backup reaches (Android
+  `files/`, outside the include list; iOS `Library/Caches`). At launch, an
+  install without one forgets `InstallMarker.deviceLocalKeys` and writes
+  it. An install upgrading to this build has no marker yet either, so it
+  asks for the notification permission once more (the system answers at
+  once when it was granted); if iOS empties its caches, the same. The
+  `.wtbackup` file leaves the key out through `PreferencePolicy`.
+- **Erase empties the temporary folder** (`TemporaryFiles`, an erase step):
+  share_plus keeps every shared file in `cache/share_plus` until the next
+  share, and file_selector copies each picked file to `cache/<uuid>/`, so
+  the last backup or CSV survived an erase. Nothing the lifter keeps lives
+  in that folder. `SystemDocumentPicker` also deletes its copy once the
+  bytes are read, only when the path is inside the temporary folder.
+- **A storage registry guards later storage** (`AppStorage`,
+  `lib/services/app_storage.dart`). Each place the app keeps files or a
+  Hive box outside the database and the preferences is a `StoredData`: its
+  erase step, its backup section and Auto Backup path, or why it is left
+  out. `AppStorage.register` adds the erase steps, and `main` and the test
+  harness both call it. `app_storage_test.dart` scans `lib/` for
+  path_provider folders and Hive boxes and fails on any file without an
+  entry, and on an entry whose step, section or Auto Backup line isn't
+  registered. P2's boxes fail it until wired; the merge checklist in
+  `manual-steps.md` names every hook. `main` no longer looks up the
+  documents folder itself: the iOS exclusion takes `DemoService.directory`.
+- **Counts below 1 are "not tracked".** A reps (or seconds) value under
+  0.5 rounded to 0 and hit `actual_reps > 0` mid-import, rolling its chunk
+  back and stopping the rest. The parser now returns null below 1, so the
+  set goes to the notes or is reported as empty.
+- **Workouts with only timed or distance sets are counted apart.** Their
+  sets were counted as "kept in the workout's notes", but such a workout is
+  left out whole. The review and the report now say "N workouts with only
+  timed or distance sets can't be imported yet", and the sets kept in notes
+  aren't in the "Left out" total.
+- **An unknown length shows "—"**, not "0 min" (logging.md §11.5), in
+  `formatWorkoutLength`, so History, its detail and Recently deleted agree.
+- **Dates in another language** (logging.md §11.7): the error gets a "How
+  to export in English" button that opens an in-app sheet with the steps,
+  which works offline; there's no web help page to link to.
+
+---
+
+## Merge: p6-data into main (P6 and P7 data, after the cloud merge)
+
+`git merge --no-ff p6-data` on top of the cloud merge. Seven files conflicted; the rest
+merged cleanly. This entry covers the conflicts and the hooks the data track left for
+the cloud ("Merge checklist" in `manual-steps.md`).
+
+**Conflicts.**
+- `decisions.md` and `manual-steps.md`: both sides only appended after P1. Main's cloud
+  sections come first (merged at 07:27), then p6-data's (committed at 14:12), then this
+  entry. Nothing was in both.
+- `pubspec.yaml` is the union: main's `firebase_core`, `firebase_auth`, `cloud_firestore`,
+  `google_sign_in`, `purchases_flutter` and `url_launcher`, and p6-data's `share_plus`,
+  `flutter_timezone`, `file_selector` and `archive`. No constraint changed.
+  `pubspec.lock` was regenerated with `flutter pub get`, starting from main's lock. It
+  added only p6-data's 11 packages, at the versions p6-data had locked, and no shared
+  package moved.
+- `main.dart`: one `appProviders()` with both sides' providers. From main: `cloud`,
+  `pro` and `account`. From p6-data: the CSV export, the eraser, the file sharer, the
+  importer, the document picker, the backup and the routine files. `CloudBootstrap`
+  still starts first. p6-data's `purgeDeleted`, install marker and week-start default
+  keep their places, and `startCloudAfterFirstFrame` still runs after `runApp`.
+- `test/support/harness.dart`: one harness with both sets of fakes, and `AppHarness`
+  exposes both. Cloud and billing still run on fakes (`UnavailableCloud`,
+  `FakeAuthService`, `FakeBilling`), next to `FakeFileSharer`, `FakeDocumentPicker` and
+  `runInPlace`.
+- `settings_screen.dart`:
+  - The first column has the name, then "Backup and Pro" (`CloudSettingsCard`), as on
+    main.
+  - The second column has Preferences (with "Week starts on"), Body profile, then
+    p6-data's Data section.
+  - p6-data's "Coming soon: Cloud sync & AI coach" teaser is gone, as main's was: the
+    cloud rows are there now.
+  - "Back up & sync" (the account) and "Back up and restore" (a file) sit in different
+    sections, and their subtitles tell them apart.
+
+**The sync registry at v5.** The coverage test (critic E8) failed on the merge until
+each new table and column was placed:
+
+| v5 | Sync | Why |
+|---|---|---|
+| `workout_sessions.import_source`, `.import_key` | yes (already listed) | Re-importing a file on any phone adds nothing (`idx_workout_sessions_import`) |
+| `workout_sessions.notes`, both `superset_group`s | yes (already listed) | The lifter's data |
+| `routines.folder` | yes: new field `folder`, `since: 5` | The lifter's data, last writer wins with the routine. The rules don't list entity fields, so they don't change |
+| `workout_sessions.import_batch` | **no** (it was listed): local-only column | It references `import_batches(id)`, which is local-only. On another phone the deferred foreign key would refuse the workout at commit. The engine would then skip that document and park its sets forever |
+| `import_batches` | no: local-only table | The importing phone's undo log. Undo runs there, and its deletes reach every phone as tombstones |
+| `exercise_aliases` | no: local-only table | Import matching memory, keyed by name rather than a UUID. cloud-d expected this. Syncing it would need a new collection and a rules deploy |
+
+The goal's rule text changed too. An exercise merge points `goals.target_exercise_id` at
+the merged exercise, so goals do get edited. The engine already treated them as last
+writer wins.
+
+**Recently deleted.** It stays as main's registry had it. `deletedAt` is a synced
+field: last writer wins, and it isn't sticky. So a deleted workout shows in Recently
+deleted on every phone, and any phone can restore it. "Delete for good" and the 30-day
+purge are hard deletes, which v7's triggers turn into tombstones, and deletes are final.
+Pushing a tombstone at the soft delete would close the 30-day window at the next sync.
+
+**Erase all data with sync.** `AppStorage.register` takes the engine as `sync:` and
+registers a `beforeDatabase` step: `engine.detach(eraseLocal: true)`.
+- A running sync stops at its next step.
+- The engine drops its whole record of this phone without sending anything: queue,
+  tombstones, cursors, parked documents and the account binding.
+- It keeps the device id and the clock, so erasing the phone never deletes anything in
+  the account.
+- Changes that hadn't gone up are erased with the phone. The confirmation already says
+  the erase can't be undone.
+- `stopSync` or a plain `detach()` would not be enough. Tombstones are recorded guest or
+  not, and the next sign-in queues all of them. A test shows a tracked erase would then
+  delete the account's workouts.
+- After the erase, P9's sync controller attaches again while `backupEnabled`, which is
+  a full download, as when a fresh install signs in.
+
+**Restore with sync.** One step after the sections: `adoptLocalDataset()` (critic E10).
+It runs after a replace and after a merge. It queues every record and resets the cursors
+and the last pulled head. Without it, restored rows that never reached the account
+would never go up, and the account's newer copies would never come back down.
+
+There is no step before the restore, although the data track's checklist planned one
+("pause uploads"):
+- the database section restores in one transaction;
+- `adoptLocalDataset` is one of the engine's exclusive operations, so it runs after
+  any sync in flight;
+- whatever that sync did is then read again and merged by the usual rules.
+
+If the adopt fails, the restore reports it as the "sync" step.
+
+**Main has no engine yet**, so `main.dart` and the harness pass no `sync:` and nothing
+changes on a phone today. `test/cloud/sync/erase_restore_sync_test.dart` wires the
+real `DataEraser` and `BackupService` through `AppStorage.register` to a `SyncEngine` on
+`MemorySyncStore` and `FakeSyncRemote`. With the steps removed, three of its five tests
+fail.
+
+**What the erase keeps of the cloud's preferences.** p6-data's `prefs.clear()` would
+also have wiped main's `account.*`, `consent.*`, `pro.*` and `upsell.*` keys. The
+Firebase sign-in lives in Firebase's own storage, which the erase never touches, so
+clearing those keys would have:
+- left a signed-in account without its consent, a state no flow creates;
+- dropped a cloud erase or deletion the lifter asked for and that hasn't finished
+  (`cloudErasePending`, `deletePending`);
+- let an erase restart the once-only Pro preview.
+
+`DataEraser.keepPreferences` now takes prefixes, and `AppStorage.keptPreferences` keeps
+`account.`, `consent.` and `pro.`, each with its reason. `upsell.*` and everything else
+still go. The erase doesn't sign out: it leaves the account alone, as it leaves the
+cloud. While an account is attached, the confirmation adds "Your account isn't touched:
+nothing in it is deleted."
+
+**Backups and the cloud's keys.**
+- `PreferencePolicy` claims none of the cloud's prefixes, so no `.wtbackup` carries them.
+- `InstallMarker.deviceLocalKeys` is unchanged, for these reasons:
+  - `account.uid` travels in Auto Backup with the database it describes. A restored
+    phone asks to "Sign in again", which is right, since its data is that account's.
+  - The consent and the pending erasures only act when that uid signs in.
+  - `pro.*` is the store's answer, refreshed at start.
+  - `upsell.*` is harmless either way.
+- The install id file (`services/cloud/install_id_store.dart`) gets an `AppStorage`
+  entry. The erase keeps it, as the engine's own erase keeps the device id, and no
+  backup carries it (critic E9).
+
+**Pro stays off the lifter's data.** `ProGate.forbiddenScreens` gains
+`DataSettingsSection`, `BackupScreen`, `WorkoutImportScreen` and
+`RecentlyDeletedScreen`. The free promise lists export, import, backup files and
+Recently deleted as free.
+
+**Database.** The cloud merge added no table or column, so v5 is p6-data's alone. The
+parity tests pass unchanged: v1, v3 and v4 → v5 against a fresh install, comparing
+columns, foreign keys, indexes and stored SQL. The registry coverage test reads a fresh
+v5 database, and parity makes every upgraded one the same.
+
+**For P9 with the v7 store** (in the checklist):
+- Pass the engine to `AppStorage.register(sync:)`, and `stopSync`/`eraseLocalData` to
+  the account.
+- Run the eraser's database step and `DatabaseBackupSection`'s restore and merge with
+  tracking off (`applying_remote = 1`), and keep `sync_state`'s row.
+  - Otherwise the eraser's deletes and the library re-seed leave tombstones.
+  - Otherwise a restore deletes everywhere (the E10 test).
+- Exclude the sync tables in `BackupTables`, and make `workout_sessions.device_id`
+  device-local.
+- Pause the controller's schedule during an erase or a restore.
+- **Import key collisions.** Two phones that import the same file before syncing make
+  two workouts with one `(import_source, import_key)`. The unique index refuses the
+  other phone's copy, and its sets park forever. The store should keep the workout
+  with the smaller id and delete the other one, tracked. Its sets' tombstones then
+  clear the parked copies.
+- **Purge race.** The 30-day purge on a phone with a stale `deletedAt` beats a restore
+  made on another phone near the end of the window, because deletes are final.
+- The delete sheet's "Also erase workouts from this phone" is still unwired
+  (`canEraseLocalData` is false). `DataEraser` could do it now, but the account screen
+  would also need what `eraseAllData` does after an erase: reload the stores and go
+  back to Welcome.
+- Once backup uploads, the erase confirmation should say that this phone downloads
+  the account again unless the lifter signs out first.
+- Still open from the data track's list, and not a cloud hook: "Restore from a backup"
+  on Welcome (P5's onboarding).
+
+**Tests added** (11):
+- `test/cloud/sync/erase_restore_sync_test.dart` (5):
+  - an erase while signed in, with unsent changes;
+  - why a plain sign-out plus a tracked erase isn't enough;
+  - a restore of another phone's backup;
+  - a merge of an old backup that loses to the account's newer edit;
+  - Recently deleted across two phones.
+- `app_storage_test.dart` (2): the kept preferences, using the real keys, and the sync
+  step registered first.
+- `data_eraser_test.dart` (1): kept prefixes.
+- `sync_schema_test.dart` (1): the v5 placements.
+- `data_ownership_test.dart` (2): an erase while signed in, and the guest's dialog.
+- The existing erase widget test now allows only the kept prefixes.
+- The ProGate tests cover the four data screens.
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 922 passed (911 after the
+merge before these additions, 3 of them failing until the registry and the install id
+entry were placed). `flutter build apk --debug` builds.

@@ -7,9 +7,11 @@ import '../theme/app_theme.dart';
 import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glass.dart';
+import 'import/workout_import_screen.dart' show kImportPrompt, openWorkoutImport;
 
 /// Screen 1: first-run landing. No account: "Start training" goes straight
-/// to the app (P5 puts three questions in between).
+/// to the app (P5 puts three questions in between). "Coming from Strong or
+/// Hevy?" opens the import first (P7).
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
 
@@ -66,6 +68,11 @@ class WelcomeScreen extends StatelessWidget {
                     'No account needed. Your workouts stay on this phone.',
                     textAlign: TextAlign.center,
                     style: t.bodyMedium?.copyWith(color: p.textSecondary),
+                  ),
+                  // Switching from another app: bring the history first.
+                  TextButton(
+                    onPressed: () => openWorkoutImport(context),
+                    child: const Text(kImportPrompt, textAlign: TextAlign.center),
                   ),
                 ],
               ),

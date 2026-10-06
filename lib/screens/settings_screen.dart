@@ -17,10 +17,13 @@ import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/cloud_settings_card.dart';
 import '../widgets/glass.dart';
+import '../widgets/week_start_setting.dart';
+import 'data_settings.dart';
 
-/// Screen 10: your name, the optional backup and Pro, appearance, units and
-/// rest, language, body profile. The app needs no account: backup is a
-/// choice, made from here.
+/// Screen 10: your name, the optional backup and Pro, appearance, units,
+/// week start and rest, language, body profile, and your data (export,
+/// import, backup files, Recently deleted, erase). The app needs no
+/// account: backup is a choice, made from here.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
@@ -146,6 +149,8 @@ class SettingsScreen extends StatelessWidget {
                           onChanged: settings.setUnit,
                         ),
                         const SizedBox(height: AppSpacing.lg),
+                        const WeekStartSetting(),
+                        const SizedBox(height: AppSpacing.lg),
                         const Text(
                           'Default rest',
                           style: TextStyle(fontWeight: FontWeight.w600),
@@ -207,6 +212,10 @@ class SettingsScreen extends StatelessWidget {
 
                   const SectionLabel('Body profile'),
                   const _BodyProfileCard(),
+
+                  // Files on this phone: export, import, backup to a file,
+                  // Recently deleted and the erase. Never paywalled.
+                  const DataSettingsSection(),
                 ],
               ),
             ),
@@ -240,6 +249,8 @@ class _NameCardState extends State<_NameCard> {
     final p = context.palette;
     final name = context.select<SettingsController, String>((s) => s.displayName);
     return GlassPanel(
+      // A form field: 480 dp at most on a tablet (roadmap P6).
+      contentMaxWidth: kFormMaxWidth,
       child: Row(
         children: [
           ExcludeSemantics(child: UserAvatar(name: name, size: 52)),
@@ -442,6 +453,8 @@ class _BodyProfileCardState extends State<_BodyProfileCard> {
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final formatter = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))];
     return GlassPanel(
+      // A form: 480 dp at most on a tablet (roadmap P6).
+      contentMaxWidth: kFormMaxWidth,
       child: Form(
         key: _form,
         child: Column(

@@ -33,6 +33,9 @@ class ExerciseLibraryScreen extends StatefulWidget {
 class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
   final _search = TextEditingController();
   String? _group;
+
+  /// Showing the exercises the lifter hid instead of the library.
+  bool _hidden = false;
   final List<Exercise> _selected = [];
 
   @override
@@ -74,7 +77,8 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final store = context.watch<LibraryStore>();
-    final results = store.search(query: _search.text, muscleGroup: _group);
+    final results = store.search(query: _search.text, muscleGroup: _group, hidden: _hidden);
+    final hiddenCount = store.hiddenExercises.length;
 
     return GlassScaffold(
       body: Column(
@@ -127,6 +131,16 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
                     label: g,
                     selected: _group == g,
                     onTap: () => setState(() => _group = _group == g ? null : g),
+                  ),
+                ],
+                // Hidden exercises can be found (and shown again) here; the
+                // picker never offers them.
+                if (!widget.pickMode && (hiddenCount > 0 || _hidden)) ...[
+                  const SizedBox(width: AppSpacing.sm),
+                  GlassChip(
+                    label: 'Hidden ($hiddenCount)',
+                    selected: _hidden,
+                    onTap: () => setState(() => _hidden = !_hidden),
                   ),
                 ],
               ],

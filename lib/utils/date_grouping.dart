@@ -12,17 +12,19 @@ class SessionGroup {
   final List<WorkoutSession> sessions;
 }
 
-/// Groups sessions (any order) into day / week (Mon-start) / month buckets,
-/// newest bucket first, sessions newest first within a bucket.
+/// Groups sessions (any order) into day / week / month buckets, newest
+/// bucket first, sessions newest first within a bucket. Weeks start on
+/// [firstWeekday] (Settings' "Week starts on").
 List<SessionGroup> groupSessions(
   List<WorkoutSession> sessions,
   HistoryPeriod period, {
   DateTime? now,
+  int firstWeekday = DateTime.monday,
 }) {
   final today = now ?? DateTime.now();
   DateTime keyOf(DateTime d) => switch (period) {
         HistoryPeriod.day => DateTime(d.year, d.month, d.day),
-        HistoryPeriod.week => StatsService.startOfWeek(d),
+        HistoryPeriod.week => StatsService.startOfWeek(d, firstWeekday: firstWeekday),
         HistoryPeriod.month => DateTime(d.year, d.month),
       };
 
@@ -35,13 +37,13 @@ List<SessionGroup> groupSessions(
     for (final k in keys)
       SessionGroup(
         k,
-        _label(k, period, today),
+        _label(k, period, today, firstWeekday),
         map[k]!..sort((a, b) => b.date.compareTo(a.date)),
       ),
   ];
 }
 
-String _label(DateTime k, HistoryPeriod period, DateTime now) {
+String _label(DateTime k, HistoryPeriod period, DateTime now, int firstWeekday) {
   switch (period) {
     case HistoryPeriod.day:
       final today = DateTime(now.year, now.month, now.day);
@@ -50,9 +52,9 @@ String _label(DateTime k, HistoryPeriod period, DateTime now) {
       if (diff == 1) return 'Yesterday';
       return DateFormat(k.year == now.year ? 'EEE, MMM d' : 'EEE, MMM d, y').format(k);
     case HistoryPeriod.week:
-      final thisWeek = StatsService.startOfWeek(now);
+      final thisWeek = StatsService.startOfWeek(now, firstWeekday: firstWeekday);
       if (k == thisWeek) return 'This week';
-      if (thisWeek.difference(k).inDays == 7) return 'Last week';
+      if (k == DateTime(thisWeek.year, thisWeek.month, thisWeek.day - 7)) return 'Last week';
       return 'Week of ${DateFormat(k.year == now.year ? 'MMM d' : 'MMM d, y').format(k)}';
     case HistoryPeriod.month:
       if (k.year == now.year && k.month == now.month) return 'This month';

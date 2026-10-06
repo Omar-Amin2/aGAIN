@@ -10,10 +10,12 @@ import '../theme/app_theme.dart';
 import '../theme/layout.dart';
 import '../utils/date_grouping.dart';
 import '../utils/units.dart';
+import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass_nav_bar.dart';
 import '../widgets/session_tile.dart';
 import 'main_shell.dart';
+import 'recently_deleted_screen.dart';
 import 'routine_builder_screen.dart';
 
 /// Screen 8: past sessions grouped by day / week / month.
@@ -33,7 +35,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final history = context.watch<HistoryStore>();
     final hasRoutines = context.watch<RoutineStore>().routines.isNotEmpty;
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
-    final groups = groupSessions(history.sessions, _period);
+    final weekStart = context.select<SettingsController, int>((s) => s.weekStart);
+    final groups = groupSessions(history.sessions, _period, firstWeekday: weekStart);
 
     return ListView(
       padding: EdgeInsets.only(bottom: navClearance(context)),
@@ -43,6 +46,14 @@ class _HistoryScreenState extends State<HistoryScreen> {
           subtitle: history.sessions.isEmpty
               ? null
               : '${history.sessions.length} workout${history.sessions.length == 1 ? '' : 's'} logged',
+          actions: [
+            if (history.recentlyDeleted.isNotEmpty)
+              GlassIconButton(
+                icon: Icons.restore_from_trash_outlined,
+                tooltip: 'Recently deleted',
+                onPressed: () => openRecentlyDeleted(context),
+              ),
+          ],
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),

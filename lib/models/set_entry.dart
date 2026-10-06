@@ -16,6 +16,7 @@ class SetEntry {
     this.effort,
     this.loggedAt,
     this.occurrence = 0,
+    this.supersetGroup,
   }) : assert(effort == null || rpe == null, 'A set is rated with RPE or effort, not both');
 
   final String id;
@@ -46,6 +47,10 @@ class SetEntry {
   /// until an exercise can appear twice in one workout.
   final int occurrence;
 
+  /// The superset it was logged in (0, 1, 2… within its workout); null
+  /// for a straight set.
+  final int? supersetGroup;
+
   double get volume => actualReps * actualWeight;
 
   /// A copy with the given fields replaced. Nullable fields take a function,
@@ -60,6 +65,7 @@ class SetEntry {
     Effort? Function()? effort,
     DateTime? Function()? loggedAt,
     int? occurrence,
+    int? Function()? supersetGroup,
   }) =>
       SetEntry(
         id: id,
@@ -74,6 +80,7 @@ class SetEntry {
         effort: effort != null ? effort() : this.effort,
         loggedAt: loggedAt != null ? loggedAt() : this.loggedAt,
         occurrence: occurrence ?? this.occurrence,
+        supersetGroup: supersetGroup != null ? supersetGroup() : this.supersetGroup,
       );
 
   Map<String, Object?> toMap() => {
@@ -89,6 +96,7 @@ class SetEntry {
         'effort': effort?.name,
         'logged_at': loggedAt?.millisecondsSinceEpoch,
         'occurrence': occurrence,
+        'superset_group': supersetGroup,
       };
 
   /// Reads a row. A row holding both an RPE and an effort (only possible by
@@ -110,6 +118,7 @@ class SetEntry {
           ? null
           : DateTime.fromMillisecondsSinceEpoch(m['logged_at'] as int),
       occurrence: m['occurrence'] as int? ?? 0,
+      supersetGroup: m['superset_group'] as int?,
     );
   }
 }

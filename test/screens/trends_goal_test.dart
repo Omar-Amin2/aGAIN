@@ -55,6 +55,27 @@ void main() {
     expect(find.text('Workouts this week'), findsOneWidget);
   });
 
+  testWidgets('the 1RM goal\'s exercise picker leaves hidden exercises out', (tester) async {
+    await pumpApp(tester, seed: (db) async {
+      for (final (id, name, hidden) in [('shown', 'Meadows Row', false), ('hid', 'Zercher Hold', true)]) {
+        await db.insert('exercises', {
+          'id': id, 'name': name, 'muscle_group': 'Back', 'equipment_type': 'Barbell',
+          'is_custom': 1, if (hidden) 'archived_at': DateTime(2026).millisecondsSinceEpoch,
+        });
+      }
+    });
+    await _openGoalSheet(tester);
+    await tester.tap(find.text('Target 1RM'));
+    await tester.pumpAndSettle();
+    final names = [
+      for (final item in tester.widget<DropdownButton<String>>(find.byType(DropdownButton<String>)).items!)
+        ((item.child as Text).data),
+    ];
+    expect(names, contains('Meadows Row'));
+    expect(names, contains('Back Squat'));
+    expect(names, isNot(contains('Zercher Hold')));
+  });
+
   testWidgets('a goal that fails to save says so and keeps the sheet open', (tester) async {
     late FlakyGoalRepository repo;
     final app = await pumpApp(tester,

@@ -7,6 +7,7 @@ import '../models/exercise.dart';
 import '../services/photo_service.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
+import '../theme/layout.dart';
 import '../utils/units.dart';
 import 'barbell.dart';
 import 'buttons.dart';
@@ -365,7 +366,7 @@ Future<T?> showGlassSheet<T>(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.sm),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 640),
+            constraints: const BoxConstraints(maxWidth: kFormMaxWidth),
             child: Container(
               decoration: BoxDecoration(
                 color: Color.alphaBlend(p.glassFill, p.base).withValues(alpha: 0.92),

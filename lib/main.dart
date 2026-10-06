@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -9,15 +11,27 @@ import 'cloud/cloud_bootstrap.dart';
 import 'utils/perf_log.dart';
 import 'db/database_helper.dart';
 import 'db/demo_seeder.dart';
+import 'db/library_seed.dart';
 import 'db/repositories/exercise_repository.dart';
 import 'db/repositories/goal_repository.dart';
 import 'db/repositories/profile_repository.dart';
 import 'db/repositories/routine_repository.dart';
 import 'db/repositories/session_repository.dart';
+import 'services/app_storage.dart';
+import 'services/backup/backup_exclusion.dart';
+import 'services/backup/backup_service.dart';
+import 'services/data_eraser.dart';
 import 'services/demo_service.dart';
+import 'services/document_picker.dart';
+import 'services/export/csv_export_service.dart';
+import 'services/file_sharer.dart';
+import 'services/import/import_service.dart';
+import 'services/install_marker.dart';
 import 'services/legacy_auth_migration.dart';
 import 'services/photo_service.dart';
 import 'services/rest_alert_service.dart';
+import 'services/routine_share.dart';
+import 'services/temporary_files.dart';
 import 'state/account_controller.dart';
 import 'state/account_links.dart';
 import 'state/goal_store.dart';
@@ -28,6 +42,7 @@ import 'state/rest_timer_controller.dart';
 import 'state/routine_store.dart';
 import 'state/settings_controller.dart';
 import 'state/training_profile.dart';
+import 'utils/week_start.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -52,14 +67,23 @@ Future<void> main() async {
   final goalRepo = GoalRepository(db);
   final profileRepo = ProfileRepository(db);
 
-  // Drop sessions that were started but had nothing logged.
+  // Drop sessions that were started but had nothing logged, and workouts
+  // that have been in Recently deleted for 30 days.
   await sessionRepo.pruneEmptySessions();
+  await sessionRepo.purgeDeleted();
 
   // Installs from before guest-first keep their name and rest, and skip
   // Welcome if they have data. Before anything reads those preferences.
   await LegacyAuthMigration.run(db, prefs);
+  // A phone restored from another one's Auto Backup has that phone's
+  // preferences file: this install's own keys start afresh.
+  try {
+    await InstallMarker.resetIfNewInstall(prefs, await InstallMarker.directory());
+  } catch (e) {
+    debugPrint('Install marker: $e');
+  }
 
-  final settings = SettingsController(prefs);
+  final settings = SettingsController(prefs, defaultWeekStart: await WeekStart.deviceDefault());
   final training = TrainingProfile(prefs);
 
   // `flutter run --dart-define=DEMO_DATA=true`: sample data for demos.
@@ -84,6 +108,45 @@ Future<void> main() async {
     history.load(),
     goals.load(),
   ]);
+
+  final csvExport = CsvExportService(db);
+  final importService = ImportService(db);
+  // Later storage (P2's Hive boxes and progress photos) adds a section in
+  // AppStorage.register; v7 lists sync's tables in BackupTables.
+  final backup = BackupService.standard(
+    db: db,
+    prefs: prefs,
+    machinePhotos: () async => photos.directory,
+  );
+  // Later storage (P2's Hive boxes and progress photos) registers its erase
+  // step and backup section in AppStorage.register. P9 passes its sync
+  // engine there too (`sync:`), so an erase or a restore keeps sync's
+  // bookkeeping right; main has no engine yet, so nothing uploads.
+  final eraser = DataEraser(db: db, prefs: prefs, photos: photos, loadLibrary: LibrarySeed.load);
+  AppStorage.register(
+    eraser: eraser,
+    backup: backup,
+    exports: csvExport,
+    routineFiles: const RoutineShareFiles(),
+    temporaryFiles: const TemporaryFiles(),
+  );
+  eraser.addStep('rest alert', restAlerts.cancel);
+  // iOS: the demo cache and the safety copies stay out of iCloud backups
+  // (Android lists what Auto Backup takes in res/xml).
+  unawaited(() async {
+    const exclusion = PlatformBackupExclusion();
+    await exclusion.excludeAll(PlatformBackupExclusion.appFolders(
+        demos: demos.directory, copies: await backup.safetyDirectory()));
+  }());
+  // The weekly local copy (logging.md §12.4), once launch is over.
+  unawaited(() async {
+    await Future<void>.delayed(const Duration(seconds: 20));
+    try {
+      await backup.writeWeeklyCopyIfDue();
+    } catch (e) {
+      debugPrint('Weekly copy failed: $e');
+    }
+  }());
 
   // Keep demos for every exercise in a saved routine ready for offline use.
   demos.prefetch({
@@ -110,6 +173,10 @@ Future<void> main() async {
         goals: goals,
         pro: pro,
         account: account,
+        csvExport: csvExport,
+        eraser: eraser,
+        importService: importService,
+        backup: backup,
       ),
       child: const WorkoutTrackerApp(),
     ),
@@ -135,6 +202,13 @@ List<SingleChildWidget> appProviders({
   required GoalStore goals,
   required ProController pro,
   required AccountController account,
+  required CsvExportService csvExport,
+  required DataEraser eraser,
+  required ImportService importService,
+  required BackupService backup,
+  FileSharer fileSharer = const SystemFileSharer(),
+  DocumentPicker documentPicker = const SystemDocumentPicker(),
+  RoutineShareFiles routineFiles = const RoutineShareFiles(),
 }) =>
     [
       Provider.value(value: dbHelper),
@@ -153,6 +227,15 @@ List<SingleChildWidget> appProviders({
       ChangeNotifierProvider.value(value: goals),
       ChangeNotifierProvider.value(value: pro),
       ChangeNotifierProvider.value(value: account),
+      Provider.value(value: csvExport),
+      Provider.value(value: eraser),
+      // Typed as the interface so tests can record what is shared.
+      Provider<FileSharer>.value(value: fileSharer),
+      Provider.value(value: importService),
+      // Typed as the interface so tests can hand over a file.
+      Provider<DocumentPicker>.value(value: documentPicker),
+      Provider.value(value: backup),
+      Provider.value(value: routineFiles),
     ];
 
 /// The store and the account start once the first frame is up, so neither

@@ -5,7 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workout_tracker/config/pro_features.dart';
+import 'package:workout_tracker/screens/backup_screen.dart';
+import 'package:workout_tracker/screens/data_settings.dart';
+import 'package:workout_tracker/screens/import/workout_import_screen.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
+import 'package:workout_tracker/screens/recently_deleted_screen.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart' as welcome;
 import 'package:workout_tracker/services/billing/entitlement_cache.dart';
 import 'package:workout_tracker/services/billing/entitlements.dart';
@@ -204,6 +208,11 @@ void main() {
         'OnboardingQuestionPage',
         // The onboarding there is today, by the real class's name.
         '${welcome.WelcomeScreen}',
+        // The lifter's data (the free promise), by the real classes' names.
+        '$DataSettingsSection',
+        '$BackupScreen',
+        '$WorkoutImportScreen',
+        '$RecentlyDeletedScreen',
       ]) {
         expect(ProGate.isForbiddenScreen(name), isTrue, reason: name);
       }
@@ -215,7 +224,7 @@ void main() {
         'onboarding or History (roadmap §5.3 item 1)', () {
       final forbidden = RegExp(
         r'(active_session|routine_builder|history|session_tile|onboarding|summary|'
-        r'workout_launcher|welcome)',
+        r'workout_launcher|welcome|data_settings|backup_screen|recently_deleted|/import/)',
       );
       final files = Directory('lib')
           .listSync(recursive: true)
@@ -230,6 +239,10 @@ void main() {
           'routine_builder_screen.dart',
           'history_screen.dart',
           'session_tile.dart',
+          'data_settings.dart',
+          'backup_screen.dart',
+          'recently_deleted_screen.dart',
+          'workout_import_screen.dart',
         ]),
       );
       final upsell = RegExp(

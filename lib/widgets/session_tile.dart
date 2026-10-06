@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../db/repositories/session_repository.dart';
 import '../models/set_entry.dart';
 import '../models/workout_session.dart';
 import '../state/history_store.dart';
@@ -20,6 +21,9 @@ import 'common.dart';
 import 'glass.dart';
 
 String sessionTitle(BuildContext context, WorkoutSession s) {
+  // An imported workout keeps the other app's title. (P3 makes every
+  // workout prefer its stored name.)
+  if (s.isImported && s.name != null) return s.name!;
   if (s.routineId == null) return 'Freeform workout';
   return context.read<RoutineStore>().find(s.routineId)?.name ?? 'Workout';
 }
@@ -130,6 +134,10 @@ class _SessionDetail extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text('Tap a set to correct it.', style: Theme.of(context).textTheme.bodySmall),
+          if (session.notes?.trim() case final notes? when notes.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.md),
+            _WorkoutNotes(notes),
+          ],
           const SizedBox(height: AppSpacing.md),
           for (final entry in byExercise.entries) ...[
             const SizedBox(height: AppSpacing.md),
@@ -178,14 +186,64 @@ class _SessionDetail extends StatelessWidget {
               final ok = await confirmDialog(
                 context,
                 title: 'Delete workout?',
-                message: 'This removes the session and all of its sets.',
+                message: 'It moves to Recently deleted, where you can restore it for '
+                    '${SessionRepository.deletedRetention.inDays} days.',
               );
               if (!ok || !context.mounted) return;
               final history = context.read<HistoryStore>();
+              final messenger = ScaffoldMessenger.of(context);
               Navigator.pop(context);
               await history.deleteSession(session.id);
+              messenger
+                ..hideCurrentSnackBar()
+                ..showSnackBar(SnackBar(
+                  content: const Text('Workout moved to Recently deleted.'),
+                  // Recently deleted also restores it, so the bar can go.
+                  persist: false,
+                  action: SnackBarAction(
+                    label: 'Undo',
+                    onPressed: () => history.restoreSession(session.id),
+                  ),
+                ));
             },
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The workout's notes, read-only and selectable: the lifter's, and for an
+/// imported workout the other app's workout and exercise notes and the
+/// sets this version can't store (timed or distance ones).
+class _WorkoutNotes extends StatelessWidget {
+  const _WorkoutNotes(this.notes);
+  final String notes;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: p.glassFill,
+        borderRadius: BorderRadius.circular(AppRadii.sm),
+        border: Border.all(color: p.glassBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.notes_rounded, size: 16, color: p.textSecondary),
+              const SizedBox(width: 6),
+              Text('Notes',
+                  style: TextStyle(
+                      color: p.textSecondary, fontSize: 13, fontWeight: FontWeight.w600)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          SelectableText(notes, style: TextStyle(color: p.textPrimary, fontSize: 14)),
         ],
       ),
     );
@@ -234,18 +292,39 @@ class _EditSetFormState extends State<_EditSetForm> {
 
   Future<void> _delete() async {
     final side = widget.set.side;
+    final history = context.read<HistoryStore>();
+    final e = widget.set;
+    // The workout's only set: deleting it deletes the workout.
+    final last = history
+        .setsFor(e.sessionId)
+        .every((s) => s.exerciseId == e.exerciseId && s.setNumber == e.setNumber);
     final ok = await confirmDialog(
       context,
       title: 'Delete set ${widget.set.setNumber}?',
-      message: side == null
-          ? 'Later sets are renumbered.'
-          : 'Both sides of this set are removed and later sets are renumbered.',
+      message: last
+          ? 'It\'s the workout\'s only set, so the workout moves to Recently deleted.'
+          : side == null
+              ? 'Later sets are renumbered.'
+              : 'Both sides of this set are removed and later sets are renumbered.',
     );
     if (!ok || !mounted) return;
-    final history = context.read<HistoryStore>();
     final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
     await history.deleteSet(widget.set);
     nav.pop();
+    if (last) {
+      nav.pop(); // the workout's sheet
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: const Text('Workout moved to Recently deleted.'),
+          persist: false,
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () => history.restoreSession(e.sessionId),
+          ),
+        ));
+    }
   }
 
   @override

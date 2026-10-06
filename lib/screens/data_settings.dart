@@ -1,0 +1,375 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../db/repositories/session_repository.dart';
+import '../services/backup/backup_service.dart';
+import '../services/routine_share.dart';
+import '../services/data_eraser.dart';
+import '../services/export/csv_export_service.dart';
+import '../services/export/workout_csv.dart';
+import '../services/file_sharer.dart';
+import '../state/account_controller.dart';
+import '../state/goal_store.dart';
+import '../state/history_store.dart';
+import '../state/library_store.dart';
+import '../state/routine_store.dart';
+import '../state/settings_controller.dart';
+import '../state/training_profile.dart';
+import '../theme/app_palette.dart';
+import '../theme/app_theme.dart';
+import '../theme/layout.dart';
+import '../utils/units.dart';
+import '../widgets/buttons.dart';
+import '../widgets/common.dart';
+import '../widgets/glass.dart';
+import '../widgets/routine_share_sheets.dart';
+import 'backup_screen.dart';
+import 'import/workout_import_screen.dart';
+import 'recently_deleted_screen.dart';
+
+/// Settings › Data: back up and restore, export, import, shared routines,
+/// Recently deleted and "Erase all data on this phone". Never paywalled.
+class DataSettingsSection extends StatelessWidget {
+  const DataSettingsSection({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final deleted = context.select<HistoryStore, int>((h) => h.recentlyDeleted.length);
+    final days = SessionRepository.deletedRetention.inDays;
+    TextStyle sub(Color c) => TextStyle(color: c, fontSize: 12);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionLabel('Data'),
+        GlassPanel(
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.cardInset, vertical: AppSpacing.sm),
+          // List tiles paint their ink on the nearest Material, which the
+          // panel's fill would hide.
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              children: [
+                ValueListenableBuilder<DateTime?>(
+                  valueListenable: context.read<BackupService>().lastBackupAt,
+                  builder: (context, at, _) => ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.backup_outlined),
+                    title: const Text('Back up and restore'),
+                    subtitle: Text(
+                        lastBackupLabel(at) ?? 'Everything in one file, for safekeeping or a new phone',
+                        style: sub(p.textSecondary)),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => openBackupScreen(context),
+                  ),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.ios_share_rounded),
+                  title: const Text('Export workouts (CSV)'),
+                  subtitle: Text('For a spreadsheet, or Strong, Hevy and other apps',
+                      style: sub(p.textSecondary)),
+                  onTap: () => showExportSheet(context),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.download_rounded),
+                  title: const Text('Import from Strong or Hevy'),
+                  subtitle: Text('Bring your workout history (CSV)', style: sub(p.textSecondary)),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => openWorkoutImport(context),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.playlist_add_rounded),
+                  title: const Text('Add a shared routine'),
+                  subtitle: Text('From a message or a ${SharedRoutine.extension} file',
+                      style: sub(p.textSecondary)),
+                  onTap: () => showAddSharedRoutine(context),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.restore_from_trash_outlined),
+                  title: const Text('Recently deleted'),
+                  subtitle: Text(
+                    deleted == 0
+                        ? 'Deleted workouts stay here for $days days'
+                        : '${plural(deleted, 'workout')} · kept for $days days',
+                    style: sub(p.textSecondary),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => openRecentlyDeleted(context),
+                ),
+                Divider(color: p.glassBorder),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.delete_forever_outlined, color: p.dangerText),
+                  title: Text('Erase all data on this phone',
+                      style: TextStyle(color: p.dangerText, fontWeight: FontWeight.w600)),
+                  subtitle: Text('Workouts, routines, exercises, photos and settings',
+                      style: sub(p.textSecondary)),
+                  onTap: () => eraseAllData(context),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The export sheet: pick a format, then the file goes to the share sheet.
+Future<void> showExportSheet(BuildContext context) =>
+    showGlassSheet<void>(context, builder: (_) => const _ExportSheet());
+
+class _ExportSheet extends StatefulWidget {
+  const _ExportSheet();
+
+  @override
+  State<_ExportSheet> createState() => _ExportSheetState();
+}
+
+class _ExportSheetState extends State<_ExportSheet> {
+  CsvFormat _format = CsvFormat.full;
+  bool _busy = false;
+  String? _error;
+  final _button = GlobalKey();
+
+  Future<void> _export() async {
+    final exporter = context.read<CsvExportService>();
+    final sharer = context.read<FileSharer>();
+    final unit = context.read<SettingsController>().unit;
+    final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final export = await exporter.export(_format, unit: unit);
+      // On iPad the share sheet points at the button.
+      final box = _button.currentContext?.findRenderObject() as RenderBox?;
+      final origin = box == null || !box.hasSize ? null : box.localToGlobal(Offset.zero) & box.size;
+      final outcome = await sharer.shareFile(export.file,
+          mimeType: 'text/csv', subject: 'Workout Tracker export', origin: origin);
+      // A closed share sheet exported nothing: stay, to try again.
+      if (outcome == ShareOutcome.dismissed) {
+        if (mounted) setState(() => _busy = false);
+        return;
+      }
+      nav.pop();
+      messenger.showSnackBar(SnackBar(
+          content: Text('Exported ${plural(export.workouts, 'workout')}, '
+              '${plural(export.rows, 'row')}.')));
+    } catch (e) {
+      debugPrint('Export failed: $e');
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = 'Couldn\'t export your workouts. Try again.';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final finished = context.select<HistoryStore, int>((h) => h.sessions.length);
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final description = switch (_format) {
+      CsvFormat.full => 'Every detail, one row per set: set types, sides, RPE and effort, '
+          'and exact times. Best for a spreadsheet or a backup.',
+      CsvFormat.strong => 'Strong\'s layout, which Strong, Hevy and most other apps import. '
+          'Weights are in ${unit.label}.',
+    };
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Export workouts', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 4),
+          Text('Every finished workout, as a CSV file you can save or send.',
+              style: context.secondaryText),
+          const SizedBox(height: AppSpacing.lg),
+          GlassSegmented<CsvFormat>(
+            values: CsvFormat.values,
+            selected: _format,
+            labelOf: (f) => f.label,
+            onChanged: (f) => setState(() => _format = f),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(description, style: TextStyle(color: p.textSecondary)),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            finished == 0
+                ? 'Nothing to export yet: finish a workout first.'
+                : '${plural(finished, 'finished workout')} will be exported.',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            InlineError(_error!),
+          ],
+          const SizedBox(height: AppSpacing.xl),
+          PrimaryButton(
+            key: _button,
+            label: 'Export CSV',
+            icon: Icons.ios_share_rounded,
+            loading: _busy,
+            onPressed: finished == 0 ? null : _export,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Erase all data on this phone": a typed confirmation, then the erase,
+/// then the app starts over on Welcome.
+Future<void> eraseAllData(BuildContext context) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (_) => const _EraseConfirmDialog(),
+  );
+  if (ok != true || !context.mounted) return;
+
+  final eraser = context.read<DataEraser>();
+  final settings = context.read<SettingsController>();
+  final training = context.read<TrainingProfile>();
+  final library = context.read<LibraryStore>();
+  final routines = context.read<RoutineStore>();
+  final history = context.read<HistoryStore>();
+  final goals = context.read<GoalStore>();
+  final nav = Navigator.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+
+  unawaited(showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => const PopScope(
+      canPop: false,
+      child: Center(child: CircularProgressIndicator.adaptive()),
+    ),
+  ));
+  // Welcome is the confirmation; only a partial erase needs words.
+  String? incomplete;
+  try {
+    await eraser.eraseAll();
+  } on EraseIncompleteException catch (e) {
+    incomplete = 'Your workouts and settings were erased, but some files couldn\'t be '
+        'removed (${e.failedSteps.join(', ')}). Erase again from Settings to finish.';
+  } catch (e) {
+    debugPrint('Erase failed: $e');
+    nav.pop(); // the progress indicator
+    messenger.showSnackBar(
+        const SnackBar(content: Text('Couldn\'t erase your data. Nothing was deleted.')));
+    return;
+  }
+  settings.reload();
+  training.reload();
+  await Future.wait([library.load(), routines.load(), history.load(), goals.load()]);
+  // Back to the root, which now shows Welcome.
+  nav.popUntil((route) => route.isFirst);
+  final root = nav.context;
+  if (incomplete != null && root.mounted) {
+    await showDialog<void>(
+      context: root,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Almost erased'),
+        content: Text(incomplete!),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+      ),
+    );
+  }
+}
+
+class _EraseConfirmDialog extends StatefulWidget {
+  const _EraseConfirmDialog();
+
+  /// What the lifter types to confirm (any case).
+  static const word = 'ERASE';
+
+  @override
+  State<_EraseConfirmDialog> createState() => _EraseConfirmDialogState();
+}
+
+class _EraseConfirmDialogState extends State<_EraseConfirmDialog> {
+  final _typed = TextEditingController();
+
+  bool get _confirmed => _typed.text.trim().toUpperCase() == _EraseConfirmDialog.word;
+
+  @override
+  void dispose() {
+    _typed.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    // The erase leaves the optional account alone, sign-in included.
+    final hasAccount = context.select<AccountController, bool>((a) => a.accountUid != null);
+    return AlertDialog(
+      title: const Text('Erase all data?'),
+      content: SizedBox(
+        width: kFormMaxWidth,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'This deletes every workout, routine, custom exercise, goal, photo and '
+                'setting on this phone, Recently deleted included. It can\'t be undone.',
+              ),
+              if (hasAccount) ...[
+                const SizedBox(height: AppSpacing.sm),
+                const Text('Your account isn\'t touched: nothing in it is deleted.'),
+              ],
+              const SizedBox(height: AppSpacing.sm),
+              Text('Want a copy? Back up to a file first (Back up and restore).',
+                  style: TextStyle(color: p.textSecondary)),
+              const SizedBox(height: AppSpacing.md),
+              TextField(
+                controller: _typed,
+                autofocus: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                textCapitalization: TextCapitalization.characters,
+                textInputAction: TextInputAction.done,
+                decoration: const InputDecoration(
+                  labelText: 'Type ${_EraseConfirmDialog.word} to confirm',
+                ),
+                onChanged: (_) => setState(() {}),
+                onSubmitted: (_) {
+                  if (_confirmed) Navigator.pop(context, true);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: Text('Cancel', style: TextStyle(color: p.textSecondary)),
+        ),
+        TextButton(
+          onPressed: _confirmed ? () => Navigator.pop(context, true) : null,
+          child: Text(
+            'Erase everything',
+            style: TextStyle(
+              color: _confirmed ? p.dangerText : p.textDisabled,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

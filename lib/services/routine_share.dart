@@ -1,0 +1,438 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:clock/clock.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:uuid/uuid.dart';
+
+import '../config/rest_limits.dart';
+import '../models/exercise.dart';
+import '../models/experience_level.dart';
+import '../models/routine.dart';
+import '../models/routine_exercise.dart';
+import '../utils/units.dart';
+import '../utils/validators.dart';
+import 'import/exercise_matcher.dart';
+
+/// Why shared text or a file isn't a routine this app can add.
+class RoutineShareException implements Exception {
+  const RoutineShareException(this.message, {this.tooNew = false});
+
+  /// For the lifter.
+  final String message;
+
+  /// Made by a newer version of the app.
+  final bool tooNew;
+
+  @override
+  String toString() => 'RoutineShareException($message)';
+}
+
+/// One exercise of a shared routine: what it is (by our id, and by name
+/// for a phone that doesn't have that id) and its targets.
+class SharedExercise {
+  const SharedExercise({
+    required this.name,
+    required this.muscleGroup,
+    required this.equipment,
+    required this.sets,
+    required this.reps,
+    this.exerciseId,
+    this.repsMax,
+    this.weightKg,
+    this.restSeconds = RestLimits.fallback,
+    this.setRestSeconds = const [],
+    this.nextRestSeconds,
+    this.warmupSets = 0,
+    this.rpe,
+    this.progression,
+    this.supersetGroup,
+  });
+
+  /// Library ids (`seed-`, `fedb-`) are the same exercise on every phone; a
+  /// custom exercise's id only on the sharer's.
+  final String? exerciseId;
+  final String name;
+  final String muscleGroup;
+  final String equipment;
+  final int sets;
+  final int reps;
+  final int? repsMax;
+
+  /// Only when the sharer included their weights.
+  final double? weightKg;
+  final int restSeconds;
+  final List<int?> setRestSeconds;
+  final int? nextRestSeconds;
+  final int warmupSets;
+  final double? rpe;
+  final ProgressionRule? progression;
+  final int? supersetGroup;
+
+  /// "1 warm-up + 3 × 8–12 at 60 kg, rest 2:00".
+  String describe(WeightUnit unit) {
+    final range = repsMax != null && repsMax! > reps ? '$reps–$repsMax' : '$reps';
+    final warmup = warmupSets > 0 ? '${plural(warmupSets, 'warm-up')} + ' : '';
+    final kg = weightKg ?? 0;
+    final weight = kg > 0 ? ' at ${formatNumber(unit.fromKg(kg))} ${unit.label}' : '';
+    final rest = restSeconds == 0 ? 'no rest' : 'rest ${formatDuration(restSeconds)}';
+    return '$warmup$sets × $range$weight, $rest';
+  }
+}
+
+/// A routine as one person sends it to another (or to their other phone):
+/// the routine-share format.
+///
+/// - **File** (`Push Day.wtroutine`): UTF-8 JSON,
+///   `{"format": "workout_tracker_routine", "version": 1, "name": "Push Day",
+///   "weights": false, "exercises": [{"id": "fedb-…", "name": "Barbell Bench
+///   Press", "muscle_group": "Chest", "equipment": "Barbell", "sets": 3,
+///   "reps": 8, "reps_max": 12, "rest_seconds": 120, ...}]}`.
+/// - **Text**, for chat apps: the routine as lines a person can read, then
+///   `wtr1:`, the same JSON gzipped as base64url, and a closing `.` on one
+///   line. Pasting the whole message (or just that line) adds the routine.
+///
+/// Like Hevy's shared routines, the sharer's weights stay out unless they
+/// choose to include them: the recipient's own history fills them in.
+class SharedRoutine {
+  const SharedRoutine({required this.name, required this.exercises, this.includesWeights = false});
+
+  final String name;
+  final List<SharedExercise> exercises;
+  final bool includesWeights;
+
+  static const format = 'workout_tracker_routine';
+  static const version = 1;
+  static const extension = '.wtroutine';
+  static const mimeType = 'application/json';
+  static const textPrefix = 'wtr1:';
+
+  /// Most exercises a shared routine may hold.
+  static const maxExercises = 60;
+
+  /// [routine] and its [items], with the exercises from [library]
+  /// (items whose exercise is missing are left out). Weights go only with
+  /// [includeWeights].
+  factory SharedRoutine.of(Routine routine, List<RoutineExercise> items,
+      Map<String, Exercise> library, {bool includeWeights = false}) {
+    final sorted = [...items]..sort((a, b) => a.orderInRoutine.compareTo(b.orderInRoutine));
+    return SharedRoutine(
+      name: routine.name,
+      includesWeights: includeWeights,
+      exercises: [
+        for (final i in sorted)
+          if (library[i.exerciseId] case final e?)
+            SharedExercise(
+              exerciseId: e.id,
+              name: e.name,
+              muscleGroup: e.muscleGroup,
+              equipment: e.equipmentType,
+              sets: i.targetSets,
+              reps: i.targetReps,
+              repsMax: i.targetRepsMax,
+              weightKg: includeWeights ? i.targetWeight : null,
+              restSeconds: i.restSeconds,
+              setRestSeconds: i.rest.overrides,
+              nextRestSeconds: i.nextRestSeconds,
+              warmupSets: i.warmupSets,
+              rpe: i.targetRpe,
+              progression: i.progression,
+              supersetGroup: i.supersetGroup,
+            ),
+      ],
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+        'format': format,
+        'version': version,
+        'name': name,
+        'weights': includesWeights,
+        'exercises': [
+          for (final e in exercises)
+            {
+              if (e.exerciseId != null) 'id': e.exerciseId,
+              'name': e.name,
+              'muscle_group': e.muscleGroup,
+              'equipment': e.equipment,
+              'sets': e.sets,
+              'reps': e.reps,
+              if (e.repsMax != null) 'reps_max': e.repsMax,
+              if (e.weightKg != null) 'weight_kg': e.weightKg,
+              'rest_seconds': e.restSeconds,
+              if (e.setRestSeconds.any((s) => s != null)) 'set_rest_seconds': e.setRestSeconds,
+              if (e.nextRestSeconds != null) 'next_rest_seconds': e.nextRestSeconds,
+              if (e.warmupSets > 0) 'warmup_sets': e.warmupSets,
+              if (e.rpe != null) 'rpe': e.rpe,
+              if (e.progression != null) 'progression': e.progression!.dbName,
+              if (e.supersetGroup != null) 'superset': e.supersetGroup,
+            },
+        ],
+      };
+
+  /// The file's bytes.
+  List<int> encodeFile() => utf8.encode(const JsonEncoder.withIndent('  ').convert(toJson()));
+
+  /// `Push Day.wtroutine`, without characters file systems refuse.
+  String get fileName {
+    final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|\u0000-\u001f]'), ' ').trim();
+    return '${safe.isEmpty ? 'routine' : safe}$extension';
+  }
+
+  /// The message for a chat app: readable lines, then the [textPrefix]
+  /// line that adds it.
+  String encodeText(WeightUnit unit) {
+    final lines = [
+      name,
+      for (final (i, e) in exercises.indexed) '${i + 1}. ${e.name}: ${e.describe(unit)}',
+      '',
+      'To add it in Workout Tracker: Settings › Data › Add a shared routine, then paste '
+          'this message.',
+      '$textPrefix$_payload.',
+    ];
+    return lines.join('\n');
+  }
+
+  /// The JSON, gzipped, as unpadded base64url.
+  String get _payload =>
+      base64Url.encode(gzip.encode(utf8.encode(jsonEncode(toJson())))).replaceAll('=', '');
+
+  /// Reads a shared routine from pasted text (a message with a [textPrefix]
+  /// line, or the JSON itself) or a file's contents. Throws a
+  /// [RoutineShareException] the lifter can read.
+  static SharedRoutine decode(String input) {
+    final text = input.trim();
+    final at = text.indexOf(textPrefix);
+    Object? json;
+    if (at >= 0) {
+      // Base64url up to the closing '.', which base64url never holds. Chat
+      // apps may wrap the line, or add text after it.
+      final rest = text.substring(at + textPrefix.length);
+      final end = rest.indexOf('.');
+      final m = RegExp(r'^[A-Za-z0-9_\-\s]+').firstMatch(end < 0 ? rest : rest.substring(0, end));
+      final payload = (m?.group(0) ?? '').replaceAll(RegExp(r'\s'), '');
+      try {
+        final padded = payload.padRight((payload.length + 3) ~/ 4 * 4, '=');
+        json = jsonDecode(utf8.decode(gzip.decode(base64Url.decode(padded))));
+      } on Object {
+        throw const RoutineShareException('The shared routine is cut short or changed. '
+            'Ask for it again, or copy the whole message.');
+      }
+    } else if (text.startsWith('{')) {
+      try {
+        json = jsonDecode(text);
+      } on FormatException {
+        throw const RoutineShareException('This file isn\'t a shared routine.');
+      }
+    } else {
+      throw const RoutineShareException('No shared routine here. Paste the whole message, '
+          'or choose the .wtroutine file.');
+    }
+    return fromJson(json);
+  }
+
+  static SharedRoutine fromJson(Object? json) {
+    if (json is! Map<String, Object?> || json['format'] != format) {
+      throw const RoutineShareException('This isn\'t a shared routine.');
+    }
+    final v = json['version'];
+    if (v is! int || v < 1) throw const RoutineShareException('This shared routine is damaged.');
+    if (v > version) {
+      throw const RoutineShareException(
+          'This routine was shared from a newer version of Workout Tracker. Update the app, '
+          'then add it.',
+          tooNew: true);
+    }
+    final name = _text(json['name']);
+    final list = json['exercises'];
+    if (name == null || list is! List || list.isEmpty || list.length > maxExercises) {
+      throw const RoutineShareException('This shared routine is damaged.');
+    }
+    final weights = json['weights'] == true;
+    return SharedRoutine(
+      name: name,
+      includesWeights: weights,
+      exercises: [for (final e in list) _exercise(e, weights)],
+    );
+  }
+
+  /// A trimmed, non-empty name of at most 80 characters.
+  static String? _text(Object? v) {
+    if (v is! String) return null;
+    final t = v.trim();
+    if (t.isEmpty) return null;
+    return t.length > 80 ? t.substring(0, 80).trim() : t;
+  }
+
+  static int? _int(Object? v) => v is num && v == v.roundToDouble() ? v.toInt() : null;
+
+  /// Reads one exercise. Its name and set count are required; every other
+  /// value is brought into the range a routine allows or dropped, so a
+  /// file edited by hand can't put a row the database refuses.
+  static SharedExercise _exercise(Object? e, bool weights) {
+    if (e is! Map<String, Object?>) {
+      throw const RoutineShareException('This shared routine is damaged.');
+    }
+    final name = _text(e['name']);
+    final sets = _int(e['sets']);
+    final reps = _int(e['reps']);
+    if (name == null || sets == null || reps == null) {
+      throw const RoutineShareException('This shared routine is damaged.');
+    }
+    final r = reps.clamp(1, Validators.maxCount);
+    final repsMax = _int(e['reps_max']);
+    final weight = e['weight_kg'];
+    final rpe = e['rpe'];
+    final rest = _int(e['rest_seconds']);
+    final next = _int(e['next_rest_seconds']);
+    final overrides = e['set_rest_seconds'];
+    final superset = _int(e['superset']);
+    final id = e['id'];
+    return SharedExercise(
+      exerciseId: id is String && id.isNotEmpty ? id : null,
+      name: name,
+      muscleGroup: _text(e['muscle_group']) ?? '',
+      equipment: _text(e['equipment']) ?? '',
+      sets: sets.clamp(1, 50),
+      reps: r,
+      repsMax: repsMax != null && repsMax > r ? repsMax.clamp(r, Validators.maxCount) : null,
+      weightKg: weights && weight is num && weight >= 0 && weight <= Validators.maxWeight
+          ? weight.toDouble()
+          : null,
+      restSeconds: rest == null ? RestLimits.fallback : RestLimits.clamp(rest),
+      setRestSeconds: overrides is List
+          ? [
+              for (final s in overrides.take(50))
+                if (_int(s) case final v?) RestLimits.clamp(v) else null,
+            ]
+          : const [],
+      nextRestSeconds: next == null ? null : RestLimits.clamp(next),
+      warmupSets: (_int(e['warmup_sets']) ?? 0).clamp(0, 10),
+      rpe: rpe is num && rpe >= 5 && rpe <= 10 ? rpe.toDouble() : null,
+      progression: ProgressionRule.fromDbName(e['progression']),
+      supersetGroup: superset != null && superset >= 0 ? superset : null,
+    );
+  }
+}
+
+/// How one shared exercise lands on this phone.
+class PlannedExercise {
+  const PlannedExercise({required this.shared, this.exercise, required this.create});
+
+  final SharedExercise shared;
+
+  /// The exercise it is, when this phone has it.
+  final Exercise? exercise;
+
+  /// Otherwise the custom exercise to create.
+  final NewExerciseSpec create;
+
+  bool get isNew => exercise == null;
+}
+
+/// Adding a shared routine: each exercise is found on this phone or
+/// created.
+class RoutineShareImport {
+  RoutineShareImport._(this.routine, this.exercises);
+
+  /// Resolves [routine]'s exercises against [library] (every exercise on
+  /// this phone, hidden ones too): our id first (the same library exercise
+  /// on any phone, or the sharer's own custom one on their other phone),
+  /// then the import's matcher, accepting only matches it would make
+  /// without asking. Anything else becomes a custom exercise with the
+  /// sharer's name; merging it into the right one later keeps its history.
+  factory RoutineShareImport.plan(SharedRoutine routine, List<Exercise> library) {
+    final byId = {for (final e in library) e.id: e};
+    final matcher = ExerciseMatcher(library);
+    return RoutineShareImport._(routine, [
+      for (final s in routine.exercises) _plan(s, byId, matcher),
+    ]);
+  }
+
+  static PlannedExercise _plan(
+      SharedExercise s, Map<String, Exercise> byId, ExerciseMatcher matcher) {
+    final match = matcher.match(s.name, muscleGroup: s.muscleGroup, equipment: s.equipment);
+    final spec = NewExerciseSpec(
+      name: s.name,
+      muscleGroup:
+          MuscleGroups.all.contains(s.muscleGroup) ? s.muscleGroup : match.suggestion.muscleGroup,
+      equipment:
+          EquipmentTypes.all.contains(s.equipment) ? s.equipment : match.suggestion.equipment,
+    );
+    final known = s.exerciseId == null ? null : byId[s.exerciseId];
+    if (known != null) return PlannedExercise(shared: s, exercise: known, create: spec);
+    final found = match.status == MatchStatus.matched ? match.exercise : null;
+    return PlannedExercise(shared: s, exercise: found, create: spec);
+  }
+
+  final SharedRoutine routine;
+  final List<PlannedExercise> exercises;
+
+  /// New exercises to create: one per name, however often it is used.
+  int get newExercises =>
+      {for (final e in exercises) if (e.isNew) e.create.name.toLowerCase()}.length;
+
+  /// The routine and its items, with [createCustom] called once per new
+  /// exercise name (it returns the exercise it made). Items get new ids;
+  /// the routine is new, named as shared.
+  Future<(Routine, List<RoutineExercise>)> build(
+      Future<Exercise> Function(NewExerciseSpec spec) createCustom) async {
+    const uuid = Uuid();
+    final created = <String, Exercise>{};
+    final made = Routine(id: uuid.v4(), name: routine.name, createdAt: clock.now());
+    final items = <RoutineExercise>[];
+    for (final (i, planned) in exercises.indexed) {
+      final exercise = planned.exercise ??
+          (created[planned.create.name.toLowerCase()] ??= await createCustom(planned.create));
+      final s = planned.shared;
+      items.add(RoutineExercise(
+        id: uuid.v4(),
+        routineId: made.id,
+        exerciseId: exercise.id,
+        targetSets: s.sets,
+        targetReps: s.reps,
+        targetRepsMax: s.repsMax,
+        targetWeight: s.weightKg ?? 0,
+        orderInRoutine: i,
+        restSeconds: s.restSeconds,
+        setRestOverrides: s.setRestSeconds,
+        nextRestSeconds: s.nextRestSeconds,
+        warmupSets: s.warmupSets,
+        targetRpe: s.rpe,
+        progression: s.progression,
+        supersetGroup: s.supersetGroup,
+      ));
+    }
+    return (made, items);
+  }
+}
+
+/// Writes a shared routine's file for the share sheet, in its own folder of
+/// the temporary directory (emptied by each share and by "Erase all
+/// data").
+class RoutineShareFiles {
+  const RoutineShareFiles({Future<Directory> Function()? directory}) : _directory = directory;
+
+  final Future<Directory> Function()? _directory;
+
+  static const folder = 'shared_routines';
+
+  Future<Directory> _dir() async =>
+      _directory?.call() ??
+      Directory(p.join((await getTemporaryDirectory()).path, folder));
+
+  Future<File> write(SharedRoutine routine) async {
+    final dir = await _dir();
+    await clear();
+    await dir.create(recursive: true);
+    final file = File(p.join(dir.path, routine.fileName));
+    await file.writeAsBytes(routine.encodeFile(), flush: true);
+    return file;
+  }
+
+  Future<void> clear() async {
+    final dir = await _dir();
+    if (await dir.exists()) await dir.delete(recursive: true);
+  }
+}

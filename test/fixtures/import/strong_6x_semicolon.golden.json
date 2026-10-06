@@ -1,0 +1,91 @@
+{
+  "source": "strong",
+  "format": "Strong 6",
+  "rows": 6,
+  "skipped": {
+    "notSets": 1,
+    "empty": 0,
+    "badDates": 0
+  },
+  "workouts": [
+    {
+      "key": "strong:2025-03-01T10:00:00|Upper A",
+      "name": "Upper A",
+      "startedAt": "2025-03-01T10:00:00.000",
+      "endedAt": "2025-03-01T11:05:00.000",
+      "durationSeconds": 3900,
+      "notes": "Bench felt heavy; deload next week",
+      "exercises": [
+        {
+          "name": "Bench Press (Barbell)",
+          "notes": "Set 2: Pause reps",
+          "sets": [
+            {
+              "type": "warmup",
+              "weight": 40.0,
+              "weightUnit": "kg",
+              "reps": 10
+            },
+            {
+              "type": "normal",
+              "weight": 82.5,
+              "weightUnit": "kg",
+              "reps": 5,
+              "rpe": 8.0
+            }
+          ]
+        },
+        {
+          "name": "Rowing (Machine)",
+          "sets": [
+            {
+              "type": "normal",
+              "durationSeconds": 480,
+              "distance": 2000.0,
+              "distanceUnit": "m"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "strong:2025-03-03T18:15:00|Upper A",
+      "name": "Upper A",
+      "startedAt": "2025-03-03T18:15:00.000",
+      "endedAt": "2025-03-03T19:00:00.000",
+      "durationSeconds": 2700,
+      "exercises": [
+        {
+          "name": "Bench Press (Barbell)",
+          "sets": [
+            {
+              "type": "normal",
+              "weight": 85.0,
+              "weightUnit": "kg",
+              "reps": 5,
+              "rpe": 8.5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "strong:2025-03-03T18:15:00|Upper A|2",
+      "name": "Upper A",
+      "startedAt": "2025-03-03T18:15:00.000",
+      "endedAt": "2025-03-03T18:35:00.000",
+      "durationSeconds": 1200,
+      "exercises": [
+        {
+          "name": "Plank",
+          "sets": [
+            {
+              "type": "normal",
+              "durationSeconds": 90
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
