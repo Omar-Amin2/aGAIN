@@ -299,7 +299,7 @@ class MuscleTag extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = PlateColors.forMuscle(group);
+    final c = context.palette.muscle(group);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

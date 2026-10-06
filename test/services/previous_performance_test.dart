@@ -254,4 +254,30 @@ void main() {
     expect(both.forExercise(_squat)!.fromRoutine, isTrue);
     expect(PreviousPerformance.empty.forExercise(_bench), isNull);
   });
+
+  test("an imported exercise's second card follows its first: PREVIOUS lines up both", () {
+    // Strong and Hevy number each card from 1 (SetEntry.occurrence).
+    SetEntry s(int card, int n, double kg, {SetType type = SetType.normal}) => SetEntry(
+      id: 'c$card-$n',
+      sessionId: 'hevy',
+      exerciseId: _bench,
+      actualReps: 5,
+      actualWeight: kg,
+      setNumber: n,
+      setType: type,
+      occurrence: card,
+    );
+    final last = PreviousPerformance(
+      global: {
+        _bench: [s(0, 1, 40, type: SetType.warmup), s(0, 2, 100), s(0, 3, 100), s(1, 1, 60), s(1, 2, 60)],
+      },
+    ).forExercise(_bench)!;
+    expect(last.sets.map((e) => (e.setNumber, e.actualWeight)),
+        [(1, 40.0), (2, 100.0), (3, 100.0), (4, 60.0), (5, 60.0)]);
+    expect(last.structure, [SetType.warmup, ...List.filled(4, SetType.normal)]);
+    expect(last.slot(SetClass.work, 3)!.actualWeight, 60, reason: 'the second card');
+    // A workout with one card per exercise is left as it is.
+    final plain = [s(0, 1, 100), s(0, 2, 100)];
+    expect(numberedAsOneCard(plain), plain);
+  });
 }

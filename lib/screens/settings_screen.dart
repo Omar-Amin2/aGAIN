@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -16,253 +17,276 @@ import '../theme/layout.dart';
 import '../theme/backdrop.dart';
 import '../utils/units.dart';
 import '../utils/validators.dart';
+import '../widgets/adaptive.dart';
 import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/cloud_settings_card.dart';
 import '../widgets/glass.dart';
+import '../widgets/week_start_setting.dart';
+import 'data_settings.dart';
 
-/// Screen 10: your name, the optional backup and Pro, appearance, units and
-/// rest, language, body profile. The app needs no account: backup is a
-/// choice, made from here.
+/// Screen 10: your name, the optional backup and Pro, appearance (light or
+/// dark, preset, background), units, week start and rest, body profile,
+/// and your data (export, import, backup files, Recently deleted, erase).
+/// The app needs no account: backup is a choice, made from here.
+///
+/// Each platform gets its own chrome: an [AppBar] on Android, a
+/// [CupertinoNavigationBar] on iOS. The body is the same.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    if (!AppPlatform.isIOS) {
+      return GlassScaffold(
+        appBar: AppBar(title: const Text('Settings')),
+        body: const _SettingsBody(),
+      );
+    }
+    final p = context.palette;
+    return CupertinoPageScaffold(
+      backgroundColor: p.base,
+      navigationBar: CupertinoNavigationBar(
+        // One node: the SDK's back button puts its label on a child of the
+        // node that takes the tap.
+        leading: const MergeSemantics(child: CupertinoNavigationBarBackButton()),
+        middle: const Text('Settings'),
+        // Translucent, so the bar blurs the backdrop behind it like glass.
+        backgroundColor: p.base.withValues(alpha: 0.7),
+        border: Border(bottom: BorderSide(color: p.glassBorder, width: 0.5)),
+      ),
+      // CupertinoPageScaffold provides no Material, which list tiles and
+      // text fields paint on, and no Scaffold for SnackBars to appear in.
+      child: const GlassScaffold(body: _SettingsBody()),
+    );
+  }
+}
+
+class _SettingsBody extends StatelessWidget {
+  const _SettingsBody();
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final settings = context.watch<SettingsController>();
     final training = context.watch<TrainingProfile>();
-    return GlassScaffold(
-      body: ListView(
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
-        children: [
-          const ScreenHeader(title: 'Settings', showBack: true),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-            child: AdaptiveSplit(
-              breakpoint: 820,
-              start: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const _NameCard(),
+    final brightness = Theme.of(context).brightness;
+    return ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xxl),
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+          child: AdaptiveSplit(
+            breakpoint: 820,
+            start: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _NameCard(),
 
-                  // Optional, and only when the lifter asks: no account is
-                  // needed anywhere, and Pro never comes up by itself here.
-                  const SectionLabel('Backup and Pro'),
-                  const CloudSettingsCard(),
+                // Optional, and only when the lifter asks: no account is
+                // needed anywhere, and Pro never comes up by itself here.
+                const SectionLabel('Backup and Pro'),
+                const CloudSettingsCard(),
 
-                  const SectionLabel('Appearance'),
-                  GlassPanel(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const Text(
-                          'Theme',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        Row(
-                          children: [
-                            for (final preset in AppPalettes.all) ...[
-                              Expanded(
-                                child: _ThemeSwatch(
-                                  palette: preset,
-                                  selected: preset.id == settings.palette.id,
-                                  onTap: () => settings.setPalette(preset),
-                                ),
-                              ),
-                              if (preset != AppPalettes.all.last)
-                                const SizedBox(width: AppSpacing.sm),
-                            ],
-                          ],
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        const Text(
-                          'Background',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        SizedBox(
-                          // Swatch, gap and a label line, which grows
-                          // with the text size (up to 200%).
-                          height: math.max(
-                              136, 104 + 6 + MediaQuery.textScalerOf(context).scale(12.5 * 1.6)),
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: BackdropStyle.values.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(width: AppSpacing.sm),
-                            itemBuilder: (_, i) {
-                              final style = BackdropStyle.values[i];
-                              return _BackdropSwatch(
-                                style: style,
-                                selected: style == settings.backdrop,
-                                onTap: () => settings.setBackdrop(style),
-                              );
-                            },
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        Divider(color: p.glassBorder),
-                        // List tiles paint their ink on the nearest Material,
-                        // which the panel's fill would hide (a debug-mode
-                        // error since the Flutter upgrade).
-                        Material(
-                          type: MaterialType.transparency,
-                          child: SwitchListTile.adaptive(
-                            contentPadding: EdgeInsets.zero,
-                            title: const Text('Dark mode'),
-                            subtitle: Text(
-                              'Light glass themes arrive in Phase 3',
-                              style: TextStyle(
-                                color: p.textTertiary,
-                                fontSize: 12,
+                const SectionLabel('Appearance'),
+                GlassPanel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'Mode',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      GlassSegmented<ThemeMode>(
+                        values: const [ThemeMode.system, ThemeMode.light, ThemeMode.dark],
+                        selected: settings.themeMode,
+                        labelOf: (m) => switch (m) {
+                          ThemeMode.system => 'System',
+                          ThemeMode.light => 'Light',
+                          ThemeMode.dark => 'Dark',
+                        },
+                        iconOf: (m) => switch (m) {
+                          ThemeMode.system => AppIcons.systemMode,
+                          ThemeMode.light => AppIcons.lightMode,
+                          ThemeMode.dark => AppIcons.darkMode,
+                        },
+                        onChanged: settings.setThemeMode,
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      const Text(
+                        'Theme',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Row(
+                        children: [
+                          for (final preset in AppPalettes.all) ...[
+                            Expanded(
+                              child: _ThemeSwatch(
+                                // As it looks in the mode on screen now.
+                                palette: AppPalettes.resolve(preset.id, brightness),
+                                selected: preset.id == settings.palette.id,
+                                onTap: () => settings.setPalette(preset),
                               ),
                             ),
-                            value: true,
-                            onChanged: null,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              end: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const SectionLabel('Preferences'),
-                  GlassPanel(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const Text(
-                          'Weight units',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        GlassSegmented<WeightUnit>(
-                          values: WeightUnit.values,
-                          selected: settings.unit,
-                          labelOf: (u) => u == WeightUnit.kg
-                              ? 'Kilograms (kg)'
-                              : 'Pounds (lb)',
-                          onChanged: settings.setUnit,
-                        ),
-                        const SizedBox(height: AppSpacing.lg),
-                        const Text(
-                          'Rate each set',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 2),
-                        const Text(
-                          'RPE 6–10, reps in reserve, or Easy / Good / Hard.',
-                          style: TextStyle(fontSize: 13),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        GlassSegmented<EffortScale>(
-                          values: const [
-                            EffortScale.rpe,
-                            EffortScale.rir,
-                            EffortScale.simple,
-                            EffortScale.off,
+                            if (preset != AppPalettes.all.last)
+                              const SizedBox(width: AppSpacing.sm),
                           ],
-                          selected: settings.effortScale,
-                          labelOf: (s) => switch (s) {
-                            EffortScale.rpe => 'RPE',
-                            EffortScale.rir => 'RIR',
-                            EffortScale.simple => 'Feel',
-                            EffortScale.off => 'Off',
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      const Text(
+                        'Background',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      SizedBox(
+                        // Swatch, gap and a label line, which grows with
+                        // the text size (up to 200%).
+                        height: math.max(
+                            136, 104 + 6 + MediaQuery.textScalerOf(context).scale(12.5 * 1.6)),
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: BackdropStyle.values.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(width: AppSpacing.sm),
+                          itemBuilder: (_, i) {
+                            final style = BackdropStyle.values[i];
+                            return _BackdropSwatch(
+                              style: style,
+                              selected: style == settings.backdrop,
+                              onTap: () => settings.setBackdrop(style),
+                            );
                           },
-                          onChanged: settings.setEffortScale,
                         ),
-                        const SizedBox(height: AppSpacing.lg),
-                        const Text(
-                          'Pre-fill sets from',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 2),
-                        const Text(
-                          'What a routine\'s sets start at: your last workout, or its targets.',
-                          style: TextStyle(fontSize: 13),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        GlassSegmented<PrefillFrom>(
-                          values: PrefillFrom.values,
-                          selected: settings.prefillFrom,
-                          labelOf: prefillFromLabel,
-                          onChanged: settings.setPrefillFrom,
-                        ),
-                        const SizedBox(height: AppSpacing.lg),
-                        const Text(
-                          'Default rest',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 2),
-                        const Text(
-                          'For new routine exercises and freeform workouts.',
-                          style: TextStyle(fontSize: 13),
-                        ),
-                        _RestRow(
-                          label: 'Big lifts',
-                          detail: 'Squats, presses, rows and other compound lifts',
-                          seconds: training.restCompoundSeconds,
-                          onChanged: (v) => training.setRest(compound: v),
-                        ),
-                        _RestRow(
-                          label: 'Other exercises',
-                          seconds: training.restOtherSeconds,
-                          onChanged: (v) => training.setRest(other: v),
-                        ),
-                        Material(
-                          type: MaterialType.transparency,
-                          child: SwitchListTile.adaptive(
-                            contentPadding: EdgeInsets.zero,
-                            activeTrackColor: p.success,
-                            title: const Text('Alert when rest ends'),
-                            subtitle: Text(
-                              'Even with the phone locked',
-                              style: TextStyle(
-                                color: p.textTertiary,
-                                fontSize: 12,
-                              ),
-                            ),
-                            value: settings.restAlerts,
-                            onChanged: settings.setRestAlerts,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        Divider(color: p.glassBorder),
-                        Material(
-                          type: MaterialType.transparency,
-                          child: ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.language_rounded),
-                            title: const Text('Language'),
-                            trailing: Text(
-                              'English',
-                              style: TextStyle(color: p.textSecondary),
-                            ),
-                            onTap: () => showSnack(
-                              context,
-                              'More languages are coming in a later phase.',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
+                ),
+              ],
+            ),
+            end: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SectionLabel('Preferences'),
+                GlassPanel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'Weight units',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      GlassSegmented<WeightUnit>(
+                        values: WeightUnit.values,
+                        selected: settings.unit,
+                        labelOf: (u) => u == WeightUnit.kg
+                            ? 'Kilograms (kg)'
+                            : 'Pounds (lb)',
+                        onChanged: settings.setUnit,
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      const WeekStartSetting(),
+                      const SizedBox(height: AppSpacing.lg),
+                      const Text(
+                        'Rate each set',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 2),
+                      const Text(
+                        'RPE 6–10, reps in reserve, or Easy / Good / Hard.',
+                        style: TextStyle(fontSize: 13),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      GlassSegmented<EffortScale>(
+                        values: const [
+                          EffortScale.rpe,
+                          EffortScale.rir,
+                          EffortScale.simple,
+                          EffortScale.off,
+                        ],
+                        selected: settings.effortScale,
+                        labelOf: (s) => switch (s) {
+                          EffortScale.rpe => 'RPE',
+                          EffortScale.rir => 'RIR',
+                          EffortScale.simple => 'Feel',
+                          EffortScale.off => 'Off',
+                        },
+                        onChanged: settings.setEffortScale,
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      const Text(
+                        'Pre-fill sets from',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 2),
+                      const Text(
+                        'What a routine\'s sets start at: your last workout, or its targets.',
+                        style: TextStyle(fontSize: 13),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      GlassSegmented<PrefillFrom>(
+                        values: PrefillFrom.values,
+                        selected: settings.prefillFrom,
+                        labelOf: prefillFromLabel,
+                        onChanged: settings.setPrefillFrom,
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      const Text(
+                        'Default rest',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 2),
+                      const Text(
+                        'For new routine exercises and freeform workouts.',
+                        style: TextStyle(fontSize: 13),
+                      ),
+                      _RestRow(
+                        label: 'Big lifts',
+                        detail: 'Squats, presses, rows and other compound lifts',
+                        seconds: training.restCompoundSeconds,
+                        onChanged: (v) => training.setRest(compound: v),
+                      ),
+                      _RestRow(
+                        label: 'Other exercises',
+                        seconds: training.restOtherSeconds,
+                        onChanged: (v) => training.setRest(other: v),
+                      ),
+                      Material(
+                        type: MaterialType.transparency,
+                        child: SwitchListTile.adaptive(
+                          contentPadding: EdgeInsets.zero,
+                          activeTrackColor: p.success,
+                          title: const Text('Alert when rest ends'),
+                          subtitle: Text(
+                            'Even with the phone locked',
+                            style: TextStyle(
+                              color: p.textTertiary,
+                              fontSize: 12,
+                            ),
+                          ),
+                          value: settings.restAlerts,
+                          onChanged: settings.setRestAlerts,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SectionLabel('Body profile'),
+                const _BodyProfileCard(),
 
-                  const SectionLabel('Body profile'),
-                  const _BodyProfileCard(),
-                ],
-              ),
+                // Files on this phone: export, import, backup to a file,
+                // Recently deleted and the erase. Never paywalled.
+                const DataSettingsSection(),
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -290,6 +314,8 @@ class _NameCardState extends State<_NameCard> {
     final p = context.palette;
     final name = context.select<SettingsController, String>((s) => s.displayName);
     return GlassPanel(
+      // A form field: 480 dp at most on a tablet (roadmap P6).
+      contentMaxWidth: kFormMaxWidth,
       child: Row(
         children: [
           ExcludeSemantics(child: UserAvatar(name: name, size: 52)),
@@ -492,6 +518,8 @@ class _BodyProfileCardState extends State<_BodyProfileCard> {
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final formatter = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))];
     return GlassPanel(
+      // A form: 480 dp at most on a tablet (roadmap P6).
+      contentMaxWidth: kFormMaxWidth,
       child: Form(
         key: _form,
         child: Column(
@@ -534,7 +562,7 @@ class _BodyProfileCardState extends State<_BodyProfileCard> {
             const SizedBox(height: AppSpacing.md),
             PrimaryButton(
               label: 'Save profile',
-              height: 46,
+              height: 48,
               loading: _saving,
               onPressed: _save,
             ),
@@ -574,7 +602,7 @@ class _BackdropSwatch extends StatelessWidget {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(AppRadii.sm),
                   border: Border.all(
-                    color: selected ? p.accent : p.glassBorder,
+                    color: selected ? p.selectionEdge : p.glassBorder,
                     width: selected ? 2 : 1,
                   ),
                 ),

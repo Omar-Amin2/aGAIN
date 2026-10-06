@@ -95,6 +95,9 @@ class _AccountScreenState extends State<AccountScreen> {
       (a) => (a.status, a.user),
     );
     return GlassScaffold(
+      appBar: AppBar(
+        title: Text(status == AccountStatus.signedIn ? 'Account' : 'Back up & sync'),
+      ),
       body: AnimatedSwitcher(
         duration: const Duration(milliseconds: 250),
         child: switch (status) {
@@ -122,12 +125,8 @@ class _Starting extends StatelessWidget {
   const _Starting({super.key});
 
   @override
-  Widget build(BuildContext context) => const Column(
-    children: [
-      ScreenHeader(title: 'Back up & sync', showBack: true),
-      Expanded(child: Center(child: CircularProgressIndicator.adaptive())),
-    ],
-  );
+  Widget build(BuildContext context) =>
+      const Center(child: CircularProgressIndicator.adaptive());
 }
 
 class _Unavailable extends StatelessWidget {
@@ -137,9 +136,8 @@ class _Unavailable extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return ListView(
-      padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
+      padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xxl),
       children: [
-        const ScreenHeader(title: 'Back up & sync', showBack: true),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: GlassPanel(
@@ -351,9 +349,8 @@ class _SignedOutViewState extends State<_SignedOutView> {
     final error = account.error;
     return ListView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
+      padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xxl),
       children: [
-        const ScreenHeader(title: 'Back up & sync', showBack: true),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: Column(
@@ -960,9 +957,8 @@ class _SignedInView extends StatelessWidget {
         ? 'Signed in with email and Google'
         : 'Signed in with email';
     return ListView(
-      padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
+      padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xxl),
       children: [
-        const ScreenHeader(title: 'Account', showBack: true),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: Column(

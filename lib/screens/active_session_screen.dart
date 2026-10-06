@@ -21,6 +21,7 @@ import '../theme/layout.dart';
 import '../utils/units.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
+import '../widgets/custom_exercise_actions.dart' show ExerciseHolder;
 import '../widgets/glass.dart';
 import '../widgets/session/duration_sheet.dart';
 import '../widgets/session/exercise_card.dart';
@@ -231,13 +232,12 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   /// Picks exercises to add: at the end, or after [after] ("Add exercise
   /// below" in a card's menu), in the order picked.
   Future<void> _addExercise({SessionExercise? after}) async {
-    final picked = await Navigator.of(context).push<List<Exercise>>(
-      MaterialPageRoute(
-        builder: (_) => ExerciseLibraryScreen(
-          pickMode: true,
-          alreadyAdded: _c.exercises.map((e) => e.exercise.id).toSet(),
-        ),
-      ),
+    // `/library` in pick mode, as the workout's: its details sheets offer
+    // no Merge or Delete for exercises this workout may hold.
+    final picked = await pickExercises(
+      context,
+      alreadyAdded: _c.exercises.map((e) => e.exercise.id).toSet(),
+      holder: ExerciseHolder.workout,
     );
     var at = after;
     for (final e in picked ?? const <Exercise>[]) {
@@ -394,7 +394,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     nav.popUntil((r) => r == route);
     if (saved) {
       // The summary takes the workout's place; Done there goes Home.
-      unawaited(nav.pushReplacement(WorkoutSummaryScreen.route(sessionId, plan: plan)));
+      unawaited(nav.pushReplacementNamed(WorkoutSummaryScreen.routeName,
+          arguments: WorkoutSummaryScreen.arguments(sessionId, plan: plan)));
     } else {
       nav.pop();
     }
@@ -672,7 +673,7 @@ class _RestTimerPanel extends StatelessWidget {
           child: LinearProgressIndicator(
             value: rest.progress,
             minHeight: 3,
-            color: p.accent,
+            color: p.accentLarge,
             backgroundColor: p.glassBorder,
           ),
         ),
@@ -686,7 +687,7 @@ class _RestTimerPanel extends StatelessWidget {
                 children: [
                   CustomPaint(
                     size: const Size.square(40),
-                    painter: _RingPainter(progress: rest.progress, track: p.glassBorder, color: p.accent),
+                    painter: _RingPainter(progress: rest.progress, track: p.glassBorder, color: p.accentLarge),
                   ),
                   Icon(Icons.hourglass_bottom_rounded, size: 18, color: p.textPrimary),
                 ],
@@ -705,7 +706,7 @@ class _RestTimerPanel extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(formatDuration(rest.remainingSeconds),
-                        style: AppType.numeral(30, color: p.accent)),
+                        style: AppType.numeral(30, color: p.accentLarge)),
                   ),
                 ],
               ),
@@ -765,7 +766,7 @@ class _TimerButton extends StatelessWidget {
               borderRadius: BorderRadius.circular(AppRadii.pill),
               // Tonal: the dock's Log stays the one red.
               color: emphasized ? p.glassFillStrong : p.glassFill,
-              border: Border.all(color: emphasized ? p.accent : p.controlBorder),
+              border: Border.all(color: emphasized ? p.selectionEdge : p.controlBorder),
             ),
             child: Text(label,
                 style: TextStyle(

@@ -24,6 +24,12 @@ class DemoService {
   static Future<DemoService> init() async =>
       DemoService(Directory(p.join((await getApplicationDocumentsDirectory()).path, folder)));
 
+  /// The folder the frames are kept in (kept out of iCloud backups).
+  Directory get directory => _dir;
+
+  /// Where a frame ([Exercise.demoImages] path) is downloaded from.
+  static String urlFor(String path) => baseUrl + Uri.encodeFull(path);
+
   File _local(String path) => File(p.join(_dir.path, path));
 
   bool isCached(Exercise e) =>
@@ -53,7 +59,7 @@ class DemoService {
     return _inFlight.putIfAbsent(path, () async {
       try {
         final res = await _client
-            .get(Uri.parse(baseUrl + Uri.encodeFull(path)))
+            .get(Uri.parse(urlFor(path)))
             .timeout(const Duration(seconds: 15));
         if (res.statusCode != 200) return null;
         await file.parent.create(recursive: true);

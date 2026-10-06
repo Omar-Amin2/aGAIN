@@ -4,7 +4,8 @@ import '../models/exercise.dart';
 
 /// Competition bumper-plate colors (IWF code), tuned for a dark UI.
 /// They carry meaning across the app: plates on the bar, muscle-group tags,
-/// chart series. Shared by every preset.
+/// chart series. Shared by every preset; on the light palettes, tags and
+/// charts ask [AppPalette.muscle], which swaps the white plate for steel.
 class PlateColors {
   PlateColors._();
   static const red = Color(0xFFE0393E); // 25 kg
@@ -35,6 +36,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
   const AppPalette({
     required this.id,
     required this.name,
+    required this.brightness,
     required this.base,
     required this.texture,
     required this.glassFill,
@@ -56,7 +58,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final String id;
   final String name;
 
-  /// Graphite base behind everything.
+  /// Dark presets are the brand and the default; each has a light "Chalk"
+  /// variant with the same id ([AppPalettes.resolve]).
+  final Brightness brightness;
+
+  /// Graphite base behind everything (chalk-white on the light palettes).
   final Color base;
 
   /// Fleck color of the rubber-floor texture painted over [base].
@@ -112,6 +118,29 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// Destructive fills, such as the swipe-to-delete background.
   Color get danger => PlateColors.red;
 
+  /// Outline that marks what is selected or focused (a chosen chip or
+  /// swatch, the focused field): the accent, or its text shade on chalk,
+  /// where the yellow is 1.6:1.
+  Color get selectionEdge => brightness == Brightness.dark ? accent : accentText;
+
+  /// Soft outer shadow under glass panels, and the stronger one under the
+  /// floating tab bar and rail. On chalk the dark palettes' black would
+  /// read as a grey slab, so it is fainter there.
+  Color get shadow =>
+      brightness == Brightness.dark ? const Color(0x40000000) : const Color(0x1A000000);
+  Color get barShadow =>
+      brightness == Brightness.dark ? const Color(0x66000000) : const Color(0x26000000);
+
+  /// A muscle group's plate color for tags, chart bars and thumbnail rims.
+  /// The white 5 kg plate vanishes on chalk, so light palettes use steel
+  /// for Arms (4.7:1 on a card).
+  Color muscle(String group) {
+    final c = PlateColors.forMuscle(group);
+    return brightness == Brightness.light && c == PlateColors.white ? _steelOnChalk : c;
+  }
+
+  static const _steelOnChalk = Color(0xFF6B7178);
+
   /// The solid surface a workout's exercise cards, and so their set
   /// tables, sit on: [glassFill] over [base], without the blur (only chrome
   /// is frosted).
@@ -119,9 +148,41 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   /// The other shade of a set table's zebra stripes: every second pending
   /// row, one step lighter than [cardSurface] in this palette's own tint.
-  /// Opaque, so the text contrast on it is fixed.
-  Color get rowAlt =>
-      Color.alphaBlend(glassFill.withValues(alpha: glassFill.a / 2), cardSurface);
+  /// On chalk the card is already near white, so the step goes the other
+  /// way: a 4% veil of ink. Opaque, so the text contrast on it is fixed.
+  Color get rowAlt => brightness == Brightness.dark
+      ? Color.alphaBlend(glassFill.withValues(alpha: glassFill.a / 2), cardSurface)
+      : Color.alphaBlend(textPrimary.withValues(alpha: 0.04), cardSurface);
+
+  /// [accent] where it must read at 3:1 on a card: large numerals (the rest
+  /// countdown, the effort guide) and marks of state (the current set row's
+  /// bar and ✓, the summary's band). The accent itself on the dark
+  /// palettes; its text shade on chalk, where the yellow is 1.6:1.
+  Color get accentLarge => brightness == Brightness.dark ? accent : accentText;
+
+  /// The SET column's warm-up "W": the 15 kg plate's yellow, or its text
+  /// shade on chalk ([AppPalettes._goldText]).
+  Color get warmupText =>
+      brightness == Brightness.dark ? PlateColors.yellow : AppPalettes._goldText;
+
+  /// The SET column's drop set "D": the 20 kg plate's blue, lightened on the
+  /// dark palettes and darkened on chalk until it reads at 4.5:1 on every
+  /// row shade (the plate blue itself is about 3:1 on dark, 3.9:1 on a
+  /// done chalk row).
+  Color get dropText =>
+      brightness == Brightness.dark ? AppPalettes._dropTextDark : AppPalettes._dropTextChalk;
+
+  /// Personal records: H3's medal, the PR toast and the summary's records.
+  /// Gold, as the yellow plate; its text shade on chalk.
+  Color get recordText =>
+      brightness == Brightness.dark ? PlateColors.yellow : AppPalettes._goldText;
+
+  /// "Look at this" text and its icon, short of an error: the import's
+  /// "Check" status and its assisted-weight note. The plate yellow on the
+  /// dark palettes (whatever their accent), its text shade on chalk, where
+  /// the yellow is 1.6:1.
+  Color get warningText =>
+      brightness == Brightness.dark ? PlateColors.yellow : AppPalettes._goldText;
 
   @override
   AppPalette copyWith() => this;
@@ -133,6 +194,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     return AppPalette(
       id: t < 0.5 ? id : other.id,
       name: t < 0.5 ? name : other.name,
+      brightness: t < 0.5 ? brightness : other.brightness,
       base: l(base, other.base),
       texture: l(texture, other.texture),
       glassFill: l(glassFill, other.glassFill),
@@ -176,6 +238,7 @@ class AppPalettes {
   static const competition = AppPalette(
     id: 'competition',
     name: 'Competition',
+    brightness: Brightness.dark,
     base: Color(0xFF1E2124),
     texture: Color.fromRGBO(255, 255, 255, 0.09),
     glassFill: Color.fromRGBO(255, 255, 255, 0.07),
@@ -197,6 +260,7 @@ class AppPalettes {
   static const bluePlate = AppPalette(
     id: 'blue',
     name: 'Blue plate',
+    brightness: Brightness.dark,
     base: Color(0xFF1A1E25),
     texture: Color.fromRGBO(255, 255, 255, 0.09),
     glassFill: Color.fromRGBO(255, 255, 255, 0.07),
@@ -218,6 +282,7 @@ class AppPalettes {
   static const garage = AppPalette(
     id: 'garage',
     name: 'Garage',
+    brightness: Brightness.dark,
     base: Color(0xFF252220),
     texture: Color.fromRGBO(255, 244, 225, 0.09),
     glassFill: Color.fromRGBO(255, 248, 235, 0.07),
@@ -240,6 +305,108 @@ class AppPalettes {
 
   static AppPalette byId(String? id) =>
       all.firstWhere((p) => p.id == id, orElse: () => competition);
+
+  // Chalk: the light palette (`ux.md` §3). Every preset keeps its plate
+  // colors; surfaces and text are shared. Ratios are checked by
+  // `test/theme/contrast_test.dart`.
+  static const _chalk = Color(0xFFECEAE4);
+  static const _ink = Color(0xFF17191C);
+  static const _inkSecondary = Color.fromRGBO(23, 25, 28, 0.72);
+  static const _inkTertiary = Color.fromRGBO(23, 25, 28, 0.64);
+  static const _inkDisabled = Color.fromRGBO(23, 25, 28, 0.38);
+  static const _chalkTexture = Color.fromRGBO(0, 0, 0, 0.06);
+  static const _chalkFill = Color.fromRGBO(255, 255, 255, 0.72);
+  static const _chalkFillStrong = Color.fromRGBO(255, 255, 255, 0.92);
+  static const _chalkBorder = Color.fromRGBO(0, 0, 0, 0.10);
+  static const _chalkControlBorder = Color.fromRGBO(0, 0, 0, 0.48);
+
+  /// The 15 kg yellow is a fill on chalk (1.6:1 as text); this is its text.
+  static const _goldText = Color(0xFF7A5C00);
+
+  /// [PlateColors.blue] as text: lightened for the dark palettes (5:1 on a
+  /// done row's tint), darkened for chalk (5.1:1 there).
+  static const _dropTextDark = Color(0xFF8AB4F8);
+  static const _dropTextChalk = Color(0xFF1F5BBF);
+  static const _chalkDanger = Color(0xFFB3261E);
+
+  /// Dark enough for 4.5:1 on the met-target badge's green tint too
+  /// (`ux.md`'s `#1E7F45` is 3.9:1 there and 4.2:1 on the base).
+  static const _chalkGreenText = Color(0xFF1B733E);
+
+  static const competitionChalk = AppPalette(
+    id: 'competition',
+    name: 'Competition',
+    brightness: Brightness.light,
+    base: _chalk,
+    texture: _chalkTexture,
+    glassFill: _chalkFill,
+    glassFillStrong: _chalkFillStrong,
+    glassBorder: _chalkBorder,
+    controlBorder: _chalkControlBorder,
+    // A shade darker than the dark palette's CTA red: 5.5:1 under white.
+    primary: Color(0xFFC62D32),
+    onPrimary: Colors.white,
+    accent: PlateColors.yellow,
+    accentText: _goldText,
+    successText: _chalkGreenText,
+    textPrimary: _ink,
+    textSecondary: _inkSecondary,
+    textTertiary: _inkTertiary,
+    textDisabled: _inkDisabled,
+    dangerText: _chalkDanger,
+  );
+
+  static const bluePlateChalk = AppPalette(
+    id: 'blue',
+    name: 'Blue plate',
+    brightness: Brightness.light,
+    base: _chalk,
+    texture: _chalkTexture,
+    glassFill: _chalkFill,
+    glassFillStrong: _chalkFillStrong,
+    glassBorder: _chalkBorder,
+    controlBorder: _chalkControlBorder,
+    primary: PlateColors.blue,
+    onPrimary: Colors.white,
+    accent: PlateColors.yellow,
+    accentText: _goldText,
+    successText: _chalkGreenText,
+    textPrimary: _ink,
+    textSecondary: _inkSecondary,
+    textTertiary: _inkTertiary,
+    textDisabled: _inkDisabled,
+    dangerText: _chalkDanger,
+  );
+
+  static const garageChalk = AppPalette(
+    id: 'garage',
+    name: 'Garage',
+    brightness: Brightness.light,
+    base: _chalk,
+    texture: _chalkTexture,
+    glassFill: _chalkFill,
+    glassFillStrong: _chalkFillStrong,
+    glassBorder: _chalkBorder,
+    controlBorder: _chalkControlBorder,
+    primary: PlateColors.yellow,
+    onPrimary: Color(0xFF1E2124),
+    accent: PlateColors.green,
+    accentText: _chalkGreenText,
+    successText: _chalkGreenText,
+    textPrimary: _ink,
+    textSecondary: _inkSecondary,
+    textTertiary: _inkTertiary,
+    textDisabled: _inkDisabled,
+    dangerText: _chalkDanger,
+  );
+
+  static const chalk = [competitionChalk, bluePlateChalk, garageChalk];
+
+  /// The preset [id] (Competition when unknown) in [brightness].
+  static AppPalette resolve(String? id, Brightness brightness) {
+    final presets = brightness == Brightness.dark ? all : chalk;
+    return presets.firstWhere((p) => p.id == id, orElse: () => presets.first);
+  }
 }
 
 extension PaletteContext on BuildContext {

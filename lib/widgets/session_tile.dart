@@ -1,8 +1,10 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../db/repositories/session_repository.dart';
 import '../models/experience_level.dart';
 import '../models/set_entry.dart';
 import '../models/workout_session.dart';
@@ -17,15 +19,18 @@ import '../theme/app_theme.dart';
 import '../utils/date_grouping.dart';
 import '../utils/units.dart';
 import '../utils/validators.dart';
+import 'adaptive.dart';
 import 'buttons.dart';
 import 'common.dart';
 import 'effort_picker.dart';
 import 'glass.dart';
 import 'save_as_routine.dart';
 
-/// The routine's name now, else the name the workout was done under (a
-/// repeated workout, a routine since deleted), else "Freeform workout".
+/// An imported workout's own title (the other app's); else the routine's
+/// name now, else the name the workout was done under (a repeated workout,
+/// a routine since deleted), else "Freeform workout".
 String sessionTitle(BuildContext context, WorkoutSession s) {
+  if (s.isImported && s.name != null) return s.name!;
   if (s.routineId == null) return s.name ?? 'Freeform workout';
   return context.read<RoutineStore>().find(s.routineId)?.name ?? s.name ?? 'Workout';
 }
@@ -107,16 +112,69 @@ Future<void> showSessionDetail(BuildContext context, WorkoutSession session) {
   );
 }
 
-class _SessionDetail extends StatelessWidget {
+/// Where [session] starts once moved to [day]: the same time of day, so
+/// the move changes only the date (its length is kept by the caller). A
+/// workout can't end in the future, so moved to today at a time still to
+/// come it ends [now] instead.
+DateTime movedSessionStart(WorkoutSession session, DateTime day, {required DateTime now}) {
+  final d = session.date;
+  final start =
+      DateTime(day.year, day.month, day.day, d.hour, d.minute, d.second, d.millisecond);
+  final latest = now.subtract(Duration(seconds: session.durationSeconds));
+  return start.isAfter(latest) ? latest : start;
+}
+
+class _SessionDetail extends StatefulWidget {
   const _SessionDetail({required this.session});
+
+  /// The workout as it was when the sheet opened; the sheet follows the
+  /// stored one (a changed date) while it is open.
   final WorkoutSession session;
+
+  @override
+  State<_SessionDetail> createState() => _SessionDetailState();
+}
+
+class _SessionDetailState extends State<_SessionDetail> {
+  String? _dateError;
+
+  /// "Change date": the slide's `showDatePicker(...).then(...)`, with
+  /// null for a cancelled picker. The workout keeps its time of day and
+  /// its length; its sets move with it.
+  void _changeDate(WorkoutSession session) {
+    final history = context.read<HistoryStore>();
+    final now = clock.now();
+    final today = DateUtils.dateOnly(now);
+    // From 2000, so old logs brought in from elsewhere stay valid.
+    final first = DateTime(2000);
+    final day = DateUtils.dateOnly(session.date);
+    setState(() => _dateError = null);
+    showDatePicker(
+      context: context,
+      initialDate: day.isAfter(today) ? today : (day.isBefore(first) ? first : day),
+      firstDate: first,
+      lastDate: today,
+      currentDate: now,
+      helpText: 'Workout date',
+    ).then((picked) async {
+      if (picked == null || DateUtils.isSameDay(picked, session.date)) return;
+      try {
+        await history.updateTiming(session.id,
+            start: movedSessionStart(session, picked, now: clock.now()));
+      } catch (_) {
+        if (mounted) setState(() => _dateError = 'Couldn\'t change the date. Try again.');
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final library = context.watch<LibraryStore>();
-    final sets = context.watch<HistoryStore>().setsFor(session.id);
+    final history = context.watch<HistoryStore>();
+    final session = history.find(widget.session.id) ?? widget.session;
+    final sets = history.setsFor(session.id);
     final byExercise = <String, List<SetEntry>>{};
     for (final s in sets) {
       byExercise.putIfAbsent(s.exerciseId, () => []).add(s);
@@ -129,13 +187,21 @@ class _SessionDetail extends StatelessWidget {
           Text(sessionTitle(context, session),
               style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
-          Text(
-            '${DateFormat('EEEE, MMM d · h:mm a').format(session.date)} · '
-            '${formatWorkoutLength(session.durationSeconds)}',
-            style: context.secondaryText,
+          _DateLine(
+            text: '${DateFormat('EEEE, MMM d · h:mm a').format(session.date)} · '
+                '${formatWorkoutLength(session.durationSeconds)}',
+            // Logged on the wrong day (a late finish, a backfill).
+            action: session.isFinished
+                ? AdaptiveTextButton(label: 'Change date', onPressed: () => _changeDate(session))
+                : null,
           ),
+          if (_dateError != null) InlineError(_dateError!),
           const SizedBox(height: 2),
           Text('Tap a set to correct it.', style: Theme.of(context).textTheme.bodySmall),
+          if (session.notes?.trim() case final notes? when notes.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.md),
+            _WorkoutNotes(notes),
+          ],
           const SizedBox(height: AppSpacing.md),
           for (final entry in byExercise.entries) ...[
             const SizedBox(height: AppSpacing.md),
@@ -217,14 +283,85 @@ class _SessionDetail extends StatelessWidget {
               final ok = await confirmDialog(
                 context,
                 title: 'Delete workout?',
-                message: 'This removes the session and all of its sets.',
+                message: 'It moves to Recently deleted, where you can restore it for '
+                    '${SessionRepository.deletedRetention.inDays} days.',
               );
               if (!ok || !context.mounted) return;
               final history = context.read<HistoryStore>();
+              final messenger = ScaffoldMessenger.of(context);
               Navigator.pop(context);
               await history.deleteSession(session.id);
+              messenger
+                ..hideCurrentSnackBar()
+                ..showSnackBar(SnackBar(
+                  content: const Text('Workout moved to Recently deleted.'),
+                  // Recently deleted also restores it, so the bar can go.
+                  persist: false,
+                  action: SnackBarAction(
+                    label: 'Undo',
+                    onPressed: () => history.restoreSession(session.id),
+                  ),
+                ));
             },
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The detail's date and length, with Change date beside it, or under it
+/// at large text ([isLargeText]).
+class _DateLine extends StatelessWidget {
+  const _DateLine({required this.text, this.action});
+  final String text;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final line = Text(text, style: context.secondaryText);
+    if (action == null) return line;
+    if (isLargeText(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [line, action!],
+      );
+    }
+    return Row(children: [Expanded(child: line), action!]);
+  }
+}
+
+/// The workout's notes, read-only and selectable: the lifter's, and for an
+/// imported workout the other app's workout and exercise notes and the
+/// sets this version can't store (timed or distance ones).
+class _WorkoutNotes extends StatelessWidget {
+  const _WorkoutNotes(this.notes);
+  final String notes;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: p.glassFill,
+        borderRadius: BorderRadius.circular(AppRadii.sm),
+        border: Border.all(color: p.glassBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.notes_rounded, size: 16, color: p.textSecondary),
+              const SizedBox(width: 6),
+              Text('Notes',
+                  style: TextStyle(
+                      color: p.textSecondary, fontSize: 13, fontWeight: FontWeight.w600)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          SelectableText(notes, style: TextStyle(color: p.textPrimary, fontSize: 14)),
         ],
       ),
     );
@@ -275,18 +412,39 @@ class _EditSetFormState extends State<_EditSetForm> {
 
   Future<void> _delete() async {
     final side = widget.set.side;
+    final history = context.read<HistoryStore>();
+    final e = widget.set;
+    // The workout's only set: deleting it deletes the workout.
+    final last = history
+        .setsFor(e.sessionId)
+        .every((s) => s.exerciseId == e.exerciseId && s.setNumber == e.setNumber);
     final ok = await confirmDialog(
       context,
       title: 'Delete set ${widget.set.setNumber}?',
-      message: side == null
-          ? 'Later sets are renumbered.'
-          : 'Both sides of this set are removed and later sets are renumbered.',
+      message: last
+          ? 'It\'s the workout\'s only set, so the workout moves to Recently deleted.'
+          : side == null
+              ? 'Later sets are renumbered.'
+              : 'Both sides of this set are removed and later sets are renumbered.',
     );
     if (!ok || !mounted) return;
-    final history = context.read<HistoryStore>();
     final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
     await history.deleteSet(widget.set);
     nav.pop();
+    if (last) {
+      nav.pop(); // the workout's sheet
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: const Text('Workout moved to Recently deleted.'),
+          persist: false,
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () => history.restoreSession(e.sessionId),
+          ),
+        ));
+    }
   }
 
   @override

@@ -144,19 +144,41 @@ void main() {
       await history.deleteSet(history.setsFor('a').first);
       expect(history.setsFor('a').map((s) => (s.id, s.setNumber)), [('a-2', 1)]);
 
+      // Its last set moves the workout to Recently deleted (main's P6),
+      // that set included, so a restore brings it back whole.
       await history.deleteSet(history.setsFor('a').single);
       expect(history.sessions.map((s) => s.id), ['c'], reason: 'its last set deletes the workout');
-      expect(await repo.getSession('a'), isNull);
+      expect(history.recentlyDeleted.map((s) => s.id), ['a']);
+      expect(history.setsFor('a').single.id, 'a-2');
+      expect((await repo.getSession('a'))!.isDeleted, isTrue);
 
       await history.deleteSession('c');
       expect(history.sessions, isEmpty);
+      expect(history.recentlyDeleted.map((s) => s.id), ['c', 'a'], reason: 'most recently deleted first');
+
+      await history.restoreSession('a');
+      expect(history.sessions.map((s) => s.id), ['a']);
+      expect(history.recentlyDeleted.map((s) => s.id), ['c']);
+
+      await history.deleteForever('c');
+      expect(history.recentlyDeleted, isEmpty);
+      expect(history.setsFor('c'), isEmpty);
       expect(repo.fullReads, 0);
-      expect(notified, 4);
+      expect(notified, 6);
 
       // What load would find now agrees.
       final fresh = HistoryStore(repo);
       await fresh.load();
-      expect(fresh.sessions, isEmpty);
+      expect(fresh.sessions.map((s) => s.id), ['a']);
+      expect(fresh.recentlyDeleted, isEmpty);
+      expect(fresh.setsFor('a').map((s) => s.id), history.setsFor('a').map((s) => s.id));
+    });
+
+    test('Change date reads back one workout, not the history', () async {
+      await history.updateTiming('a', start: DateTime(2026, 9, 4, 18));
+      expect(history.sessions.map((s) => s.id), ['a', 'c'], reason: 'moved after c, in date order');
+      expect(history.setsFor('a'), hasLength(2));
+      expect(repo.fullReads, 0);
     });
 
     test('linking a workout to a routine changes its row in place', () async {

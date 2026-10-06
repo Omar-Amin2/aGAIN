@@ -164,10 +164,10 @@ class _ProScreenState extends State<ProScreen> {
     final feature = _featureArg(context);
     final source = pro.source;
     return GlassScaffold(
+      appBar: AppBar(title: const Text('Pro')),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
+        padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xxl),
         children: [
-          const ScreenHeader(title: 'Pro', showBack: true),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
             child: Column(
@@ -655,14 +655,15 @@ class _PlanCard extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 64),
         child: GlassPanel(
           strong: selected,
-          borderColor: selected ? p.accent : null,
+          // The selection edge: the yellow is 1.6:1 on chalk.
+          borderColor: selected ? p.selectionEdge : null,
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
           onTap: onTap,
           child: Row(
             children: [
               Icon(
                 selected ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
-                color: selected ? p.accent : p.textSecondary,
+                color: selected ? p.selectionEdge : p.textSecondary,
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(

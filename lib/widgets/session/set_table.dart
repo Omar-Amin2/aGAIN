@@ -319,7 +319,7 @@ class _RowLine extends StatelessWidget {
             top: 0,
             bottom: 0,
             width: 3,
-            child: ColoredBox(color: p.accent),
+            child: ColoredBox(color: p.selectionEdge),
           ),
       ],
     );
@@ -506,12 +506,12 @@ class _RowLine extends StatelessWidget {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(
-                  color: row.isCurrent ? p.accent : p.controlBorder,
+                  color: row.isCurrent ? p.selectionEdge : p.controlBorder,
                   width: row.isCurrent ? 2 : 1.5,
                 ),
               ),
               child: Icon(Icons.check_rounded,
-                  size: 18, color: row.isCurrent ? p.accent : p.textDisabled),
+                  size: 18, color: row.isCurrent ? p.selectionEdge : p.textDisabled),
             ),
           ),
         ),

@@ -554,14 +554,23 @@ void main() {
   });
 
   group('text contrast (4.5:1) in every palette', () {
-    for (final palette in AppPalettes.all) {
-      testWidgets('${palette.name}: errors and destructive actions', (tester) async {
+    // P2's Chalk too: the plate yellow is 1.6:1 there.
+    for (final palette in [...AppPalettes.all, ...AppPalettes.chalk]) {
+      testWidgets('${palette.name} (${palette.brightness.name}): errors and destructive actions',
+          (tester) async {
         final handle = tester.ensureSemantics();
         auth.addAccount(email: 'sam@example.com', password: 'secret123');
         final account = await open(tester, palette: palette);
         await tapVisible(tester, find.text('Continue with Google')); // no tick yet
         expectReadableText(tester, find.text(AccountController.consentRequiredMessage), palette);
         await agree(tester);
+        // The ticked consent box: its fill on the card and its tick on the
+        // fill, 3:1 each (a control's state).
+        final box = tester.widget<Checkbox>(find.byType(Checkbox));
+        expect(contrast(box.activeColor!, surfaces(palette)['card']!), greaterThanOrEqualTo(3.0),
+            reason: 'the ticked box in ${palette.name}');
+        expect(contrast(box.checkColor!, box.activeColor!), greaterThanOrEqualTo(3.0),
+            reason: 'its tick in ${palette.name}');
         await tapVisible(tester, find.text('Sign in').first);
         await tester.enterText(field('Email'), 'sam@example.com');
         await tester.enterText(field('Password'), 'not-it');

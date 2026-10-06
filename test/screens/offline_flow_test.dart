@@ -36,7 +36,9 @@ void main() {
     expect(find.byType(TrendsScreen), findsOneWidget);
     expect(find.text('Trends need a workout'), findsNothing);
     expect(find.text('Sessions'), findsOneWidget);
-    expect(find.text('Back Squat'), findsWidgets, reason: 'its PR row and 1RM chip');
+    await tester.tap(find.text('Lifts'));
+    await tester.pumpAndSettle();
+    expect(find.text('Back Squat'), findsWidgets, reason: 'its PR row and the chart\'s picker');
     expect(tester.takeException(), isNull);
   });
 }

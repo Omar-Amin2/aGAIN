@@ -1,0 +1,945 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../models/exercise.dart';
+import '../models/routine.dart';
+import '../models/workout_session.dart';
+import '../services/exercise_search.dart';
+import '../state/favorites_store.dart';
+import '../state/history_store.dart';
+import '../state/library_store.dart';
+import '../state/routine_store.dart';
+import '../theme/app_palette.dart';
+import '../theme/app_theme.dart';
+import '../utils/units.dart';
+import '../utils/validators.dart';
+import '../widgets/adaptive.dart';
+import '../widgets/barbell.dart';
+import '../widgets/buttons.dart';
+import '../widgets/common.dart';
+import '../widgets/exercise_details_sheet.dart';
+import '../widgets/favorite_button.dart';
+import '../widgets/glass.dart';
+import '../widgets/muscle_grid.dart';
+
+/// The exercise library: the Routines tab's Exercises page, and the body of
+/// [ExerciseLibraryScreen].
+///
+/// A [SearchBar] (synonyms, stems and the lifter's own history rank the
+/// results: `ExerciseSearch`), Hevy's two filters (muscle and equipment)
+/// plus Favorites, the lifter's own exercises and (outside pick mode, once
+/// there are any) the ones they hid, and a sort sheet. With no search or
+/// filter it browses: Recent, a "Browse by muscle" grid, then every
+/// exercise.
+///
+/// Browsing, a tap opens the exercise's details and the ★ stars it. In
+/// [pickMode] a tap toggles the exercise ([onToggle]), the ⓘ previews it;
+/// the caller keeps the selection and passes it back as [selected]. "New
+/// exercise" is [ExerciseLibraryViewState.createCustom], which the
+/// caller's own button calls through a `GlobalKey`.
+class ExerciseLibraryView extends StatefulWidget {
+  const ExerciseLibraryView({
+    super.key,
+    this.pickMode = false,
+    this.alreadyAdded = const {},
+    this.selected = const {},
+    this.onToggle,
+    this.onCreated,
+    this.bottomPadding = AppSpacing.xl,
+  });
+
+  final bool pickMode;
+
+  /// Exercises already in the routine or workout: shown, but not pickable.
+  final Set<String> alreadyAdded;
+
+  /// Ids of the exercises picked so far.
+  final Set<String> selected;
+  final ValueChanged<Exercise>? onToggle;
+
+  /// Called with an exercise the lifter just created.
+  final ValueChanged<Exercise>? onCreated;
+
+  /// Space after the last row, e.g. to clear a floating tab bar.
+  final double bottomPadding;
+
+  /// How many recently done exercises lead the browse page.
+  static const recentCount = 5;
+
+  @override
+  State<ExerciseLibraryView> createState() => ExerciseLibraryViewState();
+}
+
+class ExerciseLibraryViewState extends State<ExerciseLibraryView>
+    with AutomaticKeepAliveClientMixin {
+  final _search = TextEditingController();
+  final _scroll = ScrollController();
+  String? _muscle;
+  String? _equipment;
+  bool _favoritesOnly = false;
+  bool _customOnly = false;
+
+  /// Showing the exercises the lifter hid instead of the library.
+  bool _hiddenOnly = false;
+  LibrarySort _sort = LibrarySort.relevance;
+
+  // What [_usage] was last built from, to rebuild it only when they change.
+  List<WorkoutSession>? _usageSessions;
+  List<Routine>? _usageRoutines;
+  Map<String, ExerciseUsage> _usage = const {};
+
+  // Keeps the search, filters and sort while the Routines tab shows its
+  // other page.
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  String get _query => _search.text.trim();
+  bool get _filtered =>
+      _muscle != null || _equipment != null || _favoritesOnly || _customOnly || _hiddenOnly;
+  bool get _browsing => _query.isEmpty && !_filtered;
+
+  /// Changes what is listed, from the top.
+  void _update(VoidCallback change) {
+    setState(change);
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  void _clearFilters() => _update(() {
+        _muscle = null;
+        _equipment = null;
+        _favoritesOnly = false;
+        _customOnly = false;
+        _hiddenOnly = false;
+      });
+
+  /// Opens the "New exercise" sheet, prefilled from the search and the
+  /// filters, and reports what it created to [ExerciseLibraryView.onCreated].
+  Future<void> createCustom() async {
+    final created = await showGlassSheet<Exercise>(
+      context,
+      builder: (_) => _NewExerciseForm(
+        initialName: _nameFromQuery(_search.text),
+        initialGroup: _muscle,
+        initialEquipment: _equipment,
+      ),
+    );
+    if (created != null) widget.onCreated?.call(created);
+  }
+
+  /// What was searched for, as a name: "cable fly" becomes "Cable Fly".
+  /// Letters after the first are kept, so "DB row" stays "DB Row".
+  static String _nameFromQuery(String query) => query
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((w) => w.isNotEmpty)
+      .map((w) => w[0].toUpperCase() + w.substring(1))
+      .join(' ');
+
+  /// How much the lifter uses each exercise, from finished workouts and
+  /// saved routines.
+  Map<String, ExerciseUsage> _usageFrom(HistoryStore history, RoutineStore routines) {
+    if (!identical(history.sessions, _usageSessions) ||
+        !identical(routines.routines, _usageRoutines)) {
+      _usageSessions = history.sessions;
+      _usageRoutines = routines.routines;
+      _usage = ExerciseUsage.from(
+        finished: history.sessions,
+        setsBySession: history.setsBySession,
+        routineExerciseIds: [
+          for (final r in routines.routines)
+            for (final i in routines.itemsFor(r.id)) i.exerciseId,
+        ],
+      );
+    }
+    return _usage;
+  }
+
+  Future<void> _chooseSort() async {
+    final chosen = await showGlassSheet<LibrarySort>(
+      context,
+      builder: (_) => _SortSheet(current: _sort),
+    );
+    if (chosen != null && chosen != _sort) _update(() => _sort = chosen);
+  }
+
+  /// The muscle sheet; counts follow the equipment filter, so the two
+  /// combine.
+  Future<void> _chooseMuscle(List<Exercise> visible) async {
+    final counts = _countBy(visible.where((e) => _equipment == null || e.equipmentType == _equipment),
+        (e) => e.muscleGroup);
+    final chosen = await showGlassSheet<String>(
+      context,
+      builder: (_) => _FacetSheet(
+        title: 'Muscle',
+        allLabel: 'All muscles',
+        options: [
+          for (final g in MuscleGroups.all)
+            if ((counts[g] ?? 0) > 0 || g == _muscle) (g, counts[g] ?? 0),
+        ],
+        total: counts.values.fold(0, (a, b) => a + b),
+        current: _muscle,
+        art: true,
+      ),
+    );
+    if (chosen != null) _update(() => _muscle = chosen.isEmpty ? null : chosen);
+  }
+
+  Future<void> _chooseEquipment(List<Exercise> visible) async {
+    final counts = _countBy(visible.where((e) => _muscle == null || e.muscleGroup == _muscle),
+        (e) => e.equipmentType);
+    final chosen = await showGlassSheet<String>(
+      context,
+      builder: (_) => _FacetSheet(
+        title: 'Equipment',
+        allLabel: 'All equipment',
+        options: [
+          for (final t in {...EquipmentTypes.all, ...counts.keys})
+            if ((counts[t] ?? 0) > 0 || t == _equipment) (t, counts[t] ?? 0),
+        ],
+        total: counts.values.fold(0, (a, b) => a + b),
+        current: _equipment,
+      ),
+    );
+    if (chosen != null) _update(() => _equipment = chosen.isEmpty ? null : chosen);
+  }
+
+  static Map<String, int> _countBy(Iterable<Exercise> list, String Function(Exercise) key) {
+    final counts = <String, int>{};
+    for (final e in list) {
+      counts.update(key(e), (n) => n + 1, ifAbsent: () => 1);
+    }
+    return counts;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final p = context.palette;
+    final store = context.watch<LibraryStore>();
+    final usage = _usageFrom(context.watch<HistoryStore>(), context.watch<RoutineStore>());
+    final favorites = context.read<FavoritesStore>();
+    final visible = [for (final e in store.all) if (!e.isArchived) e];
+    final hasCustom = visible.any((e) => e.isCustom);
+    final hiddenCount = store.hiddenExercises.length;
+    // What the filter sheets count: the hidden ones while they are shown.
+    final pool = _hiddenOnly ? store.hiddenExercises : visible;
+
+    return Column(
+      children: [
+        const SizedBox(height: AppSpacing.sm),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+          child: _LibrarySearchBar(
+            controller: _search,
+            hint: 'Search ${visible.length} exercises',
+            onChanged: () => _update(() {}),
+            onClear: () => _update(_search.clear),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        SizedBox(
+          // The chips' 48 dp tap targets.
+          height: 48,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            children: [
+              _FacetChip(
+                label: _muscle ?? 'All muscles',
+                chosen: _muscle != null,
+                clearTooltip: 'Clear muscle filter',
+                onOpen: () => _chooseMuscle(pool),
+                onClear: () => _update(() => _muscle = null),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              _FacetChip(
+                label: _equipment ?? 'All equipment',
+                chosen: _equipment != null,
+                clearTooltip: 'Clear equipment filter',
+                onOpen: () => _chooseEquipment(pool),
+                onClear: () => _update(() => _equipment = null),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              FilterChip(
+                avatar: Icon(_favoritesOnly ? Icons.star_rounded : Icons.star_outline_rounded,
+                    color: _favoritesOnly ? p.selectionEdge : p.textSecondary),
+                label: _ChipLabel('Favorites', chosen: _favoritesOnly),
+                selected: _favoritesOnly,
+                onSelected: (v) => _update(() => _favoritesOnly = v),
+              ),
+              if (hasCustom || _customOnly) ...[
+                const SizedBox(width: AppSpacing.sm),
+                FilterChip(
+                  label: _ChipLabel('My exercises', chosen: _customOnly),
+                  selected: _customOnly,
+                  onSelected: (v) => _update(() => _customOnly = v),
+                ),
+              ],
+              // Hidden exercises can be found (and shown again) here; the
+              // picker never offers them.
+              if (!widget.pickMode && (hiddenCount > 0 || _hiddenOnly)) ...[
+                const SizedBox(width: AppSpacing.sm),
+                FilterChip(
+                  avatar: Icon(Icons.visibility_off_outlined,
+                      color: _hiddenOnly ? p.selectionEdge : p.textSecondary),
+                  label: _ChipLabel('Hidden ($hiddenCount)', chosen: _hiddenOnly),
+                  selected: _hiddenOnly,
+                  onSelected: (v) => _update(() => _hiddenOnly = v),
+                ),
+              ],
+            ],
+          ),
+        ),
+        Expanded(
+          // Every star change: the Favorites filter and count follow it.
+          child: ValueListenableBuilder(
+            valueListenable: favorites.listenable(),
+            builder: (context, _, _) => LayoutBuilder(
+              builder: (context, c) => CustomScrollView(
+                controller: _scroll,
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                slivers: [
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                        AppSpacing.lg, 0, AppSpacing.lg, widget.bottomPadding),
+                    sliver: SliverMainAxisGroup(
+                      slivers: _browsing
+                          ? _browse(store, visible, usage, favorites, c.maxWidth)
+                          : _results(store, usage, favorites, c.maxWidth),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget get _sortButton => AdaptiveTextButton(
+        label: 'Sort: ${_sort.label}',
+        onPressed: _chooseSort,
+      );
+
+  /// No search, no filter: Recent, the grid, then everything.
+  List<Widget> _browse(LibraryStore store, List<Exercise> visible,
+      Map<String, ExerciseUsage> usage, FavoritesStore favorites, double width) {
+    // "Recently used" lists them first anyway.
+    final recent = _sort == LibrarySort.recent
+        ? const <Exercise>[]
+        : ([
+            for (final MapEntry(:key, :value) in usage.entries)
+              if (value.lastUsed != null) (store.find(key), value.lastUsed!),
+          ]..sort((a, b) => b.$2.compareTo(a.$2)))
+            .map((r) => r.$1)
+            .whereType<Exercise>()
+            .where((e) => !e.isArchived)
+            .take(ExerciseLibraryView.recentCount)
+            .toList();
+    final byMuscle = _countBy(visible, (e) => e.muscleGroup);
+    final starred = favorites.ids;
+    final tiles = [
+      for (final g in MuscleGroups.all)
+        BrowseTile(
+          label: g,
+          group: g,
+          count: byMuscle[g] ?? 0,
+          onTap: () => _update(() => _muscle = g),
+        ),
+      BrowseTile(
+        label: 'Favorites',
+        icon: Icons.star_rounded,
+        count: visible.where((e) => starred.contains(e.id)).length,
+        onTap: () => _update(() => _favoritesOnly = true),
+      ),
+      BrowseTile(
+        label: 'My exercises',
+        icon: Icons.edit_note_rounded,
+        count: visible.where((e) => e.isCustom).length,
+        onTap: () => _update(() => _customOnly = true),
+      ),
+    ];
+    return [
+      if (recent.isNotEmpty) ...[
+        const SliverToBoxAdapter(child: SectionLabel('Recent')),
+        _rows(recent, width),
+      ],
+      const SliverToBoxAdapter(child: SectionLabel('Browse by muscle')),
+      SliverToBoxAdapter(child: MuscleGrid(tiles: tiles)),
+      SliverToBoxAdapter(child: _ListHeader('All exercises', sort: _sortButton)),
+      _rows(store.search(usage: usage, sort: _sort), width),
+    ];
+  }
+
+  /// A search or a filter: what matches, or why nothing does.
+  List<Widget> _results(LibraryStore store, Map<String, ExerciseUsage> usage,
+      FavoritesStore favorites, double width) {
+    final results = store.search(
+      query: _query,
+      muscleGroup: _muscle,
+      equipment: _equipment,
+      ids: _favoritesOnly ? favorites.ids : null,
+      customOnly: _customOnly,
+      hidden: _hiddenOnly,
+      usage: usage,
+      sort: _sort,
+    );
+    if (results.isEmpty) return [SliverToBoxAdapter(child: _noMatch(store, favorites))];
+    return [
+      SliverToBoxAdapter(
+          child: _ListHeader(plural(results.length, 'exercise'), sort: _sortButton)),
+      _rows(results, width),
+    ];
+  }
+
+  Widget _noMatch(LibraryStore store, FavoritesStore favorites) {
+    final p = context.palette;
+    final String message;
+    Widget? action;
+    if (_query.isNotEmpty) {
+      message = 'No exercises match.';
+      action = GlassButton(label: 'Create "$_query"', icon: Icons.add_rounded, onPressed: createCustom);
+    } else if (_hiddenOnly && store.hiddenExercises.isEmpty) {
+      message = 'Nothing is hidden. Exercises you hide from the library wait here.';
+      action = GlassButton(
+          label: 'Clear filters', icon: Icons.filter_alt_off_rounded, onPressed: _clearFilters);
+    } else if (_favoritesOnly && favorites.length == 0) {
+      message = 'No favorites yet. Tap ☆ on an exercise to keep it here.';
+    } else if (_customOnly && _muscle == null && _equipment == null && !_favoritesOnly) {
+      message = 'You haven\'t made any exercises yet.';
+      action = GlassButton(label: 'New exercise', icon: Icons.add_rounded, onPressed: createCustom);
+    } else {
+      message = 'No exercises match these filters.';
+      action = GlassButton(
+          label: 'Clear filters', icon: Icons.filter_alt_off_rounded, onPressed: _clearFilters);
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.xl),
+      child: Column(
+        children: [
+          Text(message, textAlign: TextAlign.center, style: TextStyle(color: p.textSecondary)),
+          if (action != null) ...[const SizedBox(height: AppSpacing.md), action],
+        ],
+      ),
+    );
+  }
+
+  /// [list] as rows: as many ~360 dp columns as fit, built lazily.
+  Widget _rows(List<Exercise> list, double width) {
+    final cols =
+        ((width - AppSpacing.lg * 2 + AppSpacing.sm) / (360 + AppSpacing.sm)).floor().clamp(1, 3);
+    Widget row(Exercise e) {
+      final added = widget.alreadyAdded.contains(e.id);
+      return _ExerciseRow(
+        exercise: e,
+        pickMode: widget.pickMode,
+        added: added,
+        selected: widget.selected.contains(e.id),
+        onTap: widget.pickMode
+            ? (added ? null : () => widget.onToggle?.call(e))
+            : () => showExerciseDetails(context, e),
+        onInfo: () => showExerciseDetails(context, e),
+      );
+    }
+
+    return SliverList.builder(
+      itemCount: (list.length / cols).ceil(),
+      itemBuilder: (context, r) => Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+        child: cols == 1
+            ? row(list[r])
+            : IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var k = 0; k < cols; k++) ...[
+                      if (k > 0) const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: r * cols + k < list.length
+                            ? row(list[r * cols + k])
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+/// The library's [SearchBar], with a clear button once something is typed.
+///
+/// The bar's text field is only a line tall, so the bar is merged into one
+/// node for screen readers: the whole 52 dp bar is the field, named
+/// "Search" (the hint names it only while it is empty). The clear button
+/// sits over the bar rather than in it, so it stays its own button.
+class _LibrarySearchBar extends StatelessWidget {
+  const _LibrarySearchBar({
+    required this.controller,
+    required this.hint,
+    required this.onChanged,
+    required this.onClear,
+  });
+
+  final TextEditingController controller;
+  final String hint;
+  final VoidCallback onChanged;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final typed = controller.text.isNotEmpty;
+    return Stack(
+      alignment: AlignmentDirectional.centerEnd,
+      children: [
+        MergeSemantics(
+          child: Semantics(
+            label: 'Search',
+            child: SearchBar(
+              controller: controller,
+              hintText: hint,
+              leading: Icon(Icons.search_rounded, color: context.palette.textSecondary),
+              // Room for the clear button on top.
+              trailing: [if (typed) const SizedBox(width: 36)],
+              textInputAction: TextInputAction.search,
+              onChanged: (_) => onChanged(),
+            ),
+          ),
+        ),
+        if (typed)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 2),
+            child: IconButton(
+              tooltip: 'Clear search',
+              icon: const Icon(Icons.close_rounded),
+              onPressed: onClear,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// A [SectionLabel] with the sort button on its line, or on the next line
+/// when both don't fit (large text on a small phone).
+class _ListHeader extends StatelessWidget {
+  const _ListHeader(this.title, {required this.sort});
+  final String title;
+  final Widget sort;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          AppSpacing.cardInset, AppSpacing.xl, AppSpacing.cardInset, AppSpacing.sm),
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(title, style: AppType.title(22, color: context.palette.textPrimary)),
+            sort,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A chip's text, bold once it is on.
+class _ChipLabel extends StatelessWidget {
+  const _ChipLabel(this.text, {required this.chosen});
+  final String text;
+  final bool chosen;
+
+  @override
+  Widget build(BuildContext context) =>
+      Text(text, style: TextStyle(fontWeight: chosen ? FontWeight.w700 : FontWeight.w500));
+}
+
+/// Hevy's filter button: "All muscles ▾" opens the choices; once one is
+/// chosen it reads "Chest", lights up, and gains a ✕ that clears it.
+class _FacetChip extends StatelessWidget {
+  const _FacetChip({
+    required this.label,
+    required this.chosen,
+    required this.clearTooltip,
+    required this.onOpen,
+    required this.onClear,
+  });
+
+  final String label;
+  final bool chosen;
+  final String clearTooltip;
+  final VoidCallback onOpen;
+  final VoidCallback onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    return FilterChip(
+      label: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _ChipLabel(label, chosen: chosen),
+          if (!chosen) ...[
+            const SizedBox(width: 2),
+            Icon(Icons.arrow_drop_down_rounded, size: 20, color: context.palette.textSecondary),
+          ],
+        ],
+      ),
+      selected: chosen,
+      onSelected: (_) => onOpen(),
+      onDeleted: chosen ? onClear : null,
+      deleteIcon: const Icon(Icons.close_rounded, size: 18),
+      deleteButtonTooltipMessage: clearTooltip,
+    );
+  }
+}
+
+/// One choice out of a few: Relevance, A–Z or Recently used.
+class _SortSheet extends StatelessWidget {
+  const _SortSheet({required this.current});
+  final LibrarySort current;
+
+  static String _explain(LibrarySort s) => switch (s) {
+        LibrarySort.relevance => 'Best match first, then what you do most',
+        LibrarySort.az => 'By name',
+        LibrarySort.recent => 'What you did last, first',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    return _RadioSheet<LibrarySort>(
+      title: 'Sort by',
+      groupValue: current,
+      tiles: [
+        for (final s in LibrarySort.values)
+          RadioListTile<LibrarySort>.adaptive(
+            value: s,
+            contentPadding: EdgeInsets.zero,
+            title: Text(s.label),
+            subtitle: Text(_explain(s)),
+          ),
+      ],
+    );
+  }
+}
+
+/// The muscle or equipment choices, with how many exercises each has. Pops
+/// the choice, or '' for "All".
+class _FacetSheet extends StatelessWidget {
+  const _FacetSheet({
+    required this.title,
+    required this.allLabel,
+    required this.options,
+    required this.total,
+    required this.current,
+    this.art = false,
+  });
+
+  final String title;
+  final String allLabel;
+  final List<(String, int)> options;
+  final int total;
+  final String? current;
+
+  /// Show each muscle group's art.
+  final bool art;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget tile(String value, String label, int count, {String? group}) =>
+        RadioListTile<String>.adaptive(
+          value: value,
+          contentPadding: EdgeInsets.zero,
+          title: Text(label),
+          subtitle: Text(plural(count, 'exercise')),
+          secondary: art
+              ? SizedBox.square(
+                  dimension: 40,
+                  child: group == null
+                      ? Icon(Icons.apps_rounded, color: context.palette.textSecondary)
+                      : MuscleArt(group: group, size: 40),
+                )
+              : null,
+        );
+    return _RadioSheet<String>(
+      title: title,
+      groupValue: current ?? '',
+      tiles: [
+        tile('', allLabel, total),
+        for (final (value, count) in options) tile(value, value, count, group: value),
+      ],
+    );
+  }
+}
+
+/// A glass sheet of radio rows that pops the one tapped.
+class _RadioSheet<T> extends StatelessWidget {
+  const _RadioSheet({required this.title, required this.groupValue, required this.tiles});
+
+  final String title;
+  final T groupValue;
+  final List<Widget> tiles;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(title, style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: AppSpacing.sm),
+        Flexible(
+          // Rows paint their ink on this, above the sheet's glass.
+          child: Material(
+            type: MaterialType.transparency,
+            child: RadioGroup<T>(
+              groupValue: groupValue,
+              onChanged: (v) => Navigator.of(context).pop(v),
+              child: ListView(shrinkWrap: true, children: tiles),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ExerciseRow extends StatelessWidget {
+  const _ExerciseRow({
+    required this.exercise,
+    required this.pickMode,
+    required this.added,
+    required this.selected,
+    required this.onTap,
+    required this.onInfo,
+  });
+
+  final Exercise exercise;
+  final bool pickMode;
+  final bool added;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  /// Pick mode's ⓘ: the details sheet, demo first.
+  final VoidCallback onInfo;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final Widget trailing;
+    if (!pickMode) {
+      trailing = FavoriteButton(exercise: exercise);
+    } else if (added) {
+      trailing = Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+        child: Text('Added', style: TextStyle(color: p.textTertiary, fontSize: 12)),
+      );
+    } else {
+      trailing = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            icon: Icon(AppIcons.about),
+            color: p.textSecondary,
+            tooltip: 'About ${exercise.name}',
+            onPressed: onInfo,
+          ),
+          // The row is the checkbox to a screen reader, with its name.
+          ExcludeSemantics(
+            // The theme's selection edge on Android; iOS's own checkbox,
+            // like its radios.
+            child: Checkbox.adaptive(
+              value: selected,
+              onChanged: (_) => onTap?.call(),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Opacity(
+      opacity: added ? 0.55 : 1,
+      child: GlassPanel(
+        radius: AppRadii.md,
+        strong: selected,
+        padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md, AppSpacing.sm, AppSpacing.xs, AppSpacing.sm),
+        onTap: onTap,
+        checked: pickMode && !added ? selected : null,
+        child: Row(
+          children: [
+            ExerciseThumb(
+              exercise: exercise,
+              size: 44,
+              showCameraBadge: exercise.machinePhotoUrl != null,
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(exercise.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 3),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      MuscleTag(exercise.muscleGroup),
+                      Text(exercise.equipmentType,
+                          style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                      if (exercise.isCustom) const _CustomBadge(),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            trailing,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Marks an exercise the lifter made.
+class _CustomBadge extends StatelessWidget {
+  const _CustomBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: p.glassFillStrong,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+        border: Border.all(color: p.glassBorder),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+        child: Text('Custom',
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: p.textSecondary)),
+      ),
+    );
+  }
+}
+
+class _NewExerciseForm extends StatefulWidget {
+  const _NewExerciseForm({this.initialName = '', this.initialGroup, this.initialEquipment});
+
+  /// Prefilled from the search, so a lifter who searched for an exercise
+  /// that isn't there doesn't type its name twice.
+  final String initialName;
+  final String? initialGroup;
+  final String? initialEquipment;
+
+  @override
+  State<_NewExerciseForm> createState() => _NewExerciseFormState();
+}
+
+class _NewExerciseFormState extends State<_NewExerciseForm> {
+  final _form = GlobalKey<FormState>();
+  late final _name = TextEditingController(text: widget.initialName);
+  late String _group = widget.initialGroup ?? MuscleGroups.chest;
+  late String _equipment = EquipmentTypes.all.contains(widget.initialEquipment)
+      ? widget.initialEquipment!
+      : EquipmentTypes.all.first;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving || !_form.currentState!.validate()) return;
+    final store = context.read<LibraryStore>();
+    final nav = Navigator.of(context);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final e = await store.addCustom(
+        name: _name.text,
+        muscleGroup: _group,
+        equipmentType: _equipment,
+      );
+      nav.pop(e);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = 'Couldn\'t create the exercise. Try again.';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return SingleChildScrollView(
+      child: Form(
+        key: _form,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('New exercise', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: AppSpacing.lg),
+            TextFormField(
+              controller: _name,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Name'),
+              validator: (v) => Validators.required(v, 'Name'),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            DropdownButtonFormField<String>(
+              initialValue: _group,
+              dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
+              decoration: const InputDecoration(labelText: 'Muscle group'),
+              items: [
+                for (final g in MuscleGroups.all) DropdownMenuItem(value: g, child: Text(g)),
+              ],
+              onChanged: (v) => setState(() => _group = v!),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            DropdownButtonFormField<String>(
+              initialValue: _equipment,
+              dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
+              decoration: const InputDecoration(labelText: 'Equipment'),
+              items: [
+                for (final e in EquipmentTypes.all) DropdownMenuItem(value: e, child: Text(e)),
+              ],
+              onChanged: (v) => setState(() => _equipment = v!),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              InlineError(_error!),
+            ],
+            const SizedBox(height: AppSpacing.xl),
+            PrimaryButton(label: 'Create exercise', loading: _saving, onPressed: _save),
+          ],
+        ),
+      ),
+    );
+  }
+}

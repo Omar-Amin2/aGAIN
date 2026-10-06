@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../app_routes.dart';
 import '../db/repositories/session_repository.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
@@ -46,8 +47,9 @@ Future<void> _openOnce(NavigatorState nav, Future<_Opened?> Function() open) asy
 typedef _Opened = ({Future<void> closed});
 
 /// Starts a session against [routine] (or freeform when null) and opens the
-/// active-session screen. A second call while one is still opening does
-/// nothing.
+/// active-session screen, full screen over the tabs and handed its
+/// controller (not a named route). A second call while one is still
+/// opening does nothing.
 ///
 /// With [repeat] (History's "Repeat workout") it is a freeform workout of
 /// that workout's exercises, under its name: each exercise's table repeats
@@ -108,8 +110,7 @@ Future<_Opened?> _start(
       rests: settings.rest,
     );
     return (
-      closed: nav.push<void>(MaterialPageRoute(
-        fullscreenDialog: true,
+      closed: nav.push<void>(adaptiveFullscreenRoute<void>(
         builder: (_) => ActiveSessionScreen(controller: controller),
       )),
     );
@@ -195,8 +196,7 @@ Future<_Opened?> _resume(BuildContext context, NavigatorState nav, WorkoutSessio
   final kept = context.read<LiveWorkout>().minimised(session.id);
   if (kept != null) {
     return (
-      closed: nav.push<void>(MaterialPageRoute(
-        fullscreenDialog: true,
+      closed: nav.push<void>(adaptiveFullscreenRoute<void>(
         builder: (_) => ActiveSessionScreen(controller: kept),
       )),
     );
@@ -256,8 +256,7 @@ Future<_Opened?> _resume(BuildContext context, NavigatorState nav, WorkoutSessio
     rests: settings.rest,
   );
   return (
-    closed: nav.push<void>(MaterialPageRoute(
-      fullscreenDialog: true,
+    closed: nav.push<void>(adaptiveFullscreenRoute<void>(
       builder: (_) => ActiveSessionScreen(controller: controller),
     )),
   );

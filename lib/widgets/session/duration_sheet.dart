@@ -284,7 +284,7 @@ class _TonalButton extends StatelessWidget {
       minimumSize: const Size.square(48),
       padding: EdgeInsets.symmetric(horizontal: label == null ? 0 : 14),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
-      side: BorderSide(color: p.accent),
+      side: BorderSide(color: p.selectionEdge),
     );
     final text = label;
     return Semantics(

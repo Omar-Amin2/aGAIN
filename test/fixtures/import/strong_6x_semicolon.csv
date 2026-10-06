@@ -1,0 +1,7 @@
+﻿"Workout #";"Date";"Workout Name";"Duration (sec)";"Exercise Name";"Set Order";"Weight (kg)";"Reps";"RPE";"Distance (meters)";"Seconds";"Notes";"Workout Notes"
+"1";"2025-03-01 10:00:00";"Upper A";"3900";"Bench Press (Barbell)";"W";"40";"10";"";"0";"0";"";"Bench felt heavy; deload next week"
+"1";"2025-03-01 10:00:00";"Upper A";"3900";"Bench Press (Barbell)";"1";"82,5";"5";"8";"0";"0";"Pause reps";"Bench felt heavy; deload next week"
+"1";"2025-03-01 10:00:00";"Upper A";"3900";"Bench Press (Barbell)";"Rest Timer";"0";"0";"";"0";"120";"";""
+"1";"2025-03-01 10:00:00";"Upper A";"3900";"Rowing (Machine)";"1";"0";"0";"";"2000";"480";"";""
+"2";"2025-03-03 18:15:00";"Upper A";"2700";"Bench Press (Barbell)";"1";"85";"5";"8,5";"0";"0";"";""
+"3";"2025-03-03 18:15:00";"Upper A";"1200";"Plank";"1";"0";"0";"";"0";"90";"";""

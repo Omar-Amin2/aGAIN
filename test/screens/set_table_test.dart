@@ -10,11 +10,13 @@ import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/widgets/barbell.dart';
+import 'package:workout_tracker/widgets/glass.dart';
 import 'package:workout_tracker/widgets/session/exercise_card.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
-import 'package:workout_tracker/widgets/session/set_labels.dart';
+import 'package:workout_tracker/widgets/session/set_table.dart';
 import 'package:workout_tracker/widgets/session/set_type_sheet.dart';
 
+import '../support/contrast.dart';
 import '../support/fonts.dart';
 import '../support/harness.dart';
 
@@ -239,10 +241,59 @@ void main() {
     final p = tester.element(find.byType(SessionExerciseCard)).palette;
     Color? colour(String label) => tester.widget<Text>(find.text(label)).style?.color;
     expect([for (var n = 1; n <= 5; n++) squat.labelFor(n)], ['W', '1', '2', 'F', 'D']);
-    expect(colour('W'), PlateColors.yellow);
-    expect(colour('D'), dropSetText);
+    expect(colour('W'), p.warmupText);
+    expect(colour('D'), p.dropText);
     expect(colour('F'), p.dangerText);
     expect(find.text('3'), findsNothing, reason: 'the failure set takes no number');
+  });
+
+  testWidgets("in P2's Chalk light mode the card is solid and every letter and the medal read",
+      (tester) async {
+    final s = await pumpSession(tester,
+        prefs: {SettingsController.themeModeKey: 'light'},
+        items: [testRoutineItems.single.copyWith(warmupSets: 1)]);
+    final squat = s.controller.exercises.single;
+    await s.controller.setSetType(squat, 4, SetType.failure);
+    s.controller.addSet(squat);
+    await s.controller.setSetType(squat, 5, SetType.drop);
+    await tester.pump();
+
+    final p = tester.element(find.byType(SessionExerciseCard)).palette;
+    expect(p.brightness, Brightness.light);
+    // P2's deferred item: the session card is a solid GlassPanel, no blur.
+    final card = tester.widget<GlassPanel>(
+        find.ancestor(of: find.byType(SetTable), matching: find.byType(GlassPanel)).first);
+    expect(card.blur, isFalse);
+    expect(find.ancestor(of: find.byType(SetTable), matching: find.byType(BackdropFilter)), findsNothing);
+
+    Color? colour(String label) => tester.widget<Text>(find.text(label)).style?.color;
+    expect(colour('W'), p.warmupText);
+    expect(colour('D'), p.dropText);
+    expect(colour('F'), p.dangerText);
+    final d = colour('D')!;
+    final f = colour('F')!;
+
+    await tester.tap(find.byType(LogSetButton));
+    await tester.pump();
+    squat.prEntryIds.add(squat.sets.single.id);
+    // A change to the card rebuilds it (P4's `setRest` with the same value
+    // changes nothing, so it no longer does).
+    s.controller.updateDraft(squat, reps: 6);
+    await tester.pump();
+    final medal = tester.widget<Icon>(find.byIcon(Icons.military_tech_rounded));
+    expect(medal.color, p.recordText);
+    final rows = [
+      SetTable.rowColor(p, logged: true, striped: false),
+      SetTable.rowColor(p, logged: false, striped: true),
+      SetTable.rowColor(p, logged: false, striped: false),
+    ];
+    for (final (name, c) in [('D', d), ('F', f), ('medal', medal.color!)]) {
+      for (final row in rows) {
+        expect(contrast(c, row), greaterThanOrEqualTo(name == 'medal' ? 3 : 4.5), reason: name);
+      }
+    }
+    expect(contrast(p.warmupText, rows.first), greaterThanOrEqualTo(4.5),
+        reason: 'W on a done chalk row; the plate yellow is 1.3:1 there');
   });
 
   testWidgets('PREVIOUS shows last time, a tap copies it, a long press shows the best',

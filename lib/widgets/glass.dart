@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -30,8 +31,13 @@ ImageFilter glassFilter({double blur = 24, double saturation = 1.8}) =>
 /// A frosted glass panel: translucent fill, blurred + saturated backdrop,
 /// 1px translucent border, soft outer shadow, rounded corners.
 ///
+/// It is a [Card] (transparent, no elevation) inside the backdrop blur, and
+/// a tappable panel is an [InkWell] on it that reads as one button.
+///
 /// Blurs share one backdrop read when placed under a [BackdropGroup]
-/// (each screen body provides one), which keeps long lists smooth.
+/// (each screen body provides one), which keeps long lists smooth. With
+/// [blur] off, or when the system asks for more contrast, the panel is
+/// solid: its fill blended onto the base, no blur and no shadow.
 class GlassPanel extends StatelessWidget {
   const GlassPanel({
     super.key,
@@ -42,11 +48,18 @@ class GlassPanel extends StatelessWidget {
     this.onLongPress,
     this.strong = false,
     this.shadow = true,
+    this.blur = true,
     this.borderColor,
+    this.contentMaxWidth,
+    this.checked,
   });
 
   final Widget child;
   final EdgeInsetsGeometry padding;
+
+  /// Keeps [child] at most this wide, at the start, while the panel spans
+  /// the column: `kFormMaxWidth` for a card of form fields on a tablet.
+  final double? contentMaxWidth;
   final double radius;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
@@ -54,35 +67,80 @@ class GlassPanel extends StatelessWidget {
   /// Brighter fill, for highlighted/selected surfaces.
   final bool strong;
   final bool shadow;
+
+  /// False for surfaces that repaint often, where a blur costs frames.
+  final bool blur;
   final Color? borderColor;
+
+  /// For a tappable panel that picks something (a row in a pick list): its
+  /// state, read with the panel's text as one checkbox.
+  final bool? checked;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final br = BorderRadius.circular(radius);
-    Widget content = Padding(padding: padding, child: child);
+    final shape = RoundedRectangleBorder(
+      borderRadius: br,
+      side: BorderSide(color: borderColor ?? p.glassBorder),
+    );
+    final solid = !blur || MediaQuery.highContrastOf(context);
+    final fill = strong ? p.glassFillStrong : p.glassFill;
+
+    Widget content = Padding(
+      padding: padding,
+      child: contentMaxWidth == null
+          ? child
+          : Align(
+              alignment: AlignmentDirectional.centerStart,
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: contentMaxWidth!),
+                child: child,
+              ),
+            ),
+    );
     if (onTap != null || onLongPress != null) {
-      content = Material(
-        type: MaterialType.transparency,
+      // One node that reads the panel's text, with the button role.
+      content = Semantics(
+        container: true,
+        button: onTap != null && checked == null,
+        checked: checked,
         child: InkWell(
           onTap: onTap,
           onLongPress: onLongPress,
-          borderRadius: br,
+          customBorder: shape,
           splashColor: p.glassFillStrong,
           highlightColor: p.glassFill,
           child: content,
         ),
       );
     }
+
+    final Widget card = Card(
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      shadowColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      shape: shape,
+      // The blur's ClipRRect already rounds a glass panel's content.
+      clipBehavior: solid ? Clip.antiAlias : Clip.none,
+      color: solid ? Color.alphaBlend(fill, p.base) : fill,
+      // A panel groups content; it isn't one node to a screen reader.
+      semanticContainer: false,
+      child: content,
+    );
+    if (solid) return card;
+
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: br,
         boxShadow: shadow
-            ? const [
+            ? [
                 BoxShadow(
-                  color: Color(0x40000000),
+                  color: p.shadow,
                   blurRadius: 30,
-                  offset: Offset(0, 10),
+                  offset: const Offset(0, 10),
                   blurStyle: BlurStyle.outer,
                 ),
               ]
@@ -90,17 +148,7 @@ class GlassPanel extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: br,
-        child: BackdropFilter.grouped(
-          filter: glassFilter(),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: br,
-              border: Border.all(color: borderColor ?? p.glassBorder),
-              color: strong ? p.glassFillStrong : p.glassFill,
-            ),
-            child: content,
-          ),
-        ),
+        child: BackdropFilter.grouped(filter: glassFilter(), child: card),
       ),
     );
   }
@@ -114,6 +162,10 @@ class GlassPanel extends StatelessWidget {
 /// [navigationBar] floats over the bottom of the body, which scrolls behind
 /// it (tab pages end their scroll content with `navClearance`); [sideRail]
 /// sits to the left of the content (tablet navigation).
+///
+/// The other slots are the [Scaffold]'s own. The backdrop runs behind a
+/// transparent [appBar]. The [endDrawer] opens from code only: a swipe from
+/// the right edge is Android's back gesture.
 class GlassScaffold extends StatelessWidget {
   const GlassScaffold({
     super.key,
@@ -121,20 +173,40 @@ class GlassScaffold extends StatelessWidget {
     this.bottom,
     this.navigationBar,
     this.sideRail,
+    this.appBar,
+    this.floatingActionButton,
+    this.floatingActionButtonLocation = FloatingActionButtonLocation.endFloat,
+    this.drawer,
+    this.endDrawer,
+    this.endDrawerEnableOpenDragGesture = false,
+    this.maxWidth,
   });
 
   final Widget body;
   final Widget? bottom;
   final Widget? navigationBar;
   final Widget? sideRail;
+  final PreferredSizeWidget? appBar;
+  final Widget? floatingActionButton;
+  final FloatingActionButtonLocation floatingActionButtonLocation;
+  final Widget? drawer;
+  final Widget? endDrawer;
+  final bool endDrawerEnableOpenDragGesture;
+
+  /// A narrower column than the screen's usual one, e.g. `kFormMaxWidth`
+  /// for a form screen on a tablet.
+  final double? maxWidth;
 
   @override
   Widget build(BuildContext context) {
     // Screens pad themselves by the phone gutter; add the rest on big screens.
     final extraPadding = context.pagePadding - AppSpacing.gutter;
+    final width = maxWidth == null
+        ? context.contentMaxWidth
+        : math.min(context.contentMaxWidth, maxWidth! + extraPadding * 2);
     Widget content = Center(
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: context.contentMaxWidth),
+        constraints: BoxConstraints(maxWidth: width),
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: extraPadding),
           child: Column(
@@ -152,7 +224,14 @@ class GlassScaffold extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.transparent,
       resizeToAvoidBottomInset: true,
+      appBar: appBar,
+      extendBodyBehindAppBar: appBar != null,
       extendBody: navigationBar != null,
+      floatingActionButton: floatingActionButton,
+      floatingActionButtonLocation: floatingActionButtonLocation,
+      drawer: drawer,
+      endDrawer: endDrawer,
+      endDrawerEnableOpenDragGesture: endDrawerEnableOpenDragGesture,
       body: Backdrop(
         child: SafeArea(
           // The floating nav bar handles the bottom inset itself.

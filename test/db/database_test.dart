@@ -638,7 +638,8 @@ void main() {
     );
     final sessions = SessionRepository(db);
     await sessions.insertSession(session);
-    expect((await sessions.getSessions()).single.toMap(), session.toMap());
+    // Deleted (it has a deleted_at), so it reads back from Recently deleted.
+    expect((await sessions.getDeletedSessions()).single.toMap(), session.toMap());
 
     final entry = SetEntry(
       id: 'e1',

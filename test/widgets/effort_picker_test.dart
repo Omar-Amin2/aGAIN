@@ -4,13 +4,12 @@ import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
-import 'package:workout_tracker/screens/settings_screen.dart';
-import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
+import '../support/navigation.dart';
 
 /// P3 item 3: the effort row's scales, and the History edit sheet using the
 /// same picker.
@@ -155,10 +154,12 @@ void main() {
 
   testWidgets('Settings chooses the scale', (tester) async {
     final app = await pumpApp(tester);
-    await tester.tap(find.byType(UserAvatar));
-    await tester.pumpAndSettle();
-    expect(find.byType(SettingsScreen), findsOneWidget);
+    // P2's shell: Settings is in the drawer.
+    await openSettings(tester);
     expect(app.settings.effortScale, EffortScale.rpe, reason: 'RPE until chosen');
+    // P3's two rows sit once each in P2's Preferences card.
+    expect(find.text('Rate each set'), findsOneWidget);
+    expect(find.text('Pre-fill sets from'), findsOneWidget);
     final rir = find.text('RIR');
     await tester.ensureVisible(rir);
     await tester.pumpAndSettle();

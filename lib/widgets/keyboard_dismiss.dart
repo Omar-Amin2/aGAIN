@@ -33,6 +33,9 @@ class KeyboardDismissScope extends StatelessWidget {
     Widget content = GestureDetector(
       // Only background taps reach here; fields and buttons win their own.
       behavior: HitTestBehavior.opaque,
+      // Not an action for screen readers: it would make the whole screen
+      // one unlabelled button.
+      excludeFromSemantics: true,
       onTap: dismissKeyboard,
       child: child,
     );

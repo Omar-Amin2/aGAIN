@@ -54,6 +54,14 @@ class ProGate extends StatelessWidget {
     'FinishSummaryScreen',
     // Onboarding: P1's Welcome today, P5's `Onboarding*` pages later.
     'WelcomeScreen',
+    // The lifter's data, free forever (FreePromise): Settings › Data and
+    // the screens it opens.
+    'DataSettingsSection',
+    'BackupScreen',
+    'WorkoutImportScreen',
+    'RecentlyDeletedScreen',
+    // P2's progress photos: the lifter's own (body) photos.
+    'ProgressPhotosScreen',
   };
   static const forbiddenScreenPrefixes = ['Onboarding'];
 

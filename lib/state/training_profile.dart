@@ -147,6 +147,10 @@ class TrainingProfile extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Tells listeners to read again, e.g. after "Erase all data" cleared the
+  /// preferences. Every getter reads the stored value, so nothing is cached.
+  void reload() => notifyListeners();
+
   int? _rest(String key) {
     final v = _prefs.get(key);
     return v is int ? RestLimits.clamp(v) : null;

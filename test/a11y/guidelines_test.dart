@@ -1,0 +1,251 @@
+// Flutter's accessibility guidelines on whole screens: every tap target is
+// big enough (48 dp on Android, 44 on iOS) and has a label. No pixel-contrast
+// check: glass blurs make it meaningless; `test/theme/contrast_test.dart`
+// checks the tokens instead.
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/screens/exercise_library_screen.dart';
+import 'package:workout_tracker/screens/exercise_library_view.dart';
+import 'package:workout_tracker/screens/home_screen.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/screens/routines_screen.dart';
+import 'package:workout_tracker/screens/settings_screen.dart';
+import 'package:workout_tracker/widgets/glass_nav_bar.dart';
+import 'package:workout_tracker/widgets/main_drawer.dart';
+
+import '../support/fonts.dart';
+import '../support/harness.dart';
+import '../support/navigation.dart';
+import '../support/workouts.dart';
+
+/// Routines, a history and an unfinished workout: every part of Home shows.
+Future<void> fillHome(WidgetTester tester, AppHarness app) async {
+  final [push, pull, _] = await savePushPullLegs(app);
+  await logFinished(app, push, ago: const Duration(days: 3));
+  await logFinished(app, pull, ago: const Duration(days: 1));
+  final started = DateTime.now().subtract(const Duration(hours: 1));
+  await app.sessions.insertSession(WorkoutSession(id: 'open', date: started, durationSeconds: 0));
+  await app.sessions.insertSet(const SetEntry(
+      id: 'open-1', sessionId: 'open', exerciseId: 'seed-back-squat',
+      actualReps: 5, actualWeight: 100, setNumber: 1));
+  await app.history.load();
+  await tester.pumpAndSettle();
+}
+
+Future<void> openRoutines(WidgetTester tester) async {
+  await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Routines')));
+  await tester.pumpAndSettle();
+}
+
+/// The Routines page's list and the Exercises page's results.
+Finder get routineList =>
+    find.descendant(of: find.byType(ReorderableListView), matching: find.byType(Scrollable)).first;
+Finder get exerciseList => find
+    .descendant(
+        of: find.descendant(of: find.byType(ExerciseLibraryView), matching: find.byType(CustomScrollView)),
+        matching: find.byType(Scrollable))
+    .first;
+
+/// Checks [guidelines] on what is on screen, then scrolls the screen's
+/// list a page at a time and checks again, to the end.
+Future<void> expectGuidelinesWhileScrolling(
+  WidgetTester tester,
+  Finder screen,
+  List<AccessibilityGuideline> guidelines, {
+  Finder? scrollable,
+}) async {
+  final list = scrollable ?? find.descendant(of: screen, matching: find.byType(Scrollable)).first;
+  for (var page = 0; page < 10; page++) {
+    for (final g in guidelines) {
+      await expectLater(tester, meetsGuideline(g), reason: 'page $page: ${g.description}');
+    }
+    final position = tester.state<ScrollableState>(list).position;
+    if (position.pixels >= position.maxScrollExtent) return;
+    await tester.drag(list, const Offset(0, -400));
+    await tester.pumpAndSettle();
+  }
+  fail('the list never reached its end');
+}
+
+void main() {
+  setUpAll(loadAppFonts);
+
+  const all = [androidTapTargetGuideline, iOSTapTargetGuideline, labeledTapTargetGuideline];
+
+  for (final mode in ['dark', 'light']) {
+    testWidgets('Settings ($mode) meets the tap-target and label guidelines', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpApp(tester, prefs: {'settings.themeMode': mode});
+      await openSettings(tester);
+      await expectGuidelinesWhileScrolling(tester, find.byType(SettingsScreen), all);
+      semantics.dispose();
+    });
+  }
+
+  testWidgets('Settings at 360 dp and text scale 1.3 meets them too', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final semantics = tester.ensureSemantics();
+    await pumpApp(tester, size: const Size(360, 640));
+    await openSettings(tester);
+    await expectGuidelinesWhileScrolling(tester, find.byType(SettingsScreen), all);
+    semantics.dispose();
+  });
+
+  for (final (name, size, scale) in [
+    ('', phoneSize, 1.0),
+    (' at 360 dp and text scale 1.3', const Size(360, 640), 1.3),
+  ]) {
+    testWidgets('Home$name meets the tap-target and label guidelines', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final semantics = tester.ensureSemantics();
+      final app = await pumpApp(tester, size: size);
+      await fillHome(tester, app);
+      await expectGuidelinesWhileScrolling(tester, find.byType(HomeScreen), all);
+      semantics.dispose();
+    });
+
+    testWidgets('Routines$name, both pages, meets them', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final semantics = tester.ensureSemantics();
+      final app = await pumpApp(tester, size: size);
+      await fillHome(tester, app);
+      await openRoutines(tester);
+      await expectGuidelinesWhileScrolling(tester, find.byType(RoutinesScreen), all,
+          scrollable: routineList);
+      await tester.tap(find.text('Exercises'));
+      await tester.pumpAndSettle();
+      await expectGuidelinesWhileScrolling(tester, find.byType(RoutinesScreen), all,
+          scrollable: exerciseList);
+      semantics.dispose();
+    });
+  }
+
+  /// The library with something in every part: recent workouts, a star, an
+  /// exercise of the lifter's own.
+  Future<AppHarness> fillLibrary(WidgetTester tester,
+      {Size size = phoneSize, String mode = 'dark'}) async {
+    final app = await pumpApp(tester, size: size, prefs: {'settings.themeMode': mode});
+    await logExercises(app, ['seed-back-squat', 'seed-leg-press', 'seed-lat-pulldown'],
+        ago: const Duration(days: 2));
+    await app.favorites.toggle('seed-bench-press');
+    await app.library.addCustom(name: 'Landmine Press', muscleGroup: 'Shoulders', equipmentType: 'Barbell');
+    await tester.pumpAndSettle();
+    return app;
+  }
+
+  /// Opens `/library` in pick mode with two exercises picked.
+  Future<void> openPicker(WidgetTester tester) async {
+    unawaited(pickExercises(tester.element(find.byType(MainShell)), alreadyAdded: {'seed-back-squat'}));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Leg Press').first);
+    await tester.tap(find.text('Lat Pulldown').first);
+    await tester.pumpAndSettle();
+  }
+
+  for (final (name, size, scale, mode) in [
+    ('', phoneSize, 1.0, 'dark'),
+    (', light', phoneSize, 1.0, 'light'),
+    (' at 360 dp and text scale 1.3', const Size(360, 640), 1.3, 'dark'),
+  ]) {
+    testWidgets('Library in pick mode$name meets them', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final semantics = tester.ensureSemantics();
+      await fillLibrary(tester, size: size, mode: mode);
+      await openPicker(tester);
+      await expectGuidelinesWhileScrolling(tester, find.byType(ExerciseLibraryScreen), all,
+          scrollable: exerciseList);
+      semantics.dispose();
+    });
+  }
+
+  testWidgets('the library\'s filtered list, its sheets and the details sheet meet them',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    await fillLibrary(tester);
+    await openRoutines(tester);
+    await tester.tap(find.text('Exercises'));
+    await tester.pumpAndSettle();
+
+    Future<void> check(String what) async {
+      for (final g in all) {
+        await expectLater(tester, meetsGuideline(g), reason: '$what: ${g.description}');
+      }
+    }
+
+    Future<void> dismissSheet() async {
+      Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.widgetWithText(FilterChip, 'All muscles'));
+    await tester.pumpAndSettle();
+    await check('the muscle sheet');
+    await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('Legs')));
+    await tester.pumpAndSettle();
+    await check('filtered, with a chip to clear');
+
+    await tester.tap(find.textContaining('Sort:'));
+    await tester.pumpAndSettle();
+    await check('the sort sheet');
+    await dismissSheet();
+
+    await tester.enterText(find.byType(TextField).first, 'squat');
+    await tester.pumpAndSettle();
+    await check('a search, with its clear button');
+
+    await tester.tap(find.text('Back Squat'));
+    await tester.pumpAndSettle();
+    await check('the details sheet');
+    semantics.dispose();
+  });
+
+  testWidgets('iOS: the library in pick mode meets the iOS guidelines', (tester) async {
+    const ios = [iOSTapTargetGuideline, labeledTapTargetGuideline];
+    final semantics = tester.ensureSemantics();
+    await fillLibrary(tester);
+    await openPicker(tester);
+    await expectGuidelinesWhileScrolling(tester, find.byType(ExerciseLibraryScreen), ios,
+        scrollable: exerciseList);
+    semantics.dispose();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets('the drawer meets them', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpApp(tester);
+    await openDrawer(tester);
+    for (final g in all) {
+      await expectLater(tester, meetsGuideline(g), reason: g.description);
+    }
+    expect(find.byType(MainDrawer), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('iOS Home and Routines meet the iOS guidelines', (tester) async {
+    const ios = [iOSTapTargetGuideline, labeledTapTargetGuideline];
+    final semantics = tester.ensureSemantics();
+    final app = await pumpApp(tester);
+    await fillHome(tester, app);
+    await expectGuidelinesWhileScrolling(tester, find.byType(HomeScreen), ios);
+    await openRoutines(tester);
+    await expectGuidelinesWhileScrolling(tester, find.byType(RoutinesScreen), ios,
+        scrollable: routineList);
+    semantics.dispose();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets('iOS Settings meets the iOS tap-target and label guidelines', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpApp(tester);
+    await openSettings(tester);
+    await expectGuidelinesWhileScrolling(
+        tester, find.byType(SettingsScreen), const [iOSTapTargetGuideline, labeledTapTargetGuideline]);
+    semantics.dispose();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+}

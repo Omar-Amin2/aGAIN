@@ -5,6 +5,7 @@ import 'package:workout_tracker/db/library_seed.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/goal.dart';
 import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/set_type.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/services/password_hasher.dart';
 import 'package:workout_tracker/services/stats_service.dart';
@@ -50,6 +51,19 @@ void main() {
     expect(weeks.map((w) => w.weekStart),
         [DateTime(2026, 9, 14), DateTime(2026, 9, 21), DateTime(2026, 9, 28)]);
     expect(weeks.map((w) => w.volume), [900, 812.5, 270]);
+    expect(weeks.map((w) => w.sets), [2, 2, 1]);
+    expect(weeks.map((w) => w.sessions), [1, 1, 1]);
+  });
+
+  test('weekly time trained adds up the workouts\' lengths', () {
+    final timed = [
+      WorkoutSession(id: 'x', date: DateTime(2026, 9, 29, 9), durationSeconds: 3000),
+      WorkoutSession(id: 'y', date: DateTime(2026, 9, 30, 9), durationSeconds: 2400),
+    ];
+    final weeks =
+        StatsService.weeklyVolume(sessions: timed, setsBySession: const {}, now: now, weeks: 2);
+    expect(weeks.map((w) => w.durationSeconds), [0, 5400]);
+    expect(weeks.last.sets, 0, reason: 'no sets logged');
   });
 
   test('volume by muscle group', () {
@@ -191,6 +205,18 @@ void main() {
         id: '$n$side', sessionId: 's', exerciseId: 'lunge', actualReps: 8,
         actualWeight: 20, setNumber: n, side: side);
     expect(StatsService.setCount([e(1, Side.left), e(1, Side.right), e(2, Side.left)]), 2);
+  });
+
+  test("an imported exercise's second card counts its own sets; the banner's count takes "
+      'warm-ups too', () {
+    SetEntry e(int n, {int card = 0, SetType type = SetType.normal}) => SetEntry(
+        id: '$card-$n', sessionId: 's', exerciseId: 'bench', actualReps: 5, actualWeight: 60,
+        setNumber: n, occurrence: card, setType: type);
+    final twoCards = [e(1), e(2), e(3), e(1, card: 1), e(2, card: 1), e(3, card: 1)];
+    expect(StatsService.setCount(twoCards), 6, reason: 'Hevy numbers each card from 1');
+    final warmupsOnly = [e(1, type: SetType.warmup), e(2, type: SetType.warmup)];
+    expect(StatsService.setCount(warmupsOnly), 0, reason: 'warm-ups are no working sets');
+    expect(StatsService.loggedCount(warmupsOnly), 2, reason: 'but they are saved');
   });
 
   test('the bundled library asset parses', () {

@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../config/pro_features.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
-import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/pro_gate.dart';
 
@@ -27,10 +26,10 @@ class FreePromiseScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GlassScaffold(
+    appBar: AppBar(title: const Text(FreePromise.headline)),
     body: ListView(
-      padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
+      padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xxl),
       children: const [
-        ScreenHeader(title: FreePromise.headline, showBack: true),
         Padding(
           padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: FreePromisePanel(),

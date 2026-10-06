@@ -228,7 +228,7 @@ class _EffortChip extends StatelessWidget {
                 color: selected ? p.accent.withValues(alpha: 0.25) : Colors.transparent,
                 border: Border.all(
                   color: selected
-                      ? p.accent
+                      ? p.selectionEdge
                       : enabled
                           ? p.controlBorder
                           : p.textDisabled,
@@ -270,7 +270,7 @@ Future<void> showEffortGuide(BuildContext context, EffortScale scale) {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
-                child: Text(value, style: AppType.numeral(24, color: p.accent)),
+                child: Text(value, style: AppType.numeral(24, color: p.accentLarge)),
               ),
             ),
             Expanded(child: Text(meaning, style: TextStyle(color: p.textSecondary, fontSize: 15))),

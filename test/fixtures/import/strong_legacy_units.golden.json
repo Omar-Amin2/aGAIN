@@ -1,0 +1,55 @@
+{
+  "source": "strong",
+  "format": "Strong",
+  "rows": 3,
+  "skipped": {
+    "notSets": 0,
+    "empty": 0,
+    "badDates": 0
+  },
+  "workouts": [
+    {
+      "key": "strong:2020-03-01T10:00:00|A",
+      "name": "A",
+      "startedAt": "2020-03-01T10:00:00.000",
+      "endedAt": "2020-03-01T10:50:00.000",
+      "durationSeconds": 3000,
+      "exercises": [
+        {
+          "name": "Deadlift (Barbell)",
+          "sets": [
+            {
+              "type": "normal",
+              "weight": 102.5,
+              "weightUnit": "kg",
+              "reps": 5
+            }
+          ]
+        },
+        {
+          "name": "Overhead Press (Barbell)",
+          "sets": [
+            {
+              "type": "normal",
+              "weight": 95.0,
+              "weightUnit": "lb",
+              "reps": 5,
+              "rpe": 9.0
+            }
+          ]
+        },
+        {
+          "name": "Cycling",
+          "sets": [
+            {
+              "type": "normal",
+              "durationSeconds": 1200,
+              "distance": 10.0,
+              "distanceUnit": "km"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

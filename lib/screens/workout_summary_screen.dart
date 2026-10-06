@@ -29,12 +29,11 @@ import '../widgets/session_tile.dart';
 /// The workout summary (roadmap P3 item 7, Lab 2's result screen): it takes
 /// the finished workout's place, so Back and Done both go Home.
 ///
-/// Route `'/workout-summary'`, arguments `{'sessionId': id}`, plus
-/// `'plan'` ([SessionPlan]) from the workout screen for the routine's
-/// change set. It reads the workout from the stores when it opens and keeps
-/// no controller: the workout screen is gone by then. Pushed with
-/// [WorkoutSummaryScreen.route] until P2's named routes land; the name
-/// and arguments are the ones `AppRoutes` will register.
+/// Route `'/workout-summary'` (`AppRoutes.workoutSummary`), arguments
+/// `{'sessionId': id}`, plus `'plan'` ([SessionPlan]) from the workout
+/// screen for the routine's change set ([WorkoutSummaryScreen.arguments]).
+/// It reads the workout from the stores when it opens and keeps no
+/// controller: the workout screen is gone by then.
 ///
 /// Top to bottom: the workout's number and name, the score with its band
 /// (routines only), duration · sets · volume against the last time, the
@@ -45,15 +44,10 @@ class WorkoutSummaryScreen extends StatefulWidget {
 
   static const routeName = '/workout-summary';
 
-  /// The summary of workout [sessionId]. [plan] is the workout's tables at
-  /// the finish (see [SessionPlan]).
-  static Route<void> route(String sessionId, {SessionPlan? plan}) => MaterialPageRoute<void>(
-    settings: RouteSettings(
-      name: routeName,
-      arguments: <String, Object>{'sessionId': sessionId, 'plan': ?plan},
-    ),
-    builder: (_) => const WorkoutSummaryScreen(),
-  );
+  /// The route arguments for the summary of workout [sessionId]. [plan] is
+  /// the workout's tables at the finish (see [SessionPlan]).
+  static Map<String, Object> arguments(String sessionId, {SessionPlan? plan}) =>
+      <String, Object>{'sessionId': sessionId, 'plan': ?plan};
 
   @override
   State<WorkoutSummaryScreen> createState() => _WorkoutSummaryScreenState();
@@ -252,7 +246,7 @@ class _ScoreHero extends StatelessWidget {
                           Container(
                             height: 6,
                             decoration: BoxDecoration(
-                              color: active ? p.accent : p.glassBorder,
+                              color: active ? p.accentLarge : p.glassBorder,
                               borderRadius: BorderRadius.circular(3),
                             ),
                           ),
@@ -448,8 +442,8 @@ class _Records extends StatelessWidget {
                         ),
                         Text(
                           '${prRecordText(r.hit, unit)}${r.others > 0 ? ' · +${r.others} more' : ''}',
-                          style: const TextStyle(
-                            color: PlateColors.yellow,
+                          style: TextStyle(
+                            color: p.recordText,
                             fontWeight: FontWeight.w600,
                             fontSize: 13,
                           ),
@@ -639,11 +633,8 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
                             }),
                       controlAffinity: ListTileControlAffinity.leading,
                       contentPadding: EdgeInsets.zero,
-                      activeColor: p.accent,
-                      // Dark on a light accent (the plate yellow), light on a dark one.
-                      checkColor: ThemeData.estimateBrightnessForColor(p.accent) == Brightness.light
-                          ? Colors.black
-                          : Colors.white,
+                      // P2's checkbox theme: the selection edge, which reads on
+                      // chalk where the plate yellow is 1.6:1.
                       title: Text(_describe(c, name, unit), style: TextStyle(color: p.textPrimary)),
                       subtitle: Text(
                         c.explicit ? 'Changed in this workout' : 'Most of today\'s sets',

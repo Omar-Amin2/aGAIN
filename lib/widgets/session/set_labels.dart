@@ -34,17 +34,15 @@ String capitalized(String text) =>
 
 /// The letter colours of the SET column, from the plates lifters know
 /// (§7.1): warm-up yellow, drop blue, failure red. Always paired with the
-/// letter, never colour alone. The blue is lightened to read as text on
-/// every row tint (the plate blue itself is about 3:1).
+/// letter, never colour alone. Each is its palette's text shade, so it
+/// reads on every row tint in dark and in chalk ([AppPalette.warmupText],
+/// [AppPalette.dropText]).
 Color setTypeColor(SetType type, AppPalette p) => switch (type) {
-      SetType.warmup => PlateColors.yellow,
-      SetType.drop => dropSetText,
+      SetType.warmup => p.warmupText,
+      SetType.drop => p.dropText,
       SetType.failure => p.dangerText,
       SetType.normal => p.textPrimary,
     };
-
-/// [PlateColors.blue] lightened for text: 5:1 on a completed row's tint.
-const dropSetText = Color(0xFF8AB4F8);
 
 /// A set as the PREVIOUS column shows it: "62.5 × 8", plus "@8" when it
 /// was rated with RPE, "· 2 RIR" when the lifter rates in reps in reserve

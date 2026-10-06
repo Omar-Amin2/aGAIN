@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../db/repositories/session_repository.dart';
 import '../models/exercise.dart';
 import '../models/set_entry.dart';
@@ -52,10 +54,38 @@ SetEntry? entryAt(Iterable<SetEntry> sets, SetClass setClass, int ordinal, {Side
   return null;
 }
 
-/// One exercise's sets in the workout it was last done in.
+/// [sets] (of one or more workouts) with each exercise's cards numbered as
+/// one table. An imported workout can have an exercise twice (Strong's and
+/// Hevy's cards, [SetEntry.occurrence]), each card numbered from 1, while a
+/// workout here has one card per exercise and tells its sets apart by
+/// number. So each later card's sets follow the earlier cards' (as a custom
+/// exercise's merge numbers them, `ExerciseRepository.mergeCustom`), and
+/// none hides another's: Repeat workout, PREVIOUS and Save as routine keep
+/// both blocks. The order of [sets] is kept.
+List<SetEntry> numberedAsOneCard(Iterable<SetEntry> sets) {
+  final list = sets.toList();
+  if (list.every((s) => s.occurrence == 0)) return list;
+  // The last set number of each card.
+  final last = <(String, String, int), int>{};
+  for (final s in list) {
+    final card = (s.sessionId, s.exerciseId, s.occurrence);
+    last[card] = math.max(last[card] ?? 0, s.setNumber);
+  }
+  int before(SetEntry s) => [
+        for (final MapEntry(key: (session, exercise, occurrence), value: n) in last.entries)
+          if (session == s.sessionId && exercise == s.exerciseId && occurrence < s.occurrence) n,
+      ].fold(0, (a, b) => a + b);
+  return [
+    for (final s in list) s.occurrence == 0 ? s : s.copyWith(setNumber: s.setNumber + before(s)),
+  ];
+}
+
+/// One exercise's sets in the workout it was last done in, its cards (if
+/// an import had it twice) numbered as one ([numberedAsOneCard]).
 class PreviousSession {
   PreviousSession({required this.sessionId, required List<SetEntry> sets, this.fromRoutine = false})
-    : sets = List.unmodifiable([...sets]..sort((a, b) => a.setNumber.compareTo(b.setNumber)));
+    : sets = List.unmodifiable(
+          numberedAsOneCard(sets)..sort((a, b) => a.setNumber.compareTo(b.setNumber)));
 
   final String sessionId;
 

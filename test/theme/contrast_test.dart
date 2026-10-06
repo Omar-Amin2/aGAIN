@@ -1,17 +1,23 @@
-// WCAG 2.x contrast of every palette preset, computed in plain Dart: text
-// needs 4.5:1 and control outlines 3:1 on each surface the app paints.
+// WCAG 2.x contrast of every palette preset, dark and light (Chalk),
+// computed in plain Dart: text needs 4.5:1 and control outlines 3:1 on each
+// surface the app paints.
+import 'dart:ui' show Brightness;
+
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
+import 'package:workout_tracker/models/set_type.dart';
+import 'package:workout_tracker/widgets/history_calendar.dart';
 import 'package:workout_tracker/widgets/session/set_labels.dart';
 import 'package:workout_tracker/widgets/session/set_table.dart';
 
 import '../support/contrast.dart';
 
 void main() {
-  for (final p in AppPalettes.all) {
-    group('${p.name} palette', () {
+  for (final p in [...AppPalettes.all, ...AppPalettes.chalk]) {
+    group('${p.name} ${p.brightness.name} palette', () {
       final text = {
         'textPrimary': p.textPrimary,
         'textSecondary': p.textSecondary,
@@ -38,16 +44,36 @@ void main() {
         expect(contrast(p.successText, badge), greaterThanOrEqualTo(4.5));
       });
 
-      test('controlBorder is at least 3:1 on the same fills', () {
+      test('controlBorder and the selection edge are at least 3:1 on the same fills', () {
         for (final s in surfaces(p).entries) {
-          final ratio = contrast(p.controlBorder, s.value);
-          expect(ratio, greaterThanOrEqualTo(3),
-              reason: 'controlBorder on ${s.key} is ${ratio.toStringAsFixed(2)}:1');
+          for (final (name, c) in [
+            ('controlBorder', p.controlBorder),
+            ('selectionEdge', p.selectionEdge),
+          ]) {
+            final ratio = contrast(c, s.value);
+            expect(ratio, greaterThanOrEqualTo(3),
+                reason: '$name on ${s.key} is ${ratio.toStringAsFixed(2)}:1');
+          }
         }
+      });
+
+      test('the theme is built in the palette\'s brightness', () {
+        final theme = buildAppTheme(p);
+        expect(theme.brightness, p.brightness);
+        expect(theme.colorScheme.brightness, p.brightness);
+        expect(theme.extension<AppPalette>(), same(p));
       });
 
       test('CTA labels are at least 4.5:1 on the primary fill', () {
         expect(contrast(p.onPrimary, p.primary), greaterThanOrEqualTo(4.5));
+      });
+
+      test('a calendar workout day: its numeral 4.5:1 on the fill, the fill 3:1 on the card', () {
+        final (fill, text) = HistoryCalendar.workoutDayColors(p);
+        final card = surfaces(p)['card']!;
+        final solid = Color.alphaBlend(fill, card);
+        expect(contrast(text, solid), greaterThanOrEqualTo(4.5));
+        expect(contrast(solid, card), greaterThanOrEqualTo(3), reason: 'the day reads as marked');
       });
 
       test('emphasis steps down from primary to disabled', () {
@@ -68,12 +94,15 @@ void main() {
         };
         expect(rows.values.map((c) => c.a), everyElement(1.0), reason: 'solid shades (H5)');
         expect(rows['striped'], isNot(rows['pending']), reason: 'the zebra shows');
+        expect(contrast(rows['striped']!, rows['pending']!), greaterThan(1.05),
+            reason: 'the zebra shows on chalk too, where a lighter stripe would not');
         final ink = {
           'values': p.textPrimary,
           'PREVIOUS, placeholders and a logged rating': p.textSecondary,
-          'W': PlateColors.yellow,
-          'D': dropSetText,
-          'F': p.dangerText,
+          'W': setTypeColor(SetType.warmup, p),
+          'D': setTypeColor(SetType.drop, p),
+          'F': setTypeColor(SetType.failure, p),
+          'a record (the PR medal and toast)': p.recordText,
         };
         for (final r in rows.entries) {
           for (final t in ink.entries) {
@@ -81,6 +110,35 @@ void main() {
             expect(ratio, greaterThanOrEqualTo(4.5),
                 reason: '${t.key} on a ${r.key} row is ${ratio.toStringAsFixed(2)}:1');
           }
+        }
+      });
+
+      test("the workout's records, set types and accent read on cards and sheets too", () {
+        // The PR toast and the summary's records sit on a card; the set
+        // type sheet's letters on a sheet (strong glass).
+        for (final sf in surfaces(p).entries) {
+          for (final (name, c, min) in [
+            ('recordText', p.recordText, 4.5),
+            ('warmupText', p.warmupText, 4.5),
+            ('dropText', p.dropText, 4.5),
+            // Large numerals (rest countdown, effort guide) and the current
+            // row's marks: 3:1.
+            ('accentLarge', p.accentLarge, 3.0),
+          ]) {
+            final ratio = contrast(c, sf.value);
+            expect(ratio, greaterThanOrEqualTo(min),
+                reason: '$name on ${sf.key} is ${ratio.toStringAsFixed(2)}:1');
+          }
+        }
+      });
+
+      test('the dark palettes keep P3\'s colours; chalk gets its own shades', () {
+        if (p.brightness == Brightness.dark) {
+          expect((p.warmupText, p.recordText, p.accentLarge), (PlateColors.yellow, PlateColors.yellow, p.accent));
+          expect(p.dropText, const Color(0xFF8AB4F8));
+        } else {
+          expect(p.warmupText, isNot(PlateColors.yellow), reason: 'the yellow is 1.6:1 on chalk');
+          expect(p.accentLarge, p.accentText);
         }
       });
 
@@ -95,6 +153,29 @@ void main() {
       });
     });
   }
+
+  test('each preset has a Chalk variant with its id, and unknown ids fall back to Competition',
+      () {
+    for (final dark in AppPalettes.all) {
+      final light = AppPalettes.resolve(dark.id, Brightness.light);
+      expect(light.id, dark.id);
+      expect(light.name, dark.name, reason: 'the swatch keeps its name');
+      expect(light.brightness, Brightness.light);
+      expect(AppPalettes.resolve(dark.id, Brightness.dark), same(dark));
+    }
+    expect(AppPalettes.resolve('neon', Brightness.light), same(AppPalettes.competitionChalk));
+    expect(AppPalettes.resolve(null, Brightness.dark), same(AppPalettes.competition));
+  });
+
+  test('on chalk the white 5 kg plate becomes steel, readable as a tag and rim', () {
+    for (final p in AppPalettes.chalk) {
+      final arms = p.muscle(MuscleGroups.arms);
+      expect(arms, isNot(PlateColors.white));
+      expect(contrast(arms, surfaces(p)['card']!), greaterThanOrEqualTo(4.5));
+      expect(p.muscle(MuscleGroups.chest), PlateColors.red, reason: 'the other plates stay');
+    }
+    expect(AppPalettes.competition.muscle(MuscleGroups.arms), PlateColors.white);
+  });
 
   test('only the CTA darkens: plates keep their competition colours', () {
     expect(AppPalettes.competition.primary, const Color(0xFFCC3338));

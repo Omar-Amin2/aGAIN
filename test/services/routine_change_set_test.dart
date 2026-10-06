@@ -314,6 +314,34 @@ void main() {
       expect(items.every((i) => i.routineId == 'new'), isTrue);
     });
 
+    test("an imported workout's supersets are kept, as main's importer plans them", () {
+      SetEntry grouped(String exercise, int n, int? group, int minute) =>
+          set(exercise, n, minute: minute).copyWith(supersetGroup: () => group);
+      final items = RoutineFromSession.items(
+        routineId: 'new',
+        sets: [
+          // Hevy's superset 3 (row and curl, next to each other), then a
+          // lone member of superset 5, which is no superset.
+          grouped('row', 1, 3, 1), grouped('curl', 1, 3, 2), grouped('row', 2, 3, 3),
+          grouped('curl', 2, 3, 4), grouped('squat', 1, 5, 10), grouped('press', 1, null, 20),
+        ],
+        restFor: (_) => 90,
+      );
+      expect(items.map((i) => (i.exerciseId, i.supersetGroup)),
+          [('row', 0), ('curl', 0), ('squat', null), ('press', null)]);
+    });
+
+    test('an exercise an import has on two cards is one item with both cards\' sets', () {
+      SetEntry card(int occurrence, int n, double kg, int minute) =>
+          set('bench', n, kg: kg, minute: minute).copyWith(occurrence: occurrence);
+      final items = RoutineFromSession.items(
+        routineId: 'new',
+        sets: [for (var i = 1; i <= 3; i++) ...[card(0, i, 100, i), card(1, i, 60, 20 + i)]],
+        restFor: (_) => 90,
+      );
+      expect(items.single.targetSets, 6, reason: 'not 3: each card is numbered from 1');
+    });
+
     test('names are unique among the routines', () {
       expect(RoutineFromSession.uniqueName('Legs', ['Push']), 'Legs');
       expect(RoutineFromSession.uniqueName('Legs', ['legs ', 'Legs (2)']), 'Legs (3)');

@@ -1,0 +1,164 @@
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'backup_format.dart';
+import 'backup_section.dart';
+
+/// Which preferences travel in a backup, and which stay with the phone.
+///
+/// Allow-listed by prefix: a key no group claims is never written to a
+/// backup and never overwritten by one. So whatever later work keeps here
+/// (the cloud merge's `account.*` and `consent.*`, an install id) stays on
+/// its phone unless it is added on purpose.
+class PreferencePolicy {
+  const PreferencePolicy({
+    this.portablePrefixes = defaultPrefixes,
+    this.deviceLocalKeys = const {},
+  });
+
+  /// The lifter's choices, which a new phone should have too:
+  /// - `settings.*`: theme, light or dark, backdrop, unit, rest alerts,
+  ///   rest timers on or off, the lock-screen countdown, week start, what
+  ///   sets pre-fill from and the rating scale (`SettingsController`);
+  /// - `training.*`: level, onboarding, rest defaults (`TrainingProfile`);
+  /// - `profile.*`: the lifter's name.
+  ///
+  /// Left out on purpose:
+  /// - `rest.*` (`RestStore`): whether this phone showed its notification
+  ///   prompt (`rest.permissionAsked`), offered "Exact timing"
+  ///   (`rest.exactAsked`) and found an alert running late
+  ///   (`rest.lateAlertSeen`), all three also forgotten by
+  ///   `InstallMarker`; the rest under way (`rest.active`), whose alarm
+  ///   is this phone's; and an open workout's rest edits
+  ///   (`rest.sessionPlan.<id>`), which come back as the routine has them,
+  ///   like `session.order.<id>`;
+  /// - `library.assetVersion`: which bundled library this phone's database
+  ///   has (a restore keeps the phone's library rows);
+  /// - `auth.*`: the pre-guest-first login;
+  /// - `data.*`: this phone's backup bookkeeping (`BackupService`);
+  /// - `session.*`: how this phone's workout screen was left: the plates
+  ///   drawing (`session.platesExpanded`) and an open workout's tables
+  ///   (`session.order.<id>`, `SessionLayoutStore`). A restored unfinished
+  ///   workout comes back as its routine and sets have it;
+  /// - `nudge.*`: which nudge this phone showed today, and the ones waiting
+  ///   for a screen (`NudgeQueue`).
+  static const defaultPrefixes = ['settings.', 'training.', 'profile.'];
+
+  final List<String> portablePrefixes;
+
+  /// Keys under a portable prefix that still belong to the phone.
+  final Set<String> deviceLocalKeys;
+
+  bool isPortable(String key) =>
+      !deviceLocalKeys.contains(key) && portablePrefixes.any(key.startsWith);
+}
+
+/// The portable preferences ([PreferencePolicy]), with their types.
+///
+/// `preferences.json`: `{"entries": [{"key": "settings.unit", "type":
+/// "string", "value": "lb"}, ...]}`. A restore removes the phone's portable
+/// keys and writes the backup's; a merge only adds the keys the phone has
+/// never set. Keys the policy doesn't claim are left alone on both sides.
+class PreferencesBackupSection implements BackupSection {
+  PreferencesBackupSection(this._prefs, {this.policy = const PreferencePolicy()});
+
+  final SharedPreferences _prefs;
+  final PreferencePolicy policy;
+
+  static const entry = 'preferences.json';
+
+  @override
+  String get id => 'preferences';
+  @override
+  String get label => 'Settings';
+  @override
+  int get version => 1;
+  @override
+  bool get isRequired => false;
+
+  List<String> _portableKeys() =>
+      [for (final k in _prefs.getKeys()) if (policy.isPortable(k)) k]..sort();
+
+  @override
+  Future<List<BackupCount>> export(BackupWriter out) async {
+    final entries = <Map<String, Object?>>[];
+    for (final key in _portableKeys()) {
+      final value = _prefs.get(key);
+      final type = switch (value) {
+        bool() => 'bool',
+        int() => 'int',
+        double() => 'double',
+        String() => 'string',
+        List() => 'stringList',
+        _ => null,
+      };
+      if (type != null) entries.add({'key': key, 'type': type, 'value': value});
+    }
+    out.addJson(entry, {'entries': entries});
+    return [BackupCount('settings', 'Settings', entries.length)];
+  }
+
+  @override
+  Future<List<BackupCount>> currentCounts() async =>
+      [BackupCount('settings', 'Settings', _portableKeys().length)];
+
+  @override
+  Future<PreparedSection> prepare(BackupReader backup, {required int version}) async {
+    final json = backup.json(entry);
+    final list = json is Map<String, Object?> ? json['entries'] : null;
+    if (list is! List) throw const BackupDamagedException('preferences: no entries');
+    final values = <String, Object>{};
+    for (final e in list) {
+      if (e is! Map<String, Object?> || e['key'] is! String) {
+        throw const BackupDamagedException('preferences: bad entry');
+      }
+      final key = e['key'] as String;
+      final value = e['value'];
+      final typed = switch ((e['type'], value)) {
+        ('bool', final bool v) => v,
+        ('int', final int v) => v,
+        ('double', final num v) => v.toDouble(),
+        ('string', final String v) => v,
+        ('stringList', final List v) when v.every((s) => s is String) => List<String>.from(v),
+        _ => throw BackupDamagedException('preferences: $key has a bad value'),
+      };
+      // A key this build doesn't carry (a newer build's, or one that became
+      // device-local) is skipped.
+      if (policy.isPortable(key)) values[key] = typed;
+    }
+    // A merge keeps every setting this phone has and only adds the ones it
+    // has never set (a default it follows).
+    Future<List<BackupCount>> merge() async {
+      final missing = {
+        for (final MapEntry(:key, :value) in values.entries)
+          if (!_prefs.containsKey(key)) key: value,
+      };
+      await _write(missing);
+      return [BackupCount('settings', 'Settings', missing.length)];
+    }
+
+    return PreparedSection([BackupCount('settings', 'Settings', values.length)], merge: merge,
+        () async {
+      for (final key in _portableKeys()) {
+        if (!values.containsKey(key)) await _prefs.remove(key);
+      }
+      await _write(values);
+    });
+  }
+
+  Future<void> _write(Map<String, Object> values) async {
+    for (final MapEntry(:key, :value) in values.entries) {
+      switch (value) {
+        case final bool v:
+          await _prefs.setBool(key, v);
+        case final int v:
+          await _prefs.setInt(key, v);
+        case final double v:
+          await _prefs.setDouble(key, v);
+        case final String v:
+          await _prefs.setString(key, v);
+        case final List<String> v:
+          await _prefs.setStringList(key, v);
+      }
+    }
+  }
+}

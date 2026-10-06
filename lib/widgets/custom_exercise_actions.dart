@@ -1,0 +1,447 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+
+import '../db/repositories/exercise_repository.dart';
+import '../models/exercise.dart';
+import '../state/goal_store.dart';
+import '../state/history_store.dart';
+import '../state/library_store.dart';
+import '../state/routine_store.dart';
+import '../theme/app_palette.dart';
+import '../theme/app_theme.dart';
+import '../utils/units.dart';
+import '../utils/validators.dart';
+import 'buttons.dart';
+import 'common.dart';
+import 'exercise_merge_sheet.dart';
+
+/// A screen that keeps exercise ids in memory while it is open: a workout
+/// (its cards) or the routine builder (its unsaved cards). A details sheet
+/// opened from one leaves out Merge and Delete, which would leave those ids
+/// pointing at nothing (logging.md §13.2).
+enum ExerciseHolder {
+  workout('after your workout'),
+  routineBuilder('from the exercise library, outside the routine editor');
+
+  const ExerciseHolder(this.whenFree);
+
+  /// Where merging and deleting are possible instead, for the hint.
+  final String whenFree;
+}
+
+/// Marks a screen as an [ExerciseHolder] for the details sheets opened
+/// under it (the routine builder; a workout is found through its
+/// `ActiveSessionController`).
+class ExerciseHolderScope extends InheritedWidget {
+  const ExerciseHolderScope({super.key, required this.holder, required super.child});
+
+  final ExerciseHolder holder;
+
+  static ExerciseHolder? of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<ExerciseHolderScope>()?.holder;
+
+  @override
+  bool updateShouldNotify(ExerciseHolderScope oldWidget) => holder != oldWidget.holder;
+}
+
+enum _Action { edit, merge, hide, show, delete }
+
+/// The details sheet header's ⋮ menu for an exercise the lifter created
+/// (logging.md §13.2, Hevy's exercise header ⋮): Edit… (name, muscle
+/// group, equipment), Merge into…, Hide from library (or Show), and
+/// Delete while nothing uses it. Merge and Delete are left out under a
+/// [holder].
+class CustomExerciseMenu extends StatefulWidget {
+  const CustomExerciseMenu({super.key, required this.exercise, this.holder});
+  final Exercise exercise;
+
+  /// The screen the sheet was opened from, when it holds the exercise.
+  final ExerciseHolder? holder;
+
+  /// "3 workouts and 1 routine": what [usage] counts, for messages.
+  static String describeUsage(ExerciseReferences usage) {
+    final parts = [
+      if (usage.workouts > 0) plural(usage.workouts, 'workout'),
+      if (usage.routines > 0) plural(usage.routines, 'routine'),
+      if (usage.goals > 0) plural(usage.goals, 'goal'),
+    ];
+    if (parts.length <= 1) return parts.join();
+    return '${parts.sublist(0, parts.length - 1).join(', ')} and ${parts.last}';
+  }
+
+  @override
+  State<CustomExerciseMenu> createState() => _CustomExerciseMenuState();
+}
+
+class _CustomExerciseMenuState extends State<CustomExerciseMenu> {
+  bool _busy = false;
+
+  Exercise get _exercise => widget.exercise;
+
+  /// A failure, said in a dialog: a snackbar would show behind the sheet.
+  Future<void> _fail(String message) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        content: Text(message),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+      ),
+    );
+  }
+
+  /// Runs [action] with the menu disabled, reporting [failure] if it throws.
+  Future<void> _run(Future<void> Function() action, String failure) async {
+    setState(() => _busy = true);
+    try {
+      await action();
+    } catch (e) {
+      debugPrint('Custom exercise: $e');
+      await _fail(failure);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _choose(_Action action) => switch (action) {
+        _Action.edit => _edit(),
+        _Action.merge => _merge(),
+        _Action.hide => _setHidden(true),
+        _Action.show => _setHidden(false),
+        _Action.delete => _delete(),
+      };
+
+  Future<void> _edit() => showGlassSheet<void>(
+        context,
+        builder: (_) => EditCustomExerciseForm(exercise: _exercise),
+      );
+
+  Future<void> _setHidden(bool hidden) {
+    final library = context.read<LibraryStore>();
+    return _run(() => library.setHidden(_exercise.id, hidden),
+        hidden ? 'Couldn\'t hide the exercise. Try again.' : 'Couldn\'t show the exercise. Try again.');
+  }
+
+  Future<void> _delete() async {
+    final library = context.read<LibraryStore>();
+    final nav = Navigator.of(context);
+    final name = _exercise.name;
+    final ExerciseReferences usage;
+    try {
+      usage = await library.usage(_exercise.id);
+    } catch (e) {
+      await _fail('Couldn\'t delete the exercise. Try again.');
+      return;
+    }
+    if (!mounted) return;
+    if (usage.isUsed) {
+      await _offerHide(usage);
+      return;
+    }
+    final ok = await confirmDialog(
+      context,
+      title: 'Delete $name?',
+      message: 'No workout, routine or goal uses it. This can\'t be undone.',
+    );
+    if (!ok || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await library.deleteCustom(_exercise.id);
+      nav.pop(); // the sheet: its exercise is gone
+    } on ExerciseInUseException catch (e) {
+      // Used since the check (a goal saved meanwhile).
+      if (mounted) {
+        setState(() => _busy = false);
+        await _offerHide(e.usage);
+      }
+    } catch (e) {
+      debugPrint('Custom exercise: $e');
+      if (mounted) setState(() => _busy = false);
+      await _fail('Couldn\'t delete the exercise. Try again.');
+    }
+  }
+
+  Future<void> _merge() async {
+    final library = context.read<LibraryStore>();
+    final routines = context.read<RoutineStore>();
+    final history = context.read<HistoryStore>();
+    final goals = context.read<GoalStore>();
+    final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final from = _exercise;
+    final into = await showMergeTargetSheet(context, from);
+    if (into == null || !mounted) return;
+    final ExerciseReferences usage;
+    try {
+      usage = await library.usage(from.id);
+    } catch (e) {
+      await _fail('Couldn\'t merge the exercise. Try again.');
+      return;
+    }
+    if (!mounted) return;
+    final what = usage.isUsed
+        ? 'Everything that uses ${from.name} (${CustomExerciseMenu.describeUsage(usage)}) '
+            'moves to ${into.name}, and ${from.name} is deleted.'
+        : 'Nothing uses ${from.name} yet. It is deleted, and an import that names it uses '
+            '${into.name} instead.';
+    final ok = await confirmDialog(
+      context,
+      title: 'Merge into ${into.name}?',
+      message: '$what This can\'t be undone.',
+      confirmLabel: 'Merge',
+    );
+    if (!ok || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await library.mergeCustom(from.id, into.id);
+    } on ExerciseInWorkoutException {
+      if (mounted) setState(() => _busy = false);
+      await _fail('Your unfinished workout uses ${from.name}. Finish or discard it first, '
+          'then merge.');
+      return;
+    } catch (e) {
+      debugPrint('Merge: $e');
+      if (mounted) setState(() => _busy = false);
+      await _fail('Couldn\'t merge the exercise. Try again.');
+      return;
+    }
+    // They still hold the merged exercise's id.
+    await Future.wait([routines.load(), history.load(), goals.load()]);
+    nav.pop(); // the sheet: its exercise is gone
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('Merged ${from.name} into ${into.name}.')));
+  }
+
+  /// Deleting is blocked while something uses it: say what, and offer to
+  /// hide it instead (or, when it is hidden already, just say so).
+  Future<void> _offerHide(ExerciseReferences usage) async {
+    final title = 'Can\'t delete ${_exercise.name}';
+    final where = 'It\'s used in ${CustomExerciseMenu.describeUsage(usage)}.';
+    if (_exercise.isArchived) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(title),
+          content: Text('$where It stays hidden from the library and the picker, '
+              'and your history keeps it.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+          ],
+        ),
+      );
+      return;
+    }
+    final hide = await confirmDialog(
+      context,
+      title: title,
+      message: '$where Hide it instead: it leaves the library and the picker, '
+          'and your history keeps it.',
+      confirmLabel: 'Hide it',
+      destructive: false,
+    );
+    if (hide && mounted) await _setHidden(true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final hidden = _exercise.isArchived;
+    final free = widget.holder == null;
+    PopupMenuItem<_Action> item(_Action value, IconData icon, String label, {Color? color}) =>
+        PopupMenuItem(
+          value: value,
+          child: Row(
+            children: [
+              Icon(icon, size: 20, color: color ?? p.textSecondary),
+              const SizedBox(width: AppSpacing.md),
+              Flexible(child: Text(label, style: TextStyle(color: color))),
+            ],
+          ),
+        );
+    return PopupMenuButton<_Action>(
+      tooltip: 'More for ${_exercise.name}',
+      enabled: !_busy,
+      icon: const Icon(Icons.more_vert_rounded),
+      color: Color.alphaBlend(p.glassFillStrong, p.base),
+      onSelected: _choose,
+      itemBuilder: (_) => [
+        item(_Action.edit, Icons.edit_outlined, 'Edit…'),
+        if (free) item(_Action.merge, Icons.merge_rounded, 'Merge into…'),
+        hidden
+            ? item(_Action.show, Icons.visibility_outlined, 'Show in library')
+            : item(_Action.hide, Icons.visibility_off_outlined, 'Hide from library'),
+        if (free) ...[
+          const PopupMenuDivider(),
+          item(_Action.delete, Icons.delete_outline_rounded, 'Delete', color: p.dangerText),
+        ],
+      ],
+    );
+  }
+}
+
+/// What the details sheet says under the name of a custom exercise that is
+/// hidden, or whose Merge and Delete are left out of the menu here.
+class CustomExerciseNote extends StatelessWidget {
+  const CustomExerciseNote({super.key, required this.exercise, this.holder});
+  final Exercise exercise;
+  final ExerciseHolder? holder;
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = [
+      if (exercise.isArchived)
+        'Hidden: it isn\'t in the library or the exercise picker, but your history and '
+            'routines still show it.',
+      if (holder != null) 'Merge or delete it ${holder!.whenFree}.',
+    ];
+    if (lines.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.xs),
+      child: Text(lines.join(' '), style: context.secondaryText),
+    );
+  }
+}
+
+/// Edits a custom exercise's name, muscle group and equipment
+/// ([LibraryStore.updateCustom]). Another custom exercise's name is
+/// refused; a library exercise's name is allowed after a warning, since
+/// the two would look alike in the picker.
+class EditCustomExerciseForm extends StatefulWidget {
+  const EditCustomExerciseForm({super.key, required this.exercise});
+  final Exercise exercise;
+
+  @override
+  State<EditCustomExerciseForm> createState() => _EditCustomExerciseFormState();
+}
+
+class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
+  final _form = GlobalKey<FormState>();
+  late final _name = TextEditingController(text: widget.exercise.name);
+  late String _group = widget.exercise.muscleGroup;
+  late String _equipment = widget.exercise.equipmentType;
+  bool _saving = false;
+  String? _error;
+
+  /// The name the lifter already confirmed despite a library exercise
+  /// having it.
+  String? _libraryNameAccepted;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  String? _validateName(String? v) {
+    final required = Validators.required(v, 'Name');
+    if (required != null) return required;
+    final clash =
+        context.read<LibraryStore>().customNamed(v!, exceptId: widget.exercise.id);
+    if (clash != null) return 'You already have an exercise called ${clash.name}.';
+    return null;
+  }
+
+  Future<void> _save() async {
+    if (_saving || !_form.currentState!.validate()) return;
+    final library = context.read<LibraryStore>();
+    final nav = Navigator.of(context);
+    final name = _name.text.trim();
+    final same = library.libraryNamed(name);
+    if (same != null &&
+        name.toLowerCase() != widget.exercise.name.trim().toLowerCase() &&
+        _libraryNameAccepted != name) {
+      final ok = await confirmDialog(
+        context,
+        title: 'The library has a ${same.name}',
+        message: 'Yours and the library\'s will look the same in the exercise picker. '
+            'Use the name anyway?',
+        confirmLabel: 'Use it',
+        destructive: false,
+      );
+      if (!ok || !mounted) return;
+      _libraryNameAccepted = name;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await library.updateCustom(widget.exercise.id,
+          name: name, muscleGroup: _group, equipmentType: _equipment);
+      nav.pop();
+    } on DuplicateExerciseNameException catch (e) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = 'You already have an exercise called ${e.existing.name}.';
+        });
+      }
+    } catch (e) {
+      debugPrint('Edit exercise: $e');
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = 'Couldn\'t save the exercise. Try again.';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    // An imported exercise may carry a value the lists don't (kept, so
+    // saving never changes what wasn't touched).
+    final groups = {...MuscleGroups.all, widget.exercise.muscleGroup}.toList();
+    final equipment = {...EquipmentTypes.all, widget.exercise.equipmentType}.toList();
+    return SingleChildScrollView(
+      child: Form(
+        key: _form,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Edit exercise', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 4),
+            Text('Your workouts, routines and goals with it keep it.',
+                style: context.secondaryText),
+            const SizedBox(height: AppSpacing.lg),
+            TextFormField(
+              controller: _name,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.done,
+              inputFormatters: [LengthLimitingTextInputFormatter(LibraryStore.maxNameLength)],
+              decoration: const InputDecoration(labelText: 'Name'),
+              validator: _validateName,
+              onFieldSubmitted: (_) => _save(),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            DropdownButtonFormField<String>(
+              initialValue: _group,
+              dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
+              decoration: const InputDecoration(labelText: 'Muscle group'),
+              items: [for (final g in groups) DropdownMenuItem(value: g, child: Text(g))],
+              onChanged: (v) => setState(() => _group = v!),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            DropdownButtonFormField<String>(
+              initialValue: _equipment,
+              dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
+              decoration: const InputDecoration(labelText: 'Equipment'),
+              items: [for (final e in equipment) DropdownMenuItem(value: e, child: Text(e))],
+              onChanged: (v) => setState(() => _equipment = v!),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              InlineError(_error!),
+            ],
+            const SizedBox(height: AppSpacing.xl),
+            PrimaryButton(label: 'Save', loading: _saving, onPressed: _save),
+          ],
+        ),
+      ),
+    );
+  }
+}

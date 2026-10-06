@@ -1,5 +1,6 @@
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show ThemeMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/experience_level.dart';
@@ -8,21 +9,51 @@ import '../services/prefill_policy.dart';
 import '../theme/app_palette.dart';
 import '../theme/backdrop.dart';
 import '../utils/units.dart';
+import '../utils/week_start.dart';
 import 'rest_store.dart';
 import 'session_layout_store.dart';
 
-/// Local app preferences: theme preset, backdrop, weight unit, rest alerts
-/// and the lifter's name. Rest times belong to `TrainingProfile`.
+/// Local app preferences: theme preset, light or dark, backdrop, weight
+/// unit, rest alerts, the day weeks start on, the lifter's name, and how
+/// workouts pre-fill, rate and draw sets. Rest times belong to
+/// `TrainingProfile`.
 class SettingsController extends ChangeNotifier {
-  SettingsController(this._prefs)
-      : _palette = AppPalettes.byId(_prefs.getString(_kTheme)),
-        _unit = WeightUnit.values.firstWhere(
-          (u) => u.name == _prefs.getString(_kUnit),
-          orElse: () => WeightUnit.kg,
-        ),
-        _backdrop = BackdropStyle.byName(_prefs.getString(_kBackdrop)),
-        _displayName = _prefs.getString(displayNameKey) ?? '',
-        _restAlerts = _prefs.getBool(_kRestAlerts) ?? true;
+  /// [defaultWeekStart] applies until the lifter picks a day; `main` passes
+  /// [WeekStart.deviceDefault].
+  SettingsController(this._prefs, {int defaultWeekStart = WeekStart.fallback})
+      : _defaultWeekStart =
+            WeekStart.isValid(defaultWeekStart) ? defaultWeekStart : WeekStart.fallback {
+    _read();
+  }
+
+  /// Fills every field from the stored preferences.
+  void _read() {
+    _palette = AppPalettes.byId(_prefs.getString(_kTheme));
+    _themeMode = ThemeMode.values.firstWhere(
+      (m) => m.name == _prefs.getString(themeModeKey),
+      orElse: () => ThemeMode.dark,
+    );
+    _unit = WeightUnit.values.firstWhere(
+      (u) => u.name == _prefs.getString(_kUnit),
+      orElse: () => WeightUnit.kg,
+    );
+    _backdrop = BackdropStyle.byName(_prefs.getString(_kBackdrop));
+    _displayName = _prefs.getString(displayNameKey) ?? '';
+    _restAlerts = _prefs.getBool(_kRestAlerts) ?? true;
+    _restTimersEnabled = _prefs.getBool(_kRestTimersEnabled) ?? true;
+    _restLockScreen = _prefs.getBool(_kRestLockScreen) ?? true;
+    final week = _prefs.getInt(_kWeekStart);
+    _weekStart = WeekStart.isValid(week) ? week! : _defaultWeekStart;
+    _prefillFrom = PrefillFrom.fromName(_prefs.getString(_kPrefillFrom));
+    _effortScale = EffortScale.fromName(_prefs.getString(_kEffortScale)) ?? EffortScale.rpe;
+    _platesExpanded = _prefs.getBool(_kPlatesExpanded) ?? false;
+  }
+
+  /// Reads the preferences again, e.g. after "Erase all data" cleared them.
+  void reload() {
+    _read();
+    notifyListeners();
+  }
 
   static const _kTheme = 'settings.theme';
   static const _kUnit = 'settings.unit';
@@ -30,20 +61,48 @@ class SettingsController extends ChangeNotifier {
   static const _kRestAlerts = 'settings.restAlerts';
   static const _kRestTimersEnabled = 'settings.restTimersEnabled';
   static const _kRestLockScreen = 'settings.restLockScreen';
+  static const _kWeekStart = 'settings.weekStart';
   static const _kPrefillFrom = 'settings.prefillFrom';
   static const _kEffortScale = 'settings.effortScale';
+
+  /// The plates drawing's last state. Under `session.`, not `settings.`, so
+  /// a backup file leaves it out: it is how the workout screen was last
+  /// left, not a setting ([PreferencePolicy]).
   static const _kPlatesExpanded = 'session.platesExpanded';
+
+  /// `system`, `light` or `dark` (the default, and the only look before P2).
+  static const themeModeKey = 'settings.themeMode';
 
   /// The lifter's name, shown in Home's greeting. Builds before P1 kept it
   /// on the local account; `LegacyAuthMigration` copies it here.
   static const displayNameKey = 'profile.displayName';
 
   final SharedPreferences _prefs;
-  AppPalette _palette;
-  WeightUnit _unit;
-  BackdropStyle _backdrop;
-  String _displayName;
-  bool _restAlerts;
+  final int _defaultWeekStart;
+  late AppPalette _palette;
+  late ThemeMode _themeMode;
+  late WeightUnit _unit;
+  late BackdropStyle _backdrop;
+  late String _displayName;
+  late bool _restAlerts;
+  late bool _restTimersEnabled;
+  late bool _restLockScreen;
+  late int _weekStart;
+  late PrefillFrom _prefillFrom;
+  late EffortScale _effortScale;
+  late bool _platesExpanded;
+
+  /// The [DateTime.weekday] weeks start on: one of [WeekStart.options].
+  int get weekStart => _weekStart;
+
+  Future<void> setWeekStart(int weekday) async {
+    if (!WeekStart.isValid(weekday)) {
+      throw ArgumentError.value(weekday, 'weekday', 'not one of WeekStart.options');
+    }
+    _weekStart = weekday;
+    notifyListeners();
+    await _prefs.setInt(_kWeekStart, weekday);
+  }
 
   /// Notify when rest ends while the phone is locked / app in background.
   /// Read at each rest, and on a change the running rest follows at once.
@@ -57,28 +116,27 @@ class SettingsController extends ChangeNotifier {
 
   /// The global rest switch (roadmap §3.4): off, logging a set starts no
   /// rest; the header's ⏱ still starts one by hand.
-  bool get restTimersEnabled => _prefs.getBool(_kRestTimersEnabled) ?? true;
+  bool get restTimersEnabled => _restTimersEnabled;
 
   Future<void> setRestTimersEnabled(bool on) async {
-    await _prefs.setBool(_kRestTimersEnabled, on);
+    _restTimersEnabled = on;
     notifyListeners();
+    await _prefs.setBool(_kRestTimersEnabled, on);
   }
 
   /// The Android lock-screen countdown while resting with the app away.
-  bool get restLockScreen => _prefs.getBool(_kRestLockScreen) ?? true;
+  bool get restLockScreen => _restLockScreen;
 
   Future<void> setRestLockScreen(bool on) async {
-    await _prefs.setBool(_kRestLockScreen, on);
+    _restLockScreen = on;
     notifyListeners();
+    await _prefs.setBool(_kRestLockScreen, on);
   }
 
   /// Rest's own prefs: the running rest, each open workout's rest edits,
-  /// the permission flow's flags.
+  /// the permission flow's flags. It reads prefs on each call, so it holds
+  /// nothing for [reload] to refresh.
   late final RestStore rest = RestStore(_prefs);
-
-  /// The no-nagging caps for cards the app shows unasked, and the cards
-  /// waiting for a screen that may show them.
-  late final NudgeQueue nudges = NudgeQueue(_prefs, clock: () => clock.now());
 
   /// Whether the notification prompt for rest alerts has been offered
   /// ([RestStore.permissionAsked]).
@@ -86,37 +144,59 @@ class SettingsController extends ChangeNotifier {
 
   /// What a workout's sets are pre-filled from: last time (the default) or
   /// the routine's targets. Read when a workout starts.
-  PrefillFrom get prefillFrom => PrefillFrom.fromName(_prefs.getString(_kPrefillFrom));
+  PrefillFrom get prefillFrom => _prefillFrom;
 
   Future<void> setPrefillFrom(PrefillFrom from) async {
-    await _prefs.setString(_kPrefillFrom, from.name);
+    _prefillFrom = from;
     notifyListeners();
+    await _prefs.setString(_kPrefillFrom, from.name);
   }
 
   /// How sets are rated in a workout (RPE, RIR, Easy/Good/Hard, or not at
   /// all); RPE when never chosen. Moves to `TrainingProfile` in P5.
-  EffortScale get effortScale =>
-      EffortScale.fromName(_prefs.getString(_kEffortScale)) ?? EffortScale.rpe;
+  EffortScale get effortScale => _effortScale;
 
   Future<void> setEffortScale(EffortScale scale) async {
-    await _prefs.setString(_kEffortScale, scale.name);
+    _effortScale = scale;
     notifyListeners();
+    await _prefs.setString(_kEffortScale, scale.name);
   }
 
   /// Whether barbell cards draw the plates on the bar, or show them as one
   /// line ("20 + 2×25"). The lifter's last choice; one line at first.
-  bool get platesExpanded => _prefs.getBool(_kPlatesExpanded) ?? false;
+  bool get platesExpanded => _platesExpanded;
 
   Future<void> setPlatesExpanded(bool expanded) async {
-    await _prefs.setBool(_kPlatesExpanded, expanded);
+    _platesExpanded = expanded;
     notifyListeners();
+    await _prefs.setBool(_kPlatesExpanded, expanded);
   }
 
   /// Where open workouts keep their tables (order, rows, rest) between
-  /// being minimised or closed and reopened.
+  /// being minimised or closed and reopened. It reads prefs on each call,
+  /// so it holds nothing for [reload] to refresh.
   late final SessionLayoutStore sessionLayouts = SessionLayoutStore(_prefs);
 
+  /// The no-nagging caps every unasked-for card goes through (roadmap P3
+  /// item 10), and the cards waiting for a screen that may show them. It
+  /// reads prefs on each call too.
+  late final NudgeQueue nudges = NudgeQueue(_prefs, clock: () => clock.now());
+
+  /// The preset, as its dark variant; the app shows it through
+  /// `AppPalettes.resolve` in the brightness [themeMode] picks.
   AppPalette get palette => _palette;
+
+  /// Dark by default: it is the brand, and installs from before the light
+  /// palette keep their look.
+  ThemeMode get themeMode => _themeMode;
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    if (mode == _themeMode) return;
+    _themeMode = mode;
+    notifyListeners();
+    await _prefs.setString(themeModeKey, mode.name);
+  }
+
   WeightUnit get unit => _unit;
   BackdropStyle get backdrop => _backdrop;
 

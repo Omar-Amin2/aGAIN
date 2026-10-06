@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -9,27 +11,43 @@ import 'cloud/cloud_bootstrap.dart';
 import 'utils/perf_log.dart';
 import 'db/database_helper.dart';
 import 'db/demo_seeder.dart';
+import 'db/library_seed.dart';
 import 'db/repositories/exercise_repository.dart';
 import 'db/repositories/goal_repository.dart';
 import 'db/repositories/profile_repository.dart';
 import 'db/repositories/routine_repository.dart';
 import 'db/repositories/session_repository.dart';
+import 'services/app_storage.dart';
+import 'services/backup/backup_exclusion.dart';
+import 'services/backup/backup_service.dart';
+import 'services/data_eraser.dart';
 import 'services/demo_service.dart';
+import 'services/document_picker.dart';
+import 'services/export/csv_export_service.dart';
+import 'services/file_sharer.dart';
+import 'services/import/import_service.dart';
+import 'services/install_marker.dart';
 import 'services/legacy_auth_migration.dart';
 import 'services/photo_service.dart';
 import 'services/rest_alert_service.dart';
 import 'services/rest_permission_flow.dart';
+import 'services/routine_share.dart';
+import 'services/temporary_files.dart';
 import 'state/account_controller.dart';
 import 'state/account_links.dart';
+import 'state/favorites_store.dart';
 import 'state/goal_store.dart';
+import 'state/hive_boxes.dart';
 import 'state/history_store.dart';
-import 'state/live_workout.dart';
 import 'state/library_store.dart';
+import 'state/live_workout.dart';
 import 'state/pro_controller.dart';
+import 'state/progress_photo_store.dart';
 import 'state/rest_store.dart';
 import 'state/routine_store.dart';
 import 'state/settings_controller.dart';
 import 'state/training_profile.dart';
+import 'utils/week_start.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -49,6 +67,11 @@ Future<void> main() async {
   await restAlerts.init();
   // Nothing is counting a lock-screen countdown left by an earlier run.
   restAlerts.setOngoing(null);
+  // Hive holds small device-local documents (favorites, progress photos);
+  // SQLite the relational data, SharedPreferences the settings.
+  await initHive();
+  final favorites = await FavoritesStore.open();
+  final progressPhotos = await ProgressPhotoStore.open(photos.documents);
 
   final exerciseRepo = ExerciseRepository(db);
   final routineRepo = RoutineRepository(db);
@@ -56,19 +79,29 @@ Future<void> main() async {
   final goalRepo = GoalRepository(db);
   final profileRepo = ProfileRepository(db);
 
-  // Drop sessions that were started but had nothing logged.
+  // Drop sessions that were started but had nothing logged, and workouts
+  // that have been in Recently deleted for 30 days.
   await sessionRepo.pruneEmptySessions();
+  await sessionRepo.purgeDeleted();
 
   // Installs from before guest-first keep their name and rest, and skip
   // Welcome if they have data. Before anything reads those preferences.
   await LegacyAuthMigration.run(db, prefs);
+  // A phone restored from another one's Auto Backup has that phone's
+  // preferences file: this install's own keys start afresh.
+  try {
+    await InstallMarker.resetIfNewInstall(prefs, await InstallMarker.directory());
+  } catch (e) {
+    debugPrint('Install marker: $e');
+  }
 
-  final settings = SettingsController(prefs);
+  final settings = SettingsController(prefs, defaultWeekStart: await WeekStart.deviceDefault());
   final training = TrainingProfile(prefs);
 
   // `flutter run --dart-define=DEMO_DATA=true`: sample data for demos.
   if (DemoSeeder.enabled) {
-    await DemoSeeder(db).seedIfEmpty(settings: settings, training: training);
+    await DemoSeeder(db)
+        .seedIfEmpty(settings: settings, training: training, favorites: favorites);
   }
 
   final library = LibraryStore(exerciseRepo, photos);
@@ -95,6 +128,54 @@ Future<void> main() async {
     store: settings.rest,
     openSessions: {for (final s in history.inProgress) s.id},
   );
+  // Stars on exercises that are gone (a deleted custom one), and from now
+  // on a merge or delete moves or drops its star.
+  await favorites.prune(library.byId.keys);
+  linkFavoritesToLibrary(library, favorites);
+
+  final csvExport = CsvExportService(db);
+  final importService = ImportService(db);
+  // The Hive boxes and progress photos add their sections in
+  // AppStorage.register; v7 lists sync's tables in BackupTables.
+  final backup = BackupService.standard(
+    db: db,
+    prefs: prefs,
+    machinePhotos: () async => photos.directory,
+  );
+  // Every store outside the database and the preferences (P2's Hive boxes
+  // and progress photos too) registers its erase step and backup section
+  // in AppStorage.register. P9 passes its sync engine there too (`sync:`),
+  // so an erase or a restore keeps sync's bookkeeping right; main has no
+  // engine yet, so nothing uploads.
+  final eraser = DataEraser(db: db, prefs: prefs, photos: photos, loadLibrary: LibrarySeed.load);
+  AppStorage.register(
+    eraser: eraser,
+    backup: backup,
+    exports: csvExport,
+    routineFiles: const RoutineShareFiles(),
+    temporaryFiles: const TemporaryFiles(),
+    favorites: favorites,
+    progressPhotos: progressPhotos,
+  );
+  // A rest left by an earlier run, whose alarm cold start kept for a
+  // workout still open (a minimised one's goes with `LiveWorkout.end`).
+  eraser.addStep(RestStore.eraseStep, () => stopRest(alerts: restAlerts, store: settings.rest));
+  // iOS: the demo cache and the safety copies stay out of iCloud backups
+  // (Android lists what Auto Backup takes in res/xml).
+  unawaited(() async {
+    const exclusion = PlatformBackupExclusion();
+    await exclusion.excludeAll(PlatformBackupExclusion.appFolders(
+        demos: demos.directory, copies: await backup.safetyDirectory()));
+  }());
+  // The weekly local copy (logging.md §12.4), once launch is over.
+  unawaited(() async {
+    await Future<void>.delayed(const Duration(seconds: 20));
+    try {
+      await backup.writeWeeklyCopyIfDue();
+    } catch (e) {
+      debugPrint('Weekly copy failed: $e');
+    }
+  }());
 
   // Keep demos for every exercise in a saved routine ready for offline use.
   demos.prefetch({
@@ -121,6 +202,12 @@ Future<void> main() async {
         goals: goals,
         pro: pro,
         account: account,
+        csvExport: csvExport,
+        eraser: eraser,
+        importService: importService,
+        backup: backup,
+        favorites: favorites,
+        progressPhotos: progressPhotos,
       ),
       child: const WorkoutTrackerApp(),
     ),
@@ -146,6 +233,15 @@ List<SingleChildWidget> appProviders({
   required GoalStore goals,
   required ProController pro,
   required AccountController account,
+  required CsvExportService csvExport,
+  required DataEraser eraser,
+  required ImportService importService,
+  required BackupService backup,
+  required FavoritesStore favorites,
+  required ProgressPhotoStore progressPhotos,
+  FileSharer fileSharer = const SystemFileSharer(),
+  DocumentPicker documentPicker = const SystemDocumentPicker(),
+  RoutineShareFiles routineFiles = const RoutineShareFiles(),
 }) =>
     [
       Provider.value(value: dbHelper),
@@ -165,6 +261,9 @@ List<SingleChildWidget> appProviders({
       ),
       Provider.value(value: sessionRepo),
       Provider.value(value: profileRepo),
+      // Views listen to the boxes themselves (`favorites.listenable()`).
+      Provider.value(value: favorites),
+      Provider.value(value: progressPhotos),
       ChangeNotifierProvider.value(value: settings),
       ChangeNotifierProvider.value(value: training),
       ChangeNotifierProvider.value(value: library),
@@ -172,12 +271,22 @@ List<SingleChildWidget> appProviders({
       ChangeNotifierProvider.value(value: history),
       // The workout minimised to the tabs (H11), kept while it goes on.
       Provider<LiveWorkout>(
-        create: (context) => LiveWorkout(context.read<HistoryStore>()),
+        create: (context) => LiveWorkout(context.read<HistoryStore>(),
+            layouts: context.read<SettingsController>().sessionLayouts),
         dispose: (_, live) => live.dispose(),
       ),
       ChangeNotifierProvider.value(value: goals),
       ChangeNotifierProvider.value(value: pro),
       ChangeNotifierProvider.value(value: account),
+      Provider.value(value: csvExport),
+      Provider.value(value: eraser),
+      // Typed as the interface so tests can record what is shared.
+      Provider<FileSharer>.value(value: fileSharer),
+      Provider.value(value: importService),
+      // Typed as the interface so tests can hand over a file.
+      Provider<DocumentPicker>.value(value: documentPicker),
+      Provider.value(value: backup),
+      Provider.value(value: routineFiles),
     ];
 
 /// The store and the account start once the first frame is up, so neither

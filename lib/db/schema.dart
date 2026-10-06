@@ -26,13 +26,24 @@ class ColumnDef {
 
 /// An index on one or more columns of its table.
 class IndexDef {
-  const IndexDef(this.name, this.columns, {this.since = 1});
+  const IndexDef(this.name, this.columns, {this.since = 1, this.unique = false, this.where});
 
   final String name;
 
   /// The indexed columns as SQL, e.g. `exercise_id, logged_at`.
   final String columns;
   final int since;
+
+  /// `CREATE UNIQUE INDEX`.
+  final bool unique;
+
+  /// A partial index's condition, e.g. `import_key IS NOT NULL` (partial
+  /// indexes need SQLite 3.8.0, which Android 5 has).
+  final String? where;
+
+  String createSql(String table, {bool ifNotExists = false}) =>
+      'CREATE ${unique ? 'UNIQUE ' : ''}INDEX ${ifNotExists ? 'IF NOT EXISTS ' : ''}$name '
+      'ON $table($columns)${where == null ? '' : ' WHERE $where'}';
 }
 
 class TableDef {
@@ -47,8 +58,9 @@ class TableDef {
   final String name;
   final List<ColumnDef> columns;
 
-  /// Table-level constraints, written after the columns. They can only be
-  /// created with the table: SQLite can't add a constraint later.
+  /// Table-level constraints (CHECKs, a composite PRIMARY KEY), written
+  /// after the columns. They can only be created with the table: SQLite
+  /// can't add a constraint later.
   final List<String> checks;
   final List<IndexDef> indexes;
 
@@ -82,8 +94,7 @@ class TableDef {
   List<String> indexSql(int version, {bool onlyAt = false, bool ifNotExists = false}) => [
         for (final i in indexes)
           if (onlyAt ? _sinceOfIndex(i) == version : _sinceOfIndex(i) <= version)
-            'CREATE INDEX ${ifNotExists ? 'IF NOT EXISTS ' : ''}${i.name} '
-                'ON $name(${i.columns})',
+            i.createSql(name, ifNotExists: ifNotExists),
       ];
 
   /// `ALTER TABLE ... ADD COLUMN` for the columns added at [version] to a
@@ -99,7 +110,7 @@ class Schema {
   Schema._();
 
   /// The newest version in the registry.
-  static const version = 4;
+  static const version = 5;
 
   /// Every table, in creation order.
   static const tables = <TableDef>[
@@ -148,6 +159,10 @@ class Schema {
       ColumnDef('program_id', 'TEXT REFERENCES programs(id) ON DELETE SET NULL', since: 4),
       ColumnDef('program_day', 'INTEGER CHECK (program_day IS NULL OR program_day >= 0)',
           since: 4),
+      // A folder the lifter made (hevy-reference H15): its name, shared by
+      // the routines in it; NULL is "My routines". The folders UI reads and
+      // writes it; until then it stays NULL.
+      ColumnDef('folder', 'TEXT CHECK (folder IS NULL OR length(trim(folder)) > 0)', since: 5),
     ], indexes: [
       IndexDef('idx_routines_program', 'program_id', since: 4),
     ]),
@@ -182,8 +197,29 @@ class Schema {
       ColumnDef('next_rest_seconds',
           'INTEGER CHECK (next_rest_seconds IS NULL OR next_rest_seconds BETWEEN 0 AND 900)',
           since: 4),
+      // Items sharing a group are a superset; members are contiguous in
+      // `order_in_routine` (logging.md §15). The builder UI comes later.
+      ColumnDef('superset_group', 'INTEGER CHECK (superset_group IS NULL OR superset_group >= 0)',
+          since: 5),
     ], indexes: [
       IndexDef('idx_routine_exercises_routine', 'routine_id'),
+    ]),
+    // One run of the Strong/Hevy importer (`lib/services/import/`): when it
+    // ran and what it created, so Undo can take it all back. Its workouts
+    // point at it (`workout_sessions.import_batch`).
+    TableDef('import_batches', since: 5, columns: [
+      ColumnDef('id', 'TEXT PRIMARY KEY'),
+      ColumnDef('source', 'TEXT NOT NULL CHECK (length(source) > 0)'),
+      ColumnDef('imported_at', 'INTEGER NOT NULL'),
+      ColumnDef('file_name', 'TEXT'),
+      // JSON lists of ids, written only by `ImportBatch.toMap`: the custom
+      // exercises and routines the import created, which Undo removes when
+      // nothing else uses them. No json_valid CHECK (no JSON1 on Android 5).
+      ColumnDef('created_exercise_ids', 'TEXT'),
+      ColumnDef('created_routine_ids', 'TEXT'),
+      // JSON list of the aliases the import saved, each with the exercise
+      // the name meant before (or null), so Undo can put them back.
+      ColumnDef('learned_aliases', 'TEXT'),
     ]),
     TableDef('workout_sessions', columns: [
       ColumnDef('id', 'TEXT PRIMARY KEY'),
@@ -198,8 +234,29 @@ class Schema {
           since: 4),
       ColumnDef('last_active_at', 'INTEGER', since: 4),
       ColumnDef('deleted_at', 'INTEGER', since: 4),
+      // Where an imported workout came from. The vocabulary is Dart's
+      // (`ImportSource`), so a new importer needs no table rebuild.
+      ColumnDef('import_source',
+          'TEXT CHECK (import_source IS NULL OR length(import_source) > 0)',
+          since: 5),
+      // The workout's identity in its source: re-importing a file adds
+      // nothing (`idx_workout_sessions_import`).
+      ColumnDef('import_key', 'TEXT CHECK (import_key IS NULL OR import_source IS NOT NULL)',
+          since: 5),
+      // The run that added it. Undo deletes the batch, and its workouts and
+      // their sets cascade.
+      ColumnDef(
+          'import_batch',
+          'TEXT REFERENCES import_batches(id) ON DELETE CASCADE '
+              'CHECK (import_batch IS NULL OR import_source IS NOT NULL)',
+          since: 5),
+      ColumnDef('notes', 'TEXT', since: 5),
     ], indexes: [
       IndexDef('idx_workout_sessions_date', 'date'),
+      IndexDef('idx_workout_sessions_import', 'import_source, import_key',
+          since: 5, unique: true, where: 'import_key IS NOT NULL'),
+      IndexDef('idx_workout_sessions_import_batch', 'import_batch',
+          since: 5, where: 'import_batch IS NOT NULL'),
     ]),
     TableDef('set_entries', columns: [
       ColumnDef('id', 'TEXT PRIMARY KEY'),
@@ -223,6 +280,10 @@ class Schema {
       // 0 for the first card of an exercise in a session (P7: the same
       // exercise twice).
       ColumnDef('occurrence', 'INTEGER NOT NULL DEFAULT 0 CHECK (occurrence >= 0)', since: 4),
+      // The superset the set was logged in, within its workout (Hevy's
+      // `superset_id` on import), so a resumed or exported workout keeps it.
+      ColumnDef('superset_group', 'INTEGER CHECK (superset_group IS NULL OR superset_group >= 0)',
+          since: 5),
     ], indexes: [
       IndexDef('idx_set_entries_session', 'session_id'),
       IndexDef('idx_set_entries_exercise', 'exercise_id'),
@@ -254,6 +315,19 @@ class Schema {
       ColumnDef('password_hash', 'TEXT NOT NULL'),
       ColumnDef('salt', 'TEXT NOT NULL'),
       ColumnDef('created_at', 'INTEGER NOT NULL'),
+    ]),
+    // What another app calls one of our exercises ("Bench Press (Barbell)"
+    // in a Strong file), learned when an import is reviewed so the next one
+    // matches without asking. Deleting the exercise forgets its aliases.
+    TableDef('exercise_aliases', since: 5, columns: [
+      ColumnDef('source', 'TEXT NOT NULL CHECK (length(source) > 0)'),
+      ColumnDef('external_name',
+          'TEXT NOT NULL COLLATE NOCASE CHECK (length(trim(external_name)) > 0)'),
+      ColumnDef('exercise_id', 'TEXT NOT NULL REFERENCES exercises(id) ON DELETE CASCADE'),
+    ], checks: [
+      'PRIMARY KEY (source, external_name)',
+    ], indexes: [
+      IndexDef('idx_exercise_aliases_exercise', 'exercise_id'),
     ]),
   ];
 

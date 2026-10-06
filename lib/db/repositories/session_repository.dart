@@ -19,8 +19,21 @@ class SessionRepository {
   static const sessions = 'workout_sessions';
   static const sets = 'set_entries';
 
+  /// How long a deleted workout stays in Recently deleted before
+  /// [purgeDeleted] removes it for good.
+  static const deletedRetention = Duration(days: 30);
+
+  /// Every workout, finished or not, except those in Recently deleted;
+  /// newest first.
   Future<List<WorkoutSession>> getSessions() async {
-    final rows = await _db.query(sessions, orderBy: 'date DESC');
+    final rows = await _db.query(sessions, where: 'deleted_at IS NULL', orderBy: 'date DESC');
+    return rows.map(WorkoutSession.fromMap).toList();
+  }
+
+  /// The workouts in Recently deleted, most recently deleted first.
+  Future<List<WorkoutSession>> getDeletedSessions() async {
+    final rows = await _db.query(sessions,
+        where: 'deleted_at IS NOT NULL', orderBy: 'deleted_at DESC, date DESC');
     return rows.map(WorkoutSession.fromMap).toList();
   }
 
@@ -159,9 +172,40 @@ class SessionRepository {
     });
   }
 
-  /// Deletes a session; its sets cascade.
+  /// Deletes a session for good; its sets cascade. History moves finished
+  /// workouts to Recently deleted with [softDeleteSession] instead.
   Future<void> deleteSession(String sessionId) =>
       _db.delete(sessions, where: 'id = ?', whereArgs: [sessionId]);
+
+  /// Moves a workout to Recently deleted (`deleted_at` = [at], now by
+  /// default). Its sets stay, so [restoreSession] brings it back whole. A
+  /// workout already there keeps its first deletion time.
+  Future<void> softDeleteSession(String sessionId, {DateTime? at}) => _db.update(
+        sessions,
+        {'deleted_at': (at ?? clock.now()).millisecondsSinceEpoch},
+        where: 'id = ? AND deleted_at IS NULL',
+        whereArgs: [sessionId],
+      );
+
+  /// Puts a workout from Recently deleted back in History.
+  Future<void> restoreSession(String sessionId) => _db.update(
+        sessions,
+        {'deleted_at': null},
+        where: 'id = ?',
+        whereArgs: [sessionId],
+      );
+
+  /// Removes the workouts that have been in Recently deleted for longer
+  /// than [deletedRetention] (as of [now], the clock by default), with their
+  /// sets. Runs at startup. Returns how many were removed.
+  Future<int> purgeDeleted({DateTime? now}) {
+    final cutoff = (now ?? clock.now()).subtract(deletedRetention);
+    return _db.delete(
+      sessions,
+      where: 'deleted_at IS NOT NULL AND deleted_at <= ?',
+      whereArgs: [cutoff.millisecondsSinceEpoch],
+    );
+  }
 
   /// Saves a logged set and marks its session active at that moment, in one
   /// transaction. A set without [SetEntry.loggedAt] is stamped with now.

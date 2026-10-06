@@ -456,6 +456,38 @@ void main() {
     expect(store.loadSessionPlan('open'), isNull);
   });
 
+  test("stopRest (the erase, a replacing restore): a killed run's alarm and countdown go, with "
+      "the snapshot; the phone's flags and the rest edits stay", () async {
+    await FakeClock().run(() async {
+      final end = clock.now().add(const Duration(minutes: 1));
+      // The OS still holds what the killed run posted.
+      final os = FakeNotificationsGateway()
+        ..pending[RestAlertService.endId] = end
+        ..ongoing[RestAlertService.ongoingId] =
+            (endsAt: end, title: 'Resting', body: '', timeout: const Duration(minutes: 6));
+      final service = RestAlertService(os);
+      await service.init();
+      store.saveSnapshot('open', RestSnapshot(sessionId: 'open', phase: RestPhase.running, totalSeconds: 60, endsAt: end));
+      await store.saveSessionPlan('open', const SessionRestPlan(warmupSeconds: 45));
+      await store.markPermissionAsked();
+      await store.markExactAsked();
+      // Cold start kept the alarm: its workout is open.
+      await restColdStart(alerts: service, store: store, openSessions: {'open'});
+      await pumpEventQueue();
+      expect(os.pending.keys, [RestAlertService.endId]);
+
+      await stopRest(alerts: service, store: store);
+      await pumpEventQueue();
+      expect(os.pending, isEmpty, reason: 'no alarm for a workout that is gone');
+      expect(os.ongoing, isEmpty);
+      expect(store.loadSnapshot(), isNull);
+      expect(prefs.containsKey(RestStore.activeKey), isFalse);
+      expect((store.permissionAsked, store.exactAsked), (true, true), reason: "the phone's own");
+      expect(store.loadSessionPlan('open'), isNotNull,
+          reason: 'a failed restore leaves its workout; the next cold start drops the rest');
+    });
+  });
+
   group('with the real alert service', () {
     late FakeNotificationsGateway os;
     late RestAlertService service;

@@ -173,7 +173,7 @@ class _TypeRow extends StatelessWidget {
                                     fontSize: 16,
                                     fontWeight: checked ? FontWeight.w700 : FontWeight.w500)),
                           ),
-                          if (checked) Icon(Icons.check_rounded, color: p.accent),
+                          if (checked) Icon(Icons.check_rounded, color: p.selectionEdge),
                         ],
                       ),
                     ),

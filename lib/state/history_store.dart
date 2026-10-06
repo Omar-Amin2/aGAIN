@@ -6,6 +6,10 @@ import '../models/workout_session.dart';
 
 /// Completed sessions and their sets, used by Home, History and Trends.
 ///
+/// Workouts in Recently deleted are only in [recentlyDeleted]: [sessions],
+/// [inProgress] and [allSets] leave them out, so nothing built on them
+/// (Home, History, Trends, goals) counts them.
+///
 /// [load] reads everything once, at launch. After that each change is
 /// applied in place (roadmap P3 item 9): [applyFinished] reads back one
 /// workout, [applyEdit] and [applyDelete] change only what was edited, so
@@ -19,6 +23,7 @@ class HistoryStore extends ChangeNotifier {
 
   List<WorkoutSession> _sessions = const [];
   List<WorkoutSession> _inProgress = const [];
+  List<WorkoutSession> _deleted = const [];
   Map<String, List<SetEntry>> _setsBySession = const {};
   bool _loaded = false;
 
@@ -27,6 +32,14 @@ class HistoryStore extends ChangeNotifier {
 
   /// Workouts that were interrupted before being finished (resumable).
   List<WorkoutSession> get inProgress => _inProgress;
+
+  /// Workouts in Recently deleted, most recently deleted first. Each stays
+  /// for [SessionRepository.deletedRetention], then the startup purge
+  /// removes it.
+  List<WorkoutSession> get recentlyDeleted => _deleted;
+
+  /// Sets by session id, for every workout above, those in
+  /// [recentlyDeleted] included.
   Map<String, List<SetEntry>> get setsBySession => _setsBySession;
   Iterable<SetEntry> get allSets =>
       _sessions.expand((s) => _setsBySession[s.id] ?? const <SetEntry>[]);
@@ -48,6 +61,7 @@ class HistoryStore extends ChangeNotifier {
 
   Future<void> load() async {
     final sessions = await _repo.getSessions();
+    final deleted = await _repo.getDeletedSessions();
     final sets = await _repo.getAllSets();
     final map = <String, List<SetEntry>>{};
     for (final s in sets) {
@@ -57,15 +71,17 @@ class HistoryStore extends ChangeNotifier {
     final withSets = sessions.where((s) => map.containsKey(s.id));
     _sessions = withSets.where((s) => s.isFinished).toList();
     _inProgress = withSets.where((s) => !s.isFinished).toList();
+    _deleted = deleted.where((s) => map.containsKey(s.id)).toList();
     _setsBySession = map;
     _loaded = true;
     notifyListeners();
   }
 
   /// Reads workout [sessionId] back (its row and its sets) and puts it in
-  /// place: after it was finished, linked to a routine, or changed some
-  /// other way. Reads only that workout, through its index. A workout that
-  /// is gone, or has no sets left, is taken out, as [load] would.
+  /// place: after it was finished, linked to a routine, moved to or out of
+  /// Recently deleted, or changed some other way. Reads only that workout,
+  /// through its index. A workout that is gone, or has no sets left, is
+  /// taken out, as [load] would.
   Future<void> applyFinished(String sessionId) async {
     final session = await _repo.getSession(sessionId);
     final sets = session == null ? const <SetEntry>[] : await _repo.getSetsForSession(sessionId);
@@ -88,15 +104,17 @@ class HistoryStore extends ChangeNotifier {
       for (final s in setsFor(sessionId))
         if (!removed.contains(s.id)) byId[s.id] ?? s,
     ];
-    final row = session ?? sessionById(sessionId);
+    final row = session ?? sessionById(sessionId) ?? _deletedById(sessionId);
     _put(sessionId, row, sets);
   }
 
-  /// Takes workout [sessionId] out: deleted, or discarded mid-workout.
+  /// Takes workout [sessionId] out: deleted for good, or discarded
+  /// mid-workout.
   void applyDelete(String sessionId) => _put(sessionId, null, const []);
 
-  /// Puts [session] with [sets] in place of whatever [id] was, or takes it
-  /// out when [session] is null or has no sets.
+  /// Puts [session] with [sets] in place of whatever [id] was (in History,
+  /// in progress or in Recently deleted, by its row), or takes it out when
+  /// [session] is null or has no sets.
   void _put(String id, WorkoutSession? session, List<SetEntry> sets) {
     final keep = session != null && sets.isNotEmpty;
     final map = Map.of(_setsBySession)..remove(id);
@@ -116,8 +134,11 @@ class HistoryStore extends ChangeNotifier {
         ];
     var finished = without(_sessions);
     var open = without(_inProgress);
+    var deleted = without(_deleted);
     if (keep) {
-      if (session.isFinished) {
+      if (session.isDeleted) {
+        deleted = _insertedDeleted(deleted, session);
+      } else if (session.isFinished) {
         finished = _inserted(finished, session);
       } else {
         open = _inserted(open, session);
@@ -125,6 +146,7 @@ class HistoryStore extends ChangeNotifier {
     }
     _sessions = finished;
     _inProgress = open;
+    _deleted = deleted;
     _setsBySession = map;
     notifyListeners();
   }
@@ -135,9 +157,62 @@ class HistoryStore extends ChangeNotifier {
     return [...list]..insert(at < 0 ? list.length : at, s);
   }
 
+  /// [list] (Recently deleted's order: most recently deleted first, then
+  /// newest) with [s] at its place.
+  static List<WorkoutSession> _insertedDeleted(List<WorkoutSession> list, WorkoutSession s) {
+    final at = list.indexWhere((x) {
+      final byDeleted = x.deletedAt!.compareTo(s.deletedAt!);
+      return byDeleted != 0 ? byDeleted < 0 : x.date.isBefore(s.date);
+    });
+    return [...list]..insert(at < 0 ? list.length : at, s);
+  }
+
+  WorkoutSession? _deletedById(String id) {
+    for (final s in _deleted) {
+      if (s.id == id) return s;
+    }
+    return null;
+  }
+
+  /// Deletes a workout. A finished one moves to Recently deleted with its
+  /// sets, so [restoreSession] can bring it back; an unfinished one (Home's
+  /// Discard) is deleted for good.
   Future<void> deleteSession(String id) async {
+    if (_inProgress.any((s) => s.id == id)) {
+      await _repo.deleteSession(id);
+      applyDelete(id);
+    } else {
+      await _repo.softDeleteSession(id);
+      await applyFinished(id);
+    }
+  }
+
+  /// Puts a workout from Recently deleted back in History.
+  Future<void> restoreSession(String id) async {
+    await _repo.restoreSession(id);
+    await applyFinished(id);
+  }
+
+  /// Removes a workout from Recently deleted for good, with its sets.
+  Future<void> deleteForever(String id) async {
+    if (!_deleted.any((s) => s.id == id)) return;
     await _repo.deleteSession(id);
     applyDelete(id);
+  }
+
+  /// The finished workout [id], or null if there is none.
+  WorkoutSession? find(String id) {
+    for (final s in _sessions) {
+      if (s.id == id) return s;
+    }
+    return null;
+  }
+
+  /// Moves a finished workout to [start] and/or gives it [durationSeconds];
+  /// its end and its sets move with it (`SessionRepository.updateTiming`).
+  Future<void> updateTiming(String id, {DateTime? start, int? durationSeconds}) async {
+    await _repo.updateTiming(id, start: start, durationSeconds: durationSeconds);
+    await applyFinished(id);
   }
 
   /// Fixes a set in a finished workout.
@@ -147,20 +222,22 @@ class HistoryStore extends ChangeNotifier {
   }
 
   /// Removes a whole set (both sides for single-side sets) from a finished
-  /// workout; deleting the last set deletes the workout.
+  /// workout. Deleting its last set moves the whole workout, that set
+  /// included, to Recently deleted instead, so a restore brings it back as
+  /// it was.
   Future<void> deleteSet(SetEntry e) async {
     final all = setsFor(e.sessionId).where((s) => s.exerciseId == e.exerciseId).toList();
     final removed = all.where((s) => s.setNumber == e.setNumber).map((s) => s.id).toList();
+    if (setsFor(e.sessionId).length == removed.length) {
+      await _repo.softDeleteSession(e.sessionId);
+      await applyFinished(e.sessionId);
+      return;
+    }
     final renumbered = [
       for (final s in all)
         if (s.setNumber > e.setNumber) s.copyWith(setNumber: s.setNumber - 1),
     ];
     await _repo.deleteSets(removed, renumbered);
-    if (setsFor(e.sessionId).length == removed.length) {
-      await _repo.deleteSession(e.sessionId);
-      applyDelete(e.sessionId);
-      return;
-    }
     applyEdit(e.sessionId, changed: renumbered, removedIds: removed);
   }
 

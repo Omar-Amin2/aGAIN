@@ -152,7 +152,7 @@ class _PrToastState extends State<PrToast> with SingleTickerProviderStateMixin {
           decoration: BoxDecoration(
             color: p.cardSurface.withValues(alpha: 0.95),
             borderRadius: BorderRadius.circular(AppRadii.pill),
-            border: Border.all(color: PlateColors.yellow.withValues(alpha: 0.7)),
+            border: Border.all(color: p.recordText.withValues(alpha: 0.7)),
           ),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
@@ -180,14 +180,14 @@ class _PrToastState extends State<PrToast> with SingleTickerProviderStateMixin {
                         ]),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            color: PlateColors.yellow, fontWeight: FontWeight.w700, fontSize: 13.5),
+                        style: TextStyle(
+                            color: p.recordText, fontWeight: FontWeight.w700, fontSize: 13.5),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(width: 8),
-                const Icon(Icons.military_tech_rounded, color: PlateColors.yellow, size: 26),
+                Icon(Icons.military_tech_rounded, color: p.recordText, size: 26),
               ],
             ),
           ),

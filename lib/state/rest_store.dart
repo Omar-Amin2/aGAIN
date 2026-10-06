@@ -71,6 +71,10 @@ class RestStore implements RestSnapshotStore {
 
   static String sessionPlanKey(String sessionId) => '$sessionPlanPrefix$sessionId';
 
+  /// "Erase all data"'s step for rest ([stopRest]), added by `main` and the
+  /// test harness.
+  static const eraseStep = 'rest alert';
+
   @override
   RestSnapshot? loadSnapshot() {
     final raw = _prefs.getString(activeKey);
@@ -145,6 +149,28 @@ class RestStore implements RestSnapshotStore {
   /// Whether a rest alert was found running late on this phone.
   bool get lateAlertSeen => _prefs.getBool(lateAlertSeenKey) ?? false;
   Future<void> markLateAlertSeen() => _prefs.setBool(lateAlertSeenKey, true);
+}
+
+/// Stops whatever rest is on this phone, for "Erase all data" and a
+/// replacing restore: the end alert and the lock-screen countdown go, and
+/// the snapshot with them, whichever workout they were for. The minimised
+/// workout is ended first (`LiveWorkout.end`), and its timer's `dispose`
+/// takes its own rest down; this also reaches a rest left by an earlier
+/// run, whose alarm [restColdStart] kept because its workout was still
+/// open, and which no timer holds until that workout is opened again. The
+/// backup screen calls it only once a replacing restore went through, so a
+/// failed one leaves the rest as it was. The workouts' rest edits stay: the
+/// erase clears every preference anyway, and after a restore the next cold
+/// start drops those of workouts that are no longer open.
+Future<void> stopRest({required RestAlerts alerts, required RestStore store}) async {
+  alerts
+    ..setEnd(null)
+    ..setOngoing(null);
+  try {
+    await store._prefs.remove(RestStore.activeKey);
+  } catch (e) {
+    debugPrint('Couldn\'t clear the rest: $e');
+  }
 }
 
 /// What launch does about a rest left by an earlier run (roadmap §3.13),

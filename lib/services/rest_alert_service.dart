@@ -183,6 +183,16 @@ class PluginNotificationsGateway implements NotificationsGateway {
   PluginNotificationsGateway([FlutterLocalNotificationsPlugin? plugin])
       : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
+  /// Android's status-bar icon for the alert: a white stopwatch
+  /// (`res/drawable/ic_stat_rest.xml`, kept from resource shrinking by
+  /// `res/raw/keep.xml`). Android draws small icons as a silhouette, so the
+  /// full-colour launcher icon would show as a white square.
+  static const androidSmallIcon = '@drawable/ic_stat_rest';
+
+  /// The notification's accent on Android (icon and app name in the shade):
+  /// the plate red of the app icon, `PlateColors.red`.
+  static const androidAccent = Color(0xFFE0393E);
+
   final FlutterLocalNotificationsPlugin _plugin;
 
   /// End of rest with the app hidden: heads-up and on the lock screen.
@@ -227,7 +237,7 @@ class PluginNotificationsGateway implements NotificationsGateway {
     tzdata.initializeTimeZones();
     await _plugin.initialize(
       settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        android: AndroidInitializationSettings(androidSmallIcon),
         // Permission is asked before the first workout opens, not here.
         iOS: DarwinInitializationSettings(
           requestAlertPermission: false,
@@ -295,6 +305,8 @@ class PluginNotificationsGateway implements NotificationsGateway {
           enableVibration: channel.enableVibration,
           category: AndroidNotificationCategory.alarm,
           visibility: NotificationVisibility.public,
+          icon: androidSmallIcon,
+          color: androidAccent,
         ),
         iOS: DarwinNotificationDetails(
           // In front, the app buzzes; only play the sound.
@@ -344,6 +356,8 @@ class PluginNotificationsGateway implements NotificationsGateway {
           category: AndroidNotificationCategory.stopwatch,
           visibility: NotificationVisibility.public,
           channelShowBadge: false,
+          icon: androidSmallIcon,
+          color: androidAccent,
         ),
       ),
     );

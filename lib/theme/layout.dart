@@ -25,8 +25,9 @@ enum WindowSize {
 extension AdaptiveContext on BuildContext {
   WindowSize get windowSize => WindowSize.of(MediaQuery.sizeOf(this).width);
 
-  /// Tablets get a side rail; phones keep the bottom tab bar.
-  bool get useNavRail => windowSize == WindowSize.expanded;
+  /// From 600 dp (tablets, foldables, an 800 dp tablet in portrait) a side
+  /// rail; phones keep the bottom tab bar.
+  bool get useNavRail => windowSize != WindowSize.compact;
 
   /// Readable width for a screen's content column.
   double get contentMaxWidth => switch (windowSize) {
@@ -42,6 +43,14 @@ extension AdaptiveContext on BuildContext {
         WindowSize.expanded => AppSpacing.xxl,
       };
 }
+
+/// The widest forms, bottom sheets and dialogs grow, in dp: on a tablet a
+/// full-width form puts its fields and button too far apart. Phones are
+/// narrower, so this only shows on tablets and in landscape. Sheets
+/// (`showGlassSheet`) and the dialogs with fields use it, a form screen
+/// passes it to `GlassScaffold.maxWidth` (the routine builder), and a card
+/// of fields to `GlassPanel.contentMaxWidth` (Settings).
+const double kFormMaxWidth = 480;
 
 /// Lays children out in as many equal columns as fit [minItemWidth], so card
 /// lists become grids on tablets and stay single-column on phones.

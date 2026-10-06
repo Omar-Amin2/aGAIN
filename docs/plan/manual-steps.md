@@ -50,56 +50,6 @@ Each names the phase that added it.
   and Settings should show the name and 2:00 for both rest rows. A fresh
   install should open on Welcome, with no account fields.
 
-## P3
-
-- [ ] **Profile on a mid-range Android** (roadmap P3 performance). The budgets:
-  `startWorkout` under 300 ms from the tap on Start to the workout's first frame, and a
-  History edit (correct a set in a finished workout) under 100 ms to the sheet closing
-  with the new value shown. Build with `flutter run --profile` (demo data:
-  `--dart-define=DEMO_DATA=true`, or import a long history) on a phone of the Pixel 6a /
-  Galaxy A54 class, open DevTools › Performance, record the tap, and read the frame
-  timeline (the `startWorkout` reads, the session insert and the first frame of
-  `ActiveSessionScreen`; for the edit, `updateSet` through the rebuilt row). Note the
-  slowest of 3 runs. Only the 20k-set guard in `test/services/large_history_test.dart`
-  runs today (about 12 ms of reads and under 1 ms per edit on the test machine), which
-  says nothing about a phone's disk or GPU.
-- [ ] **Try the set table with 3 gym users before the merge** (roadmap P3 risks). In a
-  real session each: start a routine, log 3 sets with ✓ and 2 with the dock's Log,
-  change a weight by ±2.5 and by typing, rate a set, swipe one away and bring it back,
-  change a set to warm-up from the SET cell, minimise the workout (chevron) and open it
-  again from Home, and finish. Watch for: a ✓ tapped on the wrong row, the dock's Undo
-  being missed (it lasts 10 s), the effort row read as the next set's, and whether the
-  PREVIOUS tap-to-copy is found. Write what each did in `decisions.md` and fix before
-  merging.
-- [ ] **Check the 360 × 640 layout on a device with real insets** (hevy-reference §7.6).
-  `test/screens/session_layout_test.dart` checks it with a 24 dp status bar and a 16 dp
-  home indicator (5 rows in view idle, 4 while resting, the next exercise's name and Log
-  above the home indicator). On a 360 × 640 dp Android (or an emulator with that size and
-  gesture navigation) and on an iPhone SE (375 × 667, no home indicator) at 100% and
-  200% text: start an 8-set exercise and count the rows above the dock, idle and resting;
-  check that Log never moves from the first set to the last, and that nothing is cut off.
-
-## P4 (rest engine, chunk p4a)
-
-The engine, the alerts service and the permission flow are tested on fakes (fake time, a
-fake notification plugin). Nothing has run on a phone yet. The device checklist from
-roadmap §3.17, once the rest bar (P4's UI chunk) is in:
-
-- [ ] **Android 14 with exact alarms denied** (Settings › Apps › Special app access ›
-  Alarms & reminders off): a 2-minute rest gives an inexact alert plus the lock-screen
-  countdown, and after the workout the late-alert card appears if the alert came late
-  (`rest.lateAlertSeen` set).
-- [ ] **A Xiaomi and a Samsung A-series phone**, screen locked, with a 2-minute rest: the
-  alert arrives on time (or the late card explains why not).
-- [ ] **`adb shell am kill com.csen1114.workout_tracker` mid-rest**: the alarm still
-  fires, and reopening the workout from Home restores the rest (`rest.active`).
-- [ ] **API 34**: check what the lock-screen chronometer shows past zero (it keeps
-  counting until the overtime ends or it times out 5 minutes after the end). The
-  roadmap's API 21–23 check (the chronometer counts up there) doesn't apply: `minSdk` is
-  24 (see P1).
-- [ ] **iOS**: the alert arrives with the phone locked, and with the app in front only
-  the sound plays (no banner over the workout).
-
 Steps that need a console, an account we don't have yet, or a person. Each one says
 when it is needed. Tick them off here when done.
 
@@ -295,3 +245,409 @@ not run against the live project.
   from single-field indexing with `fieldOverrides` in `firestore.indexes.json`, for
   example `routines.items` and the copied exercise names on `sets`. Test on the emulator
   first, then `firebase deploy --only firestore:indexes -P workout-tracker-csen1114`.
+
+---
+
+## P6
+
+- **Share an export on real devices.** On Android and an iPhone, use Settings
+  › Data › Export workouts (CSV) in both formats and save to Files or Drive,
+  then mail one. On an iPad, check that the share popover points at the
+  Export button. Open the full file in Excel (Windows and Mac) and Google
+  Sheets: an Arabic exercise name must display correctly (the BOM), and each
+  set must be one row.
+- **Import the Strong-compatible file into Hevy and Strong.** This needs
+  their apps and accounts. It confirms the column layout and the `W`, `D`
+  and `F` set orders end to end, which the tests can only check against the
+  reference parser.
+- **Week-start default on a device.** Set the time zone to Cairo and the
+  language to English (United States), then do a fresh install (or clear the
+  `settings.weekStart` preference): Settings should show Saturday. With
+  New York it should show Sunday, and with London, Monday. This exercises
+  `flutter_timezone` on both platforms.
+- **Erase all data on a device.** Add a machine photo and log a workout,
+  erase, then relaunch the app. It should open on Welcome, the photo folder
+  under the app's documents should be gone, and the library should still
+  have all 876 exercises.
+
+## P7 (data): schema v5 and Strong/Hevy import
+
+- **Import one real export from each app** (logging.md §11.8's acceptance
+  check). Export a workouts CSV from Strong and one from Hevy (each app
+  has the export in its settings), from the student's own account or a
+  volunteer's (anonymize names first if shared), and
+  import each through Settings › Data › Import from Strong or Hevy. Every
+  workout should arrive with its date, title, set order (W/D/F), weights in
+  the right unit, RPE and notes; the report's "Left out" lines should only
+  name rest timers and workouts with only timed or distance sets (a
+  workout's other timed sets are in its notes, which History shows). Least certain: Strong 6.x's Set
+  Order values and the classic export's distance unit. If a file fails,
+  add a trimmed copy to `test/fixtures/import/` with a golden.
+- **The file picker on devices.** On Android (API 24 and current), pick a
+  CSV from Downloads, from Drive and from a mail attachment saved to Files:
+  no storage permission should be asked, and a `.txt` copy of the file
+  should import too. On an iPhone, pick from Files (On My iPhone and
+  iCloud Drive). This exercises `file_selector` on both platforms; the
+  tests use a fake picker.
+- **A large history on a phone.** Import a file of about 20,000 rows (a
+  long Strong history, or `_bigStrongCsv` in `import_service_test.dart`
+  written out at 1,000 workouts × 20 sets): the progress bar should move
+  every 100 workouts, the screen should stay responsive, and Stop should
+  end after the current 100. Then Undo it from the import screen.
+- **Upgrade a v4 install to v5.** Install a P6 build (schema 4), log a
+  workout and add a custom exercise, then install this build over it: the
+  data should be unchanged, `user_version` 5, `integrity_check` ok and
+  `foreign_key_check` empty, and an import should work straight away. Do
+  it on API 24 (SQLite 3.9) as well as a current emulator; the statement
+  check in `migration_test.dart` already rejects SQL newer than Android 5's
+  SQLite, and partial indexes are 3.8.0.
+
+## P7 (data): backup and restore, exercise merge, routine sharing
+
+- **Back up on one phone, restore on another.** On phone A, add a machine
+  photo, log a workout, put one in Recently deleted, set lb and a Saturday
+  week, then Settings › Data › Back up and restore › Back up to a file and
+  save it to Drive (Android) or Files / iCloud Drive (iPhone). On phone B
+  (a fresh install, past Welcome), choose the file: the summary should list
+  A's counts next to B's, and after Restore B should show A's workouts,
+  routines, photo, unit and week start. On an iPad, check that the share
+  popover points at the button. Also restore the safety copy that appears
+  afterwards to get B's own data back.
+- **A large backup.** Restore a backup of a long history (a 20,000-row
+  import) with 20 or so machine photos on a low-memory Android phone: the
+  file is read into memory, so watch for slowness or a crash, and time it.
+- **Android Auto Backup.** With a Google account on an emulator (API 31+
+  and API 28): `adb shell bmgr enable true`, `adb shell bmgr backupnow
+  com.csen1114.workout_tracker`, uninstall, reinstall from the same build
+  and launch: the workouts, settings and machine photos should be back, the
+  exercise demo images should download again, and `files/` and
+  `app_flutter/backups/` should not have come back. Before the backup,
+  start a rest timer once so the notification prompt has been answered;
+  after the reinstall, the first rest timer should ask again
+  (`InstallMarker` forgets `rest.permissionAsked`, which the restored
+  preferences file carried). Auto Backup's timing on a real phone isn't
+  guaranteed, so don't promise it to users. Once the cloud merge lands,
+  also check that the install id (in `no_backup`) is new after the
+  restore.
+- **iOS backup exclusions.** Build for a device (not verified here) and run
+  once, then check in Xcode's Devices window (Download Container) or with
+  `xattr -l` on the simulator's container that `Documents/demos` and
+  `Documents/backups` carry `com.apple.metadata:com_apple_backup_excludeItem`.
+  An iCloud backup of the phone (Settings › Apple Account › iCloud ›
+  Manage Storage › Backups) should then list a smaller app size.
+- **Share a routine through real apps.** Share a routine as a message into
+  WhatsApp, Telegram and Messages, copy the received message on another
+  phone and add it through Settings › Data › Add a shared routine; then
+  share it as a file to Drive and pick it. Chat apps wrap or linkify long
+  lines; the `wtr1:` line must still read.
+
+## Merge: p6-data into main
+
+- **Erase all data while signed in, on a device.** Sign in under Settings › Back up &
+  sync with a test account, then erase from Settings › Data. The confirmation should
+  say the account isn't touched. After a relaunch, the app should open on Welcome, and
+  Back up & sync should still show the account, signed in and with its consent. In the
+  console, nothing under `users/{uid}` should have changed. This exercises Firebase's own
+  sign-in storage, which the erase doesn't touch; the tests use a fake.
+
+## Merge checklist: the data track's hooks (p6-data into main)
+
+Each is a place where P2, P3, the cloud merge or P8 must plug in. Tests
+catch the ones marked (test); the rest need doing by hand.
+
+- **P2's Hive boxes and progress photos** (`favorites`, `progress_photos`,
+  the progress photo folder). Merged on main; see decisions.md, "Merge: p2-ui
+  into main". Done there:
+  - Done: three `StoredData` entries (the two boxes, owned by
+    `state/hive_boxes.dart`, which now also has `initHive()`; the image
+    folder, found through `PhotoService`'s documents folder).
+  - Done: `AppStorage.register` takes `favorites:` and `progressPhotos:`. The
+    erase clears both boxes (they stay open: the app carries on) and deletes
+    the folder. The backup gains `favorites` and `progress_photos`
+    (`JsonBackupSection`s) and `progress_photo_files` (a
+    `DirectoryBackupSection`, restored before the records).
+  - Done: Auto Backup carries `app_flutter/favorites.hive` everywhere. The
+    progress photos (`app_flutter/progress` and `progress_photos.hive`) go by
+    device transfer only, because of Drive's 25 MB quota; `backup_rules.xml`
+    (API 30 and below) leaves them out. `StoredData.autoBackup` records it,
+    and the test checks each list.
+  - Done: `linkFavoritesToLibrary` re-points a star on a merge
+    (`addMergeListener`) and drops it on a delete (the new
+    `addDeleteListener`).
+  - Done: the Trends goal picker (P2's `DropdownMenu` over logged lifts)
+    leaves hidden exercises out, except the one chosen or the edited goal's.
+  - Done: "Add a shared routine" sits under the Routines tab's list (there
+    is no tab-level ⋯), and a routine card's ⋯ has Share.
+  - Sync: both stores are local-only (`SyncSchema.localOnlyStores`); see P9
+    below.
+- **The cloud merge** (account and sync). Merged on main; see decisions.md, "Merge:
+  p6-data into main". Done there:
+  - Done: the SyncSchema registry covers v5. `folder`, the import source and key, the
+    notes and both `superset_group`s sync. `import_batches`, `exercise_aliases` and
+    `workout_sessions.import_batch` are local-only, each with its reason.
+  - Done: `AppStorage.register(sync: engine)` registers the `beforeDatabase` erase step
+    (`detach(eraseLocal: true)`) and the after-restore step (`adoptLocalDataset`). No
+    before-restore step is needed (the reason is in the decision).
+  - Done: `PreferencePolicy` claims none of the cloud's keys, and
+    `InstallMarker.deviceLocalKeys` gains none. The erase keeps `account.*`,
+    `consent.*` and `pro.*` (`AppStorage.keptPreferences`).
+  - Done: the install id file has an `AppStorage` entry.
+  - Done: the data screens are in `ProGate.forbiddenScreens`.
+  - Still for P9, with the v7 store and the sync controller:
+    - (test) Give the sync bookkeeping tables a `TableBackupPolicy` in `BackupTables`
+      (excluded), and list `workout_sessions.device_id` as a device-local column.
+    - `main.dart`: pass the engine as `AppStorage.register(..., sync: engine)`, and
+      `stopSync`/`eraseLocalData` to `AccountController.firebase`.
+    - Run the eraser's database step and `DatabaseBackupSection`'s restore and merge
+      with tracking off (`applying_remote = 1`), and leave `sync_state`'s row (device
+      id, clock) in place. Otherwise the erase's library re-seed and a replace-restore
+      leave tombstones that would delete account data.
+    - Pause the controller's schedule while an erase or a restore runs.
+    - Resolve two imports of one file made on two phones before they synced: keep the
+      workout with the smaller id and delete the other (tracked), so the unique import
+      key never parks sets forever.
+    - Once backup uploads, the erase confirmation says the phone downloads the account
+      again unless the lifter signs out first.
+    - Favourites and progress photos are local-only (`SyncSchema.localOnlyStores`):
+      the engine syncs SQLite rows only. Favourites could sync as a field set; progress
+      photos need Cloud Storage and their own consent line (body photos). Either one
+      moves out of `localOnlyStores` when it is built.
+  - Welcome: keep the "Coming from Strong or Hevy?" button (`kImportPrompt`,
+    `openWorkoutImport`) in the merged Welcome (kept). "Restore from a backup" there
+    (`openBackupScreen`) is still open, for P5's onboarding.
+- **P3** (session and logging rewrite). Merged on main; see decisions.md, "Merge: P3
+  into main". Done there:
+  - Done: a minimised workout ends (`LiveWorkout.end`) before a replacing restore
+    (`BackupScreen`) and before "Erase all data"; a merge leaves it alone. Its sets stay
+    in the database, so a failed restore leaves it resumable from Home.
+  - Done: the minimised workout has no screen, so `LiveWorkout.holds` stands in for one:
+    the library's details sheet leaves out Merge and Delete for an exercise it holds,
+    logged or not ("after your workout").
+  - Done (review round): the same exercise twice in a workout. The workout's picker passes
+    `alreadyAdded`, so a workout logged here has one card per exercise; the full CSV's
+    `occurrence` column and the importer keep imported cards apart, each numbered from 1.
+    P3's readers of a past workout (PREVIOUS and prefill, Repeat workout, Save as routine)
+    number an exercise's later cards after its first (`numberedAsOneCard`), so neither
+    block is lost, and the set counts count each card's sets (`StatsService.loggedCount`).
+  - Done (review round): an exercise on an open workout's list before its first set is
+    held (`LiveWorkout.holds`) whether the workout is minimised or the app was closed on
+    it (its `session.order.<id>` tables): no Merge or Delete in the library, and an
+    import's Undo keeps it. A minimised workout counts as open for the shell's return
+    from the background (`LiveWorkout.keeping`): no store refresh or billing message.
+  - Done: "Add exercise" (and the ⋮ menu's "Add exercise below") calls
+    `pickExercises(context, alreadyAdded: …, holder: ExerciseHolder.workout)`.
+    `/workout-summary` is in `AppRoutes.table`; the workout pushes it with
+    `pushReplacementNamed`.
+  - Done: the drawer's guide row ("RPE guide", "RIR guide" or "Effort guide", after the
+    Settings scale) opens `showEffortGuide` with `lib/data/rpe_guide.dart`.
+  - Done: P3's preferences are sorted. `settings.prefillFrom` and `settings.effortScale`
+    travel in the backup file; `session.platesExpanded`, `session.order.<id>` and
+    `nudge.*` stay on the phone (`PreferencePolicy`); the erase clears all five.
+- **P8** (schema v6): register row backfills in
+  `DatabaseBackupSection.upgrades` for v5 backups, and match existing
+  `import_key`s to add the timed sets that v5 kept in notes.
+
+## P2
+
+- **Check the light theme and the iOS Settings bar on devices.** Widget
+  tests can't show system bars or the San Francisco font. On an Android
+  emulator, switch Settings › Appearance › Mode to Light, then System with the
+  phone in light and dark mode: the status bar and gesture bar icons should
+  be dark on chalk and light on graphite, on Home and on Settings. On an iOS
+  simulator, open Settings: the translucent bar should blur the backdrop,
+  its title and ‹ back should be legible in both modes, and "Save profile"
+  should show its SnackBar.
+- **Check the new navigation on devices.** On an Android phone: the Routines
+  tab's "New routine" button sits above the tab bar, hides with the
+  keyboard, and its shadow is soft (widget tests draw shadows as a black
+  outline); long-press a routine card and drag it, then relaunch: the order
+  stays. On an iPad simulator, or an Android tablet or foldable between 600
+  and 840 dp: the glass rail shows with the avatar at its foot, the avatar
+  opens the drawer, and the drawer's Settings and About & licences open.
+- **Check the exercise library on devices.** Widget tests run offline and
+  can't load CupertinoIcons or the San Francisco font. Online, on a fresh
+  install: open Routines › Exercises, tap an exercise you've never opened
+  (e.g. "Zottman Curl"): its start photo should appear from the web almost
+  at once, then the demo starts looping; close and reopen it in airplane
+  mode and it should still loop. Star an exercise in its sheet: the row's
+  star and the Favorites card follow; quit and relaunch, and it is still
+  starred. Search "rdl", "ohp", "pec deck" and "pull up". On the iOS
+  simulator, open "Add exercises" from the routine builder: the ⓘ and the
+  checkboxes should be the Cupertino ones, the sort and filter sheets
+  Cupertino radios, and "Sort: Relevance" should sit on the same line as
+  the count.
+- **Check progress photos on devices.** Widget tests use a fake camera and
+  library. On an Android phone (API 33+) and an iPhone: open the drawer ›
+  Progress photos › Add photos › Take a photo. The front camera should open,
+  and the iOS prompt should read the new camera text. Then Choose from
+  library, pick three photos, set a date three weeks back: three tiles with
+  that date. Open one, add a note, delete it; relaunch, and the rest are
+  still there. On Android 12 or older, pick more than ten: ten are added and
+  the SnackBar says so. Deny camera access once and check the explanation.
+  The photos must not appear in the phone's gallery.
+- **Check the app icon and the rest notification on devices.** On an Android
+  launcher, the adaptive icon should show the whole plate under circle and
+  squircle masks. With themed icons on (Android 13+, Wallpaper & style), it
+  should be the white silhouette. On iOS 18+, check the home screen in
+  light, dark and tinted. Start a rest, lock an Android phone: the status
+  bar should show the white stopwatch, not a white square, and the shade
+  the plate-red accent. Check it in a release build too
+  (`flutter build apk --release`), where resource shrinking runs.
+- **Check Trends on an iPad.** Rotate an iPad simulator on Trends: upright,
+  the 1RM chart pairs with Goals and Personal records spans the width.
+  Sideways, the chart pairs with the records and Goals spans the width.
+  With VoiceOver, swiping through the dashboard should read each title with
+  its own card.
+- **Run the §6 demo steps (P2 acceptance).** `integration_test/demo_script_test.dart`
+  walks the P2 rows of roadmap §6 through the real app, branching for the
+  platform and the window, and prints `DEMO ✓ <step>` for each:
+  `flutter test integration_test/demo_script_test.dart --dart-define=DEMO_DATA=true -d <device>`
+  on a fresh install.
+  - **Done (2026-10-06):** the Pixel_7 AVD (API 37, 411 × 914 dp, run
+    read-only), all 21 steps; and the iPad Pro 13-inch (M5) simulator (iOS
+    26.5, 1032 × 1376 dp), all 22 steps (the rail is one more). On the iPad
+    the script turned the app's window for the rotation step, because
+    iPadOS ignores an app's preferred orientations, and Trends swapped its
+    pairs.
+  - **Still by hand,** since a test can't reach them: the system camera and
+    photo picker (Progress photos, above), the launcher icon, a first view
+    online (`Image.network`), turning the iPad simulator itself (Device ›
+    Rotate) on Trends, and VoiceOver and TalkBack.
+- **Check the session screen's frame times (P2 acceptance).**
+  `integration_test/session_perf_test.dart` logs three sets with the
+  weight stepper, flings the list up and down three times and lets the
+  rest timer tick, inside `watchPerformance` (the `FrameTiming` data
+  DevTools' frame chart shows). Run it in profile mode with
+  `flutter drive --profile --dart-define=DEMO_DATA=true
+  --driver=test_driver/integration_test.dart
+  --target=integration_test/session_perf_test.dart -d <device>`, here and
+  in a copy of the `phase-1` tag (with the two files copied in).
+  - **Done on the Pixel_7 emulator (API 37, 2026-10-06), three runs each,
+    medians, in ms:**
+
+    | | phase-1 | P2 |
+    |---|---|---|
+    | build, average / p90 / p99 | 0.81 / 1.68 / 4.16 | 1.02 / 2.42 / 4.87 |
+    | raster, average / p90 / p99 | 9.58 / 16.70 / 19.16 | 10.21 / 17.09 / 21.20 |
+    | frames over budget (raster) | 142–184 of ~805 | 113–205 of ~795 |
+    | frames over budget (build) | 0–1 | 0–2 |
+
+    Raster time, which decides the missed frames here, overlaps from run to
+    run. Build time is up about 0.2 ms on average and 0.7 ms at the 90th
+    percentile (likely the Material widgets now under the glass), far inside the
+    16 ms frame. No regression a lifter would see.
+  - **Still to do:** the same check in DevTools' Performance view on a
+    physical Android phone in profile mode. The emulator rasterises
+    through the host, so its raster numbers say little about a phone's GPU.
+
+## Merge: p2-ui into main
+
+- **Progress photos by device transfer, not by Drive.** On an Android 12+ emulator with a
+  Google account, add three progress photos and star two exercises, then
+  `adb shell bmgr backupnow com.csen1114.workout_tracker`, uninstall and reinstall: the
+  stars should be back, and the photos should not (Drive backup leaves them out, as
+  `data_extraction_rules.xml` says). Then try a device-to-device transfer (Pixel setup's
+  "Copy apps & data", or `adb shell bmgr` with the D2D transport): the photos and their
+  notes should arrive. On Android 11 or older neither carries the photos.
+- **A backup file with progress photos.** Add 30 or so progress photos (the camera at
+  1440 px), back up to a file, restore it on a second phone: every photo, date and note
+  should be there, and the summary should list "Progress photos" and "Progress photo
+  images". Time the restore and watch memory on a low-end Android phone: the restore
+  reads the whole file into memory. Also check the size of `documents/backups/` after a
+  few weekly copies: each copy carries the photos too.
+- **Week start in the new shell.** In Settings › Preferences set "Week starts on" to
+  Saturday: History's Week groups, the Calendar's first column and its "weeks in a row",
+  Trends' weekly chart and a weekly goal on Home and Trends should all start on Saturday.
+  With the phone in Cairo's time zone, check the week of 30 Oct 2026 (the clocks go back
+  that Friday) groups as one week.
+- **iOS Settings with the data rows.** On the iOS simulator, scroll Settings past Body
+  profile to the Data section: each row should open its screen (export sheet, import,
+  Back up and restore, Recently deleted, erase), and "Back up & sync" and "Pro" under the
+  name should open theirs, each with the AppBar's back chevron.
+
+## P3
+
+- [ ] **Profile on a mid-range Android** (roadmap P3 performance). The budgets:
+  `startWorkout` under 300 ms from the tap on Start to the workout's first frame, and a
+  History edit (correct a set in a finished workout) under 100 ms to the sheet closing
+  with the new value shown. Build with `flutter run --profile` (demo data:
+  `--dart-define=DEMO_DATA=true`, or import a long history) on a phone of the Pixel 6a /
+  Galaxy A54 class, open DevTools › Performance, record the tap, and read the frame
+  timeline (the `startWorkout` reads, the session insert and the first frame of
+  `ActiveSessionScreen`; for the edit, `updateSet` through the rebuilt row). Note the
+  slowest of 3 runs. Only the 20k-set guard in `test/services/large_history_test.dart`
+  runs today (about 12 ms of reads and under 1 ms per edit on the test machine), which
+  says nothing about a phone's disk or GPU.
+- [ ] **Try the set table with 3 gym users before the merge** (roadmap P3 risks). In a
+  real session each: start a routine, log 3 sets with ✓ and 2 with the dock's Log,
+  change a weight by ±2.5 and by typing, rate a set, swipe one away and bring it back,
+  change a set to warm-up from the SET cell, minimise the workout (chevron) and open it
+  again from Home, and finish. Watch for: a ✓ tapped on the wrong row, the dock's Undo
+  being missed (it lasts 10 s), the effort row read as the next set's, and whether the
+  PREVIOUS tap-to-copy is found. Write what each did in `decisions.md` and fix before
+  merging.
+  **Still not run when the P3 merge was staged.** This gate is the owner's: either run it
+  before the orchestrator commits the merge, or record in `decisions.md` that the merge
+  goes first and the trial runs on main afterwards (then reword this step). See
+  decisions.md, "Merge: P3 into main", review round.
+- [ ] **Check the 360 × 640 layout on a device with real insets** (hevy-reference §7.6).
+  `test/screens/session_layout_test.dart` checks it with a 24 dp status bar and a 16 dp
+  home indicator (5 rows in view idle, 4 while resting, the next exercise's name and Log
+  above the home indicator). On a 360 × 640 dp Android (or an emulator with that size and
+  gesture navigation) and on an iPhone SE (375 × 667, no home indicator) at 100% and
+  200% text: start an 8-set exercise and count the rows above the dock, idle and resting;
+  check that Log never moves from the first set to the last, and that nothing is cut off.
+
+## P4 (rest engine, chunk p4a)
+
+The engine, the alerts service and the permission flow are tested on fakes (fake time, a
+fake notification plugin). Nothing has run on a phone yet. The device checklist from
+roadmap §3.17, once the rest bar (P4's UI chunk) is in:
+
+- [ ] **Android 14 with exact alarms denied** (Settings › Apps › Special app access ›
+  Alarms & reminders off): a 2-minute rest gives an inexact alert plus the lock-screen
+  countdown, and after the workout the late-alert card appears if the alert came late
+  (`rest.lateAlertSeen` set).
+- [ ] **A Xiaomi and a Samsung A-series phone**, screen locked, with a 2-minute rest: the
+  alert arrives on time (or the late card explains why not).
+- [ ] **`adb shell am kill com.csen1114.workout_tracker` mid-rest**: the alarm still
+  fires, and reopening the workout from Home restores the rest (`rest.active`).
+- [ ] **API 34**: check what the lock-screen chronometer shows past zero (it keeps
+  counting until the overtime ends or it times out 5 minutes after the end). The
+  roadmap's API 21–23 check (the chronometer counts up there) doesn't apply: `minSdk` is
+  24 (see P1).
+- [ ] **iOS**: the alert arrives with the phone locked, and with the app in front only
+  the sound plays (no banner over the workout).
+
+## Merge: P3 into main
+
+- **The workout in the light theme.** Settings › Appearance › Mode › Light, then start a
+  routine with a warm-up and log through it: W (gold), D (dark blue) and F (red) should
+  read on every row shade, the zebra should show, the current row's bar and ✓ should be
+  the dark gold, and a PR's medal and toast gold, not the plate yellow. Check the rest
+  countdown and the Duration sheet too. Widget tests read the colours, not the screen.
+- **200% text across main's screens on a device.** P3's clamp is 2.0 (P2's was 1.3). At
+  the system's largest text on a 360 dp Android and an iPhone SE, open the drawer,
+  Settings to its end, Back up and restore, Recently deleted, Import, Progress photos,
+  Back up & sync and Pro, a History workout's detail (Change date under the date), and an
+  exercise's details in flight mode (the demo's "Try again" box): nothing should be cut
+  off. `text_scale_test` checks layout overflow only, on Android and iOS widgets.
+- **Minimise, then restore or erase.** With a workout minimised and a rest running,
+  restore a backup (Replace) from Settings › Data: the rest alert should not go off, and
+  Home should show the backup's state. Repeat with "Erase all data".
+
+## Merge: integrated main into p4
+
+- [ ] **The rest notifications' icon on Android.** All three (the end alert on the heads-up
+  and the in-app channel, and the lock-screen countdown) now use main's white stopwatch
+  (`@drawable/ic_stat_rest`) with the plate-red accent. On an Android 13+ phone, start a
+  2-minute rest, lock the phone, and check the status bar and the shade: a stopwatch, not
+  a white square, on the countdown and on the alert when it arrives. Repeat with the app
+  in front (the in-app channel). Use a release build once (`flutter build apk`), so
+  resource shrinking is in play (`res/raw/keep.xml` keeps the icon).
+- [ ] **Erase or restore after a kill mid-rest.** Start a 2-minute rest, then
+  `adb shell am kill com.csen1114.workout_tracker` and open the app again without opening
+  the workout (its alarm is still set: the workout is open). Settings › Data › "Erase all
+  data": the alarm should not go off. Repeat with Back up and restore › Replace, and once
+  with Merge, where it should still go off. Widget tests cover this on a fake alert
+  service only.

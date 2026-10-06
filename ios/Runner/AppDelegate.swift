@@ -17,6 +17,33 @@ import UserNotifications
     UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
     flutterEngine.run()
     GeneratedPluginRegistrant.register(with: flutterEngine)
+    registerBackupExclusion()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  /// `BackupExclusion` in Dart: marks a folder (the demo image cache, the
+  /// safety copies of restores) as left out of iCloud and computer backups,
+  /// so the phone's backup carries what the app's backup file does.
+  private func registerBackupExclusion() {
+    let channel = FlutterMethodChannel(
+      name: "workout_tracker/backup_exclusion",
+      binaryMessenger: flutterEngine.binaryMessenger)
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "exclude", let path = call.arguments as? String else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      var url = URL(fileURLWithPath: path, isDirectory: true)
+      do {
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try url.setResourceValues(values)
+        result(nil)
+      } catch {
+        result(FlutterError(
+          code: "exclude_failed", message: error.localizedDescription, details: path))
+      }
+    }
   }
 }

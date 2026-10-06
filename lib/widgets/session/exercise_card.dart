@@ -18,6 +18,7 @@ import '../barbell.dart';
 import '../buttons.dart';
 import '../common.dart';
 import '../exercise_details_sheet.dart';
+import '../glass.dart';
 import 'exercise_menu.dart';
 import 'exercise_notes_sheet.dart';
 import 'session_actions.dart';
@@ -215,7 +216,6 @@ class SessionExerciseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final c = context.read<ActiveSessionController>();
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final scale = context.select<SettingsController, EffortScale>((s) => s.effortScale);
@@ -227,60 +227,55 @@ class SessionExerciseCard extends StatelessWidget {
     final current = c.currentRowOf(item, exercise: exercise);
     final barbell = item.exercise.equipmentType == 'Barbell';
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: p.cardSurface,
-        borderRadius: BorderRadius.circular(AppRadii.md),
-        border: Border.all(color: p.glassBorder),
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadii.md),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.md, AppSpacing.md, AppSpacing.sm),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _CardHeader(
-                item: item,
-                subtitle: t == null
-                    ? item.exercise.muscleGroup
-                    : '${t.targetSets} × ${t.targetReps} · ${unit.format(t.targetWeight)}',
-                onDetails: () => showExerciseDetails(context, item.exercise),
-                restSeconds: _restShown(c, exercise),
-                onRest: () => _editRest(context),
-                onMenu: () => _openMenu(context, exercise),
-              ),
-              // The sticky note on one line, edited in place (H12); with
-              // none, the ⋮ menu adds one.
-              if (exercise.hasNotes) _NoteLine(exercise: exercise, onTap: () => showExerciseNotes(context, exercise)),
-              SetTable(
-                rows: rows,
-                unit: unit,
-                effortScale: scale,
-                onSelect: (row) => c.focusRow(item, row, exercise: exercise),
-                onLog: (row) => logSet(context, item, row: row),
-                onEdit: (row, field) => editRowValue(context, item, row, field, unit),
-                onSetType: (n) => _pickType(context, n),
-                onRemove: (n) => removeSetWithUndo(context, item, n),
-                onCopyPrevious: (row) {
-                  final prev = row.previous;
-                  if (prev != null) c.copyToRow(item, row.key, prev, exercise: exercise);
-                },
-                bestFor: (row) => _bestFor(context, row, unit),
-              ),
-              _AddSetRow(
-                addSet: _AddSetButton(
-                  exercise: item.exercise.name,
-                  onTap: () => c.addSet(item, exercise: exercise),
-                ),
-                plates: barbell
-                    ? plateSummary(c.rowValues(item, current, exercise: exercise).weightKg, unit)
-                    : null,
-              ),
-              if (barbell) _PlatesDrawing(item: item, current: current, exercise: exercise),
-            ],
+    // Solid, not frosted (P2's `GlassPanel(blur: false)`, hevy-reference
+    // §7.1): the set table reads on a fixed shade ([AppPalette.cardSurface]),
+    // and only the chrome above and below it is glass.
+    return GlassPanel(
+      blur: false,
+      radius: AppRadii.md,
+      padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.md, AppSpacing.md, AppSpacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _CardHeader(
+            item: item,
+            subtitle: t == null
+                ? item.exercise.muscleGroup
+                : '${t.targetSets} × ${t.targetReps} · ${unit.format(t.targetWeight)}',
+            onDetails: () => showExerciseDetails(context, item.exercise),
+            restSeconds: _restShown(c, exercise),
+            onRest: () => _editRest(context),
+            onMenu: () => _openMenu(context, exercise),
           ),
-        ),
+          // The sticky note on one line, edited in place (H12); with
+          // none, the ⋮ menu adds one.
+          if (exercise.hasNotes) _NoteLine(exercise: exercise, onTap: () => showExerciseNotes(context, exercise)),
+          SetTable(
+            rows: rows,
+            unit: unit,
+            effortScale: scale,
+            onSelect: (row) => c.focusRow(item, row, exercise: exercise),
+            onLog: (row) => logSet(context, item, row: row),
+            onEdit: (row, field) => editRowValue(context, item, row, field, unit),
+            onSetType: (n) => _pickType(context, n),
+            onRemove: (n) => removeSetWithUndo(context, item, n),
+            onCopyPrevious: (row) {
+              final prev = row.previous;
+              if (prev != null) c.copyToRow(item, row.key, prev, exercise: exercise);
+            },
+            bestFor: (row) => _bestFor(context, row, unit),
+          ),
+          _AddSetRow(
+            addSet: _AddSetButton(
+              exercise: item.exercise.name,
+              onTap: () => c.addSet(item, exercise: exercise),
+            ),
+            plates: barbell
+                ? plateSummary(c.rowValues(item, current, exercise: exercise).weightKg, unit)
+                : null,
+          ),
+          if (barbell) _PlatesDrawing(item: item, current: current, exercise: exercise),
+        ],
       ),
     );
   }

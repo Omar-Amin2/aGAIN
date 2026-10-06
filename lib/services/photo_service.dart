@@ -17,20 +17,32 @@ class PhotoException implements Exception {
 /// Captures/picks machine photos and stores them in the app's documents
 /// directory. Only a path *relative* to that directory is persisted, since
 /// the absolute container path can change across iOS app updates.
+///
+/// It also opens the camera and library for progress photos, which
+/// `ProgressPhotoStore` keeps.
 class PhotoService {
-  PhotoService._(this._docsDir);
+  PhotoService._(this._docsDir, [ImagePicker? picker]) : _picker = picker ?? ImagePicker();
 
-  /// For tests: a service rooted in the system temp folder.
+  /// For tests: a service rooted in [documents] (the system temp folder by
+  /// default), picking through [picker] (a fake, as the real one needs a
+  /// phone).
   @visibleForTesting
-  factory PhotoService.forTesting() => PhotoService._(Directory.systemTemp);
+  factory PhotoService.forTesting([Directory? documents, ImagePicker? picker]) =>
+      PhotoService._(documents ?? Directory.systemTemp, picker);
 
   static const folder = 'machine_photos';
 
   final Directory _docsDir;
-  final ImagePicker _picker = ImagePicker();
+  final ImagePicker _picker;
+
+  /// The app's documents folder, which stored relative paths start from.
+  Directory get documents => _docsDir;
 
   static Future<PhotoService> init() async =>
       PhotoService._(await getApplicationDocumentsDirectory());
+
+  /// The folder the photos are kept in (a backup copies it whole).
+  Directory get directory => Directory(p.join(_docsDir.path, folder));
 
   File? resolve(String? relativePath) {
     if (relativePath == null || relativePath.isEmpty) return null;
@@ -65,9 +77,43 @@ class PhotoService {
     return relative;
   }
 
+  /// A progress photo from the front camera, as compressed as the library
+  /// ones, or null if the lifter backed out. The file is the picker's
+  /// temporary copy. Throws [PhotoException] on permission problems.
+  Future<XFile?> takeProgressPhoto() => _guard(
+        ImageSource.camera,
+        () => _picker.pickImage(
+          source: ImageSource.camera,
+          preferredCameraDevice: CameraDevice.front,
+          imageQuality: 85,
+          maxWidth: 1440,
+        ),
+      );
+
+  /// Up to [limit] photos from the library; empty if the lifter backed out.
+  /// Throws [PhotoException] on permission problems.
+  Future<List<XFile>> chooseProgressPhotos({required int limit}) => _guard(
+        ImageSource.gallery,
+        () => _picker.pickMultiImage(limit: limit, imageQuality: 85, maxWidth: 1440),
+      );
+
+  static Future<T> _guard<T>(ImageSource source, Future<T> Function() pick) async {
+    try {
+      return await pick();
+    } on PlatformException catch (e) {
+      throw PhotoException(_mapError(e.code, source), e.message);
+    }
+  }
+
   Future<void> delete(String? relativePath) async {
     final f = resolve(relativePath);
     if (f != null) await f.delete();
+  }
+
+  /// Deletes every stored machine photo ("Erase all data").
+  Future<void> deleteAll() async {
+    final dir = Directory(p.join(_docsDir.path, folder));
+    if (await dir.exists()) await dir.delete(recursive: true);
   }
 
   static PhotoFailure _mapError(String code, ImageSource source) {

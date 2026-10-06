@@ -14,6 +14,7 @@ import '../models/workout_session.dart';
 import '../state/history_store.dart';
 import '../state/routine_store.dart';
 import 'pr_service.dart';
+import 'previous_performance.dart';
 
 /// One exercise of a workout as its set table stood at the finish: what
 /// the stored sets alone can't tell (rows the lifter added, removed or
@@ -580,8 +581,11 @@ class RoutineFromSession {
 
   /// The items of a new routine [routineId] from a workout's [sets]: its
   /// exercises in the order they were done, each with its working sets,
-  /// warm-ups and most frequent weight × reps. [restFor] gives each its
-  /// rest.
+  /// warm-ups and most frequent weight × reps, and the supersets an
+  /// imported workout had (as main's importer plans them,
+  /// [RoutineExercise.withSupersets]). An exercise an import has on two
+  /// cards is one item, its cards' sets in a row ([numberedAsOneCard]).
+  /// [restFor] gives each its rest.
   static List<RoutineExercise> items({
     required String routineId,
     required List<SetEntry> sets,
@@ -589,10 +593,11 @@ class RoutineFromSession {
     String Function()? newId,
   }) {
     final byExercise = <String, List<SetEntry>>{};
-    for (final s in sets) {
+    for (final s in numberedAsOneCard(sets)) {
       byExercise.putIfAbsent(s.exerciseId, () => []).add(s);
     }
     final out = <RoutineExercise>[];
+    final groups = <int?>[];
     for (final id in RoutineChangeSet.exercisesInOrder(sets)) {
       final mine = [...byExercise[id]!]..sort((a, b) => a.setNumber.compareTo(b.setNumber));
       final item = RoutineChangeSet._itemFrom(
@@ -603,9 +608,11 @@ class RoutineFromSession {
         order: out.length,
         restSeconds: restFor(id),
       );
-      if (item != null) out.add(item);
+      if (item == null) continue;
+      out.add(item);
+      groups.add(mine.map((s) => s.supersetGroup).nonNulls.firstOrNull);
     }
-    return out;
+    return RoutineExercise.withSupersets(out, groups);
   }
 
   /// Saves [session] ([sets] are its sets) as a new routine named [name]

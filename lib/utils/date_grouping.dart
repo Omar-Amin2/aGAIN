@@ -12,17 +12,19 @@ class SessionGroup {
   final List<WorkoutSession> sessions;
 }
 
-/// Groups sessions (any order) into day / week (Mon-start) / month buckets,
-/// newest bucket first, sessions newest first within a bucket.
+/// Groups sessions (any order) into day / week / month buckets, newest
+/// bucket first, sessions newest first within a bucket. Weeks start on
+/// [firstWeekday] (Settings' "Week starts on").
 List<SessionGroup> groupSessions(
   List<WorkoutSession> sessions,
   HistoryPeriod period, {
   DateTime? now,
+  int firstWeekday = DateTime.monday,
 }) {
   final today = now ?? DateTime.now();
   DateTime keyOf(DateTime d) => switch (period) {
         HistoryPeriod.day => DateTime(d.year, d.month, d.day),
-        HistoryPeriod.week => StatsService.startOfWeek(d),
+        HistoryPeriod.week => StatsService.startOfWeek(d, firstWeekday: firstWeekday),
         HistoryPeriod.month => DateTime(d.year, d.month),
       };
 
@@ -35,13 +37,13 @@ List<SessionGroup> groupSessions(
     for (final k in keys)
       SessionGroup(
         k,
-        _label(k, period, today),
+        _label(k, period, today, firstWeekday),
         map[k]!..sort((a, b) => b.date.compareTo(a.date)),
       ),
   ];
 }
 
-String _label(DateTime k, HistoryPeriod period, DateTime now) {
+String _label(DateTime k, HistoryPeriod period, DateTime now, int firstWeekday) {
   switch (period) {
     case HistoryPeriod.day:
       final today = DateTime(now.year, now.month, now.day);
@@ -50,9 +52,9 @@ String _label(DateTime k, HistoryPeriod period, DateTime now) {
       if (diff == 1) return 'Yesterday';
       return DateFormat(k.year == now.year ? 'EEE, MMM d' : 'EEE, MMM d, y').format(k);
     case HistoryPeriod.week:
-      final thisWeek = StatsService.startOfWeek(now);
+      final thisWeek = StatsService.startOfWeek(now, firstWeekday: firstWeekday);
       if (k == thisWeek) return 'This week';
-      if (thisWeek.difference(k).inDays == 7) return 'Last week';
+      if (k == DateTime(thisWeek.year, thisWeek.month, thisWeek.day - 7)) return 'Last week';
       return 'Week of ${DateFormat(k.year == now.year ? 'MMM d' : 'MMM d, y').format(k)}';
     case HistoryPeriod.month:
       if (k.year == now.year && k.month == now.month) return 'This month';
@@ -69,4 +71,58 @@ String relativeDay(DateTime d, {DateTime? now}) {
   if (diff == 1) return 'Yesterday';
   if (diff < 7) return DateFormat('EEEE').format(d);
   return DateFormat(d.year == n.year ? 'MMM d' : 'MMM d, y').format(d);
+}
+
+/// When a routine was last done, as its card says it: "Last done today",
+/// "Last done yesterday", "Last done Tue" within the week, "Last done
+/// Mar 3" before that, and "Not done yet" for null.
+String lastDoneLabel(DateTime? d, {DateTime? now}) {
+  if (d == null) return 'Not done yet';
+  final n = now ?? DateTime.now();
+  // Calendar days, counted in UTC so a daylight-saving change can't make a
+  // day 23 hours long.
+  final diff =
+      DateTime.utc(n.year, n.month, n.day).difference(DateTime.utc(d.year, d.month, d.day)).inDays;
+  final when = switch (diff) {
+    <= 0 => 'today',
+    1 => 'yesterday',
+    < 7 => DateFormat.E().format(d),
+    _ => DateFormat(d.year == n.year ? 'MMM d' : 'MMM d, y').format(d),
+  };
+  return 'Last done $when';
+}
+
+/// Calendar days from [from] to [to] (both as dates), counted in UTC so a
+/// daylight-saving change can't make a day 23 hours long.
+int _daysBetween(DateTime from, DateTime to) =>
+    DateTime.utc(to.year, to.month, to.day).difference(DateTime.utc(from.year, from.month, from.day)).inDays;
+
+/// Weeks in a row (starting on [firstWeekday], as History's weeks) with at
+/// least one workout on [dates], ending with this week. This week joins the
+/// streak once trained; until then the streak runs to last week, so the
+/// first morning of a week doesn't read 0.
+int weekStreak(Iterable<DateTime> dates,
+    {required DateTime now, int firstWeekday = DateTime.monday}) {
+  final weeks = {for (final d in dates) StatsService.startOfWeek(d, firstWeekday: firstWeekday)};
+  DateTime before(DateTime w) => DateTime(w.year, w.month, w.day - 7);
+  var week = StatsService.startOfWeek(now, firstWeekday: firstWeekday);
+  if (!weeks.contains(week)) week = before(week);
+  var n = 0;
+  while (weeks.contains(week)) {
+    n++;
+    week = before(week);
+  }
+  return n;
+}
+
+/// Whole days since the latest of [dates]: 0 when trained today, null
+/// with no workout at all.
+int? restDays(Iterable<DateTime> dates, {required DateTime now}) {
+  DateTime? last;
+  for (final d in dates) {
+    if (last == null || d.isAfter(last)) last = d;
+  }
+  if (last == null) return null;
+  final days = _daysBetween(last, now);
+  return days < 0 ? 0 : days;
 }

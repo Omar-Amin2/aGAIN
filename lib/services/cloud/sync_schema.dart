@@ -278,6 +278,26 @@ class SyncSchema {
     'users': 'Local sign-in stand-in from before accounts; removed in P9.',
     'android_metadata': 'SQLite/Android internal.',
     'sqlite_sequence': 'SQLite internal.',
+    'import_batches': "This phone's undo log for its Strong/Hevy imports (what each run "
+        'created and the aliases it learned). Undo runs on the phone that imported; its '
+        'deletes reach the other phones as tombstones, and the workouts themselves sync.',
+    'exercise_aliases': "What another app calls one of our exercises, learned when this "
+        "phone's import was reviewed: import matching memory, not training data. It is keyed "
+        'by name rather than a UUID, and the next import on another phone asks again.',
+  };
+
+  /// The lifter's stores outside SQLite (P2's Hive boxes, by name), which
+  /// sync leaves on this phone, and why. The engine syncs SQLite rows only
+  /// ([entities]); `AppStorage.entries` lists each box, and its test fails
+  /// on a box that is neither here nor synced. The backup file and Android's
+  /// device transfer carry them to a new phone.
+  static const localOnlyStores = <String, String>{
+    'favorites': 'Starred exercise ids in a Hive box, outside the tables the engine syncs. '
+        'P9 can sync them as a field set (last writer wins per star) once it has a '
+        'document for them; until then each phone keeps its own stars.',
+    'progress_photos': 'Progress photo records whose images are files on this phone '
+        '(documents/progress). Syncing them needs file storage (Cloud Storage, not '
+        'Firestore) and its own consent text, as body photos are sensitive: P9 or later.',
   };
 
   /// Columns every synced table gets in v7 that are bookkeeping, not data.
@@ -412,6 +432,9 @@ class SyncSchema {
         ),
       ),
       SyncField('program_day', 'programDay', SyncFieldType.integer, since: 4),
+      // The folder the lifter filed it in (hevy-reference H15); null is "My
+      // routines". Last writer wins with the rest of the routine.
+      SyncField('folder', 'folder', SyncFieldType.text, since: 5),
     ],
     children: SyncChildSpec(
       table: 'routine_exercises',
@@ -466,15 +489,19 @@ class SyncSchema {
       SyncField('paused_at', 'pausedAt', SyncFieldType.integer, since: 4),
       SyncField('paused_seconds', 'pausedSeconds', SyncFieldType.integer, since: 4),
       SyncField('deleted_at', 'deletedAt', SyncFieldType.integer, since: 4),
+      // Where an imported workout came from and its identity there, so a
+      // re-import on any phone adds nothing (idx_workout_sessions_import).
       SyncField('import_source', 'importSource', SyncFieldType.text, since: 5),
       SyncField('import_key', 'importKey', SyncFieldType.text, since: 5),
-      SyncField('import_batch', 'importBatch', SyncFieldType.text, since: 5),
       SyncField('notes', 'notes', SyncFieldType.text, since: 5),
       SyncField('device_id', 'writerDeviceId', SyncFieldType.text, since: 7),
     ],
     localOnly: {
       'last_active_at': 'A heartbeat for the away gap on the device running the '
           'workout; syncing it would push the session on every touch.',
+      'import_batch': 'Points at this phone\'s import_batches row (local-only, '
+          'ON DELETE CASCADE): another phone has no such row, so its foreign key '
+          'would refuse the workout. Undo by batch stays on the phone that imported.',
     },
   );
 
@@ -516,7 +543,8 @@ class SyncSchema {
     entity: SyncEntity.goal,
     table: 'goals',
     collection: 'goals',
-    rule: 'Created and deleted, never edited, so there is nothing to conflict.',
+    rule: 'Created and deleted; the only edit is an exercise merge pointing it at '
+        'the merged exercise. Last writer wins.',
     fields: [
       SyncField('type', 'type', SyncFieldType.text, required: true),
       SyncField('target_value', 'targetValue', SyncFieldType.real, required: true),

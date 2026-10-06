@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import 'app_routes.dart';
+import 'config/app_info.dart';
 import 'screens/main_shell.dart';
 import 'screens/welcome_screen.dart';
 import 'state/settings_controller.dart';
@@ -22,24 +24,26 @@ class WorkoutTrackerApp extends StatelessWidget {
   Widget build(BuildContext context) {
     // Only what the theme is built from: typing a name in Settings mustn't
     // rebuild the whole app.
-    final palette = context.select<SettingsController, AppPalette>((s) => s.palette);
+    final presetId = context.select<SettingsController, String>((s) => s.palette.id);
     final backdrop = context.select<SettingsController, BackdropStyle>((s) => s.backdrop);
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      // Edge-to-edge: the app draws behind both system bars on Android.
-      value: SystemUiOverlayStyle.light.copyWith(
-        statusBarColor: Colors.transparent,
-        systemNavigationBarColor: Colors.transparent,
-        systemNavigationBarDividerColor: Colors.transparent,
-        systemNavigationBarContrastEnforced: false,
-      ),
-      child: MaterialApp(
-        title: 'Workout Tracker',
-        debugShowCheckedModeBanner: false,
-        theme: buildAppTheme(palette, backdrop: backdrop),
-        home: const AppGate(),
+    final themeMode = context.select<SettingsController, ThemeMode>((s) => s.themeMode);
+    return MaterialApp(
+      title: AppInfo.name,
+      debugShowCheckedModeBanner: false,
+      theme: buildAppTheme(AppPalettes.resolve(presetId, Brightness.light), backdrop: backdrop),
+      darkTheme: buildAppTheme(AppPalettes.resolve(presetId, Brightness.dark), backdrop: backdrop),
+      themeMode: themeMode,
+      // Named routes (`app_routes.dart`); '/' is AppGate.
+      initialRoute: AppRoutes.home,
+      routes: AppRoutes.table,
+      onUnknownRoute: AppRoutes.unknown,
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        // Here, under the theme, "System" is already resolved to light or
+        // dark, so the status bar icons match what is drawn under them.
+        value: appOverlayStyle(Theme.of(context).brightness),
         // Honour the user's text size up to 200% (roadmap P3 item 12);
         // layouts are tested there on a 360 × 640 phone.
-        builder: (context, child) => MediaQuery.withClampedTextScaling(
+        child: MediaQuery.withClampedTextScaling(
           maxScaleFactor: WorkoutTrackerApp.maxTextScale,
           child: OrientationPolicy(child: KeyboardDismissScope(child: child!)),
         ),

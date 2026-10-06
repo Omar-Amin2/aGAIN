@@ -106,6 +106,36 @@ void main() {
     expect(find.byType(TextField), findsNothing, reason: 'the sheet closed');
   });
 
+  testWidgets('an imported workout with an exercise on two cards repeats both blocks',
+      (tester) async {
+    // Hevy and Strong number each card from 1 (`SetEntry.occurrence`).
+    final app = await pumpApp(tester);
+    final session = WorkoutSession(
+        id: 'hevy', date: date, durationSeconds: 3000, name: 'Push',
+        finishedAt: date.add(const Duration(minutes: 50)));
+    await app.sessions.insertSession(session);
+    for (final card in [0, 1]) {
+      for (var n = 1; n <= 3; n++) {
+        await app.sessions.insertSet(SetEntry(
+          id: 'hevy-$card-$n', sessionId: 'hevy', exerciseId: 'seed-bench-press',
+          actualReps: card == 0 ? 5 : 10, actualWeight: card == 0 ? 100 : 60, setNumber: n,
+          occurrence: card, loggedAt: date.add(Duration(minutes: card * 20 + n))));
+      }
+    }
+    await app.history.load();
+    await openDetail(tester, app.history.sessions.single);
+    await tester.ensureVisible(find.text('Repeat workout'));
+    await tester.tap(find.text('Repeat workout'));
+    await tester.pumpAndSettle();
+
+    final c = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
+    final bench = c.exercises.single;
+    expect(bench.plan, hasLength(6), reason: 'both cards, one after the other');
+    expect([for (final s in bench.previous!.sets) (s.setNumber, s.actualWeight, s.actualReps)], [
+      (1, 100.0, 5), (2, 100.0, 5), (3, 100.0, 5), (4, 60.0, 10), (5, 60.0, 10), (6, 60.0, 10),
+    ]);
+  });
+
   testWidgets('only finished workouts offer them', (tester) async {
     final app = await pumpApp(tester);
     final open = WorkoutSession(id: 'open', date: date, durationSeconds: 0);

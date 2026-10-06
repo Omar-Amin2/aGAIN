@@ -10,12 +10,15 @@
 //   });
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -39,21 +42,33 @@ import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
 import 'package:workout_tracker/screens/workout_summary_screen.dart';
+import 'package:workout_tracker/services/app_storage.dart';
+import 'package:workout_tracker/services/backup/backup_service.dart';
 import 'package:workout_tracker/services/billing/entitlement_cache.dart';
 import 'package:workout_tracker/services/billing/fake_billing.dart';
 import 'package:workout_tracker/services/billing/preview_ledger.dart';
 import 'package:workout_tracker/services/cloud/fake_auth_service.dart';
+import 'package:workout_tracker/services/data_eraser.dart';
 import 'package:workout_tracker/services/demo_service.dart';
+import 'package:workout_tracker/services/document_picker.dart';
+import 'package:workout_tracker/services/export/csv_export_service.dart';
+import 'package:workout_tracker/services/file_sharer.dart';
+import 'package:workout_tracker/services/import/import_service.dart';
 import 'package:workout_tracker/services/legacy_auth_migration.dart';
 import 'package:workout_tracker/services/photo_service.dart';
+import 'package:workout_tracker/services/routine_share.dart';
+import 'package:workout_tracker/services/temporary_files.dart';
 import 'package:workout_tracker/services/upsell_policy.dart';
 import 'package:workout_tracker/state/account_controller.dart';
 import 'package:workout_tracker/state/account_links.dart';
 import 'package:workout_tracker/state/active_session_controller.dart';
+import 'package:workout_tracker/state/favorites_store.dart';
 import 'package:workout_tracker/state/goal_store.dart';
 import 'package:workout_tracker/state/history_store.dart';
 import 'package:workout_tracker/state/library_store.dart';
 import 'package:workout_tracker/state/pro_controller.dart';
+import 'package:workout_tracker/state/progress_photo_store.dart';
+import 'package:workout_tracker/state/rest_store.dart';
 import 'package:workout_tracker/state/rest_timer_controller.dart';
 import 'package:workout_tracker/state/routine_store.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
@@ -185,6 +200,58 @@ class UnavailableCloud extends CloudBootstrap {
   Future<bool> retry() async => false;
 }
 
+/// Records what would have gone to the share sheet.
+class FakeFileSharer implements FileSharer {
+  /// Each shared file's path, with the contents it had when shared.
+  final shared = <(String path, List<int> bytes, String mimeType)>[];
+
+  /// When set, sharing throws this.
+  Object? error;
+
+  /// What the lifter does with the sheet: by default, picks a target.
+  ShareOutcome outcome = ShareOutcome.shared;
+
+  @override
+  Future<ShareOutcome> shareFile(File file,
+      {required String mimeType, String? subject, Rect? origin}) async {
+    if (error != null) throw error!;
+    shared.add((file.path, file.readAsBytesSync(), mimeType));
+    return outcome;
+  }
+
+  /// Each shared text, in order.
+  final sharedText = <String>[];
+
+  @override
+  Future<ShareOutcome> shareText(String text, {String? subject, Rect? origin}) async {
+    if (error != null) throw error!;
+    sharedText.add(text);
+    return outcome;
+  }
+}
+
+/// Hands the import screen [next] instead of opening the system picker.
+class FakeDocumentPicker implements DocumentPicker {
+  /// What the next pick returns; null is a closed picker.
+  PickedDocument? next;
+
+  /// When set, picking throws this.
+  Object? error;
+
+  int picks = 0;
+
+  @override
+  Future<PickedDocument?> pickDocument() async {
+    picks++;
+    if (error != null) throw error!;
+    return next;
+  }
+}
+
+/// Runs a background computation in place: work on another isolate never
+/// finishes under `testWidgets`' fake time.
+Future<R> runInPlace<R>(FutureOr<R> Function() computation) async => computation();
+
 /// A [SessionRepository] whose writes can be told to fail or to wait, for
 /// the paths a real database rarely takes.
 class FlakySessionRepository extends SessionRepository {
@@ -259,6 +326,15 @@ class FlakySessionRepository extends SessionRepository {
     if (failDelete) throw StateError('delete failed (test)');
     return super.deleteSession(sessionId);
   }
+
+  /// Makes moving a workout (a new date or length) fail.
+  bool failTiming = false;
+
+  @override
+  Future<void> updateTiming(String id, {DateTime? start, int? durationSeconds}) async {
+    if (failTiming) throw StateError('timing update failed (test)');
+    return super.updateTiming(id, start: start, durationSeconds: durationSeconds);
+  }
 }
 
 /// An [ExerciseRepository] whose writes can be told to fail.
@@ -285,16 +361,23 @@ class FlakyExerciseRepository extends ExerciseRepository {
   }
 }
 
-/// A [GoalRepository] whose inserts can be told to fail.
+/// A [GoalRepository] whose inserts and updates can be told to fail.
 class FlakyGoalRepository extends GoalRepository {
   FlakyGoalRepository(super.db);
 
   bool failInsert = false;
+  bool failUpdate = false;
 
   @override
   Future<void> insert(Goal goal) async {
     if (failInsert) throw StateError('insert failed (test)');
     return super.insert(goal);
+  }
+
+  @override
+  Future<void> update(Goal goal) async {
+    if (failUpdate) throw StateError('update failed (test)');
+    return super.update(goal);
   }
 }
 
@@ -334,9 +417,17 @@ class FakeClock {
   T run<T>(T Function() body) => withClock(Clock(now), body);
 }
 
+/// The bundled exercise library (`assets/data/exercises.json`), read once.
+LibrarySeed get bundledLibrary =>
+    _bundled ??= LibrarySeed.parse(File(LibrarySeed.asset).readAsStringSync());
+LibrarySeed? _bundled;
+
 /// A fresh database at the latest schema, in memory and closed when the test
 /// ends. It runs on the test's own isolate, so it also works inside
 /// `testWidgets`, where work on another isolate never completes.
+///
+/// sqflite keeps one open database per path, so a second call in the same
+/// test returns the first database; a second one needs a file.
 Future<DatabaseHelper> openTestDatabase({LibrarySeed library = LibrarySeed.empty}) async {
   sqfliteFfiInit();
   final helper = await DatabaseHelper.open(
@@ -374,6 +465,31 @@ Future<DatabaseHelper> openUpgradedV3Database(Future<void> Function(Database db)
   return helper;
 }
 
+var _favoritesBoxes = 0;
+
+/// Favorites in a Hive box held in memory, closed when the test ends: no
+/// file, so it works in `testWidgets`' fake time. Each call gets its own
+/// box, so tests can't see each other's stars.
+Future<FavoritesStore> openTestFavorites() async {
+  final box = await Hive.openBox<dynamic>('test-favorites-${_favoritesBoxes++}',
+      bytes: Uint8List(0));
+  addTearDown(box.close);
+  return FavoritesStore(box);
+}
+
+var _photoBoxes = 0;
+
+/// Progress photos in a Hive box held in memory (closed when the test
+/// ends), with their files in a fresh temporary folder (deleted then): the
+/// documents folder of [pumpApp]'s `PhotoService`. [canSave] false is the
+/// store a damaged box leaves.
+Future<ProgressPhotoStore> openTestProgressPhotos(Directory documents, {bool canSave = true}) async {
+  final box = await Hive.openBox<dynamic>('test-progress-photos-${_photoBoxes++}',
+      bytes: Uint8List(0));
+  addTearDown(box.close);
+  return ProgressPhotoStore(box, documents, canSave: canSave);
+}
+
 /// The running app from [pumpApp], with everything it was built from so
 /// tests can arrange data and check what was saved.
 class AppHarness {
@@ -393,6 +509,15 @@ class AppHarness {
     required this.account,
     required this.billing,
     required this.pro,
+    required this.sharer,
+    required this.eraser,
+    required this.photos,
+    required this.picker,
+    required this.importer,
+    required this.backup,
+    required this.favorites,
+    required this.progressPhotos,
+    required this.documents,
   });
 
   final DatabaseHelper db;
@@ -418,6 +543,27 @@ class AppHarness {
   /// The test store behind [pro], in the US.
   final FakeBilling billing;
   final ProController pro;
+
+  final FakeFileSharer sharer;
+  final DataEraser eraser;
+  final PhotoService photos;
+
+  /// What the import screen's "Choose CSV file" gets.
+  final FakeDocumentPicker picker;
+  final ImportService importer;
+
+  /// Writes its files under [documents] (`share/`, `backups/`).
+  final BackupService backup;
+
+  final FavoritesStore favorites;
+  final ProgressPhotoStore progressPhotos;
+
+  /// The app's documents folder (temporary, deleted after the test): what
+  /// [photos] and [progressPhotos] store in, and this test's own.
+  final Directory documents;
+
+  /// [documents], by the name the data tests use.
+  Directory get photoDir => documents;
 }
 
 /// The name [pumpApp] gives the lifter unless told otherwise.
@@ -436,7 +582,12 @@ const testLifterName = 'Test Lifter';
 /// goes through `LegacyAuthMigration` as on a phone.
 ///
 /// [sessionRepository], [exerciseRepository] and [goalRepository] replace
-/// those repositories, e.g. with ones that fail on purpose.
+/// those repositories, e.g. with ones that fail on purpose; [importService]
+/// replaces the importer. [imagePicker] stands in for the camera and photo
+/// library. [librarySeed] is the exercise library to add to the 10 core
+/// exercises ([bundledLibrary] for the app's own). [photoBoxOpens] false
+/// starts the progress photos as a damaged box leaves them: in memory,
+/// adding off.
 ///
 /// The optional account and Pro start after the first frame, as in `main`,
 /// on [FakeAuthService] and [FakeBilling]. With [accountsReady] false the
@@ -447,11 +598,15 @@ Future<AppHarness> pumpApp(
   bool accountsReady = true,
   Map<String, Object> prefs = const {},
   Size size = phoneSize,
+  LibrarySeed librarySeed = LibrarySeed.empty,
   Future<void> Function(Database db)? seed,
   Future<void> Function(Database db)? v3Seed,
   SessionRepository Function(Database db)? sessionRepository,
   ExerciseRepository Function(Database db)? exerciseRepository,
   GoalRepository Function(Database db)? goalRepository,
+  ImportService Function(Database db)? importService,
+  ImagePicker? imagePicker,
+  bool photoBoxOpens = true,
 }) async {
   assert(seed == null || v3Seed == null, 'Seed one database, not both');
   tester.view.physicalSize = size * 3;
@@ -464,7 +619,7 @@ Future<AppHarness> pumpApp(
   });
   final sharedPrefs = await SharedPreferences.getInstance();
   final dbHelper = v3Seed == null
-      ? await openTestDatabase()
+      ? await openTestDatabase(library: librarySeed)
       // A file, whose open waits on real I/O that fake time never finishes.
       : (await tester.runAsync(() => openUpgradedV3Database(v3Seed)))!;
   final db = dbHelper.db;
@@ -475,10 +630,16 @@ Future<AppHarness> pumpApp(
     Directory(p.join(Directory.systemTemp.path, 'workout_tracker_test_demos')),
     MockClient((_) async => http.Response('', 404)),
   );
-  final photos = PhotoService.forTesting();
+  // Its own folder, so erasing photos in one test can't touch another's.
+  final documents = Directory.systemTemp.createTempSync('wt_documents');
+  addTearDown(() {
+    if (documents.existsSync()) documents.deleteSync(recursive: true);
+  });
+  final photos = PhotoService.forTesting(documents, imagePicker);
   final alerts = FakeRestAlerts();
   final sessionRepo = sessionRepository?.call(db) ?? SessionRepository(db);
   await sessionRepo.pruneEmptySessions();
+  await sessionRepo.purgeDeleted();
   // Onboarded first, so [seed] data is a current lifter's, not a legacy
   // install's.
   final training = TrainingProfile(sharedPrefs);
@@ -517,6 +678,40 @@ Future<AppHarness> pumpApp(
     auth.dispose();
   });
   await Future.wait([library.load(), routines.load(), history.load(), goals.load()]);
+  final favorites = await openTestFavorites();
+  final progressPhotos = await openTestProgressPhotos(documents, canSave: photoBoxOpens);
+  linkFavoritesToLibrary(library, favorites);
+  final csvExport = CsvExportService(db,
+      directory: () async => Directory(p.join(documents.path, 'exports')),
+      runInBackground: runInPlace);
+  final backup = BackupService.standard(
+    db: db,
+    prefs: sharedPrefs,
+    machinePhotos: () async => photos.directory,
+    shareDirectory: () async => Directory(p.join(documents.path, 'share')),
+    safetyDirectory: () async => Directory(p.join(documents.path, BackupService.folder)),
+    runInBackground: runInPlace,
+  );
+  final routineFiles =
+      RoutineShareFiles(directory: () async => Directory(p.join(documents.path, 'routines')));
+  final eraser = DataEraser(
+      db: db, prefs: sharedPrefs, photos: photos, loadLibrary: () async => LibrarySeed.empty);
+  // The app's own erase steps, on this test's folders.
+  AppStorage.register(
+    eraser: eraser,
+    backup: backup,
+    exports: csvExport,
+    routineFiles: routineFiles,
+    temporaryFiles:
+        TemporaryFiles(directory: () async => Directory(p.join(documents.path, 'temporary'))),
+    favorites: favorites,
+    progressPhotos: progressPhotos,
+  );
+  // As `main` adds it: a rest no timer holds (an earlier run's) goes too.
+  eraser.addStep(RestStore.eraseStep, () => stopRest(alerts: alerts, store: settings.rest));
+  final sharer = FakeFileSharer();
+  final picker = FakeDocumentPicker();
+  final importer = importService?.call(db) ?? ImportService(db, runInBackground: runInPlace);
 
   startCloudAfterFirstFrame(pro: pro, account: account);
   await tester.pumpWidget(MultiProvider(
@@ -536,6 +731,15 @@ Future<AppHarness> pumpApp(
       goals: goals,
       pro: pro,
       account: account,
+      csvExport: csvExport,
+      eraser: eraser,
+      fileSharer: sharer,
+      importService: importer,
+      documentPicker: picker,
+      backup: backup,
+      routineFiles: routineFiles,
+      favorites: favorites,
+      progressPhotos: progressPhotos,
     ),
     child: const WorkoutTrackerApp(),
   ));
@@ -557,6 +761,15 @@ Future<AppHarness> pumpApp(
     account: account,
     billing: billing,
     pro: pro,
+    sharer: sharer,
+    eraser: eraser,
+    photos: photos,
+    picker: picker,
+    importer: importer,
+    backup: backup,
+    favorites: favorites,
+    progressPhotos: progressPhotos,
+    documents: documents,
   );
 }
 
