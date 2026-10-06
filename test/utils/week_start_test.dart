@@ -199,12 +199,14 @@ void main() {
         // P4's switches, fields there too.
         'settings.restTimersEnabled': false,
         'settings.restLockScreen': false,
+        'settings.keepScreenAwake': false,
       });
       final prefs = await SharedPreferences.getInstance();
       final settings = SettingsController(prefs, defaultWeekStart: sat);
       expect((settings.prefillFrom, settings.effortScale, settings.platesExpanded),
           (PrefillFrom.routineTarget, EffortScale.rir, true));
       expect((settings.restTimersEnabled, settings.restLockScreen), (false, false));
+      expect(settings.keepScreenAwake, isFalse);
       var notified = 0;
       settings.addListener(() => notified++);
       await prefs.clear();
@@ -213,6 +215,7 @@ void main() {
       expect((settings.prefillFrom, settings.effortScale, settings.platesExpanded),
           (PrefillFrom.lastTime, EffortScale.rpe, false));
       expect((settings.restTimersEnabled, settings.restLockScreen), (true, true));
+      expect(settings.keepScreenAwake, isTrue);
       expect(notified, 1);
     });
   });

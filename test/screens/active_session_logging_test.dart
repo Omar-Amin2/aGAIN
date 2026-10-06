@@ -2,10 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:workout_tracker/db/repositories/session_repository.dart';
 import 'package:workout_tracker/models/exercise.dart';
-import 'package:workout_tracker/models/set_entry.dart';
-import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
@@ -216,86 +213,6 @@ void main() {
     unawaited(startWorkout(tester.element(find.byType(MainShell)), routine: testRoutine));
     await tester.pumpAndSettle();
     expect(find.byType(ActiveSessionScreen), findsOneWidget);
-  });
-
-  testWidgets('notification permission is asked once, before the first workout opens',
-      (tester) async {
-    final app = await pumpApp(tester);
-    await app.routines.save(testRoutine, testRoutineItems);
-    app.alerts.permissionGate = Completer<void>();
-
-    unawaited(startWorkout(tester.element(find.byType(MainShell)), routine: testRoutine));
-    await tester.pump();
-    expect(app.alerts.permissionRequests, 1);
-    expect(find.byType(ActiveSessionScreen), findsNothing, reason: 'asked before the session');
-    expect(await app.sessions.getSessions(), isEmpty, reason: 'the prompt is not workout time');
-
-    app.alerts.permissionGate!.complete();
-    await tester.pumpAndSettle();
-    expect(find.byType(ActiveSessionScreen), findsOneWidget);
-    expect(app.settings.restPermissionAsked, isTrue);
-    expect(app.prefs.getBool('rest.permissionAsked'), isTrue);
-
-    // Logging and resting never prompt.
-    await tester.tap(find.text('Log set 1'));
-    await tester.pump();
-    expect(app.alerts.calls, ['schedule 90s Back Squat']);
-    await tester.tap(find.text('Finish'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Finish').last);
-    await tester.pumpAndSettle();
-    await leaveSummary(tester);
-
-    // The next workout opens straight away.
-    unawaited(startWorkout(tester.element(find.byType(MainShell)), routine: testRoutine));
-    await tester.pumpAndSettle();
-    expect(find.byType(ActiveSessionScreen), findsOneWidget);
-    expect(app.alerts.permissionRequests, 1);
-  });
-
-  testWidgets('resuming a workout from an older build asks once, before it opens',
-      (tester) async {
-    // Interrupted before this build's prompt existed: alerts on, never asked.
-    final started = DateTime(2026, 1, 5, 18);
-    final app = await pumpApp(tester, seed: (db) async {
-      final repo = SessionRepository(db);
-      await repo.insertSession(WorkoutSession(id: 'open', date: started, durationSeconds: 0));
-      await repo.insertSet(const SetEntry(
-          id: 'set-1',
-          sessionId: 'open',
-          exerciseId: 'seed-back-squat',
-          actualReps: 5,
-          actualWeight: 100,
-          setNumber: 1));
-    });
-    final open = app.history.inProgress.single;
-    app.alerts.permissionGate = Completer<void>();
-
-    unawaited(resumeWorkout(tester.element(find.byType(MainShell)), open));
-    await tester.pump();
-    expect(app.alerts.permissionRequests, 1);
-    expect(find.byType(ActiveSessionScreen), findsNothing, reason: 'asked before it opens');
-
-    app.alerts.permissionGate!.complete();
-    await tester.pumpAndSettle();
-    expect(find.byType(ActiveSessionScreen), findsOneWidget);
-    expect(find.text('Log set 2'), findsOneWidget, reason: 'it carries on from set 1');
-    expect(app.prefs.getBool('rest.permissionAsked'), isTrue);
-
-    // Leave it unfinished, then resume again: no second prompt.
-    Navigator.of(tester.element(find.text('Log set 2'))).pop();
-    await tester.pumpAndSettle();
-    expect(find.byType(ActiveSessionScreen), findsNothing);
-    unawaited(resumeWorkout(tester.element(find.byType(MainShell)), open));
-    await tester.pumpAndSettle();
-    expect(find.byType(ActiveSessionScreen), findsOneWidget);
-    expect(app.alerts.permissionRequests, 1);
-  });
-
-  testWidgets('with rest alerts off, the first workout doesn\'t ask', (tester) async {
-    final s = await pumpSession(tester, prefs: {'settings.restAlerts': false});
-    expect(s.alerts.permissionRequests, 0);
-    expect(s.app.settings.restPermissionAsked, isFalse, reason: 'asked once alerts are on');
   });
 
   testWidgets('the alerts switch is read when each rest starts', (tester) async {

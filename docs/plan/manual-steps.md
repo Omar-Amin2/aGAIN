@@ -601,23 +601,53 @@ catch the ones marked (test); the rest need doing by hand.
 ## P4 (rest engine, chunk p4a)
 
 The engine, the alerts service and the permission flow are tested on fakes (fake time, a
-fake notification plugin). Nothing has run on a phone yet. The device checklist from
-roadmap §3.17, once the rest bar (P4's UI chunk) is in:
+fake notification plugin). Nothing has run on a phone yet. Roadmap §3.17's device checklist,
+now that the whole UI is in (the panel, the cards and Settings › Rest timer, chunk p4d). Use
+a 2-minute rest throughout: Settings › Rest timer › Default rest › Big lifts › 2:00, then a
+fresh workout with a barbell lift.
 
-- [ ] **Android 14 with exact alarms denied** (Settings › Apps › Special app access ›
-  Alarms & reminders off): a 2-minute rest gives an inexact alert plus the lock-screen
-  countdown, and after the workout the late-alert card appears if the alert came late
-  (`rest.lateAlertSeen` set).
-- [ ] **A Xiaomi and a Samsung A-series phone**, screen locked, with a 2-minute rest: the
-  alert arrives on time (or the late card explains why not).
-- [ ] **`adb shell am kill com.csen1114.workout_tracker` mid-rest**: the alarm still
-  fires, and reopening the workout from Home restores the rest (`rest.active`).
+- [ ] **Android 14 with exact alarms denied** (system Settings › Apps › Special app access ›
+  Alarms & reminders › Workout Tracker off; new installs on 14 start that way):
+  - Settings › Rest timer shows "Exact timing" with "Off: alerts can be minutes late." and
+    [Allow]. Don't tap it yet.
+  - Log a set and lock the phone: the lock-screen countdown shows at once, and the alert
+    arrives (inexact, so possibly late) as a heads-up on the lock screen.
+  - Finish the workout: if the alert came more than 5 s late, the summary shows "Rest
+    alerts were late on this phone." once (`rest.lateAlertSeen` set), with Allow exact
+    timing and the battery tips.
+  - Settings › Rest timer › Exact timing › Allow opens Alarms & reminders; turn it on and
+    come back: the row reads "On: alerts arrive on time." without leaving Settings (the
+    `resumed` re-check). Repeat the locked rest: the alert is on time.
+- [ ] **A Xiaomi (MIUI / HyperOS) and a Samsung A-series phone**, default battery settings,
+  screen locked through the 2-minute rest: the alert arrives on time, or the late card
+  explains it after the workout. Then apply the card's tip for that maker (Xiaomi: battery
+  saver No restrictions and Autostart; Samsung: Never sleeping apps) and repeat: on time.
+  Note which phones needed the tip in this file.
+- [ ] **`adb shell am kill com.csen1114.workout_tracker` mid-rest**:
+  - the alarm still fires at the end of the rest, with the app dead;
+  - opening the app and the workout from Home's banner restores the rest (`rest.active`),
+    in overtime if it ran out meanwhile;
+  - kill mid-rest again, open the app but not the workout, and switch Settings › Rest timer
+    › Rest timer off: the alarm does not go off, and the workout opens with no rest. Once
+    more with "Alert when rest ends" off instead: no alarm, but the workout opens with the
+    rest still counting (and its alert comes back if alerts are on again).
+- [ ] **A minimised workout follows Settings.** Log a set, minimise the workout (chevron
+  down), open Settings › Rest timer: turning "Alert when rest ends" off and locking the
+  phone gives no alert; on again, the alert comes. "Lock-screen countdown" off: no
+  countdown on the lock screen. "Rest timer" off: the rest ends, and reopening the workout
+  shows no panel.
 - [ ] **API 34**: check what the lock-screen chronometer shows past zero (it keeps
   counting until the overtime ends or it times out 5 minutes after the end). The
   roadmap's API 21–23 check (the chronometer counts up there) doesn't apply: `minSdk` is
   24 (see P1).
-- [ ] **iOS**: the alert arrives with the phone locked, and with the app in front only
-  the sound plays (no banner over the workout).
+- [ ] **iOS**, on an iPhone:
+  - the alert arrives with the phone locked (banner and sound), and with the app in front
+    only the sound plays (no banner over the workout);
+  - Settings › Rest timer has no "Exact timing" and no "Lock-screen countdown" rows;
+  - after denying the prompt, the status line says "Blocked in the phone's settings…" and
+    Open settings lands on the app's Notifications page (iOS 15.4+; older iOS lands on
+    the app's page); allowing there and coming back turns the line into "Notifications
+    are on for this app." at once.
 
 ## Merge: P3 into main
 
@@ -651,3 +681,61 @@ roadmap §3.17, once the rest bar (P4's UI chunk) is in:
   data": the alarm should not go off. Repeat with Back up and restore › Replace, and once
   with Merge, where it should still go off. Widget tests cover this on a fake alert
   service only.
+
+## P4 (the workout's rest UI, chunk p4b)
+
+The rest panel, the rest sheet and the two cards are tested on fakes (the alert service,
+the phone's screen flag). With the UI in, run the P4a checklist above too.
+
+- [ ] **Keep screen awake.** On an Android phone and an iPhone with a 30-second
+  screen timeout, start a workout and leave it for a minute: the screen stays on. Minimise
+  it to the tabs: the screen sleeps on time again. Workout settings › "Keep screen awake"
+  off: the screen sleeps in the workout too. (`wakelock_plus` 1.8.0; nothing to set up.)
+- [ ] **The first workout's card.** On a fresh install (or after "Erase all data"), start
+  a workout: it opens with no system dialog, and the card "Hear when rest is over…" sits
+  at the top. Allow shows the OS prompt (Android 13+, iOS). On Android 14, where exact
+  alarms are off for new installs, the card then offers "Exact timing", which opens
+  Alarms & reminders. Log a set before answering: the card goes, and nothing asks
+  mid-set.
+- [ ] **The late-alert card.** With exact alarms off on Android 14, lock the phone through
+  a 2-minute rest. If the alert comes late, the summary after the workout shows "Rest
+  alerts were late on this phone." with Allow exact timing and the battery tips; it shows
+  once.
+- [ ] **The keyboard form.** Open an exercise's note while resting and type: the rest's
+  one-line form (−15 · time · +15 · Skip) sits right above the keyboard, under the
+  sheet's scrim, and the set dock comes back when the keyboard goes.
+
+## P4 (the routine builder's card and rest, chunk p4c)
+
+The builder's card and rest sheet are covered by widget tests; these need a phone.
+
+- [ ] **Swipe, scroll and drag.** In a routine with five exercises, on an Android phone
+  and an iPhone: a vertical scroll that starts on a set row scrolls the list; a swipe left
+  on a row removes that set (Undo puts it back); the drag handle still reorders exercises;
+  a long press on a row does nothing.
+- [ ] **The rep-range dialog on iOS.** REPS header › Rep range: the number pad's "Set" bar
+  above the keyboard sets the range from either field.
+- [ ] **TalkBack and VoiceOver.** A warm-up row reads as one line ("Warm-up 1, 40% of the
+  working weight: …"), a working row's cells read "Set 2 weight, 60 kilograms, change it
+  for every set", and the rest row "Rest 2:00, 1 custom, change".
+
+## P4 (Settings › Rest timer, chunk p4d)
+
+The section is covered by widget tests on the fake alert service; the P4a checklist above
+now runs through it. These need the phone's own settings screens:
+
+- [ ] **The status line on Android 13+.** On a fresh install, before any workout: Settings ›
+  Rest timer shows "Not asked yet…" with Allow. Allow shows the system prompt once; deny it:
+  the line turns into "Blocked in the phone's settings…" with Open settings, which opens
+  the app's notification page. Turn notifications on there and come back: "Notifications
+  are on for this app." Start a workout: no permission card asks again.
+- [ ] **Android 11 or older** (any API 24–30 phone or emulator): "Exact timing" reads "On:
+  alerts arrive on time." (those versions have no such switch, and the plugin reports exact
+  alarms as allowed; hiding the row there needs the API level, which the app doesn't read).
+  Note whether that row is worth hiding.
+- [ ] **TalkBack and VoiceOver.** Each time reads as one button ("Big lifts, 2 minutes,
+  change"); with Rest timer off, every row below it is read as dimmed / not enabled; the
+  status line and its button read together ("Blocked in the phone's settings…, Open
+  settings").
+- [ ] **200% text on a 360 dp phone.** "Before next exercise" turns into three chips that
+  wrap, and nothing in the section is cut off.

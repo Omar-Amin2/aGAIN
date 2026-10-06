@@ -83,6 +83,29 @@ void main() {
     });
   });
 
+  test('"Keep" marks the adjusted length as the rest; a later ±15 offers it again', () {
+    inFakeTime((async) {
+      final t = make();
+      var notified = 0;
+      t.rest
+        ..addListener(() => notified++)
+        ..start(90);
+      t.rest.markKept();
+      expect(t.rest.adjusted, isFalse, reason: 'nothing to keep yet');
+      t.rest.adjust(-15);
+      expect(t.rest.adjusted, isTrue);
+      final before = notified;
+      t.rest.markKept();
+      expect(t.rest.adjusted, isFalse);
+      expect(t.rest.totalSeconds, 75);
+      expect(notified, before + 1, reason: 'the bar drops its Keep');
+      expect(t.alerts.calls, ['schedule 90s', 'schedule 75s'], reason: 'the alert as it was');
+      t.rest.adjust(15);
+      expect(t.rest.adjusted, isTrue);
+      t.rest.dispose();
+    });
+  });
+
   test('the rest is timed from the tap, not from when it got started', () {
     inFakeTime((async) {
       final t = make();

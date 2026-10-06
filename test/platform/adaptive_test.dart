@@ -52,6 +52,21 @@ void main() {
         debugDefaultTargetPlatformOverride = null;
       }
     });
+
+    test('isAndroid: the Android target only, never while isIOS is forced', () {
+      expect(AppPlatform.isAndroid, isTrue, reason: 'tests run as Android');
+      AppPlatform.debugIsIOS = true;
+      expect(AppPlatform.isAndroid, isFalse);
+      AppPlatform.debugIsIOS = null;
+      for (final other in [TargetPlatform.iOS, TargetPlatform.macOS, TargetPlatform.linux]) {
+        debugDefaultTargetPlatformOverride = other;
+        try {
+          expect(AppPlatform.isAndroid, isFalse, reason: '$other');
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+      }
+    });
   });
 
   testWidgets('iOS Settings: a Cupertino page and nav bar, and SnackBars still show',

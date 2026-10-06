@@ -14,6 +14,7 @@ import 'package:workout_tracker/screens/workout_launcher.dart';
 import 'package:workout_tracker/services/nudge_queue.dart';
 import 'package:workout_tracker/state/rest_store.dart';
 import 'package:workout_tracker/state/rest_timer_controller.dart';
+import 'package:workout_tracker/widgets/rest_timer_bar.dart';
 
 import '../support/harness.dart';
 
@@ -43,17 +44,17 @@ void main() {
     expect(s.alerts.calls, ['schedule 90s Back Squat']);
     s.rest.skip();
     await tester.pump();
-    expect(find.text('Resting'), findsNothing, reason: 'no idle panel (H7)');
+    expect(find.byKey(RestTimerBar.runningKey), findsNothing, reason: 'no idle panel (H7)');
 
     // Set 2 is next: its own 2:30.
-    expect(find.text('Rest 2:30'), findsOneWidget, reason: 'the chip shows the next rest');
+    expect(find.text('Rest 2:30 · next set'), findsOneWidget, reason: 'the rest row shows the next rest');
     await tester.tap(find.byTooltip('Start rest'));
     await tester.pump();
-    expect(find.text('Resting'), findsOneWidget);
+    expect(find.byKey(RestTimerBar.runningKey), findsOneWidget);
     expect(s.rest.totalSeconds, 150);
     expect(s.alerts.calls.last, 'schedule 150s Back Squat');
     expect(s.alerts.exactRequests, 0, reason: 'logging and resting never open Alarms & reminders');
-    expect(s.alerts.permissionRequests, 1, reason: 'the one prompt, before the workout opened');
+    expect(s.alerts.permissionRequests, 0, reason: 'only the card before the first set asks');
     s.rest.skip();
   });
 

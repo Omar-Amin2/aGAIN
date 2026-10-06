@@ -166,9 +166,11 @@ const _portable = <String, Object>{
   // P3's settings travel: they are the lifter's choices.
   'settings.prefillFrom': 'routineTarget',
   'settings.effortScale': 'rir',
-  // P4's switches: rest timers and the lock-screen countdown.
+  // P4's switches: rest timers, the lock-screen countdown and keeping the
+  // screen awake in a workout.
   'settings.restTimersEnabled': false,
   'settings.restLockScreen': false,
+  'settings.keepScreenAwake': false,
   'training.level': 'beginner',
   'training.onboardedAt': 1,
   'training.restCompoundSeconds': 150,

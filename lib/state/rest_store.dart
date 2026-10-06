@@ -173,6 +173,30 @@ Future<void> stopRest({required RestAlerts alerts, required RestStore store}) as
   }
 }
 
+/// Settings' rest switches for a rest no timer holds: one an earlier run
+/// left mid-rest, whose workout is still open but not opened since
+/// ([restColdStart] kept its alarm). Settings is opened from the tabs, so
+/// no workout screen is up to follow them, and a minimised workout's rest
+/// follows them through `LiveWorkout`; the caller checks it keeps none.
+///
+/// - **Rest timer off** ends that rest, as it ends one under way (roadmap
+///   §3.15): the alert, the countdown and the snapshot go ([stopRest]).
+/// - **Alerts off** takes its alarm down. The snapshot stays, so opening
+///   the workout brings the rest back, with its alert again if alerts are
+///   on by then (the timer's first sync posts it).
+///
+/// Nothing to do without a snapshot.
+Future<void> applyRestSwitchesToLeftRest({
+  required RestAlerts alerts,
+  required RestStore store,
+  required bool timersEnabled,
+  required bool alertsEnabled,
+}) async {
+  if (store._prefs.getString(RestStore.activeKey) == null) return;
+  if (!timersEnabled) return stopRest(alerts: alerts, store: store);
+  if (!alertsEnabled) alerts.setEnd(null);
+}
+
 /// What launch does about a rest left by an earlier run (roadmap §3.13),
 /// once the alerts are up and the open workouts are known. The lock-screen
 /// countdown always goes: nothing is counting it now. If the rest's

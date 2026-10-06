@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
+import 'package:workout_tracker/widgets/rest_timer_bar.dart';
 
 import '../support/harness.dart';
 
@@ -24,13 +25,13 @@ void main() {
       // Rest starts from the routine's 1:30 and the alert is handed to the
       // RestAlerts the app provides.
       expect(s.alerts.calls, ['schedule 90s Back Squat']);
-      expect(find.text('Resting'), findsOneWidget);
+      expect(find.byKey(RestTimerBar.runningKey), findsOneWidget);
       expect(find.text('1:30'), findsOneWidget);
       await tester.pump(const Duration(seconds: 30));
       expect(find.text('1:00'), findsOneWidget);
       await tester.pump(const Duration(seconds: 60));
       expect(s.rest.isRunning, isFalse);
-      expect(find.text('Resting'), findsNothing);
+      expect(find.byKey(RestTimerBar.runningKey), findsNothing);
 
       // Twenty minutes pass with the phone locked, then Finish.
       clock.advance(const Duration(minutes: 20));
@@ -86,17 +87,17 @@ void main() {
   testWidgets('the rest panel shows only while resting; the header starts one by hand',
       (tester) async {
     final s = await pumpSession(tester);
-    expect(find.text('Resting'), findsNothing, reason: 'no idle panel (H7)');
+    expect(find.byKey(RestTimerBar.runningKey), findsNothing, reason: 'no idle panel (H7)');
 
     // With an exercise in focus, its own rest.
     await tester.tap(find.byTooltip('Start rest'));
     await tester.pump();
-    expect(find.text('Resting'), findsOneWidget);
+    expect(find.byKey(RestTimerBar.runningKey), findsOneWidget);
     expect(s.alerts.calls, ['schedule 90s Back Squat']);
     expect(find.text('1:30'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Skip rest'));
     await tester.pump();
-    expect(find.text('Resting'), findsNothing);
+    expect(find.byKey(RestTimerBar.runningKey), findsNothing);
   });
 
   testWidgets("with nothing in focus, the header's rest is the lifter's rest for other exercises",

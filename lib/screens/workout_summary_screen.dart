@@ -21,6 +21,7 @@ import '../utils/units.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
+import '../widgets/rest_alert_cards.dart';
 import '../widgets/save_as_routine.dart';
 import '../widgets/session/pr_chip.dart';
 import '../widgets/session/pr_toast.dart';
@@ -38,7 +39,9 @@ import '../widgets/session_tile.dart';
 /// Top to bottom: the workout's number and name, the score with its band
 /// (routines only), duration · sets · volume against the last time, the
 /// records (one per exercise), then the routine's change set or, for a
-/// freeform workout, "Save as routine". Done stays at the bottom.
+/// freeform workout, "Save as routine", and last, once, the card about
+/// rest alerts that came late during a workout ([LateRestAlertsCard], a
+/// nudge: never in the workout itself). Done stays at the bottom.
 class WorkoutSummaryScreen extends StatefulWidget {
   const WorkoutSummaryScreen({super.key});
 
@@ -137,6 +140,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                     const SizedBox(height: AppSpacing.xl),
                     _SaveAsRoutineCard(session: summary.session),
                   ],
+                  const LateRestAlertsCard(),
                 ],
         ),
       ),

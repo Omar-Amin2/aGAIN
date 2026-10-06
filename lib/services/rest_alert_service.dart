@@ -123,6 +123,11 @@ abstract class RestAlerts {
   /// are allowed afterwards (true where there is nothing to allow).
   Future<bool> requestExactAlarms();
 
+  /// Opens the app's notification page in the phone's settings, for alerts
+  /// blocked there (the OS never prompts twice). Settings' status line
+  /// calls it from a tap; returns whether the page opened.
+  Future<bool> openNotificationSettings();
+
   /// Whether the end alert for a rest that ended at [endsAt] is still
   /// waiting to be delivered more than a few seconds after it: the phone
   /// held it back (an inexact alarm, a battery killer).
@@ -150,6 +155,10 @@ abstract class NotificationsGateway {
 
   /// Opens Android's "Alarms & reminders" page for the app.
   Future<void> requestExactAlarms();
+
+  /// Opens the app's notification settings (Android, iOS). Returns whether
+  /// a page opened.
+  Future<bool> openNotificationSettings();
 
   /// Posts notification [id] at [at]. With [exact] false, Android may
   /// deliver it a little late. [inApp] picks the in-app channel.
@@ -279,6 +288,12 @@ class PluginNotificationsGateway implements NotificationsGateway {
   Future<void> requestExactAlarms() async {
     await _android?.requestExactAlarmsPermission();
   }
+
+  @override
+  Future<bool> openNotificationSettings() async =>
+      await _android?.openAppNotificationSettings() ??
+      await _ios?.openAppNotificationSettings() ??
+      false;
 
   @override
   Future<void> schedule({
@@ -587,6 +602,17 @@ class RestAlertService implements RestAlerts {
       return (await refreshPermissions()).exact ?? false;
     } catch (e) {
       debugPrint('Couldn\'t ask for exact alarms: $e');
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> openNotificationSettings() async {
+    if (!_ready) return false;
+    try {
+      return await _gateway.openNotificationSettings();
+    } catch (e) {
+      debugPrint('Couldn\'t open the notification settings: $e');
       return false;
     }
   }

@@ -8,6 +8,7 @@ import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
 import 'package:workout_tracker/services/prefill_policy.dart';
+import 'package:workout_tracker/widgets/rest_timer_bar.dart';
 import 'package:workout_tracker/widgets/session/exercise_card.dart';
 
 import '../support/fonts.dart';
@@ -70,7 +71,7 @@ void main() {
         await tester.pumpAndSettle();
         final screen = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen));
         expect(screen.controller, same(c), reason: 'the same workout, not rebuilt');
-        expect(find.text('Resting'), findsOneWidget, reason: 'its rest kept counting');
+        expect(find.byKey(RestTimerBar.runningKey), findsOneWidget, reason: 'its rest kept counting');
         expect(c.exercises.single.sets, hasLength(1));
         expect(c.activeSeconds, greaterThanOrEqualTo(active + 10), reason: 'the clock ran on');
         expect(find.text('Log set 2'), findsOneWidget);

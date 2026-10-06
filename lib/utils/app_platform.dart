@@ -14,4 +14,9 @@ abstract final class AppPlatform {
   static bool? debugIsIOS;
 
   static bool get isIOS => debugIsIOS ?? defaultTargetPlatform == TargetPlatform.iOS;
+
+  /// Android's own settings: Settings' "Exact timing" and lock-screen
+  /// countdown rows, which have nothing behind them elsewhere. Never true
+  /// while [isIOS] is.
+  static bool get isAndroid => !isIOS && defaultTargetPlatform == TargetPlatform.android;
 }

@@ -1,8 +1,9 @@
-// The notification prompt is shown once, before the first workout, and
-// never at launch. `main` awaits `RestAlertService.init()` before the first
-// frame, so a prompt from there would cover a black screen on a fresh
-// install. These tests watch the plugin's method channel, where the
-// permission request would leave the app.
+// The notification prompt is shown once, from the rest-alert card at the
+// top of the first workout (its Allow), and never at launch or by Start.
+// `main` awaits `RestAlertService.init()` before the first frame, so a
+// prompt from there would cover a black screen on a fresh install. These
+// tests watch the plugin's method channel, where the permission request
+// would leave the app.
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -40,7 +41,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
   });
 
-  test('iOS: starting the alerts asks for nothing; the prompt waits for the workout', () async {
+  test("iOS: starting the alerts asks for nothing; the prompt waits for the workout's card", () async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     FlutterLocalNotificationsPlatform.instance = IOSFlutterLocalNotificationsPlugin();
     final service = RestAlertService(PluginNotificationsGateway());
@@ -60,7 +61,7 @@ void main() {
     expect({for (final f in flags) f: sent[f]}, {for (final f in flags) f: false});
     expect(calls.map((c) => c.method), isNot(contains('requestPermissions')));
 
-    // The one prompt, from startWorkout: alert and sound, no badge.
+    // The one prompt, from the card's Allow: alert and sound, no badge.
     expect(await service.requestNotificationPermission(), isTrue);
     final ask = calls.singleWhere((c) => c.method == 'requestPermissions');
     expect(
@@ -105,5 +106,15 @@ void main() {
     await tester.tap(find.text('Home'));
     await tester.pumpAndSettle();
     expect(app.alerts.permissionRequests, 0);
+  });
+
+  testWidgets("starting the first workout shows no prompt either: only its card's Allow does", (tester) async {
+    final s = await pumpSession(tester, firstWorkout: true);
+    expect(s.alerts.permissionRequests, 0, reason: 'Start opened the workout without asking');
+    expect(find.text('Hear when rest is over, even with your phone locked.'), findsOneWidget);
+    await tester.tap(find.text('Allow'));
+    await tester.pumpAndSettle();
+    expect(s.alerts.permissionRequests, 1);
+    expect(s.alerts.exactRequests, 0, reason: 'exact alarms are allowed in the fake');
   });
 }

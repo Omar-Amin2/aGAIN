@@ -1,0 +1,633 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:clock/clock.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:workout_tracker/models/feature.dart';
+import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/screens/active_session_screen.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/screens/settings_screen.dart';
+import 'package:workout_tracker/screens/workout_launcher.dart';
+import 'package:workout_tracker/services/rest_permission_flow.dart';
+import 'package:workout_tracker/state/live_workout.dart';
+import 'package:workout_tracker/state/rest_store.dart';
+import 'package:workout_tracker/state/rest_timer_controller.dart';
+import 'package:workout_tracker/state/settings_controller.dart';
+import 'package:workout_tracker/theme/app_palette.dart';
+import 'package:workout_tracker/widgets/common.dart';
+import 'package:workout_tracker/widgets/rest_alert_cards.dart';
+import 'package:workout_tracker/widgets/rest_timer_settings.dart';
+
+import '../support/contrast.dart';
+import '../support/fonts.dart';
+import '../support/harness.dart';
+import '../support/navigation.dart';
+
+/// Settings › Rest timer (roadmap §3.12): the master switch greys the rest
+/// of the section and ends a rest under way; the default, warm-up and
+/// before-next rests are stored where the resolver reads them; the alert's
+/// status line says what the phone allows and asks through the one
+/// permission flow (at most once across this section, the workout's card
+/// and onboarding); "Exact timing" and the lock-screen countdown exist on
+/// Android only; the permissions are read again whenever the app comes
+/// back; and every switch reaches a running rest at once.
+void main() {
+  setUpAll(loadAppFonts);
+
+  const comeBack = [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed];
+  const leave = [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused];
+
+  void lifecycle(WidgetTester tester, List<AppLifecycleState> states) {
+    for (final state in states) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+  }
+
+  const allowedLine = 'Notifications are on for this app.';
+  const blockedLine = 'Blocked in the phone\'s settings, so rest alerts won\'t show.';
+  const notAskedLine = 'Not asked yet. Allow notifications to hear it with the phone locked.';
+  const cardAsk = 'Hear when rest is over, even with your phone locked.';
+
+  final section = find.byType(RestTimerSettings);
+
+  /// A finder inside the section only (Settings has other rows and buttons).
+  Finder inSection(Finder f) => find.descendant(of: section, matching: f);
+
+  Finder valueRow(String semantics) => find.bySemanticsLabel(semantics);
+
+  Future<void> reveal(WidgetTester tester, Finder f) async {
+    await tester.ensureVisible(f);
+    await tester.pumpAndSettle();
+  }
+
+  /// Settings, scrolled to the section's top.
+  Future<void> openRestSettings(WidgetTester tester) async {
+    await openSettings(tester);
+    await reveal(tester, inSection(find.text('Rest timer')));
+  }
+
+  Future<void> tapSwitch(WidgetTester tester, String title) async {
+    final tile = inSection(find.widgetWithText(SwitchListTile, title));
+    await reveal(tester, tile);
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+  }
+
+  SwitchListTile switchTile(WidgetTester tester, String title) =>
+      tester.widget<SwitchListTile>(inSection(find.widgetWithText(SwitchListTile, title)));
+
+  /// Opens a value row's picker and picks [preset] there ("3:00", "Off").
+  Future<void> pickPreset(WidgetTester tester, String row, String preset) async {
+    await reveal(tester, valueRow(row));
+    await tester.tap(valueRow(row));
+    await tester.pumpAndSettle();
+    expect(find.text('Done'), findsOneWidget, reason: 'the rest picker is up');
+    await tester.tap(find.descendant(of: find.byType(ChoiceChip), matching: find.text(preset)));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tapSegment(WidgetTester tester, String label) async {
+    final segment = inSection(find.text(label));
+    await reveal(tester, segment);
+    await tester.tap(segment);
+    await tester.pumpAndSettle();
+  }
+
+  group('the master switch', () {
+    testWidgets('persists, and greys out rows 2–7 (nothing in them responds)', (tester) async {
+      final app = await pumpApp(tester);
+      app.alerts.exactAllowed = false;
+      await openRestSettings(tester);
+      expect(switchTile(tester, 'Rest timer').value, isTrue);
+      expect(find.text('Starts by itself after each set you log'), findsOneWidget);
+
+      await tapSwitch(tester, 'Rest timer');
+      expect(app.settings.restTimersEnabled, isFalse);
+      expect(app.prefs.getBool('settings.restTimersEnabled'), isFalse);
+      expect(find.textContaining('Off: no rest starts by itself.'), findsOneWidget);
+
+      // 2–4: the rest values and "Before next exercise".
+      for (final label in [
+        'Big lifts, 2 minutes, change',
+        'Other exercises, 1 minute 30 seconds, change',
+        'Warm-up rest, 1 minute, change',
+      ]) {
+        await reveal(tester, valueRow(label));
+        expect(tester.getSemantics(valueRow(label)), isSemantics(isEnabled: false, isButton: true),
+            reason: label);
+        await tester.tap(valueRow(label), warnIfMissed: false);
+        await tester.pumpAndSettle();
+        expect(find.text('Done'), findsNothing, reason: 'no picker opens from $label');
+      }
+      final segmented = tester.widget<GlassSegmented<Object?>>(inSection(find.byWidgetPredicate(
+          (w) => w is GlassSegmented && w.values.length == 3)));
+      expect(segmented.onChanged, isNull);
+      await tapSegment(tester, 'Off');
+      expect(app.prefs.containsKey('training.restBeforeNextSeconds'), isFalse);
+      // 5–7: the switches, and Exact timing's Allow.
+      expect(switchTile(tester, 'Alert when rest ends').onChanged, isNull);
+      expect(switchTile(tester, 'Lock-screen countdown').onChanged, isNull);
+      expect(find.text(allowedLine), findsNothing, reason: 'no status line while off');
+      final allow = inSection(find.widgetWithText(OutlinedButton, 'Allow'));
+      expect(tester.widget<OutlinedButton>(allow).onPressed, isNull);
+
+      // And back.
+      await tapSwitch(tester, 'Rest timer');
+      expect(app.prefs.getBool('settings.restTimersEnabled'), isTrue);
+      expect(switchTile(tester, 'Alert when rest ends').onChanged, isNotNull);
+      expect(tester.getSemantics(valueRow('Big lifts, 2 minutes, change')), isSemantics(isEnabled: true));
+    });
+
+    testWidgets('a reload (after "Erase all data") reads the switch again', (tester) async {
+      final app = await pumpApp(tester, prefs: {'settings.restTimersEnabled': false});
+      await openRestSettings(tester);
+      expect(switchTile(tester, 'Rest timer').value, isFalse);
+      await app.prefs.remove('settings.restTimersEnabled');
+      app.settings.reload();
+      await tester.pumpAndSettle();
+      expect(switchTile(tester, 'Rest timer').value, isTrue);
+    });
+  });
+
+  group('the rest times', () {
+    testWidgets('Intermediate and Advanced set big lifts and other exercises apart, with presets', (tester) async {
+      final app = await pumpApp(tester, prefs: {'training.level': 'advanced'});
+      await openRestSettings(tester);
+      expect(find.text('For new routines and freeform workouts.'), findsOneWidget);
+      // Advanced: 3:00 and 2:00 until set.
+      expect(valueRow('Big lifts, 3 minutes, change'), findsOneWidget);
+      expect(valueRow('Other exercises, 2 minutes, change'), findsOneWidget);
+
+      await pickPreset(tester, 'Big lifts, 3 minutes, change', '5:00');
+      expect(app.prefs.getInt('training.restCompoundSeconds'), 300);
+      expect(app.prefs.containsKey('training.restOtherSeconds'), isFalse, reason: 'only big lifts moved');
+      await pickPreset(tester, 'Other exercises, 2 minutes, change', 'Off');
+      expect(app.training.restOtherSeconds, 0, reason: 'Off is a choice: no rest for other exercises');
+      expect(valueRow('Other exercises, off, change'), findsOneWidget);
+    });
+
+    testWidgets('a Beginner gets one value, which sets both, and sees a big-lift rest set before', (tester) async {
+      final app = await pumpApp(tester, prefs: {'training.level': 'beginner'});
+      await openRestSettings(tester);
+      expect(inSection(find.text('Big lifts')), findsNothing);
+      expect(inSection(find.text('Other exercises')), findsNothing);
+      expect(valueRow('Default rest, 1 minute 30 seconds, change'), findsOneWidget);
+      expect(find.textContaining('Big lifts rest'), findsNothing, reason: '90/90: nothing hidden');
+
+      await pickPreset(tester, 'Default rest, 1 minute 30 seconds, change', '2:00');
+      expect(app.prefs.getInt('training.restCompoundSeconds'), 120);
+      expect(app.prefs.getInt('training.restOtherSeconds'), 120);
+
+      // A big-lift rest of its own (set at another level) isn't hidden.
+      await app.training.setRest(compound: 180);
+      await tester.pumpAndSettle();
+      expect(find.text('Big lifts rest 3:00. Changing this sets both.'), findsOneWidget);
+      // The flag decides, not the level.
+      await app.training.setFlag(Feature.restControls, true);
+      await tester.pumpAndSettle();
+      expect(valueRow('Big lifts, 3 minutes, change'), findsOneWidget);
+      expect(valueRow('Other exercises, 2 minutes, change'), findsOneWidget);
+    });
+
+    testWidgets('warm-up rest, with the stepper and Off', (tester) async {
+      final app = await pumpApp(tester);
+      await openRestSettings(tester);
+      const row = 'Warm-up rest, 1 minute, change';
+      await reveal(tester, valueRow(row));
+      await tester.tap(valueRow(row));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Longer rest'));
+      await tester.pump();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(app.prefs.getInt('training.warmupRestSeconds'), 75);
+      await pickPreset(tester, 'Warm-up rest, 1 minute 15 seconds, change', 'Off');
+      expect(app.prefs.getInt('training.warmupRestSeconds'), 0);
+      expect(app.training.warmupRestSeconds, 0);
+    });
+
+    testWidgets('"Before next exercise": Off persists 0, Same as sets removes the key, Custom has its own time',
+        (tester) async {
+      final app = await pumpApp(tester);
+      await openRestSettings(tester);
+      const key = 'training.restBeforeNextSeconds';
+      expect(app.prefs.containsKey(key), isFalse, reason: 'Same as sets until chosen');
+
+      await tapSegment(tester, 'Off');
+      expect(app.prefs.getInt(key), 0);
+      expect(app.training.restBeforeNextSeconds, 0);
+
+      await tapSegment(tester, 'Same as sets');
+      expect(app.prefs.containsKey(key), isFalse);
+      expect(app.training.restBeforeNextSeconds, isNull);
+
+      // Custom starts at a big lift's rest, and its row opens the picker
+      // (no Off there: Off is its own choice).
+      expect(valueRow('Rest before the next exercise, 2 minutes, change'), findsNothing);
+      await tapSegment(tester, 'Custom');
+      expect(app.prefs.getInt(key), 120);
+      await reveal(tester, valueRow('Rest before the next exercise, 2 minutes, change'));
+      await tester.tap(valueRow('Rest before the next exercise, 2 minutes, change'));
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byType(ChoiceChip), matching: find.text('Off')), findsNothing);
+      await tester.tap(find.descendant(of: find.byType(ChoiceChip), matching: find.text('3:00')));
+      await tester.pumpAndSettle();
+      expect(app.prefs.getInt(key), 180);
+
+      // Off, then Custom again: the time chosen before.
+      await tapSegment(tester, 'Off');
+      await tapSegment(tester, 'Custom');
+      expect(app.prefs.getInt(key), 180);
+    });
+  });
+
+  group('the alert status line', () {
+    testWidgets('allowed', (tester) async {
+      await pumpApp(tester);
+      await openRestSettings(tester);
+      await reveal(tester, find.text(allowedLine));
+      expect(inSection(find.text('Open settings')), findsNothing);
+      expect(inSection(find.text('Allow')), findsNothing, reason: 'exact alarms are allowed too');
+      expect(find.text('On: alerts arrive on time.'), findsOneWidget);
+    });
+
+    testWidgets('not asked yet: Allow asks once, through the flow', (tester) async {
+      final app = await pumpApp(tester);
+      app.alerts.notificationsShown = false;
+      await openRestSettings(tester);
+      await reveal(tester, find.text(notAskedLine));
+      await tester.tap(inSection(find.widgetWithText(OutlinedButton, 'Allow')));
+      await tester.pumpAndSettle();
+      expect(app.alerts.permissionRequests, 1);
+      expect(app.settings.restPermissionAsked, isTrue);
+      expect(find.text(allowedLine), findsOneWidget, reason: 'read again after the answer');
+      expect(find.text(notAskedLine), findsNothing);
+    });
+
+    testWidgets('blocked: Open settings, and the line follows when the app comes back', (tester) async {
+      final app = await pumpApp(tester, prefs: {RestStore.permissionAskedKey: true});
+      app.alerts.grantPermission = false;
+      await openRestSettings(tester);
+      await reveal(tester, find.text(blockedLine));
+      expect(inSection(find.text('Allow')), findsNothing, reason: 'the OS never asks twice');
+
+      await tester.tap(inSection(find.widgetWithText(OutlinedButton, 'Open settings')));
+      await tester.pumpAndSettle();
+      expect(app.alerts.settingsOpened, 1);
+      expect(app.alerts.permissionRequests, 0);
+
+      // Turned on in the phone's settings, then back to the app.
+      app.alerts.grantPermission = true;
+      final checks = app.alerts.permissionChecks;
+      lifecycle(tester, leave);
+      lifecycle(tester, comeBack);
+      await tester.pumpAndSettle();
+      expect(app.alerts.permissionChecks, greaterThan(checks), reason: 're-checked on resumed');
+      expect(find.text(allowedLine), findsOneWidget);
+      expect(find.text(blockedLine), findsNothing);
+    });
+
+    testWidgets('no line while alerts are off', (tester) async {
+      final app = await pumpApp(tester, prefs: {'settings.restAlerts': false});
+      await openRestSettings(tester);
+      expect(find.text(allowedLine), findsNothing);
+      await app.settings.setRestAlerts(true);
+      await tester.pumpAndSettle();
+      expect(find.text(allowedLine), findsOneWidget);
+    });
+  });
+
+  group('asked at most once', () {
+    testWidgets('across Settings, the workout\'s card and onboarding', (tester) async {
+      final app = await pumpApp(tester);
+      app.alerts.notificationsShown = false;
+      app.alerts.grantPermission = false;
+      await app.routines.save(testRoutine, testRoutineItems);
+      await openRestSettings(tester);
+      await reveal(tester, find.text(notAskedLine));
+      await tester.tap(inSection(find.widgetWithText(OutlinedButton, 'Allow')));
+      await tester.pumpAndSettle();
+      expect(app.alerts.permissionRequests, 1);
+      expect(find.text(blockedLine), findsOneWidget, reason: 'denied: now only the phone\'s settings can');
+
+      // P5's onboarding switch runs the same flow.
+      final flow = tester.element(section).read<RestPermissionFlow>();
+      expect(await flow.run(), RestPermissionOutcome.alreadyAsked);
+
+      // The first workout's card doesn't ask again.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      unawaited(startWorkout(tester.element(find.byType(MainShell)), routine: testRoutine));
+      await tester.pumpAndSettle();
+      expect(find.byType(ActiveSessionScreen), findsOneWidget);
+      expect(find.text(cardAsk), findsNothing);
+      expect(app.alerts.permissionRequests, 1);
+    });
+
+    testWidgets('the card first: Settings then offers no Allow', (tester) async {
+      final s = await pumpSession(tester, firstWorkout: true);
+      s.alerts.grantPermission = false;
+      await tester.tap(find.descendant(of: find.byType(RestPermissionCard), matching: find.text('Allow')));
+      await tester.pumpAndSettle();
+      expect(s.alerts.permissionRequests, 1);
+      await discardFromList(tester, confirm: false);
+
+      await openRestSettings(tester);
+      await reveal(tester, find.text(blockedLine));
+      expect(inSection(find.text('Allow')), findsNothing);
+      // Off and on again: still no second prompt.
+      await tapSwitch(tester, 'Alert when rest ends');
+      await tapSwitch(tester, 'Alert when rest ends');
+      expect(s.alerts.permissionRequests, 1);
+    });
+
+    testWidgets('turning alerts on when never asked shows the prompt, once', (tester) async {
+      final app = await pumpApp(tester, prefs: {'settings.restAlerts': false});
+      app.alerts.notificationsShown = false;
+      await openRestSettings(tester);
+      await tapSwitch(tester, 'Alert when rest ends');
+      expect(app.settings.restAlerts, isTrue);
+      expect(app.alerts.permissionRequests, 1);
+      expect(find.text(allowedLine), findsOneWidget);
+      await tapSwitch(tester, 'Alert when rest ends');
+      await tapSwitch(tester, 'Alert when rest ends');
+      expect(app.alerts.permissionRequests, 1);
+    });
+  });
+
+  group('exact timing', () {
+    testWidgets('logging never asks for it; Settings\' Allow opens it, whenever asked', (tester) async {
+      final s = await pumpSession(tester);
+      s.alerts.exactAllowed = false;
+      for (var i = 1; i <= 3; i++) {
+        await tester.tap(find.text('Log set $i'));
+        await tester.pumpAndSettle();
+        s.rest.skip();
+        await tester.pumpAndSettle();
+      }
+      expect(s.alerts.exactRequests, 0, reason: 'never mid-workout');
+      expect(find.byType(RestPermissionCard), findsNothing, reason: 'its offer went with the first set');
+      await tester.tap(find.byTooltip('Minimise workout'));
+      await tester.pumpAndSettle();
+
+      await openRestSettings(tester);
+      final allow = inSection(find.widgetWithText(OutlinedButton, 'Allow'));
+      await reveal(tester, find.text('Off: alerts can be minutes late.'));
+      s.alerts.exactAllowed = true;
+      await tester.tap(allow);
+      await tester.pumpAndSettle();
+      expect(s.alerts.exactRequests, 1);
+      expect(s.app.prefs.getBool(RestStore.exactAskedKey), isTrue);
+      expect(find.text('On: alerts arrive on time.'), findsOneWidget);
+    });
+
+    testWidgets('only where the phone has the switch', (tester) async {
+      final app = await pumpApp(tester);
+      app.alerts
+        ..exactApplies = false
+        ..exactAllowed = false;
+      await openRestSettings(tester);
+      await reveal(tester, inSection(find.text('Lock-screen countdown')));
+      expect(inSection(find.text('Exact timing')), findsNothing);
+    });
+
+    testWidgets('greyed out with alerts off: it is only about the alert', (tester) async {
+      final app = await pumpApp(tester, prefs: {'settings.restAlerts': false});
+      app.alerts.exactAllowed = false;
+      await openRestSettings(tester);
+      await reveal(tester, find.text('Off: alerts can be minutes late.'));
+      expect(tester.widget<OutlinedButton>(inSection(find.widgetWithText(OutlinedButton, 'Allow'))).onPressed,
+          isNull);
+    });
+  });
+
+  testWidgets('iOS: no Exact timing and no lock-screen countdown (Android notifications)', (tester) async {
+    final app = await pumpApp(tester);
+    app.alerts.exactApplies = false;
+    await openRestSettings(tester);
+    await reveal(tester, inSection(find.text('Alert when rest ends')));
+    expect(inSection(find.text('Exact timing')), findsNothing);
+    expect(inSection(find.text('Lock-screen countdown')), findsNothing);
+    expect(find.text(allowedLine), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  group('a running rest follows every switch at once', () {
+    LiveWorkout live(WidgetTester tester) => tester.element(find.byType(MainShell)).read<LiveWorkout>();
+
+    /// Logs set 1 (a 1:30 rest) and minimises the workout to the tabs, from
+    /// where Settings opens.
+    Future<SessionHarness> restingMinimised(WidgetTester tester) async {
+      final s = await pumpSession(tester);
+      await tester.tap(find.text('Log set 1'));
+      await tester.pump();
+      expect(s.alerts.calls.last, 'schedule 90s Back Squat');
+      await tester.tap(find.byTooltip('Minimise workout'));
+      await tester.pumpAndSettle();
+      expect(live(tester).keeping, isTrue);
+      return s;
+    }
+
+    testWidgets('Rest timer off skips the minimised rest and cancels its alert', (tester) async {
+      final s = await restingMinimised(tester);
+      await openRestSettings(tester);
+      await tapSwitch(tester, 'Rest timer');
+      expect(s.alerts.calls.last, 'cancel');
+      expect(s.alerts.end, isNull);
+      expect(s.app.prefs.containsKey(RestStore.activeKey), isFalse, reason: 'no rest to restore');
+
+      // Back in the workout: no rest, and the next set starts none.
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      unawaited(resumeWorkout(tester.element(find.byType(MainShell)), s.app.history.inProgress.single));
+      await tester.pumpAndSettle();
+      expect(s.rest.phase, RestPhase.idle);
+      await tester.tap(find.text('Log set 2'));
+      await tester.pump();
+      expect(s.alerts.calls.last, 'cancel');
+    });
+
+    testWidgets('alerts off and on, and the lock-screen countdown, follow at once', (tester) async {
+      final s = await restingMinimised(tester);
+      await openRestSettings(tester);
+      await tapSwitch(tester, 'Alert when rest ends');
+      expect(s.alerts.calls.last, 'cancel', reason: 'resync took the alert down');
+      await tapSwitch(tester, 'Alert when rest ends');
+      expect(s.alerts.calls.last, startsWith('schedule'), reason: 'and put it back');
+      expect(s.alerts.end, isNotNull);
+
+      await tapSwitch(tester, 'Lock-screen countdown');
+      expect(s.app.settings.restLockScreen, isFalse);
+      lifecycle(tester, leave);
+      expect(s.alerts.ongoing, isNull, reason: 'no countdown with the phone locked');
+      expect(s.alerts.end?.inApp, isFalse, reason: 'the heads-up alert still goes');
+      lifecycle(tester, comeBack);
+      await tester.pumpAndSettle();
+      await tapSwitch(tester, 'Lock-screen countdown');
+      lifecycle(tester, leave);
+      expect(s.alerts.ongoing, isNotNull);
+      lifecycle(tester, comeBack);
+      await tester.pumpAndSettle();
+    });
+
+    group('a rest an earlier run left (the app was closed mid-rest)', () {
+      Future<AppHarness> killedMidRest(WidgetTester tester) async {
+        final app = await pumpApp(tester);
+        final now = clock.now();
+        final end = now.add(const Duration(minutes: 2));
+        final date = now.subtract(const Duration(minutes: 20));
+        await app.sessions.insertSession(WorkoutSession(id: 'earlier', date: date, durationSeconds: 0));
+        await app.sessions.insertSet(SetEntry(
+            id: 'earlier-1', sessionId: 'earlier', exerciseId: 'seed-back-squat', actualReps: 5,
+            actualWeight: 100, setNumber: 1, loggedAt: date.add(const Duration(minutes: 1))));
+        await app.history.load();
+        await app.prefs.setString(
+            RestStore.activeKey,
+            jsonEncode(RestSnapshot(
+                    sessionId: 'earlier', phase: RestPhase.running, totalSeconds: 180, endsAt: end,
+                    title: 'Back Squat')
+                .toJson()));
+        // What the OS still holds from the killed run.
+        app.alerts.setEnd(RestEndAlert(endsAt: end, exercise: 'Back Squat', inApp: false));
+        await tester.pumpAndSettle();
+        expect(live(tester).keeping, isFalse);
+        return app;
+      }
+
+      testWidgets('Rest timer off takes its alarm and snapshot down', (tester) async {
+        final app = await killedMidRest(tester);
+        await openRestSettings(tester);
+        await tapSwitch(tester, 'Rest timer');
+        expect(app.alerts.calls.last, 'cancel');
+        expect(app.alerts.end, isNull);
+        expect(app.prefs.containsKey(RestStore.activeKey), isFalse);
+      });
+
+      testWidgets('alerts off take its alarm down; the rest itself stays for the workout', (tester) async {
+        final app = await killedMidRest(tester);
+        await openRestSettings(tester);
+        await tapSwitch(tester, 'Alert when rest ends');
+        expect(app.alerts.calls.last, 'cancel');
+        expect(app.prefs.containsKey(RestStore.activeKey), isTrue);
+        // Nothing else to do for a switch turned on.
+        await tapSwitch(tester, 'Alert when rest ends');
+        expect(app.alerts.calls.last, 'cancel');
+      });
+    });
+  });
+
+  group('accessibility', () {
+    testWidgets('every row at 200% on a 360 × 640 phone, nothing cut off or overflowing', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final app = await pumpApp(tester,
+          size: const Size(360, 640), prefs: {'training.restBeforeNextSeconds': 150});
+      app.alerts
+        ..notificationsShown = false
+        ..exactAllowed = false;
+      await openRestSettings(tester);
+      for (final f in [
+        inSection(find.text('Rest timer')),
+        valueRow('Big lifts, 2 minutes, change'),
+        valueRow('Other exercises, 1 minute 30 seconds, change'),
+        valueRow('Warm-up rest, 1 minute, change'),
+        // Chips that wrap, not three segments cutting "Same as sets" short.
+        inSection(find.widgetWithText(ChoiceChip, 'Same as sets')),
+        valueRow('Rest before the next exercise, 2 minutes 30 seconds, change'),
+        inSection(find.text('Alert when rest ends')),
+        find.text(notAskedLine),
+        inSection(find.text('Exact timing')),
+        inSection(find.text('Lock-screen countdown')),
+      ]) {
+        await reveal(tester, f);
+        final rect = tester.getRect(f);
+        expect(rect.left, greaterThanOrEqualTo(0), reason: '$f');
+        expect(rect.right, lessThanOrEqualTo(360), reason: '$f');
+      }
+      for (final value in ['2:00', '1:30', '1:00', '2:30']) {
+        final text = tester.renderObject<RenderParagraph>(
+            inSection(find.descendant(of: find.byType(DecoratedBox), matching: find.text(value))).first);
+        expect(text.didExceedMaxLines, isFalse, reason: value);
+      }
+      // A RenderFlex overflow would have failed the test by now.
+    });
+
+    for (final timersOn in [true, false]) {
+      testWidgets('tap targets and labels, timer ${timersOn ? 'on' : 'off'}, with every button up',
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        final app = await pumpApp(tester, prefs: {
+          'settings.restTimersEnabled': timersOn,
+          'training.restBeforeNextSeconds': 150,
+          RestStore.permissionAskedKey: true,
+        });
+        app.alerts
+          ..grantPermission = false
+          ..exactAllowed = false;
+        await openRestSettings(tester);
+        for (final f in [
+          inSection(find.text('Rest timer')),
+          inSection(find.text('Warm-up rest')),
+          inSection(find.text('Alert when rest ends')),
+          inSection(find.text('Lock-screen countdown')),
+        ]) {
+          await reveal(tester, f);
+          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        }
+        semantics.dispose();
+      });
+    }
+
+    for (final palette in [...AppPalettes.all, ...AppPalettes.chalk]) {
+      testWidgets('${palette.name} (${palette.brightness.name}): the section\'s text reads at 4.5:1',
+          (tester) async {
+        final app = await pumpApp(tester, prefs: {
+          'settings.theme': palette.id,
+          SettingsController.themeModeKey: palette.brightness.name,
+          'training.restBeforeNextSeconds': 150,
+        });
+        app.alerts
+          ..notificationsShown = false
+          ..exactAllowed = false;
+        await openRestSettings(tester);
+        final shown = tester.element(section).palette;
+        expect((shown.id, shown.brightness), (palette.id, palette.brightness));
+        await reveal(tester, find.text(notAskedLine));
+        expectReadableText(tester, inSection(find.byType(Text)), palette);
+
+        // The other two status lines.
+        await app.settings.rest.markPermissionAsked();
+        app.alerts.notificationsShown = null;
+        app.alerts.grantPermission = false;
+        lifecycle(tester, leave);
+        lifecycle(tester, comeBack);
+        await tester.pumpAndSettle();
+        expectReadableText(tester, find.text(blockedLine), palette);
+        expectReadableText(tester, inSection(find.text('Open settings')), palette);
+        app.alerts.grantPermission = true;
+        lifecycle(tester, leave);
+        lifecycle(tester, comeBack);
+        await tester.pumpAndSettle();
+        expectReadableText(tester, find.text(allowedLine), palette);
+      });
+    }
+  });
+
+  testWidgets('Settings › Rest timer sits above Appearance', (tester) async {
+    await pumpApp(tester);
+    await openSettings(tester);
+    final list = find.descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(find.text('Appearance'), 300, scrollable: list);
+    await tester.pumpAndSettle();
+    final rest = tester.getTopLeft(find.byType(RestTimerSettings)).dy;
+    final appearance = tester.getTopLeft(find.text('Appearance')).dy;
+    expect(rest, lessThan(appearance));
+    expect(find.text('Rest timer'), findsNWidgets(2), reason: 'the section title and its switch');
+  });
+}

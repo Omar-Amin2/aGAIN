@@ -76,6 +76,24 @@ void main() {
     expect(alerts.exactRequests, 2);
   });
 
+  test("step 2 isn't offered where it can't help or doesn't exist; Not now ends it", () async {
+    alerts.exactAllowed = false;
+    alerts.grantPermission = false;
+    expect(await flow().needsExactStep(), isFalse, reason: 'alerts blocked: on time or late, none show');
+    alerts.grantPermission = true;
+    alerts.exactApplies = false;
+    expect(await flow().needsExactStep(), isFalse, reason: 'iOS or Android before 12');
+    expect(await flow().exactDenied(), isFalse);
+
+    alerts.exactApplies = true;
+    expect(await flow().exactDenied(), isTrue);
+    await flow().declineExact();
+    expect(prefs.getBool(RestStore.exactAskedKey), isTrue);
+    expect(await flow().needsExactStep(), isFalse);
+    expect(await flow().exactDenied(), isTrue, reason: 'the late card can still offer it');
+    expect(alerts.exactRequests, 0);
+  });
+
   test('a late alert is remembered and asks for one card after the workout', () async {
     final f = flow();
     expect(f.lateAlertSeen, isFalse);

@@ -1,0 +1,124 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/screens/workout_summary_screen.dart';
+import 'package:workout_tracker/services/nudge_queue.dart';
+import 'package:workout_tracker/state/rest_store.dart';
+import 'package:workout_tracker/utils/app_platform.dart';
+import 'package:workout_tracker/widgets/rest_alert_cards.dart';
+
+import '../support/fonts.dart';
+import '../support/harness.dart';
+
+/// "Rest alerts were late on this phone." (roadmap §3.12): asked for when
+/// a late alert is found (never shown mid-set), shown once after the
+/// workout through [NudgeQueue], with [Allow exact timing] where it
+/// applies and the battery settings of the makers known to hold alarms.
+void main() {
+  setUpAll(loadAppFonts);
+
+  const title = 'Rest alerts were late on this phone.';
+
+  Future<void> finish(WidgetTester tester) async {
+    await tester.tap(find.text('Finish').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Finish').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(WorkoutSummaryScreen), findsOneWidget);
+  }
+
+  Future<void> scrollToCard(WidgetTester tester) async {
+    await tester.scrollUntilVisible(find.text(title), 300, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a late alert found mid-workout: nothing then, the card once after, with exact timing',
+      (tester) async {
+    final time = FakeClock();
+    await time.run(() async {
+      final s = await pumpSession(tester);
+      s.alerts
+        ..late = true
+        ..exactAllowed = false;
+      await tester.tap(find.text('Log set 1'));
+      await tester.pump();
+      for (final state in [AppLifecycleState.hidden, AppLifecycleState.paused]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      time.advance(const Duration(minutes: 3));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      await tester.pump();
+      expect(s.app.prefs.getBool(RestStore.lateAlertSeenKey), isTrue);
+      expect(s.app.settings.nudges.isRequested(Nudge.lateRestAlerts), isTrue);
+      expect(find.text(title), findsNothing, reason: 'never in the workout');
+      s.rest.skip();
+
+      await finish(tester);
+      await scrollToCard(tester);
+      expect(find.text(title), findsOneWidget);
+      expect(s.app.settings.nudges.isRequested(Nudge.lateRestAlerts), isFalse, reason: 'shown, so resolved');
+      expect(find.text('Xiaomi: '), findsNothing, reason: 'a span, not its own text');
+      for (final maker in ['Xiaomi', 'Oppo / Realme', 'Tecno, Infinix, itel', 'Samsung']) {
+        expect(find.textContaining('$maker: ', findRichText: true), findsOneWidget, reason: maker);
+      }
+      await tester.tap(find.text('Allow exact timing'));
+      await tester.pumpAndSettle();
+      expect(s.alerts.exactRequests, 1);
+      await leaveSummary(tester);
+    });
+  });
+
+  testWidgets('exact alarms allowed: no button; after another nudge today it waits', (tester) async {
+    final s = await pumpSession(tester);
+    await s.app.settings.nudges.request(Nudge.lateRestAlerts);
+    await tester.tap(find.text('Log set 1'));
+    await tester.pump();
+    s.rest.skip();
+    await finish(tester);
+    await scrollToCard(tester);
+    expect(find.text('Allow exact timing'), findsNothing, reason: 'exact alarms are allowed');
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.text(title), findsNothing);
+  });
+
+  testWidgets("another nudge shown today: the card waits for another day's summary", (tester) async {
+    final s = await pumpSession(tester, prefs: {
+      NudgeQueue.kLastShownDay: NudgeQueue.dayKey(DateTime.now()),
+      NudgeQueue.kLastShown: '${Nudge.rating.name}@${NudgeScreen.workoutSummary.name}',
+    });
+    await s.app.settings.nudges.request(Nudge.lateRestAlerts);
+    await tester.tap(find.text('Log set 1'));
+    await tester.pump();
+    s.rest.skip();
+    await finish(tester);
+    expect(find.text(title, skipOffstage: false), findsNothing);
+    expect(s.app.settings.nudges.isRequested(Nudge.lateRestAlerts), isTrue, reason: 'still waiting');
+  });
+
+  testWidgets('iOS: what to check, no Android battery settings', (tester) async {
+    AppPlatform.debugIsIOS = true;
+    addTearDown(() => AppPlatform.debugIsIOS = null);
+    final s = await pumpSession(tester);
+    s.alerts.exactApplies = false;
+    await s.app.settings.nudges.request(Nudge.lateRestAlerts);
+    await tester.tap(find.text('Log set 1'));
+    await tester.pump();
+    s.rest.skip();
+    await finish(tester);
+    await scrollToCard(tester);
+    expect(find.textContaining('Settings › Notifications'), findsOneWidget);
+    expect(find.textContaining('Samsung: ', findRichText: true), findsNothing);
+    expect(find.text('Allow exact timing'), findsNothing);
+  });
+
+  test("battery tips: the phone's maker when known, every one otherwise", () {
+    expect(BatteryTip.forManufacturer('Xiaomi').map((t) => t.maker), ['Xiaomi']);
+    expect(BatteryTip.forManufacturer('POCO').map((t) => t.maker), ['Xiaomi']);
+    expect(BatteryTip.forManufacturer('realme').map((t) => t.maker), ['Oppo / Realme']);
+    expect(BatteryTip.forManufacturer('INFINIX MOBILITY LIMITED').map((t) => t.maker), ['Tecno, Infinix, itel']);
+    expect(BatteryTip.forManufacturer('samsung').map((t) => t.maker), ['Samsung']);
+    expect(BatteryTip.forManufacturer(null), BatteryTip.all);
+    expect(BatteryTip.forManufacturer('Google'), BatteryTip.all, reason: 'not one of them: all of them');
+  });
+}

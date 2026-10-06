@@ -1,0 +1,797 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:provider/provider.dart';
+
+import '../../models/exercise.dart';
+import '../../models/feature.dart';
+import '../../models/set_type.dart';
+import '../../services/prefill_policy.dart';
+import '../../services/previous_performance.dart' show SetSlot;
+import '../../state/active_session_controller.dart' show ActiveSessionController;
+import '../../state/routine_item_draft.dart';
+import '../../state/training_profile.dart';
+import '../../theme/app_palette.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/units.dart';
+import '../../utils/validators.dart';
+import '../barbell.dart';
+import '../common.dart';
+import '../exercise_details_sheet.dart';
+import '../feature_gate.dart';
+import '../glass.dart';
+import '../number_entry.dart';
+import '../rest_plan_strip.dart';
+import '../session/set_labels.dart' show capitalized, setTypeColor;
+import '../session/set_table.dart' show SetTable;
+import '../session/set_type_sheet.dart';
+import 'rep_range.dart';
+import 'routine_rest.dart';
+
+/// Tells the lifter something from a card ("Keep at least one working
+/// set."), with Undo when given; the screen places it.
+typedef BuilderNotice = void Function(String message, {VoidCallback? undo});
+
+/// One exercise of the routine builder, as the workout's card shows it
+/// without ✓ or PREVIOUS (hevy-reference H16): the header, the note, the
+/// rest row (H9), then SET · KG · REPS, one row per set, warm-ups first,
+/// and "+ Add set".
+///
+/// - The SET cell opens the set-type sheet (H2's basic one: Warm-up,
+///   Normal, Remove set), which is how warm-ups are added and taken away
+///   (the old "Warm-up sets" stepper; `warmup_sets` counts the W rows).
+///   Swiping a row left removes it, with Undo.
+/// - A routine item has one target for all its working sets, so a value
+///   tapped on any working row is set for every one of them, and the
+///   dialog says so. Warm-up rows show the workout's 40–80% ramp of it.
+/// - With `builderAdvanced`, the REPS header chooses a count or a range
+///   (Hevy's "Rep Range", S44); a range shows as "8–12" in every row.
+/// - With `restControls`, the rest row opens the per-set rest sheet
+///   ([showRoutineRestSheet]). Without (Beginners), the routine's rest is
+///   the only control, and a card whose rest differs from it says so in a
+///   read-only line that can show the values (hidden is not deleted).
+class RoutineExerciseCard extends StatelessWidget {
+  const RoutineExerciseCard({
+    super.key,
+    required this.index,
+    required this.draft,
+    required this.exercise,
+    required this.unit,
+    required this.routineRest,
+    required this.onRemove,
+    required this.onNotice,
+  });
+
+  /// Its place in the list, for the drag handle.
+  final int index;
+  final RoutineItemDraft draft;
+  final Exercise exercise;
+  final WeightUnit unit;
+
+  /// The routine's rest after each set (a Beginner's "Rest between sets"):
+  /// a Beginner's card with another rest says it has its own.
+  final int routineRest;
+  final VoidCallback onRemove;
+  final BuilderNotice onNotice;
+
+  @override
+  Widget build(BuildContext context) {
+    final restControls = context.feature(Feature.restControls);
+    final advanced = context.feature(Feature.builderAdvanced);
+    final nextFallback = context.select<TrainingProfile, int?>((t) => t.restBeforeNextSeconds);
+    return ListenableBuilder(
+      listenable: draft,
+      builder: (context, _) => GlassPanel(
+        // Solid, as the workout's cards are (§7.1).
+        blur: false,
+        radius: AppRadii.md,
+        padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.md, AppSpacing.md, AppSpacing.sm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Header(index: index, exercise: exercise, onRemove: onRemove),
+            if (exercise.hasNotes)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: ExerciseNotesSummary(
+                  exercise: exercise,
+                  onTap: () => showExerciseDetails(context, exercise),
+                ),
+              )
+            else
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                  onPressed: () => showExerciseDetails(context, exercise),
+                  icon: const Icon(Icons.edit_note_rounded, size: 20),
+                  label: const Text('Add notes or single-side setup'),
+                ),
+              ),
+            if (restControls)
+              _RestRow(draft: draft, exercise: exercise, nextFallback: nextFallback)
+            else if (draft.hasCustomRest(routineRest))
+              _HiddenRestLine(draft: draft, exercise: exercise, nextFallback: nextFallback),
+            _TargetTable(
+              draft: draft,
+              exercise: exercise,
+              unit: unit,
+              advanced: advanced,
+              onSetType: (row) => _pickType(context, row),
+              onRemove: (row) => _removeRow(context, row),
+              onWeight: () => _editWeight(context),
+              onReps: () => _editReps(context, advanced: advanced),
+              onRepsMode: () => _pickRepsMode(context),
+            ),
+            _AddSetButton(
+              exercise: exercise.name,
+              onTap: draft.sets < RoutineItemDraft.maxSets ? draft.addSet : null,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// "for all 3 sets", or nothing with one.
+  String get _forAll => draft.sets == 1 ? '' : ' for all ${draft.sets} sets';
+
+  Future<void> _pickType(BuildContext context, _PlanRow row) async {
+    final choice = await showSetTypeSheet(
+      context,
+      current: row.warmup ? SetType.warmup : SetType.normal,
+      setName: row.name,
+      // A routine plans warm-ups and working sets; drop and failure sets
+      // are the workout's (H2's basic sheet).
+      full: false,
+    );
+    if (!context.mounted) return;
+    final String? problem = switch (choice) {
+      ChangeSetType(type: SetType.warmup) when !row.warmup => draft.toWarmup(row.index),
+      ChangeSetType(type: SetType.normal) when row.warmup => draft.toWorking(row.index),
+      RemoveSetChoice() => _removeRow(context, row),
+      _ => null,
+    };
+    if (problem != null) onNotice(problem);
+  }
+
+  /// Takes [row] out, offering Undo; or says why not.
+  String? _removeRow(BuildContext context, _PlanRow row) {
+    final before = draft.rows;
+    if (row.warmup) {
+      draft.removeWarmup(row.index);
+    } else {
+      final problem = draft.removeSet(row.index);
+      if (problem != null) return problem;
+    }
+    onNotice('${capitalized(row.name)} of ${exercise.name} removed', undo: () => draft.restoreRows(before));
+    return null;
+  }
+
+  Future<void> _editWeight(BuildContext context) async {
+    final initial = unit.fromKg(draft.weightKg);
+    final value = await showNumberEntry(
+      context,
+      title: 'Weight$_forAll',
+      initial: initial,
+      kind: NumberKind.decimal,
+      min: 0,
+      max: Validators.maxWeight,
+      suffix: unit.label,
+    );
+    // The untouched value comes back as it was: converting it would drift
+    // in pounds.
+    if (value == null || value == initial) return;
+    draft.setWeight(unit.toKg(value.toDouble()));
+  }
+
+  Future<void> _editReps(BuildContext context, {required bool advanced}) async {
+    if (advanced && draft.hasRange) return _editRange(context);
+    final value = await showNumberEntry(
+      context,
+      title: 'Reps$_forAll',
+      initial: draft.reps,
+      kind: NumberKind.integer,
+      min: 1,
+      max: Validators.maxCount,
+    );
+    if (value != null) draft.setReps(value.toInt());
+  }
+
+  Future<void> _editRange(BuildContext context) async {
+    final reps = draft.reps;
+    final range = await showRepRangeEntry(
+      context,
+      title: 'Rep range$_forAll',
+      from: reps,
+      to: draft.hasRange ? draft.repsMax! : math.min(reps + 4, Validators.maxCount),
+    );
+    if (range != null) draft.setRange(range.from, range.to);
+  }
+
+  Future<void> _pickRepsMode(BuildContext context) async {
+    final mode = await showRepsModeSheet(
+      context,
+      current: draft.hasRange ? RepsMode.range : RepsMode.fixed,
+      exerciseName: exercise.name,
+    );
+    if (!context.mounted) return;
+    switch (mode) {
+      case RepsMode.range:
+        await _editRange(context);
+      case RepsMode.fixed:
+        draft.setRange(draft.reps, null);
+      case null:
+        break;
+    }
+  }
+}
+
+/// The drag handle, the thumbnail (the exercise's details), the name with
+/// its muscle and equipment, and Remove.
+class _Header extends StatelessWidget {
+  const _Header({required this.index, required this.exercise, required this.onRemove});
+  final int index;
+  final Exercise exercise;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Row(
+      children: [
+        ReorderableDragStartListener(
+          index: index,
+          child: Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: Icon(Icons.drag_indicator_rounded, color: p.textTertiary),
+          ),
+        ),
+        Semantics(
+          button: true,
+          label: 'Machine photo for ${exercise.name}',
+          child: GestureDetector(
+            onTap: () => showExerciseDetails(context, exercise),
+            child: ExerciseThumb(exercise: exercise, showCameraBadge: true),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(exercise.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+              const SizedBox(height: 3),
+              // Wraps at large text rather than overflowing.
+              Wrap(
+                spacing: 10,
+                runSpacing: 2,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  MuscleTag(exercise.muscleGroup),
+                  Text(exercise.equipmentType, style: TextStyle(color: p.textTertiary, fontSize: 13)),
+                ],
+              ),
+            ],
+          ),
+        ),
+        IconButton(
+          tooltip: 'Remove',
+          icon: Icon(Icons.close_rounded, color: p.textTertiary),
+          onPressed: onRemove,
+        ),
+      ],
+    );
+  }
+}
+
+/// The card's rest row (hevy-reference H9) as the workout's card has it:
+/// "Rest 2:00", "Rest 2:00 · 2 custom" or "Rest off" in accent, a 48 dp
+/// text button that opens the per-set rest sheet.
+class _RestRow extends StatelessWidget {
+  const _RestRow({required this.draft, required this.exercise, required this.nextFallback});
+  final RoutineItemDraft draft;
+  final Exercise exercise;
+  final int? nextFallback;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final text = restSummary(draft.rest, draft.sets);
+    void open() => showRoutineRestSheet(context, draft, exerciseName: exercise.name, nextFallback: nextFallback);
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Semantics(
+        button: true,
+        label: '${text.replaceAll(' · ', ', ')}, change',
+        onTap: open,
+        excludeSemantics: true,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: open,
+            borderRadius: BorderRadius.circular(AppRadii.sm),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+              child: Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.hourglass_bottom_rounded, size: 15, color: p.accent),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: p.accentText),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A Beginner's line for an exercise whose rest isn't the routine's
+/// (roadmap §3.8): "Custom rest on this exercise · Show", which shows its
+/// boxes read-only. Saving keeps them as they are.
+class _HiddenRestLine extends StatelessWidget {
+  const _HiddenRestLine({required this.draft, required this.exercise, required this.nextFallback});
+  final RoutineItemDraft draft;
+  final Exercise exercise;
+  final int? nextFallback;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return ValueListenableBuilder<bool>(
+      valueListenable: draft.restShown,
+      builder: (context, shown, _) {
+        void toggle() => draft.restShown.value = !shown;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.hourglass_bottom_rounded, size: 15, color: p.textSecondary),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text('Custom rest on this exercise',
+                      style: TextStyle(color: p.textSecondary, fontSize: 13, fontWeight: FontWeight.w600)),
+                ),
+                Semantics(
+                  button: true,
+                  expanded: shown,
+                  label: '${shown ? 'Hide' : 'Show'} the custom rest on ${exercise.name}',
+                  onTap: toggle,
+                  excludeSemantics: true,
+                  child: TextButton(onPressed: toggle, child: Text(shown ? 'Hide' : 'Show')),
+                ),
+              ],
+            ),
+            if (shown) ...[
+              RestPlanStrip(plan: draft.rest, sets: draft.sets, nextFallback: nextFallback),
+              const SizedBox(height: AppSpacing.xs),
+              Text('These stay as they are when you save.',
+                  style: TextStyle(color: p.textSecondary, fontSize: 12.5)),
+              const SizedBox(height: AppSpacing.xs),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// One row of the [_TargetTable].
+class _PlanRow {
+  const _PlanRow({
+    required this.token,
+    required this.warmup,
+    required this.index,
+    required this.label,
+    required this.name,
+  });
+
+  final Object token;
+  final bool warmup;
+
+  /// Its place among the warm-ups, or among the working sets (0-based).
+  final int index;
+
+  /// What the SET cell shows: W, or the working set's number.
+  final String label;
+
+  /// "warm-up 2", "set 3".
+  final String name;
+}
+
+/// SET · KG · REPS (H16): the workout's table without PREVIOUS or ✓, one
+/// 48 dp row per set, warm-ups first, striped as the workout's are.
+class _TargetTable extends StatelessWidget {
+  const _TargetTable({
+    required this.draft,
+    required this.exercise,
+    required this.unit,
+    required this.advanced,
+    required this.onSetType,
+    required this.onRemove,
+    required this.onWeight,
+    required this.onReps,
+    required this.onRepsMode,
+  });
+
+  final RoutineItemDraft draft;
+  final Exercise exercise;
+  final WeightUnit unit;
+
+  /// `builderAdvanced`: the REPS header chooses a count or a range.
+  final bool advanced;
+  final ValueChanged<_PlanRow> onSetType;
+  final String? Function(_PlanRow row) onRemove;
+  final VoidCallback onWeight;
+  final VoidCallback onReps;
+  final VoidCallback onRepsMode;
+
+  @override
+  Widget build(BuildContext context) {
+    final warmups = draft.warmupTokens;
+    final work = draft.workTokens;
+    final rows = [
+      for (var i = 0; i < warmups.length; i++)
+        _PlanRow(token: warmups[i], warmup: true, index: i, label: 'W', name: 'warm-up ${i + 1}'),
+      for (var i = 0; i < work.length; i++)
+        _PlanRow(token: work[i], warmup: false, index: i, label: '${i + 1}', name: 'set ${i + 1}'),
+    ];
+    // The workout's ramp for these targets (the same rule as its rows').
+    final target = draft.target;
+    final ramp = PrefillPolicy.warmupRamp(warmups.length);
+    final floorKg = ActiveSessionController.emptyBarKg(exercise, unit);
+    DraftSeed warmup(int i) => PrefillPolicy.seedFor(
+          slot: SetSlot(setNumber: i + 1, type: SetType.warmup, ordinal: i + 1),
+          target: target,
+          plannedWarmups: warmups.length,
+          unit: unit,
+          prefillFrom: PrefillFrom.routineTarget,
+          floorKg: floorKg,
+        );
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.xs),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _HeaderRow(unit: unit, exercise: exercise.name, onRepsMode: advanced ? onRepsMode : null),
+          for (var i = 0; i < rows.length; i++)
+            _Row(
+              key: ObjectKey(rows[i].token),
+              row: rows[i],
+              striped: i.isOdd,
+              canRemove: rows[i].warmup || draft.sets > 1,
+              weight: rows[i].warmup
+                  ? unit.format(warmup(i).weightKg, withUnit: false)
+                  : unit.format(draft.weightKg, withUnit: false),
+              reps: rows[i].warmup ? '${warmup(i).reps}' : draft.repsLabel,
+              share: rows[i].warmup ? ramp[i] : null,
+              unit: unit,
+              table: this,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeaderRow extends StatelessWidget {
+  const _HeaderRow({required this.unit, required this.exercise, required this.onRepsMode});
+  final WeightUnit unit;
+  final String exercise;
+
+  /// Opens the REPS header's sheet; null keeps the header a label.
+  final VoidCallback? onRepsMode;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final style = TextStyle(
+      color: p.textSecondary,
+      fontSize: 11.5,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 0.6,
+    );
+    Widget label(String text) => FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(text, maxLines: 1, style: style),
+        );
+    final reps = onRepsMode;
+    return Row(
+      children: [
+        // The rows carry their own labels; these are for eyes only.
+        ExcludeSemantics(child: SizedBox(width: SetTable.setWidth, child: Center(child: label('SET')))),
+        Expanded(child: ExcludeSemantics(child: Center(child: label(unit.label.toUpperCase())))),
+        Expanded(
+          child: reps == null
+              ? ExcludeSemantics(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Center(child: label('REPS')),
+                  ),
+                )
+              : Semantics(
+                  button: true,
+                  label: 'Reps or a rep range for $exercise',
+                  onTap: reps,
+                  excludeSemantics: true,
+                  child: InkWell(
+                    onTap: reps,
+                    borderRadius: BorderRadius.circular(AppRadii.sm),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Center(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(child: label('REPS')),
+                            Icon(Icons.arrow_drop_down_rounded, size: 18, color: p.textSecondary),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+/// One set: its SET cell, then its weight and reps. Swiping it left
+/// removes it (not the only working set).
+class _Row extends StatelessWidget {
+  const _Row({
+    super.key,
+    required this.row,
+    required this.striped,
+    required this.canRemove,
+    required this.weight,
+    required this.reps,
+    required this.share,
+    required this.unit,
+    required this.table,
+  });
+
+  final _PlanRow row;
+  final bool striped;
+  final bool canRemove;
+  final String weight;
+  final String reps;
+
+  /// A warm-up's share of the working weight (0.4); null for a working
+  /// set.
+  final double? share;
+  final WeightUnit unit;
+  final _TargetTable table;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final name = capitalized(row.name);
+    final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
+    final content = ColoredBox(
+      color: SetTable.rowColor(p, logged: false, striped: striped),
+      child: Row(
+        children: [
+          SizedBox(width: SetTable.setWidth, child: _setCell(context)),
+          if (share case final share?)
+            Expanded(
+              flex: 2,
+              child: Semantics(
+                container: true,
+                label: '$name, ${(share * 100).round()}% of the working weight: '
+                    '$weight $unitName for $reps reps',
+                excludeSemantics: true,
+                child: Row(
+                  children: [
+                    Expanded(child: _value(context, weight, strong: false, caption: '${(share * 100).round()}%')),
+                    Expanded(child: _value(context, reps, strong: false)),
+                  ],
+                ),
+              ),
+            )
+          else ...[
+            Expanded(
+              child: _button(
+                label: '$name weight',
+                value: '$weight $unitName',
+                onTap: table.onWeight,
+                child: _value(context, weight, strong: true),
+              ),
+            ),
+            Expanded(
+              child: _button(
+                label: '$name reps',
+                value: reps,
+                onTap: table.onReps,
+                child: _value(context, reps, strong: true),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+    if (!canRemove) return content;
+    return Dismissible(
+      key: ObjectKey(row.token),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 16),
+        color: p.danger.withValues(alpha: 0.3),
+        child: Icon(Icons.delete_outline_rounded, color: p.dangerText),
+      ),
+      onDismissed: (_) => table.onRemove(row),
+      child: Semantics(
+        container: true,
+        customSemanticsActions: {
+          CustomSemanticsAction(label: 'Delete ${row.name}'): () => table.onRemove(row),
+        },
+        child: content,
+      ),
+    );
+  }
+
+  Widget _setCell(BuildContext context) {
+    final p = context.palette;
+    final name = capitalized(row.name);
+    void open() => table.onSetType(row);
+    return Semantics(
+      container: true,
+      button: true,
+      label: '${row.warmup ? name : '$name, normal'}. Change set type',
+      onTap: open,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: open,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: SetTable.rowHeight),
+          child: Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                row.label,
+                maxLines: 1,
+                style: AppType.numeral(
+                  20,
+                  color: row.warmup ? setTypeColor(SetType.warmup, p) : p.textPrimary,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// A value cell's text: the plan's own values in full, a warm-up's
+  /// (worked out from them) in secondary, with its share under it.
+  Widget _value(BuildContext context, String text, {required bool strong, String? caption}) {
+    final p = context.palette;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: SetTable.rowHeight),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  text,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: strong ? FontWeight.w600 : FontWeight.w400,
+                    color: strong ? p.textPrimary : p.textSecondary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                if (caption != null)
+                  Text(
+                    caption,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      height: 1.1,
+                      fontWeight: FontWeight.w600,
+                      color: p.textSecondary,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _button({
+    required String label,
+    required String value,
+    required VoidCallback onTap,
+    required Widget child,
+  }) =>
+      Semantics(
+        container: true,
+        button: true,
+        label: label,
+        value: value,
+        onTap: onTap,
+        onTapHint: 'change it for every set',
+        excludeSemantics: true,
+        child: InkWell(onTap: onTap, child: child),
+      );
+}
+
+/// Hevy's grey "+ Add set" pill under the table, as the workout's card
+/// has it.
+class _AddSetButton extends StatelessWidget {
+  const _AddSetButton({required this.exercise, required this.onTap});
+  final String exercise;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final enabled = onTap != null;
+    final color = enabled ? p.textPrimary : p.textDisabled;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: 'Add set to $exercise',
+      onTap: onTap,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Center(
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 36),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: p.glassFillStrong,
+                borderRadius: BorderRadius.circular(AppRadii.pill),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.add_rounded, size: 18, color: color),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text('Add set',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontWeight: FontWeight.w600, color: color)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

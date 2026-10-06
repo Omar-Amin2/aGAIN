@@ -17,7 +17,8 @@ class PreferencePolicy {
 
   /// The lifter's choices, which a new phone should have too:
   /// - `settings.*`: theme, light or dark, backdrop, unit, rest alerts,
-  ///   rest timers on or off, the lock-screen countdown, week start, what
+  ///   rest timers on or off, the lock-screen countdown, keeping the screen
+  ///   awake in a workout (`settings.keepScreenAwake`), week start, what
   ///   sets pre-fill from and the rating scale (`SettingsController`);
   /// - `training.*`: level, onboarding, rest defaults and the feature flags
   ///   the lifter set by hand (`training.flag.<Feature.name>`)

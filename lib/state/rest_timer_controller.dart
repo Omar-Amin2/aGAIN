@@ -187,7 +187,8 @@ class RestTimerController extends ChangeNotifier {
   DateTime? _endsAt;
   Duration? _pausedLeft;
 
-  /// The rest as started, and as it is now with ±15s.
+  /// The rest as started (or as last kept, [markKept]), and as it is now
+  /// with ±15s.
   int _initial = 0;
   int _length = 0;
   String? _title;
@@ -227,9 +228,17 @@ class RestTimerController extends ChangeNotifier {
   /// The rest's length, adjustments included.
   int get totalSeconds => _length;
 
-  /// Whether −15 / +15 changed the rest since it started: the bar then
-  /// offers "Keep 1:45" ([totalSeconds]).
+  /// Whether −15 / +15 changed the rest since it started (or since it was
+  /// last kept): the bar then offers "Keep 1:45" ([totalSeconds]).
   bool get adjusted => isRunning && _length != _initial;
+
+  /// "Keep 1:45" was tapped: the rest's length now is the one kept, so the
+  /// bar stops offering it until −15 / +15 change it again.
+  void markKept() {
+    if (!adjusted) return;
+    _initial = _length;
+    _notify();
+  }
 
   /// The rule that started this rest, and what it was for (the exercise),
   /// for "Keep".

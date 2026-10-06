@@ -282,6 +282,18 @@ void main() {
     expect(broken.log, isEmpty);
   });
 
+  test("Settings' Open settings opens the app's notification page and asks for nothing", () async {
+    final service = await ready();
+    expect(await service.openNotificationSettings(), isTrue);
+    expect(os.log.where((l) => l.startsWith('request') || l.startsWith('open')), ['openNotificationSettings']);
+
+    final broken = FakeNotificationsGateway()..initError = StateError('no plugin');
+    final off = RestAlertService(broken);
+    await off.init();
+    expect(await off.openNotificationSettings(), isFalse);
+    expect(broken.log, isEmpty);
+  });
+
   test('Android asks for exact alarms with SCHEDULE_EXACT_ALARM, never USE_EXACT_ALARM (Play policy)', () {
     final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
     expect(manifest, contains('android.permission.SCHEDULE_EXACT_ALARM'));

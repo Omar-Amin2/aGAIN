@@ -202,6 +202,7 @@ void main() {
       // permission flow's flags and a nudge waiting for a screen.
       await prefs.setBool('settings.restTimersEnabled', false);
       await prefs.setBool('settings.restLockScreen', false);
+      await prefs.setBool('settings.keepScreenAwake', false);
       await prefs.setString(RestStore.activeKey, '{}');
       await prefs.setString(RestStore.sessionPlanKey('open'), '{}');
       await prefs.setBool(RestStore.permissionAskedKey, true);

@@ -9,7 +9,6 @@ import '../models/workout_session.dart';
 import '../models/set_entry.dart';
 import '../services/pr_service.dart';
 import '../services/previous_performance.dart';
-import '../services/rest_permission_flow.dart';
 import '../services/rest_resolver.dart';
 import '../services/routine_change_set.dart';
 import '../state/active_session_controller.dart';
@@ -73,7 +72,6 @@ Future<_Opened?> _start(
   final repo = context.read<SessionRepository>();
   final settings = context.read<SettingsController>();
   final training = context.read<TrainingProfile>();
-  final permissions = context.read<RestPermissionFlow>();
   final routines = context.read<RoutineStore>();
   final items = routine == null ? const <RoutineExercise>[] : routines.itemsFor(routine.id);
   final repeated = repeat == null ? const <SetEntry>[] : context.read<HistoryStore>().setsFor(repeat.id);
@@ -82,13 +80,12 @@ Future<_Opened?> _start(
   final lookup = _previousLookup(repo, routine?.id);
   final lookupRecords = _recordsLookup(repo);
   final ids = {for (final i in items) i.exerciseId, ...freeExercises};
-  // Read while the prompt (if any) is up.
   final previous = _orNothing(repeat == null ? lookup(ids) : _repeating(repo, repeated));
   final records = _noRecords(lookupRecords(ids));
 
-  // Before the session starts, so time spent on the prompt isn't workout time.
-  await _askForRestAlertsOnce(permissions);
-
+  // Rest alerts are asked for by the workout's own card, before its first
+  // set (`RestPermissionCard`), never here: no prompt stands between Start
+  // and the workout.
   try {
     final controller = await ActiveSessionController.start(
       repo: repo,
@@ -168,20 +165,6 @@ RestSettings Function() _restSettings(SettingsController settings, TrainingProfi
           restFor: training.restFor,
         );
 
-/// Shows the notification prompt for rest alerts the first time a workout
-/// opens with alerts on ([RestPermissionFlow.run], at most once). The timer
-/// itself never asks, so no prompt appears mid-set. P4's permission card
-/// takes this over once it is built.
-Future<void> _askForRestAlertsOnce(RestPermissionFlow permissions) async {
-  if (!permissions.shouldOffer) return;
-  try {
-    await permissions.run();
-  } catch (e) {
-    // The workout still opens; alerts just may not show.
-    debugPrint('Rest alert permission: $e');
-  }
-}
-
 /// Reopens a workout that was interrupted (e.g. the app was closed) or
 /// minimised. Its clock carries on as stored: still paused if it was, and
 /// time away is left out once the screen opens. A second call while one
@@ -203,7 +186,6 @@ Future<_Opened?> _resume(BuildContext context, NavigatorState nav, WorkoutSessio
   }
   final settings = context.read<SettingsController>();
   final training = context.read<TrainingProfile>();
-  final permissions = context.read<RestPermissionFlow>();
   final history = context.read<HistoryStore>();
   final routines = context.read<RoutineStore>();
   final library = context.read<LibraryStore>();
@@ -232,7 +214,6 @@ Future<_Opened?> _resume(BuildContext context, NavigatorState nav, WorkoutSessio
       return null;
     },
   );
-  await _askForRestAlertsOnce(permissions);
   final controller = ActiveSessionController.resume(
     repo: repo,
     session: await stored ?? session,

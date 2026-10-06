@@ -1,0 +1,203 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/db/seed_data.dart';
+import 'package:workout_tracker/models/experience_level.dart';
+import 'package:workout_tracker/models/rest_plan.dart';
+import 'package:workout_tracker/models/routine_exercise.dart';
+import 'package:workout_tracker/state/routine_item_draft.dart';
+import 'package:workout_tracker/widgets/routine_builder/routine_rest.dart';
+
+/// The routine builder's editing model (roadmap §3.8, hevy-reference H16):
+/// rows, the shared target, the rest plan kept at full length, and what it
+/// saves as.
+void main() {
+  const item = RoutineExercise(
+    id: 'item-1',
+    routineId: 'routine-1',
+    exerciseId: 'seed-bench-press',
+    targetSets: 4,
+    targetReps: 8,
+    targetRepsMax: 12,
+    targetWeight: 41.25,
+    orderInRoutine: 2,
+    restSeconds: 120,
+    targetRpe: 8.5,
+    progression: ProgressionRule.doubleProgression,
+    warmupSets: 2,
+    setRestOverrides: [null, null, 180],
+    nextRestSeconds: 0,
+    supersetGroup: 1,
+  );
+
+  RoutineExercise save(RoutineItemDraft d, {int order = 2}) =>
+      d.toItem(routineId: 'routine-1', order: order, newId: () => 'new-id');
+
+  test('it starts from the item, and saving it untouched gives the item back', () {
+    final d = RoutineItemDraft(item);
+    expect([d.sets, d.warmupSets, d.reps, d.repsMax, d.weightKg], [4, 2, 8, 12, 41.25]);
+    expect(d.repsLabel, '8–12');
+    expect(d.rest, item.rest);
+    expect(save(d).toMap(), item.toMap());
+  });
+
+  test('rows: a set added, made a warm-up, back, removed; with the limits and their messages', () {
+    final d = RoutineItemDraft(item);
+    var notified = 0;
+    d.addListener(() => notified++);
+
+    expect(d.addSet(), isTrue);
+    expect(d.toWarmup(4), isNull);
+    expect([d.sets, d.warmupSets], [4, 3]);
+    expect(d.toWorking(0), isNull);
+    expect([d.sets, d.warmupSets], [5, 2]);
+    expect(d.removeSet(0), isNull);
+    d.removeWarmup(1);
+    expect([d.sets, d.warmupSets], [4, 1]);
+    expect(notified, 5);
+
+    // The last working set stays.
+    final one = RoutineItemDraft(item.copyWith(targetSets: 1));
+    expect(one.removeSet(0), RoutineItemDraft.lastSetMessage);
+    expect(one.toWarmup(0), RoutineItemDraft.lastSetMessage);
+    expect(one.sets, 1);
+    // No more than the column's 10 warm-ups.
+    final ten = RoutineItemDraft(item.copyWith(warmupSets: RoutineExercise.maxWarmupSets));
+    expect(ten.toWarmup(0), 'At most 10 warm-up sets.');
+    expect(ten.warmupSets, 10);
+    // No more than the old Sets field took.
+    final full = RoutineItemDraft(item.copyWith(targetSets: RoutineItemDraft.maxSets));
+    expect(full.addSet(), isFalse);
+  });
+
+  test('a removed row comes back with its identity on Undo', () {
+    final d = RoutineItemDraft(item);
+    final tokens = d.workTokens;
+    final before = d.rows;
+    d.removeSet(1);
+    expect(d.workTokens, [tokens[0], tokens[2], tokens[3]], reason: 'the row swiped is the one gone');
+    d.restoreRows(before);
+    expect(d.workTokens, tokens);
+  });
+
+  test('a fixed count, a range, and reps past the top of a range', () {
+    final d = RoutineItemDraft(item);
+    d.setReps(10);
+    expect([d.reps, d.repsMax], [10, 12], reason: 'a new bottom keeps the top');
+    d.setReps(15);
+    expect([d.reps, d.repsMax], [15, null], reason: 'past the top: a fixed count (the CHECK)');
+    d.setRange(8, 12);
+    expect(d.repsLabel, '8–12');
+    d.setRange(8, null);
+    expect([d.reps, d.repsMax, d.hasRange], [8, null, false]);
+    // A stored top no higher than the bottom is no range to keep.
+    final flat = RoutineItemDraft(item.copyWith(targetRepsMax: () => 8));
+    expect(flat.repsLabel, '8');
+    flat.setReps(6);
+    expect(flat.repsMax, isNull);
+  });
+
+  test('rest: box 1 keeps every per-set value, box k writes only k, and an override equal to '
+      'box 1 stays the box\'s own', () {
+    final d = RoutineItemDraft(item.copyWith(setRestOverrides: const []));
+    d.setDefaultRest(90);
+    d.setSetRest(3, 90);
+    expect(d.rest.overrides, [null, null, 90]);
+    expect(d.rest.customCount(4), 1, reason: 'equal to box 1, still custom');
+    d.setDefaultRest(150);
+    expect(d.rest.afterWorkingSet(2), 150, reason: 'a ghost follows box 1');
+    expect(d.rest.afterWorkingSet(3), 90, reason: 'a box of its own doesn\'t');
+    d.setNextRest(null);
+    expect(d.rest.nextSeconds, isNull);
+    d.setSetRest(3, null);
+    expect(d.rest.overrideFor(3), isNull);
+  });
+
+  test('the per-set rest keeps its full length while the sets go down, and saving drops what is '
+      'past the last set', () {
+    final d = RoutineItemDraft(item);
+    d.removeSet(3);
+    d.removeSet(2);
+    expect(d.rest.overrides, [null, null, 180], reason: 'kept in the draft');
+    expect(d.rest.customCount(d.sets), 0, reason: 'hidden');
+    d.addSet();
+    d.addSet();
+    expect(d.rest.overrideFor(3), 180, reason: '4 → 2 → 4 brings it back');
+    d.removeSet(3);
+    d.removeSet(2);
+    final saved = save(d);
+    expect(saved.setRestOverrides, isEmpty);
+    expect(saved.toMap()['set_rest_seconds'], isNull);
+    expect(saved.nextRestSeconds, 0, reason: '→ Next is its own column');
+  });
+
+  test('saving keeps what the builder doesn\'t edit; a new item gets an id and the routine', () {
+    final d = RoutineItemDraft(item);
+    d.setWeight(45);
+    final saved = save(d, order: 0);
+    expect(saved.id, 'item-1');
+    expect(saved.orderInRoutine, 0);
+    expect(saved.targetWeight, 45);
+    expect([saved.targetRpe, saved.progression, saved.supersetGroup],
+        [8.5, ProgressionRule.doubleProgression, 1]);
+
+    final fresh = RoutineItemDraft(newRoutineItem(seedExercises.first, restSeconds: 120), isNew: true);
+    final added = fresh.toItem(routineId: 'routine-9', order: 3, newId: () => 'new-id');
+    expect([added.id, added.routineId, added.orderInRoutine], ['new-id', 'routine-9', 3]);
+  });
+
+  test('new items: 3 × 10 at 0, no warm-ups, the rest given (clamped)', () {
+    final e = seedExercises.first;
+    final fresh = newRoutineItem(e, restSeconds: 120);
+    expect([fresh.exerciseId, fresh.targetSets, fresh.targetReps, fresh.targetWeight, fresh.warmupSets],
+        [e.id, 3, 10, 0.0, 0]);
+    expect(fresh.restSeconds, 120);
+    expect(newRoutineItem(e, restSeconds: 5000).restSeconds, 900);
+  });
+
+  test('an edit that changes nothing doesn\'t notify', () {
+    final d = RoutineItemDraft(item);
+    var notified = 0;
+    d.addListener(() => notified++);
+    d
+      ..setWeight(41.25)
+      ..setReps(8)
+      ..setRange(8, 12)
+      ..setDefaultRest(120)
+      ..setSetRest(3, 180)
+      ..setNextRest(0);
+    expect(notified, 0);
+    d.setSetRest(2, null);
+    expect(notified, 0, reason: 'already empty');
+  });
+
+  test('a Beginner\'s card has custom rest when it rests other than the routine, or has per-set '
+      'values or a → Next', () {
+    RoutineItemDraft draft(RestPlan plan) => RoutineItemDraft(item.copyWith(
+          restSeconds: plan.defaultSeconds,
+          setRestOverrides: plan.overrides,
+          nextRestSeconds: () => plan.nextSeconds,
+        ));
+    expect(draft(const RestPlan(defaultSeconds: 90)).hasCustomRest(90), isFalse);
+    expect(draft(const RestPlan(defaultSeconds: 120)).hasCustomRest(90), isTrue);
+    expect(draft(const RestPlan(defaultSeconds: 90, overrides: [null, 120])).hasCustomRest(90), isTrue);
+    expect(draft(const RestPlan(defaultSeconds: 90, nextSeconds: 0)).hasCustomRest(90), isTrue);
+    // Past the last set: nothing the workout would rest.
+    expect(draft(const RestPlan(defaultSeconds: 90, overrides: [null, null, null, 120])).hasCustomRest(90),
+        isFalse);
+  });
+
+  test('the routine\'s rest starts at the time most exercises share (design/rest.md §5.2)', () {
+    expect(routineRestOf([], settingsDefault: 90), isNull);
+    expect(routineRestOf([120, 90, 120], settingsDefault: 90), 120);
+    expect(routineRestOf([120, 90], settingsDefault: 90), 90, reason: 'a tie: Settings\' if it is there');
+    expect(routineRestOf([180, 120, 120, 180, 60], settingsDefault: 90), 180,
+        reason: 'otherwise the first exercise\'s of the tied');
+  });
+
+  test('Apply to all asks in the lifter\'s words', () {
+    expect(applyAllTitle(90, 5), 'Apply 1:30 to 5 exercises?');
+    expect(applyAllTitle(60, 1), 'Apply 1:00 to 1 exercise?');
+    expect(appNextLabel(null), 'Use app setting (Same as sets)');
+    expect(appNextLabel(0), 'Use app setting (Off)');
+    expect(appNextLabel(150), 'Use app setting (2:30)');
+  });
+}

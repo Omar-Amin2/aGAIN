@@ -61,6 +61,7 @@ void main() {
       RestStore.sessionPlanKey('open'): '{}',
       'settings.restTimersEnabled': false,
       'settings.restLockScreen': false,
+      'settings.keepScreenAwake': false,
     });
     expect(await InstallMarker.resetIfNewInstall(restored, dir), isTrue);
     final store = RestStore(restored);
@@ -69,7 +70,7 @@ void main() {
         reason: 'restColdStart and the timer read it as after any relaunch');
     expect(restored.containsKey(RestStore.sessionPlanKey('open')), isTrue);
     final settings = SettingsController(restored);
-    expect((settings.restTimersEnabled, settings.restLockScreen), (false, false),
+    expect((settings.restTimersEnabled, settings.restLockScreen, settings.keepScreenAwake), (false, false, false),
         reason: "the lifter's choices travel");
   });
 
