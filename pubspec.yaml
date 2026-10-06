@@ -48,6 +48,11 @@ dependencies:
   timezone: ^0.11.1
   # Injectable time (`clock.now()`), so tests can fake it.
   clock: ^1.1.2
+  share_plus: ^13.3.1
+  flutter_timezone: ^5.1.1
+  file_selector: ^1.1.0
+  # The .wtbackup file is a zip (pure Dart; flutter_tools uses it too).
+  archive: ^4.3.0
 
 dev_dependencies:
   flutter_test:

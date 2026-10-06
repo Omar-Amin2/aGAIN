@@ -16,6 +16,8 @@ import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
+import '../widgets/week_start_setting.dart';
+import 'data_settings.dart';
 
 /// Screen 10: your name, appearance, units and rest, language, body
 /// profile. There is no account to manage: the app works without one.
@@ -139,6 +141,8 @@ class SettingsScreen extends StatelessWidget {
                           onChanged: settings.setUnit,
                         ),
                         const SizedBox(height: AppSpacing.lg),
+                        const WeekStartSetting(),
+                        const SizedBox(height: AppSpacing.lg),
                         const Text(
                           'Default rest',
                           style: TextStyle(fontWeight: FontWeight.w600),
@@ -201,6 +205,8 @@ class SettingsScreen extends StatelessWidget {
                   const SectionLabel('Body profile'),
                   const _BodyProfileCard(),
 
+                  const DataSettingsSection(),
+
                   const SectionLabel('Coming soon'),
                   GlassPanel(
                     child: Row(
@@ -249,6 +255,8 @@ class _NameCardState extends State<_NameCard> {
     final p = context.palette;
     final name = context.select<SettingsController, String>((s) => s.displayName);
     return GlassPanel(
+      // A form field: 480 dp at most on a tablet (roadmap P6).
+      contentMaxWidth: kFormMaxWidth,
       child: Row(
         children: [
           ExcludeSemantics(child: UserAvatar(name: name, size: 52)),
@@ -451,6 +459,8 @@ class _BodyProfileCardState extends State<_BodyProfileCard> {
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final formatter = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))];
     return GlassPanel(
+      // A form: 480 dp at most on a tablet (roadmap P6).
+      contentMaxWidth: kFormMaxWidth,
       child: Form(
         key: _form,
         child: Column(

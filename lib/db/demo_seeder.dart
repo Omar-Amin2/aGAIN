@@ -5,10 +5,13 @@ import 'package:uuid/uuid.dart';
 
 import '../models/experience_level.dart';
 import '../models/goal.dart';
+import '../models/import_batch.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
 import '../models/set_entry.dart';
 import '../models/workout_session.dart';
+import '../services/import/imported_workout.dart';
+import '../services/import/workout_csv_parser.dart';
 import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
 import 'repositories/exercise_repository.dart';
@@ -144,6 +147,54 @@ class DemoSeeder {
         await sessions.finishSession(
             session.id, minutes * 60, start.add(Duration(minutes: minutes)));
       }
+    }
+
+    // The first week came over from Strong, so Settings › Data › Import
+    // lists an earlier import (with Undo), and one workout has notes.
+    final strong = ImportSource.strong.dbName;
+    final batch = ImportBatch(
+      id: _uuid.v4(),
+      source: strong,
+      importedAt: today.subtract(const Duration(days: 50)),
+      fileName: 'strong_workouts.csv',
+    );
+    await _db.insert('import_batches', batch.toMap());
+    final firstWeek = await _db.query('workout_sessions', orderBy: 'date', limit: 3);
+    for (final (i, row) in firstWeek.indexed) {
+      final start = DateTime.fromMillisecondsSinceEpoch(row['date'] as int);
+      await _db.update(
+        'workout_sessions',
+        {
+          'import_source': strong,
+          'import_key': '$strong:${WorkoutCsvParser.localIso(start)}|${row['name']}',
+          'import_batch': batch.id,
+          if (i == 0) 'notes': 'First week back. Kept it light.',
+        },
+        where: 'id = ?',
+        whereArgs: [row['id']],
+      );
+    }
+
+    // One workout in Recently deleted: a short duplicate, deleted an hour
+    // after it was logged.
+    if (known.contains('seed-bench-press')) {
+      final start = DateTime(today.year, today.month, today.day - 1, 7, 30);
+      final duplicate = WorkoutSession(
+          id: _uuid.v4(), date: start, durationSeconds: 0, routineId: push.id, name: push.name);
+      await sessions.insertSession(duplicate);
+      for (var n = 1; n <= 2; n++) {
+        await sessions.insertSet(SetEntry(
+          id: _uuid.v4(),
+          sessionId: duplicate.id,
+          exerciseId: 'seed-bench-press',
+          actualReps: 6,
+          actualWeight: 80,
+          setNumber: n,
+          loggedAt: start.add(Duration(minutes: 3 * n)),
+        ));
+      }
+      await sessions.finishSession(duplicate.id, 600, start.add(const Duration(minutes: 10)));
+      await sessions.softDeleteSession(duplicate.id, at: start.add(const Duration(hours: 1)));
     }
 
     final goals = GoalRepository(_db);

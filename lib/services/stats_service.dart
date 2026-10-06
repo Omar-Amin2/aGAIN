@@ -5,8 +5,14 @@ import '../models/workout_session.dart';
 
 /// Pure functions that derive trends, PRs and goal progress from raw history.
 /// Nothing here is persisted — it is recomputed on read.
+///
+/// Workouts in Recently deleted (`WorkoutSession.isDeleted`) never count,
+/// even when a caller passes them in.
 class StatsService {
   StatsService._();
+
+  static Iterable<WorkoutSession> _live(Iterable<WorkoutSession> sessions) =>
+      sessions.where((s) => !s.isDeleted);
 
   /// Epley estimate. A single rep is its own 1RM.
   static double estimatedOneRepMax(double weight, int reps) {
@@ -22,10 +28,13 @@ class StatsService {
   static double totalVolume(Iterable<SetEntry> sets) =>
       sets.fold(0.0, (sum, s) => sum + s.volume);
 
-  /// Monday 00:00 of the week containing [d].
-  static DateTime startOfWeek(DateTime d) {
-    final day = DateTime(d.year, d.month, d.day);
-    return day.subtract(Duration(days: day.weekday - DateTime.monday));
+  /// Midnight starting the week that contains [d], for weeks that begin on
+  /// [firstWeekday] (a [DateTime.weekday]; Settings' "Week starts on").
+  /// Built from the calendar date, not by subtracting days, so a daylight
+  /// saving change inside the week can't move it off midnight.
+  static DateTime startOfWeek(DateTime d, {int firstWeekday = DateTime.monday}) {
+    final back = (d.weekday - firstWeekday) % 7;
+    return DateTime(d.year, d.month, d.day - back);
   }
 
   /// Volume per week for the last [weeks] weeks (oldest first), ending with
@@ -35,15 +44,16 @@ class StatsService {
     required Map<String, List<SetEntry>> setsBySession,
     required DateTime now,
     int weeks = 8,
+    int firstWeekday = DateTime.monday,
   }) {
-    final thisWeek = startOfWeek(now);
+    final thisWeek = startOfWeek(now, firstWeekday: firstWeekday);
     final points = List.generate(weeks, (i) {
       final start = DateTime(
           thisWeek.year, thisWeek.month, thisWeek.day - 7 * (weeks - 1 - i));
       return WeeklyPoint(start, 0, 0);
     });
-    for (final s in sessions) {
-      final w = startOfWeek(s.date);
+    for (final s in _live(sessions)) {
+      final w = startOfWeek(s.date, firstWeekday: firstWeekday);
       final idx = points.indexWhere((p) => p.weekStart == w);
       if (idx < 0) continue;
       final p = points[idx];
@@ -77,7 +87,7 @@ class StatsService {
     required List<WorkoutSession> sessions,
     required Map<String, List<SetEntry>> setsBySession,
   }) {
-    final chronological = [...sessions]..sort((a, b) => a.date.compareTo(b.date));
+    final chronological = [..._live(sessions)]..sort((a, b) => a.date.compareTo(b.date));
     final out = <OneRepMaxPoint>[];
     for (final s in chronological) {
       double best = 0;
@@ -99,7 +109,7 @@ class StatsService {
     required List<WorkoutSession> sessions,
     required Map<String, List<SetEntry>> setsBySession,
   }) {
-    final chronological = [...sessions]..sort((a, b) => a.date.compareTo(b.date));
+    final chronological = [..._live(sessions)]..sort((a, b) => a.date.compareTo(b.date));
     final records = <String, PersonalRecord>{};
     var prEvents = 0;
     for (final s in chronological) {
@@ -134,10 +144,11 @@ class StatsService {
     return PrSummary(list, prEvents);
   }
 
-  static int sessionsInWeekOf(List<WorkoutSession> sessions, DateTime now) {
-    final start = startOfWeek(now);
-    final end = start.add(const Duration(days: 7));
-    return sessions
+  static int sessionsInWeekOf(List<WorkoutSession> sessions, DateTime now,
+      {int firstWeekday = DateTime.monday}) {
+    final start = startOfWeek(now, firstWeekday: firstWeekday);
+    final end = DateTime(start.year, start.month, start.day + 7);
+    return _live(sessions)
         .where((s) => !s.date.isBefore(start) && s.date.isBefore(end))
         .length;
   }
@@ -150,14 +161,15 @@ class StatsService {
     required List<WorkoutSession> sessions,
     required Map<String, List<SetEntry>> setsBySession,
     required DateTime now,
+    int firstWeekday = DateTime.monday,
   }) {
     final double current;
     switch (goal.type) {
       case GoalType.weeklySessionCount:
-        current = sessionsInWeekOf(sessions, now).toDouble();
+        current = sessionsInWeekOf(sessions, now, firstWeekday: firstWeekday).toDouble();
       case GoalType.targetOneRepMax:
         var best = 0.0;
-        for (final s in sessions) {
+        for (final s in _live(sessions)) {
           for (final e in setsBySession[s.id] ?? const <SetEntry>[]) {
             if (e.exerciseId != goal.targetExerciseId) continue;
             final est = estimatedOneRepMax(e.actualWeight, e.actualReps);

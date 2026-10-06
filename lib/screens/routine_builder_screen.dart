@@ -13,11 +13,13 @@ import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
+import '../theme/layout.dart';
 import '../utils/units.dart';
 import '../utils/validators.dart';
 import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
+import '../widgets/custom_exercise_actions.dart' show ExerciseHolder, ExerciseHolderScope;
 import '../widgets/glass.dart';
 import '../widgets/exercise_details_sheet.dart';
 import 'exercise_library_screen.dart';
@@ -373,8 +375,13 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     }
   }
 
+  // The cards hold exercise ids until saved: no merging or deleting one
+  // from a details sheet opened here.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ExerciseHolderScope(holder: ExerciseHolder.routineBuilder, child: _screen(context));
+
+  Widget _screen(BuildContext context) {
     final library = context.watch<LibraryStore>();
     return PopScope(
       // Always intercept back; _maybeLeave pops directly when nothing changed.
@@ -383,6 +390,8 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
         if (!didPop) _maybeLeave();
       },
       child: GlassScaffold(
+        // A form: 480 dp at most on a tablet (roadmap P6).
+        maxWidth: kFormMaxWidth,
         body: Form(
           key: _form,
           child: Column(

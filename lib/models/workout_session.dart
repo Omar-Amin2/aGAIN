@@ -10,6 +10,10 @@ class WorkoutSession {
     this.pausedSeconds = 0,
     this.lastActiveAt,
     this.deletedAt,
+    this.notes,
+    this.importSource,
+    this.importKey,
+    this.importBatch,
   });
 
   final String id;
@@ -41,9 +45,26 @@ class WorkoutSession {
   /// When it was moved to Recently deleted.
   final DateTime? deletedAt;
 
+  /// The lifter's notes on this one workout (an import also puts the other
+  /// app's exercise notes here).
+  final String? notes;
+
+  /// The app it was imported from (`ImportSource.dbName`); null for
+  /// workouts logged here.
+  final String? importSource;
+
+  /// Its identity in [importSource], unique per source, so importing the
+  /// same file twice adds nothing.
+  final String? importKey;
+
+  /// The import run that added it (`import_batches.id`); Undo removes the
+  /// whole batch.
+  final String? importBatch;
+
   bool get isFinished => finishedAt != null;
   bool get isPaused => pausedAt != null;
   bool get isDeleted => deletedAt != null;
+  bool get isImported => importSource != null;
 
   /// A copy with the given fields replaced. Nullable fields take a function,
   /// so they can be set to null: `copyWith(pausedAt: () => null)`.
@@ -57,6 +78,7 @@ class WorkoutSession {
     int? pausedSeconds,
     DateTime? Function()? lastActiveAt,
     DateTime? Function()? deletedAt,
+    String? Function()? notes,
   }) =>
       WorkoutSession(
         id: id,
@@ -69,6 +91,10 @@ class WorkoutSession {
         pausedSeconds: pausedSeconds ?? this.pausedSeconds,
         lastActiveAt: lastActiveAt != null ? lastActiveAt() : this.lastActiveAt,
         deletedAt: deletedAt != null ? deletedAt() : this.deletedAt,
+        notes: notes != null ? notes() : this.notes,
+        importSource: importSource,
+        importKey: importKey,
+        importBatch: importBatch,
       );
 
   Map<String, Object?> toMap() => {
@@ -82,6 +108,10 @@ class WorkoutSession {
         'paused_seconds': pausedSeconds,
         'last_active_at': lastActiveAt?.millisecondsSinceEpoch,
         'deleted_at': deletedAt?.millisecondsSinceEpoch,
+        'import_source': importSource,
+        'import_key': importKey,
+        'import_batch': importBatch,
+        'notes': notes,
       };
 
   factory WorkoutSession.fromMap(Map<String, Object?> m) => WorkoutSession(
@@ -95,6 +125,10 @@ class WorkoutSession {
         pausedSeconds: m['paused_seconds'] as int? ?? 0,
         lastActiveAt: _date(m['last_active_at']),
         deletedAt: _date(m['deleted_at']),
+        notes: m['notes'] as String?,
+        importSource: m['import_source'] as String?,
+        importKey: m['import_key'] as String?,
+        importBatch: m['import_batch'] as String?,
       );
 
   static DateTime? _date(Object? ms) =>

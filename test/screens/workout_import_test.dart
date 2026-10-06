@@ -1,0 +1,387 @@
+// The Strong / Hevy import flow in the running app: Settings › Data opens
+// it, a picked file goes through review (units, matches, the mapping sheet,
+// routines), the import, the report and Undo.
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/screens/import/import_mapping_sheet.dart';
+import 'package:workout_tracker/screens/import/workout_import_screen.dart';
+import 'package:workout_tracker/screens/welcome_screen.dart';
+import 'package:workout_tracker/services/document_picker.dart';
+import 'package:workout_tracker/services/import/import_service.dart';
+import 'package:workout_tracker/widgets/buttons.dart';
+import 'package:workout_tracker/widgets/common.dart';
+import 'package:workout_tracker/widgets/session_tile.dart';
+
+import '../support/fonts.dart';
+import '../support/harness.dart';
+
+PickedDocument _doc(String name, [String? text]) => PickedDocument(
+      name: name,
+      bytes: text == null
+          ? File('test/fixtures/import/$name').readAsBytesSync()
+          : Uint8List.fromList(utf8.encode(text)),
+    );
+
+Future<int> _count(Database db, String table) async =>
+    (await db.rawQuery('SELECT COUNT(*) AS n FROM $table')).single['n'] as int;
+
+/// Opens the import screen from Settings › Data.
+Future<void> _openImport(WidgetTester tester) async {
+  await tester.tap(find.byType(UserAvatar));
+  await tester.pumpAndSettle();
+  await tester.ensureVisible(find.text('Import from Strong or Hevy'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Import from Strong or Hevy'));
+  await tester.pumpAndSettle();
+  expect(find.byType(WorkoutImportScreen), findsOneWidget);
+  expect(find.text(kImportPrompt), findsOneWidget);
+}
+
+Future<void> _tap(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _chooseFile(WidgetTester tester, AppHarness app, PickedDocument doc) async {
+  app.picker.next = doc;
+  await _tap(tester, find.text('Choose CSV file'));
+}
+
+/// An importer that holds after its first chunk until [gate] opens.
+class _GatedImportService extends ImportService {
+  _GatedImportService(super.db) : super(runInBackground: runInPlace);
+
+  final gate = Completer<void>();
+
+  @override
+  Future<ImportReport> run(ImportPlan plan,
+          {Map<String, Exercise> library = const {},
+          int Function(Exercise? exercise)? restFor,
+          FutureOr<void> Function(int done, int total)? onProgress,
+          ImportCancellation? cancellation}) =>
+      super.run(plan, library: library, restFor: restFor, cancellation: cancellation,
+          onProgress: (done, total) async {
+        await onProgress?.call(done, total);
+        if (!gate.isCompleted) await gate.future;
+      });
+}
+
+void main() {
+  setUpAll(loadAppFonts);
+
+  testWidgets('a Hevy file: review, fix a match, import, see it in History, undo', (tester) async {
+    final app = await pumpApp(tester);
+    await _openImport(tester);
+    await _chooseFile(tester, app, _doc('hevy_sample.csv'));
+
+    expect(find.text('Hevy export'), findsOneWidget);
+    expect(find.text('hevy_sample.csv'), findsOneWidget);
+    expect(find.text('1 new workout · 4 sets · Dec 2025'), findsOneWidget);
+    expect(find.text('Exercises (4)'), findsOneWidget);
+    expect(find.text('Leg Press (Machine)'), findsOneWidget);
+    expect(find.text('Matched'), findsWidgets);
+    expect(find.textContaining('Were these weights'), findsNothing, reason: 'Hevy says kg');
+
+    // Only what needs a look.
+    await _tap(tester, find.textContaining('Needs check ('));
+    expect(find.text('Crunch (Weighted)'), findsOneWidget);
+    expect(find.text('Leg Press (Machine)'), findsNothing);
+
+    // Point it at another exercise through the library search.
+    await _tap(tester, find.text('Crunch (Weighted)'));
+    expect(find.byType(ImportMappingSheet), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Search the library'), 'bench');
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('Barbell Bench Press'));
+    await _tap(tester, find.text('Use this'));
+    expect(find.byType(ImportMappingSheet), findsNothing);
+    expect(find.text('Nothing to check here.'), findsOneWidget, reason: 'now chosen');
+    await _tap(tester, find.textContaining('All ('));
+    expect(find.text('Barbell Bench Press'), findsOneWidget);
+
+    await _tap(tester, find.text('Import 1 workout'));
+    expect(find.text('Imported 1 workout'), findsOneWidget);
+    expect(find.textContaining('4 sets'), findsOneWidget);
+    expect(app.history.sessions.single.name, 'Morning workout');
+    final crunch = app.history.allSets.where((s) => s.actualWeight == 10).single;
+    expect(crunch.exerciseId, 'seed-bench-press', reason: 'the lifter\'s choice');
+    expect(app.library.all.where((e) => e.isCustom), hasLength(2),
+        reason: 'the assisted pull-up and the shoulder press are new');
+
+    // Undo from the report.
+    await _tap(tester, find.text('Undo import'));
+    await _tap(tester, find.text('Undo import').last);
+    expect(find.text('Import undone'), findsOneWidget);
+    expect(find.text('Import undone: 1 workout removed.'), findsOneWidget);
+    expect(app.history.sessions, isEmpty);
+    expect(app.library.all.where((e) => e.isCustom), isEmpty);
+    expect(await _count(app.db.db, 'import_batches'), 0);
+
+    await _tap(tester, find.text('Done'));
+    expect(find.byType(WorkoutImportScreen), findsNothing);
+  });
+
+  testWidgets('Welcome offers the import before the first workout', (tester) async {
+    final app = await pumpApp(tester, onboarded: false);
+    expect(find.byType(WelcomeScreen), findsOneWidget);
+    await _tap(tester, find.text(kImportPrompt));
+    expect(find.byType(WorkoutImportScreen), findsOneWidget);
+    await _chooseFile(tester, app, _doc('hevy_kg.csv'));
+    await _tap(tester, find.text('Import 2 workouts'));
+    await _tap(tester, find.text('Done'));
+    expect(find.byType(WelcomeScreen), findsOneWidget, reason: 'back where the lifter was');
+    expect(app.history.sessions, hasLength(2));
+    expect(app.training.isOnboarded, isFalse, reason: 'Start training still comes next');
+    await _tap(tester, find.text('Start training'));
+    expect(find.byType(WelcomeScreen), findsNothing);
+  });
+
+  testWidgets('imported workouts show their own title in History', (tester) async {
+    final app = await pumpApp(tester);
+    await _openImport(tester);
+    await _chooseFile(tester, app, _doc('hevy_kg.csv'));
+    await _tap(tester, find.text('Import 2 workouts'));
+    await _tap(tester, find.text('Done'));
+    // Out of Settings (its header has scrolled away).
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byType(SessionTile), matching: find.text('Upper')),
+        findsOneWidget);
+    expect(find.descendant(of: find.byType(SessionTile), matching: find.text('Legs')),
+        findsOneWidget);
+  });
+
+  testWidgets('History shows an imported workout\'s notes and the sets kept in them, at 1.3',
+      (tester) async {
+    final app = await pumpApp(tester);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _openImport(tester);
+    await _chooseFile(tester, app, _doc('hevy_kg.csv'));
+    expect(find.textContaining('1 timed or distance set will be kept'), findsOneWidget);
+    await _tap(tester, find.text('Import 2 workouts'));
+    expect(find.textContaining('kept in the workout\'s notes'), findsOneWidget);
+    expect(find.textContaining('Left out'), findsOneWidget, reason: 'the empty plank row');
+    expect(find.textContaining('kept in the workout\'s notes', skipOffstage: false),
+        findsOneWidget, reason: 'not listed as left out as well');
+    await _tap(tester, find.text('Done'));
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.descendant(of: find.byType(SessionTile), matching: find.text('Legs')));
+
+    expect(find.text('Notes'), findsOneWidget);
+    final notes = tester.widget<SelectableText>(find.byType(SelectableText)).data!;
+    expect(notes, startsWith('Quads "on fire".\nNext time: more depth'));
+    expect(notes, contains('Squat (Barbell): Belt from set 2'));
+    expect(notes, contains('Sets without reps, kept as a note:\nRunning (Treadmill): 3.2 km, 20:00'));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a workout the file gives no length shows "—" in History', (tester) async {
+    final app = await pumpApp(tester);
+    await _openImport(tester);
+    await _chooseFile(
+        tester,
+        app,
+        _doc('no_end.csv',
+            'title,start_time,end_time,exercise_title,set_type,weight_kg,reps\n'
+            'Upper,15 Jan 2024 07:05,,Bench Press (Barbell),normal,80,5\n'));
+    await _tap(tester, find.text('Import 1 workout'));
+    expect(app.history.sessions.single.durationSeconds, 0);
+    await _tap(tester, find.text('Done'));
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    final tile = find.byType(SessionTile);
+    expect(find.descendant(of: tile, matching: find.textContaining('· —')), findsOneWidget);
+    expect(find.descendant(of: tile, matching: find.textContaining('0 min')), findsNothing);
+  });
+
+  testWidgets('dates in another language: the error offers the steps to export in English',
+      (tester) async {
+    final app = await pumpApp(tester);
+    await _openImport(tester);
+    await _chooseFile(
+        tester,
+        app,
+        _doc('fr.csv',
+            'title,start_time,end_time,exercise_title,set_type,weight_kg,reps\n'
+            'Haut,"22 déc. 2025, 08:00","22 déc. 2025, 09:00",Développé couché,normal,80,5\n'));
+    expect(find.textContaining('Couldn\'t read the date "22 déc. 2025, 08:00"'), findsOneWidget);
+    await _tap(tester, find.text('How to export in English'));
+    expect(find.text('Export in English'), findsOneWidget);
+    expect(find.textContaining('export your workouts again'), findsOneWidget);
+    await _tap(tester, find.text('Got it'));
+    expect(find.text('Export in English'), findsNothing);
+
+    // A readable file clears the help with the error.
+    await _chooseFile(tester, app, _doc('hevy_kg.csv'));
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('How to export in English'), findsNothing);
+  });
+
+  testWidgets('a Strong file without units asks kg or lb, with a sample set', (tester) async {
+    final app = await pumpApp(tester);
+    await _openImport(tester);
+    await _chooseFile(tester, app, _doc('strong_classic.csv'));
+    expect(find.text('Were these weights in kg or lb?'), findsOneWidget);
+    expect(find.textContaining('Bench Press (Barbell), 60 × 10'), findsOneWidget);
+    await _tap(tester, find.text('lb'));
+    await _tap(tester, find.text('Import 3 workouts'));
+    final heaviest = app.history.allSets.map((s) => s.actualWeight).reduce((a, b) => a > b ? a : b);
+    expect(heaviest, closeTo(180 / 2.2046226218, 1e-9), reason: '180 lb deadlift');
+    expect(find.textContaining('kept in the workout\'s notes'), findsOneWidget);
+  });
+
+  testWidgets('a file that is not an export says so, and nothing changes', (tester) async {
+    final app = await pumpApp(tester);
+    await _openImport(tester);
+    await _chooseFile(tester, app, _doc('notes.txt', 'shopping list\neggs, milk\n'));
+    expect(find.textContaining("This doesn't look like a Strong or Hevy export"), findsOneWidget);
+    expect(find.text('Choose CSV file'), findsOneWidget);
+    expect(await _count(app.db.db, 'workout_sessions'), 0);
+
+    // A closed picker changes nothing either.
+    app.picker.next = null;
+    await _tap(tester, find.text('Choose CSV file'));
+    expect(app.picker.picks, 2);
+    expect(find.text('Choose CSV file'), findsOneWidget);
+  });
+
+  testWidgets('importing the same file again finds nothing new; Earlier imports can be undone',
+      (tester) async {
+    final app = await pumpApp(tester);
+    await _openImport(tester);
+    await _chooseFile(tester, app, _doc('hevy_kg.csv'));
+    await _tap(tester, find.text('Import 2 workouts'));
+    await _tap(tester, find.text('Done'));
+
+    await _tap(tester, find.text('Import from Strong or Hevy'));
+    expect(find.text('Earlier imports'), findsOneWidget);
+    expect(find.text('From Hevy · 2 workouts'), findsOneWidget);
+    await _chooseFile(tester, app, _doc('hevy_kg.csv'));
+    expect(find.text('Everything in this file is already on this phone.'), findsOneWidget);
+    expect(find.text('Choose another file'), findsOneWidget);
+    expect(find.textContaining('Import 0'), findsNothing);
+
+    // Back from the review goes to the start page, not out.
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Earlier imports'), findsOneWidget);
+    await _tap(tester, find.widgetWithText(GlassButton, 'Undo'));
+    await _tap(tester, find.text('Undo import'));
+    expect(find.text('Earlier imports'), findsNothing);
+    expect(app.history.sessions, isEmpty);
+  });
+
+  testWidgets('a name can become a new exercise with its own name and group', (tester) async {
+    final app = await pumpApp(tester);
+    await _openImport(tester);
+    await _chooseFile(tester, app, _doc('hevy_sample.csv'));
+    await _tap(tester, find.text('Pull Up (Assisted)'));
+    expect(find.textContaining('Its weight is assistance'), findsOneWidget);
+    await _tap(tester, find.text('Create a new exercise'));
+    await tester.enterText(find.widgetWithText(TextFormField, 'Name'), 'Assisted Pull-Up Machine');
+    await _tap(tester, find.text('Use this'));
+    expect(find.text('New exercise · Back · Machine'), findsOneWidget);
+    await _tap(tester, find.text('Import 1 workout'));
+    final created = app.library.all.singleWhere((e) => e.name == 'Assisted Pull-Up Machine');
+    expect((created.isCustom, created.muscleGroup), (true, 'Back'));
+  });
+
+  testWidgets('routines from frequent titles, on by default', (tester) async {
+    final app = await pumpApp(tester);
+    final rows = ['Date,Workout Name,Exercise Name,Set Order,Weight,Reps'];
+    for (var d = 1; d <= 3; d++) {
+      rows.add('2024-03-0$d 18:00:00,Push Day,Bench Press (Barbell),1,100,5');
+    }
+    await _openImport(tester);
+    await _chooseFile(tester, app, _doc('push.csv', '${rows.join('\n')}\n'));
+    expect(find.text('Create routines from your frequent workouts'), findsOneWidget);
+    expect(find.textContaining('Push Day. Each is built'), findsOneWidget);
+    await _tap(tester, find.text('Import 3 workouts'));
+    expect(find.textContaining('1 routine created'), findsOneWidget);
+    expect(app.routines.routines.single.name, 'Push Day');
+    expect(app.history.sessions.every((s) => s.routineId == app.routines.routines.single.id),
+        isTrue);
+  });
+
+  testWidgets('progress while importing, and Stop keeps what was written', (tester) async {
+    late _GatedImportService gated;
+    final app = await pumpApp(tester, importService: (db) => gated = _GatedImportService(db));
+    final rows = ['Date,Workout Name,Exercise Name,Set Order,Weight,Reps'];
+    final start = DateTime(2020, 1, 1, 7);
+    for (var w = 0; w < 250; w++) {
+      final d = start.add(Duration(days: w));
+      final date = '${d.year}-${d.month.toString().padLeft(2, '0')}-'
+          '${d.day.toString().padLeft(2, '0')} 07:00:00';
+      rows.add('$date,Workout ${w % 5},Squat (Barbell),1,100,5');
+    }
+    await _openImport(tester);
+    await _chooseFile(tester, app, _doc('big.csv', '${rows.join('\n')}\n'));
+    await tester.tap(find.text('Import 250 workouts'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Imported 100 of 250 workouts…'), findsOneWidget);
+    final bar = tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator));
+    expect(bar.value, 0.4);
+    // Leaving now isn't allowed: the import finishes its chunk first.
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pump();
+    expect(find.byType(WorkoutImportScreen), findsOneWidget);
+    expect(find.text('Stop the import first.'), findsOneWidget);
+    await tester.tap(find.text('Stop'));
+    await tester.pump();
+    expect(find.text('Stopping after this batch…'), findsOneWidget);
+    gated.gate.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Stopped before the end'), findsOneWidget);
+    expect(find.text('Imported 100 workouts'), findsOneWidget);
+    expect(app.history.sessions, hasLength(100));
+    expect(app.routines.routines, isEmpty, reason: 'a stopped import makes no routines');
+  });
+
+  testWidgets('the review and the report fit a small phone at text scale 1.3', (tester) async {
+    final app = await pumpApp(tester, size: const Size(360, 640));
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    await _openImport(tester);
+    await _chooseFile(tester, app, _doc('strong_classic.csv'));
+    expect(tester.takeException(), isNull);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await _tap(tester, find.text('Import 3 workouts'));
+    expect(tester.takeException(), isNull);
+    expect(find.byType(PrimaryButton), findsOneWidget);
+  });
+
+  testWidgets('the mapping sheet tiles are labelled for screen readers', (tester) async {
+    final app = await pumpApp(tester);
+    final handle = tester.ensureSemantics();
+    await _openImport(tester);
+    await _chooseFile(tester, app, _doc('hevy_sample.csv'));
+    expect(
+        find.bySemanticsLabel(RegExp(r'^Leg Press \(Machine\), 1 set, imports as Leg Press, matched$')),
+        findsOneWidget);
+    handle.dispose();
+  });
+}

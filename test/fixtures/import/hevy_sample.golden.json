@@ -1,0 +1,68 @@
+{
+  "source": "hevy",
+  "format": "Hevy",
+  "rows": 4,
+  "skipped": {
+    "notSets": 0,
+    "empty": 0,
+    "badDates": 0
+  },
+  "workouts": [
+    {
+      "key": "hevy:2025-12-22T08:00:00|Morning workout",
+      "name": "Morning workout",
+      "startedAt": "2025-12-22T08:00:00.000",
+      "endedAt": "2025-12-22T08:37:00.000",
+      "exercises": [
+        {
+          "name": "Pull Up (Assisted)",
+          "sets": [
+            {
+              "type": "normal",
+              "weight": 21.0,
+              "weightUnit": "kg",
+              "reps": 10,
+              "rpe": 8.5
+            }
+          ]
+        },
+        {
+          "name": "Leg Press (Machine)",
+          "sets": [
+            {
+              "type": "normal",
+              "weight": 90.0,
+              "weightUnit": "kg",
+              "reps": 12,
+              "rpe": 7.5
+            }
+          ]
+        },
+        {
+          "name": "Crunch (Weighted)",
+          "sets": [
+            {
+              "type": "normal",
+              "weight": 10.0,
+              "weightUnit": "kg",
+              "reps": 15,
+              "rpe": 8.0
+            }
+          ]
+        },
+        {
+          "name": "Seated Shoulder Press (Machine)",
+          "sets": [
+            {
+              "type": "normal",
+              "weight": 25.0,
+              "weightUnit": "kg",
+              "reps": 8,
+              "rpe": 9.0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

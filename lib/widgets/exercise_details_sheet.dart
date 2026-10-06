@@ -6,11 +6,13 @@ import 'package:provider/provider.dart';
 
 import '../models/exercise.dart';
 import '../services/photo_service.dart';
+import '../state/active_session_controller.dart';
 import '../state/library_store.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import 'buttons.dart';
 import 'common.dart';
+import 'custom_exercise_actions.dart';
 import 'exercise_demo.dart';
 import 'glass.dart';
 
@@ -18,9 +20,14 @@ import 'glass.dart';
 /// library), single-side setup with the weaker side to start on, and notes.
 /// Permission problems are explained, never crash.
 Future<void> showExerciseDetails(BuildContext context, Exercise exercise) {
+  // Opened from a workout or the routine builder, whose screen holds the
+  // exercise: no merging or deleting it there (logging.md §13.2).
+  final holder = context.read<ActiveSessionController?>() != null
+      ? ExerciseHolder.workout
+      : ExerciseHolderScope.of(context);
   return showGlassSheet<void>(
     context,
-    builder: (_) => _ExerciseDetailsSheet(exerciseId: exercise.id),
+    builder: (_) => _ExerciseDetailsSheet(exerciseId: exercise.id, holder: holder),
   );
 }
 
@@ -33,8 +40,11 @@ const _quickCues = [
 ];
 
 class _ExerciseDetailsSheet extends StatefulWidget {
-  const _ExerciseDetailsSheet({required this.exerciseId});
+  const _ExerciseDetailsSheet({required this.exerciseId, this.holder});
   final String exerciseId;
+
+  /// The screen it was opened from, when that screen holds the exercise.
+  final ExerciseHolder? holder;
 
   @override
   State<_ExerciseDetailsSheet> createState() => _ExerciseDetailsSheetState();
@@ -253,7 +263,20 @@ class _ExerciseDetailsSheetState extends State<_ExerciseDetailsSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(exercise.name, style: Theme.of(context).textTheme.titleLarge),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Padding(
+                  // Level with the menu button's icon.
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(exercise.name, style: Theme.of(context).textTheme.titleLarge),
+                ),
+              ),
+              if (exercise.isCustom) CustomExerciseMenu(exercise: exercise, holder: widget.holder),
+            ],
+          ),
+          if (exercise.isCustom) CustomExerciseNote(exercise: exercise, holder: widget.holder),
           const SizedBox(height: AppSpacing.lg),
           if (exercise.hasDemo) ...[
             ExerciseDemo(exercise: exercise),

@@ -17,6 +17,7 @@ import 'package:workout_tracker/models/user_profile.dart';
 
 import 'fixtures/schema_v3.dart';
 import 'fixtures/schema_v4.dart';
+import 'fixtures/schema_v5.dart';
 import 'schema_snapshot.dart';
 
 /// Version-1 schema exactly as Phase 2 first shipped it (before notes,
@@ -222,6 +223,8 @@ void main() {
       open(await legacyFile('v1.db', 1, _v1, fill));
   Future<DatabaseHelper> fromV3([Future<void> Function(Database db)? fill]) async =>
       open(await legacyFile('v3.db', 3, schemaV3, fill));
+  Future<DatabaseHelper> fromV4([Future<void> Function(Database db)? fill]) async =>
+      open(await legacyFile('v4.db', 4, schemaV4, fill));
 
   test('v1 database file upgrades to the latest version on open and keeps its data', () async {
     final h = await open(
@@ -301,7 +304,7 @@ void main() {
   });
 
   group('parity with a fresh install', () {
-    test('v3 → v4: columns (in cid order), foreign keys, indexes and stored SQL', () async {
+    test('v3 → latest: columns (in cid order), foreign keys, indexes and stored SQL', () async {
       final migrated = await fromV3();
       final f = await fresh();
       expect(await describeSchema(migrated.db), await describeSchema(f.db));
@@ -309,7 +312,14 @@ void main() {
       expect(await storedSql(migrated.db), await storedSql(f.db));
     });
 
-    test('v1 → v4: the same, apart from the two foreign keys v1 never declared RESTRICT',
+    test('v4 → latest: the same', () async {
+      final migrated = await fromV4();
+      final f = await fresh();
+      expect(await describeSchema(migrated.db), await describeSchema(f.db));
+      expect(await storedSql(migrated.db), await storedSql(f.db));
+    });
+
+    test('v1 → latest: the same, apart from the two foreign keys v1 never declared RESTRICT',
         () async {
       final migrated = await describeSchema((await fromV1()).db);
       final expected = await describeSchema((await fresh()).db);
@@ -361,8 +371,8 @@ void main() {
             unorderedEquals(Schema.addedColumns(v).map(normalizeSql)),
             reason: 'v$v');
       }
-      expect(DatabaseHelper.migrations.keys, [2, 3, 4]);
-      expect(DatabaseHelper.schemaVersion, 4);
+      expect(DatabaseHelper.migrations.keys, [2, 3, 4, 5]);
+      expect(DatabaseHelper.schemaVersion, 5);
     });
 
     test('columns added after their table follow the ADD COLUMN rules', () {
@@ -372,11 +382,13 @@ void main() {
           if (c.since <= t.since) continue;
           final sql = c.sql.toUpperCase();
           final where = '${t.name}.${c.name}';
+          // The constraint, not a CHECK's `x IS NOT NULL`.
+          final notNull = RegExp(r'(?<!\bIS )\bNOT NULL\b').hasMatch(sql);
           expect(sql, isNot(contains('PRIMARY KEY')), reason: where);
           expect(sql, isNot(contains('UNIQUE')), reason: where);
-          if (sql.contains('NOT NULL')) expect(sql, contains('DEFAULT'), reason: where);
+          if (notNull) expect(sql, contains('DEFAULT'), reason: where);
           if (sql.contains('REFERENCES')) {
-            expect(sql, isNot(contains('NOT NULL')), reason: '$where must default to NULL');
+            expect(notNull, isFalse, reason: '$where must default to NULL');
           }
         }
       }
@@ -437,6 +449,29 @@ void main() {
       // Once v4 ships, a change here would reach new installs only.
       expect(DatabaseHelper.migrations[4]!.map(normalizeSql), migrationV4.map(normalizeSql));
     });
+
+    test('schema v5 is frozen: fresh installs and the v4 → v5 upgrade stay as shipped',
+        () async {
+      Future<Database> build(List<String> statements) async {
+        final db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath,
+            options: OpenDatabaseOptions(
+                singleInstance: false,
+                version: 5,
+                onCreate: (db, _) async {
+                  for (final s in statements) {
+                    await db.execute(s);
+                  }
+                }));
+        addTearDown(db.close);
+        return db;
+      }
+
+      final frozen = await build(schemaV5);
+      final generated = await build(Schema.create(5));
+      expect(await storedSql(generated), await storedSql(frozen));
+      expect(await describeSchema(generated), await describeSchema(frozen));
+      expect(DatabaseHelper.migrations[5]!.map(normalizeSql), migrationV5.map(normalizeSql));
+    });
   });
 
   test('v1 → v4 lacks exactly the CHECKs v1 never had', () async {
@@ -486,7 +521,7 @@ void main() {
       }
     });
     final h = await open(path);
-    expect(await h.db.getVersion(), 4);
+    expect(await h.db.getVersion(), DatabaseHelper.schemaVersion);
     for (final MapEntry(key: table, value: row) in _v3Rows.entries) {
       final stored = await h.db.query(table);
       expect(stored, hasLength(1), reason: table);
@@ -597,8 +632,8 @@ void main() {
         reason: 'a row the install lacked is added with its metadata');
   });
 
-  /// The three ways a database reaches v4, each with an exercise `x`, a
-  /// routine `r` and a session `s` to hang rows off.
+  /// The ways a database reaches the latest version, each with an exercise
+  /// `x`, a routine `r` and a session `s` to hang rows off.
   Future<Map<String, Database>> everyOrigin() async {
     Future<void> parents(Database db) async {
       await db.insert('exercises',
@@ -611,8 +646,9 @@ void main() {
     await parents(f.db);
     return {
       'fresh': f.db,
-      'v1 → v4': (await fromV1(parents)).db,
-      'v3 → v4': (await fromV3(parents)).db,
+      'v1 → latest': (await fromV1(parents)).db,
+      'v3 → latest': (await fromV3(parents)).db,
+      'v4 → latest': (await fromV4(parents)).db,
     };
   }
 
@@ -684,4 +720,180 @@ void main() {
       expect(r['name'], 'Legs', reason: origin);
     }
   });
+
+  test('a v4 database keeps the value of every column of every table', () async {
+    final path = await legacyFile('v4.db', 4, schemaV4, (db) async {
+      for (final MapEntry(key: table, value: row) in _v4Rows.entries) {
+        await db.insert(table, row);
+      }
+      // The fixture really covers every v4 column.
+      for (final table in _v4Rows.keys) {
+        final columns = [
+          for (final c in await db.rawQuery('PRAGMA table_info($table)')) c['name'] as String,
+        ];
+        expect(_v4Rows[table]!.keys, unorderedEquals(columns), reason: table);
+      }
+    });
+    final h = await open(path);
+    expect(await h.db.getVersion(), DatabaseHelper.schemaVersion);
+    for (final MapEntry(key: table, value: row) in _v4Rows.entries) {
+      final stored = await h.db.query(table);
+      expect(stored, hasLength(1), reason: table);
+      for (final MapEntry(:key, :value) in row.entries) {
+        expect(stored.single[key], value, reason: '$table.$key');
+      }
+    }
+    // The v5 columns start empty: nothing was imported or grouped.
+    final session = (await h.db.query('workout_sessions')).single;
+    for (final c in ['import_source', 'import_key', 'import_batch', 'notes']) {
+      expect(session[c], isNull, reason: c);
+    }
+    expect((await h.db.query('set_entries')).single['superset_group'], isNull);
+    expect((await h.db.query('routine_exercises')).single['superset_group'], isNull);
+    expect(await h.db.query('exercise_aliases'), isEmpty);
+    expect(await h.db.query('import_batches'), isEmpty);
+    expect(await h.db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+  });
+
+  test('v5: an import key is unique per source, and the CHECKs hold on every install', () async {
+    for (final MapEntry(key: origin, value: db) in (await everyOrigin()).entries) {
+      await db.insert('import_batches', {'id': 'b', 'source': 'strong', 'imported_at': 1});
+      var n = 0;
+      Future<void> session(Map<String, Object?> values) => db.insert(
+          'workout_sessions', {'id': '$origin-${n++}', 'date': 0, 'duration_seconds': 0, ...values});
+
+      final key = {'import_source': 'strong', 'import_key': 'strong:2024-01-15T07:05:12|Push'};
+      await session({...key, 'import_batch': 'b', 'notes': 'Felt good'});
+      await expectLater(session(key), throwsA(isA<DatabaseException>()
+          .having((e) => e.toString(), 'message', contains('UNIQUE constraint failed'))),
+          reason: '$origin: the same workout twice from one source');
+      await session({...key, 'import_source': 'hevy'}); // another source's key
+      for (var i = 0; i < 3; i++) {
+        await session({'import_source': 'strong'}); // no key: never a duplicate
+        await session(const {}); // logged here
+      }
+
+      final rejected = <(String, Map<String, Object?>)>[
+        ('workout_sessions', {'import_key': 'k'}),
+        ('workout_sessions', {'import_batch': 'b'}),
+        ('workout_sessions', {'import_source': ''}),
+        ('set_entries', {'superset_group': -1}),
+        ('routine_exercises', {'superset_group': -1}),
+        ('import_batches', {'source': ''}),
+        ('exercise_aliases', {'external_name': '  '}),
+        ('exercise_aliases', {'source': ''}),
+      ];
+      final valid = <String, Map<String, Object?>>{
+        'workout_sessions': {'date': 0, 'duration_seconds': 0},
+        'set_entries': {
+          'session_id': 's', 'exercise_id': 'x', 'actual_reps': 5, 'actual_weight': 60,
+          'set_number': 1, 'superset_group': 0,
+        },
+        'routine_exercises': {
+          'routine_id': 'r', 'exercise_id': 'x', 'target_sets': 3, 'target_reps': 8,
+          'target_weight': 60, 'order_in_routine': 0, 'superset_group': 2,
+        },
+        'import_batches': {'source': 'hevy', 'imported_at': 1},
+        'exercise_aliases': {'source': 'hevy', 'external_name': 'Squat', 'exercise_id': 'x'},
+      };
+      Map<String, Object?> withId(String table, Map<String, Object?> row) =>
+          table == 'exercise_aliases' ? row : {'id': '$origin-${n++}', ...row};
+      for (final MapEntry(key: table, value: row) in valid.entries) {
+        await db.insert(table, withId(table, row)); // The valid rows are accepted.
+      }
+      for (final (table, change) in rejected) {
+        await expectLater(db.insert(table, withId(table, {...valid[table]!, ...change})),
+            _rejectedByCheck(),
+            reason: '$origin: $table $change');
+      }
+    }
+  });
+
+  test('v5: aliases ignore case, and go with their exercise', () async {
+    for (final MapEntry(key: origin, value: db) in (await everyOrigin()).entries) {
+      await db.insert('exercise_aliases',
+          {'source': 'strong', 'external_name': 'Squat (Barbell)', 'exercise_id': 'x'});
+      await expectLater(
+        db.insert('exercise_aliases',
+            {'source': 'strong', 'external_name': 'SQUAT (barbell)', 'exercise_id': 'x'}),
+        throwsA(isA<DatabaseException>()),
+        reason: '$origin: one alias per name, whatever its case',
+      );
+      final found = await db.query('exercise_aliases',
+          where: 'source = ? AND external_name = ?', whereArgs: ['strong', 'squat (BARBELL)']);
+      expect(found.single['exercise_id'], 'x', reason: origin);
+
+      await db.delete('workout_sessions', where: 'id = ?', whereArgs: ['s']);
+      await db.delete('exercises', where: 'id = ?', whereArgs: ['x']);
+      expect(await db.query('exercise_aliases'), isEmpty, reason: '$origin: cascades');
+    }
+  });
+
+  test("v5: deleting an import batch removes its workouts and their sets, and nothing else",
+      () async {
+    for (final MapEntry(key: origin, value: db) in (await everyOrigin()).entries) {
+      await db.insert('import_batches', {'id': 'b', 'source': 'hevy', 'imported_at': 1});
+      await db.insert('workout_sessions', {
+        'id': 'imported', 'date': 0, 'duration_seconds': 0, 'import_source': 'hevy',
+        'import_key': 'k', 'import_batch': 'b',
+      });
+      for (final session in ['imported', 's']) {
+        await db.insert('set_entries', {
+          'id': '$session-set', 'session_id': session, 'exercise_id': 'x', 'actual_reps': 5,
+          'actual_weight': 60, 'set_number': 1,
+        });
+      }
+      await db.delete('import_batches', where: 'id = ?', whereArgs: ['b']);
+      expect([for (final r in await db.query('workout_sessions')) r['id']], ['s'],
+          reason: origin);
+      expect([for (final r in await db.query('set_entries')) r['id']], ['s-set'],
+          reason: origin);
+    }
+  });
 }
+
+/// A v4 row in every table, with a value in every column (none left at its
+/// default), keyed by table.
+final _v4Rows = <String, Map<String, Object?>>{
+  'exercises': {
+    ..._v3Rows['exercises']!,
+    'level': 'expert',
+    'mechanic': 'compound',
+    'category': 'strength',
+    'is_custom': 1,
+    'archived_at': 9000,
+    'weight_step_kg': 1.25,
+  },
+  'programs': {
+    'id': 'p', 'template_id': 'starter-ppl', 'name': 'PPL', 'started_at': 4500,
+    'archived_at': 4600,
+  },
+  'routines': {..._v3Rows['routines']!, 'position': 3, 'program_id': 'p', 'program_day': 1},
+  'routine_exercises': {
+    ..._v3Rows['routine_exercises']!,
+    'target_reps_max': 12,
+    'target_rpe': 8.5,
+    'progression': 'double',
+    'warmup_sets': 2,
+    'set_rest_seconds': '[null,180,120,null]',
+    'next_rest_seconds': 0,
+  },
+  'workout_sessions': {
+    ..._v3Rows['workout_sessions']!,
+    'name': 'Push',
+    'paused_at': 30000,
+    'paused_seconds': 12,
+    'last_active_at': 70000,
+    'deleted_at': 80000,
+  },
+  'set_entries': {
+    ..._v3Rows['set_entries']!,
+    'set_type': 'failure',
+    'effort': 'hard',
+    'logged_at': 15000,
+    'occurrence': 1,
+  },
+  'goals': _v3Rows['goals']!,
+  'user_profile': _v3Rows['user_profile']!,
+  'users': _v3Rows['users']!,
+};

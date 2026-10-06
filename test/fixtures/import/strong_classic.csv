@@ -1,0 +1,21 @@
+Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,Seconds,Notes,Workout Notes,RPE
+2024-01-15 07:05:12,Push Day,1h 5m,Bench Press (Barbell),W,60,10,0,0,"Felt good, easy",,
+2024-01-15 07:05:12,Push Day,1h 5m,Bench Press (Barbell),1,100,5,0,0,,,8
+2024-01-15 07:05:12,Push Day,1h 5m,Bench Press (Barbell),2,100,5,0,0,,,8.5
+2024-01-15 07:05:12,Push Day,1h 5m,Bench Press (Barbell),Rest Timer,0,0,0,90,,,
+2024-01-15 07:05:12,Push Day,1h 5m,Plank,1,0,0,0,60,,,
+2024-01-17 18:00:00,Legs,45m,Squat (Barbell),1,140,3,0,0,,Heavy day,
+2024-01-19 06:30:00,Pull Day,1h,Deadlift (Barbell),1,180,5,0,0,,"Gym was busy.
+Short rests, ""no"" chalk.",9
+2024-01-19 06:30:00,Pull Day,1h,Deadlift (Barbell),D,140,8,0,0,,"Gym was busy.
+Short rests, ""no"" chalk.",
+2024-01-19 06:30:00,Pull Day,1h,Lat Pulldown (Cable),1,60,12,0,0,,"Gym was busy.
+Short rests, ""no"" chalk.",
+2024-01-19 06:30:00,Pull Day,1h,Lat Pulldown (Cable),F,60,9,0,0,,"Gym was busy.
+Short rests, ""no"" chalk.",10
+2024-01-19 06:30:00,Pull Day,1h,Lat Pulldown (Cable),Note,0,0,0,0,Slow negatives,"Gym was busy.
+Short rests, ""no"" chalk.",
+2024-01-19 06:30:00,Pull Day,1h,Running,1,0,0,5,1800,,"Gym was busy.
+Short rests, ""no"" chalk.",
+2024-01-19 06:30:00,Pull Day,1h,,1,20,10,0,0,,,
+not a date,Pull Day,1h,Curl,1,20,10,0,0,,,

@@ -4,38 +4,73 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/app_palette.dart';
 import '../theme/backdrop.dart';
 import '../utils/units.dart';
+import '../utils/week_start.dart';
 
-/// Local app preferences: theme preset, backdrop, weight unit, rest alerts
-/// and the lifter's name. Rest times belong to `TrainingProfile`.
+/// Local app preferences: theme preset, backdrop, weight unit, rest alerts,
+/// the day weeks start on and the lifter's name. Rest times belong to
+/// `TrainingProfile`.
 class SettingsController extends ChangeNotifier {
-  SettingsController(this._prefs)
-      : _palette = AppPalettes.byId(_prefs.getString(_kTheme)),
-        _unit = WeightUnit.values.firstWhere(
-          (u) => u.name == _prefs.getString(_kUnit),
-          orElse: () => WeightUnit.kg,
-        ),
-        _backdrop = BackdropStyle.byName(_prefs.getString(_kBackdrop)),
-        _displayName = _prefs.getString(displayNameKey) ?? '',
-        _restAlerts = _prefs.getBool(_kRestAlerts) ?? true,
-        _restPermissionAsked = _prefs.getBool(_kRestPermissionAsked) ?? false;
+  /// [defaultWeekStart] applies until the lifter picks a day; `main` passes
+  /// [WeekStart.deviceDefault].
+  SettingsController(this._prefs, {int defaultWeekStart = WeekStart.fallback})
+      : _defaultWeekStart =
+            WeekStart.isValid(defaultWeekStart) ? defaultWeekStart : WeekStart.fallback {
+    _read();
+  }
+
+  /// Fills every field from the stored preferences.
+  void _read() {
+    _palette = AppPalettes.byId(_prefs.getString(_kTheme));
+    _unit = WeightUnit.values.firstWhere(
+      (u) => u.name == _prefs.getString(_kUnit),
+      orElse: () => WeightUnit.kg,
+    );
+    _backdrop = BackdropStyle.byName(_prefs.getString(_kBackdrop));
+    _displayName = _prefs.getString(displayNameKey) ?? '';
+    _restAlerts = _prefs.getBool(_kRestAlerts) ?? true;
+    _restPermissionAsked = _prefs.getBool(_kRestPermissionAsked) ?? false;
+    final week = _prefs.getInt(_kWeekStart);
+    _weekStart = WeekStart.isValid(week) ? week! : _defaultWeekStart;
+  }
+
+  /// Reads the preferences again, e.g. after "Erase all data" cleared them.
+  void reload() {
+    _read();
+    notifyListeners();
+  }
 
   static const _kTheme = 'settings.theme';
   static const _kUnit = 'settings.unit';
   static const _kBackdrop = 'settings.backdrop';
   static const _kRestAlerts = 'settings.restAlerts';
   static const _kRestPermissionAsked = 'rest.permissionAsked';
+  static const _kWeekStart = 'settings.weekStart';
 
   /// The lifter's name, shown in Home's greeting. Builds before P1 kept it
   /// on the local account; `LegacyAuthMigration` copies it here.
   static const displayNameKey = 'profile.displayName';
 
   final SharedPreferences _prefs;
-  AppPalette _palette;
-  WeightUnit _unit;
-  BackdropStyle _backdrop;
-  String _displayName;
-  bool _restAlerts;
-  bool _restPermissionAsked;
+  final int _defaultWeekStart;
+  late AppPalette _palette;
+  late WeightUnit _unit;
+  late BackdropStyle _backdrop;
+  late String _displayName;
+  late bool _restAlerts;
+  late bool _restPermissionAsked;
+  late int _weekStart;
+
+  /// The [DateTime.weekday] weeks start on: one of [WeekStart.options].
+  int get weekStart => _weekStart;
+
+  Future<void> setWeekStart(int weekday) async {
+    if (!WeekStart.isValid(weekday)) {
+      throw ArgumentError.value(weekday, 'weekday', 'not one of WeekStart.options');
+    }
+    _weekStart = weekday;
+    notifyListeners();
+    await _prefs.setInt(_kWeekStart, weekday);
+  }
 
   /// Notify when rest ends while the phone is locked / app in background.
   bool get restAlerts => _restAlerts;

@@ -1,0 +1,127 @@
+{
+  "source": "strong",
+  "format": "Strong",
+  "rows": 14,
+  "skipped": {
+    "notSets": 1,
+    "empty": 1,
+    "badDates": 1,
+    "firstBadDate": "not a date"
+  },
+  "workouts": [
+    {
+      "key": "strong:2024-01-15T07:05:12|Push Day",
+      "name": "Push Day",
+      "startedAt": "2024-01-15T07:05:12.000",
+      "endedAt": "2024-01-15T08:10:12.000",
+      "durationSeconds": 3900,
+      "exercises": [
+        {
+          "name": "Bench Press (Barbell)",
+          "notes": "Set 1: Felt good, easy",
+          "sets": [
+            {
+              "type": "warmup",
+              "weight": 60.0,
+              "reps": 10
+            },
+            {
+              "type": "normal",
+              "weight": 100.0,
+              "reps": 5,
+              "rpe": 8.0
+            },
+            {
+              "type": "normal",
+              "weight": 100.0,
+              "reps": 5,
+              "rpe": 8.5
+            }
+          ]
+        },
+        {
+          "name": "Plank",
+          "sets": [
+            {
+              "type": "normal",
+              "durationSeconds": 60
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "strong:2024-01-17T18:00:00|Legs",
+      "name": "Legs",
+      "startedAt": "2024-01-17T18:00:00.000",
+      "endedAt": "2024-01-17T18:45:00.000",
+      "durationSeconds": 2700,
+      "notes": "Heavy day",
+      "exercises": [
+        {
+          "name": "Squat (Barbell)",
+          "sets": [
+            {
+              "type": "normal",
+              "weight": 140.0,
+              "reps": 3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "strong:2024-01-19T06:30:00|Pull Day",
+      "name": "Pull Day",
+      "startedAt": "2024-01-19T06:30:00.000",
+      "endedAt": "2024-01-19T07:30:00.000",
+      "durationSeconds": 3600,
+      "notes": "Gym was busy.\nShort rests, \"no\" chalk.",
+      "exercises": [
+        {
+          "name": "Deadlift (Barbell)",
+          "sets": [
+            {
+              "type": "normal",
+              "weight": 180.0,
+              "reps": 5,
+              "rpe": 9.0
+            },
+            {
+              "type": "drop",
+              "weight": 140.0,
+              "reps": 8
+            }
+          ]
+        },
+        {
+          "name": "Lat Pulldown (Cable)",
+          "notes": "Slow negatives",
+          "sets": [
+            {
+              "type": "normal",
+              "weight": 60.0,
+              "reps": 12
+            },
+            {
+              "type": "failure",
+              "weight": 60.0,
+              "reps": 9,
+              "rpe": 10.0
+            }
+          ]
+        },
+        {
+          "name": "Running",
+          "sets": [
+            {
+              "type": "normal",
+              "durationSeconds": 1800,
+              "distance": 5.0
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

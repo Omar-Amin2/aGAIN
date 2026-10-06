@@ -3,7 +3,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/db/database_helper.dart';
 import 'package:workout_tracker/db/demo_seeder.dart';
+import 'package:workout_tracker/db/repositories/import_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
+import 'package:workout_tracker/db/repositories/session_repository.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/state/training_profile.dart';
@@ -50,5 +52,38 @@ void main() {
     expect(await DemoSeeder(h.db).seedIfEmpty(settings: settings, training: training), isFalse);
     expect(settings.displayName, 'Mona');
     expect(training.isOnboarded, isFalse);
+  });
+
+  test('the demo has one workout in Recently deleted, which History leaves out', () async {
+    final h = await DatabaseHelper.open(factory: databaseFactoryFfi, path: inMemoryDatabasePath);
+    addTearDown(h.close);
+    final now = DateTime(2026, 9, 30);
+    await DemoSeeder(h.db).seedIfEmpty(now: now);
+    final repo = SessionRepository(h.db);
+    final deleted = (await repo.getDeletedSessions()).single;
+    expect(deleted.isFinished, isTrue);
+    expect(deleted.deletedAt!.isAfter(deleted.date), isTrue);
+    expect(await repo.purgeDeleted(now: now), 0, reason: 'well inside the 30 days');
+    expect((await repo.getSessions()).map((s) => s.id), isNot(contains(deleted.id)));
+  });
+
+  test('the demo\'s first week came from a Strong import, which can be undone', () async {
+    final h = await DatabaseHelper.open(factory: databaseFactoryFfi, path: inMemoryDatabasePath);
+    addTearDown(h.close);
+    await DemoSeeder(h.db).seedIfEmpty(now: DateTime(2026, 9, 30));
+    final sessions = await SessionRepository(h.db).getSessions();
+    final imported = sessions.where((s) => s.isImported).toList();
+    expect(imported, hasLength(3));
+    expect(imported.map((s) => s.importSource).toSet(), {'strong'});
+    expect(imported.every((s) => s.importKey!.startsWith('strong:')), isTrue);
+    final oldest = sessions.reduce((a, b) => a.date.isBefore(b.date) ? a : b);
+    expect((oldest.isImported, oldest.notes), (true, 'First week back. Kept it light.'));
+
+    final imports = ImportRepository(h.db);
+    final batch = (await imports.summaries()).single;
+    expect((batch.workouts, batch.batch.fileName), (3, 'strong_workouts.csv'));
+    await imports.undo(batch.batch.id);
+    expect(await SessionRepository(h.db).getSessions(), hasLength(21));
+    expect(await RoutineRepository(h.db).getAll(), hasLength(3), reason: 'not created by it');
   });
 }

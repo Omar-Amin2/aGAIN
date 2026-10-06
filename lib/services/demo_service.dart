@@ -24,6 +24,9 @@ class DemoService {
   static Future<DemoService> init() async =>
       DemoService(Directory(p.join((await getApplicationDocumentsDirectory()).path, folder)));
 
+  /// The folder the frames are kept in (kept out of iCloud backups).
+  Directory get directory => _dir;
+
   File _local(String path) => File(p.join(_dir.path, path));
 
   bool isCached(Exercise e) =>

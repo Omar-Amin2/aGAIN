@@ -50,6 +50,7 @@ class _TrendsScreenState extends State<TrendsScreen> {
       sessions: sessions,
       setsBySession: bySession,
       now: now,
+      firstWeekday: context.select<SettingsController, int>((s) => s.weekStart),
     );
     final byGroup = StatsService.volumeByMuscleGroup(
       history.allSets,
@@ -363,6 +364,7 @@ class _GoalsSection extends StatelessWidget {
                 sessions: history.sessions,
                 setsBySession: history.setsBySession,
                 now: now,
+                firstWeekday: context.select<SettingsController, int>((s) => s.weekStart),
               );
               final isOneRm = g.type == GoalType.targetOneRepMax;
               final title = isOneRm
@@ -507,7 +509,11 @@ class _NewGoalFormState extends State<_NewGoalForm> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
-    final exercises = context.watch<LibraryStore>().all;
+    // Hidden exercises leave the pickers (one already chosen stays listed).
+    final exercises = [
+      for (final e in context.watch<LibraryStore>().all)
+        if (!e.isArchived || e.id == _exerciseId) e,
+    ];
     final isOneRm = _type == GoalType.targetOneRepMax;
 
     return SingleChildScrollView(

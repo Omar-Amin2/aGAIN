@@ -21,6 +21,7 @@ class RoutineExercise {
     this.warmupSets = 0,
     this.setRestOverrides = const [],
     this.nextRestSeconds,
+    this.supersetGroup,
   });
 
   static const defaultRestSeconds = RestLimits.fallback;
@@ -57,6 +58,10 @@ class RoutineExercise {
   /// Rest after the last working set; null follows Settings.
   final int? nextRestSeconds;
 
+  /// Items sharing a group are a superset (0, 1, 2… within the routine,
+  /// members next to each other); null for a straight exercise.
+  final int? supersetGroup;
+
   RestPlan get rest => RestPlan(
         defaultSeconds: restSeconds,
         overrides: setRestOverrides,
@@ -88,6 +93,7 @@ class RoutineExercise {
     int? warmupSets,
     List<int?>? setRestOverrides,
     int? Function()? nextRestSeconds,
+    int? Function()? supersetGroup,
   }) =>
       RoutineExercise(
         id: id ?? this.id,
@@ -104,6 +110,7 @@ class RoutineExercise {
         warmupSets: warmupSets ?? this.warmupSets,
         setRestOverrides: setRestOverrides ?? this.setRestOverrides,
         nextRestSeconds: nextRestSeconds != null ? nextRestSeconds() : this.nextRestSeconds,
+        supersetGroup: supersetGroup != null ? supersetGroup() : this.supersetGroup,
       );
 
   Map<String, Object?> toMap() => {
@@ -122,6 +129,7 @@ class RoutineExercise {
         // Normalized for this set count, whatever the caller passed.
         'set_rest_seconds': rest.encodeOverrides(targetSets),
         'next_rest_seconds': nextRestSeconds,
+        'superset_group': supersetGroup,
       };
 
   factory RoutineExercise.fromMap(Map<String, Object?> m) => RoutineExercise(
@@ -139,5 +147,6 @@ class RoutineExercise {
         warmupSets: m['warmup_sets'] as int? ?? 0,
         setRestOverrides: RestPlan.decodeOverrides(m['set_rest_seconds']),
         nextRestSeconds: m['next_rest_seconds'] as int?,
+        supersetGroup: m['superset_group'] as int?,
       );
 }

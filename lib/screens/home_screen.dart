@@ -14,6 +14,7 @@ import '../theme/app_theme.dart';
 import '../theme/layout.dart';
 import '../utils/date_grouping.dart';
 import '../utils/units.dart';
+import '../widgets/backup_nudge.dart';
 import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
@@ -41,7 +42,8 @@ class HomeScreen extends StatelessWidget {
     final firstName = name.split(' ').first;
     final featured = _featuredRoutine(routines, history);
     final recent = history.sessions.take(5).toList();
-    final weekStart = StatsService.startOfWeek(now);
+    final weekStart = StatsService.startOfWeek(now,
+        firstWeekday: context.select<SettingsController, int>((s) => s.weekStart));
     final thisWeek = history.sessions.where((s) => !s.date.isBefore(weekStart));
     final weekVolume = thisWeek.fold<double>(
         0, (v, s) => v + StatsService.totalVolume(history.setsFor(s.id)));
@@ -78,6 +80,7 @@ class HomeScreen extends StatelessWidget {
                 _ResumeBanner(session: open),
                 const SizedBox(height: AppSpacing.md),
               ],
+              const BackupNudge(),
               if (noData) ...[
                 EmptyState(
                   icon: Icons.fitness_center_rounded,
