@@ -31,6 +31,17 @@ class GoalStore extends ChangeNotifier {
     await load();
   }
 
+  /// Saves an edited goal. A weekly goal never keeps an exercise.
+  Future<void> update(Goal goal) async {
+    await _repo.update(Goal(
+      id: goal.id,
+      type: goal.type,
+      targetValue: goal.targetValue,
+      targetExerciseId: goal.type == GoalType.targetOneRepMax ? goal.targetExerciseId : null,
+    ));
+    await load();
+  }
+
   Future<void> delete(String id) async {
     await _repo.delete(id);
     await load();

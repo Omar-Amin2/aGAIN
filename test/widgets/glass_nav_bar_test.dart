@@ -42,7 +42,8 @@ void main() {
       await pumpApp(tester, size: size);
       expect(find.byType(nav), findsOneWidget);
       for (final i in [3, 1, 2, 0]) {
-        tester.semantics.tap(find.semantics.byLabel(tabs[i]));
+        // The rail's NavigationRail adds "Tab n of 4" after the name.
+        tester.semantics.tap(find.semantics.byLabel(RegExp('^${tabs[i]}\\b')));
         await tester.pumpAndSettle();
         expect(shownTab(tester), i, reason: tabs[i]);
       }

@@ -9,15 +9,14 @@ import 'package:workout_tracker/db/database_helper.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
-import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
 import 'package:workout_tracker/services/legacy_auth_migration.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/state/training_profile.dart';
-import 'package:workout_tracker/widgets/common.dart';
 
 import '../db/fixtures/schema_v3.dart';
 import '../support/harness.dart';
+import '../support/navigation.dart';
 
 const _name = SettingsController.displayNameKey;
 const _session = LegacyAuthMigration.sessionKey;
@@ -183,9 +182,7 @@ void main() {
     expect(find.text('Legs'), findsWidgets);
     expect(app.training.level, ExperienceLevel.intermediate);
 
-    await tester.tap(find.byType(UserAvatar));
-    await tester.pumpAndSettle();
-    expect(find.byType(SettingsScreen), findsOneWidget);
+    await openSettings(tester);
     expect(find.widgetWithText(TextField, 'Sam Lifter'), findsOneWidget);
     expect(find.text('2:00'), findsNWidgets(2), reason: 'big lifts and the rest keep 2:00');
     expect(find.text('Log out'), findsNothing);

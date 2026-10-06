@@ -28,8 +28,8 @@ class StatsService {
     return day.subtract(Duration(days: day.weekday - DateTime.monday));
   }
 
-  /// Volume per week for the last [weeks] weeks (oldest first), ending with
-  /// the week containing [now].
+  /// Volume, time trained and sets per week for the last [weeks] weeks
+  /// (oldest first), ending with the week containing [now].
   static List<WeeklyPoint> weeklyVolume({
     required List<WorkoutSession> sessions,
     required Map<String, List<SetEntry>> setsBySession,
@@ -47,10 +47,13 @@ class StatsService {
       final idx = points.indexWhere((p) => p.weekStart == w);
       if (idx < 0) continue;
       final p = points[idx];
+      final logged = setsBySession[s.id] ?? const <SetEntry>[];
       points[idx] = WeeklyPoint(
         p.weekStart,
-        p.volume + totalVolume(setsBySession[s.id] ?? const []),
+        p.volume + totalVolume(logged),
         p.sessions + 1,
+        durationSeconds: p.durationSeconds + s.durationSeconds,
+        sets: p.sets + setCount(logged),
       );
     }
     return points;
@@ -173,10 +176,17 @@ class StatsService {
 }
 
 class WeeklyPoint {
-  const WeeklyPoint(this.weekStart, this.volume, this.sessions);
+  const WeeklyPoint(this.weekStart, this.volume, this.sessions,
+      {this.durationSeconds = 0, this.sets = 0});
   final DateTime weekStart;
   final double volume;
   final int sessions;
+
+  /// The week's workouts' lengths, added up.
+  final int durationSeconds;
+
+  /// Sets logged, a left and right pair counted once ([StatsService.setCount]).
+  final int sets;
 }
 
 class OneRepMaxPoint {

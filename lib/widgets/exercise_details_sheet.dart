@@ -4,19 +4,23 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
+import '../config/app_info.dart';
 import '../models/exercise.dart';
 import '../services/photo_service.dart';
+import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import 'buttons.dart';
+import 'barbell.dart';
 import 'common.dart';
 import 'exercise_demo.dart';
+import 'favorite_button.dart';
 import 'glass.dart';
 
-/// Everything the lifter keeps about an exercise: machine photo (camera or
-/// library), single-side setup with the weaker side to start on, and notes.
-/// Permission problems are explained, never crash.
+/// Everything about an exercise: its ★, the demo and how-to, single-side
+/// setup with the weaker side to start on, notes and a machine photo
+/// (camera or library). Permission problems are explained, never crash.
 Future<void> showExerciseDetails(BuildContext context, Exercise exercise) {
   return showGlassSheet<void>(
     context,
@@ -69,6 +73,9 @@ class _ExerciseDetailsSheetState extends State<_ExerciseDetailsSheet> {
   bool _sideFailed = false;
   String? _photoError;
 
+  /// Logged in fewer than 3 workouts: the how-to starts open.
+  late final bool _newToIt;
+
   @override
   void initState() {
     super.initState();
@@ -76,6 +83,12 @@ class _ExerciseDetailsSheetState extends State<_ExerciseDetailsSheet> {
     _savedNotes = _library.find(widget.exerciseId)?.notes ?? '';
     _lastText = _savedNotes;
     _notes = TextEditingController(text: _savedNotes)..addListener(_notesChanged);
+    final history = context.read<HistoryStore>();
+    _newToIt = history.sessions
+            .where((s) => history.setsFor(s.id).any((e) => e.exerciseId == widget.exerciseId))
+            .take(3)
+            .length <
+        3;
   }
 
   @override
@@ -212,13 +225,13 @@ class _ExerciseDetailsSheetState extends State<_ExerciseDetailsSheet> {
     final (title, body) = switch (f) {
       PhotoFailure.cameraDenied => (
           'Camera access is off',
-          'To photograph a machine, allow camera access for Workout Tracker in '
+          'To photograph a machine, allow camera access for ${AppInfo.name} in '
               'your phone\'s Settings. You can still choose a photo from your library.'
         ),
       PhotoFailure.libraryDenied => (
           'Photo access is off',
-          'To attach an existing photo, allow photo library access for Workout '
-              'Tracker in your phone\'s Settings (Limited access is fine).'
+          'To attach an existing photo, allow photo library access for '
+              '${AppInfo.name} in your phone\'s Settings (Limited access is fine).'
         ),
       PhotoFailure.cameraUnavailable => (
           'No camera available',
@@ -253,10 +266,32 @@ class _ExerciseDetailsSheetState extends State<_ExerciseDetailsSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(exercise.name, style: Theme.of(context).textTheme.titleLarge),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.sm),
+                  child: Text(exercise.name, style: Theme.of(context).textTheme.titleLarge),
+                ),
+              ),
+              FavoriteButton(exercise: exercise),
+            ],
+          ),
+          Wrap(
+            spacing: 10,
+            runSpacing: 2,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              MuscleTag(exercise.muscleGroup),
+              Text(exercise.equipmentType, style: context.secondaryText),
+              if (exercise.level case final level?)
+                Text(level[0].toUpperCase() + level.substring(1), style: context.secondaryText),
+            ],
+          ),
           const SizedBox(height: AppSpacing.lg),
           if (exercise.hasDemo) ...[
-            ExerciseDemo(exercise: exercise),
+            ExerciseDemo(exercise: exercise, instructionsExpanded: _newToIt),
             const SizedBox(height: AppSpacing.md),
           ],
           _SideSection(
@@ -294,7 +329,7 @@ class _ExerciseDetailsSheetState extends State<_ExerciseDetailsSheet> {
             runSpacing: AppSpacing.sm,
             children: [
               for (final cue in _quickCues)
-                GlassChip(label: '+ $cue', selected: false, onTap: () => _addCue(cue)),
+                GlassChip.action(label: '+ $cue', onTap: () => _addCue(cue)),
             ],
           ),
           const SizedBox(height: AppSpacing.xl),

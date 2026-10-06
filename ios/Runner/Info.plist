@@ -59,9 +59,9 @@
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Take a photo of a gym machine so you can recognise it in your routine.</string>
+	<string>Take progress photos of yourself, or a photo of a gym machine so you recognise it in a routine. Photos stay in the app, on this device.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Choose an existing photo of a gym machine to attach to an exercise.</string>
+	<string>Choose progress photos, or a photo of a gym machine for an exercise. The app keeps its own copy on this device and never changes your library.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 </dict>

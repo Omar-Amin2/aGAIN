@@ -6,29 +6,51 @@ import '../theme/app_theme.dart';
 /// Basic charts for Phase 2. Real charting polish is Phase 3.
 
 class BarDatum {
-  const BarDatum(this.label, this.value, {this.color});
+  const BarDatum(this.label, this.value, {this.color, this.partial = false, this.note});
   final String label;
   final double value;
 
   /// Series color; charts fall back to their own default.
   final Color? color;
+
+  /// A bar still filling up (this week so far): drawn as an outline, so it
+  /// doesn't read as a drop next to the finished ones.
+  final bool partial;
+
+  /// A second, smaller line under [label], e.g. "so far".
+  final String? note;
 }
 
 /// Vertical bars with labels underneath.
+///
+/// With [semanticLabel] the chart is one node to a screen reader, which
+/// reads the label (the series in words) instead of each number in turn.
 class SimpleBarChart extends StatelessWidget {
   const SimpleBarChart({
     super.key,
     required this.data,
     this.height = 150,
     this.valueLabel,
+    this.semanticLabel,
   });
 
   final List<BarDatum> data;
   final double height;
   final String Function(double)? valueLabel;
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
+    final chart = _bars(context);
+    if (semanticLabel == null) return chart;
+    return Semantics(
+      container: true,
+      label: semanticLabel,
+      child: ExcludeSemantics(child: chart),
+    );
+  }
+
+  Widget _bars(BuildContext context) {
     final p = context.palette;
     final max = data.fold<double>(0, (m, d) => d.value > m ? d.value : m);
     return SizedBox(
@@ -52,12 +74,7 @@ class SimpleBarChart extends StatelessWidget {
                     Flexible(
                       child: FractionallySizedBox(
                         heightFactor: max == 0 ? 0.02 : (d.value / max).clamp(0.02, 1.0),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(4),
-                            color: d.color ?? p.textTertiary,
-                          ),
-                        ),
+                        child: _Bar(color: d.color ?? p.textTertiary, partial: d.partial),
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -65,6 +82,14 @@ class SimpleBarChart extends StatelessWidget {
                       child: Text(d.label,
                           style: TextStyle(fontSize: 10, color: p.textTertiary)),
                     ),
+                    if (d.note != null)
+                      FittedBox(
+                        child: Text(d.note!,
+                            style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: d.color ?? p.textSecondary)),
+                      ),
                   ],
                 ),
               ),
@@ -73,6 +98,22 @@ class SimpleBarChart extends StatelessWidget {
       ),
     );
   }
+}
+
+class _Bar extends StatelessWidget {
+  const _Bar({required this.color, required this.partial});
+  final Color color;
+  final bool partial;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(4),
+          color: partial ? color.withValues(alpha: 0.16) : color,
+          border: partial ? Border.all(color: color, width: 1.5) : null,
+        ),
+        child: const SizedBox.expand(),
+      );
 }
 
 /// Horizontal labelled bars (e.g. volume by muscle group).
@@ -131,22 +172,40 @@ class HorizontalBars extends StatelessWidget {
   }
 }
 
-/// Minimal line chart for 1RM progression.
+/// Minimal line chart for 1RM progression. [semanticLabel] says what it
+/// shows in words (a picture has nothing to read).
+///
+/// [SparkLine.fill] takes the height it is given (it must be bounded, e.g.
+/// under an `Expanded`), and asks for [minHeight]: in a row of cards paired
+/// with `IntrinsicHeight`, the chart grows with a taller neighbour instead
+/// of leaving a gap under itself.
 class SparkLine extends StatelessWidget {
-  const SparkLine({super.key, required this.values, this.height = 120});
+  const SparkLine({super.key, required this.values, double this.height = minHeight, this.semanticLabel});
+
+  const SparkLine.fill({super.key, required this.values, this.semanticLabel}) : height = null;
+
+  /// The height of a [SparkLine] by default, and the least a filling one takes.
+  static const minHeight = 120.0;
 
   final List<double> values;
-  final double height;
+
+  /// Null for [SparkLine.fill].
+  final double? height;
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return SizedBox(
-      height: height,
-      width: double.infinity,
-      child: CustomPaint(
-        painter: _SparkPainter(values, p.accent, p.glassBorder),
-      ),
+    final paint = CustomPaint(painter: _SparkPainter(values, p.selectionEdge, p.glassBorder));
+    return Semantics(
+      container: semanticLabel != null,
+      label: semanticLabel,
+      child: height == null
+          ? ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: minHeight),
+              child: SizedBox.expand(child: paint),
+            )
+          : SizedBox(height: height, width: double.infinity, child: paint),
     );
   }
 }

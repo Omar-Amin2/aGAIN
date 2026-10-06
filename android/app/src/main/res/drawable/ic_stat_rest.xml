@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The rest alert's status-bar icon: a stopwatch whose face is a plate
+     (ring, hub and hand). White on transparent, as Android draws small icons
+     as a silhouette; a full-colour launcher icon would show as a square. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- The crown. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M10,1.25h4a1,1 0,0 1,1 1v0.5a1,1 0,0 1,-1 1h-4a1,1 0,0 1,-1 -1v-0.5a1,1 0,0 1,1 -1z" />
+    <!-- The plate's rim. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M12,4.5a9,9 0,1 1,0 18a9,9 0,1 1,0 -18z M12,6.75a6.75,6.75 0,1 0,0 13.5a6.75,6.75 0,1 0,0 -13.5z" />
+    <!-- The hand, a quarter of the way round. -->
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M12,13.5L15.4,10.1" />
+    <!-- The hub. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,11.5a2,2 0,1 1,0 4a2,2 0,1 1,0 -4z" />
+</vector>
