@@ -8,46 +8,33 @@ import '../services/photo_service.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/units.dart';
+import 'adaptive.dart';
 import 'barbell.dart';
 import 'buttons.dart';
 import 'glass.dart';
 
-/// Large screen title with optional subtitle, leading back button and actions.
+/// A tab's large title, with an optional subtitle and actions. Pushed
+/// screens use an [AppBar] instead (`GlassScaffold.appBar`).
 class ScreenHeader extends StatelessWidget {
   const ScreenHeader({
     super.key,
     required this.title,
     this.subtitle,
     this.actions = const [],
-    this.showBack = false,
-    this.onBack,
   });
 
   final String title;
   final String? subtitle;
   final List<Widget> actions;
-  final bool showBack;
-  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-          showBack ? AppSpacing.gutter : AppSpacing.gutter + AppSpacing.cardInset,
-          AppSpacing.md,
-          AppSpacing.gutter,
-          AppSpacing.md),
+      padding: const EdgeInsets.fromLTRB(AppSpacing.gutter + AppSpacing.cardInset, AppSpacing.md,
+          AppSpacing.gutter, AppSpacing.md),
       child: Row(
         children: [
-          if (showBack) ...[
-            GlassIconButton(
-              icon: Icons.arrow_back_ios_new_rounded,
-              tooltip: 'Back',
-              onPressed: onBack ?? () => Navigator.of(context).maybePop(),
-            ),
-            const SizedBox(width: AppSpacing.md),
-          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -55,7 +42,7 @@ class ScreenHeader extends StatelessWidget {
                 Text(title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: showBack ? t.titleLarge : t.headlineMedium),
+                    style: t.headlineMedium),
                 if (subtitle != null) ...[
                   const SizedBox(height: 2),
                   Text(subtitle!, style: context.secondaryText),
@@ -81,7 +68,9 @@ class SectionLabel extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(
           AppSpacing.cardInset, AppSpacing.xl, AppSpacing.cardInset, AppSpacing.sm),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
+        // A text link (48 dp tall, its text centred) reads on the title's line.
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
         children: [
           Expanded(
             child: Text(text,
@@ -140,40 +129,57 @@ class EmptyState extends StatelessWidget {
   }
 }
 
+enum _ChipKind { choice, filter, action }
+
+/// A glass pill (`chipTheme`): a [ChoiceChip] for one pick out of a few
+/// (an RPE, a rest preset), [GlassChip.filter] a [FilterChip] that narrows
+/// a list, and [GlassChip.action] an [ActionChip] that does something once.
+/// The visible pill is 36 dp tall; the tap target is 48.
 class GlassChip extends StatelessWidget {
   const GlassChip({
     super.key,
     required this.label,
     required this.selected,
     required this.onTap,
-  });
+  }) : _kind = _ChipKind.choice;
+
+  const GlassChip.filter({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  }) : _kind = _ChipKind.filter;
+
+  const GlassChip.action({
+    super.key,
+    required this.label,
+    required this.onTap,
+  })  : selected = false,
+        _kind = _ChipKind.action;
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final _ChipKind _kind;
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
-    return GlassPanel(
-      radius: AppRadii.pill,
-      strong: selected,
-      shadow: false,
-      borderColor: selected ? p.accent.withValues(alpha: 0.7) : p.controlBorder,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      onTap: onTap,
-      child: Text(
-        label,
-        style: TextStyle(
-          color: selected ? p.textPrimary : p.textSecondary,
-          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-        ),
-      ),
-    );
+    // The colour comes from the theme, which knows the selected state.
+    final text = Text(label,
+        style: TextStyle(fontWeight: selected ? FontWeight.w700 : FontWeight.w500));
+    return switch (_kind) {
+      _ChipKind.choice =>
+        ChoiceChip(label: text, selected: selected, onSelected: (_) => onTap()),
+      _ChipKind.filter =>
+        FilterChip(label: text, selected: selected, onSelected: (_) => onTap()),
+      _ChipKind.action => ActionChip(label: text, onPressed: onTap),
+    };
   }
 }
 
-/// Glass segmented control (e.g. Day / Week / Month).
+/// Glass segmented control (e.g. Day / Week / Month): a [SegmentedButton]
+/// on a glass track, with the chosen segment as an inset pill of
+/// highlighted glass. Each segment is a 48 dp target.
 class GlassSegmented<T> extends StatelessWidget {
   const GlassSegmented({
     super.key,
@@ -181,6 +187,7 @@ class GlassSegmented<T> extends StatelessWidget {
     required this.selected,
     required this.labelOf,
     required this.onChanged,
+    this.iconOf,
   });
 
   final List<T> values;
@@ -188,43 +195,89 @@ class GlassSegmented<T> extends StatelessWidget {
   final String Function(T) labelOf;
   final ValueChanged<T> onChanged;
 
+  /// An icon before each label, when the choice is easier seen than read.
+  final IconData Function(T)? iconOf;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     return GlassPanel(
       radius: AppRadii.md,
       shadow: false,
-      padding: const EdgeInsets.all(4),
-      child: Row(
-        children: [
+      // The segments' own tap padding makes the 4 dp above and below.
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: SegmentedButton<T>(
+        segments: [
           for (final v in values)
-            Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => onChanged(v),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  height: 38,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: v == selected ? p.glassFillStrong : Colors.transparent,
-                    borderRadius: BorderRadius.circular(AppRadii.sm),
-                    border: Border.all(
-                      color: v == selected ? p.glassBorder : Colors.transparent,
-                    ),
-                  ),
-                  child: Text(
-                    labelOf(v),
-                    style: TextStyle(
-                      color: v == selected ? p.textPrimary : p.textSecondary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
+            ButtonSegment<T>(
+              value: v,
+              label: _SegmentPill(
+                label: labelOf(v),
+                icon: iconOf?.call(v),
+                selected: v == selected,
               ),
             ),
         ],
+        selected: {selected},
+        onSelectionChanged: (s) => onChanged(s.single),
+        showSelectedIcon: false,
+        expandedInsets: EdgeInsets.zero,
+        // The track and pill are drawn here and by [_SegmentPill], so the
+        // segments themselves are bare.
+        style: ButtonStyle(
+          backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
+          overlayColor: WidgetStateProperty.resolveWith((s) =>
+              (s.contains(WidgetState.focused) || s.contains(WidgetState.hovered))
+                  ? p.glassFill
+                  : Colors.transparent),
+          splashFactory: NoSplash.splashFactory,
+          side: const WidgetStatePropertyAll(BorderSide.none),
+          padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+          shape: WidgetStatePropertyAll(
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.sm))),
+        ),
       ),
+    );
+  }
+}
+
+class _SegmentPill extends StatelessWidget {
+  const _SegmentPill({required this.label, required this.icon, required this.selected});
+  final String label;
+  final IconData? icon;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final color = selected ? p.textPrimary : p.textSecondary;
+    final text = Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(color: color, fontWeight: FontWeight.w600),
+    );
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      width: double.infinity,
+      constraints: const BoxConstraints(minHeight: 40),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: BoxDecoration(
+        color: selected ? p.glassFillStrong : Colors.transparent,
+        borderRadius: BorderRadius.circular(AppRadii.sm),
+        border: Border.all(color: selected ? p.glassBorder : Colors.transparent),
+      ),
+      child: icon == null
+          ? text
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 18, color: color),
+                const SizedBox(width: 6),
+                Flexible(child: text),
+              ],
+            ),
     );
   }
 }
@@ -305,7 +358,7 @@ class ExerciseThumb extends StatelessWidget {
         color: p.glassFillStrong,
         // Rounded borders must be uniform, so the plate color rings it.
         border: Border.all(
-          color: PlateColors.forMuscle(exercise.muscleGroup).withValues(alpha: 0.85),
+          color: p.muscle(exercise.muscleGroup).withValues(alpha: 0.85),
           width: 1.5,
         ),
       ),
@@ -409,7 +462,7 @@ Future<T?> showGlassSheet<T>(
 }
 
 /// Yes/no confirmation that looks native: a Cupertino alert on iOS,
-/// a Material dialog on Android.
+/// a Material dialog elsewhere, with [AdaptiveTextButton] actions.
 Future<bool> confirmDialog(
   BuildContext context, {
   required String title,
@@ -417,40 +470,39 @@ Future<bool> confirmDialog(
   String confirmLabel = 'Delete',
   bool destructive = true,
 }) async {
-  final p = context.palette;
-  final ios = Theme.of(context).platform == TargetPlatform.iOS;
-  Widget action(BuildContext ctx, String label, bool value) {
-    if (ios) {
-      return CupertinoDialogAction(
-        isDestructiveAction: value && destructive,
-        isDefaultAction: value && !destructive,
-        onPressed: () => Navigator.pop(ctx, value),
-        child: Text(label),
-      );
-    }
-    return TextButton(
-      onPressed: () => Navigator.pop(ctx, value),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: !value ? p.textSecondary : (destructive ? p.dangerText : p.accentText),
-          fontWeight: value ? FontWeight.w700 : FontWeight.w500,
+  List<Widget> actions(BuildContext ctx) => [
+        AdaptiveTextButton.dialogAction(
+          label: 'Cancel',
+          onPressed: () => Navigator.pop(ctx, false),
         ),
+        AdaptiveTextButton.dialogAction(
+          label: confirmLabel,
+          isDefaultAction: !destructive,
+          isDestructiveAction: destructive,
+          onPressed: () => Navigator.pop(ctx, true),
+        ),
+      ];
+
+  final bool? ok;
+  if (AppPlatform.isIOS) {
+    ok = await showCupertinoDialog<bool>(
+      context: context,
+      builder: (ctx) => CupertinoAlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: actions(ctx),
+      ),
+    );
+  } else {
+    ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: actions(ctx),
       ),
     );
   }
-
-  final ok = await showAdaptiveDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog.adaptive(
-      title: Text(title),
-      content: Text(message),
-      actions: [
-        action(ctx, 'Cancel', false),
-        action(ctx, confirmLabel, true),
-      ],
-    ),
-  );
   return ok ?? false;
 }
 
@@ -580,7 +632,8 @@ class ExerciseNotesSummary extends StatelessWidget {
 }
 
 
-/// Initials in a plate-colored circle; opens Settings from Home.
+/// Initials in a plate-coloured [CircleAvatar]: the lifter on Home, on the
+/// tablet rail, in the drawer and in Settings.
 class UserAvatar extends StatelessWidget {
   const UserAvatar({super.key, required this.name, this.size = 44});
   final String name;
@@ -598,19 +651,19 @@ class UserAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final initials = initialsOf(name);
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: p.primary,
-        border: Border.all(color: p.glassBorder, width: 1.5),
+    // The ring is the outer circle; the plate colour sits inside it.
+    return CircleAvatar(
+      radius: size / 2,
+      backgroundColor: p.glassBorder,
+      child: CircleAvatar(
+        radius: size / 2 - 1.5,
+        backgroundColor: p.primary,
+        foregroundColor: p.onPrimary,
+        // No name yet (the app needs none): a person instead of initials.
+        child: initials.isEmpty
+            ? Icon(Icons.person_rounded, size: size * 0.55, color: p.onPrimary)
+            : Text(initials, style: AppType.numeral(size * 0.45, color: p.onPrimary)),
       ),
-      // No name yet (the app needs none): a person instead of initials.
-      child: initials.isEmpty
-          ? Icon(Icons.person_rounded, size: size * 0.55, color: p.onPrimary)
-          : Text(initials, style: AppType.numeral(size * 0.45, color: p.onPrimary)),
     );
   }
 }

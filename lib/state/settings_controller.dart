@@ -1,15 +1,21 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show ThemeMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../theme/app_palette.dart';
 import '../theme/backdrop.dart';
 import '../utils/units.dart';
 
-/// Local app preferences: theme preset, backdrop, weight unit, rest alerts
-/// and the lifter's name. Rest times belong to `TrainingProfile`.
+/// Local app preferences: theme preset, light or dark, backdrop, weight
+/// unit, rest alerts and the lifter's name. Rest times belong to
+/// `TrainingProfile`.
 class SettingsController extends ChangeNotifier {
   SettingsController(this._prefs)
       : _palette = AppPalettes.byId(_prefs.getString(_kTheme)),
+        _themeMode = ThemeMode.values.firstWhere(
+          (m) => m.name == _prefs.getString(themeModeKey),
+          orElse: () => ThemeMode.dark,
+        ),
         _unit = WeightUnit.values.firstWhere(
           (u) => u.name == _prefs.getString(_kUnit),
           orElse: () => WeightUnit.kg,
@@ -25,12 +31,16 @@ class SettingsController extends ChangeNotifier {
   static const _kRestAlerts = 'settings.restAlerts';
   static const _kRestPermissionAsked = 'rest.permissionAsked';
 
+  /// `system`, `light` or `dark` (the default, and the only look before P2).
+  static const themeModeKey = 'settings.themeMode';
+
   /// The lifter's name, shown in Home's greeting. Builds before P1 kept it
   /// on the local account; `LegacyAuthMigration` copies it here.
   static const displayNameKey = 'profile.displayName';
 
   final SharedPreferences _prefs;
   AppPalette _palette;
+  ThemeMode _themeMode;
   WeightUnit _unit;
   BackdropStyle _backdrop;
   String _displayName;
@@ -55,7 +65,21 @@ class SettingsController extends ChangeNotifier {
     await _prefs.setBool(_kRestPermissionAsked, true);
   }
 
+  /// The preset, as its dark variant; the app shows it through
+  /// `AppPalettes.resolve` in the brightness [themeMode] picks.
   AppPalette get palette => _palette;
+
+  /// Dark by default: it is the brand, and installs from before the light
+  /// palette keep their look.
+  ThemeMode get themeMode => _themeMode;
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    if (mode == _themeMode) return;
+    _themeMode = mode;
+    notifyListeners();
+    await _prefs.setString(themeModeKey, mode.name);
+  }
+
   WeightUnit get unit => _unit;
   BackdropStyle get backdrop => _backdrop;
 

@@ -8,12 +8,21 @@ import '../models/exercise.dart';
 import '../services/demo_service.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
+import 'glass.dart';
 
-/// Start/end frames looped like a GIF, plus numbered steps.
-/// With Reduce Motion on, both frames are shown side by side instead.
+/// Start/end frames looped like a GIF, then the numbered steps in a
+/// collapsible "How to do it" section, open when [instructionsExpanded].
+///
+/// The frames are files kept on the phone ([DemoService]). The first time
+/// an exercise is opened they are still downloading, so its start frame is
+/// shown straight from the web meanwhile. With Reduce Motion on, both
+/// frames are shown side by side instead of looping; a tap pauses the loop.
 class ExerciseDemo extends StatefulWidget {
-  const ExerciseDemo({super.key, required this.exercise});
+  const ExerciseDemo({super.key, required this.exercise, this.instructionsExpanded = false});
   final Exercise exercise;
+
+  /// Whether the steps start open (for exercises the lifter is new to).
+  final bool instructionsExpanded;
 
   @override
   State<ExerciseDemo> createState() => _ExerciseDemoState();
@@ -21,8 +30,12 @@ class ExerciseDemo extends StatefulWidget {
 
 class _ExerciseDemoState extends State<ExerciseDemo> {
   late Future<List<File>?> _frames;
+
+  /// Whether every frame was on the phone already when the demo opened.
+  late bool _cached;
   Timer? _timer;
   int _frame = 0;
+  bool _paused = false;
 
   @override
   void initState() {
@@ -31,7 +44,9 @@ class _ExerciseDemoState extends State<ExerciseDemo> {
   }
 
   void _load() {
-    _frames = context.read<DemoService>().frames(widget.exercise);
+    final demos = context.read<DemoService>();
+    _cached = demos.isCached(widget.exercise);
+    _frames = demos.frames(widget.exercise);
   }
 
   @override
@@ -43,109 +58,216 @@ class _ExerciseDemoState extends State<ExerciseDemo> {
   void _ensureLooping(int count, bool reduceMotion) {
     if (_timer != null || count < 2 || reduceMotion) return;
     _timer = Timer.periodic(const Duration(milliseconds: 1100), (_) {
-      if (mounted) setState(() => _frame = (_frame + 1) % count);
+      if (mounted && !_paused) setState(() => _frame = (_frame + 1) % count);
     });
   }
 
+  String _frameLabel(int i) =>
+      '${widget.exercise.name}, ${i == 0 ? 'start' : 'end'} position';
+
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final e = widget.exercise;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (e.demoImages.isNotEmpty)
-          AspectRatio(
-            // Dataset photos are 3:2.
-            aspectRatio: reduceMotion ? 3.0 : 3 / 2,
-            child: Container(
-              decoration: BoxDecoration(
-                color: p.base,
-                borderRadius: BorderRadius.circular(AppRadii.md),
-                border: Border.all(color: p.glassBorder),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: FutureBuilder<List<File>?>(
-                future: _frames,
-                builder: (context, snap) {
-                  if (snap.connectionState != ConnectionState.done) {
-                    return Container(
-                      color: p.glassFill,
-                      alignment: Alignment.center,
-                      child: const CircularProgressIndicator.adaptive(),
-                    );
-                  }
-                  final files = snap.data;
-                  if (files == null || files.isEmpty) {
-                    return Container(
-                      color: Color.alphaBlend(p.glassFill, p.base),
-                      padding: const EdgeInsets.all(AppSpacing.lg),
-                      alignment: Alignment.center,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.cloud_off_rounded, color: p.textTertiary, size: 32),
-                          const SizedBox(height: AppSpacing.sm),
-                          Text(
-                            'Connect to the internet once to download this demo. '
-                            'It stays on your phone after that.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: p.textSecondary),
-                          ),
-                          TextButton(
-                            onPressed: () => setState(_load),
-                            child: const Text('Try again'),
-                          ),
-                        ],
-                      ),
-                    );
-                  }
-                  if (reduceMotion) {
-                    return Row(
-                      children: [
-                        for (final f in files)
-                          Expanded(child: Image.file(f, fit: BoxFit.cover, height: double.infinity)),
-                      ],
-                    );
-                  }
-                  _ensureLooping(files.length, reduceMotion);
-                  return AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 350),
-                    child: Image.file(
-                      files[_frame % files.length],
-                      key: ValueKey(_frame % files.length),
-                      fit: BoxFit.cover,
-                      width: double.infinity,
-                      height: double.infinity,
-                      gaplessPlayback: true,
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
+        if (e.demoImages.isNotEmpty) _frameBox(context, reduceMotion),
         if (e.instructions.isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.lg),
-          for (var i = 0; i < e.instructions.length; i++)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.md),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 28,
-                    child: Text('${i + 1}', style: AppType.numeral(22, color: p.accent)),
-                  ),
-                  Expanded(
-                    child: Text(e.instructions[i],
-                        style: TextStyle(color: p.textSecondary, fontSize: 15, height: 1.4)),
-                  ),
-                ],
-              ),
-            ),
+          if (e.demoImages.isNotEmpty) const SizedBox(height: AppSpacing.md),
+          _HowTo(steps: e.instructions, initiallyExpanded: widget.instructionsExpanded),
         ],
       ],
+    );
+  }
+
+  Widget _frameBox(BuildContext context, bool reduceMotion) {
+    final p = context.palette;
+    final images = widget.exercise.demoImages;
+    return AspectRatio(
+      // Dataset photos are 3:2.
+      aspectRatio: reduceMotion ? 3.0 : 3 / 2,
+      child: Container(
+        decoration: BoxDecoration(
+          color: p.base,
+          borderRadius: BorderRadius.circular(AppRadii.md),
+          border: Border.all(color: p.glassBorder),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: FutureBuilder<List<File>?>(
+          future: _frames,
+          builder: (context, snap) {
+            if (snap.connectionState != ConnectionState.done) {
+              // Already on the phone: the files are a moment away.
+              if (_cached) return ColoredBox(color: p.glassFill);
+              return _NetworkFrame(url: DemoService.urlFor(images.first), label: _frameLabel(0));
+            }
+            final files = snap.data;
+            if (files == null || files.isEmpty) return _Offline(onRetry: () => setState(_load));
+            if (reduceMotion) {
+              return Row(
+                children: [
+                  for (var i = 0; i < files.length; i++)
+                    Expanded(
+                      child: Image.file(files[i],
+                          fit: BoxFit.cover,
+                          height: double.infinity,
+                          semanticLabel: _frameLabel(i)),
+                    ),
+                ],
+              );
+            }
+            _ensureLooping(files.length, reduceMotion);
+            final i = _frame % files.length;
+            return Semantics(
+              button: files.length > 1,
+              label: files.length > 1 ? (_paused ? 'Play demo' : 'Pause demo') : null,
+              child: GestureDetector(
+                onTap: files.length > 1 ? () => setState(() => _paused = !_paused) : null,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 350),
+                      child: Image.file(
+                        files[i],
+                        key: ValueKey(i),
+                        fit: BoxFit.cover,
+                        width: double.infinity,
+                        height: double.infinity,
+                        gaplessPlayback: true,
+                        semanticLabel: _frameLabel(i),
+                      ),
+                    ),
+                    if (_paused)
+                      Center(
+                        child: DecoratedBox(
+                          decoration: const BoxDecoration(
+                              color: Colors.black54, shape: BoxShape.circle),
+                          child: Padding(
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            child: Icon(Icons.play_arrow_rounded,
+                                size: 32, color: PlateColors.white),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// The start frame from the web while the files download.
+class _NetworkFrame extends StatelessWidget {
+  const _NetworkFrame({required this.url, required this.label});
+  final String url;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    Widget waiting([double? progress]) => ColoredBox(
+          color: p.glassFill,
+          child: Center(child: CircularProgressIndicator.adaptive(value: progress)),
+        );
+    return Image.network(
+      url,
+      fit: BoxFit.cover,
+      width: double.infinity,
+      height: double.infinity,
+      semanticLabel: label,
+      loadingBuilder: (context, child, progress) {
+        if (progress == null) return child;
+        final total = progress.expectedTotalBytes;
+        return waiting(total == null ? null : progress.cumulativeBytesLoaded / total);
+      },
+      // The download is still trying; it says so if it fails too.
+      errorBuilder: (_, _, _) => waiting(),
+    );
+  }
+}
+
+class _Offline extends StatelessWidget {
+  const _Offline({required this.onRetry});
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Container(
+      color: Color.alphaBlend(p.glassFill, p.base),
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      alignment: Alignment.center,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.cloud_off_rounded, color: p.textTertiary, size: 32),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'Connect to the internet once to download this demo. '
+            'It stays on your phone after that.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: p.textSecondary),
+          ),
+          TextButton(onPressed: onRetry, child: const Text('Try again')),
+        ],
+      ),
+    );
+  }
+}
+
+/// "How to do it · 5 steps": the numbered steps, collapsed unless the
+/// lifter is new to the exercise. Some library exercises have 20+ steps,
+/// which buried the notes below them.
+class _HowTo extends StatelessWidget {
+  const _HowTo({required this.steps, required this.initiallyExpanded});
+  final List<String> steps;
+  final bool initiallyExpanded;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return GlassPanel(
+      padding: EdgeInsets.zero,
+      radius: AppRadii.md,
+      shadow: false,
+      // The tile's ink paints on the nearest Material, which the panel's
+      // fill would hide.
+      child: Material(
+        type: MaterialType.transparency,
+        child: ExpansionTile(
+          initiallyExpanded: initiallyExpanded,
+          title: Text(
+            'How to do it · ${steps.length} ${steps.length == 1 ? 'step' : 'steps'}',
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+          ),
+          expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < steps.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 28,
+                      child: Text('${i + 1}', style: AppType.numeral(22, color: p.accentText)),
+                    ),
+                    Expanded(
+                      child: Text(steps[i],
+                          style: TextStyle(color: p.textSecondary, fontSize: 15, height: 1.4)),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

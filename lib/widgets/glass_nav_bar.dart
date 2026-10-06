@@ -7,10 +7,23 @@ import '../theme/app_theme.dart';
 import 'glass.dart';
 
 class NavItem {
-  const NavItem(this.icon, this.activeIcon, this.label);
+  const NavItem(this.icon, this.activeIcon, this.label, {this.badge});
   final IconData icon;
   final IconData activeIcon;
   final String label;
+
+  /// Something waiting on this tab, e.g. "unfinished workout": a dot on the
+  /// icon, read after the label. Null for none.
+  final String? badge;
+
+  /// The label as a screen reader says it, badge included.
+  String get semanticLabel => badge == null ? label : '$label, $badge';
+
+  /// [icon] with the badge's dot when there is one.
+  Widget iconWidget({required bool selected, double? size, Color? color}) {
+    final glyph = Icon(selected ? activeIcon : icon, size: size, color: color);
+    return badge == null ? glyph : Badge(child: glyph);
+  }
 }
 
 /// Floating "liquid glass" tab bar in the style of iOS 26.
@@ -37,13 +50,20 @@ class GlassNavBar extends StatefulWidget {
   State<GlassNavBar> createState() => _GlassNavBarState();
 }
 
-class _GlassNavBarState extends State<GlassNavBar> with TickerProviderStateMixin {
+class _GlassNavBarState extends State<GlassNavBar>
+    with TickerProviderStateMixin {
   static const _pad = 5.0;
-  static const _spring = SpringDescription(mass: 1, stiffness: 420, damping: 30);
+  static const _spring = SpringDescription(
+    mass: 1,
+    stiffness: 420,
+    damping: 30,
+  );
 
   /// Lens position in "tab index" units (0 = first tab, fractional mid-move).
-  late final AnimationController _pos =
-      AnimationController.unbounded(vsync: this, value: widget.index.toDouble());
+  late final AnimationController _pos = AnimationController.unbounded(
+    vsync: this,
+    value: widget.index.toDouble(),
+  );
 
   /// 0 = resting pill, 1 = lifted lens (moving or held).
   late final AnimationController _lift = AnimationController(
@@ -58,7 +78,9 @@ class _GlassNavBarState extends State<GlassNavBar> with TickerProviderStateMixin
   @override
   void didUpdateWidget(GlassNavBar old) {
     super.didUpdateWidget(old);
-    if (!_dragging && widget.index != old.index && (_pos.value - widget.index).abs() > 0.01) {
+    if (!_dragging &&
+        widget.index != old.index &&
+        (_pos.value - widget.index).abs() > 0.01) {
       _glideTo(widget.index);
     }
   }
@@ -106,7 +128,10 @@ class _GlassNavBarState extends State<GlassNavBar> with TickerProviderStateMixin
     _dragging = false;
     final v = d.velocity.pixelsPerSecond.dx / _itemWidth;
     // Project a little along the fling so a flick carries to the next tab.
-    final target = (_pos.value + v * 0.08).round().clamp(0, widget.items.length - 1);
+    final target = (_pos.value + v * 0.08).round().clamp(
+      0,
+      widget.items.length - 1,
+    );
     _select(target, velocity: v);
   }
 
@@ -118,30 +143,37 @@ class _GlassNavBarState extends State<GlassNavBar> with TickerProviderStateMixin
       minimum: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
-            AppSpacing.gutter, AppSpacing.xs, AppSpacing.gutter, AppSpacing.xs),
+          AppSpacing.gutter,
+          AppSpacing.xs,
+          AppSpacing.gutter,
+          AppSpacing.xs,
+        ),
         child: Center(
           heightFactor: 1,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520),
             child: SizedBox(
               height: GlassNavBar.barHeight,
-              child: LayoutBuilder(builder: (context, c) {
-                _itemWidth = (c.maxWidth - _pad * 2) / widget.items.length;
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  // A screen-reader tap has no position, so it would always
-                  // land on the first tab. Each tab handles its own instead.
-                  excludeFromSemantics: true,
-                  onTapUp: (d) => _select(_indexAt(d.localPosition.dx).round()),
-                  onHorizontalDragStart: _onDragStart,
-                  onHorizontalDragUpdate: _onDragUpdate,
-                  onHorizontalDragEnd: _onDragEnd,
-                  child: AnimatedBuilder(
-                    animation: Listenable.merge([_pos, _lift]),
-                    builder: (context, _) => _buildBar(p, c.maxWidth),
-                  ),
-                );
-              }),
+              child: LayoutBuilder(
+                builder: (context, c) {
+                  _itemWidth = (c.maxWidth - _pad * 2) / widget.items.length;
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    // A screen-reader tap has no position, so it would always
+                    // land on the first tab. Each tab handles its own instead.
+                    excludeFromSemantics: true,
+                    onTapUp: (d) =>
+                        _select(_indexAt(d.localPosition.dx).round()),
+                    onHorizontalDragStart: _onDragStart,
+                    onHorizontalDragUpdate: _onDragUpdate,
+                    onHorizontalDragEnd: _onDragEnd,
+                    child: AnimatedBuilder(
+                      animation: Listenable.merge([_pos, _lift]),
+                      builder: (context, _) => _buildBar(p, c.maxWidth),
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         ),
@@ -155,7 +187,8 @@ class _GlassNavBarState extends State<GlassNavBar> with TickerProviderStateMixin
     // Stretch along the direction of travel with speed, like liquid.
     final speed = (_pos.velocity.abs() / 12).clamp(0.0, 1.0);
     final lensW = _itemWidth * (1 + 0.12 * lift + 0.28 * speed);
-    final lensH = (GlassNavBar.barHeight - _pad * 2) * (1 + 0.16 * lift - 0.08 * speed);
+    final lensH =
+        (GlassNavBar.barHeight - _pad * 2) * (1 + 0.16 * lift - 0.08 * speed);
     final centerX = _pad + (pos + 0.5) * _itemWidth;
     final lensRect = Rect.fromCenter(
       center: Offset(centerX, GlassNavBar.barHeight / 2),
@@ -172,11 +205,11 @@ class _GlassNavBarState extends State<GlassNavBar> with TickerProviderStateMixin
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: br,
-              boxShadow: const [
+              boxShadow: [
                 BoxShadow(
-                  color: Color(0x66000000),
+                  color: p.barShadow,
                   blurRadius: 24,
-                  offset: Offset(0, 10),
+                  offset: const Offset(0, 10),
                   blurStyle: BlurStyle.outer,
                 ),
               ],
@@ -240,10 +273,17 @@ class _GlassNavBarState extends State<GlassNavBar> with TickerProviderStateMixin
                 clipBehavior: Clip.antiAlias,
                 decoration: MagnifierDecoration(
                   shape: StadiumBorder(
-                    side: BorderSide(color: Colors.white.withValues(alpha: 0.45), width: 1),
+                    side: BorderSide(
+                      color: Colors.white.withValues(alpha: 0.45),
+                      width: 1,
+                    ),
                   ),
                   shadows: const [
-                    BoxShadow(color: Color(0x55000000), blurRadius: 18, offset: Offset(0, 6)),
+                    BoxShadow(
+                      color: Color(0x55000000),
+                      blurRadius: 18,
+                      offset: Offset(0, 6),
+                    ),
                   ],
                 ),
                 // Faint top highlight: light catching the rim of the glass.
@@ -252,7 +292,10 @@ class _GlassNavBarState extends State<GlassNavBar> with TickerProviderStateMixin
                     borderRadius: br,
                     color: Colors.white.withValues(alpha: 0.06),
                     border: Border(
-                      top: BorderSide(color: Colors.white.withValues(alpha: 0.35), width: 1),
+                      top: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.35),
+                        width: 1,
+                      ),
                     ),
                   ),
                 ),
@@ -294,13 +337,13 @@ class _Tab extends StatelessWidget {
       container: true,
       selected: selected,
       button: true,
-      label: item.label,
+      label: item.semanticLabel,
       onTap: onTap,
       excludeSemantics: true,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(t > 0.5 ? item.activeIcon : item.icon, size: 24, color: iconColor),
+          item.iconWidget(selected: t > 0.5, size: 24, color: iconColor),
           const SizedBox(height: 2),
           Text(
             item.label,
@@ -324,23 +367,32 @@ class _Tab extends StatelessWidget {
 double navClearance(BuildContext context) =>
     MediaQuery.paddingOf(context).bottom + AppSpacing.lg;
 
-/// Tablet navigation: the same glass capsule, standing vertically at the
-/// left edge. The selection pill glides between tabs.
+/// Tablet navigation (600 dp and up): a [NavigationRail] in the same glass
+/// capsule as the phone bar, standing at the left edge under the screen
+/// title. Its look (transparent, labels always shown, the selection in
+/// highlighted glass) is `navigationRailTheme`. [trailing] follows the tabs,
+/// e.g. the avatar that opens the drawer.
+///
+/// A short window (a resized or split-screen tablet) moves the capsule up
+/// to the top margin, and below that its tabs and [trailing] scroll inside
+/// it, so the avatar (the way to Settings) is never cut off.
 class GlassNavRail extends StatelessWidget {
   const GlassNavRail({
     super.key,
     required this.items,
     required this.index,
     required this.onChanged,
+    this.trailing,
   });
 
   final List<NavItem> items;
   final int index;
   final ValueChanged<int> onChanged;
+  final Widget? trailing;
 
-  static const _itemHeight = 72.0;
-  static const _width = 88.0;
-  static const _pad = 6.0;
+  /// Below this height the capsule leaves the 96 dp inset under the title:
+  /// four tabs and the avatar need about 450 dp with it.
+  static const double shortHeight = 480;
 
   void _select(int i) {
     if (i != index) HapticFeedback.selectionClick();
@@ -351,23 +403,26 @@ class GlassNavRail extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final br = BorderRadius.circular(AppRadii.lg + 8);
-    final height = items.length * _itemHeight + _pad * 2;
-    return Padding(
-      // Top-aligned under the screen title, like iPadOS/Material rails.
-      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, 96, 0, AppSpacing.lg),
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: SizedBox(
-          width: _width,
-          height: height,
+    return LayoutBuilder(
+      builder: (context, constraints) => Padding(
+        // Top-aligned under the screen title, like iPadOS/Material rails;
+        // at the top when the window is too short for that.
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          constraints.maxHeight < shortHeight ? AppSpacing.lg : 96,
+          0,
+          AppSpacing.lg,
+        ),
+        child: Align(
+          alignment: Alignment.topCenter,
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: br,
-              boxShadow: const [
+              boxShadow: [
                 BoxShadow(
-                  color: Color(0x66000000),
+                  color: p.barShadow,
                   blurRadius: 24,
-                  offset: Offset(0, 10),
+                  offset: const Offset(0, 10),
                   blurStyle: BlurStyle.outer,
                 ),
               ],
@@ -382,46 +437,39 @@ class GlassNavRail extends StatelessWidget {
                     color: p.glassFill,
                     border: Border.all(color: p.glassBorder),
                   ),
-                  child: Stack(
-                    children: [
-                      AnimatedPositioned(
-                        duration: const Duration(milliseconds: 320),
-                        curve: Curves.easeOutBack,
-                        left: _pad,
-                        right: _pad,
-                        top: _pad + index * _itemHeight,
-                        height: _itemHeight,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(AppRadii.lg),
-                            color: p.glassFillStrong,
-                            border: Border.all(color: p.glassBorder),
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(_pad),
-                        child: Column(
-                          children: [
-                            for (var i = 0; i < items.length; i++)
-                              SizedBox(
-                                height: _itemHeight,
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  excludeFromSemantics: true,
-                                  onTap: () => _select(i),
-                                  child: _Tab(
-                                    item: items[i],
-                                    selected: i == index,
-                                    nearness: i == index ? 1 : 0,
-                                    onTap: () => _select(i),
-                                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: AppSpacing.sm,
+                    ),
+                    // A capsule as tall as its tabs, not the whole window.
+                    child: IntrinsicHeight(
+                      child: NavigationRail(
+                        // Only scrolls when the window can't fit it.
+                        scrollable: true,
+                        selectedIndex: index,
+                        onDestinationSelected: _select,
+                        trailing: trailing == null
+                            ? null
+                            : Padding(
+                                padding: const EdgeInsets.only(
+                                  top: AppSpacing.md,
                                 ),
+                                child: trailing,
                               ),
-                          ],
-                        ),
+                        destinations: [
+                          for (final item in items)
+                            NavigationRailDestination(
+                              icon: item.iconWidget(selected: false),
+                              selectedIcon: item.iconWidget(selected: true),
+                              label: Text(
+                                item.label,
+                                semanticsLabel: item.semanticLabel,
+                              ),
+                            ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),

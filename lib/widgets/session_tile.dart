@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -15,6 +16,7 @@ import '../theme/app_theme.dart';
 import '../utils/date_grouping.dart';
 import '../utils/units.dart';
 import '../utils/validators.dart';
+import 'adaptive.dart';
 import 'buttons.dart';
 import 'common.dart';
 import 'glass.dart';
@@ -101,16 +103,69 @@ Future<void> showSessionDetail(BuildContext context, WorkoutSession session) {
   );
 }
 
-class _SessionDetail extends StatelessWidget {
+/// Where [session] starts once moved to [day]: the same time of day, so
+/// the move changes only the date (its length is kept by the caller). A
+/// workout can't end in the future, so moved to today at a time still to
+/// come it ends [now] instead.
+DateTime movedSessionStart(WorkoutSession session, DateTime day, {required DateTime now}) {
+  final d = session.date;
+  final start =
+      DateTime(day.year, day.month, day.day, d.hour, d.minute, d.second, d.millisecond);
+  final latest = now.subtract(Duration(seconds: session.durationSeconds));
+  return start.isAfter(latest) ? latest : start;
+}
+
+class _SessionDetail extends StatefulWidget {
   const _SessionDetail({required this.session});
+
+  /// The workout as it was when the sheet opened; the sheet follows the
+  /// stored one (a changed date) while it is open.
   final WorkoutSession session;
+
+  @override
+  State<_SessionDetail> createState() => _SessionDetailState();
+}
+
+class _SessionDetailState extends State<_SessionDetail> {
+  String? _dateError;
+
+  /// "Change date": the slide's `showDatePicker(...).then(...)`, with
+  /// null for a cancelled picker. The workout keeps its time of day and
+  /// its length; its sets move with it.
+  void _changeDate(WorkoutSession session) {
+    final history = context.read<HistoryStore>();
+    final now = clock.now();
+    final today = DateUtils.dateOnly(now);
+    // From 2000, so old logs brought in from elsewhere stay valid.
+    final first = DateTime(2000);
+    final day = DateUtils.dateOnly(session.date);
+    setState(() => _dateError = null);
+    showDatePicker(
+      context: context,
+      initialDate: day.isAfter(today) ? today : (day.isBefore(first) ? first : day),
+      firstDate: first,
+      lastDate: today,
+      currentDate: now,
+      helpText: 'Workout date',
+    ).then((picked) async {
+      if (picked == null || DateUtils.isSameDay(picked, session.date)) return;
+      try {
+        await history.updateTiming(session.id,
+            start: movedSessionStart(session, picked, now: clock.now()));
+      } catch (_) {
+        if (mounted) setState(() => _dateError = 'Couldn\'t change the date. Try again.');
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final library = context.watch<LibraryStore>();
-    final sets = context.watch<HistoryStore>().setsFor(session.id);
+    final history = context.watch<HistoryStore>();
+    final session = history.find(widget.session.id) ?? widget.session;
+    final sets = history.setsFor(session.id);
     final byExercise = <String, List<SetEntry>>{};
     for (final s in sets) {
       byExercise.putIfAbsent(s.exerciseId, () => []).add(s);
@@ -123,11 +178,21 @@ class _SessionDetail extends StatelessWidget {
           Text(sessionTitle(context, session),
               style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
-          Text(
-            '${DateFormat('EEEE, MMM d · h:mm a').format(session.date)} · '
-            '${formatWorkoutLength(session.durationSeconds)}',
-            style: context.secondaryText,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${DateFormat('EEEE, MMM d · h:mm a').format(session.date)} · '
+                  '${formatWorkoutLength(session.durationSeconds)}',
+                  style: context.secondaryText,
+                ),
+              ),
+              // Logged on the wrong day (a late finish, a backfill).
+              if (session.isFinished)
+                AdaptiveTextButton(label: 'Change date', onPressed: () => _changeDate(session)),
+            ],
           ),
+          if (_dateError != null) InlineError(_dateError!),
           const SizedBox(height: 2),
           Text('Tap a set to correct it.', style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: AppSpacing.md),

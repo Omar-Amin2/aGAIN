@@ -1,0 +1,248 @@
+// Trends' layouts (tabs on phones and small tablets, the dashboard from
+// 840 dp, the lift side by side when there is width to spare), its week
+// labels and lift picker, on both themes.
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/services/stats_service.dart';
+import 'package:workout_tracker/theme/app_palette.dart';
+import 'package:workout_tracker/utils/units.dart';
+import 'package:workout_tracker/widgets/charts.dart';
+import 'package:workout_tracker/widgets/glass.dart';
+
+import '../support/fonts.dart';
+import '../support/harness.dart';
+import '../support/workouts.dart';
+
+/// Six weeks of workouts, two lifts each time, and a goal.
+Future<void> _fill(AppHarness app) async {
+  for (var week = 0; week < 6; week++) {
+    await logExercises(app, ['seed-back-squat', 'seed-bench-press'],
+        ago: Duration(days: 7 * week + 1));
+  }
+  await logExercises(app, ['seed-lat-pulldown'], ago: const Duration(days: 2));
+}
+
+Future<AppHarness> _openTrends(WidgetTester tester,
+    {Size size = phoneSize, String mode = 'dark', bool fill = true}) async {
+  final app = await pumpApp(tester, size: size, prefs: {'settings.themeMode': mode});
+  if (fill) await _fill(app);
+  MainShell.goTo(
+      tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
+      AppTab.trends);
+  await tester.pumpAndSettle();
+  return app;
+}
+
+/// The card around [content] (a chart, a list).
+Finder _panelOf(Finder content) =>
+    find.ancestor(of: content, matching: find.byType(GlassPanel)).first;
+
+Finder get _records => _panelOf(find.text('est. 1RM').first);
+Finder get _chart => _panelOf(find.byType(SparkLine));
+
+void main() {
+  setUpAll(loadAppFonts);
+
+  for (final mode in ['dark', 'light']) {
+    testWidgets('a phone ($mode) gets Overview | Lifts | Goals tabs', (tester) async {
+      await _openTrends(tester, mode: mode);
+      expect(find.byType(TabBar), findsOneWidget);
+      expect([for (final t in tester.widgetList<Tab>(find.byType(Tab))) t.text],
+          ['Overview', 'Lifts', 'Goals']);
+
+      // Overview: the totals, the weeks and the muscles; nothing of Lifts.
+      expect(find.text('Sessions'), findsOneWidget);
+      expect(find.text('Weight lifted per week'), findsOneWidget);
+      expect(find.byType(SparkLine), findsNothing);
+
+      await tester.tap(find.widgetWithText(Tab, 'Lifts'));
+      await tester.pumpAndSettle();
+      expect(find.text('Estimated 1RM progression'), findsOneWidget);
+      expect(find.text('Personal records'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(Tab, 'Goals'));
+      await tester.pumpAndSettle();
+      expect(find.text('Your goals'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Add goal'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('weeks are labelled "Oct 5"; this week is outlined and marked "so far"',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    await _openTrends(tester);
+    final now = DateTime.now();
+    final thisWeek = StatsService.startOfWeek(now);
+    final chart = tester.widget<SimpleBarChart>(find.byType(SimpleBarChart));
+    expect(chart.data, hasLength(8));
+    expect(chart.data.last.label, DateFormat.MMMd().format(thisWeek));
+    expect(chart.data.first.label,
+        DateFormat.MMMd().format(DateTime(thisWeek.year, thisWeek.month, thisWeek.day - 49)));
+    expect([for (final d in chart.data) d.partial], [...List.filled(7, false), true]);
+    expect(chart.data.last.note, 'so far');
+    expect(find.text('so far'), findsOneWidget);
+    final p = AppPalettes.competition;
+    expect(chart.data.last.color, p.selectionEdge, reason: 'outlined, in the selection colour');
+
+    // One node, read as words rather than eight numbers.
+    expect(find.semantics.byLabel(RegExp(r'^Weight lifted per week, last 8 weeks: .*this week so far')),
+        findsOne);
+    semantics.dispose();
+  });
+
+  testWidgets('the weekly chart counts duration, volume or sets, led by this week',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    final app = await _openTrends(tester);
+    final weeks = StatsService.weeklyVolume(
+        sessions: app.history.sessions, setsBySession: app.history.setsBySession, now: DateTime.now());
+    List<double> bars() => [for (final d in tester.widget<SimpleBarChart>(find.byType(SimpleBarChart)).data) d.value];
+
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Volume')).selected, isTrue);
+    expect(bars(), [for (final w in weeks) w.volume]);
+    expect(find.textContaining('this week · ${weeks.last.sessions} workout'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Duration'));
+    await tester.pumpAndSettle();
+    expect(find.text('Time trained per week'), findsOneWidget);
+    expect(find.text('Weight lifted per week'), findsNothing);
+    expect(bars(), [for (final w in weeks) w.durationSeconds / 60]);
+    expect(bars().reduce((a, b) => a + b), 7 * 60, reason: 'seven one-hour workouts');
+    expect(find.semantics.byLabel(RegExp(r'^Time trained per week, last 8 weeks: .*this week so far')),
+        findsOne);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Sets'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sets per week'), findsOneWidget);
+    expect(bars(), [for (final w in weeks) w.sets.toDouble()]);
+    expect(bars().reduce((a, b) => a + b), 13, reason: 'two sets a week for six weeks, plus one');
+    expect(find.text(plural(weeks.last.sets, 'set')), findsOneWidget, reason: 'the headline');
+
+    for (final g in [androidTapTargetGuideline, labeledTapTargetGuideline]) {
+      await expectLater(tester, meetsGuideline(g));
+    }
+    semantics.dispose();
+  });
+
+  testWidgets('the lift picker lists the logged lifts A–Z and charts the one chosen',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    await _openTrends(tester);
+    await tester.tap(find.widgetWithText(Tab, 'Lifts'));
+    await tester.pumpAndSettle();
+    final picker = find.byType(DropdownMenu<String>);
+    expect(picker, findsOneWidget);
+
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    final names = [
+      for (final b in find.byType(MenuItemButton).evaluate())
+        tester.widget<Text>(find.descendant(of: find.byWidget(b.widget), matching: find.byType(Text))).data!,
+    ];
+    expect(names, ['Back Squat', 'Barbell Bench Press', 'Lat Pulldown']);
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Lat Pulldown'));
+    await tester.pumpAndSettle();
+    expect(find.semantics.byLabel(RegExp(r'^Estimated one-rep max for Lat Pulldown')), findsOne);
+    expect(find.textContaining('first logged'), findsOneWidget, reason: 'one workout of it');
+
+    // A record row charts its lift too, and says it is the one shown.
+    await tester.tap(find.text('Back Squat').last);
+    await tester.pumpAndSettle();
+    expect(find.semantics.byLabel(RegExp(r'^Estimated one-rep max for Back Squat over 6 workouts')),
+        findsOne);
+    expect(
+      tester.getSemantics(find.ancestor(of: find.text('Back Squat').last, matching: find.byType(InkWell)).first),
+      isSemantics(isSelected: true, isButton: true),
+    );
+    semantics.dispose();
+  });
+
+  testWidgets('with no workouts every tab says what fills it', (tester) async {
+    await _openTrends(tester, fill: false);
+    expect(find.text('Trends need a workout'), findsOneWidget);
+    await tester.tap(find.widgetWithText(Tab, 'Lifts'));
+    await tester.pumpAndSettle();
+    expect(find.text('No lifts to chart yet'), findsOneWidget);
+    await tester.tap(find.widgetWithText(Tab, 'Goals'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Set a 1RM target or a weekly workout count'), findsOneWidget);
+  });
+
+  for (final mode in ['dark', 'light']) {
+    testWidgets('from 840 dp ($mode) a dashboard, its cards paired at equal heights',
+        (tester) async {
+      await _openTrends(tester, size: const Size(1024, 1366), mode: mode);
+      expect(find.byType(TabBar), findsNothing);
+      expect(find.text('Weight lifted per week'), findsOneWidget);
+      expect(find.text('Estimated 1RM progression'), findsOneWidget);
+      expect(find.text('Goals'), findsOneWidget);
+
+      // The titles start on one line and the cards end on one: IntrinsicHeight
+      // stretches the shorter card, so no gap opens under it.
+      expect(tester.getTopLeft(find.text('Weight lifted per week')).dy,
+          tester.getTopLeft(find.text('Weight lifted by muscle group')).dy);
+      final weekly = _panelOf(find.byType(SimpleBarChart));
+      final muscles = _panelOf(find.byType(HorizontalBars));
+      expect(tester.getBottomLeft(weekly).dy, tester.getBottomLeft(muscles).dy);
+
+      // Upright, the chart pairs with the goals, and the records span the
+      // width below them.
+      expect(tester.getTopLeft(find.text('Goals')).dy,
+          tester.getTopLeft(find.text('Estimated 1RM progression')).dy);
+      expect(tester.getTopLeft(_records).dy, greaterThan(tester.getBottomLeft(_chart).dy));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a screen reader reads each paired title with its own card', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await _openTrends(tester, size: const Size(1024, 1366));
+    final labels = <String>[];
+    void visit(SemanticsNode node) {
+      if (node.label.isNotEmpty) labels.add(node.label);
+      for (final child in node.debugListChildrenInOrder(DebugSemanticsDumpOrder.traversalOrder)) {
+        visit(child);
+      }
+    }
+
+    visit(tester.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!);
+    int at(String start) => labels.indexWhere((l) => l.startsWith(start));
+    expect(at('Weight lifted per week'), lessThan(at('Weight lifted per week, last 8 weeks')));
+    expect(at('Weight lifted per week, last 8 weeks'), lessThan(at('Weight lifted by muscle group')));
+    expect(at('Estimated 1RM progression'), lessThan(at('Estimated one-rep max for')));
+    expect(at('Estimated one-rep max for'), lessThan(at('Goals')));
+    semantics.dispose();
+  });
+
+  testWidgets('a tablet held sideways shows the lift as chart and records side by side',
+      (tester) async {
+    await _openTrends(tester, size: const Size(1366, 1024));
+    expect(find.byType(TabBar), findsNothing);
+    expect(tester.getTopLeft(_records).dy, tester.getTopLeft(_chart).dy);
+    expect(tester.getSize(_records).height, tester.getSize(_chart).height);
+    expect(tester.getTopLeft(_records).dx, greaterThan(tester.getTopRight(_chart).dx));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a small tablet keeps the tabs; sideways, Lifts goes side by side',
+      (tester) async {
+    await _openTrends(tester, size: const Size(800, 600));
+    expect(find.byType(TabBar), findsOneWidget);
+    await tester.tap(find.widgetWithText(Tab, 'Lifts'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(_records).dy, tester.getTopLeft(_chart).dy);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('upright, a small tablet stacks the chart over the records', (tester) async {
+    await _openTrends(tester, size: const Size(700, 1000));
+    expect(find.byType(TabBar), findsOneWidget);
+    await tester.tap(find.widgetWithText(Tab, 'Lifts'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(_records).dy, greaterThan(tester.getBottomLeft(_chart).dy));
+  });
+}

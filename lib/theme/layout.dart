@@ -25,8 +25,9 @@ enum WindowSize {
 extension AdaptiveContext on BuildContext {
   WindowSize get windowSize => WindowSize.of(MediaQuery.sizeOf(this).width);
 
-  /// Tablets get a side rail; phones keep the bottom tab bar.
-  bool get useNavRail => windowSize == WindowSize.expanded;
+  /// From 600 dp (tablets, foldables, an 800 dp tablet in portrait) a side
+  /// rail; phones keep the bottom tab bar.
+  bool get useNavRail => windowSize != WindowSize.compact;
 
   /// Readable width for a screen's content column.
   double get contentMaxWidth => switch (windowSize) {

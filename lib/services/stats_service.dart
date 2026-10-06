@@ -22,14 +22,14 @@ class StatsService {
   static double totalVolume(Iterable<SetEntry> sets) =>
       sets.fold(0.0, (sum, s) => sum + s.volume);
 
-  /// Monday 00:00 of the week containing [d].
-  static DateTime startOfWeek(DateTime d) {
-    final day = DateTime(d.year, d.month, d.day);
-    return day.subtract(Duration(days: day.weekday - DateTime.monday));
-  }
+  /// Monday 00:00 of the week containing [d]. Counted in calendar days, not
+  /// 24-hour steps: in Egypt the clocks change at midnight, and stepping
+  /// back over that landed on Sunday 23:00, a week of its own.
+  static DateTime startOfWeek(DateTime d) =>
+      DateTime(d.year, d.month, d.day - (d.weekday - DateTime.monday));
 
-  /// Volume per week for the last [weeks] weeks (oldest first), ending with
-  /// the week containing [now].
+  /// Volume, time trained and sets per week for the last [weeks] weeks
+  /// (oldest first), ending with the week containing [now].
   static List<WeeklyPoint> weeklyVolume({
     required List<WorkoutSession> sessions,
     required Map<String, List<SetEntry>> setsBySession,
@@ -47,10 +47,13 @@ class StatsService {
       final idx = points.indexWhere((p) => p.weekStart == w);
       if (idx < 0) continue;
       final p = points[idx];
+      final logged = setsBySession[s.id] ?? const <SetEntry>[];
       points[idx] = WeeklyPoint(
         p.weekStart,
-        p.volume + totalVolume(setsBySession[s.id] ?? const []),
+        p.volume + totalVolume(logged),
         p.sessions + 1,
+        durationSeconds: p.durationSeconds + s.durationSeconds,
+        sets: p.sets + setCount(logged),
       );
     }
     return points;
@@ -136,7 +139,7 @@ class StatsService {
 
   static int sessionsInWeekOf(List<WorkoutSession> sessions, DateTime now) {
     final start = startOfWeek(now);
-    final end = start.add(const Duration(days: 7));
+    final end = DateTime(start.year, start.month, start.day + 7);
     return sessions
         .where((s) => !s.date.isBefore(start) && s.date.isBefore(end))
         .length;
@@ -173,10 +176,17 @@ class StatsService {
 }
 
 class WeeklyPoint {
-  const WeeklyPoint(this.weekStart, this.volume, this.sessions);
+  const WeeklyPoint(this.weekStart, this.volume, this.sessions,
+      {this.durationSeconds = 0, this.sets = 0});
   final DateTime weekStart;
   final double volume;
   final int sessions;
+
+  /// The week's workouts' lengths, added up.
+  final int durationSeconds;
+
+  /// Sets logged, a left and right pair counted once ([StatsService.setCount]).
+  final int sets;
 }
 
 class OneRepMaxPoint {

@@ -1,0 +1,71 @@
+// The app's identity outside Flutter: launcher icons on both platforms, the
+// rest alert's status-bar icon, and the package description. These files are
+// generated or hand-written outside Dart, so nothing else would notice them
+// going missing or wrong.
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/services/rest_alert_service.dart';
+
+const _res = 'android/app/src/main/res';
+const _appIcon = 'ios/Runner/Assets.xcassets/AppIcon.appiconset';
+
+/// A PNG's width, height and colour type (2 = RGB, 6 = RGBA) from its
+/// header.
+(int, int, int) _png(String path) {
+  final bytes = File(path).readAsBytesSync();
+  expect(bytes.sublist(1, 4), 'PNG'.codeUnits, reason: '$path is a PNG');
+  final header = ByteData.sublistView(bytes, 16, 26);
+  return (header.getUint32(0), header.getUint32(4), bytes[25]);
+}
+
+void main() {
+  test('the pubspec says what the app is', () {
+    final pubspec = File('pubspec.yaml').readAsStringSync();
+    expect(pubspec, isNot(contains('A new Flutter project')));
+    expect(RegExp(r'^description: ".*strength training.*"$', multiLine: true).hasMatch(pubspec),
+        isTrue);
+  });
+
+  test('the icon art is 1024 px, and the opaque one has no alpha', () {
+    expect(_png('assets/icon/app_icon.png'), (1024, 1024, 2));
+    for (final name in ['app_icon_foreground', 'app_icon_monochrome', 'app_icon_ios_dark']) {
+      final (w, h, type) = _png('assets/icon/$name.png');
+      expect((w, h), (1024, 1024), reason: name);
+      expect(type, 6, reason: '$name sits on transparent');
+    }
+  });
+
+  test('Android has adaptive and themed launcher icons', () {
+    final adaptive = File('$_res/mipmap-anydpi-v26/ic_launcher.xml').readAsStringSync();
+    expect(adaptive, contains('@drawable/ic_launcher_foreground'));
+    expect(adaptive, contains('<monochrome>'), reason: 'Android 13 themed icons');
+    expect(File('$_res/values/colors.xml').readAsStringSync(), contains('#1E2124'));
+    for (final density in ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
+      expect(File('$_res/mipmap-$density/ic_launcher.png').existsSync(), isTrue, reason: density);
+      expect(File('$_res/drawable-$density/ic_launcher_foreground.png').existsSync(), isTrue);
+    }
+  });
+
+  test('iOS has the full icon set, the store icon opaque, plus dark and tinted', () {
+    expect(_png('$_appIcon/Icon-App-1024x1024@1x.png'), (1024, 1024, 2),
+        reason: 'App Store Connect rejects an icon with alpha');
+    expect(File('$_appIcon/Icon-App-Dark-1024x1024@1x.png').existsSync(), isTrue);
+    expect(File('$_appIcon/Icon-App-Tinted-1024x1024@1x.png').existsSync(), isTrue);
+    expect(File('ios/Runner.xcodeproj/project.pbxproj').readAsStringSync(),
+        isNot(contains('GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = AppIcon')),
+        reason: 'flutter_launcher_icons rewrites that setting; it must stay YES');
+  });
+
+  test('the rest alert shows a white status-bar icon that release builds keep', () {
+    expect(PluginNotificationsGateway.androidSmallIcon, '@drawable/ic_stat_rest');
+    final icon = File('$_res/drawable/ic_stat_rest.xml').readAsStringSync();
+    expect(icon, contains('<vector'));
+    final colours = {
+      for (final m in RegExp(r'android:(?:fill|stroke)Color="([^"]+)"').allMatches(icon)) m[1],
+    };
+    expect(colours, {'#FFFFFFFF'}, reason: 'Android draws small icons as a white silhouette');
+    expect(File('$_res/raw/keep.xml').readAsStringSync(), contains('@drawable/ic_stat_rest'));
+  });
+}

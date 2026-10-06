@@ -1,0 +1,406 @@
+// The exercise library (Routines › Exercises, and `/library` in pick mode):
+// browsing, Hevy's muscle and equipment filters, the sort sheet, Hive
+// favorites, and pick mode's checkboxes and preview.
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/screens/exercise_library_screen.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/widgets/glass_nav_bar.dart';
+import 'package:workout_tracker/widgets/muscle_grid.dart';
+
+import '../support/harness.dart';
+import '../support/workouts.dart';
+
+Future<void> openExercises(WidgetTester tester) async {
+  await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Routines')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(Tab, 'Exercises'));
+  await tester.pumpAndSettle();
+}
+
+/// Opens `/library` to pick exercises and completes with what it returns.
+Future<List<Exercise>?> openPicker(WidgetTester tester, {Set<String> alreadyAdded = const {}}) {
+  final picked = pickExercises(tester.element(find.byType(MainShell)), alreadyAdded: alreadyAdded);
+  return picked;
+}
+
+/// The row (or grid card) showing [name].
+Finder card(String name) => find.ancestor(of: find.text(name), matching: find.byType(Card)).first;
+Finder inCard(String name, Finder f) => find.descendant(of: card(name), matching: f);
+
+/// The browse grid's card for [label].
+Finder tile(String label) =>
+    find.descendant(of: find.byType(MuscleGrid), matching: find.text(label));
+Finder tileCard(String label) => find.ancestor(of: tile(label), matching: find.byType(Card));
+
+/// Scrolls [f] to the middle of the screen, clear of the floating tab bar.
+Future<void> reveal(WidgetTester tester, Finder f) async {
+  await Scrollable.ensureVisible(tester.element(f.first), alignment: 0.5);
+  await tester.pumpAndSettle();
+}
+
+/// Taps the filter chip reading [label], scrolling the chip row to it.
+Future<void> tapChip(WidgetTester tester, String label) async {
+  final chip = find.widgetWithText(FilterChip, label);
+  final row = find.ancestor(of: find.byType(FilterChip).first, matching: find.byType(Scrollable));
+  await tester.scrollUntilVisible(chip, 100, scrollable: row.first);
+  await tester.ensureVisible(chip);
+  await tester.pumpAndSettle();
+  await tester.tap(chip);
+  await tester.pumpAndSettle();
+}
+
+/// The library's scrolling list.
+Finder get results =>
+    find.descendant(of: find.byType(CustomScrollView), matching: find.byType(Scrollable)).first;
+
+Finder inSheet(Finder f) => find.descendant(of: find.byType(BottomSheet), matching: f);
+
+/// The exercise names on screen, top to bottom.
+List<String> namesInOrder(WidgetTester tester, List<String> names) => [...names]
+  ..sort(
+    (a, b) => tester
+        .getTopLeft(find.text(a).first)
+        .dy
+        .compareTo(tester.getTopLeft(find.text(b).first).dy),
+  );
+
+Future<void> search(WidgetTester tester, String text) async {
+  await tester.enterText(find.byType(TextField).first, text);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  group('browsing', () {
+    testWidgets('Recent first, then Browse by muscle with counts, then every exercise', (
+      tester,
+    ) async {
+      final app = await pumpApp(tester);
+      await logExercises(app, ['seed-leg-press'], ago: const Duration(days: 3));
+      await logExercises(app, ['seed-lat-pulldown'], ago: const Duration(days: 1));
+      await openExercises(tester);
+
+      expect(find.text('Search 10 exercises'), findsOneWidget);
+      final recent = tester.getTopLeft(find.text('Recent')).dy;
+      final grid = tester.getTopLeft(find.text('Browse by muscle')).dy;
+      expect(recent, lessThan(grid));
+      // Last done first.
+      expect(namesInOrder(tester, ['Leg Press', 'Lat Pulldown']), ['Lat Pulldown', 'Leg Press']);
+      expect(tester.getTopLeft(find.text('Lat Pulldown').first).dy, lessThan(grid));
+
+      // Six muscle groups, then Favorites and the lifter's own.
+      for (final (label, count) in [
+        ('Chest', '2 exercises'),
+        ('Back', '2 exercises'),
+        ('Legs', '2 exercises'),
+        ('Shoulders', '1 exercise'),
+        ('Arms', '2 exercises'),
+        ('Core', '1 exercise'),
+        ('Favorites', 'None yet'),
+        ('My exercises', 'None yet'),
+      ]) {
+        expect(
+          find.descendant(of: tileCard(label), matching: find.text(count)),
+          findsOneWidget,
+          reason: label,
+        );
+      }
+      // Muscle art: the bundled masks, tinted.
+      expect(
+        find.descendant(
+          of: find.byType(MuscleArt).first,
+          matching: find.byWidgetPredicate(
+            (w) => w is Image && (w.image as AssetImage).assetName.endsWith('chest.png'),
+          ),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.scrollUntilVisible(
+        find.text('All exercises'),
+        200,
+        scrollable: results,
+      );
+      expect(find.text('Sort: Relevance'), findsOneWidget);
+    });
+
+    testWidgets('a grid card filters by its muscle; the chip\'s ✕ goes back to browsing', (
+      tester,
+    ) async {
+      await pumpApp(tester);
+      await openExercises(tester);
+      await tester.tap(tile('Chest'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Browse by muscle'), findsNothing);
+      expect(find.text('2 exercises'), findsOneWidget);
+      expect(find.text('Barbell Bench Press'), findsOneWidget);
+      expect(find.text('Chest Press Machine'), findsOneWidget);
+      expect(find.text('Back Squat'), findsNothing);
+      final chip = tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'Chest'));
+      expect(chip.selected, isTrue);
+
+      await tester.tap(find.byTooltip('Clear muscle filter'));
+      await tester.pumpAndSettle();
+      expect(find.text('Browse by muscle'), findsOneWidget);
+      expect(find.widgetWithText(FilterChip, 'All muscles'), findsOneWidget);
+    });
+
+    testWidgets('Favorites and My exercises cards filter too', (tester) async {
+      final app = await pumpApp(tester);
+      await app.library.addCustom(
+        name: 'Landmine Press',
+        muscleGroup: 'Shoulders',
+        equipmentType: 'Barbell',
+      );
+      await app.favorites.toggle('seed-cable-crunch');
+      await tester.pumpAndSettle();
+      await openExercises(tester);
+
+      await reveal(tester, tile('My exercises'));
+      await tester.tap(tile('My exercises'));
+      await tester.pumpAndSettle();
+      expect(find.text('Landmine Press'), findsOneWidget);
+      expect(find.text('Custom'), findsOneWidget, reason: 'the badge on the lifter\'s own');
+      expect(find.text('1 exercise'), findsOneWidget);
+
+      await tapChip(tester, 'My exercises');
+      await reveal(tester, tile('Favorites'));
+      await tester.tap(tile('Favorites'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cable Crunch'), findsOneWidget);
+      expect(find.text('1 exercise'), findsOneWidget);
+    });
+  });
+
+  testWidgets('muscle and equipment combine: each sheet counts within the other', (tester) async {
+    await pumpApp(tester);
+    await openExercises(tester);
+
+    await tester.tap(find.widgetWithText(FilterChip, 'All muscles'));
+    await tester.pumpAndSettle();
+    expect(inSheet(find.text('Muscle')), findsOneWidget);
+    expect(inSheet(find.text('10 exercises')), findsOneWidget, reason: 'All muscles');
+    await tester.tap(inSheet(find.text('Back')));
+    await tester.pumpAndSettle();
+    expect(find.text('2 exercises'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilterChip, 'All equipment'));
+    await tester.pumpAndSettle();
+    // Only what Back has: a machine and a cable exercise.
+    expect(inSheet(find.text('Machine')), findsOneWidget);
+    expect(inSheet(find.text('Cable')), findsOneWidget);
+    expect(inSheet(find.text('Barbell')), findsNothing);
+    expect(inSheet(find.text('2 exercises')), findsOneWidget, reason: 'All equipment, within Back');
+    await tester.tap(inSheet(find.text('Cable')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('1 exercise'), findsOneWidget);
+    expect(find.text('Seated Cable Row'), findsOneWidget);
+    expect(find.text('Lat Pulldown'), findsNothing);
+
+    // "All" in the sheet clears just that filter.
+    await tester.tap(find.widgetWithText(FilterChip, 'Back'));
+    await tester.pumpAndSettle();
+    await tester.tap(inSheet(find.text('All muscles')));
+    await tester.pumpAndSettle();
+    expect(find.text('3 exercises'), findsOneWidget, reason: 'every cable exercise');
+    expect(find.widgetWithText(FilterChip, 'Cable'), findsOneWidget);
+  });
+
+  testWidgets('the sort sheet: Relevance, A–Z or Recently used', (tester) async {
+    final app = await pumpApp(tester);
+    await logExercises(app, ['seed-chest-press-machine'], ago: const Duration(days: 5));
+    await logExercises(app, ['seed-chest-press-machine'], ago: const Duration(days: 4));
+    await logExercises(app, ['seed-bench-press'], ago: const Duration(days: 1));
+    await openExercises(tester);
+    await tester.tap(tile('Chest'));
+    await tester.pumpAndSettle();
+    const both = ['Barbell Bench Press', 'Chest Press Machine'];
+
+    // Done most often first.
+    expect(namesInOrder(tester, both), ['Chest Press Machine', 'Barbell Bench Press']);
+
+    Future<void> sortBy(String label) async {
+      await tester.tap(find.textContaining('Sort:'));
+      await tester.pumpAndSettle();
+      expect(inSheet(find.text('Sort by')), findsOneWidget);
+      await tester.tap(inSheet(find.text(label)));
+      await tester.pumpAndSettle();
+      expect(find.text('Sort: $label'), findsOneWidget);
+    }
+
+    await sortBy('A–Z');
+    expect(namesInOrder(tester, both), ['Barbell Bench Press', 'Chest Press Machine']);
+    await sortBy('Recently used');
+    expect(namesInOrder(tester, both), ['Barbell Bench Press', 'Chest Press Machine']);
+    // Last done three days apart the other way round.
+    await logExercises(app, ['seed-chest-press-machine'], ago: const Duration(hours: 2));
+    await tester.pumpAndSettle();
+    expect(namesInOrder(tester, both), ['Chest Press Machine', 'Barbell Bench Press']);
+  });
+
+  testWidgets('shorthand works in the search bar, and ✕ clears it back to browsing', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await openExercises(tester);
+    await search(tester, 'ohp');
+    expect(find.text('1 exercise'), findsOneWidget);
+    expect(find.text('Overhead Press'), findsOneWidget);
+
+    await search(tester, 'pull down');
+    expect(find.text('Lat Pulldown'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pumpAndSettle();
+    expect(find.text('Browse by muscle'), findsOneWidget);
+  });
+
+  group('favorites', () {
+    testWidgets('a star shows at once in the row, the details sheet, the grid and the filter', (
+      tester,
+    ) async {
+      final app = await pumpApp(tester);
+      await openExercises(tester);
+      await tester.scrollUntilVisible(find.text('Back Squat'), 300, scrollable: results);
+      await reveal(tester, find.text('Back Squat'));
+
+      await tester.tap(find.byTooltip('Add Back Squat to favorites'));
+      await tester.pumpAndSettle();
+      expect(app.favorites.contains('seed-back-squat'), isTrue);
+      expect(find.byTooltip('Remove Back Squat from favorites'), findsOneWidget);
+      expect(
+        tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.star_rounded)).isSelected,
+        isTrue,
+      );
+
+      // The details sheet's star is the same star.
+      await tester.tap(find.text('Back Squat'));
+      await tester.pumpAndSettle();
+      expect(inSheet(find.byTooltip('Remove Back Squat from favorites')), findsOneWidget);
+      await tester.tap(inSheet(find.byTooltip('Remove Back Squat from favorites')));
+      await tester.pumpAndSettle();
+      expect(app.favorites.contains('seed-back-squat'), isFalse);
+      Navigator.of(tester.element(find.text('Notes'))).pop();
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Add Back Squat to favorites'), findsOneWidget);
+
+      // Starred from anywhere, the Favorites filter lists it.
+      await app.favorites.toggle('seed-leg-press');
+      await tester.pumpAndSettle();
+      await tapChip(tester, 'Favorites');
+      expect(find.text('1 exercise'), findsOneWidget);
+      expect(find.text('Leg Press'), findsOneWidget);
+
+      // Unstarring it there takes it off the list.
+      await tester.tap(find.byTooltip('Remove Leg Press from favorites'));
+      await tester.pumpAndSettle();
+      expect(find.text('Leg Press'), findsNothing);
+      expect(find.text('No favorites yet. Tap ☆ on an exercise to keep it here.'), findsOneWidget);
+    });
+  });
+
+  group('pick mode', () {
+    testWidgets('a row is a checkbox; ⓘ previews the exercise without picking it', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpApp(tester);
+      final picked = openPicker(tester);
+      await tester.pumpAndSettle();
+      await search(tester, 'press');
+
+      Checkbox box(String name) => tester.widget<Checkbox>(inCard(name, find.byType(Checkbox)));
+      expect(box('Leg Press').value, isFalse);
+      await tester.tap(find.text('Leg Press'));
+      await tester.pumpAndSettle();
+      expect(box('Leg Press').value, isTrue);
+      expect(find.text('Add 1 exercise'), findsOneWidget);
+      // One node: the exercise, checked.
+      expect(
+        tester.getSemantics(
+          find.ancestor(of: find.text('Leg Press'), matching: find.byType(InkWell)).first,
+        ),
+        isSemantics(
+          label: 'Leg Press\nLegs\nMachine',
+          hasCheckedState: true,
+          isChecked: true,
+        ),
+      );
+
+      // The checkbox itself toggles too.
+      await tester.tap(inCard('Overhead Press', find.byType(Checkbox)));
+      await tester.pumpAndSettle();
+      expect(box('Overhead Press').value, isTrue);
+      await tester.tap(inCard('Overhead Press', find.byType(Checkbox)));
+      await tester.pumpAndSettle();
+      expect(box('Overhead Press').value, isFalse);
+
+      await tester.tap(find.byTooltip('About Overhead Press'));
+      await tester.pumpAndSettle();
+      expect(inSheet(find.text('Overhead Press')), findsOneWidget);
+      expect(inSheet(find.text('Notes')), findsOneWidget);
+      Navigator.of(tester.element(find.text('Notes'))).pop();
+      await tester.pumpAndSettle();
+      expect(box('Overhead Press').value, isFalse, reason: 'previewing doesn\'t pick');
+
+      await tester.tap(find.text('Add 1 exercise'));
+      await tester.pumpAndSettle();
+      expect((await picked)!.map((e) => e.id), ['seed-leg-press']);
+      semantics.dispose();
+    });
+
+    testWidgets('Recent respects alreadyAdded: shown, marked Added, not pickable', (tester) async {
+      final app = await pumpApp(tester);
+      await logExercises(app, ['seed-back-squat', 'seed-leg-press'], ago: const Duration(days: 1));
+      unawaited(openPicker(tester, alreadyAdded: {'seed-back-squat'}));
+      await tester.pumpAndSettle();
+
+      final grid = tester.getTopLeft(find.text('Browse by muscle')).dy;
+      expect(tester.getTopLeft(find.text('Back Squat').first).dy, lessThan(grid));
+      expect(inCard('Back Squat', find.text('Added')), findsOneWidget);
+      expect(inCard('Back Squat', find.byType(Checkbox)), findsNothing);
+      await tester.tap(find.text('Back Squat').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Select exercises'), findsOneWidget);
+
+      await tester.tap(find.text('Leg Press').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Add 1 exercise'), findsOneWidget);
+    });
+  });
+
+  testWidgets('a new exercise starts from the search and the filters', (tester) async {
+    await pumpApp(tester);
+    await openExercises(tester);
+    await tester.tap(find.widgetWithText(FilterChip, 'All equipment'));
+    await tester.pumpAndSettle();
+    await tester.tap(inSheet(find.text('Dumbbell')));
+    await tester.pumpAndSettle();
+    await search(tester, 'zottman curl');
+    expect(find.text('No exercises match.'), findsOneWidget);
+    await tester.tap(find.text('Create "zottman curl"'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextFormField>(find.widgetWithText(TextFormField, 'Name')).controller!.text,
+      'Zottman Curl',
+    );
+    expect(find.widgetWithText(DropdownButtonFormField<String>, 'Dumbbell'), findsOneWidget);
+  });
+  testWidgets('a search in Arabic offers to create it, and the new exercise is found by it',
+      (tester) async {
+    final app = await pumpApp(tester);
+    await openExercises(tester);
+    await search(tester, 'ضغط');
+    expect(find.text('No exercises match.'), findsOneWidget,
+        reason: 'not the whole library under "876 exercises"');
+    expect(find.text('Create "ضغط"'), findsOneWidget);
+
+    await app.library.addCustom(name: 'ضغط صدر', muscleGroup: 'Chest', equipmentType: 'Dumbbell');
+    await search(tester, 'صدر');
+    expect(find.text('1 exercise'), findsOneWidget);
+    expect(find.text('ضغط صدر'), findsOneWidget);
+  });
+}

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,9 +18,11 @@ import 'services/demo_service.dart';
 import 'services/legacy_auth_migration.dart';
 import 'services/photo_service.dart';
 import 'services/rest_alert_service.dart';
+import 'state/favorites_store.dart';
 import 'state/goal_store.dart';
 import 'state/history_store.dart';
 import 'state/library_store.dart';
+import 'state/progress_photo_store.dart';
 import 'state/rest_timer_controller.dart';
 import 'state/routine_store.dart';
 import 'state/settings_controller.dart';
@@ -38,6 +41,11 @@ Future<void> main() async {
   final demos = await DemoService.init();
   final restAlerts = RestAlertService();
   await restAlerts.init();
+  // Hive holds small device-local documents (favorites, progress photos);
+  // SQLite the relational data, SharedPreferences the settings.
+  await Hive.initFlutter();
+  final favorites = await FavoritesStore.open();
+  final progressPhotos = await ProgressPhotoStore.open(photos.documents);
 
   final exerciseRepo = ExerciseRepository(db);
   final routineRepo = RoutineRepository(db);
@@ -57,7 +65,8 @@ Future<void> main() async {
 
   // `flutter run --dart-define=DEMO_DATA=true`: sample data for demos.
   if (DemoSeeder.enabled) {
-    await DemoSeeder(db).seedIfEmpty(settings: settings, training: training);
+    await DemoSeeder(db)
+        .seedIfEmpty(settings: settings, training: training, favorites: favorites);
   }
 
   final library = LibraryStore(exerciseRepo, photos);
@@ -70,6 +79,8 @@ Future<void> main() async {
     history.load(),
     goals.load(),
   ]);
+  // Stars on exercises that are gone (a deleted custom one).
+  await favorites.prune(library.byId.keys);
 
   // Keep demos for every exercise in a saved routine ready for offline use.
   demos.prefetch({
@@ -93,6 +104,8 @@ Future<void> main() async {
         routines: routines,
         history: history,
         goals: goals,
+        favorites: favorites,
+        progressPhotos: progressPhotos,
       ),
       child: const WorkoutTrackerApp(),
     ),
@@ -114,6 +127,8 @@ List<SingleChildWidget> appProviders({
   required RoutineStore routines,
   required HistoryStore history,
   required GoalStore goals,
+  required FavoritesStore favorites,
+  required ProgressPhotoStore progressPhotos,
 }) =>
     [
       Provider.value(value: dbHelper),
@@ -123,6 +138,9 @@ List<SingleChildWidget> appProviders({
       Provider<RestAlerts>.value(value: restAlerts),
       Provider.value(value: sessionRepo),
       Provider.value(value: profileRepo),
+      // Views listen to the boxes themselves (`favorites.listenable()`).
+      Provider.value(value: favorites),
+      Provider.value(value: progressPhotos),
       ChangeNotifierProvider.value(value: settings),
       ChangeNotifierProvider.value(value: training),
       ChangeNotifierProvider.value(value: library),

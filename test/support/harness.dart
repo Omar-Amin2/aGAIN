@@ -10,12 +10,15 @@
 //   });
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -41,9 +44,11 @@ import 'package:workout_tracker/services/demo_service.dart';
 import 'package:workout_tracker/services/legacy_auth_migration.dart';
 import 'package:workout_tracker/services/photo_service.dart';
 import 'package:workout_tracker/state/active_session_controller.dart';
+import 'package:workout_tracker/state/favorites_store.dart';
 import 'package:workout_tracker/state/goal_store.dart';
 import 'package:workout_tracker/state/history_store.dart';
 import 'package:workout_tracker/state/library_store.dart';
+import 'package:workout_tracker/state/progress_photo_store.dart';
 import 'package:workout_tracker/state/rest_timer_controller.dart';
 import 'package:workout_tracker/state/routine_store.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
@@ -152,6 +157,15 @@ class FlakySessionRepository extends SessionRepository {
     if (failDelete) throw StateError('delete failed (test)');
     return super.deleteSession(sessionId);
   }
+
+  /// Makes moving a workout (a new date or length) fail.
+  bool failTiming = false;
+
+  @override
+  Future<void> updateTiming(String id, {DateTime? start, int? durationSeconds}) async {
+    if (failTiming) throw StateError('timing update failed (test)');
+    return super.updateTiming(id, start: start, durationSeconds: durationSeconds);
+  }
 }
 
 /// An [ExerciseRepository] whose writes can be told to fail.
@@ -178,16 +192,23 @@ class FlakyExerciseRepository extends ExerciseRepository {
   }
 }
 
-/// A [GoalRepository] whose inserts can be told to fail.
+/// A [GoalRepository] whose inserts and updates can be told to fail.
 class FlakyGoalRepository extends GoalRepository {
   FlakyGoalRepository(super.db);
 
   bool failInsert = false;
+  bool failUpdate = false;
 
   @override
   Future<void> insert(Goal goal) async {
     if (failInsert) throw StateError('insert failed (test)');
     return super.insert(goal);
+  }
+
+  @override
+  Future<void> update(Goal goal) async {
+    if (failUpdate) throw StateError('update failed (test)');
+    return super.update(goal);
   }
 }
 
@@ -226,6 +247,11 @@ class FakeClock {
   /// Runs [body] (and every timer and future it starts) on this clock.
   T run<T>(T Function() body) => withClock(Clock(now), body);
 }
+
+/// The bundled exercise library (`assets/data/exercises.json`), read once.
+LibrarySeed get bundledLibrary =>
+    _bundled ??= LibrarySeed.parse(File(LibrarySeed.asset).readAsStringSync());
+LibrarySeed? _bundled;
 
 /// A fresh database at the latest schema, in memory and closed when the test
 /// ends. It runs on the test's own isolate, so it also works inside
@@ -267,6 +293,31 @@ Future<DatabaseHelper> openUpgradedV3Database(Future<void> Function(Database db)
   return helper;
 }
 
+var _favoritesBoxes = 0;
+
+/// Favorites in a Hive box held in memory, closed when the test ends: no
+/// file, so it works in `testWidgets`' fake time. Each call gets its own
+/// box, so tests can't see each other's stars.
+Future<FavoritesStore> openTestFavorites() async {
+  final box = await Hive.openBox<dynamic>('test-favorites-${_favoritesBoxes++}',
+      bytes: Uint8List(0));
+  addTearDown(box.close);
+  return FavoritesStore(box);
+}
+
+var _photoBoxes = 0;
+
+/// Progress photos in a Hive box held in memory (closed when the test
+/// ends), with their files in a fresh temporary folder (deleted then): the
+/// documents folder of [pumpApp]'s `PhotoService`. [canSave] false is the
+/// store a damaged box leaves.
+Future<ProgressPhotoStore> openTestProgressPhotos(Directory documents, {bool canSave = true}) async {
+  final box = await Hive.openBox<dynamic>('test-progress-photos-${_photoBoxes++}',
+      bytes: Uint8List(0));
+  addTearDown(box.close);
+  return ProgressPhotoStore(box, documents, canSave: canSave);
+}
+
 /// The running app from [pumpApp], with everything it was built from so
 /// tests can arrange data and check what was saved.
 class AppHarness {
@@ -281,6 +332,9 @@ class AppHarness {
     required this.routines,
     required this.history,
     required this.goals,
+    required this.favorites,
+    required this.progressPhotos,
+    required this.documents,
   });
 
   final DatabaseHelper db;
@@ -293,6 +347,11 @@ class AppHarness {
   final RoutineStore routines;
   final HistoryStore history;
   final GoalStore goals;
+  final FavoritesStore favorites;
+  final ProgressPhotoStore progressPhotos;
+
+  /// The app's documents folder (temporary, deleted after the test).
+  final Directory documents;
 }
 
 /// The name [pumpApp] gives the lifter unless told otherwise.
@@ -311,17 +370,24 @@ const testLifterName = 'Test Lifter';
 /// goes through `LegacyAuthMigration` as on a phone.
 ///
 /// [sessionRepository], [exerciseRepository] and [goalRepository] replace
-/// those repositories, e.g. with ones that fail on purpose.
+/// those repositories, e.g. with ones that fail on purpose. [imagePicker]
+/// stands in for the camera and photo library. [librarySeed]
+/// is the exercise library to add to the 10 core exercises
+/// ([bundledLibrary] for the app's own). [photoBoxOpens] false starts the
+/// progress photos as a damaged box leaves them: in memory, adding off.
 Future<AppHarness> pumpApp(
   WidgetTester tester, {
   bool onboarded = true,
   Map<String, Object> prefs = const {},
   Size size = phoneSize,
+  LibrarySeed librarySeed = LibrarySeed.empty,
   Future<void> Function(Database db)? seed,
   Future<void> Function(Database db)? v3Seed,
   SessionRepository Function(Database db)? sessionRepository,
   ExerciseRepository Function(Database db)? exerciseRepository,
   GoalRepository Function(Database db)? goalRepository,
+  ImagePicker? imagePicker,
+  bool photoBoxOpens = true,
 }) async {
   assert(seed == null || v3Seed == null, 'Seed one database, not both');
   tester.view.physicalSize = size * 3;
@@ -334,7 +400,7 @@ Future<AppHarness> pumpApp(
   });
   final sharedPrefs = await SharedPreferences.getInstance();
   final dbHelper = v3Seed == null
-      ? await openTestDatabase()
+      ? await openTestDatabase(library: librarySeed)
       // A file, whose open waits on real I/O that fake time never finishes.
       : (await tester.runAsync(() => openUpgradedV3Database(v3Seed)))!;
   final db = dbHelper.db;
@@ -345,7 +411,11 @@ Future<AppHarness> pumpApp(
     Directory(p.join(Directory.systemTemp.path, 'workout_tracker_test_demos')),
     MockClient((_) async => http.Response('', 404)),
   );
-  final photos = PhotoService.forTesting();
+  final documents = Directory.systemTemp.createTempSync('wt_documents');
+  addTearDown(() {
+    if (documents.existsSync()) documents.deleteSync(recursive: true);
+  });
+  final photos = PhotoService.forTesting(documents: documents, picker: imagePicker);
   final alerts = FakeRestAlerts();
   final sessionRepo = sessionRepository?.call(db) ?? SessionRepository(db);
   await sessionRepo.pruneEmptySessions();
@@ -361,6 +431,8 @@ Future<AppHarness> pumpApp(
   final history = HistoryStore(sessionRepo);
   final goals = GoalStore(goalRepository?.call(db) ?? GoalRepository(db));
   await Future.wait([library.load(), routines.load(), history.load(), goals.load()]);
+  final favorites = await openTestFavorites();
+  final progressPhotos = await openTestProgressPhotos(documents, canSave: photoBoxOpens);
 
   await tester.pumpWidget(MultiProvider(
     providers: appProviders(
@@ -376,6 +448,8 @@ Future<AppHarness> pumpApp(
       routines: routines,
       history: history,
       goals: goals,
+      favorites: favorites,
+      progressPhotos: progressPhotos,
     ),
     child: const WorkoutTrackerApp(),
   ));
@@ -392,6 +466,9 @@ Future<AppHarness> pumpApp(
     routines: routines,
     history: history,
     goals: goals,
+    favorites: favorites,
+    progressPhotos: progressPhotos,
+    documents: documents,
   );
 }
 

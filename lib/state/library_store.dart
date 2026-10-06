@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import '../db/repositories/exercise_repository.dart';
 import '../models/exercise.dart';
+import '../services/exercise_search.dart';
 import '../services/photo_service.dart';
 
 /// Exercise library, kept in memory (it's small) for instant search/filter.
@@ -14,6 +15,7 @@ class LibraryStore extends ChangeNotifier {
 
   List<Exercise> _all = const [];
   Map<String, Exercise> _byId = const {};
+  ExerciseSearch _index = ExerciseSearch(const []);
 
   List<Exercise> get all => _all;
   Map<String, Exercise> get byId => _byId;
@@ -23,20 +25,32 @@ class LibraryStore extends ChangeNotifier {
     _set(await _repo.getAll());
   }
 
-  /// Lowercase words, ignoring punctuation: "One-Arm Row" -> [one, arm, row].
-  static List<String> _words(String s) =>
-      s.toLowerCase().split(RegExp(r'[^a-z0-9]+')).where((w) => w.isNotEmpty).toList();
-
-  /// Every word of [query] must appear (as a word prefix) in the name,
-  /// muscle group or equipment, so "one arm row" finds "One-Arm Dumbbell Row".
-  List<Exercise> search({String query = '', String? muscleGroup}) {
-    final terms = _words(query);
-    return _all.where((e) {
-      if (muscleGroup != null && e.muscleGroup != muscleGroup) return false;
-      if (terms.isEmpty) return true;
-      final words = _words('${e.name} ${e.muscleGroup} ${e.equipmentType}');
-      return terms.every((t) => words.any((w) => w.startsWith(t)));
-    }).toList();
+  /// The library exercises that match [query] (see [ExerciseSearch]) and
+  /// every filter given: [muscleGroup], [equipment], only [ids], only the
+  /// lifter's own ([customOnly]). Archived exercises are hidden. [usage]
+  /// ranks the lifter's exercises first and orders [LibrarySort.recent].
+  List<Exercise> search({
+    String query = '',
+    String? muscleGroup,
+    String? equipment,
+    Set<String>? ids,
+    bool customOnly = false,
+    Map<String, ExerciseUsage> usage = const {},
+    LibrarySort sort = LibrarySort.relevance,
+  }) {
+    final filtered = muscleGroup != null || equipment != null || ids != null || customOnly;
+    return _index.search(
+      query: query,
+      usage: usage,
+      sort: sort,
+      where: !filtered
+          ? null
+          : (e) =>
+              (muscleGroup == null || e.muscleGroup == muscleGroup) &&
+              (equipment == null || e.equipmentType == equipment) &&
+              (ids == null || ids.contains(e.id)) &&
+              (!customOnly || e.isCustom),
+    );
   }
 
   Future<Exercise> addCustom({
@@ -90,6 +104,7 @@ class LibraryStore extends ChangeNotifier {
   void _set(List<Exercise> list) {
     _all = List.unmodifiable(list);
     _byId = {for (final e in list) e.id: e};
+    _index = ExerciseSearch(list);
     notifyListeners();
   }
 }

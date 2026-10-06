@@ -15,6 +15,10 @@ class GoalRepository {
 
   Future<void> insert(Goal goal) => _db.insert(table, goal.toMap());
 
+  /// Replaces a goal's type, target and exercise (editing it).
+  Future<void> update(Goal goal) =>
+      _db.update(table, goal.toMap(), where: 'id = ?', whereArgs: [goal.id]);
+
   Future<void> delete(String id) =>
       _db.delete(table, where: 'id = ?', whereArgs: [id]);
 }
