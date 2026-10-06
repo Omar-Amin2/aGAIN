@@ -126,7 +126,7 @@ class _SessionDetail extends StatelessWidget {
           Text(
             '${DateFormat('EEEE, MMM d · h:mm a').format(session.date)} · '
             '${formatWorkoutLength(session.durationSeconds)}',
-            style: Theme.of(context).textTheme.bodyMedium,
+            style: context.secondaryText,
           ),
           const SizedBox(height: 2),
           Text('Tap a set to correct it.', style: Theme.of(context).textTheme.bodySmall),
@@ -172,7 +172,7 @@ class _SessionDetail extends StatelessWidget {
           GlassButton(
             label: 'Delete workout',
             icon: Icons.delete_outline_rounded,
-            color: p.danger,
+            color: p.dangerText,
             expand: true,
             onPressed: () async {
               final ok = await confirmDialog(
@@ -310,7 +310,7 @@ class _EditSetFormState extends State<_EditSetForm> {
             GlassButton(
               label: 'Delete set',
               icon: Icons.delete_outline_rounded,
-              color: p.danger,
+              color: p.dangerText,
               expand: true,
               onPressed: _delete,
             ),

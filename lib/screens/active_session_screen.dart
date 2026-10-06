@@ -1,13 +1,14 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../config/rest_limits.dart';
 import '../models/exercise.dart';
 import '../models/set_entry.dart';
-import '../services/rest_alert_service.dart';
 import '../state/active_session_controller.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
@@ -23,6 +24,7 @@ import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/exercise_details_sheet.dart';
+import '../widgets/number_entry.dart';
 import 'exercise_library_screen.dart';
 
 /// Screen 7: log sets against a routine (or freeform) with a rest timer.
@@ -40,12 +42,15 @@ class ActiveSessionScreen extends StatefulWidget {
 enum _ExitChoice { finish, discard }
 
 class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
+  late final SettingsController _settings = context.read<SettingsController>();
   late final _rest = RestTimerController(
-    defaultSeconds: context.read<SettingsController>().defaultRestSeconds,
-    alerts: context.read<SettingsController>().restAlerts
-        ? context.read<RestAlertService>()
-        : null,
+    defaultSeconds: _settings.defaultRestSeconds,
+    alerts: context.read<RestAlerts>(),
+    // Read at each rest, so the switch applies without a restart.
+    alertsEnabled: () => _settings.restAlerts,
   );
+
+  /// Saving or discarding is under way; Finish shows a spinner meanwhile.
   bool _closing = false;
 
   ActiveSessionController get _c => widget.controller;
@@ -71,7 +76,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     }
   }
 
-  Future<void> _finish() async {
+  /// [skipConfirm]: the leave sheet's "Finish & save" was the confirmation.
+  Future<void> _finish({bool skipConfirm = false}) async {
     if (_closing) return;
     if (!_c.hasEntries) {
       final discard = await confirmDialog(
@@ -83,33 +89,68 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
       if (discard) await _close(save: false);
       return;
     }
-    final unit = context.read<SettingsController>().unit;
-    final ok = await confirmDialog(
-      context,
-      title: 'Finish workout?',
-      message:
-          '${plural(_c.totalSets, 'set')}, ${formatCompact(unit.fromKg(_c.totalVolume))} ${unit.label} lifted in total.',
-      confirmLabel: 'Finish',
-      destructive: false,
-    );
-    if (ok) await _close(save: true);
+    if (!skipConfirm) {
+      final unit = context.read<SettingsController>().unit;
+      final ok = await confirmDialog(
+        context,
+        title: 'Finish workout?',
+        message:
+            '${plural(_c.totalSets, 'set')}, ${formatCompact(unit.fromKg(_c.totalVolume))} ${unit.label} lifted in total.',
+        confirmLabel: 'Finish',
+        destructive: false,
+      );
+      if (!ok) return;
+    }
+    await _close(save: true);
   }
 
+  /// Saves (or discards) the workout and leaves. If the write fails the
+  /// screen stays, with Finish working again, so nothing is stuck.
   Future<void> _close({required bool save}) async {
-    _closing = true;
+    if (_closing || !mounted) return;
+    setState(() => _closing = true);
     final history = context.read<HistoryStore>();
     final nav = Navigator.of(context);
+    final route = ModalRoute.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    final saved = save ? await _c.finish() : false;
-    if (!save) await _c.discard();
-    await history.load();
-    nav.pop();
+    final bool saved;
+    try {
+      if (save) {
+        saved = await _c.finish();
+      } else {
+        await _c.discard();
+        saved = false;
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _closing = false);
+        showSnack(
+          context,
+          save
+              ? 'Couldn\'t save. Your sets are safe, try again.'
+              : 'Couldn\'t discard the workout. Please try again.',
+        );
+      }
+      return;
+    }
+    try {
+      await history.load();
+    } catch (_) {
+      // Saved already; History catches up the next time it loads.
+    }
+    // Close this screen, not whatever is on top of it: anything opened over
+    // it meanwhile (a sheet, a dialog) goes too.
+    if (route != null && route.isActive) {
+      nav.popUntil((r) => r == route);
+      nav.pop();
+    }
     if (saved) {
       messenger.showSnackBar(const SnackBar(content: Text('Workout saved 💪')));
     }
   }
 
   Future<void> _onBack() async {
+    if (_closing) return;
     final p = context.palette;
     final choice = await showGlassSheet<_ExitChoice>(
       context,
@@ -119,8 +160,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
         children: [
           Text('Leave workout?', style: Theme.of(ctx).textTheme.titleLarge),
           const SizedBox(height: 4),
-          Text('Sets you\'ve logged are already saved.',
-              style: Theme.of(ctx).textTheme.bodyMedium),
+          Text('Sets you\'ve logged are already saved.', style: ctx.secondaryText),
           const SizedBox(height: AppSpacing.xl),
           PrimaryButton(
             label: 'Finish & save',
@@ -131,7 +171,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
           GlassButton(
             label: 'Discard workout',
             icon: Icons.delete_outline_rounded,
-            color: p.danger,
+            color: p.dangerText,
             expand: true,
             onPressed: () => Navigator.pop(ctx, _ExitChoice.discard),
           ),
@@ -146,7 +186,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
     if (!mounted) return;
     switch (choice) {
       case _ExitChoice.finish:
-        await _finish();
+        await _finish(skipConfirm: true);
       case _ExitChoice.discard:
         final ok = await confirmDialog(
           context,
@@ -173,16 +213,25 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
           if (!didPop && !_closing) _onBack();
         },
         child: GlassScaffold(
-          body: Column(
-            children: [
-              _Header(onClose: _onBack, onFinish: _finish),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-                child: _RestTimerPanel(),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Expanded(child: _ExerciseList(onAddExercise: _addExercise)),
-            ],
+          // While the workout is being saved nothing else responds, so
+          // nothing new opens over a screen that is about to close.
+          body: AbsorbPointer(
+            absorbing: _closing,
+            child: Column(
+              children: [
+                _Header(
+                  onClose: _closing ? null : _onBack,
+                  onFinish: _finish,
+                  finishing: _closing,
+                ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                  child: _RestTimerPanel(),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Expanded(child: _ExerciseList(onAddExercise: _addExercise)),
+              ],
+            ),
           ),
         ),
       ),
@@ -191,9 +240,14 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.onClose, required this.onFinish});
-  final VoidCallback onClose;
+  const _Header({required this.onClose, required this.onFinish, required this.finishing});
+
+  /// Null while the workout is being saved.
+  final VoidCallback? onClose;
   final VoidCallback onFinish;
+
+  /// The workout is being saved: Finish shows a spinner and ignores taps.
+  final bool finishing;
 
   @override
   Widget build(BuildContext context) {
@@ -233,7 +287,13 @@ class _Header extends StatelessWidget {
             ),
           ),
           const SizedBox(width: AppSpacing.sm),
-          PrimaryButton(label: 'Finish', expand: false, height: 44, onPressed: onFinish),
+          PrimaryButton(
+            label: 'Finish',
+            expand: false,
+            height: 44,
+            loading: finishing,
+            onPressed: onFinish,
+          ),
         ],
       ),
     );
@@ -266,7 +326,7 @@ class _ElapsedTextState extends State<_ElapsedText> {
 
   @override
   Widget build(BuildContext context) {
-    final s = DateTime.now().difference(widget.start).inSeconds;
+    final s = clock.now().difference(widget.start).inSeconds;
     return Text(
       formatDuration(s),
       style: TextStyle(
@@ -331,13 +391,23 @@ class _RestTimerPanel extends StatelessWidget {
                 ],
               ),
             ),
-            _TimerButton(label: '−15', onTap: () => rest.adjust(-15)),
+            _TimerButton(
+              label: '−${RestLimits.step}',
+              semanticLabel: '${RestLimits.step} seconds less rest',
+              onTap: () => rest.adjust(-RestLimits.step),
+            ),
             const SizedBox(width: 6),
-            _TimerButton(label: '+15', onTap: () => rest.adjust(15)),
+            _TimerButton(
+              label: '+${RestLimits.step}',
+              semanticLabel: '${RestLimits.step} seconds more rest',
+              onTap: () => rest.adjust(RestLimits.step),
+            ),
             const SizedBox(width: 6),
             running
-                ? _TimerButton(label: 'Skip', onTap: rest.skip, emphasized: true)
-                : _TimerButton(label: 'Start', onTap: rest.start, emphasized: true),
+                ? _TimerButton(
+                    label: 'Skip', semanticLabel: 'Skip rest', onTap: rest.skip, emphasized: true)
+                : _TimerButton(
+                    label: 'Start', semanticLabel: 'Start rest', onTap: rest.start, emphasized: true),
           ],
         ),
       ),
@@ -346,33 +416,47 @@ class _RestTimerPanel extends StatelessWidget {
 }
 
 class _TimerButton extends StatelessWidget {
-  const _TimerButton({required this.label, required this.onTap, this.emphasized = false});
+  const _TimerButton({
+    required this.label,
+    required this.semanticLabel,
+    required this.onTap,
+    this.emphasized = false,
+  });
   final String label;
+
+  /// What a screen reader says instead of the terse [label].
+  final String semanticLabel;
   final VoidCallback onTap;
   final bool emphasized;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadii.pill),
-        child: Container(
-          constraints: const BoxConstraints(minWidth: 44, minHeight: 36),
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadii.pill),
-            color: emphasized ? p.primary : p.glassFill,
-            border: emphasized ? null : Border.all(color: p.glassBorder),
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppRadii.pill),
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadii.pill),
+              color: emphasized ? p.primary : p.glassFill,
+              border: emphasized ? null : Border.all(color: p.controlBorder),
+            ),
+            child: Text(label,
+                style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                    color: emphasized ? p.onPrimary : p.textPrimary)),
           ),
-          child: Text(label,
-              style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                  color: emphasized ? p.onPrimary : p.textPrimary)),
         ),
       ),
     );
@@ -462,19 +546,26 @@ class _SessionExerciseCard extends StatelessWidget {
   const _SessionExerciseCard({required this.item});
   final SessionExercise item;
 
-  Future<void> _log(BuildContext context, ({int setNumber, Side? side}) slot) async {
+  Future<void> _log(BuildContext context, Exercise exercise) async {
     final c = context.read<ActiveSessionController>();
     final rest = context.read<RestTimerController>();
-    HapticFeedback.lightImpact();
+    // Null while the previous set is still saving: a double tap logs once.
+    final outcome = c.logNext(item, exercise: exercise);
+    if (outcome == null) return;
+    if (outcome.entry != null) HapticFeedback.lightImpact();
     // Single-side sets: go straight to the other side; rest after both.
-    final firstSide =
-        slot.side != null && !item.sets.any((s) => s.setNumber == slot.setNumber);
-    if (!firstSide) rest.start(item.restSeconds, item.exercise.name);
-    final error = await c.logSet(item, setNumber: slot.setNumber, side: slot.side);
+    final restSeconds = outcome.restSeconds;
+    if (restSeconds != null) rest.start(restSeconds, item.exercise.name);
+    final error = await outcome.saved;
     if (error != null && context.mounted) {
-      if (!firstSide) rest.skip();
+      if (restSeconds != null) rest.skip();
       showSnack(context, error);
     }
+  }
+
+  Future<void> _rate(BuildContext context, double? rpe) async {
+    final error = await context.read<ActiveSessionController>().rateLastSet(item, rpe);
+    if (error != null && context.mounted) showSnack(context, error);
   }
 
   Future<void> _editRest(BuildContext context, SessionExercise item) {
@@ -492,7 +583,7 @@ class _SessionExerciseCard extends StatelessWidget {
                   style: Theme.of(ctx).textTheme.titleLarge),
               const SizedBox(height: 4),
               Text('Starts automatically after each set you log.',
-                  style: Theme.of(ctx).textTheme.bodyMedium),
+                  style: ctx.secondaryText),
               const SizedBox(height: AppSpacing.lg),
               Center(
                 child: RestStepper(
@@ -507,7 +598,7 @@ class _SessionExerciseCard extends StatelessWidget {
                 spacing: AppSpacing.sm,
                 runSpacing: AppSpacing.sm,
                 children: [
-                  for (final preset in const [60, 90, 120, 180, 300])
+                  for (final preset in RestLimits.presets)
                     GlassChip(
                       label: formatDuration(preset),
                       selected: item.restSeconds == preset,
@@ -526,37 +617,58 @@ class _SessionExerciseCard extends StatelessWidget {
 
   Future<void> _editWeight(BuildContext context, WeightUnit unit) async {
     final c = context.read<ActiveSessionController>();
-    final ctrl = TextEditingController(text: formatNumber(unit.fromKg(item.draftWeight)));
-    final formKey = GlobalKey<FormState>();
-    final value = await showDialog<double>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Weight (${unit.label})'),
-        content: Form(
-          key: formKey,
-          child: TextFormField(
-            controller: ctrl,
-            autofocus: true,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
-            validator: Validators.nonNegativeDouble,
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          TextButton(
-            onPressed: () {
-              if (formKey.currentState!.validate()) {
-                Navigator.pop(ctx, Validators.parseDouble(ctrl.text));
-              }
-            },
-            child: const Text('Set'),
-          ),
-        ],
-      ),
+    final initial = unit.fromKg(item.draftWeight);
+    final value = await showNumberEntry(
+      context,
+      title: 'Weight',
+      initial: initial,
+      kind: NumberKind.decimal,
+      min: 0,
+      max: Validators.maxWeight,
+      suffix: unit.label,
     );
-    ctrl.dispose();
-    if (value != null) c.updateDraft(item, weight: unit.toKg(value));
+    // The untouched value comes back as is; converting it would drift in lb.
+    if (value != null && value != initial) {
+      c.updateDraft(item, weight: unit.toKg(value.toDouble()));
+    }
+  }
+
+  Future<void> _editReps(BuildContext context) async {
+    final c = context.read<ActiveSessionController>();
+    final value = await showNumberEntry(
+      context,
+      title: 'Reps',
+      initial: item.draftReps,
+      kind: NumberKind.integer,
+      min: 1,
+      max: Validators.maxCount,
+    );
+    if (value != null) c.updateDraft(item, reps: value.toInt());
+  }
+
+  /// The weight stepper: one [WeightUnit.step] per tap, never below 0.
+  Widget _weightStepper(BuildContext context, ActiveSessionController c, WeightUnit unit) {
+    double heavier(double kg) => unit.toKg(unit.fromKg(kg) + unit.step);
+    double lighter(double kg) {
+      final next = unit.fromKg(kg) - unit.step;
+      return next <= 0 ? 0 : unit.toKg(next);
+    }
+
+    final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
+    String spoken(double kg) => '${unit.format(kg, withUnit: false)} $unitName';
+    final w = item.draftWeight;
+    return _Stepper(
+      label: 'Weight (${unit.label})',
+      value: unit.format(w, withUnit: false),
+      semanticLabel: 'Weight',
+      semanticValue: spoken(w),
+      increasedValue: spoken(heavier(w)),
+      decreasedValue: w > 0 ? spoken(lighter(w)) : null,
+      onTapValue: () => _editWeight(context, unit),
+      // Read at the tap, so two taps before a rebuild step twice.
+      onMinus: w > 0 ? () => c.updateDraft(item, weight: lighter(item.draftWeight)) : null,
+      onPlus: () => c.updateDraft(item, weight: heavier(item.draftWeight)),
+    );
   }
 
   @override
@@ -581,9 +693,16 @@ class _SessionExerciseCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              GestureDetector(
+              Semantics(
+                button: true,
+                label: 'Details for ${item.exercise.name}',
                 onTap: () => showExerciseDetails(context, item.exercise),
-                child: ExerciseThumb(exercise: item.exercise, size: 44, showCameraBadge: true),
+                excludeSemantics: true,
+                child: GestureDetector(
+                  onTap: () => showExerciseDetails(context, item.exercise),
+                  // 48 dp, the minimum tap target.
+                  child: ExerciseThumb(exercise: item.exercise, showCameraBadge: true),
+                ),
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
@@ -614,7 +733,7 @@ class _SessionExerciseCard extends StatelessWidget {
                   child: Text('$done/${t.targetSets}',
                       style: TextStyle(
                           fontWeight: FontWeight.w700,
-                          color: item.targetMet ? p.success : p.textPrimary)),
+                          color: item.targetMet ? p.successText : p.textPrimary)),
                 )
               else if (item.sets.isEmpty)
                 IconButton(
@@ -624,7 +743,7 @@ class _SessionExerciseCard extends StatelessWidget {
                 ),
             ],
           ),
-          const SizedBox(height: AppSpacing.sm),
+          // No gap: the chip's 48 dp hit area pads it.
           Align(
             alignment: Alignment.centerLeft,
             child: _RestChip(
@@ -654,6 +773,11 @@ class _SessionExerciseCard extends StatelessWidget {
                 child: _Stepper(
                   label: 'Reps',
                   value: '${item.draftReps}',
+                  semanticLabel: 'Reps',
+                  semanticValue: '${item.draftReps}',
+                  increasedValue: '${item.draftReps + 1}',
+                  decreasedValue: item.draftReps > 1 ? '${item.draftReps - 1}' : null,
+                  onTapValue: () => _editReps(context),
                   onMinus: item.draftReps > 1
                       ? () => c.updateDraft(item, reps: item.draftReps - 1)
                       : null,
@@ -661,58 +785,14 @@ class _SessionExerciseCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: _Stepper(
-                  label: 'Weight (${unit.label})',
-                  value: unit.format(item.draftWeight, withUnit: false),
-                  onTapValue: () => _editWeight(context, unit),
-                  onMinus: item.draftWeight > 0
-                      ? () {
-                          final next = unit.fromKg(item.draftWeight) - unit.step;
-                          c.updateDraft(item, weight: next <= 0 ? 0 : unit.toKg(next));
-                        }
-                      : null,
-                  onPlus: () => c.updateDraft(item,
-                      weight: unit.toKg(unit.fromKg(item.draftWeight) + unit.step)),
-                ),
-              ),
+              Expanded(child: _weightStepper(context, c, unit)),
             ],
           ),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              Semantics(
-                button: true,
-                label: 'What is RPE?',
-                child: GestureDetector(
-                  onTap: () => _explainRpe(context),
-                  child: Row(
-                    children: [
-                      Text('RPE',
-                          style: TextStyle(
-                              color: p.textSecondary, fontSize: 13, fontWeight: FontWeight.w700)),
-                      const SizedBox(width: 2),
-                      Icon(Icons.info_outline_rounded, size: 15, color: p.textTertiary),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              for (final r in const [6.0, 7.0, 8.0, 9.0, 10.0])
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    child: _RpeChip(
-                      value: r,
-                      selected: item.draftRpe == r,
-                      onTap: () => item.draftRpe == r
-                          ? c.updateDraft(item, clearRpe: true)
-                          : c.updateDraft(item, rpe: r),
-                    ),
-                  ),
-                ),
-            ],
-          ),
+          // RPE rates the set just logged, so it appears after set 1.
+          if (item.sets.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
+            _RpeRow(entry: item.sets.last, onRate: (rpe) => _rate(context, rpe)),
+          ],
           const SizedBox(height: AppSpacing.md),
           PrimaryButton(
             label: slot.side == null
@@ -720,7 +800,7 @@ class _SessionExerciseCard extends StatelessWidget {
                 : 'Log set ${slot.setNumber}, ${slot.side!.label.toLowerCase()} side',
             icon: Icons.check_rounded,
             height: 48,
-            onPressed: () => _log(context, slot),
+            onPressed: () => _log(context, exercise),
           ),
         ],
       ),
@@ -750,7 +830,7 @@ Future<void> _explainRpe(BuildContext context) {
         const SizedBox(height: 6),
         Text(
           'Rate of Perceived Exertion, scored 1 to 10 by how many more reps '
-          'you could have done. It\'s optional; tap a number after a set to record it.',
+          'you could have done. Optional. Tap a number right after a set to rate it.',
           style: TextStyle(color: p.textSecondary, fontSize: 15, height: 1.4),
         ),
         const SizedBox(height: AppSpacing.lg),
@@ -789,7 +869,7 @@ class _LoggedSetRow extends StatelessWidget {
           color: p.danger.withValues(alpha: 0.25),
           borderRadius: BorderRadius.circular(AppRadii.sm),
         ),
-        child: Icon(Icons.delete_outline_rounded, color: p.danger),
+        child: Icon(Icons.delete_outline_rounded, color: p.dangerText),
       ),
       onDismissed: (_) => context.read<ActiveSessionController>().deleteSet(item, setNumber),
       child: Padding(
@@ -826,8 +906,12 @@ class _LoggedSetRow extends StatelessWidget {
                               style: const TextStyle(fontWeight: FontWeight.w600)),
                         ),
                         if (s.rpe != null)
-                          Text('RPE ${formatNumber(s.rpe!)}',
-                              style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                          Semantics(
+                            label: 'RPE ${formatNumber(s.rpe!)}',
+                            excludeSemantics: true,
+                            child: Text('@${formatNumber(s.rpe!)}',
+                                style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                          ),
                       ],
                     ),
                 ],
@@ -844,6 +928,10 @@ class _Stepper extends StatelessWidget {
   const _Stepper({
     required this.label,
     required this.value,
+    required this.semanticLabel,
+    required this.semanticValue,
+    required this.increasedValue,
+    required this.decreasedValue,
     required this.onMinus,
     required this.onPlus,
     this.onTapValue,
@@ -851,9 +939,24 @@ class _Stepper extends StatelessWidget {
 
   final String label;
   final String value;
+
+  /// What a screen reader calls the stepper ("Weight") and its value as
+  /// spoken ("55 kilograms").
+  final String semanticLabel;
+  final String semanticValue;
+
+  /// The value after [onPlus] / [onMinus], so a screen reader can announce
+  /// it when the user swipes up or down; null when that step is disabled.
+  final String? increasedValue;
+  final String? decreasedValue;
   final VoidCallback? onMinus;
   final VoidCallback? onPlus;
+
+  /// Opens the number dialog to type a value.
   final VoidCallback? onTapValue;
+
+  /// ± hit area; taller than wide so a gloved thumb doesn't miss.
+  static const _buttonSize = Size(48, 56);
 
   @override
   Widget build(BuildContext context) {
@@ -863,10 +966,10 @@ class _Stepper extends StatelessWidget {
           label: tip,
           child: InkResponse(
             onTap: onTap,
-            radius: 22,
-            child: SizedBox.square(
-              dimension: 40,
-              child: Icon(icon, color: onTap == null ? p.textTertiary : p.textPrimary),
+            radius: 26,
+            child: SizedBox.fromSize(
+              size: _buttonSize,
+              child: Icon(icon, color: onTap == null ? p.textDisabled : p.textPrimary),
             ),
           ),
         );
@@ -874,26 +977,49 @@ class _Stepper extends StatelessWidget {
       decoration: BoxDecoration(
         color: p.glassFill,
         borderRadius: BorderRadius.circular(AppRadii.sm),
-        border: Border.all(color: p.glassBorder),
+        border: Border.all(color: p.controlBorder),
       ),
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Column(
         children: [
-          Text(label, style: TextStyle(color: p.textTertiary, fontSize: 11)),
+          ExcludeSemantics(
+            child: Text(label, style: TextStyle(color: p.textTertiary, fontSize: 11)),
+          ),
           Row(
             children: [
               btn(Icons.remove_rounded, onMinus, 'Decrease $label'),
               Expanded(
-                child: GestureDetector(
+                // One adjustable node: swipe up or down to step, double tap
+                // to type.
+                child: Semantics(
+                  container: true,
+                  excludeSemantics: true,
+                  label: semanticLabel,
+                  value: semanticValue,
+                  increasedValue: onPlus == null ? null : increasedValue,
+                  decreasedValue: onMinus == null ? null : decreasedValue,
                   onTap: onTapValue,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(value,
-                        style: AppType.numeral(30, color: p.textPrimary).copyWith(
-                          decoration: onTapValue != null ? TextDecoration.underline : null,
-                          decorationColor: p.textTertiary,
-                          decorationStyle: TextDecorationStyle.dotted,
-                        )),
+                  onTapHint: onTapValue == null ? null : 'type a number',
+                  onIncrease: onPlus,
+                  onDecrease: onMinus,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onTapValue,
+                    child: SizedBox(
+                      height: _buttonSize.height,
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(value,
+                              style: AppType.numeral(30, color: p.textPrimary).copyWith(
+                                decoration:
+                                    onTapValue != null ? TextDecoration.underline : null,
+                                decorationColor: p.textTertiary,
+                                decorationStyle: TextDecorationStyle.dotted,
+                              )),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -906,31 +1032,99 @@ class _Stepper extends StatelessWidget {
   }
 }
 
+/// "RPE for set 2" and the 6–10 chips. They show and change the rating of
+/// [entry], the newest logged entry; tapping the selected chip clears it.
+class _RpeRow extends StatelessWidget {
+  const _RpeRow({required this.entry, required this.onRate});
+  final SetEntry entry;
+  final ValueChanged<double?> onRate;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final side = entry.side;
+    final label = side == null
+        ? 'RPE for set ${entry.setNumber}'
+        : 'RPE for set ${entry.setNumber}, ${side.label.toLowerCase()} side';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: p.textSecondary, fontSize: 13, fontWeight: FontWeight.w700)),
+        Row(
+          children: [
+            for (final r in const [6.0, 7.0, 8.0, 9.0, 10.0])
+              Expanded(
+                child: _RpeChip(
+                  value: r,
+                  setLabel: label,
+                  selected: entry.rpe == r,
+                  onTap: () => onRate(entry.rpe == r ? null : r),
+                ),
+              ),
+            IconButton(
+              tooltip: 'What is RPE?',
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              icon: Icon(Icons.info_outline_rounded, size: 20, color: p.textTertiary),
+              onPressed: () => _explainRpe(context),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 class _RpeChip extends StatelessWidget {
-  const _RpeChip({required this.value, required this.selected, required this.onTap});
+  const _RpeChip({
+    required this.value,
+    required this.setLabel,
+    required this.selected,
+    required this.onTap,
+  });
   final double value;
+
+  /// "RPE for set 2", so a screen reader says which set the chip rates.
+  final String setLabel;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return GestureDetector(
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '$setLabel: ${formatNumber(value)}',
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        height: 32,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadii.pill),
-          color: selected ? p.accent.withValues(alpha: 0.25) : Colors.transparent,
-          border: Border.all(color: selected ? p.accent : p.glassBorder),
+      excludeSemantics: true,
+      // A 48 dp target around a compact pill.
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          height: 48,
+          child: Center(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              height: 32,
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(AppRadii.pill),
+                color: selected ? p.accent.withValues(alpha: 0.25) : Colors.transparent,
+                border: Border.all(color: selected ? p.accent : p.controlBorder),
+              ),
+              child: Text(formatNumber(value),
+                  style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                      color: selected ? p.textPrimary : p.textSecondary)),
+            ),
+          ),
         ),
-        child: Text(formatNumber(value),
-            style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 13,
-                color: selected ? p.textPrimary : p.textSecondary)),
       ),
     );
   }
@@ -945,28 +1139,47 @@ class _RestChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final br = BorderRadius.circular(AppRadii.pill);
     return Semantics(
       button: true,
       label: 'Rest ${formatDuration(seconds)}, change',
-      child: InkWell(
+      onTap: onTap,
+      excludeSemantics: true,
+      // The pill stays compact; taps in the padding around it count too, so
+      // the target is 48 dp tall.
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadii.pill),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadii.pill),
-            border: Border.all(color: p.glassBorder),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.hourglass_bottom_rounded, size: 15, color: p.accent),
-              const SizedBox(width: 4),
-              Text('Rest ${formatDuration(seconds)}',
-                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-              const SizedBox(width: 2),
-              Icon(Icons.chevron_right_rounded, size: 16, color: p.textTertiary),
-            ],
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                onTap: onTap,
+                borderRadius: br,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    borderRadius: br,
+                    border: Border.all(color: p.controlBorder),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.hourglass_bottom_rounded, size: 15, color: p.accent),
+                      const SizedBox(width: 4),
+                      Text('Rest ${formatDuration(seconds)}',
+                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                      const SizedBox(width: 2),
+                      Icon(Icons.chevron_right_rounded, size: 16, color: p.textTertiary),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),

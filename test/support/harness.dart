@@ -1,0 +1,414 @@
+// Shared setup for widget and DB tests: the real app on an in-memory
+// database, with fakes for everything that would reach outside the test
+// (notifications, the wall clock, the network).
+//
+//   testWidgets('...', (tester) async {
+//     final s = await pumpSession(tester);
+//     await tester.tap(find.text('Log set 1'));
+//     await tester.pump(const Duration(seconds: 30));
+//     expect(s.alerts.calls, ['schedule 90s Back Squat']);
+//   });
+import 'dart:async';
+import 'dart:io';
+
+import 'package:clock/clock.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:path/path.dart' as p;
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:workout_tracker/app.dart';
+import 'package:workout_tracker/db/database_helper.dart';
+import 'package:workout_tracker/db/library_seed.dart';
+import 'package:workout_tracker/db/repositories/exercise_repository.dart';
+import 'package:workout_tracker/db/repositories/goal_repository.dart';
+import 'package:workout_tracker/db/repositories/profile_repository.dart';
+import 'package:workout_tracker/db/repositories/routine_repository.dart';
+import 'package:workout_tracker/db/repositories/session_repository.dart';
+import 'package:workout_tracker/db/repositories/user_repository.dart';
+import 'package:workout_tracker/main.dart' show appProviders;
+import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/goal.dart';
+import 'package:workout_tracker/models/routine.dart';
+import 'package:workout_tracker/models/routine_exercise.dart';
+import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/screens/active_session_screen.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/screens/workout_launcher.dart';
+import 'package:workout_tracker/services/demo_service.dart';
+import 'package:workout_tracker/services/photo_service.dart';
+import 'package:workout_tracker/state/active_session_controller.dart';
+import 'package:workout_tracker/state/auth_controller.dart';
+import 'package:workout_tracker/state/goal_store.dart';
+import 'package:workout_tracker/state/history_store.dart';
+import 'package:workout_tracker/state/library_store.dart';
+import 'package:workout_tracker/state/rest_timer_controller.dart';
+import 'package:workout_tracker/state/routine_store.dart';
+import 'package:workout_tracker/state/settings_controller.dart';
+
+/// Logical size of an iPhone 13/14, as in `widget_test.dart`.
+const phoneSize = Size(390, 844);
+
+/// Records what the rest timer asks for instead of posting notifications.
+class FakeRestAlerts implements RestAlerts {
+  /// Every schedule and cancel in order, e.g. `schedule 90s Back Squat`,
+  /// then `cancel`. The seconds are from the call to the alert's end time.
+  final calls = <String>[];
+
+  /// When the alert that is scheduled right now ends; null when none is.
+  DateTime? endsAt;
+
+  /// How far ahead [endsAt] was when it was scheduled, to the second.
+  Duration? pending;
+
+  /// The exercise named by the pending alert.
+  String? pendingExercise;
+
+  /// How many times the notification prompt was shown.
+  int permissionRequests = 0;
+
+  /// What the prompt answers.
+  bool grantPermission = true;
+
+  /// When set, the prompt stays up until this completes.
+  Completer<void>? permissionGate;
+
+  @override
+  Future<void> schedule(DateTime endsAt, {String? exercise}) async {
+    final ahead = Duration(seconds: (endsAt.difference(clock.now()).inMilliseconds / 1000).round());
+    calls.add('schedule ${ahead.inSeconds}s${exercise == null ? '' : ' $exercise'}');
+    this.endsAt = endsAt;
+    pending = ahead;
+    pendingExercise = exercise;
+  }
+
+  @override
+  Future<void> cancel() async {
+    calls.add('cancel');
+    endsAt = null;
+    pending = null;
+    pendingExercise = null;
+  }
+
+  @override
+  Future<bool> requestPermission() async {
+    permissionRequests++;
+    await permissionGate?.future;
+    return grantPermission;
+  }
+}
+
+/// A [SessionRepository] whose writes can be told to fail or to wait, for
+/// the paths a real database rarely takes.
+class FlakySessionRepository extends SessionRepository {
+  FlakySessionRepository(super.db);
+
+  bool failInsert = false;
+
+  /// Read when each update starts, so one of two overlapping updates can
+  /// fail.
+  bool failUpdate = false;
+  bool failFinish = false;
+  bool failDelete = false;
+
+  /// When set, each insert waits for it before writing: a slow disk.
+  Completer<void>? insertGate;
+
+  /// When set, each set update waits for it before writing.
+  Completer<void>? updateGate;
+
+  /// When set, finishing the session waits for it before writing.
+  Completer<void>? finishGate;
+
+  @override
+  Future<void> insertSet(SetEntry e) async {
+    await insertGate?.future;
+    if (failInsert) throw StateError('insert failed (test)');
+    return super.insertSet(e);
+  }
+
+  @override
+  Future<void> updateSet(SetEntry e) async {
+    final fail = failUpdate;
+    await updateGate?.future;
+    if (fail) throw StateError('update failed (test)');
+    return super.updateSet(e);
+  }
+
+  @override
+  Future<void> finishSession(String sessionId, int seconds, DateTime finishedAt) async {
+    await finishGate?.future;
+    if (failFinish) throw StateError('finish failed (test)');
+    return super.finishSession(sessionId, seconds, finishedAt);
+  }
+
+  @override
+  Future<void> deleteSession(String sessionId) async {
+    if (failDelete) throw StateError('delete failed (test)');
+    return super.deleteSession(sessionId);
+  }
+}
+
+/// An [ExerciseRepository] whose writes can be told to fail.
+class FlakyExerciseRepository extends ExerciseRepository {
+  FlakyExerciseRepository(super.db);
+
+  bool failInsert = false;
+  bool failUpdate = false;
+
+  /// When set, each notes or single-side update waits for it first.
+  Completer<void>? updateGate;
+
+  @override
+  Future<void> insert(Exercise exercise) async {
+    if (failInsert) throw StateError('insert failed (test)');
+    return super.insert(exercise);
+  }
+
+  @override
+  Future<void> updateDetails(Exercise e) async {
+    await updateGate?.future;
+    if (failUpdate) throw StateError('update failed (test)');
+    return super.updateDetails(e);
+  }
+}
+
+/// A [GoalRepository] whose inserts can be told to fail.
+class FlakyGoalRepository extends GoalRepository {
+  FlakyGoalRepository(super.db);
+
+  bool failInsert = false;
+
+  @override
+  Future<void> insert(Goal goal) async {
+    if (failInsert) throw StateError('insert failed (test)');
+    return super.insert(goal);
+  }
+}
+
+/// Test time for code that reads `clock.now()` (package:clock).
+///
+/// Inside [run], `clock.now()` starts at the given date ([defaultStart] if
+/// none). Created inside `testWidgets` or `fakeAsync`, it also follows their
+/// fake time, so `tester.pump(d)` moves it by d and fires the timers due on
+/// the way. Elsewhere it stays frozen. [advance] jumps ahead without firing
+/// timers, like a phone left locked.
+class FakeClock {
+  FakeClock([DateTime? start]) : this._(start ?? defaultStart, _fakeTimeOrNull());
+
+  FakeClock._(this._start, this._outer) : _outerStart = _outer?.now();
+
+  /// Monday 5 January 2026, 18:00: an ordinary evening workout.
+  static final defaultStart = DateTime(2026, 1, 5, 18);
+
+  /// The zone's clock when it is a fake one. `const Clock()` is the real
+  /// system clock, which must not leak in.
+  static Clock? _fakeTimeOrNull() => identical(clock, const Clock()) ? null : clock;
+
+  final DateTime _start;
+  final Clock? _outer;
+  final DateTime? _outerStart;
+  Duration _skipped = Duration.zero;
+
+  DateTime now() {
+    final outer = _outer;
+    final followed = outer == null ? Duration.zero : outer.now().difference(_outerStart!);
+    return _start.add(_skipped + followed);
+  }
+
+  void advance(Duration by) => _skipped += by;
+
+  /// Runs [body] (and every timer and future it starts) on this clock.
+  T run<T>(T Function() body) => withClock(Clock(now), body);
+}
+
+/// A fresh database at the latest schema, in memory and closed when the test
+/// ends. It runs on the test's own isolate, so it also works inside
+/// `testWidgets`, where work on another isolate never completes.
+Future<DatabaseHelper> openTestDatabase({LibrarySeed library = LibrarySeed.empty}) async {
+  sqfliteFfiInit();
+  final helper = await DatabaseHelper.open(
+    factory: databaseFactoryFfiNoIsolate,
+    path: inMemoryDatabasePath,
+    library: library,
+  );
+  addTearDown(helper.close);
+  return helper;
+}
+
+/// The running app from [pumpApp], with everything it was built from so
+/// tests can arrange data and check what was saved.
+class AppHarness {
+  AppHarness._({
+    required this.db,
+    required this.prefs,
+    required this.alerts,
+    required this.sessions,
+    required this.settings,
+    required this.auth,
+    required this.library,
+    required this.routines,
+    required this.history,
+    required this.goals,
+  });
+
+  final DatabaseHelper db;
+  final SharedPreferences prefs;
+  final FakeRestAlerts alerts;
+  final SessionRepository sessions;
+  final SettingsController settings;
+  final AuthController auth;
+  final LibraryStore library;
+  final RoutineStore routines;
+  final HistoryStore history;
+  final GoalStore goals;
+}
+
+/// Builds the app the way `main` does, on an in-memory database with
+/// [prefs] as the stored preferences, and shows it at [size] (logical
+/// pixels). [seed] runs on the empty database before the stores load. With
+/// [signedIn], a local test account is created so the tabs show.
+/// [sessionRepository], [exerciseRepository] and [goalRepository] replace
+/// those repositories, e.g. with ones that fail on purpose.
+Future<AppHarness> pumpApp(
+  WidgetTester tester, {
+  bool signedIn = true,
+  Map<String, Object> prefs = const {},
+  Size size = phoneSize,
+  Future<void> Function(Database db)? seed,
+  SessionRepository Function(Database db)? sessionRepository,
+  ExerciseRepository Function(Database db)? exerciseRepository,
+  GoalRepository Function(Database db)? goalRepository,
+}) async {
+  tester.view.physicalSize = size * 3;
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+
+  SharedPreferences.setMockInitialValues(prefs);
+  final sharedPrefs = await SharedPreferences.getInstance();
+  final dbHelper = await openTestDatabase();
+  final db = dbHelper.db;
+  await seed?.call(db);
+
+  // Offline: every demo download fails, as in a gym with no signal.
+  final demos = DemoService(
+    Directory(p.join(Directory.systemTemp.path, 'workout_tracker_test_demos')),
+    MockClient((_) async => http.Response('', 404)),
+  );
+  final photos = PhotoService.forTesting();
+  final alerts = FakeRestAlerts();
+  final sessionRepo = sessionRepository?.call(db) ?? SessionRepository(db);
+  await sessionRepo.pruneEmptySessions();
+
+  final settings = SettingsController(sharedPrefs);
+  final auth = AuthController(UserRepository(db), sharedPrefs);
+  final library = LibraryStore(exerciseRepository?.call(db) ?? ExerciseRepository(db), photos);
+  final routines = RoutineStore(RoutineRepository(db));
+  final history = HistoryStore(sessionRepo);
+  final goals = GoalStore(goalRepository?.call(db) ?? GoalRepository(db));
+  await auth.restore();
+  if (signedIn && auth.status != AuthStatus.signedIn) {
+    await auth.signUp(name: 'Test Lifter', email: 'lifter@example.test', password: 'harness-only');
+  }
+  await Future.wait([library.load(), routines.load(), history.load(), goals.load()]);
+
+  await tester.pumpWidget(MultiProvider(
+    providers: appProviders(
+      dbHelper: dbHelper,
+      photos: photos,
+      demos: demos,
+      restAlerts: alerts,
+      sessionRepo: sessionRepo,
+      profileRepo: ProfileRepository(db),
+      settings: settings,
+      auth: auth,
+      library: library,
+      routines: routines,
+      history: history,
+      goals: goals,
+    ),
+    child: const WorkoutTrackerApp(),
+  ));
+  await tester.pumpAndSettle();
+
+  return AppHarness._(
+    db: dbHelper,
+    prefs: sharedPrefs,
+    alerts: alerts,
+    sessions: sessionRepo,
+    settings: settings,
+    auth: auth,
+    library: library,
+    routines: routines,
+    history: history,
+    goals: goals,
+  );
+}
+
+/// The routine [pumpSession] starts unless told otherwise.
+final testRoutine = Routine(id: 'routine-legs', name: 'Legs', createdAt: DateTime(2026));
+
+/// Back Squat 3 × 5 at 100 kg with 1:30 rest.
+const testRoutineItems = [
+  RoutineExercise(
+    id: 'item-squat',
+    routineId: 'routine-legs',
+    exerciseId: 'seed-back-squat',
+    targetSets: 3,
+    targetReps: 5,
+    targetWeight: 100,
+    orderInRoutine: 0,
+    restSeconds: 90,
+  ),
+];
+
+/// A workout in progress on top of [pumpApp].
+class SessionHarness {
+  SessionHarness._(this._tester, this.app, this.controller);
+
+  final WidgetTester _tester;
+  final AppHarness app;
+  final ActiveSessionController controller;
+
+  FakeRestAlerts get alerts => app.alerts;
+
+  /// The session screen's rest timer.
+  RestTimerController get rest => _tester
+      .element(find
+          .descendant(of: find.byType(ActiveSessionScreen), matching: find.byType(Scaffold))
+          .first)
+      .read<RestTimerController>();
+}
+
+/// Starts a workout through `startWorkout`, as the app does, and waits for
+/// the session screen. It saves and runs [routine] with [items] (by default
+/// [testRoutine]: Back Squat 3 × 5 at 100 kg); [freeform] starts an empty
+/// workout instead. The other arguments go to [pumpApp].
+Future<SessionHarness> pumpSession(
+  WidgetTester tester, {
+  Routine? routine,
+  List<RoutineExercise>? items,
+  bool freeform = false,
+  Map<String, Object> prefs = const {},
+  Size size = phoneSize,
+  Future<void> Function(Database db)? seed,
+  SessionRepository Function(Database db)? sessionRepository,
+}) async {
+  final app = await pumpApp(tester,
+      prefs: prefs, size: size, seed: seed, sessionRepository: sessionRepository);
+  Routine? run;
+  if (!freeform) {
+    run = routine ?? testRoutine;
+    await app.routines.save(run, items ?? testRoutineItems);
+  }
+  // Not awaited: it completes only when the session screen closes.
+  unawaited(startWorkout(tester.element(find.byType(MainShell)), routine: run));
+  await tester.pumpAndSettle();
+
+  final screen = find.byType(ActiveSessionScreen);
+  expect(screen, findsOneWidget, reason: 'startWorkout should open the session screen');
+  return SessionHarness._(tester, app, tester.widget<ActiveSessionScreen>(screen).controller);
+}

@@ -113,7 +113,7 @@ class _RoutineCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     '${items.length} exercise${items.length == 1 ? '' : 's'}',
-                    style: TextStyle(color: p.accent, fontSize: 13, fontWeight: FontWeight.w600),
+                    style: TextStyle(color: p.accentText, fontSize: 13, fontWeight: FontWeight.w600),
                   ),
                   if (names.isNotEmpty) ...[
                     const SizedBox(height: 2),
@@ -151,7 +151,7 @@ class _RoutineCard extends StatelessWidget {
                 const PopupMenuItem(value: _RoutineAction.edit, child: Text('Edit')),
                 PopupMenuItem(
                   value: _RoutineAction.delete,
-                  child: Text('Delete', style: TextStyle(color: p.danger)),
+                  child: Text('Delete', style: TextStyle(color: p.dangerText)),
                 ),
               ],
             ),

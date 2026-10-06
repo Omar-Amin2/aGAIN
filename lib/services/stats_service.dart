@@ -91,9 +91,10 @@ class StatsService {
     return out;
   }
 
-  /// Personal records per exercise, plus how many times a PR was set
-  /// (each set that beat the previous best estimated 1RM counts once;
-  /// an exercise's very first set is a baseline, not a PR).
+  /// Personal records per exercise, plus how many times a PR was set: a
+  /// session counts once for each exercise in which some set beat the best
+  /// estimated 1RM before it, however many sets did. An exercise's very first
+  /// set is a baseline, not a PR.
   static PrSummary personalRecords({
     required List<WorkoutSession> sessions,
     required Map<String, List<SetEntry>> setsBySession,
@@ -104,6 +105,7 @@ class StatsService {
     for (final s in chronological) {
       final sets = [...?setsBySession[s.id]]
         ..sort((a, b) => a.setNumber.compareTo(b.setNumber));
+      final prExercises = <String>{};
       for (final e in sets) {
         final est = estimatedOneRepMax(e.actualWeight, e.actualReps);
         final prev = records[e.exerciseId];
@@ -117,7 +119,7 @@ class StatsService {
           continue;
         }
         final isPr = est > prev.bestOneRepMax;
-        if (isPr) prEvents++;
+        if (isPr && prExercises.add(e.exerciseId)) prEvents++;
         records[e.exerciseId] = PersonalRecord(
           exerciseId: e.exerciseId,
           bestOneRepMax: isPr ? est : prev.bestOneRepMax,
@@ -140,7 +142,9 @@ class StatsService {
         .length;
   }
 
-  /// Current value and 0..1 progress for a goal.
+  /// Current value and 0..1 progress for a goal. Only [sessions] count (the
+  /// finished ones, from `HistoryStore.sessions`): [setsBySession] may also
+  /// hold the sets of a workout still in progress.
   static GoalProgress goalProgress({
     required Goal goal,
     required List<WorkoutSession> sessions,
@@ -153,8 +157,8 @@ class StatsService {
         current = sessionsInWeekOf(sessions, now).toDouble();
       case GoalType.targetOneRepMax:
         var best = 0.0;
-        for (final sets in setsBySession.values) {
-          for (final e in sets) {
+        for (final s in sessions) {
+          for (final e in setsBySession[s.id] ?? const <SetEntry>[]) {
             if (e.exerciseId != goal.targetExerciseId) continue;
             final est = estimatedOneRepMax(e.actualWeight, e.actualReps);
             if (est > best) best = est;

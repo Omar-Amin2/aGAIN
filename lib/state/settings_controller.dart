@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config/rest_limits.dart';
 import '../theme/app_palette.dart';
 import '../theme/backdrop.dart';
 import '../utils/units.dart';
@@ -15,14 +16,16 @@ class SettingsController extends ChangeNotifier {
           orElse: () => WeightUnit.kg,
         ),
         _backdrop = BackdropStyle.byName(_prefs.getString(_kBackdrop)),
-        _defaultRestSeconds = _prefs.getInt(_kRest) ?? 90,
-        _restAlerts = _prefs.getBool(_kRestAlerts) ?? true;
+        _defaultRestSeconds = _prefs.getInt(_kRest) ?? RestLimits.fallback,
+        _restAlerts = _prefs.getBool(_kRestAlerts) ?? true,
+        _restPermissionAsked = _prefs.getBool(_kRestPermissionAsked) ?? false;
 
   static const _kTheme = 'settings.theme';
   static const _kUnit = 'settings.unit';
   static const _kBackdrop = 'settings.backdrop';
   static const _kRest = 'settings.defaultRestSeconds';
   static const _kRestAlerts = 'settings.restAlerts';
+  static const _kRestPermissionAsked = 'rest.permissionAsked';
 
   final SharedPreferences _prefs;
   AppPalette _palette;
@@ -30,6 +33,7 @@ class SettingsController extends ChangeNotifier {
   BackdropStyle _backdrop;
   int _defaultRestSeconds;
   bool _restAlerts;
+  bool _restPermissionAsked;
 
   /// Notify when rest ends while the phone is locked / app in background.
   bool get restAlerts => _restAlerts;
@@ -38,6 +42,15 @@ class SettingsController extends ChangeNotifier {
     _restAlerts = on;
     notifyListeners();
     await _prefs.setBool(_kRestAlerts, on);
+  }
+
+  /// Whether the notification prompt for rest alerts has been shown. It is
+  /// shown once, before a workout opens, whatever the answer.
+  bool get restPermissionAsked => _restPermissionAsked;
+
+  Future<void> markRestPermissionAsked() async {
+    _restPermissionAsked = true;
+    await _prefs.setBool(_kRestPermissionAsked, true);
   }
 
   AppPalette get palette => _palette;

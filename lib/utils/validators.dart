@@ -3,6 +3,12 @@
 class Validators {
   Validators._();
 
+  /// Largest whole number (reps, sets) the forms and number dialogs accept.
+  static const maxCount = 999;
+
+  /// Largest weight the forms and number dialogs accept, in the display unit.
+  static const maxWeight = 2000;
+
   static String? required(String? v, [String field = 'This field']) =>
       (v == null || v.trim().isEmpty) ? '$field is required' : null;
 
@@ -10,7 +16,19 @@ class Validators {
     final n = int.tryParse(v?.trim() ?? '');
     if (n == null) return 'Whole number';
     if (n <= 0) return 'Must be > 0';
-    if (n > 999) return 'Too large';
+    if (n > maxCount) return 'Too large';
+    return null;
+  }
+
+  /// A whole number from [min] to [max], such as workouts per week. A
+  /// decimal like 0.4 is refused rather than rounded.
+  static String? wholeNumber(String? v, {int min = 1, int max = maxCount}) {
+    final t = v?.trim() ?? '';
+    if (t.isEmpty) return 'Enter a number';
+    final n = int.tryParse(t);
+    if (n == null) return 'Enter a whole number';
+    if (n < min) return 'At least $min';
+    if (n > max) return 'At most $max';
     return null;
   }
 
@@ -18,7 +36,7 @@ class Validators {
     final n = double.tryParse((v ?? '').trim().replaceAll(',', '.'));
     if (n == null) return 'Number';
     if (n < 0) return 'No negatives';
-    if (n > 2000) return 'Too large';
+    if (n > maxWeight) return 'Too large';
     return null;
   }
 

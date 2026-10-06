@@ -99,6 +99,46 @@ void main() {
     expect(oneRm.fraction, 1);
   });
 
+  test('PRs count at most once per exercise per session', () {
+    final ramp = {
+      'a': [s('a', 'bench', 5, 80, 1), s('a', 'squat', 5, 100, 1)],
+      // Every bench set beats the one before, and squat beats twice too.
+      'b': [
+        s('b', 'bench', 5, 85, 1),
+        s('b', 'bench', 5, 90, 2),
+        s('b', 'bench', 5, 95, 3),
+        s('b', 'squat', 5, 105, 1),
+        s('b', 'squat', 5, 110, 2),
+      ],
+      // Heavier again, once.
+      'c': [s('c', 'bench', 5, 97.5, 1)],
+    };
+    final prs = StatsService.personalRecords(sessions: sessions, setsBySession: ramp);
+    expect(prs.prEvents, 3, reason: 'bench and squat in b, bench in c');
+    final bench = prs.records.firstWhere((r) => r.exerciseId == 'bench');
+    expect(bench.bestOneRepMax, closeTo(97.5 * (1 + 5 / 30), 0.01));
+    expect(bench.achievedOn, DateTime(2026, 9, 29, 9));
+    final squat = prs.records.firstWhere((r) => r.exerciseId == 'squat');
+    expect(squat.heaviestWeight, 110);
+  });
+
+  test('1RM goals ignore sets from workouts that are not finished', () {
+    // HistoryStore.setsBySession also holds an interrupted workout's sets,
+    // but that workout is not in the finished list.
+    final withUnfinished = {
+      ...sets,
+      'unfinished': [s('unfinished', 'bench', 1, 120, 1)],
+    };
+    final oneRm = StatsService.goalProgress(
+      goal: const Goal(id: 'g', type: GoalType.targetOneRepMax, targetValue: 110, targetExerciseId: 'bench'),
+      sessions: sessions,
+      setsBySession: withUnfinished,
+      now: now,
+    );
+    expect(oneRm.current, closeTo(99, 0.01), reason: '90 × 3 from session c, not the 120 single');
+    expect(oneRm.achieved, isFalse);
+  });
+
   test('history grouping by day/week/month', () {
     final byWeek = groupSessions(sessions, HistoryPeriod.week, now: now);
     expect(byWeek.map((g) => g.label), ['This week', 'Last week', 'Week of Sep 14']);

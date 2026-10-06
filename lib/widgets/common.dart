@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../config/rest_limits.dart';
 import '../models/exercise.dart';
 import '../services/photo_service.dart';
 import '../theme/app_palette.dart';
@@ -57,7 +58,7 @@ class ScreenHeader extends StatelessWidget {
                     style: showBack ? t.titleLarge : t.headlineMedium),
                 if (subtitle != null) ...[
                   const SizedBox(height: 2),
-                  Text(subtitle!, style: t.bodyMedium),
+                  Text(subtitle!, style: context.secondaryText),
                 ],
               ],
             ),
@@ -127,7 +128,7 @@ class EmptyState extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           Text(title, style: t.titleLarge, textAlign: TextAlign.center),
           const SizedBox(height: AppSpacing.sm),
-          Text(message, style: t.bodyMedium, textAlign: TextAlign.center),
+          Text(message, style: context.secondaryText, textAlign: TextAlign.center),
           if (actionLabel != null) ...[
             const SizedBox(height: AppSpacing.xl),
             PrimaryButton(
@@ -158,7 +159,7 @@ class GlassChip extends StatelessWidget {
       radius: AppRadii.pill,
       strong: selected,
       shadow: false,
-      borderColor: selected ? p.accent.withValues(alpha: 0.7) : null,
+      borderColor: selected ? p.accent.withValues(alpha: 0.7) : p.controlBorder,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       onTap: onTap,
       child: Text(
@@ -432,7 +433,7 @@ Future<bool> confirmDialog(
       child: Text(
         label,
         style: TextStyle(
-          color: !value ? p.textSecondary : (destructive ? p.danger : p.accent),
+          color: !value ? p.textSecondary : (destructive ? p.dangerText : p.accentText),
           fontWeight: value ? FontWeight.w700 : FontWeight.w500,
         ),
       ),
@@ -459,7 +460,27 @@ void showSnack(BuildContext context, String message) {
     ..showSnackBar(SnackBar(content: Text(message)));
 }
 
-/// −/+ in 15-second steps between 15 s and 10 min.
+/// An error shown in place, for sheets: a snackbar would sit behind the
+/// sheet, under its barrier. Screen readers announce it when it appears.
+class InlineError extends StatelessWidget {
+  const InlineError(this.message, {super.key, this.textAlign = TextAlign.start});
+  final String message;
+  final TextAlign textAlign;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      liveRegion: true,
+      child: Text(
+        message,
+        textAlign: textAlign,
+        style: TextStyle(color: context.palette.dangerText, fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+}
+
+/// −/+ in [RestLimits.step]s between [RestLimits.min] and [RestLimits.max].
 class RestStepper extends StatelessWidget {
   const RestStepper({
     super.key,
@@ -476,24 +497,24 @@ class RestStepper extends StatelessWidget {
     final p = context.palette;
     Widget btn(IconData icon, int delta, String label) {
       final next = seconds + delta;
-      final enabled = next >= 15 && next <= 600;
+      final enabled = next >= RestLimits.min && next <= RestLimits.max;
       return IconButton(
         tooltip: label,
         onPressed: enabled ? () => onChanged(next) : null,
-        icon: Icon(icon, color: enabled ? p.textPrimary : p.textTertiary),
+        icon: Icon(icon, color: enabled ? p.textPrimary : p.textDisabled),
       );
     }
 
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        btn(Icons.remove_rounded, -15, 'Shorter rest'),
+        btn(Icons.remove_rounded, -RestLimits.step, 'Shorter rest'),
         SizedBox(
           width: size * 2.2,
           child: Text(formatDuration(seconds),
               textAlign: TextAlign.center, style: AppType.numeral(size, color: p.textPrimary)),
         ),
-        btn(Icons.add_rounded, 15, 'Longer rest'),
+        btn(Icons.add_rounded, RestLimits.step, 'Longer rest'),
       ],
     );
   }

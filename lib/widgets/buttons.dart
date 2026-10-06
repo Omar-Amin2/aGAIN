@@ -146,7 +146,8 @@ class GlassButton extends StatelessWidget {
   }
 }
 
-/// Round glass icon button (44pt min touch target).
+/// Round glass icon button. The circle is [size]; the touch target is at
+/// least 48 dp, taps in the margin around a smaller circle count too.
 class GlassIconButton extends StatelessWidget {
   const GlassIconButton({
     super.key,
@@ -163,9 +164,11 @@ class GlassIconButton extends StatelessWidget {
   final double size;
   final Color? color;
 
+  static const double minTarget = 48;
+
   @override
   Widget build(BuildContext context) {
-    final btn = SizedBox.square(
+    final circle = SizedBox.square(
       dimension: size,
       child: GlassPanel(
         radius: size / 2,
@@ -178,6 +181,23 @@ class GlassIconButton extends StatelessWidget {
         ),
       ),
     );
-    return tooltip == null ? btn : Tooltip(message: tooltip!, child: btn);
+    final btn = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onPressed,
+      // The circle's own tap is the one screen readers see.
+      excludeFromSemantics: true,
+      child: SizedBox.square(
+        dimension: size < minTarget ? minTarget : size,
+        child: Center(child: circle),
+      ),
+    );
+    // One node for the whole target: the tooltip names it, the circle's
+    // tap is its action.
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: onPressed != null,
+      child: tooltip == null ? btn : Tooltip(message: tooltip!, child: btn),
+    );
   }
 }

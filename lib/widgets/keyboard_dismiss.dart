@@ -8,7 +8,9 @@ void dismissKeyboard() => FocusManager.instance.primaryFocus?.unfocus();
 /// App-wide keyboard handling:
 /// * tapping anywhere outside a text field closes the keyboard;
 /// * on iOS, a "Done" bar sits on top of the keyboard, because the number
-///   pad (weights, reps, height) has no return key to close it.
+///   pad (weights, reps, height) has no return key to close it. While a
+///   field registers a [doneAction] (a number dialog's submit), the bar
+///   shows "Set" and runs it instead.
 ///
 /// The bar's height is added to the keyboard inset seen by the app, so
 /// screens resize and fields scroll clear of it.
@@ -17,6 +19,10 @@ class KeyboardDismissScope extends StatelessWidget {
   final Widget child;
 
   static const barHeight = 44.0;
+
+  /// What the iOS bar's button does for the focused field; null closes the
+  /// keyboard. Fields set it while focused and clear it when they lose focus.
+  static final doneAction = ValueNotifier<VoidCallback?>(null);
 
   @override
   Widget build(BuildContext context) {
@@ -65,14 +71,17 @@ class _DoneBar extends StatelessWidget {
         child: Row(
           children: [
             const Spacer(),
-            TextButton(
-              onPressed: dismissKeyboard,
-              style: TextButton.styleFrom(
-                foregroundColor: p.accent,
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-                textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+            ValueListenableBuilder(
+              valueListenable: KeyboardDismissScope.doneAction,
+              builder: (context, action, _) => TextButton(
+                onPressed: action ?? dismissKeyboard,
+                style: TextButton.styleFrom(
+                  foregroundColor: p.accentText,
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                  textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                ),
+                child: Text(action == null ? 'Done' : 'Set'),
               ),
-              child: const Text('Done'),
             ),
           ],
         ),

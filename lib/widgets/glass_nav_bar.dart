@@ -129,6 +129,9 @@ class _GlassNavBarState extends State<GlassNavBar> with TickerProviderStateMixin
                 _itemWidth = (c.maxWidth - _pad * 2) / widget.items.length;
                 return GestureDetector(
                   behavior: HitTestBehavior.opaque,
+                  // A screen-reader tap has no position, so it would always
+                  // land on the first tab. Each tab handles its own instead.
+                  excludeFromSemantics: true,
                   onTapUp: (d) => _select(_indexAt(d.localPosition.dx).round()),
                   onHorizontalDragStart: _onDragStart,
                   onHorizontalDragUpdate: _onDragUpdate,
@@ -219,6 +222,7 @@ class _GlassNavBarState extends State<GlassNavBar> with TickerProviderStateMixin
                     item: widget.items[i],
                     selected: i == widget.index,
                     nearness: (1 - (pos - i).abs()).clamp(0.0, 1.0),
+                    onTap: () => _select(i),
                   ),
                 ),
             ],
@@ -261,7 +265,12 @@ class _GlassNavBarState extends State<GlassNavBar> with TickerProviderStateMixin
 }
 
 class _Tab extends StatelessWidget {
-  const _Tab({required this.item, required this.selected, required this.nearness});
+  const _Tab({
+    required this.item,
+    required this.selected,
+    required this.nearness,
+    required this.onTap,
+  });
 
   final NavItem item;
   final bool selected;
@@ -269,19 +278,29 @@ class _Tab extends StatelessWidget {
   /// 1 when the lens sits on this tab, 0 when it's a full tab away.
   final double nearness;
 
+  /// Selects this tab when a screen reader activates it. Touch goes through
+  /// the bar's own gestures (tap, or drag the lens).
+  final VoidCallback onTap;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final t = Curves.easeOut.transform(nearness);
-    final color = Color.lerp(p.textSecondary, p.primary, t)!;
+    // The icon takes the preset's color; the label stays readable text,
+    // since the CTA fill color is too dark for small text on glass.
+    final iconColor = Color.lerp(p.textSecondary, p.primary, t)!;
+    final labelColor = Color.lerp(p.textSecondary, p.textPrimary, t)!;
     return Semantics(
+      container: true,
       selected: selected,
       button: true,
       label: item.label,
+      onTap: onTap,
+      excludeSemantics: true,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(t > 0.5 ? item.activeIcon : item.icon, size: 24, color: color),
+          Icon(t > 0.5 ? item.activeIcon : item.icon, size: 24, color: iconColor),
           const SizedBox(height: 2),
           Text(
             item.label,
@@ -291,7 +310,7 @@ class _Tab extends StatelessWidget {
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.lerp(FontWeight.w500, FontWeight.w700, t),
-              color: color,
+              color: labelColor,
             ),
           ),
         ],
@@ -322,6 +341,11 @@ class GlassNavRail extends StatelessWidget {
   static const _itemHeight = 72.0;
   static const _width = 88.0;
   static const _pad = 6.0;
+
+  void _select(int i) {
+    if (i != index) HapticFeedback.selectionClick();
+    onChanged(i);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -384,14 +408,13 @@ class GlassNavRail extends StatelessWidget {
                                 height: _itemHeight,
                                 child: GestureDetector(
                                   behavior: HitTestBehavior.opaque,
-                                  onTap: () {
-                                    if (i != index) HapticFeedback.selectionClick();
-                                    onChanged(i);
-                                  },
+                                  excludeFromSemantics: true,
+                                  onTap: () => _select(i),
                                   child: _Tab(
                                     item: items[i],
                                     selected: i == index,
                                     nearness: i == index ? 1 : 0,
+                                    onTap: () => _select(i),
                                   ),
                                 ),
                               ),

@@ -40,12 +40,17 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.glassFill,
     required this.glassFillStrong,
     required this.glassBorder,
+    required this.controlBorder,
     required this.primary,
     required this.onPrimary,
     required this.accent,
+    required this.accentText,
+    required this.successText,
     required this.textPrimary,
     required this.textSecondary,
     required this.textTertiary,
+    required this.textDisabled,
+    required this.dangerText,
   });
 
   final String id;
@@ -62,20 +67,49 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   /// Brighter fill for highlighted glass (active nav pill, selected chips).
   final Color glassFillStrong;
+
+  /// Decorative edge of glass panels. It doesn't identify anything, so it
+  /// stays faint; controls use [controlBorder].
   final Color glassBorder;
 
+  /// Outline of chips, steppers, fields and other controls: at least 3:1
+  /// against every glass fill, so the control's edge is visible.
+  final Color controlBorder;
+
   /// Solid fill for primary actions, and the text/icon color on top of it.
+  /// The pair keeps at least 4.5:1, so a CTA may be a little darker than the
+  /// plate it echoes ([PlateColors] stay true for plates, tags and charts).
   final Color primary;
   final Color onPrimary;
 
-  /// Progress, timers and selection.
+  /// Progress, timers and selection: fills, rings, icons and large numerals.
   final Color accent;
 
+  /// [accent] for small text, such as dialog actions and "See all": at least
+  /// 4.5:1 on every fill. Garage's green accent is too dark for that.
+  final Color accentText;
+
+  /// [success] for small text, such as a met target ("3/3") on its green
+  /// tint. The plate green itself is about 3:1 there.
+  final Color successText;
+
+  /// Text, from most to least prominent. All three keep at least 4.5:1 on
+  /// the base and on glass fills (`test/theme/contrast_test.dart`).
   final Color textPrimary;
   final Color textSecondary;
   final Color textTertiary;
 
+  /// Icons of disabled controls. Exempt from contrast rules, and dimmer than
+  /// [textTertiary] so a disabled control reads as off.
+  final Color textDisabled;
+
+  /// Destructive or error text, icons and outlines (Delete, Discard, form
+  /// errors). [danger] is too dark for text on glass.
+  final Color dangerText;
+
   Color get success => PlateColors.green;
+
+  /// Destructive fills, such as the swipe-to-delete background.
   Color get danger => PlateColors.red;
 
   @override
@@ -93,12 +127,17 @@ class AppPalette extends ThemeExtension<AppPalette> {
       glassFill: l(glassFill, other.glassFill),
       glassFillStrong: l(glassFillStrong, other.glassFillStrong),
       glassBorder: l(glassBorder, other.glassBorder),
+      controlBorder: l(controlBorder, other.controlBorder),
       primary: l(primary, other.primary),
       onPrimary: l(onPrimary, other.onPrimary),
       accent: l(accent, other.accent),
+      accentText: l(accentText, other.accentText),
+      successText: l(successText, other.successText),
       textPrimary: l(textPrimary, other.textPrimary),
       textSecondary: l(textSecondary, other.textSecondary),
       textTertiary: l(textTertiary, other.textTertiary),
+      textDisabled: l(textDisabled, other.textDisabled),
+      dangerText: l(dangerText, other.dangerText),
     );
   }
 }
@@ -108,6 +147,20 @@ class AppPalettes {
   AppPalettes._();
 
   static const _text = Color(0xFFF2F1EC);
+  static const _textSecondary = Color.fromRGBO(242, 241, 236, 0.76);
+  static const _textTertiary = Color.fromRGBO(242, 241, 236, 0.62);
+  static const _textDisabled = Color.fromRGBO(242, 241, 236, 0.38);
+  static const _controlBorder = Color.fromRGBO(255, 255, 255, 0.40);
+
+  /// Light enough for 4.5:1 on strong glass (dialogs), where #FF7A7C is 4.1.
+  static const _dangerText = Color(0xFFFF8A8C);
+
+  /// CTA red: [PlateColors.red] darkened until white text on it is 5:1.
+  static const _ctaRed = Color(0xFFCC3338);
+
+  /// [PlateColors.green] lightened until it reads as text: 4.8:1 on its own
+  /// 20% tint over a card, and more on every plain fill.
+  static const _greenText = Color(0xFF5BC98A);
 
   static const competition = AppPalette(
     id: 'competition',
@@ -117,12 +170,17 @@ class AppPalettes {
     glassFill: Color.fromRGBO(255, 255, 255, 0.07),
     glassFillStrong: Color.fromRGBO(255, 255, 255, 0.14),
     glassBorder: Color.fromRGBO(255, 255, 255, 0.14),
-    primary: PlateColors.red,
+    controlBorder: _controlBorder,
+    primary: _ctaRed,
     onPrimary: Colors.white,
     accent: PlateColors.yellow,
+    accentText: PlateColors.yellow,
+    successText: _greenText,
     textPrimary: _text,
-    textSecondary: Color.fromRGBO(242, 241, 236, 0.62),
-    textTertiary: Color.fromRGBO(242, 241, 236, 0.40),
+    textSecondary: _textSecondary,
+    textTertiary: _textTertiary,
+    textDisabled: _textDisabled,
+    dangerText: _dangerText,
   );
 
   static const bluePlate = AppPalette(
@@ -133,12 +191,17 @@ class AppPalettes {
     glassFill: Color.fromRGBO(255, 255, 255, 0.07),
     glassFillStrong: Color.fromRGBO(255, 255, 255, 0.14),
     glassBorder: Color.fromRGBO(255, 255, 255, 0.14),
+    controlBorder: _controlBorder,
     primary: PlateColors.blue,
     onPrimary: Colors.white,
     accent: PlateColors.yellow,
+    accentText: PlateColors.yellow,
+    successText: _greenText,
     textPrimary: _text,
-    textSecondary: Color.fromRGBO(242, 241, 236, 0.62),
-    textTertiary: Color.fromRGBO(242, 241, 236, 0.40),
+    textSecondary: _textSecondary,
+    textTertiary: _textTertiary,
+    textDisabled: _textDisabled,
+    dangerText: _dangerText,
   );
 
   static const garage = AppPalette(
@@ -149,12 +212,17 @@ class AppPalettes {
     glassFill: Color.fromRGBO(255, 248, 235, 0.07),
     glassFillStrong: Color.fromRGBO(255, 248, 235, 0.14),
     glassBorder: Color.fromRGBO(255, 248, 235, 0.14),
+    controlBorder: _controlBorder,
     primary: PlateColors.yellow,
     onPrimary: Color(0xFF1E2124),
     accent: PlateColors.green,
+    accentText: _greenText,
+    successText: _greenText,
     textPrimary: _text,
-    textSecondary: Color.fromRGBO(242, 241, 236, 0.62),
-    textTertiary: Color.fromRGBO(242, 241, 236, 0.40),
+    textSecondary: _textSecondary,
+    textTertiary: _textTertiary,
+    textDisabled: _textDisabled,
+    dangerText: _dangerText,
   );
 
   static const all = [competition, bluePlate, garage];
@@ -166,4 +234,11 @@ class AppPalettes {
 extension PaletteContext on BuildContext {
   AppPalette get palette =>
       Theme.of(this).extension<AppPalette>() ?? AppPalettes.competition;
+
+  /// Body text in [AppPalette.textSecondary], for subtitles and helper copy.
+  /// Plain body text (`bodyMedium`, Material's default) is primary.
+  TextStyle get secondaryText => Theme.of(this)
+      .textTheme
+      .bodyMedium!
+      .copyWith(color: palette.textSecondary);
 }

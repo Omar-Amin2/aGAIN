@@ -1,3 +1,5 @@
+import '../config/rest_limits.dart';
+
 /// One exercise slot inside a routine, with its targets.
 ///
 /// Weights are always stored in kilograms; the UI converts for display.
@@ -13,7 +15,7 @@ class RoutineExercise {
     this.restSeconds = defaultRestSeconds,
   });
 
-  static const defaultRestSeconds = 90;
+  static const defaultRestSeconds = RestLimits.fallback;
 
   final String id;
   final String routineId;

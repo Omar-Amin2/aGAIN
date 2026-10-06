@@ -108,7 +108,9 @@ ThemeData buildAppTheme(
       titleLarge: AppType.title(26, color: p.textPrimary),
       titleMedium: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
       bodyLarge: text.bodyLarge?.copyWith(fontSize: 17, height: 1.4),
-      bodyMedium: text.bodyMedium?.copyWith(color: p.textSecondary),
+      // Material's default text style: primary, so names and values read
+      // white. Secondary copy asks for it with `context.secondaryText`.
+      bodyMedium: text.bodyMedium?.copyWith(color: p.textPrimary),
       bodySmall: text.bodySmall?.copyWith(color: p.textTertiary),
     ),
     appBarTheme: AppBarTheme(
@@ -125,12 +127,12 @@ ThemeData buildAppTheme(
       hintStyle: TextStyle(color: p.textTertiary),
       contentPadding:
           const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      border: border(p.glassBorder),
-      enabledBorder: border(p.glassBorder),
+      border: border(p.controlBorder),
+      enabledBorder: border(p.controlBorder),
       focusedBorder: border(p.accent),
-      errorBorder: border(p.danger),
-      focusedErrorBorder: border(p.danger),
-      errorStyle: TextStyle(color: p.danger),
+      errorBorder: border(p.dangerText),
+      focusedErrorBorder: border(p.dangerText),
+      errorStyle: TextStyle(color: p.dangerText),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: Color.alphaBlend(p.glassFillStrong, p.base),
@@ -153,7 +155,7 @@ ThemeData buildAppTheme(
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(foregroundColor: p.accent),
+      style: TextButton.styleFrom(foregroundColor: p.accentText),
     ),
     dividerTheme: DividerThemeData(color: p.glassBorder, thickness: 1),
     iconTheme: IconThemeData(color: p.textPrimary),

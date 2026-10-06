@@ -1,0 +1,147 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/db/repositories/exercise_repository.dart';
+import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/widgets/exercise_details_sheet.dart';
+
+import '../support/harness.dart';
+
+const _squat = 'seed-back-squat';
+
+/// Opens Back Squat's details sheet over the shell.
+Future<void> _openSheet(WidgetTester tester, AppHarness app) async {
+  unawaited(showExerciseDetails(
+      tester.element(find.byType(MainShell)), app.library.find(_squat)!));
+  await tester.pumpAndSettle();
+  expect(find.text('Notes'), findsOneWidget);
+}
+
+Finder get _notes =>
+    find.descendant(of: find.byType(BottomSheet), matching: find.byType(TextField));
+
+/// Closes the sheet the way a swipe down or a tap outside does.
+Future<void> _closeSheet(WidgetTester tester) async {
+  Navigator.of(tester.element(find.text('Notes'))).pop();
+  await tester.pumpAndSettle();
+  expect(find.byType(BottomSheet), findsNothing);
+}
+
+/// Back Squat as stored in the database, not the store's copy.
+Future<Exercise> _stored(AppHarness app) async =>
+    (await ExerciseRepository(app.db.db).getAll()).singleWhere((e) => e.id == _squat);
+
+void main() {
+  testWidgets('notes save 600 ms after typing stops', (tester) async {
+    final app = await pumpApp(tester);
+    await _openSheet(tester, app);
+    expect(find.text('Save notes'), findsNothing, reason: 'there is no button to forget');
+
+    await tester.enterText(_notes, 'Seat on 4');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.enterText(_notes, 'Seat on 4, pins at 6');
+    await tester.pump(const Duration(milliseconds: 500));
+    expect((await _stored(app)).notes, isNull, reason: 'each keystroke restarts the wait');
+
+    await tester.pump(const Duration(milliseconds: 100));
+    expect((await _stored(app)).notes, 'Seat on 4, pins at 6');
+    expect(app.library.find(_squat)!.notes, 'Seat on 4, pins at 6');
+  });
+
+  testWidgets('closing the sheet right after typing still saves the notes', (tester) async {
+    final app = await pumpApp(tester);
+    await _openSheet(tester, app);
+
+    await tester.enterText(_notes, 'Wide grip');
+    await tester.pump(const Duration(milliseconds: 100));
+    await _closeSheet(tester);
+    expect((await _stored(app)).notes, 'Wide grip');
+
+    // Reopening shows them.
+    await _openSheet(tester, app);
+    expect(find.text('Wide grip'), findsOneWidget);
+  });
+
+  testWidgets('notes and the single-side switch changed together both stick', (tester) async {
+    final app = await pumpApp(tester);
+    await _openSheet(tester, app);
+
+    await tester.enterText(_notes, 'Left leg first');
+    await tester.tap(find.text('Single side'));
+    await tester.pump(const Duration(milliseconds: 700));
+    var stored = await _stored(app);
+    expect(stored.notes, 'Left leg first');
+    expect(stored.isUnilateral, isTrue);
+
+    // The other order, closing at once: the switch, then more notes.
+    await tester.tap(find.text('Single side'));
+    await tester.enterText(_notes, 'Left leg first, slow down');
+    await _closeSheet(tester);
+    stored = await _stored(app);
+    expect(stored.notes, 'Left leg first, slow down');
+    expect(stored.isUnilateral, isFalse);
+  });
+
+  testWidgets('a failed autosave says so, and trying again saves', (tester) async {
+    late FlakyExerciseRepository repo;
+    final app = await pumpApp(tester,
+        exerciseRepository: (db) => repo = FlakyExerciseRepository(db)..failUpdate = true);
+    await _openSheet(tester, app);
+
+    await tester.enterText(_notes, 'Pins at 3');
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Couldn\'t save your notes.'), findsOneWidget);
+    expect(app.library.find(_squat)!.notes, isNull);
+
+    repo.failUpdate = false;
+    await tester.tap(find.byTooltip('Try saving the notes again'));
+    await tester.pump();
+    expect(find.text('Couldn\'t save your notes.'), findsNothing);
+    expect((await _stored(app)).notes, 'Pins at 3');
+  });
+
+  testWidgets('a failed save on close is reported once the sheet is gone', (tester) async {
+    final app = await pumpApp(tester,
+        exerciseRepository: (db) => FlakyExerciseRepository(db)..failUpdate = true);
+    await _openSheet(tester, app);
+
+    await tester.enterText(_notes, 'Pins at 3');
+    await _closeSheet(tester);
+    expect(tester.takeException(), isNull);
+    expect(find.text('Couldn\'t save your notes for Back Squat.'), findsOneWidget);
+    expect(app.library.find(_squat)!.notes, isNull);
+  });
+
+  testWidgets('unsaved notes failing as the whole app closes report nothing', (tester) async {
+    final app = await pumpApp(tester,
+        exerciseRepository: (db) => FlakyExerciseRepository(db)..failUpdate = true);
+    await _openSheet(tester, app);
+    await tester.enterText(_notes, 'Pins at 3');
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(find.text('Couldn\'t save your notes.'), findsOneWidget);
+    // The test ends with the sheet open: tearing the app down disposes it,
+    // its last save fails, and there is no page left for a snackbar.
+  });
+
+  testWidgets('an autosave still running when the sheet closes reports its failure',
+      (tester) async {
+    late FlakyExerciseRepository repo;
+    final app = await pumpApp(tester,
+        exerciseRepository: (db) => repo = FlakyExerciseRepository(db)..updateGate = Completer());
+    await _openSheet(tester, app);
+
+    await tester.enterText(_notes, 'Pins at 3');
+    await tester.pump(const Duration(milliseconds: 600)); // the save starts, and waits
+    await _closeSheet(tester);
+    expect(find.text('Couldn\'t save your notes for Back Squat.'), findsNothing);
+
+    repo.failUpdate = true;
+    repo.updateGate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Couldn\'t save your notes for Back Squat.'), findsOneWidget);
+  });
+}

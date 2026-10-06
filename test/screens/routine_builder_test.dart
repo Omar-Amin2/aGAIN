@@ -1,0 +1,167 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/db/seed_data.dart';
+import 'package:workout_tracker/models/routine.dart';
+import 'package:workout_tracker/models/routine_exercise.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/screens/routine_builder_screen.dart';
+import 'package:workout_tracker/widgets/glass.dart';
+
+import '../support/fonts.dart';
+import '../support/harness.dart';
+
+final _routine = Routine(id: 'routine-full', name: 'Full body', createdAt: DateTime(2026));
+
+/// Items for [exerciseIds] in order, 3 × 10 at 20 kg, resting [rests] (90 s
+/// each by default).
+List<RoutineExercise> _items(List<String> exerciseIds, {List<int>? rests}) => [
+      for (var i = 0; i < exerciseIds.length; i++)
+        RoutineExercise(
+          id: 'item-$i',
+          routineId: _routine.id,
+          exerciseId: exerciseIds[i],
+          targetSets: 3,
+          targetReps: 10,
+          targetWeight: 20,
+          orderInRoutine: i,
+          restSeconds: rests?[i] ?? 90,
+        ),
+    ];
+
+/// Saves [_routine] with [items] and opens it in the builder.
+Future<AppHarness> _openBuilder(WidgetTester tester, List<RoutineExercise> items,
+    {Size size = phoneSize}) async {
+  final app = await pumpApp(tester, size: size);
+  await app.routines.save(_routine, items);
+  unawaited(openRoutineBuilder(tester.element(find.byType(MainShell)), routine: _routine));
+  await tester.pumpAndSettle();
+  expect(find.byType(RoutineBuilderScreen), findsOneWidget);
+  return app;
+}
+
+final _list = find.descendant(
+    of: find.byType(ReorderableListView), matching: find.byType(Scrollable)).first;
+
+/// The Sets, Reps and Weight fields on [exercise]'s card.
+Finder _fields(String exercise) => find.descendant(
+    of: find.ancestor(of: find.text(exercise), matching: find.byType(GlassPanel)).first,
+    matching: find.byType(TextFormField));
+
+void main() {
+  // Real glyph widths: with the test font the cards' tag rows overflow.
+  setUpAll(loadAppFonts);
+
+  testWidgets('an invalid field on a card scrolled off screen gives a snackbar, not an exception',
+      (tester) async {
+    // All ten seed exercises: the last cards are far below the first screen.
+    final app = await _openBuilder(tester, _items([for (final e in seedExercises) e.id]));
+    const last = 'Cable Crunch';
+    expect(seedExercises.last.name, last);
+
+    await tester.scrollUntilVisible(find.text(last), 300, scrollable: _list);
+    await tester.enterText(_fields(last).at(0), '');
+    await tester.pump();
+    // The keyboard goes away (as a drag does), then the lifter scrolls back up.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    tester.state<ScrollableState>(_list).position.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(find.text(last), findsNothing, reason: 'the card is no longer built');
+
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Check the sets for $last.'), findsOneWidget);
+    expect(find.byType(RoutineBuilderScreen), findsOneWidget, reason: 'nothing was saved');
+    // The card is scrolled into view, with the field's own message.
+    expect(find.text(last).hitTestable(), findsOneWidget);
+    expect(find.text('Whole number'), findsOneWidget);
+    expect(app.routines.itemsFor(_routine.id).last.targetSets, 3);
+
+    // Fixing it takes the snackbar off the Save button.
+    await tester.enterText(_fields(last).at(0), '4');
+    await tester.pumpAndSettle();
+    expect(find.text('Check the sets for $last.'), findsNothing);
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RoutineBuilderScreen), findsNothing);
+    final saved = app.routines.itemsFor(_routine.id);
+    expect(saved.map((i) => i.targetSets), [...List.filled(9, 3), 4]);
+  });
+
+  testWidgets('an empty name scrolled off screen is named and brought back into view',
+      (tester) async {
+    await _openBuilder(tester, _items([for (final e in seedExercises) e.id]));
+    await tester.enterText(find.widgetWithText(TextFormField, 'Full body'), '');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    await tester.scrollUntilVisible(find.text('Cable Crunch'), 300, scrollable: _list);
+    final position = tester.state<ScrollableState>(_list).position;
+    expect(position.pixels, greaterThan(1000));
+
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Give the routine a name.'), findsOneWidget);
+    expect(position.pixels, 0);
+    expect(find.text('Name is required').hitTestable(), findsOneWidget);
+    expect(find.byType(RoutineBuilderScreen), findsOneWidget);
+  });
+
+  testWidgets("switching rest modes keeps each exercise's own rest", (tester) async {
+    // Tall enough that all three cards are on screen.
+    final app = await _openBuilder(tester,
+        _items(['seed-bench-press', 'seed-overhead-press', 'seed-tricep-pushdown'],
+            rests: [90, 120, 180]),
+        size: const Size(390, 1300));
+    // Different rests, so the builder opens on Per exercise.
+    expect(find.text('Set the rest on each exercise below.'), findsOneWidget);
+    for (final t in ['1:30', '2:00', '3:00']) {
+      expect(find.text(t), findsOneWidget);
+    }
+
+    await tester.tap(find.text('One for all'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Per exercise'));
+    await tester.pumpAndSettle();
+    for (final t in ['1:30', '2:00', '3:00']) {
+      expect(find.text(t), findsOneWidget, reason: '$t survives the round trip');
+    }
+
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RoutineBuilderScreen), findsNothing);
+    expect(app.routines.itemsFor(_routine.id).map((i) => i.restSeconds), [90, 120, 180]);
+  });
+
+  testWidgets('exercises without a rest of their own follow the shared one', (tester) async {
+    final app = await _openBuilder(
+        tester, _items(['seed-bench-press', 'seed-overhead-press'], rests: [120, 120]));
+    expect(find.text('Every exercise'), findsOneWidget);
+    expect(find.text('2:00'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Longer rest'));
+    await tester.pump();
+    await tester.tap(find.text('Per exercise'));
+    await tester.pumpAndSettle();
+    expect(find.text('2:15'), findsNWidgets(2), reason: 'both follow the shared 2:15');
+
+    // Bench gets its own time; the shared one then moves without it.
+    await tester.tap(find.byTooltip('Longer rest').first);
+    await tester.pump();
+    await tester.tap(find.text('One for all'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Shorter rest'));
+    await tester.pump();
+    await tester.tap(find.text('Per exercise'));
+    await tester.pumpAndSettle();
+    expect(find.text('2:30'), findsOneWidget);
+    expect(find.text('2:00'), findsOneWidget);
+
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(app.routines.itemsFor(_routine.id).map((i) => i.restSeconds), [150, 120]);
+  });
+}

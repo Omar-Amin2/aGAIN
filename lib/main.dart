@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
@@ -21,6 +22,7 @@ import 'state/auth_controller.dart';
 import 'state/goal_store.dart';
 import 'state/history_store.dart';
 import 'state/library_store.dart';
+import 'state/rest_timer_controller.dart';
 import 'state/routine_store.dart';
 import 'state/settings_controller.dart';
 
@@ -50,6 +52,7 @@ Future<void> main() async {
   // `flutter run --dart-define=DEMO_DATA=true`: sample data for demos.
   final seededDemo = DemoSeeder.enabled && await DemoSeeder(db).seedIfEmpty();
 
+  final settings = SettingsController(prefs);
   final auth = AuthController(UserRepository(db), prefs);
   final library = LibraryStore(exerciseRepo, photos);
   final routines = RoutineStore(routineRepo);
@@ -76,21 +79,53 @@ Future<void> main() async {
 
   runApp(
     MultiProvider(
-      providers: [
-        Provider.value(value: dbHelper),
-        Provider.value(value: photos),
-        Provider.value(value: demos),
-        Provider.value(value: restAlerts),
-        Provider.value(value: sessionRepo),
-        Provider.value(value: profileRepo),
-        ChangeNotifierProvider.value(value: SettingsController(prefs)),
-        ChangeNotifierProvider.value(value: auth),
-        ChangeNotifierProvider.value(value: library),
-        ChangeNotifierProvider.value(value: routines),
-        ChangeNotifierProvider.value(value: history),
-        ChangeNotifierProvider.value(value: goals),
-      ],
+      providers: appProviders(
+        dbHelper: dbHelper,
+        photos: photos,
+        demos: demos,
+        restAlerts: restAlerts,
+        sessionRepo: sessionRepo,
+        profileRepo: profileRepo,
+        settings: settings,
+        auth: auth,
+        library: library,
+        routines: routines,
+        history: history,
+        goals: goals,
+      ),
       child: const WorkoutTrackerApp(),
     ),
   );
 }
+
+/// Everything the widget tree reads. The test harness builds the app from
+/// this same list, so tests run against the app's real dependencies.
+List<SingleChildWidget> appProviders({
+  required DatabaseHelper dbHelper,
+  required PhotoService photos,
+  required DemoService demos,
+  required RestAlerts restAlerts,
+  required SessionRepository sessionRepo,
+  required ProfileRepository profileRepo,
+  required SettingsController settings,
+  required AuthController auth,
+  required LibraryStore library,
+  required RoutineStore routines,
+  required HistoryStore history,
+  required GoalStore goals,
+}) =>
+    [
+      Provider.value(value: dbHelper),
+      Provider.value(value: photos),
+      Provider.value(value: demos),
+      // Typed as the interface so tests can provide a fake.
+      Provider<RestAlerts>.value(value: restAlerts),
+      Provider.value(value: sessionRepo),
+      Provider.value(value: profileRepo),
+      ChangeNotifierProvider.value(value: settings),
+      ChangeNotifierProvider.value(value: auth),
+      ChangeNotifierProvider.value(value: library),
+      ChangeNotifierProvider.value(value: routines),
+      ChangeNotifierProvider.value(value: history),
+      ChangeNotifierProvider.value(value: goals),
+    ];

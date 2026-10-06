@@ -51,12 +51,24 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
   Future<void> _createCustom() async {
     final created = await showGlassSheet<Exercise>(
       context,
-      builder: (_) => _NewExerciseForm(initialGroup: _group),
+      builder: (_) => _NewExerciseForm(
+        initialName: _nameFromQuery(_search.text),
+        initialGroup: _group,
+      ),
     );
     if (created != null && widget.pickMode) {
       setState(() => _selected.add(created));
     }
   }
+
+  /// What was searched for, as a name: "cable fly" becomes "Cable Fly".
+  /// Letters after the first are kept, so "DB row" stays "DB Row".
+  static String _nameFromQuery(String query) => query
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((w) => w.isNotEmpty)
+      .map((w) => w[0].toUpperCase() + w.substring(1))
+      .join(' ');
 
   @override
   Widget build(BuildContext context) {
@@ -284,7 +296,11 @@ class _ExerciseRow extends StatelessWidget {
 }
 
 class _NewExerciseForm extends StatefulWidget {
-  const _NewExerciseForm({this.initialGroup});
+  const _NewExerciseForm({this.initialName = '', this.initialGroup});
+
+  /// Prefilled from the search, so a lifter who searched for an exercise
+  /// that isn't there doesn't type its name twice.
+  final String initialName;
   final String? initialGroup;
 
   @override
@@ -293,10 +309,11 @@ class _NewExerciseForm extends StatefulWidget {
 
 class _NewExerciseFormState extends State<_NewExerciseForm> {
   final _form = GlobalKey<FormState>();
-  final _name = TextEditingController();
+  late final _name = TextEditingController(text: widget.initialName);
   late String _group = widget.initialGroup ?? MuscleGroups.chest;
   String _equipment = EquipmentTypes.all.first;
   bool _saving = false;
+  String? _error;
 
   @override
   void dispose() {
@@ -305,15 +322,28 @@ class _NewExerciseFormState extends State<_NewExerciseForm> {
   }
 
   Future<void> _save() async {
-    if (!_form.currentState!.validate()) return;
-    setState(() => _saving = true);
+    if (_saving || !_form.currentState!.validate()) return;
+    final store = context.read<LibraryStore>();
     final nav = Navigator.of(context);
-    final e = await context.read<LibraryStore>().addCustom(
-          name: _name.text,
-          muscleGroup: _group,
-          equipmentType: _equipment,
-        );
-    nav.pop(e);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final e = await store.addCustom(
+        name: _name.text,
+        muscleGroup: _group,
+        equipmentType: _equipment,
+      );
+      nav.pop(e);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = 'Couldn\'t create the exercise. Try again.';
+        });
+      }
+    }
   }
 
   @override
@@ -354,6 +384,10 @@ class _NewExerciseFormState extends State<_NewExerciseForm> {
               ],
               onChanged: (v) => setState(() => _equipment = v!),
             ),
+            if (_error != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              InlineError(_error!),
+            ],
             const SizedBox(height: AppSpacing.xl),
             PrimaryButton(label: 'Create exercise', loading: _saving, onPressed: _save),
           ],

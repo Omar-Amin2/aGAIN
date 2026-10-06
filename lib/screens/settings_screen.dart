@@ -131,18 +131,24 @@ class SettingsScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: AppSpacing.md),
                         Divider(color: p.glassBorder),
-                        SwitchListTile.adaptive(
-                          contentPadding: EdgeInsets.zero,
-                          title: const Text('Dark mode'),
-                          subtitle: Text(
-                            'Light glass themes arrive in Phase 3',
-                            style: TextStyle(
-                              color: p.textTertiary,
-                              fontSize: 12,
+                        // List tiles paint their ink on the nearest Material,
+                        // which the panel's fill would hide (a debug-mode
+                        // error since the Flutter upgrade).
+                        Material(
+                          type: MaterialType.transparency,
+                          child: SwitchListTile.adaptive(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('Dark mode'),
+                            subtitle: Text(
+                              'Light glass themes arrive in Phase 3',
+                              style: TextStyle(
+                                color: p.textTertiary,
+                                fontSize: 12,
+                              ),
                             ),
+                            value: true,
+                            onChanged: null,
                           ),
-                          value: true,
-                          onChanged: null,
                         ),
                       ],
                     ),
@@ -197,33 +203,39 @@ class SettingsScreen extends StatelessWidget {
                             ),
                           ],
                         ),
-                        SwitchListTile.adaptive(
-                          contentPadding: EdgeInsets.zero,
-                          activeTrackColor: p.success,
-                          title: const Text('Alert when rest ends'),
-                          subtitle: Text(
-                            'Even with the phone locked',
-                            style: TextStyle(
-                              color: p.textTertiary,
-                              fontSize: 12,
+                        Material(
+                          type: MaterialType.transparency,
+                          child: SwitchListTile.adaptive(
+                            contentPadding: EdgeInsets.zero,
+                            activeTrackColor: p.success,
+                            title: const Text('Alert when rest ends'),
+                            subtitle: Text(
+                              'Even with the phone locked',
+                              style: TextStyle(
+                                color: p.textTertiary,
+                                fontSize: 12,
+                              ),
                             ),
+                            value: settings.restAlerts,
+                            onChanged: settings.setRestAlerts,
                           ),
-                          value: settings.restAlerts,
-                          onChanged: settings.setRestAlerts,
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         Divider(color: p.glassBorder),
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.language_rounded),
-                          title: const Text('Language'),
-                          trailing: Text(
-                            'English',
-                            style: TextStyle(color: p.textSecondary),
-                          ),
-                          onTap: () => showSnack(
-                            context,
-                            'More languages are coming in a later phase.',
+                        Material(
+                          type: MaterialType.transparency,
+                          child: ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.language_rounded),
+                            title: const Text('Language'),
+                            trailing: Text(
+                              'English',
+                              style: TextStyle(color: p.textSecondary),
+                            ),
+                            onTap: () => showSnack(
+                              context,
+                              'More languages are coming in a later phase.',
+                            ),
                           ),
                         ),
                       ],
@@ -253,7 +265,7 @@ class SettingsScreen extends StatelessWidget {
                   GlassButton(
                     label: 'Log out',
                     icon: Icons.logout_rounded,
-                    color: p.danger,
+                    color: p.dangerText,
                     expand: true,
                     onPressed: () async {
                       final ok = await confirmDialog(

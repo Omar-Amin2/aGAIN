@@ -336,7 +336,7 @@ class _GoalsSection extends StatelessWidget {
             ),
             child: Text(
               '+ Add goal',
-              style: TextStyle(color: p.accent, fontWeight: FontWeight.w600),
+              style: TextStyle(color: p.accentText, fontWeight: FontWeight.w600),
             ),
           ),
         ),
@@ -458,6 +458,11 @@ class _NewGoalFormState extends State<_NewGoalForm> {
   final _value = TextEditingController();
   GoalType _type = GoalType.weeklySessionCount;
   String? _exerciseId;
+  bool _saving = false;
+  String? _error;
+
+  /// Most workouts a week a goal can ask for.
+  static const _maxPerWeek = 14;
 
   @override
   void dispose() {
@@ -466,18 +471,36 @@ class _NewGoalFormState extends State<_NewGoalForm> {
   }
 
   Future<void> _save() async {
-    if (!_form.currentState!.validate()) return;
+    if (_saving || !_form.currentState!.validate()) return;
     final unit = context.read<SettingsController>().unit;
-    final raw = Validators.parseDouble(_value.text)!;
+    final store = context.read<GoalStore>();
     final nav = Navigator.of(context);
-    await context.read<GoalStore>().add(
-      type: _type,
-      targetValue: _type == GoalType.targetOneRepMax
-          ? unit.toKg(raw)
-          : raw.roundToDouble(),
-      exerciseId: _exerciseId,
-    );
-    nav.pop();
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final double target = _type == GoalType.targetOneRepMax
+          ? unit.toKg(Validators.parseDouble(_value.text)!)
+          : int.parse(_value.text.trim()).toDouble();
+      await store.add(type: _type, targetValue: target, exerciseId: _exerciseId);
+      nav.pop();
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = 'Couldn\'t save the goal. Try again.';
+        });
+      }
+    }
+  }
+
+  String? _validateTarget(String? v) {
+    if (v == null || v.trim().isEmpty) return 'Enter a target';
+    return _type == GoalType.targetOneRepMax
+        ? Validators.optionalPositiveDouble(v, max: 1000)
+        // The database refuses 0, so 0.4 must not round down to it.
+        : Validators.wholeNumber(v, max: _maxPerWeek);
   }
 
   @override
@@ -530,15 +553,14 @@ class _NewGoalFormState extends State<_NewGoalForm> {
                     ? 'Target 1RM (${unit.label})'
                     : 'Workouts per week',
               ),
-              validator: (v) =>
-                  Validators.optionalPositiveDouble(
-                    v,
-                    max: isOneRm ? 1000 : 14,
-                  ) ??
-                  ((v == null || v.trim().isEmpty) ? 'Enter a target' : null),
+              validator: _validateTarget,
             ),
+            if (_error != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              InlineError(_error!),
+            ],
             const SizedBox(height: AppSpacing.xl),
-            PrimaryButton(label: 'Save goal', onPressed: _save),
+            PrimaryButton(label: 'Save goal', loading: _saving, onPressed: _save),
           ],
         ),
       ),

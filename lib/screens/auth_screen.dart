@@ -167,7 +167,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       const SizedBox(height: AppSpacing.md),
                       Text(_error!,
                           textAlign: TextAlign.center,
-                          style: TextStyle(color: p.danger)),
+                          style: TextStyle(color: p.dangerText)),
                     ],
                     const SizedBox(height: AppSpacing.xl),
                     PrimaryButton(

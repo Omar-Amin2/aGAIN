@@ -1,6 +1,8 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+import '../config/rest_limits.dart';
 import '../db/repositories/session_repository.dart';
 import '../models/exercise.dart';
 import '../models/routine.dart';
@@ -33,7 +35,6 @@ class SessionExercise {
 
   /// Kilograms.
   double draftWeight;
-  double? draftRpe;
 
   /// Entries grouped by set number, in order.
   List<List<SetEntry>> get groups {
@@ -70,6 +71,23 @@ class SessionExercise {
   }
 }
 
+/// A set [ActiveSessionController.logNext] has put on screen, and how its
+/// write went.
+class LogOutcome {
+  const LogOutcome._({this.entry, this.restSeconds, required this.saved});
+
+  /// The new entry, or null when the draft was invalid and nothing was logged.
+  final SetEntry? entry;
+
+  /// Rest to start now, or null: no rest after the first side of a
+  /// single-side set, because the other side comes straight after.
+  final int? restSeconds;
+
+  /// Completes with null once the set is stored, or with a message to show
+  /// when it wasn't (the set has then been taken back off the screen).
+  final Future<String?> saved;
+}
+
 /// Drives a workout in progress. The session row is written when the workout
 /// starts and each set is written as it is logged, so nothing is lost if the
 /// app is closed mid-workout; such a session can be resumed later.
@@ -83,8 +101,24 @@ class ActiveSessionController extends ChangeNotifier {
   final String title;
   final List<SessionExercise> exercises;
   final Map<String, SetEntry> _lastSets = {};
-  int _defaultRest = RoutineExercise.defaultRestSeconds;
+  int _defaultRest = RestLimits.fallback;
   bool _closed = false;
+
+  /// Exercises with a set being written; a second tap meanwhile is ignored.
+  final Set<SessionExercise> _inFlight = {};
+
+  /// Inserts still running, by entry id. Each completes with whether the set
+  /// was stored.
+  final Map<String, Future<bool>> _pendingSaves = {};
+
+  /// Bumped per rating, by entry id, so a failed rating only rolls back if
+  /// no newer one has replaced it.
+  final Map<String, int> _ratingVersions = {};
+
+  /// The RPE last known to be in the database, by entry id, for entries
+  /// that have been rated. A failed rating rolls back to it, not to what was
+  /// on screen, which may have been another rating still being written.
+  final Map<String, double?> _storedRpe = {};
 
   bool get isFreeform => session.routineId == null;
   int get totalSets => exercises.fold(0, (n, e) => n + e.completedSets);
@@ -106,11 +140,11 @@ class ActiveSessionController extends ChangeNotifier {
     List<RoutineExercise> items = const [],
     required Map<String, Exercise> library,
     Map<String, SetEntry> lastSetByExercise = const {},
-    int defaultRestSeconds = RoutineExercise.defaultRestSeconds,
+    int defaultRestSeconds = RestLimits.fallback,
   }) async {
     final session = WorkoutSession(
       id: _uuid.v4(),
-      date: DateTime.now(),
+      date: clock.now(),
       durationSeconds: 0,
       routineId: routine?.id,
     );
@@ -137,7 +171,7 @@ class ActiveSessionController extends ChangeNotifier {
     List<RoutineExercise> items = const [],
     required Map<String, Exercise> library,
     Map<String, SetEntry> lastSetByExercise = const {},
-    int defaultRestSeconds = RoutineExercise.defaultRestSeconds,
+    int defaultRestSeconds = RestLimits.fallback,
   }) {
     final exercises = <SessionExercise>[
       for (final item in items)
@@ -192,47 +226,112 @@ class ActiveSessionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void updateDraft(SessionExercise e, {int? reps, double? weight, double? rpe, bool clearRpe = false}) {
+  void updateDraft(SessionExercise e, {int? reps, double? weight}) {
     if (reps != null) e.draftReps = reps;
     if (weight != null) e.draftWeight = weight;
-    if (clearRpe) {
-      e.draftRpe = null;
-    } else if (rpe != null) {
-      e.draftRpe = rpe;
-    }
     notifyListeners();
   }
 
-  /// Logs the current draft into [setNumber] (and [side] for single-side
-  /// exercises). Updates the UI first (so it feels instant) and rolls back
-  /// if the write fails. Returns an error message, or null.
-  Future<String?> logSet(SessionExercise e, {required int setNumber, Side? side}) async {
-    if (e.draftReps <= 0) return 'Reps must be at least 1.';
-    if (e.draftWeight < 0) return 'Weight can\'t be negative.';
-    final rpe = e.draftRpe;
-    if (rpe != null && (rpe < 1 || rpe > 10)) return 'RPE must be 1–10.';
+  /// Logs the draft into the next slot of [e]: the next set number, or for a
+  /// single-side exercise the other side of the current set. The slot is
+  /// worked out now, from the sets already logged, not when the card was
+  /// built. [exercise] is the exercise as currently edited (single-side
+  /// and weaker side can change mid-workout); it defaults to [e]'s.
+  ///
+  /// The set shows at once and is rolled back if the write fails. Returns
+  /// null, logging nothing, while an earlier set of [e] is still being
+  /// written, so a double tap logs one set.
+  LogOutcome? logNext(SessionExercise e, {Exercise? exercise}) {
+    if (_inFlight.contains(e)) return null;
+    final error = e.draftReps <= 0
+        ? 'Reps must be at least 1.'
+        : e.draftWeight < 0
+            ? 'Weight can\'t be negative.'
+            : null;
+    if (error != null) return LogOutcome._(saved: Future.value(error));
 
+    final ex = exercise ?? e.exercise;
+    final slot = e.nextSlot(unilateral: ex.isUnilateral, weakerSide: ex.weakerSide);
+    final firstSide = slot.side != null && !e.sets.any((s) => s.setNumber == slot.setNumber);
     final entry = SetEntry(
       id: _uuid.v4(),
       sessionId: session.id,
       exerciseId: e.exercise.id,
       actualReps: e.draftReps,
       actualWeight: e.draftWeight,
-      rpe: rpe,
-      setNumber: setNumber,
-      side: side,
+      setNumber: slot.setNumber,
+      side: slot.side,
     );
     e.sets.add(entry);
-    e.draftRpe = null;
+    _inFlight.add(e);
     notifyListeners();
+
+    final stored = _insert(entry).whenComplete(() {
+      _inFlight.remove(e);
+      _pendingSaves.remove(entry.id);
+    });
+    _pendingSaves[entry.id] = stored;
+    return LogOutcome._(
+      entry: entry,
+      restSeconds: firstSide ? null : e.restSeconds,
+      saved: stored.then((ok) {
+        if (ok) return null;
+        e.sets.removeWhere((s) => s.id == entry.id);
+        notifyListeners();
+        return 'Couldn\'t save that set. Please try again.';
+      }),
+    );
+  }
+
+  Future<bool> _insert(SetEntry entry) async {
     try {
       await _repo.insertSet(entry);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Rates the newest entry of [e] (the set just logged) with [rpe], or
+  /// clears its rating when null. Updates the screen first and, if the write
+  /// fails, goes back to the stored rating. If that set is still being
+  /// inserted, waits for it, so the rating isn't written to a row that
+  /// doesn't exist yet. Returns an error message, or null. A rating that a
+  /// newer one has replaced reports nothing: the newer one decides what
+  /// shows.
+  Future<String?> rateLastSet(SessionExercise e, double? rpe) async {
+    if (e.sets.isEmpty) return 'Log a set first.';
+    if (rpe != null && (rpe < 1 || rpe > 10)) return 'RPE must be 1–10.';
+    final before = e.sets.last;
+    final id = before.id;
+    // The first rating of an entry finds the stored value on screen: the
+    // insert wrote it (or the database had it, for a resumed workout).
+    _storedRpe.putIfAbsent(id, () => before.rpe);
+    final version = _ratingVersions[id] = (_ratingVersions[id] ?? 0) + 1;
+    _replace(e, id, (s) => s.copyWith(rpe: () => rpe));
+    notifyListeners();
+
+    // A failed insert rolls the set back and reports it already.
+    if (!await (_pendingSaves[id] ?? Future.value(true))) return null;
+    final rated = e.sets.where((s) => s.id == id).firstOrNull;
+    if (rated == null) return null; // deleted meanwhile
+    try {
+      await _repo.updateSet(rated.copyWith(rpe: () => rpe));
+      _storedRpe[id] = rpe;
       return null;
     } catch (_) {
-      e.sets.remove(entry);
+      if (_ratingVersions[id] != version) return null;
+      final stored = _storedRpe[id];
+      _replace(e, id, (s) => s.copyWith(rpe: () => stored));
       notifyListeners();
-      return 'Couldn\'t save that set. Please try again.';
+      return 'Couldn\'t save the RPE. Please try again.';
     }
+  }
+
+  /// Swaps the entry [id] of [e] for [change] of it, if it's still there.
+  void _replace(SessionExercise e, String id, SetEntry Function(SetEntry) change) {
+    final i = e.sets.indexWhere((s) => s.id == id);
+    if (i >= 0) e.sets[i] = change(e.sets[i]);
   }
 
   /// Deletes a whole set (both sides of a single-side set) and renumbers the
@@ -254,22 +353,28 @@ class ActiveSessionController extends ChangeNotifier {
   }
 
   /// Saves the duration and marks the workout finished. A session with no
-  /// sets is discarded instead. Returns true if a session was saved.
+  /// sets is discarded instead. Returns true if a session was saved. Throws
+  /// if the write fails; the workout then stays open, so it can be retried.
   Future<bool> finish() async {
     if (_closed) return false;
-    _closed = true;
+    // A set still being written decides whether there is anything to save.
+    await Future.wait(_pendingSaves.values);
     if (!hasEntries) {
       await _repo.deleteSession(session.id);
+      _closed = true;
       return false;
     }
-    final now = DateTime.now();
+    final now = clock.now();
     await _repo.finishSession(session.id, now.difference(session.date).inSeconds, now);
+    _closed = true;
     return true;
   }
 
+  /// Deletes the workout and its sets. Throws if the write fails.
   Future<void> discard() async {
     if (_closed) return;
-    _closed = true;
+    await Future.wait(_pendingSaves.values);
     await _repo.deleteSession(session.id);
+    _closed = true;
   }
 }

@@ -27,6 +27,16 @@ Future<void> openRoutineBuilder(BuildContext context, {Routine? routine}) {
   );
 }
 
+/// A target on an exercise card, as the save check names it.
+enum _Target {
+  sets('sets'),
+  reps('reps'),
+  weight('weight');
+
+  const _Target(this.noun);
+  final String noun;
+}
+
 /// Editable row state for one exercise in the routine.
 class _Draft {
   _Draft({
@@ -35,17 +45,37 @@ class _Draft {
     required int reps,
     required String weight,
     required this.restSeconds,
+    this.ownRest = false,
   })  : key = UniqueKey(),
+        cardKey = GlobalKey(),
         sets = TextEditingController(text: '$sets'),
         reps = TextEditingController(text: '$reps'),
         weight = TextEditingController(text: weight);
 
   final Key key;
+
+  /// On the card, so save can scroll to it. Null context while the card is
+  /// scrolled far enough away that the list hasn't built it.
+  final GlobalKey cardKey;
   final String exerciseId;
   final TextEditingController sets;
   final TextEditingController reps;
   final TextEditingController weight;
   int restSeconds;
+
+  /// Whether [restSeconds] is this exercise's own: set on its card, or
+  /// loaded from a routine whose exercises rest differently. Otherwise it
+  /// follows the time for every exercise.
+  bool ownRest;
+
+  /// The first target that won't save, or null. It reads the controllers,
+  /// not the form: a card scrolled off screen has no fields in the form.
+  _Target? get invalidTarget {
+    if (Validators.positiveInt(sets.text) != null) return _Target.sets;
+    if (Validators.positiveInt(reps.text) != null) return _Target.reps;
+    if (Validators.nonNegativeDouble(weight.text) != null) return _Target.weight;
+    return null;
+  }
 
   void dispose() {
     sets.dispose();
@@ -67,6 +97,8 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
   static const _uuid = Uuid();
 
   final _form = GlobalKey<FormState>();
+  final _nameKey = GlobalKey();
+  final _scroll = ScrollController();
   late final TextEditingController _name;
   late final WeightUnit _unit;
   final List<_Draft> _drafts = [];
@@ -77,6 +109,10 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
   bool _saving = false;
   bool _dirty = false;
 
+  /// A snackbar names a field to fix. It floats over the Save button, so
+  /// the first edit takes it away.
+  bool _problemShown = false;
+
   bool get _isEdit => widget.routine != null;
 
   @override
@@ -85,10 +121,13 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     final settings = context.read<SettingsController>();
     _unit = settings.unit;
     _sharedRest = settings.defaultRestSeconds;
-    _name = TextEditingController(text: widget.routine?.name ?? '')
-      ..addListener(_markDirty);
+    _name = TextEditingController(text: widget.routine?.name ?? '');
     if (_isEdit) {
       final items = context.read<RoutineStore>().itemsFor(widget.routine!.id);
+      // Existing routine: "one for all" if every exercise shares a rest time.
+      final rests = items.map((i) => i.restSeconds).toSet();
+      _restForAll = rests.length <= 1;
+      if (rests.length == 1) _sharedRest = rests.single;
       for (final i in items) {
         _drafts.add(_Draft(
           exerciseId: i.exerciseId,
@@ -96,25 +135,29 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
           reps: i.targetReps,
           weight: formatNumber(_unit.fromKg(i.targetWeight)),
           restSeconds: i.restSeconds,
+          ownRest: !_restForAll,
         ));
       }
-      // Existing routine: "one for all" if every exercise shares a rest time.
-      final rests = items.map((i) => i.restSeconds).toSet();
-      _restForAll = rests.length <= 1;
-      if (rests.length == 1) _sharedRest = rests.single;
     }
   }
 
   @override
   void dispose() {
     _name.dispose();
+    _scroll.dispose();
     for (final d in _drafts) {
       d.dispose();
     }
     super.dispose();
   }
 
-  void _markDirty() => _dirty = true;
+  void _edited() {
+    _dirty = true;
+    if (_problemShown) {
+      _problemShown = false;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    }
+  }
 
   Future<void> _addExercises() async {
     final picked = await Navigator.of(context).push<List<Exercise>>(
@@ -149,36 +192,58 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     FocusScope.of(context).unfocus();
-    if (!_form.currentState!.validate()) return;
-    if (_drafts.isEmpty) {
-      showSnack(context, 'Add at least one exercise.');
-      return;
-    }
     final store = context.read<RoutineStore>();
     final demos = context.read<DemoService>();
     final library = context.read<LibraryStore>();
     final nav = Navigator.of(context);
-    final routine = Routine(
-      id: widget.routine?.id ?? _uuid.v4(),
-      name: _name.text.trim(),
-      createdAt: widget.routine?.createdAt ?? DateTime.now(),
-    );
-    final items = [
-      for (var i = 0; i < _drafts.length; i++)
-        RoutineExercise(
-          id: _uuid.v4(),
-          routineId: routine.id,
-          exerciseId: _drafts[i].exerciseId,
-          targetSets: int.parse(_drafts[i].sets.text.trim()),
-          targetReps: int.parse(_drafts[i].reps.text.trim()),
-          targetWeight: _unit.toKg(Validators.parseDouble(_drafts[i].weight.text)!),
-          restSeconds: _restForAll ? _sharedRest : _drafts[i].restSeconds,
-          orderInRoutine: i,
-        ),
-    ];
+
+    // Marks every field that is built. Cards far off screen aren't, so the
+    // drafts themselves decide, top to bottom.
+    _form.currentState!.validate();
+    if (Validators.required(_name.text) != null) {
+      showSnack(context, 'Give the routine a name.');
+      _problemShown = true;
+      await _reveal(_nameKey, -1);
+      return;
+    }
+    if (_drafts.isEmpty) {
+      showSnack(context, 'Add at least one exercise.');
+      return;
+    }
+    final bad = _drafts.indexWhere((d) => d.invalidTarget != null);
+    if (bad >= 0) {
+      final d = _drafts[bad];
+      final name = library.find(d.exerciseId)?.name ?? 'exercise ${bad + 1}';
+      showSnack(context, 'Check the ${d.invalidTarget!.noun} for $name.');
+      _problemShown = true;
+      await _reveal(d.cardKey, bad);
+      // The card may have just been built: show its field's message too.
+      _form.currentState?.validate();
+      return;
+    }
+
     setState(() => _saving = true);
     try {
+      final routine = Routine(
+        id: widget.routine?.id ?? _uuid.v4(),
+        name: _name.text.trim(),
+        createdAt: widget.routine?.createdAt ?? DateTime.now(),
+      );
+      final items = [
+        for (var i = 0; i < _drafts.length; i++)
+          RoutineExercise(
+            id: _uuid.v4(),
+            routineId: routine.id,
+            exerciseId: _drafts[i].exerciseId,
+            targetSets: int.parse(_drafts[i].sets.text.trim()),
+            targetReps: int.parse(_drafts[i].reps.text.trim()),
+            targetWeight: _unit.toKg(Validators.parseDouble(_drafts[i].weight.text)!),
+            restSeconds: _restForAll ? _sharedRest : _drafts[i].restSeconds,
+            orderInRoutine: i,
+          ),
+      ];
       await store.save(routine, items);
       demos.prefetch(items.map((i) => library.find(i.exerciseId)).whereType<Exercise>());
       _dirty = false;
@@ -187,6 +252,37 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
       if (mounted) showSnack(context, 'Couldn\'t save the routine.');
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  /// Scrolls [key]'s widget into view. The list builds cards lazily, so
+  /// while card [index] isn't built it jumps a screen at a time toward it.
+  Future<void> _reveal(GlobalKey key, int index) async {
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 250);
+    // Far more screens than any routine has; it only guards the loop.
+    for (var jumps = 0; jumps < 100 && mounted; jumps++) {
+      final target = key.currentContext;
+      if (target != null && target.mounted) {
+        await Scrollable.ensureVisible(target,
+            alignment: 0.1, duration: duration, curve: Curves.easeOut);
+        return;
+      }
+      if (!_scroll.hasClients) return;
+      final built = [
+        for (var i = 0; i < _drafts.length; i++)
+          if (_drafts[i].cardKey.currentContext != null) i,
+      ];
+      final position = _scroll.position;
+      final forward = built.isEmpty
+          ? position.pixels < position.maxScrollExtent
+          : index > built.last;
+      final next = (position.pixels + (forward ? 1 : -1) * position.viewportDimension)
+          .clamp(position.minScrollExtent, position.maxScrollExtent);
+      if (next == position.pixels) return;
+      position.jumpTo(next);
+      await WidgetsBinding.instance.endOfFrame;
     }
   }
 
@@ -244,13 +340,14 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                     GlassIconButton(
                       icon: Icons.delete_outline_rounded,
                       tooltip: 'Delete routine',
-                      color: context.palette.danger,
+                      color: context.palette.dangerText,
                       onPressed: _delete,
                     ),
                 ],
               ),
               Expanded(
                 child: ReorderableListView.builder(
+                  scrollController: _scroll,
                   keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                   // Top inset leaves room for the name field's floating label.
                   padding: const EdgeInsets.fromLTRB(
@@ -260,8 +357,10 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       TextFormField(
+                        key: _nameKey,
                         controller: _name,
                         textCapitalization: TextCapitalization.sentences,
+                        onChanged: (_) => _edited(),
                         style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
                         decoration: const InputDecoration(
                           labelText: 'Routine name',
@@ -278,13 +377,10 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                               values: const [true, false],
                               selected: _restForAll,
                               labelOf: (v) => v ? 'One for all' : 'Per exercise',
+                              // Switching modes never rewrites an exercise's
+                              // own time; those without one already follow
+                              // the shared time.
                               onChanged: (v) => setState(() {
-                                if (!v) {
-                                  // Start each exercise from the shared value.
-                                  for (final d in _drafts) {
-                                    d.restSeconds = _sharedRest;
-                                  }
-                                }
                                 _restForAll = v;
                                 _dirty = true;
                               }),
@@ -301,6 +397,9 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                                     seconds: _sharedRest,
                                     onChanged: (v) => setState(() {
                                       _sharedRest = v;
+                                      for (final d in _drafts) {
+                                        if (!d.ownRest) d.restSeconds = v;
+                                      }
                                       _dirty = true;
                                     }),
                                   ),
@@ -345,17 +444,19 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                       key: d.key,
                       padding: const EdgeInsets.only(bottom: AppSpacing.md),
                       child: exercise == null
-                          ? const SizedBox.shrink()
+                          ? SizedBox.shrink(key: d.cardKey)
                           : _ExerciseTargetCard(
+                              key: d.cardKey,
                               index: i,
                               draft: d,
                               exercise: exercise,
                               unit: _unit,
                               onRemove: () => _remove(d),
-                              onChanged: _markDirty,
+                              onChanged: _edited,
                               showRest: !_restForAll,
                               onRestChanged: (v) => setState(() {
                                 d.restSeconds = v;
+                                d.ownRest = true;
                                 _dirty = true;
                               }),
                             ),
@@ -383,6 +484,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
 
 class _ExerciseTargetCard extends StatelessWidget {
   const _ExerciseTargetCard({
+    super.key,
     required this.index,
     required this.draft,
     required this.exercise,

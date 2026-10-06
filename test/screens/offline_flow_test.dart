@@ -1,0 +1,41 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/screens/active_session_screen.dart';
+import 'package:workout_tracker/screens/history_screen.dart';
+import 'package:workout_tracker/screens/trends_screen.dart';
+
+import '../support/harness.dart';
+
+void main() {
+  // The P0 airplane-mode check. The harness has no network: every demo
+  // download fails, and nothing else may reach out.
+  testWidgets('offline: start, log, finish, then History and Trends show the workout',
+      (tester) async {
+    final s = await pumpSession(tester);
+    await tester.tap(find.text('Log set 1'));
+    await tester.pump();
+    await tester.tap(find.text('Log set 2'));
+    await tester.pump();
+
+    await tester.tap(find.text('Finish'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Finish').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(ActiveSessionScreen), findsNothing);
+    expect(s.app.history.sessions, hasLength(1));
+
+    await tester.tap(find.text('History'));
+    await tester.pumpAndSettle();
+    expect(find.byType(HistoryScreen), findsOneWidget);
+    expect(find.descendant(of: find.byType(HistoryScreen), matching: find.text('Legs')),
+        findsOneWidget);
+    expect(find.text('2 sets'), findsOneWidget);
+
+    await tester.tap(find.text('Trends'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TrendsScreen), findsOneWidget);
+    expect(find.text('Trends need a workout'), findsNothing);
+    expect(find.text('Sessions'), findsOneWidget);
+    expect(find.text('Back Squat'), findsWidgets, reason: 'its PR row and 1RM chip');
+    expect(tester.takeException(), isNull);
+  });
+}

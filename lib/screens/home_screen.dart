@@ -169,7 +169,7 @@ class HomeScreen extends StatelessWidget {
                             : GestureDetector(
                                 onTap: () => MainShell.goTo(context, AppTab.history),
                                 child: Text('See all',
-                                    style: TextStyle(color: p.accent, fontWeight: FontWeight.w600)),
+                                    style: TextStyle(color: p.accentText, fontWeight: FontWeight.w600)),
                               ),
                       ),
                       if (recent.isEmpty)
@@ -305,7 +305,7 @@ class _ResumeBanner extends StatelessWidget {
                   label: 'Discard',
                   expand: true,
                   height: 46,
-                  color: p.danger,
+                  color: p.dangerText,
                   onPressed: () async {
                     final ok = await confirmDialog(
                       context,

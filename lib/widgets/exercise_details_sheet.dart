@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -39,49 +41,133 @@ class _ExerciseDetailsSheet extends StatefulWidget {
 }
 
 class _ExerciseDetailsSheetState extends State<_ExerciseDetailsSheet> {
+  /// Notes save this long after the last keystroke, and when the sheet closes.
+  static const _autosaveDelay = Duration(milliseconds: 600);
+
   bool _busy = false;
+  late final LibraryStore _library;
   late final TextEditingController _notes;
-  bool _notesDirty = false;
+  ScaffoldMessengerState? _messenger;
+  Timer? _autosave;
+
+  /// The notes as last saved (or as loaded), trimmed.
+  late String _savedNotes;
+
+  /// The field's text when the listener last ran, to tell typing from a
+  /// cursor move.
+  late String _lastText;
+
+  /// Every write, in order. Each reads the stored exercise only when its
+  /// turn comes, so a notes save and a single-side change can't undo each
+  /// other.
+  Future<void> _writes = Future.value();
+
+  /// The notes save still running, if any.
+  Future<bool>? _notesInFlight;
+
+  bool _notesFailed = false;
+  bool _sideFailed = false;
+  String? _photoError;
 
   @override
   void initState() {
     super.initState();
-    final e = context.read<LibraryStore>().find(widget.exerciseId);
-    _notes = TextEditingController(text: e?.notes ?? '')
-      ..addListener(() {
-        final dirty = _notes.text.trim() != (e?.notes ?? '');
-        if (dirty != _notesDirty) setState(() => _notesDirty = dirty);
-      });
+    _library = context.read<LibraryStore>();
+    _savedNotes = _library.find(widget.exerciseId)?.notes ?? '';
+    _lastText = _savedNotes;
+    _notes = TextEditingController(text: _savedNotes)..addListener(_notesChanged);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _messenger = ScaffoldMessenger.maybeOf(context);
   }
 
   @override
   void dispose() {
+    // Closing the sheet saves whatever the debounce hadn't yet. Once the
+    // sheet is gone a snackbar can be seen, so a failure (of that save or of
+    // one still running) is reported there.
+    final last = _notes.text.trim() != _savedNotes ? _saveNotes() : _notesInFlight;
+    if (last != null) {
+      final name = _library.find(widget.exerciseId)?.name ?? 'this exercise';
+      final messenger = _messenger;
+      last.then((ok) {
+        // Not when the whole app went away with the sheet.
+        if (!ok && messenger != null && messenger.mounted) {
+          messenger.showSnackBar(
+              SnackBar(content: Text('Couldn\'t save your notes for $name.')));
+        }
+      });
+    }
+    _autosave?.cancel();
     _notes.dispose();
     super.dispose();
   }
 
-  Exercise? get _exercise => context.read<LibraryStore>().find(widget.exerciseId);
+  void _notesChanged() {
+    if (_notes.text == _lastText) return; // only the cursor moved
+    _lastText = _notes.text;
+    _autosave?.cancel();
+    _autosave = null;
+    if (_notes.text.trim() != _savedNotes) {
+      _autosave = Timer(_autosaveDelay, _saveNotes);
+    } else if (_notesFailed && _notesInFlight == null) {
+      // Back to what is stored: nothing is left unsaved.
+      setState(() => _notesFailed = false);
+    }
+  }
 
-  Future<void> _saveSide({required bool unilateral, Side? side}) {
-    final e = _exercise!;
-    return context.read<LibraryStore>().setDetails(
+  /// Queues [write] behind every earlier one and runs it on the exercise as
+  /// stored by then. Completes with false if the write failed.
+  Future<bool> _write(Future<void> Function(Exercise e) write) {
+    final id = widget.exerciseId;
+    final done = _writes.then((_) async {
+      final e = _library.find(id);
+      if (e == null) return true; // deleted meanwhile: nothing left to save
+      try {
+        await write(e);
+        return true;
+      } catch (error) {
+        debugPrint('Exercise details: save failed: $error');
+        return false;
+      }
+    });
+    _writes = done;
+    return done;
+  }
+
+  Future<void> _saveSide({required bool unilateral, Side? side}) async {
+    final ok = await _write((e) => _library.setDetails(
           e.id,
           notes: e.notes,
           isUnilateral: unilateral,
           weakerSide: side,
-        );
+        ));
+    if (mounted && _sideFailed == ok) setState(() => _sideFailed = !ok);
   }
 
-  Future<void> _saveNotes() async {
-    final e = _exercise!;
-    FocusScope.of(context).unfocus();
-    await context.read<LibraryStore>().setDetails(
+  /// Writes the notes if they changed since the last save. False if that
+  /// failed; the next edit, a retry or closing the sheet tries again.
+  Future<bool> _saveNotes() async {
+    _autosave?.cancel();
+    _autosave = null;
+    final text = _notes.text.trim();
+    if (text == _savedNotes) return true;
+    final previous = _savedNotes;
+    _savedNotes = text;
+    final save = _notesInFlight = _write((e) => _library.setDetails(
           e.id,
-          notes: _notes.text,
+          notes: text,
           isUnilateral: e.isUnilateral,
           weakerSide: e.weakerSide,
-        );
-    if (mounted) setState(() => _notesDirty = false);
+        ));
+    final ok = await save;
+    if (identical(_notesInFlight, save)) _notesInFlight = null;
+    if (!ok && _savedNotes == text) _savedNotes = previous;
+    if (mounted && _notesFailed == ok) setState(() => _notesFailed = !ok);
+    return ok;
   }
 
   void _addCue(String cue) {
@@ -92,15 +178,31 @@ class _ExerciseDetailsSheetState extends State<_ExerciseDetailsSheet> {
 
   Future<void> _pick(ImageSource source) async {
     final photos = context.read<PhotoService>();
-    final library = context.read<LibraryStore>();
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _photoError = null;
+    });
     try {
       final path = await photos.pickAndStore(source, widget.exerciseId);
-      if (path != null) await library.setPhoto(widget.exerciseId, path);
+      if (path != null) await _library.setPhoto(widget.exerciseId, path);
     } on PhotoException catch (e) {
       if (mounted) await _explain(e.failure);
     } catch (_) {
-      if (mounted) showSnack(context, 'Couldn\'t save the photo. Please try again.');
+      if (mounted) _photoError = 'Couldn\'t save the photo. Please try again.';
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _removePhoto() async {
+    setState(() {
+      _busy = true;
+      _photoError = null;
+    });
+    try {
+      await _library.setPhoto(widget.exerciseId, null);
+    } catch (_) {
+      if (mounted) _photoError = 'Couldn\'t remove the photo. Please try again.';
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -161,6 +263,10 @@ class _ExerciseDetailsSheetState extends State<_ExerciseDetailsSheet> {
             exercise: exercise,
             onChanged: (unilateral, side) => _saveSide(unilateral: unilateral, side: side),
           ),
+          if (_sideFailed) ...[
+            const SizedBox(height: AppSpacing.sm),
+            const InlineError('Couldn\'t save the single-side setting. Try again.'),
+          ],
           const SizedBox(height: AppSpacing.xl),
           Text('Notes', style: AppType.title(22, color: p.textPrimary)),
           const SizedBox(height: AppSpacing.sm),
@@ -169,8 +275,17 @@ class _ExerciseDetailsSheetState extends State<_ExerciseDetailsSheet> {
             minLines: 2,
             maxLines: 5,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               hintText: 'Cues, seat settings, what to do when you stall…',
+              helperText: 'Saves automatically',
+              errorText: _notesFailed ? 'Couldn\'t save your notes.' : null,
+              suffixIcon: _notesFailed
+                  ? IconButton(
+                      tooltip: 'Try saving the notes again',
+                      icon: const Icon(Icons.refresh_rounded),
+                      onPressed: _saveNotes,
+                    )
+                  : null,
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -182,16 +297,12 @@ class _ExerciseDetailsSheetState extends State<_ExerciseDetailsSheet> {
                 GlassChip(label: '+ $cue', selected: false, onTap: () => _addCue(cue)),
             ],
           ),
-          if (_notesDirty) ...[
-            const SizedBox(height: AppSpacing.md),
-            PrimaryButton(label: 'Save notes', height: 46, onPressed: _saveNotes),
-          ],
           const SizedBox(height: AppSpacing.xl),
           Text('Machine photo', style: AppType.title(22, color: p.textPrimary)),
           const SizedBox(height: 4),
           Text(
             'Photograph the machine or its seat and pin settings so you can set it up fast next time.',
-            style: Theme.of(context).textTheme.bodyMedium,
+            style: context.secondaryText,
           ),
           const SizedBox(height: AppSpacing.md),
           AspectRatio(
@@ -248,14 +359,14 @@ class _ExerciseDetailsSheetState extends State<_ExerciseDetailsSheet> {
             GlassButton(
               label: 'Remove photo',
               icon: Icons.delete_outline_rounded,
-              color: p.danger,
+              color: p.dangerText,
               expand: true,
-              onPressed: _busy
-                  ? null
-                  : () => context
-                      .read<LibraryStore>()
-                      .setPhoto(widget.exerciseId, null),
+              onPressed: _busy ? null : _removePhoto,
             ),
+          ],
+          if (_photoError != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            InlineError(_photoError!, textAlign: TextAlign.center),
           ],
         ],
       ),
@@ -278,15 +389,20 @@ class _SideSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            activeTrackColor: p.success,
-            title: const Text('Single side',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
-            subtitle: Text('One arm or leg at a time',
-                style: TextStyle(color: p.textSecondary, fontSize: 13)),
-            value: exercise.isUnilateral,
-            onChanged: (v) => onChanged(v, v ? exercise.weakerSide : null),
+          // The tile's ink paints on the nearest Material, which the panel's
+          // fill would hide (a debug-mode error since the Flutter upgrade).
+          Material(
+            type: MaterialType.transparency,
+            child: SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              activeTrackColor: p.success,
+              title: const Text('Single side',
+                  style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+              subtitle: Text('One arm or leg at a time',
+                  style: TextStyle(color: p.textSecondary, fontSize: 13)),
+              value: exercise.isUnilateral,
+              onChanged: (v) => onChanged(v, v ? exercise.weakerSide : null),
+            ),
           ),
           if (exercise.isUnilateral) ...[
             Text('Start with your weaker side',

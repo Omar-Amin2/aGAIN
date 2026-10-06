@@ -27,7 +27,7 @@
 
 | Tab | Icon | Title bar | Contents |
 |---|---|---|---|
-| **Home** | house | "Home ⌄" dropdown (Home / Discover), search, bell [seen] | Social feed of people you follow, with Discover as the alternative feed. Workout cards show avatar, time ago, title, Time / Volume / Records / Avg bpm, the first 3 exercises as "3 sets Bench Press (Barbell)", "See N more exercises", then like, comment and share. A "Suggested Athletes" carousel and "Invite a friend" [seen S50 screenshots 5 and 10]. |
+| **Home** | house | "Home ⌄" dropdown (Home / Discover), search, bell [seen] | Social feed of people you follow, with Discover as the alternative feed. Workout cards show avatar, time ago, title, Time / Volume / Records / Avg bpm, the first 3 exercises as "3 sets Bench Press (Barbell)", "See N more exercises", then like, comment and share. A "Suggested Athletes" carousel and "Invite a friend" [seen S50 screenshots 5 and 10, S41]. |
 | **Workout** | dumbbell | "Workout" (a dropdown to switch to **Trainer** for Pro users [doc S34]); a PRO badge for subscribers | "Quick Start" heading, then a full-width grey **+ Start Empty Workout** button. A "Routines" heading with a new-folder icon on the right, then two grey half-width buttons, **New Routine** and **Explore**. Then collapsible folders, e.g. "▾ My Routines (6)", holding routine cards that each have a full-width blue **Start Routine** button [seen S50 screenshot 4; help images S15, S23]. |
 | **Coach** | clipboard/person | — | Only for people coached on Hevy Coach [seen in help images S12, S21] |
 | **Profile** | person | "Edit Profile" (left), username (centre), share and gear (right) | Avatar with Workouts / Followers / Following counts, bio and link. A "Your profile is 80% finished →" nudge for new users. A weekly chart, "5 hours this week", with a range dropdown ("Last 3 months") and Duration / Volume / Reps chips. A **Dashboard** 2×2 grid of grey buttons: **Statistics, Exercises, Measures, Calendar**. Then "Workouts", your own history as feed cards [seen S12, S21, S19]. |
@@ -160,7 +160,7 @@
   - A rest timer does **not** start when the next set is a drop set [doc S1].
   - Reps can't be 0; log the last full rep of a failure set [doc S1].
   - A setting chooses whether warm-ups count toward sets, volume and PRs. Changing it recalculates history [doc S10, S46].
-- **Warm-up calculator** (Pro): ⋮ › "Add Warm Up Sets". Enter the working weight and it inserts percentage sets (default 40%×5, 60%×5, 80%×3), rounded to your plates or dumbbells [doc S28].
+- **Warm-up calculator** (Pro): ⋮ › "Add Warm Up Sets". Enter the working weight and it inserts percentage sets (default 40%×5, 60%×5, 80%×3), rounded to your plates or dumbbells [doc S28; defaults per `competitors.json`].
 
 ### 2.8 The checkmark [doc S39, S12; seen]
 - Tap ✓ on **any** row, in any order. That one tap:
@@ -269,7 +269,7 @@ The list's bottom "Settings" button opens **Workout Settings** directly, with th
      - *Update Routine Values*: **on by default**. Today's inputs, rest timers and superset changes overwrite the routine. Rep-range exercises are exempt [doc S4].
    - **Sync With** › Apple Health / Strava.
    - **Discard Workout** (red text).
-   - Since 3.1.16, "send to ChatGPT & Claude" [S50].
+   - Since 3.1.12 (Sep 2026), "send to ChatGPT & Claude" [S50].
 2. If you **reordered, added or removed exercises or sets**, a choice appears: **Update Routine** or **Keep Original Routine**. Weight and rep edits never trigger it; they follow the toggle above [doc S11].
 3. **Save** opens the **celebration page** [seen S41]:
    - "Nice work!" with a party icon, and the ordinal "This is your 472nd workout";
@@ -326,7 +326,7 @@ The list's bottom "Settings" button opens **Workout Settings** directly, with th
 - **Top bar:** Cancel · "Add Exercise" · **Create**.
 - **Search field:** "Search Exercise".
 - **Two filter buttons side by side: "All Equipment" and "All Muscles".** Each opens a list; once chosen, the button fills with the accent colour and gains a ✕ to clear [seen].
-- **"Recent Exercises" first**, then "All Exercises" A–Z [seen in the Exercises screen; the picker matches].
+- **"Recent Exercises" first**, then "All Exercises" A–Z [seen in the Exercises screen; the picker probably matches, verify].
 - **Row:**
   - a circular illustration;
   - the name, with equipment in parentheses as in "Bench Press (Dumbbell)";
@@ -377,7 +377,7 @@ The list's bottom "Settings" button opens **Workout Settings** directly, with th
 ### 4.3 Statistics [doc S20, S47]
 - **Last 7 days body graph:** workout count plus a body heat map.
 - **Set count per muscle group:** Pro. Two dropdowns choose the period (30 days, 3 months, year, all) and granularity (week, month).
-- **Muscle distribution (chart):** a radar chart comparing this period (blue) with the previous one (grey), plus workouts, duration, volume and sets.
+- **Muscle distribution (chart):** compares this period (blue) with the previous one (grey), plus workouts, duration, volume and sets. It appears to be a radar chart [verify].
 - **Muscle distribution (body):** weekly sets drawn on a body diagram.
 - **Main exercises:** your most-logged exercises, with counts.
 - **Leaderboard exercises:** against people you follow.
@@ -442,8 +442,8 @@ The list's bottom "Settings" button opens **Workout Settings** directly, with th
 
 | # | Complaint | Our position |
 |---|---|---|
-| C1 | **Free caps**: 4 routines (48 reviews), 7 custom exercises, 3 months of charts | Everything free (roadmap §5) |
-| C2 | **Sync and data loss**: watch live sync breaks, Apple Health must be reconnected weekly, workouts vanish after sync | Offline-first local database; no sync until P9 |
+| C1 | **Free caps**: 4 routines (about 48 reviews), 7 custom exercises, 3 months of charts | Everything free (roadmap §5) |
+| C2 | **Sync and data loss**: watch live sync breaks, Apple Health must be reconnected weekly, workouts vanish after sync | Offline-first local database; Firebase sync (P9) must never be required to log or to keep data |
 | C3 | **The social layer can't be removed.** Discover stays; opting out leaves "two feeds of your own workouts". Some call it "Strava for lifting" with too many taps for basic logging [rev, doc S25] | No feed at all |
 | C4 | **Forgotten Finish**: the workout runs 24 h and the duration has to be fixed by hand | P3 `SessionClock` excludes gaps over 30 min automatically |
 | C5 | **Notes**: routine notes can't be edited mid-workout (you have to exit to the routine), people want notes that stick to every exercise, autocorrect is off | Our exercise-level notes already persist; editable in-session in §7.3 H12 |
@@ -471,17 +471,17 @@ The list's bottom "Settings" button opens **Workout Settings** directly, with th
   - the plate visual (`BarbellLoadout`);
   - the Competition palette.
 - **Set tables render on solid surfaces**, which P2 #1 already plans ("session cards render solid").
-- Map Hevy's colour roles onto our tokens:
+- Map Hevy's colour roles onto our tokens. `lib/theme/app_palette.dart` already has `PlateColors` (IWF plate colours), which gives the set letters a meaning lifters already know:
 
   | Hevy role | Our token |
   |---|---|
-  | Blue accent | `p.accent` |
-  | Green done tint | `p.success` at ~16–20% alpha, with a solid `p.success` check |
-  | Gold medal | a new `p.record` token, checked for contrast |
-  | W / D / F letters | `p.warning` / `p.info` / `p.danger` |
-  | Destructive actions | `p.danger`, used **only** for destructive actions |
+  | Blue accent (links, Start, chips, charts) | `p.accent`; primary CTAs keep `p.primary` |
+  | Green done tint and check | `p.success` (`PlateColors.green`) at ~16–20% alpha for the row, solid for the check |
+  | Gold PR medal | `PlateColors.yellow` (15 kg plate), contrast-checked on both palettes |
+  | W / D / F letters | `PlateColors.yellow` / `PlateColors.blue` / `p.danger` (`PlateColors.red`), always paired with the letter |
+  | Red destructive text | `p.danger` |
 
-  This also fixes the "three red CTAs" problem in `uxLog.json`.
+  In the Competition palette `p.primary` is also `PlateColors.red`. Keep **one** red fill per screen, the set dock's Log button, and make header Finish tonal. That fixes the "three red CTAs" finding in `uxLog.json`.
 
 ### 7.2 Screen mapping
 
@@ -547,9 +547,9 @@ Each item gives the change, the evidence, the files and phase, and how to test i
 - **Test:** changing a logged set to warm-up removes it from volume, PRs and the target badge.
 
 **H3. Set labels and numbering as Hevy shows them.**
-- **Label rule:** W, D and F show their letter in their token colour; Normal rows show an ordinal that **counts normal sets only** (W W 1 2 3 F) [seen].
+- **Label rule:** W, D and F show their letter in their plate colour (§7.1); Normal rows show an ordinal that **counts normal sets only** (W W 1 2 3 F) [seen].
 - **Internal index:** the working-set index `k` from roadmap §3.2 (normal plus failure) stays as it is. Copy that references a set uses "next set" when the next row isn't Normal, so we never print a number the table doesn't show.
-- **PR row:** the SET cell shows a medal glyph (`Icons.military_tech_rounded` in `p.record`), and semantics read "Set 1, personal record".
+- **PR row:** the SET cell shows a medal glyph (`Icons.military_tech_rounded` in `PlateColors.yellow`), and semantics read "Set 1, personal record".
 - **Rest wording:** the rest chip's "set 3" wording in P4 §3.9 follows the label rule.
 
 **H4. PREVIOUS cell content.** P3 #1, #2
@@ -561,7 +561,7 @@ Each item gives the change, the evidence, the files and phase, and how to test i
 - **Keep:** our automatic routine-first scope with global fallback is better than Hevy's manual "Any / Same routine" setting (§7.4).
 
 **H5. Row states.** P3 #2
-- **Pending:** zebra `surface` / `surfaceAlt`, with placeholder values in `textSecondary` and regular weight.
+- **Pending:** zebra stripes from two solid shades of `p.base` (add one `rowAlt` token per palette), with placeholder values in `textSecondary` and regular weight.
 - **Current** (focused, loaded into the dock): an accent left bar 3 dp wide and values in `textPrimary`.
 - **Done:** `p.success` tint at ~18% alpha, bold values, and a filled check.
 - **PR:** done plus the medal (H3).
@@ -570,7 +570,7 @@ Each item gives the change, the evidence, the files and phase, and how to test i
 
 **H6. PR feedback is an overlay toast, not inline content.** P3 #5
 - **Change:** P3 rejected a banner "because of the vertical budget". Hevy's answer is a **top overlay toast** that takes no layout space [seen S42].
-  - A glass pill under the status bar for 2.5 s: thumbnail, exercise, "New best e1RM · 112.4 kg" in `p.record`.
+  - A glass pill under the status bar for 2.5 s: thumbnail, exercise, "New best e1RM · 112.4 kg" in `PlateColors.yellow`.
   - Built with `OverlayEntry` + `SlideTransition`; respects `MediaQuery.disableAnimations`.
   - Plus `heavyImpact` and `SemanticsService.announce`, as P3 already plans.
 - **Change the PR kinds that toast:** follow Hevy's split [doc S14].
@@ -657,7 +657,7 @@ Each item gives the change, the evidence, the files and phase, and how to test i
 - **Change set:**
   - when only **structure** changed (Hevy's trigger [doc S11]), show Hevy's binary choice, **[Update Push Day] [Keep original]**, with "3 changes · Details" expanding P3's `CheckboxListTile` list;
   - when only values changed, show nothing. Prefill from history already carries last time forward, so we don't silently rewrite routine targets as Hevy's default-on toggle does (§6.4).
-- **Share:** share a PNG of the card (P7 `share_plus` is already planned for P6 export). No social.
+- **Share:** share a PNG of a card. `share_plus` arrives in P6 for CSV export. No social.
 
 **H14. Home becomes Hevy's Workout tab, without the feed.** P2 #10, [min]
 - **Layout, top to bottom:**
@@ -727,7 +727,7 @@ Each item gives the change, the evidence, the files and phase, and how to test i
 - **Skip for now:** Hevy's ghost overlay of the last photo needs a custom camera (the `camera` plugin), because `image_picker` uses the system camera. Defer to P8.
 
 **H22. Workout settings additions.** P4 §3.12, P6
-- **Keep screen awake during workouts:** Hevy has it [doc S10]. It needs `wakelock_plus` (a new dependency; check that it resolves on Dart 3.8 the way P6 checked `share_plus`). On by default; enabled only while `ActiveSessionScreen` is mounted.
+- **Keep screen awake during workouts:** Hevy has it [doc S10]. It needs `wakelock_plus`, a new dependency: pick a version that resolves on the upgraded SDK (Flutter 3.47.6 / Dart 3.13, per `IMPLEMENTATION.md` override 4) and record the reason in `decisions.md`. On by default; enabled only while `ActiveSessionScreen` is mounted.
 - **Count warm-ups in stats:** Hevy offers it [doc S10]. We fix it to false through `SetType.countsForVolume`. Recommend **not** adding the toggle: it rewrites every chart and PR.
 - **PR sound and rest sound:** P7 already owns sound choice. In P4, keep vibration plus the default sound.
 - **Hearing-aid fix** (review C6): play the end-of-rest sound only through the notification channel (P4 `rest_timer_inapp`), never by holding an audio session open during rest.
@@ -780,8 +780,8 @@ set dock (glass): [− 60 kg +] [− 8 +] [✓ Log]   112  (incl. effort row 44 
 safe area                                        16
 ```
 
-- **Visible set rows while idle:** 640 − 24 − 56 − 112 − 16 = 432 dp for the list. After the card chrome (124 dp), that leaves room for **6 rows**, plus the next exercise's name peeking in. This beats P3's budget, in which one card filled 46% of the screen (`uxLog.json`).
-- **While resting:** 64 dp fewer, so 4–5 rows.
+- **Visible set rows while idle:** 640 − 24 − 56 − 112 − 16 = 432 dp for the list. After the card chrome (124 dp) and "+ Add set" (40 dp), that leaves room for **5–6 set rows**. This beats P3's budget, in which one card filled 46% of the screen (`uxLog.json`).
+- **While resting:** 64 dp fewer, so about 4 rows.
 - **Columns at 328 dp** (360 − 2 × 16):
 
   | SET | PREVIOUS | KG | REPS | ✓ |
