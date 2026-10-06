@@ -25,6 +25,9 @@ class RoutineExercise {
 
   static const defaultRestSeconds = RestLimits.fallback;
 
+  /// The most warm-up sets an item can plan (the column's CHECK).
+  static const maxWarmupSets = 10;
+
   final String id;
   final String routineId;
   final String exerciseId;

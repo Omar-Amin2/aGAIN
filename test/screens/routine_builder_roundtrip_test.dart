@@ -1,5 +1,5 @@
-// The builder shows only sets, reps, weight and rest, but an item has more
-// columns (rep range, target RPE, rule, warm-ups, per-set rest, rest before
+// The builder shows only sets, reps, weight, warm-ups and rest, but an item
+// has more columns (rep range, target RPE, rule, per-set rest, rest before
 // the next exercise) and its routine has a place and a program. Opening a
 // routine and saving it must leave all of that as it was.
 
@@ -173,6 +173,42 @@ void main() {
     expect((await _rows(app))['routine_exercises'], {
       'item-press': {...before['routine_exercises']!['item-press']!, 'order_in_routine': 0},
     });
+  });
+
+  testWidgets('the warm-up stepper runs 0 to 10 and saves only that column', (tester) async {
+    final app = await _openPush(tester);
+    final before = await _rows(app);
+    Finder button(String action, String exercise) => find.ancestor(
+        of: find.byTooltip('$action for $exercise'), matching: find.byType(IconButton));
+    String count(String exercise) => tester
+        .getSemantics(find.bySemanticsLabel('Warm-up sets for $exercise'))
+        .getSemanticsData()
+        .value;
+
+    expect(count('Barbell Bench Press'), '2', reason: 'loaded from the routine');
+    expect(find.text('40% · 80% of the working weight'), findsOneWidget);
+    expect(count('Overhead Press'), '0');
+    expect(tester.widget<IconButton>(button('Fewer warm-up sets', 'Overhead Press')).onPressed,
+        isNull, reason: 'no fewer than 0');
+
+    for (var i = 0; i < 9; i++) {
+      await tester.tap(button('More warm-up sets', 'Barbell Bench Press'));
+      await tester.pump();
+    }
+    expect(count('Barbell Bench Press'), '10');
+    expect(tester.widget<IconButton>(button('More warm-up sets', 'Barbell Bench Press')).onPressed,
+        isNull, reason: 'no more than 10, the column\'s CHECK');
+    await tester.tap(button('Fewer warm-up sets', 'Barbell Bench Press'));
+    await tester.tap(button('More warm-up sets', 'Overhead Press'));
+    await tester.pump();
+    expect(find.text('60% of the working weight'), findsOneWidget, reason: 'one warm-up');
+
+    await _save(tester);
+    final after = await _rows(app);
+    expect(after['routine_exercises']!['item-bench'],
+        {...before['routine_exercises']!['item-bench']!, 'warmup_sets': 9});
+    expect(after['routine_exercises']!['item-press'],
+        {...before['routine_exercises']!['item-press']!, 'warmup_sets': 1});
   });
 
   testWidgets('in pounds, a weight left alone keeps its exact kilograms', (tester) async {

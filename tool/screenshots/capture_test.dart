@@ -112,12 +112,21 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Leave workout'));
+    // The card's ⋮ menu (H10); Discard sits at the end of the list (H11).
+    await tester.tap(find.byTooltip('Options for Back Squat'));
     await tester.pumpAndSettle();
-    await _shot(tester, '06_leave_sheet');
-    await tester.tap(find.text('Finish & save'));
+    await _shot(tester, '06_exercise_menu');
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Finish'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Finish').last);
     await tester.pumpAndSettle();
     expect(find.byType(ActiveSessionScreen), findsNothing);
+    // The summary takes the workout's place; Done goes Home.
+    await _shot(tester, '13_workout_summary');
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
     ScaffoldMessenger.of(tester.element(find.byType(MainShell))).clearSnackBars();
     await tester.pumpAndSettle();
 
@@ -143,7 +152,8 @@ void main() {
     final app = await _app(tester, AppPalettes.competition);
     await _start(tester, app);
     await _logTwo(tester);
-    await tester.tap(find.text('100').first);
+    // The set dock's weight.
+    await tester.tap(find.bySemanticsLabel('Weight'));
     await tester.pumpAndSettle();
     await typeKeys(tester, '60');
     await _shot(tester, '04_weight_dialog_typed_60');

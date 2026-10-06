@@ -7,6 +7,7 @@ import '../models/exercise.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
 import '../services/demo_service.dart';
+import '../services/prefill_policy.dart';
 import '../state/library_store.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
@@ -46,6 +47,7 @@ class _Draft {
     required int reps,
     required String weight,
     required this.restSeconds,
+    this.warmupSets = 0,
     this.ownRest = false,
     this.original,
   })  : key = UniqueKey(),
@@ -62,6 +64,7 @@ class _Draft {
         reps: item.targetReps,
         weight: formatNumber(unit.fromKg(item.targetWeight)),
         restSeconds: item.restSeconds,
+        warmupSets: item.warmupSets,
         ownRest: ownRest,
         original: item,
       );
@@ -70,7 +73,7 @@ class _Draft {
 
   /// The saved item this card edits; null for an exercise added since the
   /// builder opened. Saving starts from it, so what the builder doesn't
-  /// show (rep range, target RPE, rule, warm-ups, per-set rest) survives.
+  /// show (rep range, target RPE, rule, per-set rest) survives.
   final RoutineExercise? original;
 
   /// The weight as the card first showed it. It is rounded for display, so
@@ -85,6 +88,9 @@ class _Draft {
   final TextEditingController reps;
   final TextEditingController weight;
   int restSeconds;
+
+  /// Warm-up sets before the working sets, 0 to [RoutineExercise.maxWarmupSets].
+  int warmupSets;
 
   /// Whether [restSeconds] is this exercise's own: set on its card, or
   /// loaded from a routine whose exercises rest differently. Otherwise it
@@ -126,6 +132,7 @@ class _Draft {
           restSeconds: restSeconds,
           orderInRoutine: order,
           targetRepsMax: rangeLost ? () => null : null,
+          warmupSets: warmupSets,
         ) ??
         RoutineExercise(
           id: newId(),
@@ -136,6 +143,7 @@ class _Draft {
           targetWeight: targetWeight,
           restSeconds: restSeconds,
           orderInRoutine: order,
+          warmupSets: warmupSets,
         );
   }
 
@@ -515,6 +523,10 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                                 d.ownRest = true;
                                 _dirty = true;
                               }),
+                              onWarmupsChanged: (v) {
+                                setState(() => d.warmupSets = v);
+                                _edited();
+                              },
                             ),
                     );
                   },
@@ -549,10 +561,12 @@ class _ExerciseTargetCard extends StatelessWidget {
     required this.onChanged,
     required this.showRest,
     required this.onRestChanged,
+    required this.onWarmupsChanged,
   });
 
   final bool showRest;
   final ValueChanged<int> onRestChanged;
+  final ValueChanged<int> onWarmupsChanged;
   final int index;
   final _Draft draft;
   final Exercise exercise;
@@ -595,10 +609,13 @@ class _ExerciseTargetCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w700)),
                     const SizedBox(height: 3),
-                    Row(
+                    // Wraps at large text rather than overflowing.
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         MuscleTag(exercise.muscleGroup),
-                        const SizedBox(width: 10),
                         Text(exercise.equipmentType,
                             style: TextStyle(color: p.textTertiary, fontSize: 13)),
                       ],
@@ -647,6 +664,11 @@ class _ExerciseTargetCard extends StatelessWidget {
               ),
             ],
           ),
+          _WarmupSetsRow(
+            count: draft.warmupSets,
+            exerciseName: exercise.name,
+            onChanged: onWarmupsChanged,
+          ),
           if (showRest)
             Row(
               children: [
@@ -677,6 +699,67 @@ class _ExerciseTargetCard extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// "Warm-up sets − 2 +": how many warm-ups come before the working sets.
+/// In the workout they are pre-filled as a ramp up to the working weight.
+class _WarmupSetsRow extends StatelessWidget {
+  const _WarmupSetsRow({
+    required this.count,
+    required this.exerciseName,
+    required this.onChanged,
+  });
+
+  final int count;
+  final String exerciseName;
+  final ValueChanged<int> onChanged;
+
+  /// "40% · 60% · 80%": the share of the working weight each warm-up starts at.
+  static String rampLabel(int count) =>
+      PrefillPolicy.warmupRamp(count).map((s) => '${(s * 100).round()}%').join(' · ');
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    Widget step(IconData icon, int next, String tooltip) {
+      final enabled = next >= 0 && next <= RoutineExercise.maxWarmupSets;
+      return IconButton(
+        tooltip: '$tooltip for $exerciseName',
+        onPressed: enabled ? () => onChanged(next) : null,
+        icon: Icon(icon, color: enabled ? p.textPrimary : p.textDisabled),
+      );
+    }
+
+    return Row(
+      children: [
+        Icon(Icons.trending_up_rounded, size: 18, color: p.textTertiary),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Warm-up sets', style: TextStyle(color: p.textSecondary)),
+              if (count > 0)
+                Text('${rampLabel(count)} of the working weight',
+                    style: TextStyle(color: p.textSecondary, fontSize: 12)),
+            ],
+          ),
+        ),
+        step(Icons.remove_rounded, count - 1, 'Fewer warm-up sets'),
+        Semantics(
+          label: 'Warm-up sets for $exerciseName',
+          value: '$count',
+          excludeSemantics: true,
+          child: SizedBox(
+            width: 28,
+            child: Text('$count',
+                textAlign: TextAlign.center, style: AppType.numeral(22, color: p.textPrimary)),
+          ),
+        ),
+        step(Icons.add_rounded, count + 1, 'More warm-up sets'),
+      ],
     );
   }
 }

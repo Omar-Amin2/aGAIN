@@ -22,6 +22,7 @@ import 'state/account_controller.dart';
 import 'state/account_links.dart';
 import 'state/goal_store.dart';
 import 'state/history_store.dart';
+import 'state/live_workout.dart';
 import 'state/library_store.dart';
 import 'state/pro_controller.dart';
 import 'state/rest_timer_controller.dart';
@@ -150,6 +151,11 @@ List<SingleChildWidget> appProviders({
       ChangeNotifierProvider.value(value: library),
       ChangeNotifierProvider.value(value: routines),
       ChangeNotifierProvider.value(value: history),
+      // The workout minimised to the tabs (H11), kept while it goes on.
+      Provider<LiveWorkout>(
+        create: (context) => LiveWorkout(context.read<HistoryStore>()),
+        dispose: (_, live) => live.dispose(),
+      ),
       ChangeNotifierProvider.value(value: goals),
       ChangeNotifierProvider.value(value: pro),
       ChangeNotifierProvider.value(value: account),

@@ -276,10 +276,13 @@ class _ExerciseRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 3),
-                  Row(
+                  // Wraps at large text rather than overflowing.
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       MuscleTag(exercise.muscleGroup),
-                      const SizedBox(width: 10),
                       Text(exercise.equipmentType,
                           style: TextStyle(color: p.textTertiary, fontSize: 13)),
                     ],

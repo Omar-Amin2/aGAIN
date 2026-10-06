@@ -1560,3 +1560,680 @@ that the docs resolution had left in the middle of this file.
   samples the screenshot per semantics label) passed the Pro screen's old error colour.
 - **Welcome is onboarding.** `ProGate.forbiddenScreens` gains `WelcomeScreen`, P1's only
   onboarding screen; the `Onboarding*` prefix stays for P5's pages.
+
+## P3, chunk p3a: the iOS prompt, previous performance, prefill and set types
+
+**The "prompt before the first frame" on a fresh iOS install was a stale system alert, not
+the app.** Found with the simulator's unified log (`xcrun simctl spawn booted log show`):
+- The only authorization request this app ever made on the iPhone 17 Pro simulator was
+  `Requesting authorization with options 6` (alert + sound) at 06:35:24, 64 ms after a
+  touch event. That is `requestPermissions(alert: true, sound: true)`, i.e.
+  `startWorkout`'s `_askForRestAlertsOnce`, as designed. The plugin's init defaults would
+  have asked for 7 (badge too).
+- 13 s later the simulator host terminated and uninstalled the app while that prompt was
+  still up. SpringBoard keeps a pending authorization alert (`SBAlertItemWindow`) across
+  `simctl terminate` and `simctl uninstall`.
+- Every later fresh install (06:49, 06:51 ×2) launched under it: SpringBoard logged
+  `suppressedBundles: com.csen1114.workoutTracker` and the deactivation reason
+  `systemModalAlert`, so the new app's scene stayed black until the old prompt was
+  answered at 06:51:56. Its answer was then recorded against the new install.
+- Reproduced on purpose: start a workout (prompt shows over Home), then terminate,
+  uninstall, install and launch: black screen plus the prompt; the new process made no
+  request. A clean fresh install launches straight to Welcome, and the prompt appears only
+  when the first workout starts.
+- Checked and ruled out: `DarwinInitializationSettings` sends every `request*Permission`
+  as false (the plugin's own defaults are true for alert, sound and badge); no Firebase
+  Messaging or other pod calls `requestAuthorization`; `AppDelegate` only sets the
+  notification-centre delegate, which never prompts; `SceneDelegate` is unrelated.
+- Nothing in the app changes. `test/services/notification_permission_test.dart` guards it at
+  the method channel: on iOS, `RestAlertService.init()` sends all six request flags false
+  and never calls `requestPermissions`; the only request is alert + sound, no badge; Android
+  init asks for nothing; a launched app that changes tabs shows no prompt.
+- **For device checks:** answer (or dismiss) a pending prompt before uninstalling, or
+  reboot the simulator. Otherwise the next install inherits it.
+
+**Previous performance (`lib/services/previous_performance.dart`).**
+- `PreviousPerformance.load` makes two `recentSetsFor` reads: the newest finished,
+  non-deleted workout of the routine being started (`routineId`, `maxSessions: 1`), and the
+  three newest anywhere. Routine first, global fallback. Workouts in progress never count,
+  so a resumed workout is never its own "last time" (no `excludeSessionId` needed).
+- `recentSetsFor` gains `routineId`, through a second `@visibleForTesting` statement,
+  `recentRoutineSessionsSql`. Its `EXPLAIN QUERY PLAN` is checked like the first.
+- Slots are `(SetClass, ordinal, side)`. `SetClass` is warm-up, work (normal and failure)
+  or drop, on `SetType.setClass`. Sets count in set-number order and both sides of a set
+  count once. When sides don't match, any entry of that set stands in (two-sided first).
+- "The last value anywhere" is the newest working set in the global reads, skipping
+  warm-ups and drops (a workout of warm-ups only is skipped). Only when the exercise has
+  no working set at all is it the newest set.
+- `PreviousSession.date` is its first set's `logged_at`; `recentSetsFor` returns sets
+  only, and nothing on screen needs more yet.
+
+**Prefill (`lib/services/prefill_policy.dart`, `seedFor`).** The roadmap's 8 rules, with
+these readings:
+- **Rule 8 (second side copies the first) is checked right after rule 1**, not last: listed
+  last it could never fire, because rule 7 always gives a value. The first side's slot
+  still lines up by side.
+- **Rule 4 doesn't apply to warm-ups.** Copying the warm-up before would flatten the ramp;
+  a warm-up with no slot last time always takes the ramp step (rule 5).
+- **Rule 2 (target mode) also ramps warm-ups from the target.** Drop sets have no target, so
+  they fall through to last time.
+- **Δ is snapped to the unit's step only when it moves the weight.** A copied weight (last
+  time's, today's, the target, the last anywhere) is never moved, so 100 kg in lb stays
+  exactly 100 kg (the existing "no drift" test) and micro-plate weights survive.
+- **The ramp:** n warm-ups spread evenly from 40% to 80% of the first working set (40/60/80
+  for three, 40/80 for two, 60% for one), reps 10 / 5 / 3 by share (≤ 45%, ≤ 65%, above).
+  The first working set is today's if logged, else its own seed. Barbell lifts never ramp
+  below the empty bar (20 kg / 45 lb), unless the working weight itself is lighter.
+- Defaults are 10 reps at 0 kg. Duration and distance aren't in `DraftSeed`: timed and
+  cardio tracking don't exist yet (P8).
+- `PrefillSource` adds `warmupRamp` and `otherSide` to the design's list so tests can name
+  the rule; `suggested` is reserved for P5.
+- `settings.prefillFrom` (`lastTime` | `routineTarget`) is read by `SettingsController` and
+  passed in by the launcher. (Its Settings row, "Pre-fill sets from", came with the P3
+  review fixes below.)
+
+**Controller.**
+- `_lastSets` is gone. `startWorkout` and `resumeWorkout` read `PreviousPerformance` from the
+  database, started before the notification prompt so the two overlap. A failed read starts
+  the workout without "last time" rather than not at all.
+- `SessionExercise.plan` holds each set's planned type: the routine's warm-ups, then its
+  working sets. Without a target it repeats last time's sets ("W W 1 2 3"), which is what
+  the set table (H1) will pre-allocate. Sets past the plan are normal; deleting a set
+  removes its planned row, so plan and set numbers stay in step.
+- Every draft is seeded through `seedFor` when the workout starts, after each log, after a
+  delete and when an added exercise's history arrives. `updateDraft` marks it dirty, and a
+  dirty draft is kept until it is logged. A failed insert puts the failed set's values back
+  (unless the lifter edited meanwhile).
+- `addExercise` stays synchronous: the card appears at once with what is known, then
+  `lookupPrevious` fills in last time and re-seeds. A lookup that fails, or finishes after
+  the screen closed, changes nothing.
+- A planned warm-up is logged as `SetType.warmup`. Its rest is
+  `min(TrainingProfile.warmupRestSeconds, exercise rest)` (logging.md §7.4). P4's resolver
+  replaces this.
+- Copy follows H3's numbering: the Log button says "Log warm-up" (no number since the P3
+  review fixes; screen readers still hear "warm-up 1"), then "Log set 1" for the first
+  normal set; logged rows show "W" (read as "Warm-up set"). The target line adds "· 2
+  warm-ups".
+
+**Set types.** The getters take the roadmap's names: `countsForVolume`, `countsForPr`,
+`countsTowardTarget`, `countsAsHardSet` (P1's `countsTowardVolume`, `countsForRecords` and
+`isHardSet` had no callers).
+- `StatsService`: warm-ups are out of `setCount`, `totalVolume`, weekly volume and volume by
+  muscle; only working and failure sets reach PRs, the e1RM progression and 1RM goals. A
+  warm-up is never an exercise's PR baseline.
+- `SetEntry.countedVolume` is the volume a set adds (0 for a warm-up); `volume` stays the raw
+  product.
+- The session's "2/3" badge counts `countsTowardTarget` sets; the header's sets and volume
+  leave warm-ups out (drops count, as in History).
+
+**Builder.** Each card has a "Warm-up sets − n +" row (0–10, the column's CHECK, as
+`RoutineExercise.maxWarmupSets`), with the ramp it will pre-fill ("40% · 60% · 80% of the
+working weight"). The buttons are 48 dp `IconButton`s named for the exercise. This is the
+roadmap's stepper; H16 later replaces it with set-type rows on the logger's card.
+
+**Demo data.** Push Day's bench press plans 2 warm-ups and its workouts log them (40% × 10
+and 80% × 3, never below the bar) before the working sets. They make no random calls, so the
+demo's numbers, volumes and PRs are unchanged. Leg Day, which the screenshot script opens,
+has none.
+
+## P3, chunk p3b: the set table, the set dock and the effort row
+
+Hevy's grammar (hevy-reference §7.3 H1–H5, §7.6) over the roadmap's P3 items 2 and 3, where
+they differ.
+
+**Files.** `active_session_screen.dart` keeps the header, the bottom glass, the rest panel and
+the list. The card moves to `lib/widgets/session/`:
+- `set_table.dart`, `set_dock.dart` (H1's name for the roadmap's `draft_panel.dart`),
+  `set_type_sheet.dart`, `effort_row.dart`, and `pr_chip.dart` (`PrMedal`; the roadmap's
+  trophy chip becomes H3's medal in the SET cell);
+- three more files: `exercise_card.dart` (the card), `set_labels.dart` (naming and
+  formatting shared by the table, the dock and copy) and `session_actions.dart` (what a ✓,
+  Log, Undo, a swipe and a typed value do, shared by the table and the dock).
+- The table holds no state. Everything goes back through callbacks (`onSelect`, `onLog`,
+  `onEdit`, `onSetType`, `onRemove`, `onCopyPrevious`), the lecture's "callbacks to the
+  stateful parent".
+
+**Rows.**
+- The table shows `SessionExercise.plan` (p3a): the routine's warm-ups, then its working
+  sets. Without a target it shows last time's sets, or 3 normal rows until last time
+  arrives (H1, in place of "logged sets plus one").
+- `rowCount` is the plan or the highest set logged, whichever is more.
+- A single-side set is two lines, weaker side first, under one SET cell. Swiping the set
+  removes both sides.
+- Each row has an identity token, so removing a row above it doesn't move its swipe or
+  ink state onto a neighbour.
+
+**✓ and the focus.**
+- ✓ on any pending row logs the values that row shows (`logRow`): the lifter's own if
+  they set some, else `seedFor`'s. A logged ✓ returns null, so it is never a toggle.
+- After a log the focus goes, in order, to:
+  1. the other side of the same set, whichever side came first;
+  2. the next pending row after it;
+  3. a pending row before it;
+  4. the next exercise with rows to do.
+- When every row is done the dock stays on "a set after the last", so Log logs an extra
+  set, as "+ Add set" then ✓ would.
+- Logging out of order keeps each set's number at its row (1 and 3 with 2 to do), so
+  prefill lines up with the row's own place. `finish()` renumbers 1..n. A gap survives
+  only if that write fails, and then shows only in History's numbering.
+- A value typed in the number dialog goes to the row it was opened for, even if the focus
+  moved while the dialog was open (`updateDraft(row:)`).
+- When the focus moves to another exercise, its card scrolls into view unless its top is
+  already showing.
+
+**Undo after a log (H1: "add an Undo to the post-log feedback").**
+- It lives in the set dock: a tonal 52 dp button left of Log. It is disabled before the
+  first set, so Log never moves or changes width.
+- It is not a snackbar. A snackbar floats over the rows just above the dock, and its
+  action sits in the ✓ column, so a fast "✓ ✓ ✓" would hit Undo.
+- `undoLastLog` takes back the newest set, whichever exercise it belongs to. Its row
+  becomes pending again, with the values it was logged with. Those stick only if they
+  differ from what the row would show anyway. The rating goes with it.
+- The focus returns to the row that was current before that log. After a stray ✓ that is
+  the row the lifter was on, not the row the ✓ landed on.
+- It stops the rest only if that log started it. A rest started from the header ⏱
+  (`startRestByHand`) keeps running.
+- Nothing logs on that exercise until the delete is written, so a failed delete can put
+  the set back. (Since the P3 review fixes Undo takes back only the set just logged, once,
+  within 10 s; see below.)
+
+**Removing a set.**
+- A swipe, or the type sheet's "Remove set", removes a whole set: both sides, logged or
+  still pending. Later rows move up. Undo comes back through a snackbar, and there is
+  `CustomSemanticsAction('Delete set 2')`.
+- New `SessionRepository.restoreSets` puts entries back with their ids, types, ratings and
+  log times in one transaction. It leaves `last_active_at` alone, because putting a set
+  back isn't activity.
+- Removing a row also removes its row from the plan, for this workout only.
+
+**Set types (H2, H3).**
+- The SET cell opens a modal "Set type" sheet on any row, logged or not. It replaces the
+  roadmap's `ChoiceChip` row.
+- The sheet lists Warm-up, Normal, Failure, Drop set (Hevy's order), each with a (?) that
+  opens one line from `lib/data/set_type_guide.dart` (`List<Map<String, Object>>`), then
+  "Remove set". The rows are radios.
+- `showSetTypeSheet(full: false)` is the beginner list (Warm-up, Normal, Remove set),
+  waiting for P5's `setTypePicker` flag.
+- A logged set changes in place, with both its entries and its plan row. P3 item 5's
+  `pr_service` will recompute PRs on that change.
+- Labels: W, D and F as letters; normal sets are numbered among normal sets only.
+- Letter colours: W is `PlateColors.yellow`. F is `dangerText`. D is `#8AB4F8`, because
+  the plate blue is about 3:1 as text and the lighter blue keeps 4.5:1 on a done row.
+- Copy follows the label rule ("drop set", "warm-up"), so it never prints a number the
+  table doesn't show. (The first build printed "warm-up 1"; fixed in the P3 review fixes.)
+- A PR row reads "Set 1, personal record".
+
+**PREVIOUS (H4).**
+- It shows "62.5 × 8", plus "@8" or "· Hard" when that set was rated, and "–" with no
+  history. It uses `textSecondary`, never `textTertiary`.
+- A tap copies the value into a pending row and makes it current.
+- A long press shows "Best: 65 × 8 (12 Mar)": the heaviest set of at least that many reps,
+  over sets that count for PRs. It is announced to screen readers too.
+- The best comes from `lib/services/best_sets.dart`, an index of the history already in
+  memory, built on the first long press only. P3 item 5's `pr_service` will own rep-max
+  records; this reads the same rule until then.
+- A logged row shows its own rating under its reps ("@8", "Hard"). The old logged rows did
+  this, and without it a rating was invisible once the effort row moved on.
+
+**Row look (H5).**
+- Rows are 48 dp. Pending values use `textSecondary` at regular weight. The current row
+  has a 3 dp accent bar and `textPrimary`. A done row has a green tint, bold values and a
+  filled ✓. A PR row adds the medal.
+- The done tint is 16%, not ~18%, so F keeps 4.5:1 on it in every palette.
+- The zebra uses `AppPalette.rowAlt`, a solid shade one step lighter than the new
+  `AppPalette.cardSurface`.
+- **Both are getters, computed from each palette's own glass tint, not constructor
+  fields.** That is still one token per palette, and it keeps the P2 merge to one hunk
+  instead of six.
+- `test/theme/contrast_test.dart` checks values, PREVIOUS, ratings and W/D/F at 4.5:1 on
+  every row shade of every palette.
+- Columns: SET 48, PREVIOUS flex, KG 64, REPS 52, ✓ 48 (§7.6). In a table under 300 dp (a
+  320 dp phone) KG and REPS narrow to 56 and 48. That gives PREVIOUS room for
+  "117.5 × 5" on one line and keeps every cell a 48 dp target.
+
+**The set dock (H1, §7.6).**
+- It sits in the glass at the bottom, the one frosted surface the table scrolls under. Top
+  to bottom: the effort row, then [− kg +] [− reps +], then [Undo] [✓ Log set 3 / Bench
+  Press].
+- **It is two rows, not §7.6's one.** Two steppers with 48 dp ± buttons plus a Log button
+  need about 350 dp, more than 328 dp.
+- The dock is about 195 dp at 360×640 with the effort row and a 16 dp home indicator, not
+  112: 5 rows of an 8-set card in view idle and 4 while resting. (The first build measured
+  208 dp and "5 and 4" without the insets; with them it was 217 dp, 4 and 3, and the next
+  exercise's name sat under the dock. Fixed in the P3 review fixes, below.)
+  `session_layout_test` checks it all with §7.6's insets.
+- The ± buttons read the value at tap time, so two taps before a rebuild step twice.
+- Log's label wraps to a second line at large text rather than lose "right side".
+- Finish is tonal, so Log is the one solid red on screen (§7.1).
+
+**The rest panel.** Only while resting, it sits in the bottom glass above the dock, with
+a 3 dp progress line, the countdown, −15, +15 and Skip. The header's ⏱ starts a rest by
+hand. This is §7.6's layout, which P3's vertical budget needs; P4 still owns the
+resolver, the states and the compact form (H7).
+
+**Plates.** `plateSummary` shows the whole bar on one line ("20 + 2×25 + 2×2.5"). A tap
+draws `BarbellLoadout`, and the choice is remembered in prefs (`session.platesExpanded`).
+The summary sits beside "+ Add set". If it would need more than two lines there (a heavy
+load on a 320 dp phone, large text), it takes a full-width line below instead. It is never
+cut off: a lifter loading the bar needs every plate.
+
+**Effort row (item 3).**
+- It rates the set logged last (`lastLogged`), across exercises. It is labelled
+  "Effort · set 2", or "Effort · Leg Press, set 2" once the focus has moved to another
+  exercise.
+- Before set 1 it shows "Rate after logging", disabled. It keeps one height throughout and
+  is hidden when the scale is off.
+- **RPE:** chips 6–10. ½ arms the next tap only, and 10½ is disabled.
+- **RIR:** chips 0–4+, stored as RPE 10 − RIR (4+ is 6).
+- **Simple:** Easy / Good / Hard goes to `effort` and clears `rpe`, and the reverse.
+- Tapping the selected chip clears the rating.
+- Chips are at least 44 dp wide with 48 dp targets. The ⓘ joins the chip row when the
+  scale's chips and the ⓘ fit at 44 dp each; otherwise it moves beside the label (RPE on
+  a 320 dp phone).
+- The scale is `settings.effortScale` (prefs `settings.effortScale`, RPE until chosen;
+  moves to `TrainingProfile` in P5). It has one Settings row (RPE · RIR · Feel · Off),
+  the only Settings edit in this chunk.
+- `lib/data/rpe_guide.dart` holds the RPE/RIR guide and the simple scale's meanings as
+  `List<Map<String, Object>>`, plus each scale's intro. The guide sheet renders them with
+  `...map`.
+- History's edit sheet uses the same `EffortPicker` in the chosen scale, and none when it
+  is off.
+
+**Rebuilds (item 11).** Each card is a `Selector<ActiveSessionController, (SessionExercise,
+int)>` on `SessionExercise.revision`. Every mutation bumps the revisions of the exercises it
+touches, both sides of a focus move included. The card list is rebuilt only on
+`listRevision`, when exercises come or go. A widget test checks that logging on one card
+leaves the other card's widget identical.
+
+**Not in this chunk.**
+- H6's PR toast, and the PR check that fills `prEntryIds`: P3 item 5. The medal and its
+  semantics are ready and tested with a hand-marked entry.
+- H11's chevron-down and list-bottom Discard, and H12's Duration sheet: other P3 items.
+
+**Test fix.** The earlier "a resumed workout rates the set logged last" test logged two
+sets on the real clock. In a full run they could share a millisecond and tie, and resuming
+then broke the tie by set number. It now runs on a clock that moves a second per read. Two
+logs can't share a millisecond on a phone, so the app is unchanged.
+
+## P3, chunk p3c: personal records and the honest clock
+
+Roadmap P3 items 5, 6 and 12, with Hevy's H3, H4, H6 and H12 where they differ.
+
+**PR rules (`lib/services/pr_service.dart`, shared with `StatsService`).**
+- Kinds: best e1RM (Epley, 1–12 reps), heaviest weight, best set volume (H6 adds it to the
+  roadmap's list), most reps with no added weight ("reps at bodyweight"), and the rep max for
+  r = 1–20.
+- Headline records (the first four) get the medal and the toast. Rep maxes are kept quietly
+  (`SessionExercise.prHits`), as H6 asks, so the toast stays rare.
+- An exercise's first-ever set is a baseline. Each kind also needs a best of its own to beat:
+  filling an empty rep-max row, or a first e1RM after only 13+ rep sets, is not a record.
+- Today's sets can beat today's earlier sets, so a first workout shows medals from set 2 on.
+  This is the roadmap's rule, and StatsService already counted it that way.
+- "Reps at bodyweight" is a set at 0 kg (within ε). It must beat every earlier set of that side,
+  weighted ones included, since those show at least that many reps were possible. Weighted
+  bodyweight sets get weight, e1RM and volume records on the added load until P8's effective
+  load (logging.md §17).
+- ε is 0.01 kg on weight, scaled by (1 + r/30) for e1RM and by r for set volume, so the same load
+  within ε is never a record of any kind (the lb case).
+- Sides: a side's set is measured against that side's sets and two-sided ones, and a two-sided
+  set against all of them. A side's first set is its own baseline.
+- Storage is the heaviest set at each exact rep count, per side, so the bests are order-free.
+  History is read grouped in SQL (`SessionRepository.setBestsFor`: side, reps, load, first date,
+  count), a few dozen rows per exercise however long the history. A plan test checks it uses the
+  exercise index.
+- Trends: `personalRecords` replays each session's sets in log order through `PrRecords`. A
+  session counts once per exercise with a headline record; rep maxes alone don't count. The
+  displayed best 1RM is unchanged (any reps, as the chart plots it).
+- p3b's `BestSets` is gone. PREVIOUS's long press reads the workout's own records
+  (`ActiveSessionController.bestSet`), which load with the workout, instead of indexing
+  HistoryStore on the first press.
+
+**PRs in the workout.**
+- Records are read with "last time", while the notification prompt is up. If the read fails the
+  workout still starts, without PRs. Exercises added mid-workout read theirs through
+  `lookupRecords`; sets logged before they arrive are measured silently.
+- The records are frozen at the start. Every change to an exercise's sets replays today's sets
+  in log order on a copy (`_recomputePrs`): log, failed insert, Undo, correction, set type,
+  swipe, restore, resume. A wrong PR goes away when its set is fixed or deleted.
+- The record is celebrated on ✓, as Hevy does. A failed insert takes the medal back with the set.
+- Feedback: `heavyImpact`, the toast, and an announcement ("Personal record, Back Squat: best
+  estimated one-rep max, 122.5 kilograms"). There is one haptic, not logging.md's second medium
+  impact 120 ms later. There is no banner: H6's overlay toast takes no layout space.
+- The toast (`lib/widgets/session/pr_toast.dart`) is a glass pill under the status bar. It
+  names the first headline record plus "+2 more".
+  - In, a 2.5 s hold and out run as one `AnimationController`, so no timer outlives it; with
+    reduced motion it doesn't slide.
+  - It ignores pointers (Finish under it still works) and is excluded from semantics (the
+    announcement covers it).
+  - The screen owns it (`PrToaster`), so it goes with the workout. A newer record replaces it.
+- The lecture's `Badge` isn't used: H3's medal replaces the set number in the SET cell, and a
+  Badge would add a chip to a row with no width to spare (override 1).
+
+**The clock (`lib/services/session_clock.dart`).**
+- A small mutable value (start, paused seconds, open pause, last activity) whose methods take
+  the time; the controller persists it after each change.
+- Away: more than 30 minutes since the last activity. The whole gap is left out, with a passive
+  snack ("Paused while you were away · 14h 00m") and no undo, as the roadmap says. logging.md's
+  "Count it" action is dropped.
+- Activity is a set logged, a resume, or leaving the app. Idle time with the app in front isn't
+  time away, and a pulled-down shade (`inactive`) is ignored.
+- Lifecycle: `touch()` runs on the first of `hidden` and `paused`. Coming back passes through
+  `hidden` again, and touching then would erase the gap (a test caught it), so it is skipped.
+- A workout reopened from Home has the gap applied when the screen opens, and a paused one stays
+  paused. `resumeWorkout` reads the session row again, because HistoryStore's copy can predate a
+  pause or touch.
+- Writes:
+  - `updateClock` writes the whole pause state, so a failed write is put right by the next.
+  - `touchSession` writes only `last_active_at`, which is local and never syncs.
+  - `finishSession` clears `paused_at` and saves `paused_seconds`.
+  - `updateStart` moves only the start. Unlike History's `updateTiming`, the sets keep their
+    log times.
+- Logging while paused resumes the workout. That is announced, not shown as a snackbar: a
+  snackbar would sit over the rows just above the dock, where the next ✓ goes (p3b's reasoning
+  for Undo).
+- Finishing while paused closes the pause first, so the paused time stays out. `finish()` saves
+  the active seconds (the 20-hour bug).
+- The rest timer keeps running while paused. P4 wires `RestTimerController.pause/resume` to this
+  Pause (roadmap §3.10).
+
+**Pause UI (H12).**
+- The header's title, duration and totals are one 48 dp button that opens the Duration sheet:
+  - the active time, and how much was paused or away;
+  - "Started at", editable with `showTimePicker` (the most recent such time). It can't be in the
+    future, after the first set or an open pause, or more than 24 h ago;
+  - Pause or Resume, full width and tonal.
+- While paused the header clock freezes, with a pause icon in place of the stopwatch.
+- The paused banner ("Paused · 4:12", Resume) sits in the bottom glass above the rest panel and
+  the dock, not under the header. The rows never move when it comes or goes: a lifter returning
+  to a paused workout taps ✓, the workout resumes, and the next row is still under their thumb.
+  Log stays put (tested).
+- Above 150% text the banner keeps to one line: the hint goes (screen readers still hear it) and
+  Resume shows its icon only.
+
+**Text scale (item 12).**
+- The clamp is 2.0 (`WorkoutTrackerApp.maxTextScale`).
+- `text_scale_test` lays out at 200% on 360×640: every tab with the demo history, Settings and
+  Welcome. The session at 200% was already covered by p3b's layout test.
+- One fix was needed: Settings' backdrop swatch row had a fixed 136 dp height sized for 130% text.
+  It now grows with the text. This is a one-line change, to keep the P2 merge small.
+
+**Second run (the first died on a connection error with the work above in the tree).** I
+reviewed it against the roadmap and H3/H4/H6/H12, rendered the toast, medal, Duration sheet and
+paused banner at 360×640 at 100% and 200%, and fixed what fell short:
+- **Records that can't be read are unknown, not empty.** Before, a failed read started the
+  workout with no records, so its second set "beat" the first and got a medal and a toast, for a
+  lifter with years of history. Now `PrBaseline.unavailable` measures nothing. An exercise added
+  mid-workout (`SessionExercise.recordsReady`) has no records until its read lands: sets logged
+  meanwhile get their medals then, silently. If the read fails it gets none. PREVIOUS's long
+  press says "Best not available yet" instead of "No best yet". The unused `PrBaseline.merge`
+  is gone.
+- **Moving the start later drops the pause before it** (`SessionClock.moveStart`). Only the
+  total of closed pauses is stored, and storing their times would need a migration, which P3
+  doesn't own. So the paused time is taken to fall before the new start first. Otherwise a
+  lifter who opened the workout, paused 20 minutes while waiting, then set the start to when
+  they began would see the clock stuck at 0:00 for 20 minutes. The trade-off: if the pause was
+  really after the new start, the workout reads that much too long (at most the shift). Moving the start earlier keeps
+  every pause. `updateStart` saves the new paused time with the start, and a failed write puts
+  back the start, the paused time and the last activity together.
+- **200% text, beyond the tabs.** The routine builder and the exercise picker overflowed:
+  each card's muscle and equipment row was a `Row`. Both are now a `Wrap` (P2's new
+  `exercise_library_view.dart` already does the same, so the merge takes P2's version of the
+  library row). `text_scale_test` opens both. These were checked at 200% and needed nothing:
+  Pro, the free promise, Account, History's session detail and set edit sheets, the set-type
+  sheet, every effort guide, the number dialog, the leave sheet and the finish dialog.
+  At 200% the header has no room for the totals beside the clock, so they don't show. Screen
+  readers still hear them.
+- `SemanticsService.announce` is deprecated in this SDK. Its replacement,
+  `sendAnnouncement(View.of(context), …)`, is what the PR, "Workout resumed" and Undo
+  announcements use.
+
+## P3, chunk p3d: the workout summary, the change set, HistoryStore and NudgeQueue
+
+Roadmap P3 items 7, 8, 9, 10 and 13. Hevy's H13 (the save page and celebration) is not among
+the P3 overrides (H1–H12), so the roadmap's summary is built, with the parts of H13 that fit
+it (the workout's number, Update / Keep original over the change list).
+
+**The summary (`lib/screens/workout_summary_screen.dart`).**
+- Route name `'/workout-summary'`, arguments `{'sessionId': id, 'plan': SessionPlan}`. P2's
+  `app_routes.dart` is built in parallel, so the workout screen pushes it with
+  `WorkoutSummaryScreen.route` (a `MaterialPageRoute` carrying those `RouteSettings`) and the
+  screen reads `ModalRoute` arguments. **At the merge:** register
+  `WorkoutSummaryScreen.routeName: (_) => const WorkoutSummaryScreen()` in `AppRoutes.table`
+  and push it with `pushReplacementNamed`; nothing else changes.
+- It replaces the workout screen (`pushReplacement`), so Back and Done both land on Home.
+  Done is `popUntil(ModalRoute.withName('/'))`. The "Workout saved 💪" snackbar is gone.
+- It is worked out once, when it opens, from HistoryStore and RoutineStore
+  (`WorkoutSummary.build`, `RoutineChangeSet.compute`); no controller is kept. Applying the
+  change set therefore never moves the score it was offered under. A workout the stores
+  don't have (its read-back failed) shows "Workout saved" and Done.
+- **`plan` is an argument because the stores can't know it.** Rows the lifter added,
+  removed or retyped without logging them, and rest changed on the card, live only in the
+  controller. `ActiveSessionController.finalPlan` hands an immutable `SessionPlan` over at
+  the finish; without it the change set falls back to the stored sets (below).
+- Top to bottom: "Workout #12" (finished workouts up to this one, deleted ones aside), the
+  name and date, the score (routines only), Duration · Sets · Volume with "+4% vs last
+  time" (the last workout of the same routine before this one), the records, then the change
+  set or, for freeform, Save as routine. Done is pinned below the list.
+- Score (`WorkoutScore`): Lab 2's `r_i = min(done_i / target_i, 1)`,
+  `round(100 × Σ target_i·r_i / Σ target_i)` over the routine's items as they are when the
+  summary opens. done_i is working sets (`countsTowardTarget`), a single-side set once both
+  sides are logged. The same exercise twice fills the first item's target, then the next.
+  Exercises added mid-workout count toward the totals only. Freeform: no score, no band.
+- Bands are `summaryBands` (`lib/data/summary_bands.dart`, `List<Map<String, Object>>`) with
+  the roadmap's four labels. The hero shows the band, "6 of 9 planned sets done", and the
+  scale of all four bands rendered with `...summaryBands.map`, the current one lit. Equal
+  segments: by width, "100" would be a sliver.
+- The hero numeral is `(MediaQuery.sizeOf(context).height * 0.12).clamp(56, 120)` with
+  `TextScaler.noScaling`: at 200% it would otherwise be 150+ dp and push everything off the
+  screen. It is already far larger than any scaled body text.
+- Records: the workout's sets replayed in log order on the records of the workouts before it
+  (`PrRecords`, the workout's and Trends' rules). One row per exercise with H3's medal, its
+  headline record at the day's best ("New best e1RM · 134.2 kg · +2 more"). Rep maxes stay
+  quiet, as in the workout.
+- At more than 135% text the three stat tiles become full-width rows (label, value), so
+  "Duration" never breaks mid-word. Checked at 360×640 at 100% and 200% with widget renders.
+- Copy says "4 sets (was 3)", not "3 → 4": Barlow has no arrow glyph (checked in its cmap),
+  and the words read the same to a screen reader.
+- Not built from H13: the editable title, Duration and When rows (the workout's Duration
+  sheet, H12, edits the start before finishing; P2's History "Change date" after), the
+  `PageView` of cards, confetti and sharing (`share_plus` arrives in P6).
+
+**The change set (`lib/services/routine_change_set.dart`).**
+- Kinds: `setCount`, `warmups`, `target`, `rest`, `added`. Each item's changes are worked out
+  against the routine's items as stored; skipped items (no working set logged, warm-ups
+  alone included) are listed and **never changed**, whatever is ticked.
+- **Explicit (ticked by default):** rows added or removed, a set type changed (the table's
+  working and warm-up rows at the finish), sets logged past the plan, rest changed on the
+  card, an exercise added and done. **Derived (unticked):** the target, the day's most
+  frequent working weight × reps (a tie goes to the heavier, then more reps). A rep range
+  keeps its reps; only its weight can move.
+- Without the plan (it never fails to come, but the summary doesn't depend on it) a planned
+  set not logged reads as skipped, not removed: only more sets than planned can show.
+- `rest` covers the one rest value the card edits today; P4 adds the per-set strip and
+  "→ Next" to the same kind.
+- **Unlike H13, value-only changes are shown**, unticked: H13 hides them, but the roadmap's
+  "derived off" needs them visible to mean anything, and nothing is rewritten unless the
+  lifter ticks one. Hevy's binary choice is kept as the card's two buttons, Keep original
+  and Update Legs (disabled with nothing ticked), over the collapsed `CheckboxListTile` list
+  ("2 changes · 1 selected · Details").
+- Applied in one transaction through `RoutineStore.save` (`RoutineRepository.save` updates
+  items in place by id), against the routine **as it is when applied**: a change for an item
+  deleted meanwhile is dropped, and a routine deleted meanwhile is an error, never a new
+  routine. Added exercises go at the end with new ids. Shown once: nothing offers it again.
+- The same exercise twice in a routine: sets carry no item until P7's `occurrence`, so they
+  count for the first copy and the second is left as it is.
+
+**Save as routine and Repeat workout.**
+- `RoutineFromSession.items` plans each exercise as it was done (in the order it was first
+  logged): its working sets, warm-ups and most frequent weight × reps, rest from
+  `TrainingProfile.restFor`. Names are made unique (" (2)"). The default name is the one the
+  workout was done under, else "Workout Oct 6".
+- A freeform workout saved as a routine is linked to it (`SessionRepository.linkRoutine`
+  sets `routine_id` and `name`), so it is that routine's last workout for prefill. A routine
+  workout saved again (from History) stays with its own routine.
+- History's session detail has Repeat workout and Save as routine above Delete, for
+  finished workouts only. Save opens the same form in a sheet.
+- **Repeat workout** (`startWorkout(context, repeat: session)`) starts a freeform workout,
+  under the repeated one's name, whose exercises have no target: each table repeats that
+  workout's sets (warm-ups, drops and all, from `PreviousSession.structure`) and its PREVIOUS
+  column and prefill come from that workout. It isn't scored against the routine, which
+  would count its own additions and skips against it. New `start(freeExercises:, title:)`.
+- `sessionTitle` falls back to the session's stored name, so a repeat, or a workout whose
+  routine was since deleted, shows the name it was done under instead of "Freeform
+  workout" (`WorkoutSession.name` was stored for this). Resumed workouts take it too.
+
+**The finish.**
+- The dialog says "3 planned sets not logged." above the totals when working rows of
+  routine exercises are still to do (`plannedSetsNotLogged`; a single side is half a set and
+  doesn't count as done). The buttons stay Cancel / Finish: the shared `confirmDialog` (P2
+  edits it too) has a fixed Cancel.
+- **Leaving with nothing logged discards silently**, from the X (now the minimise chevron,
+  H11) and from Finish alike: no sheet, no dialog, no summary. Nothing is lost but a start
+  time.
+
+**HistoryStore (item 9).**
+- `load()` runs once at launch. Then `applyFinished(id)` reads back one workout (its row,
+  `getSetsForSession` through `idx_set_entries_session`), `applyEdit` puts corrected or
+  renumbered sets (or a changed row) in place, `applyDelete` takes one out. `updateSet`,
+  `deleteSet`, `deleteSession` and the workout screen's finish and discard use them; a test
+  counts that none reloads. Every change makes new lists and a new map.
+- `sessionById` (finished or in progress) is named apart from P2's `find` (finished only),
+  so the merge keeps both. P2's `updateTiming` still calls `load()`; it can switch to
+  `applyFinished` after the merge.
+
+**NudgeQueue (item 10, `lib/services/nudge_queue.dart`).**
+- Pure over prefs (`nudge.lastShownDay`, `nudge.lastShown`): nothing in the active workout
+  but critical nudges; `pick` gives every critical one plus at most one other per screen;
+  one non-critical nudge per app-day (a calendar day), the one shown allowed to stay on its
+  screen; the rest-permission card is critical and never counted.
+- No P3 screen has a nudge yet (P4's late-alert card, P5's level-up, the rating prompt).
+  The one nudge that exists, Pro's Trends tile, now **shares the day's one**:
+  `UpsellPolicy.mayShowUnsolicited` is false once another nudge showed today, and the queue
+  shows nothing on a day the tile showed. Both keep their own keys, so the existing upsell
+  tests are unchanged.
+
+**Tests.** Band edges 49/50/74/75/99/100 (pure and as scores) and freeform without a score;
+`routine_change_set_test` (skipped kept, ids stable through the real repository, explicit vs
+derived, rows, warm-ups, ranges, added, applied to the routine as it is now, duplicates,
+save as routine); `nudge_queue_test`; HistoryStore's incremental updates with a counting
+repository; the summary on screen (route name and arguments, Back, Done, score and scale,
+freeform save, records, change set, hero sizes, 200% text); the finish dialog and silent
+discard; Repeat and Save from History; the core loop end to end; and the 20k-set guard
+(1,000 workouts: `startWorkout`'s reads about 12 ms of a 300 ms budget, a History edit under
+1 ms of 100 ms, the summary about 1 ms of 300 ms, as the fastest of three runs). The
+screenshot tool now shoots the summary (`13_workout_summary`) and taps Done.
+
+## P3, review fixes
+
+Two adversarial reviews of the P3 diff. What changed, and the one part not done as asked.
+
+**H11: minimise, not close.**
+- The header's X and the "Leave workout?" sheet are gone. A chevron-down ("Minimise
+  workout") and the system Back go back to the tabs while the workout goes on. Home's
+  existing "Unfinished workout" banner opens it again.
+- The minimised workout stays in memory: `LiveWorkout` (`lib/state/live_workout.dart`, one
+  `Provider` in `appProviders`) keeps its controller and its rest timer. So the rest goes on
+  counting, its alert stays scheduled, and values set on rows not logged yet come back with
+  it. One at a time: opening another workout ends the kept one. A kept workout discarded
+  from Home (it leaves `HistoryStore.inProgress`) is ended too, so its rest alert is
+  cancelled. A workout no longer in memory (another opened, the app closed) is rebuilt from
+  the database as before.
+- Minimising marks the workout active (`touch`). The time minimised then counts as away
+  only past the usual 30 minutes, the same rule as a closed app. Minimising reads the
+  workout back into `HistoryStore` (`applyFinished`, after the last insert settles), so the
+  banner shows its sets.
+- With nothing logged, minimising discards silently, as roadmap item 8 says of leaving: an
+  empty workout would have no banner to come back through.
+- The end of the list: accent "+ Add exercise", then [Workout settings] [Discard workout]
+  side by side when both labels fit, stacked otherwise (a 360 dp phone at 100% already
+  stacks them). Discard asks first when sets would go.
+- Workout settings (`workout_settings_sheet.dart`): rating scale, pre-fill source (applied
+  to this workout's pending rows at once through `ActiveSessionController.prefillFrom`),
+  rest alerts and the plates drawing. They are the app's own settings. "Keep the screen
+  awake" waits for H22's `wakelock_plus`, which this phase doesn't add.
+- The leave sheet's "Finish & save" skipped the "N planned sets not logged" warning. With
+  the sheet gone, Finish (with that dialog) is the only way to save.
+
+**H10: the card's ⋮ menu** (`exercise_menu.dart`), in Hevy's order:
+- Reorder exercises: a sheet with a `ReorderableListView` of names and drag handles, moved
+  live (`moveExercise`). Screen readers get the list's move actions.
+- Add warm-up sets: puts warm-up rows at the top so the exercise has three. They pre-fill
+  from the ramp already in `PrefillPolicy` (40/60/80% of the first working set). It shows
+  only while nothing is logged on that exercise: the ramp comes before the working sets,
+  and inserting rows above logged sets would renumber them in the database.
+- Exercise notes (H12, below), Add exercise below (H11, the picker, then right after this
+  card), and Remove exercise in red. Removing one with sets confirms, then deletes them
+  (`removeExercise` is async and puts the exercise back if the delete fails).
+- **Replace exercise is not built.** It is P5's "Switch exercise" (H10 names both). P7
+  adds the superset entries.
+- The card's × for an added exercise is gone; Remove is in the menu.
+- **The order and the tables are kept** in prefs as `session.order.<sessionId>`
+  (`SessionLayoutStore`, through `SettingsController.sessionLayouts`), as H10 asks. The
+  value is `finalPlan` as JSON, so it holds each exercise's rows and rest too, not only the
+  order. It is saved after every change to the exercises, their order, rows or rest, and
+  cleared on finish and discard. `resumeWorkout` hands it to `ActiveSessionController
+  .resume(layout:)`. A workout reopened after the app was closed then comes back
+  reordered, without the exercises removed, with those added (with no sets yet), and with
+  rows added, removed or retyped. v4 has no column for this, and P3 owns no migration.
+  A layout left by a workout discarded from Home's banner stays in prefs (a few hundred
+  bytes, keyed by a unique id); nothing reads it again.
+- **Order in the change set:** a new `RoutineChangeKind.order` with the workout's order
+  of the routine's exercises and the ones it would add. It is explicit, so ticked by
+  default. Applied, every item keeps its id and gets a new position; skipped items stay
+  after the item they followed. Without it, added exercises still go last. "Add exercise
+  below" counts as an order change. The summary words it "Exercise order: Leg Press, Back
+  Squat, …".
+
+**H12: the note in the card.** An exercise with a note (or single-side setup) shows it on
+one 48 dp line under the header; a tap opens a compact sheet (`exercise_notes_sheet.dart`)
+whose field saves as the lifter types (600 ms, and on close), through `LibraryStore` like
+the details sheet. **Not done as the review asked:** an empty "Add a note" line on every
+card. That line is 48 dp, a whole set row, on every card. §7.6's budget is already spent,
+and the review's own layout finding needs that row. So an exercise without a note gets its
+first one from the ⋮ menu ("Add a note"). The line appears once there is something to show.
+
+**The layout budget, measured with §7.6's insets** (24 dp status bar, 16 dp home indicator;
+`session_layout_test` now sets them). Before: dock 217 dp, 4 rows idle, 3 resting, and Leg
+Press's name hidden under the dock. After: header 56 dp (§7.6), the dock 195 dp, the rest
+panel 60 dp. That is 5 rows of an 8-set card idle, 4 resting, and the next exercise's name
+above the dock. The trims:
+- the ± buttons are 48 × 48 dp (were 48 × 56 "for a gloved thumb"; 48 dp is the target);
+- Log and Undo are 50 dp tall (were 55);
+- the effort caption is one 15 dp line;
+- the gaps inside the dock and the rest panel are smaller;
+- the card's header puts the "2/3" badge on the name's line, so ⋮ fits without a third
+  line.
+The effort row stays from before set 1 ("Rate after logging"), as the roadmap has it. A
+single dock row ([− kg +] [− reps +] [✓]) would need about 350 dp at 48 dp targets, so it
+stays two rows.
+
+**Smaller fixes.**
+- Duration sheet: a "Started at" later than now rolls back to yesterday only when the
+  workout began yesterday (it crossed midnight). Otherwise `changeStart` turns it down
+  ("can't be in the future"), where it used to become a 24-hour workout. The row shows the
+  day when it isn't today ("Yesterday 23:30"). The rare start a little before midnight for a
+  workout opened just after it can't be picked now. That is the price of never moving a
+  start by a day silently.
+- A set put back (snackbar Undo, or a failed delete) keeps its place in the log order
+  (`RemovedSet.logOrder`), so the effort row and the dock's Undo stay on the set logged
+  last.
+- The dock's Undo takes back only the set the last Log or ✓ logged, once, within 10 s
+  (`undoWindow`), and not once the lifter has picked another row or added one. A double tap
+  on Undo can't take back two sets, and it can't reach a set logged long ago on another
+  exercise. After that a set goes by swiping it. This is H1's "Undo on the post-log
+  feedback".
+- Warm-ups are "warm-up" in copy ("Log warm-up", "Effort · warm-up"). The SET column shows
+  W, so no number shows that the table doesn't. Screen readers keep the place ("warm-up
+  2"), since they can't see the rows (`spokenSetName`, `SetRowData.spokenName`).
+- With the RIR scale, the table and PREVIOUS say "2 RIR" ("4+ RIR" at RPE 6 or less), not
+  the stored "@8". Screen readers hear "2 reps in reserve".
+- `startWorkout` and `resumeWorkout` ignore a second call until the first has pushed its
+  screen (or failed). The guard is per navigator (an `Expando`), so nothing outlives a test
+  or the app.
+- A dock ± at its limit (0 kg, 1 rep) reads as a disabled button.
+- Settings has "Pre-fill sets from: Last time / Routine targets" (`settings.prefillFrom`).
+- `docs/plan/manual-steps.md` has a P3 section: the mid-range Android profile, the
+  3-lifter set-table trial, and a device check of the 360 × 640 layout.
+- The screenshot tool shoots the ⋮ menu (`06_exercise_menu`) in place of the leave sheet.
+  `docs/devices/after/06_leave_sheet.png` is left from the last run until the tool runs
+  again.

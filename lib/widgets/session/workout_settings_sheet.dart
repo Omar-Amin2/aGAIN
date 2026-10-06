@@ -1,0 +1,97 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../models/experience_level.dart';
+import '../../services/prefill_policy.dart';
+import '../../state/active_session_controller.dart';
+import '../../state/settings_controller.dart';
+import '../../theme/app_palette.dart';
+import '../../theme/app_theme.dart';
+import '../buttons.dart';
+import '../common.dart';
+
+/// The list's "Workout settings" (H11, Hevy's §2.15 sheet, scoped to ours):
+/// rest alerts, how sets are rated, what rows pre-fill from, and the plates
+/// on the bar. They are the app's settings, the same as in Settings, and
+/// apply to this workout at once. "Keep the screen awake" waits for its
+/// package (H22).
+Future<void> showWorkoutSettings(BuildContext context, ActiveSessionController c) => showGlassSheet<void>(
+      context,
+      builder: (_) => ChangeNotifierProvider.value(value: c, child: const _WorkoutSettings()),
+    );
+
+class _WorkoutSettings extends StatelessWidget {
+  const _WorkoutSettings();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final settings = context.watch<SettingsController>();
+    final c = context.read<ActiveSessionController>();
+    Widget heading(String title, String detail) => Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 2),
+              Text(detail, style: TextStyle(fontSize: 13, color: p.textSecondary)),
+            ],
+          ),
+        );
+    Widget toggle(String title, String detail, bool value, ValueChanged<bool> onChanged) => Material(
+          type: MaterialType.transparency,
+          child: SwitchListTile.adaptive(
+            contentPadding: EdgeInsets.zero,
+            activeTrackColor: p.success,
+            title: Text(title),
+            subtitle: Text(detail, style: TextStyle(color: p.textSecondary, fontSize: 12.5)),
+            value: value,
+            onChanged: onChanged,
+          ),
+        );
+
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Workout settings', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 4),
+          Text('The same as in Settings; changes apply now.', style: context.secondaryText),
+          const SizedBox(height: AppSpacing.lg),
+          heading('Rate each set', 'RPE 6–10, reps in reserve, or Easy / Good / Hard.'),
+          GlassSegmented<EffortScale>(
+            values: const [EffortScale.rpe, EffortScale.rir, EffortScale.simple, EffortScale.off],
+            selected: settings.effortScale,
+            labelOf: (s) => switch (s) {
+              EffortScale.rpe => 'RPE',
+              EffortScale.rir => 'RIR',
+              EffortScale.simple => 'Feel',
+              EffortScale.off => 'Off',
+            },
+            onChanged: settings.setEffortScale,
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          heading('Pre-fill sets from', 'What the rows you haven\'t logged show.'),
+          GlassSegmented<PrefillFrom>(
+            values: PrefillFrom.values,
+            selected: settings.prefillFrom,
+            labelOf: prefillFromLabel,
+            onChanged: (from) {
+              c.prefillFrom = from;
+              settings.setPrefillFrom(from);
+            },
+          ),
+          const SizedBox(height: AppSpacing.md),
+          toggle('Alert when rest ends', 'Even with the phone locked', settings.restAlerts,
+              settings.setRestAlerts),
+          toggle('Draw the plates on the bar', 'On barbell lifts; off shows them as one line',
+              settings.platesExpanded, settings.setPlatesExpanded),
+          const SizedBox(height: AppSpacing.lg),
+          PrimaryButton(label: 'Done', onPressed: () => Navigator.pop(context)),
+        ],
+      ),
+    );
+  }
+}

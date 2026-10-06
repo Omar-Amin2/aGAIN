@@ -112,6 +112,17 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// Destructive fills, such as the swipe-to-delete background.
   Color get danger => PlateColors.red;
 
+  /// The solid surface a workout's exercise cards, and so their set
+  /// tables, sit on: [glassFill] over [base], without the blur (only chrome
+  /// is frosted).
+  Color get cardSurface => Color.alphaBlend(glassFill, base);
+
+  /// The other shade of a set table's zebra stripes: every second pending
+  /// row, one step lighter than [cardSurface] in this palette's own tint.
+  /// Opaque, so the text contrast on it is fixed.
+  Color get rowAlt =>
+      Color.alphaBlend(glassFill.withValues(alpha: glassFill.a / 2), cardSurface);
+
   @override
   AppPalette copyWith() => this;
 

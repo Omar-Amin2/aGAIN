@@ -50,6 +50,35 @@ Each names the phase that added it.
   and Settings should show the name and 2:00 for both rest rows. A fresh
   install should open on Welcome, with no account fields.
 
+## P3
+
+- [ ] **Profile on a mid-range Android** (roadmap P3 performance). The budgets:
+  `startWorkout` under 300 ms from the tap on Start to the workout's first frame, and a
+  History edit (correct a set in a finished workout) under 100 ms to the sheet closing
+  with the new value shown. Build with `flutter run --profile` (demo data:
+  `--dart-define=DEMO_DATA=true`, or import a long history) on a phone of the Pixel 6a /
+  Galaxy A54 class, open DevTools › Performance, record the tap, and read the frame
+  timeline (the `startWorkout` reads, the session insert and the first frame of
+  `ActiveSessionScreen`; for the edit, `updateSet` through the rebuilt row). Note the
+  slowest of 3 runs. Only the 20k-set guard in `test/services/large_history_test.dart`
+  runs today (about 12 ms of reads and under 1 ms per edit on the test machine), which
+  says nothing about a phone's disk or GPU.
+- [ ] **Try the set table with 3 gym users before the merge** (roadmap P3 risks). In a
+  real session each: start a routine, log 3 sets with ✓ and 2 with the dock's Log,
+  change a weight by ±2.5 and by typing, rate a set, swipe one away and bring it back,
+  change a set to warm-up from the SET cell, minimise the workout (chevron) and open it
+  again from Home, and finish. Watch for: a ✓ tapped on the wrong row, the dock's Undo
+  being missed (it lasts 10 s), the effort row read as the next set's, and whether the
+  PREVIOUS tap-to-copy is found. Write what each did in `decisions.md` and fix before
+  merging.
+- [ ] **Check the 360 × 640 layout on a device with real insets** (hevy-reference §7.6).
+  `test/screens/session_layout_test.dart` checks it with a 24 dp status bar and a 16 dp
+  home indicator (5 rows in view idle, 4 while resting, the next exercise's name and Log
+  above the home indicator). On a 360 × 640 dp Android (or an emulator with that size and
+  gesture navigation) and on an iPhone SE (375 × 667, no home indicator) at 100% and
+  200% text: start an 8-set exercise and count the rows above the dock, idle and resting;
+  check that Log never moves from the first set to the last, and that nothing is cut off.
+
 Steps that need a console, an account we don't have yet, or a person. Each one says
 when it is needed. Tick them off here when done.
 

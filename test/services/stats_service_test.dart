@@ -176,6 +176,16 @@ void main() {
     expect(lb.perSide.map((p) => p.weight), [55, 35]);
   });
 
+  test('the plates read on one line, bar first, counting plates on the whole bar', () {
+    expect(plateSummary(75, WeightUnit.kg), '20 + 2×25 + 2×2.5');
+    expect(plateSummary(100, WeightUnit.kg), '20 + 2×25 + 2×15');
+    expect(plateSummary(140, WeightUnit.kg), '20 + 4×25 + 2×10');
+    expect(plateSummary(20, WeightUnit.kg), 'Empty bar (20 kg)');
+    expect(plateSummary(10, WeightUnit.kg), 'Lighter than the 20 kg bar');
+    expect(plateSummary(61, WeightUnit.kg), '20 + 2×20 + 1 micro');
+    expect(plateSummary(WeightUnit.lb.toKg(225), WeightUnit.lb), '45 + 2×55 + 2×35');
+  });
+
   test('a left + right pair counts as one set', () {
     SetEntry e(int n, Side? side) => SetEntry(
         id: '$n$side', sessionId: 's', exerciseId: 'lunge', actualReps: 8,
