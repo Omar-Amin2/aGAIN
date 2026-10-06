@@ -1,0 +1,153 @@
+rules_version = '2';
+
+// Security rules for Workout Tracker (project workout-tracker-csen1114).
+//
+// * Deny by default. Nothing outside users/{userId} matches, so it is
+//   unreachable, and a signed-in user can only reach their own tree.
+// * The phone's SQLite database is the source of truth. Firestore holds a
+//   per-user copy that the sync engine pushes and pulls (P9). The document
+//   contract below comes from docs/plan/design/money.md §3.5.
+// * Times written by the client are epoch milliseconds (int). Times written
+//   by the server are timestamps (FieldValue.serverTimestamp()).
+//
+// Tests: tool/firestore_rules_test (runs against the Firestore emulator).
+// Deploy: firebase deploy --only firestore:rules -P workout-tracker-csen1114
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---- helpers ----------------------------------------------------------
+
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    // Optional typed fields: absent, or present with the right type.
+    function optString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+    function optInt(data, key) {
+      return !(key in data) || data[key] is int;
+    }
+    function optIntOrNull(data, key) {
+      return !(key in data) || data[key] == null || data[key] is int;
+    }
+
+    // A day of tolerated clock drift, matching the sync engine's clamp on
+    // pulled values. A device with a clock far in the future would otherwise
+    // win every last-writer-wins comparison.
+    function notFromTheFuture(ms) {
+      return ms <= request.time.toMillis() + 86400000;
+    }
+
+    // ---- users/{userId}: the account head document --------------------------
+    //
+    // displayName       string
+    // createdAt         int (ms)
+    // consent           map {cloudAt: int, bodyDataAt: int|null, version: int}
+    // proPreviewStartedAt int (ms), set once and never changed or removed
+    // lastWriteAt       timestamp, always the server time of the write
+    // lastWriteDevice   string
+
+    function validConsent(data) {
+      return !('consent' in data) || (
+        data.consent is map
+        && data.consent.keys().hasOnly(['cloudAt', 'bodyDataAt', 'version'])
+        && optInt(data.consent, 'cloudAt')
+        && optIntOrNull(data.consent, 'bodyDataAt')
+        && optInt(data.consent, 'version'));
+    }
+
+    function validUser(data) {
+      return data.keys().size() <= 32
+        && optString(data, 'displayName', 100)
+        && optInt(data, 'createdAt')
+        && validConsent(data)
+        && optInt(data, 'proPreviewStartedAt')
+        && optString(data, 'lastWriteDevice', 64);
+    }
+
+    // The sync engine compares lastWriteAt with what it last pulled, so it
+    // must be the server's clock and never a value the client made up.
+    function lastWriteAtIsServerTime(changed) {
+      return !changed || request.resource.data.lastWriteAt == request.time;
+    }
+
+    match /users/{userId} {
+      allow read, delete: if isOwner(userId);
+
+      allow create: if isOwner(userId)
+        && validUser(request.resource.data)
+        && lastWriteAtIsServerTime('lastWriteAt' in request.resource.data);
+
+      allow update: if isOwner(userId)
+        && validUser(request.resource.data)
+        && lastWriteAtIsServerTime(
+             request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastWriteAt']))
+        // The 14-day Pro preview can start once per account.
+        && (!('proPreviewStartedAt' in resource.data)
+            || request.resource.data.get('proPreviewStartedAt', null)
+               == resource.data.proPreviewStartedAt);
+    }
+
+    // ---- users/{userId}/{collection}/{docId}: synced entities ---------------
+    //
+    // Every document carries the sync bookkeeping fields:
+    //   updatedAt        int (ms), the writer's hybrid logical clock
+    //   serverUpdatedAt  timestamp, FieldValue.serverTimestamp()
+    //   deviceId         string, the install that wrote it
+    //   deleted          bool, true for a tombstone
+    // A tombstone keeps only those four fields, and deletes are final.
+    // Add a collection here (and to the tests) before the app writes to it.
+
+    function syncedCollection(collection) {
+      return collection in
+        ['routines', 'sessions', 'sets', 'exercises', 'goals', 'programs', 'meta'];
+    }
+
+    function stamped(docId) {
+      let data = request.resource.data;
+      return docId.size() <= 128
+        && data.keys().size() <= 64
+        && data.updatedAt is int
+        && data.updatedAt >= 0
+        && notFromTheFuture(data.updatedAt)
+        && data.serverUpdatedAt == request.time
+        && data.deviceId is string
+        && data.deviceId.size() > 0
+        && data.deviceId.size() <= 64
+        && data.deleted is bool
+        && (data.deleted == false
+            || data.keys().hasOnly(['updatedAt', 'serverUpdatedAt', 'deviceId', 'deleted']));
+    }
+
+    // Last writer wins: an older write never replaces a newer one. Equal is
+    // allowed so a retried push is harmless.
+    function notStale() {
+      return request.resource.data.updatedAt >= resource.data.get('updatedAt', 0);
+    }
+
+    // A tombstone can't be brought back to life.
+    function tombstoneFinal() {
+      return resource.data.get('deleted', false) == false
+        || request.resource.data.deleted == true;
+    }
+
+    match /users/{userId}/{collection}/{docId} {
+      allow read: if isOwner(userId) && syncedCollection(collection);
+
+      // Hard deletes are for account deletion only (the app deletes every
+      // document under users/{uid}); sync itself writes tombstones.
+      allow delete: if isOwner(userId);
+
+      allow create: if isOwner(userId)
+        && syncedCollection(collection)
+        && stamped(docId);
+
+      allow update: if isOwner(userId)
+        && syncedCollection(collection)
+        && stamped(docId)
+        && notStale()
+        && tombstoneFinal();
+    }
+  }
+}

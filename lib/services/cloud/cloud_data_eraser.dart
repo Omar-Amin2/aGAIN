@@ -1,0 +1,127 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
+
+import 'auth_service.dart';
+
+/// Erases an account's cloud copy before the account itself is deleted
+/// (money.md §3.3: Play and App Store require deletion of the data, not just
+/// the login), or when the user withdraws the backup consent (§3.9).
+abstract class CloudDataEraser {
+  /// Deletes every document under `users/{uid}`, then the head document.
+  /// Safe to run again after an interruption: it just finds less to delete.
+  /// [onProgress] gets the running count of deleted documents.
+  /// Throws only [AuthFailure] (usually [AuthErrorCode.network]).
+  Future<void> eraseUserData(String uid, {void Function(int deleted)? onProgress});
+}
+
+/// The few calls [FirestoreDataEraser] makes, so its loop can be tested
+/// without Firestore. Each call may throw a `FirebaseException`.
+abstract class AccountDocuments {
+  /// Up to [limit] document ids of `users/{uid}/{collection}`, read from the
+  /// server (never a cache, which offline could look empty).
+  Future<List<String>> pageOfIds(String uid, String collection, int limit);
+
+  /// Deletes those documents in one batch.
+  Future<void> deleteAll(String uid, String collection, List<String> ids);
+
+  /// Deletes `users/{uid}` itself.
+  Future<void> deleteHead(String uid);
+}
+
+/// Deletes the user's tree in client-side batches.
+///
+/// The security rules allow hard deletes only under the owner's own tree, so
+/// this must run while the account is still signed in. Every call has a
+/// timeout: with Firestore's offline cache off, a batch committed after the
+/// network drops waits for the network instead of failing, and deletion
+/// would hang on "Erasing your cloud backup…".
+class FirestoreDataEraser implements CloudDataEraser {
+  FirestoreDataEraser({AccountDocuments? documents, this.timeout = const Duration(seconds: 30)})
+    : _documents = documents ?? FirestoreAccountDocuments();
+
+  final AccountDocuments _documents;
+
+  /// Per Firestore call; a call that takes longer counts as offline.
+  final Duration timeout;
+
+  /// Must match `syncedCollection()` in firestore.rules (a test checks it).
+  static const collections = [
+    'routines',
+    'sessions',
+    'sets',
+    'exercises',
+    'goals',
+    'programs',
+    'meta',
+  ];
+
+  /// Firestore commits at most 500 writes per batch; stay well under it.
+  static const pageSize = 400;
+
+  @override
+  Future<void> eraseUserData(String uid, {void Function(int deleted)? onProgress}) async {
+    try {
+      var deleted = 0;
+      for (final name in collections) {
+        while (true) {
+          final ids = await _timed(_documents.pageOfIds(uid, name, pageSize));
+          if (ids.isEmpty) break;
+          await _timed(_documents.deleteAll(uid, name, ids));
+          deleted += ids.length;
+          onProgress?.call(deleted);
+          if (ids.length < pageSize) break;
+        }
+      }
+      // Last, so an interrupted erase still finds the account to finish.
+      await _timed(_documents.deleteHead(uid));
+    } on AuthFailure {
+      rethrow;
+    } on TimeoutException {
+      throw const AuthFailure(AuthErrorCode.network, detail: 'firestore/timeout');
+    } on FirebaseException catch (e) {
+      throw AuthFailure(codeFor(e.code), detail: 'firestore/${e.code}');
+    } catch (e) {
+      throw AuthFailure(AuthErrorCode.unknown, detail: '$e');
+    }
+  }
+
+  Future<T> _timed<T>(Future<T> call) => call.timeout(timeout);
+
+  @visibleForTesting
+  static AuthErrorCode codeFor(String firestoreCode) => switch (firestoreCode) {
+    'unavailable' || 'deadline-exceeded' || 'resource-exhausted' => AuthErrorCode.network,
+    'unauthenticated' => AuthErrorCode.sessionExpired,
+    _ => AuthErrorCode.unknown,
+  };
+}
+
+/// [AccountDocuments] on Firestore.
+class FirestoreAccountDocuments implements AccountDocuments {
+  FirestoreAccountDocuments({FirebaseFirestore? firestore}) : _override = firestore;
+
+  final FirebaseFirestore? _override;
+  FirebaseFirestore get _db => _override ?? FirebaseFirestore.instance;
+
+  DocumentReference<Map<String, dynamic>> _head(String uid) => _db.collection('users').doc(uid);
+
+  @override
+  Future<List<String>> pageOfIds(String uid, String collection, int limit) async {
+    final page = await _head(uid).collection(collection).limit(limit).get(const GetOptions(source: Source.server));
+    return [for (final d in page.docs) d.id];
+  }
+
+  @override
+  Future<void> deleteAll(String uid, String collection, List<String> ids) async {
+    final batch = _db.batch();
+    final col = _head(uid).collection(collection);
+    for (final id in ids) {
+      batch.delete(col.doc(id));
+    }
+    await batch.commit();
+  }
+
+  @override
+  Future<void> deleteHead(String uid) => _head(uid).delete();
+}

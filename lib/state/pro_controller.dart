@@ -1,0 +1,427 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../cloud/cloud_bootstrap.dart';
+import '../config/pricing.dart';
+import '../config/pro_features.dart';
+import '../services/billing/billing.dart';
+import '../services/billing/billing_config.dart';
+import '../services/billing/entitlement_cache.dart';
+import '../services/billing/entitlements.dart';
+import '../services/billing/fake_billing.dart';
+import '../services/billing/preview_ledger.dart';
+import '../services/billing/revenuecat_billing.dart';
+import '../services/upsell_policy.dart';
+
+enum OffersState { idle, loading, ready, failed }
+
+/// What the controller is doing (one thing at a time).
+enum ProTask { purchase, restore, preview }
+
+/// Something to tell the user once (a snackbar or dialog).
+enum ProNotice {
+  purchased,
+
+  /// Bought lifetime while a subscription still renews: the stores don't
+  /// cancel it, so the user must (money.md §1.4).
+  cancelOldSubscription,
+  restored,
+  nothingToRestore,
+
+  /// Paid with a method that confirms later.
+  pending,
+  previewStarted,
+
+  /// This account already had its preview (on another phone).
+  previewAlreadyUsed,
+}
+
+/// Pro on this phone: the store's answer, the free preview and the offline
+/// cache, merged by [Entitlements]. Widgets read [isPro]; `ProGate` and the
+/// Pro screen are the only places that act on it.
+///
+/// Offline-first like the rest of the app: the cached entitlement is read
+/// synchronously when this is built, so Pro shows from the first frame,
+/// and [start] (store setup and a refresh) runs after the first frame
+/// without blocking anything. Store errors are kept for the screen and
+/// never change [isPro].
+class ProController extends ChangeNotifier {
+  ProController({
+    required Billing billing,
+    required EntitlementCache cache,
+    required this.upsell,
+    PreviewLedger? ledger,
+    DateTime Function()? clock,
+    bool? featuresReady,
+  }) : _billing = billing,
+       _cache = cache,
+       _ledger = ledger,
+       _now = clock ?? DateTime.now,
+       featuresReady = featuresReady ?? ProFeature.anyAvailable,
+       _ent = cache.read();
+
+  /// The app's controller: RevenueCat when a key was passed at build time
+  /// (`REVENUECAT_ANDROID_KEY` / `REVENUECAT_IOS_KEY`), otherwise the test
+  /// store, which sells nothing in release builds.
+  factory ProController.create({required SharedPreferences prefs, CloudBootstrap? cloud}) {
+    final key = kIsWeb ? null : BillingConfig.apiKeyFor(defaultTargetPlatform);
+    return ProController(
+      billing: key != null
+          ? RevenueCatBilling(apiKey: key)
+          : FakeBilling(prefs: prefs, purchasesEnabled: !kReleaseMode),
+      cache: EntitlementCache(prefs),
+      upsell: UpsellPolicy(prefs),
+      ledger: cloud == null ? null : FirestorePreviewLedger.forCloud(cloud),
+    );
+  }
+
+  final Billing _billing;
+  final EntitlementCache _cache;
+  final PreviewLedger? _ledger;
+  final DateTime Function() _now;
+  final UpsellPolicy upsell;
+
+  /// Whether any Pro feature works in this build. Real purchases and the
+  /// preview stay closed until one does: selling (or starting the one free
+  /// preview) for features that don't exist yet would not be honest.
+  final bool featuresReady;
+
+  Entitlements _ent;
+  String? _uid;
+
+  Future<void>? _started;
+  Future<bool>? _configuring;
+  var _billingReady = false;
+  BillingErrorCode? _billingFailure;
+  StreamSubscription<StoreEntitlement>? _sub;
+  var _disposed = false;
+
+  OffersState _offersState = OffersState.idle;
+  List<PlanOffer> _offers = const [];
+  BillingErrorCode? _offersError;
+
+  ProTask? _busy;
+  BillingErrorCode? _error;
+  ProNotice? _notice;
+
+  // ---- state ------------------------------------------------------------------------
+
+  Entitlements get entitlements => _ent;
+
+  /// The controller's clock (tests use a fake one).
+  DateTime get now => _now();
+  bool get isPro => _ent.isProAt(_now());
+  ProSource get source => _ent.sourceAt(_now());
+
+  /// The store's last answer (active or not), if any.
+  StoreEntitlement? get store => _ent.store;
+
+  /// Pro from a purchase (not the preview).
+  bool get hasPurchase => _ent.storeProAt(_now());
+
+  bool get billingIssue => hasPurchase && (store?.billingIssue ?? false);
+
+  bool get previewActive => _ent.previewActiveAt(_now());
+  bool get previewUsed => _ent.previewUsed;
+  DateTime? get previewEndsAt => _ent.previewEndsAt;
+
+  /// The preview ends within two days and nothing was bought: the Trends
+  /// banner says so (no push notification).
+  bool get previewEndingSoon {
+    final end = previewEndsAt;
+    return previewActive &&
+        !hasPurchase &&
+        end != null &&
+        end.difference(_now()) <= Entitlements.previewEndingNotice;
+  }
+
+  bool get isTestStore => _billing.isTestStore;
+
+  /// The test store simulating purchases (debug and profile builds only).
+  bool get simulatesSales => _billing.simulatesSales;
+
+  /// Purchases and the preview are open: in a test store that simulates
+  /// sales (for QA), and otherwise once a Pro feature ships. A release build
+  /// without a store key keeps both closed until then, so the one free
+  /// preview isn't used up on features that don't exist.
+  bool get salesOpen => _billing.simulatesSales || featuresReady;
+
+  bool get canStartPreview => salesOpen && !previewUsed && !hasPurchase;
+
+  String? get userId => _uid;
+
+  OffersState get offersState => _offersState;
+  List<PlanOffer> get offers => _offers;
+
+  /// Why [offers] failed: [BillingErrorCode.network] means "connect to see
+  /// prices"; never a cached price.
+  BillingErrorCode? get offersError => _offersError;
+
+  PlanOffer? offerFor(ProPlan plan) => _offers.where((o) => o.plan == plan).firstOrNull;
+
+  ProTask? get busy => _busy;
+  bool get isBusy => _busy != null;
+
+  /// The last action's failure, as a typed code (the screen words it).
+  BillingErrorCode? get error => _error;
+  ProNotice? get notice => _notice;
+
+  // ---- lifecycle ----------------------------------------------------------------------
+
+  /// Counts the launch, sets up the store and asks it for the latest
+  /// answer. Call once after the first frame; safe to call again.
+  Future<void> start() => _started ??= _start();
+
+  Future<void> _start() async {
+    await upsell.recordLaunch();
+    if (!await _ensureBilling()) return;
+    await refresh();
+    final uid = _uid;
+    if (uid != null) await _reconcilePreview(uid);
+  }
+
+  Future<bool> _ensureBilling() => _configuring ??= _configure();
+
+  Future<bool> _configure() async {
+    final uid = _uid;
+    try {
+      await _billing.configure(appUserId: uid);
+    } on BillingFailure catch (f) {
+      debugPrint('Billing unavailable: $f');
+      _billingFailure = f.code;
+      _configuring = null; // a later call may try again
+      _notify();
+      return false;
+    }
+    _billingReady = true;
+    _billingFailure = null;
+    await _sub?.cancel();
+    _sub = _billing.changes.listen(_applyAnswer);
+    // Signed in or out while the store was starting.
+    if (_uid != uid) await _identify(_uid);
+    return true;
+  }
+
+  /// Asks the store again. A failure changes nothing: a network error never
+  /// downgrades.
+  Future<void> refresh() async {
+    if (!_billingReady) return;
+    try {
+      await _applyAnswer(await _billing.refresh());
+    } on BillingFailure catch (f) {
+      debugPrint('Pro refresh failed, keeping the cached entitlement: $f');
+    }
+  }
+
+  /// Follows the account: a sign-in ([uid]) or sign-out (null). Called by
+  /// whoever owns the `AccountController`.
+  Future<void> setUser(String? uid) async {
+    if (uid == _uid) return;
+    _uid = uid;
+    if (uid == null) {
+      // A subscription belongs to the account; a lifetime purchase stays
+      // with this phone's store account.
+      await _set(_ent.signedOut());
+    }
+    if (!_billingReady) return;
+    await _identify(uid);
+    if (uid != null) await _reconcilePreview(uid);
+  }
+
+  Future<void> _identify(String? uid) async {
+    try {
+      await _applyAnswer(await _billing.identify(uid));
+    } on BillingFailure catch (f) {
+      debugPrint('Billing identify failed: $f');
+    }
+  }
+
+  Future<void> _applyAnswer(StoreEntitlement answer) => _set(_ent.withStoreAnswer(answer));
+
+  Future<void> _set(Entitlements next) async {
+    if (next == _ent) return;
+    _ent = next;
+    _notify();
+    await _cache.write(next);
+  }
+
+  // ---- offers and purchases -------------------------------------------------------------
+
+  Future<void> loadOffers() async {
+    if (_offersState == OffersState.loading) return;
+    _offersState = OffersState.loading;
+    _offersError = null;
+    _notify();
+    if (!await _ensureBilling()) {
+      _offersState = OffersState.failed;
+      _offersError = _billingFailure ?? BillingErrorCode.storeUnavailable;
+      _notify();
+      return;
+    }
+    try {
+      _offers = await _billing.offerings();
+      _offersState = OffersState.ready;
+    } on BillingFailure catch (f) {
+      _offers = const [];
+      _offersState = OffersState.failed;
+      _offersError = f.code;
+    }
+    _notify();
+  }
+
+  /// Buys [offer]. True once the store confirmed the purchase.
+  Future<bool> buy(PlanOffer offer) async {
+    if (_busy != null || !salesOpen || !_billingReady) return false;
+    final hadRenewing =
+        hasPurchase && store?.source == ProSource.subscription && (store?.willRenew ?? false);
+    _begin(ProTask.purchase);
+    try {
+      final outcome = await _billing.purchase(offer);
+      switch (outcome.status) {
+        case PurchaseStatus.cancelled:
+          return false;
+        case PurchaseStatus.pending:
+          _notice = ProNotice.pending;
+          return false;
+        case PurchaseStatus.purchased:
+          final answer = outcome.entitlement;
+          if (answer != null) await _applyAnswer(answer);
+          _notice = offer.plan == ProPlan.lifetime && hadRenewing
+              ? ProNotice.cancelOldSubscription
+              : ProNotice.purchased;
+          return true;
+      }
+    } on BillingFailure catch (f) {
+      debugPrint('Purchase failed: $f');
+      _error = f.code;
+      return false;
+    } finally {
+      _end();
+    }
+  }
+
+  /// Restore purchases (always the user's choice, never automatic).
+  Future<bool> restore() async {
+    if (_busy != null) return false;
+    _begin(ProTask.restore);
+    try {
+      if (!await _ensureBilling()) {
+        _error = _billingFailure ?? BillingErrorCode.storeUnavailable;
+        return false;
+      }
+      await _applyAnswer(await _billing.restore());
+      _notice = hasPurchase ? ProNotice.restored : ProNotice.nothingToRestore;
+      return hasPurchase;
+    } on BillingFailure catch (f) {
+      _error = f.code;
+      return false;
+    } finally {
+      _end();
+    }
+  }
+
+  /// Where to manage or cancel the subscription.
+  Future<Uri> managementUrl() async {
+    Uri? url;
+    if (_billingReady) url = await _billing.managementUrl();
+    final cached = store?.managementUrl;
+    url ??= cached == null ? null : Uri.tryParse(cached);
+    return url ??
+        BillingConfig.fallbackManagementUrl(
+          defaultTargetPlatform,
+          packageName: BillingConfig.androidPackageName,
+        );
+  }
+
+  /// Shows the store's billing messages, but only where Pro may come up and
+  /// never during a workout.
+  Future<void> showStoreMessages({required UpsellPlace place, bool inWorkout = false}) async {
+    if (inWorkout || !UpsellPolicy.allowsProGate(place) || !_billingReady) return;
+    await _billing.showStoreMessages();
+  }
+
+  // ---- the preview ------------------------------------------------------------------------
+
+  /// Starts the free 14-day preview: no card, nothing to cancel, once per
+  /// phone and, when signed in, once per account.
+  Future<bool> startPreview() async {
+    if (_busy != null || !canStartPreview) return false;
+    _begin(ProTask.preview);
+    try {
+      var start = _now();
+      final uid = _uid;
+      final ledger = _ledger;
+      if (uid != null && ledger != null) {
+        try {
+          start = await ledger.recordStart(uid, start);
+        } on BillingFailure catch (f) {
+          // Offline: the phone's record holds for now, and the account gets
+          // it on the next launch or sign-in.
+          debugPrint('Preview not recorded on the account yet: $f');
+        }
+      }
+      await _set(_ent.withPreviewStart(start));
+      if (!previewActive) {
+        _notice = ProNotice.previewAlreadyUsed;
+        return false;
+      }
+      _notice = ProNotice.previewStarted;
+      return true;
+    } finally {
+      _end();
+    }
+  }
+
+  /// Makes the phone and the account agree on the preview: the earliest
+  /// start wins, so it happens once per account.
+  Future<void> _reconcilePreview(String uid) async {
+    final ledger = _ledger;
+    if (ledger == null) return;
+    try {
+      final local = _ent.previewStartedAt;
+      final remote = local == null
+          ? await ledger.startedAt(uid)
+          : await ledger.recordStart(uid, local);
+      if (remote != null && (local == null || remote.isBefore(local))) {
+        await _set(_ent.withPreviewStart(remote));
+      }
+    } on BillingFailure catch (f) {
+      debugPrint('Preview record not checked: $f');
+    }
+  }
+
+  // ---- helpers ------------------------------------------------------------------------------
+
+  void clearMessages() {
+    if (_error == null && _notice == null) return;
+    _error = null;
+    _notice = null;
+    _notify();
+  }
+
+  void _begin(ProTask task) {
+    _busy = task;
+    _error = null;
+    _notice = null;
+    _notify();
+  }
+
+  void _end() {
+    _busy = null;
+    _notify();
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _sub?.cancel();
+    _billing.dispose();
+    super.dispose();
+  }
+}

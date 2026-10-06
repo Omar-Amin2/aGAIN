@@ -1,0 +1,76 @@
+import 'package:flutter/foundation.dart';
+
+import '../../config/pricing.dart';
+
+/// Store and RevenueCat setup (money.md §2.2). The identifiers must match
+/// Play Console, App Store Connect and the RevenueCat dashboard exactly;
+/// `docs/plan/manual-steps.md` lists them.
+abstract final class BillingConfig {
+  /// RevenueCat public SDK keys, passed at build time:
+  /// `flutter build appbundle --dart-define=REVENUECAT_ANDROID_KEY=goog_…`.
+  /// Empty means no real store: the app uses the test store instead.
+  static const androidKey = String.fromEnvironment('REVENUECAT_ANDROID_KEY');
+  static const iosKey = String.fromEnvironment('REVENUECAT_IOS_KEY');
+
+  /// The test store's country, for trying regional prices in debug builds
+  /// (`--dart-define=BILLING_TEST_COUNTRY=EG`). Empty: the phone's region.
+  static const testCountry = String.fromEnvironment('BILLING_TEST_COUNTRY');
+
+  /// The key for [platform], or null when none is configured.
+  static String? apiKeyFor(TargetPlatform platform) {
+    final key = switch (platform) {
+      TargetPlatform.android => androidKey,
+      TargetPlatform.iOS => iosKey,
+      _ => '',
+    };
+    return key.trim().isEmpty ? null : key.trim();
+  }
+
+  /// The RevenueCat entitlement every Pro product unlocks.
+  static const entitlementId = 'pro';
+
+  // ---- RevenueCat packages (offerings `default` and `prepaid_markets`) ------
+
+  static const monthlyPackage = r'$rc_monthly';
+  static const yearlyPackage = r'$rc_annual';
+  static const lifetimePackage = r'$rc_lifetime';
+
+  /// Custom package in the `prepaid_markets` offering (EG, IN).
+  static const prepaidPackage = 'yearly_prepaid';
+
+  // ---- store products ---------------------------------------------------------
+
+  /// Google Play: one subscription with three base plans, and a one-time
+  /// product that is never consumed.
+  static const playSubscription = 'pro';
+  static const playMonthlyBasePlan = 'monthly';
+  static const playYearlyBasePlan = 'yearly';
+  static const playPrepaidBasePlan = 'yearly-prepaid';
+  static const playLifetime = 'pro_lifetime';
+
+  /// App Store: subscription group "Pro" and a non-consumable.
+  static const appStoreMonthly = 'pro_monthly';
+  static const appStoreYearly = 'pro_yearly';
+  static const appStoreLifetime = 'pro_lifetime';
+
+  /// Which plan a store product is. RevenueCat reports Play subscriptions as
+  /// `pro:yearly` (product:base plan) and gives the base plan separately.
+  static ProPlan? planForProduct(String? productId, {String? basePlan}) {
+    if (productId == null) return null;
+    final base = basePlan ?? (productId.contains(':') ? productId.split(':').last : null);
+    if (productId == playLifetime || productId == appStoreLifetime) return ProPlan.lifetime;
+    if (base == playPrepaidBasePlan) return ProPlan.yearlyPrepaid;
+    if (base == playYearlyBasePlan || productId == appStoreYearly) return ProPlan.yearly;
+    if (base == playMonthlyBasePlan || productId == appStoreMonthly) return ProPlan.monthly;
+    return null;
+  }
+
+  /// Where to manage a subscription when the store didn't give a link.
+  static Uri fallbackManagementUrl(TargetPlatform platform, {required String packageName}) =>
+      platform == TargetPlatform.iOS
+      ? Uri.parse('https://apps.apple.com/account/subscriptions')
+      : Uri.https('play.google.com', '/store/account/subscriptions', {'package': packageName});
+
+  /// The Android application id (for the Play subscriptions link).
+  static const androidPackageName = 'com.csen1114.workout_tracker';
+}

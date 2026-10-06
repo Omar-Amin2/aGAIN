@@ -1,0 +1,379 @@
+// Security-rule tests for firestore.rules (money.md §3.12, last bullet).
+//
+// Run from the repo root (needs Java 21+ for the emulator):
+//   npm --prefix tool/firestore_rules_test install
+//   npm --prefix tool/firestore_rules_test run test:emulator
+//
+// The `demo-` project id keeps the emulator from touching real resources.
+
+import { readFileSync } from 'node:fs';
+import { after, before, beforeEach, describe, test } from 'node:test';
+
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+} from '@firebase/rules-unit-testing';
+import {
+  Timestamp,
+  collection,
+  deleteDoc,
+  deleteField,
+  doc,
+  documentId,
+  getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  setLogLevel,
+  startAfter,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Every expected denial is otherwise logged as a warning.
+setLogLevel('silent');
+
+let env;
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-workout-tracker',
+    firestore: {
+      rules: readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'),
+    },
+  });
+});
+
+after(async () => {
+  await env?.cleanup();
+});
+
+beforeEach(async () => {
+  await env.clearFirestore();
+});
+
+const alice = () => env.authenticatedContext('alice').firestore();
+const bob = () => env.authenticatedContext('bob').firestore();
+const guest = () => env.unauthenticatedContext().firestore();
+
+/** A synced document as the sync engine writes it. */
+function synced(fields = {}, { updatedAt = Date.now(), deleted = false } = {}) {
+  return {
+    ...fields,
+    updatedAt,
+    serverUpdatedAt: serverTimestamp(),
+    deviceId: 'device-a',
+    deleted,
+  };
+}
+
+const aSet = (overrides = {}) =>
+  synced({ sessionId: 's1', exerciseId: 'seed-bench', reps: 5, weightKg: 100, setNumber: 1 }, overrides);
+
+/** Writes [data] at [path] with the rules off (existing server state). */
+async function seed(path, data) {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), path), data);
+  });
+}
+
+describe('deny by default', () => {
+  test('a signed-out client reaches nothing', async () => {
+    await assertFails(getDoc(doc(guest(), 'users/alice')));
+    await assertFails(setDoc(doc(guest(), 'users/alice'), { displayName: 'A' }));
+    await assertFails(getDoc(doc(guest(), 'users/alice/sets/x')));
+    await assertFails(setDoc(doc(guest(), 'users/alice/sets/x'), aSet()));
+  });
+
+  test('paths outside users/{uid} are closed even when signed in', async () => {
+    await assertFails(getDoc(doc(alice(), 'config/app')));
+    await assertFails(setDoc(doc(alice(), 'config/app'), { a: 1 }));
+    await assertFails(getDocs(collection(alice(), 'users')));
+  });
+
+  test("another user's tree is closed", async () => {
+    await seed('users/bob', { displayName: 'Bob' });
+    await seed('users/bob/sets/x', { updatedAt: 1, deviceId: 'b', deleted: false });
+    await assertFails(getDoc(doc(alice(), 'users/bob')));
+    await assertFails(setDoc(doc(alice(), 'users/bob'), { displayName: 'Mallory' }));
+    await assertFails(deleteDoc(doc(alice(), 'users/bob')));
+    await assertFails(getDoc(doc(alice(), 'users/bob/sets/x')));
+    await assertFails(getDocs(collection(alice(), 'users/bob/sets')));
+    await assertFails(setDoc(doc(alice(), 'users/bob/sets/y'), aSet()));
+    await assertFails(deleteDoc(doc(alice(), 'users/bob/sets/x')));
+  });
+
+  test('unknown collections and deeper paths are closed', async () => {
+    await assertFails(setDoc(doc(alice(), 'users/alice/secrets/x'), aSet()));
+    await assertFails(getDoc(doc(alice(), 'users/alice/secrets/x')));
+    await assertFails(setDoc(doc(alice(), 'users/alice/sets/x/notes/y'), aSet()));
+  });
+});
+
+describe('users/{uid} head document', () => {
+  test('the owner can create, read and delete it', async () => {
+    await assertSucceeds(
+      setDoc(doc(alice(), 'users/alice'), {
+        displayName: 'Alice',
+        createdAt: Date.now(),
+        consent: { cloudAt: Date.now(), bodyDataAt: null, version: 1 },
+      }),
+    );
+    await assertSucceeds(getDoc(doc(alice(), 'users/alice')));
+    await assertSucceeds(deleteDoc(doc(alice(), 'users/alice')));
+  });
+
+  test('field types and sizes are checked', async () => {
+    const ref = doc(alice(), 'users/alice');
+    await assertFails(setDoc(ref, { displayName: 'x'.repeat(101) }));
+    await assertFails(setDoc(ref, { displayName: 42 }));
+    await assertFails(setDoc(ref, { createdAt: '2026-10-06' }));
+    await assertFails(setDoc(ref, { consent: { cloudAt: 1, marketing: true } }));
+    await assertFails(setDoc(ref, { consent: { cloudAt: 'yes' } }));
+    await assertFails(setDoc(ref, { lastWriteDevice: 'd'.repeat(65) }));
+    const tooMany = Object.fromEntries(Array.from({ length: 33 }, (_, i) => [`f${i}`, i]));
+    await assertFails(setDoc(ref, tooMany));
+  });
+
+  test('lastWriteAt is always the server time', async () => {
+    const ref = doc(alice(), 'users/alice');
+    await assertFails(setDoc(ref, { lastWriteAt: Timestamp.fromMillis(Date.now()) }, { merge: true }));
+    await assertSucceeds(
+      setDoc(ref, { lastWriteAt: serverTimestamp(), lastWriteDevice: 'device-a' }, { merge: true }),
+    );
+    await assertFails(updateDoc(ref, { lastWriteAt: Timestamp.fromMillis(Date.now() + DAY_MS) }));
+    await assertSucceeds(updateDoc(ref, { lastWriteAt: serverTimestamp() }));
+    // Changing other fields leaves the stored lastWriteAt alone, which is fine.
+    await assertSucceeds(updateDoc(ref, { displayName: 'Alice' }));
+  });
+
+  test('the Pro preview start is set once', async () => {
+    const ref = doc(alice(), 'users/alice');
+    await assertSucceeds(setDoc(ref, { displayName: 'Alice' }));
+    await assertFails(updateDoc(ref, { proPreviewStartedAt: 'now' }));
+    await assertSucceeds(updateDoc(ref, { proPreviewStartedAt: 1000 }));
+    await assertFails(updateDoc(ref, { proPreviewStartedAt: 2000 }));
+    await assertFails(updateDoc(ref, { proPreviewStartedAt: deleteField() }));
+    await assertFails(setDoc(ref, { displayName: 'Alice' }));
+    await assertSucceeds(updateDoc(ref, { displayName: 'Alice B' }));
+  });
+
+  test("the app's preview record merges into a missing or existing head, once", async () => {
+    // FirestorePreviewLedger.recordStart: set({proPreviewStartedAt}, merge).
+    const ref = doc(alice(), 'users/alice');
+    await assertSucceeds(setDoc(ref, { proPreviewStartedAt: 1000 }, { merge: true }));
+    await assertSucceeds(setDoc(ref, { proPreviewStartedAt: 1000 }, { merge: true }));
+    await assertFails(setDoc(ref, { proPreviewStartedAt: 2000 }, { merge: true }));
+    await assertFails(setDoc(doc(bob(), 'users/alice'), { proPreviewStartedAt: 1 }, { merge: true }));
+
+    await seed('users/carol', { displayName: 'Carol', createdAt: 1 });
+    const carol = doc(env.authenticatedContext('carol').firestore(), 'users/carol');
+    await assertSucceeds(setDoc(carol, { proPreviewStartedAt: 5000 }, { merge: true }));
+    const snap = await getDoc(carol);
+    if (snap.data().displayName !== 'Carol') throw new Error('merge dropped a field');
+  });
+});
+
+describe('synced entities', () => {
+  test('the owner can write every synced collection', async () => {
+    for (const col of ['routines', 'sessions', 'sets', 'exercises', 'goals', 'programs', 'meta']) {
+      await assertSucceeds(setDoc(doc(alice(), `users/alice/${col}/id1`), synced({ name: col })));
+      await assertSucceeds(getDoc(doc(alice(), `users/alice/${col}/id1`)));
+    }
+  });
+
+  test('a cursor query on its own collection is allowed', async () => {
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/sets/a'), aSet()));
+    const q = query(
+      collection(alice(), 'users/alice/sets'),
+      where('serverUpdatedAt', '>', Timestamp.fromMillis(0)),
+      orderBy('serverUpdatedAt'),
+    );
+    const snap = await assertSucceeds(getDocs(q));
+    if (snap.size !== 1) throw new Error(`expected 1 doc, got ${snap.size}`);
+  });
+
+  test('bookkeeping fields are required and typed', async () => {
+    const ref = doc(alice(), 'users/alice/sets/a');
+    const { serverUpdatedAt, ...noServerTime } = aSet();
+    await assertFails(setDoc(ref, noServerTime));
+    await assertFails(setDoc(ref, { ...aSet(), serverUpdatedAt: Timestamp.fromMillis(Date.now()) }));
+    await assertFails(setDoc(ref, { ...aSet(), updatedAt: String(Date.now()) }));
+    await assertFails(setDoc(ref, { ...aSet(), updatedAt: -1 }));
+    await assertFails(setDoc(ref, { ...aSet(), deviceId: '' }));
+    await assertFails(setDoc(ref, { ...aSet(), deviceId: 'd'.repeat(65) }));
+    await assertFails(setDoc(ref, { ...aSet(), deleted: 'no' }));
+    const { deleted, ...noDeleted } = aSet();
+    await assertFails(setDoc(ref, noDeleted));
+    await assertSucceeds(setDoc(ref, aSet()));
+  });
+
+  test('ids and field counts are capped', async () => {
+    await assertFails(setDoc(doc(alice(), `users/alice/sets/${'x'.repeat(129)}`), aSet()));
+    await assertSucceeds(setDoc(doc(alice(), `users/alice/sets/${'x'.repeat(128)}`), aSet()));
+    const wide = Object.fromEntries(Array.from({ length: 61 }, (_, i) => [`f${i}`, i]));
+    await assertFails(setDoc(doc(alice(), 'users/alice/sets/wide'), synced(wide)));
+  });
+
+  test('a clock more than a day ahead is rejected', async () => {
+    const ref = doc(alice(), 'users/alice/sets/a');
+    await assertFails(setDoc(ref, aSet({ updatedAt: Date.now() + 2 * DAY_MS })));
+    await assertSucceeds(setDoc(ref, aSet({ updatedAt: Date.now() + DAY_MS / 2 })));
+  });
+
+  test('an older write never replaces a newer one', async () => {
+    const ref = doc(alice(), 'users/alice/sets/a');
+    await assertSucceeds(setDoc(ref, aSet({ updatedAt: 2000 })));
+    await assertFails(setDoc(ref, aSet({ updatedAt: 1999 })));
+    // A retried push with the same clock value is harmless.
+    await assertSucceeds(setDoc(ref, aSet({ updatedAt: 2000 })));
+    await assertSucceeds(setDoc(ref, aSet({ updatedAt: 2001 })));
+  });
+
+  test('tombstones carry no data and are final', async () => {
+    const ref = doc(alice(), 'users/alice/sets/a');
+    await assertSucceeds(setDoc(ref, aSet({ updatedAt: 1000 })));
+    // A tombstone may not keep the deleted row's data.
+    await assertFails(setDoc(ref, aSet({ updatedAt: 2000, deleted: true })));
+    await assertSucceeds(setDoc(ref, synced({}, { updatedAt: 2000, deleted: true })));
+    // Not even a newer write brings it back.
+    await assertFails(setDoc(ref, aSet({ updatedAt: 3000 })));
+    await assertSucceeds(setDoc(ref, synced({}, { updatedAt: 3000, deleted: true })));
+    // A tombstone for something never pushed is fine too.
+    await assertSucceeds(
+      setDoc(doc(alice(), 'users/alice/sessions/gone'), synced({}, { deleted: true })),
+    );
+  });
+
+  test('the owner can hard-delete for account deletion', async () => {
+    await seed('users/alice/sets/a', { updatedAt: 1, deviceId: 'a', deleted: false });
+    await seed('users/alice/legacy/x', { anything: true });
+    await assertSucceeds(deleteDoc(doc(alice(), 'users/alice/sets/a')));
+    await assertSucceeds(deleteDoc(doc(alice(), 'users/alice/legacy/x')));
+  });
+
+  test("bob can't read alice's synced data", async () => {
+    await assertSucceeds(setDoc(doc(alice(), 'users/alice/sets/a'), aSet()));
+    await assertFails(getDoc(doc(bob(), 'users/alice/sets/a')));
+  });
+});
+
+// The exact shapes lib/services/cloud/firestore_sync_remote.dart writes
+// (FirestoreSyncFormat): a live document with mergeFields, a tombstone that
+// replaces the document, and the head merged in the same batch.
+describe('sync engine writes', () => {
+  const consent = { cloudAt: 1790000000000, bodyDataAt: null, version: 1 };
+
+  /** A live write as the engine sends it: every field listed in mergeFields. */
+  function engineSet(batch, ref, fields, updatedAt, deviceId = 'install-a') {
+    const data = { ...fields, updatedAt, serverUpdatedAt: serverTimestamp(), deviceId, deleted: false };
+    batch.set(ref, data, { mergeFields: Object.keys(data) });
+  }
+
+  function engineTombstone(batch, ref, updatedAt, deviceId = 'install-a') {
+    batch.set(ref, { updatedAt, serverUpdatedAt: serverTimestamp(), deviceId, deleted: true });
+  }
+
+  function engineHead(batch, db, deviceId = 'install-a') {
+    batch.set(
+      doc(db, 'users/alice'),
+      { lastWriteAt: serverTimestamp(), lastWriteDevice: deviceId, consent },
+      { merge: true },
+    );
+  }
+
+  test('a push batch (documents, health and head) is accepted', async () => {
+    const db = alice();
+    const batch = writeBatch(db);
+    engineSet(batch, doc(db, 'users/alice/sessions/s1'), { date: 1, durationSeconds: 0, routineId: null, finishedAt: null, writerDeviceId: 'install-a' }, 1000);
+    engineSet(batch, doc(db, 'users/alice/sets/e1'), {
+      sessionId: 's1', exerciseId: 'seed-bench', exerciseName: 'Bench Press', muscleGroup: 'Chest',
+      equipmentType: 'Barbell', reps: 5, weightKg: 100.5, rpe: null, setNumber: 1, loggedAt: 1,
+    }, 1001);
+    engineSet(batch, doc(db, 'users/alice/routines/r1'), {
+      name: 'Push', createdAt: 1,
+      items: [{ id: 'i1', exerciseId: 'seed-bench', targetSets: 3, targetReps: 8, targetWeightKg: 60, order: 0, setRestSeconds: [90, null] }],
+    }, 1002);
+    engineSet(batch, doc(db, 'users/alice/meta/device_install-a'), {
+      lastSyncAt: 1, appVersion: '1.0.0', pendingCount: 3, oldestPendingAgeSec: 180, parkedCount: 0,
+    }, 1003);
+    engineHead(batch, db);
+    await assertSucceeds(batch.commit());
+    const head = (await getDoc(doc(db, 'users/alice'))).data();
+    if (head.lastWriteDevice !== 'install-a' || head.consent.version !== 1) throw new Error('head not merged');
+  });
+
+  test("a live write keeps fields it doesn't list (a newer app's data)", async () => {
+    await seed('users/alice/sets/e1', { reps: 5, futureField: 'kept', updatedAt: 1000, deviceId: 'install-b', deleted: false });
+    const db = alice();
+    const batch = writeBatch(db);
+    engineSet(batch, doc(db, 'users/alice/sets/e1'), { reps: 6, rpe: null }, 2000);
+    engineHead(batch, db);
+    await assertSucceeds(batch.commit());
+    const data = (await getDoc(doc(db, 'users/alice/sets/e1'))).data();
+    if (data.futureField !== 'kept' || data.reps !== 6) throw new Error(JSON.stringify(data));
+  });
+
+  test('a tombstone replaces a live document whole, in a batch with the head', async () => {
+    await seed('users/alice/sets/e1', { reps: 5, updatedAt: 1000, deviceId: 'install-b', deleted: false });
+    const db = alice();
+    const batch = writeBatch(db);
+    engineTombstone(batch, doc(db, 'users/alice/sets/e1'), 2000);
+    engineHead(batch, db);
+    await assertSucceeds(batch.commit());
+    const keys = Object.keys((await getDoc(doc(db, 'users/alice/sets/e1'))).data()).sort();
+    if (keys.join() !== 'deleted,deviceId,serverUpdatedAt,updatedAt') throw new Error(keys.join());
+  });
+
+  test('an old tombstone loses to a newer edit; the re-stamped one wins', async () => {
+    // A deleted at 1500; B's later edit (2000) reached the server first.
+    await seed('users/alice/sets/e1', { reps: 9, updatedAt: 2000, deviceId: 'install-b', deleted: false });
+    const db = alice();
+    let batch = writeBatch(db);
+    engineTombstone(batch, doc(db, 'users/alice/sets/e1'), 1500);
+    engineHead(batch, db);
+    await assertFails(batch.commit());
+    batch = writeBatch(db);
+    engineTombstone(batch, doc(db, 'users/alice/sets/e1'), 2001);
+    engineHead(batch, db);
+    await assertSucceeds(batch.commit());
+  });
+
+  test('one refused document refuses the whole batch', async () => {
+    await seed('users/alice/sets/old', { updatedAt: 5000, deviceId: 'install-b', deleted: false });
+    const db = alice();
+    const batch = writeBatch(db);
+    engineSet(batch, doc(db, 'users/alice/sets/new'), { reps: 1 }, 6000);
+    engineSet(batch, doc(db, 'users/alice/sets/old'), { reps: 1 }, 4000);
+    engineHead(batch, db);
+    await assertFails(batch.commit());
+    if ((await getDoc(doc(db, 'users/alice/sets/new'))).exists()) throw new Error('batch was not atomic');
+  });
+
+  test('the paged cursor query (serverUpdatedAt, then document id) is allowed', async () => {
+    const db = alice();
+    const batch = writeBatch(db);
+    for (const id of ['a', 'b', 'c']) engineSet(batch, doc(db, `users/alice/sets/${id}`), { reps: 1 }, 1000);
+    engineHead(batch, db);
+    await batch.commit();
+    const base = [
+      collection(db, 'users/alice/sets'),
+      where('serverUpdatedAt', '>', Timestamp.fromMillis(0)),
+      orderBy('serverUpdatedAt'),
+      orderBy(documentId()),
+      limit(2),
+    ];
+    const first = await assertSucceeds(getDocs(query(...base)));
+    const last = first.docs[first.docs.length - 1];
+    const next = await assertSucceeds(getDocs(query(...base, startAfter(last.get('serverUpdatedAt'), last.id))));
+    const ids = [...first.docs, ...next.docs].map((d) => d.id).join();
+    if (ids !== 'a,b,c') throw new Error(`paged ${ids}`);
+  });
+});

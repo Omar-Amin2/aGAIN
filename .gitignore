@@ -47,3 +47,9 @@ app.*.map.json
 # Local
 /android/.kotlin/
 .firebase/
+
+# Firebase CLI and emulator output
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+/tool/firestore_rules_test/node_modules/

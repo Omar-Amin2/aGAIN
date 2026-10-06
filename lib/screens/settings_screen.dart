@@ -15,6 +15,7 @@ import '../utils/validators.dart';
 import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
+import '../widgets/cloud_settings_card.dart';
 import '../widgets/glass.dart';
 
 /// Screen 10: appearance, units, language, body profile, account.
@@ -233,21 +234,8 @@ class SettingsScreen extends StatelessWidget {
                   const SectionLabel('Body profile'),
                   const _BodyProfileCard(),
 
-                  const SectionLabel('Coming soon'),
-                  GlassPanel(
-                    child: Row(
-                      children: [
-                        Icon(Icons.cloud_sync_outlined, color: p.textTertiary),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: Text(
-                            'Cloud sync & AI coach — Phase 4',
-                            style: TextStyle(color: p.textTertiary),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                  const SectionLabel('Backup and Pro'),
+                  const CloudSettingsCard(),
 
                   const SizedBox(height: AppSpacing.xl),
                   GlassButton(

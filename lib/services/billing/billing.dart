@@ -1,0 +1,155 @@
+import 'dart:async';
+
+import '../../config/pricing.dart';
+import 'entitlements.dart';
+
+/// The app's view of a store: Google Play or the App Store through
+/// RevenueCat ([RevenueCatBilling]), or the test store ([FakeBilling]) when
+/// no RevenueCat key is configured.
+///
+/// Every method throws only [BillingFailure]. Nothing here decides whether
+/// the user is Pro: answers go through `Entitlements.withStoreAnswer`,
+/// which never lets an error or a stale answer downgrade anyone.
+abstract class Billing {
+  /// True for the test store: no real money, nothing charged.
+  bool get isTestStore;
+
+  /// True only for a test store that simulates purchases in this build
+  /// (debug and profile runs). It opens sales and the preview for QA before
+  /// any Pro feature ships. A release build without a RevenueCat key uses
+  /// the test store with this off, so it can't give Pro (or the one free
+  /// preview) away.
+  bool get simulatesSales;
+
+  /// Starts the SDK. [appUserId] is the signed-in account, or null for a
+  /// guest (purchases then belong to an anonymous store customer).
+  Future<void> configure({String? appUserId});
+
+  /// Follows a sign-in ([appUserId]) or a sign-out (null) and returns what
+  /// the store says for the new identity.
+  Future<StoreEntitlement> identify(String? appUserId);
+
+  /// The store's current answer for this customer.
+  Future<StoreEntitlement> refresh();
+
+  /// Answers the store pushes on its own (renewals, refunds, purchases
+  /// finished outside the app).
+  Stream<StoreEntitlement> get changes;
+
+  /// The plans for sale in the user's store country, with the store's own
+  /// price strings. Never cached between launches: offline it throws
+  /// [BillingErrorCode.network], so stale prices are never shown.
+  Future<List<PlanOffer>> offerings();
+
+  Future<PurchaseOutcome> purchase(PlanOffer offer);
+
+  /// Brings back purchases made with this store account (user-initiated
+  /// only; never automatic, so a purchase isn't moved without the user
+  /// knowing).
+  Future<StoreEntitlement> restore();
+
+  /// Where the user manages or cancels a subscription.
+  Future<Uri?> managementUrl();
+
+  /// Shows the store's own billing messages (e.g. a failed renewal). The
+  /// SDK doesn't show them by itself, so they never appear mid-workout;
+  /// call this only where an upsell would be allowed.
+  Future<void> showStoreMessages();
+
+  Future<void> dispose();
+}
+
+/// A plan the store offers, with the store's own price string.
+class PlanOffer {
+  const PlanOffer({
+    required this.id,
+    required this.plan,
+    required this.priceString,
+    this.pricePerMonthString,
+  });
+
+  /// The store package id (RevenueCat package identifier).
+  final String id;
+  final ProPlan plan;
+
+  /// Exactly what the store says, e.g. "EGP 299.99" or "E£299.99". Always
+  /// shown as is (roadmap §5.2).
+  final String priceString;
+
+  /// For yearly plans, the store's per-month equivalent, if it gives one.
+  final String? pricePerMonthString;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlanOffer &&
+      other.id == id &&
+      other.plan == plan &&
+      other.priceString == priceString &&
+      other.pricePerMonthString == pricePerMonthString;
+
+  @override
+  int get hashCode => Object.hash(id, plan, priceString, pricePerMonthString);
+
+  @override
+  String toString() => 'PlanOffer($id, ${plan.name}, $priceString)';
+}
+
+enum PurchaseStatus {
+  purchased,
+
+  /// Paid with a method that confirms later (carrier billing, cash). No
+  /// entitlement until the store confirms it.
+  pending,
+
+  /// The user closed the store sheet. Not an error; show nothing.
+  cancelled,
+}
+
+class PurchaseOutcome {
+  const PurchaseOutcome(this.status, [this.entitlement]);
+
+  const PurchaseOutcome.cancelled() : this(PurchaseStatus.cancelled);
+  const PurchaseOutcome.pending() : this(PurchaseStatus.pending);
+
+  final PurchaseStatus status;
+
+  /// What the store says after a completed purchase.
+  final StoreEntitlement? entitlement;
+}
+
+enum BillingErrorCode {
+  /// No connection, or the store or RevenueCat didn't answer.
+  network,
+
+  /// No store on this device (e.g. a phone without Google Play), or no
+  /// purchases in this build.
+  storeUnavailable,
+
+  /// A temporary problem on the store's side.
+  storeProblem,
+
+  /// The store account may not buy (parental controls, restrictions).
+  notAllowed,
+
+  /// The store account already owns this.
+  alreadyOwned,
+
+  /// The plan isn't for sale right now.
+  productUnavailable,
+
+  /// The app's billing setup is wrong (bad key, products missing).
+  notConfigured,
+  unknown,
+}
+
+class BillingFailure implements Exception {
+  const BillingFailure(this.code, [this.detail]);
+
+  final BillingErrorCode code;
+
+  /// The underlying error, for logs only; never shown to the user.
+  final String? detail;
+
+  @override
+  String toString() => 'BillingFailure(${code.name}${detail == null ? '' : ': $detail'})';
+}

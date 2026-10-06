@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'cloud/cloud_bootstrap.dart';
 import 'utils/perf_log.dart';
 import 'db/database_helper.dart';
 import 'db/demo_seeder.dart';
@@ -21,12 +22,18 @@ import 'state/auth_controller.dart';
 import 'state/goal_store.dart';
 import 'state/history_store.dart';
 import 'state/library_store.dart';
+import 'state/account_controller.dart';
+import 'state/account_links.dart';
+import 'state/pro_controller.dart';
 import 'state/routine_store.dart';
 import 'state/settings_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   installPerfLog();
+  // Optional cloud features start in the background and never hold up or
+  // break an offline launch (see CloudBootstrap).
+  final cloud = CloudBootstrap()..start();
   // Orientation is decided from the real window size by OrientationPolicy.
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
@@ -55,6 +62,12 @@ Future<void> main() async {
   final routines = RoutineStore(routineRepo);
   final history = HistoryStore(sessionRepo);
   final goals = GoalStore(goalRepo);
+  // Pro shows from the cached entitlement at once; the store starts after
+  // the first frame and never holds up launch (see ProController).
+  final pro = ProController.create(prefs: prefs, cloud: cloud);
+  // The optional account (Back up & sync); Pro follows its sign-ins.
+  final account = AccountController.firebase(cloud: cloud, prefs: prefs);
+  linkProToAccount(account, pro);
   await auth.restore();
   if (seededDemo && auth.status == AuthStatus.signedOut) {
     // Local test account for the demo data (see README).
@@ -78,6 +91,7 @@ Future<void> main() async {
     MultiProvider(
       providers: [
         Provider.value(value: dbHelper),
+        Provider.value(value: cloud),
         Provider.value(value: photos),
         Provider.value(value: demos),
         Provider.value(value: restAlerts),
@@ -89,8 +103,14 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: routines),
         ChangeNotifierProvider.value(value: history),
         ChangeNotifierProvider.value(value: goals),
+        ChangeNotifierProvider.value(value: pro),
+        ChangeNotifierProvider.value(value: account),
       ],
       child: const WorkoutTrackerApp(),
     ),
   );
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    pro.start();
+    account.start();
+  });
 }

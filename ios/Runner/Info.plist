@@ -64,5 +64,21 @@
 	<string>Choose an existing photo of a gym machine to attach to an exercise.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<!-- Google sign-in: both values come from GoogleService-Info.plist
+	     (CLIENT_ID and REVERSED_CLIENT_ID). Re-copy them if that file is
+	     regenerated for a different iOS app. -->
+	<key>GIDClientID</key>
+	<string>564199385688-2i76s7vu21jt8ooof4u19imulg5nmdks.apps.googleusercontent.com</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.564199385688-2i76s7vu21jt8ooof4u19imulg5nmdks</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

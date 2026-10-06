@@ -1,0 +1,327 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+
+import '../config/pro_features.dart';
+import '../screens/pro_screen.dart';
+import '../services/upsell_policy.dart';
+import '../state/pro_controller.dart';
+import '../theme/app_palette.dart';
+import '../theme/app_theme.dart';
+import 'buttons.dart';
+import 'glass.dart';
+
+/// Wraps a Pro-only control or panel.
+///
+/// With Pro, [child] shows as is. Without it, the child gets a PRO badge
+/// and a tap opens the Pro screen for [feature] (`/pro` with
+/// `{'feature': name}`), or [locked] shows instead: [ProGate.panel] lists
+/// what the feature can do. Never a blurred copy of the user's own data
+/// (roadmap §5.1).
+///
+/// [place] says where it is. Pro never appears in a workout, the routine
+/// builder, onboarding or History (roadmap §5.3): there a gate is a bug.
+/// Debug builds assert, both on [place] and on the screens above it; a
+/// release build shows nothing to a free user rather than an upsell.
+class ProGate extends StatelessWidget {
+  const ProGate({
+    super.key,
+    required this.feature,
+    required this.place,
+    required this.child,
+    this.locked,
+  });
+
+  /// A free user sees [ProLockedPanel] (what [feature] can do) in place of
+  /// [child].
+  ProGate.panel({super.key, required this.feature, required this.place, required this.child})
+    : locked = ProLockedPanel(feature: feature);
+
+  final ProFeature feature;
+  final UpsellPlace place;
+  final Widget child;
+  final Widget? locked;
+
+  /// Screens (by widget type) where Pro must never show. Checked in debug
+  /// builds only, since release builds may obfuscate type names.
+  static const forbiddenScreens = {
+    'ActiveSessionScreen',
+    'RoutineBuilderScreen',
+    'HistoryScreen',
+    'SessionTile',
+    'SessionDetailScreen',
+    'WorkoutSummaryScreen',
+    'FinishSummaryScreen',
+  };
+  static const forbiddenScreenPrefixes = ['Onboarding'];
+
+  static bool isForbiddenScreen(String typeName) =>
+      forbiddenScreens.contains(typeName) || forbiddenScreenPrefixes.any(typeName.startsWith);
+
+  /// The nearest forbidden screen above [context], or null.
+  static String? forbiddenAncestor(BuildContext context) {
+    String? found;
+    context.visitAncestorElements((e) {
+      final name = e.widget.runtimeType.toString();
+      if (isForbiddenScreen(name)) {
+        found = name;
+        return false;
+      }
+      return true;
+    });
+    return found;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    assert(() {
+      if (!UpsellPolicy.allowsProGate(place)) {
+        throw FlutterError(
+          'ProGate(${feature.name}) at ${place.name}: Pro never appears there (roadmap §5.3).',
+        );
+      }
+      final screen = forbiddenAncestor(context);
+      if (screen != null) {
+        throw FlutterError(
+          'ProGate(${feature.name}) inside $screen: Pro never appears there (roadmap §5.3).',
+        );
+      }
+      return true;
+    }());
+    final isPro = context.select<ProController, bool>((p) => p.isPro);
+    if (isPro) return child;
+    if (!UpsellPolicy.allowsProGate(place)) return const SizedBox.shrink();
+    return locked ?? _LockedControl(feature: feature, child: child);
+  }
+}
+
+/// The child, untouchable, with a PRO badge; a tap opens Pro.
+class _LockedControl extends StatelessWidget {
+  const _LockedControl({required this.feature, required this.child});
+  final ProFeature feature;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    void open() => ProScreen.push(context, feature: feature);
+    return Semantics(
+      button: true,
+      label: '${feature.title}, Pro',
+      onTapHint: 'see Pro',
+      onTap: open,
+      excludeSemantics: true,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          AbsorbPointer(child: child),
+          Positioned.fill(
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(borderRadius: BorderRadius.circular(AppRadii.md), onTap: open),
+            ),
+          ),
+          const Positioned(top: 6, right: 6, child: IgnorePointer(child: ProBadge())),
+        ],
+      ),
+    );
+  }
+}
+
+/// The small "PRO" tag: yellow plate, dark text (about 8:1 contrast).
+class ProBadge extends StatelessWidget {
+  const ProBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Pro',
+    excludeSemantics: true,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: PlateColors.yellow,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+      ),
+      child: const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+        child: Text(
+          'PRO',
+          style: TextStyle(
+            color: PlateColors.rubber,
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.8,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// What a Pro feature can do, for a free user: a plain list and a way to
+/// see Pro. Nothing of the user's own data, blurred or otherwise.
+class ProLockedPanel extends StatelessWidget {
+  const ProLockedPanel({super.key, required this.feature});
+  final ProFeature feature;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return GlassPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const ProBadge(),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  feature.title,
+                  style: TextStyle(color: p.textPrimary, fontSize: 17, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(feature.summary, style: TextStyle(color: p.textSecondary, height: 1.35)),
+          const SizedBox(height: AppSpacing.md),
+          for (final point in feature.points) ProPoint(point),
+          const SizedBox(height: AppSpacing.sm),
+          GlassButton(
+            label: 'See what Pro adds',
+            icon: Icons.arrow_forward_rounded,
+            expand: true,
+            onPressed: () => ProScreen.push(context, feature: feature),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One line of a feature list.
+class ProPoint extends StatelessWidget {
+  const ProPoint(this.text, {super.key, this.icon = Icons.check_rounded});
+  final String text;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: p.accent),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(text, style: TextStyle(color: p.textPrimary, height: 1.35)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The one unsolicited upsell: a dismissible Insights+ tile for Trends,
+/// shown only when [UpsellPolicy.mayShowTrendsTile] allows it.
+class ProTrendsTile extends StatefulWidget {
+  const ProTrendsTile({super.key, required this.finishedWorkouts, this.inWorkout = false});
+
+  final int finishedWorkouts;
+  final bool inWorkout;
+
+  @override
+  State<ProTrendsTile> createState() => _ProTrendsTileState();
+}
+
+class _ProTrendsTileState extends State<ProTrendsTile> {
+  var _dismissed = false;
+  var _recorded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final pro = context.watch<ProController>();
+    final show =
+        !_dismissed &&
+        pro.upsell.mayShowTrendsTile(
+          finishedWorkouts: widget.finishedWorkouts,
+          isPro: pro.isPro,
+          inWorkout: widget.inWorkout,
+        );
+    if (!show) return const SizedBox.shrink();
+    if (!_recorded) {
+      _recorded = true;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => pro.upsell.recordShown(UpsellPlace.trends),
+      );
+    }
+    final p = context.palette;
+    const feature = ProFeature.insightsPlus;
+    return GlassPanel(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.sm,
+        AppSpacing.xs,
+        AppSpacing.sm,
+      ),
+      onTap: () => ProScreen.push(context, feature: feature),
+      child: Row(
+        children: [
+          const ProBadge(),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  feature.title,
+                  style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700),
+                ),
+                Text(feature.summary, style: TextStyle(color: p.textSecondary, fontSize: 13)),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Not now',
+            icon: Icon(Icons.close_rounded, color: p.textSecondary),
+            onPressed: () {
+              setState(() => _dismissed = true);
+              pro.upsell.dismissTrendsTile();
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Your Pro preview ends Friday": shown in Trends two days before the end
+/// (no push notification, money.md §1.4).
+class ProPreviewBanner extends StatelessWidget {
+  const ProPreviewBanner({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final pro = context.watch<ProController>();
+    final end = pro.previewEndsAt;
+    if (!pro.previewEndingSoon || end == null) return const SizedBox.shrink();
+    final p = context.palette;
+    return GlassPanel(
+      onTap: () => ProScreen.push(context),
+      child: Row(
+        children: [
+          Icon(Icons.hourglass_bottom_rounded, color: p.accent),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Text(
+              'Your Pro preview ends ${DateFormat.EEEE().format(end)}. '
+              'Nothing you made will be locked.',
+              style: TextStyle(color: p.textPrimary, height: 1.35),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

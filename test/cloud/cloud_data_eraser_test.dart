@@ -1,0 +1,144 @@
+import 'dart:async';
+
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/services/cloud/auth_service.dart';
+import 'package:workout_tracker/services/cloud/cloud_data_eraser.dart';
+
+/// An account's documents in memory, with the failures Firestore has.
+class _Docs implements AccountDocuments {
+  _Docs(Map<String, int> counts) {
+    for (final MapEntry(key: c, value: n) in counts.entries) {
+      cols[c] = {for (var i = 0; i < n; i++) '$c-${i.toString().padLeft(5, '0')}'};
+    }
+  }
+
+  final cols = <String, Set<String>>{};
+  var head = true;
+  final calls = <String>[];
+
+  /// The next call of this kind throws.
+  Object? failNext;
+  String? failOn;
+
+  /// The next commit never answers (the network dropped, cache off).
+  var hangNextDelete = false;
+
+  int get left => cols.values.fold(0, (n, s) => n + s.length);
+
+  void _maybeFail(String call) {
+    if (failOn == call && failNext != null) {
+      final f = failNext!;
+      failNext = null;
+      throw f;
+    }
+  }
+
+  @override
+  Future<List<String>> pageOfIds(String uid, String collection, int limit) async {
+    calls.add('page $collection');
+    _maybeFail('page');
+    return (cols[collection]?.toList() ?? <String>[]).take(limit).toList();
+  }
+
+  @override
+  Future<void> deleteAll(String uid, String collection, List<String> ids) async {
+    calls.add('delete $collection ${ids.length}');
+    expect(ids.length, lessThanOrEqualTo(500), reason: 'Firestore batch limit');
+    if (hangNextDelete) {
+      hangNextDelete = false;
+      return Completer<void>().future;
+    }
+    _maybeFail('delete');
+    cols[collection]?.removeAll(ids);
+  }
+
+  @override
+  Future<void> deleteHead(String uid) async {
+    calls.add('head');
+    _maybeFail('head');
+    head = false;
+  }
+}
+
+void main() {
+  test('erases every page of every collection, then the head last', () async {
+    final docs = _Docs({'sets': 1000, 'sessions': 3, 'meta': 2});
+    final progress = <int>[];
+    await FirestoreDataEraser(documents: docs).eraseUserData('u', onProgress: progress.add);
+    expect(docs.left, 0);
+    expect(docs.head, isFalse);
+    expect(docs.calls.last, 'head');
+    expect(docs.calls.where((c) => c.startsWith('delete sets')), ['delete sets 400', 'delete sets 400', 'delete sets 200']);
+    expect(progress.last, 1005);
+    expect(progress, orderedEquals([...progress]..sort()));
+  });
+
+  test('an exact multiple of the page size reads one more, empty page', () async {
+    final docs = _Docs({'sets': 800});
+    await FirestoreDataEraser(documents: docs).eraseUserData('u');
+    expect(docs.left, 0);
+    expect(docs.calls.where((c) => c == 'page sets'), hasLength(3));
+  });
+
+  test('a failure half-way keeps the head, and running it again finishes', () async {
+    final docs = _Docs({'sets': 900, 'goals': 1});
+    await expectLater(
+      FirestoreDataEraser(documents: _FailSecondDelete(docs)).eraseUserData('u'),
+      throwsA(isA<AuthFailure>().having((f) => f.code, 'code', AuthErrorCode.network)),
+    );
+    expect(docs.head, isTrue, reason: 'the head goes last, so the account still shows what is left');
+    expect(docs.left, 501);
+    await FirestoreDataEraser(documents: docs).eraseUserData('u');
+    expect(docs.left, 0);
+    expect(docs.head, isFalse);
+  });
+
+  test('a batch that never answers times out as "no connection"', () async {
+    final docs = _Docs({'sets': 5})..hangNextDelete = true;
+    final eraser = FirestoreDataEraser(documents: docs, timeout: const Duration(milliseconds: 20));
+    await expectLater(
+      eraser.eraseUserData('u'),
+      throwsA(isA<AuthFailure>().having((f) => f.code, 'code', AuthErrorCode.network)),
+    );
+    expect(docs.head, isTrue);
+  });
+
+  test('Firestore errors map to account errors, and anything else to unknown', () async {
+    Future<AuthErrorCode> codeFor(Object error) async {
+      final docs = _Docs({'sets': 1})
+        ..failOn = 'page'
+        ..failNext = error;
+      try {
+        await FirestoreDataEraser(documents: docs).eraseUserData('u');
+      } on AuthFailure catch (f) {
+        return f.code;
+      }
+      fail('no failure');
+    }
+
+    expect(await codeFor(FirebaseException(plugin: 'cloud_firestore', code: 'unavailable')), AuthErrorCode.network);
+    expect(await codeFor(FirebaseException(plugin: 'cloud_firestore', code: 'unauthenticated')), AuthErrorCode.sessionExpired);
+    expect(await codeFor(FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied')), AuthErrorCode.unknown);
+    expect(await codeFor(StateError('bug')), AuthErrorCode.unknown);
+  });
+}
+
+/// Fails the second delete batch with "unavailable".
+class _FailSecondDelete implements AccountDocuments {
+  _FailSecondDelete(this.inner);
+  final _Docs inner;
+  var _deletes = 0;
+
+  @override
+  Future<List<String>> pageOfIds(String uid, String collection, int limit) => inner.pageOfIds(uid, collection, limit);
+
+  @override
+  Future<void> deleteAll(String uid, String collection, List<String> ids) {
+    if (++_deletes == 2) throw FirebaseException(plugin: 'cloud_firestore', code: 'unavailable');
+    return inner.deleteAll(uid, collection, ids);
+  }
+
+  @override
+  Future<void> deleteHead(String uid) => inner.deleteHead(uid);
+}

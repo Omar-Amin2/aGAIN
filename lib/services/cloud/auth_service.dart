@@ -1,0 +1,174 @@
+import 'package:flutter/foundation.dart';
+
+/// How an account can sign in. Only the providers the app offers are named;
+/// anything else Firebase reports (phone, Apple before it ships) is [other].
+enum SignInProvider { password, google, other }
+
+/// The signed-in Firebase user, reduced to what the app needs.
+///
+/// The account is optional: it only turns on backup and sync. Nothing in the
+/// app depends on it being present, so this is never required to log a set.
+@immutable
+class AccountUser {
+  const AccountUser({
+    required this.uid,
+    this.email,
+    this.displayName,
+    this.emailVerified = false,
+    this.providers = const {},
+  });
+
+  final String uid;
+  final String? email;
+  final String? displayName;
+  final bool emailVerified;
+  final Set<SignInProvider> providers;
+
+  bool get usesPassword => providers.contains(SignInProvider.password);
+  bool get usesGoogle => providers.contains(SignInProvider.google);
+
+  /// Name to show: the display name, else the email, else a neutral label.
+  String get label {
+    final name = displayName?.trim();
+    if (name != null && name.isNotEmpty) return name;
+    return email ?? 'Your account';
+  }
+
+  AccountUser copyWith({
+    String? displayName,
+    bool? emailVerified,
+    Set<SignInProvider>? providers,
+  }) => AccountUser(
+    uid: uid,
+    email: email,
+    displayName: displayName ?? this.displayName,
+    emailVerified: emailVerified ?? this.emailVerified,
+    providers: providers ?? this.providers,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is AccountUser &&
+      other.uid == uid &&
+      other.email == email &&
+      other.displayName == displayName &&
+      other.emailVerified == emailVerified &&
+      setEquals(other.providers, providers);
+
+  @override
+  int get hashCode =>
+      Object.hash(uid, email, displayName, emailVerified, Object.hashAllUnordered(providers));
+
+  @override
+  String toString() => 'AccountUser($uid, $email)';
+}
+
+/// Why an account action failed, independent of Firebase's string codes.
+/// [AccountController.messageFor] turns each one into friendly text.
+enum AuthErrorCode {
+  /// Wrong password or no such account. With email enumeration protection
+  /// on, Firebase can't tell the two apart, and neither do we.
+  invalidCredentials,
+  emailInUse,
+  invalidEmail,
+  weakPassword,
+  userDisabled,
+  tooManyRequests,
+  network,
+
+  /// The action needs a fresh sign-in (account deletion, for one).
+  requiresRecentLogin,
+
+  /// A Google sign-in for an email that already has a password account.
+  /// The Google credential is kept and linked after the password sign-in.
+  accountExistsWithDifferentCredential,
+
+  /// The Google account is already linked to a different account.
+  credentialInUse,
+
+  /// Re-authentication picked a different account than the signed-in one.
+  userMismatch,
+
+  /// The sign-in method is turned off in the Firebase console.
+  notAllowed,
+
+  /// Google sign-in can't run here (no Play services, misconfigured client).
+  googleUnavailable,
+
+  /// The stored sign-in is no longer valid (revoked, deleted elsewhere).
+  sessionExpired,
+
+  /// Firebase didn't start on this launch; the app is running offline-only.
+  cloudUnavailable,
+
+  /// The user closed the Google sheet. Not an error worth showing.
+  cancelled,
+  unknown,
+}
+
+class AuthFailure implements Exception {
+  const AuthFailure(this.code, {this.email, this.detail});
+
+  final AuthErrorCode code;
+
+  /// The email involved, when the provider reports one (used for linking).
+  final String? email;
+
+  /// The provider's own code or message, for logs only (never shown).
+  final String? detail;
+
+  @override
+  String toString() => 'AuthFailure(${code.name}${detail == null ? '' : ': $detail'})';
+}
+
+/// The optional account (guest-first: the app works fully without one).
+///
+/// [FirebaseAuthService] is the real one; [FakeAuthService] backs tests and
+/// any build without Firebase. Every method throws [AuthFailure] and nothing
+/// else, so callers have one error type to handle.
+abstract class AuthService {
+  /// The signed-in user, or null for a guest.
+  AccountUser? get currentUser;
+
+  /// Emits the current user on listen, then every sign-in, sign-out and
+  /// profile change (name, verification).
+  Stream<AccountUser?> get userChanges;
+
+  /// When this install last proved the user's identity (sign-in, sign-up or
+  /// re-authentication). Firebase refuses sensitive actions such as account
+  /// deletion when this is more than about five minutes ago.
+  DateTime? get lastAuthenticatedAt;
+
+  Future<AccountUser> signInWithEmail({required String email, required String password});
+
+  /// Creates the account, sets [displayName] if given, and sends a
+  /// verification email (best effort; backup isn't blocked while unverified).
+  Future<AccountUser> signUpWithEmail({
+    required String email,
+    required String password,
+    String? displayName,
+  });
+
+  /// Sends a reset link. Succeeds for unknown emails too, so the screen can't
+  /// be used to find out who has an account.
+  Future<void> sendPasswordReset(String email);
+
+  /// Throws [AuthFailure] with [AuthErrorCode.cancelled] if the user closes
+  /// the Google sheet.
+  Future<AccountUser> signInWithGoogle();
+
+  Future<void> sendEmailVerification();
+
+  /// Refreshes the user from the server (e.g. after verifying the email).
+  Future<AccountUser?> reloadUser();
+
+  Future<void> reauthenticateWithPassword(String password);
+  Future<void> reauthenticateWithGoogle();
+
+  Future<void> signOut();
+
+  /// Deletes the signed-in account. Throws [AuthErrorCode.requiresRecentLogin]
+  /// when the last sign-in is too old; re-authenticate, then call again.
+  /// Cloud data is erased separately, before this ([CloudDataEraser]).
+  Future<void> deleteAccount();
+}
