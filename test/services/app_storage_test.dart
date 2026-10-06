@@ -30,6 +30,7 @@ import 'package:workout_tracker/services/upsell_policy.dart';
 import 'package:workout_tracker/state/account_controller.dart';
 import 'package:workout_tracker/state/favorites_store.dart';
 import 'package:workout_tracker/state/progress_photo_store.dart';
+import 'package:workout_tracker/state/rest_store.dart';
 import 'package:workout_tracker/state/session_layout_store.dart';
 
 import '../support/harness.dart';
@@ -197,6 +198,16 @@ void main() {
       await prefs.setBool('session.platesExpanded', true);
       await prefs.setString(SessionLayoutStore.keyFor('open'), '{}');
       await prefs.setString(NudgeQueue.kLastShownDay, '2026-10-06');
+      // P4's: its switches, the rest under way, a workout's rest edits, the
+      // permission flow's flags and a nudge waiting for a screen.
+      await prefs.setBool('settings.restTimersEnabled', false);
+      await prefs.setBool('settings.restLockScreen', false);
+      await prefs.setString(RestStore.activeKey, '{}');
+      await prefs.setString(RestStore.sessionPlanKey('open'), '{}');
+      await prefs.setBool(RestStore.permissionAskedKey, true);
+      await prefs.setBool(RestStore.exactAskedKey, true);
+      await prefs.setBool(RestStore.lateAlertSeenKey, true);
+      await prefs.setStringList(NudgeQueue.kRequested, ['lateRestAlerts']);
 
       await eraser.eraseAll();
 

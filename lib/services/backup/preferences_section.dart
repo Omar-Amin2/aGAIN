@@ -17,16 +17,22 @@ class PreferencePolicy {
 
   /// The lifter's choices, which a new phone should have too:
   /// - `settings.*`: theme, light or dark, backdrop, unit, rest alerts,
-  ///   week start, what sets pre-fill from and the rating scale
-  ///   (`SettingsController`);
+  ///   rest timers on or off, the lock-screen countdown, week start, what
+  ///   sets pre-fill from and the rating scale (`SettingsController`);
   /// - `training.*`: level, onboarding, rest defaults and the feature flags
   ///   the lifter set by hand (`training.flag.<Feature.name>`)
   ///   (`TrainingProfile`);
   /// - `profile.*`: the lifter's name.
   ///
   /// Left out on purpose:
-  /// - `rest.permissionAsked`: whether this phone showed its notification
-  ///   prompt;
+  /// - `rest.*` (`RestStore`): whether this phone showed its notification
+  ///   prompt (`rest.permissionAsked`), offered "Exact timing"
+  ///   (`rest.exactAsked`) and found an alert running late
+  ///   (`rest.lateAlertSeen`), all three also forgotten by
+  ///   `InstallMarker`; the rest under way (`rest.active`), whose alarm
+  ///   is this phone's; and an open workout's rest edits
+  ///   (`rest.sessionPlan.<id>`), which come back as the routine has them,
+  ///   like `session.order.<id>`;
   /// - `library.assetVersion`: which bundled library this phone's database
   ///   has (a restore keeps the phone's library rows);
   /// - `auth.*`: the pre-guest-first login;
@@ -35,7 +41,8 @@ class PreferencePolicy {
   ///   drawing (`session.platesExpanded`) and an open workout's tables
   ///   (`session.order.<id>`, `SessionLayoutStore`). A restored unfinished
   ///   workout comes back as its routine and sets have it;
-  /// - `nudge.*`: which nudge this phone showed today (`NudgeQueue`).
+  /// - `nudge.*`: which nudge this phone showed today, and the ones waiting
+  ///   for a screen (`NudgeQueue`).
   static const defaultPrefixes = ['settings.', 'training.', 'profile.'];
 
   final List<String> portablePrefixes;

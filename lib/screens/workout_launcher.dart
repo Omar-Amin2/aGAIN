@@ -9,12 +9,13 @@ import '../models/workout_session.dart';
 import '../models/set_entry.dart';
 import '../services/pr_service.dart';
 import '../services/previous_performance.dart';
+import '../services/rest_permission_flow.dart';
+import '../services/rest_resolver.dart';
 import '../services/routine_change_set.dart';
 import '../state/active_session_controller.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/live_workout.dart';
-import '../state/rest_timer_controller.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
@@ -72,7 +73,7 @@ Future<_Opened?> _start(
   final repo = context.read<SessionRepository>();
   final settings = context.read<SettingsController>();
   final training = context.read<TrainingProfile>();
-  final alerts = context.read<RestAlerts>();
+  final permissions = context.read<RestPermissionFlow>();
   final routines = context.read<RoutineStore>();
   final items = routine == null ? const <RoutineExercise>[] : routines.itemsFor(routine.id);
   final repeated = repeat == null ? const <SetEntry>[] : context.read<HistoryStore>().setsFor(repeat.id);
@@ -86,7 +87,7 @@ Future<_Opened?> _start(
   final records = _noRecords(lookupRecords(ids));
 
   // Before the session starts, so time spent on the prompt isn't workout time.
-  await _askForRestAlertsOnce(settings, alerts);
+  await _askForRestAlertsOnce(permissions);
 
   try {
     final controller = await ActiveSessionController.start(
@@ -102,9 +103,11 @@ Future<_Opened?> _start(
       lookupRecords: lookupRecords,
       restFor: training.restFor,
       warmupRestSeconds: training.warmupRestSeconds,
+      restSettings: _restSettings(settings, training),
       unit: settings.unit,
       prefillFrom: settings.prefillFrom,
       layouts: settings.sessionLayouts,
+      rests: settings.rest,
     );
     return (
       closed: nav.push<void>(adaptiveFullscreenRoute<void>(
@@ -155,15 +158,24 @@ Future<PrBaseline> _noRecords(Future<PrBaseline> reading) => reading.catchError(
       return PrBaseline.unavailable;
     });
 
+/// The rest settings as they are when each set is logged: the Settings
+/// switch and Settings' rest times, read live.
+RestSettings Function() _restSettings(SettingsController settings, TrainingProfile training) =>
+    () => RestSettings(
+          timersEnabled: settings.restTimersEnabled,
+          warmupSeconds: training.warmupRestSeconds,
+          beforeNextSeconds: training.restBeforeNextSeconds,
+          restFor: training.restFor,
+        );
+
 /// Shows the notification prompt for rest alerts the first time a workout
-/// opens with alerts on. The timer itself never asks, so no prompt appears
-/// mid-set.
-Future<void> _askForRestAlertsOnce(SettingsController settings, RestAlerts alerts) async {
-  if (!settings.restAlerts || settings.restPermissionAsked) return;
+/// opens with alerts on ([RestPermissionFlow.run], at most once). The timer
+/// itself never asks, so no prompt appears mid-set. P4's permission card
+/// takes this over once it is built.
+Future<void> _askForRestAlertsOnce(RestPermissionFlow permissions) async {
+  if (!permissions.shouldOffer) return;
   try {
-    // Marked first: one prompt whatever the answer, even if the app closes.
-    await settings.markRestPermissionAsked();
-    await alerts.requestPermission();
+    await permissions.run();
   } catch (e) {
     // The workout still opens; alerts just may not show.
     debugPrint('Rest alert permission: $e');
@@ -191,7 +203,7 @@ Future<_Opened?> _resume(BuildContext context, NavigatorState nav, WorkoutSessio
   }
   final settings = context.read<SettingsController>();
   final training = context.read<TrainingProfile>();
-  final alerts = context.read<RestAlerts>();
+  final permissions = context.read<RestPermissionFlow>();
   final history = context.read<HistoryStore>();
   final routines = context.read<RoutineStore>();
   final library = context.read<LibraryStore>();
@@ -220,7 +232,7 @@ Future<_Opened?> _resume(BuildContext context, NavigatorState nav, WorkoutSessio
       return null;
     },
   );
-  await _askForRestAlertsOnce(settings, alerts);
+  await _askForRestAlertsOnce(permissions);
   final controller = ActiveSessionController.resume(
     repo: repo,
     session: await stored ?? session,
@@ -234,10 +246,14 @@ Future<_Opened?> _resume(BuildContext context, NavigatorState nav, WorkoutSessio
     lookupRecords: lookupRecords,
     restFor: training.restFor,
     warmupRestSeconds: training.warmupRestSeconds,
+    restSettings: _restSettings(settings, training),
     unit: settings.unit,
     prefillFrom: settings.prefillFrom,
     layout: layout,
     layouts: settings.sessionLayouts,
+    // The rest edits it was left with.
+    restPlan: settings.rest.loadSessionPlan(session.id),
+    rests: settings.rest,
   );
   return (
     closed: nav.push<void>(adaptiveFullscreenRoute<void>(

@@ -5,10 +5,14 @@
 // set is held against an import's Undo, minimised or after a relaunch,
 // Home's banner counts warm-ups, and History's detail keeps P2's Change
 // date and main's Recently deleted beside Repeat workout and Save as
-// routine.
+// routine. Since the P4a merge the erase and a replacing restore also take
+// down the rest's countdown and snapshot, and a rest left by an earlier run
+// (its alarm kept for a workout still open, no timer holding it).
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -28,6 +32,8 @@ import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
 import 'package:workout_tracker/services/document_picker.dart';
 import 'package:workout_tracker/state/live_workout.dart';
+import 'package:workout_tracker/state/rest_store.dart';
+import 'package:workout_tracker/state/rest_timer_controller.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/custom_exercise_actions.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
@@ -130,6 +136,7 @@ void main() {
     final id = s.controller.session.id;
     final keeper = live(tester);
     expect(keeper.minimised(id), isNotNull, reason: 'kept, rest and all');
+    expect(s.app.settings.rest.loadSnapshot()?.sessionId, id, reason: 'P4: the rest is kept');
     // What the erase finds before it touches the database.
     bool? keptDuringErase;
     s.app.eraser.addStep('probe', () async => keptDuringErase = keeper.minimised(id) != null,
@@ -152,6 +159,9 @@ void main() {
 
     expect(find.byType(WelcomeScreen), findsOneWidget);
     expect(s.alerts.calls.last, 'cancel', reason: 'no alert for a workout that is gone');
+    expect(s.alerts.end, isNull);
+    expect(s.alerts.ongoing, isNull, reason: 'no lock-screen countdown either');
+    expect(s.app.prefs.containsKey(RestStore.activeKey), isFalse, reason: 'nor its snapshot');
     expect(keptDuringErase, isFalse, reason: 'ended before the erase began');
     expect(s.app.history.inProgress, isEmpty);
     expect(keeper.minimised(id), isNull);
@@ -308,14 +318,125 @@ void main() {
       if (merge) {
         expect(keeper.minimised(id), isNotNull, reason: 'still minimised');
         expect(s.alerts.calls.last, startsWith('schedule'), reason: 'its rest goes on');
+        expect(s.app.settings.rest.loadSnapshot()?.sessionId, id, reason: 'and is kept');
         expect(s.app.history.inProgress.map((w) => w.id), [id]);
       } else {
         expect(keeper.minimised(id), isNull, reason: 'ended before the restore');
         expect(s.alerts.calls.last, 'cancel', reason: 'no alert for a workout that is gone');
+        expect(s.alerts.ongoing, isNull);
+        expect(s.app.prefs.containsKey(RestStore.activeKey), isFalse, reason: 'nor its snapshot');
         expect(s.app.history.inProgress, isEmpty, reason: 'the backup had none');
       }
     });
   }
+
+  group('a rest left by an earlier run', () {
+    // The app was killed mid-rest: cold start kept the alarm, since its
+    // workout is still open, and no timer holds the rest until the workout
+    // is opened again (`restColdStart`).
+    late DateTime end;
+
+    Future<AppHarness> killedMidRest(WidgetTester tester, {Future<void> Function(AppHarness)? before}) async {
+      final app = await pumpApp(tester);
+      await before?.call(app);
+      final now = clock.now();
+      end = now.add(const Duration(minutes: 2));
+      final snapshot = RestSnapshot(
+          sessionId: 'earlier', phase: RestPhase.running, totalSeconds: 180, endsAt: end, title: 'Back Squat');
+      final date = now.subtract(const Duration(minutes: 20));
+      await app.sessions.insertSession(WorkoutSession(id: 'earlier', date: date, durationSeconds: 0));
+      await app.sessions.insertSet(SetEntry(
+          id: 'earlier-1', sessionId: 'earlier', exerciseId: 'seed-back-squat', actualReps: 5,
+          actualWeight: 100, setNumber: 1, loggedAt: date.add(const Duration(minutes: 1))));
+      await app.history.load();
+      await app.prefs.setString(RestStore.activeKey, jsonEncode(snapshot.toJson()));
+      await app.prefs.setBool(RestStore.permissionAskedKey, true);
+      // What the OS still holds from the killed run.
+      app.alerts.setEnd(RestEndAlert(endsAt: end, exercise: 'Back Squat', inApp: false));
+      await tester.pumpAndSettle();
+      expect(app.history.inProgress.map((w) => w.id), ['earlier']);
+      expect(live(tester).keeping, isFalse, reason: 'nothing minimised in this run');
+      return app;
+    }
+
+    Future<void> pumpUntil(WidgetTester tester, bool Function() done) async {
+      for (var i = 0; i < 300 && !done(); i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('"Erase all data" takes its alarm and snapshot down', (tester) async {
+      final app = await killedMidRest(tester);
+      await openSettings(tester);
+      final erase = find.text('Erase all data on this phone');
+      await tester.ensureVisible(erase);
+      await tester.pumpAndSettle();
+      await tester.tap(erase);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'ERASE');
+      await tester.pump();
+      await tester.tap(find.text('Erase everything'));
+      await pumpUntil(tester, () => find.byType(SettingsScreen).evaluate().isEmpty);
+
+      expect(find.byType(WelcomeScreen), findsOneWidget);
+      expect(app.eraser.stepNames, contains(RestStore.eraseStep));
+      expect(app.alerts.calls.last, 'cancel', reason: 'no alarm for a workout that is gone');
+      expect(app.alerts.end, isNull);
+      expect(app.prefs.containsKey(RestStore.activeKey), isFalse);
+      expect(app.history.inProgress, isEmpty);
+    });
+
+    for (final merge in [false, true]) {
+      testWidgets(
+          merge
+              ? 'a merging restore leaves it: its workout is still open'
+              : 'a replacing restore takes its alarm and snapshot down, and keeps the '
+                  "phone's own flags", (tester) async {
+        late List<int> bytes;
+        final app = await killedMidRest(tester, before: (app) async {
+          // The backup is from before the workout began.
+          final backup = (await tester.runAsync(app.backup.createBackup))!;
+          bytes = (await tester.runAsync(backup.file.readAsBytes))!;
+        });
+        app.picker.next = PickedDocument(name: 'b.wtbackup', bytes: Uint8List.fromList(bytes));
+
+        await openSettings(tester);
+        final row = find.text('Back up and restore');
+        await tester.ensureVisible(row);
+        await tester.pumpAndSettle();
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Choose a backup file'));
+        await pumpUntil(tester, () => find.text('Restore this backup?').evaluate().isNotEmpty);
+        if (merge) {
+          await tester.tap(find.text('Merge').first);
+          await tester.pumpAndSettle();
+          await tester.tap(find.widgetWithText(GlassButton, 'Merge'));
+        } else {
+          await tester.tap(find.text('Restore'));
+        }
+        await tester.pumpAndSettle();
+        await tester.tap(find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.widgetWithText(TextButton, merge ? 'Merge' : 'Replace')));
+        await pumpUntil(tester, () => find.byType(BackupScreen).evaluate().isEmpty);
+
+        if (merge) {
+          expect(app.alerts.end?.endsAt, end, reason: 'its alarm still fires');
+          expect(app.settings.rest.loadSnapshot()?.sessionId, 'earlier');
+          expect(app.history.inProgress.map((w) => w.id), ['earlier']);
+        } else {
+          expect(app.alerts.calls.last, 'cancel', reason: 'no alarm for a workout that is gone');
+          expect(app.alerts.end, isNull);
+          expect(app.prefs.containsKey(RestStore.activeKey), isFalse);
+          expect(app.history.inProgress, isEmpty, reason: 'the backup had none');
+        }
+        expect(app.settings.restPermissionAsked, isTrue, reason: "the phone's, either way");
+      });
+    }
+  });
 
   testWidgets("Home's banner counts the warm-ups saved: Resume brings them back", (tester) async {
     final s = await pumpSession(tester,

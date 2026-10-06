@@ -11,12 +11,7 @@ import '../../utils/units.dart';
 /// SET column numbers them (H3); the other kinds go by name ("warm-up",
 /// "drop set", "failure set"), so copy never shows a number the table
 /// doesn't (it shows W, D and F).
-String setName(SessionExercise item, int setNumber) => switch (item.typeOf(setNumber)) {
-      SetType.normal => 'set ${item.labelFor(setNumber)}',
-      SetType.warmup => 'warm-up',
-      SetType.drop => 'drop set',
-      SetType.failure => 'failure set',
-    };
+String setName(SessionExercise item, int setNumber) => item.nameOf(setNumber);
 
 /// [setName] as a screen reader says it, which can't see where a row sits:
 /// a warm-up keeps its place among the warm-ups ("warm-up 2"), so the rows

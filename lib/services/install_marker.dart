@@ -5,6 +5,8 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../state/rest_store.dart';
+
 /// Tells this install apart from one the phone restored from another
 /// phone's backup, for the preferences that describe the install rather
 /// than the lifter.
@@ -13,16 +15,27 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// (`res/xml/data_extraction_rules.xml` can include a file, not keys), so
 /// [deviceLocalKeys] would come back on a new phone: with
 /// `rest.permissionAsked` restored, the new phone would never show its
-/// notification prompt and rest alerts could stay off. The marker file
-/// lives where no backup reaches, so a restored install has none: it
-/// forgets those keys once and writes the marker. (The `.wtbackup` file
-/// leaves them out by `PreferencePolicy`.)
+/// notification prompt and rest alerts could stay off; with
+/// `rest.exactAsked`, never offer "Exact timing"; with `rest.lateAlertSeen`,
+/// never explain a late alert of its own. The marker file lives where no
+/// backup reaches, so a restored install has none: it forgets those keys
+/// once and writes the marker. (The `.wtbackup` file leaves them out by
+/// `PreferencePolicy`.)
 class InstallMarker {
   InstallMarker._();
 
-  /// Keys that belong to this install. They never travel in a
-  /// `.wtbackup` either (`PreferencePolicy`).
-  static const deviceLocalKeys = {'rest.permissionAsked'};
+  /// Keys that belong to this install: what the rest permission flow has
+  /// offered or found on this phone ([RestStore]). They never travel in a
+  /// `.wtbackup` either (`PreferencePolicy`). The rest under way
+  /// (`rest.active`) and a workout's rest edits (`rest.sessionPlan.<id>`)
+  /// belong to a workout, which Auto Backup brings along; launch's
+  /// `restColdStart` and the timer's `restore` deal with them as after any
+  /// relaunch (a rest whose time is long past is cleared).
+  static const deviceLocalKeys = {
+    RestStore.permissionAskedKey,
+    RestStore.exactAskedKey,
+    RestStore.lateAlertSeenKey,
+  };
 
   static const fileName = 'install_marker';
 

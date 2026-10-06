@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../config/rest_limits.dart';
 import '../data/summary_bands.dart';
+import '../models/rest_plan.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
 import '../models/workout_session.dart';
@@ -491,12 +493,14 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
       _error = null;
     });
     try {
-      await widget.changes.save(store, {..._selected});
+      final note = await widget.changes.save(store, {..._selected});
       if (!mounted) return;
       setState(() {
         _saved = _selected.length;
         _state = _ChangeSetState.updated;
       });
+      // The rest times had nowhere to go (the routine was edited).
+      if (note != null) showSnack(context, note);
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -504,6 +508,28 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
         _error = 'Couldn\'t update ${_routine.name}. Please try again.';
       });
     }
+  }
+
+  /// "Bench Press: rest 2:00 (was 1:30)", or with per-set values and "→
+  /// Next" when those changed: "Bench Press: rest 2:00 · 1 custom · then
+  /// 2:30 (was 2:00)".
+  String _describeRest(String ex, RoutineChange c, String Function(int) rest) {
+    final from = c.fromRest;
+    final to = c.toRest;
+    if (from == null || to == null || from.withSet(1, to.defaultSeconds) == to) {
+      return '$ex: rest ${rest(c.to!)} (was ${rest(c.from!)})';
+    }
+    String plan(RestPlan p) {
+      final custom = p.customCount(RestLimits.max);
+      final next = p.nextSeconds;
+      return [
+        rest(p.defaultSeconds),
+        if (custom > 0) '$custom custom',
+        if (next != null) 'then ${rest(next)}',
+      ].join(' · ');
+    }
+
+    return '$ex: rest ${plan(to)} (was ${plan(from)})';
   }
 
   /// "Back Squat: 4 sets (was 3)". Words, not an arrow: the app's font
@@ -521,7 +547,7 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
       RoutineChangeKind.warmups => '$ex: ${plural(c.to!, 'warm-up')} (was ${c.from})',
       RoutineChangeKind.target =>
         '$ex: ${load(c.toReps!, c.toWeightKg!)} (was ${load(c.fromReps!, c.fromWeightKg!)})',
-      RoutineChangeKind.rest => '$ex: rest ${rest(c.to!)} (was ${rest(c.from!)})',
+      RoutineChangeKind.rest => _describeRest(ex, c, rest),
       RoutineChangeKind.order => 'Exercise order: ${c.order!.map(name).join(', ')}',
     };
   }

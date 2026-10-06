@@ -61,7 +61,7 @@ void main() {
     expect(calls.map((c) => c.method), isNot(contains('requestPermissions')));
 
     // The one prompt, from startWorkout: alert and sound, no badge.
-    expect(await service.requestPermission(), isTrue);
+    expect(await service.requestNotificationPermission(), isTrue);
     final ask = calls.singleWhere((c) => c.method == 'requestPermissions');
     expect(
       ask.arguments,
@@ -80,6 +80,20 @@ void main() {
     await RestAlertService(PluginNotificationsGateway()).init();
     expect(calls.map((c) => c.method), isNot(contains('requestNotificationsPermission')));
     expect(calls.map((c) => c.method), isNot(contains('requestExactAlarmsPermission')));
+
+    // Every channel at init, since a channel's importance can't change later.
+    final channels = {
+      for (final c in calls.where((c) => c.method == 'createNotificationChannel'))
+        (c.arguments as Map)['id']: (c.arguments as Map)['importance'],
+    };
+    expect(channels, {
+      'rest_timer': Importance.high.value,
+      'rest_timer_inapp': Importance.defaultImportance.value,
+      'rest_countdown': Importance.low.value,
+    });
+    final inApp = calls.singleWhere((c) =>
+        c.method == 'createNotificationChannel' && (c.arguments as Map)['id'] == 'rest_timer_inapp');
+    expect((inApp.arguments as Map)['enableVibration'], isFalse, reason: 'the app buzzes by itself');
   });
 
   testWidgets('launching the app and using it shows no prompt until a workout starts', (

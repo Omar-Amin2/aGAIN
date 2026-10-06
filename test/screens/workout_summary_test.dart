@@ -7,6 +7,7 @@ import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/workout_summary_screen.dart';
+import 'package:workout_tracker/services/routine_change_set.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
 import 'package:workout_tracker/widgets/session/pr_chip.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
@@ -207,6 +208,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Legs kept as it was'), findsOneWidget);
     expect(app.routines.itemsFor('routine-legs').single.toMap(), testRoutineItems.single.toMap());
+  });
+
+  testWidgets('through the named route, the change set carries the rest plan, and a rest change '
+      'with nowhere to go says so in the snack (P4)', (tester) async {
+    final s = await pumpSession(tester);
+    final squat = s.controller.exercises.single;
+    s.controller.setRest(squat, 120);
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.byType(LogSetButton));
+      await tester.pump();
+    }
+    await finishWorkout(tester);
+    expect(ModalRoute.of(tester.element(find.byType(WorkoutSummaryScreen)))!.settings.name,
+        AppRoutes.workoutSummary);
+
+    await tester.scrollUntilVisible(find.text('Update Legs?'), 200, scrollable: find.byType(Scrollable).last);
+    await tester.tap(find.text('Update Legs?'));
+    await tester.pumpAndSettle();
+    expect(find.text('Back Squat: rest 2:00 (was 1:30)'), findsOneWidget,
+        reason: "the workout's plan came through the route's arguments");
+    // Meanwhile the routine was edited: its squat is a new item.
+    await s.app.routines.save(testRoutine, [testRoutineItems.single.copyWith(id: 'item-new')]);
+
+    await tester.ensureVisible(find.text('Update Legs'));
+    await tester.tap(find.text('Update Legs'));
+    await tester.pumpAndSettle();
+    expect(find.text(RoutineChangeSet.restNotSaved), findsOneWidget);
+    expect(s.app.routines.itemsFor('routine-legs').single.restSeconds, 90);
   });
 
   group('hero numeral: 12% of the screen height, from 56 to 120', () {

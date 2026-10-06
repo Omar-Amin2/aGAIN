@@ -30,6 +30,7 @@ import 'services/install_marker.dart';
 import 'services/legacy_auth_migration.dart';
 import 'services/photo_service.dart';
 import 'services/rest_alert_service.dart';
+import 'services/rest_permission_flow.dart';
 import 'services/routine_share.dart';
 import 'services/temporary_files.dart';
 import 'state/account_controller.dart';
@@ -42,7 +43,7 @@ import 'state/library_store.dart';
 import 'state/live_workout.dart';
 import 'state/pro_controller.dart';
 import 'state/progress_photo_store.dart';
-import 'state/rest_timer_controller.dart';
+import 'state/rest_store.dart';
 import 'state/routine_store.dart';
 import 'state/settings_controller.dart';
 import 'state/training_profile.dart';
@@ -64,6 +65,8 @@ Future<void> main() async {
   final demos = await DemoService.init();
   final restAlerts = RestAlertService();
   await restAlerts.init();
+  // Nothing is counting a lock-screen countdown left by an earlier run.
+  restAlerts.setOngoing(null);
   // Hive holds small device-local documents (favorites, progress photos);
   // SQLite the relational data, SharedPreferences the settings.
   await initHive();
@@ -120,6 +123,13 @@ Future<void> main() async {
     history.load(),
     goals.load(),
   ]);
+  // A rest left by an earlier run: its alert stays only while its workout
+  // is still open (reopening it restores the rest).
+  await restColdStart(
+    alerts: restAlerts,
+    store: settings.rest,
+    openSessions: {for (final s in history.inProgress) s.id},
+  );
   // Stars on exercises that are gone (a deleted custom one), and from now
   // on a merge or delete moves or drops its star.
   await favorites.prune(library.byId.keys);
@@ -149,7 +159,9 @@ Future<void> main() async {
     favorites: favorites,
     progressPhotos: progressPhotos,
   );
-  eraser.addStep('rest alert', restAlerts.cancel);
+  // A rest left by an earlier run, whose alarm cold start kept for a
+  // workout still open (a minimised one's goes with `LiveWorkout.end`).
+  eraser.addStep(RestStore.eraseStep, () => stopRest(alerts: restAlerts, store: settings.rest));
   // iOS: the demo cache and the safety copies stay out of iCloud backups
   // (Android lists what Auto Backup takes in res/xml).
   unawaited(() async {
@@ -240,6 +252,15 @@ List<SingleChildWidget> appProviders({
       Provider.value(value: demos),
       // Typed as the interface so tests can provide a fake.
       Provider<RestAlerts>.value(value: restAlerts),
+      // Asking for alerts, at most once and never mid-set.
+      Provider<RestPermissionFlow>(
+        create: (_) => RestPermissionFlow(
+          store: settings.rest,
+          alerts: restAlerts,
+          alertsEnabled: () => settings.restAlerts,
+          nudges: settings.nudges,
+        ),
+      ),
       Provider.value(value: sessionRepo),
       Provider.value(value: profileRepo),
       // Views listen to the boxes themselves (`favorites.listenable()`).

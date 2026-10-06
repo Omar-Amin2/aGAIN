@@ -49,6 +49,11 @@ class NudgeQueue {
 
   static const kLastShownDay = 'nudge.lastShownDay';
 
+  /// Nudges asked for by something that noticed a reason for one at a time
+  /// no card may show (mid-workout), waiting for a screen that may: the
+  /// late-alert card, after the workout.
+  static const kRequested = 'nudge.requested';
+
   /// `<nudge>@<screen>` of the nudge shown on [kLastShownDay].
   static const kLastShown = 'nudge.lastShown';
 
@@ -89,6 +94,24 @@ class NudgeQueue {
     if (nudge.critical) return;
     await _prefs.setString(kLastShownDay, dayKey(_now()));
     await _prefs.setString(kLastShown, _key(nudge, screen));
+  }
+
+  /// Asks for [nudge] to be offered later, on a screen where it may show
+  /// ([pick] still applies the caps). Asking again changes nothing.
+  Future<void> request(Nudge nudge) async {
+    final asked = _prefs.getStringList(kRequested) ?? const [];
+    if (asked.contains(nudge.name)) return;
+    await _prefs.setStringList(kRequested, [...asked, nudge.name]);
+  }
+
+  /// Whether [nudge] has been asked for and not yet [resolve]d.
+  bool isRequested(Nudge nudge) => (_prefs.getStringList(kRequested) ?? const []).contains(nudge.name);
+
+  /// [nudge] was shown (or no longer applies): nothing waits for it now.
+  Future<void> resolve(Nudge nudge) async {
+    final asked = _prefs.getStringList(kRequested) ?? const [];
+    if (!asked.contains(nudge.name)) return;
+    await _prefs.setStringList(kRequested, [for (final n in asked) if (n != nudge.name) n]);
   }
 
   /// Whether one of the app's nudges has shown on [now]'s day; Pro's tile

@@ -11,11 +11,13 @@ import '../services/backup/backup_format.dart';
 import '../services/backup/backup_service.dart';
 import '../services/document_picker.dart';
 import '../services/file_sharer.dart';
+import '../services/rest_alert_service.dart';
 import '../state/goal_store.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/live_workout.dart';
 import '../state/progress_photo_store.dart';
+import '../state/rest_store.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
@@ -201,6 +203,7 @@ class _BackupScreenState extends State<BackupScreen> {
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final live = context.read<LiveWorkout?>();
+    final restAlerts = context.read<RestAlerts>();
     final settings = context.read<SettingsController>();
     final training = context.read<TrainingProfile>();
     final stores = (
@@ -244,6 +247,11 @@ class _BackupScreenState extends State<BackupScreen> {
       return;
     }
 
+    if (mode == RestoreMode.replace) {
+      // The workouts it was for were replaced: a rest left by an earlier
+      // run goes too (the minimised workout's went with `end` above).
+      await stopRest(alerts: restAlerts, store: settings.rest);
+    }
     settings.reload();
     training.reload();
     // A backup always comes from a lifter past Welcome; this one is too.

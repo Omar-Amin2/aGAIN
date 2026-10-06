@@ -128,4 +128,33 @@ void main() {
     expect(item.copyWith(targetSets: 2).toMap()['set_rest_seconds'], isNull,
         reason: 'fewer sets drop the boxes past the last one');
   });
+
+  test('clamp: −5 is Off, 7 is 0:15, 901 is 15:00', () {
+    expect([RestLimits.clamp(-5), RestLimits.clamp(7), RestLimits.clamp(901)], [0, 15, 900]);
+  });
+
+  group('the workout\'s rest edits as JSON (rest.sessionPlan)', () {
+    test('round trip', () {
+      const plan = RestPlan(defaultSeconds: 120, overrides: [null, 90, null, 180], nextSeconds: 150);
+      expect(RestPlan.fromJson(plan.toJson()), plan);
+      expect(RestPlan.fromJson(const RestPlan(defaultSeconds: 0).toJson()), const RestPlan(defaultSeconds: 0));
+      expect(const RestPlan(defaultSeconds: 90).toJson().containsKey('sets'), isFalse, reason: 'compact');
+    });
+
+    test('tolerant: anything else is null, bad entries go', () {
+      expect(RestPlan.fromJson(null), isNull);
+      expect(RestPlan.fromJson('x'), isNull);
+      expect(RestPlan.fromJson({'rest': 'x'}), isNull);
+      expect(RestPlan.fromJson({'rest': 2000}), isNull);
+      expect(RestPlan.fromJson({'rest': 90, 'sets': ['x', 2000, 60], 'next': -1}),
+          const RestPlan(defaultSeconds: 90, overrides: [null, null, 60]));
+    });
+  });
+
+  test('normalizedFor: as an item of n sets would store it', () {
+    const plan = RestPlan(defaultSeconds: 120, overrides: [null, 90, 180], nextSeconds: 150);
+    expect(plan.normalizedFor(3).overrides, [null, 90], reason: 'after set 3 of 3 is → Next');
+    expect(plan.normalizedFor(2), const RestPlan(defaultSeconds: 120, nextSeconds: 150));
+    expect(plan.normalizedFor(10), plan);
+  });
 }

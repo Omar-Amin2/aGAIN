@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -5,12 +7,140 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
-import '../state/rest_timer_controller.dart';
+import '../config/rest_limits.dart';
 
-/// The few plugin calls the rest alert makes, behind an interface so tests
+/// The end-of-rest alert the timer wants posted: one at a time, at an
+/// absolute time, so however long the platform takes, the alert and the
+/// countdown on screen end together.
+@immutable
+class RestEndAlert {
+  const RestEndAlert({required this.endsAt, this.exercise, this.next, this.inApp = true});
+
+  final DateTime endsAt;
+
+  /// The exercise rested after ("Next set of Bench Press."), when [next]
+  /// isn't known.
+  final String? exercise;
+
+  /// What comes next: "Bench Press · Set 3 · 8 × 60 kg".
+  final String? next;
+
+  /// The app is in front: the quieter in-app channel, since the app buzzes
+  /// by itself. Otherwise the heads-up one, which also shows on the lock
+  /// screen.
+  final bool inApp;
+
+  String get title => 'Rest over';
+
+  String get body => next != null
+      ? 'Next: $next'
+      : exercise != null
+          ? 'Next set of $exercise.'
+          : 'Time for your next set.';
+
+  @override
+  bool operator ==(Object other) =>
+      other is RestEndAlert &&
+      other.endsAt == endsAt &&
+      other.exercise == exercise &&
+      other.next == next &&
+      other.inApp == inApp;
+
+  @override
+  int get hashCode => Object.hash(endsAt, exercise, next, inApp);
+
+  @override
+  String toString() => 'RestEndAlert($endsAt, ${inApp ? 'in-app' : 'heads-up'})';
+}
+
+/// The Android lock-screen countdown (display only, no buttons): a silent
+/// ongoing notification whose chronometer counts down to [endsAt].
+@immutable
+class RestOngoing {
+  const RestOngoing({required this.endsAt, required this.title, required this.body});
+
+  final DateTime endsAt;
+
+  /// "Resting · Bench Press".
+  final String title;
+
+  /// "Next: Bench Press · Set 3 · 8 × 60 kg".
+  final String body;
+
+  @override
+  bool operator ==(Object other) =>
+      other is RestOngoing && other.endsAt == endsAt && other.title == title && other.body == body;
+
+  @override
+  int get hashCode => Object.hash(endsAt, title, body);
+}
+
+/// What the OS allows rest alerts to do, for the Settings status line and
+/// the permission card.
+@immutable
+class RestPermissionStatus {
+  const RestPermissionStatus({this.notifications, this.exact});
+
+  static const unknown = RestPermissionStatus();
+
+  /// Whether alerts can show; null when the OS can't say.
+  final bool? notifications;
+
+  /// Android: whether exact alarms are allowed (Android 12+ lets the lifter
+  /// turn them off). Null elsewhere.
+  final bool? exact;
+
+  /// Alerts can be minutes late: the "Exact timing" step applies.
+  bool get exactDenied => exact == false;
+
+  @override
+  bool operator ==(Object other) =>
+      other is RestPermissionStatus && other.notifications == notifications && other.exact == exact;
+
+  @override
+  int get hashCode => Object.hash(notifications, exact);
+}
+
+/// Where the rest timer's alerts go (roadmap §3.11). The timer says what it
+/// wants ([setEnd], [setOngoing]) after every change; this makes it so.
+/// None of these calls asks for a permission except the two `request`s,
+/// which only the permission flow makes, before a workout, never mid-set.
+/// None of them throws.
+abstract class RestAlerts {
+  /// The end alert wanted now; null for none. Replaces any earlier one.
+  void setEnd(RestEndAlert? alert);
+
+  /// The lock-screen countdown wanted now; null for none.
+  void setOngoing(RestOngoing? ongoing);
+
+  /// Reads what the OS allows now (on resume, and for Settings).
+  Future<RestPermissionStatus> refreshPermissions();
+
+  /// Shows the OS notification prompt. Returns whether alerts are allowed.
+  Future<bool> requestNotificationPermission();
+
+  /// Android 12+: opens "Alarms & reminders". Returns whether exact alarms
+  /// are allowed afterwards (true where there is nothing to allow).
+  Future<bool> requestExactAlarms();
+
+  /// Whether the end alert for a rest that ended at [endsAt] is still
+  /// waiting to be delivered more than a few seconds after it: the phone
+  /// held it back (an inexact alarm, a battery killer).
+  Future<bool> wasLate(DateTime endsAt);
+}
+
+/// The few plugin calls the rest alerts make, behind an interface so tests
 /// can stand in for the platform.
 abstract class NotificationsGateway {
+  /// Starts the plugin and creates the channels. Never prompts.
   Future<void> initialize();
+
+  /// Whether this is Android, where exact alarms and the ongoing countdown
+  /// exist.
+  bool get isAndroid;
+
+  /// Whether the OS lets notifications show; null when it can't say.
+  Future<bool?> notificationsEnabled();
 
   /// Whether Android lets the app schedule exact alarms. Never prompts.
   Future<bool> canScheduleExact();
@@ -18,17 +148,34 @@ abstract class NotificationsGateway {
   /// Shows the OS notification prompt. Returns whether it was allowed.
   Future<bool> requestPermission();
 
+  /// Opens Android's "Alarms & reminders" page for the app.
+  Future<void> requestExactAlarms();
+
   /// Posts notification [id] at [at]. With [exact] false, Android may
-  /// deliver it a little late.
+  /// deliver it a little late. [inApp] picks the in-app channel.
   Future<void> schedule({
     required int id,
     required DateTime at,
     required String title,
     required String body,
     required bool exact,
+    required bool inApp,
+  });
+
+  /// Shows (or updates) the ongoing countdown [id] to [endsAt], which the
+  /// OS removes after [timeout]. Android only.
+  Future<void> showOngoing({
+    required int id,
+    required DateTime endsAt,
+    required String title,
+    required String body,
+    required Duration timeout,
   });
 
   Future<void> cancel(int id);
+
+  /// The ids of the scheduled notifications not delivered yet.
+  Future<Set<int>> pendingIds();
 }
 
 /// [NotificationsGateway] on `flutter_local_notifications`.
@@ -48,11 +195,42 @@ class PluginNotificationsGateway implements NotificationsGateway {
 
   final FlutterLocalNotificationsPlugin _plugin;
 
+  /// End of rest with the app hidden: heads-up and on the lock screen.
+  static const alarmChannel = AndroidNotificationChannel(
+    'rest_timer',
+    'Rest timer',
+    description: 'Tells you when rest between sets is over.',
+    importance: Importance.high,
+  );
+
+  /// End of rest with the app in front: a sound, no vibration (the app
+  /// buzzes by itself) and no heads-up over the workout.
+  static const inAppChannel = AndroidNotificationChannel(
+    'rest_timer_inapp',
+    'Rest timer (in the app)',
+    description: 'The sound when rest is over while the app is open.',
+    enableVibration: false,
+  );
+
+  /// The countdown on the lock screen: silent.
+  static const countdownChannel = AndroidNotificationChannel(
+    'rest_countdown',
+    'Rest countdown',
+    description: 'The time left in your rest, on the lock screen.',
+    importance: Importance.low,
+    playSound: false,
+    enableVibration: false,
+    showBadge: false,
+  );
+
   IOSFlutterLocalNotificationsPlugin? get _ios => _plugin
       .resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>();
 
   AndroidFlutterLocalNotificationsPlugin? get _android => _plugin
       .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+
+  @override
+  bool get isAndroid => _android != null;
 
   @override
   Future<void> initialize() async {
@@ -68,6 +246,20 @@ class PluginNotificationsGateway implements NotificationsGateway {
         ),
       ),
     );
+    // All at init: a channel's importance can't change once it exists.
+    final android = _android;
+    if (android != null) {
+      for (final channel in const [alarmChannel, inAppChannel, countdownChannel]) {
+        await android.createNotificationChannel(channel);
+      }
+    }
+  }
+
+  @override
+  Future<bool?> notificationsEnabled() async {
+    final android = _android;
+    if (android != null) return android.areNotificationsEnabled();
+    return (await _ios?.checkPermissions())?.isEnabled;
   }
 
   @override
@@ -84,75 +276,160 @@ class PluginNotificationsGateway implements NotificationsGateway {
       false;
 
   @override
+  Future<void> requestExactAlarms() async {
+    await _android?.requestExactAlarmsPermission();
+  }
+
+  @override
   Future<void> schedule({
     required int id,
     required DateTime at,
     required String title,
     required String body,
     required bool exact,
-  }) =>
-      _plugin.zonedSchedule(
-        id: id,
-        scheduledDate: tz.TZDateTime.from(at.toUtc(), tz.UTC),
-        title: title,
-        body: body,
-        notificationDetails: const NotificationDetails(
-          android: AndroidNotificationDetails(
-            'rest_timer',
-            'Rest timer',
-            channelDescription: 'Tells you when rest between sets is over.',
-            importance: Importance.high,
-            priority: Priority.high,
-            category: AndroidNotificationCategory.alarm,
-            icon: androidSmallIcon,
-            color: androidAccent,
-          ),
-          // In the foreground the app already buzzes; only play the sound.
-          iOS: DarwinNotificationDetails(
-            presentAlert: false,
-            presentBanner: false,
-            presentList: false,
-            presentSound: true,
-            interruptionLevel: InterruptionLevel.timeSensitive,
-          ),
+    required bool inApp,
+  }) {
+    final channel = inApp ? inAppChannel : alarmChannel;
+    return _plugin.zonedSchedule(
+      id: id,
+      scheduledDate: tz.TZDateTime.from(at.toUtc(), tz.UTC),
+      title: title,
+      body: body,
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          channel.id,
+          channel.name,
+          channelDescription: channel.description,
+          importance: channel.importance,
+          priority: inApp ? Priority.defaultPriority : Priority.high,
+          enableVibration: channel.enableVibration,
+          category: AndroidNotificationCategory.alarm,
+          visibility: NotificationVisibility.public,
+          icon: androidSmallIcon,
+          color: androidAccent,
         ),
-        androidScheduleMode: exact
-            ? AndroidScheduleMode.exactAllowWhileIdle
-            : AndroidScheduleMode.inexactAllowWhileIdle,
-      );
+        iOS: DarwinNotificationDetails(
+          // In front, the app buzzes; only play the sound.
+          presentAlert: !inApp,
+          presentBanner: !inApp,
+          presentList: !inApp,
+          presentSound: true,
+          interruptionLevel: InterruptionLevel.timeSensitive,
+        ),
+      ),
+      androidScheduleMode:
+          exact ? AndroidScheduleMode.exactAllowWhileIdle : AndroidScheduleMode.inexactAllowWhileIdle,
+    );
+  }
+
+  @override
+  Future<void> showOngoing({
+    required int id,
+    required DateTime endsAt,
+    required String title,
+    required String body,
+    required Duration timeout,
+  }) async {
+    if (_android == null) return;
+    await _plugin.show(
+      id: id,
+      title: title,
+      body: body,
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          countdownChannel.id,
+          countdownChannel.name,
+          channelDescription: countdownChannel.description,
+          importance: Importance.low,
+          priority: Priority.low,
+          playSound: false,
+          enableVibration: false,
+          ongoing: true,
+          autoCancel: false,
+          onlyAlertOnce: true,
+          showWhen: true,
+          when: endsAt.millisecondsSinceEpoch,
+          // Counts down to `when` (every Android this build supports, API 24+).
+          usesChronometer: true,
+          chronometerCountDown: true,
+          timeoutAfter: timeout.inMilliseconds,
+          category: AndroidNotificationCategory.stopwatch,
+          visibility: NotificationVisibility.public,
+          channelShowBadge: false,
+          icon: androidSmallIcon,
+          color: androidAccent,
+        ),
+      ),
+    );
+  }
 
   @override
   Future<void> cancel(int id) => _plugin.cancel(id: id);
+
+  @override
+  Future<Set<int>> pendingIds() async =>
+      {for (final r in await _plugin.pendingNotificationRequests()) r.id};
 }
 
-/// Schedules a local notification for when rest ends, so the lifter hears
-/// it with the phone locked or the app in the background.
+/// One kind of notification the service keeps in step with what the timer
+/// wants.
+class _Slot<T> {
+  /// What the timer asked for last.
+  T? want;
+
+  /// What was last handed to the platform.
+  T? applied;
+
+  /// Whether the timer has asked for anything yet. Until then the service
+  /// leaves the OS alone: an alarm from a run that was killed mid-rest
+  /// must still go off.
+  bool requested = false;
+
+  /// Whether [applied] is what the OS has. False in a fresh process, and
+  /// after a change that needs the alert posted again (exact alarms
+  /// allowed meanwhile).
+  bool known = false;
+
+  bool get dirty => requested && (!known || want != applied);
+
+  void ask(T? value) {
+    want = value;
+    requested = true;
+  }
+}
+
+/// The rest timer's notifications (roadmap §3.11): the end-of-rest alert
+/// (id [endId]), on the in-app or the heads-up channel, and the Android
+/// lock-screen countdown (id [ongoingId]).
 ///
-/// Calls arrive unawaited from the timer, so they can overlap: a skip can
-/// land while a schedule is still talking to the platform. Each call takes
-/// a generation number; a call that finds a newer one after an await has
-/// been overtaken, stops, and takes down an alert it already posted unless
-/// a newer schedule replaced it.
+/// The timer hands over the state it wants after every change; one loop
+/// ([_kick]) applies the latest wish one platform call at a time. A skip
+/// that lands while a schedule is still talking to the platform is applied
+/// right after it, so the alert ends up cancelled, never orphaned.
 class RestAlertService implements RestAlerts {
   RestAlertService([NotificationsGateway? gateway])
       : _gateway = gateway ?? PluginNotificationsGateway();
 
-  static const _id = 1114;
+  static const endId = 1114;
+  static const ongoingId = 1115;
 
   /// The plugin rejects times that aren't in the future, and an alert this
   /// close would arrive with the in-app one anyway.
   static const _minLead = Duration(seconds: 1);
 
+  /// An end alert still waiting this long after its time was held back.
+  static const lateAfter = Duration(seconds: 5);
+
   final NotificationsGateway _gateway;
   bool _ready = false;
   bool _exact = false;
+  bool _draining = false;
 
-  /// Bumped by every [schedule] and [cancel].
-  int _generation = 0;
+  final _end = _Slot<RestEndAlert>();
+  final _ongoing = _Slot<RestOngoing>();
 
-  /// The generation of the newest schedule handed to the platform.
-  int _postedGeneration = 0;
-
+  /// Starts the plugin and its channels. Asks for nothing: the prompt
+  /// waits for the first workout.
   Future<void> init() async {
     try {
       await _gateway.initialize();
@@ -161,26 +438,139 @@ class RestAlertService implements RestAlerts {
       debugPrint('Rest alerts unavailable: $e');
       return;
     }
-    await _refreshExact();
-  }
-
-  /// Exact alarms are never requested from here: without them Android uses
-  /// an inexact alarm. Asking for them belongs in Settings.
-  Future<void> _refreshExact() async {
+    // Never requested from here: without them Android uses inexact alarms.
     try {
       _exact = await _gateway.canScheduleExact();
     } catch (e) {
       _exact = false;
       debugPrint('Couldn\'t check exact alarms: $e');
     }
+    _kick();
   }
 
   @override
-  Future<bool> requestPermission() async {
+  void setEnd(RestEndAlert? alert) {
+    _end.ask(alert);
+    _kick();
+  }
+
+  @override
+  void setOngoing(RestOngoing? ongoing) {
+    _ongoing.ask(ongoing);
+    _kick();
+  }
+
+  /// Applies what is wanted, one call at a time, until nothing has changed
+  /// meanwhile. Only one loop runs; a wish made while it waits on the
+  /// platform is picked up when it gets back.
+  void _kick() {
+    if (!_ready || _draining) return;
+    _draining = true;
+    unawaited(_drain());
+  }
+
+  Future<void> _drain() async {
+    try {
+      while (_end.dirty || _ongoing.dirty) {
+        if (_end.dirty) await _applyEnd();
+        if (_ongoing.dirty) await _applyOngoing();
+      }
+    } finally {
+      _draining = false;
+    }
+  }
+
+  Future<void> _applyEnd() async {
+    final alert = _end.want;
+    _end
+      ..applied = alert
+      ..known = true;
+    try {
+      await _gateway.cancel(endId);
+      if (alert == null || !alert.endsAt.isAfter(clock.now().add(_minLead))) return;
+      // Changed while cancelling: the loop goes round for the newer wish.
+      if (_end.want != alert) return;
+      try {
+        await _schedule(alert, exact: _exact);
+      } on PlatformException catch (e) {
+        if (!_exact) rethrow;
+        // Exact alarms were turned off in system settings.
+        debugPrint('Exact rest alert refused, using an inexact one: $e');
+        _exact = false;
+        if (_end.want != alert) return;
+        await _schedule(alert, exact: false);
+      }
+    } catch (e) {
+      debugPrint('Couldn\'t schedule the rest alert: $e');
+    }
+  }
+
+  Future<void> _schedule(RestEndAlert alert, {required bool exact}) => _gateway.schedule(
+        id: endId,
+        at: alert.endsAt,
+        title: alert.title,
+        body: alert.body,
+        exact: exact,
+        inApp: alert.inApp,
+      );
+
+  Future<void> _applyOngoing() async {
+    final ongoing = _ongoing.want;
+    _ongoing
+      ..applied = ongoing
+      ..known = true;
+    try {
+      if (ongoing == null) {
+        await _gateway.cancel(ongoingId);
+        return;
+      }
+      final left = ongoing.endsAt.difference(clock.now());
+      await _gateway.showOngoing(
+        id: ongoingId,
+        endsAt: ongoing.endsAt,
+        title: ongoing.title,
+        body: ongoing.body,
+        // Gone by itself after the overtime, if nothing takes it down.
+        timeout: (left.isNegative ? Duration.zero : left) + RestLimits.overtimeCap,
+      );
+    } catch (e) {
+      debugPrint('Couldn\'t show the rest countdown: $e');
+    }
+  }
+
+  @override
+  Future<RestPermissionStatus> refreshPermissions() async {
+    if (!_ready) return RestPermissionStatus.unknown;
+    bool? notifications;
+    bool? exact;
+    try {
+      notifications = await _gateway.notificationsEnabled();
+    } catch (e) {
+      debugPrint('Couldn\'t check notification permission: $e');
+    }
+    if (_gateway.isAndroid) {
+      try {
+        exact = await _gateway.canScheduleExact();
+      } catch (e) {
+        debugPrint('Couldn\'t check exact alarms: $e');
+      }
+    }
+    final nowExact = exact ?? !_gateway.isAndroid;
+    if (nowExact && !_exact) {
+      // Allowed since the alert was posted: post it again, on time.
+      _end.known = false;
+    }
+    _exact = nowExact;
+    _kick();
+    return RestPermissionStatus(notifications: notifications, exact: exact);
+  }
+
+  @override
+  Future<bool> requestNotificationPermission() async {
     if (!_ready) return false;
     try {
       final granted = await _gateway.requestPermission();
-      await _refreshExact();
+      await refreshPermissions();
       return granted;
     } catch (e) {
       debugPrint('Couldn\'t ask for notification permission: $e');
@@ -189,50 +579,26 @@ class RestAlertService implements RestAlerts {
   }
 
   @override
-  Future<void> schedule(DateTime endsAt, {String? exercise}) async {
-    if (!_ready) return;
-    final generation = ++_generation;
-    bool overtaken() => generation != _generation;
+  Future<bool> requestExactAlarms() async {
+    if (!_ready) return false;
+    if (!_gateway.isAndroid) return true;
     try {
-      await _gateway.cancel(_id);
-      if (overtaken() || endsAt.isBefore(clock.now().add(_minLead))) return;
-      Future<void> post({required bool exact}) {
-        _postedGeneration = generation;
-        return _gateway.schedule(
-          id: _id,
-          at: endsAt,
-          title: 'Rest over',
-          body: exercise == null ? 'Time for your next set.' : 'Next set of $exercise.',
-          exact: exact,
-        );
-      }
-
-      try {
-        await post(exact: _exact);
-      } on PlatformException catch (e) {
-        if (!_exact) rethrow;
-        // Exact alarms were turned off in system settings.
-        debugPrint('Exact rest alert refused, using an inexact one: $e');
-        _exact = false;
-        if (overtaken()) return;
-        await post(exact: false);
-      }
-      // Skipped or cancelled while the platform was busy: nothing newer has
-      // replaced this alert, so take it down.
-      if (overtaken() && _postedGeneration == generation) await _gateway.cancel(_id);
+      await _gateway.requestExactAlarms();
+      return (await refreshPermissions()).exact ?? false;
     } catch (e) {
-      debugPrint('Couldn\'t schedule the rest alert: $e');
+      debugPrint('Couldn\'t ask for exact alarms: $e');
+      return false;
     }
   }
 
   @override
-  Future<void> cancel() async {
-    if (!_ready) return;
-    _generation++;
+  Future<bool> wasLate(DateTime endsAt) async {
+    if (!_ready || clock.now().isBefore(endsAt.add(lateAfter))) return false;
     try {
-      await _gateway.cancel(_id);
+      return (await _gateway.pendingIds()).contains(endId);
     } catch (e) {
-      debugPrint('Couldn\'t cancel the rest alert: $e');
+      debugPrint('Couldn\'t check the rest alert: $e');
+      return false;
     }
   }
 }

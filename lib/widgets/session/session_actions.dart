@@ -3,7 +3,9 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../models/set_type.dart';
 import '../../services/pr_service.dart';
+import '../../services/rest_resolver.dart';
 import '../../state/active_session_controller.dart';
 import '../../state/rest_timer_controller.dart';
 import '../../state/settings_controller.dart';
@@ -20,8 +22,11 @@ import 'set_table.dart';
 final _restStartedBy = Expando<String>('restStartedBy');
 
 /// What the set dock's Log button and a row's ✓ share: logs [row] of
-/// [item] (its current row when null), starts the rest it calls for, and
-/// takes the rest back with a message if the write fails.
+/// [item] (its current row when null), starts the rest it calls for
+/// ([LogOutcome.decision], timed from the tap), and takes the rest back
+/// with a message if the write fails. A set that starts no rest (the first
+/// side, the last set, a drop set next) ends the rest under way: the
+/// lifter is lifting again.
 ///
 /// A set that breaks a headline record gets a heavy haptic, the PR toast
 /// (H6) and an announcement; its SET cell shows the medal. Logging while
@@ -43,15 +48,26 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
     }
     if (outcome.resumed) _announce(context, 'Workout resumed');
   }
-  // Single-side sets: go straight to the other side; rest after both.
-  final restSeconds = outcome.restSeconds;
-  if (restSeconds != null) {
-    rest.start(restSeconds, item.exercise.name);
-    _restStartedBy[rest] = entry?.id;
+  final decision = outcome.decision;
+  final started = entry != null && decision != null && decision.startsTimer;
+  if (started) {
+    rest.start(
+      decision.seconds,
+      // From the tap, not from when the write or this frame got here.
+      startedAt: entry.loggedAt,
+      title: item.exercise.name,
+      next: c.nextUpLabel(context.read<SettingsController>().unit),
+      decision: decision,
+      subject: item,
+    );
+    _restStartedBy[rest] = entry.id;
+  } else if (entry != null) {
+    // Single-side sets go straight to the other side, rest after both.
+    rest.skip();
   }
   final error = await outcome.saved;
   if (error != null && context.mounted) {
-    if (restSeconds != null && _restStartedBy[rest] == entry?.id) rest.skip();
+    if (started && _restStartedBy[rest] == entry.id) rest.skip();
     showSnack(context, error);
   }
 }
@@ -71,10 +87,37 @@ void _announce(BuildContext context, String message) {
   if (view != null) SemanticsService.sendAnnouncement(view, message, TextDirection.ltr);
 }
 
-/// The header's ⏱: a rest started by hand, which no undo stops.
-void startRestByHand(RestTimerController rest, [int? seconds, String? exercise]) {
+/// The header's ⏱: a rest started by hand, which no undo stops. It is
+/// [decision]'s when that starts one (`previewRest` of the exercise in
+/// focus, H7), else [seconds], else the timer's default.
+void startRestByHand(
+  RestTimerController rest, {
+  RestDecision? decision,
+  int? seconds,
+  String? exercise,
+  String? next,
+  Object? subject,
+}) {
   _restStartedBy[rest] = null;
-  rest.start(seconds, exercise);
+  final planned = decision != null && decision.startsTimer;
+  rest.start(
+    planned ? decision.seconds : (seconds != null && seconds > 0 ? seconds : rest.defaultSeconds),
+    title: exercise,
+    next: next,
+    decision: planned ? decision : null,
+    subject: subject,
+  );
+}
+
+/// The set-type sheet's choice: changes set [setNumber] of [item] to
+/// [type]. Making the current row a drop set skips the rest under way, as
+/// drop sets are done straight after their parent set.
+Future<void> changeSetType(BuildContext context, SessionExercise item, int setNumber, SetType type) async {
+  final c = context.read<ActiveSessionController>();
+  final rest = context.read<RestTimerController>();
+  if (rest.isActive && c.typeChangeSkipsRest(item, setNumber, type)) rest.skip();
+  final error = await c.setSetType(item, setNumber, type);
+  if (error != null && context.mounted) showSnack(context, error);
 }
 
 /// The set dock's Undo: takes back the set just logged
@@ -91,7 +134,7 @@ Future<void> undoLastLog(BuildContext context) async {
   final undone = c.undoLastLog();
   if (undone == null) return;
   HapticFeedback.selectionClick();
-  if (rest.isRunning && _restStartedBy[rest] == undone.entry.id) {
+  if (rest.isActive && _restStartedBy[rest] == undone.entry.id) {
     _restStartedBy[rest] = null;
     rest.skip();
   }

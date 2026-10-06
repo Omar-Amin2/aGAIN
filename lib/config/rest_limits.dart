@@ -19,6 +19,11 @@ class RestLimits {
   /// Quick picks offered next to the rest stepper.
   static const presets = [60, 90, 120, 180, 300];
 
+  /// How long "Go · +0:12" counts up after a rest runs out before the timer
+  /// goes back to idle by itself. A snapshot of a rest that ended longer ago
+  /// than this is stale.
+  static const overtimeCap = Duration(minutes: 5);
+
   /// [seconds] brought into range: 0 or less is [off]; anything else is held
   /// between [min] and [max].
   static int clamp(int seconds) => seconds <= off ? off : seconds.clamp(min, max);

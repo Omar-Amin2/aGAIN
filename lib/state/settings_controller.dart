@@ -10,6 +10,7 @@ import '../theme/app_palette.dart';
 import '../theme/backdrop.dart';
 import '../utils/units.dart';
 import '../utils/week_start.dart';
+import 'rest_store.dart';
 import 'session_layout_store.dart';
 import 'training_profile.dart';
 
@@ -49,7 +50,8 @@ class SettingsController extends ChangeNotifier {
     _backdrop = BackdropStyle.byName(_prefs.getString(_kBackdrop));
     _displayName = _prefs.getString(displayNameKey) ?? '';
     _restAlerts = _prefs.getBool(_kRestAlerts) ?? true;
-    _restPermissionAsked = _prefs.getBool(_kRestPermissionAsked) ?? false;
+    _restTimersEnabled = _prefs.getBool(_kRestTimersEnabled) ?? true;
+    _restLockScreen = _prefs.getBool(_kRestLockScreen) ?? true;
     final week = _prefs.getInt(_kWeekStart);
     _weekStart = WeekStart.isValid(week) ? week! : _defaultWeekStart;
     _prefillFrom = PrefillFrom.fromName(_prefs.getString(_kPrefillFrom));
@@ -68,7 +70,8 @@ class SettingsController extends ChangeNotifier {
   static const _kUnit = 'settings.unit';
   static const _kBackdrop = 'settings.backdrop';
   static const _kRestAlerts = 'settings.restAlerts';
-  static const _kRestPermissionAsked = 'rest.permissionAsked';
+  static const _kRestTimersEnabled = 'settings.restTimersEnabled';
+  static const _kRestLockScreen = 'settings.restLockScreen';
   static const _kWeekStart = 'settings.weekStart';
   static const _kPrefillFrom = 'settings.prefillFrom';
   static const _kEffortScale = 'settings.effortScale';
@@ -94,7 +97,8 @@ class SettingsController extends ChangeNotifier {
   late BackdropStyle _backdrop;
   late String _displayName;
   late bool _restAlerts;
-  late bool _restPermissionAsked;
+  late bool _restTimersEnabled;
+  late bool _restLockScreen;
   late int _weekStart;
   late PrefillFrom _prefillFrom;
   /// The scale the lifter picked; null until they pick one.
@@ -118,6 +122,7 @@ class SettingsController extends ChangeNotifier {
   }
 
   /// Notify when rest ends while the phone is locked / app in background.
+  /// Read at each rest, and on a change the running rest follows at once.
   bool get restAlerts => _restAlerts;
 
   Future<void> setRestAlerts(bool on) async {
@@ -126,14 +131,33 @@ class SettingsController extends ChangeNotifier {
     await _prefs.setBool(_kRestAlerts, on);
   }
 
-  /// Whether the notification prompt for rest alerts has been shown. It is
-  /// shown once, before a workout opens, whatever the answer.
-  bool get restPermissionAsked => _restPermissionAsked;
+  /// The global rest switch (roadmap §3.4): off, logging a set starts no
+  /// rest; the header's ⏱ still starts one by hand.
+  bool get restTimersEnabled => _restTimersEnabled;
 
-  Future<void> markRestPermissionAsked() async {
-    _restPermissionAsked = true;
-    await _prefs.setBool(_kRestPermissionAsked, true);
+  Future<void> setRestTimersEnabled(bool on) async {
+    _restTimersEnabled = on;
+    notifyListeners();
+    await _prefs.setBool(_kRestTimersEnabled, on);
   }
+
+  /// The Android lock-screen countdown while resting with the app away.
+  bool get restLockScreen => _restLockScreen;
+
+  Future<void> setRestLockScreen(bool on) async {
+    _restLockScreen = on;
+    notifyListeners();
+    await _prefs.setBool(_kRestLockScreen, on);
+  }
+
+  /// Rest's own prefs: the running rest, each open workout's rest edits,
+  /// the permission flow's flags. It reads prefs on each call, so it holds
+  /// nothing for [reload] to refresh.
+  late final RestStore rest = RestStore(_prefs);
+
+  /// Whether the notification prompt for rest alerts has been offered
+  /// ([RestStore.permissionAsked]).
+  bool get restPermissionAsked => rest.permissionAsked;
 
   /// What a workout's sets are pre-filled from: last time (the default) or
   /// the routine's targets. Read when a workout starts.
@@ -189,7 +213,8 @@ class SettingsController extends ChangeNotifier {
   late final SessionLayoutStore sessionLayouts = SessionLayoutStore(_prefs);
 
   /// The no-nagging caps every unasked-for card goes through (roadmap P3
-  /// item 10). It reads prefs on each call too.
+  /// item 10), and the cards waiting for a screen that may show them. It
+  /// reads prefs on each call too.
   late final NudgeQueue nudges = NudgeQueue(_prefs, clock: () => clock.now());
 
   /// The preset, as its dark variant; the app shows it through

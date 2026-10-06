@@ -68,6 +68,7 @@ import 'package:workout_tracker/state/history_store.dart';
 import 'package:workout_tracker/state/library_store.dart';
 import 'package:workout_tracker/state/pro_controller.dart';
 import 'package:workout_tracker/state/progress_photo_store.dart';
+import 'package:workout_tracker/state/rest_store.dart';
 import 'package:workout_tracker/state/rest_timer_controller.dart';
 import 'package:workout_tracker/state/routine_store.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
@@ -79,19 +80,30 @@ import '../db/fixtures/schema_v3.dart';
 const phoneSize = Size(390, 844);
 
 /// Records what the rest timer asks for instead of posting notifications.
+/// Like the real service it only acts on a change: the same wish twice is
+/// one call.
 class FakeRestAlerts implements RestAlerts {
-  /// Every schedule and cancel in order, e.g. `schedule 90s Back Squat`,
-  /// then `cancel`. The seconds are from the call to the alert's end time.
+  /// Every end-alert change in order, e.g. `schedule 90s Back Squat`, then
+  /// `cancel`. The seconds are from the call to the alert's end time; an
+  /// alert on the heads-up channel (the app away) ends in ` hidden`.
   final calls = <String>[];
 
+  /// The end alert wanted now; null when none is.
+  RestEndAlert? end;
+
   /// When the alert that is scheduled right now ends; null when none is.
-  DateTime? endsAt;
+  DateTime? get endsAt => end?.endsAt;
 
   /// How far ahead [endsAt] was when it was scheduled, to the second.
   Duration? pending;
 
   /// The exercise named by the pending alert.
   String? pendingExercise;
+
+  /// The lock-screen countdown wanted now, and every change to it
+  /// (`show 90s Resting · Back Squat`, `hide`).
+  RestOngoing? ongoing;
+  final ongoingCalls = <String>[];
 
   /// How many times the notification prompt was shown.
   int permissionRequests = 0;
@@ -102,28 +114,67 @@ class FakeRestAlerts implements RestAlerts {
   /// When set, the prompt stays up until this completes.
   Completer<void>? permissionGate;
 
+  /// How many times "Alarms & reminders" was opened, and what it ends with.
+  int exactRequests = 0;
+  bool exactAllowed = true;
+
+  /// How many times the permissions were read.
+  int permissionChecks = 0;
+
+  /// Each late check, and what it finds.
+  final lateChecks = <DateTime>[];
+  bool late = false;
+
+  static Duration _ahead(DateTime at) =>
+      Duration(seconds: (at.difference(clock.now()).inMilliseconds / 1000).round());
+
   @override
-  Future<void> schedule(DateTime endsAt, {String? exercise}) async {
-    final ahead = Duration(seconds: (endsAt.difference(clock.now()).inMilliseconds / 1000).round());
-    calls.add('schedule ${ahead.inSeconds}s${exercise == null ? '' : ' $exercise'}');
-    this.endsAt = endsAt;
+  void setEnd(RestEndAlert? alert) {
+    if (alert == end) return;
+    end = alert;
+    if (alert == null) {
+      calls.add('cancel');
+      pending = null;
+      pendingExercise = null;
+      return;
+    }
+    final ahead = _ahead(alert.endsAt);
+    final exercise = alert.exercise;
+    calls.add('schedule ${ahead.inSeconds}s${exercise == null ? '' : ' $exercise'}${alert.inApp ? '' : ' hidden'}');
     pending = ahead;
     pendingExercise = exercise;
   }
 
   @override
-  Future<void> cancel() async {
-    calls.add('cancel');
-    endsAt = null;
-    pending = null;
-    pendingExercise = null;
+  void setOngoing(RestOngoing? ongoing) {
+    if (ongoing == this.ongoing) return;
+    this.ongoing = ongoing;
+    ongoingCalls.add(ongoing == null ? 'hide' : 'show ${_ahead(ongoing.endsAt).inSeconds}s ${ongoing.title}');
   }
 
   @override
-  Future<bool> requestPermission() async {
+  Future<RestPermissionStatus> refreshPermissions() async {
+    permissionChecks++;
+    return RestPermissionStatus(notifications: grantPermission, exact: exactAllowed);
+  }
+
+  @override
+  Future<bool> requestNotificationPermission() async {
     permissionRequests++;
     await permissionGate?.future;
     return grantPermission;
+  }
+
+  @override
+  Future<bool> requestExactAlarms() async {
+    exactRequests++;
+    return exactAllowed;
+  }
+
+  @override
+  Future<bool> wasLate(DateTime endsAt) async {
+    lateChecks.add(endsAt);
+    return late;
   }
 }
 
@@ -656,6 +707,8 @@ Future<AppHarness> pumpApp(
     favorites: favorites,
     progressPhotos: progressPhotos,
   );
+  // As `main` adds it: a rest no timer holds (an earlier run's) goes too.
+  eraser.addStep(RestStore.eraseStep, () => stopRest(alerts: alerts, store: settings.rest));
   final sharer = FakeFileSharer();
   final picker = FakeDocumentPicker();
   final importer = importService?.call(db) ?? ImportService(db, runInBackground: runInPlace);

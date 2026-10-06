@@ -1,6 +1,7 @@
 // A phone restored from another phone's Android Auto Backup gets that
 // phone's preferences file; the install marker makes it forget the keys
-// that belong to an install (the notification prompt having been shown).
+// that belong to an install (the notification prompt having been shown,
+// "Exact timing" offered, a late rest alert found).
 
 import 'dart:io';
 
@@ -8,7 +9,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workout_tracker/services/install_marker.dart';
+import 'package:workout_tracker/services/rest_permission_flow.dart';
+import 'package:workout_tracker/state/rest_store.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
+
+import '../support/harness.dart' show FakeRestAlerts;
 
 void main() {
   late Directory dir;
@@ -39,10 +44,55 @@ void main() {
     final first = await prefs({});
     await InstallMarker.resetIfNewInstall(first, dir);
     final settings = SettingsController(first);
-    await settings.markRestPermissionAsked();
+    await settings.rest.markPermissionAsked();
 
     // The next launches.
     expect(await InstallMarker.resetIfNewInstall(first, dir), isFalse);
     expect(SettingsController(first).restPermissionAsked, isTrue);
+  });
+
+  test("the rest flow's flags belong to the install; the rest under way stays with its workout",
+      () async {
+    final restored = await prefs({
+      RestStore.permissionAskedKey: true,
+      RestStore.exactAskedKey: true,
+      RestStore.lateAlertSeenKey: true,
+      RestStore.activeKey: '{}',
+      RestStore.sessionPlanKey('open'): '{}',
+      'settings.restTimersEnabled': false,
+      'settings.restLockScreen': false,
+    });
+    expect(await InstallMarker.resetIfNewInstall(restored, dir), isTrue);
+    final store = RestStore(restored);
+    expect((store.permissionAsked, store.exactAsked, store.lateAlertSeen), (false, false, false));
+    expect(restored.containsKey(RestStore.activeKey), isTrue,
+        reason: 'restColdStart and the timer read it as after any relaunch');
+    expect(restored.containsKey(RestStore.sessionPlanKey('open')), isTrue);
+    final settings = SettingsController(restored);
+    expect((settings.restTimersEnabled, settings.restLockScreen), (false, false),
+        reason: "the lifter's choices travel");
+  });
+
+  test('the notification prompt is asked at most once per install', () async {
+    final phone = await prefs({});
+    final alerts = FakeRestAlerts();
+    RestPermissionFlow flow() =>
+        RestPermissionFlow(store: RestStore(phone), alerts: alerts, alertsEnabled: () => true);
+
+    expect(await InstallMarker.resetIfNewInstall(phone, dir), isTrue, reason: 'first launch');
+    expect(await flow().run(), RestPermissionOutcome.granted);
+    // Later launches of the same install: the marker is there.
+    for (var launch = 0; launch < 2; launch++) {
+      expect(await InstallMarker.resetIfNewInstall(phone, dir), isFalse);
+      expect(await flow().run(), RestPermissionOutcome.alreadyAsked);
+    }
+    expect(alerts.permissionRequests, 1);
+
+    // Auto Backup to a new phone: its own install, so its own prompt.
+    final newPhone = Directory.systemTemp.createTempSync('wt_marker_new');
+    addTearDown(() => newPhone.deleteSync(recursive: true));
+    expect(await InstallMarker.resetIfNewInstall(phone, newPhone), isTrue);
+    expect(await flow().run(), RestPermissionOutcome.granted);
+    expect(alerts.permissionRequests, 2);
   });
 }

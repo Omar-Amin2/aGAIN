@@ -116,6 +116,38 @@ class RestPlan {
     return list;
   }
 
+  /// The plan as an item of [targetSets] sets stores it: the overrides past
+  /// the last between-set box dropped ([encodeOverrides]). Two plans that
+  /// save the same rows are equal this way.
+  RestPlan normalizedFor(int targetSets) => RestPlan(
+        defaultSeconds: defaultSeconds,
+        overrides: _normalize(overrides, keep: targetSets - 1),
+        nextSeconds: nextSeconds,
+      );
+
+  /// For a workout's own rest edits, kept in prefs while it is open
+  /// (`rest.sessionPlan.<id>`).
+  Map<String, Object?> toJson() => {
+        'rest': defaultSeconds,
+        if (overrides.any((v) => v != null)) 'sets': _normalize(overrides),
+        'next': nextSeconds,
+      };
+
+  /// Reads [toJson]'s output. Null when [json] isn't a plan; bad entries
+  /// in it are dropped as [decodeOverrides] drops them.
+  static RestPlan? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final rest = json['rest'];
+    final next = json['next'];
+    final sets = json['sets'];
+    if (rest is! int || rest < RestLimits.off || rest > RestLimits.max) return null;
+    return RestPlan(
+      defaultSeconds: rest,
+      overrides: sets is List ? decodeOverrides(jsonEncode(sets)) : const [],
+      nextSeconds: next is int && next >= RestLimits.off && next <= RestLimits.max ? next : null,
+    );
+  }
+
   @override
   bool operator ==(Object other) =>
       other is RestPlan &&

@@ -196,11 +196,15 @@ void main() {
         'settings.prefillFrom': 'routineTarget',
         'settings.effortScale': 'rir',
         'session.platesExpanded': true,
+        // P4's switches, fields there too.
+        'settings.restTimersEnabled': false,
+        'settings.restLockScreen': false,
       });
       final prefs = await SharedPreferences.getInstance();
       final settings = SettingsController(prefs, defaultWeekStart: sat);
       expect((settings.prefillFrom, settings.effortScale, settings.platesExpanded),
           (PrefillFrom.routineTarget, EffortScale.rir, true));
+      expect((settings.restTimersEnabled, settings.restLockScreen), (false, false));
       var notified = 0;
       settings.addListener(() => notified++);
       await prefs.clear();
@@ -208,6 +212,7 @@ void main() {
       expect((settings.weekStart, settings.unit.name, settings.displayName), (sat, 'kg', ''));
       expect((settings.prefillFrom, settings.effortScale, settings.platesExpanded),
           (PrefillFrom.lastTime, EffortScale.rpe, false));
+      expect((settings.restTimersEnabled, settings.restLockScreen), (true, true));
       expect(notified, 1);
     });
   });

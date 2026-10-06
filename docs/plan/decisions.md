@@ -3887,6 +3887,187 @@ stays two rows.
   `docs/devices/after/06_leave_sheet.png` is left from the last run until the tool runs
   again.
 
+## P4a: rest engine
+
+The engine half of P4 (roadmap §3, with hevy-reference H7, H8 and H9 where they differ):
+the resolver, `RestPlan`, the timer, the alerts service, the permission flow, the
+workout's own rest plan and rest in the change set. The UI half (the builder's
+`RestPlanStrip`, the card's rest sheet and the bar's states, the Settings section, the
+permission and late-alert cards, `RestStepper(allowOff)`) comes after the P2 merge. The
+screen and session widgets got only the wiring that keeps today's rest panel and chip on
+the new engine.
+
+**Dependencies.** `clock` was already direct (moved to P0, see there). `fake_async: ^1.3.3`
+is now a direct dev dependency (it was only transitive through `flutter_test`; it resolves
+to 1.3.3 on Flutter 3.47.6). The timer tests drive its 200 ms ticker, the 180 ms pulses and
+the 5-minute overtime in fake time.
+
+**The resolver (`lib/services/rest_resolver.dart`).**
+- The rules as §3.6 lists them, plus H8 as its own rule after rule 3 (`RestSource.dropNext`):
+  when the next row of the table is a planned drop set, logging starts no rest. Two drops in
+  a row rest neither time; the last drop gets rule 4.
+- **n is the table's working rows, not the item's `target_sets`.** Rows added with "+ Add
+  set" or taken out with a swipe change what this workout plans (P3's
+  `plannedSetsNotLogged` counts them the same way). With the item's n, a lifter who added a
+  fourth set would get "→ Next" and "Next: Curls" after set 3 with set 4 still to do. A set
+  logged past the last row counts itself (the worked example's extra set 5).
+- **k counts working sets done**, the set being logged included, not the row's place.
+  Logging rows 1 and 3 then 2 rests "between sets" after row 3 and "→ Next" after row 2,
+  since the exercise is done only then.
+- A drop set before any working set rests as after set 1. A warm-up's rest is
+  `min(warm-up rest, the exercise's rest)` as §3.6 says; the workout's own warm-up rest
+  ("Keep" on a warm-up) is one value for the workout, since warm-up rest is a Settings value,
+  not an item's (per-item warm-up rest is rejected in §3.18).
+- The workout's plan starts as a copy of the routine item's, so the `routinePlan`
+  fallbacks of rules 6 and 7 only matter for a value the workout cleared: clearing a box in
+  the workout goes back to the routine's value, then to Settings.
+- **"Workout done"** (rule 3, and the bar's "All sets done") is: there is a routine
+  exercise, every routine exercise has its working rows done, and no exercise without a
+  target has a row left. The last clause is how "an exercise added after everything else was
+  done makes it false again" (§3.15) works, because an added exercise always has rows (H1).
+  A freeform workout is never done. For the set being logged, rule 3 also needs it to belong
+  to a routine exercise, as §3.2 says.
+- `previewRest` looks past the first side of a single-side set (the rest after both sides),
+  so the chip and the ⏱ never read "none" between sides. `restAfter(row)` is the literal
+  decision, and `logNext` returns it worked out before the set goes in, so preview, log and
+  bar always agree (tested on every log).
+
+**Logging and rest (`session_actions.dart`).** A set that starts no rest (the first side,
+the last set, a drop set next, timers off, Off) ends the rest under way: the lifter is
+lifting again. That is also how overtime clears "on the next log". Rest is timed from the
+tap (`startedAt: entry.loggedAt`). A failed write still skips the rest it started (P3's
+`_restStartedBy`). Turning the current row into a drop set from the set-type sheet skips the
+rest under way (`typeChangeSkipsRest`).
+
+**The timer (`lib/state/rest_timer_controller.dart`).**
+- Phases idle / running / overtime; `endsAt` is the only truth; `start(0)` does nothing,
+  not even to a rest under way; a new `start` replaces the rest under way (rule 4's
+  restart). ±15 works only while counting down (H7: none while idle), so P0's idle `adjust`
+  of `defaultSeconds` is gone; `defaultSeconds` stays for the ⏱ with nothing in focus.
+- **The end alert is not taken down at zero.** In front, the in-app channel's sound is due
+  at that moment and the tick can land first; away, an inexact alarm can still be on its
+  way. It stays through overtime and goes when the overtime ends (Done, the next set, five
+  minutes) or when the lifter comes back to the app after it ran out, since by then it is
+  only noise. The late check runs before that, so a held-back alert is still pending to be
+  found.
+- Past the five minutes while the app is away, the rest doesn't go idle (that would cancel a
+  very late alert and skip the late check); the ticker stops, and coming back checks, then
+  goes idle.
+- Zero in front: `RestHaptics.pulse` three times, 180 ms apart (timers, cancelled by a skip),
+  and an announcement through `SemanticsService.sendAnnouncement` on the implicit view (the
+  timer can outlive the screen when minimised). `SemanticsService.announce` is deprecated in
+  this SDK (P3 found the same).
+- **Pause.** Pausing the workout keeps the time left and takes the alert and the countdown
+  down; resuming starts from there. A rest in overtime just ends. A rest started from the ⏱
+  while the workout is paused runs (the lifter asked for it). The screen follows the pause
+  edge-triggered, so its own listener never pauses a rest started by hand.
+- **The snapshot** (`rest.active`) is §3.4's shape, plus `"paused"` (milliseconds left) for
+  a paused rest, still `"v": 1` (an older reader ignores it). It is saved after every change
+  that alters it, cleared when idle. `restore` ignores another workout's, clears a stale one,
+  and brings a rest that ran out back in overtime without haptics (and checks whether the
+  killed run's alarm was late).
+- `dispose` always clears the alert, the countdown and the snapshot: it runs only when the
+  workout ends (finish, discard) or is ended in memory (another workout opened, as P3 does).
+  A killed process never gets there, so its alarm fires.
+
+**The alerts service (`lib/services/rest_alert_service.dart`).**
+- `RestAlerts` and its value types moved here (§3.11) and `rest_timer_controller.dart`
+  re-exports them, so files that only knew the old place keep compiling.
+- `RestEndAlert` carries the exercise and the "next" text rather than a title and body; the
+  service words them ("Rest over", "Next: Bench Press · Set 3 · 8 × 60 kg").
+- `_kick()` drains one loop of platform calls: each notification has a slot (wanted,
+  applied), and the loop runs until both match. The same wish twice is one call. A slot the
+  timer has never asked about is left alone, so a fresh process doesn't cancel the alarm of
+  a run that was killed mid-rest; the first wish (even "none") is always applied.
+- Exact alarms allowed since an alert was posted (seen by `refreshPermissions` on resume):
+  the alert is posted again, on time.
+- Channels as §3.11, all created at init. iOS: the in-app alert plays only the sound; the
+  heads-up one also presents the banner if the app comes to the front before it fires. The
+  ongoing countdown is Android only.
+- A test reads the manifest: `SCHEDULE_EXACT_ALARM` is declared, `USE_EXACT_ALARM` never.
+
+**Permissions (`lib/services/rest_permission_flow.dart`).**
+- `RestStore` (`lib/state/rest_store.dart`) owns `rest.permissionAsked`, `rest.exactAsked`
+  and `rest.lateAlertSeen`; `SettingsController.restPermissionAsked` now reads it.
+- **Until the permission card exists, the launcher runs step 1** (`run()`) just before the
+  first workout opens, as P0 did, so the prompt is still never at launch or mid-set. The
+  card replaces that call.
+- Step 2 (exact timing) is not run automatically: opening a system settings page unasked
+  would be a surprise. `needsExactStep()` tells the card when to offer it; Settings'
+  "Exact timing" row may call `requestExact()` again at any time.
+- **Late alerts.** On resume, `wasLate` runs for a rest that ran out while away; the first
+  time it is true, `rest.lateAlertSeen` is set and `NudgeQueue.request(lateRestAlerts)` asks
+  for the one card after the workout. `NudgeQueue` gained a small request list
+  (`nudge.requested`: `request`, `isRequested`, `resolve`); `pick` still applies the caps, so
+  the card can never show in the workout. No card is drawn yet.
+
+**Lifecycle.** The screen forwards every lifecycle event to the timer, which is idempotent
+on its side (hidden then paused is one leave). **A minimised workout's rest** (P3's
+`LiveWorkout`) had no observer, so its alert stayed on the in-app channel with the phone
+locked; `LiveWorkout` now forwards the lifecycle through an `AppLifecycleListener` while it
+keeps one. Cold start (`restColdStart`, in `main` after the stores load, since it needs the
+open workouts): the countdown always goes; a rest whose workout isn't open loses its alert
+and snapshot; the rest edits of every workout not open are dropped (the spec drops them
+only with a stale snapshot; a workout discarded from Home would otherwise leave them
+forever).
+
+**The workout's own rest plan.**
+- `SessionExercise.rest` is a `RestPlan`; `restSeconds` is now its default. Routine
+  exercises start from the item's plan, others from `restFor` (a big lift or not, P1's
+  `TrainingProfile.restFor`).
+- `rest.sessionPlan.<id>` holds only what differs from that start, plus the workout's
+  warm-up rest, keyed `item:<id>` (the same exercise can be in a routine twice) or
+  `exercise:<id>`. It is saved after every rest edit, restored by `resumeWorkout`, and
+  cleared at the finish or discard. P3's layout JSON keeps its `rest` (the default), so an
+  older layout still reads; the plan wins where both exist.
+- `RestStore` and `NudgeQueue` hang off `SettingsController` (`settings.rest`,
+  `settings.nudges`), like P3's `sessionLayouts`, since it is the tree's prefs owner.
+- `keepAdjusted(e, decision, seconds)` writes the field that produced the rest (§3.9) and
+  returns the snack text; ±15 alone changes nothing.
+
+**Rest back to the routine.**
+- The change set's `rest` kind now carries both plans (`fromRest`, `toRest`): the rest after
+  each set, per-set values and "→ Next". They are compared as they would be stored, for the
+  larger of the item's sets and today's, so a value past the last box never shows as a
+  change. They are explicit, so ticked. `restChanges` gives the same list from the
+  controller.
+- **Applied in P3's one transaction, not `RoutineRepository.updateItems`.** P3 already saves
+  the change set through `RoutineStore.save`, which updates items in place by id. A second
+  transaction for rest could half-apply a change set, and a set-count change has to land
+  first for the per-set values to be stored for the new n. The roadmap's outcome is kept:
+  when rest changes were ticked and none of their items is left (edited in the builder, or
+  the routine deleted with only rest ticked), `save` returns "Routine changed; rest times
+  not saved." and the summary shows it. Exercises added in the workout are never written
+  back (their `added` change keeps P3's default rest).
+- The summary describes a per-set change as "rest 2:00 · 1 custom · then 2:30 (was …)".
+
+**The chip and the ⏱ (§3.16 "two different values").** The card's chip shows
+`previewRest`, or the exercise's rest when the next set rests none for another reason (the
+last set, a drop next, timers off), and "Rest off" for 0. The header's ⏱ starts
+`previewRest(focus)`; with timers off it starts `RestLimits.fallback` (H7). The chip
+rebuilds with its own card (P3's revisions), so "workout done" changing because of another
+card can leave it a value behind until its card changes; the bar (UI half) watches the whole
+controller.
+
+**Settings.** `settings.restTimersEnabled` and `settings.restLockScreen` (both default on)
+on `SettingsController`, read at each set and each sync; the screen listens, re-syncs the
+timer, and skips the rest when timers are switched off mid-rest. `settings.restAlerts` was
+already read live. `TrainingProfile`'s rest keys and level defaults came with P1.
+
+**Tests.** `rest_resolver_test` (one case per rule, the worked example, extra sets, the
+drop restart, the warm-up `min`, H8), `rest_plan_test` (JSON, `normalizedFor`, clamp),
+`rest_timer_controller_test` (fake time; every §3.17 bullet, plus pause, the hidden
+overtime, the restart and `restColdStart`), `rest_alert_service_test` (every §3.17 bullet,
+plus the killed run's alarm, re-posting once exact is allowed, iOS, the manifest),
+`active_session_rest_test` (every §3.17 controller bullet, H8 through the table, Keep, the
+change set and its note), `rest_permission_flow_test` (asked once across both entry points,
+the exact step, the late note), `nudge_queue_test` (requests), and
+`screens/active_session_rest_test` (the ⏱ and the chip agree, no rest after the last set,
+the lifecycle through the screen and through `LiveWorkout`, Settings live, Pause, the drop
+switch, a rest restored after a kill). Two P3 tests changed: one logged twice in the same
+fake instant (the same wish is now one alert), one relied on `setRest` with an unchanged
+value to rebuild a card.
+
 ---
 
 ## Merge: P3 into main (after the cloud, p6-data and p2-ui merges)
@@ -4242,3 +4423,136 @@ Android 13+. Only `flutter analyze` covers it; the integration tests weren't run
 
 **Checked.** `flutter analyze`: no issues. `flutter test`: 1586 passed (main's 1560 plus the
 26 above). `DemoSeeder` (`demo_seeder_test.dart`) and `test/layout_test.dart` pass.
+
+---
+
+## Merge: integrated main into p4 (P4a on top of the cloud, p6-data, p2-ui and P3 merges)
+
+`git merge --no-ff --no-commit merged-p3` on `p4` (P4a's rest engine, branched from
+`p3-verified`). Main brings P0–P3, the cloud groundwork, p6-data, P2's shell and the P3
+merge with its review fixes. 7 files conflicted. This entry covers the conflicts and what
+compiled but would have broken.
+
+**Conflicts.**
+- `decisions.md`: main's sections as they were, then P4a's (committed at 19:14, before
+  the P3 merge at 21:11), then "Merge: P3 into main", then this entry. `manual-steps.md`:
+  P4a's copy of the P3 section is dropped (main's copy, with its note on the 3-lifter
+  trial, is kept). P4a's section moves after it, before "Merge: P3 into main", in the same
+  order.
+- `pubspec.yaml`: both dev dependencies (P4a's `fake_async`, main's
+  `flutter_launcher_icons`) and main's icon block. The lock merged without conflict
+  (`fake_async` as a direct dev dependency).
+- `main.dart`: main's launch steps (Hive, favourites, progress photos, `AppStorage`, the
+  backup exclusions, the weekly copy) plus P4a's: the countdown cleared after `init`,
+  `restColdStart` once the stores are loaded, and the `RestPermissionFlow` provider. The
+  import of `rest_timer_controller.dart` is gone (`RestAlerts` lives in the service now).
+  Main's erase step called `restAlerts.cancel`, which P4a's interface doesn't have; the
+  step is now `RestStore.eraseStep`, running `stopRest` (see below).
+- `rest_alert_service.dart`: P4a's service (three channels, the desired-state loop) with
+  main's `androidSmallIcon` and `androidAccent`. The init settings and the end alert use
+  them as main's did, and the lock-screen countdown uses them too, since it is also a
+  status-bar icon.
+- `settings_controller.dart`: main's `_read()`/`reload()`. P4a's `restTimersEnabled` and
+  `restLockScreen` are now fields read there (before, they read prefs on every call), and
+  their setters follow main's order (field, notify, write). `_restPermissionAsked` and
+  `markRestPermissionAsked` are gone because `RestStore` owns the flag. It reads prefs on
+  every call, so `reload` has nothing of its own to refresh. Both sides added `nudges`;
+  one is kept, with both doc comments.
+- `exercise_card.dart`: main's solid `GlassPanel(blur: false)` with P4a's chip value
+  (`restSeconds: _restShown(c, exercise)`).
+
+**What else the merge needed.**
+- **Erase and restore stop the rest.** `LiveWorkout.end()` disposes a minimised workout's
+  timer, and P4a's `dispose` clears its alert, its countdown and its snapshot. That path
+  needed no change; its tests now also check the countdown and `rest.active`. What it
+  misses is a rest left by an earlier run. `restColdStart` keeps that alarm while its
+  workout is open, and no timer holds the rest until the workout is opened again.
+  `stopRest(alerts:, store:)` in `rest_store.dart` cancels the end alert and the
+  countdown and removes `rest.active`, whichever workout they were for.
+  - The erase runs it as its `rest alert` step. `main` adds the step, and so does the test
+    harness now, so widget tests run the app's real erase.
+  - The backup screen runs it after a replacing restore that went through, complete or
+    not. It doesn't run after a merge (the open workout stays, alarm and all), or when the
+    restore failed (nothing changed).
+  - Rest edits (`rest.sessionPlan.<id>`) stay. The erase clears every preference anyway.
+    After a restore, the next cold start drops the edits of workouts that are no longer
+    open, as with `session.order.<id>`.
+- **P4a's preferences, key by key** (`PreferencePolicy`, `AppStorage.keptPreferences`,
+  `InstallMarker`; the doc comments now list them).
+  - `settings.restTimersEnabled`, `settings.restLockScreen`: the lifter's choices. They
+    are under `settings.`, so they travel in the backup file. The erase resets them, and
+    `reload` reads them.
+  - `rest.active`, `rest.sessionPlan.<id>`: this phone's rest and an open workout's edits.
+    They have no portable prefix, so the backup file leaves them out, and the erase clears
+    them. `InstallMarker` doesn't forget them: they belong to a workout that Auto Backup
+    brings along, and cold start and the timer's `restore` treat them as after any
+    relaunch (a rest long past is cleared).
+  - `rest.permissionAsked`, `rest.exactAsked`, `rest.lateAlertSeen`: the install's flags.
+    The backup file leaves them out, and the erase clears them (main's rule: the phone
+    starts over as a new install). `InstallMarker.deviceLocalKeys` now lists all three,
+    by `RestStore`'s constants. Before, an Auto Backup restore would carry the last two
+    over, so the new phone would never offer "Exact timing" or explain a late alert of
+    its own.
+  - `nudge.requested`: like main's other `nudge.*` keys (this phone's, cleared by the
+    erase).
+  - P4a adds no `training.*` key: `TrainingProfile`'s rest keys came with P1.
+- **Asked at most once per install.** The key string is the same (`rest.permissionAsked`,
+  now `RestStore.permissionAskedKey`). `InstallMarker` runs before the controllers are
+  built, and `RestStore` reads the flag on every call, so a reset is seen at once. One
+  install asks once across launches, and a phone restored from Auto Backup asks once
+  more. The erase still clears the flag, as on main, so the permission card can show
+  once more after an erase; where the OS remembers the answer, it replies without a
+  prompt. Keeping the flag through the erase (an `AppStorage.keptPreferences` entry) is
+  the owner's call.
+- **Colours.** P4a adds no coloured text. The chip's "Rest off" is in the theme's text
+  colour and its ⏳ is accent (icons stay accent, as main decided). The rest panel is
+  main's (`accentLarge`, `selectionEdge`). Main's contrast tests already cover all of it,
+  so they are unchanged.
+- **The summary's snack.** The change-set card saves inside the summary's route, so P4a's
+  "Routine changed; rest times not saved." still shows. The workout's rest plans
+  (`PlannedExercise.rest`) reach the card through the named route's arguments.
+- **`setRest` with an unchanged value no longer rebuilds a card** (P4a). Main's Chalk
+  set-table test relied on it to repaint the medal; it now uses `updateDraft`, as P4a did
+  for P3's tests.
+
+**Tests added** (7):
+- `workout_in_shell_test.dart` (3): a rest left by an earlier run (its workout open,
+  nothing minimised, the alarm still set): "Erase all data" cancels it and its snapshot;
+  a replacing restore does the same and keeps the phone's flags; a merging restore leaves
+  it. The erase and replace tests failed without `stopRest`.
+- `install_marker_test.dart` (2): the rest flow's three flags are forgotten on a new
+  install, while the rest under way, a workout's edits and the two switches stay; and the
+  prompt is asked once per install across launches, and once on a restored phone.
+- `rest_timer_controller_test.dart` (1): `stopRest` on the real alert service takes down a
+  killed run's alarm and countdown that cold start kept, and the snapshot, and keeps the
+  flags and the rest edits.
+- `workout_summary_test.dart` (1): through the named route, a rest change shows in the
+  change set ("rest 2:00 (was 1:30)"). With the routine's item replaced meanwhile,
+  updating shows the snack.
+
+**Tests adapted.**
+- `install_marker_test.dart`: `settings.rest.markPermissionAsked()` in place of the
+  removed `markRestPermissionAsked()`.
+- `set_table_test.dart` (main's Chalk test): `updateDraft` rebuilds the card.
+- `workout_in_shell_test.dart` (main's erase and restore tests): also check the countdown
+  and `rest.active`, gone after the erase and a replace and kept after a merge.
+- `backup_service_test.dart`: P4a's keys in the device-local and portable fixtures. A new
+  phone gets none of the old phone's `rest.*` keys, and it does get the switches.
+- `app_storage_test.dart`: the erase clears P4a's keys. `week_start_test.dart`: `reload`
+  reads the two switches.
+
+**Checked.**
+- The first full run, once the resolution compiled, had one failure: main's Chalk
+  set-table test, which relied on `setRest` repainting the card (fixed above).
+- `flutter analyze`: no issues. `flutter test`: 1653 passed, 0 failed, also under
+  `TZ=Africa/Cairo`. Each new erase and replace test failed with `stopRest` taken out.
+- `DemoSeeder` (`demo_seeder_test.dart`) and `test/layout_test.dart` pass. Not run: the
+  integration tests and the screenshot tool (they need a device), and device builds.
+
+---
+
+## Merge: p4 (P4a rest engine) into main
+
+- Only two conflicts: this log (both sides appended; the flag core first, then the p4 merge entry, by time) and the `PreferencePolicy` doc comment (both lists combined: the rest switches and the hand-set feature flags).
+- Kept main's erase behaviour that clears `rest.permissionAsked`, so after "Erase all data" the permission card may show once more. Erase means starting over, and the OS never re-prompts after a denial anyway; the card only explains and offers the system setting.
+

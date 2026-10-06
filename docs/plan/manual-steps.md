@@ -598,6 +598,27 @@ catch the ones marked (test); the rest need doing by hand.
   200% text: start an 8-set exercise and count the rows above the dock, idle and resting;
   check that Log never moves from the first set to the last, and that nothing is cut off.
 
+## P4 (rest engine, chunk p4a)
+
+The engine, the alerts service and the permission flow are tested on fakes (fake time, a
+fake notification plugin). Nothing has run on a phone yet. The device checklist from
+roadmap §3.17, once the rest bar (P4's UI chunk) is in:
+
+- [ ] **Android 14 with exact alarms denied** (Settings › Apps › Special app access ›
+  Alarms & reminders off): a 2-minute rest gives an inexact alert plus the lock-screen
+  countdown, and after the workout the late-alert card appears if the alert came late
+  (`rest.lateAlertSeen` set).
+- [ ] **A Xiaomi and a Samsung A-series phone**, screen locked, with a 2-minute rest: the
+  alert arrives on time (or the late card explains why not).
+- [ ] **`adb shell am kill com.csen1114.workout_tracker` mid-rest**: the alarm still
+  fires, and reopening the workout from Home restores the rest (`rest.active`).
+- [ ] **API 34**: check what the lock-screen chronometer shows past zero (it keeps
+  counting until the overtime ends or it times out 5 minutes after the end). The
+  roadmap's API 21–23 check (the chronometer counts up there) doesn't apply: `minSdk` is
+  24 (see P1).
+- [ ] **iOS**: the alert arrives with the phone locked, and with the app in front only
+  the sound plays (no banner over the workout).
+
 ## Merge: P3 into main
 
 - **The workout in the light theme.** Settings › Appearance › Mode › Light, then start a
@@ -614,3 +635,19 @@ catch the ones marked (test); the rest need doing by hand.
 - **Minimise, then restore or erase.** With a workout minimised and a rest running,
   restore a backup (Replace) from Settings › Data: the rest alert should not go off, and
   Home should show the backup's state. Repeat with "Erase all data".
+
+## Merge: integrated main into p4
+
+- [ ] **The rest notifications' icon on Android.** All three (the end alert on the heads-up
+  and the in-app channel, and the lock-screen countdown) now use main's white stopwatch
+  (`@drawable/ic_stat_rest`) with the plate-red accent. On an Android 13+ phone, start a
+  2-minute rest, lock the phone, and check the status bar and the shade: a stopwatch, not
+  a white square, on the countdown and on the alert when it arrives. Repeat with the app
+  in front (the in-app channel). Use a release build once (`flutter build apk`), so
+  resource shrinking is in play (`res/raw/keep.xml` keeps the icon).
+- [ ] **Erase or restore after a kill mid-rest.** Start a 2-minute rest, then
+  `adb shell am kill com.csen1114.workout_tracker` and open the app again without opening
+  the workout (its alarm is still set: the workout is open). Settings › Data › "Erase all
+  data": the alarm should not go off. Repeat with Back up and restore › Replace, and once
+  with Merge, where it should still go off. Widget tests cover this on a fake alert
+  service only.

@@ -48,6 +48,14 @@ const _deviceLocal = <String, Object>{
   'session.order.open': '{"exercises":[]}',
   'nudge.lastShownDay': '2026-10-06',
   'nudge.lastShown': 'rating@home',
+  // P4: the rest under way and an open workout's rest edits (this phone's
+  // alarm, its workout), the permission flow's flags, and the nudges
+  // waiting for a screen.
+  'rest.active': '{"v":1,"session":"open","phase":"running","endsAt":1,"total":90}',
+  'rest.sessionPlan.open': '{"v":1,"warmup":45,"plans":{}}',
+  'rest.exactAsked': true,
+  'rest.lateAlertSeen': true,
+  'nudge.requested': ['lateRestAlerts'],
 };
 
 /// One phone: its database, preferences, documents folder and backup
@@ -158,6 +166,9 @@ const _portable = <String, Object>{
   // P3's settings travel: they are the lifter's choices.
   'settings.prefillFrom': 'routineTarget',
   'settings.effortScale': 'rir',
+  // P4's switches: rest timers and the lock-screen countdown.
+  'settings.restTimersEnabled': false,
+  'settings.restLockScreen': false,
   'training.level': 'beginner',
   'training.onboardedAt': 1,
   'training.restCompoundSeconds': 150,
@@ -294,6 +305,9 @@ void main() {
       await fresh.backup.restore(await fresh.backup.inspect(bytes));
       expect(await _snapshot(fresh), before);
       expect(fresh.prefs.getBool('rest.permissionAsked'), isTrue);
+      expect(fresh.prefs.getKeys().where((k) => k.startsWith('rest.')), ['rest.permissionAsked'],
+          reason: "the old phone's rest and flags stay there");
+      expect(fresh.prefs.getBool('settings.restTimersEnabled'), isFalse, reason: 'the switches travel');
       expect(fresh.prefs.containsKey('account.uid'), isFalse, reason: 'device-local, never sent');
       expect(fresh.prefs.containsKey('auth.currentUserId'), isFalse);
       expect(await fresh.db.query('users'), isEmpty, reason: 'old accounts never travel');

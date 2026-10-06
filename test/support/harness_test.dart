@@ -1,5 +1,6 @@
 import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/services/rest_alert_service.dart';
 
 import 'harness.dart';
 
@@ -26,22 +27,29 @@ void main() {
     });
   });
 
-  test('FakeRestAlerts records calls and what is pending', () async {
+  test('FakeRestAlerts records changes to what is wanted, and what is pending', () async {
     final fake = FakeClock();
     await fake.run(() async {
       final alerts = FakeRestAlerts();
       final end = clock.now().add(const Duration(seconds: 90));
-      await alerts.schedule(end, exercise: 'Back Squat');
+      alerts.setEnd(RestEndAlert(endsAt: end, exercise: 'Back Squat'));
+      alerts.setEnd(RestEndAlert(endsAt: end, exercise: 'Back Squat'));
       expect(alerts.endsAt, end);
       expect(alerts.pending, const Duration(seconds: 90));
       expect(alerts.pendingExercise, 'Back Squat');
-      await alerts.schedule(clock.now().add(const Duration(seconds: 45)));
-      await alerts.cancel();
-      expect(alerts.calls, ['schedule 90s Back Squat', 'schedule 45s', 'cancel']);
+      alerts.setEnd(RestEndAlert(endsAt: clock.now().add(const Duration(seconds: 45)), inApp: false));
+      alerts.setEnd(null);
+      alerts.setEnd(null);
+      expect(alerts.calls, ['schedule 90s Back Squat', 'schedule 45s hidden', 'cancel'],
+          reason: 'the same wish twice is one call');
       expect(alerts.pending, isNull);
       expect(alerts.endsAt, isNull);
 
-      expect(await alerts.requestPermission(), isTrue);
+      alerts.setOngoing(RestOngoing(endsAt: end, title: 'Resting · Back Squat', body: 'Next: Set 2'));
+      alerts.setOngoing(null);
+      expect(alerts.ongoingCalls, ['show 90s Resting · Back Squat', 'hide']);
+
+      expect(await alerts.requestNotificationPermission(), isTrue);
       expect(alerts.permissionRequests, 1);
       expect(alerts.calls, hasLength(3), reason: 'the prompt is counted, not logged');
     });

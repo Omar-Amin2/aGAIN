@@ -67,7 +67,7 @@ void main() {
   testWidgets('✓ on row 3 while row 2 is pending logs row 3 only', (tester) async {
     final s = await pumpSession(tester);
     await tester.tap(find.text('Log set 1'));
-    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
 
     await tester.tap(find.bySemanticsLabel('Mark set 3 done'));
     await tester.pump();
@@ -276,7 +276,9 @@ void main() {
     await tester.tap(find.byType(LogSetButton));
     await tester.pump();
     squat.prEntryIds.add(squat.sets.single.id);
-    s.controller.setRest(squat, squat.restSeconds);
+    // A change to the card rebuilds it (P4's `setRest` with the same value
+    // changes nothing, so it no longer does).
+    s.controller.updateDraft(squat, reps: 6);
     await tester.pump();
     final medal = tester.widget<Icon>(find.byIcon(Icons.military_tech_rounded));
     expect(medal.color, p.recordText);
@@ -501,7 +503,7 @@ void main() {
     final squat = s.controller.exercises.single;
     // What P3's PR check will do: mark the entry, then change the card.
     squat.prEntryIds.add(squat.sets.single.id);
-    s.controller.setRest(squat, squat.restSeconds);
+    s.controller.updateDraft(squat, reps: 6);
     await tester.pump();
     expect(find.byIcon(Icons.military_tech_rounded), findsOneWidget);
     expect(find.bySemanticsLabel('Set 1, personal record. Change set type'), findsOneWidget);

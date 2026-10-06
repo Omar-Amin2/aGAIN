@@ -21,6 +21,10 @@ void main() {
     expect(RestLimits.clamp(901), 900);
   });
 
+  test('overtime counts up for 5 minutes', () {
+    expect(RestLimits.overtimeCap, const Duration(minutes: 5));
+  });
+
   test('every default and preset is a valid, stepped rest', () {
     bool valid(int s) => s >= RestLimits.min && s <= RestLimits.max && s % RestLimits.step == 0;
     expect([RestLimits.fallback, RestLimits.warmup, ...RestLimits.presets].every(valid), isTrue);
@@ -39,7 +43,7 @@ void main() {
       addTearDown(rest.dispose);
       expect(rest.defaultSeconds, 15);
       rest.adjust(-RestLimits.step);
-      expect(rest.defaultSeconds, RestLimits.min, reason: 'idle: no shorter than the minimum');
+      expect((rest.defaultSeconds, rest.isActive), (RestLimits.min, false), reason: 'idle: no ±15 (H7)');
 
       rest.start(RestLimits.max - 5);
       rest.adjust(RestLimits.step);
