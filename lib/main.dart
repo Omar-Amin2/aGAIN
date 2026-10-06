@@ -5,6 +5,7 @@ import 'package:provider/single_child_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'cloud/cloud_bootstrap.dart';
 import 'utils/perf_log.dart';
 import 'db/database_helper.dart';
 import 'db/demo_seeder.dart';
@@ -17,9 +18,12 @@ import 'services/demo_service.dart';
 import 'services/legacy_auth_migration.dart';
 import 'services/photo_service.dart';
 import 'services/rest_alert_service.dart';
+import 'state/account_controller.dart';
+import 'state/account_links.dart';
 import 'state/goal_store.dart';
 import 'state/history_store.dart';
 import 'state/library_store.dart';
+import 'state/pro_controller.dart';
 import 'state/rest_timer_controller.dart';
 import 'state/routine_store.dart';
 import 'state/settings_controller.dart';
@@ -28,6 +32,9 @@ import 'state/training_profile.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   installPerfLog();
+  // Optional cloud features start in the background and never hold up or
+  // break an offline launch (see CloudBootstrap).
+  final cloud = CloudBootstrap()..start();
   // Orientation is decided from the real window size by OrientationPolicy.
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
@@ -64,6 +71,13 @@ Future<void> main() async {
   final routines = RoutineStore(routineRepo);
   final history = HistoryStore(sessionRepo);
   final goals = GoalStore(goalRepo);
+  // Pro shows from the cached entitlement at once; the store starts after
+  // the first frame and never holds up launch (see ProController).
+  final pro = ProController.create(prefs: prefs, cloud: cloud);
+  // The optional account (Settings › Back up & sync). Nothing waits for
+  // it, and Pro follows its sign-ins.
+  final account = AccountController.firebase(cloud: cloud, prefs: prefs);
+  linkProToAccount(account, pro);
   await Future.wait([
     library.load(),
     routines.load(),
@@ -82,6 +96,7 @@ Future<void> main() async {
     MultiProvider(
       providers: appProviders(
         dbHelper: dbHelper,
+        cloud: cloud,
         photos: photos,
         demos: demos,
         restAlerts: restAlerts,
@@ -93,16 +108,20 @@ Future<void> main() async {
         routines: routines,
         history: history,
         goals: goals,
+        pro: pro,
+        account: account,
       ),
       child: const WorkoutTrackerApp(),
     ),
   );
+  startCloudAfterFirstFrame(pro: pro, account: account);
 }
 
 /// Everything the widget tree reads. The test harness builds the app from
 /// this same list, so tests run against the app's real dependencies.
 List<SingleChildWidget> appProviders({
   required DatabaseHelper dbHelper,
+  required CloudBootstrap cloud,
   required PhotoService photos,
   required DemoService demos,
   required RestAlerts restAlerts,
@@ -114,9 +133,12 @@ List<SingleChildWidget> appProviders({
   required RoutineStore routines,
   required HistoryStore history,
   required GoalStore goals,
+  required ProController pro,
+  required AccountController account,
 }) =>
     [
       Provider.value(value: dbHelper),
+      Provider.value(value: cloud),
       Provider.value(value: photos),
       Provider.value(value: demos),
       // Typed as the interface so tests can provide a fake.
@@ -129,4 +151,19 @@ List<SingleChildWidget> appProviders({
       ChangeNotifierProvider.value(value: routines),
       ChangeNotifierProvider.value(value: history),
       ChangeNotifierProvider.value(value: goals),
+      ChangeNotifierProvider.value(value: pro),
+      ChangeNotifierProvider.value(value: account),
     ];
+
+/// The store and the account start once the first frame is up, so neither
+/// can hold up launch. Neither shows anything by itself: no paywall and no
+/// sign-in prompt at start (roadmap §5.3).
+void startCloudAfterFirstFrame({
+  required ProController pro,
+  required AccountController account,
+}) {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    pro.start();
+    account.start();
+  });
+}

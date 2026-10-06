@@ -1,0 +1,307 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workout_tracker/config/pricing.dart';
+import 'package:workout_tracker/config/pro_features.dart';
+import 'package:workout_tracker/screens/pro_screen.dart';
+import 'package:workout_tracker/services/billing/billing.dart';
+import 'package:workout_tracker/services/billing/entitlement_cache.dart';
+import 'package:workout_tracker/services/billing/fake_billing.dart';
+import 'package:workout_tracker/services/upsell_policy.dart';
+import 'package:workout_tracker/state/pro_controller.dart';
+import 'package:workout_tracker/theme/app_palette.dart';
+import 'package:workout_tracker/theme/app_theme.dart';
+import 'package:workout_tracker/widgets/buttons.dart';
+
+import '../support/contrast.dart';
+
+/// A store whose price strings differ from our list prices, to prove the
+/// screen shows the store's own strings.
+class _Store extends FakeBilling {
+  _Store({super.clock, this.real = false, super.purchasesEnabled}) : super(countryCode: 'EG');
+  final bool real;
+
+  @override
+  bool get isTestStore => !real;
+
+  @override
+  Future<List<PlanOffer>> offerings() async {
+    await super.offerings(); // keeps the offline and failure behaviour
+    return const [
+      PlanOffer(
+        id: r'$rc_annual',
+        plan: ProPlan.yearly,
+        priceString: 'E£299.99',
+        pricePerMonthString: 'E£25.00',
+      ),
+      PlanOffer(id: r'$rc_monthly', plan: ProPlan.monthly, priceString: 'E£39.99'),
+      PlanOffer(id: r'$rc_lifetime', plan: ProPlan.lifetime, priceString: 'E£2,499.99'),
+      PlanOffer(id: 'yearly_prepaid', plan: ProPlan.yearlyPrepaid, priceString: 'E£299.99'),
+    ];
+  }
+}
+
+void main() {
+  late SharedPreferences prefs;
+  late DateTime now;
+  late _Store store;
+  late List<Uri> opened;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    prefs = await SharedPreferences.getInstance();
+    now = DateTime(2026, 10, 6, 12);
+    store = _Store(clock: () => now);
+    opened = [];
+  });
+
+  Future<ProController> open(
+    WidgetTester tester, {
+    ProFeature? feature,
+    Size size = const Size(390, 844),
+    double textScale = 1,
+    bool? featuresReady,
+    AppPalette palette = AppPalettes.competition,
+  }) async {
+    tester.view.physicalSize = size * 3;
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final pro = ProController(
+      billing: store,
+      cache: EntitlementCache(prefs),
+      upsell: UpsellPolicy(prefs, clock: () => now),
+      clock: () => now,
+      featuresReady: featuresReady,
+    );
+    addTearDown(pro.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: pro,
+        child: MaterialApp(
+          theme: buildAppTheme(palette),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
+          onGenerateRoute: (settings) => MaterialPageRoute<void>(
+            settings: settings,
+            builder: (_) => settings.name == ProScreen.routeName
+                ? ProScreen(
+                    openUrl: (u) async {
+                      opened.add(u);
+                      return true;
+                    },
+                  )
+                : Builder(
+                    builder: (context) => Scaffold(
+                      body: Center(
+                        child: TextButton(
+                          onPressed: () => Navigator.of(context).pushNamed(
+                            ProScreen.routeName,
+                            arguments: feature == null ? null : {'feature': feature.name},
+                          ),
+                          child: const Text('open'),
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    return pro;
+  }
+
+  Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.pumpAndSettle();
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets("shows the store's own price strings, verbatim", (tester) async {
+    await open(tester);
+    expect(find.text('E£299.99'), findsOneWidget);
+    expect(find.text('E£39.99'), findsOneWidget);
+    expect(find.text('E£2,499.99'), findsOneWidget);
+    expect(find.textContaining('E£25.00'), findsOneWidget);
+    // Our list prices never appear when the store gave its own.
+    expect(find.textContaining('EGP'), findsNothing);
+    expect(find.textContaining('Test store'), findsOneWidget);
+  });
+
+  testWidgets('offline: "connect to see prices", then Try again loads them', (tester) async {
+    store.online = false;
+    await open(tester);
+    expect(find.text('Connect to the internet to see prices.'), findsOneWidget);
+    expect(find.text('E£299.99'), findsNothing);
+    store.online = true;
+    await tapVisible(tester, find.text('Try again'));
+    expect(find.text('E£299.99'), findsOneWidget);
+  });
+
+  testWidgets('lists the free promise in full', (tester) async {
+    await open(tester);
+    expect(find.text(FreePromise.headline), findsOneWidget);
+    for (final (area, _) in FreePromise.areas) {
+      expect(find.textContaining('$area. ', findRichText: true), findsOneWidget, reason: area);
+    }
+    for (final pledge in FreePromise.pledges) {
+      expect(find.text(pledge), findsOneWidget);
+    }
+  });
+
+  testWidgets('a Pro badge opens it on its feature, marked as not built yet', (tester) async {
+    await open(tester, feature: ProFeature.periodizedBlocks);
+    expect(find.text('Periodized blocks is part of Pro'), findsOneWidget);
+    expect(find.text("It isn't in the app yet."), findsOneWidget);
+    expect(find.text('Coming soon'), findsNWidgets(ProFeature.values.length));
+  });
+
+  testWidgets('buying lifetime ends on "Pro for life"', (tester) async {
+    await open(tester);
+    await tapVisible(tester, find.text('Lifetime'));
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Buy lifetime'));
+    expect(find.text('Welcome to Pro. Thank you!'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, 3000));
+    await tester.pumpAndSettle();
+    expect(find.text('Pro for life'), findsOneWidget);
+    expect(find.text('Plans'), findsNothing, reason: 'nothing left to buy');
+  });
+
+  testWidgets('the prepaid plan sits behind a link under Yearly', (tester) async {
+    await open(tester);
+    expect(find.text('12 months, paid once'), findsNothing);
+    await tapVisible(tester, find.text('Prefer to pay once with no auto-renew?'));
+    expect(find.text('12 months, paid once'), findsOneWidget);
+    expect(find.widgetWithText(PrimaryButton, 'Pay for 12 months'), findsOneWidget);
+    expect(find.textContaining('It never renews by itself'), findsOneWidget);
+  });
+
+  testWidgets('a subscriber can manage and is told when it renews', (tester) async {
+    await open(tester);
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
+    await tester.drag(find.byType(ListView), const Offset(0, 3000));
+    await tester.pumpAndSettle();
+    expect(find.text('Pro, yearly'), findsOneWidget);
+    expect(find.textContaining('Renews on'), findsOneWidget);
+    expect(find.text('Your plan'), findsOneWidget);
+    await tapVisible(tester, find.text('Manage subscription'));
+    expect(opened.single.host, 'play.google.com');
+    expect(opened.single.queryParameters['package'], 'com.csen1114.workout_tracker');
+  });
+
+  testWidgets('lifetime over a subscription asks the user to cancel it', (tester) async {
+    await open(tester);
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
+    await tester.drag(find.byType(ListView), const Offset(0, 3000));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('Lifetime'));
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Buy lifetime'));
+    expect(find.text('Cancel your subscription'), findsOneWidget);
+    await tester.tap(find.text('Manage subscription').last);
+    await tester.pumpAndSettle();
+    expect(opened, hasLength(1));
+  });
+
+  testWidgets('restore with nothing to restore says so', (tester) async {
+    await open(tester);
+    await tapVisible(tester, find.text('Restore purchases'));
+    expect(find.text('No purchases found for this Google account.'), findsOneWidget);
+  });
+
+  testWidgets('a cancelled purchase shows nothing; a failure shows one line', (tester) async {
+    await open(tester);
+    store.nextPurchaseStatus = PurchaseStatus.cancelled;
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
+    expect(find.byType(SnackBar), findsNothing);
+    store.nextFailure = const BillingFailure(BillingErrorCode.storeProblem);
+    await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
+    expect(find.text('Google Play had a problem. Try again in a moment.'), findsOneWidget);
+  });
+
+  testWidgets('the free preview: no card, starts on a tap, then shows its end', (tester) async {
+    await open(tester);
+    expect(find.textContaining('No card, nothing to cancel'), findsOneWidget);
+    await tapVisible(tester, find.text('Try Pro free for 14 days'));
+    expect(find.textContaining('Pro preview started'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, 3000));
+    await tester.pumpAndSettle();
+    expect(find.text('Pro preview'), findsOneWidget);
+    expect(find.textContaining('Ends on Oct 20, 2026'), findsOneWidget);
+    expect(find.text('Try Pro free for 14 days'), findsNothing);
+    expect(store.purchases, isEmpty);
+  });
+
+  testWidgets('a real store with nothing shipped sells nothing and says why', (tester) async {
+    store = _Store(clock: () => now, real: true);
+    await open(tester, featuresReady: false);
+    expect(find.textContaining("Pro isn't on sale yet"), findsOneWidget);
+    expect(find.text('Try Pro free for 14 days'), findsNothing);
+    expect(find.textContaining('opens when the first Pro feature ships'), findsOneWidget);
+    final buy = tester.widget<PrimaryButton>(
+      find.widgetWithText(PrimaryButton, 'Subscribe yearly'),
+    );
+    expect(buy.onPressed, isNull);
+  });
+
+  testWidgets('a release build without a store key: no test-store note, no preview', (tester) async {
+    store = _Store(clock: () => now, purchasesEnabled: false);
+    await open(tester, featuresReady: false);
+    expect(find.textContaining('Test store'), findsNothing);
+    expect(find.textContaining("Pro isn't on sale yet"), findsOneWidget);
+    expect(find.text('Try Pro free for 14 days'), findsNothing);
+  });
+
+  testWidgets('fits a 320 dp phone at text scale 1.3', (tester) async {
+    await open(tester, size: const Size(320, 568), textScale: 1.3);
+    await tester.drag(find.byType(ListView), const Offset(0, -6000));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tapVisible(tester, find.text('Try Pro free for 14 days'));
+    await tester.drag(find.byType(ListView), const Offset(0, 6000));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('tap targets and labels meet the accessibility guidelines', (tester) async {
+    final handle = tester.ensureSemantics();
+    await open(tester);
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    handle.dispose();
+  });
+
+  group('text contrast (4.5:1) in every palette', () {
+    for (final palette in AppPalettes.all) {
+      testWidgets('${palette.name}: an error, a payment problem and "Your plan"', (tester) async {
+        final handle = tester.ensureSemantics();
+        await open(tester, palette: palette);
+        store.nextFailure = const BillingFailure(BillingErrorCode.storeProblem);
+        await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
+        final error = find.text('Google Play had a problem. Try again in a moment.');
+        await tester.ensureVisible(error);
+        await tester.pumpAndSettle();
+        expectReadableText(tester, error, palette);
+        await expectLater(tester, meetsGuideline(textContrastGuideline), reason: 'the error');
+
+        await tapVisible(tester, find.widgetWithText(PrimaryButton, 'Subscribe yearly'));
+        store
+          ..billingIssue = true
+          ..pushChange();
+        await tester.pumpAndSettle();
+        for (final text in [find.textContaining('Payment problem'), find.text('Your plan')]) {
+          await tester.ensureVisible(text);
+          await tester.pumpAndSettle();
+          expectReadableText(tester, text, palette);
+          await expectLater(tester, meetsGuideline(textContrastGuideline), reason: '$text');
+        }
+        handle.dispose();
+      });
+    }
+  });
+}

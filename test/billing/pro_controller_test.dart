@@ -1,0 +1,400 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workout_tracker/config/pricing.dart';
+import 'package:workout_tracker/services/billing/billing.dart';
+import 'package:workout_tracker/services/billing/entitlement_cache.dart';
+import 'package:workout_tracker/services/billing/entitlements.dart';
+import 'package:workout_tracker/services/billing/fake_billing.dart';
+import 'package:workout_tracker/services/billing/preview_ledger.dart';
+import 'package:workout_tracker/services/upsell_policy.dart';
+import 'package:workout_tracker/state/pro_controller.dart';
+
+/// A store that is real (not the test store), for the "sales closed" rules.
+class _RealStore extends FakeBilling {
+  _RealStore({super.clock});
+  @override
+  bool get isTestStore => false;
+}
+
+void main() {
+  late SharedPreferences prefs;
+  late DateTime now;
+  late FakeBilling store;
+  late FakePreviewLedger ledger;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    prefs = await SharedPreferences.getInstance();
+    now = DateTime(2026, 10, 6, 12);
+    store = FakeBilling(countryCode: 'EG', clock: () => now);
+    ledger = FakePreviewLedger();
+  });
+
+  ProController make({Billing? billing, bool? featuresReady}) {
+    final pro = ProController(
+      billing: billing ?? store,
+      cache: EntitlementCache(prefs),
+      upsell: UpsellPolicy(prefs, clock: () => now),
+      ledger: ledger,
+      clock: () => now,
+      featuresReady: featuresReady,
+    );
+    addTearDown(pro.dispose);
+    return pro;
+  }
+
+  /// A new launch of the app: a new store client and controller over the
+  /// same prefs, so only the cache carries over.
+  ProController relaunch(ProController old) {
+    final next = FakeBilling(countryCode: 'EG', clock: () => now)
+      ..online = store.online
+      ..staleWhenOffline = store.staleWhenOffline;
+    store = next;
+    return make(billing: next);
+  }
+
+  test('shows the cached Pro before the store answers (no flicker)', () async {
+    await EntitlementCache(prefs).write(
+      Entitlements(
+        store: StoreEntitlement(source: ProSource.lifetime, verifiedAt: now, customerId: 'x'),
+      ),
+    );
+    final pro = make();
+    expect(pro.isPro, isTrue, reason: 'read synchronously in the constructor');
+    expect(store.configured, isFalse);
+  });
+
+  test('buying lifetime, then years offline: still Pro on every launch', () async {
+    var pro = make();
+    await pro.start();
+    await pro.loadOffers();
+    final lifetime = pro.offerFor(ProPlan.lifetime)!;
+    expect(lifetime.priceString, 'EGP 2,499.99');
+    expect(await pro.buy(lifetime), isTrue);
+    expect(pro.source, ProSource.lifetime);
+    expect(pro.notice, ProNotice.purchased);
+
+    store.online = false;
+    for (final years in [1, 4, 10]) {
+      now = DateTime(2026 + years, 10, 6);
+      pro = relaunch(pro);
+      await pro.start();
+      await pro.refresh();
+      expect(pro.isPro, isTrue, reason: '$years years offline');
+    }
+  });
+
+  test('a network error never downgrades, and neither does the SDK offline copy', () async {
+    store.grantSubscription(endsAt: now.add(const Duration(days: 30)));
+    final pro = make();
+    await pro.start();
+    expect(pro.source, ProSource.subscription);
+
+    store.online = false;
+    await pro.refresh();
+    expect(pro.isPro, isTrue);
+
+    // Past the paid period, the SDK's cached copy says "inactive" with the
+    // old request date: the 7-day grace still applies.
+    store.staleWhenOffline = true;
+    now = now.add(const Duration(days: 33));
+    await pro.refresh();
+    expect(pro.isPro, isTrue);
+    now = now.add(const Duration(days: 5));
+    expect(pro.isPro, isFalse, reason: 'grace is 7 days past expiry');
+  });
+
+  test('a store that fails to start (no Google Play) keeps the cache and says why', () async {
+    await EntitlementCache(prefs).write(
+      Entitlements(
+        store: StoreEntitlement(source: ProSource.lifetime, verifiedAt: now, customerId: 'x'),
+      ),
+    );
+    store.hasStore = false;
+    final pro = make();
+    await pro.start();
+    expect(pro.isPro, isTrue);
+    await pro.loadOffers();
+    expect(pro.offersState, OffersState.failed);
+    expect(pro.offersError, BillingErrorCode.storeUnavailable);
+  });
+
+  test('a refund confirmed by the store ends Pro; data is not touched', () async {
+    final pro = make();
+    await pro.start();
+    await pro.loadOffers();
+    await pro.buy(pro.offerFor(ProPlan.lifetime)!);
+    expect(pro.isPro, isTrue);
+    store.refund();
+    now = now.add(const Duration(days: 1));
+    store.pushChange();
+    await pumpEventQueue();
+    expect(pro.isPro, isFalse);
+  });
+
+  test('offline, the plans say "connect", never a cached price', () async {
+    final pro = make();
+    await pro.start();
+    await pro.loadOffers();
+    expect(pro.offers, isNotEmpty);
+    store.online = false;
+    await pro.loadOffers();
+    expect(pro.offersState, OffersState.failed);
+    expect(pro.offersError, BillingErrorCode.network);
+    expect(pro.offers, isEmpty);
+  });
+
+  test('Egypt gets the prepaid plan; the US does not', () async {
+    var pro = make();
+    await pro.start();
+    await pro.loadOffers();
+    expect(pro.offerFor(ProPlan.yearlyPrepaid)?.priceString, 'EGP 299.99');
+
+    store = FakeBilling(countryCode: 'US', clock: () => now);
+    pro = make(billing: store);
+    await pro.start();
+    await pro.loadOffers();
+    expect(pro.offers.map((o) => o.plan), [ProPlan.yearly, ProPlan.monthly, ProPlan.lifetime]);
+    expect(pro.offerFor(ProPlan.lifetime)!.priceString, r'$49.99');
+  });
+
+  group('purchase outcomes', () {
+    late ProController pro;
+
+    setUp(() async {
+      pro = make();
+      await pro.start();
+      await pro.loadOffers();
+    });
+
+    test('cancelled: nothing changes and nothing is said', () async {
+      store.nextPurchaseStatus = PurchaseStatus.cancelled;
+      expect(await pro.buy(pro.offerFor(ProPlan.yearly)!), isFalse);
+      expect(pro.isPro, isFalse);
+      expect(pro.notice, isNull);
+      expect(pro.error, isNull);
+    });
+
+    test('pending: no Pro until the store confirms it', () async {
+      store.nextPurchaseStatus = PurchaseStatus.pending;
+      expect(await pro.buy(pro.offerFor(ProPlan.yearlyPrepaid)!), isFalse);
+      expect(pro.isPro, isFalse);
+      expect(pro.notice, ProNotice.pending);
+    });
+
+    test('errors are kept as typed codes and change nothing', () async {
+      store.nextFailure = const BillingFailure(BillingErrorCode.network);
+      expect(await pro.buy(pro.offerFor(ProPlan.monthly)!), isFalse);
+      expect(pro.error, BillingErrorCode.network);
+      expect(pro.isPro, isFalse);
+    });
+
+    test('lifetime over a renewing subscription: tell the user to cancel it', () async {
+      await pro.buy(pro.offerFor(ProPlan.yearly)!);
+      expect(pro.store!.willRenew, isTrue);
+      await pro.buy(pro.offerFor(ProPlan.lifetime)!);
+      expect(pro.source, ProSource.lifetime);
+      expect(pro.notice, ProNotice.cancelOldSubscription);
+    });
+
+    test('one action at a time', () async {
+      store.purchaseGate = Completer<void>();
+      final first = pro.buy(pro.offerFor(ProPlan.yearly)!);
+      expect(pro.busy, ProTask.purchase);
+      expect(await pro.buy(pro.offerFor(ProPlan.monthly)!), isFalse);
+      expect(await pro.restore(), isFalse);
+      store.purchaseGate!.complete();
+      expect(await first, isTrue);
+      expect(pro.busy, isNull);
+      expect(store.purchases, [ProPlan.yearly]);
+    });
+  });
+
+  group('restore and accounts', () {
+    test('restore finds nothing, or brings purchases back to this customer', () async {
+      final pro = make();
+      await pro.start();
+      expect(await pro.restore(), isFalse);
+      expect(pro.notice, ProNotice.nothingToRestore);
+
+      await pro.setUser('uid-1');
+      store.grantLifetime(); // bought on this store account
+      await pro.setUser(null); // a new anonymous customer
+      expect(await pro.restore(), isTrue);
+      expect(pro.notice, ProNotice.restored);
+    });
+
+    test('a guest purchase follows the guest into their account', () async {
+      final pro = make();
+      await pro.start();
+      await pro.loadOffers();
+      await pro.buy(pro.offerFor(ProPlan.yearly)!);
+      await pro.setUser('uid-1');
+      expect(store.customerId, 'uid-1');
+      expect(pro.source, ProSource.subscription);
+    });
+
+    test('sign-out drops a subscription but keeps lifetime on the phone', () async {
+      var pro = make();
+      await pro.start();
+      await pro.setUser('uid-1');
+      await pro.loadOffers();
+      await pro.buy(pro.offerFor(ProPlan.yearly)!);
+      await pro.setUser(null);
+      expect(pro.isPro, isFalse);
+
+      store.refund();
+      store = FakeBilling(countryCode: 'EG', clock: () => now);
+      pro = make(billing: store);
+      await pro.start();
+      await pro.setUser('uid-2');
+      await pro.loadOffers();
+      await pro.buy(pro.offerFor(ProPlan.lifetime)!);
+      now = now.add(const Duration(minutes: 1));
+      await pro.setUser(null);
+      expect(pro.source, ProSource.lifetime, reason: "the phone's store account owns it");
+    });
+
+    test('signing in while the store is still starting identifies afterwards', () async {
+      final pro = make();
+      final started = pro.start();
+      await pro.setUser('uid-1');
+      await started;
+      expect(store.customerId, 'uid-1');
+    });
+  });
+
+  group('the preview', () {
+    test('needs no purchase, lasts 14 days and starts once per phone', () async {
+      final pro = make();
+      await pro.start();
+      expect(pro.canStartPreview, isTrue);
+      expect(await pro.startPreview(), isTrue);
+      expect(pro.notice, ProNotice.previewStarted);
+      expect(pro.source, ProSource.preview);
+      expect(store.purchases, isEmpty);
+
+      now = now.add(const Duration(days: 12, hours: 1));
+      expect(pro.previewEndingSoon, isTrue);
+      now = now.add(const Duration(days: 2));
+      expect(pro.isPro, isFalse);
+      expect(pro.canStartPreview, isFalse);
+      expect(await pro.startPreview(), isFalse);
+
+      // Still used after a relaunch.
+      final again = relaunch(pro);
+      expect(again.previewUsed, isTrue);
+      expect(again.canStartPreview, isFalse);
+    });
+
+    test('once per account: a second phone gets the earlier start', () async {
+      ledger.records['uid-1'] = now.subtract(const Duration(days: 20));
+      final pro = make();
+      await pro.start();
+      await pro.setUser('uid-1');
+      expect(pro.previewUsed, isTrue, reason: 'adopted from the account on sign-in');
+      expect(pro.canStartPreview, isFalse);
+    });
+
+    test('a race with another phone keeps the account start', () async {
+      final pro = make();
+      await pro.start();
+      // Not adopted yet: the other phone records it after this sign-in.
+      ledger.online = false;
+      await pro.setUser('uid-1');
+      ledger.online = true;
+      ledger.records['uid-1'] = now.subtract(const Duration(days: 20));
+      expect(await pro.startPreview(), isFalse);
+      expect(pro.notice, ProNotice.previewAlreadyUsed);
+    });
+
+    test('offline it starts on the phone and reaches the account later', () async {
+      ledger.online = false;
+      final pro = make();
+      await pro.start();
+      await pro.setUser('uid-1');
+      expect(await pro.startPreview(), isTrue);
+      expect(ledger.records, isEmpty);
+
+      ledger.online = true;
+      final again = relaunch(pro);
+      await again.start();
+      await again.setUser('uid-1');
+      expect(ledger.records['uid-1'], now);
+    });
+
+    test('a real store with no shipped Pro feature sells nothing and opens no preview', () async {
+      final pro = make(billing: _RealStore(clock: () => now), featuresReady: false);
+      await pro.start();
+      expect(pro.salesOpen, isFalse);
+      expect(pro.canStartPreview, isFalse);
+      expect(await pro.startPreview(), isFalse);
+      await pro.loadOffers();
+      expect(await pro.buy(pro.offerFor(ProPlan.yearly)!), isFalse);
+      expect(pro.isPro, isFalse);
+    });
+
+    test('the test store in a release build sells nothing', () async {
+      final pro = make(billing: FakeBilling(clock: () => now, purchasesEnabled: false));
+      await pro.start();
+      await pro.loadOffers();
+      expect(pro.offersError, BillingErrorCode.storeUnavailable);
+    });
+
+    test('a release build without a store key opens no preview before a Pro feature ships', () async {
+      final pro = make(
+        billing: FakeBilling(clock: () => now, purchasesEnabled: false),
+        featuresReady: false,
+      );
+      await pro.start();
+      await pro.setUser('uid-1');
+      expect(pro.isTestStore, isTrue);
+      expect(pro.simulatesSales, isFalse);
+      expect(pro.salesOpen, isFalse);
+      expect(pro.canStartPreview, isFalse);
+      expect(await pro.startPreview(), isFalse);
+      expect(pro.isPro, isFalse);
+      expect(pro.previewUsed, isFalse, reason: 'the one free preview is still there');
+      expect(ledger.records, isEmpty, reason: 'nothing written to the account');
+      expect(EntitlementCache(prefs).read().previewStartedAt, isNull);
+    });
+
+    test('the same build opens the preview once a Pro feature ships', () async {
+      final pro = make(
+        billing: FakeBilling(clock: () => now, purchasesEnabled: false),
+        featuresReady: true,
+      );
+      await pro.start();
+      expect(pro.salesOpen, isTrue);
+      expect(await pro.startPreview(), isTrue);
+    });
+  });
+
+  test('every launch is counted once, for the quiet first launches', () async {
+    final pro = make();
+    await pro.start();
+    await pro.start();
+    expect(pro.upsell.launches, 1);
+  });
+
+  test('store messages wait until no workout is on screen', () async {
+    final pro = make();
+    await pro.start();
+    await pro.showStoreMessages(place: UpsellPlace.activeSession);
+    await pro.showStoreMessages(place: UpsellPlace.home, inWorkout: true);
+    expect(store.storeMessagesShown, 0);
+    await pro.showStoreMessages(place: UpsellPlace.settings);
+    expect(store.storeMessagesShown, 1);
+  });
+
+  test('the test store remembers purchases across launches', () async {
+    final s1 = FakeBilling(countryCode: 'US', clock: () => now, prefs: prefs);
+    await s1.configure();
+    s1.grantLifetime();
+    final s2 = FakeBilling(countryCode: 'US', clock: () => now, prefs: prefs);
+    await s2.configure();
+    expect((await s2.refresh()).source, ProSource.lifetime);
+  });
+}

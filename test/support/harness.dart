@@ -1,6 +1,6 @@
 // Shared setup for widget and DB tests: the real app on an in-memory
 // database, with fakes for everything that would reach outside the test
-// (notifications, the wall clock, the network).
+// (notifications, the wall clock, the network, Firebase and the store).
 //
 //   testWidgets('...', (tester) async {
 //     final s = await pumpSession(tester);
@@ -21,6 +21,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/app.dart';
+import 'package:workout_tracker/cloud/cloud_bootstrap.dart';
 import 'package:workout_tracker/db/database_helper.dart';
 import 'package:workout_tracker/db/library_seed.dart';
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
@@ -28,7 +29,7 @@ import 'package:workout_tracker/db/repositories/goal_repository.dart';
 import 'package:workout_tracker/db/repositories/profile_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
-import 'package:workout_tracker/main.dart' show appProviders;
+import 'package:workout_tracker/main.dart' show appProviders, startCloudAfterFirstFrame;
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/goal.dart';
 import 'package:workout_tracker/models/routine.dart';
@@ -37,13 +38,21 @@ import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
+import 'package:workout_tracker/services/billing/entitlement_cache.dart';
+import 'package:workout_tracker/services/billing/fake_billing.dart';
+import 'package:workout_tracker/services/billing/preview_ledger.dart';
+import 'package:workout_tracker/services/cloud/fake_auth_service.dart';
 import 'package:workout_tracker/services/demo_service.dart';
 import 'package:workout_tracker/services/legacy_auth_migration.dart';
 import 'package:workout_tracker/services/photo_service.dart';
+import 'package:workout_tracker/services/upsell_policy.dart';
+import 'package:workout_tracker/state/account_controller.dart';
+import 'package:workout_tracker/state/account_links.dart';
 import 'package:workout_tracker/state/active_session_controller.dart';
 import 'package:workout_tracker/state/goal_store.dart';
 import 'package:workout_tracker/state/history_store.dart';
 import 'package:workout_tracker/state/library_store.dart';
+import 'package:workout_tracker/state/pro_controller.dart';
 import 'package:workout_tracker/state/rest_timer_controller.dart';
 import 'package:workout_tracker/state/routine_store.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
@@ -101,6 +110,28 @@ class FakeRestAlerts implements RestAlerts {
     await permissionGate?.future;
     return grantPermission;
   }
+}
+
+/// The cloud as on a phone where Firebase didn't start, so widget tests
+/// never touch Firebase. The account and Pro run on fakes instead
+/// ([FakeAuthService], [FakeBilling]).
+class UnavailableCloud extends CloudBootstrap {
+  UnavailableCloud() : super(initialize: () => throw StateError('No Firebase in tests'));
+
+  @override
+  CloudStatus get status => CloudStatus.unavailable;
+
+  @override
+  bool get isReady => false;
+
+  @override
+  Future<bool> start() async => false;
+
+  @override
+  Future<bool> get ready async => false;
+
+  @override
+  Future<bool> retry() async => false;
 }
 
 /// A [SessionRepository] whose writes can be told to fail or to wait, for
@@ -281,6 +312,11 @@ class AppHarness {
     required this.routines,
     required this.history,
     required this.goals,
+    required this.cloud,
+    required this.auth,
+    required this.account,
+    required this.billing,
+    required this.pro,
   });
 
   final DatabaseHelper db;
@@ -293,6 +329,19 @@ class AppHarness {
   final RoutineStore routines;
   final HistoryStore history;
   final GoalStore goals;
+
+  /// Always unavailable: see [UnavailableCloud].
+  final CloudBootstrap cloud;
+
+  /// The sign-in service behind [account]: add accounts or sign in with it.
+  final FakeAuthService auth;
+
+  /// The optional account (Settings › Back up & sync), as `main` makes it.
+  final AccountController account;
+
+  /// The test store behind [pro], in the US.
+  final FakeBilling billing;
+  final ProController pro;
 }
 
 /// The name [pumpApp] gives the lifter unless told otherwise.
@@ -312,9 +361,14 @@ const testLifterName = 'Test Lifter';
 ///
 /// [sessionRepository], [exerciseRepository] and [goalRepository] replace
 /// those repositories, e.g. with ones that fail on purpose.
+///
+/// The optional account and Pro start after the first frame, as in `main`,
+/// on [FakeAuthService] and [FakeBilling]. With [accountsReady] false the
+/// account behaves as on a phone where Firebase didn't start.
 Future<AppHarness> pumpApp(
   WidgetTester tester, {
   bool onboarded = true,
+  bool accountsReady = true,
   Map<String, Object> prefs = const {},
   Size size = phoneSize,
   Future<void> Function(Database db)? seed,
@@ -360,11 +414,39 @@ Future<AppHarness> pumpApp(
   final routines = RoutineStore(RoutineRepository(db));
   final history = HistoryStore(sessionRepo);
   final goals = GoalStore(goalRepository?.call(db) ?? GoalRepository(db));
+  // Read when called, so they follow a FakeClock the test runs under.
+  DateTime now() => clock.now();
+  final cloud = UnavailableCloud();
+  final auth = FakeAuthService(clock: now);
+  final account = AccountController(
+    auth: auth,
+    cloudReady: () async => accountsReady,
+    eraser: FakeCloudDataEraser(),
+    prefs: sharedPrefs,
+    clock: now,
+  );
+  final billing = FakeBilling(countryCode: 'US', clock: now);
+  final pro = ProController(
+    billing: billing,
+    cache: EntitlementCache(sharedPrefs),
+    upsell: UpsellPolicy(sharedPrefs, clock: now),
+    ledger: FakePreviewLedger(),
+    clock: now,
+  );
+  final unlinkPro = linkProToAccount(account, pro);
+  addTearDown(() {
+    unlinkPro();
+    account.dispose();
+    pro.dispose();
+    auth.dispose();
+  });
   await Future.wait([library.load(), routines.load(), history.load(), goals.load()]);
 
+  startCloudAfterFirstFrame(pro: pro, account: account);
   await tester.pumpWidget(MultiProvider(
     providers: appProviders(
       dbHelper: dbHelper,
+      cloud: cloud,
       photos: photos,
       demos: demos,
       restAlerts: alerts,
@@ -376,6 +458,8 @@ Future<AppHarness> pumpApp(
       routines: routines,
       history: history,
       goals: goals,
+      pro: pro,
+      account: account,
     ),
     child: const WorkoutTrackerApp(),
   ));
@@ -392,6 +476,11 @@ Future<AppHarness> pumpApp(
     routines: routines,
     history: history,
     goals: goals,
+    cloud: cloud,
+    auth: auth,
+    account: account,
+    billing: billing,
+    pro: pro,
   );
 }
 

@@ -18,6 +18,7 @@ import '../widgets/charts.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
+import '../widgets/pro_gate.dart';
 import 'workout_launcher.dart';
 
 /// Screen 9: volume, sessions, PRs, 1RM progression and goals.
@@ -79,6 +80,8 @@ class _TrendsScreenState extends State<TrendsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Only in the last two days of a Pro preview the lifter started.
+              const ProPreviewBanner(margin: EdgeInsets.only(bottom: AppSpacing.md)),
               if (sessions.isEmpty)
                 EmptyState(
                   icon: Icons.insights_rounded,

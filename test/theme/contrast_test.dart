@@ -1,41 +1,11 @@
 // WCAG 2.x contrast of every palette preset, computed in plain Dart: text
 // needs 4.5:1 and control outlines 3:1 on each surface the app paints.
-import 'dart:math' as math;
-
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
 
-/// Relative luminance of an opaque sRGB colour.
-double luminance(Color c) {
-  double linear(double v) =>
-      v <= 0.04045 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
-  return 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b);
-}
-
-/// Contrast of [fg] painted on the opaque [bg]. A translucent [fg] is
-/// blended onto [bg] first, as the screen would show it.
-double contrast(Color fg, Color bg) {
-  assert(bg.a == 1, 'backgrounds are opaque');
-  final a = luminance(Color.alphaBlend(fg, bg));
-  final b = luminance(bg);
-  return (math.max(a, b) + 0.05) / (math.min(a, b) + 0.05);
-}
-
-/// The opaque surfaces text sits on, by name.
-Map<String, Color> surfaces(AppPalette p) {
-  final card = Color.alphaBlend(p.glassFill, p.base);
-  return {
-    'base': p.base,
-    // GlassPanel, list rows and sheets.
-    'card': card,
-    // Highlighted glass, dialogs and snackbars.
-    'strong': Color.alphaBlend(p.glassFillStrong, p.base),
-    // Steppers, fields and buttons inside a card.
-    'control on card': Color.alphaBlend(p.glassFill, card),
-  };
-}
+import '../support/contrast.dart';
 
 void main() {
   for (final p in AppPalettes.all) {

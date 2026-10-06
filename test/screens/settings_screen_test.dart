@@ -138,7 +138,13 @@ void main() {
     await tester.tap(find.text('Start training'));
     await tester.pumpAndSettle();
     await openSettings(tester);
-    for (final row in ['Your name', 'Other exercises', 'Alert when rest ends']) {
+    for (final row in [
+      'Your name',
+      'Back up & sync',
+      'What Pro adds, and what stays free',
+      'Other exercises',
+      'Alert when rest ends',
+    ]) {
       await tester.ensureVisible(find.text(row));
       await tester.pumpAndSettle();
     }

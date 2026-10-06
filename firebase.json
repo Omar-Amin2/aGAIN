@@ -1,0 +1,46 @@
+{
+  "firestore": {
+    "database": "(default)",
+    "location": "eur3",
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "emulators": {
+    "singleProjectMode": true,
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 8080
+    },
+    "ui": {
+      "enabled": false
+    }
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "workout-tracker-csen1114",
+          "appId": "1:564199385688:android:8f873870b6c14ad58af82d",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "ios": {
+        "default": {
+          "projectId": "workout-tracker-csen1114",
+          "appId": "1:564199385688:ios:8bc17a53a811ffe68af82d",
+          "uploadDebugSymbols": false,
+          "fileOutput": "ios/Runner/GoogleService-Info.plist"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "workout-tracker-csen1114",
+          "configurations": {
+            "android": "1:564199385688:android:8f873870b6c14ad58af82d",
+            "ios": "1:564199385688:ios:8bc17a53a811ffe68af82d"
+          }
+        }
+      }
+    }
+  }
+}

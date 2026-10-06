@@ -15,10 +15,12 @@ import '../utils/validators.dart';
 import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
+import '../widgets/cloud_settings_card.dart';
 import '../widgets/glass.dart';
 
-/// Screen 10: your name, appearance, units and rest, language, body
-/// profile. There is no account to manage: the app works without one.
+/// Screen 10: your name, the optional backup and Pro, appearance, units and
+/// rest, language, body profile. The app needs no account: backup is a
+/// choice, made from here.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
@@ -41,6 +43,11 @@ class SettingsScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const _NameCard(),
+
+                  // Optional, and only when the lifter asks: no account is
+                  // needed anywhere, and Pro never comes up by itself here.
+                  const SectionLabel('Backup and Pro'),
+                  const CloudSettingsCard(),
 
                   const SectionLabel('Appearance'),
                   GlassPanel(
@@ -200,22 +207,6 @@ class SettingsScreen extends StatelessWidget {
 
                   const SectionLabel('Body profile'),
                   const _BodyProfileCard(),
-
-                  const SectionLabel('Coming soon'),
-                  GlassPanel(
-                    child: Row(
-                      children: [
-                        Icon(Icons.cloud_sync_outlined, color: p.textTertiary),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: Text(
-                            'Cloud sync & AI coach — Phase 4',
-                            style: TextStyle(color: p.textTertiary),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 ],
               ),
             ),

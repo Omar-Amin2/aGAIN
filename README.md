@@ -1,6 +1,7 @@
 # workout_tracker
 
-CSEN 1114 Phase 2: Flutter workout tracker (iOS + Android), fully offline.
+CSEN 1114 Phase 2: Flutter workout tracker (iOS + Android), fully offline. An
+optional account backs up to Firebase; nothing needs it.
 
 ## Run
 
@@ -9,6 +10,26 @@ flutter pub get
 flutter test
 flutter run
 ```
+
+Firebase needs no setup to run: the generated config is committed
+(`lib/firebase_options.dart`, `android/app/google-services.json`,
+`ios/Runner/GoogleService-Info.plist`, project `workout-tracker-csen1114`). Its API keys
+identify the project and aren't secrets; access is controlled by `firestore.rules`.
+Firebase starts in the background at launch without being waited for (it needs no
+network to start). If it can't start (a missing or broken config, or no answer within
+10 s), the app runs as before and Back up & sync says backup isn't available. Widget
+tests never start it: the harness uses fakes for the account and the store.
+
+- Pro billing: without a RevenueCat key the build uses a test store that charges nothing
+  (and sells nothing in release builds). Real keys are public SDK keys passed at build
+  time, never committed: `--dart-define=REVENUECAT_ANDROID_KEY=goog_…` /
+  `REVENUECAT_IOS_KEY=appl_…`. `--dart-define=BILLING_TEST_COUNTRY=EG` shows the
+  test store's Egyptian prices.
+- Security-rule tests (Firestore emulator; needs the Firebase CLI, Node 20+ and Java 21+):
+  `npm --prefix tool/firestore_rules_test ci`, then
+  `npm --prefix tool/firestore_rules_test run test:emulator`.
+- Config, rules or app ids changing: `docs/plan/manual-steps.md` (Firebase) lists the
+  steps; `test/cloud/firebase_config_test.dart` fails until the files agree.
 
 Xcode 27 note: `flutter build ios --simulator` fails on Flutter 3.32 because of a
 `lipo -verify_arch` change. `flutter run -d <simulator>` works because it builds
@@ -23,13 +44,19 @@ Flutter 3.38+ generates this itself; on 3.32 it's hand-written.
 
 ```
 lib/
+  main.dart      Opens the database, builds the stores, appProviders() (shared with the test harness)
   models/        Plain data classes, one per table (toMap/fromMap)
   db/            DatabaseHelper (schema, FKs, CHECKs, seed) + repositories/
+  cloud/         CloudBootstrap: starts Firebase without holding up launch
+  config/        Prices and the Pro feature list, each in one place
   services/      StatsService (volume, PRs, 1RM, goals), PhotoService, LegacyAuthMigration
-  state/         Provider ChangeNotifiers (training profile, settings, stores, active session, rest timer)
+    cloud/       Account (Firebase Auth), consent, cloud erase, the sync engine core
+    billing/     Billing interface, RevenueCat adapter, test store, entitlements
+  state/         Provider ChangeNotifiers (training profile, settings, stores, active session,
+                 rest timer, the optional account, Pro)
   theme/         AppPalette theme object + presets, type and spacing tokens
   widgets/       Glass panels, buttons, nav bar, barbell loadout, charts
-  screens/       The 11 screens
+  screens/       The course's numbered screens, plus Account (Back up & sync), Pro and the free promise
   utils/         Units (kg/lb), validators, history grouping
 test/            DB constraints, repositories, stats, session logging, widget test
 ```
@@ -110,7 +137,7 @@ open that exercise, or ahead of time for exercises in saved routines, and then k
 on the device. Bundling all ~1,750 photos would add roughly 100 MB, so they are
 not in the app itself.
 
-## No account
+## No account (backup is optional)
 
 The app needs none. A new install opens on Welcome, and "Start training" goes
 straight to Home; your name, for the greeting, is in Settings. An install from an
@@ -119,7 +146,15 @@ the default rest and all the data carry over (`LegacyAuthMigration`). The traini
 profile (`lib/state/training_profile.dart`, prefs under `training.*`) records that
 you are past Welcome, your level (Intermediate until P5 asks) and the rest defaults.
 
+Settings › Back up & sync is the optional account: Google or email (Firebase Auth), with
+consent asked before anything leaves the phone, and the data kept in Firestore in the EU
+(`eur3`) under `users/{uid}`, which only that user can read or write. Signing out keeps
+the phone's workouts, and the account can be deleted in the app. Settings › Pro shows what
+Pro adds and the free promise; nothing about Pro appears at launch, in a workout, in
+History or in onboarding. The SQLite side of sync (the v7 tables and triggers) comes in
+P9, so for now the account signs in but no workouts upload yet.
+
 ## Not in Phase 2
 
 Light theme, languages, full settings persistence and chart polish (Phase 3);
-Firebase and AI features (Phase 4).
+two-way sync and AI features (Phase 4 and later).

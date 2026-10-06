@@ -1,0 +1,54 @@
+{
+  "project_info": {
+    "project_number": "564199385688",
+    "project_id": "workout-tracker-csen1114",
+    "storage_bucket": "workout-tracker-csen1114.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:564199385688:android:8f873870b6c14ad58af82d",
+        "android_client_info": {
+          "package_name": "com.csen1114.workout_tracker"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "564199385688-km5e8gqi738576imcarl9mtm9mblej44.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.csen1114.workout_tracker",
+            "certificate_hash": "0daa13f7c58f4a1695a2650303d8c79def6654f7"
+          }
+        },
+        {
+          "client_id": "564199385688-ajhro8j93606hr38pth2tva7ipet2u9r.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDKFMcof8ijuLtgHpgyL4zFTcigHBrpX58"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "564199385688-ajhro8j93606hr38pth2tva7ipet2u9r.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "564199385688-2i76s7vu21jt8ooof4u19imulg5nmdks.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.csen1114.workoutTracker"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
