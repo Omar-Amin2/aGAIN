@@ -1089,7 +1089,9 @@ class ActiveSessionController extends ChangeNotifier {
   SessionExercise? get focus => focusedExercise;
 
   /// The rest settings as they are now, with the workout's own warm-up
-  /// rest.
+  /// rest: what the rest sheet's "→ Next" falls back to.
+  RestSettings get restSettings => _restSettingsNow;
+
   RestSettings get _restSettingsNow {
     final s = _restSettings?.call() ??
         RestSettings(

@@ -541,6 +541,8 @@ class InlineError extends StatelessWidget {
 }
 
 /// −/+ in [RestLimits.step]s between [RestLimits.min] and [RestLimits.max].
+/// With [allowOff], stepping below 0:15 gives Off (0), shown as "Off", and
+/// + from Off gives 0:15 (roadmap §3.5).
 class RestStepper extends StatelessWidget {
   const RestStepper({
     super.key,
@@ -548,6 +550,7 @@ class RestStepper extends StatelessWidget {
     required this.onChanged,
     this.size = 26,
     this.subject,
+    this.allowOff = false,
   });
   final int seconds;
   final ValueChanged<int> onChanged;
@@ -557,12 +560,28 @@ class RestStepper extends StatelessWidget {
   /// buttons then say "Longer rest for big lifts".
   final String? subject;
 
+  /// Whether Off is one step below [RestLimits.min].
+  final bool allowOff;
+
+  /// The value after one step by [delta] from [seconds], or null when that
+  /// step goes out of range.
+  static int? step(int seconds, int delta, {bool allowOff = false}) {
+    if (allowOff && seconds <= RestLimits.off) {
+      return delta > 0 ? RestLimits.min : null;
+    }
+    final next = seconds + delta;
+    if (allowOff && delta < 0 && next < RestLimits.min) {
+      return seconds > RestLimits.off ? RestLimits.off : null;
+    }
+    return next >= RestLimits.min && next <= RestLimits.max ? next : null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     Widget btn(IconData icon, int delta, String label) {
-      final next = seconds + delta;
-      final enabled = next >= RestLimits.min && next <= RestLimits.max;
+      final next = step(seconds, delta, allowOff: allowOff);
+      final enabled = next != null;
       return IconButton(
         tooltip: label,
         onPressed: enabled ? () => onChanged(next) : null,
@@ -570,13 +589,14 @@ class RestStepper extends StatelessWidget {
       );
     }
 
+    final off = allowOff && seconds <= RestLimits.off;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         btn(Icons.remove_rounded, -RestLimits.step, _forSubject('Shorter rest')),
         SizedBox(
           width: size * 2.2,
-          child: Text(formatDuration(seconds),
+          child: Text(off ? 'Off' : formatDuration(seconds),
               textAlign: TextAlign.center, style: AppType.numeral(size, color: p.textPrimary)),
         ),
         btn(Icons.add_rounded, RestLimits.step, _forSubject('Longer rest')),

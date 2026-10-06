@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../config/rest_limits.dart';
 import '../models/exercise.dart';
 import '../services/rest_permission_flow.dart';
+import '../services/screen_awake.dart';
 import '../state/active_session_controller.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
@@ -23,6 +24,8 @@ import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/custom_exercise_actions.dart' show ExerciseHolder;
 import '../widgets/glass.dart';
+import '../widgets/rest_alert_cards.dart';
+import '../widgets/rest_timer_bar.dart';
 import '../widgets/session/duration_sheet.dart';
 import '../widgets/session/exercise_card.dart';
 import '../widgets/session/pr_toast.dart';
@@ -47,6 +50,9 @@ import 'workout_summary_screen.dart';
 /// tabs while it goes on (H11): it is kept in [LiveWorkout], rest and all,
 /// and Home's banner opens it again. Discard sits at the bottom of the
 /// list, away from the thumb's path while logging.
+///
+/// While it is mounted the screen stays on, unless Settings' "Keep screen
+/// awake" is off (H22).
 class ActiveSessionScreen extends StatefulWidget {
   const ActiveSessionScreen({super.key, required this.controller});
   final ActiveSessionController controller;
@@ -79,6 +85,10 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
 
   /// The PR toast (H6), removed with the screen.
   final _toaster = PrToaster();
+
+  /// Keeps the screen on while this screen is mounted (H22); null only in
+  /// tests without the app.
+  late final KeepScreenAwake? _awake = context.read<KeepScreenAwake?>();
 
   final _scroll = ScrollController();
 
@@ -126,6 +136,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     if (_pausedBefore) _rest.pause();
     _timersBefore = _settings.restTimersEnabled;
     _settings.addListener(_onSettingsChanged);
+    _holdScreenAwake();
     _c
       ..resolveExercise = library.find
       ..addListener(_onSessionChanged);
@@ -143,6 +154,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     WidgetsBinding.instance.removeObserver(this);
     _settings.removeListener(_onSettingsChanged);
     _c.removeListener(_onSessionChanged);
+    _awake?.release(this);
     _toaster.dispose();
     _scroll.dispose();
     if (!_kept) {
@@ -191,6 +203,15 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     if (_timersBefore && !timers) _rest.skip();
     _timersBefore = timers;
     _rest.resync();
+    _holdScreenAwake();
+  }
+
+  /// The screen stays on while this screen is up, if the lifter wants it
+  /// (H22). Released when it goes, minimised or closed.
+  void _holdScreenAwake() {
+    final awake = _awake;
+    if (awake == null) return;
+    _settings.keepScreenAwake ? awake.hold(this) : awake.release(this);
   }
 
   /// Pausing the workout pauses its rest; resuming (or logging, which
@@ -442,7 +463,10 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
           ),
           // Floats over the bottom of the list, which scrolls under the
           // glass; snackbars (Undo) sit above it, never over Log.
-          navigationBar: AbsorbPointer(absorbing: _closing, child: const _BottomBar()),
+          navigationBar: AbsorbPointer(
+            absorbing: _closing,
+            child: _BottomBar(onFinish: _finish, onStartRest: _startRest),
+          ),
         ),
       ),
     );
@@ -474,7 +498,7 @@ class _Header extends StatelessWidget {
     final c = context.watch<ActiveSessionController>();
     final resting = context.select<RestTimerController, bool>((r) => r.isRunning);
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
-    return Padding(
+    final row = Padding(
       // 56 dp with its 48 dp buttons (§7.6).
       padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.xs, AppSpacing.lg, AppSpacing.xs),
       child: Row(
@@ -504,6 +528,15 @@ class _Header extends StatelessWidget {
           _FinishButton(loading: finishing, onPressed: onFinish),
         ],
       ),
+    );
+    // While resting, a thin accent line along the header's bottom edge
+    // (H7): the countdown in sight with the panel compact or scrolled
+    // past. Drawn over the edge, so the header keeps its height.
+    return Stack(
+      children: [
+        row,
+        const Positioned(left: 0, right: 0, bottom: 0, child: RestProgressLine()),
+      ],
     );
   }
 }
@@ -625,193 +658,107 @@ class _DurationButton extends StatelessWidget {
 }
 
 /// The glass at the bottom: the paused banner while paused, the rest panel
-/// while resting, then the set dock. Nothing when none has anything to
-/// show. The list scrolls under it and keeps its place, so nothing in it
-/// moves when the banner or the panel comes and goes.
-class _BottomBar extends StatelessWidget {
-  const _BottomBar();
+/// ([RestTimerBar]) when it has something to show, then the set dock.
+/// Nothing when none has anything to show. The list scrolls under it and
+/// keeps its place, so nothing in it moves when the banner or the panel
+/// comes and goes; the list's bottom padding is the glass's real height
+/// (the scaffold's `extendBody`).
+///
+/// While resting the panel takes the dock's top gap, so the panel and the
+/// dock together leave the current row and four set rows in view on a 360
+/// × 640 phone (§7.6). With a text keyboard up only the rest shows, as one
+/// line just above the keyboard (H7's compact form); the dock, behind the
+/// keyboard anyway, stays mounted.
+class _BottomBar extends StatefulWidget {
+  const _BottomBar({required this.onFinish, required this.onStartRest});
+
+  /// "All sets done"'s Finish.
+  final VoidCallback onFinish;
+
+  /// "Rest timer off"'s Start: the header's ⏱.
+  final VoidCallback onStartRest;
+
+  @override
+  State<_BottomBar> createState() => _BottomBarState();
+}
+
+class _BottomBarState extends State<_BottomBar> {
+  /// Rebuilds when the timers-off note's time is up.
+  Timer? _noteEnds;
+
+  @override
+  void dispose() {
+    _noteEnds?.cancel();
+    super.dispose();
+  }
+
+  /// Whether to show "Rest timer off": timers are off in Settings and a
+  /// set was logged less than [RestLimits.overtimeCap] ago, the time a
+  /// rest would have had to run out and be gone.
+  bool _timersOffNote(bool timersOn, DateTime? lastLog) {
+    _noteEnds?.cancel();
+    _noteEnds = null;
+    if (timersOn || lastLog == null) return false;
+    final left = lastLog.add(RestLimits.overtimeCap).difference(clock.now());
+    if (left <= Duration.zero) return false;
+    _noteEnds = Timer(left, () {
+      if (mounted) setState(() {});
+    });
+    return true;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final resting = context.select<RestTimerController, bool>((r) => r.isRunning);
+    final phase = context.select<RestTimerController, RestPhase>((r) => r.phase);
     final paused = context.select<ActiveSessionController, bool>((c) => c.isPaused);
     final hasFocus =
         context.select<ActiveSessionController, bool>((c) => c.focusedExercise != null);
-    if (!resting && !hasFocus && !paused) return const SizedBox.shrink();
+    final complete = context.select<ActiveSessionController, bool>((c) => c.workoutComplete);
+    final lastLog = context.select<ActiveSessionController, DateTime?>((c) => c.lastLogged?.entry.loggedAt);
+    final timersOn = context.select<SettingsController, bool>((s) => s.restTimersEnabled);
+    final state = restBarState(
+      phase: phase,
+      workoutComplete: complete,
+      timersOffAfterLog: _timersOffNote(timersOn, lastLog),
+    );
+    final panel = state != RestBarState.hidden;
+    if (!panel && !hasFocus && !paused) return const SizedBox.shrink();
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final bar = RestTimerBar(
+      state: state,
+      onFinish: widget.onFinish,
+      onStartRest: widget.onStartRest,
+      compact: keyboard > 0,
+    );
+    if (keyboard > 0) {
+      final resting = state == RestBarState.running || state == RestBarState.overtime;
+      return DockSurface(
+        child: Padding(
+          padding: EdgeInsets.only(bottom: keyboard),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (resting) Padding(padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs), child: bar),
+              // Kept, so whatever it opened (a value's dialog) still has it.
+              if (hasFocus) const Offstage(child: SetDock()),
+            ],
+          ),
+        ),
+      );
+    }
     return DockSurface(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (paused) const PausedBanner(),
-          if (paused && (resting || hasFocus)) const SizedBox(height: 6),
-          if (resting) const _RestTimerPanel(),
-          if (resting && hasFocus) const SizedBox(height: 6),
-          if (hasFocus) const SetDock(),
+          if (paused) const Padding(padding: EdgeInsets.only(top: 6), child: PausedBanner()),
+          if (panel) bar,
+          if (hasFocus) Padding(padding: EdgeInsets.only(top: panel ? 0 : 6), child: const SetDock()),
         ],
       ),
     );
   }
-}
-
-/// The running rest (H7): countdown, −15 / +15 and Skip, with a progress
-/// line along its top. It exists only while resting; the header's ⏱
-/// starts one by hand.
-class _RestTimerPanel extends StatelessWidget {
-  const _RestTimerPanel();
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final rest = context.watch<RestTimerController>();
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(2),
-          child: LinearProgressIndicator(
-            value: rest.progress,
-            minHeight: 3,
-            color: p.accentLarge,
-            backgroundColor: p.glassBorder,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Row(
-          children: [
-            SizedBox.square(
-              dimension: 40,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  CustomPaint(
-                    size: const Size.square(40),
-                    painter: _RingPainter(progress: rest.progress, track: p.glassBorder, color: p.accentLarge),
-                  ),
-                  Icon(Icons.hourglass_bottom_rounded, size: 18, color: p.textPrimary),
-                ],
-              ),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Resting',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: p.textSecondary, fontSize: 13)),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(formatDuration(rest.remainingSeconds),
-                        style: AppType.numeral(30, color: p.accentLarge)),
-                  ),
-                ],
-              ),
-            ),
-            _TimerButton(
-              label: '−${RestLimits.step}',
-              semanticLabel: '${RestLimits.step} seconds less rest',
-              onTap: () => rest.adjust(-RestLimits.step),
-            ),
-            const SizedBox(width: 6),
-            _TimerButton(
-              label: '+${RestLimits.step}',
-              semanticLabel: '${RestLimits.step} seconds more rest',
-              onTap: () => rest.adjust(RestLimits.step),
-            ),
-            const SizedBox(width: 6),
-            _TimerButton(label: 'Skip', semanticLabel: 'Skip rest', onTap: rest.skip, emphasized: true),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _TimerButton extends StatelessWidget {
-  const _TimerButton({
-    required this.label,
-    required this.semanticLabel,
-    required this.onTap,
-    this.emphasized = false,
-  });
-  final String label;
-
-  /// What a screen reader says instead of the terse [label].
-  final String semanticLabel;
-  final VoidCallback onTap;
-  final bool emphasized;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Semantics(
-      button: true,
-      label: semanticLabel,
-      onTap: onTap,
-      excludeSemantics: true,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(AppRadii.pill),
-          child: Container(
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadii.pill),
-              // Tonal: the dock's Log stays the one red.
-              color: emphasized ? p.glassFillStrong : p.glassFill,
-              border: Border.all(color: emphasized ? p.selectionEdge : p.controlBorder),
-            ),
-            child: Text(label,
-                style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
-                    color: emphasized ? p.accentText : p.textPrimary)),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _RingPainter extends CustomPainter {
-  _RingPainter({required this.progress, required this.track, required this.color});
-  final double progress;
-  final Color track;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final stroke = size.width * 0.09;
-    final r = rect.deflate(stroke / 2);
-    canvas.drawArc(r, 0, math.pi * 2, false,
-        Paint()
-          ..color = track
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = stroke);
-    if (progress <= 0) return;
-    canvas.drawArc(
-      r,
-      -math.pi / 2,
-      math.pi * 2 * progress,
-      false,
-      Paint()
-        ..color = color
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeWidth = stroke,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_RingPainter old) => old.progress != progress || old.color != color;
 }
 
 class _ExerciseList extends StatefulWidget {

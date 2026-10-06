@@ -29,8 +29,8 @@ enum RestPermissionOutcome {
 /// It also remembers a rest alert found running late (`rest.lateAlertSeen`)
 /// and asks [NudgeQueue] for the one card about it after the workout.
 ///
-/// Until the card is built the workout launcher runs step 1 itself, as P0
-/// did, just before the first workout opens.
+/// The workout's `RestPermissionCard` (`rest_alert_cards.dart`) runs both
+/// steps from the lifter's taps; nothing runs them by itself.
 class RestPermissionFlow {
   RestPermissionFlow({
     required RestStore store,
@@ -73,10 +73,12 @@ class RestPermissionFlow {
   Future<void> decline() => _store.markPermissionAsked();
 
   /// Step 2: whether to offer "Exact timing (recommended)": Android 12+
-  /// with exact alarms off, and not offered before.
+  /// with exact alarms off, and not offered before. Not while the phone
+  /// blocks the alerts themselves: on time or late, none would show.
   Future<bool> needsExactStep() async {
     if (_store.exactAsked) return false;
-    return (await _alerts.refreshPermissions()).exactDenied;
+    final status = await _alerts.refreshPermissions();
+    return status.exactDenied && status.notifications != false;
   }
 
   /// [Allow] on step 2 (or Settings' "Exact timing" row): opens Alarms &
@@ -89,6 +91,15 @@ class RestPermissionFlow {
     }
     return _alerts.requestExactAlarms();
   }
+
+  /// [Not now] on step 2: the card doesn't offer it again (Settings' row
+  /// still can).
+  Future<void> declineExact() => _store.markExactAsked();
+
+  /// Whether exact alarms are off on this phone now (Android 12+): the
+  /// late-alert card offers [requestExact] then, however often it was
+  /// offered before.
+  Future<bool> exactDenied() async => (await _alerts.refreshPermissions()).exactDenied;
 
   /// Whether a rest alert has been found running late on this phone.
   bool get lateAlertSeen => _store.lateAlertSeen;
