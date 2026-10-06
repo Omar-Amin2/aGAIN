@@ -38,6 +38,7 @@ import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
+import 'package:workout_tracker/screens/workout_summary_screen.dart';
 import 'package:workout_tracker/services/billing/entitlement_cache.dart';
 import 'package:workout_tracker/services/billing/fake_billing.dart';
 import 'package:workout_tracker/services/billing/preview_ledger.dart';
@@ -147,6 +148,13 @@ class FlakySessionRepository extends SessionRepository {
   bool failFinish = false;
   bool failDelete = false;
 
+  /// Deleting or putting back sets mid-workout (swipe, Undo).
+  bool failDeleteSets = false;
+  bool failRestore = false;
+
+  /// Moving the start of a workout in progress (the Duration sheet).
+  bool failUpdateStart = false;
+
   /// When set, each insert waits for it before writing: a slow disk.
   Completer<void>? insertGate;
 
@@ -172,10 +180,28 @@ class FlakySessionRepository extends SessionRepository {
   }
 
   @override
-  Future<void> finishSession(String sessionId, int seconds, DateTime finishedAt) async {
+  Future<void> finishSession(String sessionId, int seconds, DateTime finishedAt, {int? pausedSeconds}) async {
     await finishGate?.future;
     if (failFinish) throw StateError('finish failed (test)');
-    return super.finishSession(sessionId, seconds, finishedAt);
+    return super.finishSession(sessionId, seconds, finishedAt, pausedSeconds: pausedSeconds);
+  }
+
+  @override
+  Future<void> deleteSets(List<String> setIds, List<SetEntry> renumbered) async {
+    if (failDeleteSets) throw StateError('delete sets failed (test)');
+    return super.deleteSets(setIds, renumbered);
+  }
+
+  @override
+  Future<void> restoreSets(List<SetEntry> entries, List<SetEntry> renumbered) async {
+    if (failRestore) throw StateError('restore failed (test)');
+    return super.restoreSets(entries, renumbered);
+  }
+
+  @override
+  Future<void> updateStart(String id, DateTime start, {int? pausedSeconds}) async {
+    if (failUpdateStart) throw StateError('update start failed (test)');
+    return super.updateStart(id, start, pausedSeconds: pausedSeconds);
   }
 
   @override
@@ -522,7 +548,9 @@ class SessionHarness {
 /// Starts a workout through `startWorkout`, as the app does, and waits for
 /// the session screen. It saves and runs [routine] with [items] (by default
 /// [testRoutine]: Back Squat 3 × 5 at 100 kg); [freeform] starts an empty
-/// workout instead. The other arguments go to [pumpApp].
+/// workout instead. [beforeStart] runs once the routine is saved, just
+/// before the workout starts (e.g. to add the history it pre-fills from).
+/// The other arguments go to [pumpApp].
 Future<SessionHarness> pumpSession(
   WidgetTester tester, {
   Routine? routine,
@@ -532,6 +560,7 @@ Future<SessionHarness> pumpSession(
   Size size = phoneSize,
   Future<void> Function(Database db)? seed,
   SessionRepository Function(Database db)? sessionRepository,
+  Future<void> Function(AppHarness app)? beforeStart,
 }) async {
   final app = await pumpApp(tester,
       prefs: prefs, size: size, seed: seed, sessionRepository: sessionRepository);
@@ -540,6 +569,7 @@ Future<SessionHarness> pumpSession(
     run = routine ?? testRoutine;
     await app.routines.save(run, items ?? testRoutineItems);
   }
+  await beforeStart?.call(app);
   // Not awaited: it completes only when the session screen closes.
   unawaited(startWorkout(tester.element(find.byType(MainShell)), routine: run));
   await tester.pumpAndSettle();
@@ -547,4 +577,13 @@ Future<SessionHarness> pumpSession(
   final screen = find.byType(ActiveSessionScreen);
   expect(screen, findsOneWidget, reason: 'startWorkout should open the session screen');
   return SessionHarness._(tester, app, tester.widget<ActiveSessionScreen>(screen).controller);
+}
+
+/// Leaves the workout summary that finishing a workout opens: Done, back
+/// to the tabs.
+Future<void> leaveSummary(WidgetTester tester) async {
+  expect(find.byType(WorkoutSummaryScreen), findsOneWidget, reason: 'finishing opens the summary');
+  await tester.tap(find.text('Done'));
+  await tester.pumpAndSettle();
+  expect(find.byType(MainShell), findsOneWidget);
 }

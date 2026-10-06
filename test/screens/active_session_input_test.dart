@@ -13,7 +13,7 @@ void main() {
 
   testWidgets('weight dialog: typing 60 gives 60', (tester) async {
     final s = await pumpSession(tester); // Back Squat 3 × 5 at 100 kg
-    await tester.tap(find.text('100'));
+    await tester.tap(find.bySemanticsLabel('Weight'));
     await tester.pumpAndSettle();
     expect(find.text('Weight'), findsOneWidget);
     expect(fieldValue(tester).text, '100');
@@ -23,7 +23,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
     expect(s.controller.exercises.single.draftWeight, 60);
-    expect(find.text('60'), findsOneWidget);
+    expect(find.text('60'), findsNWidgets(2), reason: 'the dock and the current row');
 
     await tester.tap(find.text('Log set 1'));
     await tester.pump();
@@ -33,7 +33,7 @@ void main() {
 
   testWidgets('reps are tappable too', (tester) async {
     final s = await pumpSession(tester);
-    await tester.tap(find.text('5'));
+    await tester.tap(find.bySemanticsLabel('Reps'));
     await tester.pumpAndSettle();
     expect(find.text('Reps'), findsWidgets);
     expect(fieldValue(tester).selection.textInside(fieldValue(tester).text), '5');
@@ -46,7 +46,7 @@ void main() {
 
   testWidgets('confirming an unchanged weight in lb does not drift', (tester) async {
     final s = await pumpSession(tester, prefs: {'settings.unit': 'lb'});
-    await tester.tap(find.text('220.5'));
+    await tester.tap(find.bySemanticsLabel('Weight'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Set'));
     await tester.pumpAndSettle();
@@ -64,10 +64,23 @@ void main() {
     for (final b in ['Decrease Reps', 'Increase Reps', 'Decrease Weight (kg)', 'Increase Weight (kg)']) {
       expectTarget(b, minHeight: 56);
     }
+    final startRest = tester.getSize(find.byTooltip('Start rest'));
+    expect(startRest.shortestSide, greaterThanOrEqualTo(48), reason: 'Start rest is $startRest');
+    expectTarget('Rest 1:30, change');
+    expectTarget('Add set to Back Squat');
+    expectTarget('Plates: 20 + 2×25 + 2×15');
+    expectTarget('Set 1, normal. Change set type');
+    expectTarget('Mark set 1 done');
+    expectTarget('Set 2 weight');
+    expectTarget('Set 2 reps');
+    expectTarget('Undo');
+
+    // The rest panel's buttons, while resting.
+    await tester.tap(find.byTooltip('Start rest'));
+    await tester.pump();
     expectTarget('15 seconds less rest');
     expectTarget('15 seconds more rest');
-    expectTarget('Start rest');
-    expectTarget('Rest 1:30, change');
+    expectTarget('Skip rest');
 
     expectTarget('Details for Back Squat');
 
@@ -81,6 +94,9 @@ void main() {
   testWidgets('the header\'s leave button is a 48 dp target around its 44 dp circle',
       (tester) async {
     await pumpSession(tester);
+    // With nothing logged, leaving discards without a sheet.
+    await tester.tap(find.text('Log set 1'));
+    await tester.pump();
     final leave = find.byTooltip('Leave workout');
     final rect = tester.getRect(leave);
     expect(rect.size, const Size.square(48));
@@ -146,17 +162,22 @@ void main() {
 
   testWidgets('exercise names and set values render in primary text', (tester) async {
     await pumpSession(tester);
-    final p = tester.element(find.text('Back Squat')).palette;
-    Color? colorOf(String text) => tester
-        .widget<RichText>(find.descendant(of: find.text(text), matching: find.byType(RichText)))
+    final p = tester.element(find.text('Back Squat').first).palette;
+    Color? colorOf(Finder text) => tester
+        .widget<RichText>(find.descendant(of: text, matching: find.byType(RichText)))
         .text
         .style
         ?.color;
 
-    expect(colorOf('Back Squat'), p.textPrimary);
+    expect(colorOf(find.text('Back Squat').first), p.textPrimary, reason: 'the card title');
     await tester.tap(find.text('Log set 1'));
     await tester.pump();
-    expect(colorOf('5 × 100 kg'), p.textPrimary);
+    // Set 1 logged, set 2 current, set 3 still to do; then the dock.
+    final weights = find.text('100');
+    expect(weights, findsNWidgets(4));
+    expect(colorOf(weights.at(0)), p.textPrimary, reason: 'logged');
+    expect(colorOf(weights.at(1)), p.textPrimary, reason: 'current');
+    expect(colorOf(weights.at(2)), p.textSecondary, reason: 'pending, as a placeholder');
   });
 
   testWidgets('the card fits a 360 dp phone at text scale 1.3', (tester) async {
@@ -166,7 +187,7 @@ void main() {
     final e = s.controller.exercises.single;
     s.controller.updateDraft(e, reps: 12, weight: 1000 / 2.2046226218);
     await tester.pump();
-    expect(find.text('1000'), findsOneWidget);
+    expect(find.text('1000'), findsNWidgets(2), reason: 'the dock and the current row');
     expect(tester.getSize(find.bySemanticsLabel('Increase Weight (lb)')).width, 48);
     // A RenderFlex overflow would have failed the test by now.
   });

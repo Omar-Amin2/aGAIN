@@ -1,5 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'nudge_queue.dart';
+
 /// Where in the app something might mention Pro.
 enum UpsellPlace {
   // Never: training, history and first-run flows (roadmap §5.3).
@@ -31,7 +33,8 @@ enum UpsellPlace {
 /// - **Unsolicited** upsells (the app brings Pro up without being asked)
 ///   wait until after the first [quietLaunches] launches, never show to
 ///   someone who has Pro or is mid-workout, and at most one shows per
-///   day ([mayShowUnsolicited]).
+///   day ([mayShowUnsolicited]). That day's one is shared with the app's
+///   other nudges ([NudgeQueue]): none after another nudge today.
 /// - **The only unsolicited upsell** is one dismissible Insights+ tile in
 ///   Trends, after [trendsTileMinWorkouts] finished workouts, hidden for
 ///   [trendsTileSnooze] once dismissed ([mayShowTrendsTile]).
@@ -81,6 +84,8 @@ class UpsellPolicy {
   /// Whether the app may bring Pro up at [place] without being asked.
   bool mayShowUnsolicited(UpsellPlace place, {required bool isPro, bool inWorkout = false}) {
     if (isPro || inWorkout || neverPlaces.contains(place) || inQuietLaunches) return false;
+    // One nudge a day across the app: another one has had today's.
+    if (NudgeQueue.shownToday(_prefs, _now())) return false;
     // One per day; the one already shown today may stay on screen.
     final today = _dayKey(_now());
     return _prefs.getString(kLastShownDay) != today ||

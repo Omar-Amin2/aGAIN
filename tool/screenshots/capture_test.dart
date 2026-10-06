@@ -118,6 +118,10 @@ void main() {
     await tester.tap(find.text('Finish & save'));
     await tester.pumpAndSettle();
     expect(find.byType(ActiveSessionScreen), findsNothing);
+    // The summary takes the workout's place; Done goes Home.
+    await _shot(tester, '13_workout_summary');
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
     ScaffoldMessenger.of(tester.element(find.byType(MainShell))).clearSnackBars();
     await tester.pumpAndSettle();
 
@@ -143,7 +147,8 @@ void main() {
     final app = await _app(tester, AppPalettes.competition);
     await _start(tester, app);
     await _logTwo(tester);
-    await tester.tap(find.text('100').first);
+    // The set dock's weight.
+    await tester.tap(find.bySemanticsLabel('Weight'));
     await tester.pumpAndSettle();
     await typeKeys(tester, '60');
     await _shot(tester, '04_weight_dialog_typed_60');

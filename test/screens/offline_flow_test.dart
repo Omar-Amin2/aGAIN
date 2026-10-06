@@ -22,6 +22,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ActiveSessionScreen), findsNothing);
     expect(s.app.history.sessions, hasLength(1));
+    await leaveSummary(tester);
 
     await tester.tap(find.text('History'));
     await tester.pumpAndSettle();

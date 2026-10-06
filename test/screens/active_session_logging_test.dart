@@ -21,21 +21,31 @@ void main() {
   Future<List<double?>> storedRpes(SessionHarness s) async =>
       [for (final e in await s.app.sessions.getAllSets()) e.rpe];
 
-  testWidgets('RPE appears after set 1 and rates the set just logged', (tester) async {
+  testWidgets('the effort row is there from the start and rates the set just logged',
+      (tester) async {
     final s = await pumpSession(tester);
-    expect(find.textContaining('RPE for set'), findsNothing, reason: 'nothing to rate yet');
+    expect(find.text('Rate after logging'), findsOneWidget, reason: 'nothing to rate yet');
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('RPE for the next set: 8')),
+      isSemantics(isButton: true, hasEnabledState: true, isEnabled: false),
+      reason: 'disabled until a set is logged',
+    );
 
     await tester.tap(find.text('Log set 1'));
     await tester.pump();
-    expect(find.text('RPE for set 1'), findsOneWidget);
+    expect(find.text('Effort · set 1'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('RPE for set 1: 8'));
     await tester.pump();
     expect(await storedRpes(s), [8]);
-    expect(find.text('@8'), findsOneWidget, reason: 'the logged row shows its rating');
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('RPE for set 1: 8')),
+      isSemantics(isButton: true, isSelected: true, hasSelectedState: true, isEnabled: true,
+          hasEnabledState: true, hasTapAction: true),
+    );
 
     await tester.tap(find.text('Log set 2'));
     await tester.pump();
-    expect(find.text('RPE for set 2'), findsOneWidget);
+    expect(find.text('Effort · set 2'), findsOneWidget);
     expect(await storedRpes(s), [8, null], reason: 'the rating stayed on set 1');
 
     // Tapping the selected chip clears it.
@@ -47,10 +57,10 @@ void main() {
 
     await tester.tap(find.byTooltip('What is RPE?'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Tap a number right after a set to rate it.'), findsOneWidget);
+    expect(find.textContaining('Tap a number right after a set to rate it'), findsOneWidget);
   });
 
-  testWidgets('the RPE row fits a 360 dp phone at text scale 1.3, single-side', (tester) async {
+  testWidgets('the effort row fits a 360 dp phone at text scale 1.3, single-side', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final s = await pumpSession(tester, size: const Size(360, 640));
@@ -59,12 +69,14 @@ void main() {
 
     await tester.tap(find.text('Log set 1, right side'));
     await tester.pump();
-    expect(find.text('RPE for set 1, right side'), findsOneWidget);
+    expect(find.text('Effort · set 1, right side'), findsOneWidget);
     for (final r in ['6', '7', '8', '9', '10']) {
       final size = tester.getSize(find.bySemanticsLabel('RPE for set 1, right side: $r'));
       expect(size.height, greaterThanOrEqualTo(48), reason: 'chip $r is $size');
       expect(size.width, greaterThanOrEqualTo(44), reason: 'chip $r is $size');
     }
+    expect(tester.getSize(find.bySemanticsLabel('Half a point higher')).width,
+        greaterThanOrEqualTo(44));
     expect(tester.getSize(find.byTooltip('What is RPE?')).height, greaterThanOrEqualTo(48));
     // A RenderFlex overflow would have failed the test by now.
   });
@@ -135,7 +147,7 @@ void main() {
     expect(s.controller.exercises.single.sets, hasLength(1), reason: 'no set logged meanwhile');
 
     // Something already over the screen when the save lands closes with it.
-    unawaited(showGlassSheet<void>(tester.element(find.text('Back Squat')),
+    unawaited(showGlassSheet<void>(tester.element(find.text('Back Squat').first),
         builder: (_) => const Text('Over the workout')));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('Over the workout'), findsOneWidget);
@@ -144,8 +156,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Over the workout'), findsNothing);
     expect(find.byType(ActiveSessionScreen), findsNothing, reason: 'no dead end');
-    expect(find.byType(MainShell), findsOneWidget);
-    expect(find.text('Workout saved 💪'), findsOneWidget);
+    await leaveSummary(tester);
     expect(s.app.history.sessions.single.isFinished, isTrue);
   });
 
@@ -217,6 +228,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Finish').last);
     await tester.pumpAndSettle();
+    await leaveSummary(tester);
 
     // The next workout opens straight away.
     unawaited(startWorkout(tester.element(find.byType(MainShell)), routine: testRoutine));

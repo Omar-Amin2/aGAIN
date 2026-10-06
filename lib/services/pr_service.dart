@@ -1,0 +1,348 @@
+import 'dart:math' as math;
+
+import '../db/repositories/session_repository.dart';
+import '../models/exercise.dart';
+import '../models/set_entry.dart';
+import '../models/set_type.dart';
+import '../models/workout_session.dart';
+
+/// A set as records keep it: its load (kg), its reps and the day it was
+/// done.
+typedef PrSet = ({double weightKg, int reps, DateTime date});
+
+/// The kinds of personal record, in the order they are named when one set
+/// sets several: the first is the one the toast shows.
+enum PrKind {
+  /// Best estimated one-rep max (Epley), from sets of 1–12 reps.
+  e1rm,
+
+  /// Heaviest weight, at any reps.
+  weight,
+
+  /// Most weight × reps in one set.
+  setVolume,
+
+  /// Most reps in a set with no added weight: bodyweight work.
+  reps,
+
+  /// Heaviest weight for at least r reps, r = 1–20 (the rep-max or "Set
+  /// records" table).
+  repMax;
+
+  /// Headline records get the medal in the SET cell and the toast (H6).
+  /// Rep maxes are kept quietly: otherwise nearly every new rep count would
+  /// fire one, and the reward would stop meaning anything.
+  bool get headline => this != repMax;
+}
+
+/// A record one set broke.
+class PrHit {
+  const PrHit(this.kind, {required this.value, required this.previous, this.reps});
+
+  final PrKind kind;
+
+  /// The new best: kilograms, or reps for [PrKind.reps].
+  final double value;
+
+  /// The best before this set, in the same unit. Every kind needs one: a
+  /// first value is a baseline, not a record.
+  final double previous;
+
+  /// For [PrKind.repMax], the r of the row it beat; null otherwise.
+  final int? reps;
+
+  @override
+  String toString() => 'PrHit(${kind.name} $previous → $value${reps == null ? '' : ' at $reps+'})';
+}
+
+/// The rules every personal record follows, in the workout and in Trends
+/// (roadmap P3 item 5):
+///
+/// - Only sets that count for PRs ([SetType.countsForPr]: working and
+///   failure sets) are measured or measured against.
+/// - An exercise's first-ever set is a baseline, not a PR; each kind also
+///   needs a best of its own to beat.
+/// - Weights compare with [epsilonKg], since a 225 lb entry isn't a round
+///   number of kilograms.
+/// - Single-side sets are measured per side ([PrRecords.evaluate]), so the
+///   weaker side can set its own records.
+class PrService {
+  PrService._();
+
+  /// Two weights this close are the same weight.
+  static const epsilonKg = 0.01;
+
+  /// Estimated maxes come from sets of at most this many reps; beyond it
+  /// Epley overestimates.
+  static const e1rmMaxReps = 12;
+
+  /// The rep-max table runs from 1 to this many reps.
+  static const repMaxLimit = 20;
+
+  /// Epley's estimate. A single rep is its own 1RM.
+  static double epley(double weight, int reps) {
+    if (reps <= 0 || weight <= 0) return 0;
+    if (reps == 1) return weight;
+    return weight * (1 + reps / 30);
+  }
+
+  /// The headline record of [hits] to name first (in [PrKind] order), or
+  /// null when there is none.
+  static PrHit? headline(Iterable<PrHit> hits) {
+    PrHit? best;
+    for (final h in hits) {
+      if (h.kind.headline && (best == null || h.kind.index < best.kind.index)) best = h;
+    }
+    return best;
+  }
+}
+
+/// One exercise's bests, kept per side. Build it from history, then
+/// [record] each new set in the order it was done: each returns the
+/// records it broke.
+class PrRecords {
+  PrRecords();
+
+  PrRecords._(Map<Side?, _Bests> bySide) {
+    bySide.forEach((side, b) => _bySide[side] = b.copy());
+  }
+
+  final Map<Side?, _Bests> _bySide = {};
+
+  /// Whether [s] can hold or break a record.
+  static bool counts(SetEntry s) => s.setType.countsForPr && s.actualReps > 0 && s.actualWeight >= 0;
+
+  /// Sets recorded so far.
+  int get length => _bySide.values.fold(0, (n, b) => n + b.count);
+  bool get isEmpty => length == 0;
+
+  /// A copy, so today's sets can be replayed on top of a frozen baseline.
+  PrRecords copy() => PrRecords._(_bySide);
+
+  /// Adds [s], done on [date], to the bests (sets that don't count are
+  /// ignored).
+  void add(SetEntry s, DateTime date) {
+    if (!counts(s)) return;
+    addSet(s.side, (weightKg: s.actualWeight, reps: s.actualReps, date: date));
+  }
+
+  /// Adds [count] sets of [set] on [side]: history read grouped by load
+  /// and reps (`SessionRepository.setBestsFor`), with its first [date].
+  void addSet(Side? side, PrSet set, {int count = 1}) {
+    if (set.reps <= 0 || set.weightKg < 0 || count <= 0) return;
+    _bySide.putIfAbsent(side, _Bests.new).add(set, count: count);
+  }
+
+  /// The bests a set on [side] is measured against: that side's sets and
+  /// two-sided ones (logged before the exercise was single-side). A
+  /// two-sided set is measured against every set.
+  _Bests _against(Side? side) {
+    final parts = [
+      for (final MapEntry(:key, :value) in _bySide.entries)
+        if (side == null || key == null || key == side) value,
+    ];
+    if (parts.length == 1) return parts.single;
+    return _Bests.merged(parts);
+  }
+
+  /// The records [s] would break, without adding it. None for a set that
+  /// doesn't count, or when nothing on its side came before it (a
+  /// baseline).
+  List<PrHit> evaluate(SetEntry s) {
+    if (!counts(s)) return const [];
+    final b = _against(s.side);
+    if (b.count == 0) return const [];
+    const eps = PrService.epsilonKg;
+    final w = s.actualWeight;
+    final r = s.actualReps;
+    // No added weight: bodyweight work, where reps are the record.
+    if (w <= eps) {
+      final most = b.maxReps;
+      return r > most ? [PrHit(PrKind.reps, value: r.toDouble(), previous: most.toDouble())] : const [];
+    }
+    final hits = <PrHit>[];
+    // ε scales with what multiplies the weight, so the same load within ε
+    // is never a record of any kind.
+    if (r <= PrService.e1rmMaxReps) {
+      final best = b.e1rm;
+      final e = PrService.epley(w, r);
+      if (best > 0 && e > best + eps * (1 + r / 30)) hits.add(PrHit(PrKind.e1rm, value: e, previous: best));
+    }
+    final heaviest = b.weight;
+    if (heaviest > eps && w > heaviest + eps) {
+      hits.add(PrHit(PrKind.weight, value: w, previous: heaviest));
+    }
+    final volume = b.setVolume;
+    if (volume > 0 && w * r > volume + eps * r) {
+      hits.add(PrHit(PrKind.setVolume, value: w * r, previous: volume));
+    }
+    // The most reps (up to 20) with a best to beat. Bests never go up with
+    // reps, so if this one isn't beaten, no row below it is.
+    for (var rr = math.min(r, PrService.repMaxLimit); rr >= 1; rr--) {
+      final best = b.repMax(rr);
+      if (best == null) continue;
+      if (w > best.weightKg + eps) {
+        hits.add(PrHit(PrKind.repMax, value: w, previous: best.weightKg, reps: rr));
+      }
+      break;
+    }
+    return hits;
+  }
+
+  /// [evaluate]s [s], then [add]s it.
+  List<PrHit> record(SetEntry s, DateTime date) {
+    final hits = evaluate(s);
+    add(s, date);
+    return hits;
+  }
+
+  /// The heaviest set of at least [minReps] reps (its rep max), on [side]
+  /// as [evaluate] counts sides: more reps break a tie, then the earlier
+  /// day. Null when there is none.
+  PrSet? repMax(int minReps, {Side? side}) => _against(side).repMax(math.max(1, minReps));
+
+  /// The heaviest weight recorded on [side]; 0 when none.
+  double heaviest({Side? side}) => _against(side).weight;
+
+  /// The best estimated 1RM (1–12 reps) recorded on [side]; 0 when none.
+  double bestE1rm({Side? side}) => _against(side).e1rm;
+}
+
+/// The bests of one side of one exercise. Everything derives from the
+/// heaviest set at each exact rep count, so the bests are compact (a few
+/// dozen entries after years of training) and order-free: built from
+/// history in any order, they come out the same.
+class _Bests {
+  _Bests();
+
+  _Bests.merged(Iterable<_Bests> parts) {
+    for (final p in parts) {
+      count += p.count;
+      p.heaviestAt.forEach((_, s) => _keep(s));
+    }
+  }
+
+  int count = 0;
+
+  /// The heaviest set at each exact rep count; the earlier one on a tie.
+  final Map<int, PrSet> heaviestAt = {};
+
+  _Bests copy() => _Bests.merged([this]);
+
+  void add(PrSet s, {int count = 1}) {
+    this.count += count;
+    _keep(s);
+  }
+
+  void _keep(PrSet s) {
+    const eps = PrService.epsilonKg;
+    final old = heaviestAt[s.reps];
+    if (old == null ||
+        s.weightKg > old.weightKg + eps ||
+        ((s.weightKg - old.weightKg).abs() <= eps && s.date.isBefore(old.date))) {
+      heaviestAt[s.reps] = s;
+    }
+  }
+
+  double get weight => heaviestAt.values.fold(0.0, (m, s) => math.max(m, s.weightKg));
+
+  double get e1rm {
+    var best = 0.0;
+    heaviestAt.forEach((reps, s) {
+      if (reps <= PrService.e1rmMaxReps && s.weightKg > PrService.epsilonKg) {
+        best = math.max(best, PrService.epley(s.weightKg, reps));
+      }
+    });
+    return best;
+  }
+
+  double get setVolume {
+    var best = 0.0;
+    heaviestAt.forEach((reps, s) => best = math.max(best, s.weightKg * reps));
+    return best;
+  }
+
+  int get maxReps => heaviestAt.keys.fold(0, math.max);
+
+  PrSet? repMax(int minReps) {
+    const eps = PrService.epsilonKg;
+    PrSet? best;
+    heaviestAt.forEach((reps, s) {
+      if (reps < minReps) return;
+      final b = best;
+      final better = b == null ||
+          s.weightKg > b.weightKg + eps ||
+          ((s.weightKg - b.weightKg).abs() <= eps &&
+              (s.reps > b.reps || (s.reps == b.reps && s.date.isBefore(b.date))));
+      if (better) best = s;
+    });
+    return best;
+  }
+}
+
+/// Every exercise's records from finished workouts, by exercise id: what
+/// a workout measures its sets against. It is frozen when the workout
+/// starts; today's sets are replayed on top of it ([PrRecords.copy]).
+class PrBaseline {
+  const PrBaseline._(this._byExercise, {this.available = true});
+
+  factory PrBaseline(Map<String, PrRecords> byExercise) => PrBaseline._(Map.unmodifiable(byExercise));
+
+  /// Indexes [setsBySession] of the finished [sessions] (each set dated by
+  /// its workout), for [exerciseIds], or every exercise when null.
+  factory PrBaseline.fromHistory({
+    required List<WorkoutSession> sessions,
+    required Map<String, List<SetEntry>> setsBySession,
+    Set<String>? exerciseIds,
+  }) {
+    final byExercise = <String, PrRecords>{};
+    for (final session in sessions) {
+      if (!session.isFinished || session.isDeleted) continue;
+      for (final s in setsBySession[session.id] ?? const <SetEntry>[]) {
+        if (exerciseIds != null && !exerciseIds.contains(s.exerciseId)) continue;
+        if (!PrRecords.counts(s)) continue;
+        byExercise.putIfAbsent(s.exerciseId, PrRecords.new).add(s, session.date);
+      }
+    }
+    return PrBaseline(byExercise);
+  }
+
+  /// No history: every exercise starts from a baseline.
+  static const empty = PrBaseline._({});
+
+  /// The records couldn't be read. Nothing is measured against them, so no
+  /// set is called a record: measured against nothing, the second set of
+  /// the workout would be one for a lifter with years of history.
+  static const unavailable = PrBaseline._({}, available: false);
+
+  final Map<String, PrRecords> _byExercise;
+
+  /// False for [unavailable]: what each exercise has done is unknown, not
+  /// nothing.
+  final bool available;
+
+  /// [exerciseId]'s records; null when it has none (or they are
+  /// [unavailable]).
+  PrRecords? forExercise(String exerciseId) => _byExercise[exerciseId];
+
+  Set<String> get exerciseIds => _byExercise.keys.toSet();
+
+  /// Reads the records of [exerciseIds] from the database: finished,
+  /// non-deleted workouts only, grouped there by side, load and reps so
+  /// years of history come back as a few dozen rows per exercise.
+  static Future<PrBaseline> load(SessionRepository repo, {required Set<String> exerciseIds}) async {
+    if (exerciseIds.isEmpty) return empty;
+    final rows = await repo.setBestsFor(exerciseIds, types: {
+      for (final t in SetType.values)
+        if (t.countsForPr) t,
+    });
+    final byExercise = <String, PrRecords>{};
+    for (final MapEntry(key: id, value: bests) in rows.entries) {
+      final records = byExercise[id] = PrRecords();
+      for (final b in bests) {
+        records.addSet(b.side, (weightKg: b.weightKg, reps: b.reps, date: b.firstDone), count: b.count);
+      }
+    }
+    return PrBaseline(byExercise);
+  }
+}

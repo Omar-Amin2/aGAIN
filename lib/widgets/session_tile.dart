@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../models/experience_level.dart';
 import '../models/set_entry.dart';
 import '../models/workout_session.dart';
+import '../screens/workout_launcher.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/routine_store.dart';
@@ -17,11 +19,15 @@ import '../utils/units.dart';
 import '../utils/validators.dart';
 import 'buttons.dart';
 import 'common.dart';
+import 'effort_picker.dart';
 import 'glass.dart';
+import 'save_as_routine.dart';
 
+/// The routine's name now, else the name the workout was done under (a
+/// repeated workout, a routine since deleted), else "Freeform workout".
 String sessionTitle(BuildContext context, WorkoutSession s) {
-  if (s.routineId == null) return 'Freeform workout';
-  return context.read<RoutineStore>().find(s.routineId)?.name ?? 'Workout';
+  if (s.routineId == null) return s.name ?? 'Freeform workout';
+  return context.read<RoutineStore>().find(s.routineId)?.name ?? s.name ?? 'Workout';
 }
 
 class SessionTile extends StatelessWidget {
@@ -160,6 +166,9 @@ class _SessionDetail extends StatelessWidget {
                       ),
                       if (s.rpe != null)
                         Text('RPE ${formatNumber(s.rpe!)}',
+                            style: TextStyle(color: p.textSecondary, fontSize: 13))
+                      else if (s.effort != null)
+                        Text(s.effort!.label,
                             style: TextStyle(color: p.textSecondary, fontSize: 13)),
                       const SizedBox(width: 6),
                       Icon(Icons.edit_outlined, size: 16, color: p.textTertiary),
@@ -169,6 +178,36 @@ class _SessionDetail extends StatelessWidget {
               ),
           ],
           const SizedBox(height: AppSpacing.xl),
+          // Do it again, or keep it as a plan (roadmap P3 item 13).
+          if (session.isFinished) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: GlassButton(
+                    label: 'Repeat workout',
+                    icon: Icons.replay_rounded,
+                    expand: true,
+                    onPressed: () {
+                      // The navigator outlives this sheet.
+                      final host = Navigator.of(context).context;
+                      Navigator.pop(context);
+                      startWorkout(host, repeat: session);
+                    },
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: GlassButton(
+                    label: 'Save as routine',
+                    icon: Icons.bookmark_add_outlined,
+                    expand: true,
+                    onPressed: () => showSaveAsRoutineSheet(context, session),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
           GlassButton(
             label: 'Delete workout',
             icon: Icons.delete_outline_rounded,
@@ -212,6 +251,7 @@ class _EditSetFormState extends State<_EditSetForm> {
   late final _weight =
       TextEditingController(text: formatNumber(widget.unit.fromKg(widget.set.actualWeight)));
   late double? _rpe = widget.set.rpe;
+  late Effort? _effort = widget.set.effort;
 
   @override
   void dispose() {
@@ -228,6 +268,7 @@ class _EditSetFormState extends State<_EditSetForm> {
       actualReps: int.parse(_reps.text.trim()),
       actualWeight: widget.unit.toKg(Validators.parseDouble(_weight.text)!),
       rpe: () => _rpe,
+      effort: () => _effort,
     ));
     nav.pop();
   }
@@ -251,6 +292,7 @@ class _EditSetFormState extends State<_EditSetForm> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final scale = context.select<SettingsController, EffortScale>((s) => s.effortScale);
     final digits = [FilteringTextInputFormatter.allow(RegExp(r'[0-9]'))];
     final decimal = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))];
     return SingleChildScrollView(
@@ -289,21 +331,22 @@ class _EditSetFormState extends State<_EditSetForm> {
                 ),
               ],
             ),
-            const SizedBox(height: AppSpacing.md),
-            Wrap(
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text('RPE', style: TextStyle(color: p.textSecondary)),
-                for (final r in const [6.0, 7.0, 8.0, 9.0, 10.0])
-                  GlassChip(
-                    label: formatNumber(r),
-                    selected: _rpe == r,
-                    onTap: () => setState(() => _rpe = _rpe == r ? null : r),
-                  ),
-              ],
-            ),
+            // The workout's effort picker, in the scale chosen in Settings.
+            if (scale != EffortScale.off) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text('Effort', style: TextStyle(color: p.textSecondary)),
+              EffortPicker(
+                scale: scale,
+                rpe: _rpe,
+                effort: _effort,
+                setName: 'set ${widget.set.setNumber}',
+                onInfo: () => showEffortGuide(context, scale),
+                onChanged: (rpe, effort) => setState(() {
+                  _rpe = rpe;
+                  _effort = effort;
+                }),
+              ),
+            ],
             const SizedBox(height: AppSpacing.xl),
             PrimaryButton(label: 'Save set', onPressed: _save),
             const SizedBox(height: AppSpacing.md),

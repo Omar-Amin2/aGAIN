@@ -46,7 +46,12 @@ class SetEntry {
   /// until an exercise can appear twice in one workout.
   final int occurrence;
 
+  /// Reps × weight, whatever the set's type.
   double get volume => actualReps * actualWeight;
+
+  /// What this set adds to training volume: [volume], or 0 for a warm-up
+  /// ([SetType.countsForVolume]).
+  double get countedVolume => setType.countsForVolume ? volume : 0;
 
   /// A copy with the given fields replaced. Nullable fields take a function,
   /// so they can be set to null: `copyWith(rpe: () => null)`.

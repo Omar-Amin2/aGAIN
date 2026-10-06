@@ -43,18 +43,31 @@ enum SetType {
         failure => 'F',
       };
 
-  /// Counts as a working set: toward the routine's target sets and the
-  /// working-set number k that per-set rest is keyed by.
+  /// Counts as a working set: toward the routine's target sets, the "done"
+  /// badge, and the working-set number k that per-set rest is keyed by.
   bool get countsTowardTarget => this == normal || this == failure;
 
-  /// Adds to training volume (reps × weight).
-  bool get countsTowardVolume => this != warmup;
+  /// Adds to training volume (reps × weight) and to the set totals.
+  bool get countsForVolume => this != warmup;
 
   /// Can set a personal record or an estimated 1RM. A drop set's reps would
   /// make false rep PRs.
-  bool get countsForRecords => this == normal || this == failure;
+  bool get countsForPr => this == normal || this == failure;
 
   /// Counts as a hard set for weekly per-muscle totals. A drop set continues
   /// the set before it.
-  bool get isHardSet => this == normal || this == failure;
+  bool get countsAsHardSet => this == normal || this == failure;
+
+  /// Which sets this one lines up with from one workout to the next, for
+  /// "last time" and prefill. A failure set is a working set taken to
+  /// failure, so it shares the working sets' numbering.
+  SetClass get setClass => switch (this) {
+        normal || failure => SetClass.work,
+        warmup => SetClass.warmup,
+        drop => SetClass.drop,
+      };
 }
+
+/// The kinds of set that are numbered separately when one workout is lined
+/// up against another: warm-ups don't shift the working sets' numbers.
+enum SetClass { warmup, work, drop }

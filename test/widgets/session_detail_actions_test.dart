@@ -1,0 +1,121 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/set_type.dart';
+import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/screens/active_session_screen.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/widgets/session_tile.dart';
+
+import '../support/fonts.dart';
+import '../support/harness.dart';
+
+/// History's session detail (roadmap P3 item 13): Repeat workout and Save
+/// as routine.
+void main() {
+  setUpAll(loadAppFonts);
+
+  final date = DateTime(2026, 9, 28, 18);
+
+  /// Legs as done on 28 Sep: 2 warm-ups and 2 sets of squat, then 2 curls.
+  Future<WorkoutSession> pastWorkout(AppHarness app, {String? routineId}) async {
+    final session = WorkoutSession(
+      id: 'past',
+      date: date,
+      durationSeconds: 3000,
+      routineId: routineId,
+      name: routineId == null ? null : 'Legs',
+      finishedAt: date.add(const Duration(minutes: 50)),
+    );
+    await app.sessions.insertSession(session);
+    final sets = [
+      ('seed-back-squat', 1, 40.0, 10, SetType.warmup),
+      ('seed-back-squat', 2, 80.0, 3, SetType.warmup),
+      ('seed-back-squat', 3, 110.0, 5, SetType.normal),
+      ('seed-back-squat', 4, 110.0, 5, SetType.normal),
+      ('seed-bicep-curl', 1, 15.0, 12, SetType.normal),
+      ('seed-bicep-curl', 2, 15.0, 10, SetType.normal),
+    ];
+    for (final (i, (exercise, n, kg, reps, type)) in sets.indexed) {
+      await app.sessions.insertSet(SetEntry(
+        id: 'past-$i',
+        sessionId: 'past',
+        exerciseId: exercise,
+        actualReps: reps,
+        actualWeight: kg,
+        setNumber: n,
+        setType: type,
+        loggedAt: date.add(Duration(minutes: i * 3)),
+      ));
+    }
+    await app.history.load();
+    return session;
+  }
+
+  Future<void> openDetail(WidgetTester tester, WorkoutSession session) async {
+    showSessionDetail(tester.element(find.byType(MainShell)), session).ignore();
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets("Repeat workout starts it again: its exercises, its rows, its sets as last time", (tester) async {
+    final app = await pumpApp(tester);
+    await app.routines.save(testRoutine, testRoutineItems);
+    final past = await pastWorkout(app, routineId: testRoutine.id);
+    await openDetail(tester, past);
+
+    await tester.ensureVisible(find.text('Repeat workout'));
+    await tester.tap(find.text('Repeat workout'));
+    await tester.pumpAndSettle();
+
+    final screen = find.byType(ActiveSessionScreen);
+    expect(screen, findsOneWidget);
+    final c = tester.widget<ActiveSessionScreen>(screen).controller;
+    expect(c.title, 'Legs');
+    expect(c.isFreeform, isTrue, reason: "a repeat isn't scored against the routine");
+    expect(c.session.name, 'Legs');
+    expect(c.exercises.map((e) => e.exercise.id), ['seed-back-squat', 'seed-bicep-curl']);
+    final squat = c.exercises.first;
+    expect(squat.plan, [SetType.warmup, SetType.warmup, SetType.normal, SetType.normal]);
+    expect(squat.previous!.sessionId, 'past', reason: "PREVIOUS shows the workout repeated");
+    final first = c.draftOf(squat);
+    expect((first.reps, first.weightKg), (10, 40.0), reason: 'its first warm-up, as done then');
+    expect(find.text('Log warm-up 1'), findsOneWidget);
+    expect(find.text('Repeat workout'), findsNothing, reason: 'the sheet closed first');
+  });
+
+  testWidgets('Save as routine from History plans a routine and links a freeform workout', (tester) async {
+    final app = await pumpApp(tester);
+    final past = await pastWorkout(app);
+    await openDetail(tester, past);
+
+    await tester.ensureVisible(find.text('Save as routine'));
+    await tester.tap(find.text('Save as routine'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, 'Workout Sep 28'), findsOneWidget);
+    await tester.tap(find.text('Save routine'));
+    await tester.pumpAndSettle();
+
+    final routine = app.routines.routines.single;
+    expect(routine.name, 'Workout Sep 28');
+    expect(
+      app.routines.itemsFor(routine.id).map((i) => (i.exerciseId, i.targetSets, i.warmupSets, i.targetReps, i.targetWeight)),
+      [('seed-back-squat', 2, 2, 5, 110.0), ('seed-bicep-curl', 2, 0, 12, 15.0)],
+    );
+    expect(app.history.sessions.single.routineId, routine.id);
+    expect(find.text('Saved as routine “Workout Sep 28”'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing, reason: 'the sheet closed');
+  });
+
+  testWidgets('only finished workouts offer them', (tester) async {
+    final app = await pumpApp(tester);
+    final open = WorkoutSession(id: 'open', date: date, durationSeconds: 0);
+    await app.sessions.insertSession(open);
+    await app.sessions.insertSet(const SetEntry(
+        id: 'o', sessionId: 'open', exerciseId: 'seed-back-squat', actualReps: 5, actualWeight: 100,
+        setNumber: 1));
+    await app.history.load();
+    await openDetail(tester, app.history.inProgress.single);
+    expect(find.text('Repeat workout'), findsNothing);
+    expect(find.text('Save as routine'), findsNothing);
+  });
+}

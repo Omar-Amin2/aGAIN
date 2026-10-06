@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/experience_level.dart';
+import '../services/prefill_policy.dart';
 import '../theme/app_palette.dart';
 import '../theme/backdrop.dart';
 import '../utils/units.dart';
@@ -24,6 +26,9 @@ class SettingsController extends ChangeNotifier {
   static const _kBackdrop = 'settings.backdrop';
   static const _kRestAlerts = 'settings.restAlerts';
   static const _kRestPermissionAsked = 'rest.permissionAsked';
+  static const _kPrefillFrom = 'settings.prefillFrom';
+  static const _kEffortScale = 'settings.effortScale';
+  static const _kPlatesExpanded = 'session.platesExpanded';
 
   /// The lifter's name, shown in Home's greeting. Builds before P1 kept it
   /// on the local account; `LegacyAuthMigration` copies it here.
@@ -53,6 +58,34 @@ class SettingsController extends ChangeNotifier {
   Future<void> markRestPermissionAsked() async {
     _restPermissionAsked = true;
     await _prefs.setBool(_kRestPermissionAsked, true);
+  }
+
+  /// What a workout's sets are pre-filled from: last time (the default) or
+  /// the routine's targets. Read when a workout starts.
+  PrefillFrom get prefillFrom => PrefillFrom.fromName(_prefs.getString(_kPrefillFrom));
+
+  Future<void> setPrefillFrom(PrefillFrom from) async {
+    await _prefs.setString(_kPrefillFrom, from.name);
+    notifyListeners();
+  }
+
+  /// How sets are rated in a workout (RPE, RIR, Easy/Good/Hard, or not at
+  /// all); RPE when never chosen. Moves to `TrainingProfile` in P5.
+  EffortScale get effortScale =>
+      EffortScale.fromName(_prefs.getString(_kEffortScale)) ?? EffortScale.rpe;
+
+  Future<void> setEffortScale(EffortScale scale) async {
+    await _prefs.setString(_kEffortScale, scale.name);
+    notifyListeners();
+  }
+
+  /// Whether barbell cards draw the plates on the bar, or show them as one
+  /// line ("20 + 2×25"). The lifter's last choice; one line at first.
+  bool get platesExpanded => _prefs.getBool(_kPlatesExpanded) ?? false;
+
+  Future<void> setPlatesExpanded(bool expanded) async {
+    await _prefs.setBool(_kPlatesExpanded, expanded);
+    notifyListeners();
   }
 
   AppPalette get palette => _palette;

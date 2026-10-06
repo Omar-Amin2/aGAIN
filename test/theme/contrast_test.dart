@@ -4,6 +4,8 @@ import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
+import 'package:workout_tracker/widgets/session/set_labels.dart';
+import 'package:workout_tracker/widgets/session/set_table.dart';
 
 import '../support/contrast.dart';
 
@@ -55,6 +57,31 @@ void main() {
             .toList();
         expect(steps, orderedEquals([...steps]..sort((a, b) => b.compareTo(a))));
         expect(steps.toSet(), hasLength(4), reason: 'each step is distinct');
+      });
+
+      test('the set table reads at 4.5:1 on every row state (H4, H5)', () {
+        // The session card is solid; rows are striped, or tinted once done.
+        final rows = {
+          'pending': SetTable.rowColor(p, logged: false, striped: false),
+          'striped': SetTable.rowColor(p, logged: false, striped: true),
+          'done': SetTable.rowColor(p, logged: true, striped: false),
+        };
+        expect(rows.values.map((c) => c.a), everyElement(1.0), reason: 'solid shades (H5)');
+        expect(rows['striped'], isNot(rows['pending']), reason: 'the zebra shows');
+        final ink = {
+          'values': p.textPrimary,
+          'PREVIOUS, placeholders and a logged rating': p.textSecondary,
+          'W': PlateColors.yellow,
+          'D': dropSetText,
+          'F': p.dangerText,
+        };
+        for (final r in rows.entries) {
+          for (final t in ink.entries) {
+            final ratio = contrast(t.value, r.value);
+            expect(ratio, greaterThanOrEqualTo(4.5),
+                reason: '${t.key} on a ${r.key} row is ${ratio.toStringAsFixed(2)}:1');
+          }
+        }
       });
 
       test('plain body text is primary; small print is tertiary', () {

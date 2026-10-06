@@ -13,7 +13,7 @@ void main() {
     test('policy: what counts toward targets, volume, records and hard sets', () {
       Map<SetType, List<bool>> policy() => {
             for (final t in SetType.values)
-              t: [t.countsTowardTarget, t.countsTowardVolume, t.countsForRecords, t.isHardSet],
+              t: [t.countsTowardTarget, t.countsForVolume, t.countsForPr, t.countsAsHardSet],
           };
       expect(policy(), {
         SetType.normal: [true, true, true, true],
@@ -22,6 +22,22 @@ void main() {
         SetType.failure: [true, true, true, true],
       });
       expect(SetType.values.map((t) => t.badge), [null, 'W', 'D', 'F']);
+      expect(SetType.values.map((t) => t.setClass),
+          [SetClass.work, SetClass.warmup, SetClass.drop, SetClass.work],
+          reason: 'failure sets share the working sets\' numbering');
+    });
+
+    test('a warm-up adds nothing to volume; a drop set does', () {
+      SetEntry set(SetType type) => SetEntry(
+          id: type.name,
+          sessionId: 's',
+          exerciseId: 'e',
+          actualReps: 5,
+          actualWeight: 60,
+          setNumber: 1,
+          setType: type);
+      expect([for (final t in SetType.values) set(t).countedVolume], [300, 0, 300, 300]);
+      expect(set(SetType.warmup).volume, 300, reason: 'the raw product stays available');
     });
 
     test('stored names are the CHECK vocabulary; anything else reads as normal', () {

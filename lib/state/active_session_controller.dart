@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
@@ -5,13 +8,29 @@ import 'package:uuid/uuid.dart';
 import '../config/rest_limits.dart';
 import '../db/repositories/session_repository.dart';
 import '../models/exercise.dart';
+import '../models/experience_level.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
 import '../models/set_entry.dart';
+import '../models/set_type.dart';
 import '../models/workout_session.dart';
+import '../services/pr_service.dart';
+import '../services/prefill_policy.dart';
+import '../services/previous_performance.dart';
+import '../services/routine_change_set.dart';
+import '../services/session_clock.dart';
+import '../utils/units.dart';
 
-/// One exercise card in the active session, with the pre-filled "next set"
-/// draft so logging is a single tap when nothing changes.
+/// A row of the set table: one set, or one side of a single-side set
+/// (both sides share the set number).
+typedef SetRowKey = ({int setNumber, Side? side});
+
+/// Reps and weight (kg) the lifter set on a row before logging it.
+typedef RowValues = ({int reps, double weightKg});
+
+/// One exercise card in the active session. Its set table is pre-allocated
+/// from [plan]; each row not yet logged shows the values it would log, so
+/// an unchanged set is a single tap.
 class SessionExercise {
   SessionExercise({
     required this.exercise,
@@ -19,7 +38,17 @@ class SessionExercise {
     required this.draftReps,
     required this.draftWeight,
     required this.restSeconds,
-  });
+    List<SetType>? plan,
+    this.previous,
+    this.lastAnywhere,
+    this.records,
+    this.recordsReady = true,
+  }) : plan = plan ?? _planFor(target, previous) {
+    _planIsFallback = plan == null && target == null && (previous?.structure.isEmpty ?? true);
+  }
+
+  /// Rows a new exercise gets with no target and no history (H1).
+  static const fallbackSets = 3;
 
   final Exercise exercise;
 
@@ -27,14 +56,153 @@ class SessionExercise {
   int restSeconds;
   final RoutineExercise? target;
 
-  /// Every logged entry. A single-side set is two entries (left and right)
-  /// that share a set number.
+  /// Every logged entry, in the order logged. A single-side set is two
+  /// entries (left and right) that share a set number.
   final List<SetEntry> sets = [];
 
+  /// The type each row is planned as, by set number (index 0 is set 1):
+  /// the routine's warm-ups, then its working sets. Without a target it
+  /// repeats last time's sets, or [fallbackSets] normal sets. Rows past the
+  /// plan are normal.
+  final List<SetType> plan;
+
+  /// Whether [plan] is the [fallbackSets] stand-in, which last time's sets
+  /// replace when they arrive.
+  bool _planIsFallback = false;
+
+  /// The workout this exercise was last done in (the routine's first).
+  PreviousSession? previous;
+
+  /// The newest working set of this exercise anywhere.
+  SetEntry? lastAnywhere;
+
+  /// Its personal records before this workout (null when it has none):
+  /// what today's sets are measured against.
+  PrRecords? records;
+
+  /// Whether [records] are known: false until an exercise added
+  /// mid-workout has had its read, or for good when the read failed. Until
+  /// then no set of it is a record, since "no records" would make its
+  /// second set one.
+  bool recordsReady;
+
+  /// The current row's values: what the set dock shows and Log logs.
   int draftReps;
 
   /// Kilograms.
   double draftWeight;
+
+  /// Which prefill rule filled the current row in.
+  PrefillSource draftSource = PrefillSource.defaults;
+
+  /// Bumped on every change to this exercise, so only its card rebuilds
+  /// (`Selector<ActiveSessionController, (SessionExercise, int)>`).
+  int revision = 0;
+
+  /// Logged entries that broke a headline record ([PrKind.headline]);
+  /// their SET cell shows a medal. Worked out again after every change to
+  /// the sets ([ActiveSessionController] replays today's sets on
+  /// [records]).
+  final Set<String> prEntryIds = {};
+
+  /// Every record each logged entry broke, rep maxes included, by entry id.
+  final Map<String, List<PrHit>> prHits = {};
+
+  /// Values the lifter set on rows not logged yet. A row keeps them until
+  /// it is logged, whichever row is current meanwhile.
+  final Map<SetRowKey, RowValues> _edits = {};
+
+  /// The row the lifter made current; null follows the first row not
+  /// logged.
+  SetRowKey? _current;
+
+  /// The row [draftReps] and [draftWeight] were filled in for.
+  SetRowKey? _draftRow;
+
+  /// One identity per row, by set number, so a row keeps its widget state
+  /// (swipe, focus) when the rows above it are removed.
+  final List<Object> _rowTokens = [];
+
+  static List<SetType> _planFor(RoutineExercise? target, PreviousSession? previous) {
+    if (target == null) {
+      final structure = previous?.structure ?? const <SetType>[];
+      return structure.isEmpty
+          ? List.filled(fallbackSets, SetType.normal, growable: true)
+          : [...structure];
+    }
+    return [
+      for (var i = 0; i < target.warmupSets; i++) SetType.warmup,
+      for (var i = 0; i < target.targetSets; i++) SetType.normal,
+    ];
+  }
+
+  /// Warm-ups in the plan: the length of the warm-up ramp.
+  int get plannedWarmups => plan.where((t) => t == SetType.warmup).length;
+
+  /// Whether the current row's values are the lifter's own.
+  bool get draftDirty => _draftRow != null && _edits.containsKey(_draftRow);
+
+  /// Rows in the table: the plan, or as many as the highest set logged.
+  int get rowCount => math.max(plan.length, sets.fold(0, (n, s) => math.max(n, s.setNumber)));
+
+  /// A stable identity for row [setNumber] (1..[rowCount]).
+  Object rowToken(int setNumber) {
+    while (_rowTokens.length < math.max(rowCount, setNumber)) {
+      _rowTokens.add(Object());
+    }
+    return _rowTokens[setNumber - 1];
+  }
+
+  /// The sides of a single-side set in the order they are done: the weaker
+  /// side first (left when none is set).
+  static List<Side> sidesInOrder(Side? weakerSide) {
+    final first = weakerSide ?? Side.left;
+    return [first, first == Side.left ? Side.right : Side.left];
+  }
+
+  /// The table's rows, in order. A single-side exercise has two per set.
+  List<SetRowKey> rowKeys({required bool unilateral, Side? weakerSide}) => [
+        for (var n = 1; n <= rowCount; n++)
+          if (unilateral)
+            for (final side in sidesInOrder(weakerSide)) (setNumber: n, side: side)
+          else
+            (setNumber: n, side: null),
+      ];
+
+  /// The entry logged on [row], or null while it is pending. A two-sided
+  /// row shows any entry of its set; a side row shows that side's entry,
+  /// or a two-sided entry of the set (logged before the exercise became
+  /// single-side).
+  SetEntry? entryFor(SetRowKey row) {
+    SetEntry? any;
+    for (final s in sets) {
+      if (s.setNumber != row.setNumber) continue;
+      if (row.side == null || s.side == row.side) return s;
+      if (s.side == null) any = s;
+    }
+    return any;
+  }
+
+  bool isLogged(SetRowKey row) => entryFor(row) != null;
+
+  /// Whether any row is still to be logged.
+  bool hasPendingRow({required bool unilateral, Side? weakerSide}) =>
+      rowKeys(unilateral: unilateral, weakerSide: weakerSide).any((r) => !isLogged(r));
+
+  /// The row the set dock edits and Log fills: the one the lifter picked,
+  /// else the first row not logged, else a new set after the last.
+  SetRowKey currentRow({required bool unilateral, Side? weakerSide}) {
+    final rows = rowKeys(unilateral: unilateral, weakerSide: weakerSide);
+    final picked = _current;
+    if (picked != null && rows.contains(picked) && !isLogged(picked)) return picked;
+    for (final r in rows) {
+      if (!isLogged(r)) return r;
+    }
+    return (setNumber: rowCount + 1, side: unilateral ? sidesInOrder(weakerSide).first : null);
+  }
+
+  /// The values the lifter set on [row], if any.
+  RowValues? editOf(SetRowKey row) => _edits[row];
 
   /// Entries grouped by set number, in order.
   List<List<SetEntry>> get groups {
@@ -46,37 +214,109 @@ class SessionExercise {
     return [for (final k in keys) map[k]!];
   }
 
-  /// A set counts once it has no side, or both sides are logged.
-  int get completedSets => groups
-      .where((g) => g.any((s) => s.side == null) || g.map((s) => s.side).toSet().length == 2)
-      .length;
+  /// A set is done once it has no side, or both sides are logged.
+  static bool _isDone(List<SetEntry> g) =>
+      g.any((s) => s.side == null) || g.map((s) => s.side).toSet().length == 2;
+
+  /// Working sets done ([SetType.countsTowardTarget]): what the "2/3" badge
+  /// and the target count. Warm-ups and drop sets don't count.
+  int get completedSets =>
+      groups.where((g) => g.first.setType.countsTowardTarget && _isDone(g)).length;
+
+  /// Sets done that count in the workout's totals
+  /// ([SetType.countsForVolume]): everything but warm-ups.
+  int get countedSets =>
+      groups.where((g) => g.first.setType.countsForVolume && _isDone(g)).length;
+
+  /// Volume of the logged sets, warm-ups excluded.
+  double get countedVolume => sets.fold(0.0, (v, s) => v + s.countedVolume);
 
   bool get targetMet => target != null && completedSets >= target!.targetSets;
 
-  /// Set number and side the next tap will log. For single-side exercises
-  /// this alternates weaker side first, then the other side, per set.
-  ({int setNumber, Side? side}) nextSlot({required bool unilateral, Side? weakerSide}) {
-    final gs = groups;
-    if (!unilateral) return (setNumber: (gs.isEmpty ? 0 : gs.last.first.setNumber) + 1, side: null);
-    final first = weakerSide ?? Side.left;
-    if (gs.isNotEmpty) {
-      final last = gs.last;
-      final sides = last.map((s) => s.side).toSet();
-      if (sides.length == 1 && sides.single != null) {
-        final other = sides.single == Side.left ? Side.right : Side.left;
-        return (setNumber: last.first.setNumber, side: other);
-      }
+  /// The type of set [setNumber]: as logged, else as planned, else normal.
+  SetType typeOf(int setNumber) {
+    for (final s in sets) {
+      if (s.setNumber == setNumber) return s.setType;
     }
-    return (setNumber: (gs.isEmpty ? 0 : gs.last.first.setNumber) + 1, side: first);
+    return setNumber >= 1 && setNumber <= plan.length ? plan[setNumber - 1] : SetType.normal;
+  }
+
+  /// Where set [setNumber] lines up with last time: its type, and its place
+  /// among the sets of its kind.
+  SetSlot slotFor(int setNumber, {Side? side}) {
+    final type = typeOf(setNumber);
+    var ordinal = 1;
+    for (var n = 1; n < setNumber; n++) {
+      if (typeOf(n).setClass == type.setClass) ordinal++;
+    }
+    return SetSlot(setNumber: setNumber, type: type, ordinal: ordinal, side: side);
+  }
+
+  /// Today's logged entry at the [ordinal]-th row of [setClass] on [side]:
+  /// rows count whether logged or not, so a row logged out of order lines
+  /// up with its own place in the table. Side matching follows [entryAt].
+  SetEntry? loggedAtSlot(SetClass setClass, int ordinal, Side? side) {
+    if (ordinal < 1) return null;
+    var seen = 0;
+    for (var n = 1; n <= rowCount; n++) {
+      if (typeOf(n).setClass != setClass || ++seen < ordinal) continue;
+      final group = [for (final s in sets) if (s.setNumber == n) s];
+      return group.where((s) => s.side == side).firstOrNull ??
+          group.where((s) => s.side == null).firstOrNull ??
+          group.firstOrNull;
+    }
+    return null;
+  }
+
+  /// How the set is named on screen: normal sets are numbered among the
+  /// normal sets only (W W 1 2 3 F), the others show their letter.
+  String labelFor(int setNumber) {
+    final type = typeOf(setNumber);
+    if (type != SetType.normal) return type.badge!;
+    var n = 0;
+    for (var i = 1; i <= setNumber; i++) {
+      if (typeOf(i) == SetType.normal) n++;
+    }
+    return '$n';
+  }
+
+  /// The row the next log fills ([currentRow]).
+  SetRowKey nextSlot({required bool unilateral, Side? weakerSide}) =>
+      currentRow(unilateral: unilateral, weakerSide: weakerSide);
+
+  /// [nextSlot] with its type and place: what the draft is for.
+  SetSlot nextSetSlot({required bool unilateral, Side? weakerSide}) {
+    final next = nextSlot(unilateral: unilateral, weakerSide: weakerSide);
+    return slotFor(next.setNumber, side: next.side);
+  }
+
+  /// Makes the plan cover every row, so a row can be changed in place.
+  void _padPlan() {
+    while (plan.length < rowCount) {
+      plan.add(typeOf(plan.length + 1));
+    }
   }
 }
 
-/// A set [ActiveSessionController.logNext] has put on screen, and how its
-/// write went.
-class LogOutcome {
-  const LogOutcome._({this.entry, this.restSeconds, required this.saved});
+/// Reads "last time" for exercises added mid-workout.
+typedef PreviousLookup = Future<PreviousPerformance> Function(Set<String> exerciseIds);
 
-  /// The new entry, or null when the draft was invalid and nothing was logged.
+/// Reads personal records for exercises added mid-workout.
+typedef PrLookup = Future<PrBaseline> Function(Set<String> exerciseIds);
+
+/// A set [ActiveSessionController.logNext] or [ActiveSessionController.logRow]
+/// has put on screen, and how its write went.
+class LogOutcome {
+  const LogOutcome._({
+    this.entry,
+    this.restSeconds,
+    required this.saved,
+    this.records = const [],
+    this.resumed = false,
+  });
+
+  /// The new entry, or null when the values were invalid and nothing was
+  /// logged.
   final SetEntry? entry;
 
   /// Rest to start now, or null: no rest after the first side of a
@@ -86,89 +326,289 @@ class LogOutcome {
   /// Completes with null once the set is stored, or with a message to show
   /// when it wasn't (the set has then been taken back off the screen).
   final Future<String?> saved;
+
+  /// The headline records the set broke, the one to name first first
+  /// ([PrService.headline]); empty for most sets.
+  final List<PrHit> records;
+
+  /// The workout was paused, and logging resumed it.
+  final bool resumed;
+}
+
+/// A log [ActiveSessionController.undoLastLog] took back.
+class UndoneLog {
+  const UndoneLog._({required this.exercise, required this.entry, required this.saved});
+
+  final SessionExercise exercise;
+
+  /// The entry as it was logged; its row is to do again.
+  final SetEntry entry;
+
+  /// Completes with null once the entry is deleted, or with a message when
+  /// the delete failed (the set is then logged again, as the database has
+  /// it).
+  final Future<String?> saved;
+}
+
+/// A set taken out of the table, kept so Undo can put it back.
+class RemovedSet {
+  RemovedSet._({
+    required this.exercise,
+    required this.setNumber,
+    required this.entries,
+    required this.plannedType,
+    required this.token,
+    required this.edits,
+    required this.saved,
+  });
+
+  final SessionExercise exercise;
+  final int setNumber;
+
+  /// The logged entries it had (none for a row not logged yet).
+  final List<SetEntry> entries;
+
+  /// Its row in the plan, or null when it was past the plan.
+  final SetType? plannedType;
+  final Object? token;
+  final Map<Side?, RowValues> edits;
+
+  /// Completes with null once the database agrees, or with a message when
+  /// the delete failed (the set is then back in the table).
+  final Future<String?> saved;
+
+  bool get wasLogged => entries.isNotEmpty;
 }
 
 /// Drives a workout in progress. The session row is written when the workout
 /// starts and each set is written as it is logged, so nothing is lost if the
 /// app is closed mid-workout; such a session can be resumed later.
+///
+/// One row is current at a time ([focusedExercise], then its
+/// [SessionExercise.currentRow]): the set dock edits and logs it. Logging
+/// any row moves the focus to the next row still to do.
 class ActiveSessionController extends ChangeNotifier {
-  ActiveSessionController._(this._repo, this.session, this.title, this.exercises);
+  ActiveSessionController._(this._repo, this._session, this.title, this.exercises)
+      : _timing = SessionClock.of(_session);
 
   static const _uuid = Uuid();
 
   final SessionRepository _repo;
-  final WorkoutSession session;
+  final WorkoutSession _session;
+
+  /// Start, pauses and the last activity: the honest duration.
+  final SessionClock _timing;
   final String title;
   final List<SessionExercise> exercises;
-  final Map<String, SetEntry> _lastSets = {};
+
+  /// The workout as it is now, its clock included.
+  WorkoutSession get session => _session.copyWith(
+        date: _timing.start,
+        pausedAt: () => _timing.pausedAt,
+        pausedSeconds: _timing.pausedSeconds,
+        lastActiveAt: () => _timing.lastActiveAt,
+      );
+
+  /// The exercise as currently edited (single side and weaker side can
+  /// change mid-workout), by id; the screen points it at the library.
+  Exercise? Function(String exerciseId)? resolveExercise;
+
+  /// "Last time" for exercises added mid-workout; null in tests that don't
+  /// need history.
+  PreviousLookup? _lookup;
+
+  /// Personal records for exercises added mid-workout.
+  PrLookup? _lookupRecords;
+
+  /// The unit drafts are snapped to when prefill moves a weight.
+  WeightUnit unit = WeightUnit.kg;
+  PrefillFrom _prefillFrom = PrefillFrom.lastTime;
+
+  /// Rest after a warm-up, at most the exercise's own rest.
+  int _warmupRest = RestLimits.warmup;
+  bool _disposed = false;
 
   /// Rest for an exercise that has no routine target (freeform, added
   /// mid-workout, or found only in the sets of a resumed workout).
   int Function(Exercise exercise) _restFor = _fallbackRest;
   bool _closed = false;
 
+  SessionExercise? _focused;
+
+  /// Bumped when exercises are added or removed, so the list rebuilds only
+  /// then.
+  int listRevision = 0;
+
   /// Exercises with a set being written; a second tap meanwhile is ignored.
   final Set<SessionExercise> _inFlight = {};
+
+  /// Exercises whose last log is being taken back ([undoLastLog]); nothing
+  /// logs on them until the database agrees, so a delete that fails can
+  /// always put its set back.
+  final Set<SessionExercise> _undoing = {};
+
+  /// Where the focus was before each log, by entry id: undoing that log goes
+  /// back there.
+  final Map<String, (SessionExercise, SetRowKey)> _focusBefore = {};
 
   /// Inserts still running, by entry id. Each completes with whether the set
   /// was stored.
   final Map<String, Future<bool>> _pendingSaves = {};
 
+  /// Other writes still running (deletes, restores, corrections), so
+  /// finishing waits for them.
+  final Set<Future<void>> _writes = {};
+
+  /// The order entries were logged in, by id: the effort row rates the
+  /// newest.
+  final Map<String, int> _logOrder = {};
+  int _nextLog = 0;
+
   /// Bumped per rating, by entry id, so a failed rating only rolls back if
   /// no newer one has replaced it.
   final Map<String, int> _ratingVersions = {};
 
-  /// The RPE last known to be in the database, by entry id, for entries
+  /// The rating last known to be in the database, by entry id, for entries
   /// that have been rated. A failed rating rolls back to it, not to what was
   /// on screen, which may have been another rating still being written.
-  final Map<String, double?> _storedRpe = {};
+  final Map<String, (double?, Effort?)> _storedRating = {};
 
-  bool get isFreeform => session.routineId == null;
-  int get totalSets => exercises.fold(0, (n, e) => n + e.completedSets);
+  bool get isFreeform => _session.routineId == null;
+
+  /// Sets done, warm-ups excluded ([SessionExercise.countedSets]).
+  int get totalSets => exercises.fold(0, (n, e) => n + e.countedSets);
   bool get hasEntries => exercises.any((e) => e.sets.isNotEmpty);
-  double get totalVolume => exercises.fold(
-      0.0, (v, e) => v + e.sets.fold(0.0, (w, s) => w + s.volume));
+
+  /// Volume lifted, warm-ups excluded.
+  double get totalVolume => exercises.fold(0.0, (v, e) => v + e.countedVolume);
+
+  /// Working sets the routine planned that aren't logged yet (a
+  /// single-side set until both sides are): what the finish dialog warns
+  /// about. Rows taken out of the table don't count, rows added do;
+  /// exercises without a target (freeform, added) plan nothing.
+  int get plannedSetsNotLogged {
+    var n = 0;
+    for (final e in exercises) {
+      if (e.target == null) continue;
+      final ex = exerciseOf(e);
+      final pending = {
+        for (final r in e.rowKeys(unilateral: ex.isUnilateral, weakerSide: ex.weakerSide))
+          if (!e.isLogged(r)) r.setNumber,
+      };
+      n += pending.where((setNumber) => e.typeOf(setNumber).countsTowardTarget).length;
+    }
+    return n;
+  }
+
+  /// Every exercise's table as it stands: its rows' types, its rest, and
+  /// the routine item it came from. The summary needs it for the routine's
+  /// change set (rows the lifter added, removed or retyped), which the
+  /// stored sets can't show.
+  SessionPlan get finalPlan => SessionPlan([
+        for (final e in exercises)
+          PlannedExercise(
+            exerciseId: e.exercise.id,
+            itemId: e.target?.id,
+            rows: [for (var n = 1; n <= e.rowCount; n++) e.typeOf(n)],
+            restSeconds: e.restSeconds,
+          ),
+      ]);
 
   static int _fallbackRest(Exercise _) => RestLimits.fallback;
 
-  static SessionExercise _fromItem(Exercise e, RoutineExercise item) => SessionExercise(
+  static SessionExercise _fromItem(
+    Exercise e,
+    RoutineExercise item,
+    PreviousPerformance previous,
+    PrBaseline records,
+  ) =>
+      SessionExercise(
         exercise: e,
         target: item,
         draftReps: item.targetReps,
         draftWeight: item.targetWeight,
         restSeconds: item.restSeconds,
+        previous: previous.forExercise(e.id),
+        lastAnywhere: previous.lastAnywhere(e.id),
+        records: records.forExercise(e.id),
+        recordsReady: records.available,
       );
 
+  /// Starts a workout of [routine] ([items]), or a freeform one. Drafts are
+  /// pre-filled from [previous] ("last time", see [PrefillPolicy.seedFor]);
+  /// exercises added later get theirs from [lookupPrevious]. Sets are
+  /// measured for personal records against [records] (and, for exercises
+  /// added later, [lookupRecords]); [PrBaseline.unavailable] measures none.
+  ///
+  /// [freeExercises] start on the table with no target, after [items]:
+  /// each repeats its sets in [previous] ("Repeat workout", where
+  /// [previous] is the workout repeated). [title] names a workout that has
+  /// no [routine] (stored as the session's name).
   static Future<ActiveSessionController> start({
     required SessionRepository repo,
     Routine? routine,
     List<RoutineExercise> items = const [],
+    List<String> freeExercises = const [],
+    String? title,
     required Map<String, Exercise> library,
-    Map<String, SetEntry> lastSetByExercise = const {},
+    PreviousPerformance previous = PreviousPerformance.empty,
+    PreviousLookup? lookupPrevious,
+    PrBaseline records = PrBaseline.empty,
+    PrLookup? lookupRecords,
     int Function(Exercise exercise) restFor = _fallbackRest,
+    int warmupRestSeconds = RestLimits.warmup,
+    WeightUnit unit = WeightUnit.kg,
+    PrefillFrom prefillFrom = PrefillFrom.lastTime,
   }) async {
     final session = WorkoutSession(
       id: _uuid.v4(),
       date: clock.now(),
       durationSeconds: 0,
       routineId: routine?.id,
-      name: routine?.name,
+      name: routine?.name ?? title,
     );
     await repo.insertSession(session);
 
     final exercises = <SessionExercise>[
       for (final item in items)
-        if (library[item.exerciseId] != null) _fromItem(library[item.exerciseId]!, item),
+        if (library[item.exerciseId] != null)
+          _fromItem(library[item.exerciseId]!, item, previous, records),
     ];
+    for (final id in freeExercises) {
+      final e = library[id];
+      if (e == null || exercises.any((x) => x.exercise.id == id)) continue;
+      exercises.add(SessionExercise(
+        exercise: e,
+        draftReps: PrefillPolicy.defaultReps,
+        draftWeight: PrefillPolicy.defaultWeightKg,
+        restSeconds: restFor(e),
+        previous: previous.forExercise(id),
+        lastAnywhere: previous.lastAnywhere(id),
+        records: records.forExercise(id),
+        recordsReady: records.available,
+      ));
+    }
     final c = ActiveSessionController._(
-        repo, session, routine?.name ?? 'Freeform workout', exercises);
-    c._lastSets.addAll(lastSetByExercise);
-    c._restFor = restFor;
+        repo, session, routine?.name ?? title ?? 'Freeform workout', exercises)
+      .._configure(
+        lookup: lookupPrevious,
+        lookupRecords: lookupRecords,
+        restFor: restFor,
+        warmupRest: warmupRestSeconds,
+        unit: unit,
+        prefillFrom: prefillFrom,
+      );
+    exercises.forEach(c._reseed);
+    c._focused = c._firstWithPendingRow() ?? exercises.firstOrNull;
     return c;
   }
 
   /// Rebuilds an interrupted workout: the routine's exercises (if the routine
-  /// still exists) plus any other exercise that already has sets.
+  /// still exists) plus any other exercise that already has sets. [previous]
+  /// and [records] come from finished workouts only, so this one is never
+  /// its own "last time" or its own record to beat; its sets so far are
+  /// measured again on top of [records]. Its clock (pauses, last activity)
+  /// carries on from [session].
   static ActiveSessionController resume({
     required SessionRepository repo,
     required WorkoutSession session,
@@ -176,12 +616,19 @@ class ActiveSessionController extends ChangeNotifier {
     Routine? routine,
     List<RoutineExercise> items = const [],
     required Map<String, Exercise> library,
-    Map<String, SetEntry> lastSetByExercise = const {},
+    PreviousPerformance previous = PreviousPerformance.empty,
+    PreviousLookup? lookupPrevious,
+    PrBaseline records = PrBaseline.empty,
+    PrLookup? lookupRecords,
     int Function(Exercise exercise) restFor = _fallbackRest,
+    int warmupRestSeconds = RestLimits.warmup,
+    WeightUnit unit = WeightUnit.kg,
+    PrefillFrom prefillFrom = PrefillFrom.lastTime,
   }) {
     final exercises = <SessionExercise>[
       for (final item in items)
-        if (library[item.exerciseId] != null) _fromItem(library[item.exerciseId]!, item),
+        if (library[item.exerciseId] != null)
+          _fromItem(library[item.exerciseId]!, item, previous, records),
     ];
     final sorted = [...sets]..sort((a, b) => a.setNumber.compareTo(b.setNumber));
     for (final s in sorted) {
@@ -194,100 +641,465 @@ class ActiveSessionController extends ChangeNotifier {
           draftReps: s.actualReps,
           draftWeight: s.actualWeight,
           restSeconds: restFor(e),
+          previous: previous.forExercise(e.id),
+          lastAnywhere: previous.lastAnywhere(e.id),
+          records: records.forExercise(e.id),
+          recordsReady: records.available,
         );
         exercises.add(ex);
       }
       ex.sets.add(s);
-      // Carry on from the last logged numbers.
-      ex.draftReps = s.actualReps;
-      ex.draftWeight = s.actualWeight;
     }
     final c = ActiveSessionController._(
-        repo, session, routine?.name ?? 'Freeform workout', exercises);
-    c._lastSets.addAll(lastSetByExercise);
-    c._restFor = restFor;
+        repo, session, routine?.name ?? session.name ?? 'Freeform workout', exercises)
+      .._configure(
+        lookup: lookupPrevious,
+        lookupRecords: lookupRecords,
+        restFor: restFor,
+        warmupRest: warmupRestSeconds,
+        unit: unit,
+        prefillFrom: prefillFrom,
+      );
+    // The effort row rates the set logged last before the interruption.
+    final byTime = [for (final e in exercises) ...e.sets]
+      ..sort((a, b) => (a.loggedAt ?? session.date).compareTo(b.loggedAt ?? session.date));
+    for (final s in byTime) {
+      c._logOrder[s.id] = c._nextLog++;
+    }
+    // The medals of the sets logged so far.
+    exercises.forEach(c._recomputePrs);
+    // Carries on from the sets logged so far (prefill rule 4).
+    exercises.forEach(c._reseed);
+    c._focused = c._firstWithPendingRow() ?? exercises.firstOrNull;
     return c;
   }
 
+  void _configure({
+    required PreviousLookup? lookup,
+    required PrLookup? lookupRecords,
+    required int Function(Exercise exercise) restFor,
+    required int warmupRest,
+    required WeightUnit unit,
+    required PrefillFrom prefillFrom,
+  }) {
+    _lookup = lookup;
+    _lookupRecords = lookupRecords;
+    _restFor = restFor;
+    _warmupRest = warmupRest;
+    this.unit = unit;
+    _prefillFrom = prefillFrom;
+  }
+
+  /// [e]'s exercise as currently edited ([resolveExercise]).
+  Exercise exerciseOf(SessionExercise e) => resolveExercise?.call(e.exercise.id) ?? e.exercise;
+
+  bool _hasPending(SessionExercise e, [Exercise? exercise]) {
+    final ex = exercise ?? exerciseOf(e);
+    return e.hasPendingRow(unilateral: ex.isUnilateral, weakerSide: ex.weakerSide);
+  }
+
+  SessionExercise? _firstWithPendingRow() => exercises.where(_hasPending).firstOrNull;
+
+  /// The exercise whose current row the set dock shows; null when the
+  /// workout has no exercises.
+  SessionExercise? get focusedExercise {
+    final f = _focused;
+    if (f != null && exercises.contains(f)) return f;
+    return _firstWithPendingRow() ?? exercises.lastOrNull;
+  }
+
+  /// [e]'s current row, for [e]'s exercise as currently edited.
+  SetRowKey currentRowOf(SessionExercise e, {Exercise? exercise}) {
+    final ex = exercise ?? exerciseOf(e);
+    return e.currentRow(unilateral: ex.isUnilateral, weakerSide: ex.weakerSide);
+  }
+
+  /// Whether [row] of [e] is the one the set dock shows.
+  bool isCurrent(SessionExercise e, SetRowKey row, {Exercise? exercise}) =>
+      identical(focusedExercise, e) && currentRowOf(e, exercise: exercise) == row;
+
+  /// What [row] of [e] shows while it is pending, and logs when ticked:
+  /// the lifter's values for it, else [PrefillPolicy.seedFor]'s.
+  DraftSeed rowValues(SessionExercise e, SetRowKey row, {Exercise? exercise}) {
+    final ex = exercise ?? exerciseOf(e);
+    final edit = e._edits[row];
+    return PrefillPolicy.seedFor(
+      slot: e.slotFor(row.setNumber, side: row.side),
+      today: e.sets,
+      todayAt: e.loggedAtSlot,
+      previous: e.previous,
+      lastAnywhere: e.lastAnywhere,
+      target: e.target,
+      plannedWarmups: e.plannedWarmups,
+      unit: unit,
+      prefillFrom: _prefillFrom,
+      edited: edit == null
+          ? null
+          : DraftSeed(reps: edit.reps, weightKg: edit.weightKg, source: PrefillSource.userEdit),
+      floorKg: emptyBarKg(ex, unit),
+    );
+  }
+
+  /// Fills in [e]'s draft for its current row (the lifter's values for it,
+  /// else [PrefillPolicy.seedFor]'s). [exercise] is the exercise as
+  /// currently edited.
+  void _reseed(SessionExercise e, [Exercise? exercise]) {
+    final ex = exercise ?? exerciseOf(e);
+    final row = currentRowOf(e, exercise: ex);
+    final seed = rowValues(e, row, exercise: ex);
+    e
+      .._draftRow = row
+      ..draftReps = seed.reps
+      ..draftWeight = seed.weightKg
+      ..draftSource = seed.source;
+  }
+
+  /// The lightest a barbell lift can be loaded (the empty bar), so warm-ups
+  /// never go below it; 0 for everything else.
+  static double emptyBarKg(Exercise e, WeightUnit unit) =>
+      e.equipmentType == 'Barbell' ? unit.toKg(unit == WeightUnit.kg ? 20 : 45) : 0;
+
+  /// Bumps the revision of each of [changed] and tells the screen.
+  void _changed(Iterable<SessionExercise?> changed) {
+    for (final e in changed) {
+      if (e != null) e.revision++;
+    }
+    if (!_disposed) notifyListeners();
+  }
+
+  void _setFocus(SessionExercise e) {
+    final old = focusedExercise;
+    _focused = e;
+    if (!identical(old, e)) {
+      old?.revision++;
+      e.revision++;
+    }
+  }
+
+  /// Adds [e] with drafts from what is known now, then fills in its "last
+  /// time" once [lookupPrevious] (see [start]) has read it. It gets the
+  /// focus when nothing else has a row to do.
   void addExercise(Exercise e) {
     if (exercises.any((x) => x.exercise.id == e.id)) return;
-    final last = _lastSets[e.id];
-    exercises.add(SessionExercise(
+    final lookupRecords = _lookupRecords;
+    final added = SessionExercise(
       exercise: e,
-      draftReps: last?.actualReps ?? 10,
-      draftWeight: last?.actualWeight ?? 0,
+      draftReps: PrefillPolicy.defaultReps,
+      draftWeight: PrefillPolicy.defaultWeightKg,
       restSeconds: _restFor(e),
-    ));
-    notifyListeners();
+      // With nothing to read them from, it has none.
+      recordsReady: lookupRecords == null,
+    );
+    final focused = focusedExercise;
+    exercises.add(added);
+    listRevision++;
+    _reseed(added);
+    if (focused == null || !_hasPending(focused)) _setFocus(added);
+    _changed([added]);
+    final lookup = _lookup;
+    if (lookup != null) unawaited(_fillPrevious(added, lookup));
+    if (lookupRecords != null) unawaited(_fillRecords(added, lookupRecords));
+  }
+
+  /// Gives [e] its personal records once [lookup] has read them, and
+  /// measures any sets it already has against them (silently: the moment
+  /// for a toast has passed). If the read fails, none of its sets is a
+  /// record.
+  Future<void> _fillRecords(SessionExercise e, PrLookup lookup) async {
+    final PrBaseline found;
+    try {
+      found = await lookup({e.exercise.id});
+    } catch (err) {
+      debugPrint('Couldn\'t read the records of ${e.exercise.name}: $err');
+      return;
+    }
+    if (_disposed || !exercises.contains(e)) return;
+    e
+      ..records = found.forExercise(e.exercise.id)
+      ..recordsReady = found.available;
+    _recomputePrs(e);
+    _changed([e]);
+  }
+
+  /// Measures [e]'s sets today, in the order they were logged, against its
+  /// records before today: which set broke which record. The first set
+  /// ever of an exercise (or a side) is a baseline. Run after every change
+  /// to [e]'s sets, so editing, retyping or deleting a set moves or clears
+  /// its medal. Nothing is a record while its records are unknown
+  /// ([SessionExercise.recordsReady]).
+  void _recomputePrs(SessionExercise e) {
+    if (!e.recordsReady) {
+      e.prHits.clear();
+      e.prEntryIds.clear();
+      return;
+    }
+    final book = e.records?.copy() ?? PrRecords();
+    DateTime at(SetEntry s) => s.loggedAt ?? _timing.start;
+    final ordered = [...e.sets]
+      ..sort((a, b) {
+        final byTime = at(a).compareTo(at(b));
+        return byTime != 0 ? byTime : (_logOrder[a.id] ?? -1).compareTo(_logOrder[b.id] ?? -1);
+      });
+    e.prHits.clear();
+    e.prEntryIds.clear();
+    for (final s in ordered) {
+      final hits = book.record(s, at(s));
+      if (hits.isEmpty) continue;
+      e.prHits[s.id] = hits;
+      if (PrService.headline(hits) != null) e.prEntryIds.add(s.id);
+    }
+  }
+
+  /// The headline records entry [entryId] of [e] broke, the one to name
+  /// first first.
+  List<PrHit> recordsOf(SessionExercise e, String entryId) {
+    final hits = [...?e.prHits[entryId]?.where((h) => h.kind.headline)]
+      ..sort((a, b) => a.kind.index.compareTo(b.kind.index));
+    return hits;
+  }
+
+  /// The heaviest [e] has done for at least [minReps] reps in finished
+  /// workouts (on [side], as records count sides): the PREVIOUS cell's
+  /// "Best: 65 × 8". Null when there is none.
+  PrSet? bestSet(SessionExercise e, {required int minReps, Side? side}) =>
+      e.recordsReady ? e.records?.repMax(minReps, side: side) : null;
+
+  Future<void> _fillPrevious(SessionExercise e, PreviousLookup lookup) async {
+    final PreviousPerformance found;
+    try {
+      found = await lookup({e.exercise.id});
+    } catch (err) {
+      debugPrint('Couldn\'t read last time for ${e.exercise.name}: $err');
+      return;
+    }
+    if (_disposed || !exercises.contains(e)) return;
+    e
+      ..previous = found.forExercise(e.exercise.id)
+      ..lastAnywhere = found.lastAnywhere(e.exercise.id);
+    // Last time's sets, warm-ups and all, in place of the stand-in rows,
+    // unless sets are logged or the rows were changed meanwhile.
+    final structure = e.previous?.structure ?? const <SetType>[];
+    if (e.sets.isEmpty && e._planIsFallback && structure.isNotEmpty) {
+      e.plan
+        ..clear()
+        ..addAll(structure);
+      e._planIsFallback = false;
+      e._edits.removeWhere((row, _) => row.setNumber > e.plan.length);
+    }
+    _reseed(e);
+    _changed([e]);
   }
 
   void setRest(SessionExercise e, int seconds) {
     e.restSeconds = seconds;
-    notifyListeners();
+    _changed([e]);
   }
 
   void removeExercise(SessionExercise e) {
     if (e.sets.isNotEmpty) return;
+    final wasFocused = identical(focusedExercise, e);
     exercises.remove(e);
-    notifyListeners();
+    listRevision++;
+    if (wasFocused) {
+      _focused = null;
+      final next = focusedExercise;
+      if (next != null) _setFocus(next);
+    }
+    _changed([focusedExercise]);
   }
 
-  void updateDraft(SessionExercise e, {int? reps, double? weight}) {
-    if (reps != null) e.draftReps = reps;
-    if (weight != null) e.draftWeight = weight;
-    notifyListeners();
+  /// Makes [row] of [e] current: the set dock loads its values. A logged
+  /// row can't be current.
+  void focusRow(SessionExercise e, SetRowKey row, {Exercise? exercise}) {
+    if (e.isLogged(row)) return;
+    e._current = row;
+    _setFocus(e);
+    _reseed(e, exercise);
+    _changed([e]);
   }
 
-  /// Logs the draft into the next slot of [e]: the next set number, or for a
-  /// single-side exercise the other side of the current set. The slot is
-  /// worked out now, from the sets already logged, not when the card was
-  /// built. [exercise] is the exercise as currently edited (single-side
-  /// and weaker side can change mid-workout); it defaults to [e]'s.
+  /// The current row of [e] and the values it shows, read now: what the set
+  /// dock displays and steps from.
+  DraftSeed draftOf(SessionExercise e, {Exercise? exercise}) =>
+      rowValues(e, currentRowOf(e, exercise: exercise), exercise: exercise);
+
+  /// The lifter changes the current row's values (or [row]'s, a row not
+  /// logged yet): they stay as set until that row is logged.
+  void updateDraft(
+    SessionExercise e, {
+    int? reps,
+    double? weight,
+    Exercise? exercise,
+    SetRowKey? row,
+  }) {
+    final current = currentRowOf(e, exercise: exercise);
+    if (row != null && row != current) {
+      // A value typed for a row that is no longer current (the dialog was
+      // open while the focus moved): it still goes to that row.
+      if (e.isLogged(row)) return;
+      final shown = rowValues(e, row, exercise: exercise);
+      e._edits[row] = (reps: reps ?? shown.reps, weightKg: weight ?? shown.weightKg);
+      _changed([e]);
+      return;
+    }
+    if (current != e._draftRow) _reseed(e, exercise);
+    final next = (reps: reps ?? e.draftReps, weightKg: weight ?? e.draftWeight);
+    e._edits[current] = next;
+    e
+      ..draftReps = next.reps
+      ..draftWeight = next.weightKg
+      ..draftSource = PrefillSource.userEdit;
+    _changed([e]);
+  }
+
+  /// Copies last time's set ([entry], the PREVIOUS cell) into [row] and
+  /// makes it current.
+  void copyToRow(SessionExercise e, SetRowKey row, SetEntry entry, {Exercise? exercise}) {
+    if (e.isLogged(row)) return;
+    e._edits[row] = (reps: entry.actualReps, weightKg: entry.actualWeight);
+    focusRow(e, row, exercise: exercise);
+  }
+
+  /// Adds a normal set at the end of [e]'s table and makes it current.
+  void addSet(SessionExercise e, {Exercise? exercise}) {
+    final ex = exercise ?? exerciseOf(e);
+    e
+      .._padPlan()
+      ..plan.add(SetType.normal)
+      .._planIsFallback = false;
+    e._current = (
+      setNumber: e.rowCount,
+      side: ex.isUnilateral ? SessionExercise.sidesInOrder(ex.weakerSide).first : null,
+    );
+    _setFocus(e);
+    _reseed(e, ex);
+    _changed([e]);
+  }
+
+  /// Logs [e]'s current row with the dock's values: the next set number, or
+  /// for a single-side exercise the other side of the current set unless
+  /// the lifter picked another row. The row is worked out now, not when
+  /// the screen was built. [exercise] is the exercise as currently edited
+  /// (single-side and weaker side can change mid-workout); it defaults to
+  /// [exerciseOf].
   ///
   /// The set shows at once and is rolled back if the write fails. Returns
   /// null, logging nothing, while an earlier set of [e] is still being
   /// written, so a double tap logs one set.
   LogOutcome? logNext(SessionExercise e, {Exercise? exercise}) {
-    if (_inFlight.contains(e)) return null;
-    final error = e.draftReps <= 0
+    final ex = exercise ?? exerciseOf(e);
+    return _log(e, currentRowOf(e, exercise: ex), ex);
+  }
+
+  /// Logs [row] of [e] with the values it shows ([rowValues]), whichever row
+  /// is current: the ✓ on any pending row. Returns null, logging nothing,
+  /// for a row already logged (a ✓ is not a toggle) or while a set of [e]
+  /// is being written.
+  LogOutcome? logRow(SessionExercise e, SetRowKey row, {Exercise? exercise}) =>
+      _log(e, row, exercise ?? exerciseOf(e));
+
+  LogOutcome? _log(SessionExercise e, SetRowKey row, Exercise ex) {
+    if (_inFlight.contains(e) || _undoing.contains(e) || e.isLogged(row)) return null;
+    final values = rowValues(e, row, exercise: ex);
+    final error = values.reps <= 0
         ? 'Reps must be at least 1.'
-        : e.draftWeight < 0
+        : values.weightKg < 0
             ? 'Weight can\'t be negative.'
             : null;
     if (error != null) return LogOutcome._(saved: Future.value(error));
 
-    final ex = exercise ?? e.exercise;
-    final slot = e.nextSlot(unilateral: ex.isUnilateral, weakerSide: ex.weakerSide);
-    final firstSide = slot.side != null && !e.sets.any((s) => s.setNumber == slot.setNumber);
+    final slot = e.slotFor(row.setNumber, side: row.side);
+    final firstSide = row.side != null && !e.sets.any((s) => s.setNumber == row.setNumber);
+    final now = clock.now();
+    // Logging while paused resumes the workout: the lifter is clearly back.
+    final resumed = _timing.resume(now);
+    _timing.touch(now);
     final entry = SetEntry(
       id: _uuid.v4(),
-      sessionId: session.id,
+      sessionId: _session.id,
       exerciseId: e.exercise.id,
-      actualReps: e.draftReps,
-      actualWeight: e.draftWeight,
-      setNumber: slot.setNumber,
-      side: slot.side,
-      loggedAt: clock.now(),
+      actualReps: values.reps,
+      actualWeight: values.weightKg,
+      setNumber: row.setNumber,
+      side: row.side,
+      setType: slot.type,
+      loggedAt: now,
     );
+    final wasFocused = focusedExercise;
+    if (wasFocused != null) _focusBefore[entry.id] = (wasFocused, currentRowOf(wasFocused));
     e.sets.add(entry);
+    _logOrder[entry.id] = _nextLog++;
+    _recomputePrs(e);
+    final records = recordsOf(e, entry.id);
+    final edit = e._edits.remove(row);
     _inFlight.add(e);
-    notifyListeners();
+    _advanceFrom(e, row, ex);
+    _reseed(e, ex);
+    final focusNow = focusedExercise;
+    if (focusNow != null && !identical(focusNow, e)) _reseed(focusNow);
+    _changed([e, wasFocused, focusNow]);
 
     final stored = _insert(entry).whenComplete(() {
       _inFlight.remove(e);
       _pendingSaves.remove(entry.id);
     });
     _pendingSaves[entry.id] = stored;
+    // After the insert, which stamps the activity too.
+    if (resumed) _saveClock();
+    final rest = entry.setType == SetType.warmup ? math.min(_warmupRest, e.restSeconds) : e.restSeconds;
     return LogOutcome._(
       entry: entry,
-      restSeconds: firstSide ? null : e.restSeconds,
+      restSeconds: firstSide ? null : rest,
+      records: records,
+      resumed: resumed,
       saved: stored.then((ok) {
         if (ok) return null;
-        e.sets.removeWhere((s) => s.id == entry.id);
-        notifyListeners();
+        final i = e.sets.indexWhere((s) => s.id == entry.id);
+        // Gone already: deleted while it was being written.
+        if (i < 0 || _disposed) return 'Couldn\'t save that set. Please try again.';
+        final failed = e.sets.removeAt(i);
+        _logOrder.remove(entry.id);
+        _focusBefore.remove(entry.id);
+        _recomputePrs(e);
+        final back = (setNumber: failed.setNumber, side: failed.side);
+        if (edit != null) e._edits[back] = edit;
+        // Back to the set that failed, as it was, unless the lifter has
+        // changed the current row since.
+        final focused = focusedExercise;
+        if (focused == null || !focused.draftDirty) {
+          e._current = back;
+          _setFocus(e);
+        }
+        _reseed(e);
+        _changed([e, focused]);
         return 'Couldn\'t save that set. Please try again.';
       }),
     );
+  }
+
+  /// After [row] of [e] is logged: the other side of the same set if it is
+  /// still to do (single-side sets are done side after side, whichever
+  /// came first), else the next row still to do after it, then one before
+  /// it, then the first row to do of the exercises that follow. When every
+  /// row is done the focus stays, on a new set after the last.
+  void _advanceFrom(SessionExercise e, SetRowKey row, Exercise ex) {
+    final rows = e.rowKeys(unilateral: ex.isUnilateral, weakerSide: ex.weakerSide);
+    final i = rows.indexOf(row);
+    final otherSide = row.side == null
+        ? null
+        : rows.where((r) => r.setNumber == row.setNumber && r.side != row.side).firstOrNull;
+    final next = [?otherSide, ...rows.skip(i + 1), ...rows.take(math.max(i, 0))]
+        .where((r) => !e.isLogged(r))
+        .firstOrNull;
+    if (next != null) {
+      e._current = next;
+      _setFocus(e);
+      return;
+    }
+    e._current = null;
+    final at = exercises.indexOf(e);
+    final others = [...exercises.skip(at + 1), ...exercises.take(math.max(at, 0))];
+    _setFocus(others.where(_hasPending).firstOrNull ?? e);
   }
 
   Future<bool> _insert(SetEntry entry) async {
@@ -299,39 +1111,162 @@ class ActiveSessionController extends ChangeNotifier {
     }
   }
 
+  /// Waits for every write under way, so the next one sees their rows.
+  /// Both lists are read now, so a write [_track] adds next never waits
+  /// for itself.
+  Future<void> _settle() => Future.wait([..._pendingSaves.values, ..._writes]);
+
+  /// Runs [write] after the writes under way, and lets [finish] wait for it.
+  Future<T> _track<T>(Future<T> Function() write) {
+    final run = _settle().then((_) => write());
+    _watch(run);
+    return run;
+  }
+
+  /// Lets [finish] wait for [write], already running.
+  void _watch(Future<Object?> write) {
+    final done = write.then<void>((_) {}, onError: (_) {});
+    _writes.add(done);
+    done.whenComplete(() => _writes.remove(done));
+  }
+
+  /// Completes once every write under way has.
+  @visibleForTesting
+  Future<void> get idle => _settle();
+
+  /// The entry logged most recently, and its exercise: what the effort row
+  /// rates. Null before the first set.
+  ({SessionExercise exercise, SetEntry entry})? get lastLogged {
+    ({SessionExercise exercise, SetEntry entry})? best;
+    var order = -1;
+    for (final e in exercises) {
+      for (final s in e.sets) {
+        final o = _logOrder[s.id] ?? -1;
+        if (best == null || o > order) {
+          best = (exercise: e, entry: s);
+          order = o;
+        }
+      }
+    }
+    return best;
+  }
+
+  /// Takes back the set logged most recently ([lastLogged]): the set
+  /// dock's Undo (H1). A logged ✓ is not a toggle, so a stray tap can't
+  /// undo a set; this is the deliberate way back. The row is to do again,
+  /// showing the values it was logged with, and the focus returns to where
+  /// it was before that log. Its rating goes with it.
+  ///
+  /// Shown at once; the entry is deleted after any write still running for
+  /// it, and nothing logs on that exercise until then. If the delete fails
+  /// the set is logged again, as the database has it. Null when nothing has
+  /// been logged, or while that exercise's last undo is still being saved.
+  UndoneLog? undoLastLog() {
+    final last = lastLogged;
+    if (last == null || _undoing.contains(last.exercise)) return null;
+    final e = last.exercise;
+    final entry = last.entry;
+    final row = (setNumber: entry.setNumber, side: entry.side);
+    final order = _logOrder.remove(entry.id);
+    e.sets.removeWhere((s) => s.id == entry.id);
+    _recomputePrs(e);
+    // Its values stay on the row, unless the row would show them anyway.
+    final shown = rowValues(e, row);
+    final keep = shown.reps != entry.actualReps || (shown.weightKg - entry.actualWeight).abs() > 1e-9;
+    final editBefore = e._edits[row];
+    if (keep) e._edits[row] = (reps: entry.actualReps, weightKg: entry.actualWeight);
+
+    final focusedBefore = focusedExercise;
+    final (backTo, backRow) = _focusBefore.remove(entry.id) ?? (e, row);
+    if (exercises.contains(backTo) && !backTo.isLogged(backRow)) {
+      backTo._current = backRow;
+      _setFocus(backTo);
+    } else {
+      e._current = row;
+      _setFocus(e);
+    }
+    // Its pick after the log is stale once the focus is elsewhere.
+    if (!identical(focusedExercise, e)) e._current = null;
+    _reseed(e);
+    final now = focusedExercise;
+    if (now != null && !identical(now, e)) _reseed(now);
+    _changed([e, focusedBefore, now]);
+
+    _undoing.add(e);
+    final saved = _track(() => _repo.deleteSets([entry.id], const [])).then<String?>(
+      (_) => null,
+      onError: (Object _) {
+        if (_disposed) return 'Couldn\'t undo that set.';
+        // Logged again, as the database has it. Nothing was logged on it
+        // meanwhile ([_undoing]), so its row is free, unless the rows moved
+        // (one swiped away): then it stays out rather than take another's.
+        if (e.isLogged(row) || row.setNumber > e.rowCount + 1) {
+          return 'Couldn\'t undo that set. Please try again.';
+        }
+        e.sets.add(entry);
+        _logOrder[entry.id] = order ?? _nextLog++;
+        _recomputePrs(e);
+        if (editBefore == null) {
+          e._edits.remove(row);
+        } else {
+          e._edits[row] = editBefore;
+        }
+        _reseed(e);
+        _changed([e]);
+        return 'Couldn\'t undo that set. Please try again.';
+      },
+    ).whenComplete(() => _undoing.remove(e));
+    return UndoneLog._(exercise: e, entry: entry, saved: saved);
+  }
+
   /// Rates the newest entry of [e] (the set just logged) with [rpe], or
-  /// clears its rating when null. Updates the screen first and, if the write
-  /// fails, goes back to the stored rating. If that set is still being
+  /// clears its rating when null; [effort] rates it Easy/Good/Hard instead.
+  /// See [rateEntry].
+  Future<String?> rateLastSet(SessionExercise e, double? rpe, {Effort? effort}) {
+    if (e.sets.isEmpty) return Future.value('Log a set first.');
+    var newest = e.sets.last;
+    for (final s in e.sets) {
+      if ((_logOrder[s.id] ?? -1) > (_logOrder[newest.id] ?? -1)) newest = s;
+    }
+    return rateEntry(e, newest.id, rpe: rpe, effort: effort);
+  }
+
+  /// Rates entry [entryId] of [e] with [rpe] (1–10, the RPE and RIR scales)
+  /// or [effort] (the simple scale), or clears its rating when both are
+  /// null. The two never coexist. Updates the screen first and, if the
+  /// write fails, goes back to the stored rating. If that set is still being
   /// inserted, waits for it, so the rating isn't written to a row that
   /// doesn't exist yet. Returns an error message, or null. A rating that a
   /// newer one has replaced reports nothing: the newer one decides what
   /// shows.
-  Future<String?> rateLastSet(SessionExercise e, double? rpe) async {
-    if (e.sets.isEmpty) return 'Log a set first.';
+  Future<String?> rateEntry(SessionExercise e, String entryId, {double? rpe, Effort? effort}) async {
+    assert(rpe == null || effort == null, 'A set is rated with RPE or effort, not both');
     if (rpe != null && (rpe < 1 || rpe > 10)) return 'RPE must be 1–10.';
-    final before = e.sets.last;
-    final id = before.id;
+    final before = e.sets.where((s) => s.id == entryId).firstOrNull;
+    if (before == null) return 'Log a set first.';
     // The first rating of an entry finds the stored value on screen: the
     // insert wrote it (or the database had it, for a resumed workout).
-    _storedRpe.putIfAbsent(id, () => before.rpe);
-    final version = _ratingVersions[id] = (_ratingVersions[id] ?? 0) + 1;
-    _replace(e, id, (s) => s.copyWith(rpe: () => rpe));
-    notifyListeners();
+    _storedRating.putIfAbsent(entryId, () => (before.rpe, before.effort));
+    final version = _ratingVersions[entryId] = (_ratingVersions[entryId] ?? 0) + 1;
+    _replace(e, entryId, (s) => s.copyWith(rpe: () => rpe, effort: () => effort));
+    _changed([e]);
 
     // A failed insert rolls the set back and reports it already.
-    if (!await (_pendingSaves[id] ?? Future.value(true))) return null;
-    final rated = e.sets.where((s) => s.id == id).firstOrNull;
+    if (!await (_pendingSaves[entryId] ?? Future.value(true))) return null;
+    final rated = e.sets.where((s) => s.id == entryId).firstOrNull;
     if (rated == null) return null; // deleted meanwhile
     try {
-      await _repo.updateSet(rated.copyWith(rpe: () => rpe));
-      _storedRpe[id] = rpe;
+      await _repo.updateSet(rated.copyWith(rpe: () => rpe, effort: () => effort));
+      _storedRating[entryId] = (rpe, effort);
       return null;
     } catch (_) {
-      if (_ratingVersions[id] != version) return null;
-      final stored = _storedRpe[id];
-      _replace(e, id, (s) => s.copyWith(rpe: () => stored));
-      notifyListeners();
-      return 'Couldn\'t save the RPE. Please try again.';
+      if (_ratingVersions[entryId] != version) return null;
+      final (storedRpe, storedEffort) = _storedRating[entryId]!;
+      _replace(e, entryId, (s) => s.copyWith(rpe: () => storedRpe, effort: () => storedEffort));
+      _changed([e]);
+      return effort == null && rpe != null
+          ? 'Couldn\'t save the RPE. Please try again.'
+          : 'Couldn\'t save the rating. Please try again.';
     }
   }
 
@@ -341,47 +1276,401 @@ class ActiveSessionController extends ChangeNotifier {
     if (i >= 0) e.sets[i] = change(e.sets[i]);
   }
 
-  /// Deletes a whole set (both sides of a single-side set) and renumbers the
-  /// later sets so numbers stay 1..n.
+  /// Corrects a logged entry's reps and/or weight (kg). Shown at once; put
+  /// back if the write fails. Returns an error message, or null.
+  Future<String?> correctSet(SessionExercise e, String entryId, {int? reps, double? weightKg}) async {
+    if (reps != null && reps <= 0) return 'Reps must be at least 1.';
+    if (weightKg != null && weightKg < 0) return 'Weight can\'t be negative.';
+    final before = e.sets.where((s) => s.id == entryId).firstOrNull;
+    if (before == null) return null;
+    _replace(e, entryId, (s) => s.copyWith(actualReps: reps, actualWeight: weightKg));
+    _recomputePrs(e);
+    _reseed(e);
+    _changed([e]);
+    try {
+      await _track(() async {
+        final now = e.sets.where((s) => s.id == entryId).firstOrNull;
+        if (now != null) await _repo.updateSet(now);
+      });
+      return null;
+    } catch (_) {
+      _replace(e, entryId,
+          (s) => s.copyWith(actualReps: before.actualReps, actualWeight: before.actualWeight));
+      _recomputePrs(e);
+      _reseed(e);
+      _changed([e]);
+      return 'Couldn\'t save that change. Please try again.';
+    }
+  }
+
+  /// Changes row [setNumber] of [e] to [type]: the plan for a row not
+  /// logged yet, and the entries (both sides) of a logged one. Labels and
+  /// prefill follow at once; a failed write puts the old type back.
+  /// Returns an error message, or null.
+  Future<String?> setSetType(SessionExercise e, int setNumber, SetType type) async {
+    if (setNumber < 1 || setNumber > e.rowCount) return null;
+    e._padPlan();
+    final oldPlan = e.plan[setNumber - 1];
+    final logged = [for (final s in e.sets) if (s.setNumber == setNumber) s];
+    e.plan[setNumber - 1] = type;
+    e._planIsFallback = false;
+    for (final s in logged) {
+      _replace(e, s.id, (x) => x.copyWith(setType: type));
+    }
+    _recomputePrs(e);
+    _reseed(e);
+    _changed([e]);
+    if (logged.isEmpty) return null;
+    try {
+      await _track(() async {
+        for (final s in logged) {
+          final now = e.sets.where((x) => x.id == s.id).firstOrNull;
+          if (now != null) await _repo.updateSet(now);
+        }
+      });
+      return null;
+    } catch (_) {
+      final i = _rowIndexOf(e, logged.first.id);
+      if (i != null && i <= e.plan.length) e.plan[i - 1] = oldPlan;
+      for (final s in logged) {
+        _replace(e, s.id, (x) => x.copyWith(setType: s.setType));
+      }
+      _recomputePrs(e);
+      _reseed(e);
+      _changed([e]);
+      return 'Couldn\'t change the set type. Please try again.';
+    }
+  }
+
+  /// The set number entry [id] has now (rows above it may have gone).
+  int? _rowIndexOf(SessionExercise e, String id) =>
+      e.sets.where((s) => s.id == id).firstOrNull?.setNumber;
+
+  /// Takes row [setNumber] out of [e]'s table at once: both sides of a
+  /// logged set, or a row not logged yet. Later rows move up so numbers stay
+  /// 1..n. Pass the result to [restoreSet] to undo. Null when there is no
+  /// such row.
+  RemovedSet? removeSet(SessionExercise e, int setNumber) {
+    if (setNumber < 1 || setNumber > e.rowCount) return null;
+    e.rowToken(setNumber);
+    final removed = [for (final s in e.sets) if (s.setNumber == setNumber) s];
+    final plannedType = setNumber <= e.plan.length ? e.plan.removeAt(setNumber - 1) : null;
+    final token = e._rowTokens.removeAt(setNumber - 1);
+    final edits = {
+      for (final entry in e._edits.entries)
+        if (entry.key.setNumber == setNumber) entry.key.side: entry.value,
+    };
+    _shiftRows(e, from: setNumber + 1, by: -1, dropRow: setNumber);
+    for (final s in removed) {
+      _logOrder.remove(s.id);
+      _focusBefore.remove(s.id);
+    }
+    e._planIsFallback = false;
+    _recomputePrs(e);
+    _reseed(e);
+    _changed([e]);
+
+    final renumbered = [for (final s in e.sets) if (s.setNumber >= setNumber) s];
+    final ids = [for (final s in removed) s.id];
+    late final RemovedSet result;
+    final saved = _track(() => _repo.deleteSets(ids, _current(e, renumbered))).then<String?>(
+      (_) => null,
+      onError: (Object _) {
+        _reinsert(result);
+        return 'Couldn\'t delete that set. Please try again.';
+      },
+    );
+    result = RemovedSet._(
+      exercise: e,
+      setNumber: setNumber,
+      entries: removed,
+      plannedType: plannedType,
+      token: token,
+      edits: edits,
+      saved: saved,
+    );
+    return result;
+  }
+
+  /// Deletes a whole set (both sides of a single-side set), or a row not
+  /// logged yet, and renumbers the later sets so numbers stay 1..n.
   Future<void> deleteSet(SessionExercise e, int setNumber) async {
-    final removed = e.sets.where((s) => s.setNumber == setNumber).toList();
-    if (removed.isEmpty) return;
-    e.sets.removeWhere((s) => s.setNumber == setNumber);
-    final renumbered = <SetEntry>[];
+    await removeSet(e, setNumber)?.saved;
+  }
+
+  /// Puts back a set [removeSet] took out (Undo), at its old place. Returns
+  /// an error message, or null.
+  Future<String?> restoreSet(RemovedSet removed) async {
+    final e = removed.exercise;
+    if (_closed || _disposed || !exercises.contains(e)) return 'The workout has closed.';
+    // Undo before the delete was written: wait, so the rows go back after.
+    if (await removed.saved != null) return null; // already back
+    final n = _reinsert(removed);
+    final restored = [for (final s in e.sets) if (s.setNumber >= n) s];
+    final back = {for (final s in removed.entries) s.id};
+    try {
+      await _track(() => _repo.restoreSets(
+            [for (final s in _current(e, restored)) if (back.contains(s.id)) s],
+            [for (final s in _current(e, restored)) if (!back.contains(s.id)) s],
+          ));
+      return null;
+    } catch (_) {
+      // Take it back out, as the database has it.
+      e.sets.removeWhere((s) => back.contains(s.id));
+      final i = n;
+      if (removed.plannedType != null && i <= e.plan.length) e.plan.removeAt(i - 1);
+      if (i <= e._rowTokens.length) e._rowTokens.removeAt(i - 1);
+      _shiftRows(e, from: i + 1, by: -1, dropRow: i);
+      _recomputePrs(e);
+      _reseed(e);
+      _changed([e]);
+      return 'Couldn\'t put that set back. Please try again.';
+    }
+  }
+
+  /// The in-memory part of [restoreSet], also used when a delete fails.
+  /// Returns the set number it went back to: its old one, or the end of
+  /// the table if rows above it have gone since.
+  int _reinsert(RemovedSet r) {
+    final e = r.exercise;
+    final n = math.min(r.setNumber, e.rowCount + 1);
+    _shiftRows(e, from: n, by: 1);
+    if (r.plannedType != null) {
+      e._padPlan();
+      e.plan.insert(math.min(n - 1, e.plan.length), r.plannedType!);
+    }
+    if (r.token != null) {
+      while (e._rowTokens.length < n - 1) {
+        e._rowTokens.add(Object());
+      }
+      e._rowTokens.insert(n - 1, r.token!);
+    }
+    for (final entry in r.edits.entries) {
+      e._edits[(setNumber: n, side: entry.key)] = entry.value;
+    }
+    for (final s in r.entries) {
+      e.sets.add(s.copyWith(setNumber: n));
+      _logOrder[s.id] = _nextLog++;
+    }
+    _recomputePrs(e);
+    _reseed(e);
+    _changed([e]);
+    return n;
+  }
+
+  /// Moves rows from set number [from] on by [by] (entries, values set on
+  /// them, and the picked row). [dropRow]'s values and pick go.
+  void _shiftRows(SessionExercise e, {required int from, required int by, int? dropRow}) {
+    e.sets.removeWhere((s) => s.setNumber == dropRow);
     for (var i = 0; i < e.sets.length; i++) {
       final s = e.sets[i];
-      if (s.setNumber > setNumber) {
-        e.sets[i] = s.copyWith(setNumber: s.setNumber - 1);
-        renumbered.add(e.sets[i]);
+      if (s.setNumber >= from) e.sets[i] = s.copyWith(setNumber: s.setNumber + by);
+    }
+    final edits = Map.of(e._edits);
+    e._edits.clear();
+    for (final entry in edits.entries) {
+      final k = entry.key;
+      if (k.setNumber == dropRow) continue;
+      e._edits[k.setNumber >= from ? (setNumber: k.setNumber + by, side: k.side) : k] = entry.value;
+    }
+    final picked = e._current;
+    if (picked != null) {
+      e._current = picked.setNumber == dropRow
+          ? null
+          : picked.setNumber >= from
+              ? (setNumber: picked.setNumber + by, side: picked.side)
+              : picked;
+    }
+  }
+
+  /// [entries] as [e] has them now: renumbered since, or gone.
+  static List<SetEntry> _current(SessionExercise e, List<SetEntry> entries) => [
+        for (final s in entries) ?e.sets.where((x) => x.id == s.id).firstOrNull,
+      ];
+
+  // ---- The clock (honest duration, P3 item 6) ------------------------------
+
+  /// Whether the lifter has paused the workout.
+  bool get isPaused => _timing.isPaused;
+
+  /// When the workout started.
+  DateTime get startedAt => _timing.start;
+
+  /// Working-out time so far: paused time and time away excluded
+  /// ([SessionClock]).
+  int get activeSeconds => _timing.activeSeconds(clock.now());
+
+  /// Paused time so far, the open pause and time away included.
+  int get pausedSecondsNow => _timing.pausedSecondsAt(clock.now());
+
+  /// How long the open pause has lasted; 0 while running.
+  int get openPauseSeconds => _timing.openPauseSeconds(clock.now());
+
+  /// When the first set still logged was: the start can't move past it.
+  DateTime? get _firstLoggedAt {
+    DateTime? first;
+    for (final e in exercises) {
+      for (final s in e.sets) {
+        final at = s.loggedAt;
+        if (at != null && (first == null || at.isBefore(first))) first = at;
       }
     }
-    notifyListeners();
-    await _repo.deleteSets([for (final s in removed) s.id], renumbered);
+    return first;
+  }
+
+  /// Saves the clock as it is now. Each write holds the whole state, so a
+  /// failed one is put right by the next; the screen goes on with what it
+  /// shows meanwhile.
+  void _saveClock() {
+    final t = _timing;
+    final pausedAt = t.pausedAt;
+    final pausedSeconds = t.pausedSeconds;
+    final lastActiveAt = t.lastActiveAt;
+    unawaited(_track(() => _repo.updateClock(
+          _session.id,
+          pausedAt: pausedAt,
+          pausedSeconds: pausedSeconds,
+          lastActiveAt: lastActiveAt,
+        )).catchError((Object err) => debugPrint('Couldn\'t save the workout clock: $err')));
+  }
+
+  /// Pauses the workout: its clock stops until [resumeFromPause], or until
+  /// the next set is logged. Does nothing when already paused or closed.
+  void pause() {
+    if (_closed || !_timing.pause(clock.now())) return;
+    _saveClock();
+    _changed(const []);
+  }
+
+  /// Ends the pause: the paused time stays out of the workout's length.
+  /// Does nothing when not paused.
+  void resumeFromPause() {
+    if (_closed || !_timing.resume(clock.now())) return;
+    _saveClock();
+    _changed(const []);
+  }
+
+  /// The app is being left mid-workout (`paused` or `hidden`): marks the
+  /// workout active now, so the time away can be told apart when it comes
+  /// back ([excludeTimeAway]). Safe to call twice.
+  void touch() {
+    if (_closed) return;
+    final now = clock.now();
+    _timing.touch(now);
+    // At once, not after the writes under way: the app may be suspended
+    // any moment now.
+    _watch(_repo
+        .touchSession(_session.id, now)
+        .catchError((Object err) => debugPrint('Couldn\'t mark the workout active: $err')));
+  }
+
+  /// The app is back (or the workout was reopened from Home): if more than
+  /// [SessionClock.awayLimit] has passed since anything happened, that whole
+  /// gap is left out of the workout's length, and returned so the screen
+  /// can say so. Null when there was no such gap, or while paused (the pause
+  /// already leaves the time out).
+  Duration? excludeTimeAway() {
+    if (_closed) return null;
+    final gap = _timing.excludeAway(clock.now());
+    if (gap == Duration.zero) return null;
+    _saveClock();
+    _changed(const []);
+    return gap;
+  }
+
+  /// The longest ago a workout can have started.
+  static const maxLength = Duration(hours: 24);
+
+  /// Moves the start of the workout to [start] (the timer was started late,
+  /// or early). Returns a message instead when [start] is in the future,
+  /// after the first set or an open pause, or more than [maxLength] ago,
+  /// or when the write fails (the start is then put back).
+  Future<String?> changeStart(DateTime start) async {
+    if (_closed) return null;
+    final now = clock.now();
+    if (start.isAfter(now)) return 'The start can\'t be in the future.';
+    final first = _firstLoggedAt;
+    if (first != null && start.isAfter(first)) return 'The start can\'t be after your first set.';
+    final pausedAt = _timing.pausedAt;
+    if (pausedAt != null && start.isAfter(pausedAt)) {
+      return 'The start can\'t be after the pause began.';
+    }
+    if (now.difference(start) > maxLength) return 'The start must be within the last 24 hours.';
+    final t = _timing;
+    final (startBefore, pausedBefore, activeBefore) = (t.start, t.pausedSeconds, t.lastActiveAt);
+    t.moveStart(start);
+    final pausedSeconds = t.pausedSeconds;
+    _changed(const []);
+    try {
+      await _track(() => _repo.updateStart(_session.id, start, pausedSeconds: pausedSeconds));
+      return null;
+    } catch (_) {
+      t
+        ..start = startBefore
+        ..pausedSeconds = pausedBefore
+        ..lastActiveAt = activeBefore;
+      _changed(const []);
+      return 'Couldn\'t change the start. Please try again.';
+    }
   }
 
   /// Saves the duration and marks the workout finished. A session with no
   /// sets is discarded instead. Returns true if a session was saved. Throws
   /// if the write fails; the workout then stays open, so it can be retried.
+  ///
+  /// The duration is the active time ([activeSeconds]): pauses and time
+  /// away are left out, so a workout finished the morning after is as long
+  /// as it was, not 20 hours. Finishing while paused ends the pause first,
+  /// so the paused time stays out.
+  ///
+  /// Rows logged out of order leave gaps where a row was never logged;
+  /// once saved, the sets are numbered 1..n again (if that write fails the
+  /// gaps stay, which only shows in History's numbering).
   Future<bool> finish() async {
     if (_closed) return false;
     // A set still being written decides whether there is anything to save.
-    await Future.wait(_pendingSaves.values);
+    await _settle();
     if (!hasEntries) {
-      await _repo.deleteSession(session.id);
+      await _repo.deleteSession(_session.id);
       _closed = true;
       return false;
     }
     final now = clock.now();
-    await _repo.finishSession(session.id, now.difference(session.date).inSeconds, now);
+    final paused = _timing.pausedSecondsAt(now);
+    final active = _timing.activeSeconds(now);
+    await _repo.finishSession(_session.id, active, now, pausedSeconds: paused);
+    _timing.finish(now);
     _closed = true;
+    final renumbered = <SetEntry>[];
+    for (final e in exercises) {
+      final groups = e.groups;
+      for (var i = 0; i < groups.length; i++) {
+        for (final s in groups[i]) {
+          if (s.setNumber != i + 1) renumbered.add(s.copyWith(setNumber: i + 1));
+        }
+      }
+    }
+    if (renumbered.isNotEmpty) {
+      try {
+        await _repo.deleteSets(const [], renumbered);
+      } catch (err) {
+        debugPrint('Couldn\'t renumber the saved sets: $err');
+      }
+    }
     return true;
   }
 
   /// Deletes the workout and its sets. Throws if the write fails.
   Future<void> discard() async {
     if (_closed) return;
-    await Future.wait(_pendingSaves.values);
-    await _repo.deleteSession(session.id);
+    await _settle();
+    await _repo.deleteSession(_session.id);
     _closed = true;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 }
