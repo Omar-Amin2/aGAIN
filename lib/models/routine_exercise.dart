@@ -1,6 +1,7 @@
 import '../config/rest_limits.dart';
 import 'experience_level.dart';
 import 'rest_plan.dart';
+import 'set_plan.dart';
 
 /// One exercise slot inside a routine, with its targets.
 ///
@@ -22,6 +23,10 @@ class RoutineExercise {
     this.setRestOverrides = const [],
     this.nextRestSeconds,
     this.supersetGroup,
+    this.targetDurationSeconds,
+    this.targetDistanceM,
+    this.setPlan,
+    this.trainingMaxKg,
   });
 
   static const defaultRestSeconds = RestLimits.fallback;
@@ -35,6 +40,9 @@ class RoutineExercise {
   final int targetSets;
 
   /// Reps per set, or the bottom of the range when [targetRepsMax] is set.
+  /// 0 for a timed or distance target ([targetDurationSeconds],
+  /// [targetDistanceM]): an item aims at reps, a time or a distance (the
+  /// table's metric CHECK).
   final int targetReps;
   final double targetWeight;
   final int orderInRoutine;
@@ -64,6 +72,30 @@ class RoutineExercise {
   /// Items sharing a group are a superset (0, 1, 2… within the routine,
   /// members next to each other); null for a straight exercise.
   final int? supersetGroup;
+
+  /// A hold's or a cardio set's target time, in seconds (logging.md
+  /// §14.3); null for a reps target. [toMap] writes 0 as null: the column
+  /// holds a time above 0 or none.
+  final int? targetDurationSeconds;
+
+  /// A cardio set's target distance, in meters (0 is written as null).
+  final double? targetDistanceM;
+
+  /// Reps, AMRAP sets and loads set by set (5/3/1, GZCLP); null plans every
+  /// working set as [targetReps] × [targetWeight].
+  final SetPlan? setPlan;
+
+  /// The `set_plan` text of each item [fromMap] read, while its [setPlan]
+  /// is the one read from it (copies by [copyWith] keep it unless they
+  /// replace the plan). [toMap] writes it back as it was, so saving an item
+  /// never loses a plan this build reads only in part (a newer build's
+  /// keys) or not at all (one [SetPlan.decode] refuses, read as no plan).
+  /// An Expando rather than a field, so the constructor stays as it is.
+  static final _storedPlans = Expando<String>('set_plan');
+
+  /// The weight [setPlan]'s percentages are of, in kilograms; null without
+  /// one.
+  final double? trainingMaxKg;
 
   RestPlan get rest => RestPlan(
         defaultSeconds: restSeconds,
@@ -117,8 +149,12 @@ class RoutineExercise {
     List<int?>? setRestOverrides,
     int? Function()? nextRestSeconds,
     int? Function()? supersetGroup,
-  }) =>
-      RoutineExercise(
+    int? Function()? targetDurationSeconds,
+    double? Function()? targetDistanceM,
+    SetPlan? Function()? setPlan,
+    double? Function()? trainingMaxKg,
+  }) {
+    final copy = RoutineExercise(
         id: id ?? this.id,
         routineId: routineId ?? this.routineId,
         exerciseId: exerciseId ?? this.exerciseId,
@@ -134,7 +170,16 @@ class RoutineExercise {
         setRestOverrides: setRestOverrides ?? this.setRestOverrides,
         nextRestSeconds: nextRestSeconds != null ? nextRestSeconds() : this.nextRestSeconds,
         supersetGroup: supersetGroup != null ? supersetGroup() : this.supersetGroup,
+        targetDurationSeconds:
+            targetDurationSeconds != null ? targetDurationSeconds() : this.targetDurationSeconds,
+        targetDistanceM: targetDistanceM != null ? targetDistanceM() : this.targetDistanceM,
+        setPlan: setPlan != null ? setPlan() : this.setPlan,
+        trainingMaxKg: trainingMaxKg != null ? trainingMaxKg() : this.trainingMaxKg,
       );
+    // A plan set here (even to null) is written as it is now.
+    if (setPlan == null) _storedPlans[copy] = _storedPlans[this];
+    return copy;
+  }
 
   Map<String, Object?> toMap() => {
         'id': id,
@@ -153,9 +198,19 @@ class RoutineExercise {
         'set_rest_seconds': rest.encodeOverrides(targetSets),
         'next_rest_seconds': nextRestSeconds,
         'superset_group': supersetGroup,
+        'target_duration_seconds': targetDurationSeconds == 0 ? null : targetDurationSeconds,
+        'target_distance_m': targetDistanceM == 0 ? null : targetDistanceM,
+        // As read, while the plan is the one read; an empty plan is no plan.
+        'set_plan': _storedPlans[this] ??
+            (setPlan == null || setPlan!.isEmpty ? null : setPlan!.encode()),
+        'training_max_kg': trainingMaxKg,
       };
 
-  factory RoutineExercise.fromMap(Map<String, Object?> m) => RoutineExercise(
+  /// Reads a row. Rows from before v6 have no timed target, plan or
+  /// training max; a `set_plan` that isn't one reads as none, and is kept
+  /// as it is by [toMap] ([_storedPlans]).
+  factory RoutineExercise.fromMap(Map<String, Object?> m) {
+    final item = RoutineExercise(
         id: m['id'] as String,
         routineId: m['routine_id'] as String,
         exerciseId: m['exercise_id'] as String,
@@ -171,5 +226,12 @@ class RoutineExercise {
         setRestOverrides: RestPlan.decodeOverrides(m['set_rest_seconds']),
         nextRestSeconds: m['next_rest_seconds'] as int?,
         supersetGroup: m['superset_group'] as int?,
+        targetDurationSeconds: (m['target_duration_seconds'] as num?)?.toInt(),
+        targetDistanceM: (m['target_distance_m'] as num?)?.toDouble(),
+        setPlan: SetPlan.decode(m['set_plan']),
+        trainingMaxKg: (m['training_max_kg'] as num?)?.toDouble(),
       );
+    if (m['set_plan'] case final String text when text.isNotEmpty) _storedPlans[item] = text;
+    return item;
+  }
 }

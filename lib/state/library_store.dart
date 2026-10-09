@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../data/beginner_friendly.dart';
 import '../db/repositories/exercise_repository.dart';
 import '../models/exercise.dart';
+import '../models/exercise_tracking.dart';
 import '../services/exercise_search.dart';
 import '../services/photo_service.dart';
 
@@ -105,6 +106,7 @@ class LibraryStore extends ChangeNotifier {
     required String name,
     required String muscleGroup,
     required String equipmentType,
+    ExerciseTracking tracking = ExerciseTracking.weightReps,
   }) async {
     final e = Exercise(
       id: const Uuid().v4(),
@@ -112,6 +114,7 @@ class LibraryStore extends ChangeNotifier {
       muscleGroup: muscleGroup,
       equipmentType: equipmentType,
       isCustom: true,
+      tracking: tracking,
     );
     await _repo.insert(e);
     _set(_sorted([..._all, e]));

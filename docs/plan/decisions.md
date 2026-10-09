@@ -6445,3 +6445,613 @@ and each was looked over. There was no overflow or clipped text. The switch shee
 "Also start Push Pull Legs" box has a visible edge in both themes. Settings' "Blocked in the
 phone's settings" line is the simulator's: the tests answer the OS prompt before launch, so
 notifications were never allowed. Nothing needed fixing.
+
+---
+
+## P8 (data), chunk p8a1-schema-v6: the v5→v6 migration
+
+Built in the `p8` worktree on `merged-p4a`. The data layer only: no screen reads the new
+columns yet (the models, the library's muscles and tracking, the Measures screen and the
+rest of P8 come in later chunks), and p4 and p5 are finishing in other worktrees, so
+screens, models and `library_seed.dart` are untouched and the repository edits are one
+guard line each.
+
+- **The registry now versions what a rebuild changes.** `ColumnDef.sqlBefore` keeps a
+  column's SQL from before the rebuild that changed it (`actual_reps` and `target_reps`
+  were `> 0` up to v5), and `TableCheck(sql, since)` dates table constraints (the two
+  metric CHECKs are `since: 6`). `Schema.create(5)` is still the frozen v5 DDL, statement
+  by statement, and `create(6)` is a fresh install. A column may change, and a table
+  CHECK be added after its table, only at a version listed in the table's `rebuilds`; a
+  test checks both.
+- **v6 is: `body_measurements`, six `ADD COLUMN`s on `exercises`, then two rebuilds.**
+  `Schema.rebuilds(6)` generates, for `routine_exercises` and then `set_entries`:
+  `CREATE TABLE <t>__v6` at the v6 shape; `INSERT OR IGNORE INTO <t>__v6 (rowid, <cols>)
+  SELECT rowid, <cols> FROM <t> WHERE <every REFERENCES resolves> ORDER BY rowid`, with
+  the columns the old and new tables share; `DROP TABLE <t>`; `ALTER TABLE <t>__v6
+  RENAME TO <t>`; the table's indexes. Rowids are copied too, so rowid order (History's
+  set order, a backup's row order) is exactly as it was, gaps included.
+  `test/db/fixtures/schema_v6.dart` freezes the fresh install and `migrations[6]`.
+- **SQLite judges which rows fit, rather than a copy of its rules.** The roadmap's
+  "copy the rows where the v6 CHECKs hold" is `INSERT OR IGNORE`: on every SQLite
+  (Android 5's included) OR IGNORE skips a row that breaks a NOT NULL or CHECK, so the
+  rules aren't parsed out of the DDL into a WHERE that could drift from it. It doesn't
+  cover foreign keys, which would abort the upgrade instead, so the WHERE drops rows that
+  point at nothing (`col IS NULL OR col IN (SELECT id FROM parent)`). `DatabaseHelper`
+  counts each rebuilt table before and after, logs any difference (`debugPrint`) and
+  reports it as `DatabaseHelper.upgradeReport.skippedRows`. Only v1-era rows can be left
+  out (v2 and later had the CHECKs): RPE 11, a negative weight, set number 0, an orphan.
+  They're dropped, not salvaged (logging.md's old draft nulled a bad RPE): the roadmap
+  says skip and count, and per-column salvage rules would be a second rulebook.
+- **Why `exercises`, `routines` and `workout_sessions` are not rebuilt.** sqflite runs
+  `onUpgrade` inside a transaction, where `PRAGMA foreign_keys = OFF` does nothing. A
+  `DROP TABLE` then runs an implicit `DELETE`: dropping `workout_sessions` would cascade
+  into every set, dropping `routines` into every routine item, and dropping `exercises`
+  is refused while anything uses one. `PRAGMA defer_foreign_keys` defers violations, not
+  actions, so it doesn't help. A test shows both inside a transaction. `set_entries` and
+  `routine_exercises` are leaves: nothing references them, so their DROP fires nothing. A
+  registry test fails if a rebuilt table is ever referenced, and a test upgrades a v5
+  phone with about 2,600 sets and 350 items (random ids, rowid gaps) and compares every
+  row of every table, rowid included. If a parent ever needs a rebuild, foreign keys must
+  go off before the transaction (sqflite's `onConfigure`, outside it); nothing needs that
+  now.
+- **The three CHECKs v1-origin parents lack are held in Dart (`Schema.dartChecks`):**
+  a non-blank `exercises.name` and `routines.name`, and `workout_sessions.duration_seconds
+  >= 0`. v6's data step repairs stored rows that break them (to "Unnamed exercise",
+  "Unnamed routine" and 0), counted in `upgradeReport.repairedRows`, so a v1-origin
+  phone's backup or later sync fits a fresh install. The repositories' writes
+  (`ExerciseRepository.insert` and `updateCustom`, `RoutineRepository.save`,
+  `SessionRepository.insertSession` and `finishSession`) call `Schema.checkRow` and throw
+  an `ArgumentError` on every install. Before, a fresh install threw a
+  `DatabaseException` from the CHECK; the UI never sends these values. A backup's rows go
+  through the same check in `prepare`, so a bad row is refused before the safety copy,
+  and a v5 backup's rows are repaired first, as the migration does. The Dart test of the
+  name mirrors SQLite's `trim`, which strips only spaces (a name of a tab passes both).
+  The importer writes its own rows, but it already trims names (with a fallback) and
+  clamps durations to 0 or more. The gap test now lists exactly these three and must
+  equal `dartChecks`, so the gap can't grow unnoticed.
+- **v1-origin installs now restrict deleting a used exercise.** The rebuild gives the
+  two `exercise_id` foreign keys v1 declared without `ON DELETE` the registry's
+  `RESTRICT`, so the v1 → latest parity test no longer needs an exception. v1, v3, v4 and
+  v5 → latest all match a fresh install (v3, v4 and v5 down to the stored SQL).
+  `storedSql` drops the quotes SQLite puts round a renamed table's name
+  (`CREATE TABLE "set_entries"`); they don't change the name.
+- **Columns.** Names and types are those of `sync_schema.dart`'s `since: 6` fields (its
+  coverage test now checks them against the live schema). `tracking` is `NOT NULL
+  DEFAULT 'weightReps'` with a CHECK on logging.md §2.6's five kinds (`weightReps`,
+  `bodyweight`, `assisted`, `duration`, `cardio`). Because `exercises` can't be rebuilt in
+  the upgrade transaction, that list, like `unit_override IN ('kg','lb')`, is fixed
+  unless a later migration rebuilds the table outside it: flagged for the owner, as a
+  kind like Hevy's "weight and distance" (a carry) would need that. `bodyweight_factor
+  REAL NOT NULL DEFAULT 0` (0 to 1) and `load_count INTEGER NOT NULL DEFAULT 1` (1 or 2)
+  are as logging.md §2.3: the defaults change no volume. `duration_seconds`,
+  `distance_m` and the two routine targets CHECK `> 0`, as logging.md §2.3 has them
+  (this chunk first had `>= 0`; changed in review, see "P8 (data), review fixes"); the
+  metric CHECKs require reps, a time or a distance above 0. `training_max_kg` is `> 0`.
+  `set_plan` and the muscle lists are JSON read by Dart (no JSON1). `body_measurements`
+  and `idx_body_measurements_kind_date` are logging.md §2.3's DDL as written.
+- **The profile's body weight becomes the first weight measurement**, dated now
+  (`clock.now()`) with a UUID v4. It's an `INSERT OR IGNORE`, so the measurement's own
+  CHECK (`value < 1000`; the profile only needs above 0) decides, and a refused weight is
+  logged instead of failing the upgrade. `user_profile` is left as it is: Settings reads
+  it until the Measures chunk.
+- **Backups.** `body_measurements` travels. `DatabaseBackupSection.upgrades[6]` brings a
+  v5 backup's rows to v6 the way the migration does: the Dart-check repairs, and the
+  profile weight as a measurement, dated when the backup was made (`BackupRowUpgrade` now
+  gets that date). Its id is a UUID v5 of that date, so merging the same backup twice adds
+  it once. `BackupTables.libraryColumns` gains `tracking`, `bodyweight_factor` and the two
+  muscle lists, which the library writes (logging.md §2.4); `load_count` (per dumbbell)
+  and `unit_override` are the lifter's and are copied onto library rows like notes. The
+  sync registry marks `load_count` library-only (`customOnly`), so P9 won't sync that
+  toggle for a library dumbbell exercise although a backup carries it: flagged for P9. A
+  v5 backup from a v1-origin phone that holds a row the rebuild would skip (RPE 11) is
+  still refused as a whole, as a fresh v5 phone refused it: a restore never drops rows
+  silently.
+- **Erase and sync.** "Erase all data" empties `body_measurements` through the registry
+  (its test now fills it). `SyncSchema.localOnlyTables` lists it until P9, which syncs it
+  behind the separate body-data consent (money.md §3.9).
+- **Models untouched.** `RoutineRepository.save` updates only the model's columns, so a
+  set plan or timed target written elsewhere survives an edit through the builder
+  (`database_test`). Two tests that compared a whole stored row with `toMap()`
+  (`database_test`, `routine_builder_roundtrip_test`) now also require the columns the
+  model doesn't carry yet to be NULL.
+
+**Tests.** `migration_test.dart`: parity v5 → latest, and v1 → latest with no exception;
+the v6 freeze (`create(5)` and `create(6)` statement by statement, `migrations[6]`); the
+registry rules (changes only at a rebuild, rebuilt tables are leaves, the copy's column
+list); every column of a v5 row kept, with the v6 defaults and a clean report; the large
+rebuild; v1 rows left out and counted (6 sets, 5 items) with order kept; foreign keys and
+cascades on every origin; every new CHECK accepting and refusing on every origin; the
+profile weight step (copied, none, height only, 1200 kg); the Dart checks (repairs,
+repository refusals on v1-origin and fresh, SQLite's trim); and the cascade a parent's
+DROP would cause. `backup_service_test.dart`: `_fill` covers every v6 column and table; a
+v5 backup restores (upgraded rows, repaired name, the weight measurement, merged twice
+adds it once); no measurement without a usable weight; library versus lifter columns; a
+blank name refused. Also `data_eraser_test` and `sync_schema_test`.
+
+## P8 (data), chunk p8a2-metadata-models-import: what reads and writes the v6 data
+
+Built on p8a1 in the `p8` worktree. No new screens: the models, the library metadata,
+the repositories and every path that maps rows now carry the v6 columns. The only UI
+edit is one argument in the shared-routine sheet (and, since the review, a renamed count
+on the import screen). The review put every write of a set or target without reps
+behind `TimedSets` (off) until the tracking UI lands: see "P8 (data), review fixes".
+
+- **The asset carries `tracking`, `bwFactor`, `loadCount`, `primary` and `secondary`**
+  on every library row and seed (logging.md §2.5's keys), and nothing else changed: the
+  asset with those five keys removed is the previous asset byte for byte, and
+  `library_seed_test` checks its SHA-256, so every id and earlier field is pinned. 866
+  rows and 10 seeds, as before; 808 KB became 901 KB. Tracking: weightReps 632,
+  duration 129, bodyweight 101, cardio 13, assisted 1. Factors: 1.0 on 21 rows, 0.65 on
+  21, 0 elsewhere (after the review's name fix: "Pull Ups", "Chin(s)", "Push Up"). Where
+  the data contradicted §2.5's rules, the data won:
+  - pull-ups, chin-ups, dips, muscle-ups and push-ups that the dataset files under
+    equipment `other` or none (rings, bars, a ball) are bodyweight too; the rule's
+    `body only` alone left Ring Dips, Muscle Up and Parallel Bar Dip as weight × reps;
+  - a factor only means something for bodyweight and assisted tracking (VolumeRules
+    reads it nowhere else), so a name match on a loaded lift gets 0: Jerk Dip Squat
+    (a barbell lift) and Dip Machine would have shown "counts 100% of your body
+    weight";
+  - Isometric Wipers left the hold list (its instructions count repetitions) and Side
+    Bridge, a side plank, joined it;
+  - nine dataset rows list a primary muscle again as secondary; the importer lists it
+    once, so P8's hard sets per muscle can't count it twice;
+  - `loadCount` is 1 everywhere: §17.3's default, so no total changes. The asset
+    carries it for the rows `applyTo` inserts; nothing else reads it from the asset.
+- **`applyMetadata` stays the one metadata method** (roadmap Appendix A). The v6 part is
+  `LibrarySeed.profiles` (tracking, factor, muscles by id, library rows and seeds), kept
+  apart from `Exercise` so a row the asset has no v6 keys for (an older asset) writes no
+  v6 column and erases nothing, as v4's rule does for level. Each row is one UPDATE of
+  the v4 and v6 columns, `WHERE id = ? AND is_custom = 0`. It never writes `load_count`
+  or `unit_override`: they are the lifter's, as p8a1's backup split already says. A
+  tracking this build doesn't know (a newer importer) is no profile rather than a value
+  the CHECK refuses, which would fail the whole batch; a factor outside 0–1 is clamped.
+  `assetVersion` is 2. A v5 phone upgrading gets the metadata from `refresh` on its
+  first launch (the migration applies the library only from before v4); a fresh
+  install and "Erase all data" get it from `addSeedRows`; the 10 core seeds keep no
+  muscles in `seed_data.dart` and take them from the asset like level.
+  `bodyweight_factor` is library-owned on library rows (applyMetadata writes it, backups
+  and sync treat it as the library's); the review decided §17.2's chips accordingly (see
+  "P8 (data), review fixes").
+- **Models.** `ExerciseTracking` (`lib/models/exercise_tracking.dart`): the five CHECK
+  names as `dbName`, unknown values null (readers fall back to weightReps), and the
+  policy getters §2.6 names plus what §14.5 and §17 need (`weightLabel`,
+  `weightIsOptional`, `usesBodyweight`, `countsForVolume`, `countsAsHardSet`). It also
+  holds the stored limits for a time and a distance (a day, 1,000 km), used by the
+  importer and shared routines; §14.4's tighter limits belong to the logging screen.
+  `Exercise` gains tracking, bodyweightFactor, loadCount, primaryMuscles,
+  secondaryMuscles and unitOverride (a `WeightUnit?`); `fromMap` reads a row from before
+  v6 with the columns' defaults and reads a bad value as the default (a factor is
+  clamped, muscles that aren't a JSON list of names are none), so one odd row can't
+  stop the library loading. `SetEntry` gains durationSeconds and distanceM (meters) and
+  `hasMetric`, the metric CHECK in Dart. `RoutineExercise` gains targetDurationSeconds,
+  targetDistanceM, setPlan and trainingMaxKg; an empty plan is written as NULL.
+- **`SetPlan` (`lib/models/set_plan.dart`) is a list of `PlannedSet {reps, percent?,
+  amrap}`**, stored as `[{"reps":5,"pct":65},…,{"reps":5,"pct":85,"amrap":true}]`: set k
+  is working set k (as for per-set rest), percent is of the item's training max, a null
+  percent means the item's own weight (GZCLP's T1 has no training max). A list, not a
+  map, because sync's JSON type takes either and order is the point. Decoding is
+  strict: anything but 1–20 valid sets is no plan, so a damaged set doesn't shift the
+  rest onto the wrong sets; the item then falls back to its own targets. Unknown keys
+  are ignored for a newer build. Percent is limited to 200 (a 105% single is real) and
+  reps to 999. `weightKg(tm)` is unrounded: rounding to the plates is the screen's.
+- **`BodyMeasurement` (`lib/models/body_measurement.dart`):** `MeasurementKind` with
+  §16.1's ten kinds, each with its stored unit (kg, %, cm: always metric, §16.4) and
+  the display conversion (lb and inches when the unit is lb; body fat stays %), and
+  `accepts`, the table's CHECKs in Dart. A row of a kind this build doesn't know reads
+  as null and is skipped.
+- **`BodyMeasurementRepository`**, not logging.md's `body_repository.dart`: the brief's
+  name, and "body" alone reads like the profile. It takes a `DatabaseExecutor`, so it
+  works inside a transaction, and refuses a value the CHECK would before writing
+  (an `ArgumentError`, as `Schema.checkRow` does). `list` filters by kind and a date
+  range, newest or oldest first, ties in the order saved; `latest(kind, at:)` is the
+  newest at or before a moment (the review added §16.1's day-based `BodyweightTimeline`
+  and `weightTimeline()`); `latestPerKind` is
+  one query without window functions (Android 5's SQLite). Kind reads use
+  `idx_body_measurements_kind_date` (a test explains them). `BodyStore` and the screen
+  come with the Measures chunk.
+- **Repositories.** `SessionRepository.updateSet` writes the time and distance too.
+  `ExerciseRepository.updateCustom` takes an optional tracking and factor (custom rows
+  only, as before); `setLoadCount` and `setUnitOverride` write the lifter's two columns
+  on any exercise. Everything else (`insert`, `save`, `updateItems`, `insertSet`,
+  `restoreSets`, imports, backups) maps whole models, so it carries the columns now;
+  `RoutineRepository.save` still keeps any column through the builder's
+  `original.copyWith`. The two tests p8a1 changed to expect NULL in the columns the
+  model lacked are back to comparing the stored row with `toMap()`;
+  `routine_builder_roundtrip_test` is exactly merged-p4a's again, which keeps it out of
+  p4's way.
+- **Save as routine plans a hold or a run by its time and distance** (with `TimedSets`
+  on; off, by reps as before v6): when the most
+  frequent working set has no reps, the item gets reps 0 and the most frequent time and
+  distance (the longer on a tie). The workout summary's change set proposes no reps
+  target from a day without reps: 0 reps on a reps item breaks its metric CHECK. Timed
+  targets in the change set come with the summary's UI.
+- **Routine share (`.wtroutine`) is version 2 only when it has to be.** It carries an
+  item's target time and distance, its set plan and training max, and the exercise's
+  tracking (so a custom hold created on the other phone logs as a hold). A routine
+  version 1 can hold is still written as 1, so older phones can add it; one with v6
+  targets is written as 2, which an older build refuses with "update the app" instead
+  of turning a 45 s plank into 1 rep (and, while `TimedSets` is off, so does this
+  build for a timed target). The training max is the sharer's own number, so
+  like their weights it goes only when they include them; the plan always goes. Reading
+  allows reps 0 only with a time or distance, clamps a time to a day and a distance to
+  1,000 km, and drops a damaged plan or a training max out of range.
+- **CSV export fills the columns it left empty** (logging.md §14.5): the full format's
+  `tracking` is the exercise's, `duration_seconds` the set's time and `distance_m` its
+  meters (2 decimals). The Strong-compatible format writes Distance in km for a kg file
+  and miles for a lb one (what Strong's importer, and ours, assume for a file without
+  units) and Seconds; still 0 for what isn't tracked. Both formats import back with the
+  same time and distance (`csv_export_test`).
+- **The importer stores holds and cardio as sets** once `TimedSets` is on (off, it keeps
+  v5's notes paragraph word for word) (reps 0, `duration_seconds`,
+  `distance_m` in meters from the file's unit, else km for a kg file and miles for a lb
+  one). Only a set with nothing but a weight still goes into the notes, under a new
+  heading ("Sets without reps, time or distance, kept as a note:"), and a workout with
+  nothing else is still left out. A time over a day or a distance over 1,000 km is a
+  typo, skipped like 1,500 reps. An exercise created for a file's name gets the tracking
+  its sets show: a distance makes it cardio, times without reps a hold, "(Assisted)"
+  assisted reps; our own format's new `tracking` column wins. `setsWithoutReps` became
+  `setsKeptInNotes` on the preview and the report: the old name would now be wrong.
+- **Re-importing a file imported before v6 adds what v5 couldn't store, once** (only
+  with `TimedSets` on, and its review copy and Undo come with the tracking UI). v5
+  wrote every set without reps into a notes paragraph it headed "Sets without reps,
+  kept as a note:". The preview rebuilds that paragraph from the file exactly as v5
+  wrote it (`v5KeptNote`, in kg and in lb: the paragraph shows which unit v5 read a
+  unitless file in) and looks for it whole in the notes of each workout already
+  imported under the same `import_key`, from a blank line to a blank line, so a lifter's
+  edit inside it means "leave it alone". Its timed and distance sets are then added,
+  numbered after the sets of their card already there, and the paragraph is replaced by
+  the weight-only sets it still holds, or removed. That removal is what makes it
+  idempotent: the repository re-checks the paragraph inside the transaction, so running
+  the same review twice adds nothing the second time. v5 also dropped the time of a set
+  that had reps; such a set (found by exercise, card, v5's set number, side, type, reps
+  and weight) gets its time or distance with a COALESCE, which writes only what is
+  missing. Neither Strong's nor Hevy's export writes reps and a time on one set, so that
+  part is rare. The added sets' names are reviewed like new ones. An exercise a run
+  creates only for sets it adds to older workouts goes to the batch of the workout that
+  uses it, so that import's Undo takes it back with the workout (otherwise neither Undo
+  would). A run that adds no workouts of its own keeps no batch, and the names it
+  learned stay learned. The review says "1 workout already here will get 1
+  timed or distance set…", its button reads "Add 1 set", and the report "Updated 1
+  workout". Workouts found only by id (our own export on the phone that wrote it) are
+  never changed.
+- **DemoSeeder** logs four weigh-ins two weeks apart (82.4 → 81.1 kg, this morning
+  last), with no random calls, so the demo's other numbers are unchanged and
+  bodyweight volume will have a weight to use.
+
+**Tests.** New: `test/models/set_plan_test.dart`, `test/models/body_measurement_test.dart`,
+`test/db/body_measurement_repository_test.dart` (CRUD, lists, latest, the CHECKs, the
+index, a transaction, a backup to another phone merged twice and restored). Extended:
+`models_test` (tracking getters, every new field's round trip, legacy and bad values),
+`database_test` (v6 round trip, updateSet with a time, the lifter's columns, every new
+enum value against the CHECKs), `library_seed_test` (parse, applyMetadata on library and
+seed rows, custom rows and an older asset untouched, a fresh install, the refresh from
+asset 1; the asset's hash, count, trackings, factors, load counts and muscles, and the
+rules on named rows), `csv_export_test` (both formats, and both read back),
+`import_service_test` (timed and cardio sets, limits, created holds, the v5 re-import
+with its unit, idempotence, an edited note, weight-only sets, a filled time, the
+created exercise's batch with and without new workouts, paragraph matching), `routine_share_test` (version 2, plan,
+training max, timed targets, a created hold), `routine_change_set_test` (Save as routine
+with holds and a run; no reps target from a timed day), `demo_seeder_test` (and
+`workout_import_test`, whose new copy the review took back with the screen's). Existing expectations
+changed where v6 changes the behaviour: the import tests that had timed sets in the
+notes, the CSV test that expected an empty `tracking`, and the share test that expected
+version 1 to be the newest.
+
+## P8 (data), review fixes
+
+Two reviewers read p8a1 and p8a2. What changed, and what was decided:
+
+- **Sets and targets without reps wait for the screens that show them (`TimedSets`,
+  `lib/config/timed_sets.dart`, off).** The data chunk had switched on writes the UI
+  can't handle: History's set rows read "0 × 0 kg" for a hold, the set editor and the
+  builder refuse 0 reps (so a routine with an imported Plank item couldn't be saved at
+  all, and starting it prefilled 0 reps that logging refuses), and a re-import removed
+  the notes paragraph that was the only readable copy of those sets. Rather than
+  rebuild History, the editor and the builder card here (p4 is rebuilding that card),
+  every path that makes such a row is gated: the importer keeps sets without reps in
+  the notes exactly as v5 wrote them (heading included, so the re-import can find them
+  later), creates nothing for a name with only such sets, and offers no re-import
+  update; routines from frequent titles and Save as routine plan by reps as before; a
+  `.wtroutine` with a timed or distance target is refused with "update the app" (the
+  same `tooNew` an older build gives version 2). A set with reps keeps any time or
+  distance the file has: no screen shows it, and nothing is lost. The schema, models,
+  repositories, CSV export and backups handle such rows either way, and their tests
+  run with the gate on (`import_service_test` also runs a group with it off, ending
+  with a gate-on re-import that turns this build's notes into sets). The import
+  screen is back to merged-p4a's copy (one renamed count), which is right again with
+  the gate off. **For the tracking UI chunk:** turn `TimedSets` on in the same change
+  that makes History, the set editor, the builder and the workout screen take time
+  and distance, and restore p8a2's import copy: the review line "N workouts already
+  here will get N timed or distance sets an earlier version kept in the notes.", the
+  button "Add N sets" when nothing else is new, the report title "Updated N workouts"
+  and its line "N timed or distance sets added to N workouts already here", and the
+  weight-only wording ("N sets with only a weight (no reps, time or distance) will be
+  kept in the workouts' notes.", "N weight-only sets kept in the workout's notes",
+  "N workouts with only weights logged (N sets): a set needs reps, a time or a
+  distance", "over 999 reps, 2000 kg, a day or 1,000 km"). It must also give a run
+  that only updates older workouts an Undo (P7's undo by batch): today such a run
+  keeps no batch, so it can't be taken back on its own (Undo of the older import
+  removes those workouts whole). That needs an undo log (the added set ids, the filled ones, each notes
+  text before), most simply a local-only `import_batches` column. **Flagged for the
+  owner:** if v6 reaches testers' phones before that chunk, the column needs a
+  migration of its own; otherwise it can join v6.
+- **A time or distance is above 0 or NULL** (logging.md §2.3): the four CHECKs are
+  `> 0`, and `SetEntry.toMap` and `RoutineExercise.toMap` write 0 as NULL, so "not
+  tracked" has one encoding. Nothing wrote 0 (the parser reads 0 as none), so no
+  path changes; the frozen v6 fixture and the CHECK tests follow.
+- **Body weight by day: `BodyweightTimeline`** (`lib/models/bodyweight_timeline.dart`,
+  pure), §16.1's rule: the latest weigh-in on or before the day, else the earliest
+  after it, else `user_profile.weight_kg`, else none. A day, not a moment: a 07:00
+  weigh-in is the weight of a 06:30 workout. `BodyMeasurementRepository.weightTimeline()`
+  builds it (weigh-ins oldest first, the profile's weight); `latest(kind, at:)` is now
+  documented as a moment. Tests: before, between, the same day, after, ties, the
+  profile fallback, none (§16.5). `BodyStore` comes with the Measures chunk and wraps it.
+- **Settings' body weight logs a weigh-in when it changes.** The upgrade copied the
+  profile weight once, and the timeline prefers measurements, so a later edit in
+  Settings would have lost to the upgrade's copy. `ProfileRepository.save` now also
+  inserts a weight measurement dated now, in the same transaction, when the weight is
+  set for the first time or moves by more than 0.05 kg (half Settings' 0.1, so a weight
+  re-saved as shown, or through lb and back, logs nothing). Clearing it, or a weight
+  the table refuses (1000 kg or more), changes the profile only. When the Measures
+  chunk turns the field into "Body weight 82.4 kg · Oct 1 · Log" (§16.3) the profile
+  weight stops being written there, and this goes with it.
+- **`bodyweight_factor` stays the library's on library rows; decided.** logging.md
+  §17.2 has chips (0 / 50 / 65 / 100%) on the details sheet. The sync registry (cloud
+  code, which fixes v6's columns) already marks the factor `customOnly`, the backup
+  keeps it with the library's columns and `applyMetadata` writes it at every asset
+  refresh; an override column would be a v6 column the registry doesn't have. So: the
+  chips edit the factor of a custom exercise (`ExerciseRepository.updateCustom` already
+  takes it); on a library exercise the sheet shows the rule ("Counts 65% of your body
+  weight plus added weight") without chips, and the Settings switch
+  `bodyweightInVolume` (§17.1) is the way to count none. A new asset may correct a
+  library factor for everyone, which is the point of it being the library's. If the
+  owner wants per-lifter factors on library rows later, it is a new column with a sync
+  field, in a migration of its own.
+- **A set plan this build can't read survives a save.** Since p8a2,
+  `RoutineRepository.save` and `updateItems` write every column from the model, and
+  `SetPlan.decode` reads a plan it refuses (21 sets, a percentage over 200) as none, so
+  the first edit of such an item (from a newer build, via a restored backup or later
+  sync) wrote NULL; a readable plan also lost any key a newer build added. The model
+  keeps the column's text it read (an `Expando` keyed by the item, so the constructor
+  and every caller stay as they are), `copyWith` carries it unless the plan is set,
+  and `toMap` writes it back unchanged until the plan is replaced or cleared on
+  purpose. Tests in `models_test`, `database_test` and the builder test below.
+- **The builder round trip covers the later columns** in a file of its own,
+  `test/screens/routine_builder_v6_roundtrip_test.dart`: a 5/3/1 item with an AMRAP
+  plan, a training max, a target time and distance and a superset group, beside an
+  item holding a newer build's plan, opened and saved unchanged, and edited (only reps
+  and weight change). The P1 test stays merged-p4a's to keep out of p4's way. **For
+  the p4 merge:** fold these fields (`setPlan` with an AMRAP set, `trainingMaxKg`,
+  `targetDurationSeconds`, `targetDistanceM`, `supersetGroup`) into
+  `routine_builder_roundtrip_test`'s `_bench`, or keep the new file passing against
+  the rebuilt card; either way an item the builder rebuilds must start from
+  `original.copyWith`.
+- **An upgraded phone's library equals a fresh install's** (`migration_test`): v3 and
+  v5 files holding the bundled library as those builds had it (only their columns; the
+  v5 one with asset 1 recorded), opened with the bundled asset and refreshed as
+  `DatabaseHelper.instance` does, give every library and seed row the level, mechanic,
+  category, tracking, factor, load count, muscles and unit of a fresh install. It fails
+  when the refresh is skipped.
+- **The bodyweight names the importer missed.** `FULL_BODYWEIGHT` and `PUSH_UP` in
+  `tool/import_exercises.py` now match "Pull Ups", "Chin" and "Chins" ("Machine" is no
+  chin: the `\b`), and "Push Up". Regenerated: Weighted Pull Ups, Mixed Grip Chin, Side
+  To Side Chins and Gironda Sternum Chins become bodyweight at 1.0, Gorilla Chin/Crunch
+  (already bodyweight) 1.0, Push Up to Side Plank 0.65; nothing else changed (the
+  stripped asset's SHA-256 holds). `assetVersion` stays 2: asset 2 hasn't shipped.
+  `library_seed_test` pins the six names and the counts.
+- **A v5 backup restored resets the per-dumbbell toggle.** "Replace everything" nulls
+  the lifter's nullable columns on library rows and copies the backup's, but
+  `load_count` is NOT NULL and a v5 row has none, so this phone's 2 stayed. `_toV6` now
+  gives every v5 exercise row `load_count` 1 and `unit_override` NULL, as v6's ADD
+  COLUMN does, so a restore copies them; a merge still leaves this phone's own setting
+  (the backup had none). Test in `backup_service_test`.
+- **Verification fix: `SessionRepository.updateSet` encodes a time or distance as `toMap`
+  does.** It wrote `durationSeconds` and `distanceM` as given, so a 0 (which `toMap`
+  writes as NULL) would have broken the `> 0` CHECK on an edit. It now takes both from
+  `SetEntry.toMap`, so "not timed" is stored one way on every path (`database_test`).
+
+---
+
+## Merge: main into p8
+
+`main` at `af77e9a` (`merged-p5a`: P4's rest UI and rebuilt builder card, P5a's levels,
+onboarding and starter programs, their merge and its review) into `p8` (`fc28be8`, P8's
+data chunks on `merged-p4a`). Each side was verified alone. Where an entry above said "for
+the p4 merge" (P8's review fixes), this entry says what was done.
+
+**Conflicts (three), both sides kept in each.**
+- **This log:** main's sections (P4 p4b to its verification, P5 p5a1 to its verification,
+  "Merge: main (P4) into p5" with its review and verification) come first, then P8's three
+  (p8a1, p8a2, review fixes), by commit time, then this entry. `manual-steps.md` merged
+  without a conflict (P8 wrote no manual steps); the data track's P8 hook is marked done and
+  a list for this merge is added at the end.
+- **`routine_repository.dart`:** both imports, P8's `schema.dart` (`Schema.checkRow` in
+  `save`) and P5a's `program_repository.dart` (`programs`).
+- **`demo_seeder.dart`:** both sets of constants, P5a's `upperFolder`, `daysPerWeek` and
+  `equipment` and P8's `weighIns`. The rest merged by itself: P4's per-set rest on Push
+  Day's bench, P5a's folder, goal and Training answers, P8's four weigh-ins.
+
+**The builder round trip (P8's item for the p4 merge).**
+- P4's `RoutineItemDraft.toItem` (and `target`) build on the item the card opened
+  (`base.copyWith`), so the v6 columns and the stored `set_plan` text (the Expando) survive
+  every save; no code change was needed.
+- `routine_builder_v6_roundtrip_test` stays a file of its own (it holds a newer build's
+  plan and a hold), now driving P4's card through `test/support/builder.dart` instead of
+  P1's text fields. It gained a hold item (reps 0, 45 s, on a custom exercise tracked by
+  time) that keeps its time when saved unchanged and when its weight and sets are edited.
+- The fields are also folded into P4's `routine_builder_roundtrip_test`: `_bench` has an
+  AMRAP set plan on a training max, a target time and distance and a superset group (the
+  press is in it too), so every P4 builder test (save unchanged, edits, a removed exercise,
+  warm-ups, pounds) checks them.
+
+**New builder items meet v6's CHECKs.** `newRoutineItem` (P5a's `TrainingDefaults.newItem`
+in P4's one new-item function) always plans reps (5 or more) and no time, distance, plan or
+training max, so the metric CHECK and `target_reps >= 0` hold. Tested over every bundled
+exercise, level, Advanced-targets shape and unit, inserted into a v6 database. A time target
+for a hold waits for the tracking UI (`TimedSets` is off); `manual-steps.md` names the spot.
+
+**Start weights and steps follow v6's tracking (P5a's `training_limits.dart`).**
+- `TrainingLimits.movesByWeight(exercise)`: the logged weight is the load progression moves
+  for weight × reps and assisted work (the assistance). A bodyweight move or a hold has only
+  optional added weight (`ExerciseTracking.weightIsOptional`), and cardio has none.
+- `startWeightFor(exercise, unit)` is the equipment's start weight only when it moves by
+  weight, else 0. `TrainingDefaults.newItem` and `freeformDraft` use it. Before, a
+  Beginner's new Running, Treadmill or Rowing, Stationary (filed under Machine) started at
+  10 kg, and Plyo Kettlebell Pushups at 8 kg.
+- `stepFor`: none for cardio; then the exercise's own step (P5a's rule kept: a lifter who
+  set one on a weighted dip adds weight by it); none for bodyweight reps and holds, which
+  progress by reps or time; then the table. Every bundled weight × reps exercise gets
+  exactly the table as before, tested in kg and lb.
+- **`loadCount` changes neither.** A weight is logged per dumbbell either way (2 only counts
+  it twice in volume), so the start weight and the step stay per hand. Tested.
+- Unchanged: `programStartKg` (programs give a start weight only to loaded rows), the
+  workout's ± (`fineStep`) and the warm-up floor (barbells only).
+- Rejected: letting the tracking win over an own step on bodyweight work. The step is the
+  lifter's explicit choice, and P5a's test of it stands.
+
+**The Superman is bodyweight reps (the asset).** P8's importer files every stretch as a hold,
+but B3 prescribes the Superman 2 × 8–15 (roadmap §4.6) and its instructions count
+repetitions, the reason P8 took Isometric Wipers off the hold list. `REPS_STRETCHES` in
+`tool/import_exercises.py` makes it bodyweight; the regenerated asset differs from P8's in
+that one value (holds 129 → 128, bodyweight 101 → 102; the stripped asset's SHA-256 holds).
+`assetVersion` stays 2: asset 2 hasn't shipped. Its category stays `stretching`, so P5a's
+beginner chip (where it is curated) and the search order are as before. Every starter
+exercise and harder variant is now logged by reps (tested); the swap groups' Plank is the
+one hold, which P5b's Switch exercise must give a time target (`manual-steps.md`). The other
+16 stretches whose instructions mention repetitions stay holds: no program uses them, and
+reclassifying the stretches is the tracking UI's call.
+
+**Programs on v6.**
+- `ProgramRepository.enroll` checks each day's name with `Schema.checkRow` inside its
+  transaction, as P8 made every repository write of a routine do (`RoutineRepository.save`);
+  a blank name throws an `ArgumentError` with nothing written.
+- The installer's items are reps only, so they meet the metric CHECK; an item without reps,
+  a time or a distance rolls the whole enroll back (P5a's rollback), and a timed one fits.
+- Installed and edited days keep every column: P5a's `progression`, `target_reps_max` and
+  `target_rpe`, P4's rest, P8's plan (tested through backup below).
+
+**Backup, erase, install marker and sync: checked, nothing to change.** P4's
+`settings.keepScreenAwake` and `compactRestBar` travel by the `settings.` prefix and P5a's
+keys by `training.`; P5a's `routine_sections` box has its `StoredData`, erase step,
+`JsonBackupSection`, Auto Backup entry and `localOnlyStores` place; P8's `body_measurements`
+is in the backup tables, the erase registry and `localOnlyTables`, and the v6 columns travel
+by `columnsAt`. P5a added no column (`programs` is v4's), and `InstallMarker` gains no key
+from either side. The merged fixtures (`_fill`, `_portable`, the erase fixture) already hold
+all of it and pass. Added: a v6 phone with Starter Full Body installed by `ProgramInstaller`,
+P4's per-set rest and "→ Next", P8's plan and training max, a hold, a plan this build can't
+read and a weigh-in, restored and merged on new phones, row for row, and saved again
+unchanged after the restore.
+
+**The library: P8's metadata and P5a's readers.** `applyMetadata` writes the v4 three and the
+v6 five; the beginner chip reads level and category, the installer's main-lift rule mechanic
+and category. The refresh runs as the database opens, before `LibraryStore` loads and before
+anything P5a installs; a fresh install and "Erase all data" (onboarding again) seed through
+`addSeedRows` and record the version. Every starter, swap, cue and bundled-frame id is in the
+regenerated asset (P5a's tests). Added: v6's tracking, factor and muscles change neither the
+chip's members nor a Beginner's boosted search order.
+
+**DemoSeeder** is both sides' content, valid under v6 (every set and item by reps, no time or
+distance); one test checks P4's rest, P5a's folder and P8's weigh-ins on one database.
+
+**P4/P5a write paths, checked.** The workout logs a `SetEntry` with no time or distance and
+edits through `updateSet` (P8: `toMap`'s NULLs); Repeat workout only prefills a workout that
+then logs that way; Save as routine is P3's and P8's (`routine_change_set`, gated); P5a's
+Duplicate copies items with `copyWith` (the
+stored plan text too) and `reorderProgramDays` writes `program_day` only; the installer is
+tested above; the shared-routine import is P8's. No P4 or P5a path writes a 0 time or
+distance or a row without reps.
+
+**Tests added (15).**
+- `training_limits_test` (+4): cardio, bodyweight reps and holds start at 0 with no step
+  whatever the equipment; assisted work and an own step; every weight × reps exercise as
+  before; a load count of 2 changes neither.
+- `training_defaults_test` (+2): a Beginner's new item and freeform set for a treadmill,
+  plyo push-ups and a hold start at 0, with reps; history still wins.
+- `routine_item_draft_test` (+2): the v6 columns and a newer or unreadable plan through the
+  draft, unchanged and edited; every bundled exercise's new item saved into v6.
+- `routine_builder_v6_roundtrip_test` (+1): a hold edited through P4's card.
+- `program_repository_test` (+2): v6's metric CHECK in an enroll; a blank day name.
+- `starter_programs_test` (+1): every starter exercise is logged by reps, the Plank the one
+  hold among the swaps, every installed item reps only (in lb).
+- `program_merge_test` (+1): the v6 program backup round trip above.
+- `demo_seeder_test` (+1), `library_search_test` (+1): above.
+
+**Tests changed (none deleted).**
+- `routine_builder_v6_roundtrip_test`: the edit test drives P4's REPS and KG cells; the
+  fixture gained the hold; one unused import went.
+- `routine_builder_roundtrip_test`: `_bench` and `_press` carry the v6 columns.
+- `training_limits_test`'s "every bundled exercise has a step or is in reps mode": reps mode
+  is also a tracking that doesn't move by weight.
+- `library_seed_test`: the tracking counts, the Superman pinned, and "every stretch is a
+  hold" became every stretch but the Superman.
+
+**Checked.** After resolving the conflicts, before any of the above: `flutter analyze` no
+issues, `flutter test` 2183 passed and 1 failed (the v6 builder test typing into P1's text
+fields, which P4's card no longer has). After: `flutter pub get`, then `flutter analyze`: no
+issues. `flutter test`: 2199 passed, 0 failed, 0 skipped (2184 plus the 15 above), also under
+`TZ=Africa/Cairo`. `DemoSeeder` (`demo_seeder_test`) and `test/layout_test.dart` pass. The
+importer rerun on `tool/data/fedb.json` reproduced P8's asset byte for byte before the
+Superman change. Not run: the integration tests and device builds (no device); they are in
+`manual-steps.md`, "Merge: main into p8".
+
+## Merge: main into p8, review fixes (two adversarial reviews of the merge)
+
+**Assisted work's step is a size, not a direction (kept, documented).** `movesByWeight` counts
+assisted tracking, so `stepFor` gives it the equipment's step and `startWeightFor` its start
+weight (a custom assisted exercise on a Machine: 5 kg, 10 kg). That weight is the assistance,
+and less of it is progress (`leastAssistance`). Kept: the step's size and the starting help
+are right for a machine's pin stack, and the merge's test pins them. Returning null instead
+would put assisted work in reps mode and lose the step P5b needs. Documented on
+`movesByWeight` and `stepFor` (progression takes the step off, a deload adds it, the start
+weight is no floor), with the test's reasons saying so, and `manual-steps.md` ("For later
+chunks (from this merge)") gives P5b's `ProgressionService` and calibration the inverted
+rules. Nothing meets it in the library today: Band Assisted Pull-Up is filed under Band.
+
+**`TimedSets`' comment after P4's card.** It said a routine holding a timed item couldn't be
+saved in the builder. P4's card saves it and keeps its time (`RoutineItemDraft.toItem` over
+`base.copyWith`; `routine_builder_v6_roundtrip_test` pins it) but shows REPS 0 and no time
+column; the workout screen still can't log it as a hold (no time field, a 0-rep prefill, a
+set needs a rep). Reworded; the gating list is unchanged.
+
+## Merge: main into p8, verification (final verifier)
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2199 passed, 0 failed, 0 skipped.
+`flutter build apk --debug` and `flutter build ios --simulator --debug --no-codesign` succeed.
+
+**On the iPhone Air simulator (iOS 26.5, 420 × 912 dp)**, all passing:
+- **A real v5 → v6 upgrade.** Main at `af77e9a` was checked out in a temporary worktree
+  outside the repo, built for the simulator with `DEMO_DATA=true`, installed and launched,
+  so the demo's v5 database was written. A profile body weight (180 cm, 80.5 kg) went into
+  v5's `user_profile` with the app closed. This merge's build (no `DEMO_DATA`, so every row
+  came from v5) was installed over it without an uninstall and launched. It opened on Home
+  as before, and `user_version` was 6. An MD5 of every v5 column of `set_entries` (290
+  rows), `routine_exercises` (9), `workout_sessions` (25), `routines` (3) and `goals` (2)
+  was the same before and after. The weight was the one `body_measurements` row,
+  `integrity_check` was ok, there was no foreign key violation, and the log had no "left
+  out" line. The library got v6's tracking (632 weight × reps, 128 holds, 102 bodyweight,
+  13 cardio, 1 assisted; the Superman bodyweight, the Plank a hold). A throwaway walk then
+  showed History (24 workouts), the Routines tab (Upper body · 2, My routines · 1), Push
+  Day's bench in the builder ("Rest 3:00 · 1 custom": 180 s, set 3 at 210 s, "→ Next"
+  150 s, 2 warm-ups) and Trends (Overview and Lifts). The temporary worktree was removed.
+- `integration_test/onboarding_flow_test.dart` on a fresh install: every step, 7 taps to
+  the first logged set, the §4.6 start weights.
+- `integration_test/demo_script_test.dart` (`DEMO_DATA=true`): every step, after the fix
+  below.
+- `integration_test/rest_flow_test.dart` (`DEMO_DATA=true`, `REST_SHOTS=true`): all 20 steps
+  in dark and light.
+- A throwaway check of the merge's start weights: a Beginner's new Running, Treadmill and
+  Plank are 3 × 10 · 0, Leg Press is 3 × 10 · 10 kg, and a freeform Treadmill set is 10 × 0.
+
+**Fixed: `demo_script_test`'s rest-row tap on a shorter phone.** The "Log a set" step tapped
+the first "Rest m:ss, change" row where it stood. On the Air the bench card is scrolled past
+it, and the next card's row sits under the dock and its rest bar (y 646 of 912), so the tap
+missed and the rest sheet's ChoiceChips never showed. Main's own test fails the same way on
+the Air (it was verified on the 440 × 956 Pro Max), so the merge didn't cause it. The step
+now brings the row to the middle of the list (`Scrollable.ensureVisible`, alignment 0.5)
+before the tap. The tester's `ensureVisible` would line it up with the top, under the
+workout's glass header, as `rest_flow_test`'s note says.
+
+The screenshots are in `docs/devices/merge-p8/` in dark and light (`00`, dark only: the v5 build
+and the first launch after the upgrade; `01`–`06`, the upgrade walk; `10`–`18`, onboarding; `20`–`25`,
+the rest flow; `30`–`31`, the new items). Each was looked over, and none showed overflow,
+clipped text or poor contrast. The throwaway tests aren't kept in the repo.

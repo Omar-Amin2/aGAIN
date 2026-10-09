@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../../config/app_info.dart';
 import '../../models/exercise.dart';
+import '../../models/exercise_tracking.dart';
 import '../../models/experience_level.dart';
 import '../../models/set_type.dart';
 import '../../utils/csv.dart';
@@ -273,6 +274,7 @@ class WorkoutCsvParser {
     final muscle = h.index('muscle_group');
     final equipment = h.index('equipment');
     final superset = h.index('superset_group');
+    final tracking = h.index('tracking');
     final occurrence = h.index('occurrence');
     final setNumber = h.index('set_number');
     final setType = h.index('set_type');
@@ -347,7 +349,8 @@ class WorkoutCsvParser {
               exerciseId: exerciseKey,
               occurrence: card < 0 ? 0 : card,
               muscleGroup: _nonEmpty(_cell(row, muscle)),
-              equipment: _nonEmpty(_cell(row, equipment))),
+              equipment: _nonEmpty(_cell(row, equipment)),
+              tracking: ExerciseTracking.fromDbName(_cell(row, tracking))),
           set);
     }
     return b.result(format: AppInfo.name, rows: rows.length, skipped: skipped);
@@ -540,7 +543,8 @@ class _Builder {
       String? exerciseId,
       int occurrence = 0,
       String? muscleGroup,
-      String? equipment}) {
+      String? equipment,
+      ExerciseTracking? tracking}) {
     for (final e in workout.exercises) {
       if (exerciseId != null
           ? e.exerciseId == exerciseId && e.occurrence == occurrence
@@ -555,6 +559,7 @@ class _Builder {
       occurrence: occurrence,
       muscleGroup: muscleGroup,
       equipment: equipment,
+      tracking: tracking,
     );
     workout.exercises.add(e);
     return e;

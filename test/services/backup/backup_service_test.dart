@@ -107,11 +107,18 @@ Future<void> _fill(_Phone phone) async {
     'id': 'mine', 'name': 'ضغط لاندماين', 'muscle_group': 'Shoulders',
     'equipment_type': 'Barbell', 'is_custom': 1, 'notes': 'Tall chest',
     'machine_photo_url': p.join(PhotoService.folder, 'mine.jpg'),
+    // v6: a custom exercise sets all of its own metadata.
+    'tracking': 'bodyweight', 'bodyweight_factor': 0.65, 'load_count': 2,
+    'primary_muscles': '["shoulders"]', 'secondary_muscles': '["triceps"]', 'unit_override': 'lb',
   });
   await db.insert('routine_exercises', {
     'id': 'i', 'routine_id': 'r', 'exercise_id': 'mine', 'target_sets': 3, 'target_reps': 5,
     'target_weight': 40.5, 'order_in_routine': 0, 'set_rest_seconds': '[60,null,90]',
-    'superset_group': 0,
+    'superset_group': 0, 'set_plan': '[{"reps":5,"amrap":true}]', 'training_max_kg': 100.0,
+  });
+  await db.insert('routine_exercises', {
+    'id': 'hold', 'routine_id': 'r', 'exercise_id': 'fedb-Plank', 'target_sets': 3,
+    'target_reps': 0, 'target_weight': 0, 'order_in_routine': 1, 'target_duration_seconds': 45,
   });
   await db.insert('workout_sessions',
       {'id': 's', 'date': 1000, 'finished_at': 2000, 'routine_id': 'r', 'name': 'Legs'});
@@ -139,6 +146,18 @@ Future<void> _fill(_Phone phone) async {
     'id': 'imported-1', 'session_id': 'imported', 'exercise_id': 'fedb-Plank', 'actual_reps': 5,
     'actual_weight': 0, 'set_number': 1, 'superset_group': 0, 'set_type': 'warmup',
   });
+  // A hold and a run: v6's timed and distance sets.
+  await db.insert('set_entries', {
+    'id': 'imported-2', 'session_id': 'imported', 'exercise_id': 'fedb-Plank', 'actual_reps': 0,
+    'actual_weight': 0, 'set_number': 2, 'duration_seconds': 60,
+  });
+  await db.insert('set_entries', {
+    'id': 'imported-3', 'session_id': 'imported', 'exercise_id': 'fedb-Lunge', 'actual_reps': 0,
+    'actual_weight': 0, 'set_number': 1, 'duration_seconds': 1500, 'distance_m': 5000.0,
+  });
+  await db.insert('body_measurements',
+      {'id': 'bm1', 'measured_at': 1000, 'kind': 'weight', 'value': 80.5, 'note': 'Morning'});
+  await db.insert('body_measurements', {'id': 'bm2', 'measured_at': 2000, 'kind': 'bodyFat', 'value': 18.0});
   await db.insert('exercise_aliases',
       {'source': 'strong', 'external_name': 'Landmine Press (Barbell)', 'exercise_id': 'mine'});
   await db.insert('user_profile', {'id': 1, 'height_cm': 180.5, 'weight_kg': 80});
@@ -150,6 +169,7 @@ Future<void> _fill(_Phone phone) async {
   await db.update('exercises', {
     'notes': 'Elbows in', 'machine_photo_url': p.join(PhotoService.folder, 'bench.jpg'),
     'is_unilateral': 1, 'weaker_side': 'left', 'weight_step_kg': 1.25,
+    'load_count': 2, 'unit_override': 'lb',
   }, where: 'id = ?', whereArgs: ['seed-bench-press']);
   await db.update('exercises', {'archived_at': 5, 'is_unilateral': 0},
       where: 'id = ?', whereArgs: ['fedb-Lunge']);
@@ -443,7 +463,7 @@ void main() {
       expect(await db.query('routine_exercises', where: "routine_id = 'r'"), isEmpty,
           reason: "the backup's items of a routine the phone kept stay out");
       // What it lacked is there.
-      expect(await db.query('set_entries', where: "session_id = 'imported'"), hasLength(1));
+      expect(await db.query('set_entries', where: "session_id = 'imported'"), hasLength(3));
       expect((await db.query('exercises', where: "id = 'mine'")).single['name'], 'ضغط لاندماين');
       expect(await db.query('goals'), hasLength(2));
       expect(await db.query('exercise_aliases'), hasLength(1));
@@ -659,6 +679,20 @@ void main() {
           isA<BackupDamagedException>());
       // A whole table missing.
       await expectRejected(await withTables((t) => t.remove('routines')), isA<BackupDamagedException>());
+      // A blank name, which a v1-origin phone's exercises table can't refuse
+      // itself (Schema.dartChecks).
+      await expectRejected(
+          await withTables((t) {
+            final exercises = t['exercises']! as Map;
+            final columns = exercises['columns'] as List;
+            final mine = (exercises['rows'] as List)
+                .cast<List<Object?>>()
+                .firstWhere((r) => r[columns.indexOf('id')] == 'mine');
+            mine[columns.indexOf('name')] = '  ';
+          }),
+          isA<BackupRestoreFailedException>()
+              .having((e) => e.table, 'table', 'exercises')
+              .having((e) => e.rowId, 'rowId', 'mine'));
       // A photo stored outside its folder.
       final evil = {...entries, 'files/machine_photos/../../evil.jpg': Uint8List(1)};
       await expectLater(_rewrite(phone.docs, evil), throwsArgumentError, reason: 'never written');
@@ -680,7 +714,8 @@ void main() {
       final copy = jsonDecode(jsonEncode(entries[DatabaseBackupSection.entry])) as Map<String, Object?>;
       final sets = ((copy['tables']! as Map)['set_entries']! as Map);
       final reps = (sets['columns'] as List).indexOf('actual_reps');
-      ((sets['rows'] as List).last as List)[reps] = 0; // CHECK (actual_reps > 0)
+      // A set of 0 reps with no time or distance: the metric CHECK.
+      ((sets['rows'] as List).first as List)[reps] = 0;
       final bytes = await _rewrite(phone.docs, {...entries, DatabaseBackupSection.entry: copy});
 
       final preview = await phone.backup.inspect(bytes);
@@ -791,6 +826,147 @@ void main() {
       expect(await phone.db.query('goals'), isEmpty, reason: 'nothing restored');
       expect(await phone.backup.safetyCopies(), isEmpty);
       expect(ran, isEmpty);
+    });
+  });
+
+  group('v6', () {
+    /// [entries] as a v5 build wrote them: no body_measurements table and
+    /// no v6 column, the schema version 5.
+    Map<String, Object?> asV5(Map<String, Object?> entries,
+        {void Function(Map<String, Object?> tables)? change}) {
+      final json = jsonDecode(jsonEncode(entries[DatabaseBackupSection.entry])) as Map<String, Object?>;
+      final tables = json['tables']! as Map<String, Object?>..remove('body_measurements');
+      for (final t in Schema.tables) {
+        final table = tables[t.name] as Map<String, Object?>?;
+        if (table == null) continue;
+        final v5 = {for (final c in t.columnsAt(5)) c.name};
+        final columns = table['columns'] as List;
+        final keep = [for (final (i, c) in columns.indexed) if (v5.contains(c)) i];
+        table['columns'] = [for (final i in keep) columns[i]];
+        table['rows'] = [
+          for (final r in (table['rows'] as List).cast<List<Object?>>()) [for (final i in keep) r[i]],
+        ];
+      }
+      // The v6 rows a v5 phone couldn't have.
+      final sets = tables['set_entries']! as Map<String, Object?>;
+      final reps = (sets['columns'] as List).indexOf('actual_reps');
+      sets['rows'] = [
+        for (final r in (sets['rows'] as List).cast<List<Object?>>())
+          if ((r[reps] as int) > 0) r,
+      ];
+      final items = tables['routine_exercises']! as Map<String, Object?>;
+      final targetReps = (items['columns'] as List).indexOf('target_reps');
+      items['rows'] = [
+        for (final r in (items['rows'] as List).cast<List<Object?>>())
+          if ((r[targetReps] as int) > 0) r,
+      ];
+      change?.call(tables);
+      return {...entries, DatabaseBackupSection.entry: {...json, 'schema_version': 5}};
+    }
+
+    test('a v5 backup restores: the rows upgraded and the profile weight a measurement', () async {
+      final old = await _Phone.open('old', prefs: _portable);
+      await _fill(old);
+      final entries = _entries(await _bytes(await old.backup.createBackup()));
+      final created = (entries[BackupFormat.manifestName]! as Map)['created_at_ms'] as int;
+      final bytes = await _rewrite(
+          old.docs,
+          asV5(entries, change: (tables) {
+            // From a v1-origin phone: a blank routine name its table took.
+            final routines = tables['routines']! as Map<String, Object?>;
+            final columns = routines['columns'] as List;
+            for (final r in (routines['rows'] as List).cast<List<Object?>>()) {
+              if (r[columns.indexOf('id')] == 'r2') r[columns.indexOf('name')] = '';
+            }
+          }),
+          manifest: (m) => m..['schema_version'] = 5);
+
+      final phone = await _Phone.open('new');
+      final preview = await phone.backup.inspect(bytes);
+      expect(preview.schemaVersion, 5);
+      await phone.backup.restore(preview);
+
+      final weight = (await phone.db.query('body_measurements')).single;
+      expect({...weight}..remove('id'),
+          {'measured_at': created, 'kind': 'weight', 'value': 80.0, 'note': null},
+          reason: "the profile's 80 kg, dated when the backup was made");
+      expect((await phone.db.query('routines', where: "id = 'r2'")).single['name'], 'Unnamed routine');
+      // The v6 columns take their defaults.
+      final mine = (await phone.db.query('exercises', where: "id = 'mine'")).single;
+      expect((mine['tracking'], mine['load_count'], mine['unit_override']), ('weightReps', 1, null));
+      final set = (await phone.db.query('set_entries', where: "id = 's-1'")).single;
+      expect((set['actual_reps'], set['duration_seconds'], set['distance_m']), (5, null, null));
+      expect(await phone.db.query('set_entries'), hasLength(3));
+      expect(await phone.db.query('user_profile'), [{'id': 1, 'height_cm': 180.5, 'weight_kg': 80.0}]);
+      expect(await phone.db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+
+      // Merged in again, it adds no second measurement: the id comes from
+      // the backup's date.
+      await phone.backup.merge(await phone.backup.inspect(bytes));
+      expect(await phone.db.query('body_measurements'), hasLength(1));
+    });
+
+    test('a v5 backup without a weight, or with one no measurement takes, adds none', () async {
+      final old = await _Phone.open('old', prefs: _portable);
+      await _fill(old);
+      final entries = _entries(await _bytes(await old.backup.createBackup()));
+      for (final weight in [null, 1200.0]) {
+        final bytes = await _rewrite(
+            old.docs,
+            asV5(entries, change: (tables) {
+              final profile = tables['user_profile']! as Map<String, Object?>;
+              final at = (profile['columns'] as List).indexOf('weight_kg');
+              ((profile['rows'] as List).single as List)[at] = weight;
+            }),
+            manifest: (m) => m..['schema_version'] = 5);
+        final phone = await _Phone.open('new-$weight');
+        await phone.backup.restore(await phone.backup.inspect(bytes));
+        expect(await phone.db.query('body_measurements'), isEmpty, reason: '$weight');
+        expect((await phone.db.query('user_profile')).single['weight_kg'], weight);
+      }
+    });
+
+    test("a v5 backup restored puts this phone's load counts back to one per dumbbell",
+        () async {
+      final old = await _Phone.open('old', prefs: _portable);
+      await _fill(old);
+      final bytes = await _rewrite(old.docs, asV5(_entries(await _bytes(await old.backup.createBackup()))),
+          manifest: (m) => m..['schema_version'] = 5);
+      final phone = await _Phone.open('new');
+      await phone.db.update('exercises', {'load_count': 2, 'unit_override': 'lb'},
+          where: "id IN ('seed-bench-press', 'fedb-Dumbbell_Lunges')");
+      await phone.backup.restore(await phone.backup.inspect(bytes));
+      for (final r in await phone.db.query('exercises',
+          where: "id IN ('seed-bench-press', 'fedb-Dumbbell_Lunges', 'mine')")) {
+        expect((r['load_count'], r['unit_override']), (1, null),
+            reason: "${r['id']}: what a v5 phone had (replace, not merge)");
+      }
+      // Merged instead, this phone's own setting stays: the backup had none.
+      await phone.db.update('exercises', {'load_count': 2}, where: "id = 'seed-bench-press'");
+      await phone.backup.merge(await phone.backup.inspect(bytes));
+      expect((await phone.db.query('exercises', where: "id = 'seed-bench-press'")).single['load_count'],
+          2);
+    });
+
+    test("library rows keep the library's tracking and muscles; the lifter's load count travels",
+        () async {
+      final phone = await _Phone.open('a', prefs: _portable);
+      await _fill(phone);
+      final bytes = await _bytes(await phone.backup.createBackup());
+      // As if a newer library arrived, and the lifter changed their mind.
+      await phone.db.update('exercises', {
+        'tracking': 'duration', 'primary_muscles': '["abdominals"]', 'load_count': 1,
+        'unit_override': null,
+      }, where: "id = 'seed-bench-press'");
+      await phone.backup.restore(await phone.backup.inspect(bytes));
+      final bench = (await phone.db.query('exercises', where: "id = 'seed-bench-press'")).single;
+      expect((bench['tracking'], bench['primary_muscles']), ('duration', '["abdominals"]'));
+      expect((bench['load_count'], bench['unit_override']), (2, 'lb'));
+      final mine = (await phone.db.query('exercises', where: "id = 'mine'")).single;
+      expect((mine['tracking'], mine['bodyweight_factor'], mine['secondary_muscles']),
+          ('bodyweight', 0.65, '["triceps"]'), reason: 'a custom exercise is the lifter\'s');
+      expect([for (final r in await phone.db.query('body_measurements', orderBy: 'measured_at')) r['id']],
+          ['bm1', 'bm2']);
     });
   });
 }

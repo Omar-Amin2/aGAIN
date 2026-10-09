@@ -27,10 +27,14 @@ import 'training_defaults.dart';
 ///   as its bottom, a fixed count, with no target RPE (3 × 6, 3 × 8, 3 × 5).
 /// - Weight: [lastTopSet]'s (the heaviest working set of the exercise's
 ///   last workout, `TrainingDefaults.lastTopSet`), else a Beginner's
-///   equipment start weight in [unit] (45 lb for a bar in pounds), else 0,
-///   which the KG cell shows and its dialog opens on, selected, for the
+///   equipment start weight in [unit] (45 lb for a bar in pounds; none for
+///   bodyweight reps, holds and cardio by the exercise's v6 tracking), else
+///   0, which the KG cell shows and its dialog opens on, selected, for the
 ///   lifter to type over.
 /// - No progression rule: NULL resolves by level when it runs (§4.1.4).
+/// - No time, distance, set plan or training max (schema v6): the reps
+///   above 0 meet the table's metric CHECK, and the builder shows none of
+///   those columns yet (`TimedSets` is off).
 ///
 /// The one place new-item targets come from (P4 left it for this).
 RoutineExercise newRoutineItem(

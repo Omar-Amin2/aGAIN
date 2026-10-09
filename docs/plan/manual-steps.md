@@ -447,7 +447,10 @@ catch the ones marked (test); the rest need doing by hand.
     `nudge.*` stay on the phone (`PreferencePolicy`); the erase clears all five.
 - **P8** (schema v6): register row backfills in
   `DatabaseBackupSection.upgrades` for v5 backups, and match existing
-  `import_key`s to add the timed sets that v5 kept in notes.
+  `import_key`s to add the timed sets that v5 kept in notes. *Done by P8 (data):
+  `upgrades[6]` (`_toV6`), and the re-import of v5's notes paragraph, which waits behind
+  `TimedSets` (off) with the tracking UI; checked at the merge of main into p8
+  (decisions.md, "Merge: main into p8").*
 
 ## P2
 
@@ -1080,3 +1083,64 @@ above stay open for the parts a simulator can't do:
   "Rate sets in RPE instead of Easy / Good / Hard." going to Intermediate).
 - Not covered: the real OS prompt and the card (the tests answer it before launch), Android
   14's exact-alarm step, and "One rest setting" as an Advanced lifter.
+
+## Merge: main into p8
+
+P8 (data: schema v6, exercise metadata, body measurements) with main at `merged-p5a` (P4's
+rest UI and builder card, P5a's levels, onboarding and starter programs). P8 had no manual
+steps of its own; its one item for this merge (the builder round trip) is done
+(`decisions.md`, "Merge: main into p8"). Covered by tests on fakes and in-memory databases;
+these need a phone:
+
+- [ ] **Upgrade a phone on main's build to this one** (Android and iPhone): on the
+  `merged-p5a` build, onboard as a Beginner into Starter Full Body, log Full Body A, set a
+  per-set rest and "→ Next" on one exercise in the builder, file a routine in a folder (a
+  restored backup from the demo has one), and enter a body weight in Settings. Install this
+  build over it: the program section, Up next ("workout 2 of 2"), the per-set rest strip,
+  the folder and History are as they were; the body weight is the first weigh-in; nothing
+  is logged as left out (`DatabaseHelper.upgradeReport`, debug console).
+- [x] **The integration tests on a v6 database:** *Done at the merge's verification (iPhone Air simulator).* `integration_test/onboarding_flow_test.dart`
+  on a fresh install, then `demo_script_test.dart` and `rest_flow_test.dart` with
+  `DEMO_DATA=true` (the demo now also has four weigh-ins; nothing on screen shows them yet).
+- [x] **A Beginner's new cardio or hold item** *Done at the merge's verification (iPhone Air simulator).* (Routines › New routine › Add exercises):
+  Running, Treadmill and Plank start at 3 × 10 · 0, not the machine's 10 kg; Leg Press
+  still starts at 3 × 10 · 10 kg. A freeform workout's first Treadmill set reads 10 × 0.
+- [ ] **B3 No-Equipment Starter's Superman** (onboarding with no equipment): the plan card
+  shows it as 2 × 8–15 with "Bodyweight", and the workout logs it as reps.
+
+**Checked at the merge's verification, on the iPhone Air simulator** (`decisions.md`, "Merge:
+main into p8, verification"; screenshots in `docs/devices/merge-p8/`). Two boxes above are
+done; the others stay open for what a simulator can't do or what wasn't walked:
+- The upgrade, on an iPhone simulator only: main's `af77e9a` build with the demo data and a
+  profile body weight (80.5 kg, written to v5's `user_profile` while the app was closed),
+  then this build installed over it. It opened on Home with every v5 row unchanged, the
+  weight as the one weigh-in and nothing left out; History, Push Day's per-set rest and
+  "→ Next", the Upper body folder and Trends were as before. Still to do: Android, and a
+  Starter Full Body install on the old build (the demo has no program).
+- The integration tests: `onboarding_flow_test` on a fresh install, then
+  `demo_script_test` and `rest_flow_test` (`DEMO_DATA=true`) all pass.
+- The cardio and hold item, all of it: a Beginner's new Running, Treadmill and Plank are
+  3 × 10 · 0 and Leg Press 3 × 10 · 10 kg; a freeform Treadmill set is 10 × 0.
+- Not walked: the Superman (B3).
+
+For later chunks (from this merge):
+- **The tracking UI chunk (turns `TimedSets` on):** `newRoutineItem`
+  (`state/routine_item_draft.dart`) is the one place new builder items get their targets:
+  give a hold or a run a time target there (reps 0, `targetDurationSeconds`), and P4's
+  builder card a time or distance column for such items (today a hold's REPS cell reads "0"
+  and its time is kept but not shown). The workout card's target line
+  (`RoutineExercise.targetRepsLabel`, "3 × 0" for a hold), P5a's Best sets (bodyweight-only
+  exercises by reps) and `TrainingLimits.movesByWeight` (no weight step for holds and
+  cardio) are the other P4/P5a spots that read reps.
+- **P5b's Switch exercise:** the abs group's Plank is the one swap option tracked by time
+  (`starter_programs_test` pins it); a swap from a reps item to it needs a time target.
+- **P5b's `ProgressionService` and calibration on assisted work:** `TrainingLimits.stepFor`
+  gives assisted tracking the equipment's step (5 kg on a Machine) and `startWeightFor` its
+  start weight (10 kg), but that weight is the assistance, and less of it is progress (its
+  record is `leastAssistance`, logging.md §8.1). Every "+step" in roadmap §4.7–4.8 (linear,
+  double, RPE, Easy in calibration) takes the step off instead, down to 0; every deload or
+  "−1 step" adds it; the deload floor at the equipment start weight doesn't apply. Only a
+  custom assisted exercise on a machine or cable meets this today: the library's one
+  assisted row, Band Assisted Pull-Up, is filed under Band, so it has no step and starts at
+  0.
+

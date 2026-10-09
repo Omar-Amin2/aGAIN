@@ -86,8 +86,14 @@ abstract final class TrainingDefaults {
   ///
   /// "Big lift" is [Exercise.isBigLift], as for rest. [lastTopSet] is the
   /// heaviest working set of the exercise's last workout ([topSet]); the
-  /// start weight is its equipment's ([TrainingLimits.startWeightKg] in
-  /// [unit], so 45 lb in pounds).
+  /// start weight is its equipment's ([TrainingLimits.startWeightFor] in
+  /// [unit], so 45 lb in pounds), and none for an exercise whose v6
+  /// tracking has no load to start at (bodyweight reps, a hold, cardio).
+  ///
+  /// The targets are always reps (above 0, so the row meets v6's metric
+  /// CHECK): the builder can't show a time or a distance until the tracking
+  /// UI turns `TimedSets` on, and that chunk gives a hold or a run its time
+  /// target here.
   static NewItemDefaults newItem({
     required ExperienceLevel level,
     required Exercise exercise,
@@ -102,7 +108,7 @@ abstract final class TrainingDefaults {
     final double? weight = lastTopSet != null
         ? lastTopSet.actualWeight
         : d.newItemAtStartWeight
-            ? TrainingLimits.startWeightKg(exercise.equipmentType, unit)
+            ? TrainingLimits.startWeightFor(exercise, unit)
             : null;
     return NewItemDefaults(
       sets: d.newItemSets,
@@ -116,8 +122,9 @@ abstract final class TrainingDefaults {
   /// The first set of [exercise] in a workout when there is nothing to go
   /// by (no target, no history): `PrefillPolicy.seedFor`'s last rule.
   /// [LevelDefaults.freeformReps] reps (10, or 8 for Advanced) at the
-  /// equipment's start weight for a Beginner (as a new routine item gets),
-  /// at 0 otherwise, as before levels.
+  /// equipment's start weight for a Beginner (as a new routine item gets;
+  /// none for bodyweight work, holds and cardio,
+  /// [TrainingLimits.startWeightFor]), at 0 otherwise, as before levels.
   static DraftSeed freeformDraft({
     required ExperienceLevel level,
     required Exercise exercise,
@@ -127,7 +134,7 @@ abstract final class TrainingDefaults {
     return DraftSeed(
       reps: d.freeformReps,
       weightKg: d.newItemAtStartWeight
-          ? TrainingLimits.startWeightKg(exercise.equipmentType, unit)
+          ? TrainingLimits.startWeightFor(exercise, unit)
           : PrefillPolicy.defaultWeightKg,
       source: PrefillSource.defaults,
     );

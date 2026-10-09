@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
+import '../../models/exercise_tracking.dart';
 import '../../models/set_entry.dart';
 import '../../utils/units.dart';
 import 'workout_csv.dart';
@@ -63,7 +64,7 @@ class CsvExportService {
     );
     final exercises = {
       for (final r in await _db.query('exercises',
-          columns: ['id', 'name', 'muscle_group', 'equipment_type']))
+          columns: ['id', 'name', 'muscle_group', 'equipment_type', 'tracking']))
         r['id'] as String: r,
     };
     final routines = {
@@ -98,6 +99,8 @@ class CsvExportService {
                   name: exercises[id]?['name'] as String? ?? 'Exercise',
                   muscleGroup: exercises[id]?['muscle_group'] as String? ?? '',
                   equipment: exercises[id]?['equipment_type'] as String? ?? '',
+                  tracking: ExerciseTracking.fromDbName(exercises[id]?['tracking']) ??
+                      ExerciseTracking.weightReps,
                   sets: sets..sort(_tableOrder),
                 ),
             ],
