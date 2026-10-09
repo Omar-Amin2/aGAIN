@@ -7,14 +7,27 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../config/app_info.dart';
 import '../config/rest_limits.dart';
+import 'rest_action_bridge.dart';
+import 'rest_sounds.dart';
+
+export 'rest_action_bridge.dart' show RestAction, RestActionKind, RestActionTarget;
+export 'rest_sounds.dart' show RestAlertSound, RestSound;
 
 /// The end-of-rest alert the timer wants posted: one at a time, at an
 /// absolute time, so however long the platform takes, the alert and the
 /// countdown on screen end together.
 @immutable
 class RestEndAlert {
-  const RestEndAlert({required this.endsAt, this.exercise, this.next, this.inApp = true});
+  const RestEndAlert({
+    required this.endsAt,
+    this.exercise,
+    this.next,
+    this.inApp = true,
+    this.target,
+    this.canComplete = false,
+  });
 
   final DateTime endsAt;
 
@@ -30,6 +43,14 @@ class RestEndAlert {
   /// screen.
   final bool inApp;
 
+  /// The rest the iOS alert's Complete set acts on; null for none.
+  final RestActionTarget? target;
+
+  /// Whether there is a set to complete from the alert ([next]): iOS shows
+  /// Complete set on it (the `rest_end` category). The alert arrives at
+  /// zero, so it has no +15 or Skip.
+  final bool canComplete;
+
   String get title => 'Rest over';
 
   String get body => next != null
@@ -44,22 +65,73 @@ class RestEndAlert {
       other.endsAt == endsAt &&
       other.exercise == exercise &&
       other.next == next &&
-      other.inApp == inApp;
+      other.inApp == inApp &&
+      other.target == target &&
+      other.canComplete == canComplete;
 
   @override
-  int get hashCode => Object.hash(endsAt, exercise, next, inApp);
+  int get hashCode => Object.hash(endsAt, exercise, next, inApp, target, canComplete);
 
   @override
   String toString() => 'RestEndAlert($endsAt, ${inApp ? 'in-app' : 'heads-up'})';
 }
 
-/// The Android lock-screen countdown (display only, no buttons): a silent
-/// ongoing notification whose chronometer counts down to [endsAt].
+/// The Android lock-screen countdown: a silent ongoing notification whose
+/// chronometer counts down to [endsAt], with the rest's buttons (roadmap
+/// P7): Complete set while there is a set to do, +15 while it counts down,
+/// and Skip (Done once it is over). Or, in its place, a silent note without
+/// a chronometer or buttons ([RestOngoing.note]).
 @immutable
 class RestOngoing {
-  const RestOngoing({required this.endsAt, required this.title, required this.body});
+  const RestOngoing({
+    required DateTime this.endsAt,
+    required this.title,
+    required this.body,
+    this.target,
+    this.overtime = false,
+    this.canComplete = false,
+  });
 
-  final DateTime endsAt;
+  /// A note in the countdown's place ([isNote]), gone by itself after
+  /// [RestAlertService.noteFor].
+  const RestOngoing.note({required this.title, required this.body})
+      : endsAt = null,
+        target = null,
+        overtime = false,
+        canComplete = false;
+
+  /// The lock screen's Complete set logged the workout's last set while the
+  /// app was away (design/rest.md §11.1's "Workout done").
+  factory RestOngoing.workoutDone() =>
+      const RestOngoing.note(title: 'All sets done', body: 'Open ${AppInfo.name} to finish the workout.');
+
+  /// The countdown of a rest after [exercise] with [next] to come
+  /// ("Resting · Bench Press", "Next: Bench Press · Set 3 · 8 × 60 kg"),
+  /// worded in this one place for the timer and the background isolate.
+  /// Complete set is offered when there is a next set and it can be logged
+  /// as it shows ([completable]: not a hold planned by time with 0 reps,
+  /// which the workout can't log yet).
+  factory RestOngoing.resting({
+    required DateTime endsAt,
+    String? exercise,
+    String? next,
+    bool completable = true,
+    RestActionTarget? target,
+    bool overtime = false,
+  }) =>
+      RestOngoing(
+        endsAt: endsAt,
+        title: exercise == null ? 'Resting' : 'Resting · $exercise',
+        body: next == null ? 'Your next set is up when this ends.' : 'Next: $next',
+        target: target,
+        overtime: overtime,
+        canComplete: next != null && completable,
+      );
+
+  /// When the rest ends; null for a note.
+  final DateTime? endsAt;
+
+  bool get isNote => endsAt == null;
 
   /// "Resting · Bench Press".
   final String title;
@@ -67,12 +139,36 @@ class RestOngoing {
   /// "Next: Bench Press · Set 3 · 8 × 60 kg".
   final String body;
 
-  @override
-  bool operator ==(Object other) =>
-      other is RestOngoing && other.endsAt == endsAt && other.title == title && other.body == body;
+  /// The rest the buttons act on; null shows none.
+  final RestActionTarget? target;
+
+  /// Past zero: no +15, and Skip reads Done.
+  final bool overtime;
+
+  /// There is a set to complete ([body] names it).
+  final bool canComplete;
+
+  /// The buttons, in order, with their labels.
+  List<(RestActionKind, String)> get actions => target == null
+      ? const []
+      : [
+          if (canComplete) (RestActionKind.complete, RestActionKind.complete.label),
+          if (!overtime) (RestActionKind.plus15, RestActionKind.plus15.label),
+          (RestActionKind.skip, overtime ? 'Done' : RestActionKind.skip.label),
+        ];
 
   @override
-  int get hashCode => Object.hash(endsAt, title, body);
+  bool operator ==(Object other) =>
+      other is RestOngoing &&
+      other.endsAt == endsAt &&
+      other.title == title &&
+      other.body == body &&
+      other.target == target &&
+      other.overtime == overtime &&
+      other.canComplete == canComplete;
+
+  @override
+  int get hashCode => Object.hash(endsAt, title, body, target, overtime, canComplete);
 }
 
 /// What the OS allows rest alerts to do, for the Settings status line and
@@ -132,13 +228,37 @@ abstract class RestAlerts {
   /// waiting to be delivered more than a few seconds after it: the phone
   /// held it back (an inexact alarm, a battery killer).
   Future<bool> wasLate(DateTime endsAt);
+
+  /// The lock screen's rest buttons, as the main isolate receives them
+  /// ([RestActionPort]); `LiveWorkout` acts on them.
+  Stream<RestAction> get actions;
+
+  /// The sound and vibration the end alert uses from now on
+  /// (`settings.restSound`, `settings.restVibrate`). An alert already
+  /// posted is posted again with it.
+  void setSound(RestAlertSound sound);
+
+  /// Plays [sound] once as the end alert would in the app, through the
+  /// notification it uses (H22: never an audio session), for Settings'
+  /// sound picker. False when it couldn't (notifications blocked, the
+  /// service didn't start, the platform refused); true for "No sound",
+  /// which has nothing to play.
+  Future<bool> previewSound(RestAlertSound sound);
 }
 
 /// The few plugin calls the rest alerts make, behind an interface so tests
 /// can stand in for the platform.
 abstract class NotificationsGateway {
-  /// Starts the plugin and creates the channels. Never prompts.
-  Future<void> initialize();
+  /// Starts the plugin and creates the countdown's channel. Never prompts.
+  /// [onResponse] hears taps that reach the main isolate (a tap on the
+  /// notification itself); the rest buttons go to
+  /// [restNotificationBackgroundHandler] in an isolate of their own.
+  Future<void> initialize({void Function(NotificationResponse response)? onResponse});
+
+  /// Android: creates the end alert's two channels for [sound] and deletes
+  /// any other end-alert channel ([RestChannels]). Nothing on iOS, where
+  /// each notification names its sound.
+  Future<void> useChannels(RestAlertSound sound);
 
   /// Whether this is Android, where exact alarms and the ongoing countdown
   /// exist.
@@ -167,7 +287,10 @@ abstract class NotificationsGateway {
   Future<bool> openNotificationSettings();
 
   /// Posts notification [id] at [at]. With [exact] false, Android may
-  /// deliver it a little late. [inApp] picks the in-app channel.
+  /// deliver it a little late. [inApp] picks the in-app channel, [sound]
+  /// the pair of channels (Android) or the file (iOS). [payload] goes back
+  /// with a button's tap; [completeAction] gives iOS's alert its Complete
+  /// set (the `rest_end` category).
   Future<void> schedule({
     required int id,
     required DateTime at,
@@ -175,17 +298,31 @@ abstract class NotificationsGateway {
     required String body,
     required bool exact,
     required bool inApp,
+    required RestAlertSound sound,
+    String? payload,
+    bool completeAction = false,
   });
 
   /// Shows (or updates) the ongoing countdown [id] to [endsAt], which the
-  /// OS removes after [timeout]. Android only.
+  /// OS removes after [timeout], with [actions] (an id and its label) that
+  /// answer with [payload]. Android only.
   Future<void> showOngoing({
     required int id,
     required DateTime endsAt,
     required String title,
     required String body,
     required Duration timeout,
+    String? payload,
+    List<(RestActionKind, String)> actions = const [],
   });
+
+  /// Shows a silent note [id] in place of the countdown, gone after
+  /// [timeout]. Android only.
+  Future<void> showNote({required int id, required String title, required String body, required Duration timeout});
+
+  /// Shows notification [id] now on the in-app channel of [sound]: its
+  /// sound, no banner over the app.
+  Future<void> preview({required int id, required RestAlertSound sound});
 
   Future<void> cancel(int id);
 
@@ -210,23 +347,6 @@ class PluginNotificationsGateway implements NotificationsGateway {
 
   final FlutterLocalNotificationsPlugin _plugin;
 
-  /// End of rest with the app hidden: heads-up and on the lock screen.
-  static const alarmChannel = AndroidNotificationChannel(
-    'rest_timer',
-    'Rest timer',
-    description: 'Tells you when rest between sets is over.',
-    importance: Importance.high,
-  );
-
-  /// End of rest with the app in front: a sound, no vibration (the app
-  /// buzzes by itself) and no heads-up over the workout.
-  static const inAppChannel = AndroidNotificationChannel(
-    'rest_timer_inapp',
-    'Rest timer (in the app)',
-    description: 'The sound when rest is over while the app is open.',
-    enableVibration: false,
-  );
-
   /// The countdown on the lock screen: silent.
   static const countdownChannel = AndroidNotificationChannel(
     'rest_countdown',
@@ -247,25 +367,51 @@ class PluginNotificationsGateway implements NotificationsGateway {
   @override
   bool get isAndroid => _android != null;
 
+  /// iOS's rest-over alert with a next set: Complete set from the lock
+  /// screen, without opening the app (no foreground option), handled like
+  /// Android's buttons.
+  static const restEndCategory = 'rest_end';
+
+  static final _darwinCategories = [
+    DarwinNotificationCategory(restEndCategory, actions: [
+      DarwinNotificationAction.plain(RestActionKind.complete.id, RestActionKind.complete.label),
+    ]),
+  ];
+
   @override
-  Future<void> initialize() async {
+  Future<void> initialize({void Function(NotificationResponse response)? onResponse}) async {
     tzdata.initializeTimeZones();
     await _plugin.initialize(
-      settings: const InitializationSettings(
-        android: AndroidInitializationSettings(androidSmallIcon),
+      settings: InitializationSettings(
+        android: const AndroidInitializationSettings(androidSmallIcon),
         // Permission is asked before the first workout opens, not here.
         iOS: DarwinInitializationSettings(
           requestAlertPermission: false,
           requestSoundPermission: false,
           requestBadgePermission: false,
+          notificationCategories: _darwinCategories,
         ),
       ),
+      onDidReceiveNotificationResponse: onResponse,
+      onDidReceiveBackgroundNotificationResponse: restNotificationBackgroundHandler,
     );
-    // All at init: a channel's importance can't change once it exists.
+    // At init: a channel's importance can't change once it exists. The end
+    // alert's come with the sound (useChannels).
+    await _android?.createNotificationChannel(countdownChannel);
+  }
+
+  @override
+  Future<void> useChannels(RestAlertSound sound) async {
     final android = _android;
-    if (android != null) {
-      for (final channel in const [alarmChannel, inAppChannel, countdownChannel]) {
-        await android.createNotificationChannel(channel);
+    if (android == null) return;
+    final wanted = RestChannels.forSound(sound);
+    for (final channel in wanted) {
+      await android.createNotificationChannel(channel);
+    }
+    final keep = {for (final c in wanted) c.id};
+    for (final channel in await android.getNotificationChannels() ?? const <AndroidNotificationChannel>[]) {
+      if (RestChannels.isOurs(channel.id) && !keep.contains(channel.id)) {
+        await android.deleteNotificationChannel(channelId: channel.id);
       }
     }
   }
@@ -316,6 +462,38 @@ class PluginNotificationsGateway implements NotificationsGateway {
       await _ios?.openAppNotificationSettings() ??
       false;
 
+  /// The end alert's Android details on [channel], which they must match:
+  /// the plugin makes a missing channel from them.
+  static AndroidNotificationDetails _androidDetails(AndroidNotificationChannel channel, {required bool inApp}) =>
+      AndroidNotificationDetails(
+        channel.id,
+        channel.name,
+        channelDescription: channel.description,
+        importance: channel.importance,
+        priority: inApp ? Priority.defaultPriority : Priority.high,
+        playSound: channel.playSound,
+        sound: channel.sound,
+        enableVibration: channel.enableVibration,
+        category: AndroidNotificationCategory.alarm,
+        visibility: NotificationVisibility.public,
+        icon: androidSmallIcon,
+        color: androidAccent,
+      );
+
+  /// iOS: [sound]'s file from the bundle (the phone's sound for
+  /// [RestSound.phone], none for [RestSound.none]).
+  static DarwinNotificationDetails _darwinDetails(RestAlertSound sound, {required bool inApp, String? category}) =>
+      DarwinNotificationDetails(
+        // In front, the app buzzes; only play the sound.
+        presentAlert: !inApp,
+        presentBanner: !inApp,
+        presentList: !inApp,
+        presentSound: sound.sound.plays,
+        sound: sound.sound.iosFile,
+        categoryIdentifier: category,
+        interruptionLevel: InterruptionLevel.timeSensitive,
+      );
+
   @override
   Future<void> schedule({
     required int id,
@@ -324,39 +502,36 @@ class PluginNotificationsGateway implements NotificationsGateway {
     required String body,
     required bool exact,
     required bool inApp,
+    required RestAlertSound sound,
+    String? payload,
+    bool completeAction = false,
   }) {
-    final channel = inApp ? inAppChannel : alarmChannel;
+    final channel = inApp ? RestChannels.inApp(sound.sound) : RestChannels.alarm(sound);
     return _plugin.zonedSchedule(
       id: id,
       scheduledDate: tz.TZDateTime.from(at.toUtc(), tz.UTC),
       title: title,
       body: body,
+      payload: payload,
       notificationDetails: NotificationDetails(
-        android: AndroidNotificationDetails(
-          channel.id,
-          channel.name,
-          channelDescription: channel.description,
-          importance: channel.importance,
-          priority: inApp ? Priority.defaultPriority : Priority.high,
-          enableVibration: channel.enableVibration,
-          category: AndroidNotificationCategory.alarm,
-          visibility: NotificationVisibility.public,
-          icon: androidSmallIcon,
-          color: androidAccent,
-        ),
-        iOS: DarwinNotificationDetails(
-          // In front, the app buzzes; only play the sound.
-          presentAlert: !inApp,
-          presentBanner: !inApp,
-          presentList: !inApp,
-          presentSound: true,
-          interruptionLevel: InterruptionLevel.timeSensitive,
-        ),
+        android: _androidDetails(channel, inApp: inApp),
+        iOS: _darwinDetails(sound, inApp: inApp, category: completeAction ? restEndCategory : null),
       ),
       androidScheduleMode:
           exact ? AndroidScheduleMode.exactAllowWhileIdle : AndroidScheduleMode.inexactAllowWhileIdle,
     );
   }
+
+  @override
+  Future<void> preview({required int id, required RestAlertSound sound}) => _plugin.show(
+        id: id,
+        title: 'Rest over',
+        body: 'This is how the end of a rest sounds: ${sound.sound.label}.',
+        notificationDetails: NotificationDetails(
+          android: _androidDetails(RestChannels.inApp(sound.sound), inApp: true),
+          iOS: _darwinDetails(sound, inApp: true),
+        ),
+      );
 
   @override
   Future<void> showOngoing({
@@ -365,12 +540,15 @@ class PluginNotificationsGateway implements NotificationsGateway {
     required String title,
     required String body,
     required Duration timeout,
+    String? payload,
+    List<(RestActionKind, String)> actions = const [],
   }) async {
     if (_android == null) return;
     await _plugin.show(
       id: id,
       title: title,
       body: body,
+      payload: payload,
       notificationDetails: NotificationDetails(
         android: AndroidNotificationDetails(
           countdownChannel.id,
@@ -390,6 +568,49 @@ class PluginNotificationsGateway implements NotificationsGateway {
           chronometerCountDown: true,
           timeoutAfter: timeout.inMilliseconds,
           category: AndroidNotificationCategory.stopwatch,
+          visibility: NotificationVisibility.public,
+          channelShowBadge: false,
+          icon: androidSmallIcon,
+          color: androidAccent,
+          // Handled without opening the app (ActionBroadcastReceiver, then
+          // restNotificationBackgroundHandler). Skip takes the countdown
+          // down at once; the others leave it for the app to update.
+          actions: [
+            for (final (kind, label) in actions)
+              AndroidNotificationAction(
+                kind.id,
+                label,
+                showsUserInterface: false,
+                cancelNotification: kind == RestActionKind.skip,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Future<void> showNote({
+    required int id,
+    required String title,
+    required String body,
+    required Duration timeout,
+  }) async {
+    if (_android == null) return;
+    await _plugin.show(
+      id: id,
+      title: title,
+      body: body,
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          countdownChannel.id,
+          countdownChannel.name,
+          channelDescription: countdownChannel.description,
+          importance: Importance.low,
+          priority: Priority.low,
+          playSound: false,
+          enableVibration: false,
+          timeoutAfter: timeout.inMilliseconds,
           visibility: NotificationVisibility.public,
           channelShowBadge: false,
           icon: androidSmallIcon,
@@ -435,19 +656,32 @@ class _Slot<T> {
 }
 
 /// The rest timer's notifications (roadmap §3.11): the end-of-rest alert
-/// (id [endId]), on the in-app or the heads-up channel, and the Android
-/// lock-screen countdown (id [ongoingId]).
+/// (id [endId]), on the in-app or the heads-up channel of the sound chosen
+/// ([setSound]), and the Android lock-screen countdown (id [ongoingId]) with
+/// its buttons; and, the other way, the buttons' taps ([actions]).
 ///
 /// The timer hands over the state it wants after every change; one loop
 /// ([_kick]) applies the latest wish one platform call at a time. A skip
 /// that lands while a schedule is still talking to the platform is applied
-/// right after it, so the alert ends up cancelled, never orphaned.
+/// right after it, so the alert ends up cancelled, never orphaned. The
+/// channels for a new sound go through the same loop, ahead of the alert
+/// that is then posted again on them.
 class RestAlertService implements RestAlerts {
   RestAlertService([NotificationsGateway? gateway])
       : _gateway = gateway ?? PluginNotificationsGateway();
 
   static const endId = 1114;
   static const ongoingId = 1115;
+
+  /// Settings' sound preview: its own id, so it never replaces an alert.
+  static const previewId = 1116;
+
+  /// How long a preview stays in the shade before it is taken down.
+  static const previewFor = Duration(seconds: 4);
+
+  /// How long a note ("Set saved", "All sets done") stays in place of the
+  /// countdown ([RestOngoing.note]).
+  static const noteFor = Duration(minutes: 10);
 
   /// The plugin rejects times that aren't in the future, and an alert this
   /// close would arrive with the in-app one anyway.
@@ -460,15 +694,29 @@ class RestAlertService implements RestAlerts {
   bool _ready = false;
   bool _exact = false;
   bool _draining = false;
+  Completer<void>? _drained;
 
   final _end = _Slot<RestEndAlert>();
   final _ongoing = _Slot<RestOngoing>();
+  final _channels = _Slot<RestAlertSound>();
+  RestAlertSound _sound = RestAlertSound.fallback;
+  Timer? _previewTimer;
 
-  /// Starts the plugin and its channels. Asks for nothing: the prompt
-  /// waits for the first workout.
-  Future<void> init() async {
+  /// The taps, to whoever listens ([actions]). A tap that arrives while
+  /// nobody does (early in launch, before `LiveWorkout`) waits in
+  /// [_unheard] for the first listener; a broadcast stream, so a listener
+  /// made again later (a new provider tree) never meets "already listened
+  /// to".
+  late final _actions = StreamController<RestAction>.broadcast(onListen: _deliverUnheard);
+  final _unheard = <RestAction>[];
+  RestActionPort? _port;
+
+  /// Starts the plugin and the channels for [sound]. Asks for nothing: the
+  /// prompt waits for the first workout.
+  Future<void> init({RestAlertSound sound = RestAlertSound.fallback}) async {
+    _sound = sound;
     try {
-      await _gateway.initialize();
+      await _gateway.initialize(onResponse: _onResponse);
       _ready = true;
     } catch (e) {
       debugPrint('Rest alerts unavailable: $e');
@@ -481,7 +729,51 @@ class RestAlertService implements RestAlerts {
       _exact = false;
       debugPrint('Couldn\'t check exact alarms: $e');
     }
+    // The channels exist before anything is posted on them.
+    _channels.ask(sound);
     _kick();
+    await settled;
+  }
+
+  /// The lock screen's buttons reach this isolate from now on: registers
+  /// the [RestActionPort] the background isolate looks for. Only the app's
+  /// own service does (`main`); one made in the background isolate to post
+  /// for it must not take the name.
+  void listenForActions() {
+    (_port ??= RestActionPort(onAction: receive)).open();
+  }
+
+  /// Stops listening ([listenForActions]).
+  void closeActionPort() {
+    _port?.close();
+    _port = null;
+  }
+
+  @override
+  Stream<RestAction> get actions => _actions.stream;
+
+  /// A rest button's tap, from the port or the plugin's own callback.
+  void receive(RestAction action) {
+    if (_actions.hasListener) {
+      _actions.add(action);
+    } else {
+      _unheard.add(action);
+    }
+  }
+
+  void _deliverUnheard() {
+    if (_unheard.isEmpty) return;
+    final waiting = [..._unheard];
+    _unheard.clear();
+    // After the listener's own subscription is set up.
+    scheduleMicrotask(() => waiting.forEach(receive));
+  }
+
+  /// A tap that reached the main isolate through the plugin (one on the
+  /// notification itself opens the app and is no rest action).
+  void _onResponse(NotificationResponse response) {
+    final action = RestAction.fromResponse(response, at: clock.now());
+    if (action != null) receive(action);
   }
 
   @override
@@ -496,6 +788,44 @@ class RestAlertService implements RestAlerts {
     _kick();
   }
 
+  /// The sound the end alert uses now.
+  RestAlertSound get sound => _sound;
+
+  @override
+  void setSound(RestAlertSound sound) {
+    if (sound == _sound) return;
+    _sound = sound;
+    _channels.ask(sound);
+    // Posted on the old sound's channel: again, on the new one.
+    if (_end.requested) _end.known = false;
+    _kick();
+  }
+
+  @override
+  Future<bool> previewSound(RestAlertSound sound) async {
+    if (!_ready) return false;
+    if (!sound.sound.plays) return true;
+    try {
+      // A blocked app's notification is posted without a sound: say so
+      // rather than play nothing.
+      if (await _gateway.notificationsEnabled() == false) return false;
+      // Its channels first (a sound picked just now is still on its way).
+      await settled;
+      _previewTimer?.cancel();
+      await _gateway.preview(id: previewId, sound: sound);
+      _previewTimer = Timer(previewFor, () {
+        _gateway.cancel(previewId).catchError((Object e) => debugPrint('Couldn\'t take the preview down: $e'));
+      });
+      return true;
+    } catch (e) {
+      debugPrint('Couldn\'t play the rest sound: $e');
+      return false;
+    }
+  }
+
+  /// Completes once every wish so far has reached the platform.
+  Future<void> get settled => _draining ? (_drained ??= Completer<void>()).future : Future<void>.value();
+
   /// Applies what is wanted, one call at a time, until nothing has changed
   /// meanwhile. Only one loop runs; a wish made while it waits on the
   /// platform is picked up when it gets back.
@@ -507,12 +837,29 @@ class RestAlertService implements RestAlerts {
 
   Future<void> _drain() async {
     try {
-      while (_end.dirty || _ongoing.dirty) {
+      while (_channels.dirty || _end.dirty || _ongoing.dirty) {
+        if (_channels.dirty) await _applyChannels();
         if (_end.dirty) await _applyEnd();
         if (_ongoing.dirty) await _applyOngoing();
       }
     } finally {
       _draining = false;
+      final drained = _drained;
+      _drained = null;
+      drained?.complete();
+    }
+  }
+
+  Future<void> _applyChannels() async {
+    final sound = _channels.want;
+    _channels
+      ..applied = sound
+      ..known = true;
+    if (sound == null) return;
+    try {
+      await _gateway.useChannels(sound);
+    } catch (e) {
+      debugPrint('Couldn\'t set up the rest alert\'s channels: $e');
     }
   }
 
@@ -548,6 +895,9 @@ class RestAlertService implements RestAlerts {
         body: alert.body,
         exact: exact,
         inApp: alert.inApp,
+        sound: _sound,
+        payload: alert.target?.encode(),
+        completeAction: alert.canComplete && alert.target != null,
       );
 
   Future<void> _applyOngoing() async {
@@ -560,14 +910,21 @@ class RestAlertService implements RestAlerts {
         await _gateway.cancel(ongoingId);
         return;
       }
-      final left = ongoing.endsAt.difference(clock.now());
+      final endsAt = ongoing.endsAt;
+      if (endsAt == null) {
+        await _gateway.showNote(id: ongoingId, title: ongoing.title, body: ongoing.body, timeout: noteFor);
+        return;
+      }
+      final left = endsAt.difference(clock.now());
       await _gateway.showOngoing(
         id: ongoingId,
-        endsAt: ongoing.endsAt,
+        endsAt: endsAt,
         title: ongoing.title,
         body: ongoing.body,
         // Gone by itself after the overtime, if nothing takes it down.
         timeout: (left.isNegative ? Duration.zero : left) + RestLimits.overtimeCap,
+        payload: ongoing.target?.encode(),
+        actions: ongoing.actions,
       );
     } catch (e) {
       debugPrint('Couldn\'t show the rest countdown: $e');

@@ -383,9 +383,18 @@ class SessionRepository {
       'GROUP BY s.side, s.actual_reps, s.actual_weight';
 
   /// Removes sessions that were started but never had a set logged
-  /// (e.g. the app was killed mid-workout before logging anything).
-  Future<int> pruneEmptySessions() => _db.delete(
-        sessions,
-        where: 'id NOT IN (SELECT DISTINCT session_id FROM $sets)',
-      );
+  /// (e.g. the app was killed mid-workout before logging anything), except
+  /// the open ones in [keep]: a workout whose set the lock screen took
+  /// while the app was closed, logged once it is opened again
+  /// (`RestStore.workoutsAwaitingSet`).
+  Future<int> pruneEmptySessions({Set<String> keep = const {}}) {
+    const empty = 'id NOT IN (SELECT DISTINCT session_id FROM $sets)';
+    if (keep.isEmpty) return _db.delete(sessions, where: empty);
+    final ids = List.filled(keep.length, '?').join(', ');
+    return _db.delete(
+      sessions,
+      where: '$empty AND NOT (finished_at IS NULL AND deleted_at IS NULL AND id IN ($ids))',
+      whereArgs: [...keep],
+    );
+  }
 }

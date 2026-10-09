@@ -5,6 +5,7 @@ import 'package:workout_tracker/models/goal.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/services/prefill_policy.dart';
+import 'package:workout_tracker/services/rest_sounds.dart';
 import 'package:workout_tracker/services/stats_service.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/utils/date_grouping.dart';
@@ -201,6 +202,9 @@ void main() {
         'settings.restLockScreen': false,
         'settings.keepScreenAwake': false,
         'settings.compactRestBar': true,
+        // P7's sound and vibration.
+        'settings.restSound': 'plates',
+        'settings.restVibrate': false,
       });
       final prefs = await SharedPreferences.getInstance();
       final settings = SettingsController(prefs, defaultWeekStart: sat);
@@ -208,6 +212,7 @@ void main() {
           (PrefillFrom.routineTarget, EffortScale.rir, true));
       expect((settings.restTimersEnabled, settings.restLockScreen), (false, false));
       expect((settings.keepScreenAwake, settings.compactRestBar), (false, true));
+      expect((settings.restSound, settings.restVibrate), (RestSound.plates, false));
       var notified = 0;
       settings.addListener(() => notified++);
       await prefs.clear();
@@ -217,6 +222,7 @@ void main() {
           (PrefillFrom.lastTime, EffortScale.rpe, false));
       expect((settings.restTimersEnabled, settings.restLockScreen), (true, true));
       expect((settings.keepScreenAwake, settings.compactRestBar), (true, false));
+      expect((settings.restSound, settings.restVibrate), (RestSound.phone, true));
       expect(notified, 1);
     });
   });

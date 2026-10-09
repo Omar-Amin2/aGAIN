@@ -19,6 +19,11 @@
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
+		11A373C5F5AB5EA9FC7739C0 /* rest_bell.caf in Resources */ = {isa = PBXBuildFile; fileRef = 9B971B85CC5E24C30F893AFB /* rest_bell.caf */; };
+		3EA7ED752E50949D7197E758 /* rest_round_bell.caf in Resources */ = {isa = PBXBuildFile; fileRef = E37373D728859B327B09E5BF /* rest_round_bell.caf */; };
+		0A739BD2575E5E8862EE4A5B /* rest_chime.caf in Resources */ = {isa = PBXBuildFile; fileRef = 481825FF22AFD314F507B0B1 /* rest_chime.caf */; };
+		D87D01C7795DF366FD6BFF74 /* rest_countdown.caf in Resources */ = {isa = PBXBuildFile; fileRef = 842949CBA0447595013C8CB0 /* rest_countdown.caf */; };
+		E95D3E763DDE51BB1680D0CD /* rest_plates.caf in Resources */ = {isa = PBXBuildFile; fileRef = AE49D22AD00D4C98D9F6AF67 /* rest_plates.caf */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -71,6 +76,11 @@
 		B68485435EE2A4BB4C0AC633 /* Pods-RunnerTests.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile.xcconfig"; sourceTree = "<group>"; };
 		DD98EAB11E217A6CDCA4DA14 /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
 		FAAA87132416804C58A85DBD /* Pods-RunnerTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.debug.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.debug.xcconfig"; sourceTree = "<group>"; };
+		9B971B85CC5E24C30F893AFB /* rest_bell.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = rest_bell.caf; sourceTree = "<group>"; };
+		E37373D728859B327B09E5BF /* rest_round_bell.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = rest_round_bell.caf; sourceTree = "<group>"; };
+		481825FF22AFD314F507B0B1 /* rest_chime.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = rest_chime.caf; sourceTree = "<group>"; };
+		842949CBA0447595013C8CB0 /* rest_countdown.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = rest_countdown.caf; sourceTree = "<group>"; };
+		AE49D22AD00D4C98D9F6AF67 /* rest_plates.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = rest_plates.caf; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -171,8 +181,21 @@
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				5CE0E1A22E8B000100A1B2C3 /* SceneDelegate.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
+				B1C6C94144878F3232FA56C1 /* Sounds */,
 			);
 			path = Runner;
+			sourceTree = "<group>";
+		};
+		B1C6C94144878F3232FA56C1 /* Sounds */ = {
+			isa = PBXGroup;
+			children = (
+				9B971B85CC5E24C30F893AFB /* rest_bell.caf */,
+				E37373D728859B327B09E5BF /* rest_round_bell.caf */,
+				481825FF22AFD314F507B0B1 /* rest_chime.caf */,
+				842949CBA0447595013C8CB0 /* rest_countdown.caf */,
+				AE49D22AD00D4C98D9F6AF67 /* rest_plates.caf */,
+			);
+			path = Sounds;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -280,6 +303,11 @@
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
 				80F161910643FE33B9603E43 /* GoogleService-Info.plist in Resources */,
+				11A373C5F5AB5EA9FC7739C0 /* rest_bell.caf in Resources */,
+				3EA7ED752E50949D7197E758 /* rest_round_bell.caf in Resources */,
+				0A739BD2575E5E8862EE4A5B /* rest_chime.caf in Resources */,
+				D87D01C7795DF366FD6BFF74 /* rest_countdown.caf in Resources */,
+				E95D3E763DDE51BB1680D0CD /* rest_plates.caf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

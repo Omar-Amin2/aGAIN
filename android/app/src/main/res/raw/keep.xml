@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Resources only Dart refers to (by name, through flutter_local_notifications)
-     survive resource shrinking in release builds. -->
+     survive resource shrinking in release builds: the notifications' icon and
+     the rest-over sounds (RestSound in lib/services/rest_sounds.dart, made by
+     tool/sounds/rest_sounds.py). -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@drawable/ic_stat_rest" />
+    tools:keep="@drawable/ic_stat_rest,@raw/rest_bell,@raw/rest_round_bell,@raw/rest_chime,@raw/rest_countdown,@raw/rest_plates" />

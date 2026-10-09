@@ -129,6 +129,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
           // Read at each sync, so the switches apply at once.
           alertsEnabled: () => _settings.restAlerts,
           lockScreenEnabled: () => _settings.restLockScreen,
+          vibrateEnabled: () => _settings.restVibrate,
           store: rests,
           onLateAlert: context.read<RestPermissionFlow?>()?.noteLateAlert,
         )
@@ -147,16 +148,25 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
       ..addListener(_onSessionChanged);
     _shownFocus = _c.focusedExercise;
     WidgetsBinding.instance.addObserver(this);
+    // The lock screen's rest buttons act on this workout now, and the taps
+    // kept while the app was closed are replayed after the first frame.
+    final replayed = _live?.attach(_c, _rest, notify: (message) {
+      if (mounted) showSnack(context, message);
+    });
     // A workout reopened from Home: the time since it was left isn't
-    // workout time.
+    // workout time. Once the replay is over, so a set completed on the lock
+    // screen meanwhile counts as activity.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _excludeTimeAway();
+      unawaited((replayed ?? Future<void>.value()).whenComplete(() {
+        if (mounted) _excludeTimeAway();
+      }));
     });
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _live?.detach(_c);
     _settings.removeListener(_onSettingsChanged);
     _c.removeListener(_onSessionChanged);
     _awake?.release(this);
@@ -289,6 +299,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
       seconds: timersOn ? focus.restSeconds : RestLimits.fallback,
       exercise: focus.exercise.name,
       next: _c.nextUpLabel(_settings.unit),
+      completable: _c.nextUpLoggable,
       subject: focus,
     );
   }

@@ -142,6 +142,18 @@ void main() {
     expect(await repo.getAllSets(), isEmpty);
   });
 
+  test('the prune keeps an open session awaiting its lock-screen set, and only an open one', () async {
+    final repo = SessionRepository(db);
+    final now = DateTime.now();
+    await repo.insertSession(WorkoutSession(id: 'open', date: now, durationSeconds: 0));
+    await repo.insertSession(WorkoutSession(id: 'done', date: now, durationSeconds: 0, finishedAt: now));
+    await repo.insertSession(WorkoutSession(id: 'other', date: now, durationSeconds: 0));
+
+    expect(await repo.pruneEmptySessions(keep: {'open', 'done'}), 2);
+    expect((await repo.getSessions()).map((s) => s.id), ['open']);
+    expect(await repo.pruneEmptySessions(), 1, reason: 'with nothing waiting, it goes too');
+  });
+
   test('exercises referenced by history cannot be deleted', () async {
     final repo = SessionRepository(db);
     await repo.insertSession(WorkoutSession(id: 's1', date: DateTime.now(), durationSeconds: 0));

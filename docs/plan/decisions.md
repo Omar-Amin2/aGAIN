@@ -6852,6 +6852,388 @@ Two reviewers read p8a1 and p8a2. What changed, and what was decided:
 
 ---
 
+## P7 (rest, part 1), chunk p7d: lock-screen actions, rest sound choice, release hygiene
+
+The rest half of P7 that P4 deferred (roadmap §3.18, §8 "Deferred"): Complete set / +15 /
+Skip on the lock screen, the rest-over sound and a vibration switch, the dontkillmyapp link,
+and the release setup. Built on main at `merged-p4`. Routine folders, supersets, the same
+exercise twice and workout notes are later chunks; nothing here touches onboarding, Home, the
+Routines list, the library, Trends, `schema.dart` or the migrations.
+
+**The buttons (design/rest.md §11.1–11.2, hevy-reference §2.12).**
+- **Android, on the countdown (1115):** Complete set while there is a next set, +15 while it
+  counts down, and Skip, which reads Done in overtime (+15 goes: the rest is over). A rest
+  started by hand after the last set has no Complete set. Skip takes the countdown down at once
+  (`cancelNotification`); the other two leave it for the app to post again. None opens the app
+  (`showsUserInterface: false`).
+- **iOS, on the rest-over alert:** the `rest_end` category with Complete set only (the alert
+  arrives at zero, so +15 and Skip have nothing to act on), without the foreground option.
+  `AppDelegate.swift` sets `FlutterLocalNotificationsPlugin.setPluginRegistrantCallback`, so the
+  plugin's headless engine has shared_preferences.
+- **Not built: the "not resting" countdown** (§11.1's "Bench Press · Set 3 of 4" with Complete
+  set while idle; §15's open question 5). The countdown still shows only while resting, as P4
+  made it.
+- **The payload is the rest, not the set** (`RestActionTarget`: session, rest generation, and
+  the end time while counting down). §11.1 carried the set (`e, n, side, reps, kg`) and checked
+  `(e, n, side)` against the focus to catch a set already logged in the app. Instead
+  `RestTimerController.generation` is new with every `start` and every `skip`, and every set
+  logged does one or the other (a set that starts no rest skips, even with nothing under way),
+  so any set logged in the app makes every older button stale. +15 is also checked against the
+  end it showed, so the same tap arriving twice (the port and the queue) adds 15 s once.
+  Complete set logs what the workout shows next *now* (§11.1: "with the current draft
+  values"). The generation is kept in `rest.generation`, so a tap kept across a kill is checked
+  against the rest it was for; `restore` doesn't change it.
+
+**The bridge (`lib/services/rest_action_bridge.dart`).**
+- `restNotificationBackgroundHandler`, top-level with `@pragma('vm:entry-point')`, is the
+  plugin's `onDidReceiveBackgroundNotificationResponse`; the manifest declares the plugin's
+  `ActionBroadcastReceiver` (not exported). It never opens the database (sqflite guidance, and
+  a locked phone may not open it).
+- It looks up the main isolate's port (`workout_tracker.rest_actions`) and sends the tap with a
+  reply port; **it waits up to 2 s for an answer**, because a mapping can outlive its isolate
+  (the engine went with its activity while the process lives on). No answer: the tap goes to
+  `rest.actionQueue` (oldest first, at most 20).
+- **Every kind is queued**, not only Complete set as §11.1 had it: a Skip must end the rest the
+  workout restores, or it comes back running.
+- **The lock screen follows a queued tap by itself (`restActionFallback`, Android only)**, so
+  the phone is right even if the app isn't opened: Skip takes the alarm down; +15 moves the
+  alarm, the countdown **and the stored rest** (`rest.active`) 15 s on, as `adjust` would
+  (capped at `RestLimits.max` left, nothing once the rest is over, no alarm with Settings'
+  alert switch off); Complete set takes the ended rest's alarm down and puts "Set saved · It's
+  logged when you open …" in the countdown's place for 10 minutes (the next rest's length
+  needs the workout, which only the app reads). Moving the stored rest on +15 is what lets a
+  second +15 on the updated countdown work, and makes the replay find the rest already moved
+  and drop both taps. Only a tap on the rest under way (its workout and generation) is
+  followed; iOS is left out (no countdown; its button is on an alert already delivered).
+- **The main isolate:** `RestAlertService.listenForActions()` (called by `main` only, never by
+  the background isolate's own service) registers `RestActionPort`, replacing a mapping an
+  earlier engine left, answers each tap, and passes it to `RestAlerts.actions`. The plugin's
+  foreground callback feeds the same stream. It is a broadcast stream that keeps taps arriving
+  before anybody listens (early in launch) for the first listener.
+- **Known overlap:** the main isolate never reloads its preferences (a reload can drop a write
+  still on its way), so it doesn't see what the background isolate queues while it runs. That
+  only happens when the main isolate answers late (over 2 s): then the tap is both acted on and
+  queued, and the queued copy is dropped as stale when replayed.
+
+**Where the taps land: `LiveWorkout`.** It is made at launch (`lazy: false`) and listens.
+The workout screen `attach`es its controller and timer (`detach` in `dispose`); a minimised
+workout is the one `LiveWorkout` keeps. A tap for the workout in memory is applied if it is for
+its rest; one for an open workout that isn't in memory (the app was closed since) is queued in
+the main isolate; one for a workout no longer open is dropped.
+- **Complete set** logs through `logWithRest` (below) exactly as the dock's Log: the next row
+  with the values it shows, then the rest it calls for, timed from the tap. **A single-side
+  set is completed whole:** both sides, then the rest after both, since there is no rest
+  between sides to show the second side's button on (logging only "Set 2, left" made the
+  countdown disappear with the right side unlogged). Minimised, Home's banner is refreshed.
+- **Replay:** after the workout screen's first frame, the workout's queued taps are applied
+  oldest first through the same checks; a replayed Complete set is logged at its tap time
+  (`logWithRest(at:)` runs the log on a clock fixed at the tap for that call only), and its
+  rest starts only if it would still be running, from the tap. "Logged 1 set from the lock
+  screen." §11.1 also replayed on `resumed`; with the port answering whenever the main isolate
+  runs, the queue only fills while it doesn't, so opening the workout is when to replay.
+- **Cold start:** `restColdStart` also drops queued taps of workouts no longer open (and
+  unreadable entries).
+
+**Minimal hooks outside LiveWorkout / RestStore / RestTimerController / RestAlertService.**
+- `active_session_screen.dart`: `attach` in `initState`, `detach` in `dispose`, and the
+  timer's `vibrateEnabled` (8 lines).
+- `widgets/session/session_actions.dart`: `logSet`'s log-then-rest moved, unchanged, to
+  `lib/state/log_with_rest.dart` (`logWithRest`, with `restStartedBy`), so the lock screen's
+  Complete set and the dock share one path; `logSet` and `undoLastLog` call it. The failed-write
+  skip now runs even when the screen is gone (it was inside `context.mounted`).
+- `main.dart`: the alerts start after Settings (they need its sound), `listenForActions`,
+  `linkRestSoundToSettings`, and `LiveWorkout` made at launch with the alerts.
+- Nothing in `active_session_controller.dart`, the routine builder or the summary.
+
+**The rest-over sound (Settings › Rest timer › Sound, H22).**
+- `RestSound`: Phone's default (the default, as before there was a choice), five bundled tones
+  (Bell, Round bell, Chime, Countdown, Plates) and No sound. The tones are synthesised from sine
+  partials and seeded noise by `tool/sounds/rest_sounds.py`, so they are our own work,
+  dedicated CC0; under 2.5 s, 7–13 KB as Ogg Vorbis in `res/raw/rest_<id>.ogg`, 29–56 KB as IMA4
+  CAF in `ios/Runner/Sounds/` (in Runner's Resources phase, so at the bundle's root where iOS
+  looks). `res/raw/keep.xml` keeps them from resource shrinking.
+- **Versioned Android channels** (`RestChannels`): a channel's sound, vibration and importance
+  are fixed once it exists, and a deleted channel's id comes back with its old settings, so
+  each choice has a pair of its own: `rest_end_v2_<sound><file version>_<buzz|still>` (the
+  heads-up: high, alarm category, vibrating as chosen) and `rest_inapp_v2_<sound><file
+  version>` (default importance, never vibrating: the app buzzes). Only the chosen pair is
+  kept; the others of ours, P4's `rest_timer` and `rest_timer_inapp` included, are deleted at
+  launch and on a change. Changing a sound file means bumping its `RestSound.version`. A new
+  sound re-posts the pending alert on the new pair, through the same `_kick` loop, after the
+  channels. **Limitation:** a P4 channel the lifter had turned off comes back on as a new one.
+- **iOS** names the file on each notification; No sound sets `presentSound: false`.
+- **Sound only through the notification (H22's hearing-aid fix):** no audio session and no
+  audio package. Picking a sound plays it as a "Rest over" notification on the in-app channel
+  (id 1116, taken down after 4 s), so what is heard is what the end of a rest sounds like.
+  With notifications blocked the preview posts nothing and the sheet says "Nothing to hear:
+  rest alerts can't sound while notifications are off for this app."
+- **No volume levels** (Hevy has four): the alert plays at the phone's notification volume,
+  which is what a channel-only sound can do.
+- **Vibrate** (`settings.restVibrate`, on): the timer's three pulses in the app and the
+  heads-up channel. iOS vibrates its alerts as its Sounds & Haptics settings say; the subtitle
+  says so. Greyed out only with the timer off (it also governs the in-app buzz); Sound is
+  greyed out with the alerts off too.
+- **The picker** is a glass sheet of `RadioListTile.adaptive` rows (name and a line on what it
+  sounds like) in a `RadioGroup`; a tap picks and plays, Done closes. It is rows 6 and 7 of
+  the section; the rows after it are renumbered in the doc comment.
+- `settings.restSound` / `settings.restVibrate` are the lifter's choices: in the `.wtbackup`
+  (`settings.*`), cleared by "Erase all data", kept by `InstallMarker`. Their keys live on
+  `RestAlertSound` so the background isolate reads them without `SettingsController`; the
+  alerts follow Settings through `linkRestSoundToSettings`, including after an erase or a
+  restore reloads it.
+
+**dontkillmyapp.com.** The late-alert card (Android) ends with "Other phones:
+dontkillmyapp.com", opened in the browser with `url_launcher` (already a dependency since the
+cloud chunks: no new package). If it can't open, a snackbar says to try the browser. The
+four makers' own tips stay above it.
+
+**Device-local keys.** `rest.actionQueue` and `rest.generation` stay out of backups (`rest.*`).
+A restored install (`InstallMarker`) forgets the queue (taps on the other phone's lock screen
+are that phone's) but keeps the generation: it only grows, so keeping it can't make an old
+notification's button match a new rest, and resetting it could (iOS keeps delivered alerts).
+Settings' three rest-switch keys are named on `RestStore` (`SettingsController` uses them), so
+the background isolate reads the same switches.
+
+**Release hygiene.**
+- **Signing:** `android/key.properties` (git-ignored, with `*.jks`) gives the release build its
+  upload key; `android/key.properties.example` says what goes in it. Without all four values a
+  release is signed with the debug key and Gradle warns, only when a release task runs, so
+  `flutter run --release` still works anywhere. No secret is in the build file (a test checks).
+- **`targetSdk = 36`, pinned.** Flutter 3.47.6's default is 36 too, so nothing changes today;
+  pinned so a Flutter upgrade can't move it before exact alarms, the notification permission
+  and edge-to-edge are re-checked.
+- **R8:** the Flutter Gradle plugin turns on minify and resource shrinking for release and
+  adds `android/app/proguard-rules.pro`. It keeps `flutter_local_notifications`' model classes
+  (scheduled notifications are stored as Gson JSON and read back when the alarm fires and after
+  a reboot; a renamed field would read back empty) and its receivers and isolate classes. The
+  release build's R8 mapping shows them unrenamed, and `resources.txt` the sounds and the icon
+  "reachable from keep xml file".
+- **The app id stays** (override 6); deciding it before the first upload, the upload key, Play
+  App Signing (and the SHA fingerprints Firebase needs for Google sign-in), the target API
+  check and the closed test (12 testers, 14 days) are in `manual-steps.md`.
+
+**Tests added.**
+- `test/services/rest_action_bridge_test.dart` (20): the payload and a tap round-trip; the
+  handler live (the port answers, nothing queued), queued (no port; a port nobody answers), the
+  port replacing a stale mapping and refusing junk, the entry point itself and its pragma; the
+  queue's order, cap and per-workout take; the generation across a relaunch; the fallback for
+  each kind, a second +15, the cap and a rest already over, Settings' alert switch off, a stale
+  or foreign tap, iOS; the service's port and plugin callback; taps before anyone listens.
+- `test/services/rest_channels_test.dart` (13): the channel matrix (ids unique and versioned,
+  importance, sound and vibration per choice, P4's pair ours, the countdown not), the bundled
+  files (Ogg in `res/raw` and kept, CAF in the bundle and the Resources phase, none extra), the
+  service (init's pair, a new sound re-posting the alert, a killed run's alarm untouched, the
+  preview, blocked notifications, the payloads), and on the plugin's channel: Android's
+  created and deleted channels, the alert's channel and sound, the buttons' flags, iOS's
+  category and file.
+- `test/state/lock_screen_actions_test.dart` (12): the buttons and their payload; Complete set
+  away; +15 once per tap, then Skip; stale taps (logged in the app, another workout); no
+  Complete set after the last set; overtime; a minimised workout and Home; a single-side set
+  completed whole; a tap queued while not in memory, replayed at its tap time; after a kill, a
+  Complete set replayed and a stale one dropped; two +15s followed by the fallback and not
+  added again; launch dropping taps of closed workouts.
+- `test/platform/release_config_test.dart` (7): the receiver in the manifest, exact-alarm
+  policy, `targetSdk = 36`, the signing fallback without secrets, the git-ignored key and the
+  example, the R8 rules and `keep.xml`, and iOS's registrant callback before the engine runs.
+- `settings_rest_section_test` (8): the picker plays and keeps a sound, says why nothing
+  played, greys out with the alerts or the timer off, Vibrate persists and reaches the alerts
+  and the workout's buzz, iOS's subtitle, 200% text and tap targets.
+- `rest_timer_controller_test` (4): generations, the countdown's buttons by phase, no buttons
+  without a workout, Vibrate off. `late_rest_alerts_card_test` (1): the link opens the browser
+  and says so when it can't; none on iOS.
+
+**Tests adapted.** `notification_permission_test` expects the sound's channel pair instead of
+P4's ids. The harness's `FakeRestAlerts` taps buttons (`tap`, `tapOngoing`) and records the
+sound and previews; `FakeNotificationsGateway` keeps the channels, payloads, buttons, notes and
+previews. The four key-classification tests (backup, erase, install marker, reload) list
+`settings.restSound`, `settings.restVibrate`, `rest.actionQueue` and `rest.generation`.
+
+**Deferred.** The not-resting countdown above; per-sound volume and a PR sound (Hevy); an
+interactive Live Activity (unscheduled, §3.18); opening a `.wtroutine` from Files (P7 data's
+deferral, unchanged).
+
+## P7 (rest, part 1), review fixes (two adversarial reviews of p7d)
+
+Ten findings, each checked against the code first. Nine were real and are fixed. The tenth
+(the feedback form) is outside this slice, and its deferral is now recorded here. Where a fix
+changes something the p7d entry says, this entry wins.
+
+**The queue is read from the phone, and the port opens first (data loss).** Each isolate's
+`SharedPreferences` is a copy read once. The main isolate's copy never saw a tap the
+background isolate queued after launch had read the preferences, so the replay missed it.
+Worse, the main isolate's next write of `rest.actionQueue` (from that stale copy) wiped it.
+This happens on iOS, where an action without the foreground option launches a terminated app
+in the background (both engines start at once), and on Android when a tap lands while the
+app starts. The p7d note "never reloads" took the queue to fill only while the main isolate
+doesn't run, which isn't true during launch.
+- `main` makes the `RestAlertService` and calls `listenForActions()` first, before
+  `SharedPreferences.getInstance()`. A tap during launch now reaches the port and waits in the
+  service until `LiveWorkout` listens. The plugin still starts later, with Settings' sound.
+- Every queue operation in `RestStore` (`loadQueuedActions`, `queueAction`,
+  `takeQueuedActions`, `dropQueuedActionsExcept`) reads the queue from the platform, past
+  the copy: `SharedPreferencesStorePlatform.instance.getAllWithParameters` with an allow-list
+  of that one key, the same store and decoding the legacy API uses. Each write goes through
+  the copy and is based on that fresh read. The sync `queuedActions` getter is gone (it could
+  only read the stale copy).
+- Not `reload()` in the main isolate. A reload replaces the whole copy with the platform's,
+  so a write this isolate makes while the reload is on its way (a snapshot save, which is
+  fire-and-forget) would be lost from the copy. Then `saveSnapshot`'s "unchanged, skip" check
+  could keep a wrong rest on the phone. The background isolate still reloads
+  (`reloadForActions`), because it does nothing else meanwhile.
+- **New dependency, declared only:** `shared_preferences_platform_interface: ^2.4.1`. It was
+  already in the tree under `shared_preferences` (2.4.2 in the lock file, no new download),
+  and is now a direct dependency because `RestStore` imports it (`depend_on_referenced_packages`).
+- §11.1's replay on `resumed` is still not added. With the port open from `main`'s first
+  line, a tap queued while the app runs is one the app also got, late (over 2 s), and the
+  replay drops it as stale (generation) or taken (+15, below). Opening the workout is when a
+  queued tap matters.
+- **Overlap left:** a background write that lands between one of these fresh reads and the
+  write right after it (a few milliseconds, and only while the app starts or doesn't answer).
+
+**+15 counts taps, not end times (`RestSnapshot.taps`).** p7d dropped a +15 whose shown end
+was no longer the rest's. So two real taps on one countdown, made before it was posted again,
+added 15 s and not 30 s. That always happens on the first tap after a (re)start, when the
+plugin holds the events while its engine starts, and also when the app is dead (the fallback
+did the same check).
+- The rest keeps the +15 taps it has taken, by tap time (`RestAction.at`, ms; the newest 10),
+  in memory and in `rest.active`. `RestTimerController.plus15FromLockScreen(at)` adds 15 s
+  once per tap (while counting down). `restActionFallback` applies each tap not yet in the
+  stored rest's list, from the stored end, and adds it to the list in the same write.
+- So the same tap seen twice (port and queue, or followed by the lock screen first and then
+  replayed) counts once. Two taps count twice, whatever end their countdown showed. A new
+  rest (`start`) or idle clears the list. The p7d fallback rule "the tap's end must be the
+  stored end" is gone, and so is `LiveWorkout`'s end check. The fallback also does nothing
+  once the stored end has passed (it extended a rest that ended under 15 s ago).
+- `RestActionTarget.endsAt` stays in the payload (what the countdown showed), but no longer
+  decides anything.
+
+**The countdown names the set Complete set logs (`updateNext`, `RestActionTarget.next`).**
+`_next` was set only when a rest started. Focusing another row, Add set or a changed weight
+during the rest left the lock screen and the alert naming the old set, while Complete set
+logged the current one.
+- `RestTimerController.updateNext(next)` changes `_next` while resting and syncs, so the
+  countdown, the alert's body and the snapshot follow. An alert already due (overtime) is
+  left as it is, because posting it again would cancel one that is running late. Idle does
+  nothing.
+- `LiveWorkout` calls it whenever the workout in memory changes (on screen or minimised; one
+  listener on whichever controller it holds, moved by attach, detach, open, keep and end)
+  and when Settings change (the unit is in the label). This is the screen-free hook the
+  scope rules ask for: `active_session_controller.dart` is untouched.
+- The payload carries the set it named (`n`, optional). A live Complete set whose named set
+  isn't `nextUpLabel` now is dropped: it was posted before the workout changed and reached
+  the app late. A replayed one isn't held to that. The workout was rebuilt from its sets
+  (drafts aren't kept), so values can read differently, and the lock screen said the set
+  would be logged. In practice the label is current whenever a countdown is up: edits happen
+  with the app in front, and coming back to the front takes the countdown down and cancels a
+  delivered alert.
+
+**"All sets done" on the lock screen (design/rest.md §11.1).** A lock-screen Complete set
+that logged the workout's last set with the app away made the countdown vanish, with no word
+that the set was logged. `LiveWorkout._complete` now calls `RestTimerController.showWorkoutDone()`.
+That posts `RestOngoing.workoutDone()` ("All sets done", "Open Workout Tracker to finish the
+workout.", no buttons) in the countdown's place, only while away, idle and with the
+lock-screen switch on. It goes with the timer's next sync (coming back to the app).
+- `RestOngoing.note` is the slot's note form (`endsAt` null: no chronometer, no buttons,
+  `showNote` on the gateway, gone after `noteFor`). The fallback's "Set saved" uses it too, so
+  `RestAlertService.showNote` (a call around the slot) is gone.
+- Still not built: §11.1's "not resting" countdown while idle (p7d's deferral; §15 question
+  5). The note shows only after the lock screen's own Complete set, not after the last set
+  is logged in the app.
+
+**The replay runs before the time-away check.** `attach` scheduled the replay and the screen
+scheduled `_excludeTimeAway` in the same frame, and the replay's first `await` let the check
+run first. Last active at 10:00, a lock-screen set at 10:05 and opening at 10:33 left out 33
+minutes as "away". `LiveWorkout.attach` now returns the replay's Future, and the screen's
+post-frame check waits for it (`whenComplete`). The hook in `active_session_screen.dart` grew
+by 4 lines.
+
+**The boot receiver (release hygiene).** flutter_local_notifications 16+ leaves
+`RECEIVE_BOOT_COMPLETED` and `ScheduledNotificationBootReceiver` to the app (its README,
+"AndroidManifest.xml setup"). Without them a pending rest-over alarm was lost on a reboot,
+which manual-steps' R8 check expects to survive. Both are now in the manifest (exported
+false; BOOT_COMPLETED, MY_PACKAGE_REPLACED and both QUICKBOOT_POWERON actions). An alarm whose
+time passed during the reboot goes off once the phone is up. `release_config_test` checks
+the permission, the receiver and its actions.
+
+**The sound picker.**
+- **Tapping the chosen sound plays it.** `RadioListTile` ignores a tap on its checked row,
+  so "Tap a sound to hear it." was false for the current sound. The rows are now
+  `toggleable`, so that tap calls `onChanged(null)`, which `_pick` reads as "the one picked,
+  again": it plays, and nothing is unpicked.
+- **"Nothing to hear…" is a live region** (`Semantics(container: true, liveRegion: true)`),
+  so TalkBack and VoiceOver read it out when it appears while the focus stays on the row.
+  This is the pattern SnackBar uses. Not `SemanticsService.sendAnnouncement`, which Android
+  16 deprecates.
+
+**Deferred: the opt-in feedback form (roadmap §2's P7 row, §8).** It is not built. This
+slice is the lock-screen actions, the sound, the dontkillmyapp link and release hygiene. The
+closed test the form belongs to is a manual step (Play Console, testers), and so is the form
+itself (a Google Form under the developer account). manual-steps.md says to put its link in
+the closed track's description. An in-app entry point (a Settings or drawer row opening a
+configured URL with `url_launcher`) comes with the closed test.
+
+**Tests.**
+- `lock_screen_actions_test` (+6): a saved Skip ends the rest the reopened workout restores;
+  a saved Complete set older than its rest is logged at its time, with no rest left running;
+  a lock-screen set counts as activity (35 minutes since the last activity, a set 10 minutes
+  ago: nothing left out); a tap written by "the other isolate" after launch read the
+  preferences is replayed, and a write here keeps it; the countdown follows Add set and a
+  new weight, Complete set logs that set and a tap on the older posting logs nothing; "All
+  sets done" after the last set. The +15 tests now count taps (two on one countdown are 30 s).
+- `rest_timer_controller_test` (+3): the per-tap +15 and its list across a restore; `updateNext`
+  (posted again, overtime's alert left alone, nothing when idle); `showWorkoutDone`'s
+  conditions.
+- `rest_action_bridge_test` (+2, 1 rewritten): `main` opens the port before reading the
+  preferences; the queue read past the copy; the fallback skips a tap already taken and
+  applies two quick ones on the same countdown.
+- `release_config_test` (+1): the boot receiver. `settings_rest_section_test`: the chosen
+  sound plays again and stays chosen; the warning is a live region.
+
+## P7 (rest, part 1), verification (final verifier)
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 1897 passed, 0 failed.
+`flutter build apk --debug` and `flutter build ios --simulator --debug --no-codesign` both
+succeed (Flutter 3.47.6). The debug APK has the five `res/raw/rest_*.ogg` and the simulator
+bundle the five `rest_*.caf` at its root.
+
+**On the iPhone 17 Pro simulator (iOS 26.5)**, new `integration_test/p7_rest_flow_test.dart`
+(`--dart-define=DEMO_DATA=true`, plus `REST_SHOTS=true` to pause for screenshots; it prints
+"P7 SHOT <name>" and "P7 MODE <dark|light>", and a host-side watcher takes the screenshot,
+matches the simulator's appearance and answers through `Documents/p7_shots`) walks every new
+P7 state in dark and then light mode, 20 steps, all passing: Settings › Rest timer's Sound and
+Vibrate rows (iOS's Vibrate subtitle); the sound picker; Bell picked, kept and tapped again
+(the simulator has notifications off, so "Nothing to hear…" shows, as it should); Vibrate off
+persisted; then, in Push Day, the lock screen's taps handed to the app's real port with
+`deliverRestAction` (what the plugin's background isolate calls) and the payload the
+countdown / alert carries: +15 adds 15 s and the same tap again adds nothing; Complete set on
+the countdown logs the next set and starts its rest, and the older countdown's Complete set
+logs nothing; Complete set in overtime (iOS's rest-over alert) logs the set; Skip ends the
+rest; minimised, Complete set is counted by Home's banner; a Complete set kept in
+`rest.actionQueue` is replayed when the workout opens from Home ("Logged 1 set from the lock
+screen.", the queue emptied); and the late-alert card's dontkillmyapp.com link (rendered
+with `AppPlatform.debugIsIOS = false` on a pushed page, since iOS doesn't show it): a tap
+opens the URL, and a failed open shows the snackbar. The workouts are discarded and the
+preferences it touches are put back. Screenshots in `docs/devices/p7/` (`dark_01`–`dark_12`,
+`light_01`–`light_12`, `00_launch`), each looked over. The demo data was reinstalled
+afterwards (a `DEMO_DATA=true` build, `xcrun simctl install`), since `flutter test` uninstalls
+the app.
+
+**Not on the device:** the lock screen itself (no `simctl` way to lock or long-press a
+notification, and the simulator's notification permission can't be granted from a script),
+so the buttons' rendering on Android's countdown and iOS's alert stays with
+`manual-steps.md`'s device checklist.
+
+**Fixed during verification.** Settings › Rest timer › Sound: the value and chevron ended
+about 45 pt short of the switches' and the rest boxes' right edge (a loose `Flexible` beside
+the label's `Expanded` left its half's spare width empty). The trailing half is now an
+`Expanded` row aligned to the end (`lib/widgets/rest_timer_settings.dart`, `_SoundRow`).
+
+**Seen, not changed:** the picker's unselected `RadioListTile.adaptive` circles are iOS's own
+`CupertinoRadio` (white on the light sheet, grey on the dark one), which read faintly; the
+labels carry each row, and the chosen one is clear.
+
+---
+
 ## Merge: main into p8
 
 `main` at `af77e9a` (`merged-p5a`: P4's rest UI and rebuilt builder card, P5a's levels,
@@ -7055,3 +7437,265 @@ The screenshots are in `docs/devices/merge-p8/` in dark and light (`00`, dark on
 and the first launch after the upgrade; `01`–`06`, the upgrade walk; `10`–`18`, onboarding; `20`–`25`,
 the rest flow; `30`–`31`, the new items). Each was looked over, and none showed overflow,
 clipped text or poor contrast. The throwaway tests aren't kept in the repo.
+
+---
+
+## Merge: main into p7
+
+`main` at `86fffa6` (`merged-p8a`: P5a's levels, onboarding and starter programs with their
+P4 merge, then P8's schema v6 data with its merge) into `p7` (`ef44c1a`, P7 rest part 1 on
+`merged-p4`). Each side was verified alone (P7: 1897 tests; main: 2199). Neither side marked
+an item for this merge. The work below is where the two sides meet: the lock screen's
+Complete set logging P5a's drafts as v6 rows, onboarding's prompt with P7's channels, and
+the launch, preferences and Settings both sides changed.
+
+**Conflicts (four), both sides kept in each.**
+- **This log and `manual-steps.md`:** both sides appended after P4's verification. The
+  sections now go by commit time:
+  1. main's P5 sections (p5a1 to its verification) and "Merge: main (P4) into p5" (with its
+     review and verification);
+  2. P8's three (p8a1, p8a2, review fixes);
+  3. P7's three (p7d, review fixes, verification), committed after P8's chunks;
+  4. "Merge: main into p8" (with its review and verification), committed after P7;
+  5. this entry.
+
+  `manual-steps.md` follows the same order: P5a's lists and "Merge: main (P4) into p5", then
+  P7's list, then "Merge: main into p8", then a list for this merge. Every line of both sides
+  is kept (checked line by line against both parents).
+- **`lib/main.dart`:** P7's order is kept: the port first, the alerts started after Settings
+  with its sound, `linkRestSoundToSettings`, and `LiveWorkout` made at launch with the alerts.
+  So is main's Hive comment (the Routines tab's collapsed sections). Main moved nothing in the
+  launch. Its `routineSections` box, prune and registration merged by themselves.
+- **`preferences_section.dart`'s doc:** both lists. P7's `settings.restSound` and
+  `settings.restVibrate` go under `settings.*`, and P5a's `training.*` keys (onboarding's
+  answers, the weight steps, the effort scale's move, `levelUp.*`) under `training.*`.
+
+**The launch order (checked, one addition).** `main` runs, in this order:
+1. `RestAlertService()..listenForActions()`, before any preference is read
+   (`DatabaseHelper.instance`'s library refresh reads them too, and comes later);
+2. the database, with P8's v5 → v6 upgrade (`upgradeReport`) and the asset refresh;
+3. the preferences, photos and demos;
+4. Hive (favorites, photos, P5a's routine sections);
+5. the prune and the purge, `LegacyAuthMigration` and `InstallMarker`;
+6. `TrainingProfile`, then `SettingsController`;
+7. `restAlerts.init(sound:)`, the sound link, and the countdown cleared;
+8. `DemoSeeder`, then the stores load;
+9. `restColdStart`, which drops queued taps of workouts no longer open;
+10. the favorites and sections are pruned, then `AppStorage.register` and the rest's erase
+    step;
+11. `runApp`.
+
+A queued tap is replayed when its workout's screen opens (`LiveWorkout.attach`), after all of
+this. A source-order test pins the list. The one change to it: `LiveWorkout` now also gets
+`TrainingProfile` (below).
+
+**The lock screen's Complete set with P5a's drafts and P8's v6 rows.**
+- `logWithRest` logs through `ActiveSessionController.logNext` / `logRow`. So a lock-screen
+  set is the row as the workout shows it: a program's targets (B1's leg press, 8 × 40 kg),
+  history, or the level's fresh draft (`TrainingDefaults.freeformDraft`: a Beginner's
+  freeform barbell lift is 10 × 20 kg). Its `SetEntry` has reps ≥ 1 and no time or distance
+  (`toMap` writes NULL), so it meets v6's metric CHECK and the `> 0` CHECKs. The tests check
+  the stored rows.
+- **A row the workout can't log gets no Complete set.** With `TimedSets` off the workout
+  logs reps only, and `_log` refuses 0 reps. A hold or a run planned by its time or distance
+  has 0 reps (such a routine comes from a backup or a newer build). Before this merge its
+  rest showed Complete set, and a tap logged nothing and said nothing. Logging the planned
+  time instead was rejected: that writes a row without reps, which History and the set
+  editor still read as "0 × 0 kg", the reason P8 put such rows behind `TimedSets`. The
+  changes:
+  - `ActiveSessionController.nextUpLoggable` says whether the row `nextUpLabel` names would
+    log as it shows. `logRefusal` is the dock's rule (reps ≥ 1, weight ≥ 0), now shared.
+  - `RestTimerController.completable` comes with `start(completable:)` and
+    `updateNext(next, completable:)`. `RestSnapshot.completable` carries it through `restore`
+    (`"complete": false` in `rest.active`, written only when false, so older snapshots read as
+    before).
+  - The countdown (`RestOngoing.resting(completable:)`) and the iOS alert (`canComplete`)
+    offer Complete set only while it is true. +15 and Skip stay. The rest bar and the lock
+    screen still name the set ("Next: Plank · Set 1 · 0 × 0 kg").
+  - Every caller passes it: `logWithRest`; `LiveWorkout._followNext`, so typing a rep or
+    moving to another exercise brings the button back; and the header's ⏱
+    (`startRestByHand(completable:)`, one line in `active_session_screen.dart`).
+  - `LiveWorkout._complete` drops a Complete set, live or replayed, while the next set can't
+    be logged.
+  - `restActionFallback` keeps the flag on +15, and on a Complete set for such a rest it shows
+    no "Set saved" and leaves the alarm.
+- Bodyweight and assisted work logs the draft's reps and weight (the added weight, or the
+  assistance), as the dock does. Cardio logs reps too, until `TimedSets`.
+- **A level changed mid-rest.** An untouched row's values come from the level's fresh draft,
+  read live (the P5 merge's review). `LiveWorkout` followed Settings (for the unit) and the
+  workout. A level change that doesn't move the effort scale notified neither. So the
+  countdown kept "10 × 0 kg" for a row that now showed 10 × 20 kg, and its Complete set was
+  dropped as stale. `LiveWorkout(training:)` now follows `TrainingProfile` too.
+
+**Onboarding's prompt and P7's channels: checked, nothing to change.** This was tested with
+the real `RestAlertService` on a fake plugin.
+- `init` makes the versioned channels for Settings' sound (`RestChannels`), and `main` awaits
+  it before `runApp`. By onboarding's "Buzz me" prompt they exist and P4's `rest_timer` pair
+  is gone. Android 13+ (targetSdk 36) never prompts when a channel is made, so the plan page's
+  `RestPermissionFlow.run()` is the one prompt.
+- A sound chosen earlier (a restored backup) gets its own pair. A later pick in Settings
+  changes the pair and asks nothing.
+- "Buzz me" stays the alert switch, as P5a made it. On, it keeps `settings.restAlerts` on and
+  asks once. Off, it turns alerts off: Settings › Rest timer then greys Sound (P7), and its
+  alert switch asks once later.
+- "Buzz me" leaves `settings.restVibrate` alone (on by default). Its subtitle is about the
+  notification, and vibration has its own row in Settings.
+- P4's card, Settings' Allow and onboarding still share `rest.permissionAsked`. The sound
+  preview never prompts: it checks `notificationsEnabled` first.
+
+**Preferences, backup, install marker and erase: checked, nothing to change.**
+- `settings.restSound` and `settings.restVibrate` travel by the `settings.` prefix, and
+  P5a's keys by `training.`. `rest.actionQueue` and `rest.generation` stay out (`rest.*`).
+- `InstallMarker` forgets the queue (another phone's taps) and P4's four flags. It keeps the
+  generation, the sound and every `training.*` key, so a restored phone isn't onboarded
+  again.
+- "Erase all data" clears all of them except `account.`, `consent.` and `pro.`.
+- P8 added no preference.
+- After the auto-merge the fixtures held both sides' keys in all but two places:
+  `app_storage_test`'s erase fixture and `install_marker_test`'s restored phone. Both now
+  hold P5a's keys too.
+
+**Settings › Rest timer.** Main didn't touch it, so P7's Sound (row 6) and Vibrate (row 7) sit
+with P4's rows and the Beginner gate (`Feature.restControls`: one Default rest), as P7 left
+them. P5a's Training row is under the name card, above the section. Sound and Vibrate show at
+every level: they set how an alert sounds, not how rest is controlled. A Beginner's Settings
+at 200% text on a 360 × 640 phone is tested on Android and iOS, the picker included.
+
+**Tests added (12; 13 runs).**
+- `test/screens/lock_screen_levels_merge_test.dart` (10 tests, 11 runs):
+  - Onboarding to Full Body A. One prompt, the alerts on Settings' sound, and Complete set
+    logs B1's leg press at 8 × 40 kg as a v6 row.
+  - A Beginner's freeform squat at 10 × 20 kg.
+  - A level changed mid-rest renames the set, and Complete set logs it at the new level.
+  - A hold planned by time gets no Complete set, and an older button logs nothing. +15 still
+    works. The push-ups (bodyweight) log 12 × 0 kg once focused.
+  - A kept Complete set for the hold is dropped on replay, with no snackbar.
+  - Three tests on the channels before the prompt: a fresh install, a restored Bell and a
+    later pick, and Buzz me off.
+  - `main`'s launch order.
+  - A Beginner's Settings at 200%, on Android and iOS.
+- `rest_timer_controller_test` (+1): the flag through the snapshot, a restore and
+  `updateNext`, and older snapshots.
+- `rest_action_bridge_test` (+1): the fallback for a rest whose next set can't be logged.
+
+The hold and level tests were checked to fail with the change taken out.
+
+**Tests changed (none deleted).** `app_storage_test` (P5a's keys in the erase fixture),
+`install_marker_test` (P5a's keys kept on a restored phone), and `rest_action_bridge_test`'s
+`withRest`, which now takes the next set and the flag.
+
+**The integration tests, on the iPhone 17 Pro simulator (iOS 26.5), with this merge's
+`main.dart`:**
+- `onboarding_flow_test` on a fresh install: every step, 7 taps to the first logged set;
+- `rest_flow_test` (`DEMO_DATA=true`): all 20 steps in dark and light;
+- `p7_rest_flow_test` (`DEMO_DATA=true`): all 26 steps in dark and light (the simulator has
+  notifications off, so the preview's "Nothing to hear…" shows, as at P7's verification);
+- `demo_script_test` (`DEMO_DATA=true`): every step.
+
+None needed a change. Each run uninstalls the app, so a `DEMO_DATA=true` simulator build was
+installed again afterwards.
+
+**Checked.** `flutter pub get`, then `flutter analyze`: no issues. `flutter test`: 2289 passed,
+0 failed, 0 skipped. That is P7's 1897 and main's 2199 over their shared base (`merged-p4`,
+1820), 2276 in all (also the count right after the conflicts were resolved), plus the 13
+runs above. `flutter build apk --debug` and `flutter build ios --simulator --debug
+--no-codesign` succeed.
+
+## Merge: main into p7, review fixes (two adversarial reviews of the merge)
+
+**A freeform exercise past its planned sets: Complete set logs the set after the last.** A
+freeform workout is never `workoutComplete`. So once an exercise's rows are all logged (3 by
+default, `SessionExercise.fallbackSets`) with nothing left elsewhere, the dock offers "Log set
+4" and the rest says "Next: Back Squat · Set 4 · …". The merge's `nextUpLoggable` was true
+there, so the lock screen offered Complete set. But `LiveWorkout._complete` returned on
+`!hasPendingRow`, so the tap logged nothing, after Android's fallback had already said "Set
+saved". P7 did the same. P5a's Advanced "Start empty workout" and a Beginner's freeform draft
+reach it after every third set.
+- The guard is gone. `_complete` logs the row `logNext` would (a new set after the last; a
+  single-side set's other side follows as before) and stops only on `workoutComplete`.
+- Making `nextUpLoggable` false there was rejected: the dock logs set 4 there, and the lock
+  screen offers what the dock does.
+- **The replay after a kill, with every row done.** A resumed workout focused the first
+  exercise with a row to do, else the first exercise. In the workout the focus stays on the
+  exercise logged last once every row is done (`_advanceFrom`), so the lock screen named that
+  one ("Barbell Bench Press · Set 4"), and a kept tap would have logged a squat set 4.
+  `ActiveSessionController.resume` now focuses the exercise of the set logged last when no row
+  is left. The dock's "Log set 4" is then there too, where the lifter was.
+
+**A workout with no set stored yet stays at launch for its lock-screen set.** Launch pruned
+every session without a set before `restColdStart`, and `HistoryStore` lists only workouts
+with a set. So a Complete set kept for such a workout was dropped with its rest and the
+workout, after Android's lock screen said "Set saved". Such a workout comes from a rest started
+by hand before the first set, or from its only set deleted while the rest ran, and then the
+app killed. P7 had the same order. Now:
+- `RestStore.workoutsAwaitingSet()` names the workout a waiting Complete set will log in. The
+  tap must be on the rest under way (`rest.active` is its workout's, `rest.generation` its
+  generation), and that rest's next set must be loggable (`completable`). That is the
+  fallback's test for "Set saved", and what the replay acts on.
+- `main` reads it before the prune, and `pruneEmptySessions(keep:)` keeps that workout while
+  it is open. `HistoryStore(awaitingSet:)` lists it in `inProgress` with no set (in `load` and
+  `_put`). That set is read again after `InstallMarker`: a restored phone has forgotten the
+  other phone's taps, and the workout kept for one is pruned at the next launch.
+- So `restColdStart` keeps its rest and its tap, Home's banner offers Resume, and the replay
+  logs the set when the workout opens. The banner says "Your set from the lock screen is
+  logged when you resume." rather than "0 sets saved." (`HistoryStore.awaitsLockScreenSet`).
+- An empty workout without such a tap goes as before. One whose replay logs nothing is pruned
+  at the next launch, since its tap was taken.
+- Keeping every empty workout with a rest left was rejected: nothing was promised for it, and
+  empty workouts are dropped on purpose. Holding back "Set saved" was rejected too: the lock
+  screen would be honest, but the set would still be lost, on iOS as well (its alert's
+  Complete set is replayed the same way).
+- The launch order test pins the read before the prune and `HistoryStore` after Settings.
+
+**The merge's files staged together.** The new test file was untracked and the code edits
+unstaged, while `decisions.md` and `manual-steps.md` were staged. Everything is now staged
+(`git add -A`), and `git status` shows nothing unstaged or untracked. So the merge commit
+holds the docs, the code and the tests together.
+
+**Tests added (5).**
+- `lock_screen_levels_merge_test.dart`, "the merge's review" (4):
+  - the freeform set after the last, live;
+  - after a kill, the kept tap logs on the exercise the lock screen named;
+  - a workout with no set is kept and resumed, while another empty one is pruned;
+  - `workoutsAwaitingSet`'s conditions.
+- `database_test.dart` (1): `pruneEmptySessions(keep:)` keeps only an open session.
+
+Each widget test was checked to fail with its fix taken out. Changed: the launch order test
+(two steps added, one renamed).
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2294 passed, 0 failed, 0 skipped
+(the merge's 2289 and the 5 above).
+
+## Merge: main into p7, verification (final verifier)
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2294 passed, 0 failed, 0 skipped
+(the review fixes' count). `flutter build apk --debug` and `flutter build ios --simulator
+--debug --no-codesign` succeed (Flutter 3.47.6); the APK has the five `res/raw/rest_*.ogg`
+and the simulator bundle the five `rest_*.caf`.
+
+**On the iPhone 17 Pro simulator (iOS 26.5, 402 × 874 dp)**, all passing:
+- `integration_test/onboarding_flow_test.dart` on a fresh install: all 11 steps, 7 taps to
+  the first logged set, §4.6's start weights (40, 15, 25, 5, 10 kg).
+- `integration_test/p7_rest_flow_test.dart` (`DEMO_DATA=true`, `REST_SHOTS=true`): all 26
+  steps in dark and light (notifications are off on the simulator, so the preview shows
+  "Nothing to hear…", as at P7's verification).
+- `integration_test/rest_flow_test.dart` (`DEMO_DATA=true`, `REST_SHOTS=true`): all 20 steps
+  in dark and light.
+- A throwaway test on a fresh install (not kept in the repo) for what only the merge does:
+  onboarding as a Beginner (3 days, full gym) into Full Body A, where "Buzz me" left the
+  alerts on and Vibrate on; Leg Press set 1 logged, the rest named "Leg Press · Set 2 · 8 ×
+  40 kg" with Complete set offered; Complete set handed to the app's real port
+  (`deliverRestAction`) logged set 2 at 8 × 40 kg with no time or distance (a v6 row), the
+  countdown moved to set 3, and the older countdown's tap logged nothing. Then a Beginner's
+  Settings: the Training row, Rest timer's one Default rest with Sound and Vibrate, and the
+  sound picker.
+
+The app was uninstalled by each `flutter test` run, so a `DEMO_DATA=true` simulator build
+was installed again and launched once (v6, 25 workouts, 4 weigh-ins, 3 routines; it opens
+on Home as Alex). The simulator's appearance was put back to dark and it was shut down.
+
+The screenshots are in `docs/devices/merge-p7/`, in dark and light: `onb_01`–`onb_16`
+(onboarding), `merge_01`–`merge_05` (the throwaway test's states), `p7_01`–`p7_12` (the
+lock screen, sounds and the late-alert card), `rest_01`–`rest_12` (P4's rest UI), and
+`dark_00_demo_reinstall_home`. Each was looked over, and none showed overflow, clipped text
+or poor contrast. Nothing needed a fix.

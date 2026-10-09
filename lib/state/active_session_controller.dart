@@ -820,7 +820,14 @@ class ActiveSessionController extends ChangeNotifier {
     exercises.forEach(c._recomputePrs);
     // Carries on from the sets logged so far (prefill rule 4).
     exercises.forEach(c._reseed);
-    c._focused = c._firstWithPendingRow() ?? exercises.firstOrNull;
+    // With every row done, on the exercise logged last, as the focus stays
+    // in the workout ([_advanceFrom]): a freeform workout's next set is a
+    // new one there, the one a lock-screen Complete set kept while the app
+    // was closed names.
+    final last = byTime.lastOrNull;
+    c._focused = c._firstWithPendingRow() ??
+        (last == null ? null : exercises.where((e) => e.sets.contains(last)).firstOrNull) ??
+        exercises.firstOrNull;
     return c;
   }
 
@@ -1222,6 +1229,28 @@ class ActiveSessionController extends ChangeNotifier {
         '${values.reps} × ${unit.format(values.weightKg)}';
   }
 
+  /// Whether the set [nextUpLabel] names would log with the values it
+  /// shows: false for one [logNext] would refuse ([logRefusal]), such as a
+  /// hold or a run planned by its time or distance with 0 reps (schema v6;
+  /// the workout logs reps until `TimedSets` is on). The lock screen then
+  /// offers no Complete set for it (`LiveWorkout`). False when nothing is
+  /// left to do.
+  bool get nextUpLoggable {
+    final f = focusedExercise;
+    if (f == null || workoutComplete) return false;
+    final ex = exerciseOf(f);
+    return logRefusal(rowValues(f, currentRowOf(f, exercise: ex), exercise: ex)) == null;
+  }
+
+  /// Why a set with [values] can't be logged, or null when it can: every
+  /// set needs a rep (v6's CHECK also takes a time or a distance, which the
+  /// workout doesn't log yet) and no negative weight.
+  static String? logRefusal(DraftSeed values) => values.reps <= 0
+      ? 'Reps must be at least 1.'
+      : values.weightKg < 0
+          ? 'Weight can\'t be negative.'
+          : null;
+
   /// The rest after each set of [e], for this workout (the sheet's "Every
   /// set", box 1). Per-set values stay.
   void setRest(SessionExercise e, int seconds) => _editRest(e, e.rest.withSet(1, seconds));
@@ -1535,11 +1564,7 @@ class ActiveSessionController extends ChangeNotifier {
   LogOutcome? _log(SessionExercise e, SetRowKey row, Exercise ex) {
     if (_inFlight.contains(e) || _undoing.contains(e) || e.isLogged(row)) return null;
     final values = rowValues(e, row, exercise: ex);
-    final error = values.reps <= 0
-        ? 'Reps must be at least 1.'
-        : values.weightKg < 0
-            ? 'Weight can\'t be negative.'
-            : null;
+    final error = logRefusal(values);
     if (error != null) return LogOutcome._(error: error, saved: Future.value(error));
     // Before the set goes in, so it is exactly what [previewRest] showed.
     final decision = _decide(e, row, ex);

@@ -1,10 +1,30 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
+import '../models/set_entry.dart';
+import '../utils/units.dart';
 import 'active_session_controller.dart';
 import 'history_store.dart';
+import 'log_with_rest.dart';
+import 'rest_store.dart';
 import 'rest_timer_controller.dart';
 import 'session_layout_store.dart';
 import 'settings_controller.dart';
+import 'training_profile.dart';
+
+/// A workout in memory and its rest: the one on screen, or the one kept
+/// minimised.
+class _Held {
+  _Held(this.controller, this.rest, {this.notify});
+
+  final ActiveSessionController controller;
+  final RestTimerController rest;
+
+  /// Tells the lifter something on the workout screen (a snackbar); null
+  /// for a minimised workout.
+  final void Function(String message)? notify;
+}
 
 /// The workout minimised in this run of the app (H11's chevron-down): its
 /// screen is closed, but the workout goes on. Its controller and its rest
@@ -27,22 +47,111 @@ import 'settings_controller.dart';
 ///   running while they change. Rest timer off skips the rest under way;
 ///   the alert and lock-screen switches apply at once
 ///   ([RestTimerController.resync]).
+///
+/// It is also where the lock screen's rest buttons land (roadmap P7,
+/// [RestAlerts.actions]): Complete set, +15 and Skip act on the workout in
+/// memory, on screen ([attach]) or minimised, if the tap is for its rest
+/// ([RestTimerController.generation]); a stale tap is dropped. A tap for an
+/// open workout that isn't in memory (the app was closed since) is kept in
+/// `rest.actionQueue`, where the background isolate also keeps taps the app
+/// wasn't running to take; they are replayed when that workout's screen
+/// opens. While a workout is in memory its rest's "Next: …" follows it
+/// ([RestTimerController.updateNext]), so the lock screen names the set its
+/// Complete set logs.
 class LiveWorkout {
   /// [layouts] are the open workouts' saved tables, so [holds] also sees a
   /// workout the app was closed on. [settings] holds the rest switches the
-  /// kept rest follows.
-  LiveWorkout(this._history, {SessionLayoutStore? layouts, SettingsController? settings})
-      : _layouts = layouts,
-        _settings = settings {
+  /// kept rest follows, and the store the lock screen's taps wait in.
+  /// [alerts] brings those taps. [training] is the level whose fresh draft
+  /// an untouched row shows (P5a), so a level changed mid-rest renames the
+  /// set the lock screen's Complete set logs.
+  LiveWorkout(
+    this._history, {
+    SessionLayoutStore? layouts,
+    SettingsController? settings,
+    TrainingProfile? training,
+    RestAlerts? alerts,
+  })  : _layouts = layouts,
+        _settings = settings,
+        _training = training {
     _history.addListener(_onHistory);
+    // The unit is in the rest's "Next: …" too, and so are the level's
+    // values for a row with nothing to go by.
+    settings?.addListener(_followNext);
+    training?.addListener(_followNext);
+    _actions = alerts?.actions.listen(_onAction);
   }
 
   final HistoryStore _history;
   final SessionLayoutStore? _layouts;
   final SettingsController? _settings;
+  final TrainingProfile? _training;
   ActiveSessionController? _kept;
   RestTimerController? _rest;
   AppLifecycleListener? _lifecycle;
+  StreamSubscription<RestAction>? _actions;
+
+  /// The workout screen's workout, while it is up ([attach]).
+  _Held? _screen;
+
+  bool _replaying = false;
+
+  RestStore? get _rests => _settings?.rest;
+
+  /// The workout the lock screen's taps act on: the one on screen, else
+  /// the one minimised.
+  _Held? get _held {
+    final screen = _screen;
+    if (screen != null) return screen;
+    final kept = _kept;
+    final rest = _rest;
+    return kept == null || rest == null ? null : _Held(kept, rest);
+  }
+
+  /// The workout screen is up on [c], with [rest]: the lock screen's taps
+  /// act on them, and the taps kept for this workout while the app was
+  /// closed are replayed once the first frame is up. [notify] tells the
+  /// lifter what was replayed. Completes when the replay is over: the
+  /// screen leaves out the time away only then, so a set completed on the
+  /// lock screen meanwhile counts as activity.
+  Future<void> attach(ActiveSessionController c, RestTimerController rest, {void Function(String message)? notify}) {
+    _screen = _Held(c, rest, notify: notify);
+    _refollow();
+    final replayed = Completer<void>();
+    WidgetsBinding.instance.addPostFrameCallback((_) => replayed.complete(replayKeptActions()));
+    return replayed.future;
+  }
+
+  /// The workout screen on [c] closed (finished, discarded or minimised:
+  /// [keep] has it then).
+  void detach(ActiveSessionController c) {
+    if (!identical(_screen?.controller, c)) return;
+    _screen = null;
+    _refollow();
+  }
+
+  /// The workout whose next set its rest follows ([_followNext]): the one
+  /// in memory ([_held]), if any.
+  ActiveSessionController? _followed;
+
+  void _refollow() {
+    final c = _held?.controller;
+    if (identical(c, _followed)) return;
+    _followed?.removeListener(_followNext);
+    _followed = c?..addListener(_followNext);
+    _followNext();
+  }
+
+  /// The workout in memory changed (another row focused, a set added, a
+  /// value or the unit changed): its rest names the set that is next now,
+  /// on the lock screen and in the alert, with Complete set only while that
+  /// set can be logged as it shows ([ActiveSessionController.nextUpLoggable]).
+  void _followNext() {
+    final held = _held;
+    if (held == null) return;
+    final c = held.controller;
+    held.rest.updateNext(c.nextUpLabel(_settings?.unit ?? WeightUnit.kg), completable: c.nextUpLoggable);
+  }
 
   /// The Rest timer switch when the kept rest last followed it: turned off,
   /// the rest under way is skipped.
@@ -100,6 +209,7 @@ class LiveWorkout {
     _kept = null;
     _rest = null;
     _listed = false;
+    _refollow();
     return rest;
   }
 
@@ -111,6 +221,7 @@ class LiveWorkout {
     _rest = rest;
     _listed = false;
     _stopForwarding();
+    _refollow();
     _lifecycle = AppLifecycleListener(onStateChange: rest.onLifecycle);
     final settings = _settings;
     if (settings != null) {
@@ -157,14 +268,155 @@ class LiveWorkout {
   void _end() {
     _stopForwarding();
     _rest?.dispose();
-    _kept?.dispose();
+    final kept = _kept;
     _kept = null;
     _rest = null;
     _listed = false;
+    _refollow();
+    kept?.dispose();
+  }
+
+  /// A lock-screen tap reached the app.
+  void _onAction(RestAction action) {
+    final held = _held;
+    if (held != null && held.controller.session.id == action.sessionId) {
+      unawaited(_apply(held, action, replayed: false));
+      return;
+    }
+    // Its workout isn't in memory (the app was closed since it was left):
+    // kept for when it opens from Home. One no longer open is gone.
+    if (_history.inProgress.any((s) => s.id == action.sessionId)) {
+      unawaited(_rests?.queueAction(action).catchError((Object e) => debugPrint('Couldn\'t keep the tap: $e')));
+    }
+  }
+
+  /// Replays the taps kept for the workout in memory (the background
+  /// isolate's, when the app wasn't there to take them), in the order they
+  /// were made; stale ones are dropped. On screen, says how many sets it
+  /// logged.
+  Future<void> replayKeptActions() async {
+    final held = _held;
+    final rests = _rests;
+    if (held == null || rests == null || _replaying) return;
+    _replaying = true;
+    try {
+      final kept = await rests.takeQueuedActions(held.controller.session.id);
+      var logged = 0;
+      for (final action in kept) {
+        if (!identical(_held?.controller, held.controller)) break;
+        if (await _apply(held, action, replayed: true)) logged++;
+      }
+      if (logged > 0) {
+        held.notify?.call('Logged ${logged == 1 ? '1 set' : '$logged sets'} from the lock screen.');
+      }
+    } catch (e) {
+      debugPrint('Couldn\'t replay the lock-screen taps: $e');
+    } finally {
+      _replaying = false;
+    }
+  }
+
+  /// Acts on [action] for [held] if it is for its rest as it is now (the
+  /// generation it was posted with). A +15 counts once per tap, however
+  /// often it arrives ([RestTimerController.plus15FromLockScreen]). Returns
+  /// whether a set was logged.
+  Future<bool> _apply(_Held held, RestAction action, {required bool replayed}) async {
+    final rest = held.rest;
+    if (action.generation != rest.generation) return false;
+    switch (action.kind) {
+      case RestActionKind.plus15:
+        rest.plus15FromLockScreen(action.at);
+        return false;
+      case RestActionKind.skip:
+        rest.skip();
+        return false;
+      case RestActionKind.complete:
+        return _complete(held, action, replayed: replayed);
+    }
+  }
+
+  /// Complete set: logs the set the workout shows next, with the values it
+  /// shows, and starts its rest, as the set dock's Log would; nothing when
+  /// the workout is done ([ActiveSessionController.workoutComplete]). Once
+  /// an exercise's rows are all logged with nothing left elsewhere (a
+  /// freeform workout past its planned sets), that is a new set after the
+  /// last, the one the dock's "Log set N" and the countdown's "Next: … Set
+  /// N" name. A single-side set is both its sides: the lock
+  /// screen has no rest between them to show the second on, so the tap
+  /// logs the first, then the other, and the rest after both starts. A
+  /// replayed tap logs the set when it was tapped.
+  ///
+  /// A live tap whose notification named another set than the one next now
+  /// is dropped (it was posted before the workout changed, and reached the
+  /// app late): it never logs a set the lifter didn't see. A replayed one
+  /// isn't held to that: the workout was rebuilt from its sets since, so
+  /// its values can read differently, and the lock screen said the set
+  /// would be logged.
+  ///
+  /// The workout's last set logged this way with the app away leaves "All
+  /// sets done" on the lock screen ([RestTimerController.showWorkoutDone]).
+  Future<bool> _complete(_Held held, RestAction action, {required bool replayed}) async {
+    final c = held.controller;
+    final focus = c.focusedExercise;
+    if (focus == null || c.workoutComplete) return false;
+    final exercise = c.exerciseOf(focus);
+    final unit = _settings?.unit ?? WeightUnit.kg;
+    final shown = action.target.next;
+    if (!replayed && shown != null && shown != c.nextUpLabel(unit)) return false;
+    // A set the workout can't log as it shows (a hold planned by time, 0
+    // reps): no button was offered for it, and an older one logs nothing.
+    if (!c.nextUpLoggable) return false;
+    final at = replayed ? action.at : null;
+    final first = await _logOne(c, held.rest, focus, unit: unit, at: at);
+    if (first == null) return false;
+    final other = c.currentRowOf(focus, exercise: exercise);
+    if (first.side != null &&
+        other.side != null &&
+        other.side != first.side &&
+        other.setNumber == first.setNumber &&
+        !focus.isLogged(other)) {
+      await _logOne(c, held.rest, focus, row: other, unit: unit, at: at);
+    }
+    if (c.workoutComplete) held.rest.showWorkoutDone();
+    // Minimised: Home's banner shows the sets logged so far.
+    if (!identical(_screen?.controller, c) && identical(_kept, c)) {
+      try {
+        await c.idle;
+        await _history.applyFinished(c.session.id);
+      } catch (e) {
+        debugPrint('Couldn\'t read back the workout: $e');
+      }
+    }
+    return true;
+  }
+
+  /// One row through [logWithRest], once it is written; null when nothing
+  /// was logged or the write failed.
+  Future<SetEntry?> _logOne(
+    ActiveSessionController c,
+    RestTimerController rest,
+    SessionExercise item, {
+    SetRowKey? row,
+    required WeightUnit unit,
+    DateTime? at,
+  }) async {
+    final outcome = logWithRest(c, rest, item, row: row, unit: unit, at: at);
+    final entry = outcome?.entry;
+    if (outcome == null || entry == null) return null;
+    final error = await outcome.saved;
+    if (error != null) {
+      debugPrint('Couldn\'t log the set from the lock screen: $error');
+      return null;
+    }
+    return entry;
   }
 
   void dispose() {
     _history.removeListener(_onHistory);
+    _settings?.removeListener(_followNext);
+    _training?.removeListener(_followNext);
+    unawaited(_actions?.cancel());
+    _screen = null;
     _end();
   }
 }

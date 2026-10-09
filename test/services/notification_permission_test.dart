@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/services/rest_alert_service.dart';
+import 'package:workout_tracker/services/rest_sounds.dart';
 
 import '../support/harness.dart';
 
@@ -82,18 +83,22 @@ void main() {
     expect(calls.map((c) => c.method), isNot(contains('requestNotificationsPermission')));
     expect(calls.map((c) => c.method), isNot(contains('requestExactAlarmsPermission')));
 
-    // Every channel at init, since a channel's importance can't change later.
+    // Every channel at init, since a channel's importance can't change
+    // later: the countdown's, and the end alert's pair for the sound chosen
+    // (P7: one pair per sound, RestChannels).
     final channels = {
       for (final c in calls.where((c) => c.method == 'createNotificationChannel'))
         (c.arguments as Map)['id']: (c.arguments as Map)['importance'],
     };
+    const sound = RestAlertSound.fallback;
     expect(channels, {
-      'rest_timer': Importance.high.value,
-      'rest_timer_inapp': Importance.defaultImportance.value,
+      RestChannels.alarmId(sound): Importance.high.value,
+      RestChannels.inAppId(sound.sound): Importance.defaultImportance.value,
       'rest_countdown': Importance.low.value,
     });
     final inApp = calls.singleWhere((c) =>
-        c.method == 'createNotificationChannel' && (c.arguments as Map)['id'] == 'rest_timer_inapp');
+        c.method == 'createNotificationChannel' &&
+        (c.arguments as Map)['id'] == RestChannels.inAppId(sound.sound));
     expect((inApp.arguments as Map)['enableVibration'], isFalse, reason: 'the app buzzes by itself');
   });
 

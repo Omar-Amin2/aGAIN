@@ -1084,6 +1084,134 @@ above stay open for the parts a simulator can't do:
 - Not covered: the real OS prompt and the card (the tests answer it before launch), Android
   14's exact-alarm step, and "One rest setting" as an Advanced lifter.
 
+## P7 (rest, part 1): lock-screen actions, rest sound choice, release hygiene
+
+The lock-screen buttons, the sound choice and the Gradle setup are tested on fakes and by
+reading the native files (`test/platform/release_config_test.dart`). A release APK was built
+with the debug key (no upload key exists yet). Everything below needs a Play Console
+account, a real key or a phone.
+
+### Before the first Play upload
+
+- [ ] **Decide the app id, once.** `com.csen1114.workout_tracker` (Android
+  `applicationId` in `android/app/build.gradle.kts`) and `com.csen1114.workoutTracker`
+  (iOS) stay for now (IMPLEMENTATION.md override 6). After the first upload to Play the
+  Android id can never change, so pick the final one before it. If it changes: the
+  `applicationId` line only (the Kotlin `namespace` and `MainActivity.kt`'s package can
+  stay), then in Firebase add an Android app with the new id, download its
+  `google-services.json` over `android/app/google-services.json`, and run
+  `flutterfire configure` again so `lib/firebase_options.dart` matches. The display name
+  is in `lib/config/app_info.dart` and the platform name files, as before.
+- [ ] **Make the upload key** (never commit it; `android/.gitignore` ignores
+  `key.properties`, `*.jks` and `*.keystore`):
+  ```sh
+  keytool -genkey -v -keystore ~/keys/workout-tracker-upload.jks -keyalg RSA \
+    -keysize 2048 -validity 10000 -alias upload
+  cp android/key.properties.example android/key.properties   # then fill in the four values
+  ```
+  `storeFile` is the absolute path to the `.jks`. Keep the keystore and both passwords in a
+  password manager and one offline copy: losing the upload key means asking Google for a
+  reset, which takes days. Check: `flutter build appbundle` no longer prints "WARNING:
+  android/key.properties is missing or incomplete".
+- [ ] **Play App Signing.** Create the app in Play Console, then upload the first
+  `build/app/outputs/bundle/release/app-release.aab` to a testing track; Play App Signing
+  is on by default for new apps (Google keeps the app signing key, we keep the upload key).
+  Then, in Play Console › Test and release › App integrity, copy the **app signing key's**
+  SHA-1 and SHA-256 (and the upload key's, from `keytool -list -v -keystore …`) into
+  Firebase › Project settings › the Android app › SHA certificate fingerprints. Without the
+  app signing key's SHA-1, Google sign-in fails on every phone that installs from Play,
+  while it still works on debug builds.
+- [ ] **Target API.** `targetSdk = 36` is pinned in `android/app/build.gradle.kts`. Before
+  each release, check Play Console's current minimum target API for new apps and updates;
+  moving it means re-checking exact alarms, the notification permission and edge-to-edge.
+- [ ] **Closed test: 12 testers for 14 days.** A new personal developer account must run a
+  closed test with at least 12 testers opted in for 14 days in a row before it can apply
+  for production. Make a Google Group (or an email list) for the testers, add it to the
+  Closed testing track, share the opt-in link, and keep at least 12 opted in for the whole
+  14 days (one dropping out can restart the count). Make the opt-in feedback form (a Google
+  Form under the developer account) and put its link in the track's description; the app
+  has no feedback entry of its own yet (deferred in decisions.md, P7 rest part 1 review
+  fixes). Note the start date here.
+
+### On an Android phone (release build: `flutter build apk --release`)
+
+- [ ] **The three buttons, app alive.** Log a set in a routine workout, lock the phone: the
+  countdown shows Complete set, +15 and Skip. +15 moves the countdown and the alarm 15 s
+  on (the chronometer jumps); Skip takes both away and no alarm fires; Complete set logs
+  the next set as the workout showed it, and the countdown turns into the next set's rest
+  ("Next: … Set 3 …"). Unlock: the workout shows the set logged. With the workout
+  minimised to the tabs, the same, and Home's banner counts the set.
+- [ ] **Overtime.** Let a rest run out while locked: after the alert, the countdown (now
+  past zero) shows Complete set and Done, no +15. If it still shows +15 (the phone froze
+  or killed the app, so nothing re-posted it), +15 does nothing: the rest is over.
+- [ ] **After `adb shell am kill com.csen1114.workout_tracker` mid-rest:**
+  - +15 on the countdown: it and the alarm move 15 s on; tap +15 again: 15 s more. Open the
+    app and the workout from Home: the rest ends where the countdown said (not 15 s later
+    again).
+  - Skip: the countdown goes and the alarm doesn't fire. Open the workout: no rest.
+  - Complete set: the countdown becomes "Set saved · It's logged when you open …" and the
+    alarm doesn't fire. Open the app, then the workout: the snackbar says "Logged 1 set
+    from the lock screen.", the set's time is when it was tapped, and the next rest runs
+    from then.
+- [ ] **A stale button.** Log a set, lock, unlock and log the next set in the app, then
+  quickly lock again before the countdown updates (or use `adb shell cmd notification`
+  to look at the old one): an old countdown's Complete set must not log a third set.
+- [ ] **The countdown names what Complete set logs.** Log Bench Press set 2; during the rest
+  tap Add set (or a Squat row, or raise the weight), then lock: the countdown says the new
+  set ("Next: … Set 4 …", the new weight), and Complete set logs exactly that one.
+- [ ] **Quick +15s.** Right after a rest starts (the first tap starts the plugin's engine),
+  lock and tap +15 twice quickly: the countdown and the alarm move 30 s, with the app
+  alive and after `adb shell am kill`.
+- [ ] **The last set.** On the last set's rest, lock and tap Complete set: the countdown
+  becomes "All sets done · Open Workout Tracker to finish the workout." (no buttons) and no
+  alarm fires; unlock and open the app: it goes.
+- [ ] **A tap while the app starts.** Tap Complete set on the countdown and open the app at
+  once (the tap lands while it launches): the set is logged once, either straight away or
+  with "Logged 1 set from the lock screen." when the workout opens.
+- [ ] **Release build survives R8.** With the release APK: a rest's alarm fires; reboot the
+  phone mid-rest (a 5-minute rest), and the alarm still fires after the reboot (the
+  plugin's `ScheduledNotificationBootReceiver` reads its Gson-stored notification back,
+  which `proguard-rules.pro` keeps; if the rest ended during the reboot, the alarm goes off
+  as soon as the phone is up); the same after installing an update mid-rest (`adb install
+  -r`); the status bar icon is the stopwatch; each bundled sound plays (`res/raw/keep.xml`).
+- [ ] **The sounds.** Settings › Rest timer › Sound: each of Bell, Round bell, Chime,
+  Countdown and Plates plays once when tapped (a "Rest over" notification that goes after
+  4 s), "Phone's default" plays the phone's notification sound, "No sound" plays nothing.
+  Then for two of them, a locked 30-second rest: the heads-up alert plays the chosen sound;
+  with the app in front only the sound plays. With notifications blocked for the app, the
+  picker says "Nothing to hear…".
+- [ ] **Vibrate.** On: the alert vibrates with the phone locked, and the app buzzes three
+  times at zero in front. Off: neither, with the ringer on normal **and** on vibrate (check
+  whether the phone's vibrate mode buzzes the alert anyway; note the phone here).
+- [ ] **Channels after the upgrade from P4.** Install the P4 build, open it once, then
+  install this one over it: system Settings › Apps › Workout Tracker › Notifications lists
+  "Rest timer", "Rest timer (in the app)" and "Rest countdown" once each (P4's two were
+  deleted; Android may say "2 categories deleted"). Changing the sound replaces the two rest
+  timer channels again. **Limitation:** a P4 channel the lifter had turned off comes back
+  on as a new channel; the app's own "Alert when rest ends" switch is the supported way.
+- [ ] **Hearing aids / Bluetooth.** With headphones or a hearing aid connected, the
+  rest-over sound comes through as a notification sound would (the app holds no audio
+  session; H22), and music playing in another app is only ducked, not stopped.
+- [ ] **dontkillmyapp.com.** Make the late-alert card show (P4's steps above), tap "Other
+  phones: dontkillmyapp.com": the browser opens the site.
+- [ ] **TalkBack.** Each row of the sound picker reads as one radio button with its name
+  and description, and the chosen one as checked; double-tapping the chosen one plays it
+  again; with notifications blocked, "Nothing to hear…" is read out when it appears; the
+  countdown's three buttons are read on the lock screen.
+
+### On an iPhone
+
+- [ ] **Complete set on the rest-over alert.** Log a set, lock the phone, wait for the
+  alert; long-press it: Complete set logs the next set without opening the app (the
+  plugin's headless engine, `setPluginRegistrantCallback` in `AppDelegate.swift`). Again
+  with the app swiped away from the app switcher first: the set is kept and logged when
+  the workout is opened ("Logged 1 set from the lock screen."); if iOS doesn't run the
+  action for a force-quit app at all, note it here. An alert from an earlier rest left in
+  Notification Center doesn't log a set once a newer one was logged in the app.
+- [ ] **The sounds.** Each bundled sound plays on the locked alert (`ios/Runner/Sounds/*.caf`
+  are in the bundle); "No sound" shows a silent banner; Settings › Rest timer › Vibrate's
+  subtitle says iOS follows its own Sounds & Haptics settings with the phone locked.
+
 ## Merge: main into p8
 
 P8 (data: schema v6, exercise metadata, body measurements) with main at `merged-p5a` (P4's
@@ -1144,3 +1272,62 @@ For later chunks (from this merge):
   assisted row, Band Assisted Pull-Up, is filed under Band, so it has no step and starts at
   0.
 
+## Merge: main into p7
+
+P7 (rest, part 1: the lock screen's Complete set / +15 / Skip, the rest-over sound and
+Vibrate, release hygiene) with main at `merged-p8a` (P5a's levels, onboarding and starter
+programs, P8's schema v6 data). Neither side marked an item for this merge; what was
+integrated is in `decisions.md`, "Merge: main into p7", covered by widget tests on fakes
+(`test/screens/lock_screen_levels_merge_test.dart`). These need a phone:
+
+- [ ] **Onboarding, then the lock screen, on Android 13+** (a fresh install, release build):
+  Start training › I'm new › 3 › Full gym › Start Full Body A. The OS prompt shows once, on
+  the plan page. System Settings › Apps › Workout Tracker › Notifications then lists "Rest
+  timer", "Rest timer (in the app)" and "Rest countdown" once each (the default sound's pair,
+  made before the prompt). Log Leg Press set 1 and lock the phone: the countdown says "Next:
+  Leg Press · Set 2 · 8 × 40 kg" with Complete set, +15 and Skip; Complete set logs set 2 at
+  8 × 40 kg and the countdown moves to set 3.
+- [ ] **On an iPhone, the same path:** one prompt on the plan page; the first rest-over alert
+  (locked) offers Complete set, and it logs the program's next set.
+- [ ] **A hold planned by its time** (a routine with a Plank item planned at 45 s and 0 reps:
+  restore a backup made by a build with timed targets, or edit a debug build's database for
+  the check; this build makes none while `TimedSets` is off): log the set before it and lock
+  the phone. The countdown names "Plank · Set 1 · 0 × 0 kg" with +15
+  and Skip only (no Complete set); on an iPhone the rest-over alert has no Complete set.
+  Unlock, tap the Push-up row (or type a rep on the Plank), lock again: Complete set is back.
+- [ ] **A bodyweight move from the lock screen:** in a routine with Pushups (bundled library,
+  tracked as bodyweight), Complete set logs the planned reps at 0 kg added weight, and
+  History shows "12 × 0 kg" (or the bodyweight wording once the tracking UI lands).
+- [ ] **A level switched mid-rest.** Start a freeform workout as an Intermediate, add Back
+  Squat and Bench Press, log a squat set, tap Bench's set 1 row, minimise, Settings ›
+  Training › Beginner › Switch, lock the phone: the countdown reads "Barbell Bench Press ·
+  Set 1 · 10 × 20 kg", and Complete set logs exactly that.
+- [ ] **Buzz me off in onboarding:** Settings › Rest timer shows Sound greyed out (alerts off)
+  and Vibrate on; turning "Alert when rest ends" on shows the OS prompt once, and no workout
+  asks again.
+- [ ] **A restored phone** (Android Auto Backup from a phone onboarded as a Beginner with
+  Bell picked): the new phone opens on the tabs (no second onboarding), Settings › Rest
+  timer › Sound reads Bell, the lock screen replays nothing from the other phone, and the
+  first workout's card (or Settings' Allow) still shows this phone's prompt once.
+- [ ] **200% text on a 360 dp Android and an iPhone SE, as a Beginner:** Settings' Training
+  row, Rest timer's one Default rest, Sound and Vibrate, and the sound picker: nothing cut
+  off.
+- [ ] **A freeform workout past its planned sets** (from the merge's review; Android, release
+  build): start an empty workout, add Back Squat, log sets 1–3 and lock the phone. The
+  countdown says "Next: Back Squat · Set 4 · …" with Complete set, which logs set 4; the
+  countdown moves to set 5. Then add Bench Press, log its three sets, `adb shell am kill` mid
+  rest and tap Complete set ("Set saved"). Opening the workout logs Bench Press set 4, not a
+  squat set.
+- [ ] **A rest before the first set, then a kill** (from the merge's review): start a routine
+  workout, tap the header's ⏱ before logging anything, `adb shell am kill`, lock and tap
+  Complete set ("Set saved"). Open the app: Home's banner says "Your set from the lock screen
+  is logged when you resume."; Resume says "Logged 1 set from the lock screen." with set 1
+  there. On an iPhone, the same with the app swiped away and the rest-over alert's Complete
+  set.
+
+**Checked at the merge's verification, on the iPhone 17 Pro simulator** (`decisions.md`,
+"Merge: main into p7, verification"; screenshots in `docs/devices/merge-p7/`). Every box above
+stays open, since each needs a real lock screen, the OS prompt or a kill. What a simulator
+could show: onboarding as a Beginner into Full Body A, then a Complete set handed to the app's
+port as the plugin's isolate hands it, which logged Leg Press set 2 at 8 × 40 kg; and a
+Beginner's Settings › Rest timer with one Default rest, Sound and Vibrate.

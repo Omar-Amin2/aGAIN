@@ -17,9 +17,23 @@ import '../models/workout_session.dart';
 /// history. Every change makes new lists and a new map, never mutates the
 /// ones handed out.
 class HistoryStore extends ChangeNotifier {
-  HistoryStore(this._repo);
+  HistoryStore(this._repo, {Set<String> awaitingSet = const {}}) : _awaitingSet = awaitingSet;
 
   final SessionRepository _repo;
+
+  /// Open workouts that count with no set stored yet: one whose set the
+  /// lock screen took while the app was closed, kept at launch
+  /// (`RestStore.workoutsAwaitingSet`), so Home can resume it and the
+  /// replay logs that set. Every other workout counts only with a set.
+  final Set<String> _awaitingSet;
+
+  bool _awaits(WorkoutSession s) => !s.isFinished && !s.isDeleted && _awaitingSet.contains(s.id);
+
+  /// Whether open workout [sessionId] has no set stored yet but one from
+  /// the lock screen waiting ([HistoryStore.new]'s `awaitingSet`): Home's
+  /// banner says so instead of "0 sets saved".
+  bool awaitsLockScreenSet(String sessionId) =>
+      _awaitingSet.contains(sessionId) && setsFor(sessionId).isEmpty && _inProgress.any((s) => s.id == sessionId);
 
   List<WorkoutSession> _sessions = const [];
   List<WorkoutSession> _inProgress = const [];
@@ -48,7 +62,7 @@ class HistoryStore extends ChangeNotifier {
   List<SetEntry> setsFor(String sessionId) => _setsBySession[sessionId] ?? const [];
 
   /// The workout [id], finished or not; null when there is none (or it has
-  /// no sets).
+  /// no sets and awaits none from the lock screen).
   WorkoutSession? sessionById(String id) {
     for (final s in _sessions) {
       if (s.id == id) return s;
@@ -67,8 +81,9 @@ class HistoryStore extends ChangeNotifier {
     for (final s in sets) {
       map.putIfAbsent(s.sessionId, () => []).add(s);
     }
-    // Only sessions with at least one logged set count.
-    final withSets = sessions.where((s) => map.containsKey(s.id));
+    // Only sessions with at least one logged set count (and a workout
+    // awaiting its lock-screen set).
+    final withSets = sessions.where((s) => map.containsKey(s.id) || _awaits(s));
     _sessions = withSets.where((s) => s.isFinished).toList();
     _inProgress = withSets.where((s) => !s.isFinished).toList();
     _deleted = deleted.where((s) => map.containsKey(s.id)).toList();
@@ -114,11 +129,12 @@ class HistoryStore extends ChangeNotifier {
 
   /// Puts [session] with [sets] in place of whatever [id] was (in History,
   /// in progress or in Recently deleted, by its row), or takes it out when
-  /// [session] is null or has no sets.
+  /// [session] is null or has no sets (unless it awaits its lock-screen
+  /// set, as in [load]).
   void _put(String id, WorkoutSession? session, List<SetEntry> sets) {
-    final keep = session != null && sets.isNotEmpty;
+    final keep = session != null && (sets.isNotEmpty || _awaits(session));
     final map = Map.of(_setsBySession)..remove(id);
-    if (keep) {
+    if (keep && sets.isNotEmpty) {
       // By set number, as [load] reads them; the two sides of a set keep
       // their order (a stable sort).
       final indexed = [...sets.indexed]

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/screens/workout_summary_screen.dart';
 import 'package:workout_tracker/services/nudge_queue.dart';
@@ -96,6 +97,45 @@ void main() {
     expect(s.app.settings.nudges.isRequested(Nudge.lateRestAlerts), isTrue, reason: 'still waiting');
   });
 
+  testWidgets('Android: the dontkillmyapp.com link opens in the browser; when it can\'t, the card says so',
+      (tester) async {
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    final launched = <Map<Object?, Object?>>[];
+    var opens = true;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'launch') return null;
+      launched.add(call.arguments as Map<Object?, Object?>);
+      return opens;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+
+    final s = await pumpSession(tester);
+    await s.app.settings.nudges.request(Nudge.lateRestAlerts);
+    await tester.tap(find.text('Log set 1'));
+    await tester.pump();
+    s.rest.skip();
+    await finish(tester);
+    await scrollToCard(tester);
+    final link = find.text('Other phones: dontkillmyapp.com');
+    await tester.scrollUntilVisible(link, 200, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.ancestor(of: link, matching: find.byType(TextButton))).height,
+        greaterThanOrEqualTo(48));
+
+    await tester.tap(link);
+    await tester.pumpAndSettle();
+    expect(launched.single['url'], LateRestAlertsCard.dontKillMyAppUrl.toString());
+    expect((launched.single['useWebView'], launched.single['useSafariVC']), (false, false),
+        reason: 'the browser, not a view inside the app');
+    expect(find.textContaining("Couldn't open dontkillmyapp.com"), findsNothing);
+
+    opens = false;
+    await tester.tap(link);
+    await tester.pump();
+    expect(find.text("Couldn't open dontkillmyapp.com. Try it in your browser."), findsOneWidget);
+    expect(launched, hasLength(2));
+  });
+
   testWidgets('iOS: what to check, no Android battery settings', (tester) async {
     AppPlatform.debugIsIOS = true;
     addTearDown(() => AppPlatform.debugIsIOS = null);
@@ -110,6 +150,7 @@ void main() {
     expect(find.textContaining('Settings › Notifications'), findsOneWidget);
     expect(find.textContaining('Samsung: ', findRichText: true), findsNothing);
     expect(find.text('Allow exact timing'), findsNothing);
+    expect(find.textContaining('dontkillmyapp'), findsNothing, reason: 'its steps are for Android phones');
   });
 
   test("battery tips: the phone's maker when known, every one otherwise", () {

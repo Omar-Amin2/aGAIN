@@ -57,13 +57,20 @@ enum _AlertStatus {
 ///    settings (with a way there), or not asked yet (with [Allow], through
 ///    [RestPermissionFlow], so the prompt is still offered at most once
 ///    across this row, the workout's card and onboarding).
-/// 6. **Exact timing**, Android only ([AppPlatform.isAndroid]) and only
+/// 6. **Sound** (`settings.restSound`, roadmap P7): a sheet of the five
+///    bundled tones, the phone's own sound and none. A tap picks one and
+///    plays it through the alert's own notification ([RestAlerts.previewSound];
+///    H22: never an audio session). Greyed out with alerts off.
+/// 7. **Vibrate** (`settings.restVibrate`): the timer's buzz in the app and,
+///    on Android, the alert's channel. iOS vibrates its alerts as its own
+///    settings say, which the subtitle tells.
+/// 8. **Exact timing**, Android only ([AppPlatform.isAndroid]) and only
 ///    where the phone has the switch: the one place besides the cards that
 ///    opens Alarms & reminders ([RestPermissionFlow.requestExact]).
-/// 7. **Lock-screen countdown** (`settings.restLockScreen`), Android only:
-///    the countdown is an Android notification; iOS has none before P8's
-///    Live Activity.
-/// 8. **Compact rest bar** (`settings.compactRestBar`, hevy-reference H7):
+/// 9. **Lock-screen countdown** (`settings.restLockScreen`), Android only:
+///    the countdown is an Android notification, with Complete set, +15 and
+///    Skip; iOS has none before P8's Live Activity.
+/// 10. **Compact rest bar** (`settings.compactRestBar`, hevy-reference H7):
 ///    the workout's rest as one line. Never greyed out: a rest started by
 ///    hand with the timer off shows in the panel too.
 ///
@@ -336,24 +343,39 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
           ),
           if (on && alertsOn) _alertLine(settings),
 
-          // 6. Exact timing: Android 12+, where the phone has the switch.
+          // 6. The sound at the end of a rest, and 7. vibration.
+          _SoundRow(
+            sound: settings.restSound,
+            enabled: on && alertsOn,
+            onTap: () => showRestSoundPicker(context),
+          ),
+          _Switch(
+            title: 'Vibrate',
+            subtitle: android
+                ? 'When rest is over, in the app and on the lock screen'
+                : 'When rest is over in the app. With the phone locked, iOS follows its Sounds & Haptics settings.',
+            value: settings.restVibrate,
+            onChanged: on ? settings.setRestVibrate : null,
+          ),
+
+          // 8. Exact timing: Android 12+, where the phone has the switch.
           if (android && exact != null) ...[
             gap(AppSpacing.sm),
             _ExactRow(allowed: exact, enabled: on && alertsOn, busy: _busy, onAllow: _allowExact),
           ],
 
-          // 7. The lock-screen countdown (an Android notification).
+          // 9. The lock-screen countdown (an Android notification).
           if (android) ...[
             gap(AppSpacing.sm),
             _Switch(
               title: 'Lock-screen countdown',
-              subtitle: 'The time left in your rest, on the lock screen',
+              subtitle: 'The time left, with Complete set, +15 and Skip',
               value: settings.restLockScreen,
               onChanged: on ? settings.setRestLockScreen : null,
             ),
           ],
 
-          // 8. The workout's rest panel as Hevy's one line (H7).
+          // 10. The workout's rest panel as Hevy's one line (H7).
           gap(AppSpacing.sm),
           _Switch(
             title: compactRestBarTitle,
@@ -533,6 +555,170 @@ class _RestValueRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// "Sound": the sound the end of a rest makes, in a box that opens
+/// [showRestSoundPicker]. One button to a screen reader: "Sound, Bell,
+/// change".
+class _SoundRow extends StatelessWidget {
+  const _SoundRow({required this.sound, required this.enabled, required this.onTap});
+
+  final RestSound sound;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final br = BorderRadius.circular(AppRadii.sm);
+    final open = enabled ? onTap : null;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: 'Sound, ${sound.label}, change',
+      onTap: open,
+      excludeSemantics: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: open,
+          borderRadius: br,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Sound', style: TextStyle(color: enabled ? p.textPrimary : p.textDisabled)),
+                        Text(
+                          'When rest is over',
+                          style: TextStyle(color: enabled ? p.textSecondary : p.textDisabled, fontSize: 12.5),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  // Flush with the switches' and the rest boxes' right edge.
+                  Expanded(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            sound.label,
+                            textAlign: TextAlign.end,
+                            style: TextStyle(
+                              color: enabled ? p.accentText : p.textDisabled,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        Icon(Icons.chevron_right_rounded, color: enabled ? p.textSecondary : p.textDisabled),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The rest-over sound picker (Settings › Rest timer › Sound, hevy-reference
+/// H22): each sound as a radio row; a tap picks it at once and plays it
+/// through the in-app alert's notification, so what is heard is what the
+/// end of a rest will sound like. A tap on the sound already picked plays
+/// it again, as Hevy's does. Done closes it.
+Future<void> showRestSoundPicker(BuildContext context) =>
+    showGlassSheet<void>(context, builder: (_) => const RestSoundPicker());
+
+/// [showRestSoundPicker]'s sheet.
+class RestSoundPicker extends StatefulWidget {
+  const RestSoundPicker({super.key});
+
+  @override
+  State<RestSoundPicker> createState() => _RestSoundPickerState();
+}
+
+class _RestSoundPickerState extends State<RestSoundPicker> {
+  /// The last preview couldn't play (notifications blocked, or the service
+  /// didn't start): the sheet says why there was nothing to hear.
+  bool _silent = false;
+
+  /// [sound] picked, and played; null is the row already picked, tapped
+  /// again (the rows are toggleable only so that tap reaches here: nothing
+  /// is ever unpicked), which plays it again.
+  Future<void> _pick(RestSound? sound) async {
+    final settings = context.read<SettingsController>();
+    final alerts = context.read<RestAlerts?>();
+    await settings.setRestSound(sound ?? settings.restSound);
+    final played = await alerts?.previewSound(settings.restAlertSound) ?? false;
+    if (mounted) setState(() => _silent = !played);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final selected = context.select<SettingsController, RestSound>((s) => s.restSound);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Rest-over sound', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 4),
+        Text('Tap a sound to hear it.', style: context.secondaryText),
+        if (_silent) ...[
+          const SizedBox(height: AppSpacing.sm),
+          // Read out as it appears: the tap played nothing, and a screen
+          // reader's focus stays on the row.
+          Semantics(
+            container: true,
+            liveRegion: true,
+            child: Text(
+              'Nothing to hear: rest alerts can\'t sound while notifications are off for this app.',
+              style: TextStyle(color: p.warningText, fontSize: 13),
+            ),
+          ),
+        ],
+        const SizedBox(height: AppSpacing.sm),
+        Flexible(
+          // Rows paint their ink on this, above the sheet's glass.
+          child: Material(
+            type: MaterialType.transparency,
+            child: RadioGroup<RestSound>(
+              groupValue: selected,
+              onChanged: _pick,
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final sound in RestSound.values)
+                    RadioListTile<RestSound>.adaptive(
+                      value: sound,
+                      // A tap on the row already picked calls onChanged
+                      // with null (see _pick) instead of doing nothing.
+                      toggleable: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(sound.label),
+                      subtitle: Text(sound.detail),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        PrimaryButton(label: 'Done', onPressed: () => Navigator.pop(context)),
+      ],
     );
   }
 }

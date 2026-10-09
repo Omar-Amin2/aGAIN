@@ -57,6 +57,10 @@ const _deviceLocal = <String, Object>{
   'rest.lateAlertSeen': true,
   'rest.permissionDeclined': true,
   'nudge.requested': ['lateRestAlerts'],
+  // P7: the lock screen's taps waiting for this phone's workout, and the
+  // rest generation they are checked against.
+  'rest.actionQueue': ['{"a":"complete","p":"{}","t":1}'],
+  'rest.generation': 12,
 };
 
 /// One phone: its database, preferences, documents folder and backup
@@ -196,6 +200,9 @@ const _portable = <String, Object>{
   'settings.restLockScreen': false,
   'settings.keepScreenAwake': false,
   'settings.compactRestBar': true,
+  // P7: the rest-over sound and vibration.
+  'settings.restSound': 'round_bell',
+  'settings.restVibrate': false,
   'training.level': 'beginner',
   'training.onboardedAt': 1,
   'training.restCompoundSeconds': 150,
