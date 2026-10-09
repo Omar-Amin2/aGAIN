@@ -1,4 +1,5 @@
 import 'package:sqflite/sqflite.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../db/schema.dart';
 import 'backup_format.dart';
@@ -24,14 +25,17 @@ class TableBackupPolicy {
 }
 
 /// Rewrites rows from an older schema before they are restored: [tables]
-/// maps each table to its rows, keyed by column. Registered under the
-/// schema version it brings the rows to (`DatabaseBackupSection.upgrades`).
-typedef BackupRowUpgrade = void Function(Map<String, List<Map<String, Object?>>> tables);
+/// maps each table to its rows, keyed by column (every table of this
+/// schema that travels is there, empty if the backup's schema lacked it).
+/// [createdAt] is when the backup was made. Registered under the schema
+/// version it brings the rows to (`DatabaseBackupSection.upgrades`).
+typedef BackupRowUpgrade = void Function(
+    Map<String, List<Map<String, Object?>>> tables, DateTime createdAt);
 
 /// The database in a backup: every table the registry (`schema.dart`) has,
 /// by its policy in [BackupTables].
 ///
-/// `database.json`: `{"schema_version": 5, "tables": {"workout_sessions":
+/// `database.json`: `{"schema_version": 6, "tables": {"workout_sessions":
 /// {"columns": ["id", "date", ...], "rows": [["…", 1767636000000, ...]]}}}`,
 /// rows in insertion (rowid) order. The rows are the raw column values, so
 /// the format follows the registry and needs no per-table code.
@@ -47,8 +51,9 @@ typedef BackupRowUpgrade = void Function(Map<String, List<Map<String, Object?>>>
 /// **Restore** (one transaction): children are emptied before parents
 /// (the registry's reverse order), then rows are inserted parents first.
 /// Before that, [prepare] checks every column, type and link between rows,
-/// so a damaged backup is refused before anything changes; a row the
-/// database still rejects rolls the whole restore back.
+/// and the rules Dart holds for every install ([Schema.dartChecks]), so a
+/// damaged backup is refused before anything changes; a row the database
+/// still rejects rolls the whole restore back.
 ///
 /// **Merge** (logging.md §12.3, one transaction): rows are added by id,
 /// parents first, and a row this phone already has (by id, or by another
@@ -70,9 +75,42 @@ class DatabaseBackupSection implements BackupSection {
   static const entry = 'database.json';
 
   /// Rows written at an older schema, brought up to date version by
-  /// version. Empty at v5, the first schema with backups: a version whose
-  /// migration backfills a column registers the same backfill here.
-  static const upgrades = <int, BackupRowUpgrade>{};
+  /// version (v5 is the first schema with backups): a version whose
+  /// migration changes or adds rows does the same to a backup's here.
+  static const upgrades = <int, BackupRowUpgrade>{6: _toV6};
+
+  /// v6's migration on a v5 backup's rows: every exercise gets the
+  /// lifter's two new columns as `ADD COLUMN` gave them (one load per
+  /// dumbbell, no unit of its own), so a restore sets them on this phone's
+  /// library rows rather than keeping this phone's; then the data step
+  /// (`DatabaseHelper.dataSteps`): a blank name or negative duration from a
+  /// v1-origin phone is repaired, and the profile's body weight becomes a
+  /// weight measurement dated when the backup was made. Its id is derived
+  /// from that date, so merging the same backup twice adds it once.
+  static void _toV6(Map<String, List<Map<String, Object?>>> tables, DateTime createdAt) {
+    for (final r in tables['exercises'] ?? const <Map<String, Object?>>[]) {
+      r.putIfAbsent('load_count', () => 1);
+      r.putIfAbsent('unit_override', () => null);
+    }
+    for (final c in Schema.dartChecks) {
+      for (final r in tables[c.table] ?? const <Map<String, Object?>>[]) {
+        if (r.containsKey(c.column) && !c.holds(r[c.column])) r[c.column] = c.repairValue;
+      }
+    }
+    final measurements = tables['body_measurements'];
+    final weight = tables['user_profile']?.firstOrNull?['weight_kg'];
+    // body_measurements' CHECK (value > 0 AND value < 1000); the profile
+    // allows more, and one refused row would fail the whole restore.
+    if (measurements == null || weight is! num || weight <= 0 || weight >= 1000) return;
+    final ms = createdAt.millisecondsSinceEpoch;
+    measurements.add({
+      'id': const Uuid().v5(Namespace.url.value, 'workout-tracker:backup-profile-weight:$ms'),
+      'measured_at': ms,
+      'kind': 'weight',
+      'value': weight.toDouble(),
+      'note': null,
+    });
+  }
 
   /// Rows per insert batch.
   static const _chunk = 500;
@@ -189,8 +227,10 @@ class DatabaseBackupSection implements BackupSection {
       throw BackupDamagedException('database: schema ${json['schema_version']} vs $from');
     }
     final tables = _parse(json['tables'] as Map<String, Object?>, from);
+    final created = backup.manifest['created_at_ms'];
+    final createdAt = DateTime.fromMillisecondsSinceEpoch(created is int ? created : 0);
     for (var v = from + 1; v <= Schema.version; v++) {
-      _upgrades[v]?.call(tables);
+      _upgrades[v]?.call(tables, createdAt);
     }
     final library = {
       for (final r in await _db.query('exercises', columns: ['id'], where: 'is_custom = 0'))
@@ -274,6 +314,15 @@ class DatabaseBackupSection implements BackupSection {
   /// this phone has. A backup that fails is damaged: refused before the
   /// safety copy, with the row named.
   void _checkLinks(Map<String, List<Map<String, Object?>>> tables, Set<String> library) {
+    // What a fresh install's CHECKs refuse, a v1-origin phone refuses here.
+    for (final t in _included) {
+      for (final r in tables[t.name]!) {
+        if (Schema.violation(t.name, r) case final c?) {
+          throw BackupRestoreFailedException('${c.column} breaks ${c.check}',
+              table: t.name, rowId: r['id'] == null ? null : '${r['id']}');
+        }
+      }
+    }
     final ids = <String, Set<Object?>>{};
     for (final t in _included) {
       if (!t.columns.any((c) => c.name == 'id')) continue;
@@ -491,6 +540,8 @@ class BackupTables {
         'the old on-device accounts, with password hashes (logging.md §12.2); '
         'LegacyAuthMigration has read what it needs, and P9 drops the table'),
     'exercise_aliases': TableBackupPolicy.included(),
+    // The lifter's body weight and measurements (logging.md §16).
+    'body_measurements': TableBackupPolicy.included(),
   };
 
   /// Columns of a library exercise that come with the bundled library, not
@@ -508,5 +559,11 @@ class BackupTables {
     'mechanic',
     'category',
     'is_custom',
+    // v6: what the library asset says about it (logging.md §2.4-2.5).
+    // `load_count` (per dumbbell) and `unit_override` are the lifter's.
+    'tracking',
+    'bodyweight_factor',
+    'primary_muscles',
+    'secondary_muscles',
   };
 }

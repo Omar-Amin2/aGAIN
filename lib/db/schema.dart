@@ -12,16 +12,82 @@
 /// a REFERENCES column must default to NULL. CHECKs may not use JSON
 /// functions, window functions or anything else newer than SQLite 3.8
 /// (Android 5).
+///
+/// SQLite can't change a column's constraints or add a table CHECK in
+/// place: the table has to be rebuilt ([TableDef.rebuilds]). Only a table no
+/// other table references can be: sqflite runs the upgrade inside a
+/// transaction, where `PRAGMA foreign_keys = OFF` does nothing, so dropping
+/// a parent table would delete (or refuse to delete) its children. A CHECK
+/// a parent table lacks on some installs is enforced in Dart instead
+/// ([Schema.dartChecks]).
 library;
 
 /// One column: its name, the SQL after the name (type and constraints), and
 /// the schema version that added it.
 class ColumnDef {
-  const ColumnDef(this.name, this.sql, {this.since = 1});
+  const ColumnDef(this.name, this.sql, {this.since = 1, this.sqlBefore = const {}});
 
   final String name;
+
+  /// The type and constraints at [Schema.version].
   final String sql;
   final int since;
+
+  /// What [sql] was before a table rebuild changed it, keyed by the version
+  /// whose rebuild did: `{6: 'INTEGER NOT NULL CHECK (actual_reps > 0)'}`
+  /// is that SQL up to v5 and [sql] from v6. Each key must be one of the
+  /// table's [TableDef.rebuilds] (a test checks), so older versions' DDL
+  /// stays exactly as it shipped.
+  final Map<int, String> sqlBefore;
+
+  /// The type and constraints at [version].
+  String sqlAt(int version) {
+    // The first change after [version] holds what the column was then.
+    int? next;
+    for (final v in sqlBefore.keys) {
+      if (v > version && (next == null || v < next)) next = v;
+    }
+    return next == null ? sql : sqlBefore[next]!;
+  }
+}
+
+/// A table constraint (a CHECK over several columns, a composite PRIMARY
+/// KEY), written after the columns. SQLite only creates one with its table,
+/// so one added after the table ([since]) comes with a rebuild.
+class TableCheck {
+  const TableCheck(this.sql, {this.since = 1});
+
+  final String sql;
+  final int since;
+}
+
+/// A CHECK that databases first created by v1 lack on a table no migration
+/// rebuilds (`exercises`, `routines`, `workout_sessions`; decisions.md, P1
+/// and P8): v1 made the table without it, and only a rebuild could add it.
+/// Dart enforces it on every install instead ([Schema.dartChecks]).
+class DartCheck {
+  const DartCheck(this.table, this.column, this.condition,
+      {required this.holds, required this.repairValue});
+
+  final String table;
+  final String column;
+
+  /// The condition as the registry's CHECK writes it, so fresh installs
+  /// have `CHECK ([condition])` on [column] (a test checks).
+  final String condition;
+
+  /// Whether a value of [column] passes, as SQLite would judge it.
+  final bool Function(Object? value) holds;
+
+  /// What a stored row that breaks it gets instead ([repairSql], and the
+  /// rows of an older backup).
+  final Object repairValue;
+
+  String get check => 'CHECK ($condition)';
+
+  /// Sets [column] to [repairValue] (its one argument) where the condition
+  /// fails. NULL passes, as it does a CHECK.
+  String get repairSql => 'UPDATE $table SET $column = ? WHERE NOT ($condition)';
 }
 
 /// An index on one or more columns of its table.
@@ -53,40 +119,49 @@ class TableDef {
     this.checks = const [],
     this.indexes = const [],
     this.since = 1,
+    this.rebuilds = const [],
   });
 
   final String name;
   final List<ColumnDef> columns;
 
-  /// Table-level constraints (CHECKs, a composite PRIMARY KEY), written
-  /// after the columns. They can only be created with the table: SQLite
-  /// can't add a constraint later.
-  final List<String> checks;
+  /// Table constraints, written after the columns.
+  final List<TableCheck> checks;
   final List<IndexDef> indexes;
 
   /// The version whose migration creates the whole table.
   final int since;
 
+  /// The versions whose migration rebuilds the table at its new shape
+  /// ([rebuildSql]): the only way to change a column's constraints
+  /// ([ColumnDef.sqlBefore]) or add a [TableCheck]. No other table may
+  /// reference a rebuilt table (a test checks; see the library comment).
+  final List<int> rebuilds;
+
   /// The version a column first exists at: a column can't be older than its
   /// table.
   int _sinceOf(ColumnDef c) => c.since > since ? c.since : since;
   int _sinceOfIndex(IndexDef i) => i.since > since ? i.since : since;
+  int _sinceOfCheck(TableCheck c) => c.since > since ? c.since : since;
 
   /// The table's columns as of [version].
   List<ColumnDef> columnsAt(int version) =>
       [for (final c in columns) if (_sinceOf(c) <= version) c];
 
   /// `CREATE TABLE` with the columns that exist at [version], in registry
-  /// order, then the table constraints.
-  String createSql(int version, {bool ifNotExists = false}) {
+  /// order and with their SQL at that version, then the table constraints
+  /// of that version. [named] creates it under another name (a rebuild's
+  /// copy).
+  String createSql(int version, {bool ifNotExists = false, String? named}) {
     final cols = columnsAt(version);
     final width = cols.fold(0, (w, c) => c.name.length > w ? c.name.length : w);
     final lines = [
-      for (final c in cols) '  ${c.name.padRight(width)} ${c.sql}',
-      for (final check in checks) '  $check',
+      for (final c in cols) '  ${c.name.padRight(width)} ${c.sqlAt(version)}',
+      for (final check in checks)
+        if (_sinceOfCheck(check) <= version) '  ${check.sql}',
     ];
     final exists = ifNotExists ? 'IF NOT EXISTS ' : '';
-    return 'CREATE TABLE $exists$name (\n${lines.join(',\n')}\n)';
+    return 'CREATE TABLE $exists${named ?? name} (\n${lines.join(',\n')}\n)';
   }
 
   /// `CREATE INDEX` for the indexes that exist at [version]; with [onlyAt],
@@ -98,19 +173,58 @@ class TableDef {
       ];
 
   /// `ALTER TABLE ... ADD COLUMN` for the columns added at [version] to a
-  /// table that already existed.
+  /// table that already existed. A table rebuilt at [version] gets them
+  /// from its rebuild instead.
   List<String> addColumnSql(int version) => [
-        if (since < version)
+        if (since < version && !rebuilds.contains(version))
           for (final c in columns)
-            if (c.since == version) 'ALTER TABLE $name ADD COLUMN ${c.name} ${c.sql}',
+            if (c.since == version)
+              'ALTER TABLE $name ADD COLUMN ${c.name} ${c.sqlAt(version)}',
       ];
+
+  /// The name of the copy a rebuild at [version] fills.
+  String rebuildName(int version) => '${name}__v$version';
+
+  /// The rebuild at [version] (one of [rebuilds]), with every list
+  /// generated from the registry:
+  ///
+  /// 1. `CREATE TABLE <name>__v<version>` at the new shape;
+  /// 2. copy every column the old table has, with its rowid, in rowid
+  ///    order. `INSERT OR IGNORE` leaves out a row that breaks one of the
+  ///    new table's NOT NULLs or CHECKs (SQLite itself judges them), and
+  ///    the WHERE one that points at a row that doesn't exist (a foreign
+  ///    key would abort the upgrade). New columns take their default.
+  ///    `DatabaseHelper` counts the rows left out;
+  /// 3. `DROP TABLE` the old one: nothing references it, so its implicit
+  ///    DELETE fires no foreign key action;
+  /// 4. rename the copy, and create the table's indexes.
+  List<String> rebuildSql(int version) {
+    assert(rebuilds.contains(version) && since < version);
+    final copy = rebuildName(version);
+    final old = {for (final c in columnsAt(version - 1)) c.name};
+    final kept = [for (final c in columnsAt(version)) if (old.contains(c.name)) c];
+    final names = kept.map((c) => c.name).join(', ');
+    final links = [
+      for (final c in kept)
+        if (Schema.references.firstMatch(c.sqlAt(version)) case final m?)
+          '(${c.name} IS NULL OR ${c.name} IN (SELECT ${m[2]} FROM ${m[1]}))',
+    ];
+    return [
+      createSql(version, named: copy),
+      'INSERT OR IGNORE INTO $copy (rowid, $names) SELECT rowid, $names FROM $name'
+          '${links.isEmpty ? '' : ' WHERE ${links.join(' AND ')}'} ORDER BY rowid',
+      'DROP TABLE $name',
+      'ALTER TABLE $copy RENAME TO $name',
+      ...indexSql(version),
+    ];
+  }
 }
 
 class Schema {
   Schema._();
 
   /// The newest version in the registry.
-  static const version = 5;
+  static const version = 6;
 
   /// Every table, in creation order.
   static const tables = <TableDef>[
@@ -141,6 +255,31 @@ class Schema {
       ColumnDef('weight_step_kg',
           'REAL CHECK (weight_step_kg IS NULL OR weight_step_kg > 0)',
           since: 4),
+      // How a set of it is logged (logging.md §14): weight and reps; reps
+      // with optional added weight; reps with assistance; a hold; distance
+      // and time. The vocabulary is logging.md §2.6's `ExerciseTracking`.
+      ColumnDef(
+          'tracking',
+          "TEXT NOT NULL DEFAULT 'weightReps' CHECK (tracking IN "
+              "('weightReps','bodyweight','assisted','duration','cardio'))",
+          since: 6),
+      // The share of the lifter's body weight a rep moves, for volume
+      // (logging.md §17): 1 for a pull-up, 0.65 for a push-up, 0 otherwise.
+      ColumnDef('bodyweight_factor',
+          'REAL NOT NULL DEFAULT 0 CHECK (bodyweight_factor BETWEEN 0 AND 1)',
+          since: 6),
+      // 2 when the weight is per dumbbell and volume counts it twice (§17.3).
+      ColumnDef('load_count', 'INTEGER NOT NULL DEFAULT 1 CHECK (load_count IN (1, 2))',
+          since: 6),
+      // JSON lists of free-exercise-db muscle names, from the library. No
+      // json_valid CHECK: JSON1 isn't on every Android SQLite.
+      ColumnDef('primary_muscles', 'TEXT', since: 6),
+      ColumnDef('secondary_muscles', 'TEXT', since: 6),
+      // The unit this exercise's weights are in when it isn't the app's (a
+      // machine stacked in pounds, roadmap U24); NULL follows Settings.
+      ColumnDef('unit_override',
+          "TEXT CHECK (unit_override IS NULL OR unit_override IN ('kg','lb'))",
+          since: 6),
     ]),
     // A starter program the lifter enrolled in; its days are routines.
     TableDef('programs', since: 4, columns: [
@@ -171,7 +310,9 @@ class Schema {
       ColumnDef('routine_id', 'TEXT NOT NULL REFERENCES routines(id) ON DELETE CASCADE'),
       ColumnDef('exercise_id', 'TEXT NOT NULL REFERENCES exercises(id) ON DELETE RESTRICT'),
       ColumnDef('target_sets', 'INTEGER NOT NULL CHECK (target_sets > 0)'),
-      ColumnDef('target_reps', 'INTEGER NOT NULL CHECK (target_reps > 0)'),
+      // 0 for a timed or distance target (the metric CHECK below).
+      ColumnDef('target_reps', 'INTEGER NOT NULL CHECK (target_reps >= 0)',
+          sqlBefore: {6: 'INTEGER NOT NULL CHECK (target_reps > 0)'}),
       ColumnDef('target_weight', 'REAL NOT NULL CHECK (target_weight >= 0)'),
       ColumnDef('order_in_routine', 'INTEGER NOT NULL CHECK (order_in_routine >= 0)'),
       ColumnDef('rest_seconds',
@@ -201,8 +342,29 @@ class Schema {
       // `order_in_routine` (logging.md §15). The builder UI comes later.
       ColumnDef('superset_group', 'INTEGER CHECK (superset_group IS NULL OR superset_group >= 0)',
           since: 5),
+      // Timed and cardio targets (logging.md §14.3).
+      ColumnDef('target_duration_seconds',
+          'INTEGER CHECK (target_duration_seconds IS NULL OR target_duration_seconds > 0)',
+          since: 6),
+      ColumnDef('target_distance_m',
+          'REAL CHECK (target_distance_m IS NULL OR target_distance_m > 0)',
+          since: 6),
+      // A plan per set (AMRAP "5+", percentages of [training_max_kg]): JSON,
+      // read by Dart. No json_valid CHECK (no JSON1 on Android 5).
+      ColumnDef('set_plan', 'TEXT', since: 6),
+      ColumnDef('training_max_kg', 'REAL CHECK (training_max_kg IS NULL OR training_max_kg > 0)',
+          since: 6),
+    ], checks: [
+      // Every target has something to aim at: reps, a time or a distance.
+      // COALESCE, because NULL passes a CHECK.
+      TableCheck(
+          'CHECK (target_reps > 0 OR COALESCE(target_duration_seconds, 0) > 0 '
+          'OR COALESCE(target_distance_m, 0) > 0)',
+          since: 6),
     ], indexes: [
       IndexDef('idx_routine_exercises_routine', 'routine_id'),
+    ], rebuilds: [
+      6,
     ]),
     // One run of the Strong/Hevy importer (`lib/services/import/`): when it
     // ran and what it created, so Undo can take it all back. Its workouts
@@ -263,7 +425,9 @@ class Schema {
       ColumnDef('session_id',
           'TEXT NOT NULL REFERENCES workout_sessions(id) ON DELETE CASCADE'),
       ColumnDef('exercise_id', 'TEXT NOT NULL REFERENCES exercises(id) ON DELETE RESTRICT'),
-      ColumnDef('actual_reps', 'INTEGER NOT NULL CHECK (actual_reps > 0)'),
+      // 0 for a hold or a distance (the metric CHECK below).
+      ColumnDef('actual_reps', 'INTEGER NOT NULL CHECK (actual_reps >= 0)',
+          sqlBefore: {6: 'INTEGER NOT NULL CHECK (actual_reps > 0)'}),
       ColumnDef('actual_weight', 'REAL NOT NULL CHECK (actual_weight >= 0)'),
       ColumnDef('rpe', 'REAL CHECK (rpe IS NULL OR (rpe >= 1 AND rpe <= 10))'),
       ColumnDef('set_number', 'INTEGER NOT NULL CHECK (set_number > 0)'),
@@ -284,11 +448,24 @@ class Schema {
       // `superset_id` on import), so a resumed or exported workout keeps it.
       ColumnDef('superset_group', 'INTEGER CHECK (superset_group IS NULL OR superset_group >= 0)',
           since: 5),
+      // A hold's time and a cardio set's distance (logging.md §14.1).
+      ColumnDef('duration_seconds',
+          'INTEGER CHECK (duration_seconds IS NULL OR duration_seconds > 0)',
+          since: 6),
+      ColumnDef('distance_m', 'REAL CHECK (distance_m IS NULL OR distance_m > 0)', since: 6),
+    ], checks: [
+      // Every set measured something: reps, a time or a distance.
+      TableCheck(
+          'CHECK (actual_reps > 0 OR COALESCE(duration_seconds, 0) > 0 '
+          'OR COALESCE(distance_m, 0) > 0)',
+          since: 6),
     ], indexes: [
       IndexDef('idx_set_entries_session', 'session_id'),
       IndexDef('idx_set_entries_exercise', 'exercise_id'),
       // "Last time" lookups (`SessionRepository.recentSetsFor`).
       IndexDef('idx_set_entries_exercise_logged', 'exercise_id, logged_at', since: 4),
+    ], rebuilds: [
+      6,
     ]),
     // goals, user_profile and users reached fresh installs without a
     // migration, so v1-origin installs lack them until v4's repair.
@@ -299,7 +476,7 @@ class Schema {
       ColumnDef('target_value', 'REAL NOT NULL CHECK (target_value > 0)'),
       ColumnDef('target_exercise_id', 'TEXT REFERENCES exercises(id) ON DELETE CASCADE'),
     ], checks: [
-      "CHECK (type <> 'targetOneRepMax' OR target_exercise_id IS NOT NULL)",
+      TableCheck("CHECK (type <> 'targetOneRepMax' OR target_exercise_id IS NOT NULL)"),
     ]),
     TableDef('user_profile', columns: [
       ColumnDef('id', 'INTEGER PRIMARY KEY CHECK (id = 1)'),
@@ -325,11 +502,70 @@ class Schema {
           'TEXT NOT NULL COLLATE NOCASE CHECK (length(trim(external_name)) > 0)'),
       ColumnDef('exercise_id', 'TEXT NOT NULL REFERENCES exercises(id) ON DELETE CASCADE'),
     ], checks: [
-      'PRIMARY KEY (source, external_name)',
+      TableCheck('PRIMARY KEY (source, external_name)'),
     ], indexes: [
       IndexDef('idx_exercise_aliases_exercise', 'exercise_id'),
     ]),
+    // Body weight and tape measurements over time (logging.md §2.3, §16):
+    // kg, % or cm by kind, always stored metric. In SQLite rather than a
+    // Hive box because bodyweight volume joins them with sets by date.
+    TableDef('body_measurements', since: 6, columns: [
+      ColumnDef('id', 'TEXT PRIMARY KEY'),
+      ColumnDef('measured_at', 'INTEGER NOT NULL'),
+      ColumnDef(
+          'kind',
+          "TEXT NOT NULL CHECK (kind IN ('weight','bodyFat','waist','chest','hips','arm',"
+              "'thigh','calf','neck','shoulders'))"),
+      ColumnDef('value', 'REAL NOT NULL CHECK (value > 0 AND value < 1000)'),
+      ColumnDef('note', 'TEXT'),
+    ], checks: [
+      TableCheck("CHECK (kind <> 'bodyFat' OR value <= 75)"),
+    ], indexes: [
+      IndexDef('idx_body_measurements_kind_date', 'kind, measured_at'),
+    ]),
   ];
+
+  /// `REFERENCES <table>(<column>)` in a column's SQL.
+  static final references = RegExp(r'REFERENCES (\w+)\((\w+)\)');
+
+  /// The CHECKs a database first created by v1 lacks on the tables no
+  /// migration rebuilds. A parent table can't be rebuilt in the upgrade
+  /// transaction (see the library comment), so Dart holds these rules on
+  /// every install instead: the v6 upgrade repairs stored rows that break
+  /// them (`DatabaseHelper`), an older backup's rows are repaired the same
+  /// way and a newer one's refused (`DatabaseBackupSection`), and the
+  /// repositories check what they write ([checkRow]). On other installs
+  /// SQLite's own CHECK agrees.
+  static const dartChecks = [
+    DartCheck('exercises', 'name', 'length(trim(name)) > 0',
+        holds: _hasText, repairValue: 'Unnamed exercise'),
+    DartCheck('routines', 'name', 'length(trim(name)) > 0',
+        holds: _hasText, repairValue: 'Unnamed routine'),
+    DartCheck('workout_sessions', 'duration_seconds', 'duration_seconds >= 0',
+        holds: _notNegative, repairValue: 0),
+  ];
+
+  /// SQLite's `length(trim(x)) > 0`: its `trim` strips spaces only.
+  static bool _hasText(Object? v) => v is! String || v.replaceAll(' ', '').isNotEmpty;
+  static bool _notNegative(Object? v) => v is! num || v >= 0;
+
+  /// The first of [dartChecks] that [row] (columns of [table], any subset)
+  /// breaks, or null.
+  static DartCheck? violation(String table, Map<String, Object?> row) {
+    for (final c in dartChecks) {
+      if (c.table == table && row.containsKey(c.column) && !c.holds(row[c.column])) return c;
+    }
+    return null;
+  }
+
+  /// Throws an [ArgumentError] when [row] breaks one of [dartChecks], as a
+  /// fresh install's CHECK would refuse it.
+  static void checkRow(String table, Map<String, Object?> row) {
+    final c = violation(table, row);
+    if (c != null) {
+      throw ArgumentError.value(row[c.column], '$table.${c.column}', 'breaks ${c.check}');
+    }
+  }
 
   /// Every statement that creates a fresh database at [at]: each table in
   /// order, followed by its indexes.
@@ -359,9 +595,19 @@ class Schema {
   /// `ADD COLUMN`s for the columns added at [at], in registry order.
   static List<String> addedColumns(int at) => [for (final t in tables) ...t.addColumnSql(at)];
 
-  /// Indexes added at [at] to tables that already existed.
+  /// Indexes added at [at] to tables that already existed. A table rebuilt
+  /// at [at] creates all of its own.
   static List<String> addedIndexes(int at) => [
         for (final t in tables)
-          if (t.since < at) ...t.indexSql(at, onlyAt: true),
+          if (t.since < at && !t.rebuilds.contains(at)) ...t.indexSql(at, onlyAt: true),
       ];
+
+  /// The tables the migration to [at] rebuilds, in registry order.
+  static List<TableDef> rebuiltAt(int at) => [
+        for (final t in tables)
+          if (t.rebuilds.contains(at)) t,
+      ];
+
+  /// Every rebuild the migration to [at] runs ([TableDef.rebuildSql]).
+  static List<String> rebuilds(int at) => [for (final t in rebuiltAt(at)) ...t.rebuildSql(at)];
 }

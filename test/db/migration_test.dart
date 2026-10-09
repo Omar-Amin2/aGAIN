@@ -1,7 +1,10 @@
 import 'dart:io';
+import 'dart:math';
 
+import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/db/database_helper.dart';
 import 'package:workout_tracker/db/library_seed.dart';
@@ -11,13 +14,17 @@ import 'package:workout_tracker/db/repositories/profile_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
 import 'package:workout_tracker/db/schema.dart';
+import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/goal.dart';
+import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/set_type.dart';
 import 'package:workout_tracker/models/user_profile.dart';
+import 'package:workout_tracker/models/workout_session.dart';
 
 import 'fixtures/schema_v3.dart';
 import 'fixtures/schema_v4.dart';
 import 'fixtures/schema_v5.dart';
+import 'fixtures/schema_v6.dart';
 import 'schema_snapshot.dart';
 
 /// Version-1 schema exactly as Phase 2 first shipped it (before notes,
@@ -125,15 +132,12 @@ final _v3Rows = <String, Map<String, Object?>>{
   },
 };
 
-/// Foreign keys that v1 declared without `ON DELETE RESTRICT`. SQLite can't
-/// change a foreign key without rebuilding the table, which waits for the
-/// v6 rebuild, so v1-origin installs keep these. With immediate (not
-/// deferred) constraints, NO ACTION and RESTRICT both refuse to delete a
-/// used exercise.
-const _v1LegacyForeignKeys = {
-  'routine_exercises': 'exercise_id -> exercises(id) on update NO ACTION on delete NO ACTION match NONE',
-  'set_entries': 'exercise_id -> exercises(id) on update NO ACTION on delete NO ACTION match NONE',
-};
+/// The foreign key v1 declared on `routine_exercises.exercise_id` and
+/// `set_entries.exercise_id` (no `ON DELETE`), and what v6's rebuild of
+/// those tables gives every install.
+const _v1ExerciseKey = 'exercise_id -> exercises(id) on update NO ACTION on delete NO ACTION match NONE';
+const _restrictedExerciseKey =
+    'exercise_id -> exercises(id) on update NO ACTION on delete RESTRICT match NONE';
 
 Matcher _rejectedByCheck() => throwsA(isA<DatabaseException>()
     .having((e) => e.toString(), 'message', contains('CHECK constraint failed')));
@@ -225,6 +229,17 @@ void main() {
       open(await legacyFile('v3.db', 3, schemaV3, fill));
   Future<DatabaseHelper> fromV4([Future<void> Function(Database db)? fill]) async =>
       open(await legacyFile('v4.db', 4, schemaV4, fill));
+  Future<DatabaseHelper> fromV5([Future<void> Function(Database db)? fill]) async =>
+      open(await legacyFile('v5.db', 5, schemaV5, fill));
+
+  /// Rows written into [path] with foreign keys off, as on a phone that
+  /// once ran without them: what a rebuild must leave out, not abort on.
+  Future<void> writeUnchecked(String path, Future<void> Function(Database db) write) async {
+    final db = await databaseFactoryFfi.openDatabase(path,
+        options: OpenDatabaseOptions(singleInstance: false));
+    await write(db);
+    await db.close();
+  }
 
   test('v1 database file upgrades to the latest version on open and keeps its data', () async {
     final h = await open(
@@ -319,19 +334,36 @@ void main() {
       expect(await storedSql(migrated.db), await storedSql(f.db));
     });
 
-    test('v1 → latest: the same, apart from the two foreign keys v1 never declared RESTRICT',
+    test('v5 → latest: the same, the two rebuilt tables included', () async {
+      final migrated = await fromV5();
+      final f = await fresh();
+      expect(await describeSchema(migrated.db), await describeSchema(f.db));
+      expect(await storedSql(migrated.db), await storedSql(f.db));
+      expect(migrated.upgradeReport, isA<UpgradeReport>()
+          .having((r) => (r.from, r.to, r.isClean), 'from, to, clean', (5, 6, true)));
+      expect(f.upgradeReport, isNull, reason: 'created, not upgraded');
+    });
+
+    test("v1 → latest: the same; the rebuild gave v1's two exercise foreign keys RESTRICT",
         () async {
-      final migrated = await describeSchema((await fromV1()).db);
-      final expected = await describeSchema((await fresh()).db);
-      // Swap in what v1 declared: that must be the only difference.
-      for (final MapEntry(key: table, value: legacy) in _v1LegacyForeignKeys.entries) {
-        final fks = ((expected[table]! as Map)['foreignKeys'] as List<String>);
-        final i = fks.indexOf(legacy.replaceFirst('on delete NO ACTION', 'on delete RESTRICT'));
-        expect(i, isNonNegative, reason: '$table: fresh installs restrict deleting exercises');
-        fks[i] = legacy;
-        fks.sort();
+      final v1 = await legacyFile('v1.db', 1, _v1);
+      final before = await databaseFactoryFfi.openDatabase(v1,
+          options: OpenDatabaseOptions(singleInstance: false));
+      for (final table in ['routine_exercises', 'set_entries']) {
+        expect([
+          for (final f in await before.rawQuery('PRAGMA foreign_key_list($table)'))
+            '${f['from']} -> ${f['table']}(${f['to']}) on update ${f['on_update']} '
+                'on delete ${f['on_delete']} match ${f['match']}',
+        ], contains(_v1ExerciseKey), reason: table);
       }
-      expect(migrated, expected);
+      await before.close();
+
+      final migrated = await describeSchema((await open(v1)).db);
+      expect(migrated, await describeSchema((await fresh()).db));
+      for (final table in ['routine_exercises', 'set_entries']) {
+        expect((migrated[table]! as Map)['foreignKeys'], contains(_restrictedExerciseKey),
+            reason: table);
+      }
     });
 
     test('the registry at v3 is exactly the frozen v3 schema', () async {
@@ -364,22 +396,76 @@ void main() {
       // order within a table does, and the parity tests check it.
       List<String> alters(List<String> statements) => [
             for (final s in statements)
-              if (s.startsWith('ALTER TABLE')) normalizeSql(s),
+              if (RegExp(r'^ALTER TABLE \w+ ADD COLUMN ').hasMatch(s)) normalizeSql(s),
           ];
       for (var v = 2; v <= Schema.version; v++) {
         expect(alters(DatabaseHelper.migrations[v]!),
             unorderedEquals(Schema.addedColumns(v).map(normalizeSql)),
             reason: 'v$v');
       }
-      expect(DatabaseHelper.migrations.keys, [2, 3, 4, 5]);
-      expect(DatabaseHelper.schemaVersion, 5);
+      expect(DatabaseHelper.migrations.keys, [2, 3, 4, 5, 6]);
+      expect(DatabaseHelper.schemaVersion, 6);
+      // The tables v6 rebuilds get their new columns from the rebuild.
+      expect(Schema.addedColumns(6).where((s) => !s.startsWith('ALTER TABLE exercises ')), isEmpty);
+      expect(Schema.rebuiltAt(6).map((t) => t.name), ['routine_exercises', 'set_entries']);
+    });
+
+    test('a rebuild changes only what SQLite cannot change in place, and only on leaf tables',
+        () {
+      final referenced = {
+        for (final t in Schema.tables)
+          for (final c in t.columns)
+            if (Schema.references.firstMatch(c.sql) case final m?) m[1]!,
+      };
+      for (final t in Schema.tables) {
+        for (final v in t.rebuilds) {
+          expect(v, greaterThan(t.since), reason: '${t.name} is created at v${t.since}');
+          expect(v, lessThanOrEqualTo(Schema.version), reason: t.name);
+        }
+        if (t.rebuilds.isNotEmpty) {
+          // Dropping a referenced table inside the upgrade transaction would
+          // cascade into (or be refused by) its children.
+          expect(referenced, isNot(contains(t.name)), reason: '${t.name} is referenced');
+        }
+        for (final c in t.columns) {
+          for (final v in c.sqlBefore.keys) {
+            expect(t.rebuilds, contains(v), reason: '${t.name}.${c.name} changes at v$v');
+          }
+        }
+        for (final check in t.checks) {
+          if (check.since > t.since) {
+            expect(t.rebuilds, contains(check.since), reason: '${t.name}: ${check.sql}');
+          }
+        }
+      }
+      // The parents keep their tables: Dart holds the rules v1 never gave them.
+      expect(referenced, containsAll(['exercises', 'routines', 'workout_sessions']));
+      for (final c in Schema.dartChecks) {
+        final column = Schema.tables
+            .firstWhere((t) => t.name == c.table)
+            .columns
+            .firstWhere((col) => col.name == c.column);
+        expect(column.sql, contains(c.check), reason: 'fresh installs have ${c.table}.${c.check}');
+      }
+    });
+
+    test('the rebuild copies the columns the registry lists, with their rowids', () {
+      final sql = Schema.rebuilds(6).map(normalizeSql).toList();
+      final copy = sql.firstWhere((s) => s.startsWith('INSERT OR IGNORE INTO set_entries__v6'));
+      final v5 = [for (final c in Schema.tables.firstWhere((t) => t.name == 'set_entries').columnsAt(5)) c.name];
+      expect(copy, startsWith('INSERT OR IGNORE INTO set_entries__v6 (rowid, ${v5.join(', ')}) '
+          'SELECT rowid, ${v5.join(', ')} FROM set_entries WHERE '));
+      expect(copy, endsWith(' ORDER BY rowid'));
+      expect(sql.sublist(sql.indexOf(copy) + 1, sql.indexOf(copy) + 3),
+          ['DROP TABLE set_entries', 'ALTER TABLE set_entries__v6 RENAME TO set_entries']);
     });
 
     test('columns added after their table follow the ADD COLUMN rules', () {
       for (final t in Schema.tables) {
         for (final c in t.columns) {
           expect(c.since, lessThanOrEqualTo(Schema.version), reason: '${t.name}.${c.name}');
-          if (c.since <= t.since) continue;
+          // Added by a rebuild, the column is created with its table.
+          if (c.since <= t.since || t.rebuilds.contains(c.since)) continue;
           final sql = c.sql.toUpperCase();
           final where = '${t.name}.${c.name}';
           // The constraint, not a CHECK's `x IS NOT NULL`.
@@ -420,6 +506,7 @@ void main() {
       final statements = [
         ...Schema.create(),
         for (final v in DatabaseHelper.migrations.keys) ...DatabaseHelper.migrations[v]!,
+        for (final c in Schema.dartChecks) c.repairSql,
       ];
       for (final sql in statements) {
         expect(_tooNew(sql), isEmpty, reason: sql);
@@ -471,10 +558,37 @@ void main() {
       expect(await storedSql(generated), await storedSql(frozen));
       expect(await describeSchema(generated), await describeSchema(frozen));
       expect(DatabaseHelper.migrations[5]!.map(normalizeSql), migrationV5.map(normalizeSql));
+      // Statement for statement: the rebuild's changed columns and table
+      // CHECKs keep their v5 SQL there.
+      expect(Schema.create(5).map(normalizeSql), schemaV5.map(normalizeSql));
+    });
+
+    test('schema v6 is frozen: fresh installs and the v5 → v6 upgrade stay as shipped',
+        () async {
+      Future<Database> build(List<String> statements) async {
+        final db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath,
+            options: OpenDatabaseOptions(
+                singleInstance: false,
+                version: 6,
+                onCreate: (db, _) async {
+                  for (final s in statements) {
+                    await db.execute(s);
+                  }
+                }));
+        addTearDown(db.close);
+        return db;
+      }
+
+      final frozen = await build(schemaV6);
+      final generated = await build(Schema.create(6));
+      expect(await storedSql(generated), await storedSql(frozen));
+      expect(await describeSchema(generated), await describeSchema(frozen));
+      expect(Schema.create(6).map(normalizeSql), schemaV6.map(normalizeSql));
+      expect(DatabaseHelper.migrations[6]!.map(normalizeSql), migrationV6.map(normalizeSql));
     });
   });
 
-  test('v1 → v4 lacks exactly the CHECKs v1 never had', () async {
+  test('v1 → latest lacks exactly the CHECKs Dart enforces (Schema.dartChecks)', () async {
     final migrated = await storedSql((await fromV1()).db);
     final expected = await storedSql((await fresh()).db);
     final missing = <String, Set<String>>{};
@@ -486,24 +600,16 @@ void main() {
           reason: '$name has no CHECK a fresh install lacks');
     }
     // Columns v1 created without CHECKs. Adding one needs a table rebuild:
-    // v6 rebuilds routine_exercises and set_entries; the other three are on
-    // the v6 plan too (decisions.md, P1). This list must only shrink.
+    // v6 rebuilt routine_exercises and set_entries, which closed their gaps.
+    // The three parents can't be rebuilt in the upgrade transaction, so
+    // Dart holds these (decisions.md, P1 and P8). This list must only shrink.
     expect(missing, {
       'exercises': {'CHECK (length(trim(name)) > 0)'},
       'routines': {'CHECK (length(trim(name)) > 0)'},
       'workout_sessions': {'CHECK (duration_seconds >= 0)'},
-      'routine_exercises': {
-        'CHECK (target_sets > 0)',
-        'CHECK (target_reps > 0)',
-        'CHECK (target_weight >= 0)',
-        'CHECK (order_in_routine >= 0)',
-      },
-      'set_entries': {
-        'CHECK (actual_reps > 0)',
-        'CHECK (actual_weight >= 0)',
-        'CHECK (rpe IS NULL OR (rpe >= 1 AND rpe <= 10))',
-        'CHECK (set_number > 0)',
-      },
+    });
+    expect(missing, {
+      for (final c in Schema.dartChecks) c.table: {c.check},
     });
   });
 
@@ -613,7 +719,12 @@ void main() {
       library: LibrarySeed.parse(_libraryV4),
     );
     final rows = {for (final r in await h.db.query('exercises')) r['id'] as String: r};
-    const v4Defaults = {'is_custom': 0, 'archived_at': null, 'weight_step_kg': null};
+    const v4Defaults = {
+      'is_custom': 0, 'archived_at': null, 'weight_step_kg': null,
+      // v6's, until the library brings muscles and tracking.
+      'tracking': 'weightReps', 'bodyweight_factor': 0.0, 'load_count': 1,
+      'primary_muscles': null, 'secondary_muscles': null, 'unit_override': null,
+    };
     expect(rows['seed-back-squat'], {
       ...v3Exercises['seed-back-squat']!,
       ...v4Defaults,
@@ -630,6 +741,63 @@ void main() {
     });
     expect(rows['fedb-Dead_Bug'], containsPair('level', 'beginner'),
         reason: 'a row the install lacked is added with its metadata');
+  });
+
+  test('with the bundled asset, a v3 or v5 phone ends up with the library a fresh install has',
+      () async {
+    // What the app does on launch (DatabaseHelper.instance): open, which
+    // upgrades and, from before v4, applies the library; then refresh,
+    // which applies an asset newer than the one the prefs record.
+    final asset = LibrarySeed.parse(File(LibrarySeed.asset).readAsStringSync());
+    Future<Map<String, Map<String, Object?>>> launch(String path, {int? appliedAsset}) async {
+      SharedPreferences.setMockInitialValues({LibrarySeed.versionKey: ?appliedAsset});
+      final h = await open(path, library: asset);
+      final upgrade = h.upgradeReport;
+      await asset.refresh(h.db, await SharedPreferences.getInstance(),
+          alreadyApplied: upgrade == null || upgrade.from < 4);
+      return {
+        for (final r in await h.db.query('exercises', where: 'is_custom = 0'))
+          r['id'] as String: {
+            for (final c in ['level', 'mechanic', 'category', 'tracking', 'bodyweight_factor',
+              'load_count', 'primary_muscles', 'secondary_muscles', 'unit_override'])
+              c: r[c],
+          },
+      };
+    }
+
+    final fresh = await launch(p.join(dir.path, 'fresh.db'));
+    expect(fresh, hasLength(greaterThan(800)));
+    expect(fresh['fedb-Pushups'], containsPair('bodyweight_factor', 0.65));
+    expect(fresh['seed-bicep-curl'], containsPair('primary_muscles', '["biceps"]'));
+    expect(fresh['fedb-Plank'], containsPair('tracking', 'duration'));
+
+    // The library rows each older build had, with only its columns: a v3
+    // phone's without metadata, a v5 phone's with v4's (asset 1 applied).
+    final rows = await (await open(p.join(dir.path, 'source.db'), library: asset))
+        .db
+        .query('exercises', where: 'is_custom = 0');
+    Future<void> Function(Database) libraryOf() => (db) async {
+          final columns = {
+            for (final c in await db.rawQuery('PRAGMA table_info(exercises)')) c['name'] as String,
+          };
+          final batch = db.batch();
+          for (final r in rows) {
+            batch.insert('exercises', {
+              for (final MapEntry(:key, :value) in r.entries)
+                if (columns.contains(key)) key: value,
+            });
+          }
+          await batch.commit(noResult: true);
+        };
+    final v3 = await launch(await legacyFile('v3-library.db', 3, schemaV3, libraryOf()));
+    final v5 = await launch(await legacyFile('v5-library.db', 5, schemaV5, libraryOf()),
+        appliedAsset: 1);
+    for (final (origin, library) in [('v3', v3), ('v5', v5)]) {
+      expect(library.keys.toSet(), fresh.keys.toSet(), reason: origin);
+      for (final MapEntry(key: id, value: columns) in fresh.entries) {
+        expect(library[id], columns, reason: '$origin: $id');
+      }
+    }
   });
 
   /// The ways a database reaches the latest version, each with an exercise
@@ -649,6 +817,7 @@ void main() {
       'v1 → latest': (await fromV1(parents)).db,
       'v3 → latest': (await fromV3(parents)).db,
       'v4 → latest': (await fromV4(parents)).db,
+      'v5 → latest': (await fromV5(parents)).db,
     };
   }
 
@@ -850,6 +1019,386 @@ void main() {
           reason: origin);
     }
   });
+
+  group('v6', () {
+    test('a v5 database keeps the value of every column of every table, and its row order',
+        () async {
+      final path = await legacyFile('v5.db', 5, schemaV5, (db) async {
+        for (final MapEntry(key: table, value: row) in _v5Rows.entries) {
+          await db.insert(table, row);
+        }
+        for (final table in _v5Rows.keys) {
+          final columns = [
+            for (final c in await db.rawQuery('PRAGMA table_info($table)')) c['name'] as String,
+          ];
+          expect(_v5Rows[table]!.keys, unorderedEquals(columns), reason: table);
+        }
+      });
+      final h = await open(path);
+      expect(await h.db.getVersion(), 6);
+      expect(h.upgradeReport!.isClean, isTrue);
+      for (final MapEntry(key: table, value: row) in _v5Rows.entries) {
+        final stored = await h.db.query(table);
+        expect(stored, hasLength(1), reason: table);
+        for (final MapEntry(:key, :value) in row.entries) {
+          expect(stored.single[key], value, reason: '$table.$key');
+        }
+      }
+      // The v6 columns start at their defaults.
+      final exercise = (await h.db.query('exercises')).single;
+      expect(
+        [for (final c in ['tracking', 'bodyweight_factor', 'load_count', 'primary_muscles',
+            'secondary_muscles', 'unit_override']) exercise[c]],
+        ['weightReps', 0.0, 1, null, null, null],
+      );
+      final set = (await h.db.query('set_entries')).single;
+      expect((set['duration_seconds'], set['distance_m']), (null, null));
+      final item = (await h.db.query('routine_exercises')).single;
+      expect([for (final c in ['target_duration_seconds', 'target_distance_m', 'set_plan',
+          'training_max_kg']) item[c]], [null, null, null, null]);
+      expect(await h.db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      // And the app reads them back through the models.
+      expect((await RoutineRepository(h.db).getItems('r')).single.supersetGroup, 1);
+      expect((await SessionRepository(h.db).getAllSets()).single.actualReps, 7);
+    });
+
+    test('the rebuild keeps every set and routine item, in order, and no cascade fires',
+        () async {
+      // A phone with history: sets logged across workouts out of id order,
+      // some deleted since (gaps in rowid), and routines with their items.
+      final random = Random(6);
+      String id() => List.generate(12, (_) => random.nextInt(36).toRadixString(36)).join();
+      final before = <String, List<Map<String, Object?>>>{};
+      final path = await legacyFile('v5.db', 5, schemaV5, (db) async {
+        await db.insert('exercises',
+            {'id': 'x', 'name': 'Squat', 'muscle_group': 'Legs', 'equipment_type': 'Barbell'});
+        await db.insert('exercises',
+            {'id': 'y', 'name': 'Row', 'muscle_group': 'Back', 'equipment_type': 'Cable'});
+        final sessions = [for (var i = 0; i < 60; i++) id()];
+        final routines = [for (var i = 0; i < 30; i++) id()];
+        for (final (i, r) in routines.indexed) {
+          await db.insert('routines', {'id': r, 'name': 'Routine $i', 'created_at': i});
+        }
+        for (final (i, s) in sessions.indexed) {
+          await db.insert('workout_sessions', {
+            'id': s, 'date': i * 1000, 'duration_seconds': 60, 'finished_at': i * 1000 + 60000,
+            'routine_id': routines[i % routines.length],
+          });
+        }
+        final batch = db.batch();
+        for (var i = 0; i < 3000; i++) {
+          batch.insert('set_entries', {
+            'id': id(), 'session_id': sessions[random.nextInt(sessions.length)],
+            'exercise_id': random.nextBool() ? 'x' : 'y', 'actual_reps': 1 + random.nextInt(20),
+            'actual_weight': random.nextInt(400) / 2, 'set_number': 1 + random.nextInt(8),
+            'rpe': random.nextBool() ? null : 6 + random.nextInt(9) / 2,
+            'side': random.nextInt(4) == 0 ? 'left' : null, 'logged_at': i,
+            'set_type': SetType.values[random.nextInt(SetType.values.length)].name,
+            'occurrence': random.nextInt(2), 'superset_group': random.nextInt(3) == 0 ? 1 : null,
+          });
+        }
+        for (var i = 0; i < 400; i++) {
+          batch.insert('routine_exercises', {
+            'id': id(), 'routine_id': routines[random.nextInt(routines.length)],
+            'exercise_id': random.nextBool() ? 'x' : 'y', 'target_sets': 1 + random.nextInt(5),
+            'target_reps': 1 + random.nextInt(15), 'target_weight': random.nextInt(200) / 2,
+            'order_in_routine': i, 'rest_seconds': 15 * random.nextInt(61),
+            'set_rest_seconds': random.nextBool() ? '[null,120]' : null,
+          });
+        }
+        await batch.commit(noResult: true);
+        await db.rawDelete('DELETE FROM set_entries WHERE rowid % 7 = 3');
+        await db.rawDelete('DELETE FROM routine_exercises WHERE rowid % 9 = 4');
+        for (final t in Schema.tables.where((t) => t.since <= 5)) {
+          before[t.name] = await db.rawQuery('SELECT rowid AS rowid_, * FROM ${t.name} ORDER BY rowid');
+        }
+      });
+      expect(before['set_entries'], hasLength(greaterThan(2500)));
+
+      final h = await open(path);
+      expect(h.upgradeReport!.skippedRows, isEmpty);
+      for (final MapEntry(key: table, value: rows) in before.entries) {
+        final after = await h.db.rawQuery('SELECT rowid AS rowid_, * FROM $table ORDER BY rowid');
+        expect(after, hasLength(rows.length), reason: table);
+        for (final (i, row) in rows.indexed) {
+          for (final MapEntry(:key, :value) in row.entries) {
+            expect(after[i][key], value, reason: '$table row $i ($key): same rowid, same values');
+          }
+        }
+      }
+    });
+
+    test('rows a rebuilt table refuses are left out and counted; the rest keep their order',
+        () async {
+      final v1 = await legacyFile('v1.db', 1, _v1, (db) async {
+        await db.insert('exercises',
+            {'id': 'x', 'name': 'Squat', 'muscle_group': 'Legs', 'equipment_type': 'Barbell'});
+        await db.insert('routines', {'id': 'r', 'name': 'Legs', 'created_at': 0});
+        await db.insert('workout_sessions', {'id': 's', 'date': 0, 'duration_seconds': 60});
+        Map<String, Object?> set(String id, [Map<String, Object?> change = const {}]) => {
+              'id': id, 'session_id': 's', 'exercise_id': 'x', 'actual_reps': 5,
+              'actual_weight': 100, 'rpe': 8, 'set_number': 1, ...change,
+            };
+        Map<String, Object?> item(String id, [Map<String, Object?> change = const {}]) => {
+              'id': id, 'routine_id': 'r', 'exercise_id': 'x', 'target_sets': 3,
+              'target_reps': 5, 'target_weight': 100, 'order_in_routine': 0, ...change,
+            };
+        // v1 had no CHECKs on these columns.
+        for (final row in [
+          set('ok-1'),
+          set('no-reps', {'actual_reps': 0}),
+          set('negative-reps', {'actual_reps': -2}),
+          set('ok-2', {'rpe': null}),
+          set('negative-weight', {'actual_weight': -1}),
+          set('rpe-11', {'rpe': 11}),
+          set('set-0', {'set_number': 0}),
+          set('ok-3', {'actual_weight': 0}),
+        ]) {
+          await db.insert('set_entries', row);
+        }
+        for (final row in [
+          item('ok-1'),
+          item('no-sets', {'target_sets': 0}),
+          item('no-reps', {'target_reps': 0}),
+          item('ok-2', {'order_in_routine': 1}),
+          item('negative-weight', {'target_weight': -5}),
+          item('negative-order', {'order_in_routine': -1}),
+        ]) {
+          await db.insert('routine_exercises', row);
+        }
+      });
+      // And two that point nowhere.
+      await writeUnchecked(v1, (db) async {
+        await db.insert('set_entries', {
+          'id': 'orphan', 'session_id': 'gone', 'exercise_id': 'x', 'actual_reps': 5,
+          'actual_weight': 100, 'set_number': 1,
+        });
+        await db.insert('routine_exercises', {
+          'id': 'orphan', 'routine_id': 'r', 'exercise_id': 'gone', 'target_sets': 3,
+          'target_reps': 5, 'target_weight': 100, 'order_in_routine': 2,
+        });
+      });
+
+      final h = await open(v1);
+      expect(h.upgradeReport!.skippedRows, {'set_entries': 6, 'routine_exercises': 5});
+      expect([for (final r in await h.db.query('set_entries', orderBy: 'rowid')) r['id']],
+          ['ok-1', 'ok-2', 'ok-3']);
+      expect([for (final r in await h.db.query('routine_exercises', orderBy: 'rowid')) r['id']],
+          ['ok-1', 'ok-2']);
+      expect(await h.db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+      expect((await h.db.query('workout_sessions')).single['id'], 's', reason: 'parents stay');
+    });
+
+    test('why the parents keep their tables: in the upgrade transaction a DROP cascades',
+        () async {
+      final h = await fresh();
+      await h.db.insert('workout_sessions', {'id': 's', 'date': 0});
+      await h.db.insert('set_entries', {
+        'id': 'e', 'session_id': 's', 'exercise_id': 'seed-back-squat', 'actual_reps': 5,
+        'actual_weight': 100, 'set_number': 1,
+      });
+      // sqflite runs onUpgrade in a transaction, like this one.
+      await expectLater(h.db.transaction((txn) async {
+        await txn.execute('PRAGMA foreign_keys = OFF');
+        expect((await txn.rawQuery('PRAGMA foreign_keys')).single.values.single, 1,
+            reason: 'switching foreign keys off inside a transaction does nothing');
+        await expectLater(txn.execute('DROP TABLE exercises'), throwsA(isA<DatabaseException>()),
+            reason: 'RESTRICT refuses to drop a parent in use');
+        await txn.execute('CREATE TABLE workout_sessions__copy AS SELECT * FROM workout_sessions');
+        await txn.execute('DROP TABLE workout_sessions');
+        expect(await txn.query('set_entries'), isEmpty,
+            reason: "and CASCADE lets the DROP's implicit DELETE take the sets with it");
+        throw StateError('roll back');
+      }), throwsStateError);
+      expect(await h.db.query('set_entries'), hasLength(1));
+    });
+
+    test('foreign keys and cascades work after the rebuild on every install', () async {
+      for (final MapEntry(key: origin, value: db) in (await everyOrigin()).entries) {
+        expect((await db.rawQuery('PRAGMA foreign_keys')).single.values.single, 1, reason: origin);
+        await db.insert('workout_sessions', {'id': 's2', 'date': 0, 'duration_seconds': 0});
+        for (final (id, session) in [('a', 's'), ('b', 's'), ('c', 's2')]) {
+          await db.insert('set_entries', {
+            'id': id, 'session_id': session, 'exercise_id': 'x', 'actual_reps': 5,
+            'actual_weight': 60, 'set_number': 1,
+          });
+        }
+        await db.insert('routines', {'id': 'r2', 'name': 'Push', 'created_at': 1});
+        for (final (id, routine) in [('i1', 'r'), ('i2', 'r2')]) {
+          await db.insert('routine_exercises', {
+            'id': id, 'routine_id': routine, 'exercise_id': 'x', 'target_sets': 3,
+            'target_reps': 5, 'target_weight': 60, 'order_in_routine': 0,
+          });
+        }
+        await expectLater(db.delete('exercises', where: "id = 'x'"),
+            throwsA(isA<DatabaseException>()), reason: '$origin: an exercise in use stays');
+        await db.delete('workout_sessions', where: "id = 's'");
+        expect([for (final r in await db.query('set_entries')) r['id']], ['c'],
+            reason: '$origin: a workout takes its sets with it');
+        await db.delete('routines', where: "id = 'r'");
+        expect([for (final r in await db.query('routine_exercises')) r['id']], ['i2'],
+            reason: '$origin: a routine takes its items with it');
+        await db.delete('workout_sessions', where: "id = 's2'");
+        await db.delete('routines', where: "id = 'r2'");
+        await db.delete('exercises', where: "id = 'x'");
+        expect(await db.query('exercises', where: "id = 'x'"), isEmpty,
+            reason: '$origin: unused, it can go');
+      }
+    });
+
+    test('the new CHECKs reject bad values on every install', () async {
+      for (final MapEntry(key: origin, value: db) in (await everyOrigin()).entries) {
+        var n = 0;
+        Future<void> insert(String table, Map<String, Object?> row) =>
+            db.insert(table, {'id': '$origin-${n++}', ...row});
+        const set = {'session_id': 's', 'exercise_id': 'x', 'actual_weight': 0, 'set_number': 1};
+        const item = {
+          'routine_id': 'r', 'exercise_id': 'x', 'target_sets': 3, 'target_weight': 0,
+          'order_in_routine': 0,
+        };
+        const exercise = {'name': 'Plank', 'muscle_group': 'Core', 'equipment_type': 'Bodyweight'};
+        const measurement = {'measured_at': 1, 'kind': 'weight', 'value': 82.5};
+
+        // Accepted: a hold, a run, reps; timed and distance targets; every
+        // exercise field; each kind of measurement at its limits.
+        for (final (table, row) in <(String, Map<String, Object?>)>[
+          ('set_entries', {...set, 'actual_reps': 0, 'duration_seconds': 45}),
+          ('set_entries', {...set, 'actual_reps': 0, 'distance_m': 5000.0, 'duration_seconds': 1500}),
+          ('set_entries', {...set, 'actual_reps': 8, 'actual_weight': 60}),
+          ('routine_exercises', {...item, 'target_reps': 0, 'target_duration_seconds': 60}),
+          ('routine_exercises', {
+            ...item, 'target_reps': 0, 'target_distance_m': 5000.0,
+            'set_plan': '[{"reps":5,"amrap":true}]', 'training_max_kg': 100.0,
+          }),
+          ('exercises', {
+            ...exercise, 'tracking': 'duration', 'bodyweight_factor': 0.65, 'load_count': 2,
+            'primary_muscles': '["abdominals"]', 'secondary_muscles': '[]', 'unit_override': 'lb',
+          }),
+          for (final t in ['weightReps', 'bodyweight', 'assisted', 'duration', 'cardio'])
+            ('exercises', {...exercise, 'tracking': t}),
+          ('exercises', {...exercise, 'bodyweight_factor': 1, 'unit_override': 'kg'}),
+          ('body_measurements', measurement),
+          ('body_measurements', {...measurement, 'kind': 'bodyFat', 'value': 75}),
+          ('body_measurements', {...measurement, 'kind': 'waist', 'value': 999.9, 'note': 'Tape'}),
+        ]) {
+          await insert(table, row);
+        }
+        final rejected = <(String, Map<String, Object?>)>[
+          ('set_entries', {...set, 'actual_reps': -1}),
+          ('set_entries', {...set, 'actual_reps': 0}),
+          ('set_entries', {...set, 'actual_reps': 0, 'duration_seconds': 0, 'distance_m': 0}),
+          ('set_entries', {...set, 'actual_reps': 5, 'duration_seconds': -1}),
+          ('set_entries', {...set, 'actual_reps': 5, 'distance_m': -0.5}),
+          // Not timed is NULL, never 0 (logging.md §2.3).
+          ('set_entries', {...set, 'actual_reps': 0, 'distance_m': 5000.0, 'duration_seconds': 0}),
+          ('set_entries', {...set, 'actual_reps': 5, 'distance_m': 0}),
+          ('routine_exercises', {...item, 'target_reps': -1}),
+          ('routine_exercises', {...item, 'target_reps': 0}),
+          ('routine_exercises', {...item, 'target_reps': 5, 'target_duration_seconds': -5}),
+          ('routine_exercises', {...item, 'target_reps': 5, 'target_distance_m': -1}),
+          ('routine_exercises', {...item, 'target_reps': 5, 'target_duration_seconds': 0}),
+          ('routine_exercises', {...item, 'target_reps': 0, 'target_distance_m': 0,
+            'target_duration_seconds': 60}),
+          ('routine_exercises', {...item, 'target_reps': 5, 'training_max_kg': 0}),
+          ('exercises', {...exercise, 'tracking': 'timed'}),
+          ('exercises', {...exercise, 'bodyweight_factor': 1.5}),
+          ('exercises', {...exercise, 'bodyweight_factor': -0.1}),
+          ('exercises', {...exercise, 'load_count': 3}),
+          ('exercises', {...exercise, 'load_count': 0}),
+          ('exercises', {...exercise, 'unit_override': 'st'}),
+          ('body_measurements', {...measurement, 'kind': 'mood'}),
+          ('body_measurements', {...measurement, 'value': 0}),
+          ('body_measurements', {...measurement, 'value': 1000}),
+          ('body_measurements', {...measurement, 'kind': 'bodyFat', 'value': 80}),
+        ];
+        for (final (table, row) in rejected) {
+          await expectLater(insert(table, row), _rejectedByCheck(), reason: '$origin: $table $row');
+        }
+      }
+    });
+
+    test('the profile weight becomes the first weight measurement', () async {
+      final at = DateTime(2026, 10, 9, 8, 30);
+      Future<List<Map<String, Object?>>> measurementsAfter(Map<String, Object?>? profile) async {
+        final path = await legacyFile('v5-${profile?['weight_kg']}-${profile?['height_cm']}.db', 5,
+            schemaV5, (db) async {
+          if (profile != null) await db.insert('user_profile', {'id': 1, ...profile});
+        });
+        final h = await withClock(Clock.fixed(at), () => open(path));
+        expect((await h.db.query('user_profile')).firstOrNull?['weight_kg'], profile?['weight_kg'],
+            reason: 'the Settings body profile stays as it was');
+        return h.db.query('body_measurements');
+      }
+
+      final copied = (await measurementsAfter({'height_cm': 181.0, 'weight_kg': 79.5})).single;
+      expect(copied['id'], matches(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')));
+      expect({...copied}..remove('id'), {
+        'measured_at': at.millisecondsSinceEpoch,
+        'kind': 'weight',
+        'value': 79.5,
+        'note': null,
+      });
+      expect(await measurementsAfter(null), isEmpty, reason: 'no profile');
+      expect(await measurementsAfter({'height_cm': 181.0}), isEmpty, reason: 'no weight');
+      // The profile allows any weight above 0; a measurement stays under
+      // 1000. The upgrade leaves it out rather than fail.
+      expect(await measurementsAfter({'weight_kg': 1200.0}), isEmpty);
+    });
+
+    test('the parents v1 created without CHECKs: rows repaired, writes refused', () async {
+      final h = await fromV1((db) async {
+        await db.insert('exercises',
+            {'id': 'blank', 'name': '   ', 'muscle_group': 'Legs', 'equipment_type': 'Barbell'});
+        await db.insert('exercises',
+            {'id': 'tab', 'name': '\t', 'muscle_group': 'Legs', 'equipment_type': 'Barbell'});
+        await db.insert('routines', {'id': 'r', 'name': '', 'created_at': 0});
+        await db.insert('workout_sessions', {'id': 's', 'date': 0, 'duration_seconds': -30});
+        await db.insert('workout_sessions', {'id': 'ok', 'date': 0, 'duration_seconds': 30});
+      });
+      expect(h.upgradeReport!.repairedRows,
+          {'exercises': 1, 'routines': 1, 'workout_sessions': 1});
+      final names = {for (final r in await h.db.query('exercises')) r['id']: r['name']};
+      expect((names['blank'], names['tab']), ('Unnamed exercise', '\t'),
+          reason: "SQLite's trim strips spaces only, as the CHECK does");
+      expect((await h.db.query('routines')).single['name'], 'Unnamed routine');
+      final durations = {
+        for (final r in await h.db.query('workout_sessions')) r['id']: r['duration_seconds'],
+      };
+      expect(durations, {'s': 0, 'ok': 30});
+
+      // From now on the repositories refuse what a fresh install's CHECKs
+      // would, on this install and on a fresh one.
+      for (final db in [h.db, (await fresh()).db]) {
+        final exercises = ExerciseRepository(db);
+        await expectLater(
+            exercises.insert(const Exercise(
+                id: 'e', name: '  ', muscleGroup: 'Legs', equipmentType: 'Barbell', isCustom: true)),
+            throwsArgumentError);
+        await exercises.insert(const Exercise(
+            id: 'e', name: 'Squat', muscleGroup: 'Legs', equipmentType: 'Barbell', isCustom: true));
+        await expectLater(
+            exercises.updateCustom('e', name: ' ', muscleGroup: 'Legs', equipmentType: 'Barbell'),
+            throwsArgumentError);
+        await expectLater(
+            RoutineRepository(db).save(Routine(id: 'r9', name: ' ', createdAt: DateTime(2026)), []),
+            throwsArgumentError);
+        expect(await db.query('routines', where: "id = 'r9'"), isEmpty);
+        final sessions = SessionRepository(db);
+        await expectLater(
+            sessions.insertSession(WorkoutSession(id: 's9', date: DateTime(2026), durationSeconds: -1)),
+            throwsArgumentError);
+        await sessions.insertSession(WorkoutSession(id: 's9', date: DateTime(2026), durationSeconds: 0));
+        await expectLater(sessions.finishSession('s9', -5, DateTime(2026)), throwsArgumentError);
+        expect((await db.query('exercises', where: "id = 'e'")).single['name'], 'Squat');
+      }
+      // The rule as Dart sees it matches SQLite's.
+      expect(Schema.violation('exercises', {'name': ' \t '}), isNull);
+      expect(Schema.violation('exercises', {'name': '  '})?.column, 'name');
+      expect(Schema.violation('workout_sessions', {'duration_seconds': -1})?.column,
+          'duration_seconds');
+      expect(Schema.violation('workout_sessions', {'date': 1}), isNull);
+    });
+  });
 }
 
 /// A v4 row in every table, with a value in every column (none left at its
@@ -896,4 +1445,34 @@ final _v4Rows = <String, Map<String, Object?>>{
   'goals': _v3Rows['goals']!,
   'user_profile': _v3Rows['user_profile']!,
   'users': _v3Rows['users']!,
+};
+
+/// A v5 row in every table, with a value in every column (none left at its
+/// default), keyed by table in insertion order.
+final _v5Rows = <String, Map<String, Object?>>{
+  'exercises': _v4Rows['exercises']!,
+  'programs': _v4Rows['programs']!,
+  'routines': {..._v4Rows['routines']!, 'folder': 'Strength'},
+  'routine_exercises': {..._v4Rows['routine_exercises']!, 'superset_group': 1},
+  'import_batches': {
+    'id': 'b', 'source': 'strong', 'imported_at': 3000, 'file_name': 'strong.csv',
+    'created_exercise_ids': '["7d1c2a4e-0b7f-4c55-9a51-2f7d5c1e9b10"]',
+    'created_routine_ids': '["r"]', 'learned_aliases': '[]',
+  },
+  'workout_sessions': {
+    ..._v4Rows['workout_sessions']!,
+    'import_source': 'strong',
+    'import_key': 'strong:1970-01-01T00:00:10|Push',
+    'import_batch': 'b',
+    'notes': 'Felt strong',
+  },
+  'set_entries': {..._v4Rows['set_entries']!, 'superset_group': 0},
+  'goals': _v4Rows['goals']!,
+  'user_profile': _v4Rows['user_profile']!,
+  'users': _v4Rows['users']!,
+  'exercise_aliases': {
+    'source': 'strong',
+    'external_name': 'Landmine Press (Barbell)',
+    'exercise_id': '7d1c2a4e-0b7f-4c55-9a51-2f7d5c1e9b10',
+  },
 };

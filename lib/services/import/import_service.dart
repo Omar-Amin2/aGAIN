@@ -2,13 +2,16 @@ import 'dart:async';
 import 'dart:isolate';
 
 import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../config/timed_sets.dart';
 import '../../db/repositories/alias_repository.dart';
 import '../../db/repositories/import_repository.dart';
 import '../../db/repositories/routine_repository.dart';
 import '../../models/exercise.dart';
+import '../../models/exercise_tracking.dart';
 import '../../models/import_batch.dart';
 import '../../models/routine.dart';
 import '../../models/routine_exercise.dart';
@@ -52,8 +55,12 @@ class ImportItem {
   final String key;
   final String name;
 
-  /// Sets of it in the workouts still to import.
+  /// Sets of it in the workouts still to import, and to add to workouts
+  /// already here ([ImportPreview.updates]).
   final int sets;
+
+  /// Its suggestion carries the tracking the file's sets show (a hold's
+  /// times, a run's distances), for an exercise created for it.
   final ExerciseMatch match;
 
   /// A set with a weight and reps, to show what was logged.
@@ -77,6 +84,46 @@ class RoutineSuggestion {
   final String? existingRoutineId;
 }
 
+/// A workout of the file imported before (found by its `import_key`) that
+/// the file has more for than this phone kept: the timed and distance sets
+/// a v5 import could only write into the workout's notes, and the time or
+/// distance it left off sets it stored.
+class ImportUpdate {
+  ImportUpdate({
+    required this.workout,
+    required this.sessionId,
+    required this.unit,
+    this.keptNote,
+    this.keptNoteAfter,
+    this.added = const [],
+    this.fills = const [],
+  });
+
+  final ImportedWorkout workout;
+  final String sessionId;
+
+  /// The unit the earlier import read the file's unitless weights (and
+  /// distances) in, as its note shows.
+  final WeightUnit unit;
+
+  /// The paragraph of the workout's notes the earlier import wrote [added]
+  /// into, and what replaces it: the sets still kept there (weight only),
+  /// or null.
+  final String? keptNote;
+  final String? keptNoteAfter;
+
+  /// The sets to add, per card of [workout].
+  final List<(ImportedExercise, List<ImportedSet>)> added;
+
+  /// Stored sets that gain a time or distance.
+  final List<ImportedSetFill> fills;
+
+  int get addedSets => added.fold(0, (n, e) => n + e.$2.length);
+
+  /// Every set it adds or completes.
+  int get sets => addedSets + fills.length;
+}
+
 /// What a file holds, checked against this phone: what is new, what is
 /// already here, and how each exercise name matches.
 class ImportPreview {
@@ -86,7 +133,8 @@ class ImportPreview {
     required this.duplicates,
     required this.items,
     required this.routines,
-    this.setsWithoutReps = 0,
+    this.updates = const [],
+    this.setsKeptInNotes = 0,
     this.workoutsWithoutSets = 0,
     this.setsInWorkoutsWithoutSets = 0,
   });
@@ -99,23 +147,36 @@ class ImportPreview {
   /// Workouts already imported (or, for our own export, already here).
   final int duplicates;
 
-  /// One per exercise in [newWorkouts] with a set that has reps, most
-  /// sets first.
+  /// Of the [duplicates], those the file has sets for that this phone
+  /// lacks (an import from before v6 kept timed and distance sets in the
+  /// notes): running the import adds them, once. Always empty while
+  /// [TimedSets] is off.
+  final List<ImportUpdate> updates;
+
+  /// One per exercise with a set to import (in [newWorkouts] or [updates]),
+  /// most sets first.
   final List<ImportItem> items;
 
-  /// Timed, distance or weight-only sets in the [newWorkouts] that will be
-  /// imported: v5 can't store them, so they are written into their
-  /// workout's notes.
-  final int setsWithoutReps;
+  /// Sets in the [newWorkouts] that will be imported that a set row can't
+  /// hold, so they are written into their workout's notes: those without
+  /// reps while [TimedSets] is off (holds, runs, weights on their own), else
+  /// those with only a weight.
+  final int setsKeptInNotes;
 
-  /// [newWorkouts] with no set this version can store (only timed or
-  /// distance sets: a run, a cardio session). They are left out whole, so
-  /// their [setsInWorkoutsWithoutSets] are kept nowhere.
+  /// [newWorkouts] with no set a set row can hold (only timed or distance
+  /// sets while [TimedSets] is off, else only weights). They are left out
+  /// whole, so their [setsInWorkoutsWithoutSets] are kept nowhere.
   final int workoutsWithoutSets;
   final int setsInWorkoutsWithoutSets;
 
   /// The [newWorkouts] that will be written.
   int get importable => newWorkouts.length - workoutsWithoutSets;
+
+  /// Sets [updates] add to workouts already here, or complete.
+  int get updateSets => updates.fold(0, (n, u) => n + u.sets);
+
+  /// Whether running the import changes anything.
+  bool get hasWork => importable > 0 || updates.isNotEmpty;
 
   /// Titles of 3 or more workouts in the file.
   final List<RoutineSuggestion> routines;
@@ -170,8 +231,8 @@ class ImportReport {
   /// Already on this phone, so left alone.
   int duplicates = 0;
 
-  /// Workouts with nothing this app can store yet (only timed or distance
-  /// sets), left out whole with their [setsInWorkoutsWithoutSets].
+  /// Workouts with nothing a set row can hold ([ImportPreview.workoutsWithoutSets]),
+  /// left out whole with their [setsInWorkoutsWithoutSets].
   int workoutsWithoutSets = 0;
   int setsInWorkoutsWithoutSets = 0;
   int exercisesCreated = 0;
@@ -181,12 +242,19 @@ class ImportReport {
   /// Routines that already existed and got the matching workouts.
   int routinesLinked = 0;
 
-  /// Timed, distance or weight-only sets of the workouts written: v5
-  /// stores reps and weight, so they are kept in the workout's notes
-  /// instead (not left out).
-  int setsWithoutReps = 0;
+  /// Sets of the workouts written that a set row can't hold
+  /// ([ImportPreview.setsKeptInNotes]), kept in the workout's notes instead
+  /// (not left out).
+  int setsKeptInNotes = 0;
 
-  /// More than 999 reps or 2000 kg.
+  /// Workouts already here that got sets the file had and they lacked
+  /// ([ImportPreview.updates]): [setsAdded] new ones, and [setsFilled] that
+  /// gained a time or distance.
+  int workoutsUpdated = 0;
+  int setsAdded = 0;
+  int setsFilled = 0;
+
+  /// More than 999 reps, 2000 kg, a day or 1,000 km.
   int setsOutOfRange = 0;
 
   /// RPEs outside 1–10, dropped from their sets.
@@ -202,8 +270,18 @@ class ImportReport {
 ///
 /// [read] parses the file off the UI thread; [preview] checks it against
 /// this phone; [run] writes it as one import batch, 100 workouts per
-/// transaction; [undo] takes a batch back. Re-importing a file adds
-/// nothing: each workout's `import_key` is unique per source.
+/// transaction; [undo] takes a batch back. Re-importing a file adds no
+/// workout twice: each workout's `import_key` is unique per source.
+///
+/// Sets are stored as the file has them: reps and weight, with the time or
+/// distance a set with reps has. While [TimedSets] is off (until the
+/// tracking UI lands), a set without reps (a hold, a run, a weight on its
+/// own) goes into its workout's notes, exactly as v5 wrote it. With it on,
+/// a hold is stored by its time (`duration_seconds`, reps 0) and a cardio
+/// set by its distance (`distance_m`) and time; only a set with nothing but
+/// a weight goes into the notes; and a workout imported while it was off,
+/// whose timed and distance sets went into its notes, gets those sets the
+/// next time the file is imported, once ([ImportPreview.updates]).
 class ImportService {
   ImportService(this._db, {BackgroundRunner? runInBackground})
       : _run = runInBackground ?? Isolate.run,
@@ -225,6 +303,15 @@ class ImportService {
   /// Limits beyond which a set is taken for a typo and skipped.
   static const maxReps = 999;
   static const maxWeightKg = 2000.0;
+  static const maxDurationSeconds = ExerciseTracking.maxDurationSeconds;
+  static const maxDistanceM = ExerciseTracking.maxDistanceM;
+
+  /// The heading of the notes paragraph for sets a set row can't hold.
+  static const keptNoteTitle = 'Sets without reps, time or distance, kept as a note:';
+
+  /// The heading v5 wrote for every set without reps, timed and distance
+  /// ones included ([v5KeptNote]).
+  static const v5KeptNoteTitle = 'Sets without reps, kept as a note:';
 
   /// Default titles that say when, not what: never made into routines.
   static final _genericTitle = RegExp(
@@ -244,56 +331,78 @@ class ImportService {
   /// [library] (the saved aliases included).
   Future<ImportPreview> preview(ParsedWorkoutCsv parsed, List<Exercise> library) async {
     final source = parsed.source.dbName;
-    final taken = await _imports.existingKeys(source, parsed.workouts.map((w) => w.key));
+    final imported = await _imports.importedSessions(source, parsed.workouts.map((w) => w.key));
     final takenIds = await _imports.existingSessionIds([
       for (final w in parsed.workouts)
         if (w.workoutId != null) w.workoutId!,
     ]);
     final fresh = [
       for (final w in parsed.workouts)
-        if (!taken.contains(w.key) && !takenIds.contains(w.workoutId)) w,
+        if (!imported.containsKey(w.key) && !takenIds.contains(w.workoutId)) w,
     ];
 
     final matcher = ExerciseMatcher(library,
         aliases: parsed.source == ImportSource.workoutTracker
             ? const {}
             : await _aliases.lookupFor(source));
-    final byKey = <String, ({ImportedExercise first, int sets, ImportedSet? sample})>{};
-    var withoutReps = 0, emptyWorkouts = 0, setsOfEmpty = 0;
+    final byKey = <String, _ItemSets>{};
+    void collect(ImportedExercise e, Iterable<ImportedSet> sets, {required int count}) {
+      final seen = byKey.putIfAbsent(ImportPreview.keyOf(e), () => _ItemSets(e));
+      seen.count += count;
+      for (final s in sets) {
+        seen.sample ??= s.weight != null && s.reps != null ? s : null;
+        seen.reps |= s.reps != null;
+        seen.time |= s.durationSeconds != null;
+        seen.distance |= s.distance != null;
+      }
+    }
+
+    var keptInNotes = 0, emptyWorkouts = 0, setsOfEmpty = 0;
     for (final w in fresh) {
-      // Nothing to store (a run): left out whole.
-      if (!w.exercises.any((e) => e.sets.any(_hasReps))) {
+      // Nothing a set row can hold: left out whole.
+      if (!w.exercises.any((e) => e.sets.any(_hasMetric))) {
         emptyWorkouts++;
         setsOfEmpty += w.setCount;
         continue;
       }
       for (final e in w.exercises) {
-        withoutReps += e.sets.where((s) => s.reps == null).length;
-        // Only timed or distance sets: they go into the notes, so there is
-        // nothing to match.
-        if (!e.sets.any(_hasReps)) continue;
-        final key = ImportPreview.keyOf(e);
-        final sample = e.sets.where((s) => s.weight != null && s.reps != null).firstOrNull;
-        final seen = byKey[key];
-        byKey[key] = (
-          first: seen?.first ?? e,
-          sets: (seen?.sets ?? 0) + e.sets.length,
-          sample: seen?.sample ?? sample,
-        );
+        keptInNotes += e.sets.where(_keptInNotes).length;
+        // Only sets for the notes: there is nothing to match.
+        if (!e.sets.any(_hasMetric)) continue;
+        collect(e, e.sets, count: e.sets.length);
       }
     }
+
+    // Workouts imported before that the file has more for: only once a set
+    // row can hold what their notes kept.
+    final updates = <ImportUpdate>[];
+    for (final w in TimedSets.enabled ? parsed.workouts : const <ImportedWorkout>[]) {
+      final existing = imported[w.key];
+      if (existing == null) continue;
+      final update = await _updateFor(w, existing, matcher);
+      if (update == null) continue;
+      updates.add(update);
+      for (final (e, sets) in update.added) {
+        collect(e, sets, count: sets.length);
+      }
+    }
+
+    ImportItem item(String key, _ItemSets value) {
+      final first = value.first;
+      final match = matcher.match(first.name,
+          exerciseId: first.exerciseId, muscleGroup: first.muscleGroup, equipment: first.equipment);
+      return ImportItem(
+        key: key,
+        name: first.name,
+        sets: value.count,
+        sample: value.sample,
+        match: match.withSuggestion(
+            match.suggestion.copyWith(tracking: value.tracking(assisted: match.isAssisted))),
+      );
+    }
+
     final items = [
-      for (final MapEntry(:key, :value) in byKey.entries)
-        ImportItem(
-          key: key,
-          name: value.first.name,
-          sets: value.sets,
-          sample: value.sample,
-          match: matcher.match(value.first.name,
-              exerciseId: value.first.exerciseId,
-              muscleGroup: value.first.muscleGroup,
-              equipment: value.first.equipment),
-        ),
+      for (final MapEntry(:key, :value) in byKey.entries) item(key, value),
     ]..sort((a, b) {
         final bySets = b.sets.compareTo(a.sets);
         return bySets != 0 ? bySets : a.name.toLowerCase().compareTo(b.name.toLowerCase());
@@ -303,17 +412,115 @@ class ImportService {
       parsed: parsed,
       newWorkouts: fresh,
       duplicates: parsed.workouts.length - fresh.length,
+      updates: updates,
       items: items,
       routines: await _routineSuggestions(parsed.workouts),
-      setsWithoutReps: withoutReps,
+      setsKeptInNotes: keptInNotes,
       workoutsWithoutSets: emptyWorkouts,
       setsInWorkoutsWithoutSets: setsOfEmpty,
     );
   }
 
-  /// Reps this version can store (weights are checked once the unit is
-  /// known).
-  static bool _hasReps(ImportedSet s) => s.reps != null && s.reps! >= 1 && s.reps! <= maxReps;
+  /// Reps, a time or a distance a set row can hold (weights and distances
+  /// are checked once the unit is known, [_storable]). Reps only while
+  /// [TimedSets] is off.
+  static bool _hasMetric(ImportedSet s) =>
+      (TimedSets.enabled ? s.isMeasured : s.reps != null) &&
+      (s.reps == null || s.reps! <= maxReps) &&
+      (s.durationSeconds == null || s.durationSeconds! <= maxDurationSeconds);
+
+  /// A set that goes into its workout's notes rather than a set row: one
+  /// with only a weight, or (while [TimedSets] is off) any without reps.
+  static bool _keptInNotes(ImportedSet s) => TimedSets.enabled ? !s.isMeasured : s.reps == null;
+
+  /// What [w], imported before as [existing], gets from the file now; null
+  /// when nothing:
+  /// - the sets a v5 import kept in its notes (no reps: a hold, a run),
+  ///   found by the exact paragraph it wrote ([v5KeptNote]), in whichever
+  ///   unit it read the file; a lifter who has edited that paragraph keeps
+  ///   it, and no set is added twice, since adding them takes it out;
+  /// - the time or distance of a set with reps it stored without them, on
+  ///   the same exercise (one the file's name matches without asking), card,
+  ///   number, side, type, reps and weight.
+  Future<ImportUpdate?> _updateFor(
+      ImportedWorkout w, ImportedSessionInfo existing, ExerciseMatcher matcher) async {
+    WeightUnit? unit;
+    String? note;
+    final notes = existing.notes;
+    if (notes != null) {
+      for (final u in WeightUnit.values) {
+        final p = v5KeptNote(w, u);
+        if (p != null && ImportRepository.paragraphAt(notes, p) >= 0) {
+          (unit, note) = (u, p);
+          break;
+        }
+      }
+    }
+    final added = <(ImportedExercise, List<ImportedSet>)>[];
+    if (unit != null) {
+      for (final e in w.exercises) {
+        final sets = [
+          for (final s in e.sets)
+            if (s.reps == null && s.isMeasured && _storable(s, unit)) s,
+        ];
+        if (sets.isNotEmpty) added.add((e, sets));
+      }
+    }
+
+    final fills = <ImportedSetFill>[];
+    final timedReps = [
+      for (final e in w.exercises)
+        if (e.sets.any((s) => s.reps != null && (s.durationSeconds != null || s.distance != null))) e,
+    ];
+    if (timedReps.isNotEmpty) {
+      final rows = await _imports.setsOf(existing.id);
+      // Without a note to tell, unitless weights may have been either.
+      final units = unit == null ? WeightUnit.values : [unit];
+      final read = units.first;
+      final used = <String>{};
+      for (final e in timedReps) {
+        final match = matcher.match(e.name,
+            exerciseId: e.exerciseId, muscleGroup: e.muscleGroup, equipment: e.equipment);
+        final exerciseId = match.status == MatchStatus.matched ? match.exercise?.id : null;
+        if (exerciseId == null) continue;
+        // v5's numbering: only the sets it stored (with reps, in range).
+        final numbering = _Numbering();
+        for (final s in e.sets) {
+          if (s.reps == null || !_storable(s, read)) continue;
+          final number = numbering.next(s);
+          for (final u in units) {
+            final meters = _meters(s, u);
+            final kg = _kg(s, u);
+            final row = rows.where((r) =>
+                !used.contains(r.id) &&
+                r.exerciseId == exerciseId &&
+                r.occurrence == e.occurrence &&
+                r.setNumber == number &&
+                r.side == s.side &&
+                r.setType == s.type &&
+                r.actualReps == s.reps &&
+                (r.actualWeight - kg).abs() < 1e-6 &&
+                ((s.durationSeconds != null && r.durationSeconds == null) ||
+                    (meters != null && r.distanceM == null))).firstOrNull;
+            if (row == null) continue;
+            used.add(row.id);
+            fills.add((setId: row.id, durationSeconds: s.durationSeconds, distanceM: meters));
+            break;
+          }
+        }
+      }
+    }
+    if (added.isEmpty && fills.isEmpty) return null;
+    return ImportUpdate(
+      workout: w,
+      sessionId: existing.id,
+      unit: unit ?? WeightUnit.kg,
+      keptNote: added.isEmpty ? null : note,
+      keptNoteAfter: added.isEmpty ? null : _keptNote(w, unit!),
+      added: added,
+      fills: fills,
+    );
+  }
 
   Future<List<RoutineSuggestion>> _routineSuggestions(List<ImportedWorkout> workouts) async {
     final counts = <String, int>{};
@@ -352,7 +559,7 @@ class ImportService {
     final report = ImportReport(source: source, parseSkips: preview.parsed.skipped)
       ..duplicates = preview.duplicates;
     final todo = preview.newWorkouts;
-    if (todo.isEmpty) return report;
+    if (todo.isEmpty && preview.updates.isEmpty) return report;
 
     final batch = ImportBatch(
       id: _uuid.v4(),
@@ -365,11 +572,14 @@ class ImportService {
 
     // Exercises first: custom ones for the names nothing matched, then the
     // names as aliases, so the next file from this app matches by itself.
-    // A name whose sets can't be stored (only timed ones) creates nothing.
+    // A name whose sets can't be stored (they all go into the notes)
+    // creates nothing.
     final needed = {
       for (final w in todo)
         for (final e in w.exercises)
           if (e.sets.any((s) => _storable(s, plan.weightUnit))) ImportPreview.keyOf(e),
+      for (final u in preview.updates)
+        for (final (e, _) in u.added) ImportPreview.keyOf(e),
     };
     final exerciseIds = <String, String>{};
     final created = <Exercise>[];
@@ -395,6 +605,7 @@ class ImportService {
                 MuscleGroups.all.contains(spec.muscleGroup) ? spec.muscleGroup : MuscleGroups.chest,
             equipmentType: EquipmentTypes.all.contains(spec.equipment) ? spec.equipment : 'Other',
             isCustom: true,
+            tracking: spec.tracking,
           );
           existingIds.add(e.id);
           created.add(e);
@@ -465,6 +676,17 @@ class ImportService {
       await onProgress?.call(i + chunk.length, todo.length);
     }
 
+    // Then the workouts already here: the sets the file has that they lack.
+    if (!report.cancelled && preview.updates.isNotEmpty) {
+      final counts = await _imports.updateWorkouts([
+        for (final u in preview.updates) ?_updateRows(u, exerciseIds, report),
+      ]);
+      report
+        ..workoutsUpdated = counts.workouts
+        ..setsAdded = counts.added
+        ..setsFilled = counts.filled;
+    }
+
     if (plan.createRoutines && !report.cancelled && written.isNotEmpty) {
       final routineIds = await _createRoutines(
           preview.routines, written, batch.id, exerciseIds, plan, library, created, restFor, report);
@@ -472,84 +694,163 @@ class ImportService {
       await _imports.updateBatch(recorded);
     }
 
-    // Nothing written (every workout was already here, or had only timed
-    // sets): take back what was made for it, and keep no batch.
+    // Nothing written: take back what was made for it, and keep no batch.
+    // What it created only for sets added to workouts imported before goes
+    // to their batches, so their Undo takes it back.
+    final updated = report.setsAdded + report.setsFilled > 0;
+    if (report.workouts > 0 && updated) await _imports.handOverCreated(batch.id);
     if (report.workouts == 0) {
-      await _imports.undo(batch.id);
-      report
-        ..batchId = null
-        ..exercisesCreated = 0;
+      if (updated) {
+        await _imports.handOverCreated(batch.id, dissolve: true);
+        report.exercisesCreated = [
+          for (final e in created)
+            if ((await _db.query('exercises', columns: ['id'], where: 'id = ?', whereArgs: [e.id]))
+                .isNotEmpty)
+              e,
+        ].length;
+      } else {
+        await _imports.undo(batch.id);
+        report.exercisesCreated = 0;
+      }
+      report.batchId = null;
     }
     return report;
   }
 
-  /// Whether [s] can be stored in v5: it has reps, within the limits.
-  static bool _storable(ImportedSet s, WeightUnit fallback) =>
-      _hasReps(s) &&
-      (s.weight == null || (s.weightUnit ?? fallback).toKg(s.weight!) <= maxWeightKg);
+  /// [s]'s weight in kg; unitless weights are [fallback].
+  static double _kg(ImportedSet s, WeightUnit fallback) =>
+      s.weight == null ? 0.0 : (s.weightUnit ?? fallback).toKg(s.weight!);
 
-  /// [w] as rows, or null when none of its sets can be stored. Sets
-  /// without reps go into the notes; impossible ones are skipped.
+  /// [s]'s distance in meters; a unitless one is in km for a kg file and
+  /// miles for a lb one.
+  static double? _meters(ImportedSet s, WeightUnit fallback) => s.distance == null
+      ? null
+      : (s.distanceUnit ?? _distanceUnit(fallback)).toMeters(s.distance!);
+
+  static DistanceUnit _distanceUnit(WeightUnit unit) =>
+      unit == WeightUnit.kg ? DistanceUnit.km : DistanceUnit.mi;
+
+  /// Whether a set row can hold [s]: reps, a time or a distance, and every
+  /// value within the limits.
+  static bool _storable(ImportedSet s, WeightUnit fallback) {
+    if (!_hasMetric(s)) return false;
+    final meters = _meters(s, fallback);
+    if (meters != null && meters > maxDistanceM) return false;
+    return _kg(s, fallback) <= maxWeightKg;
+  }
+
+  /// [s] as a row of [sessionId]. An RPE outside 1–10 is left out
+  /// ([onRpeDropped]).
+  static SetEntry _entry(ImportedSet s,
+      {required String sessionId,
+      required String exerciseId,
+      required int setNumber,
+      required WeightUnit unit,
+      required DateTime startedAt,
+      required int occurrence,
+      required int? group,
+      required void Function() onRpeDropped}) {
+    var rpe = s.rpe;
+    if (rpe != null && (rpe < 1 || rpe > 10)) {
+      onRpeDropped();
+      rpe = null;
+    }
+    return SetEntry(
+      id: _uuid.v4(),
+      sessionId: sessionId,
+      exerciseId: exerciseId,
+      actualReps: s.reps ?? 0,
+      actualWeight: _kg(s, unit),
+      durationSeconds: s.durationSeconds,
+      distanceM: _meters(s, unit),
+      setNumber: setNumber,
+      rpe: rpe,
+      side: s.side,
+      setType: s.type,
+      effort: rpe == null ? s.effort : null,
+      loggedAt: s.loggedAt ?? startedAt,
+      occurrence: occurrence,
+      supersetGroup: group,
+    );
+  }
+
+  /// Each card's superset group in [w]: the file's keys numbered 0, 1, 2…
+  /// in card order (as v5 numbered them).
+  static List<int?> _groups(ImportedWorkout w) {
+    final groups = <String, int>{};
+    return [
+      for (final e in w.exercises)
+        e.supersetKey == null ? null : groups.putIfAbsent(e.supersetKey!, () => groups.length),
+    ];
+  }
+
+  /// [u]'s rows: its added sets numbered 1, 2… in each card (the repository
+  /// puts them after the card's sets already there), as stored values.
+  /// Null when there is nothing to write.
+  ImportedSessionUpdate? _updateRows(
+      ImportUpdate u, Map<String, String> exerciseIds, ImportReport report) {
+    final w = u.workout;
+    final groups = _groups(w);
+    final sets = <SetEntry>[];
+    for (final (e, added) in u.added) {
+      final exerciseId = exerciseIds[ImportPreview.keyOf(e)];
+      if (exerciseId == null) continue;
+      final numbering = _Numbering(fileNumbers: false);
+      for (final s in added) {
+        sets.add(_entry(s,
+            sessionId: u.sessionId,
+            exerciseId: exerciseId,
+            setNumber: numbering.next(s),
+            unit: u.unit,
+            startedAt: w.startedAt,
+            occurrence: e.occurrence,
+            group: groups[w.exercises.indexOf(e)],
+            onRpeDropped: () => report.rpeDropped++));
+      }
+    }
+    if (sets.isEmpty && u.fills.isEmpty) return null;
+    return ImportedSessionUpdate(
+      sessionId: u.sessionId,
+      keptNote: u.keptNote,
+      keptNoteAfter: u.keptNoteAfter,
+      sets: sets,
+      fills: u.fills,
+    );
+  }
+
+  /// [w] as rows, or null when none of its sets can be stored. Sets with
+  /// only a weight go into the notes; impossible ones are skipped.
   ImportedSessionRows? _build(ImportedWorkout w, ImportPlan plan, String batchId,
       Map<String, String> exerciseIds, ImportReport report) {
     final source = plan.preview.source;
     final sessionId = w.workoutId ?? _uuid.v4();
-    final groups = <String, int>{};
+    final groups = _groups(w);
     final sets = <SetEntry>[];
-    final noReps = <String>[];
     // Counted into the report only if the workout is written.
-    var withoutReps = 0, outOfRange = 0, rpeDropped = 0;
-    for (final e in w.exercises) {
+    var keptInNotes = 0, outOfRange = 0, rpeDropped = 0;
+    for (final (i, e) in w.exercises.indexed) {
       // Only missing when none of its sets can be stored.
       final exerciseId = exerciseIds[ImportPreview.keyOf(e)];
-      final group = e.supersetKey == null ? null : groups.putIfAbsent(e.supersetKey!, () => groups.length);
-      final described = <String>[];
-      var number = 0;
-      Side? lastSide;
+      final numbering = _Numbering();
       for (final s in e.sets) {
-        if (s.reps == null) {
-          withoutReps++;
-          described.add(_describe(s, plan.weightUnit));
+        if (_keptInNotes(s)) {
+          keptInNotes++;
           continue;
         }
         if (exerciseId == null || !_storable(s, plan.weightUnit)) {
           outOfRange++;
           continue;
         }
-        final kg = s.weight == null ? 0.0 : (s.weightUnit ?? plan.weightUnit).toKg(s.weight!);
-        var rpe = s.rpe;
-        if (rpe != null && (rpe < 1 || rpe > 10)) {
-          rpeDropped++;
-          rpe = null;
-        }
-        // The two sides of a single-side set share its number.
-        final int setNumber;
-        if (s.setNumber != null) {
-          setNumber = s.setNumber!;
-          number = setNumber;
-        } else if (s.side == Side.right && lastSide == Side.left) {
-          setNumber = number;
-        } else {
-          setNumber = ++number;
-        }
-        lastSide = s.side;
-        sets.add(SetEntry(
-          id: _uuid.v4(),
-          sessionId: sessionId,
-          exerciseId: exerciseId,
-          actualReps: s.reps!,
-          actualWeight: kg,
-          setNumber: setNumber,
-          rpe: rpe,
-          side: s.side,
-          setType: s.type,
-          effort: rpe == null ? s.effort : null,
-          loggedAt: s.loggedAt ?? w.startedAt,
-          occurrence: e.occurrence,
-          supersetGroup: group,
-        ));
+        sets.add(_entry(s,
+            sessionId: sessionId,
+            exerciseId: exerciseId,
+            setNumber: numbering.next(s),
+            unit: plan.weightUnit,
+            startedAt: w.startedAt,
+            occurrence: e.occurrence,
+            group: groups[i],
+            onRpeDropped: () => rpeDropped++));
       }
-      if (described.isNotEmpty) noReps.add('${e.name}: ${described.join(' · ')}');
     }
     if (sets.isEmpty) {
       // Nothing is written for it, its notes included.
@@ -559,7 +860,7 @@ class ImportService {
       return null;
     }
     report
-      ..setsWithoutReps += withoutReps
+      ..setsKeptInNotes += keptInNotes
       ..setsOutOfRange += outOfRange
       ..rpeDropped += rpeDropped;
 
@@ -569,7 +870,7 @@ class ImportService {
         for (final e in w.exercises)
           if (e.notes != null) '${e.name}: ${e.notes}',
       ].join('\n'),
-      if (noReps.isNotEmpty) 'Sets without reps, kept as a note:\n${noReps.join('\n')}',
+      ?_keptNote(w, plan.weightUnit),
     ].where((s) => s.trim().isNotEmpty).join('\n\n');
     // An end before the start (a clock change mid-workout) is ignored.
     final ended = w.endedAt == null || w.endedAt!.isBefore(w.startedAt) ? null : w.endedAt;
@@ -594,7 +895,39 @@ class ImportService {
     );
   }
 
-  /// "60 s", "5 km, 30:00", "20 kg": a set without reps, for the notes.
+  /// The paragraph of [w]'s notes for the sets a set row can't hold (only a
+  /// weight), with unitless weights in [unit]; null when there are none.
+  /// While [TimedSets] is off, v5's paragraph for every set without reps
+  /// ([v5KeptNote]), word for word, so a re-import once it is on finds it.
+  static String? _keptNote(ImportedWorkout w, WeightUnit unit) {
+    if (!TimedSets.enabled) return v5KeptNote(w, unit);
+    final lines = [
+      for (final e in w.exercises)
+        if ([for (final s in e.sets) if (!s.isMeasured) _describe(s, unit)] case final d
+            when d.isNotEmpty)
+          '${e.name}: ${d.join(' · ')}',
+    ];
+    return lines.isEmpty ? null : '$keptNoteTitle\n${lines.join('\n')}';
+  }
+
+  /// The paragraph a v5 import (or this one while [TimedSets] is off) wrote
+  /// into [w]'s notes for every set without reps (a hold, a run, a weight on
+  /// its own), with unitless weights and distances read as [unit]; null when
+  /// it wrote none. A re-import finds the sets v5 couldn't store by it
+  /// ([ImportPreview.updates]), so it must stay exactly as v5 wrote it.
+  @visibleForTesting
+  static String? v5KeptNote(ImportedWorkout w, WeightUnit unit) {
+    final lines = [
+      for (final e in w.exercises)
+        if ([for (final s in e.sets) if (s.reps == null) _describe(s, unit)] case final d
+            when d.isNotEmpty)
+          '${e.name}: ${d.join(' · ')}',
+    ];
+    return lines.isEmpty ? null : '$v5KeptNoteTitle\n${lines.join('\n')}';
+  }
+
+  /// "60 s", "5 km, 30:00", "20 kg": a set for the notes. v5 wrote its
+  /// notes with it ([v5KeptNote]): don't change the format.
   static String _describe(ImportedSet s, WeightUnit fallback) {
     final weightUnit = s.weightUnit ?? fallback;
     final distanceUnit =
@@ -668,16 +1001,25 @@ class ImportService {
           if (s.type.countsTowardTarget && s.side != Side.right) s,
       ];
       if (working.isEmpty) continue;
-      final counts = <(double, int), int>{};
-      for (final s in working) {
-        final kg = s.weight == null ? 0.0 : (s.weightUnit ?? fallback).toKg(s.weight!);
-        final k = (kg, s.reps!);
+      // Reps when any working set has them; otherwise a hold's time or a
+      // run's distance and time (only with [TimedSets] on: off, every
+      // stored set has reps).
+      final withReps = [for (final s in working) if (s.reps != null) s];
+      final counts = <(double, int, int, int), int>{};
+      for (final s in withReps.isEmpty ? working : withReps) {
+        final k = withReps.isEmpty
+            ? (_kg(s, fallback), 0, s.durationSeconds ?? 0, ((_meters(s, fallback) ?? 0) * 100).round())
+            : (_kg(s, fallback), s.reps!, 0, 0);
         counts[k] = (counts[k] ?? 0) + 1;
       }
       final target = (counts.entries.toList()
             ..sort((a, b) {
               final byCount = b.value.compareTo(a.value);
-              return byCount != 0 ? byCount : b.key.$1.compareTo(a.key.$1);
+              if (byCount != 0) return byCount;
+              final byWeight = b.key.$1.compareTo(a.key.$1);
+              if (byWeight != 0) return byWeight;
+              final byDistance = b.key.$4.compareTo(a.key.$4);
+              return byDistance != 0 ? byDistance : b.key.$3.compareTo(a.key.$3);
             }))
           .first
           .key;
@@ -692,6 +1034,8 @@ class ImportService {
         targetSets: working.length,
         targetReps: target.$2,
         targetWeight: target.$1,
+        targetDurationSeconds: target.$3 > 0 ? target.$3 : null,
+        targetDistanceM: target.$4 > 0 ? target.$4 / 100 : null,
         orderInRoutine: order,
         restSeconds: (restFor?.call(exercise) ?? RoutineExercise.defaultRestSeconds).clamp(0, 900),
         warmupSets: warmups.clamp(0, 10),
@@ -708,4 +1052,52 @@ class ImportService {
       _imports.undo(batchId, keepExercise: keepExercise);
 
   Future<List<ImportBatchSummary>> batches() => _imports.summaries();
+}
+
+/// One exercise name of a file, as the preview collects it: the first card
+/// with it, how many sets it has to import, a weight × reps to show, and
+/// what its sets record.
+class _ItemSets {
+  _ItemSets(this.first);
+
+  final ImportedExercise first;
+  int count = 0;
+  ImportedSet? sample;
+  bool reps = false;
+  bool time = false;
+  bool distance = false;
+
+  /// How an exercise created for it is logged: our own export says; else a
+  /// distance makes it cardio, times without reps a hold, "(Assisted)"
+  /// assisted reps, and anything else weight × reps. Times and distances
+  /// count only while [TimedSets] is on: otherwise only its sets with reps
+  /// are stored.
+  ExerciseTracking tracking({required bool assisted}) =>
+      first.tracking ??
+      (TimedSets.enabled && distance
+          ? ExerciseTracking.cardio
+          : TimedSets.enabled && time && !reps
+              ? ExerciseTracking.duration
+              : assisted
+                  ? ExerciseTracking.assisted
+                  : ExerciseTracking.weightReps);
+}
+
+/// Numbers one card's sets in file order: the file's own number (our
+/// format, unless [fileNumbers] is false), else the next one, the two sides
+/// of a single-side set sharing one.
+class _Numbering {
+  _Numbering({this.fileNumbers = true});
+
+  final bool fileNumbers;
+  int _last = 0;
+  Side? _lastSide;
+
+  int next(ImportedSet s) {
+    final own = fileNumbers ? s.setNumber : null;
+    final n = own ?? (s.side == Side.right && _lastSide == Side.left ? _last : _last + 1);
+    _last = n;
+    _lastSide = s.side;
+    return n;
+  }
 }

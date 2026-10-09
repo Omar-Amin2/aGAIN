@@ -1,12 +1,14 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/db/database_helper.dart';
 import 'package:workout_tracker/db/library_seed.dart';
 import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/exercise_tracking.dart';
 
 /// A small asset in today's format: one library row with metadata, one
 /// without (as every row was before v4), and details for two seeds.
@@ -21,6 +23,25 @@ const _asset = '''
    {"id":"fedb-Goblet_Squat","name":"Goblet Squat","muscle":"Legs","equipment":"Kettlebell",
     "unilateral":false,"instructions":["Hold"],"images":["G/0.jpg"],
     "level":"beginner","mechanic":"compound","category":"strength"},
+   {"id":"fedb-Old","name":"Old Row","muscle":"Back","equipment":"Cable",
+    "unilateral":false,"instructions":["Pull"],"images":[]}]}
+''';
+
+/// [_asset] in the v6 format: tracking, bodyweight factor, load count and
+/// muscles on the library row and a seed. The old row still has none.
+const _assetV6 = '''
+{"source":"test",
+ "seeds":{
+   "seed-back-squat":{"instructions":["Brace","Squat"],"images":["S/0.jpg","S/1.jpg"],
+     "level":"beginner","mechanic":"compound","category":"strength",
+     "tracking":"weightReps","bwFactor":0,"loadCount":1,
+     "primary":["quadriceps"],"secondary":["glutes","hamstrings"]}},
+ "exercises":[
+   {"id":"fedb-Pullups","name":"Pullups","muscle":"Back","equipment":"Bodyweight",
+    "unilateral":false,"instructions":["Pull"],"images":[],
+    "level":"beginner","mechanic":"compound","category":"strength",
+    "tracking":"bodyweight","bwFactor":1.0,"loadCount":1,
+    "primary":["lats"],"secondary":["biceps","middle back"]},
    {"id":"fedb-Old","name":"Old Row","muscle":"Back","equipment":"Cable",
     "unilateral":false,"instructions":["Pull"],"images":[]}]}
 ''';
@@ -237,6 +258,208 @@ void main() {
       final db = (await openDb()).db;
       expect(await LibrarySeed.empty.refresh(db, prefs), isFalse);
       expect(prefs.getInt(LibrarySeed.versionKey), isNull);
+    });
+  });
+
+  group('schema v6 metadata', () {
+    test('parse reads tracking, the factor, the load count and muscles into profiles', () {
+      final seed = LibrarySeed.parse(_assetV6);
+      final pullups = seed.exercises.first;
+      expect((pullups.tracking, pullups.bodyweightFactor, pullups.loadCount),
+          (ExerciseTracking.bodyweight, 1.0, 1));
+      expect(pullups.primaryMuscles, ['lats']);
+      expect(pullups.secondaryMuscles, ['biceps', 'middle back']);
+      expect(seed.profiles.keys, unorderedEquals(['fedb-Pullups', 'seed-back-squat']),
+          reason: 'the old row has none');
+      final old = seed.exercises.last;
+      expect((old.tracking, old.bodyweightFactor), (ExerciseTracking.weightReps, 0.0));
+      expect(old.primaryMuscles, isEmpty);
+      expect(seed.profiles['seed-back-squat']!.primaryMuscles, ['quadriceps']);
+    });
+
+    test('a tracking the table would refuse is no profile; a factor is kept in 0–1', () {
+      final json = jsonDecode(_assetV6) as Map<String, dynamic>;
+      (json['exercises'] as List).first
+        ..['tracking'] = 'juggling'
+        ..['loadCount'] = 2;
+      (json['seeds'] as Map)['seed-back-squat']
+        ..['bwFactor'] = 1.5
+        ..['primary'] = ['quadriceps', 7];
+      final seed = LibrarySeed.parse(jsonEncode(json));
+      expect(seed.profiles.containsKey('fedb-Pullups'), isFalse);
+      expect(seed.exercises.first.tracking, ExerciseTracking.weightReps);
+      expect(seed.exercises.first.loadCount, 2, reason: 'a new row starts with it');
+      final squat = seed.profiles['seed-back-squat']!;
+      expect(squat.bodyweightFactor, 1.0);
+      expect(squat.primaryMuscles, ['quadriceps']);
+    });
+
+    test("writes the library's columns on library and seed rows; the lifter's stay", () async {
+      final db = (await openDb()).db;
+      await db.insert('exercises', {
+        'id': 'fedb-Pullups', 'name': 'Pullups', 'muscle_group': 'Back',
+        'equipment_type': 'Bodyweight',
+      });
+      final lifter = {
+        'notes': 'Belt on', 'is_unilateral': 1, 'weaker_side': 'left', 'load_count': 2,
+        'unit_override': 'lb', 'archived_at': 5, 'weight_step_kg': 1.25,
+      };
+      for (final id in ['fedb-Pullups', 'seed-back-squat']) {
+        await db.update('exercises', lifter, where: 'id = ?', whereArgs: [id]);
+      }
+      final pullups = (await _row(db, 'fedb-Pullups'))!;
+      final squat = (await _row(db, 'seed-back-squat'))!;
+
+      await applyMetadata(db, LibrarySeed.parse(_assetV6));
+      expect(await _row(db, 'fedb-Pullups'), {
+        ...pullups,
+        'level': 'beginner', 'mechanic': 'compound', 'category': 'strength',
+        'tracking': 'bodyweight', 'bodyweight_factor': 1.0,
+        'primary_muscles': '["lats"]', 'secondary_muscles': '["biceps","middle back"]',
+      });
+      expect(await _row(db, 'seed-back-squat'), {
+        ...squat,
+        'level': 'beginner', 'mechanic': 'compound', 'category': 'strength',
+        'tracking': 'weightReps', 'bodyweight_factor': 0.0,
+        'primary_muscles': '["quadriceps"]', 'secondary_muscles': '["glutes","hamstrings"]',
+      });
+    });
+
+    test("never touches custom exercises; an asset without v6 keys erases nothing", () async {
+      final db = (await openDb()).db;
+      await db.insert('exercises', {
+        'id': 'fedb-Pullups', 'name': 'My Pullups', 'muscle_group': 'Back',
+        'equipment_type': 'Bodyweight', 'is_custom': 1, 'tracking': 'assisted',
+      });
+      final custom = await _row(db, 'fedb-Pullups');
+      await applyMetadata(db, LibrarySeed.parse(_assetV6));
+      expect(await _row(db, 'fedb-Pullups'), custom);
+
+      await applyMetadata(db, LibrarySeed.parse(_assetV6));
+      final squat = await _row(db, 'seed-back-squat');
+      await applyMetadata(db, LibrarySeed.parse(_asset));
+      expect(await _row(db, 'seed-back-squat'), squat, reason: 'the older asset keeps the v6 columns');
+    });
+
+    test('a fresh install has tracking and muscles on every seed and library row', () async {
+      final db = (await openDb(LibrarySeed.parse(File(LibrarySeed.asset).readAsStringSync()))).db;
+      expect(await db.rawQuery('SELECT id FROM exercises WHERE primary_muscles IS NULL'), isEmpty);
+      final bench = (await _row(db, 'seed-bench-press'))!;
+      expect((bench['tracking'], bench['primary_muscles'], bench['secondary_muscles']),
+          ('weightReps', '["chest"]', '["shoulders","triceps"]'));
+      final pullups = (await _row(db, 'fedb-Pullups'))!;
+      expect((pullups['tracking'], pullups['bodyweight_factor'], pullups['load_count']),
+          ('bodyweight', 1.0, 1));
+      expect((await _row(db, 'fedb-Plank'))!['tracking'], 'duration');
+    });
+
+    test('an install that applied asset 1 gets the v6 metadata on its next launch', () async {
+      SharedPreferences.setMockInitialValues({LibrarySeed.versionKey: 1});
+      final prefs = await SharedPreferences.getInstance();
+      // As a v5 phone upgraded to v6: the new columns at their defaults.
+      final db = (await openDb()).db;
+      final library = LibrarySeed.parse(File(LibrarySeed.asset).readAsStringSync());
+      expect(LibrarySeed.assetVersion, 2);
+      expect(await library.refresh(db, prefs), isTrue);
+      expect(prefs.getInt(LibrarySeed.versionKey), 2);
+      final curl = (await _row(db, 'seed-bicep-curl'))!;
+      expect((curl['tracking'], curl['primary_muscles']), ('weightReps', '["biceps"]'));
+      expect((await _row(db, 'fedb-Pushups'))!['bodyweight_factor'], 0.65);
+    });
+  });
+
+  group('the bundled asset (schema v6)', () {
+    final raw = File(LibrarySeed.asset).readAsStringSync();
+    final json = jsonDecode(raw) as Map<String, dynamic>;
+    final rows = [
+      ...(json['exercises'] as List).cast<Map<String, dynamic>>(),
+      ...(json['seeds'] as Map).values.cast<Map<String, dynamic>>(),
+    ];
+    const v6Keys = ['tracking', 'bwFactor', 'loadCount', 'primary', 'secondary'];
+
+    test('has the same exercises, ids and earlier fields as the previous asset', () {
+      expect(json['exercises'] as List, hasLength(866));
+      expect(json['seeds'] as Map, hasLength(10));
+      // The previous asset (library asset version 1) is the new one without
+      // the v6 keys, byte for byte: its SHA-256.
+      final stripped = jsonDecode(raw) as Map<String, dynamic>;
+      for (final r in [
+        ...(stripped['exercises'] as List).cast<Map<String, dynamic>>(),
+        ...(stripped['seeds'] as Map).values.cast<Map<String, dynamic>>(),
+      ]) {
+        for (final k in v6Keys) {
+          expect(r.remove(k), isNotNull, reason: '$k on every row');
+        }
+      }
+      expect(sha256.convert(utf8.encode(jsonEncode(stripped))).toString(),
+          'c9d93d6f818d2ac62ba03b25ece242b283146e2ae8dcc12689bb80331199c7f2');
+    });
+
+    test('every row has a tracking the table accepts, a factor in 0–1 and a load count of 1 or 2',
+        () {
+      final trackings = {for (final t in ExerciseTracking.values) t.dbName};
+      for (final r in rows) {
+        final id = r['id'] ?? r['images'];
+        expect(trackings, contains(r['tracking']), reason: '$id');
+        expect(r['bwFactor'], allOf(greaterThanOrEqualTo(0), lessThanOrEqualTo(1)), reason: '$id');
+        expect([1, 2], contains(r['loadCount']), reason: '$id');
+      }
+      final seed = LibrarySeed.parse(raw);
+      expect(seed.profiles, hasLength(876), reason: 'parse keeps every one');
+      expect({for (final r in rows) r['tracking']}, trackings, reason: 'all five are used');
+      expect(rows.where((r) => (r['bwFactor'] as num) > 0).every((r) =>
+          r['tracking'] == 'bodyweight' || r['tracking'] == 'assisted'), isTrue,
+          reason: 'a factor only where the body is the load');
+    });
+
+    test('muscles: free-exercise-db names, on all but a few rows', () {
+      const names = {
+        'abdominals', 'abductors', 'adductors', 'biceps', 'calves', 'chest', 'forearms', 'glutes',
+        'hamstrings', 'lats', 'lower back', 'middle back', 'neck', 'quadriceps', 'shoulders',
+        'traps', 'triceps',
+      };
+      final withPrimary = rows.where((r) => (r['primary'] as List).isNotEmpty).length;
+      expect(withPrimary / rows.length, greaterThan(0.95));
+      for (final r in rows) {
+        final primary = r['primary'] as List, secondary = r['secondary'] as List;
+        expect(names, containsAll([...primary, ...secondary]), reason: '${r['id']}');
+        expect(secondary.where(primary.contains), isEmpty, reason: '${r['id']}: listed once');
+      }
+    });
+
+    test('the rules land where logging.md §2.5 and §17.2 say', () {
+      final byId = {for (final e in LibrarySeed.parse(raw).exercises) e.id: e};
+      (ExerciseTracking, double) of(String id) => (byId[id]!.tracking, byId[id]!.bodyweightFactor);
+      expect(of('fedb-Pullups'), (ExerciseTracking.bodyweight, 1.0));
+      expect(of('fedb-Ring_Dips'), (ExerciseTracking.bodyweight, 1.0), reason: 'filed under Other');
+      expect(of('fedb-Pushups'), (ExerciseTracking.bodyweight, 0.65));
+      expect(of('fedb-Band_Assisted_Pull-Up'), (ExerciseTracking.assisted, 1.0));
+      expect(of('fedb-Plank'), (ExerciseTracking.duration, 0.0));
+      expect(of('fedb-Side_Bridge'), (ExerciseTracking.duration, 0.0));
+      expect(of('fedb-Rope_Jumping'), (ExerciseTracking.duration, 0.0));
+      expect(of('fedb-Running_Treadmill'), (ExerciseTracking.cardio, 0.0));
+      expect(of('fedb-Isometric_Wipers'), (ExerciseTracking.bodyweight, 0.0),
+          reason: 'its instructions count reps');
+      expect(of('fedb-Jerk_Dip_Squat'), (ExerciseTracking.weightReps, 0.0), reason: 'a barbell lift');
+      expect(of('fedb-Dip_Machine'), (ExerciseTracking.weightReps, 0.0));
+      expect(of('fedb-Barbell_Full_Squat'), (ExerciseTracking.weightReps, 0.0));
+      // The dataset spells them with a space, or as "Chin(s)".
+      for (final id in ['fedb-Weighted_Pull_Ups', 'fedb-Mixed_Grip_Chin', 'fedb-Side_To_Side_Chins',
+        'fedb-Gironda_Sternum_Chins', 'fedb-Gorilla_Chin_Crunch']) {
+        expect(of(id), (ExerciseTracking.bodyweight, 1.0), reason: id);
+      }
+      expect(of('fedb-Push_Up_to_Side_Plank'), (ExerciseTracking.bodyweight, 0.65));
+      expect(of('fedb-Machine_Bench_Press'), (ExerciseTracking.weightReps, 0.0),
+          reason: '"chin" inside "Machine" is no chin-up');
+      expect(of('fedb-Chin_To_Chest_Stretch'), (ExerciseTracking.duration, 0.0));
+      expect([
+        for (final t in ExerciseTracking.values)
+          byId.values.where((e) => e.tracking == t).length,
+      ], [632 - 10, 101, 1, 129, 13], reason: 'library rows (the 10 seeds are weight × reps)');
+      expect(byId.values.where((e) => e.bodyweightFactor == 1.0), hasLength(21));
+      expect(byId.values.where((e) => e.bodyweightFactor == 0.65), hasLength(21));
+      final stretches = byId.values.where((e) => e.category == 'stretching');
+      expect(stretches.every((e) => e.tracking == ExerciseTracking.duration), isTrue);
     });
   });
 }

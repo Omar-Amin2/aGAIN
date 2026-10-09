@@ -1,7 +1,12 @@
 // The importer end to end on an in-memory database with the bundled
-// library: what lands in each column, re-importing (nothing new), Undo by
-// batch, alias learning, routines from frequent titles, cancelling, round
-// trips through our own exports, and a 10k-row performance guard.
+// library: what lands in each column (timed and distance sets included),
+// re-importing (nothing new, or the sets a v5 import kept in the notes),
+// Undo by batch, alias learning, routines from frequent titles,
+// cancelling, round trips through our own exports, and a 10k-row
+// performance guard. These run with TimedSets on, as the importer will
+// once the tracking UI lands; the group 'while timed sets are off' checks
+// what this build does: sets without reps go into the notes as v5 wrote
+// them, and a later build can still add them.
 
 import 'dart:convert';
 import 'dart:io';
@@ -9,13 +14,16 @@ import 'dart:io';
 import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:workout_tracker/config/timed_sets.dart';
 import 'package:workout_tracker/db/database_helper.dart';
 import 'package:workout_tracker/db/library_seed.dart';
 import 'package:workout_tracker/db/repositories/alias_repository.dart';
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
+import 'package:workout_tracker/db/repositories/import_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
 import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/exercise_tracking.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
@@ -41,9 +49,11 @@ void main() {
   late ImportService importer;
 
   setUp(() async {
+    TimedSets.enabled = true;
     db = (await openTestDatabase(library: _library)).db;
     importer = ImportService(db, runInBackground: runInPlace);
   });
+  tearDown(() => TimedSets.enabled = false);
 
   Future<List<Exercise>> library() => ExerciseRepository(db).getAll();
 
@@ -83,10 +93,10 @@ void main() {
           ImportPlan(preview: p, choices: const {}, weightUnit: WeightUnit.lb, fileName: 's.csv'));
 
       expect((report.workouts, report.duplicates, report.workoutsWithoutSets), (3, 0, 0));
-      expect(report.sets, 8, reason: 'bench ×3, squat, deadlift ×2, pulldown ×2');
-      expect(report.setsWithoutReps, 2, reason: 'the plank and the run, kept in notes');
+      expect(report.sets, 10, reason: 'bench ×3, the plank, squat, deadlift ×2, pulldown ×2, the run');
+      expect(report.setsKeptInNotes, 0, reason: 'a timed or distance set is a set now');
       expect(report.parseSkips.total, 3, reason: 'rest timer, no name, bad date');
-      expect(report.skippedRows, 3, reason: 'the sets kept in notes are not left out');
+      expect(report.skippedRows, 3);
 
       final push = await sessionNamed('Push Day');
       expect(push['import_source'], 'strong');
@@ -97,12 +107,11 @@ void main() {
       expect(push['finished_at'], DateTime(2024, 1, 15, 8, 10, 12).millisecondsSinceEpoch);
       expect(push['last_active_at'], push['finished_at']);
       expect(push['routine_id'], isNull);
-      expect(push['notes'],
-          'Bench Press (Barbell): Set 1: Felt good, easy\n\n'
-          'Sets without reps, kept as a note:\nPlank: 1:00');
+      expect(push['notes'], 'Bench Press (Barbell): Set 1: Felt good, easy');
 
-      final bench = await setsOf(push['id'] as String);
-      expect(bench.map((s) => s.exerciseId).toSet(), {'seed-bench-press'});
+      final pushSets = await setsOf(push['id'] as String);
+      final bench = pushSets.where((s) => s.exerciseId == 'seed-bench-press').toList();
+      expect(bench, hasLength(3));
       expect([for (final s in bench) (s.setNumber, s.setType, s.actualReps, s.rpe)], [
         (1, SetType.warmup, 10, null),
         (2, SetType.normal, 5, 8.0),
@@ -111,46 +120,86 @@ void main() {
       expect(bench[1].actualWeight, closeTo(100 / 2.2046226218, 1e-9), reason: '100 lb in kg');
       expect(bench.first.loggedAt, DateTime(2024, 1, 15, 7, 5, 12));
       expect(bench.every((s) => s.side == null && s.supersetGroup == null), isTrue);
+      final plank = pushSets.singleWhere((s) => s.exerciseId != 'seed-bench-press');
+      expect((plank.exerciseId, plank.setNumber, plank.actualReps, plank.actualWeight,
+          plank.durationSeconds, plank.distanceM), ('fedb-Plank', 1, 0, 0.0, 60, null));
 
       final pull = await sessionNamed('Pull Day');
-      expect(pull['notes'], startsWith('Gym was busy.\nShort rests, "no" chalk.\n\n'));
-      expect(pull['notes'], endsWith('Running: 5 mi, 30:00'), reason: 'lb file: miles');
-      expect((await setsOf(pull['id'] as String)).map((s) => s.setType),
-          [SetType.normal, SetType.drop, SetType.normal, SetType.failure]);
+      expect(pull['notes'], 'Gym was busy.\nShort rests, "no" chalk.\n\n'
+          'Lat Pulldown (Cable): Slow negatives');
+      final pullSets = await setsOf(pull['id'] as String);
+      expect(pullSets.map((s) => s.setType),
+          [SetType.normal, SetType.drop, SetType.normal, SetType.failure, SetType.normal]);
+      final run = pullSets.last;
+      expect((run.actualReps, run.durationSeconds), (0, 1800));
+      expect(run.distanceM, closeTo(5 * 1609.344, 1e-6), reason: 'lb file: miles');
 
       final summaries = await importer.batches();
       expect(summaries.single.batch.fileName, 's.csv');
-      expect((summaries.single.workouts, summaries.single.sets), (3, 8));
+      expect((summaries.single.workouts, summaries.single.sets), (3, 10));
       expect(summaries.single.first, DateTime(2024, 1, 15, 7, 5, 12));
     });
 
-    test('a workout with only timed sets is left out, its sets reported', () async {
+    test('a cardio workout imports with its distance and time', () async {
       const csv = 'Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,'
           'Seconds,Notes,Workout Notes,RPE\n'
-          '2024-02-01 07:00:00,Cardio,30m,Running,1,0,0,5,1800,,,\n';
+          '2024-02-01 07:00:00,Cardio,30m,Quux Trek,1,0,0,5,1800,,,\n'
+          '2024-02-01 07:00:00,Cardio,30m,Quux Trek,2,0,0,1.25,420,,,\n';
+      final report = await importAll(csv.codeUnits);
+      expect((report.workouts, report.sets, report.workoutsWithoutSets), (1, 2, 0));
+      final sets = await setsOf((await sessionNamed('Cardio'))['id'] as String);
+      expect([for (final s in sets) (s.setNumber, s.actualReps, s.durationSeconds, s.distanceM)],
+          [(1, 0, 1800, 5000.0), (2, 0, 420, 1250.0)], reason: 'kg file: km');
+      final created = (await library()).singleWhere((e) => e.name == 'Quux Trek');
+      expect((created.isCustom, created.tracking), (true, ExerciseTracking.cardio));
+      expect((await sessionNamed('Cardio'))['notes'], isNull);
+    });
+
+    test('a workout with only weights is left out, its sets reported', () async {
+      const csv = 'Date,Workout Name,Exercise Name,Set Order,Weight,Reps\n'
+          '2024-02-01 07:00:00,Odd,Squat (Barbell),1,100,0\n';
       final exercises = await count('exercises');
       final report = await importAll(csv.codeUnits);
       expect((report.workouts, report.workoutsWithoutSets, report.setsInWorkoutsWithoutSets),
           (0, 1, 1));
-      expect(report.setsWithoutReps, 0, reason: 'kept nowhere: its workout is left out');
+      expect(report.setsKeptInNotes, 0, reason: 'kept nowhere: its workout is left out');
       expect(report.skippedRows, 1);
       expect(report.batchId, isNull, reason: 'nothing was written, so no batch is kept');
       expect(await count('import_batches'), 0);
       expect(await count('exercises'), exercises, reason: 'nothing created for it');
     });
 
-    test('an exercise with only timed sets creates nothing; the rest imports', () async {
+    test('an exercise with only timed sets is created as a hold', () async {
       const csv = 'Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,'
           'Seconds,Notes,Workout Notes,RPE\n'
           '2024-02-01 07:00:00,A,30m,Zorblax Hold,1,0,0,0,60,,,\n'
+          '2024-02-01 07:00:00,A,30m,Zorblax Hold,2,10,0,0,45,,,\n'
           '2024-02-01 07:00:00,A,30m,Squat (Barbell),1,100,5,0,0,,,\n';
       final p = await preview(csv.codeUnits);
-      expect(p.items.map((i) => i.name), ['Squat (Barbell)'], reason: 'nothing to match');
-      expect(p.setsWithoutReps, 1);
+      final hold = p.items.singleWhere((i) => i.name == 'Zorblax Hold');
+      expect((hold.sets, hold.match.suggestion.tracking), (2, ExerciseTracking.duration));
+      expect(p.setsKeptInNotes, 0);
       final report = await importer.run(ImportPlan(preview: p, choices: const {}));
-      expect((report.workouts, report.sets, report.exercisesCreated), (1, 1, 0));
-      expect((await library()).where((e) => e.name == 'Zorblax Hold'), isEmpty);
-      expect((await sessionNamed('A'))['notes'], contains('Zorblax Hold: 1:00'));
+      expect((report.workouts, report.sets, report.exercisesCreated), (1, 3, 1));
+      final created = (await library()).singleWhere((e) => e.name == 'Zorblax Hold');
+      expect(created.tracking, ExerciseTracking.duration);
+      final sets = [
+        for (final s in await setsOf((await sessionNamed('A'))['id'] as String))
+          if (s.exerciseId == created.id) s,
+      ];
+      expect([for (final s in sets) (s.setNumber, s.actualReps, s.actualWeight, s.durationSeconds)],
+          [(1, 0, 0.0, 60), (2, 0, 10.0, 45)]);
+      expect((await sessionNamed('A'))['notes'], isNull);
+    });
+
+    test('a time or distance past a day or 1,000 km is taken for a typo', () async {
+      const csv = 'Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,'
+          'Seconds,Notes,Workout Notes,RPE\n'
+          '2024-02-01 07:00:00,A,30m,Plank,1,0,0,0,90000,,,\n'
+          '2024-02-01 07:00:00,A,30m,Plank,2,0,0,0,60,,,\n'
+          '2024-02-01 07:00:00,A,30m,Running,1,0,0,1500,600,,,\n';
+      final report = await importAll(csv.codeUnits);
+      expect((report.sets, report.setsOutOfRange), (1, 2));
     });
 
     test('a fractional rep count below 1 doesn\'t stop the import', () async {
@@ -160,25 +209,28 @@ void main() {
           '2024-02-02 07:00:00,B,Squat (Barbell),1,100,5\n';
       final report = await importAll(csv.codeUnits);
       expect((report.workouts, report.sets), (2, 2), reason: 'both workouts, every real set');
-      expect(report.setsWithoutReps, 1, reason: 'kept in the notes as a weight-only set');
-      expect((await sessionNamed('A'))['notes'], contains('Squat (Barbell): 100 kg'));
+      expect(report.setsKeptInNotes, 1, reason: 'kept in the notes as a weight-only set');
+      expect((await sessionNamed('A'))['notes'],
+          'Sets without reps, time or distance, kept as a note:\nSquat (Barbell): 100 kg');
     });
 
-    test('the review counts timed sets kept in notes apart from cardio-only workouts', () async {
+    test('the review counts weight-only sets kept in notes apart from weight-only workouts',
+        () async {
       const csv = 'Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,'
           'Seconds,Notes,Workout Notes,RPE\n'
-          '2024-02-01 07:00:00,Run,30m,Running,1,0,0,5,1800,,,\n'
-          '2024-02-01 07:00:00,Run,30m,Running,2,0,0,1,300,,,\n'
+          '2024-02-01 07:00:00,Odd,30m,Squat (Barbell),1,100,0,0,0,,,\n'
+          '2024-02-01 07:00:00,Odd,30m,Squat (Barbell),2,100,0,0,0,,,\n'
           '2024-02-02 07:00:00,Legs,30m,Squat (Barbell),1,100,5,0,0,,,\n'
+          '2024-02-02 07:00:00,Legs,30m,Squat (Barbell),2,100,0,0,0,,,\n'
           '2024-02-02 07:00:00,Legs,30m,Plank,1,0,0,0,60,,,\n';
       final p = await preview(csv.codeUnits);
       expect((p.newWorkouts.length, p.importable), (2, 1));
-      expect(p.setsWithoutReps, 1, reason: 'the plank, kept in the notes');
-      expect((p.workoutsWithoutSets, p.setsInWorkoutsWithoutSets), (1, 2), reason: 'the run');
+      expect(p.setsKeptInNotes, 1, reason: 'the second squat, kept in the notes');
+      expect((p.workoutsWithoutSets, p.setsInWorkoutsWithoutSets), (1, 2), reason: 'Odd');
       final report = await importer.run(ImportPlan(preview: p, choices: const {}));
-      expect((report.workouts, report.setsWithoutReps), (1, 1));
+      expect((report.workouts, report.sets, report.setsKeptInNotes), (1, 2, 1));
       expect((report.workoutsWithoutSets, report.setsInWorkoutsWithoutSets), (1, 2));
-      expect(report.skippedRows, 2, reason: 'the run\'s sets; the plank is in the notes');
+      expect(report.skippedRows, 2, reason: "Odd's sets; the second squat is in the notes");
     });
 
     test('impossible sets are skipped and an out-of-range RPE is dropped', () async {
@@ -194,9 +246,9 @@ void main() {
   });
 
   group('Hevy', () {
-    test('supersets, Arabic names, created exercises and notes', () async {
+    test('supersets, Arabic names, created exercises, a run and notes', () async {
       final report = await importAll(_fixture('hevy_kg.csv'));
-      expect((report.workouts, report.sets), (2, 8));
+      expect((report.workouts, report.sets), (2, 9));
       expect(report.rpeDropped, 1, reason: 'RPE 11');
 
       final upper = await sessionNamed('Upper');
@@ -208,12 +260,11 @@ void main() {
 
       final legs = await sessionNamed('Legs');
       expect(legs['duration_seconds'], 50 * 60, reason: 'end − start');
-      expect(
-          legs['notes'],
-          'Quads "on fire".\nNext time: more depth\n\n'
-          'Squat (Barbell): Belt from set 2\n\n'
-          'Sets without reps, kept as a note:\nRunning (Treadmill): 3.2 km, 20:00');
+      expect(legs['notes'],
+          'Quads "on fire".\nNext time: more depth\n\nSquat (Barbell): Belt from set 2');
       final legSets = await setsOf(legs['id'] as String);
+      final run = legSets.singleWhere((s) => s.distanceM != null);
+      expect((run.actualReps, run.durationSeconds, run.distanceM), (0, 1200, 3200.0));
       expect(legSets.map((s) => s.supersetGroup).toSet(), {null, 0},
           reason: 'superset ids restart at 0 in each workout');
 
@@ -272,6 +323,318 @@ void main() {
       final strong = 'Date,Workout Name,Exercise Name,Set Order,Weight,Reps\n'
           '2025-12-22 08:00:00,Morning workout,Leg Press,1,90,12\n';
       expect((await importAll(strong.codeUnits)).workouts, 1);
+    });
+  });
+
+  group('re-importing a file imported before v6', () {
+    /// What v5 left of [csv] imported in [unit]: the sets without reps
+    /// (holds, runs) not stored but written into the notes, under the
+    /// heading v5 used, and no time or distance on any set. The notes are
+    /// v5's own output, as its tests had them.
+    Future<void> asV5Left(Map<String, String> notesByWorkout) async {
+      await db.delete('set_entries', where: 'actual_reps = 0');
+      await db.rawUpdate('UPDATE set_entries SET duration_seconds = NULL, distance_m = NULL');
+      for (final MapEntry(key: name, value: notes) in notesByWorkout.entries) {
+        await db.update('workout_sessions', {'notes': notes}, where: 'name = ?', whereArgs: [name]);
+      }
+    }
+
+    const v5Push = 'Bench Press (Barbell): Set 1: Felt good, easy\n\n'
+        'Sets without reps, kept as a note:\nPlank: 1:00';
+    const v5Pull = 'Gym was busy.\nShort rests, "no" chalk.\n\n'
+        'Lat Pulldown (Cable): Slow negatives\n\n'
+        'Sets without reps, kept as a note:\nRunning: 5 mi, 30:00';
+
+    test('the timed and distance sets kept in the notes are added once; the note goes',
+        () async {
+      final first = await importAll(_fixture('strong_classic.csv'), unit: WeightUnit.lb);
+      await asV5Left({'Push Day': v5Push, 'Pull Day': v5Pull});
+      expect(await count('set_entries'), 8, reason: 'what v5 stored');
+
+      final again = await preview(_fixture('strong_classic.csv'));
+      expect(again.newWorkouts, isEmpty);
+      expect(again.duplicates, 3);
+      expect(again.updates.map((u) => (u.workout.name, u.addedSets)),
+          [('Push Day', 1), ('Pull Day', 1)]);
+      expect(again.updateSets, 2);
+      expect(again.hasWork, isTrue);
+      expect(again.items.map((i) => (i.name, i.sets)).toSet(), {('Plank', 1), ('Running', 1)});
+      // The kg/lb question is answered by the note: "5 mi" was read in lb.
+      final report = await importer.run(ImportPlan(preview: again, choices: const {}));
+      expect((report.workouts, report.workoutsUpdated, report.setsAdded, report.setsFilled),
+          (0, 2, 2, 0));
+      expect(report.batchId, isNull, reason: 'no workouts of its own');
+      expect((await importer.batches()).map((b) => b.batch.id), [first.batchId]);
+
+      final push = await sessionNamed('Push Day');
+      expect(push['notes'], 'Bench Press (Barbell): Set 1: Felt good, easy');
+      final plank = (await setsOf(push['id'] as String)).last;
+      expect((plank.exerciseId, plank.setNumber, plank.actualReps, plank.durationSeconds),
+          ('fedb-Plank', 1, 0, 60));
+      expect(plank.loggedAt, DateTime(2024, 1, 15, 7, 5, 12));
+      final pull = await sessionNamed('Pull Day');
+      expect(pull['notes'], 'Gym was busy.\nShort rests, "no" chalk.\n\n'
+          'Lat Pulldown (Cable): Slow negatives');
+      final run = (await setsOf(pull['id'] as String)).last;
+      expect((run.actualReps, run.durationSeconds), (0, 1800));
+      expect(run.distanceM, closeTo(5 * 1609.344, 1e-6), reason: 'the unit v5 read it in');
+
+      // A third time: nothing left to add.
+      final before = (await count('set_entries'), await count('exercises'));
+      final third = await preview(_fixture('strong_classic.csv'));
+      expect(third.updates, isEmpty);
+      expect(third.items, isEmpty);
+      expect(third.hasWork, isFalse);
+      final none = await importer.run(ImportPlan(preview: third, choices: const {}));
+      expect((none.workoutsUpdated, none.setsAdded), (0, 0));
+      expect((await count('set_entries'), await count('exercises')), before);
+      expect(before.$1, 10, reason: 'as a v6 import of the file has them');
+
+      // Undo of the first import takes the added sets with its workouts.
+      await importer.undo(first.batchId!);
+      expect((await count('workout_sessions'), await count('set_entries')), (0, 0));
+    });
+
+    test('the kept paragraph is found and replaced only whole', () {
+      const p = 'Sets without reps, kept as a note:\nPlank: 1:00';
+      String? replace(String notes, [String? by]) => ImportRepository.replaceParagraph(notes, p, by);
+      expect(replace(p), isNull, reason: 'nothing left');
+      expect(replace('Felt good\n\n$p'), 'Felt good');
+      expect(replace('$p\n\nLater note'), 'Later note');
+      expect(replace('A\n\n$p\n\nB'), 'A\n\nB');
+      expect(replace('A\n\n$p', 'Kept:\nSquat: 100 kg'), 'A\n\nKept:\nSquat: 100 kg');
+      for (final edited in ['$p (easy)', '${p}0', 'x$p', '$p\nmore']) {
+        expect(ImportRepository.paragraphAt(edited, p), -1, reason: edited);
+        expect(replace(edited), edited, reason: 'left as it is');
+      }
+      expect(ImportRepository.paragraphAt('$p (easy)\n\n$p', p), '$p (easy)\n\n'.length,
+          reason: 'the second, whole one');
+    });
+
+    test('running the same review twice adds the sets once', () async {
+      await importAll(_fixture('strong_classic.csv'), unit: WeightUnit.lb);
+      await asV5Left({'Push Day': v5Push, 'Pull Day': v5Pull});
+      final again = await preview(_fixture('strong_classic.csv'));
+      await importer.run(ImportPlan(preview: again, choices: const {}));
+      final twice = await importer.run(ImportPlan(preview: again, choices: const {}));
+      expect((twice.setsAdded, twice.workoutsUpdated), (0, 0), reason: 'the note is gone');
+      expect(await count('set_entries'), 10);
+    });
+
+    test('a note the lifter has edited is left alone, and nothing is added', () async {
+      await importAll(_fixture('strong_classic.csv'), unit: WeightUnit.lb);
+      await asV5Left({
+        'Push Day': v5Push.replaceFirst('Plank: 1:00', 'Plank: 1:00 (felt easy)'),
+        'Pull Day': '$v5Pull\n\nNew shoes.',
+      });
+      final again = await preview(_fixture('strong_classic.csv'));
+      expect(again.updates.map((u) => u.workout.name), ['Pull Day'],
+          reason: 'text after the paragraph is fine; an edit inside it is not');
+      await importer.run(ImportPlan(preview: again, choices: const {}));
+      expect((await sessionNamed('Push Day'))['notes'], contains('(felt easy)'));
+      expect((await sessionNamed('Pull Day'))['notes'], 'Gym was busy.\nShort rests, "no" chalk.\n\n'
+          'Lat Pulldown (Cable): Slow negatives\n\nNew shoes.');
+      expect(await count('set_entries'), 9);
+    });
+
+    test('weight-only sets stay in the note under the new heading', () async {
+      const csv = 'Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,'
+          'Seconds,Notes,Workout Notes,RPE\n'
+          '2024-02-01 07:00:00,A,30m,Squat (Barbell),1,100,5,0,0,,,\n'
+          '2024-02-01 07:00:00,A,30m,Squat (Barbell),2,100,0,0,0,,,\n'
+          '2024-02-01 07:00:00,A,30m,Plank,1,0,0,0,45,,,\n';
+      await importAll(csv.codeUnits);
+      await asV5Left({
+        'A': 'Sets without reps, kept as a note:\nSquat (Barbell): 100 kg\nPlank: 45 s',
+      });
+      final report = await importAll(csv.codeUnits);
+      expect(report.setsAdded, 1);
+      expect((await sessionNamed('A'))['notes'],
+          'Sets without reps, time or distance, kept as a note:\nSquat (Barbell): 100 kg');
+    });
+
+    test('a set with reps gets the time v5 left off it, once', () async {
+      const csv = 'Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,'
+          'Seconds,Notes,Workout Notes,RPE\n'
+          '2024-02-01 07:00:00,A,30m,Squat (Barbell),1,100,5,0,0,,,\n'
+          '2024-02-01 07:00:00,A,30m,Squat (Barbell),2,100,5,0,40,,,\n';
+      await importAll(csv.codeUnits);
+      await asV5Left(const {});
+      final again = await preview(csv.codeUnits);
+      expect(again.updates.single.fills, hasLength(1));
+      final report = await importer.run(ImportPlan(preview: again, choices: const {}));
+      expect((report.setsFilled, report.setsAdded, report.workoutsUpdated), (1, 0, 1));
+      final sets = await setsOf((await sessionNamed('A'))['id'] as String);
+      expect([for (final s in sets) (s.setNumber, s.actualReps, s.durationSeconds)],
+          [(1, 5, null), (2, 5, 40)]);
+      expect((await preview(csv.codeUnits)).updates, isEmpty, reason: 'filled now');
+    });
+
+    test('an exercise created for added sets belongs to the import of their workout', () async {
+      const csv = 'Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,'
+          'Seconds,Notes,Workout Notes,RPE\n'
+          '2024-02-01 07:00:00,A,30m,Squat (Barbell),1,100,5,0,0,,,\n'
+          '2024-02-01 07:00:00,A,30m,Zorblax Hold,1,0,0,0,60,,,\n';
+      final first = await importAll(csv.codeUnits);
+      // v5 created nothing for the hold.
+      await asV5Left({'A': 'Sets without reps, kept as a note:\nZorblax Hold: 1:00'});
+      final created = (await library()).singleWhere((e) => e.name == 'Zorblax Hold');
+      await db.delete('exercises', where: 'id = ?', whereArgs: [created.id]);
+
+      final report = await importAll(csv.codeUnits);
+      expect((report.setsAdded, report.exercisesCreated, report.batchId), (1, 1, null));
+      final hold = (await library()).singleWhere((e) => e.name == 'Zorblax Hold');
+      expect(hold.tracking, ExerciseTracking.duration);
+      final batch = (await importer.batches()).single.batch;
+      expect(batch.id, first.batchId);
+      expect(batch.createdExerciseIds, contains(hold.id));
+
+      await importer.undo(first.batchId!);
+      expect((await library()).where((e) => e.name == 'Zorblax Hold'), isEmpty,
+          reason: "the first import's Undo takes it back with the workout");
+    });
+
+    test('with new workouts too, an exercise only the older workout uses goes to its import',
+        () async {
+      const header = 'Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,'
+          'Seconds,Notes,Workout Notes,RPE\n';
+      const old = '2024-02-01 07:00:00,A,30m,Squat (Barbell),1,100,5,0,0,,,\n'
+          '2024-02-01 07:00:00,A,30m,Zorblax Hold,1,0,0,0,60,,,\n';
+      final first = await importAll('$header$old'.codeUnits);
+      await asV5Left({'A': 'Sets without reps, kept as a note:\nZorblax Hold: 1:00'});
+      final hold = (await library()).singleWhere((e) => e.name == 'Zorblax Hold');
+      await db.delete('exercises', where: 'id = ?', whereArgs: [hold.id]);
+
+      final newer = await importAll(
+          '$header${old}2024-02-08 07:00:00,B,30m,Squat (Barbell),1,105,5,0,0,,,\n'.codeUnits);
+      expect((newer.workouts, newer.setsAdded), (1, 1));
+      final created = (await library()).singleWhere((e) => e.name == 'Zorblax Hold');
+      final batches = {for (final b in await importer.batches()) b.batch.id: b.batch};
+      expect(batches[first.batchId]!.createdExerciseIds, contains(created.id));
+      expect(batches[newer.batchId]!.createdExerciseIds, isNot(contains(created.id)));
+
+      await importer.undo(newer.batchId!);
+      expect((await library()).where((e) => e.id == created.id), hasLength(1),
+          reason: 'workout A still has its hold');
+      await importer.undo(first.batchId!);
+      expect((await library()).where((e) => e.id == created.id), isEmpty);
+    });
+  });
+
+  group('while timed sets are off (until the tracking UI lands)', () {
+    setUp(() => TimedSets.enabled = false);
+
+    test('sets without reps go into the notes as v5 wrote them', () async {
+      final p = await preview(_fixture('strong_classic.csv'));
+      final report = await importer.run(
+          ImportPlan(preview: p, choices: const {}, weightUnit: WeightUnit.lb, fileName: 's.csv'));
+      expect((report.workouts, report.sets), (3, 8), reason: 'bench ×3, squat, deadlift ×2, '
+          'pulldown ×2');
+      expect(report.setsKeptInNotes, 2, reason: 'the plank and the run, kept in notes');
+      expect(report.skippedRows, 3, reason: 'the sets kept in notes are not left out');
+      expect(await count('set_entries', 'actual_reps = 0'), 0);
+
+      final push = await sessionNamed('Push Day');
+      expect(push['notes'],
+          'Bench Press (Barbell): Set 1: Felt good, easy\n\n'
+          'Sets without reps, kept as a note:\nPlank: 1:00');
+      expect((await setsOf(push['id'] as String)).map((s) => s.exerciseId).toSet(),
+          {'seed-bench-press'});
+      final pull = await sessionNamed('Pull Day');
+      expect(pull['notes'], endsWith('Sets without reps, kept as a note:\nRunning: 5 mi, 30:00'),
+          reason: 'lb file: miles');
+      expect((await setsOf(pull['id'] as String)).map((s) => s.setType),
+          [SetType.normal, SetType.drop, SetType.normal, SetType.failure]);
+    });
+
+    test('Hevy: the run is kept in the notes', () async {
+      final report = await importAll(_fixture('hevy_kg.csv'));
+      expect((report.workouts, report.sets, report.setsKeptInNotes), (2, 8, 1));
+      expect((await sessionNamed('Legs'))['notes'],
+          endsWith('Sets without reps, kept as a note:\nRunning (Treadmill): 3.2 km, 20:00'));
+    });
+
+    test('a workout with only timed sets is left out, its sets reported', () async {
+      const csv = 'Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,'
+          'Seconds,Notes,Workout Notes,RPE\n'
+          '2024-02-01 07:00:00,Cardio,30m,Running,1,0,0,5,1800,,,\n';
+      final exercises = await count('exercises');
+      final report = await importAll(csv.codeUnits);
+      expect((report.workouts, report.workoutsWithoutSets, report.setsInWorkoutsWithoutSets),
+          (0, 1, 1));
+      expect(report.setsKeptInNotes, 0, reason: 'kept nowhere: its workout is left out');
+      expect(report.batchId, isNull);
+      expect(await count('exercises'), exercises, reason: 'nothing created for it');
+    });
+
+    test('an exercise with only timed sets creates nothing; the rest imports', () async {
+      const csv = 'Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,'
+          'Seconds,Notes,Workout Notes,RPE\n'
+          '2024-02-01 07:00:00,A,30m,Zorblax Hold,1,0,0,0,60,,,\n'
+          '2024-02-01 07:00:00,A,30m,Zorblax Trek,1,0,8,2,600,,,\n'
+          '2024-02-01 07:00:00,A,30m,Squat (Barbell),1,100,5,0,0,,,\n';
+      final p = await preview(csv.codeUnits);
+      expect(p.items.map((i) => i.name).toSet(), {'Squat (Barbell)', 'Zorblax Trek'},
+          reason: 'nothing to match for the hold');
+      expect(p.items.singleWhere((i) => i.name == 'Zorblax Trek').match.suggestion.tracking,
+          ExerciseTracking.weightReps, reason: 'only its sets with reps are stored');
+      expect(p.setsKeptInNotes, 1);
+      final report = await importer.run(ImportPlan(preview: p, choices: const {}));
+      expect((report.workouts, report.sets, report.exercisesCreated), (1, 2, 1));
+      expect((await library()).where((e) => e.name == 'Zorblax Hold'), isEmpty);
+      expect((await sessionNamed('A'))['notes'], contains('Zorblax Hold: 1:00'));
+      final trek = (await SessionRepository(db).getAllSets()).singleWhere((s) => s.actualReps == 8);
+      expect((trek.durationSeconds, trek.distanceM), (600, 2000.0),
+          reason: 'a set with reps keeps its time and distance; only no screen shows them');
+    });
+
+    test('the review counts timed sets kept in notes apart from cardio-only workouts', () async {
+      const csv = 'Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,'
+          'Seconds,Notes,Workout Notes,RPE\n'
+          '2024-02-01 07:00:00,Run,30m,Running,1,0,0,5,1800,,,\n'
+          '2024-02-01 07:00:00,Run,30m,Running,2,0,0,1,300,,,\n'
+          '2024-02-02 07:00:00,Legs,30m,Squat (Barbell),1,100,5,0,0,,,\n'
+          '2024-02-02 07:00:00,Legs,30m,Plank,1,0,0,0,60,,,\n';
+      final p = await preview(csv.codeUnits);
+      expect((p.newWorkouts.length, p.importable), (2, 1));
+      expect(p.setsKeptInNotes, 1, reason: 'the plank, kept in the notes');
+      expect((p.workoutsWithoutSets, p.setsInWorkoutsWithoutSets), (1, 2), reason: 'the run');
+      final report = await importer.run(ImportPlan(preview: p, choices: const {}));
+      expect((report.workouts, report.setsKeptInNotes), (1, 1));
+      expect(report.skippedRows, 2, reason: "the run's sets; the plank is in the notes");
+    });
+
+    test('a routine from frequent titles leaves a timed exercise out', () async {
+      final report = await importAll(_routineCsv(plank: true), routines: true);
+      expect(report.routinesCreated, 1);
+      final routine = (await RoutineRepository(db).getAll()).single;
+      final items = await RoutineRepository(db).getItems(routine.id);
+      expect(items.map((i) => i.exerciseId), ['seed-bench-press', items[1].exerciseId]);
+      expect(items.every((i) => i.targetReps > 0 && i.targetDurationSeconds == null), isTrue);
+    });
+
+    test('a re-import offers nothing; once timed sets are on, it adds what the notes kept',
+        () async {
+      await importAll(_fixture('strong_classic.csv'), unit: WeightUnit.lb);
+      final again = await preview(_fixture('strong_classic.csv'));
+      expect(again.newWorkouts, isEmpty);
+      expect(again.updates, isEmpty);
+      expect(again.hasWork, isFalse);
+      final none = await importer.run(ImportPlan(preview: again, choices: const {}));
+      expect((none.workoutsUpdated, none.setsAdded, none.setsFilled), (0, 0, 0));
+      expect(await count('set_entries'), 8);
+
+      // The notes this build wrote are v5's, so the build with the tracking
+      // UI turns them into sets.
+      TimedSets.enabled = true;
+      final later = await preview(_fixture('strong_classic.csv'));
+      expect(later.updates.map((u) => (u.workout.name, u.addedSets)),
+          [('Push Day', 1), ('Pull Day', 1)]);
+      final report = await importer.run(ImportPlan(preview: later, choices: const {}));
+      expect(report.setsAdded, 2);
+      expect((await sessionNamed('Push Day'))['notes'],
+          'Bench Press (Barbell): Set 1: Felt good, easy');
+      expect(await count('set_entries'), 10);
     });
   });
 
@@ -467,6 +830,15 @@ void main() {
       expect((await importer.batches()).single.batch.createdRoutineIds, [routine.id]);
     });
 
+    test('a timed exercise becomes an item planned by its time', () async {
+      final report = await importAll(_routineCsv(plank: true), routines: true);
+      expect(report.routinesCreated, 1);
+      final routine = (await RoutineRepository(db).getAll()).single;
+      final plank = (await RoutineRepository(db).getItems(routine.id)).last;
+      expect((plank.exerciseId, plank.targetSets, plank.targetReps, plank.targetDurationSeconds),
+          ('fedb-Plank', 2, 0, 45));
+    });
+
     test('a routine with that name already is used, not copied', () async {
       await RoutineRepository(db).save(
           Routine(id: 'push', name: 'push day', createdAt: DateTime(2026)), const []);
@@ -658,18 +1030,30 @@ void main() {
 
 /// Six Strong workouts: "Push Day" three times (bench with a warm-up, and
 /// an exercise nothing matches) and "Morning Workout" three times.
-List<int> _routineCsv() {
-  final rows = <String>['Date,Workout Name,Exercise Name,Set Order,Weight,Reps'];
+/// Push Day three times (and a generic title three times); with [plank],
+/// Push Day ends with two 45 s planks.
+List<int> _routineCsv({bool plank = false}) {
+  final rows = <String>[
+    plank
+        ? 'Date,Workout Name,Exercise Name,Set Order,Weight,Reps,Seconds'
+        : 'Date,Workout Name,Exercise Name,Set Order,Weight,Reps',
+  ];
+  final tail = plank ? ',' : '';
   for (final (day, top) in [(1, 100), (3, 100), (5, 102.5)]) {
     final date = '2024-03-0$day 18:00:00';
     rows
-      ..add('$date,Push Day,Bench Press (Barbell),W,60,8')
-      ..add('$date,Push Day,Bench Press (Barbell),1,$top,5')
-      ..add('$date,Push Day,Bench Press (Barbell),2,$top,5')
-      ..add('$date,Push Day,Bench Press (Barbell),3,${top - 2.5},5')
-      ..add('$date,Push Day,Zorblax Quux (Quantum),1,20,12')
-      ..add('$date,Push Day,Zorblax Quux (Quantum),2,20,12')
-      ..add('2024-03-0${day + 1} 07:00:00,Morning Workout,Squat (Barbell),1,100,5');
+      ..add('$date,Push Day,Bench Press (Barbell),W,60,8$tail')
+      ..add('$date,Push Day,Bench Press (Barbell),1,$top,5$tail')
+      ..add('$date,Push Day,Bench Press (Barbell),2,$top,5$tail')
+      ..add('$date,Push Day,Bench Press (Barbell),3,${top - 2.5},5$tail')
+      ..add('$date,Push Day,Zorblax Quux (Quantum),1,20,12$tail')
+      ..add('$date,Push Day,Zorblax Quux (Quantum),2,20,12$tail');
+    if (plank) {
+      rows
+        ..add('$date,Push Day,Plank,1,0,0,45')
+        ..add('$date,Push Day,Plank,2,0,0,45');
+    }
+    rows.add('2024-03-0${day + 1} 07:00:00,Morning Workout,Squat (Barbell),1,100,5$tail');
   }
   return '${rows.join('\n')}\n'.codeUnits;
 }

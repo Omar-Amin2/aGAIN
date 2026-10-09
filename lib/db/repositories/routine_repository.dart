@@ -2,6 +2,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../models/routine.dart';
 import '../../models/routine_exercise.dart';
+import '../schema.dart';
 
 class RoutineRepository {
   RoutineRepository(this._db);
@@ -59,10 +60,12 @@ class RoutineRepository {
   ///
   /// Uses UPDATE-then-INSERT rather than `INSERT OR REPLACE`: REPLACE deletes
   /// the parent row first, which would cascade into sessions' routine_id.
+  /// A blank name throws an [ArgumentError] ([Schema.dartChecks]).
   Future<void> save(Routine routine, List<RoutineExercise> exercises) {
     assert(exercises.every((e) => e.routineId == routine.id),
         'Every item must belong to the routine being saved');
     return _db.transaction((txn) async {
+      Schema.checkRow(routines, {'name': routine.name});
       final updated = await txn.update(
         routines,
         {'name': routine.name},

@@ -2,12 +2,15 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/config/timed_sets.dart';
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/exercise_tracking.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
+import 'package:workout_tracker/models/set_plan.dart';
 import 'package:workout_tracker/services/photo_service.dart';
 import 'package:workout_tracker/services/routine_share.dart';
 import 'package:workout_tracker/state/library_store.dart';
@@ -71,7 +74,7 @@ void main() {
       expect(shared.fileName, 'Push Day.wtroutine');
       final json = jsonDecode(utf8.decode(shared.encodeFile())) as Map<String, Object?>;
       expect(json['format'], SharedRoutine.format);
-      expect(json['version'], SharedRoutine.version);
+      expect(json['version'], 1, reason: 'nothing in it needs version 2, so older phones read it');
       expect(json['weights'], isFalse);
       expect(jsonEncode(json), isNot(contains('weight_kg')));
 
@@ -117,7 +120,8 @@ void main() {
       expect(() => SharedRoutine.decode('Hello! Here is my routine'), refused());
       expect(() => SharedRoutine.decode('{"format": "other"}'), refused());
       expect(() => SharedRoutine.decode('{not json'), refused());
-      expect(() => SharedRoutine.decode(jsonEncode({...json, 'version': 2})), refused(tooNew: true));
+      expect(() => SharedRoutine.decode(jsonEncode({...json, 'version': SharedRoutine.version + 1})),
+          refused(tooNew: true));
       expect(() => SharedRoutine.decode(jsonEncode({...json, 'exercises': []})), refused());
       expect(() => SharedRoutine.decode(jsonEncode({...json, 'name': '  '})), refused());
       final line = good.encodeText(WeightUnit.kg).split('\n').last;
@@ -201,6 +205,131 @@ void main() {
       });
       expect(made, 1);
       expect(items.map((i) => i.exerciseId).toSet(), hasLength(1));
+    });
+  });
+
+  group('schema v6 items (version 2)', () {
+    // As once the tracking UI lands; the last test checks this build.
+    setUp(() => TimedSets.enabled = true);
+    tearDown(() => TimedSets.enabled = false);
+
+    /// A custom hold (logged by time) the recipient doesn't have.
+    const wallSit = Exercise(
+      id: '7f1c2a9e-0000-4000-8000-000000000002',
+      name: 'Wall Sit',
+      muscleGroup: 'Legs',
+      equipmentType: 'Bodyweight',
+      isCustom: true,
+      tracking: ExerciseTracking.duration,
+    );
+    final plan = SetPlan(const [
+      PlannedSet(reps: 5, percent: 65),
+      PlannedSet(reps: 5, percent: 75),
+      PlannedSet(reps: 5, percent: 85, amrap: true),
+    ]);
+    final items = [
+      RoutineExercise(
+        id: 'w0', routineId: 'push', exerciseId: 'seed-back-squat', targetSets: 3, targetReps: 5,
+        targetWeight: 0, orderInRoutine: 0, restSeconds: 180, setPlan: plan, trainingMaxKg: 140,
+      ),
+      const RoutineExercise(
+        id: 'w1', routineId: 'push', exerciseId: '7f1c2a9e-0000-4000-8000-000000000002',
+        targetSets: 3, targetReps: 0, targetWeight: 0, orderInRoutine: 1, restSeconds: 60,
+        targetDurationSeconds: 45,
+      ),
+      const RoutineExercise(
+        id: 'w2', routineId: 'push', exerciseId: 'seed-leg-press', targetSets: 1, targetReps: 0,
+        targetWeight: 0, orderInRoutine: 2, restSeconds: 0, targetDistanceM: 5000,
+        targetDurationSeconds: 1500,
+      ),
+    ];
+    Map<String, Exercise> sharer() => {...library.byId, wallSit.id: wallSit};
+
+    test('a set plan, a training max and timed targets need version 2, and survive it', () {
+      final shared = SharedRoutine.of(_routine, items, sharer(), includeWeights: true);
+      final json = jsonDecode(utf8.decode(shared.encodeFile())) as Map<String, Object?>;
+      expect(json['version'], 2);
+      final back = SharedRoutine.decode(utf8.decode(shared.encodeFile()));
+      final [squat, hold, run] = back.exercises;
+      expect((squat.setPlan, squat.trainingMaxKg, squat.reps), (plan, 140.0, 5));
+      expect((hold.reps, hold.durationSeconds, hold.distanceM, hold.tracking),
+          (0, 45, null, ExerciseTracking.duration));
+      expect((run.reps, run.durationSeconds, run.distanceM), (0, 1500, 5000.0));
+    });
+
+    test('without weights the training max stays out; the plan goes', () {
+      final shared = SharedRoutine.of(_routine, items, sharer());
+      final back = SharedRoutine.decode(shared.encodeText(WeightUnit.kg));
+      expect(jsonEncode(shared.toJson()), isNot(contains('training_max_kg')));
+      expect((back.exercises.first.setPlan, back.exercises.first.trainingMaxKg), (plan, null));
+    });
+
+    test('the message reads a plan, a hold and a run', () {
+      final lines = SharedRoutine.of(_routine, items, sharer(), includeWeights: true)
+          .encodeText(WeightUnit.kg)
+          .split('\n');
+      expect(lines[1], '1. Back Squat: 3 sets of 5 · 5 · 5+ at 85% of 140 kg, rest 3:00');
+      expect(lines[2], '2. Wall Sit: 3 × 0:45, rest 1:00');
+      expect(lines[3], '3. Leg Press: 1 × 5 km in 25:00, no rest');
+    });
+
+    test('added on another phone: the items keep them, a new hold is created as a hold', () async {
+      final shared = SharedRoutine.decode(utf8.decode(
+          SharedRoutine.of(_routine, items, sharer(), includeWeights: true).encodeFile()));
+      final (routine, added) = await RoutineShareImport.plan(shared, library.all).build((spec) =>
+          library.addCustom(
+              name: spec.name,
+              muscleGroup: spec.muscleGroup,
+              equipmentType: spec.equipment,
+              tracking: spec.tracking));
+      await routines.save(routine, added);
+      final saved = routines.itemsFor(routine.id);
+      List<Object?> v6(RoutineExercise i) =>
+          [i.targetReps, i.targetDurationSeconds, i.targetDistanceM, i.setPlan, i.trainingMaxKg];
+      expect([for (final i in saved) v6(i)], [for (final i in items) v6(i)]);
+      final created = library.find(saved[1].exerciseId)!;
+      expect((created.name, created.isCustom, created.tracking),
+          ('Wall Sit', true, ExerciseTracking.duration));
+    });
+
+    test('0 reps only with a time or distance; a bad plan or training max is dropped', () {
+      final back = SharedRoutine.fromJson({
+        'format': SharedRoutine.format,
+        'version': 2,
+        'name': 'Hand edited',
+        'weights': true,
+        'exercises': [
+          {'name': 'Plank', 'sets': 3, 'reps': 0},
+          {'name': 'Plank', 'sets': 3, 'reps': 0, 'duration_seconds': 999999},
+          {'name': 'Row', 'sets': 1, 'reps': 0, 'distance_m': -5},
+          {
+            'name': 'Squat', 'sets': 3, 'reps': 5, 'training_max_kg': -1,
+            'set_plan': [{'reps': 5, 'pct': 65}, {'reps': 0}],
+          },
+          {'name': 'Bench', 'sets': 3, 'reps': 5, 'tracking': 'juggling'},
+        ],
+      });
+      final [noTime, long, noDistance, squat, bench] = back.exercises;
+      expect((noTime.reps, noTime.durationSeconds), (1, null), reason: 'nothing to aim at: 1 rep');
+      expect((long.reps, long.durationSeconds), (0, ExerciseTracking.maxDurationSeconds));
+      expect((noDistance.reps, noDistance.distanceM), (1, null));
+      expect((squat.setPlan, squat.trainingMaxKg), (null, null), reason: 'one bad set: no plan');
+      expect(bench.tracking, ExerciseTracking.weightReps);
+    });
+
+    test('while timed sets are off, a timed target asks for an update; a plan alone is added',
+        () {
+      TimedSets.enabled = false;
+      final timed = SharedRoutine.of(_routine, items, sharer(), includeWeights: true);
+      expect(
+          () => SharedRoutine.decode(utf8.decode(timed.encodeFile())),
+          throwsA(isA<RoutineShareException>()
+              .having((e) => e.tooNew, 'tooNew', isTrue)
+              .having((e) => e.message, 'message', contains('timed or distance targets'))));
+      final planOnly = SharedRoutine.of(_routine, items.take(1).toList(), sharer(),
+          includeWeights: true);
+      final back = SharedRoutine.decode(utf8.decode(planOnly.encodeFile()));
+      expect((back.exercises.single.setPlan, back.exercises.single.trainingMaxKg), (plan, 140.0));
     });
   });
 }

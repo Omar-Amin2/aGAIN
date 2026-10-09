@@ -1,12 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/exercise_tracking.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/program.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/set_plan.dart';
 import 'package:workout_tracker/models/set_type.dart';
 import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/utils/units.dart';
 
 void main() {
   group('SetType', () {
@@ -148,6 +151,84 @@ void main() {
           {'id': 'x', 'name': 'Squat', 'muscle_group': 'Legs', 'equipment_type': 'Barbell'});
       expect((e.isCustom, e.level, e.archivedAt, e.isArchived), (false, null, null, false));
     });
+
+    test('v6 fields: defaults, a row round trip and copyWith', () {
+      expect((squat.tracking, squat.bodyweightFactor, squat.loadCount, squat.unitOverride),
+          (ExerciseTracking.weightReps, 0.0, 1, null));
+      expect([squat.primaryMuscles, squat.secondaryMuscles], [isEmpty, isEmpty]);
+      final row = squat.toMap();
+      expect((row['tracking'], row['bodyweight_factor'], row['load_count'], row['primary_muscles'],
+          row['secondary_muscles'], row['unit_override']), ('weightReps', 0.0, 1, null, null, null),
+          reason: "the columns' defaults, written out");
+
+      final dips = squat.copyWith(
+        tracking: ExerciseTracking.bodyweight,
+        bodyweightFactor: 1,
+        loadCount: 2,
+        primaryMuscles: const ['triceps'],
+        secondaryMuscles: const ['chest', 'shoulders'],
+        unitOverride: () => WeightUnit.lb,
+      );
+      expect(dips.toMap(), {
+        ...row,
+        'tracking': 'bodyweight',
+        'bodyweight_factor': 1.0,
+        'load_count': 2,
+        'primary_muscles': '["triceps"]',
+        'secondary_muscles': '["chest","shoulders"]',
+        'unit_override': 'lb',
+      });
+      final back = Exercise.fromMap(dips.toMap());
+      expect(back.toMap(), dips.toMap());
+      expect(back.primaryMuscles, ['triceps']);
+      expect(back.secondaryMuscles, ['chest', 'shoulders']);
+      expect(dips.copyWith(unitOverride: () => null).unitOverride, isNull);
+      expect(dips.copyWith(name: 'Ring Dips').tracking, ExerciseTracking.bodyweight,
+          reason: 'copyWith keeps the v6 fields');
+    });
+
+    test('v6 columns read leniently: a bad value is the default, never a crash', () {
+      final base = squat.toMap();
+      final e = Exercise.fromMap({
+        ...base,
+        'tracking': 'juggling',
+        'bodyweight_factor': 3,
+        'load_count': 7,
+        'primary_muscles': '[chest',
+        'secondary_muscles': '{"a":1}',
+        'unit_override': 'stone',
+      });
+      expect((e.tracking, e.bodyweightFactor, e.loadCount, e.unitOverride),
+          (ExerciseTracking.weightReps, 1.0, 1, null));
+      expect([e.primaryMuscles, e.secondaryMuscles], [isEmpty, isEmpty]);
+      expect(Exercise.fromMap({...base, 'primary_muscles': '["lats", 3]'}).primaryMuscles, ['lats']);
+    });
+  });
+
+  group('ExerciseTracking', () {
+    test('stored names are the CHECK vocabulary; anything else is null', () {
+      expect(ExerciseTracking.values.map((t) => t.dbName),
+          ['weightReps', 'bodyweight', 'assisted', 'duration', 'cardio']);
+      expect(ExerciseTracking.fromDbName('cardio'), ExerciseTracking.cardio);
+      expect(ExerciseTracking.fromDbName('weight_reps'), isNull);
+      expect(ExerciseTracking.fromDbName(null), isNull);
+    });
+
+    test('what each one logs and counts (logging.md §2.6, §14, §17)', () {
+      Map<ExerciseTracking, List<Object?>> table() => {
+            for (final t in ExerciseTracking.values)
+              t: [t.usesReps, t.usesWeight, t.weightIsOptional, t.weightLabel, t.usesDuration,
+                t.usesDistance, t.usesBodyweight, t.countsForVolume, t.countsAsHardSet],
+          };
+      expect(table(), {
+        ExerciseTracking.weightReps: [true, true, false, 'Weight', false, false, false, true, true],
+        ExerciseTracking.bodyweight: [true, true, true, 'Added', false, false, true, true, true],
+        ExerciseTracking.assisted: [true, true, false, 'Assistance', false, false, true, true, true],
+        ExerciseTracking.duration: [false, true, true, 'Added', true, false, false, false, true],
+        ExerciseTracking.cardio: [false, false, false, null, true, true, false, false, false],
+      });
+      expect(ExerciseTracking.values.map((t) => t.label).toSet(), hasLength(5));
+    });
   });
 
   group('RoutineExercise', () {
@@ -179,6 +260,54 @@ void main() {
       expect(full.copyWith(targetWeight: 62.5).toMap(), {...full.toMap(), 'target_weight': 62.5});
       final cleared = full.copyWith(targetRpe: () => null, progression: () => null);
       expect((cleared.targetRpe, cleared.progression, cleared.warmupSets), (null, null, 2));
+    });
+
+    test('v6 targets: a timed and a distance target round trip and copyWith keeps them', () {
+      final hold = item.copyWith(targetReps: 0, targetDurationSeconds: () => 60);
+      final run = item.copyWith(
+          targetReps: 0, targetDurationSeconds: () => 1500, targetDistanceM: () => 5000);
+      for (final i in [hold, run]) {
+        expect(RoutineExercise.fromMap(i.toMap()).toMap(), i.toMap());
+      }
+      expect((run.toMap()['target_duration_seconds'], run.toMap()['target_distance_m']),
+          (1500, 5000.0));
+      expect(run.copyWith(targetSets: 2).targetDistanceM, 5000);
+      expect(run.copyWith(targetDistanceM: () => null).targetDistanceM, isNull);
+      final old = RoutineExercise.fromMap({...item.toMap()}
+        ..remove('target_duration_seconds')
+        ..remove('target_distance_m')
+        ..remove('set_plan')
+        ..remove('training_max_kg'));
+      expect((old.targetDurationSeconds, old.targetDistanceM, old.setPlan, old.trainingMaxKg),
+          (null, null, null, null));
+    });
+
+    test('a time or distance of 0 is written as none: the columns hold above 0 or NULL', () {
+      final zero = item.copyWith(targetDurationSeconds: () => 0, targetDistanceM: () => 0);
+      expect((zero.toMap()['target_duration_seconds'], zero.toMap()['target_distance_m']),
+          (null, null));
+    });
+
+    test('a stored set plan is written back as it was until it is replaced', () {
+      // A newer build's plan: a key this build doesn't know, and one it
+      // refuses (more sets than it allows).
+      const newer = '[{"reps":5,"pct":85,"amrap":true,"tempo":"31X1"}]';
+      final tooLong = '[${List.filled(SetPlan.maxSets + 1, '{"reps":3}').join(',')}]';
+      for (final text in [newer, tooLong]) {
+        final read = RoutineExercise.fromMap({...item.toMap(), 'set_plan': text});
+        expect(read.toMap()['set_plan'], text);
+        final edited = read.copyWith(targetSets: 5, supersetGroup: () => 0);
+        expect(edited.toMap()['set_plan'], text, reason: 'an edit of something else keeps it');
+        final grouped = RoutineExercise.withSupersets([edited, item], [7, 7]).first;
+        expect((grouped.supersetGroup, grouped.toMap()['set_plan']), (0, text));
+        expect(read.copyWith(setPlan: () => null).toMap()['set_plan'], isNull,
+            reason: 'cleared on purpose');
+      }
+      final read = RoutineExercise.fromMap({...item.toMap(), 'set_plan': newer});
+      expect(read.setPlan, SetPlan(const [PlannedSet(reps: 5, percent: 85, amrap: true)]));
+      final replaced = read.copyWith(setPlan: () => SetPlan(const [PlannedSet(reps: 3)]));
+      expect(replaced.toMap()['set_plan'], '[{"reps":3}]');
+      expect(RoutineExercise.fromMap(item.toMap()).toMap()['set_plan'], isNull);
     });
 
     test('reads rows from before v4 with neutral values', () {
@@ -217,6 +346,28 @@ void main() {
           setType: SetType.drop, loggedAt: () => DateTime(2026, 9, 1), occurrence: 1);
       expect(logged.copyWith(actualReps: 6).toMap(), {...logged.toMap(), 'actual_reps': 6});
       expect(logged.copyWith(loggedAt: () => null).loggedAt, isNull);
+    });
+
+    test('a hold and a run: time and distance round trip; older rows have neither', () {
+      final hold = set.copyWith(actualReps: 0, actualWeight: 10, durationSeconds: () => 45);
+      final run = set.copyWith(
+          actualReps: 0, actualWeight: 0, durationSeconds: () => 1530, distanceM: () => 5200);
+      expect((hold.toMap()['duration_seconds'], hold.toMap()['distance_m']), (45, null));
+      for (final s in [hold, run]) {
+        expect(SetEntry.fromMap(s.toMap()).toMap(), s.toMap());
+      }
+      expect(SetEntry.fromMap({...run.toMap(), 'distance_m': 5200}).distanceM, 5200.0,
+          reason: 'an integer distance reads as a double');
+      expect(run.copyWith(actualReps: 1).distanceM, 5200, reason: 'copyWith keeps them');
+      expect(run.copyWith(distanceM: () => null).distanceM, isNull);
+      final old = SetEntry.fromMap({...set.toMap()}..remove('duration_seconds')..remove('distance_m'));
+      expect((old.durationSeconds, old.distanceM), (null, null));
+      expect([set.hasMetric, hold.hasMetric, run.hasMetric], [true, true, true]);
+      expect(set.copyWith(actualReps: 0).hasMetric, isFalse, reason: 'the metric CHECK refuses it');
+      expect(hold.volume, 0, reason: 'no reps, no load volume');
+      final zero = set.copyWith(durationSeconds: () => 0, distanceM: () => 0);
+      expect((zero.toMap()['duration_seconds'], zero.toMap()['distance_m']), (null, null),
+          reason: 'not timed is stored one way: NULL');
     });
   });
 

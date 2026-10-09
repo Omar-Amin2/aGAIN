@@ -3,9 +3,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/db/database_helper.dart';
 import 'package:workout_tracker/db/demo_seeder.dart';
+import 'package:workout_tracker/db/repositories/body_measurement_repository.dart';
 import 'package:workout_tracker/db/repositories/import_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
+import 'package:workout_tracker/models/body_measurement.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/set_type.dart';
@@ -136,5 +138,18 @@ void main() {
     await imports.undo(batch.batch.id);
     expect(await SessionRepository(h.db).getSessions(), hasLength(21));
     expect(await RoutineRepository(h.db).getAll(), hasLength(3), reason: 'not created by it');
+  });
+
+  test('the demo lifter has weighed in every other week, this morning last', () async {
+    final h = await DatabaseHelper.open(factory: databaseFactoryFfi, path: inMemoryDatabasePath);
+    addTearDown(h.close);
+    final now = DateTime(2026, 9, 30, 12);
+    await DemoSeeder(h.db).seedIfEmpty(now: now);
+    final body = BodyMeasurementRepository(h.db);
+    final weights = await body.list(kind: MeasurementKind.weight, newestFirst: false);
+    expect(weights.map((m) => m.value), DemoSeeder.weighIns);
+    expect(weights.last.measuredAt, DateTime(2026, 9, 30, 7, 30));
+    expect(weights.first.measuredAt, DateTime(2026, 8, 19, 7, 30), reason: 'six weeks before');
+    expect((await body.latestPerKind()).keys, [MeasurementKind.weight]);
   });
 }

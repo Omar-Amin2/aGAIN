@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../config/rest_limits.dart';
+import '../config/timed_sets.dart';
 import '../models/rest_plan.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
@@ -295,7 +296,9 @@ class RoutineChangeSet {
         ));
       }
       final target = todaysTarget(mine);
-      if (target != null) {
+      // A day of holds or runs (no reps) has no weight × reps to propose;
+      // 0 reps on a reps target would break the item's metric CHECK.
+      if (target != null && target.reps > 0) {
         // A rep range keeps its reps; only the weight can move.
         final reps = item.hasRange ? item.targetReps : target.reps;
         final moved = (target.weightKg - item.targetWeight).abs() > PrService.epsilonKg;
@@ -557,16 +560,56 @@ class RoutineChangeSet {
     // Only warm-ups or drops: one set, as the last of them was done.
     final target = todaysTarget(sets) ??
         (reps: sets.last.actualReps, weightKg: sets.last.actualWeight);
+    // A hold or a run (no reps): planned by its time and distance instead,
+    // once the builder and the workout screen can take such an item
+    // ([TimedSets]); until then by reps, as before v6.
+    final timed = target.reps > 0 || !TimedSets.enabled ? null : todaysTimedTarget(sets);
     return RoutineExercise(
       id: id,
       routineId: routineId,
       exerciseId: exerciseId,
       targetSets: math.max(1, working),
-      targetReps: math.max(1, target.reps),
+      targetReps: timed != null ? 0 : math.max(1, target.reps),
       targetWeight: math.max(0, target.weightKg),
       orderInRoutine: order,
       restSeconds: RestLimits.clamp(restSeconds),
       warmupSets: math.min(setsOf(sets, (t) => t == SetType.warmup), RoutineExercise.maxWarmupSets),
+      targetDurationSeconds: timed?.durationSeconds,
+      targetDistanceM: timed?.distanceM,
+    );
+  }
+
+  /// The day's timed target for an exercise logged without reps (a hold, a
+  /// run): the most frequent time and distance of its working sets (of all
+  /// its sets when none is a working set), the longer on a tie. Null when no
+  /// set has a time or a distance.
+  static ({int? durationSeconds, double? distanceM})? todaysTimedTarget(Iterable<SetEntry> sets) {
+    final timed = [
+      for (final s in sets)
+        if (s.actualReps == 0 && ((s.durationSeconds ?? 0) > 0 || (s.distanceM ?? 0) > 0)) s,
+    ];
+    final working = [for (final s in timed) if (s.setType.countsTowardTarget) s];
+    final pool = working.isEmpty ? timed : working;
+    if (pool.isEmpty) return null;
+    final counts = <(int, int), int>{};
+    for (final s in pool) {
+      final key = (s.durationSeconds ?? 0, ((s.distanceM ?? 0) * 100).round());
+      counts[key] = (counts[key] ?? 0) + 1;
+    }
+    final best = (counts.entries.toList()
+          ..sort((a, b) {
+            final byCount = b.value.compareTo(a.value);
+            if (byCount != 0) return byCount;
+            final byDistance = b.key.$2.compareTo(a.key.$2);
+            return byDistance != 0 ? byDistance : b.key.$1.compareTo(a.key.$1);
+          }))
+        .first
+        .key;
+    final s = pool.firstWhere(
+        (s) => (s.durationSeconds ?? 0) == best.$1 && ((s.distanceM ?? 0) * 100).round() == best.$2);
+    return (
+      durationSeconds: (s.durationSeconds ?? 0) > 0 ? s.durationSeconds : null,
+      distanceM: (s.distanceM ?? 0) > 0 ? s.distanceM : null,
     );
   }
 }
