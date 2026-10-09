@@ -14,14 +14,17 @@
 /// its overrides: add a value instead.
 enum Feature {
   /// The rest controls past the routine-level stepper: in a workout, the
-  /// card's rest chip and its sheet (the rest bar's ±15 and Skip always
-  /// show); in the builder, rest per exercise and the per-set strip
+  /// card's rest row as a control that opens its rest sheet (without the
+  /// flag the row is text) and the rest panel's Keep (its ±15 and Skip
+  /// always show); in the builder, rest per exercise and the per-set strip
   /// (roadmap §3.14). Off for Beginners.
   restControls,
 
-  /// The builder's advanced targets: the rep-range max field, the
-  /// progression rule picker (Auto / Linear / Rep range / RPE / Off) and the
-  /// target RPE. Off for Beginners.
+  /// The builder's advanced targets: the REPS header's rep range (H16),
+  /// and P5b's progression rule picker (Auto / Linear / Rep range / RPE /
+  /// Off) and target RPE. Without it new routine exercises get a fixed
+  /// count and no target RPE, and a stored range shows read-only. Off for
+  /// Beginners.
   builderAdvanced,
 
   /// A set's badge opens the set type chips (warm-up, drop, failure).
@@ -44,6 +47,37 @@ enum Feature {
   /// new targets with an undo line. Otherwise suggestions wait for a tap.
   /// On for Beginners only.
   autoApplyProgression;
+
+  /// Its name in Training settings.
+  String get title => switch (this) {
+        restControls => 'Rest controls',
+        builderAdvanced => 'Advanced targets',
+        setTypePicker => 'Set types',
+        strengthCharts => 'Strength charts',
+        formCues => 'Form tips',
+        autoApplyProgression => 'Automatic weight increases',
+      };
+
+  /// What it shows, under [title] in Training settings.
+  String get description => switch (this) {
+        restControls => "Rest per exercise and per set, and changing a workout's rest from its card",
+        builderAdvanced => 'Rep ranges, the progression rule and target RPE in the routine builder',
+        setTypePicker => "Tap a set's number to mark it warm-up, drop or failure",
+        strengthCharts => 'Muscle-group and estimated 1RM charts in Trends',
+        formCues => 'A one-line cue and "More tips" on each exercise in a workout',
+        autoApplyProgression => 'Your next workout starts at the new weight, with Undo',
+      };
+
+  /// What a level change shows or hides, in the switch sheet's lists ("You'll
+  /// see: rep ranges, RPE, rest per exercise…").
+  String get shortName => switch (this) {
+        restControls => 'rest per exercise',
+        builderAdvanced => 'rep ranges, RPE',
+        setTypePicker => 'set types',
+        strengthCharts => 'strength charts',
+        formCues => 'form tips',
+        autoApplyProgression => 'automatic weight increases',
+      };
 
   /// The feature stored as [value]; null for anything else, such as a flag
   /// a newer build wrote.

@@ -1,12 +1,16 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../models/program.dart';
 import '../models/routine.dart';
 import '../services/next_workout.dart';
+import '../services/routine_sections.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
+import '../state/routine_sections_store.dart';
 import '../state/routine_store.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
@@ -17,6 +21,7 @@ import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
+import '../widgets/program_sheets.dart';
 import '../widgets/routine_share_sheets.dart';
 import 'exercise_library_view.dart';
 import 'routine_builder_screen.dart';
@@ -88,8 +93,11 @@ class RoutinesFab extends StatelessWidget {
 }
 
 /// Screen 4: Routines | Exercises. Routines lists, starts, reorders and
-/// manages the lifter's routines; Exercises is the library, which used to
-/// hide behind an unlabelled book icon.
+/// manages the lifter's routines, in Hevy's collapsible sections (H15):
+/// the program running, ended programs, the lifter's folders, then "My
+/// routines". Exercises is the library, which used to hide behind an
+/// unlabelled book icon. The header's ⋯ opens the starter plans (Hevy's
+/// Explore › Programs).
 class RoutinesScreen extends StatefulWidget {
   const RoutinesScreen({super.key, this.controller});
 
@@ -128,6 +136,7 @@ class _RoutinesScreenState extends State<RoutinesScreen> {
               title: 'Routines',
               subtitle: count == 0 ? null : plural(count, 'saved routine'),
               actions: [
+                const _RoutinesMenu(),
                 if (!RoutinesFab.shown)
                   ValueListenableBuilder(
                     valueListenable: controller.section,
@@ -224,14 +233,34 @@ class _SectionSyncState extends State<_SectionSync> {
   Widget build(BuildContext context) => widget.child;
 }
 
+/// The routines in sections (hevy-reference H15, [RoutineSection.group]):
+/// a header per section that collapses it (the state is kept in
+/// [RoutineSectionsStore]), and the section's cards in a
+/// [SliverReorderableList] of their own, so a drag reorders within its
+/// section: a program's days by `program_day` (Up next follows), the rest
+/// by `routines.position`.
 class _RoutineList extends StatelessWidget {
   const _RoutineList({required this.bottomPadding});
 
   final double bottomPadding;
 
-  Future<void> _reorder(BuildContext context, List<String> ids) async {
+  /// Moves the card at [from] to [to] within [section] and saves the order.
+  Future<void> _reorder(BuildContext context, RoutineSection section, int from, int to) async {
+    final store = context.read<RoutineStore>();
+    final ids = [for (final r in section.routines) r.id];
+    ids.insert(to, ids.removeAt(from));
     try {
-      await context.read<RoutineStore>().reorder(ids);
+      if (section.program case final program?) {
+        await store.reorderProgram(program.id, ids);
+      } else {
+        // The section's routines take its slots in the whole list, in
+        // their new order; every other routine keeps its place.
+        final members = ids.toSet();
+        var next = 0;
+        await store.reorder([
+          for (final r in store.routines) members.contains(r.id) ? ids[next++] : r.id,
+        ]);
+      }
     } catch (_) {
       if (context.mounted) showSnack(context, 'Couldn\'t save the new order.');
     }
@@ -239,7 +268,9 @@ class _RoutineList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final routines = context.watch<RoutineStore>().routines;
+    final store = context.watch<RoutineStore>();
+    final routines = store.routines;
+    final sectionsStore = context.read<RoutineSectionsStore>();
     final lastDone = NextWorkout.lastDoneByRoutine(context.watch<HistoryStore>().sessions);
     return LayoutBuilder(builder: (context, c) {
       // One column of cards, at most 720 wide; the margins still scroll.
@@ -257,38 +288,215 @@ class _RoutineList extends StatelessWidget {
               onAction: () => openRoutineBuilder(context),
             ),
             const SizedBox(height: AppSpacing.sm),
+            Center(
+              child: AdaptiveTextButton(
+                label: 'Browse starter plans',
+                onPressed: () => choosePlan(context),
+              ),
+            ),
             const _AddSharedRoutine(),
           ],
         );
       }
-      return ReorderableListView.builder(
-        padding: EdgeInsets.fromLTRB(side, AppSpacing.md, side, bottomPadding),
-        // A handle on each card, and a long press anywhere on it.
-        buildDefaultDragHandles: false,
-        itemCount: routines.length,
-        footer: const _AddSharedRoutine(),
-        onReorderItem: (from, to) {
-          final ids = [for (final r in routines) r.id];
-          ids.insert(to, ids.removeAt(from));
-          _reorder(context, ids);
-        },
-        proxyDecorator: (child, _, animation) => ScaleTransition(
-          scale: Tween(begin: 1.0, end: 1.02).animate(animation),
-          child: Material(type: MaterialType.transparency, child: child),
-        ),
-        itemBuilder: (context, i) {
-          final r = routines[i];
-          return Padding(
-            key: ValueKey(r.id),
-            padding: const EdgeInsets.only(bottom: AppSpacing.md),
-            child: ReorderableDelayedDragStartListener(
-              index: i,
-              child: _RoutineCard(routine: r, index: i, lastDone: lastDone[r.id]),
-            ),
+      return ValueListenableBuilder(
+        valueListenable: sectionsStore.listenable(),
+        builder: (context, _, _) {
+          final sections = RoutineSection.group(routines, store.programs);
+          SliverPadding sides(Widget sliver, {double top = 0, double bottom = 0}) => SliverPadding(
+                padding: EdgeInsets.fromLTRB(side, top, side, bottom),
+                sliver: sliver,
+              );
+          final slivers = <Widget>[];
+          for (final (i, section) in sections.indexed) {
+            final collapsed =
+                sectionsStore.isCollapsed(section.key, byDefault: section.collapsedByDefault);
+            slivers.add(sides(
+              top: i == 0 ? AppSpacing.sm : 0,
+              SliverToBoxAdapter(
+                child: _SectionHeader(
+                  section: section,
+                  collapsed: collapsed,
+                  onToggle: () => sectionsStore.setCollapsed(section.key, !collapsed,
+                      byDefault: section.collapsedByDefault),
+                ),
+              ),
+            ));
+            if (collapsed) continue;
+            slivers.add(sides(SliverReorderableList(
+              itemCount: section.routines.length,
+              onReorderItem: (from, to) => _reorder(context, section, from, to),
+              proxyDecorator: (child, _, animation) => ScaleTransition(
+                scale: Tween(begin: 1.0, end: 1.02).animate(animation),
+                child: Material(type: MaterialType.transparency, child: child),
+              ),
+              itemBuilder: (context, k) {
+                final r = section.routines[k];
+                return Padding(
+                  key: ValueKey(r.id),
+                  padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                  // A handle on each card, and a long press anywhere on it.
+                  child: ReorderableDelayedDragStartListener(
+                    index: k,
+                    child: _RoutineCard(routine: r, index: k, lastDone: lastDone[r.id]),
+                  ),
+                );
+              },
+            )));
+          }
+          return CustomScrollView(
+            slivers: [
+              ...slivers,
+              sides(const SliverToBoxAdapter(child: _AddSharedRoutine()), bottom: bottomPadding),
+            ],
           );
         },
       );
     });
+  }
+}
+
+enum _SectionAction { details, end }
+
+/// A section's header: "▾ Starter Full Body · 2", what the section is
+/// (the plan running, when an ended one ended), and for a program its ⋯:
+/// Program details, and End program while it runs. A tap on the title
+/// collapses or opens the section.
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.section, required this.collapsed, required this.onToggle});
+
+  final RoutineSection section;
+  final bool collapsed;
+  final VoidCallback onToggle;
+
+  String? get _subtitle {
+    final program = section.program;
+    if (program == null) return null;
+    final ended = program.archivedAt;
+    return ended == null ? 'Your plan · Up next follows it' : 'Ended ${DateFormat.MMMd().format(ended)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final program = section.program;
+    final subtitle = _subtitle;
+    final count = section.routines.length;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              button: true,
+              expanded: !collapsed,
+              label: '${section.title}, ${plural(count, 'routine')}'
+                  '${subtitle == null ? '' : ', $subtitle'}',
+              hint: collapsed ? 'Shows its routines' : 'Hides its routines',
+              // The InkWell's own tap goes with its semantics below.
+              onTap: onToggle,
+              excludeSemantics: true,
+              child: InkWell(
+                onTap: onToggle,
+                borderRadius: BorderRadius.circular(AppRadii.sm),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                    child: Row(
+                      children: [
+                        Icon(collapsed ? Icons.chevron_right_rounded : Icons.expand_more_rounded,
+                            color: p.textSecondary),
+                        const SizedBox(width: AppSpacing.xs),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(section.label,
+                                  style: TextStyle(
+                                      color: p.textPrimary,
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w700)),
+                              if (subtitle != null)
+                                Text(subtitle,
+                                    style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (program != null) _ProgramMenu(program: program),
+        ],
+      ),
+    );
+  }
+}
+
+/// A program section's ⋯: Program details, and End program while it runs.
+class _ProgramMenu extends StatelessWidget {
+  const _ProgramMenu({required this.program});
+
+  final Program program;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return PopupMenuButton<_SectionAction>(
+      tooltip: '${program.name} options',
+      icon: Icon(AppIcons.more, color: p.textSecondary),
+      color: Color.alphaBlend(p.glassFillStrong, p.base),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadii.sm),
+        side: BorderSide(color: p.glassBorder),
+      ),
+      onSelected: (a) => switch (a) {
+        _SectionAction.details => showProgramDetails(context, program),
+        _SectionAction.end => confirmEndProgram(context, program),
+      },
+      itemBuilder: (_) => [
+        const PopupMenuItem(value: _SectionAction.details, child: Text('Program details')),
+        if (program.isActive)
+          PopupMenuItem(
+            value: _SectionAction.end,
+            child: Text('End program', style: TextStyle(color: p.dangerText)),
+          ),
+      ],
+    );
+  }
+}
+
+enum _TabAction { plans, shared }
+
+/// The Routines tab's ⋯: the starter plans (Hevy's Explore › Programs) and
+/// adding a shared routine.
+class _RoutinesMenu extends StatelessWidget {
+  const _RoutinesMenu();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return PopupMenuButton<_TabAction>(
+      tooltip: 'Routines menu',
+      icon: Icon(AppIcons.more, color: p.textSecondary),
+      color: Color.alphaBlend(p.glassFillStrong, p.base),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadii.sm),
+        side: BorderSide(color: p.glassBorder),
+      ),
+      onSelected: (a) => switch (a) {
+        _TabAction.plans => choosePlan(context),
+        _TabAction.shared => showAddSharedRoutine(context),
+      },
+      itemBuilder: (_) => const [
+        PopupMenuItem(value: _TabAction.plans, child: Text('Starter plans')),
+        PopupMenuItem(value: _TabAction.shared, child: Text('Add a shared routine')),
+      ],
+    );
   }
 }
 

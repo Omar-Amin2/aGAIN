@@ -4,9 +4,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workout_tracker/config/level_presets.dart';
 import 'package:workout_tracker/config/rest_limits.dart';
+import 'package:workout_tracker/config/training_limits.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/feature.dart';
+import 'package:workout_tracker/services/backup/preferences_section.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/state/training_profile.dart';
 
@@ -111,6 +113,39 @@ void main() {
       await t.migrateLegacy(hasData: true);
       expect(notified, greaterThan(0));
     });
+
+    test("the pick-your-level card is pending until answered or a level is picked", () async {
+      final (t, prefs) = await profile();
+      expect(t.legacyIntroPending, isFalse, reason: 'a fresh install');
+      await t.migrateLegacy(hasData: true);
+      expect(t.legacyIntroPending, isTrue);
+
+      var notified = 0;
+      t.addListener(() => notified++);
+      await t.dismissLegacyIntro();
+      expect((t.legacyIntroPending, notified), (false, 1));
+      expect(prefs.containsKey('training.legacyIntro'), isFalse);
+      await t.dismissLegacyIntro();
+      expect(notified, 1, reason: 'nothing to answer twice');
+
+      // Picking a level anywhere answers it too; the same level doesn't.
+      await prefs.setBool('training.legacyIntro', true);
+      await t.setLevel(ExperienceLevel.intermediate);
+      expect(t.legacyIntroPending, isTrue, reason: 'already Intermediate: nothing was picked');
+      await t.setLevel(ExperienceLevel.beginner);
+      expect(t.legacyIntroPending, isFalse);
+    });
+
+    test('no data, or onboarding started: no card', () async {
+      final (fresh, _) = await profile();
+      await fresh.migrateLegacy(hasData: false);
+      expect(fresh.legacyIntroPending, isFalse);
+      final (started, _) = await profile({'training.onboardingStarted': true});
+      await started.migrateLegacy(hasData: true);
+      expect(started.legacyIntroPending, isFalse);
+      final (odd, _) = await profile({'training.legacyIntro': 'yes'});
+      expect(odd.legacyIntroPending, isFalse, reason: 'a value of the wrong type');
+    });
   });
 
   group('rest defaults', () {
@@ -214,6 +249,139 @@ void main() {
       expect(t.effectiveLevel, ExperienceLevel.intermediate);
     });
   });
+  group("onboarding's answers and the gym's steps (roadmap §4.2)", () {
+    test('until answered: 3 days, a gym, 2.5 kg dumbbells and 5 kg stacks', () async {
+      final (t, prefs) = await profile();
+      expect(t.daysPerWeek, 3);
+      expect(t.equipment, EquipmentAccess.gym);
+      expect(t.dumbbellStepKg, 2.5);
+      expect(t.machineStepKg, 5);
+      expect(t.steps, const StepPrefs());
+      expect(t.onboardingStarted, isFalse);
+      expect(t.suggestOwnRoutines, isNull, reason: 'not asked yet');
+      expect(t.levelSetAt, isNull);
+      expect(prefs.getKeys(), isEmpty, reason: 'reading writes nothing');
+    });
+
+    test('each is stored under training.<name> and notifies once', () async {
+      final (t, prefs) = await profile();
+      var notified = 0;
+      t.addListener(() => notified++);
+      await t.setDaysPerWeek(4);
+      await t.setEquipment(EquipmentAccess.dumbbells);
+      await t.setDumbbellStepKg(2.0);
+      await t.setMachineStepKg(2.5);
+      await t.markOnboardingStarted();
+      await t.setSuggestOwnRoutines(false);
+      expect(notified, 6);
+      expect(
+          {for (final k in prefs.getKeys()) k: prefs.get(k)},
+          {
+            'training.daysPerWeek': 4,
+            'training.equipment': 'dumbbells',
+            'training.dumbbellStepKg': 2.0,
+            'training.machineStepKg': 2.5,
+            'training.onboardingStarted': true,
+            'training.suggestOwnRoutines': false,
+          });
+      expect((t.daysPerWeek, t.equipment, t.onboardingStarted, t.suggestOwnRoutines),
+          (4, EquipmentAccess.dumbbells, true, false));
+      expect(t.steps, const StepPrefs(dumbbellKg: 2.0, machineKg: 2.5));
+
+      await t.markOnboardingStarted();
+      expect(notified, 6, reason: 'already started');
+    });
+
+    test('days are kept between 2 and 6', () async {
+      final (t, prefs) = await profile();
+      await t.setDaysPerWeek(9);
+      expect((t.daysPerWeek, prefs.getInt('training.daysPerWeek')), (6, 6));
+      await t.setDaysPerWeek(1);
+      expect(t.daysPerWeek, 2);
+      final (restored, _) = await profile({'training.daysPerWeek': 12});
+      expect(restored.daysPerWeek, 6, reason: 'a stored value out of range reads in range');
+    });
+
+    test('a step that is not one of the options is refused, and nothing is written', () async {
+      final (t, prefs) = await profile();
+      expect(() => t.setDumbbellStepKg(1.0), throwsArgumentError);
+      expect(() => t.setMachineStepKg(2.0), throwsArgumentError);
+      expect(prefs.getKeys(), isEmpty);
+    });
+
+    test('a step stored as a whole number reads the same (a restored backup)', () async {
+      final (t, _) = await profile({'training.machineStepKg': 5, 'training.dumbbellStepKg': 2});
+      expect((t.machineStepKg, t.dumbbellStepKg), (5.0, 2.0));
+    });
+
+    test('unknown keys and values of the wrong type are ignored', () async {
+      final (t, _) = await profile({
+        'training.daysPerWeek': 'four',
+        'training.equipment': 'home gym',
+        'training.dumbbellStepKg': 1.25,
+        'training.machineStepKg': 'five',
+        'training.suggestOwnRoutines': 'yes',
+        'training.onboardingStarted': 1,
+        'training.levelUp.count.beginner': 'twice',
+        'training.levelUp.lastShownAt': 'yesterday',
+        // A newer build's keys.
+        'training.goal': 'strength',
+        'training.levelUp.count.elite': 3,
+      });
+      expect(t.daysPerWeek, 3);
+      expect(t.equipment, EquipmentAccess.gym);
+      expect(t.steps, const StepPrefs());
+      expect(t.suggestOwnRoutines, isNull);
+      expect(t.onboardingStarted, isFalse);
+      expect(t.levelUpCount(ExperienceLevel.beginner), 0);
+      expect(t.levelUpLastShownAt, isNull);
+      expect(t.level, isNull);
+      expect(t.overrides, isEmpty);
+    });
+
+    test('the level-up prompt state: shown, counted per level, snoozed', () async {
+      final (t, prefs) = await profile({'training.level': 'beginner'});
+      expect(t.levelUpLastShownAt, isNull);
+      expect(t.levelUpSnoozedUntil, isNull);
+      await t.recordLevelUpShown(ExperienceLevel.beginner, now);
+      await t.recordLevelUpShown(ExperienceLevel.beginner, now.add(const Duration(days: 14)));
+      expect(t.levelUpLastShownAt, now.add(const Duration(days: 14)));
+      expect(t.levelUpCount(ExperienceLevel.beginner), 2);
+      expect(t.levelUpCount(ExperienceLevel.intermediate), 0);
+      await t.snoozeLevelUp(now.add(const Duration(days: 28)));
+      expect(t.levelUpSnoozedUntil, now.add(const Duration(days: 28)));
+      expect(prefs.getKeys().where((k) => k.startsWith('training.levelUp.')), {
+        'training.levelUp.lastShownAt',
+        'training.levelUp.count.beginner',
+        'training.levelUp.snoozedUntil',
+      });
+    });
+
+    test('levelSetAt is when the level was chosen', () async {
+      final (t, _) = await profile();
+      await withClock(Clock.fixed(now), () => t.setLevel(ExperienceLevel.advanced));
+      expect(t.levelSetAt, now);
+    });
+
+    test("a lifter who started onboarding isn't taken for a legacy install", () async {
+      final (t, _) = await profile();
+      await t.markOnboardingStarted();
+      await t.migrateLegacy(hasData: true);
+      expect(t.isOnboarded, isFalse, reason: 'onboarding restarts at Q1 (roadmap §4.11)');
+      expect(t.level, isNull);
+    });
+
+    test('resetOverrides leaves the answers and steps alone', () async {
+      final (t, _) = await profile();
+      await t.setDaysPerWeek(5);
+      await t.setDumbbellStepKg(2.0);
+      await t.setFlag(Feature.formCues, true);
+      await t.resetOverrides();
+      expect((t.daysPerWeek, t.dumbbellStepKg), (5, 2.0));
+      expect(t.overrides, isEmpty);
+    });
+  });
+
   group('feature flags', () {
     /// Every flag's value, by feature.
     Map<Feature, bool> flags(TrainingProfile t) => {for (final f in Feature.values) f: t.isOn(f)};
@@ -371,7 +539,7 @@ void main() {
       await t.setLevel(ExperienceLevel.beginner);
       expect(settings.effortScale, EffortScale.simple);
       expect(notified, 1);
-      expect(prefs.containsKey('settings.effortScale'), isFalse, reason: 'a default, not a choice');
+      expect(prefs.containsKey('training.effortScale'), isFalse, reason: 'a default, not a choice');
 
       await settings.setEffortScale(EffortScale.rir);
       notified = 0;
@@ -405,6 +573,73 @@ void main() {
       settings.reload();
       t.reload();
       expect(settings.effortScale, EffortScale.rpe);
+    });
+
+    test('a pick counts as picked until "Reset to level defaults" clears it', () async {
+      final (settings, t, prefs) = await both({'training.level': 'beginner'});
+      expect(settings.effortScalePicked, isFalse);
+      await settings.setEffortScale(EffortScale.rir);
+      expect(settings.effortScalePicked, isTrue);
+      var notified = 0;
+      settings.addListener(() => notified++);
+      await settings.clearEffortScale();
+      expect(settings.effortScalePicked, isFalse);
+      expect(settings.effortScale, EffortScale.simple, reason: "the Beginner's again");
+      expect(prefs.containsKey('training.effortScale'), isFalse);
+      expect(notified, 1);
+      await settings.clearEffortScale();
+      expect(notified, 1, reason: 'nothing to clear');
+      expect(t.level, ExperienceLevel.beginner);
+    });
+
+    test('stored as training.effortScale (roadmap §4.2), read through both', () async {
+      final (settings, t, prefs) = await both({'training.level': 'beginner'});
+      var notified = 0;
+      settings.addListener(() => notified++);
+      await settings.setEffortScale(EffortScale.rir);
+      expect(prefs.getString('training.effortScale'), 'rir');
+      expect(prefs.containsKey('settings.effortScale'), isFalse);
+      expect((t.effortScale, t.chosenEffortScale, t.effortScalePicked), (EffortScale.rir, EffortScale.rir, true));
+      expect(notified, 1);
+      // A pick that matches the level still counts, and still notifies.
+      final (s2, t2, _) = await both();
+      var n2 = 0;
+      s2.addListener(() => n2++);
+      await t2.setEffortScale(EffortScale.rpe);
+      expect((s2.effortScale, s2.effortScalePicked, n2), (EffortScale.rpe, true, 1));
+    });
+
+    test("an older build's settings.effortScale: read as the pick, moved by the legacy run",
+        () async {
+      final (settings, t, prefs) = await both({'training.level': 'beginner', 'settings.effortScale': 'rir'});
+      expect((settings.effortScale, settings.effortScalePicked), (EffortScale.rir, true),
+          reason: 'before it moves (a restored older backup)');
+      await t.migrateLegacy(hasData: true);
+      expect(prefs.getString('training.effortScale'), 'rir');
+      expect(prefs.containsKey('settings.effortScale'), isFalse);
+      expect(settings.effortScale, EffortScale.rir);
+
+      // A pick under the new key wins over a stale legacy one, which goes.
+      final (s2, t2, p2) = await both({'training.effortScale': 'off', 'settings.effortScale': 'rir'});
+      expect(s2.effortScale, EffortScale.off);
+      await t2.migrateLegacy(hasData: false);
+      expect((p2.getString('training.effortScale'), p2.containsKey('settings.effortScale')), ('off', false));
+
+      // An unknown legacy value is dropped, not moved.
+      final (s3, t3, p3) = await both({'settings.effortScale': 'borg'});
+      expect(s3.effortScalePicked, isFalse);
+      await t3.migrateLegacy(hasData: false);
+      expect(p3.getKeys().where((k) => k.endsWith('effortScale')), isEmpty);
+
+      // Reset clears a legacy pick too.
+      final (s4, _, p4) = await both({'settings.effortScale': 'rir'});
+      await s4.clearEffortScale();
+      expect((s4.effortScalePicked, p4.containsKey('settings.effortScale')), (false, false));
+    });
+
+    test('it travels in a backup and an erase clears it, as every training.* key', () {
+      expect(const PreferencePolicy().isPortable('training.effortScale'), isTrue);
+      expect(const PreferencePolicy().isPortable(TrainingProfile.legacyEffortScaleKey), isTrue);
     });
 
     test('dispose stops listening to the profile', () async {

@@ -93,6 +93,20 @@ void main() {
     expect(store.itemsFor('b'), hasLength(2), reason: 'the original is untouched');
   });
 
+  test("a copy stays in the original's folder; a program day's copy is the lifter's own", () async {
+    await repo.save(Routine(id: 'f', name: 'Arms', createdAt: DateTime(2026), folder: 'Summer'),
+        [item('f', 'f-1')]);
+    await store.load();
+    expect(store.find('f')!.folder, 'Summer', reason: 'read from routines.folder');
+    final copy = await store.duplicate(store.find('f')!);
+    expect(copy.folder, 'Summer');
+    expect(store.find(copy.id)!.folder, 'Summer');
+
+    final day = Routine(id: 'day', name: 'Day', createdAt: DateTime(2026), folder: 'Summer');
+    final dayCopy = await store.duplicate(day.copyWith(programId: () => 'p', programDay: () => 0));
+    expect((dayCopy.programId, dayCopy.folder), (null, null));
+  });
+
   test('a copy that cannot be moved next to the original is still saved, at the top', () async {
     repo.failReorder = true;
     final copy = await store.duplicate(store.find('c')!);

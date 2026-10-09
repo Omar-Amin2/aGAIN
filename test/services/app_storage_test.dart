@@ -31,6 +31,7 @@ import 'package:workout_tracker/state/account_controller.dart';
 import 'package:workout_tracker/state/favorites_store.dart';
 import 'package:workout_tracker/state/progress_photo_store.dart';
 import 'package:workout_tracker/state/rest_store.dart';
+import 'package:workout_tracker/state/routine_sections_store.dart';
 import 'package:workout_tracker/state/session_layout_store.dart';
 
 import '../support/harness.dart';
@@ -86,6 +87,7 @@ void main() {
       temporaryFiles: TemporaryFiles(directory: () => sub('temporary')),
       favorites: await openTestFavorites(),
       progressPhotos: await openTestProgressPhotos(dir),
+      routineSections: await openTestRoutineSections(),
     );
 
     final steps = eraser.stepNames;
@@ -129,7 +131,8 @@ void main() {
   test('each Hive box is a file of its own name in the documents folder, and stays on the '
       'phone as far as sync goes', () {
     final boxes = [for (final e in AppStorage.entries) if (e.hiveBox != null) e];
-    expect({for (final e in boxes) e.hiveBox}, {FavoritesStore.boxName, ProgressPhotoStore.boxName});
+    expect({for (final e in boxes) e.hiveBox},
+        {FavoritesStore.boxName, ProgressPhotoStore.boxName, RoutineSectionsStore.boxName});
     for (final e in boxes) {
       // Hive.initFlutter's home is path_provider's documents folder.
       if (e.autoBackupPath != null) expect(e.autoBackupPath, 'app_flutter/${e.hiveBox}.hive');
@@ -172,6 +175,7 @@ void main() {
         temporaryFiles: TemporaryFiles(directory: () => sub('temporary')),
         favorites: await openTestFavorites(),
         progressPhotos: await openTestProgressPhotos(dir),
+        routineSections: await openTestRoutineSections(),
         sync: sync,
       );
       return (eraser, prefs);

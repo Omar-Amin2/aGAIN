@@ -184,16 +184,28 @@ class ExerciseSearch {
     return changed ? out : null;
   }
 
+  /// What [search]'s `boost` adds to a match's score: more than a word
+  /// matched by its stem rather than exactly (15) or a shorter name (5 a
+  /// word), less than a word in the name rather than only in the muscle
+  /// or equipment (50), an exact name (100) or an exercise the lifter has
+  /// done (100+). So a boosted match outranks an equally good one, and
+  /// never a clearly better one or one the lifter uses.
+  static const boostScore = 25;
+
   /// The exercises that match [query] and [where], in [sort] order.
   /// Archived exercises are left out unless [includeArchived]. [usage]
   /// ranks what the lifter does above what they don't, and orders
-  /// [LibrarySort.recent].
+  /// [LibrarySort.recent]. A relevance sort lifts the exercises in [boost]
+  /// by [boostScore] (a Beginner's search: beginner-friendly results and
+  /// their own first, among matches about as good); A–Z and "Recently
+  /// used" ignore it, as the lifter chose that order.
   List<Exercise> search({
     String query = '',
     bool Function(Exercise e)? where,
     Map<String, ExerciseUsage> usage = const {},
     LibrarySort sort = LibrarySort.relevance,
     bool includeArchived = false,
+    Set<String>? boost,
   }) {
     final terms = words(query);
     // Text with no letters or digits ("-", "!!") is a search that matches
@@ -220,7 +232,8 @@ class ExerciseSearch {
         if (best == null) continue;
         best += entry.kindBias - 5 * entry.name.length;
       }
-      scored.add((e, best + _usageScore(usage[e.id])));
+      final boosted = sort == LibrarySort.relevance && (boost?.contains(e.id) ?? false);
+      scored.add((e, best + _usageScore(usage[e.id]) + (boosted ? boostScore : 0)));
     }
 
     int byName((Exercise, int) a, (Exercise, int) b) =>

@@ -237,6 +237,10 @@ void main() {
     expect(Routine.fromMap(day.toMap()).toMap(), day.toMap());
     expect(day.copyWith(programId: () => null).programId, isNull);
     expect(Routine.fromMap({'id': 'r', 'name': 'Push', 'created_at': 0}).position, 0);
+    final filed = r.copyWith(folder: () => 'Summer');
+    expect(Routine.fromMap(filed.toMap()).folder, 'Summer');
+    expect(filed.copyWith(folder: () => null).folder, isNull);
+    expect(Routine.fromMap({...r.toMap(), 'folder': '  '}).folder, isNull, reason: 'blank is none');
 
     final p = Program(id: 'p', templateId: 'b1', name: 'Starter', startedAt: DateTime(2026));
     expect(p.isActive, isTrue);

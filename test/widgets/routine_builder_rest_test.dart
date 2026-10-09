@@ -289,8 +289,11 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('a Beginner\'s "Rest between sets" moves every exercise\'s rest, never a per-set '
-      'value', (tester) async {
+  // The P4/P5 merge's review: an exercise with a rest of its own (the
+  // press's 1:30 here, a starter program's 1:00 on the crunch) keeps it, as
+  // its "Custom rest on this exercise" says; P4 moved it with the others.
+  testWidgets('a Beginner\'s "Rest between sets" moves every exercise on the routine\'s rest, never '
+      'a per-set value or an exercise\'s own rest', (tester) async {
     final app = await open(tester, [
       item('seed-bench-press', sets: 4, rest: 120, overrides: [null, null, 180], next: 150),
       item('seed-overhead-press', order: 1),
@@ -303,21 +306,24 @@ void main() {
     expect(find.descendant(of: builderCard(press), matching: find.text('Custom rest on this exercise')),
         findsOneWidget);
 
+    expect(find.text('After each set. 1 exercise keeps its own rest.'), findsOneWidget);
+
     for (var i = 0; i < 2; i++) {
-      await tester.tap(find.byTooltip('Longer rest for every exercise'));
+      await tester.tap(find.byTooltip('Longer rest for this routine'));
       await tester.pump();
     }
     expect(find.text('2:30'), findsOneWidget);
-    expect(find.text('Custom rest on this exercise'), findsOneWidget,
-        reason: 'the press now rests the routine\'s; the bench still has its set 3 and → Next');
+    expect(find.text('Custom rest on this exercise'), findsNWidgets(2),
+        reason: 'the bench still has its set 3 and → Next; the press keeps its 1:30');
     expect(find.descendant(of: builderCard(bench), matching: find.text('Custom rest on this exercise')),
         findsOneWidget);
 
     await save(tester);
     final saved = await rows(app);
-    for (final id in ['item-seed-bench-press', 'item-seed-overhead-press', 'item-seed-back-squat']) {
+    for (final id in ['item-seed-bench-press', 'item-seed-back-squat']) {
       expect(saved[id], containsPair('rest_seconds', 150), reason: id);
     }
+    expect(saved['item-seed-overhead-press'], containsPair('rest_seconds', 90), reason: 'its own');
     expect(saved['item-seed-bench-press'], containsPair('set_rest_seconds', '[null,null,180]'));
     expect(saved['item-seed-bench-press'], containsPair('next_rest_seconds', 150));
   });

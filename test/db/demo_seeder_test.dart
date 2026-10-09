@@ -4,6 +4,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/db/database_helper.dart';
 import 'package:workout_tracker/db/demo_seeder.dart';
 import 'package:workout_tracker/db/repositories/import_repository.dart';
+import 'package:workout_tracker/db/repositories/program_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
 import 'package:workout_tracker/models/experience_level.dart';
@@ -11,6 +12,7 @@ import 'package:workout_tracker/models/rest_plan.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/set_type.dart';
+import 'package:workout_tracker/services/routine_sections.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/state/training_profile.dart';
 import 'package:workout_tracker/widgets/rest_plan_strip.dart';
@@ -44,6 +46,15 @@ void main() {
     expect([for (final r in routines) (r.name, r.position)],
         [('Push Day', 0), ('Leg Day', 1), ('Pull Day', 2)],
         reason: 'listed in the order the demo trains them');
+    // The Routines tab's sections (H15): a folder beside My routines, no
+    // program (Up next stays the lifter's own Push Day).
+    expect([for (final r in routines) r.folder], ['Upper body', null, 'Upper body']);
+    final sections = RoutineSection.group(routines, await ProgramRepository(h.db).getAll());
+    expect([for (final s in sections) s.label], ['Upper body · 2', 'My routines · 1']);
+    expect(await h.db.query('programs'), isEmpty);
+    expect((training.daysPerWeek, training.equipment), (4, EquipmentAccess.gym));
+    final weekly = (await h.db.query('goals', where: "type = 'weeklySessionCount'")).single;
+    expect(weekly['target_value'], 4, reason: 'the goal follows the days answered');
   });
 
   test('the demo lifter has starred exercises, so Favorites is not empty', () async {

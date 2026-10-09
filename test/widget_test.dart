@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
 
 import 'support/harness.dart';
 
 void main() {
-  testWidgets('a fresh install: Welcome -> Start training opens the tabs, with no account',
+  testWidgets('a fresh install: Welcome -> Start training -> Skip opens the tabs, with no account',
       (tester) async {
     // iPhone 13-sized viewport, as the app starts on a new phone.
     final app = await pumpApp(tester, onboarded: false);
@@ -25,6 +26,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Start training'));
     await tester.pumpAndSettle();
+    // The first question: still nothing to type and no account.
+    expect(find.text('How much have you lifted before?'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(app.training.isOnboarded, isFalse);
+    await tester.tap(find.text('Skip'));
+    await tester.pumpAndSettle();
 
     expect(find.byType(MainShell), findsOneWidget);
     expect(find.byType(WelcomeScreen), findsNothing);
@@ -32,7 +39,8 @@ void main() {
     expect(find.text('Hello'), findsOneWidget, reason: 'no name was asked for');
     expect(app.training.isOnboarded, isTrue);
     expect(app.prefs.getInt('training.onboardedAt'), isNotNull, reason: 'the next launch skips Welcome');
-    expect(app.training.level, isNull, reason: 'P5 asks for the level; Intermediate applies until then');
+    expect(app.training.level, ExperienceLevel.intermediate, reason: "Skip is today's app");
+    expect(app.routines.routines, isEmpty, reason: 'no program');
     expect(app.prefs.getKeys().where((k) => k.startsWith('auth.')), isEmpty);
   });
 }

@@ -377,7 +377,9 @@ catch the ones marked (test); the rest need doing by hand.
   - Done: the Trends goal picker (P2's `DropdownMenu` over logged lifts)
     leaves hidden exercises out, except the one chosen or the edited goal's.
   - Done: "Add a shared routine" sits under the Routines tab's list (there
-    is no tab-level ⋯), and a routine card's ⋯ has Share.
+    is no tab-level ⋯), and a routine card's ⋯ has Share. (P5a3 added a
+    tab-level ⋯ with Starter plans and Add a shared routine; the link under
+    the list stays.)
   - Sync: both stores are local-only (`SyncSchema.localOnlyStores`); see P9
     below.
 - **The cloud merge** (account and sync). Merged on main; see decisions.md, "Merge:
@@ -750,3 +752,331 @@ now runs through it. These need the phone's own settings screens:
   settings").
 - [ ] **200% text on a 360 dp phone.** "Before next exercise" turns into three chips that
   wrap, and nothing in the section is cut off.
+
+## P5a (chunk p5a1: level defaults, start weights and steps, Training settings)
+
+**At the P4/P5 merge** (P4 rebuilds the builder and edits the session widgets in
+parallel, so this chunk left them alone):
+- [x] **New builder items follow the level.** *Done at the merge: P4's one new-item function, `newRoutineItem`, now calls `TrainingDefaults.newItem` with the lifter's level, `TrainingDefaults.lastTopSet` over `HistoryStore` and the unit; an empty weight is 0, the hint's value, in the KG cell.* In `routine_builder_screen.dart`'s add path,
+  replace the fixed `sets: 3, reps: 10, weight: '0'` with
+  `context.read<TrainingProfile>().newItemFor(exercise, lastTopSet:
+  TrainingDefaults.lastTopSet(sessions: history.sessions, setsBySession:
+  history.setsBySession, exerciseId: exercise.id), unit: unit)`. Map `weightKg == null` to
+  an empty weight field with the hint `NewItemDefaults.weightHint` ('0'), and `repsMax`
+  and `targetRpe` to H16's REPS range and the target RPE. Until this is done, the level
+  switch sheet's "New routine exercises start at …" line is ahead of the builder.
+- [x] **"Show" links.** *Builder part done at the merge: a Beginner's "Custom rest on this exercise · Show" now also offers "Change in Training settings" (`focus: Feature.restControls`); and, after the merge's review, a range shown read-only (no `builderAdvanced`) has an ⓘ on its REPS header whose sheet offers "Change in Training settings" (`focus: Feature.builderAdvanced`). The builder shows no target RPE at any level until P5b, so it has no link yet. P5b's "Always show …" item is still to come.* Hidden non-default values in the builder (§4.1.3) and P5b's
+  "Always show …" menu item open `openTrainingSettings(context, focus: feature)`.
+- [x] **`set_table.dart`: apply the `Feature.setTypePicker` gate.** *Done at the merge (the hunk below, unchanged; `_atMerge` and both skips removed; all four tests pass).* P5a's review took it
+  out of the P5 branch (session widgets are P4's while P4 is built); the hunk is under
+  "P5a review" below. Then delete `_atMerge` and its two `skip:`s in
+  `test/screens/set_type_gating_test.dart`, which must pass.
+- [x] **`workout_launcher.dart` and `active_session_controller.dart`.** *Done at the merge: `_freshDraft` kept beside P4's `_prepareRestCard`; the launcher's own prompt went, as P4 decided.* Keep the
+  `freshDraft:` wiring next to P4's changes; the hunks are named under "P5a review" below.
+  `test/screens/freeform_level_test.dart` covers it.
+
+**On a device:**
+- [ ] Settings › Training on an iPhone: the six switches are Cupertino switches, the days
+  slider is a `CupertinoSlider`, and the level sheet scrolls at the largest text size.
+  Widget tests check only that the layout doesn't overflow.
+- [ ] Settings › Training › a switch in VoiceOver/TalkBack: each one reads its name, what
+  it shows and "Beginner default: off".
+
+**Next: P5b** (not built; the seams are in place):
+- `ProgressionService`. It resolves the rule for an item whose `progression` is NULL
+  (`LevelDefaults` documents the rule) and moves weight by `TrainingLimits.stepFor(…,
+  prefs: training.steps)`.
+- `SessionPlanner` wrapping `PrefillPolicy.seedFor`.
+- The suggestion chip and auto-apply.
+- Calibration.
+- Swaps and "Switch exercise", from `lib/data/swap_groups.dart`.
+- Form cues (`Feature.formCues`, from `lib/data/form_cues.dart`).
+- The summary's "Next time" list, and the once-only "Want weight suggestions on your own
+  routines?" question (it writes `TrainingProfile.setSuggestOwnRoutines`).
+- `LevelAdvisor`:
+  - it fills the readiness line (`_TrainingBodyState._readiness`, hidden until then) and
+    the Settings row's badge;
+  - it uses the level-up state already stored (`levelUpLastShownAt`,
+    `levelUpSnoozedUntil`, `levelUpCount`, `recordLevelUpShown`, `snoozeLevelUp`) and
+    `levelSetAt`.
+
+## P5a (chunk p5a2: programs, the installer, bundled demos, onboarding)
+
+**At the P4/P5 merge:**
+- [x] **The permission card.** *Done at the merge: one flow, tested end to end (`levels_rest_ui_merge_test.dart`).* The plan page runs `RestPermissionFlow.run()` itself when
+  "Buzz me when rest is over" is on, before the first workout opens, so P4's
+  `RestPermissionCard` (and the launcher's own ask, until the card replaces it) sees the
+  prompt was asked and stays away. Keep `_settleAlerts` in `plan_preview_page.dart`.
+  `test/screens/onboarding_flow_test.dart`'s 7-tap test counts the OS prompt on the plan
+  page and must still pass with the card in.
+- [x] **Program days in the rebuilt builder (H16).** *Done at the merge: saved unchanged and with one edit, tested (`levels_rest_ui_merge_test.dart`).* Installed items carry
+  `targetRepsMax`, `targetRpe` and an explicit `progression`. P4's builder must save them
+  back unchanged when the lifter edits a program day (and keep `program_id` /
+  `program_day`, which `RoutineRepository.save` already never touches on an update).
+- [x] **`demos.prefetch` returns a `Future` now.** *Checked at the merge: still ignored, nothing to change.* The builder's call ignores it, which is
+  fine; nothing to change unless P4's builder wants to show progress.
+
+**Regenerating the bundled frames** (after editing `lib/data/starter_programs.dart`):
+- [ ] `brew install webp` (for `cwebp`), then `python3 tool/demos/bundle_demos.py` from
+  the repo root. It rewrites `assets/demos/` and `lib/data/bundled_demos.dart`;
+  `test/data/starter_programs_test.dart` fails until it has run.
+
+**On a device:**
+- [ ] Fresh install in airplane mode: Start training › I'm new › 3 › Full gym › Start
+  Full Body A. Every exercise's details sheet shows its two frames with no signal.
+- [ ] The OS notification prompt appears once, on the plan page's Start (iPhone, Android
+  13+), and not again when the workout opens.
+- [ ] The units default on a phone in English (United States) set to Cairo: kg. On a US
+  phone: lb.
+- [ ] The haptic tick on each answer (an Android phone's vibration, an iPhone's Taptic
+  Engine).
+- [ ] TalkBack and VoiceOver read the answer cards as radio buttons ("I'm new, …,
+  selected") and the chips as "3 days a week".
+- [ ] Time to first set from Welcome: a median of 60 s or less on a mid-range Android
+  (`--profile`), the levels doc §6.3 target.
+- [ ] Kill the app on question 2: it reopens on question 1. Kill it just after Start
+  (before the workout opens): going through again reuses the same program (no second
+  "Full Body A").
+
+**Still to come in P5a:** done in chunk p5a3 (below).
+
+P5b (progression and the rest) is listed under p5a1 above, and again under p5a3 as next.
+
+## P5a (chunk p5a3: Home by program, the Routines tab in sections, the beginner chip)
+
+**At the P4/P5 merge:**
+- [x] **The rebuilt builder (H16) keeps `routines.folder`.** *Checked at the merge: P4's builder saves through `RoutineStore.save`, which keeps all three; tested.* `RoutineRepository.save`
+  updates only the name of an existing routine, so a folder (like `program_id` and
+  `program_day`) survives an edit today. If P4's builder saves another way, it must keep
+  all three. `test/state/routine_store_test.dart` ("a copy stays in the original's
+  folder") and `test/screens/routines_sections_test.dart` cover the store side.
+- [x] **New builder items and Home's estimate.** *Checked at the merge: P4 added no rest field; `WorkoutEstimate` lost `resolveRest`'s removed `routinePlan` argument.* Up next's "about N min"
+  (`WorkoutEstimate`) reads each item's `RestPlan`, warm-ups and "→ Next" through
+  `resolveRest`. Nothing to change unless P4 adds a rest field to `RoutineExercise`; then
+  the estimate picks it up from `item.rest`.
+- [x] **The session's rest settings.** *Checked at the merge: P4's Settings section writes the same `TrainingProfile` keys, so nothing moved.* `WorkoutEstimate` builds its `RestSettings` from
+  `TrainingProfile` (warm-up rest, "before next", `restFor`), as `workout_launcher.dart`'s
+  `_restSettings` does. If P4 moves where those live (its Settings "Rest timer" section),
+  change `_UpNextCard` in `home_screen.dart` the same way.
+
+**On a device:**
+- [ ] Routines tab with a program, a folder and own routines: long-press-drag a card
+  within "My routines" and within the program (the program's order is the rotation; Home's
+  Up next should follow); a drag never lands in another section.
+- [ ] TalkBack and VoiceOver on a section header: "Starter Full Body, 2 routines, Your
+  plan · Up next follows it, expanded", double tap collapses it; on a card, the Move up /
+  Move down actions stay within the section.
+- [ ] Android Auto Backup: collapse a section, run `adb shell bmgr backupnow
+  com.csen1114.workout_tracker`, reinstall, restore: it is still collapsed
+  (`app_flutter/routine_sections.hive`).
+- [ ] A Beginner's exercise picker from the builder starts on "Beginner-friendly" and
+  "Show all 876" shows everything.
+
+**Not built (out of this chunk's scope):**
+- Creating, renaming and deleting folders, and dragging a routine between sections
+  (Hevy's folder ⋯). The tab shows the folders `routines.folder` holds; nothing writes
+  it yet but Duplicate (which keeps it) and a restored backup.
+- The Training settings "Plan" row of the levels doc §9.8 ("Starter Full Body · Change ·
+  End"); the Routines tab's section ⋯ and "Starter plans" do both.
+
+**Next: P5b** (not built; the seams are in place): `ProgressionService`, `SessionPlanner`
+wrapping `PrefillPolicy.seedFor`, the suggestion chip and auto-apply, calibration, swaps
+and "Switch exercise" (the sheet over `SwapGroups.swapsFor`, whose table now exists), form
+cues on the card (`FormCues.cueFor` / `tipsFor`, written too), the summary's "Next time"
+list and the once-only "Want weight suggestions on your own routines?" question, and
+`LevelAdvisor` (the readiness line and the level-up card). Details under p5a1 above.
+
+## P5a (review fixes)
+
+**At the P4/P5 merge:**
+- [x] **The SET cell gate in `lib/widgets/session/set_table.dart`.** *Done at the merge.* Apply this hunk (against
+  `merged-p4a`; P4's branch hasn't touched the file so far), keeping whatever P4 changed
+  around it, then remove `_atMerge` from `test/screens/set_type_gating_test.dart`:
+
+  ```diff
+  @@ -3,12 +3,14 @@ import 'package:flutter/semantics.dart';
+   
+   import '../../models/exercise.dart';
+   import '../../models/experience_level.dart';
+  +import '../../models/feature.dart';
+   import '../../models/set_entry.dart';
+   import '../../models/set_type.dart';
+   import '../../state/active_session_controller.dart';
+   import '../../theme/app_palette.dart';
+   import '../../theme/app_theme.dart';
+   import '../../utils/units.dart';
+  +import '../feature_gate.dart';
+   import 'pr_chip.dart';
+   import 'set_labels.dart';
+   
+  @@ -74,7 +76,8 @@ class SetRowData {
+   ///   nothing (it is not a toggle).
+   /// - A value cell of a pending row makes it current ([onSelect]); on the
+   ///   current row or a logged row it opens the number entry ([onEdit]).
+  -/// - The SET cell opens the set-type sheet for its set ([onSetType]).
+  +/// - The SET cell opens the set-type sheet for its set ([onSetType]), while
+  +///   [Feature.setTypePicker] is on.
+   /// - PREVIOUS copies last time's set into the row ([onCopyPrevious]); a long
+   ///   press shows the best ever for those reps ([bestFor]).
+   /// - Swiping a set left removes it ([onRemove]); the parent offers Undo.
+  @@ -357,6 +360,24 @@ class _RowLine extends StatelessWidget {
+           : row.type == SetType.normal
+               ? '$setName, normal'
+               : setName;
+  +    final content = ConstrainedBox(
+  +      constraints: const BoxConstraints(minHeight: SetTable.rowHeight),
+  +      child: Center(
+  +        child: FittedBox(
+  +          fit: BoxFit.scaleDown,
+  +          child: Row(
+  +            mainAxisSize: MainAxisSize.min,
+  +            crossAxisAlignment: CrossAxisAlignment.end,
+  +            children: [mark, if (sideTag != null) ...[const SizedBox(width: 2), sideTag]],
+  +          ),
+  +        ),
+  +      ),
+  +    );
+  +    // Without the set type picker (a Beginner's default, roadmap §4.3) the
+  +    // cell only shows the set; warm-up rows a routine plans still show W.
+  +    if (!context.feature(Feature.setTypePicker)) {
+  +      return Semantics(container: true, label: kind, excludeSemantics: true, child: content);
+  +    }
+       return Semantics(
+         container: true,
+         button: true,
+  @@ -365,19 +386,7 @@ class _RowLine extends StatelessWidget {
+         excludeSemantics: true,
+         child: InkWell(
+           onTap: () => table.onSetType(row.key.setNumber),
+  -        child: ConstrainedBox(
+  -          constraints: const BoxConstraints(minHeight: SetTable.rowHeight),
+  -          child: Center(
+  -            child: FittedBox(
+  -              fit: BoxFit.scaleDown,
+  -              child: Row(
+  -                mainAxisSize: MainAxisSize.min,
+  -                crossAxisAlignment: CrossAxisAlignment.end,
+  -                children: [mark, if (sideTag != null) ...[const SizedBox(width: 2), sideTag]],
+  -              ),
+  -            ),
+  -          ),
+  -        ),
+  +        child: content,
+         ),
+       );
+     }
+  ```
+- [x] **`lib/screens/workout_launcher.dart`** *Done at the merge.* (P5a's hunks, all additive): the imports of
+  `models/exercise.dart`, `services/prefill_policy.dart`, `state/training_defaults.dart` and
+  `utils/units.dart`; `freshDraft: _freshDraft(training),` in `_start`'s and `_resume`'s
+  `ActiveSessionController` calls; the `_freshDraft` function after `_restSettings`.
+- [x] **`lib/state/active_session_controller.dart`** *Done at the merge (merged without a conflict).* (P5a's hunks): the
+  `config/training_limits.dart` import; the `_freshDraft` field after `_restFor`; the
+  `freshDraft` parameter of `start`, `resume` and `_configure` and its pass-through; the
+  `fallback: _freshDraft?.call(ex, unit)` argument of `seedFor`; and `emptyBarKg` reading
+  `TrainingLimits.barWeight(unit)`.
+- [x] **The Experienced tap budget.** *Done at the merge: 3 taps, no prompt, the card on screen, its Allow the one prompt.* P4's `RestPermissionCard` asks inside the first
+  workout and the launcher no longer asks before it opens. In
+  `test/screens/onboarding_flow_test.dart` ("Experienced reaches the plan page in 2 taps"),
+  drop the counted OS prompt: expect `app.alerts.permissionRequests` 0 and `tap.count` 3
+  when the empty workout opens (roadmap §4.5), and the card on screen. The Beginner's
+  7-tap test keeps counting the prompt on the plan page.
+- [x] **The effort scale moved** *Checked at the merge: P4's callers unchanged, every test passes.* to `training.effortScale` (`TrainingProfile`;
+  `SettingsController.effortScale` / `setEffortScale` / `effortScalePicked` /
+  `clearEffortScale` still work and now delegate). P4's
+  `workout_settings_sheet.dart` and `effort_row.dart` need no change. P4's tests that seed
+  `settings.effortScale` still pass (it is read as the pick until a launch moves it); a test
+  that reads the stored key back must read `training.effortScale`.
+- [x] **`backup_service_test.dart`'s `_portable` fixture** *Done at the merge: it holds `training.effortScale` and, for an older build's pick, `settings.effortScale`.* still lists the legacy
+  `settings.effortScale` (left alone so P4's edit on the next line merges cleanly). It
+  passes either way; after the merge it can become `'training.effortScale': 'rir'`.
+
+**On a device:**
+- [ ] VoiceOver on Settings › Training › Days a week (an iPhone): "Days a week, 3 days a
+  week, adjustable"; swipe up reads "4 days a week", never a percentage. TalkBack the same.
+- [ ] Onboard as a Beginner with 3 days, then move the days slider to 5: Home's week bar
+  reads "0 of 5 workouts".
+- [ ] Merge-restore a backup taken while another starter plan ran: the Routines tab shows
+  one "Your plan" and the other plan as ended.
+- [ ] A folder with a long Arabic name (a restored backup or a synced routine): collapse
+  it, force-quit, reopen: still collapsed, and the other sections' choices too.
+- [ ] Demo data (`--dart-define=DEMO_DATA=true`): the Routines tab shows "Upper body · 2"
+  (Push Day, Pull Day) and "My routines · 1" (Leg Day); Home's Up next is still Push Day.
+  `integration_test/demo_script_test.dart`'s Routines step checks both headers (not run
+  here).
+
+## P5a (verification on the iPhone 17 Pro Max simulator)
+
+**At the P4/P5 merge:**
+- [x] **The workout card's target line shows a program's range.** *Done at the merge: `targetRepsLabel`, tested on a program day ("3 × 8–12 · 40 kg").* `exercise_card.dart`'s
+  line reads `${t.targetSets} × ${t.targetReps} · …`, so Full Body A's leg press shows
+  "3 × 8 · 40 kg" where the plan page and the builder say "3 × 8–12". Show
+  `targetRepsMax` when it is set ("3 × 8–12 · 40 kg"). Session widgets are P4's while P4
+  is built, so P5a left it (seen in `docs/devices/p5/06_first_workout_*.png`).
+- [x] **`restControls` in the workout.** *Done at the merge: a Beginner's rest row is text and their builder has the routine's rest only, on P5a's presets; tested through onboarding.* On this branch a Beginner still sees the card's
+  "Rest 1:30" chip (`06_first_workout_*.png`); P4's rebuilt rest row and panel read
+  `Feature.restControls` (the flag core's note in `decisions.md`). Check it with a Beginner
+  after the merge.
+
+**Re-run on a simulator** (it erases the app's data on the way):
+- [ ] `xcrun simctl uninstall <device> com.csen1114.workoutTracker`, then
+  `flutter test integration_test/onboarding_flow_test.dart -d <device>`. Lines
+  `SHOT:<name>_<dark|light>` mark each screen to capture with
+  `xcrun simctl io <device> screenshot docs/devices/p5/<name>.png`.
+- [ ] The real OS notification prompt isn't driven by that test (it is answered before
+  launch). Check it by hand, as under p5a2 "On a device".
+
+**Next: P5b** (not built; see p5a1 and p5a3 above): `ProgressionService`,
+`SessionPlanner`, the suggestion chip and auto-apply, calibration, swaps and "Switch
+exercise", form cues, the summary's "Next time" list, and `LevelAdvisor`.
+
+## Merge: main (P4) into p5
+
+Every "At the P4/P5 merge" item above is done or checked (marked, with what was done). The
+merged behaviour is covered by widget tests on fakes
+(`test/screens/levels_rest_ui_merge_test.dart` and the adapted P4/P5a tests); these need a
+phone:
+
+- [ ] **Onboarding, then the card, on Android 14** (exact alarms off for a new install):
+  Start training › I'm new › 3 › Full gym › Start Full Body A. The OS prompt shows once, on
+  the plan page; the workout then opens with only "Exact timing (recommended)…" at the top
+  (no "Hear when rest is over…"), and Allow opens Alarms & reminders. On an iPhone, the
+  workout opens with no card at all.
+- [ ] **A Beginner's first workout** (the same path, an iPhone and a 360 dp Android): each
+  card's "Rest 1:30" is plain grey text that does nothing on a tap; tapping a set number
+  opens nothing (warm-up rows still read W); on a wide phone the Leg Press header reads
+  "3 × 8–12 · 40 kg" (on a 360 dp phone the target gives way to the rest row, as P4 placed
+  it). TalkBack and VoiceOver read the rest row as text, not a button.
+- [ ] **New builder items by level.** As a Beginner, a new routine's Back Squat starts at
+  3 × 10 · 20 kg (45 lb in pounds); as an Intermediate, 3 × 6–10 with the weight at 0; as an
+  Advanced lifter with history, the last top set's weight. Edit a starter program's day and
+  save: Home's Up next and the Routines tab's program section are unchanged. With Settings ›
+  Training › Advanced targets off, an Intermediate's Back Squat starts at 3 × 6 (a fixed
+  count, no range), and typing 10 reps makes it 3 × 10.
+- [ ] **A Beginner's program day in the builder** (Routines › Full Body A › Edit, an iPhone
+  and a 360 dp Android): "Rest between sets" reads "After each set. 1 exercise keeps its own
+  rest."; + and − move the other exercises and leave Cable Crunch's 1:00 (its "Custom rest on
+  this exercise · Show" stays), also after stepping through 1:00. The REPS header has an ⓘ:
+  its sheet explains 8–12 and "Change in Training settings" opens Training settings on
+  Advanced targets. VoiceOver / TalkBack read the header "About the rep range for Leg Press"
+  and the stepper "Longer rest for this routine".
+- [ ] **The level switch sheet in dark mode on an iPhone** (Settings › Training › tap
+  another level): the unticked "Also start <program>" box has a visible edge on the glass;
+  ticked, it fills blue. The effort line reads "Rate sets as Easy / Good / Hard instead of
+  RPE." going to Beginner.
+- [ ] **One rest setting.** As an Advanced lifter, Settings › Rest timer shows Big lifts
+  3:00 and Other exercises 2:00; set Big lifts to 2:00, then Settings › Training › Beginner:
+  the sheet reads "Rest for new exercises: 2:00 after big lifts, 1:30 after the rest."
+
+**Checked at the merge's verification, on the iPhone 17 Pro Max simulator** (`decisions.md`,
+"Merge: main (P4) into p5, verification"; screenshots in `docs/devices/merge-p5/`). The boxes
+above stay open for the parts a simulator can't do:
+- The iPhone half of "A Beginner's first workout": "Rest 1:30" is plain text and does nothing
+  on a tap, a SET cell opens nothing, and Leg Press reads "3 × 8–12 · 40 kg". Still to do: the
+  360 dp Android phone, and VoiceOver / TalkBack.
+- The Intermediate line of "New builder items by level": Back Squat 3 × 6–10 at 0, Rest 2:00.
+- The switch sheet in dark mode: the unticked "Also start …" box has a visible edge, and the
+  effort line reads "Rate sets as Easy / Good / Hard instead of RPE." going to Beginner (and
+  "Rate sets in RPE instead of Easy / Good / Hard." going to Intermediate).
+- Not covered: the real OS prompt and the card (the tests answer it before launch), Android
+  14's exact-alarm step, and "One rest setting" as an Advanced lifter.

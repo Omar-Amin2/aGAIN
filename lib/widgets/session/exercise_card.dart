@@ -194,7 +194,8 @@ class SessionExerciseCard extends StatelessWidget {
               exercise: exercise,
               subtitle: t == null
                   ? item.exercise.muscleGroup
-                  : '${t.targetSets} × ${t.targetReps} · ${unit.format(t.targetWeight)}',
+                  // A range as the plan page and the builder show it.
+                  : '${t.targetSets} × ${t.targetRepsLabel} · ${unit.format(t.targetWeight)}',
             ),
             onMenu: () => _openMenu(context, exercise),
           ),
@@ -402,8 +403,8 @@ class _RestRow extends StatelessWidget {
   final SessionExercise item;
   final Exercise exercise;
 
-  /// The target ("3 × 5 · 100 kg"), or the muscle for an exercise without
-  /// one.
+  /// The target ("3 × 5 · 100 kg", or "3 × 8–12 · 40 kg" for a rep
+  /// range), or the muscle for an exercise without one.
   final String subtitle;
 
   /// The ⏳ and its gap before the text, and the padding after it.

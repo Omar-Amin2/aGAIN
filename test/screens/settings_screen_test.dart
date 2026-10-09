@@ -35,10 +35,7 @@ void main() {
   testWidgets("'Your name' is saved as it is typed and greets the lifter on Home",
       (tester) async {
     final app = await pumpApp(tester, onboarded: false);
-    await tester.ensureVisible(find.text('Start training'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Start training'));
-    await tester.pumpAndSettle();
+    await skipOnboardingFromWelcome(tester);
     expect(find.text('Hello'), findsOneWidget);
     await openSettings(tester);
 
@@ -134,10 +131,7 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await pumpApp(tester, onboarded: false, size: const Size(360, 640));
-    await tester.ensureVisible(find.text('Start training'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Start training'));
-    await tester.pumpAndSettle();
+    await skipOnboardingFromWelcome(tester);
     await openSettings(tester);
     for (final row in [
       'Your name',

@@ -1,0 +1,273 @@
+import 'dart:async';
+
+import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart';
+import 'package:uuid/uuid.dart';
+
+import '../config/rest_limits.dart';
+import '../config/training_limits.dart';
+import '../data/starter_programs.dart';
+import '../models/exercise.dart';
+import '../models/experience_level.dart';
+import '../models/program.dart';
+import '../models/routine.dart';
+import '../models/routine_exercise.dart';
+import '../state/routine_store.dart';
+import '../utils/units.dart';
+
+/// One exercise of a planned day: an [ItemTemplate] with its exercise
+/// found, its weight in what the lifter can load and its rest in range.
+class PlannedItem {
+  const PlannedItem({
+    required this.exercise,
+    required this.sets,
+    required this.reps,
+    this.repsMax,
+    required this.weightKg,
+    required this.restSeconds,
+    required this.rule,
+    this.targetRpe,
+  });
+
+  final Exercise exercise;
+  final int sets;
+  final int reps;
+  final int? repsMax;
+
+  /// Kilograms; 0 for none (bodyweight, or weights from history).
+  final double weightKg;
+  final int restSeconds;
+  final ProgressionRule rule;
+  final double? targetRpe;
+
+  /// "3 × 8–12" or "3 × 5".
+  String get targetLabel => '$sets × ${repsMax == null ? '$reps' : '$reps–$repsMax'}';
+
+  /// What the lifter starts at, in [unit]: the weight, "Bodyweight" for
+  /// work in reps mode, or "Your working weight" when the program leaves
+  /// it to the lifter's history (the Intermediate and Advanced programs).
+  String weightLabel(WeightUnit unit) {
+    if (weightKg > 0) return unit.format(weightKg);
+    if (TrainingLimits.stepFor(exercise, unit) == null) return 'Bodyweight';
+    return 'Your working weight';
+  }
+}
+
+/// One day of a program as it will be installed.
+class PlannedDay {
+  const PlannedDay(this.name, this.items);
+
+  /// The routine's name, " (2)" added when the lifter has one called that.
+  final String name;
+  final List<PlannedItem> items;
+
+  /// How long the day takes, roughly: 40 s a set and the rest between them
+  /// (none after the last set). The plan page shows it as "about 45 min".
+  Duration get estimate {
+    var seconds = 0;
+    var sets = 0;
+    for (final i in items) {
+      sets += i.sets;
+      seconds += i.sets * (40 + i.restSeconds);
+    }
+    if (sets > 0) seconds -= items.last.restSeconds;
+    return Duration(seconds: seconds);
+  }
+}
+
+/// A program the installer enrolled in (or found running): the program and
+/// its days, day 0 first.
+class InstalledProgram {
+  const InstalledProgram({required this.program, required this.days, required this.reused});
+
+  final Program program;
+  final List<Routine> days;
+
+  /// The program was already running ([ProgramInstaller.install] found the
+  /// same template active), so nothing was written.
+  final bool reused;
+
+  /// The day to start with.
+  Routine get first => days.first;
+}
+
+/// Turns a [ProgramTemplate] into a program and its routines (roadmap
+/// §4.6's install rules):
+///
+/// - an exercise the library doesn't have is skipped (`debugPrint`), and a
+///   day left empty isn't created;
+/// - no exercise appears twice in a day: the session can't hold it twice;
+/// - main lifts first: a barbell compound never comes after accessory work
+///   (anything that isn't `Exercise.isBigLift`); it moves up just before
+///   the first accessory, everything else keeps the template's order;
+/// - a name the lifter already uses gets " (2)" (then " (3)"…);
+/// - rest is brought into [RestLimits];
+/// - every item gets its rule written out (`progression`), so a later level
+///   change doesn't change how a program progresses;
+/// - start weights are in the lifter's unit: rounded down to what a pound
+///   gym loads ([TrainingLimits.programStartKg]) when it is lb.
+///
+/// A running program from the same template is reused instead (an app
+/// killed between installing and finishing onboarding). Either way the
+/// demo frames of its exercises are fetched in the background.
+class ProgramInstaller {
+  ProgramInstaller({
+    required RoutineStore routines,
+    required Exercise? Function(String id) findExercise,
+    Future<void> Function(Iterable<Exercise> exercises)? prefetch,
+    Uuid uuid = const Uuid(),
+  })  : _routines = routines,
+        _find = findExercise,
+        _prefetch = prefetch,
+        _uuid = uuid;
+
+  final RoutineStore _routines;
+  final Exercise? Function(String id) _find;
+  final Future<void> Function(Iterable<Exercise>)? _prefetch;
+  final Uuid _uuid;
+
+  /// [template]'s days as [install] would write them, for a lifter on
+  /// [unit] whose routines are already called [takenNames]. Pure.
+  static List<PlannedDay> plan(
+    ProgramTemplate template, {
+    required WeightUnit unit,
+    required Exercise? Function(String id) findExercise,
+    Iterable<String> takenNames = const [],
+  }) {
+    final taken = {for (final n in takenNames) _nameKey(n)};
+    final days = <PlannedDay>[];
+    for (final day in template.days) {
+      final items = <PlannedItem>[];
+      final seen = <String>{};
+      for (final t in day.items) {
+        final exercise = findExercise(t.exerciseId);
+        if (exercise == null) {
+          debugPrint('${template.id} ${day.name}: ${t.exerciseId} is not in the library; skipped');
+          continue;
+        }
+        if (!seen.add(exercise.id)) {
+          debugPrint('${template.id} ${day.name}: ${t.exerciseId} twice; the second skipped');
+          continue;
+        }
+        _placeMainLiftFirst(
+          items,
+          PlannedItem(
+            exercise: exercise,
+            sets: t.sets,
+            reps: t.reps,
+            repsMax: t.repsMax != null && t.repsMax! > t.reps ? t.repsMax : null,
+            weightKg: TrainingLimits.programStartKg(t.startKg ?? 0, exercise, unit),
+            restSeconds: RestLimits.clamp(template.restOf(t)),
+            rule: template.ruleOf(t),
+            targetRpe: t.targetRpe,
+          ),
+        );
+      }
+      if (items.isEmpty) {
+        debugPrint('${template.id} ${day.name}: no exercise left; the day is not created');
+        continue;
+      }
+      final name = _freeName(day.name, taken);
+      taken.add(_nameKey(name));
+      days.add(PlannedDay(name, items));
+    }
+    return days;
+  }
+
+  /// Whether [e] is a main lift: a barbell compound trained for load.
+  static bool isMainLift(Exercise e) => e.equipmentType == 'Barbell' && e.isBigLift;
+
+  /// Adds [item] to [items], ahead of the first accessory exercise when it
+  /// is a main lift.
+  static void _placeMainLiftFirst(List<PlannedItem> items, PlannedItem item) {
+    if (isMainLift(item.exercise)) {
+      final accessory = items.indexWhere((i) => !i.exercise.isBigLift);
+      if (accessory >= 0) {
+        items.insert(accessory, item);
+        return;
+      }
+    }
+    items.add(item);
+  }
+
+  static String _nameKey(String name) => name.trim().toLowerCase();
+
+  /// [name], or "[name] (2)", "(3)"… when [taken] has it.
+  static String _freeName(String name, Set<String> taken) {
+    if (!taken.contains(_nameKey(name))) return name;
+    for (var n = 2;; n++) {
+      final candidate = '$name ($n)';
+      if (!taken.contains(_nameKey(candidate))) return candidate;
+    }
+  }
+
+  /// Enrolls the lifter in [template] for [unit] (in one transaction: an
+  /// error rolls it all back and is rethrown) and returns it. The program
+  /// running now ends, unless it is from [template]: then it is returned
+  /// as it is ([InstalledProgram.reused]).
+  ///
+  /// Throws [StateError] when none of the template's exercises is in the
+  /// library, leaving nothing to install.
+  Future<InstalledProgram> install(ProgramTemplate template, WeightUnit unit, {DateTime? now}) async {
+    final active = _routines.activeProgram;
+    if (active != null && active.templateId == template.id) {
+      final days = _routines.routinesIn(active.id);
+      if (days.isNotEmpty) {
+        _fetchDemos(template);
+        return InstalledProgram(program: active, days: days, reused: true);
+      }
+    }
+    final planned = plan(
+      template,
+      unit: unit,
+      findExercise: _find,
+      takenNames: _routines.routines.map((r) => r.name),
+    );
+    if (planned.isEmpty) throw StateError('${template.id}: no exercise of it is in the library');
+    final startedAt = now ?? clock.now();
+    final program = Program(
+      id: _uuid.v4(),
+      templateId: template.id,
+      name: template.name,
+      startedAt: startedAt,
+    );
+    final days = <(Routine, List<RoutineExercise>)>[];
+    for (final day in planned) {
+      final routine = Routine(id: _uuid.v4(), name: day.name, createdAt: startedAt);
+      days.add((
+        routine,
+        [
+          for (var i = 0; i < day.items.length; i++)
+            RoutineExercise(
+              id: _uuid.v4(),
+              routineId: routine.id,
+              exerciseId: day.items[i].exercise.id,
+              targetSets: day.items[i].sets,
+              targetReps: day.items[i].reps,
+              targetRepsMax: day.items[i].repsMax,
+              targetWeight: day.items[i].weightKg,
+              targetRpe: day.items[i].targetRpe,
+              progression: day.items[i].rule,
+              restSeconds: day.items[i].restSeconds,
+              orderInRoutine: i,
+            ),
+        ],
+      ));
+    }
+    await _routines.enroll(program, days);
+    _fetchDemos(template);
+    final enrolled = _routines.findProgram(program.id) ?? program;
+    return InstalledProgram(program: enrolled, days: _routines.routinesIn(program.id), reused: false);
+  }
+
+  /// The how-to pictures of [template]'s exercises, in the background:
+  /// bundled ones need nothing, the rest download for a gym with no signal.
+  void _fetchDemos(ProgramTemplate template) {
+    final prefetch = _prefetch;
+    if (prefetch == null) return;
+    final exercises = [for (final id in template.exerciseIds) ?_find(id)];
+    unawaited(prefetch(exercises).catchError((Object e) {
+      debugPrint('Demo prefetch for ${template.id}: $e');
+    }));
+  }
+}

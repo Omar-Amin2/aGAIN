@@ -3,12 +3,14 @@ import 'package:flutter/semantics.dart';
 
 import '../../models/exercise.dart';
 import '../../models/experience_level.dart';
+import '../../models/feature.dart';
 import '../../models/set_entry.dart';
 import '../../models/set_type.dart';
 import '../../state/active_session_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/units.dart';
+import '../feature_gate.dart';
 import 'pr_chip.dart';
 import 'set_labels.dart';
 
@@ -74,7 +76,8 @@ class SetRowData {
 ///   nothing (it is not a toggle).
 /// - A value cell of a pending row makes it current ([onSelect]); on the
 ///   current row or a logged row it opens the number entry ([onEdit]).
-/// - The SET cell opens the set-type sheet for its set ([onSetType]).
+/// - The SET cell opens the set-type sheet for its set ([onSetType]), while
+///   [Feature.setTypePicker] is on.
 /// - PREVIOUS copies last time's set into the row ([onCopyPrevious]); a long
 ///   press shows the best ever for those reps ([bestFor]).
 /// - Swiping a set left removes it ([onRemove]); the parent offers Undo.
@@ -357,6 +360,24 @@ class _RowLine extends StatelessWidget {
         : row.type == SetType.normal
             ? '$setName, normal'
             : setName;
+    final content = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: SetTable.rowHeight),
+      child: Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [mark, if (sideTag != null) ...[const SizedBox(width: 2), sideTag]],
+          ),
+        ),
+      ),
+    );
+    // Without the set type picker (a Beginner's default, roadmap §4.3) the
+    // cell only shows the set; warm-up rows a routine plans still show W.
+    if (!context.feature(Feature.setTypePicker)) {
+      return Semantics(container: true, label: kind, excludeSemantics: true, child: content);
+    }
     return Semantics(
       container: true,
       button: true,
@@ -365,19 +386,7 @@ class _RowLine extends StatelessWidget {
       excludeSemantics: true,
       child: InkWell(
         onTap: () => table.onSetType(row.key.setNumber),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: SetTable.rowHeight),
-          child: Center(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [mark, if (sideTag != null) ...[const SizedBox(width: 2), sideTag]],
-              ),
-            ),
-          ),
-        ),
+        child: content,
       ),
     );
   }

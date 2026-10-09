@@ -17,7 +17,8 @@ import 'training_profile.dart';
 /// Local app preferences: theme preset, light or dark, backdrop, weight
 /// unit, rest alerts, the day weeks start on, the lifter's name, whether
 /// the screen stays on in a workout, and how workouts pre-fill, rate and
-/// draw sets. Rest times belong to `TrainingProfile`.
+/// draw sets. Rest times and the effort scale's storage belong to
+/// `TrainingProfile`; [effortScale] reads it from there.
 class SettingsController extends ChangeNotifier {
   /// [defaultWeekStart] applies until the lifter picks a day; `main` passes
   /// [WeekStart.deviceDefault].
@@ -57,8 +58,8 @@ class SettingsController extends ChangeNotifier {
     final week = _prefs.getInt(_kWeekStart);
     _weekStart = WeekStart.isValid(week) ? week! : _defaultWeekStart;
     _prefillFrom = PrefillFrom.fromName(_prefs.getString(_kPrefillFrom));
-    _chosenEffortScale = EffortScale.fromName(_prefs.getString(_kEffortScale));
-    _levelEffortScale = _training.defaultEffortScale;
+    _effortScale = _training.effortScale;
+    _effortPicked = _training.effortScalePicked;
     _platesExpanded = _prefs.getBool(_kPlatesExpanded) ?? false;
   }
 
@@ -78,7 +79,6 @@ class SettingsController extends ChangeNotifier {
   static const _kCompactRestBar = 'settings.compactRestBar';
   static const _kWeekStart = 'settings.weekStart';
   static const _kPrefillFrom = 'settings.prefillFrom';
-  static const _kEffortScale = 'settings.effortScale';
 
   /// The plates drawing's last state. Under `session.`, not `settings.`, so
   /// a backup file leaves it out: it is how the workout screen was last
@@ -107,12 +107,12 @@ class SettingsController extends ChangeNotifier {
   late bool _compactRestBar;
   late int _weekStart;
   late PrefillFrom _prefillFrom;
-  /// The scale the lifter picked; null until they pick one.
-  EffortScale? _chosenEffortScale;
 
-  /// The level's scale when last read, so a level change that moves it
-  /// notifies once.
-  late EffortScale _levelEffortScale;
+  /// [effortScale] and [effortScalePicked] when last read, so a change in
+  /// the profile that moves either (a pick, a level change, a reset)
+  /// notifies once, and one that moves neither doesn't.
+  late EffortScale _effortScale;
+  late bool _effortPicked;
   late bool _platesExpanded;
 
   /// The [DateTime.weekday] weeks start on: one of [WeekStart.options].
@@ -199,25 +199,34 @@ class SettingsController extends ChangeNotifier {
   }
 
   /// How sets are rated in a workout (RPE, RIR, Easy/Good/Hard, or not at
-  /// all). Until the lifter picks one, their level's
-  /// (`TrainingProfile.defaultEffortScale`): Easy/Good/Hard for Beginners,
-  /// RPE otherwise, as before levels. A pick is kept whatever the level
-  /// does later, even one that matches the level's. Moves to
-  /// `TrainingProfile` in P5.
-  EffortScale get effortScale => _chosenEffortScale ?? _training.defaultEffortScale;
+  /// all): `TrainingProfile.effortScale` (roadmap §4.2 keeps it as
+  /// `training.effortScale`). Until the lifter picks one, their level's:
+  /// Easy/Good/Hard for Beginners, RPE otherwise, as before levels. A pick
+  /// is kept whatever the level does later, even one that matches the
+  /// level's.
+  EffortScale get effortScale => _training.effortScale;
 
-  Future<void> setEffortScale(EffortScale scale) async {
-    _chosenEffortScale = scale;
-    notifyListeners();
-    await _prefs.setString(_kEffortScale, scale.name);
-  }
+  Future<void> setEffortScale(EffortScale scale) => _training.setEffortScale(scale);
 
-  /// A level change moves [effortScale] while the lifter hasn't picked one.
+  /// Whether the lifter picked [effortScale] (Settings or Training
+  /// settings), rather than following their level's. Training settings
+  /// counts it among their custom settings.
+  bool get effortScalePicked => _training.effortScalePicked;
+
+  /// Training settings' "Reset to level defaults": [effortScale] follows the
+  /// level again.
+  Future<void> clearEffortScale() => _training.clearEffortScale();
+
+  /// The profile changed: a pick, a reset or a level change that moves
+  /// [effortScale] (or whether it was picked) tells this controller's
+  /// listeners too.
   void _onTrainingChanged() {
-    final scale = _training.defaultEffortScale;
-    if (scale == _levelEffortScale) return;
-    _levelEffortScale = scale;
-    if (_chosenEffortScale == null) notifyListeners();
+    final scale = _training.effortScale;
+    final picked = _training.effortScalePicked;
+    if (scale == _effortScale && picked == _effortPicked) return;
+    _effortScale = scale;
+    _effortPicked = picked;
+    notifyListeners();
   }
 
   @override
@@ -262,6 +271,12 @@ class SettingsController extends ChangeNotifier {
   }
 
   WeightUnit get unit => _unit;
+
+  /// Whether a unit was ever chosen on this install (Settings, the plan
+  /// page, a restored backup). Until then [unit] is kg and onboarding
+  /// offers the phone's default (`UnitDefault`).
+  bool get unitChosen => WeightUnit.values.any((u) => u.name == _prefs.getString(_kUnit));
+
   BackdropStyle get backdrop => _backdrop;
 
   /// The lifter's name, trimmed; empty when they haven't given one.

@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../models/exercise.dart';
 import '../../models/feature.dart';
 import '../../models/set_type.dart';
+import '../../screens/training_settings_screen.dart' show openTrainingSettings;
 import '../../services/prefill_policy.dart';
 import '../../services/previous_performance.dart' show SetSlot;
 import '../../state/active_session_controller.dart' show ActiveSessionController;
@@ -49,6 +50,9 @@ typedef BuilderNotice = void Function(String message, {VoidCallback? undo, Routi
 ///   dialog says so. Warm-up rows show the workout's 40–80% ramp of it.
 /// - With `builderAdvanced`, the REPS header chooses a count or a range
 ///   (Hevy's "Rep Range", S44); a range shows as "8–12" in every row.
+///   Without it a stored range still shows, read-only, and the header
+///   says what it means and links to Advanced targets in Training
+///   settings ([showHiddenRangeSheet]; hidden is not deleted).
 /// - With `restControls`, the rest row opens the per-set rest sheet
 ///   ([showRoutineRestSheet]). Without (Beginners), the routine's rest is
 ///   the only control, and a card whose rest differs from it says so in a
@@ -61,6 +65,7 @@ class RoutineExerciseCard extends StatelessWidget {
     required this.exercise,
     required this.unit,
     required this.routineRest,
+    this.keepsOwnRest = false,
     required this.onRemove,
     required this.onNotice,
   });
@@ -74,6 +79,11 @@ class RoutineExerciseCard extends StatelessWidget {
   /// The routine's rest after each set (a Beginner's "Rest between sets"):
   /// a Beginner's card with another rest says it has its own.
   final int routineRest;
+
+  /// A Beginner's exercise whose rest after each set is its own, which
+  /// "Rest between sets" leaves as it is, even while the two times match:
+  /// its card keeps saying so.
+  final bool keepsOwnRest;
   final VoidCallback onRemove;
   final BuilderNotice onNotice;
 
@@ -113,7 +123,7 @@ class RoutineExerciseCard extends StatelessWidget {
               ),
             if (restControls)
               _RestRow(draft: draft, exercise: exercise, nextFallback: nextFallback)
-            else if (draft.hasCustomRest(routineRest))
+            else if (keepsOwnRest || draft.hasCustomRest(routineRest))
               _HiddenRestLine(draft: draft, exercise: exercise, nextFallback: nextFallback),
             _TargetTable(
               draft: draft,
@@ -125,6 +135,7 @@ class RoutineExerciseCard extends StatelessWidget {
               onWeight: () => _editWeight(context),
               onReps: () => _editReps(context, advanced: advanced),
               onRepsMode: () => _pickRepsMode(context),
+              onRangeInfo: () => _explainRange(context),
             ),
             _AddSetButton(
               exercise: exercise.name,
@@ -211,6 +222,21 @@ class RoutineExerciseCard extends StatelessWidget {
       to: draft.hasRange ? draft.repsMax! : math.min(reps + 4, Validators.maxCount),
     );
     if (range != null) draft.setRange(range.from, range.to);
+  }
+
+  /// A range the lifter can't edit here (no `builderAdvanced`): what it
+  /// means, and the way to Advanced targets. The builder stays open
+  /// underneath, edits and all.
+  Future<void> _explainRange(BuildContext context) async {
+    final open = await showHiddenRangeSheet(
+      context,
+      exerciseName: exercise.name,
+      from: draft.reps,
+      to: draft.repsMax!,
+    );
+    if (open == true && context.mounted) {
+      await openTrainingSettings(context, focus: Feature.builderAdvanced);
+    }
   }
 
   Future<void> _pickRepsMode(BuildContext context) async {
@@ -348,7 +374,8 @@ class _RestRow extends StatelessWidget {
 
 /// A Beginner's line for an exercise whose rest isn't the routine's
 /// (roadmap §3.8): "Custom rest on this exercise · Show", which shows its
-/// boxes read-only. Saving keeps them as they are.
+/// boxes read-only and a link to the Rest controls switch in Training
+/// settings. Saving keeps them as they are.
 class _HiddenRestLine extends StatelessWidget {
   const _HiddenRestLine({required this.draft, required this.exercise, required this.nextFallback});
   final RoutineItemDraft draft;
@@ -388,7 +415,22 @@ class _HiddenRestLine extends StatelessWidget {
               const SizedBox(height: AppSpacing.xs),
               Text('These stay as they are when you save.',
                   style: TextStyle(color: p.textSecondary, fontSize: 12.5)),
-              const SizedBox(height: AppSpacing.xs),
+              // The way to edit them (roadmap §4.1 rule 3's "Show" link):
+              // Training settings, on the Rest controls switch. The builder
+              // stays open underneath, edits and all.
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Semantics(
+                  button: true,
+                  label: 'Change rest per exercise in Training settings',
+                  onTap: () => openTrainingSettings(context, focus: Feature.restControls),
+                  excludeSemantics: true,
+                  child: TextButton(
+                    onPressed: () => openTrainingSettings(context, focus: Feature.restControls),
+                    child: const Text('Change in Training settings'),
+                  ),
+                ),
+              ),
             ],
           ],
         );
@@ -433,6 +475,7 @@ class _TargetTable extends StatelessWidget {
     required this.onWeight,
     required this.onReps,
     required this.onRepsMode,
+    required this.onRangeInfo,
   });
 
   final RoutineItemDraft draft;
@@ -446,6 +489,9 @@ class _TargetTable extends StatelessWidget {
   final VoidCallback onWeight;
   final VoidCallback onReps;
   final VoidCallback onRepsMode;
+
+  /// Without [advanced], what the REPS header does for a stored range.
+  final VoidCallback onRangeInfo;
 
   @override
   Widget build(BuildContext context) {
@@ -474,7 +520,12 @@ class _TargetTable extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _HeaderRow(unit: unit, exercise: exercise.name, onRepsMode: advanced ? onRepsMode : null),
+          _HeaderRow(
+            unit: unit,
+            exercise: exercise.name,
+            onRepsMode: advanced ? onRepsMode : null,
+            onRangeInfo: !advanced && draft.hasRange ? onRangeInfo : null,
+          ),
           for (var i = 0; i < rows.length; i++)
             _Row(
               key: ObjectKey(rows[i].token),
@@ -496,12 +547,21 @@ class _TargetTable extends StatelessWidget {
 }
 
 class _HeaderRow extends StatelessWidget {
-  const _HeaderRow({required this.unit, required this.exercise, required this.onRepsMode});
+  const _HeaderRow({
+    required this.unit,
+    required this.exercise,
+    required this.onRepsMode,
+    required this.onRangeInfo,
+  });
   final WeightUnit unit;
   final String exercise;
 
-  /// Opens the REPS header's sheet; null keeps the header a label.
+  /// Opens the REPS header's sheet (Reps or Rep range).
   final VoidCallback? onRepsMode;
+
+  /// Without [onRepsMode], for a range shown read-only: what it means and
+  /// the way to change it. Both null keep the header a label.
+  final VoidCallback? onRangeInfo;
 
   @override
   Widget build(BuildContext context) {
@@ -516,7 +576,24 @@ class _HeaderRow extends StatelessWidget {
           fit: BoxFit.scaleDown,
           child: Text(text, maxLines: 1, style: style),
         );
-    final reps = onRepsMode;
+    final mode = onRepsMode;
+    final info = onRangeInfo;
+    final (VoidCallback, String, Widget)? reps = mode != null
+        ? (
+            mode,
+            'Reps or a rep range for $exercise',
+            Icon(Icons.arrow_drop_down_rounded, size: 18, color: p.textSecondary),
+          )
+        : info != null
+            ? (
+                info,
+                'About the rep range for $exercise',
+                Padding(
+                  padding: const EdgeInsets.only(left: 3),
+                  child: Icon(Icons.info_outline_rounded, size: 14, color: p.textSecondary),
+                ),
+              )
+            : null;
     return Row(
       children: [
         // The rows carry their own labels; these are for eyes only.
@@ -532,21 +609,18 @@ class _HeaderRow extends StatelessWidget {
                 )
               : Semantics(
                   button: true,
-                  label: 'Reps or a rep range for $exercise',
-                  onTap: reps,
+                  label: reps.$2,
+                  onTap: reps.$1,
                   excludeSemantics: true,
                   child: InkWell(
-                    onTap: reps,
+                    onTap: reps.$1,
                     borderRadius: BorderRadius.circular(AppRadii.sm),
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(minHeight: 48),
                       child: Center(
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(child: label('REPS')),
-                            Icon(Icons.arrow_drop_down_rounded, size: 18, color: p.textSecondary),
-                          ],
+                          children: [Flexible(child: label('REPS')), reps.$3],
                         ),
                       ),
                     ),

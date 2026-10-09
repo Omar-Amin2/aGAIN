@@ -3,11 +3,13 @@ import 'package:provider/provider.dart';
 
 import '../app_routes.dart';
 import '../db/repositories/session_repository.dart';
+import '../models/exercise.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
 import '../models/workout_session.dart';
 import '../models/set_entry.dart';
 import '../services/pr_service.dart';
+import '../services/prefill_policy.dart';
 import '../services/previous_performance.dart';
 import '../services/rest_permission_flow.dart';
 import '../services/rest_resolver.dart';
@@ -18,7 +20,9 @@ import '../state/library_store.dart';
 import '../state/live_workout.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
+import '../state/training_defaults.dart';
 import '../state/training_profile.dart';
+import '../utils/units.dart';
 import 'active_session_screen.dart';
 
 /// Navigators with a workout being opened: a second tap on Start (or
@@ -106,6 +110,7 @@ Future<_Opened?> _start(
       restSettings: _restSettings(settings, training),
       unit: settings.unit,
       prefillFrom: settings.prefillFrom,
+      freshDraft: _freshDraft(training),
       layouts: settings.sessionLayouts,
       rests: settings.rest,
     );
@@ -177,6 +182,11 @@ RestSettings Function() _restSettings(SettingsController settings, TrainingProfi
           restFor: training.restFor,
         );
 
+/// What an exercise with nothing to go by starts at, at the lifter's level
+/// as it is at that moment (`TrainingDefaults.freeformDraft`).
+DraftSeed Function(Exercise, WeightUnit) _freshDraft(TrainingProfile training) =>
+    (exercise, unit) => training.freeformDraftFor(exercise, unit: unit);
+
 /// Reopens a workout that was interrupted (e.g. the app was closed) or
 /// minimised. Its clock carries on as stored: still paused if it was, and
 /// time away is left out once the screen opens. A second call while one
@@ -242,6 +252,7 @@ Future<_Opened?> _resume(BuildContext context, NavigatorState nav, WorkoutSessio
     restSettings: _restSettings(settings, training),
     unit: settings.unit,
     prefillFrom: settings.prefillFrom,
+    freshDraft: _freshDraft(training),
     layout: layout,
     layouts: settings.sessionLayouts,
     // The rest edits it was left with.

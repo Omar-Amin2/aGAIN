@@ -4,13 +4,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/level_presets.dart';
 import '../config/rest_limits.dart';
+import '../config/training_limits.dart';
 import '../models/exercise.dart';
 import '../models/experience_level.dart';
 import '../models/feature.dart';
 
 /// How the lifter trains: their experience level, the features it shows
-/// ([isOn]), whether they are past Welcome, and the rest defaults for new
-/// routine exercises and freeform workouts.
+/// ([isOn]), whether they are past Welcome, the rest defaults for new
+/// routine exercises and freeform workouts, and what onboarding asked
+/// (days a week, equipment) with the weight steps of their gym.
 ///
 /// Device-wide, in SharedPreferences under `training.<name>` ([_k]). No
 /// table has a user id, so a profile per user would contradict the data it
@@ -24,6 +26,12 @@ class TrainingProfile extends ChangeNotifier {
   /// `SettingsController`. [migrateLegacy] copies it and removes it.
   static const legacyRestKey = 'settings.defaultRestSeconds';
 
+  /// Where `SettingsController` kept the effort scale until P5 moved it
+  /// here (roadmap §4.2). [migrateLegacy] moves it on the next launch, and
+  /// until then (a backup from an older build just restored) it is read
+  /// as the pick ([chosenEffortScale]).
+  static const legacyEffortScaleKey = 'settings.effortScale';
+
   static String _k(String name) => 'training.$name';
 
   static final _kLevel = _k('level');
@@ -36,6 +44,25 @@ class TrainingProfile extends ChangeNotifier {
   static final _kRestOther = _k('restOtherSeconds');
   static final _kWarmupRest = _k('warmupRestSeconds');
   static final _kRestBeforeNext = _k('restBeforeNextSeconds');
+  static final _kDaysPerWeek = _k('daysPerWeek');
+  static final _kEquipment = _k('equipment');
+  static final _kDumbbellStep = _k('dumbbellStepKg');
+  static final _kMachineStep = _k('machineStepKg');
+  static final _kSuggestOwnRoutines = _k('suggestOwnRoutines');
+  static final _kEffortScale = _k('effortScale');
+
+  /// The level-up prompt's state (roadmap §4.10): `training.levelUp.*`.
+  static final _levelUpPrefix = _k('levelUp.');
+  static final _kLevelUpLastShown = '${_levelUpPrefix}lastShownAt';
+  static final _kLevelUpSnoozed = '${_levelUpPrefix}snoozedUntil';
+  static String _levelUpCountKey(ExperienceLevel from) => '${_levelUpPrefix}count.${from.name}';
+
+  /// Training days a week onboarding asks for, and Training settings' slider.
+  static const minDaysPerWeek = 2;
+  static const maxDaysPerWeek = 6;
+
+  /// Days a week until the lifter answers.
+  static const defaultDaysPerWeek = 3;
 
   /// Where a [Feature]'s override is kept: `training.flag.<name>`.
   static final _flagPrefix = _k('flag.');
@@ -90,13 +117,60 @@ class TrainingProfile extends ChangeNotifier {
   Future<void> setLevel(ExperienceLevel level) async {
     if (level == this.level) return;
     await _writeLevel(level, clock.now().millisecondsSinceEpoch);
+    // Chosen: Home's "Pick your level" card has nothing left to ask.
+    await _prefs.remove(_kLegacyIntro);
     notifyListeners();
   }
 
   /// The effort scale for sets until the lifter picks one, by
   /// [effectiveLevel]: Easy/Good/Hard for Beginners, RPE otherwise.
-  /// `SettingsController.effortScale` falls back to it.
   EffortScale get defaultEffortScale => _defaults.effortScale;
+
+  /// How sets are rated in a workout (RPE, RIR, Easy/Good/Hard, or not at
+  /// all): the lifter's pick ([chosenEffortScale]), else the level's
+  /// ([defaultEffortScale]). A pick is kept whatever the level does later,
+  /// even one that matches the level's. `SettingsController.effortScale`
+  /// reads it, so the workout and Settings' existing callers are unchanged.
+  EffortScale get effortScale => chosenEffortScale ?? defaultEffortScale;
+
+  /// The scale the lifter picked (Settings, Training settings, the workout's
+  /// settings sheet); null while it follows the level. Stored as
+  /// `training.effortScale`; a pick still under [legacyEffortScaleKey] reads
+  /// the same. A value this build doesn't know reads as null.
+  EffortScale? get chosenEffortScale =>
+      EffortScale.fromName(_prefs.get(_kEffortScale)) ??
+      EffortScale.fromName(_prefs.get(legacyEffortScaleKey));
+
+  /// Whether the lifter picked [effortScale]. Training settings counts it
+  /// among their custom settings.
+  bool get effortScalePicked => chosenEffortScale != null;
+
+  Future<void> setEffortScale(EffortScale scale) async {
+    await _prefs.setString(_kEffortScale, scale.name);
+    await _prefs.remove(legacyEffortScaleKey);
+    notifyListeners();
+  }
+
+  /// Training settings' "Reset to level defaults": [effortScale] follows the
+  /// level again. Nothing to clear notifies no one.
+  Future<void> clearEffortScale() async {
+    if (!_prefs.containsKey(_kEffortScale) && !_prefs.containsKey(legacyEffortScaleKey)) return;
+    await _prefs.remove(_kEffortScale);
+    await _prefs.remove(legacyEffortScaleKey);
+    notifyListeners();
+  }
+
+  /// Moves a pick stored under [legacyEffortScaleKey] to
+  /// `training.effortScale` and removes the old key; a pick already under
+  /// the new key wins. Run by [migrateLegacy].
+  Future<void> _adoptLegacyEffortScale() async {
+    final legacy = _prefs.get(legacyEffortScaleKey);
+    if (legacy == null) return;
+    if (!_prefs.containsKey(_kEffortScale) && EffortScale.fromName(legacy) != null) {
+      await _prefs.setString(_kEffortScale, legacy as String);
+    }
+    await _prefs.remove(legacyEffortScaleKey);
+  }
 
   LevelDefaults get _defaults => LevelPresets.defaultsFor(effectiveLevel);
 
@@ -105,8 +179,125 @@ class TrainingProfile extends ChangeNotifier {
 
   bool get isOnboarded => onboardedAt != null;
 
+  /// Whether the onboarding questions were started on this install, done
+  /// or not. It keeps [migrateLegacy] from taking a lifter who quit halfway
+  /// (and has data by then) for a legacy install (roadmap §4.11).
+  bool get onboardingStarted => _bool(_kOnboardingStarted) ?? false;
+
+  /// Welcome's "Start training", as the first question opens.
+  Future<void> markOnboardingStarted() async {
+    if (onboardingStarted) return;
+    await _prefs.setBool(_kOnboardingStarted, true);
+    notifyListeners();
+  }
+
+  /// When the lifter's level was last set ([setLevel],
+  /// [completeOnboarding], [migrateLegacy]); null while none is chosen. The
+  /// level-up rule counts weeks at the level from it.
+  DateTime? get levelSetAt => _time(_kLevelSetAt);
+
+  /// Training days a week, [minDaysPerWeek] to [maxDaysPerWeek]: onboarding's
+  /// second question, the weekly goal it adds, and the program it picks.
+  /// [defaultDaysPerWeek] until answered; a stored value out of range reads
+  /// in range.
+  int get daysPerWeek {
+    final v = _prefs.get(_kDaysPerWeek);
+    return v is int ? v.clamp(minDaysPerWeek, maxDaysPerWeek) : defaultDaysPerWeek;
+  }
+
+  /// Stores [days], brought into range.
+  Future<void> setDaysPerWeek(int days) async {
+    await _prefs.setInt(_kDaysPerWeek, days.clamp(minDaysPerWeek, maxDaysPerWeek));
+    notifyListeners();
+  }
+
+  /// What the lifter trains with (onboarding's third question): a gym until
+  /// answered, or when the stored value is one this build doesn't know.
+  EquipmentAccess get equipment =>
+      EquipmentAccess.fromName(_prefs.getString(_kEquipment)) ?? EquipmentAccess.gym;
+
+  Future<void> setEquipment(EquipmentAccess equipment) async {
+    await _prefs.setString(_kEquipment, equipment.name);
+    notifyListeners();
+  }
+
+  /// The step between the lifter's dumbbells in kg: one of
+  /// [StepPrefs.dumbbellOptions], 2.5 until set.
+  double get dumbbellStepKg =>
+      _oneOf(_kDumbbellStep, StepPrefs.dumbbellOptions) ?? StepPrefs.defaultDumbbellKg;
+
+  /// The step of the lifter's weight stacks in kg: one of
+  /// [StepPrefs.machineOptions], 5 until set.
+  double get machineStepKg =>
+      _oneOf(_kMachineStep, StepPrefs.machineOptions) ?? StepPrefs.defaultMachineKg;
+
+  /// [dumbbellStepKg] and [machineStepKg], for `TrainingLimits.stepFor`.
+  StepPrefs get steps => StepPrefs(dumbbellKg: dumbbellStepKg, machineKg: machineStepKg);
+
+  /// Throws [ArgumentError] for a value not in [StepPrefs.dumbbellOptions].
+  Future<void> setDumbbellStepKg(double kg) => _setStep(_kDumbbellStep, kg, StepPrefs.dumbbellOptions);
+
+  /// Throws [ArgumentError] for a value not in [StepPrefs.machineOptions].
+  Future<void> setMachineStepKg(double kg) => _setStep(_kMachineStep, kg, StepPrefs.machineOptions);
+
+  Future<void> _setStep(String key, double kg, List<double> options) async {
+    if (!options.contains(kg)) throw ArgumentError.value(kg, 'kg', 'not one of $options');
+    await _prefs.setDouble(key, kg);
+    notifyListeners();
+  }
+
+  /// The answer to "Want weight suggestions on your own routines?", asked
+  /// once on an Intermediate or Advanced lifter's first summary (P5b,
+  /// roadmap §4.7); null until asked. Stored here, read by P5b's
+  /// progression.
+  bool? get suggestOwnRoutines => _bool(_kSuggestOwnRoutines);
+
+  Future<void> setSuggestOwnRoutines(bool on) async {
+    await _prefs.setBool(_kSuggestOwnRoutines, on);
+    notifyListeners();
+  }
+
+  /// When the level-up card last showed; null if it never has (roadmap
+  /// §4.10, P5b's `LevelAdvisor`).
+  DateTime? get levelUpLastShownAt => _time(_kLevelUpLastShown);
+
+  /// Until when "Not now" put the level-up card off; null if it didn't.
+  DateTime? get levelUpSnoozedUntil => _time(_kLevelUpSnoozed);
+
+  /// How many times the card offered to move up from [from].
+  int levelUpCount(ExperienceLevel from) {
+    final v = _prefs.get(_levelUpCountKey(from));
+    return v is int && v > 0 ? v : 0;
+  }
+
+  /// The level-up card showed at [at], offering to move up from [from].
+  Future<void> recordLevelUpShown(ExperienceLevel from, DateTime at) async {
+    await _prefs.setInt(_kLevelUpLastShown, at.millisecondsSinceEpoch);
+    await _prefs.setInt(_levelUpCountKey(from), levelUpCount(from) + 1);
+    notifyListeners();
+  }
+
+  /// "Not now": no level-up card before [until].
+  Future<void> snoozeLevelUp(DateTime until) async {
+    await _prefs.setInt(_kLevelUpSnoozed, until.millisecondsSinceEpoch);
+    notifyListeners();
+  }
+
   /// Whether [migrateLegacy] has run on this install.
-  bool get legacyChecked => _prefs.getBool(_kLegacyChecked) ?? false;
+  bool get legacyChecked => _bool(_kLegacyChecked) ?? false;
+
+  /// Whether Home's one-time "Pick your level" card is still to be seen to:
+  /// [migrateLegacy] put an install from before levels on Intermediate
+  /// without asking. It goes once the lifter answers it
+  /// ([dismissLegacyIntro]) or picks a level anywhere ([setLevel]).
+  bool get legacyIntroPending => _bool(_kLegacyIntro) ?? false;
+
+  /// The "Pick your level" card was answered: it doesn't come back.
+  Future<void> dismissLegacyIntro() async {
+    if (!_prefs.containsKey(_kLegacyIntro)) return;
+    await _prefs.remove(_kLegacyIntro);
+    notifyListeners();
+  }
 
   /// Rest after each set of a big lift ([Exercise.isBigLift]), for new
   /// routine exercises and freeform workouts; until set, [effectiveLevel]'s
@@ -116,6 +307,12 @@ class TrainingProfile extends ChangeNotifier {
   /// Rest after each set of every other exercise; until set,
   /// [effectiveLevel]'s ([LevelDefaults.restOtherSeconds]).
   int get restOtherSeconds => _rest(_kRestOther) ?? _defaults.restOtherSeconds;
+
+  /// The rest defaults the lifter set themselves ([setRest], or the single
+  /// rest an install from before P1 carried over); null where they follow
+  /// the level. A level change leaves them as they are.
+  ({int? compound, int? other}) get ownRest =>
+      (compound: _rest(_kRestCompound), other: _rest(_kRestOther));
 
   /// Rest after a warm-up set.
   int get warmupRestSeconds => _rest(_kWarmupRest) ?? RestLimits.warmup;
@@ -172,12 +369,14 @@ class TrainingProfile extends ChangeNotifier {
   /// compound or not. An install without data goes through Welcome.
   ///
   /// Whenever [legacyRestSeconds] is given, that explicit choice becomes both
-  /// rest defaults, and the old key ([legacyRestKey]) is removed.
+  /// rest defaults, and the old key ([legacyRestKey]) is removed. On every
+  /// run, an effort scale still under [legacyEffortScaleKey] moves to
+  /// `training.effortScale`.
   Future<void> migrateLegacy({required bool hasData, int? legacyRestSeconds}) async {
     final firstRun = !legacyChecked;
     final neverOnboarded = _prefs.getString(_kLevel) == null &&
         !_prefs.containsKey(_kOnboardedAt) &&
-        !(_prefs.getBool(_kOnboardingStarted) ?? false);
+        !onboardingStarted;
     if (firstRun && hasData && neverOnboarded) {
       final now = clock.now().millisecondsSinceEpoch;
       await _writeLevel(ExperienceLevel.intermediate, now);
@@ -190,6 +389,7 @@ class TrainingProfile extends ChangeNotifier {
       await setRest(compound: legacyRestSeconds, other: legacyRestSeconds);
     }
     await _prefs.remove(legacyRestKey);
+    await _adoptLegacyEffortScale();
     await _prefs.setBool(_kLegacyChecked, true);
     notifyListeners();
   }
@@ -203,9 +403,21 @@ class TrainingProfile extends ChangeNotifier {
     await _prefs.setInt(_kLevelSetAt, at);
   }
 
-  bool? _override(Feature f) {
-    final v = _prefs.get(_flagKey(f));
+  bool? _override(Feature f) => _bool(_flagKey(f));
+
+  /// The stored bool at [key]; null when there is none, or a value of
+  /// another type (a newer build's, a damaged backup's).
+  bool? _bool(String key) {
+    final v = _prefs.get(key);
     return v is bool ? v : null;
+  }
+
+  /// The stored double at [key] when it is one of [options].
+  double? _oneOf(String key, List<double> options) {
+    final v = _prefs.get(key);
+    if (v is! num) return null;
+    final d = v.toDouble();
+    return options.contains(d) ? d : null;
   }
 
   int? _rest(String key) {

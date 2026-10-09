@@ -7,10 +7,12 @@ import '../models/exercise.dart';
 import '../models/feature.dart';
 import '../models/routine.dart';
 import '../services/demo_service.dart';
+import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/routine_item_draft.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
+import '../state/training_defaults.dart';
 import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
@@ -77,6 +79,12 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
 
   /// The exercise whose removed set the snackbar's Undo puts back.
   RoutineItemDraft? _undoFor;
+
+  /// Exercises a Beginner's "Rest between sets" found resting a time of
+  /// their own after each set (a starter program's 1:00 on the crunch):
+  /// it leaves them, even when it passes through their time on the way
+  /// ([_keepsOwnRest]).
+  final Set<RoutineItemDraft> _ownRest = {};
 
   bool get _isEdit => widget.routine != null;
 
@@ -168,10 +176,30 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
       holder: ExerciseHolder.routineBuilder,
     );
     if (picked == null || picked.isEmpty || !mounted) return;
+    // The level's targets (roadmap §4.4), shaped by the lifter's own
+    // Advanced targets (the flag, not the level: without it there is no
+    // range to set or clear), at the weight of the last top set when the
+    // exercise was done before: History is in memory, so nothing waits.
+    final training = context.read<TrainingProfile>();
+    final level = training.effectiveLevel;
+    final advancedTargets = training.isOn(Feature.builderAdvanced);
+    final history = context.read<HistoryStore>();
     setState(() {
       _dirty = true;
       for (final e in picked) {
-        _track(RoutineItemDraft(newRoutineItem(e, restSeconds: _newRest(e)), isNew: true));
+        final item = newRoutineItem(
+          e,
+          restSeconds: _newRest(e),
+          level: level,
+          advancedTargets: advancedTargets,
+          lastTopSet: TrainingDefaults.lastTopSet(
+            sessions: history.sessions,
+            setsBySession: history.setsBySession,
+            exerciseId: e.id,
+          ),
+          unit: _unit,
+        );
+        _track(RoutineItemDraft(item, isNew: true));
       }
     });
   }
@@ -179,6 +207,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
   void _remove(RoutineItemDraft d) {
     setState(() {
       _drafts.remove(d);
+      _ownRest.remove(d);
       _dirty = true;
     });
     // Its Undo would put a set back into an exercise that is gone.
@@ -191,17 +220,30 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => d.dispose());
   }
 
+  /// Whether [d] rests a time of its own after each set rather than the
+  /// routine's [routineRest]: found so by an earlier move of a Beginner's
+  /// stepper, or resting another time now.
+  bool _keepsOwnRest(RoutineItemDraft d, int routineRest) =>
+      _ownRest.contains(d) || d.rest.defaultSeconds != routineRest;
+
   /// The routine's rest stepper moved. With rest controls it only feeds
-  /// new exercises and Apply to all; a Beginner's "Rest between sets" sets
-  /// the rest after each set of every exercise (their per-set values stay).
+  /// new exercises and Apply to all. A Beginner's "Rest between sets" sets
+  /// the rest after each set of every exercise that rests the routine's
+  /// time; one with a time of its own (its card's "Custom rest on this
+  /// exercise") keeps it, as the card says, and so do every per-set value
+  /// and "→ Next".
   void _routineRestChanged(int seconds, {required bool beginner}) {
+    final before = _shownRest(context.read<TrainingProfile>());
     setState(() {
       _routineRest = seconds;
       _restFollowsSettings = false;
       _dirty = true;
     });
-    if (beginner) {
-      for (final d in _drafts) {
+    if (!beginner) return;
+    for (final d in _drafts) {
+      if (_keepsOwnRest(d, before)) {
+        _ownRest.add(d);
+      } else {
         d.setDefaultRest(seconds);
       }
     }
@@ -220,6 +262,8 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     setState(() {
       _routineRest = seconds;
       _restFollowsSettings = false;
+      // Every exercise rests the routine's time now.
+      _ownRest.clear();
     });
     for (final d in _drafts) {
       d.setDefaultRest(seconds);
@@ -419,6 +463,9 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                           seconds: shownRest,
                           beginner: beginner,
                           exercises: _drafts.length,
+                          ownRest: beginner
+                              ? _drafts.where((d) => _keepsOwnRest(d, shownRest)).length
+                              : 0,
                           bigLiftSeconds:
                               _restFollowsSettings && bigLifts != shownRest ? bigLifts : null,
                           onChanged: (v) => _routineRestChanged(v, beginner: beginner),
@@ -447,6 +494,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                               exercise: exercise,
                               unit: _unit,
                               routineRest: shownRest,
+                              keepsOwnRest: beginner && _keepsOwnRest(d, shownRest),
                               onRemove: () => _remove(d),
                               onNotice: _notice,
                             ),
