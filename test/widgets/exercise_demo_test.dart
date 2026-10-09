@@ -30,6 +30,15 @@ const _squat = Exercise(
   demoImages: ['Squat/0.jpg', 'Squat/1.jpg'],
 );
 
+/// A starter-program exercise: its frames ship with the app.
+const _bundledSquat = Exercise(
+  id: 'seed-back-squat',
+  name: 'Back Squat',
+  muscleGroup: 'Legs',
+  equipmentType: 'Barbell',
+  demoImages: ['Barbell_Squat/0.jpg', 'Barbell_Squat/1.jpg'],
+);
+
 /// The image providers on screen.
 List<ImageProvider> images(WidgetTester tester) => [
   for (final i in tester.widgetList<Image>(find.byType(Image))) i.image,
@@ -44,6 +53,7 @@ void main() {
     WidgetTester tester,
     DemoService demos, {
     bool instructionsExpanded = false,
+    Exercise exercise = _squat,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -52,13 +62,57 @@ void main() {
           body: Provider.value(
             value: demos,
             child: SingleChildScrollView(
-              child: ExerciseDemo(exercise: _squat, instructionsExpanded: instructionsExpanded),
+              child: ExerciseDemo(exercise: exercise, instructionsExpanded: instructionsExpanded),
             ),
           ),
         ),
       ),
     );
   }
+
+  testWidgets('bundled frames show at once from the app, offline, and loop', (tester) async {
+    var requests = 0;
+    final demos = DemoService(
+      dir,
+      MockClient((_) async {
+        requests++;
+        return http.Response('', 404);
+      }),
+    );
+    expect(demos.isCached(_bundledSquat), isTrue, reason: 'on the phone from the start');
+    expect(demos.bundledAssets(_bundledSquat),
+        ['assets/demos/Barbell_Squat_0.webp', 'assets/demos/Barbell_Squat_1.webp']);
+    await pumpDemo(tester, demos, exercise: _bundledSquat);
+    final first = images(tester).whereType<AssetImage>().single;
+    expect(first.assetName, 'assets/demos/Barbell_Squat_0.webp');
+    expect(images(tester).whereType<NetworkImage>(), isEmpty);
+    expect(find.textContaining('Connect to the internet once'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 1100));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(images(tester).whereType<AssetImage>().last.assetName,
+        'assets/demos/Barbell_Squat_1.webp', reason: 'it loops');
+    expect(requests, 0, reason: 'nothing downloaded');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  test('prefetch skips bundled frames and completes when the rest have downloaded', () async {
+    final requests = <String>[];
+    final demos = DemoService(
+      dir,
+      MockClient((req) async {
+        requests.add(req.url.path.split('/exercises/').last);
+        return http.Response.bytes(_png, 200);
+      }),
+    );
+    expect(demos.missingFrames([_bundledSquat, _squat]), {'Squat/0.jpg', 'Squat/1.jpg'});
+    await demos.prefetch([_bundledSquat, _squat]);
+    expect(requests..sort(), ['Squat/0.jpg', 'Squat/1.jpg']);
+    expect(demos.isCached(_squat), isTrue);
+    expect(demos.missingFrames([_bundledSquat, _squat]), isEmpty);
+    await demos.prefetch([_squat]);
+    expect(requests, hasLength(2), reason: 'downloaded once');
+    expect(demos.bundledAssets(_squat), isNull, reason: 'not one of the bundled frames');
+  });
 
   testWidgets('first view: the start frame from the web while the files download, then the files', (
     tester,

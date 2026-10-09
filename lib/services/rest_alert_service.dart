@@ -86,8 +86,8 @@ class RestPermissionStatus {
   /// Whether alerts can show; null when the OS can't say.
   final bool? notifications;
 
-  /// Android: whether exact alarms are allowed (Android 12+ lets the lifter
-  /// turn them off). Null elsewhere.
+  /// Android 12+: whether exact alarms are allowed (the lifter can turn
+  /// them off there). Null on iOS and older Androids, which have no switch.
   final bool? exact;
 
   /// Alerts can be minutes late: the "Exact timing" step applies.
@@ -123,6 +123,11 @@ abstract class RestAlerts {
   /// are allowed afterwards (true where there is nothing to allow).
   Future<bool> requestExactAlarms();
 
+  /// Opens the app's notification page in the phone's settings, for alerts
+  /// blocked there (the OS never prompts twice). Settings' status line
+  /// calls it from a tap; returns whether the page opened.
+  Future<bool> openNotificationSettings();
+
   /// Whether the end alert for a rest that ended at [endsAt] is still
   /// waiting to be delivered more than a few seconds after it: the phone
   /// held it back (an inexact alarm, a battery killer).
@@ -143,13 +148,23 @@ abstract class NotificationsGateway {
   Future<bool?> notificationsEnabled();
 
   /// Whether Android lets the app schedule exact alarms. Never prompts.
+  /// Below Android 12 always true: there is no switch to turn them off.
   Future<bool> canScheduleExact();
+
+  /// Whether the phone has Android 12's exact-alarm switch ("Alarms &
+  /// reminders", API 31+); false on iOS and older Androids, null when it
+  /// can't say.
+  Future<bool?> hasExactAlarmSwitch();
 
   /// Shows the OS notification prompt. Returns whether it was allowed.
   Future<bool> requestPermission();
 
   /// Opens Android's "Alarms & reminders" page for the app.
   Future<void> requestExactAlarms();
+
+  /// Opens the app's notification settings (Android, iOS). Returns whether
+  /// a page opened.
+  Future<bool> openNotificationSettings();
 
   /// Posts notification [id] at [at]. With [exact] false, Android may
   /// deliver it a little late. [inApp] picks the in-app channel.
@@ -269,6 +284,21 @@ class PluginNotificationsGateway implements NotificationsGateway {
     return await android.canScheduleExactNotifications() ?? false;
   }
 
+  /// Android's version (`Build.VERSION.SDK_INT`), answered by
+  /// `MainActivity.kt`: the plugin has no call for it, and a device-info
+  /// package for one number isn't worth a dependency.
+  static const deviceChannel = MethodChannel('workout_tracker/device');
+
+  /// Android 12, which brought the exact-alarm switch.
+  static const exactAlarmSwitchSdk = 31;
+
+  @override
+  Future<bool?> hasExactAlarmSwitch() async {
+    if (_android == null) return false;
+    final sdk = await deviceChannel.invokeMethod<int>('androidSdk');
+    return sdk == null ? null : sdk >= exactAlarmSwitchSdk;
+  }
+
   @override
   Future<bool> requestPermission() async =>
       await _ios?.requestPermissions(alert: true, sound: true) ??
@@ -279,6 +309,12 @@ class PluginNotificationsGateway implements NotificationsGateway {
   Future<void> requestExactAlarms() async {
     await _android?.requestExactAlarmsPermission();
   }
+
+  @override
+  Future<bool> openNotificationSettings() async =>
+      await _android?.openAppNotificationSettings() ??
+      await _ios?.openAppNotificationSettings() ??
+      false;
 
   @override
   Future<void> schedule({
@@ -543,6 +579,7 @@ class RestAlertService implements RestAlerts {
     if (!_ready) return RestPermissionStatus.unknown;
     bool? notifications;
     bool? exact;
+    bool? exactSwitch;
     try {
       notifications = await _gateway.notificationsEnabled();
     } catch (e) {
@@ -554,6 +591,12 @@ class RestAlertService implements RestAlerts {
       } catch (e) {
         debugPrint('Couldn\'t check exact alarms: $e');
       }
+      try {
+        exactSwitch = await _gateway.hasExactAlarmSwitch();
+      } catch (e) {
+        // Then as if it had one: the plugin's answer stands.
+        debugPrint('Couldn\'t read the Android version: $e');
+      }
     }
     final nowExact = exact ?? !_gateway.isAndroid;
     if (nowExact && !_exact) {
@@ -562,7 +605,9 @@ class RestAlertService implements RestAlerts {
     }
     _exact = nowExact;
     _kick();
-    return RestPermissionStatus(notifications: notifications, exact: exact);
+    // Below Android 12 exact alarms can't be turned off: nothing to say
+    // about them, and no "Exact timing" to offer (roadmap §3.12 row 6).
+    return RestPermissionStatus(notifications: notifications, exact: exactSwitch == false ? null : exact);
   }
 
   @override
@@ -587,6 +632,17 @@ class RestAlertService implements RestAlerts {
       return (await refreshPermissions()).exact ?? false;
     } catch (e) {
       debugPrint('Couldn\'t ask for exact alarms: $e');
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> openNotificationSettings() async {
+    if (!_ready) return false;
+    try {
+      return await _gateway.openNotificationSettings();
+    } catch (e) {
+      debugPrint('Couldn\'t open the notification settings: $e');
       return false;
     }
   }

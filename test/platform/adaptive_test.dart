@@ -52,6 +52,21 @@ void main() {
         debugDefaultTargetPlatformOverride = null;
       }
     });
+
+    test('isAndroid: the Android target only, never while isIOS is forced', () {
+      expect(AppPlatform.isAndroid, isTrue, reason: 'tests run as Android');
+      AppPlatform.debugIsIOS = true;
+      expect(AppPlatform.isAndroid, isFalse);
+      AppPlatform.debugIsIOS = null;
+      for (final other in [TargetPlatform.iOS, TargetPlatform.macOS, TargetPlatform.linux]) {
+        debugDefaultTargetPlatformOverride = other;
+        try {
+          expect(AppPlatform.isAndroid, isFalse, reason: '$other');
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+      }
+    });
   });
 
   testWidgets('iOS Settings: a Cupertino page and nav bar, and SnackBars still show',
@@ -130,8 +145,13 @@ void main() {
       await pumpApp(tester);
       await openRoutines(tester);
       expect(find.widgetWithText(FloatingActionButton, 'New routine'), findsOneWidget);
-      expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byType(IconButton)),
+      // The header keeps only its ⋯ menu (Starter plans, shared routines).
+      expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byTooltip('New routine')),
           findsNothing);
+      expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byType(IconButton)),
+          findsOneWidget);
+      expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byTooltip('Routines menu')),
+          findsOneWidget);
     });
 
     testWidgets('debugIsIOS alone hides the floating button', (tester) async {

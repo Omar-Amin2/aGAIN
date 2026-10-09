@@ -49,7 +49,7 @@ void main() {
     expect(alerts.permissionRequests, 1);
   });
 
-  test('"Not now" never asks; with alerts off there is nothing to ask', () async {
+  test('"Not now" puts the card away but asks nothing; with alerts off there is nothing to ask', () async {
     alertsOn = false;
     expect(flow().shouldOffer, isFalse);
     expect(await flow().run(), RestPermissionOutcome.alertsOff);
@@ -57,8 +57,13 @@ void main() {
 
     alertsOn = true;
     await flow().decline();
-    expect(await flow().run(), RestPermissionOutcome.alreadyAsked);
+    expect(flow().shouldOffer, isFalse, reason: 'the card stays away');
+    expect((flow().asked, flow().declined), (false, true), reason: 'no prompt was shown');
     expect(alerts.permissionRequests, 0);
+    // Settings' Allow (the lifter asking) still shows it, once.
+    expect(await flow().run(), RestPermissionOutcome.granted);
+    expect(await flow().run(), RestPermissionOutcome.alreadyAsked);
+    expect(alerts.permissionRequests, 1);
   });
 
   test('step 2: exact timing is offered once, only when exact alarms are off', () async {
@@ -74,6 +79,24 @@ void main() {
     alerts.exactAllowed = true;
     expect(await flow().requestExact(), isTrue);
     expect(alerts.exactRequests, 2);
+  });
+
+  test("step 2 isn't offered where it can't help or doesn't exist; Not now ends it", () async {
+    alerts.exactAllowed = false;
+    alerts.grantPermission = false;
+    expect(await flow().needsExactStep(), isFalse, reason: 'alerts blocked: on time or late, none show');
+    alerts.grantPermission = true;
+    alerts.exactApplies = false;
+    expect(await flow().needsExactStep(), isFalse, reason: 'iOS or Android before 12');
+    expect(await flow().exactDenied(), isFalse);
+
+    alerts.exactApplies = true;
+    expect(await flow().exactDenied(), isTrue);
+    await flow().declineExact();
+    expect(prefs.getBool(RestStore.exactAskedKey), isTrue);
+    expect(await flow().needsExactStep(), isFalse);
+    expect(await flow().exactDenied(), isTrue, reason: 'the late card can still offer it');
+    expect(alerts.exactRequests, 0);
   });
 
   test('a late alert is remembered and asks for one card after the workout', () async {

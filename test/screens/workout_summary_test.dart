@@ -62,7 +62,7 @@ void main() {
   }
 
   Future<void> finishWorkout(WidgetTester tester) async {
-    await tester.tap(find.text('Finish'));
+    await tester.tap(find.text('Finish').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Finish').last);
     await tester.pumpAndSettle();
@@ -280,7 +280,7 @@ void main() {
       await pumpSession(tester);
       await tester.tap(find.byType(LogSetButton));
       await tester.pump();
-      await tester.tap(find.text('Finish'));
+      await tester.tap(find.text('Finish').first);
       await tester.pumpAndSettle();
       expect(find.textContaining('2 planned sets not logged.'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
@@ -290,7 +290,7 @@ void main() {
         await tester.tap(find.byType(LogSetButton));
         await tester.pump();
       }
-      await tester.tap(find.text('Finish'));
+      await tester.tap(find.text('Finish').first);
       await tester.pumpAndSettle();
       expect(find.textContaining('planned set'), findsNothing);
       expect(find.text('3 sets, 1.5k kg lifted in total.'), findsOneWidget);
@@ -309,7 +309,7 @@ void main() {
 
     testWidgets('Finish with nothing logged discards too: no dialog, no summary', (tester) async {
       final s = await pumpSession(tester);
-      await tester.tap(find.text('Finish'));
+      await tester.tap(find.text('Finish').first);
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.byType(ActiveSessionScreen), findsNothing);

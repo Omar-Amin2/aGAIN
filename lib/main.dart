@@ -31,7 +31,9 @@ import 'services/legacy_auth_migration.dart';
 import 'services/photo_service.dart';
 import 'services/rest_alert_service.dart';
 import 'services/rest_permission_flow.dart';
+import 'services/routine_sections.dart';
 import 'services/routine_share.dart';
+import 'services/screen_awake.dart';
 import 'services/temporary_files.dart';
 import 'state/account_controller.dart';
 import 'state/account_links.dart';
@@ -44,6 +46,7 @@ import 'state/live_workout.dart';
 import 'state/pro_controller.dart';
 import 'state/progress_photo_store.dart';
 import 'state/rest_store.dart';
+import 'state/routine_sections_store.dart';
 import 'state/routine_store.dart';
 import 'state/settings_controller.dart';
 import 'state/training_profile.dart';
@@ -67,11 +70,13 @@ Future<void> main() async {
   await restAlerts.init();
   // Nothing is counting a lock-screen countdown left by an earlier run.
   restAlerts.setOngoing(null);
-  // Hive holds small device-local documents (favorites, progress photos);
-  // SQLite the relational data, SharedPreferences the settings.
+  // Hive holds small device-local documents (favorites, progress photos,
+  // the Routines tab's collapsed sections); SQLite the relational data,
+  // SharedPreferences the settings.
   await initHive();
   final favorites = await FavoritesStore.open();
   final progressPhotos = await ProgressPhotoStore.open(photos.documents);
+  final routineSections = await RoutineSectionsStore.open();
 
   final exerciseRepo = ExerciseRepository(db);
   final routineRepo = RoutineRepository(db);
@@ -134,6 +139,8 @@ Future<void> main() async {
   // on a merge or delete moves or drops its star.
   await favorites.prune(library.byId.keys);
   linkFavoritesToLibrary(library, favorites);
+  // Collapsed sections of programs and folders that are gone.
+  await routineSections.prune(RoutineSection.keysFor(routines.routines, routines.programs));
 
   final csvExport = CsvExportService(db);
   final importService = ImportService(db);
@@ -158,6 +165,7 @@ Future<void> main() async {
     temporaryFiles: const TemporaryFiles(),
     favorites: favorites,
     progressPhotos: progressPhotos,
+    routineSections: routineSections,
   );
   // A rest left by an earlier run, whose alarm cold start kept for a
   // workout still open (a minimised one's goes with `LiveWorkout.end`).
@@ -180,11 +188,11 @@ Future<void> main() async {
   }());
 
   // Keep demos for every exercise in a saved routine ready for offline use.
-  demos.prefetch({
+  unawaited(demos.prefetch({
     for (final r in routines.routines)
       for (final i in routines.itemsFor(r.id))
         if (library.find(i.exerciseId) != null) library.find(i.exerciseId)!,
-  });
+  }));
 
   runApp(
     MultiProvider(
@@ -210,6 +218,7 @@ Future<void> main() async {
         backup: backup,
         favorites: favorites,
         progressPhotos: progressPhotos,
+        routineSections: routineSections,
       ),
       child: const WorkoutTrackerApp(),
     ),
@@ -241,9 +250,11 @@ List<SingleChildWidget> appProviders({
   required BackupService backup,
   required FavoritesStore favorites,
   required ProgressPhotoStore progressPhotos,
+  required RoutineSectionsStore routineSections,
   FileSharer fileSharer = const SystemFileSharer(),
   DocumentPicker documentPicker = const SystemDocumentPicker(),
   RoutineShareFiles routineFiles = const RoutineShareFiles(),
+  ScreenAwake screenAwake = const WakelockScreenAwake(),
 }) =>
     [
       Provider.value(value: dbHelper),
@@ -266,6 +277,7 @@ List<SingleChildWidget> appProviders({
       // Views listen to the boxes themselves (`favorites.listenable()`).
       Provider.value(value: favorites),
       Provider.value(value: progressPhotos),
+      Provider.value(value: routineSections),
       ChangeNotifierProvider.value(value: settings),
       ChangeNotifierProvider.value(value: training),
       ChangeNotifierProvider.value(value: library),
@@ -274,7 +286,9 @@ List<SingleChildWidget> appProviders({
       // The workout minimised to the tabs (H11), kept while it goes on.
       Provider<LiveWorkout>(
         create: (context) => LiveWorkout(context.read<HistoryStore>(),
-            layouts: context.read<SettingsController>().sessionLayouts),
+            layouts: context.read<SettingsController>().sessionLayouts,
+            // A minimised rest follows Settings' rest switches.
+            settings: context.read<SettingsController>()),
         dispose: (_, live) => live.dispose(),
       ),
       ChangeNotifierProvider.value(value: goals),
@@ -289,6 +303,9 @@ List<SingleChildWidget> appProviders({
       Provider<DocumentPicker>.value(value: documentPicker),
       Provider.value(value: backup),
       Provider.value(value: routineFiles),
+      // The screen stays on while a workout screen holds it (H22); the
+      // phone behind an interface so tests can record it.
+      Provider<KeepScreenAwake>(create: (_) => KeepScreenAwake(screenAwake)),
     ];
 
 /// The store and the account start once the first frame is up, so neither

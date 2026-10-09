@@ -1,11 +1,12 @@
-// The P1 round trip (routine_builder_roundtrip_test.dart) for the columns
-// items gained later: the superset group (v5) and schema v6's set plan,
-// training max and timed targets. The builder shows none of them, and since
-// v6 `RoutineRepository.save` writes every column from the model, so a
-// builder path that made a new item instead of copying the one it opened
-// would erase a 5/3/1 plan. Kept apart from the P1 test while p4 rebuilds
-// the builder's cards; the merge folds these fields into its fixture
-// (docs/plan/decisions.md, P8 data, review fixes).
+// The builder round trip (routine_builder_roundtrip_test.dart) for the
+// columns items gained later: the superset group (v5) and schema v6's set
+// plan, training max and timed targets. The builder shows none of them, and
+// since v6 `RoutineRepository.save` writes every column from the model, so
+// a builder path that made a new item instead of copying the one it opened
+// would erase a 5/3/1 plan. Written by P8 while p4 rebuilt the builder's
+// cards; the merge of main into p8 drives P4's rebuilt card (H16) here and
+// also folds these fields into the P4 test's fixture (docs/plan/decisions.md,
+// "Merge: main into p8").
 
 import 'dart:async';
 
@@ -16,8 +17,8 @@ import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_plan.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
-import 'package:workout_tracker/widgets/glass.dart';
 
+import '../support/builder.dart';
 import '../support/fonts.dart';
 import '../support/harness.dart';
 
@@ -60,10 +61,30 @@ const _press = RoutineExercise(
 /// A plan from a newer build: a key this build doesn't know.
 const _newerPlan = '[{"reps":3,"pct":90,"amrap":true,"tempo":"31X1"}]';
 
+/// A hold as a newer build (or a restored backup) plans it: no reps, 45 s,
+/// on a custom exercise tracked by time. The builder can't show a time
+/// until `TimedSets` is on, so it must keep it.
+const _plank = RoutineExercise(
+  id: 'item-plank',
+  routineId: _routineId,
+  exerciseId: 'custom-plank',
+  targetSets: 3,
+  targetReps: 0,
+  targetWeight: 0,
+  orderInRoutine: 2,
+  restSeconds: 60,
+  targetDurationSeconds: 45,
+);
+
 Future<AppHarness> _open(WidgetTester tester) async {
-  final app = await pumpApp(tester, size: const Size(390, 1300));
-  await app.routines.save(
-      Routine(id: _routineId, name: '5/3/1 Lower', createdAt: DateTime(2026)), [_squat, _press]);
+  final app = await pumpApp(tester, size: const Size(390, 1900));
+  await app.db.db.insert('exercises', {
+    'id': 'custom-plank', 'name': 'Plank Hold', 'muscle_group': 'Core',
+    'equipment_type': 'Bodyweight', 'is_custom': 1, 'tracking': 'duration',
+  });
+  await app.library.load();
+  await app.routines.save(Routine(id: _routineId, name: '5/3/1 Lower', createdAt: DateTime(2026)),
+      [_squat, _press, _plank]);
   await app.db.db.update('routine_exercises', {'set_plan': _newerPlan},
       where: 'id = ?', whereArgs: ['item-press']);
   await app.routines.load();
@@ -92,6 +113,7 @@ void main() {
     final app = await _open(tester);
     final before = await _items(app);
     expect(before['item-squat'], _squat.toMap(), reason: 'the fixture');
+    expect(before['item-plank'], _plank.toMap());
     expect(before['item-squat']!['set_plan'],
         '[{"reps":5,"pct":65},{"reps":5,"pct":75},{"reps":5,"pct":85,"amrap":true}]');
     expect(before['item-press']!['set_plan'], _newerPlan);
@@ -103,17 +125,32 @@ void main() {
   testWidgets('editing reps and weight changes only those columns', (tester) async {
     final app = await _open(tester);
     final before = await _items(app);
-    final squat = find.descendant(
-        of: find.ancestor(of: find.text('Back Squat'), matching: find.byType(GlassPanel)).first,
-        matching: find.byType(TextFormField));
-    await tester.enterText(squat.at(1), '3');
-    await tester.enterText(squat.at(2), '70');
-    await tester.pump();
+    // P4's card: the REPS and KG cells of any working row set every set's.
+    await setReps(tester, 'Back Squat', '3');
+    await setWeight(tester, 'Back Squat', '70');
+    expect(find.descendant(of: builderCard('Back Squat'), matching: find.text('70')),
+        findsNWidgets(3), reason: 'every working set shows it');
 
     await _save(tester);
     final after = await _items(app);
     expect(after['item-squat'],
         {...before['item-squat']!, 'target_reps': 3, 'target_weight': 70.0});
     expect(after['item-press'], before['item-press'], reason: "the newer build's plan too");
+    expect(after['item-plank'], before['item-plank'], reason: 'the hold too');
+  });
+
+  testWidgets("a hold's time survives an edit of its weight and sets: no reps is still valid",
+      (tester) async {
+    final app = await _open(tester);
+    final before = await _items(app);
+    await setWeight(tester, 'Plank Hold', '10');
+    await addSet(tester, 'Plank Hold');
+
+    await _save(tester);
+    expect((await _items(app))['item-plank'], {
+      ...before['item-plank']!,
+      'target_sets': 4,
+      'target_weight': 10.0,
+    }, reason: 'reps 0 with its 45 s meets the metric CHECK');
   });
 }

@@ -3,9 +3,12 @@
 ///
 /// Off until P8's tracking UI lands. History's set rows and set editor,
 /// the routine builder and the workout screen still show and take reps ×
-/// weight only, so a 0-rep row would read "0 × 0 kg" there, and a routine
-/// holding a timed item couldn't be saved in the builder or logged. While
-/// it is off:
+/// weight only, so a 0-rep set would read "0 × 0 kg" in History. P4's
+/// builder card saves a routine holding a timed item and keeps its time
+/// (`RoutineItemDraft.toItem`), but shows its REPS as 0 with no time
+/// column. The workout screen can't log it as a hold: it has no time
+/// field, its prefill has 0 reps, and a set needs at least 1. While it is
+/// off:
 /// - the importer keeps a set without reps in its workout's notes, exactly
 ///   as v5 wrote it (so turning this on later lets a re-import of the file
 ///   add those sets, `ImportPreview.updates`), and offers no such re-import;

@@ -5,14 +5,19 @@ import 'package:workout_tracker/db/database_helper.dart';
 import 'package:workout_tracker/db/demo_seeder.dart';
 import 'package:workout_tracker/db/repositories/body_measurement_repository.dart';
 import 'package:workout_tracker/db/repositories/import_repository.dart';
+import 'package:workout_tracker/db/repositories/program_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
 import 'package:workout_tracker/models/body_measurement.dart';
 import 'package:workout_tracker/models/experience_level.dart';
+import 'package:workout_tracker/models/rest_plan.dart';
+import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/set_type.dart';
+import 'package:workout_tracker/services/routine_sections.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/state/training_profile.dart';
+import 'package:workout_tracker/widgets/rest_plan_strip.dart';
 
 import '../support/harness.dart';
 
@@ -43,6 +48,15 @@ void main() {
     expect([for (final r in routines) (r.name, r.position)],
         [('Push Day', 0), ('Leg Day', 1), ('Pull Day', 2)],
         reason: 'listed in the order the demo trains them');
+    // The Routines tab's sections (H15): a folder beside My routines, no
+    // program (Up next stays the lifter's own Push Day).
+    expect([for (final r in routines) r.folder], ['Upper body', null, 'Upper body']);
+    final sections = RoutineSection.group(routines, await ProgramRepository(h.db).getAll());
+    expect([for (final s in sections) s.label], ['Upper body · 2', 'My routines · 1']);
+    expect(await h.db.query('programs'), isEmpty);
+    expect((training.daysPerWeek, training.equipment), (4, EquipmentAccess.gym));
+    final weekly = (await h.db.query('goals', where: "type = 'weeklySessionCount'")).single;
+    expect(weekly['target_value'], 4, reason: 'the goal follows the days answered');
   });
 
   test('the demo lifter has starred exercises, so Favorites is not empty', () async {
@@ -68,6 +82,10 @@ void main() {
     final items = await h.db.query('routine_exercises', where: 'exercise_id = ?',
         whereArgs: ['seed-bench-press']);
     expect(items.single['warmup_sets'], 2);
+    // P4's per-set rest, read back through the model as a workout does.
+    final bench = RoutineExercise.fromMap(items.single);
+    expect(bench.rest, const RestPlan(defaultSeconds: 180, overrides: [null, null, 210], nextSeconds: 150));
+    expect(restSummary(bench.rest, bench.targetSets), 'Rest 3:00 · 1 custom');
     // Recently deleted's short duplicate (main's demo) has no warm-ups and
     // isn't one of the eight Push Days.
     final repo = SessionRepository(h.db);
@@ -151,5 +169,40 @@ void main() {
     expect(weights.last.measuredAt, DateTime(2026, 9, 30, 7, 30));
     expect(weights.first.measuredAt, DateTime(2026, 8, 19, 7, 30), reason: 'six weeks before');
     expect((await body.latestPerKind()).keys, [MeasurementKind.weight]);
+  });
+
+  // The merge of main into p8: P4's per-set rest and P5a's folder and goal
+  // on the same v6 database as P8's weigh-ins, every row by v6's rules.
+  test("both sides' demo content on one v6 database: rest, folders, weigh-ins, and every set "
+      'and item counted by reps', () async {
+    final h = await DatabaseHelper.open(factory: databaseFactoryFfi, path: inMemoryDatabasePath);
+    addTearDown(h.close);
+    final now = DateTime(2026, 9, 30, 12);
+    await DemoSeeder(h.db).seedIfEmpty(now: now);
+    expect(await h.db.getVersion(), 6);
+
+    final routines = RoutineRepository(h.db);
+    final push = (await routines.getAll()).firstWhere((r) => r.name == 'Push Day');
+    expect(push.folder, DemoSeeder.upperFolder);
+    final bench = (await routines.getItems(push.id)).first;
+    expect([bench.rest.overrides, bench.nextRestSeconds], [[null, null, 210], 150]);
+    for (final row in await h.db.query('routine_exercises')) {
+      expect(row['target_reps'] as int, greaterThan(0));
+      expect([row['target_duration_seconds'], row['target_distance_m'], row['set_plan']],
+          [null, null, null]);
+    }
+    final sets = await h.db.query('set_entries');
+    expect(sets, isNotEmpty);
+    for (final row in sets) {
+      expect(row['actual_reps'] as int, greaterThan(0));
+      expect([row['duration_seconds'], row['distance_m']], [null, null]);
+    }
+    // Every demo workout has a body weight for bodyweight volume (§16.1):
+    // the first weigh-in for those before it.
+    final timeline = await BodyMeasurementRepository(h.db).weightTimeline();
+    for (final s in await SessionRepository(h.db).getSessions()) {
+      expect(timeline.at(s.date), isNotNull, reason: '${s.date}');
+    }
+    expect(timeline.at(now), DemoSeeder.weighIns.last);
   });
 }

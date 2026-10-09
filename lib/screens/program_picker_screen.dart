@@ -1,0 +1,194 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../app_routes.dart';
+import '../data/starter_programs.dart';
+import '../models/experience_level.dart';
+import '../state/library_store.dart';
+import '../theme/app_palette.dart';
+import '../theme/app_theme.dart';
+import '../utils/units.dart';
+import '../widgets/adaptive.dart';
+import '../widgets/common.dart';
+import '../widgets/glass.dart';
+
+/// Opens the program picker (`'/programs'`) for a lifter at [level] who
+/// trains [days] a week with [equipment], and returns the program they
+/// tapped, or null when they went back.
+Future<ProgramTemplate?> pickProgram(
+  BuildContext context, {
+  ExperienceLevel? level,
+  int? days,
+  EquipmentAccess? equipment,
+}) async {
+  // A route from `MaterialApp.routes` returns `dynamic`, so the plan is
+  // typed here rather than through `pushNamed<ProgramTemplate>`.
+  final picked = await Navigator.of(context).pushNamed(
+    AppRoutes.programs,
+    arguments: {'level': ?level, 'days': ?days, 'equipment': ?equipment},
+  );
+  return picked is ProgramTemplate ? picked : null;
+}
+
+/// The starter programs to choose from (Hevy's Explore › Programs, without
+/// the paywall): the ones recommended for the lifter's answers first, then
+/// every plan by level behind "Show all". Tapping a plan returns it to the
+/// caller ([pickProgram]), which shows or installs it. Arguments: `{'level':
+/// ExperienceLevel?, 'days': int?, 'equipment': EquipmentAccess?}`; with no
+/// level every plan shows at once.
+class ProgramPickerScreen extends StatefulWidget {
+  const ProgramPickerScreen({super.key, this.level, this.days, this.equipment});
+
+  final ExperienceLevel? level;
+  final int? days;
+  final EquipmentAccess? equipment;
+
+  /// The screen for `'/programs'`' [arguments]: each value is the enum or
+  /// its name.
+  factory ProgramPickerScreen.fromArguments(Map<Object?, Object?> arguments) {
+    final level = arguments['level'];
+    final equipment = arguments['equipment'];
+    final days = arguments['days'];
+    return ProgramPickerScreen(
+      level: level is ExperienceLevel ? level : ExperienceLevel.fromName(level),
+      days: days is int ? days : null,
+      equipment: equipment is EquipmentAccess ? equipment : EquipmentAccess.fromName(equipment),
+    );
+  }
+
+  @override
+  State<ProgramPickerScreen> createState() => _ProgramPickerScreenState();
+}
+
+class _ProgramPickerScreenState extends State<ProgramPickerScreen> {
+  late bool _showAll = widget.level == null;
+
+  List<ProgramTemplate> get _recommended {
+    final level = widget.level;
+    if (level == null) return const [];
+    return StarterPrograms.recommend(
+      level,
+      widget.days ?? 3,
+      widget.equipment ?? EquipmentAccess.gym,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final recommended = _recommended;
+    final rest = [
+      for (final t in StarterPrograms.all)
+        if (!recommended.contains(t)) t,
+    ];
+    return GlassScaffold(
+      appBar: AppBar(title: const Text('Plans')),
+      // Eight plans at most: built whole.
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.gutter,
+          AppSpacing.sm,
+          AppSpacing.gutter,
+          AppSpacing.xxl,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (recommended.isNotEmpty) ...[
+              const SectionLabel('For you'),
+              for (final t in recommended) _PlanTile(template: t),
+            ],
+            if (!_showAll)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.md),
+                child: Center(
+                  child: AdaptiveTextButton(
+                    label: 'Show all ${StarterPrograms.all.length} plans',
+                    onPressed: () => setState(() => _showAll = true),
+                  ),
+                ),
+              ),
+            if (_showAll) ...[
+              for (final level in ExperienceLevel.values) ...[
+                if (rest.any((t) => t.level == level)) SectionLabel(level.label),
+                for (final t in rest)
+                  if (t.level == level) _PlanTile(template: t),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A plan in the list: name, level, place and workouts, its blurb, and its
+/// first workout's exercises in two grey lines (Hevy's routine card).
+class _PlanTile extends StatelessWidget {
+  const _PlanTile({required this.template});
+  final ProgramTemplate template;
+
+  static String placeLabel(EquipmentAccess e) => switch (e) {
+    EquipmentAccess.gym => 'Full gym',
+    EquipmentAccess.dumbbells => 'Dumbbells',
+    EquipmentAccess.none => 'No equipment',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final facts =
+        '${template.level.label} · ${placeLabel(template.equipment)} · '
+        '${plural(template.days.length, 'workout')}';
+    final library = context.read<LibraryStore>();
+    final names = [
+      for (final i in template.days.first.items) ?library.find(i.exerciseId)?.name,
+    ].join(', ');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: GlassPanel(
+        onTap: () => Navigator.of(context).pop(template),
+        child: Semantics(
+          button: true,
+          label: '${template.name}. $facts. ${template.blurb}',
+          hint: 'Choose this plan',
+          excludeSemantics: true,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        template.name,
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        facts,
+                        style: TextStyle(color: p.accentText, fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(template.blurb, style: context.secondaryText),
+                      if (names.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          names,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.secondaryText,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: p.textSecondary),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

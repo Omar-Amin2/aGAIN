@@ -1,7 +1,9 @@
-// The builder shows only sets, reps, weight, warm-ups and rest, but an item
-// has more columns (rep range, target RPE, rule, per-set rest, rest before
-// the next exercise) and its routine has a place and a program. Opening a
-// routine and saving it must leave all of that as it was.
+// The builder shows sets, reps (and the range), weight, warm-ups and rest,
+// but an item has more columns (target RPE, rule, superset, and schema v6's
+// set plan, training max, time and distance) and its routine has a place
+// and a program. Opening a routine and saving it must leave all of that as
+// it was. (routine_builder_v6_roundtrip_test.dart adds a newer build's plan
+// and a hold.)
 
 import 'dart:async';
 
@@ -11,18 +13,22 @@ import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/program.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
+import 'package:workout_tracker/models/set_plan.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/widgets/glass.dart';
 
+import '../support/builder.dart';
 import '../support/fonts.dart';
 import '../support/harness.dart';
 
 const _routineId = 'routine-push';
 
 /// Bench press with every optional column set. 41.25 kg shows as "41.3",
-/// so saving the shown value would move it.
-const _bench = RoutineExercise(
+/// so saving the shown value would move it. The v6 columns (an AMRAP set
+/// plan on a training max, a target time and distance: a valid row, if an
+/// odd one) are the merge of main into p8's.
+final _bench = RoutineExercise(
   id: 'item-bench',
   routineId: _routineId,
   exerciseId: 'seed-bench-press',
@@ -35,12 +41,23 @@ const _bench = RoutineExercise(
   targetRpe: 8.5,
   progression: ProgressionRule.doubleProgression,
   warmupSets: 2,
-  setRestOverrides: [null, 180, 120],
+  setRestOverrides: const [null, 180, 120],
   // Off, which a falsy check would lose.
   nextRestSeconds: 0,
+  supersetGroup: 0,
+  setPlan: SetPlan(const [
+    PlannedSet(reps: 8, percent: 60),
+    PlannedSet(reps: 8, percent: 65),
+    PlannedSet(reps: 8, percent: 70),
+    PlannedSet(reps: 8, percent: 75, amrap: true),
+  ]),
+  trainingMaxKg: 70,
+  targetDurationSeconds: 40,
+  targetDistanceM: 20,
 );
 
-/// Overhead press with the optional columns at their defaults.
+/// Overhead press with the optional columns at their defaults, but for
+/// the superset it is in with the bench.
 const _press = RoutineExercise(
   id: 'item-press',
   routineId: _routineId,
@@ -50,6 +67,7 @@ const _press = RoutineExercise(
   targetWeight: 40,
   orderInRoutine: 1,
   restSeconds: 90,
+  supersetGroup: 0,
 );
 
 /// The app with a "Push" routine (bench, then press) that is day 1 of a
@@ -91,11 +109,6 @@ Future<Map<String, Map<String, Map<String, Object?>>>> _rows(AppHarness app) asy
 Future<int> _changes(AppHarness app) async =>
     (await app.db.db.rawQuery('SELECT total_changes() AS n')).single['n'] as int;
 
-/// The Sets, Reps and Weight fields on [exercise]'s card.
-Finder _fields(String exercise) => find.descendant(
-    of: find.ancestor(of: find.text(exercise), matching: find.byType(GlassPanel)).first,
-    matching: find.byType(TextFormField));
-
 Future<void> _save(WidgetTester tester) async {
   await tester.tap(find.text('Save changes'));
   await tester.pumpAndSettle();
@@ -110,9 +123,10 @@ void main() {
     final app = await _openPush(tester);
     final before = await _rows(app);
     expect(before['routine_exercises']!['item-bench'], _bench.toMap(), reason: 'the fixture');
+    expect(before['routine_exercises']!['item-bench'], containsPair('set_plan', contains('"amrap":true')));
     expect(before['routines']![_routineId],
         containsPair('position', 1), reason: 'second in the list');
-    expect(find.text('41.3'), findsOneWidget, reason: 'the weight is rounded on screen');
+    expect(find.text('41.3'), findsNWidgets(4), reason: 'the weight is rounded on screen, every set');
     final changes = await _changes(app);
 
     await _save(tester);
@@ -124,11 +138,16 @@ void main() {
       (tester) async {
     final app = await _openPush(tester);
     final before = await _rows(app);
-    final bench = _fields('Barbell Bench Press');
-    await tester.enterText(bench.at(0), '3');
-    await tester.enterText(bench.at(1), '10');
-    await tester.enterText(bench.at(2), '45');
-    await tester.pump();
+    const bench = 'Barbell Bench Press';
+    await chooseSetType(tester, bench, 'Set 4', 'Remove set');
+    // A range (builderAdvanced): its bottom goes from 8 to 10.
+    await tapInCard(tester, bench, 'Set 1 reps');
+    expect(find.text('Rep range for all 3 sets'), findsOneWidget);
+    final range = find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField));
+    await tester.enterText(range.first, '10');
+    await tester.tap(find.text('Set'));
+    await tester.pumpAndSettle();
+    await setWeight(tester, bench, '45');
 
     await _save(tester);
     final after = await _rows(app);
@@ -145,10 +164,12 @@ void main() {
   });
 
   testWidgets('reps typed past the top of a range make it a fixed target', (tester) async {
-    final app = await _openPush(tester);
+    // Without builderAdvanced the range shows read-only, and the cell asks
+    // for the reps alone.
+    final app = await _openPush(tester, prefs: {'training.level': 'beginner'});
     final before = await _rows(app);
-    await tester.enterText(_fields('Barbell Bench Press').at(1), '15');
-    await tester.pump();
+    expect(find.text('8–12'), findsNWidgets(4), reason: 'hidden is not deleted');
+    await setReps(tester, 'Barbell Bench Press', '15');
 
     // Without this the CHECK (max ≥ reps) would refuse the save.
     await _save(tester);
@@ -175,33 +196,48 @@ void main() {
     });
   });
 
-  testWidgets('the warm-up stepper runs 0 to 10 and saves only that column', (tester) async {
+  testWidgets('warm-ups come and go through the set-type sheet, 0 to 10, and save only '
+      'warmup_sets', (tester) async {
     final app = await _openPush(tester);
     final before = await _rows(app);
-    Finder button(String action, String exercise) => find.ancestor(
-        of: find.byTooltip('$action for $exercise'), matching: find.byType(IconButton));
-    String count(String exercise) => tester
-        .getSemantics(find.bySemanticsLabel('Warm-up sets for $exercise'))
-        .getSemanticsData()
-        .value;
+    const bench = 'Barbell Bench Press';
+    const press = 'Overhead Press';
 
-    expect(count('Barbell Bench Press'), '2', reason: 'loaded from the routine');
-    expect(find.text('40% · 80% of the working weight'), findsOneWidget);
-    expect(count('Overhead Press'), '0');
-    expect(tester.widget<IconButton>(button('Fewer warm-up sets', 'Overhead Press')).onPressed,
-        isNull, reason: 'no fewer than 0');
+    expect(warmupRows(bench), 2, reason: 'loaded from the routine');
+    expect(find.descendant(of: builderCard(bench), matching: find.text('40%')), findsOneWidget);
+    expect(find.descendant(of: builderCard(bench), matching: find.text('80%')), findsOneWidget);
+    expect(warmupRows(press), 0);
 
-    for (var i = 0; i < 9; i++) {
-      await tester.tap(button('More warm-up sets', 'Barbell Bench Press'));
-      await tester.pump();
+    // A set added, then made a warm-up: one more warm-up, the same sets.
+    for (var i = 0; i < 8; i++) {
+      await addSet(tester, bench);
+      await chooseSetType(tester, bench, 'Set 5', 'Warm-up');
     }
-    expect(count('Barbell Bench Press'), '10');
-    expect(tester.widget<IconButton>(button('More warm-up sets', 'Barbell Bench Press')).onPressed,
-        isNull, reason: 'no more than 10, the column\'s CHECK');
-    await tester.tap(button('Fewer warm-up sets', 'Barbell Bench Press'));
-    await tester.tap(button('More warm-up sets', 'Overhead Press'));
-    await tester.pump();
-    expect(find.text('60% of the working weight'), findsOneWidget, reason: 'one warm-up');
+    expect(warmupRows(bench), 10);
+    // No more than 10, the column's CHECK.
+    await addSet(tester, bench);
+    await chooseSetType(tester, bench, 'Set 5', 'Warm-up');
+    expect(find.text('At most 10 warm-up sets.'), findsOneWidget);
+    expect(warmupRows(bench), 10);
+    await chooseSetType(tester, bench, 'Set 5', 'Remove set');
+    // A warm-up back to a working set, then that set taken out.
+    await chooseSetType(tester, bench, 'Warm-up 1', 'Normal');
+    expect(warmupRows(bench), 9);
+    await chooseSetType(tester, bench, 'Set 5', 'Remove set');
+
+    await addSet(tester, press);
+    await chooseSetType(tester, press, 'Set 4', 'Warm-up');
+    expect(warmupRows(press), 1);
+    expect(find.descendant(of: builderCard(press), matching: find.text('60%')), findsOneWidget,
+        reason: 'one warm-up');
+    // The last working set can't become a warm-up or go.
+    await chooseSetType(tester, press, 'Set 3', 'Remove set');
+    await chooseSetType(tester, press, 'Set 2', 'Remove set');
+    await chooseSetType(tester, press, 'Set 1', 'Warm-up');
+    expect(find.text('Keep at least one working set.'), findsOneWidget);
+    await chooseSetType(tester, press, 'Set 1', 'Remove set');
+    expect(find.text('Keep at least one working set.'), findsOneWidget);
+    await addSet(tester, press, times: 2);
 
     await _save(tester);
     final after = await _rows(app);
@@ -215,9 +251,9 @@ void main() {
     final app = await _openPush(tester, prefs: {'settings.unit': 'lb'});
     final before = await _rows(app);
     // 41.25 kg is 90.94 lb and 40 kg is 88.18 lb: both shown rounded.
-    expect(find.text('90.9'), findsOneWidget);
-    await tester.enterText(_fields('Overhead Press').at(2), '95');
-    await tester.pump();
+    expect(find.text('90.9'), findsNWidgets(4));
+    expect(find.text('88.2'), findsNWidgets(3));
+    await setWeight(tester, 'Overhead Press', '95');
 
     await _save(tester);
     final after = await _rows(app);

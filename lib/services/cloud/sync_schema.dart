@@ -301,6 +301,9 @@ class SyncSchema {
     'progress_photos': 'Progress photo records whose images are files on this phone '
         '(documents/progress). Syncing them needs file storage (Cloud Storage, not '
         'Firestore) and its own consent text, as body photos are sensitive: P9 or later.',
+    'routine_sections': "Which Routines tab sections are collapsed: how this phone's list "
+        'is laid out, not workout data. The backup file carries it; a phone that signs in '
+        'starts with every section at its default.',
   };
 
   /// Columns every synced table gets in v7 that are bookkeeping, not data.

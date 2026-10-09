@@ -30,6 +30,7 @@ import 'package:workout_tracker/db/library_seed.dart';
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
 import 'package:workout_tracker/db/repositories/goal_repository.dart';
 import 'package:workout_tracker/db/repositories/profile_repository.dart';
+import 'package:workout_tracker/db/repositories/program_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
 import 'package:workout_tracker/main.dart' show appProviders, startCloudAfterFirstFrame;
@@ -57,6 +58,7 @@ import 'package:workout_tracker/services/import/import_service.dart';
 import 'package:workout_tracker/services/legacy_auth_migration.dart';
 import 'package:workout_tracker/services/photo_service.dart';
 import 'package:workout_tracker/services/routine_share.dart';
+import 'package:workout_tracker/services/screen_awake.dart';
 import 'package:workout_tracker/services/temporary_files.dart';
 import 'package:workout_tracker/services/upsell_policy.dart';
 import 'package:workout_tracker/state/account_controller.dart';
@@ -70,6 +72,7 @@ import 'package:workout_tracker/state/pro_controller.dart';
 import 'package:workout_tracker/state/progress_photo_store.dart';
 import 'package:workout_tracker/state/rest_store.dart';
 import 'package:workout_tracker/state/rest_timer_controller.dart';
+import 'package:workout_tracker/state/routine_sections_store.dart';
 import 'package:workout_tracker/state/routine_store.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/state/training_profile.dart';
@@ -111,6 +114,15 @@ class FakeRestAlerts implements RestAlerts {
   /// What the prompt answers.
   bool grantPermission = true;
 
+  /// What the OS reports about notifications before any prompt; null
+  /// follows [grantPermission]. Once the prompt is answered the OS reports
+  /// that answer, as a phone does: false here and true in [grantPermission]
+  /// is a phone that was never asked.
+  bool? notificationsShown;
+
+  /// How many times the app's notification settings were opened.
+  int settingsOpened = 0;
+
   /// When set, the prompt stays up until this completes.
   Completer<void>? permissionGate;
 
@@ -118,8 +130,16 @@ class FakeRestAlerts implements RestAlerts {
   int exactRequests = 0;
   bool exactAllowed = true;
 
+  /// Whether the phone has the exact-alarm switch at all (Android 12+);
+  /// false reads as iOS or an older Android, where the OS can't say.
+  bool exactApplies = true;
+
   /// How many times the permissions were read.
   int permissionChecks = 0;
+
+  /// How long the OS takes to say what it allows (a platform call's
+  /// round trip); none by default.
+  Duration statusDelay = Duration.zero;
 
   /// Each late check, and what it finds.
   final lateChecks = <DateTime>[];
@@ -155,13 +175,16 @@ class FakeRestAlerts implements RestAlerts {
   @override
   Future<RestPermissionStatus> refreshPermissions() async {
     permissionChecks++;
-    return RestPermissionStatus(notifications: grantPermission, exact: exactAllowed);
+    if (statusDelay > Duration.zero) await Future<void>.delayed(statusDelay);
+    return RestPermissionStatus(
+        notifications: notificationsShown ?? grantPermission, exact: exactApplies ? exactAllowed : null);
   }
 
   @override
   Future<bool> requestNotificationPermission() async {
     permissionRequests++;
     await permissionGate?.future;
+    if (notificationsShown != null) notificationsShown = grantPermission;
     return grantPermission;
   }
 
@@ -172,9 +195,32 @@ class FakeRestAlerts implements RestAlerts {
   }
 
   @override
+  Future<bool> openNotificationSettings() async {
+    settingsOpened++;
+    return true;
+  }
+
+  @override
   Future<bool> wasLate(DateTime endsAt) async {
     lateChecks.add(endsAt);
     return late;
+  }
+}
+
+/// Records whether the screen is being kept on instead of reaching the
+/// phone (`wakelock_plus`).
+class FakeScreenAwake implements ScreenAwake {
+  /// What the phone was last told; false until told anything.
+  bool on = false;
+
+  /// Every change, in order: `true` keeps the screen on, `false` lets it
+  /// sleep.
+  final calls = <bool>[];
+
+  @override
+  Future<void> setOn(bool on) async {
+    this.on = on;
+    calls.add(on);
   }
 }
 
@@ -490,6 +536,17 @@ Future<ProgressPhotoStore> openTestProgressPhotos(Directory documents, {bool can
   return ProgressPhotoStore(box, documents, canSave: canSave);
 }
 
+var _sectionBoxes = 0;
+
+/// The Routines tab's collapsed sections in a Hive box held in memory,
+/// closed when the test ends.
+Future<RoutineSectionsStore> openTestRoutineSections() async {
+  final box = await Hive.openBox<dynamic>('test-routine-sections-${_sectionBoxes++}',
+      bytes: Uint8List(0));
+  addTearDown(box.close);
+  return RoutineSectionsStore(box);
+}
+
 /// The running app from [pumpApp], with everything it was built from so
 /// tests can arrange data and check what was saved.
 class AppHarness {
@@ -517,7 +574,10 @@ class AppHarness {
     required this.backup,
     required this.favorites,
     required this.progressPhotos,
+    required this.routineSections,
     required this.documents,
+    required this.demos,
+    required this.screenAwake,
   });
 
   final DatabaseHelper db;
@@ -558,12 +618,21 @@ class AppHarness {
   final FavoritesStore favorites;
   final ProgressPhotoStore progressPhotos;
 
+  /// The Routines tab's collapsed sections.
+  final RoutineSectionsStore routineSections;
+
   /// The app's documents folder (temporary, deleted after the test): what
   /// [photos] and [progressPhotos] store in, and this test's own.
   final Directory documents;
 
   /// [documents], by the name the data tests use.
   Directory get photoDir => documents;
+
+  /// The demo frames' cache: offline unless [pumpApp] was given one.
+  final DemoService demos;
+
+  /// Whether the workout screen keeps the screen on (H22).
+  final FakeScreenAwake screenAwake;
 }
 
 /// The name [pumpApp] gives the lifter unless told otherwise.
@@ -581,9 +650,9 @@ const testLifterName = 'Test Lifter';
 /// Welcome, and an install from before P1 (`auth.currentUserId` and data)
 /// goes through `LegacyAuthMigration` as on a phone.
 ///
-/// [sessionRepository], [exerciseRepository] and [goalRepository] replace
-/// those repositories, e.g. with ones that fail on purpose; [importService]
-/// replaces the importer. [imagePicker] stands in for the camera and photo
+/// [sessionRepository], [exerciseRepository], [goalRepository] and
+/// [programRepository] replace those repositories, e.g. with ones that fail
+/// on purpose; [importService] replaces the importer. [imagePicker] stands in for the camera and photo
 /// library. [librarySeed] is the exercise library to add to the 10 core
 /// exercises ([bundledLibrary] for the app's own). [photoBoxOpens] false
 /// starts the progress photos as a damaged box leaves them: in memory,
@@ -591,7 +660,8 @@ const testLifterName = 'Test Lifter';
 ///
 /// The optional account and Pro start after the first frame, as in `main`,
 /// on [FakeAuthService] and [FakeBilling]. With [accountsReady] false the
-/// account behaves as on a phone where Firebase didn't start.
+/// account behaves as on a phone where Firebase didn't start. [demos]
+/// replaces the demo frames' cache, which is otherwise offline.
 Future<AppHarness> pumpApp(
   WidgetTester tester, {
   bool onboarded = true,
@@ -604,9 +674,11 @@ Future<AppHarness> pumpApp(
   SessionRepository Function(Database db)? sessionRepository,
   ExerciseRepository Function(Database db)? exerciseRepository,
   GoalRepository Function(Database db)? goalRepository,
+  ProgramRepository Function(Database db)? programRepository,
   ImportService Function(Database db)? importService,
   ImagePicker? imagePicker,
   bool photoBoxOpens = true,
+  DemoService? demos,
 }) async {
   assert(seed == null || v3Seed == null, 'Seed one database, not both');
   tester.view.physicalSize = size * 3;
@@ -626,7 +698,7 @@ Future<AppHarness> pumpApp(
   await seed?.call(db);
 
   // Offline: every demo download fails, as in a gym with no signal.
-  final demos = DemoService(
+  demos ??= DemoService(
     Directory(p.join(Directory.systemTemp.path, 'workout_tracker_test_demos')),
     MockClient((_) async => http.Response('', 404)),
   );
@@ -648,7 +720,7 @@ Future<AppHarness> pumpApp(
 
   final settings = SettingsController(sharedPrefs, training: training);
   final library = LibraryStore(exerciseRepository?.call(db) ?? ExerciseRepository(db), photos);
-  final routines = RoutineStore(RoutineRepository(db));
+  final routines = RoutineStore(RoutineRepository(db), programs: programRepository?.call(db));
   final history = HistoryStore(sessionRepo);
   final goals = GoalStore(goalRepository?.call(db) ?? GoalRepository(db));
   // Read when called, so they follow a FakeClock the test runs under.
@@ -680,6 +752,7 @@ Future<AppHarness> pumpApp(
   await Future.wait([library.load(), routines.load(), history.load(), goals.load()]);
   final favorites = await openTestFavorites();
   final progressPhotos = await openTestProgressPhotos(documents, canSave: photoBoxOpens);
+  final routineSections = await openTestRoutineSections();
   linkFavoritesToLibrary(library, favorites);
   final csvExport = CsvExportService(db,
       directory: () async => Directory(p.join(documents.path, 'exports')),
@@ -706,12 +779,14 @@ Future<AppHarness> pumpApp(
         TemporaryFiles(directory: () async => Directory(p.join(documents.path, 'temporary'))),
     favorites: favorites,
     progressPhotos: progressPhotos,
+    routineSections: routineSections,
   );
   // As `main` adds it: a rest no timer holds (an earlier run's) goes too.
   eraser.addStep(RestStore.eraseStep, () => stopRest(alerts: alerts, store: settings.rest));
   final sharer = FakeFileSharer();
   final picker = FakeDocumentPicker();
   final importer = importService?.call(db) ?? ImportService(db, runInBackground: runInPlace);
+  final screenAwake = FakeScreenAwake();
 
   startCloudAfterFirstFrame(pro: pro, account: account);
   await tester.pumpWidget(MultiProvider(
@@ -740,6 +815,8 @@ Future<AppHarness> pumpApp(
       routineFiles: routineFiles,
       favorites: favorites,
       progressPhotos: progressPhotos,
+      routineSections: routineSections,
+      screenAwake: screenAwake,
     ),
     child: const WorkoutTrackerApp(),
   ));
@@ -769,8 +846,23 @@ Future<AppHarness> pumpApp(
     backup: backup,
     favorites: favorites,
     progressPhotos: progressPhotos,
+    routineSections: routineSections,
     documents: documents,
+    demos: demos,
+    screenAwake: screenAwake,
   );
+}
+
+/// Welcome's "Start training", then Skip on the first question: past
+/// onboarding at Intermediate, on the tabs, as a fresh install that wants
+/// none of it.
+Future<void> skipOnboardingFromWelcome(WidgetTester tester) async {
+  await tester.ensureVisible(find.text('Start training'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Start training'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Skip'));
+  await tester.pumpAndSettle();
 }
 
 /// The routine [pumpSession] starts unless told otherwise.
@@ -814,11 +906,17 @@ class SessionHarness {
 /// workout instead. [beforeStart] runs once the routine is saved, just
 /// before the workout starts (e.g. to add the history it pre-fills from).
 /// The other arguments go to [pumpApp].
+///
+/// Unless [firstWorkout], the lifter has answered the rest-alert card
+/// before (`rest.permissionAsked`), as on every workout after the first,
+/// so it doesn't take the top of the list; [prefs] can still say
+/// otherwise.
 Future<SessionHarness> pumpSession(
   WidgetTester tester, {
   Routine? routine,
   List<RoutineExercise>? items,
   bool freeform = false,
+  bool firstWorkout = false,
   Map<String, Object> prefs = const {},
   Size size = phoneSize,
   Future<void> Function(Database db)? seed,
@@ -826,7 +924,13 @@ Future<SessionHarness> pumpSession(
   Future<void> Function(AppHarness app)? beforeStart,
 }) async {
   final app = await pumpApp(tester,
-      prefs: prefs, size: size, seed: seed, sessionRepository: sessionRepository);
+      prefs: {
+        if (!firstWorkout) RestStore.permissionAskedKey: true,
+        ...prefs,
+      },
+      size: size,
+      seed: seed,
+      sessionRepository: sessionRepository);
   Routine? run;
   if (!freeform) {
     run = routine ?? testRoutine;

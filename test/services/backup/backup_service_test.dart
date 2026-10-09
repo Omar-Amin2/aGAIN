@@ -55,6 +55,7 @@ const _deviceLocal = <String, Object>{
   'rest.sessionPlan.open': '{"v":1,"warmup":45,"plans":{}}',
   'rest.exactAsked': true,
   'rest.lateAlertSeen': true,
+  'rest.permissionDeclined': true,
   'nudge.requested': ['lateRestAlerts'],
 };
 
@@ -185,16 +186,31 @@ const _portable = <String, Object>{
   'settings.restAlerts': false,
   // P3's settings travel: they are the lifter's choices.
   'settings.prefillFrom': 'routineTarget',
-  'settings.effortScale': 'rir',
-  // P4's switches: rest timers and the lock-screen countdown.
+  // The rating scale picked, where P5a keeps it (`TrainingProfile`), and
+  // an older build's key for it, which travels too until a launch moves it.
+  'training.effortScale': 'rir',
+  'settings.effortScale': 'simple',
+  // P4's switches: rest timers, the lock-screen countdown, keeping the
+  // screen awake in a workout and the one-line rest bar.
   'settings.restTimersEnabled': false,
   'settings.restLockScreen': false,
+  'settings.keepScreenAwake': false,
+  'settings.compactRestBar': true,
   'training.level': 'beginner',
   'training.onboardedAt': 1,
   'training.restCompoundSeconds': 150,
   // The flags core's overrides travel with the level they override.
   'training.flag.restControls': false,
   'training.flag.formCues': true,
+  // P5a's answers, the gym's steps and the level-up prompt's state: the
+  // lifter's, like the level.
+  'training.daysPerWeek': 4,
+  'training.equipment': 'dumbbells',
+  'training.dumbbellStepKg': 2.0,
+  'training.machineStepKg': 2.5,
+  'training.suggestOwnRoutines': true,
+  'training.levelUp.count.beginner': 1,
+  'training.levelUp.snoozedUntil': 5,
 };
 
 /// Every backed-up table's rows by primary key, the photos and the

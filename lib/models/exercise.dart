@@ -176,10 +176,18 @@ class Exercise {
       muscleGroup != MuscleGroups.core &&
       (category == null || liftingCategories.contains(category));
 
-  /// Trains the legs. Deadlifts count even though the library files them
-  /// under Back.
-  bool get isLowerBody =>
-      muscleGroup == MuscleGroups.legs || name.toLowerCase().contains('deadlift');
+  /// Trains the legs: filed under Legs, or a hip hinge. Deadlifts, rack
+  /// pulls and good mornings count even though the library files them
+  /// under Back: they load like a squat, so their barbell step is the lower
+  /// body's 5 kg (`TrainingLimits.stepFor`).
+  bool get isLowerBody {
+    if (muscleGroup == MuscleGroups.legs) return true;
+    final n = name.toLowerCase();
+    return _hipHinges.any(n.contains);
+  }
+
+  /// Names of the lifts [isLowerBody] counts whatever their muscle group.
+  static const _hipHinges = ['deadlift', 'rack pull', 'good morning'];
 
   bool get isBodyweight => equipmentType == 'Bodyweight';
 

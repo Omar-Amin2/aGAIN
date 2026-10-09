@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../config/rest_limits.dart';
+import '../config/training_limits.dart';
 import '../db/repositories/session_repository.dart';
 import '../models/exercise.dart';
 import '../models/experience_level.dart';
@@ -522,6 +523,13 @@ class ActiveSessionController extends ChangeNotifier {
   /// Rest for an exercise that has no routine target (freeform, added
   /// mid-workout, or found only in the sets of a resumed workout).
   int Function(Exercise exercise) _restFor = _fallbackRest;
+
+  /// The first set of an exercise with nothing to go by (no target, no
+  /// history) in the workout's unit: the lifter's level's
+  /// (`TrainingDefaults.freeformDraft`).
+  /// Null keeps [PrefillPolicy.defaultReps] at
+  /// [PrefillPolicy.defaultWeightKg].
+  DraftSeed Function(Exercise exercise, WeightUnit unit)? _freshDraft;
   bool _closed = false;
 
   SessionExercise? _focused;
@@ -642,6 +650,9 @@ class ActiveSessionController extends ChangeNotifier {
   /// each repeats its sets in [previous] ("Repeat workout", where
   /// [previous] is the workout repeated). [title] names a workout that has
   /// no [routine] (stored as the session's name).
+  ///
+  /// [freshDraft] is what an exercise with no target and no history starts
+  /// at (the lifter's level's; see [PrefillPolicy.seedFor]'s last rule).
   static Future<ActiveSessionController> start({
     required SessionRepository repo,
     Routine? routine,
@@ -658,6 +669,7 @@ class ActiveSessionController extends ChangeNotifier {
     RestSettings Function()? restSettings,
     WeightUnit unit = WeightUnit.kg,
     PrefillFrom prefillFrom = PrefillFrom.lastTime,
+    DraftSeed Function(Exercise exercise, WeightUnit unit)? freshDraft,
     SessionLayoutStore? layouts,
     RestStore? rests,
   }) async {
@@ -699,6 +711,7 @@ class ActiveSessionController extends ChangeNotifier {
         restSettings: restSettings,
         unit: unit,
         prefillFrom: prefillFrom,
+        freshDraft: freshDraft,
         layouts: layouts,
         rests: rests,
       );
@@ -734,6 +747,7 @@ class ActiveSessionController extends ChangeNotifier {
     RestSettings Function()? restSettings,
     WeightUnit unit = WeightUnit.kg,
     PrefillFrom prefillFrom = PrefillFrom.lastTime,
+    DraftSeed Function(Exercise exercise, WeightUnit unit)? freshDraft,
     SessionPlan? layout,
     SessionLayoutStore? layouts,
     SessionRestPlan? restPlan,
@@ -790,6 +804,7 @@ class ActiveSessionController extends ChangeNotifier {
         restSettings: restSettings,
         unit: unit,
         prefillFrom: prefillFrom,
+        freshDraft: freshDraft,
         layouts: layouts,
         rests: rests,
       );
@@ -817,6 +832,7 @@ class ActiveSessionController extends ChangeNotifier {
     required RestSettings Function()? restSettings,
     required WeightUnit unit,
     required PrefillFrom prefillFrom,
+    required DraftSeed Function(Exercise exercise, WeightUnit unit)? freshDraft,
     required SessionLayoutStore? layouts,
     required RestStore? rests,
   }) {
@@ -827,6 +843,7 @@ class ActiveSessionController extends ChangeNotifier {
     _restSettings = restSettings;
     this.unit = unit;
     _prefillFrom = prefillFrom;
+    _freshDraft = freshDraft;
     _layouts = layouts;
     _rests = rests;
   }
@@ -922,6 +939,7 @@ class ActiveSessionController extends ChangeNotifier {
           ? null
           : DraftSeed(reps: edit.reps, weightKg: edit.weightKg, source: PrefillSource.userEdit),
       floorKg: emptyBarKg(ex, unit),
+      fallback: _freshDraft?.call(ex, unit),
     );
   }
 
@@ -939,10 +957,11 @@ class ActiveSessionController extends ChangeNotifier {
       ..draftSource = seed.source;
   }
 
-  /// The lightest a barbell lift can be loaded (the empty bar), so warm-ups
-  /// never go below it; 0 for everything else.
+  /// The lightest a barbell lift can be loaded (the empty bar,
+  /// [TrainingLimits.barWeight]), so warm-ups never go below it; 0 for
+  /// everything else.
   static double emptyBarKg(Exercise e, WeightUnit unit) =>
-      e.equipmentType == 'Barbell' ? unit.toKg(unit == WeightUnit.kg ? 20 : 45) : 0;
+      e.equipmentType == 'Barbell' ? unit.toKg(TrainingLimits.barWeight(unit)) : 0;
 
   /// Bumps the revision of each of [changed] and tells the screen.
   void _changed(Iterable<SessionExercise?> changed) {
@@ -1089,7 +1108,9 @@ class ActiveSessionController extends ChangeNotifier {
   SessionExercise? get focus => focusedExercise;
 
   /// The rest settings as they are now, with the workout's own warm-up
-  /// rest.
+  /// rest: what the rest sheet's "→ Next" falls back to.
+  RestSettings get restSettings => _restSettingsNow;
+
   RestSettings get _restSettingsNow {
     final s = _restSettings?.call() ??
         RestSettings(
@@ -1162,7 +1183,6 @@ class ActiveSessionController extends ChangeNotifier {
     final next = setNumber + 1;
     return resolveRest(
       plan: e.rest,
-      routinePlan: e.routineRest,
       type: type,
       workingIndex: k,
       targetSets: e.target == null ? null : e.workingRows(upTo: setNumber),
@@ -1188,8 +1208,9 @@ class ActiveSessionController extends ChangeNotifier {
 
   /// What comes next, for the rest bar, the alert and the lock screen:
   /// "Bench Press · Set 3 · 8 × 60 kg" (the focused row and the values it
-  /// shows). Null when nothing is left to do.
-  String? nextUpLabel(WeightUnit unit) {
+  /// shows), or "Set 3 · 8 × 60 kg" without [withExercise]. Null when
+  /// nothing is left to do.
+  String? nextUpLabel(WeightUnit unit, {bool withExercise = true}) {
     final f = focusedExercise;
     if (f == null || workoutComplete) return null;
     final ex = exerciseOf(f);
@@ -1197,7 +1218,7 @@ class ActiveSessionController extends ChangeNotifier {
     final values = rowValues(f, row, exercise: ex);
     final name = f.nameOf(row.setNumber);
     final side = row.side == null ? '' : ', ${row.side!.label.toLowerCase()}';
-    return '${f.exercise.name} · ${name[0].toUpperCase()}${name.substring(1)}$side · '
+    return '${withExercise ? '${f.exercise.name} · ' : ''}${name[0].toUpperCase()}${name.substring(1)}$side · '
         '${values.reps} × ${unit.format(values.weightKg)}';
   }
 
@@ -1205,12 +1226,13 @@ class ActiveSessionController extends ChangeNotifier {
   /// set", box 1). Per-set values stay.
   void setRest(SessionExercise e, int seconds) => _editRest(e, e.rest.withSet(1, seconds));
 
-  /// The rest after working set [k] of [e], for this workout; null goes
-  /// back to the routine's value for it.
+  /// The rest after working set [k] of [e], for this workout; null is none
+  /// of its own: set 1's ("Same as set 1"), whatever the routine has there.
+  /// Saved back to the routine, that is a NULL there too.
   void setSetRest(SessionExercise e, int k, int? seconds) => _editRest(e, e.rest.withSet(k, seconds));
 
-  /// [e]'s "→ Next", for this workout; null goes back to the routine's,
-  /// then Settings'.
+  /// [e]'s "→ Next", for this workout; null follows Settings' "before next
+  /// exercise" ("Use app setting"), whatever the routine has.
   void setNextRest(SessionExercise e, int? seconds) => _editRest(e, e.rest.withNext(seconds));
 
   /// The workout's warm-up rest; null follows Settings.
@@ -1448,7 +1470,12 @@ class ActiveSessionController extends ChangeNotifier {
       return;
     }
     if (current != e._draftRow) _reseed(e, exercise);
-    final next = (reps: reps ?? e.draftReps, weightKg: weight ?? e.draftWeight);
+    // The value not given is the one the row shows now, as for a row that
+    // isn't current: an untouched row's fallback seed is read live (the
+    // level's, which can change mid-workout), so the draft filled in at the
+    // last reseed may be behind what the dock shows.
+    final shown = rowValues(e, current, exercise: exercise);
+    final next = (reps: reps ?? shown.reps, weightKg: weight ?? shown.weightKg);
     e._edits[current] = next;
     e
       ..draftReps = next.reps

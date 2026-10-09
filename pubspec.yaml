@@ -63,6 +63,11 @@ dependencies:
   # favorites, progress photos); no adapters, so no code generation.
   hive: ^2.2.3
   hive_flutter: ^1.1.0
+  # Keeps the screen on while the workout screen is open (hevy-reference
+  # H22, Workout settings' "Keep screen awake"). 1.8.0 is the newest that
+  # resolves on Flutter 3.47.6: 1.8.1 needs dbus ^0.8.0, and
+  # flutter_local_notifications 22's Linux plugin needs dbus ^0.7.8.
+  wakelock_plus: ^1.8.0
 
 dev_dependencies:
   flutter_test:
@@ -126,6 +131,10 @@ flutter:
     - assets/images/muscles/
     # The app icon, small, for the About dialog (tool/art/app_icon.py).
     - assets/images/app_mark.png
+    # The starter programs' demo frames (start and end, 480 px WebP), so
+    # the beginner path shows its how-to pictures offline. Made by
+    # tool/demos/bundle_demos.py from free-exercise-db (public domain).
+    - assets/demos/
 
   # Bundled (no runtime download) so the app works fully offline.
   fonts:

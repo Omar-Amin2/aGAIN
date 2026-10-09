@@ -167,7 +167,9 @@ class GlassChip extends StatelessWidget {
 
   final String label;
   final bool selected;
-  final VoidCallback onTap;
+
+  /// Null greys the chip out (disabled).
+  final VoidCallback? onTap;
   final _ChipKind _kind;
 
   @override
@@ -175,11 +177,11 @@ class GlassChip extends StatelessWidget {
     // The colour comes from the theme, which knows the selected state.
     final text = Text(label,
         style: TextStyle(fontWeight: selected ? FontWeight.w700 : FontWeight.w500));
+    final onTap = this.onTap;
+    final onSelected = onTap == null ? null : (bool _) => onTap();
     return switch (_kind) {
-      _ChipKind.choice =>
-        ChoiceChip(label: text, selected: selected, onSelected: (_) => onTap()),
-      _ChipKind.filter =>
-        FilterChip(label: text, selected: selected, onSelected: (_) => onTap()),
+      _ChipKind.choice => ChoiceChip(label: text, selected: selected, onSelected: onSelected),
+      _ChipKind.filter => FilterChip(label: text, selected: selected, onSelected: onSelected),
       _ChipKind.action => ActionChip(label: text, onPressed: onTap),
     };
   }
@@ -201,7 +203,9 @@ class GlassSegmented<T> extends StatelessWidget {
   final List<T> values;
   final T selected;
   final String Function(T) labelOf;
-  final ValueChanged<T> onChanged;
+
+  /// Null greys it out: a disabled control, read as such by screen readers.
+  final ValueChanged<T>? onChanged;
 
   /// An icon before each label, when the choice is easier seen than read.
   final IconData Function(T)? iconOf;
@@ -209,6 +213,7 @@ class GlassSegmented<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final onChanged = this.onChanged;
     return GlassPanel(
       radius: AppRadii.md,
       shadow: false,
@@ -223,11 +228,12 @@ class GlassSegmented<T> extends StatelessWidget {
                 label: labelOf(v),
                 icon: iconOf?.call(v),
                 selected: v == selected,
+                enabled: onChanged != null,
               ),
             ),
         ],
         selected: {selected},
-        onSelectionChanged: (s) => onChanged(s.single),
+        onSelectionChanged: onChanged == null ? null : (s) => onChanged(s.single),
         showSelectedIcon: false,
         expandedInsets: EdgeInsets.zero,
         // The track and pill are drawn here and by [_SegmentPill], so the
@@ -250,15 +256,20 @@ class GlassSegmented<T> extends StatelessWidget {
 }
 
 class _SegmentPill extends StatelessWidget {
-  const _SegmentPill({required this.label, required this.icon, required this.selected});
+  const _SegmentPill({required this.label, required this.icon, required this.selected, this.enabled = true});
   final String label;
   final IconData? icon;
   final bool selected;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final color = selected ? p.textPrimary : p.textSecondary;
+    final color = !enabled
+        ? p.textDisabled
+        : selected
+            ? p.textPrimary
+            : p.textSecondary;
     final text = Text(
       label,
       maxLines: 1,
@@ -541,6 +552,8 @@ class InlineError extends StatelessWidget {
 }
 
 /// −/+ in [RestLimits.step]s between [RestLimits.min] and [RestLimits.max].
+/// With [allowOff], stepping below 0:15 gives Off (0), shown as "Off", and
+/// + from Off gives 0:15 (roadmap §3.5).
 class RestStepper extends StatelessWidget {
   const RestStepper({
     super.key,
@@ -548,6 +561,7 @@ class RestStepper extends StatelessWidget {
     required this.onChanged,
     this.size = 26,
     this.subject,
+    this.allowOff = false,
   });
   final int seconds;
   final ValueChanged<int> onChanged;
@@ -557,12 +571,28 @@ class RestStepper extends StatelessWidget {
   /// buttons then say "Longer rest for big lifts".
   final String? subject;
 
+  /// Whether Off is one step below [RestLimits.min].
+  final bool allowOff;
+
+  /// The value after one step by [delta] from [seconds], or null when that
+  /// step goes out of range.
+  static int? step(int seconds, int delta, {bool allowOff = false}) {
+    if (allowOff && seconds <= RestLimits.off) {
+      return delta > 0 ? RestLimits.min : null;
+    }
+    final next = seconds + delta;
+    if (allowOff && delta < 0 && next < RestLimits.min) {
+      return seconds > RestLimits.off ? RestLimits.off : null;
+    }
+    return next >= RestLimits.min && next <= RestLimits.max ? next : null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     Widget btn(IconData icon, int delta, String label) {
-      final next = seconds + delta;
-      final enabled = next >= RestLimits.min && next <= RestLimits.max;
+      final next = step(seconds, delta, allowOff: allowOff);
+      final enabled = next != null;
       return IconButton(
         tooltip: label,
         onPressed: enabled ? () => onChanged(next) : null,
@@ -570,13 +600,14 @@ class RestStepper extends StatelessWidget {
       );
     }
 
+    final off = allowOff && seconds <= RestLimits.off;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         btn(Icons.remove_rounded, -RestLimits.step, _forSubject('Shorter rest')),
         SizedBox(
           width: size * 2.2,
-          child: Text(formatDuration(seconds),
+          child: Text(off ? 'Off' : formatDuration(seconds),
               textAlign: TextAlign.center, style: AppType.numeral(size, color: p.textPrimary)),
         ),
         btn(Icons.add_rounded, RestLimits.step, _forSubject('Longer rest')),

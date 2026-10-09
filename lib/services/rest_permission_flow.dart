@@ -21,7 +21,12 @@ enum RestPermissionOutcome {
 /// any set is logged. It never runs mid-set, and the timer never asks.
 ///
 /// 1. The OS notification prompt, at most once per install
-///    (`rest.permissionAsked`), whatever the answer.
+///    (`rest.permissionAsked`, set only when it is shown), whatever the
+///    answer. The card's [Not now] puts the card away for good
+///    (`rest.permissionDeclined`) without asking: Settings' "Alert when rest
+///    ends" can still show the prompt, since the phone has none to show
+///    otherwise (iOS lists no Notifications switch for an app that never
+///    asked).
 /// 2. Android 12+ with exact alarms off: "Exact timing (recommended)", which
 ///    opens Alarms & reminders, offered once (`rest.exactAsked`). Settings'
 ///    "Exact timing" row can open it again at any time.
@@ -29,8 +34,8 @@ enum RestPermissionOutcome {
 /// It also remembers a rest alert found running late (`rest.lateAlertSeen`)
 /// and asks [NudgeQueue] for the one card about it after the workout.
 ///
-/// Until the card is built the workout launcher runs step 1 itself, as P0
-/// did, just before the first workout opens.
+/// The workout's `RestPermissionCard` (`rest_alert_cards.dart`) runs both
+/// steps from the lifter's taps; nothing runs them by itself.
 class RestPermissionFlow {
   RestPermissionFlow({
     required RestStore store,
@@ -47,15 +52,20 @@ class RestPermissionFlow {
   final bool Function() _alertsEnabled;
   final NudgeQueue? _nudges;
 
-  /// Whether the prompt has been offered on this install.
+  /// Whether the OS prompt has been shown on this install.
   bool get asked => _store.permissionAsked;
 
-  /// Whether the permission card should show: alerts on, never asked.
-  bool get shouldOffer => _alertsEnabled() && !asked;
+  /// Whether the card was put away with [Not now] (nothing asked).
+  bool get declined => _store.permissionDeclined;
 
-  /// Step 1, [Allow] (or the onboarding switch): the OS prompt, unless it
-  /// was offered before or alerts are off. Marked first, so there is one
-  /// prompt whatever the answer, even if the app closes during it.
+  /// Whether the permission card should show: alerts on, never asked, and
+  /// not put away before.
+  bool get shouldOffer => _alertsEnabled() && !asked && !declined;
+
+  /// Step 1, [Allow] (the card's, Settings', or the onboarding switch): the
+  /// OS prompt, unless it was shown before or alerts are off. Marked first,
+  /// so there is one prompt whatever the answer, even if the app closes
+  /// during it. A card put away before doesn't stop it: the lifter asks.
   Future<RestPermissionOutcome> run() async {
     if (!_alertsEnabled()) return RestPermissionOutcome.alertsOff;
     if (asked) return RestPermissionOutcome.alreadyAsked;
@@ -69,14 +79,17 @@ class RestPermissionFlow {
     return granted ? RestPermissionOutcome.granted : RestPermissionOutcome.denied;
   }
 
-  /// [Not now]: the card goes, and nothing asks again.
-  Future<void> decline() => _store.markPermissionAsked();
+  /// [Not now]: the card goes for good. Nothing was asked, so Settings
+  /// still offers the prompt ([run]).
+  Future<void> decline() => _store.markPermissionDeclined();
 
   /// Step 2: whether to offer "Exact timing (recommended)": Android 12+
-  /// with exact alarms off, and not offered before.
+  /// with exact alarms off, and not offered before. Not while the phone
+  /// blocks the alerts themselves: on time or late, none would show.
   Future<bool> needsExactStep() async {
     if (_store.exactAsked) return false;
-    return (await _alerts.refreshPermissions()).exactDenied;
+    final status = await _alerts.refreshPermissions();
+    return status.exactDenied && status.notifications != false;
   }
 
   /// [Allow] on step 2 (or Settings' "Exact timing" row): opens Alarms &
@@ -89,6 +102,43 @@ class RestPermissionFlow {
     }
     return _alerts.requestExactAlarms();
   }
+
+  /// [Not now] on step 2: the card doesn't offer it again (Settings' row
+  /// still can).
+  Future<void> declineExact() => _store.markExactAsked();
+
+  /// [needsExactStep] worked out ahead by [prepareCard]; null when it
+  /// wasn't.
+  bool? _exactStepAhead;
+
+  /// Works out, before a workout's screen opens, whether its card will
+  /// offer step 2 on its own (asked before, exact alarms off), so the card
+  /// is there in the screen's first frame instead of appearing over the
+  /// list a moment later and pushing it down. The launcher awaits it with
+  /// the workout's other reads; the card takes it once
+  /// ([takeExactStepAhead]).
+  Future<void> prepareCard() async {
+    _exactStepAhead = null;
+    if (!_alertsEnabled() || shouldOffer || declined) return;
+    try {
+      _exactStepAhead = await needsExactStep();
+    } catch (e) {
+      debugPrint('Couldn\'t check exact alarms: $e');
+    }
+  }
+
+  /// [prepareCard]'s answer, once; null when there is none (the card then
+  /// asks [needsExactStep] itself).
+  bool? takeExactStepAhead() {
+    final ahead = _exactStepAhead;
+    _exactStepAhead = null;
+    return ahead;
+  }
+
+  /// Whether exact alarms are off on this phone now (Android 12+): the
+  /// late-alert card offers [requestExact] then, however often it was
+  /// offered before.
+  Future<bool> exactDenied() async => (await _alerts.refreshPermissions()).exactDenied;
 
   /// Whether a rest alert has been found running late on this phone.
   bool get lateAlertSeen => _store.lateAlertSeen;

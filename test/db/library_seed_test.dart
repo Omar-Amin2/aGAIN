@@ -452,14 +452,18 @@ void main() {
       expect(of('fedb-Machine_Bench_Press'), (ExerciseTracking.weightReps, 0.0),
           reason: '"chin" inside "Machine" is no chin-up');
       expect(of('fedb-Chin_To_Chest_Stretch'), (ExerciseTracking.duration, 0.0));
+      // Filed as a stretch, but its instructions count reps and the starter
+      // program B3 prescribes it 2 × 8–15 (the merge of main into p8).
+      expect(of('fedb-Superman'), (ExerciseTracking.bodyweight, 0.0));
       expect([
         for (final t in ExerciseTracking.values)
           byId.values.where((e) => e.tracking == t).length,
-      ], [632 - 10, 101, 1, 129, 13], reason: 'library rows (the 10 seeds are weight × reps)');
+      ], [632 - 10, 102, 1, 128, 13], reason: 'library rows (the 10 seeds are weight × reps)');
       expect(byId.values.where((e) => e.bodyweightFactor == 1.0), hasLength(21));
       expect(byId.values.where((e) => e.bodyweightFactor == 0.65), hasLength(21));
       final stretches = byId.values.where((e) => e.category == 'stretching');
-      expect(stretches.every((e) => e.tracking == ExerciseTracking.duration), isTrue);
+      expect([for (final e in stretches) if (e.tracking != ExerciseTracking.duration) e.id],
+          ['fedb-Superman'], reason: 'every other stretch is a hold');
     });
   });
 }

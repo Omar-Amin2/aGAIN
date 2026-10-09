@@ -116,6 +116,9 @@ void main() {
     expect(tester.widget<SegmentedButton<ThemeMode>>(segments).selected, {ThemeMode.dark});
     expect(find.text('Dark mode'), findsNothing, reason: 'the old disabled switch is gone');
 
+    // Under the Rest timer section (P4), below the first screen.
+    await tester.ensureVisible(segments);
+    await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: segments, matching: find.text('Light')));
     await tester.pumpAndSettle();
     expect(app.settings.themeMode, ThemeMode.light);

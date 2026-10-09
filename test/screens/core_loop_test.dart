@@ -61,7 +61,7 @@ void main() {
       await c.idle;
 
       time.advance(const Duration(minutes: 10));
-      await tester.tap(find.text('Finish'));
+      await tester.tap(find.text('Finish').first);
       await tester.pumpAndSettle();
       expect(find.textContaining('not logged'), findsNothing, reason: 'every planned set was logged');
       await tester.tap(find.text('Finish').last);

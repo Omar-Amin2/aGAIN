@@ -42,6 +42,9 @@ void main() {
       'training.level': 'beginner',
       'training.onboardedAt': 1,
       'training.flag.restControls': true,
+      'training.daysPerWeek': 4,
+      'training.dumbbellStepKg': 2.0,
+      'training.levelUp.snoozedUntil': 5,
       LibrarySeed.versionKey: LibrarySeed.assetVersion,
     });
     prefs = await SharedPreferences.getInstance();

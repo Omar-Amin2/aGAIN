@@ -333,10 +333,7 @@ void main() {
       expect(photos.existsSync(), isFalse);
 
       // The app works again from scratch.
-      await tester.ensureVisible(find.text('Start training'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Start training'));
-      await tester.pumpAndSettle();
+      await skipOnboardingFromWelcome(tester);
       expect(find.text('Hello'), findsOneWidget);
     });
 

@@ -1,0 +1,149 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../screens/training_settings_screen.dart';
+import '../services/backup/backup_service.dart';
+import '../services/nudge_queue.dart';
+import '../state/history_store.dart';
+import '../state/settings_controller.dart';
+import '../state/training_profile.dart';
+import '../theme/app_palette.dart';
+import '../theme/app_theme.dart';
+import 'backup_nudge.dart';
+import 'buttons.dart';
+import 'glass.dart';
+
+/// Home's one nudge card (P3's caps, [NudgeQueue]): of the cards that apply
+/// now, in priority order, the one the queue allows today.
+///
+/// 1. "Pick your level" ([Nudge.levelPick], [LevelPickCard]) for an
+///    install from before levels, put on Intermediate without being asked.
+///    It is one tap to answer, so it goes first.
+/// 2. "Back up your workouts" ([Nudge.backup], [BackupNudgeCard]).
+///
+/// The card shown is recorded as the day's one nudge after its first frame.
+/// Nothing shows otherwise.
+class HomeNudges extends StatelessWidget {
+  const HomeNudges({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final backup = context.read<BackupService>();
+    final nudges = context.read<SettingsController>().nudges;
+    final workouts = context.select<HistoryStore, int>((h) => h.sessions.length);
+    final levelPick = context.select<TrainingProfile, bool>((t) => t.legacyIntroPending);
+    return ListenableBuilder(
+      listenable: Listenable.merge([backup.lastBackupAt, backup.nudgeDismissedAt]),
+      builder: (context, _) {
+        final candidates = [
+          if (levelPick) Nudge.levelPick,
+          if (backup.shouldNudge(workouts: workouts)) Nudge.backup,
+        ];
+        final shown = nudges.pick(NudgeScreen.home, candidates).firstOrNull;
+        if (shown == null) return const SizedBox.shrink();
+        return _RecordShown(
+          key: ValueKey(shown),
+          nudge: shown,
+          child: switch (shown) {
+            Nudge.levelPick => const LevelPickCard(),
+            _ => BackupNudgeCard(workouts: workouts),
+          },
+        );
+      },
+    );
+  }
+}
+
+/// Records [nudge] as shown on Home once, after its first frame.
+class _RecordShown extends StatefulWidget {
+  const _RecordShown({super.key, required this.nudge, required this.child});
+
+  final Nudge nudge;
+  final Widget child;
+
+  @override
+  State<_RecordShown> createState() => _RecordShownState();
+}
+
+class _RecordShownState extends State<_RecordShown> {
+  @override
+  void initState() {
+    super.initState();
+    final nudges = context.read<SettingsController>().nudges;
+    final nudge = widget.nudge;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      nudges.recordShown(NudgeScreen.home, nudge).catchError(
+          (Object e) => debugPrint("Couldn't record the ${nudge.name} nudge: $e"));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// "Pick your level": the one-time card for an install from before levels.
+/// It moved to Intermediate, today's app, on its own (`TrainingProfile
+/// .migrateLegacy`), so this asks once. "Choose" opens Training settings;
+/// × keeps Intermediate. Either answers it for good, and so does picking a
+/// level anywhere else.
+class LevelPickCard extends StatelessWidget {
+  const LevelPickCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final training = context.read<TrainingProfile>();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: GlassPanel(
+        padding: const EdgeInsets.fromLTRB(
+            AppSpacing.cardInset, AppSpacing.sm, AppSpacing.xs, AppSpacing.cardInset),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.tune_rounded, color: p.accentText),
+                const SizedBox(width: AppSpacing.sm),
+                const Expanded(
+                  child: Text('Pick your level',
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                ),
+                IconButton(
+                  tooltip: 'Keep Intermediate',
+                  icon: Icon(Icons.close_rounded, color: p.textSecondary),
+                  onPressed: training.dismissLegacyIntro,
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.only(right: AppSpacing.md),
+              child: Text(
+                "You're on Intermediate: the app works as it always has. New to lifting? "
+                'Beginner keeps each screen simple and starts you on a plan. Your routines '
+                "and history don't change.",
+                style: TextStyle(color: p.textSecondary),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: GlassButton(
+                label: 'Choose my level',
+                icon: Icons.tune_rounded,
+                // Opened first: answering removes this card (and its
+                // context) from Home.
+                onPressed: () {
+                  unawaited(openTrainingSettings(context));
+                  unawaited(training.dismissLegacyIntro());
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

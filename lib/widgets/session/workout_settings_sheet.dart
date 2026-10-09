@@ -11,14 +11,19 @@ import '../buttons.dart';
 import '../common.dart';
 
 /// The list's "Workout settings" (H11, Hevy's §2.15 sheet, scoped to ours):
-/// rest alerts, how sets are rated, what rows pre-fill from, and the plates
-/// on the bar. They are the app's settings, the same as in Settings, and
-/// apply to this workout at once. "Keep the screen awake" waits for its
-/// package (H22).
+/// rest alerts, how sets are rated, what rows pre-fill from, the plates on
+/// the bar, the one-line rest bar (H7's "Compact rest bar") and keeping the
+/// screen awake (H22). They are the app's settings, the same as in
+/// Settings, and apply to this workout at once.
 Future<void> showWorkoutSettings(BuildContext context, ActiveSessionController c) => showGlassSheet<void>(
       context,
       builder: (_) => ChangeNotifierProvider.value(value: c, child: const _WorkoutSettings()),
     );
+
+/// "Compact rest bar" (`settings.compactRestBar`), here and in Settings ›
+/// Rest timer.
+const compactRestBarTitle = 'Compact rest bar';
+const compactRestBarDetail = 'The rest as one line: −15, the time, +15, Skip';
 
 class _WorkoutSettings extends StatelessWidget {
   const _WorkoutSettings();
@@ -88,6 +93,9 @@ class _WorkoutSettings extends StatelessWidget {
               settings.setRestAlerts),
           toggle('Draw the plates on the bar', 'On barbell lifts; off shows them as one line',
               settings.platesExpanded, settings.setPlatesExpanded),
+          toggle(compactRestBarTitle, compactRestBarDetail, settings.compactRestBar, settings.setCompactRestBar),
+          toggle('Keep screen awake', 'The screen stays on while a workout is open',
+              settings.keepScreenAwake, settings.setKeepScreenAwake),
           const SizedBox(height: AppSpacing.lg),
           PrimaryButton(label: 'Done', onPressed: () => Navigator.pop(context)),
         ],

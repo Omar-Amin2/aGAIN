@@ -90,6 +90,7 @@ void main() {
     await s.app.training.setLevel(ExperienceLevel.intermediate);
     await tester.pump();
     expect(find.bySemanticsLabel('RPE for set 1: 8'), findsOneWidget);
+    expect(s.app.prefs.containsKey('training.effortScale'), isFalse);
     expect(s.app.prefs.containsKey('settings.effortScale'), isFalse);
   });
 
@@ -180,6 +181,8 @@ void main() {
     await tester.tap(rir);
     await tester.pumpAndSettle();
     expect(app.settings.effortScale, EffortScale.rir);
-    expect(app.prefs.getString('settings.effortScale'), 'rir');
+    // P5 keeps the pick with the level (roadmap §4.2).
+    expect(app.prefs.getString('training.effortScale'), 'rir');
+    expect(app.prefs.containsKey('settings.effortScale'), isFalse);
   });
 }

@@ -57,6 +57,10 @@ DURATION_NAMES = {
     'Isometric Neck Exercise - Front And Back', 'Isometric Neck Exercise - Sides',
 }
 ASSISTED_NAMES = {'Band Assisted Pull-Up'}
+# Filed as stretches but done for reps: the Superman's instructions count
+# repetitions, and the starter program B3 (lib/data/starter_programs.dart,
+# roadmap §4.6) prescribes it 2 × 8–15, so it is bodyweight reps, not a hold.
+REPS_STRETCHES = {'Superman'}
 # Moves that lift the lifter's own body (logging.md §17.2): a full pull-up,
 # chin-up, dip or muscle-up moves all of it, a push-up about 65% (an
 # approximation the lifter can change). The dataset writes them "Pull-Up",
@@ -75,6 +79,8 @@ def tracking(x):
     name, category, equipment = x['name'], x['category'], x.get('equipment')
     if category == 'cardio':
         return 'duration' if name == 'Rope Jumping' else 'cardio'
+    if name in REPS_STRETCHES:
+        return 'bodyweight'
     if category == 'stretching' or name in DURATION_NAMES:
         return 'duration'
     if name in ASSISTED_NAMES:

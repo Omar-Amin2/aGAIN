@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../config/level_presets.dart';
 import '../config/rest_limits.dart';
 import '../data/summary_bands.dart';
 import '../models/rest_plan.dart';
@@ -21,6 +22,7 @@ import '../utils/units.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
+import '../widgets/rest_alert_cards.dart';
 import '../widgets/save_as_routine.dart';
 import '../widgets/session/pr_chip.dart';
 import '../widgets/session/pr_toast.dart';
@@ -36,9 +38,13 @@ import '../widgets/session_tile.dart';
 /// controller: the workout screen is gone by then.
 ///
 /// Top to bottom: the workout's number and name, the score with its band
-/// (routines only), duration · sets · volume against the last time, the
+/// (routines only, and not for Advanced lifters, whose deloads and planned
+/// light days a completion score would misjudge: `LevelDefaults.summaryScore`,
+/// roadmap §4.3), duration · sets · volume against the last time, the
 /// records (one per exercise), then the routine's change set or, for a
-/// freeform workout, "Save as routine". Done stays at the bottom.
+/// freeform workout, "Save as routine", and last, once, the card about
+/// rest alerts that came late during a workout ([LateRestAlertsCard], a
+/// nudge: never in the workout itself). Done stays at the bottom.
 class WorkoutSummaryScreen extends StatefulWidget {
   const WorkoutSummaryScreen({super.key});
 
@@ -104,6 +110,8 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
   @override
   Widget build(BuildContext context) {
     final summary = _summary;
+    final banded = context.select<TrainingProfile, bool>(
+        (t) => LevelPresets.defaultsFor(t.effectiveLevel).summaryScore);
     return GlassScaffold(
       // Not a lazy list: the cards keep their state (a routine saved, the
       // changes ticked) however far they scroll away.
@@ -120,7 +128,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                     number: summary.workoutNumber,
                   ),
                   const SizedBox(height: AppSpacing.lg),
-                  if (summary.score != null) ...[
+                  if (summary.score != null && banded) ...[
                     _ScoreHero(score: summary.score!),
                     const SizedBox(height: AppSpacing.md),
                   ],
@@ -137,6 +145,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                     const SizedBox(height: AppSpacing.xl),
                     _SaveAsRoutineCard(session: summary.session),
                   ],
+                  const LateRestAlertsCard(),
                 ],
         ),
       ),

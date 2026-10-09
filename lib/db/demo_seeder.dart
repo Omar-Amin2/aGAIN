@@ -45,14 +45,26 @@ class DemoSeeder {
   /// starts from a list. Ids missing from the library are skipped.
   static const favoriteIds = ['seed-bench-press', 'seed-back-squat', 'fedb-Dumbbell_Lunges'];
 
+  /// The folder Push Day and Pull Day are filed in.
+  static const upperFolder = 'Upper body';
+
+  /// The demo lifter's answers in Training settings: four days a week (the
+  /// weekly goal, which the days slider then moves) at a gym.
+  static const daysPerWeek = 4;
+  static const equipment = EquipmentAccess.gym;
+
   /// The demo lifter's body weight (kg), oldest first, two weeks apart; the
   /// last is this morning's.
   static const weighIns = [82.4, 82.0, 81.6, 81.1];
 
   /// Seeds an empty database and returns true; returns false, changing
   /// nothing, once there are routines. With [settings] and [training], the
-  /// lifter is also named [displayName] and onboarded at [level]; with
-  /// [favorites], [favoriteIds] are starred.
+  /// lifter is also named [displayName] and onboarded at [level], training
+  /// [daysPerWeek] at a gym; with [favorites], [favoriteIds] are starred.
+  ///
+  /// No program runs: the course demo starts Push Day from Up next, and a
+  /// program's days would lead it. "Starter plans" in the Routines tab's ⋯
+  /// starts one live.
   Future<bool> seedIfEmpty({
     DateTime? now,
     SettingsController? settings,
@@ -68,7 +80,8 @@ class DemoSeeder {
     final sessions = SessionRepository(_db);
 
     RoutineExercise item(String routineId, String exerciseId, int order, int sets,
-            int reps, double kg, {int rest = 120, int warmups = 0}) =>
+            int reps, double kg,
+            {int rest = 120, int warmups = 0, List<int?> setRest = const [], int? nextRest}) =>
         RoutineExercise(
           id: _uuid.v4(),
           routineId: routineId,
@@ -79,16 +92,29 @@ class DemoSeeder {
           orderInRoutine: order,
           restSeconds: rest,
           warmupSets: warmups,
+          setRestOverrides: setRest,
+          nextRestSeconds: nextRest,
         );
 
-    final push = Routine(id: _uuid.v4(), name: 'Push Day', createdAt: today);
+    // Push and Pull filed in a folder, so the Routines tab shows a folder
+    // section (hevy-reference H15) beside "My routines". Folders change no
+    // order: Up next still rotates Push, Leg, Pull.
+    final push = Routine(id: _uuid.v4(), name: 'Push Day', createdAt: today, folder: upperFolder);
     final legs = Routine(
         id: _uuid.v4(), name: 'Leg Day', createdAt: today.subtract(const Duration(days: 1)));
     final pull = Routine(
-        id: _uuid.v4(), name: 'Pull Day', createdAt: today.subtract(const Duration(days: 2)));
+        id: _uuid.v4(),
+        name: 'Pull Day',
+        createdAt: today.subtract(const Duration(days: 2)),
+        folder: upperFolder);
     final plans = {
       push: [
-        item(push.id, 'seed-bench-press', 0, 4, 6, 80, rest: 180, warmups: 2),
+        // P4's per-set rest: 3:00 after each set, 3:30 after the heavy
+        // third, and 2:30 before the next exercise. The card reads "Rest
+        // 3:00 · 1 custom", then "Rest 3:30 · next set" before set 3, and
+        // the rest sheet's strip shows a custom box and → Next.
+        item(push.id, 'seed-bench-press', 0, 4, 6, 80,
+            rest: 180, warmups: 2, setRest: [null, null, 210], nextRest: 150),
         item(push.id, 'seed-overhead-press', 1, 3, 8, 45),
         item(push.id, 'seed-tricep-pushdown', 2, 3, 12, 30, rest: 90),
       ],
@@ -232,8 +258,8 @@ class DemoSeeder {
     }
 
     final goals = GoalRepository(_db);
-    await goals.insert(
-        Goal(id: _uuid.v4(), type: GoalType.weeklySessionCount, targetValue: 4));
+    await goals.insert(Goal(
+        id: _uuid.v4(), type: GoalType.weeklySessionCount, targetValue: daysPerWeek.toDouble()));
     await goals.insert(Goal(
         id: _uuid.v4(),
         type: GoalType.targetOneRepMax,
@@ -261,6 +287,8 @@ class DemoSeeder {
     }
 
     await settings?.setDisplayName(displayName);
+    await training?.setDaysPerWeek(daysPerWeek);
+    await training?.setEquipment(equipment);
     await training?.completeOnboarding(level: level);
     return true;
   }

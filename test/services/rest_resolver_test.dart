@@ -17,7 +17,6 @@ void main() {
 
   RestDecision resolve({
     RestPlan plan = benchPlan,
-    RestPlan? routinePlan = benchPlan,
     SetType type = SetType.normal,
     int k = 1,
     int? n = 4,
@@ -29,7 +28,6 @@ void main() {
   }) =>
       resolveRest(
         plan: plan,
-        routinePlan: routinePlan,
         type: type,
         workingIndex: k,
         targetSets: n,
@@ -63,37 +61,33 @@ void main() {
           resolve(type: SetType.warmup, settings: const RestSettings(warmupSeconds: 90)), 90, RestSource.warmup),
       ('6: k = n: the workout\'s → Next', () => resolve(k: 4, plan: benchPlan.withNext(100)), 100,
           RestSource.beforeNext),
-      ('6: else the routine\'s → Next', () => resolve(k: 4, plan: benchPlan.withNext(null)), 150,
-          RestSource.beforeNext),
+      ('6: the routine\'s → Next, in the workout\'s plan', () => resolve(k: 4), 150, RestSource.beforeNext),
       ('6: else Settings\' "before next exercise"', () => resolve(
             k: 4,
             plan: benchPlan.withNext(null),
-            routinePlan: benchPlan.withNext(null),
             settings: const RestSettings(beforeNextSeconds: 75),
           ), 75, RestSource.beforeNext),
-      ('6: else "Same as sets": the exercise\'s rest', () => resolve(
-            k: 4,
-            plan: benchPlan.withNext(null),
-            routinePlan: benchPlan.withNext(null),
-          ), 120, RestSource.beforeNext),
+      ('6: else "Same as sets": the exercise\'s rest', () => resolve(k: 4, plan: benchPlan.withNext(null)), 120,
+          RestSource.beforeNext),
       ('6: extra sets past n too', () => resolve(k: 6), 150, RestSource.beforeNext),
       ('7: k < n: the workout\'s value after set k', () => resolve(k: 2, plan: benchPlan.withSet(2, 100)), 100,
           RestSource.setOverride),
-      ('7: else the routine\'s value after set k', () => resolve(k: 3, plan: benchPlan.withSet(3, null)), 180,
+      ('7: the routine\'s value after set k, in the workout\'s plan', () => resolve(k: 3), 180,
           RestSource.setOverride),
+      ('7: one the workout cleared: the exercise\'s rest, not the routine\'s', () =>
+          resolve(k: 3, plan: benchPlan.withSet(3, null)), 120, RestSource.exerciseDefault),
       ('7: else the exercise\'s rest', () => resolve(k: 2), 120, RestSource.exerciseDefault),
       ('7: set 1 always takes the exercise\'s rest', () => resolve(k: 1), 120, RestSource.exerciseDefault),
       ('7: a failure set is a working set like any other', () => resolve(type: SetType.failure, k: 3), 180,
           RestSource.setOverride),
       ('8: no target: the exercise\'s rest in this workout', () =>
-          resolve(n: null, routinePlan: null, plan: const RestPlan(defaultSeconds: 75), k: 9, exercise: curl), 75,
+          resolve(n: null, plan: const RestPlan(defaultSeconds: 75), k: 9, exercise: curl), 75,
           RestSource.exerciseDefault),
-      ('9: Off is no rest', () => resolve(k: 2, plan: benchPlan.withSet(1, 0), routinePlan: null), none,
+      ('9: Off is no rest', () => resolve(k: 2, plan: benchPlan.withSet(1, 0)), none,
           RestSource.off),
       ('9: → Next set to Off', () => resolve(
             k: 4,
             plan: benchPlan.withNext(null),
-            routinePlan: benchPlan.withNext(null),
             settings: const RestSettings(beforeNextSeconds: 0),
           ), none, RestSource.off),
       ('9: a warm-up of an exercise resting Off', () =>
@@ -120,7 +114,7 @@ void main() {
     RestDecision benchSet(SetType type, int k, {bool nextIsDrop = false}) =>
         resolve(type: type, k: k, nextIsDrop: nextIsDrop);
     RestDecision curlSet(int k, {bool done = false}) =>
-        resolve(plan: curls, routinePlan: curls, k: k, n: 3, done: done, exercise: curl);
+        resolve(plan: curls, k: k, n: 3, done: done, exercise: curl);
 
     final table = <(String, RestDecision, int, RestSource)>[
       ('Bench W1', benchSet(SetType.warmup, 0), 60, RestSource.warmup),
@@ -148,6 +142,6 @@ void main() {
   });
 
   test('results come out within the limits', () {
-    expect(resolve(k: 2, plan: const RestPlan(defaultSeconds: 5000), routinePlan: null).seconds, 900);
+    expect(resolve(k: 2, plan: const RestPlan(defaultSeconds: 5000)).seconds, 900);
   });
 }

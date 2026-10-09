@@ -1,3 +1,5 @@
+import '../config/training_limits.dart';
+
 enum WeightUnit {
   kg,
   lb;
@@ -14,8 +16,9 @@ enum WeightUnit {
   double toKg(double value) =>
       this == WeightUnit.kg ? value : value / _lbPerKg;
 
-  /// Sensible stepper increment in this unit.
-  double get step => this == WeightUnit.kg ? 2.5 : 5;
+  /// The workout's ± on the weight in this unit: 2.5 kg or 5 lb
+  /// ([TrainingLimits.fineStep]).
+  double get step => TrainingLimits.fineStep(this);
 
   String format(double kilograms, {bool withUnit = true}) {
     final v = fromKg(kilograms);

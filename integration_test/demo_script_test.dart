@@ -133,12 +133,17 @@ void main() {
 
   testWidgets('the P2 demo steps', (tester) async {
     _t = tester;
-    // No notification prompt: a system dialog would sit over the app. The
-    // install marker goes down first: on a fresh install the app would
-    // otherwise forget the key at launch (InstallMarker.deviceLocalKeys).
+    // The rest-alert card answered before, both steps: it would take the
+    // top of the first workout's list (and, on Android 12+ with exact
+    // alarms off, offer "Exact timing"), moving what the script taps, and
+    // its Allow would put a system dialog over the app. Nothing prompts by
+    // itself any more (P4). The install marker goes down first: on a fresh
+    // install the app would otherwise forget the keys at launch
+    // (InstallMarker.deviceLocalKeys).
     final prefs = await SharedPreferences.getInstance();
     await InstallMarker.resetIfNewInstall(prefs, await InstallMarker.directory());
     await prefs.setBool('rest.permissionAsked', true);
+    await prefs.setBool('rest.exactAsked', true);
     await app.main();
     await _waitFor(find.byType(MainShell));
     await _settle();
@@ -170,7 +175,7 @@ void main() {
       }
     });
 
-    await _step('Routines tab: TabBar, ${_ios ? 'the header +' : 'the extended FAB'}', () async {
+    await _step('Routines tab: TabBar, ${_ios ? 'the header +' : 'the extended FAB'}, sections', () async {
       await _tab('Routines');
       expect(find.widgetWithText(Tab, 'Routines'), findsOneWidget);
       expect(find.widgetWithText(Tab, 'Exercises'), findsOneWidget);
@@ -180,7 +185,12 @@ void main() {
       } else {
         expect(find.widgetWithText(FloatingActionButton, 'New routine'), findsOneWidget);
       }
-      expect(find.byType(ReorderableListView), findsOneWidget);
+      // H15's sections: the demo's "Upper body" folder (Push and Pull),
+      // then "My routines" (Leg Day; the demo lifter runs no program), each
+      // section a SliverReorderableList, ReorderableListView's core.
+      expect(find.text('Upper body · 2'), findsOneWidget);
+      expect(find.text('My routines · 1'), findsOneWidget);
+      expect(find.byType(SliverReorderableList), findsNWidgets(2));
     });
 
     await _step('Edit a routine: pushNamed + arguments, then "Add exercises" in pick mode', () async {
@@ -276,8 +286,15 @@ void main() {
       await _t.tap(log);
       await _settle(const Duration(seconds: 1));
       expect(label(), 'Log set 3');
-      // The rest presets are ChoiceChips (the effort chips are P3's).
-      await _t.tap(find.bySemanticsLabel(RegExp(r'^Rest \d+:\d\d, change')).first);
+      // The rest presets are ChoiceChips (the effort chips are P3's). The
+      // card's rest row is brought to the middle of the list first: on a
+      // shorter phone (the iPhone Air's 912 dp) the next card's row sits
+      // under the dock and its rest bar, and `ensureVisible`'s top would
+      // put it under the workout's header.
+      final rest = find.bySemanticsLabel(RegExp(r'^Rest \d+:\d\d, change')).first;
+      await Scrollable.ensureVisible(_t.element(rest), alignment: 0.5);
+      await _settle();
+      await _t.tap(rest);
       await _settle(const Duration(seconds: 1));
       expect(find.byType(ChoiceChip), findsWidgets);
       await _t.tap(find.text('Done'));

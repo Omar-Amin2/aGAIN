@@ -82,6 +82,15 @@ enum EquipmentAccess {
   dumbbells,
   none;
 
+  /// Whether a lifter with this can train what [needs] asks for: a gym has
+  /// everything, dumbbells cover dumbbell and bodyweight work, and no
+  /// equipment covers bodyweight work only.
+  bool covers(EquipmentAccess needs) => switch (this) {
+        gym => true,
+        dumbbells => needs != gym,
+        none => needs == none,
+      };
+
   static EquipmentAccess? fromName(Object? value) => _byName(values, value);
 }
 
