@@ -45,6 +45,37 @@ enum Feature {
   /// On for Beginners only.
   autoApplyProgression;
 
+  /// Its name in Training settings.
+  String get title => switch (this) {
+        restControls => 'Rest controls',
+        builderAdvanced => 'Advanced targets',
+        setTypePicker => 'Set types',
+        strengthCharts => 'Strength charts',
+        formCues => 'Form tips',
+        autoApplyProgression => 'Automatic weight increases',
+      };
+
+  /// What it shows, under [title] in Training settings.
+  String get description => switch (this) {
+        restControls => 'Rest per exercise and per set, and the rest chip in a workout',
+        builderAdvanced => 'Rep ranges, the progression rule and target RPE in the routine builder',
+        setTypePicker => "Tap a set's number to mark it warm-up, drop or failure",
+        strengthCharts => 'Muscle-group and estimated 1RM charts in Trends',
+        formCues => 'A one-line cue and "More tips" on each exercise in a workout',
+        autoApplyProgression => 'Your next workout starts at the new weight, with Undo',
+      };
+
+  /// What a level change shows or hides, in the switch sheet's lists ("You'll
+  /// see: rep ranges, RPE, rest per exercise…").
+  String get shortName => switch (this) {
+        restControls => 'rest per exercise',
+        builderAdvanced => 'rep ranges, RPE',
+        setTypePicker => 'set types',
+        strengthCharts => 'strength charts',
+        formCues => 'form tips',
+        autoApplyProgression => 'automatic weight increases',
+      };
+
   /// The feature stored as [value]; null for anything else, such as a flag
   /// a newer build wrote.
   static Feature? fromName(Object? value) {

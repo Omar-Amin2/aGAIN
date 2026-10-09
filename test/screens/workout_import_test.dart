@@ -145,7 +145,10 @@ void main() {
     expect(app.history.sessions, hasLength(2));
     expect(app.training.isOnboarded, isFalse, reason: 'Start training still comes next');
     await _tap(tester, find.text('Start training'));
+    expect(find.text('How much have you lifted before?'), findsOneWidget);
+    await _tap(tester, find.text('Skip'));
     expect(find.byType(WelcomeScreen), findsNothing);
+    expect(app.history.sessions, hasLength(2), reason: 'the imported workouts are still there');
   });
 
   testWidgets('imported workouts show their own title in History', (tester) async {

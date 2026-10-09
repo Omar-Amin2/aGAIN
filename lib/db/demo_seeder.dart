@@ -43,10 +43,22 @@ class DemoSeeder {
   /// starts from a list. Ids missing from the library are skipped.
   static const favoriteIds = ['seed-bench-press', 'seed-back-squat', 'fedb-Dumbbell_Lunges'];
 
+  /// The folder Push Day and Pull Day are filed in.
+  static const upperFolder = 'Upper body';
+
+  /// The demo lifter's answers in Training settings: four days a week (the
+  /// weekly goal, which the days slider then moves) at a gym.
+  static const daysPerWeek = 4;
+  static const equipment = EquipmentAccess.gym;
+
   /// Seeds an empty database and returns true; returns false, changing
   /// nothing, once there are routines. With [settings] and [training], the
-  /// lifter is also named [displayName] and onboarded at [level]; with
-  /// [favorites], [favoriteIds] are starred.
+  /// lifter is also named [displayName] and onboarded at [level], training
+  /// [daysPerWeek] at a gym; with [favorites], [favoriteIds] are starred.
+  ///
+  /// No program runs: the course demo starts Push Day from Up next, and a
+  /// program's days would lead it. "Starter plans" in the Routines tab's ⋯
+  /// starts one live.
   Future<bool> seedIfEmpty({
     DateTime? now,
     SettingsController? settings,
@@ -75,11 +87,17 @@ class DemoSeeder {
           warmupSets: warmups,
         );
 
-    final push = Routine(id: _uuid.v4(), name: 'Push Day', createdAt: today);
+    // Push and Pull filed in a folder, so the Routines tab shows a folder
+    // section (hevy-reference H15) beside "My routines". Folders change no
+    // order: Up next still rotates Push, Leg, Pull.
+    final push = Routine(id: _uuid.v4(), name: 'Push Day', createdAt: today, folder: upperFolder);
     final legs = Routine(
         id: _uuid.v4(), name: 'Leg Day', createdAt: today.subtract(const Duration(days: 1)));
     final pull = Routine(
-        id: _uuid.v4(), name: 'Pull Day', createdAt: today.subtract(const Duration(days: 2)));
+        id: _uuid.v4(),
+        name: 'Pull Day',
+        createdAt: today.subtract(const Duration(days: 2)),
+        folder: upperFolder);
     final plans = {
       push: [
         item(push.id, 'seed-bench-press', 0, 4, 6, 80, rest: 180, warmups: 2),
@@ -226,8 +244,8 @@ class DemoSeeder {
     }
 
     final goals = GoalRepository(_db);
-    await goals.insert(
-        Goal(id: _uuid.v4(), type: GoalType.weeklySessionCount, targetValue: 4));
+    await goals.insert(Goal(
+        id: _uuid.v4(), type: GoalType.weeklySessionCount, targetValue: daysPerWeek.toDouble()));
     await goals.insert(Goal(
         id: _uuid.v4(),
         type: GoalType.targetOneRepMax,
@@ -241,6 +259,8 @@ class DemoSeeder {
     }
 
     await settings?.setDisplayName(displayName);
+    await training?.setDaysPerWeek(daysPerWeek);
+    await training?.setEquipment(equipment);
     await training?.completeOnboarding(level: level);
     return true;
   }

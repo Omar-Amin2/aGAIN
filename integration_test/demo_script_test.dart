@@ -170,7 +170,7 @@ void main() {
       }
     });
 
-    await _step('Routines tab: TabBar, ${_ios ? 'the header +' : 'the extended FAB'}', () async {
+    await _step('Routines tab: TabBar, ${_ios ? 'the header +' : 'the extended FAB'}, sections', () async {
       await _tab('Routines');
       expect(find.widgetWithText(Tab, 'Routines'), findsOneWidget);
       expect(find.widgetWithText(Tab, 'Exercises'), findsOneWidget);
@@ -180,7 +180,12 @@ void main() {
       } else {
         expect(find.widgetWithText(FloatingActionButton, 'New routine'), findsOneWidget);
       }
-      expect(find.byType(ReorderableListView), findsOneWidget);
+      // H15's sections: the demo's "Upper body" folder (Push and Pull),
+      // then "My routines" (Leg Day; the demo lifter runs no program), each
+      // section a SliverReorderableList, ReorderableListView's core.
+      expect(find.text('Upper body · 2'), findsOneWidget);
+      expect(find.text('My routines · 1'), findsOneWidget);
+      expect(find.byType(SliverReorderableList), findsNWidgets(2));
     });
 
     await _step('Edit a routine: pushNamed + arguments, then "Add exercises" in pick mode', () async {

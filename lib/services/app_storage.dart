@@ -1,5 +1,6 @@
 import '../state/favorites_store.dart';
 import '../state/progress_photo_store.dart';
+import '../state/routine_sections_store.dart';
 import 'backup/backup_section.dart';
 import 'backup/backup_service.dart';
 import 'cloud/sync_engine.dart';
@@ -79,7 +80,7 @@ class StoredData {
 /// registered. So storage added later can't merge until it is erased and
 /// backed up, or says why not (`docs/plan/manual-steps.md`, "Merge
 /// checklist"). P2's `favorites` and `progress_photos` boxes and its
-/// progress photo folder are wired here.
+/// progress photo folder are wired here, and P5's `routine_sections` box.
 abstract final class AppStorage {
   static const entries = <StoredData>[
     StoredData(
@@ -107,6 +108,15 @@ abstract final class AppStorage {
       autoBackupPath: 'app_flutter/progress_photos.hive',
       autoBackup: AutoBackupScope.deviceTransferOnly,
       why: 'Android: travels with its images, which Drive backup leaves out (see the folder)',
+    ),
+    StoredData(
+      owner: 'state/hive_boxes.dart',
+      holds: 'which Routines tab sections the lifter collapsed or opened (Hive box '
+          'routine_sections: documents/routine_sections.hive)',
+      hiveBox: RoutineSectionsStore.boxName,
+      eraseStep: routineSectionsStep,
+      backupSection: RoutineSectionsStore.boxName,
+      autoBackupPath: 'app_flutter/routine_sections.hive',
     ),
     StoredData(
       owner: 'services/photo_service.dart',
@@ -180,6 +190,9 @@ abstract final class AppStorage {
   /// The erase step that deletes every progress photo, records and images.
   static const progressPhotosStep = 'progress photos';
 
+  /// The erase step that forgets which routine sections were collapsed.
+  static const routineSectionsStep = 'routine sections';
+
   /// The backup section of the progress photo images (`files/<id>/`); the
   /// records are the `progress_photos` section.
   static const progressPhotoFilesSection = 'progress_photo_files';
@@ -210,7 +223,9 @@ abstract final class AppStorage {
   /// [favorites] is a [JsonBackupSection] (merging adds the stars the phone
   /// lacks). [progressPhotos] is two sections: the images, restored first
   /// (a record is only there once its image is), then the records (merging
-  /// adds those the phone lacks, by id).
+  /// adds those the phone lacks, by id). [routineSections] is a
+  /// [JsonBackupSection] too: a preference, so it travels (merging adds the
+  /// choices the phone hasn't made).
   ///
   /// [sync] is the sync engine, once P9 runs one (main has none yet). It
   /// gets two steps, both named [syncStep]:
@@ -231,6 +246,7 @@ abstract final class AppStorage {
     required TemporaryFiles temporaryFiles,
     required FavoritesStore favorites,
     required ProgressPhotoStore progressPhotos,
+    required RoutineSectionsStore routineSections,
     SyncEngine? sync,
   }) {
     eraser
@@ -240,7 +256,8 @@ abstract final class AppStorage {
       // What plugins copied there: shared and picked files.
       ..addStep('temporary files', temporaryFiles.clear)
       ..addStep(favoritesStep, favorites.clear)
-      ..addStep(progressPhotosStep, progressPhotos.clear);
+      ..addStep(progressPhotosStep, progressPhotos.clear)
+      ..addStep(routineSectionsStep, routineSections.clear);
     backup
       ..addSection(JsonBackupSection(
         id: FavoritesStore.boxName,
@@ -270,6 +287,16 @@ abstract final class AppStorage {
         write: (json) => progressPhotos.replaceAll(ProgressPhotoStore.parse(json)),
         merge: (json) => progressPhotos.addMissing(ProgressPhotoStore.parse(json)),
         count: (json) => ProgressPhotoStore.parse(json).length,
+      ))
+      ..addSection(JsonBackupSection(
+        id: RoutineSectionsStore.boxName,
+        label: 'Routine sections',
+        countLabel: 'Collapsed or opened sections',
+        read: () async => routineSections.toJson(),
+        validate: RoutineSectionsStore.parse,
+        write: (json) => routineSections.replaceAll(RoutineSectionsStore.parse(json)),
+        merge: (json) => routineSections.addMissing(RoutineSectionsStore.parse(json)),
+        count: (json) => RoutineSectionsStore.parse(json).length,
       ));
     for (final prefix in keptPreferences.keys) {
       eraser.keepPreferences(prefix);

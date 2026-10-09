@@ -6,6 +6,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/data/starter_programs.dart';
+import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/exercise_library_screen.dart';
@@ -14,6 +16,8 @@ import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/routines_screen.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
+import 'package:workout_tracker/services/program_installer.dart';
+import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/main_drawer.dart';
 
@@ -41,9 +45,11 @@ Future<void> openRoutines(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-/// The Routines page's list and the Exercises page's results.
-Finder get routineList =>
-    find.descendant(of: find.byType(ReorderableListView), matching: find.byType(Scrollable)).first;
+/// The Routines page's list (its sections' reorderable lists in one
+/// scroll view) and the Exercises page's results.
+Finder get routineList => find
+    .ancestor(of: find.byType(SliverReorderableList).first, matching: find.byType(Scrollable))
+    .first;
 Finder get exerciseList => find
     .descendant(
         of: find.descendant(of: find.byType(ExerciseLibraryView), matching: find.byType(CustomScrollView)),
@@ -107,6 +113,40 @@ void main() {
       final app = await pumpApp(tester, size: size);
       await fillHome(tester, app);
       await expectGuidelinesWhileScrolling(tester, find.byType(HomeScreen), all);
+      semantics.dispose();
+    });
+
+    testWidgets("a Beginner's Home$name, with a plan, its goal bar and the plan card, meets them",
+        (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final semantics = tester.ensureSemantics();
+      final app = await pumpApp(tester,
+          size: size, librarySeed: bundledLibrary, prefs: {'training.level': 'beginner'});
+      await fillHome(tester, app);
+      await expectGuidelinesWhileScrolling(tester, find.byType(HomeScreen), all);
+      await ProgramInstaller(routines: app.routines, findExercise: app.library.find)
+          .install(StarterPrograms.starterFullBody, WeightUnit.kg);
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(HomeScreen), const Offset(0, 3000));
+      await tester.pumpAndSettle();
+      await expectGuidelinesWhileScrolling(tester, find.byType(HomeScreen), all);
+      semantics.dispose();
+    });
+
+    testWidgets('Routines$name in sections (a program, a folder, mine) meets them', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final semantics = tester.ensureSemantics();
+      final app = await pumpApp(tester, size: size, librarySeed: bundledLibrary);
+      await fillHome(tester, app);
+      await app.routines.save(
+          Routine(id: 'f', name: 'Arms', createdAt: DateTime(2026), folder: 'Summer'), const []);
+      await ProgramInstaller(routines: app.routines, findExercise: app.library.find)
+          .install(StarterPrograms.starterFullBody, WeightUnit.kg);
+      await openRoutines(tester);
+      await expectGuidelinesWhileScrolling(tester, find.byType(RoutinesScreen), all,
+          scrollable: routineList);
       semantics.dispose();
     });
 

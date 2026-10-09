@@ -130,8 +130,13 @@ void main() {
       await pumpApp(tester);
       await openRoutines(tester);
       expect(find.widgetWithText(FloatingActionButton, 'New routine'), findsOneWidget);
-      expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byType(IconButton)),
+      // The header keeps only its ⋯ menu (Starter plans, shared routines).
+      expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byTooltip('New routine')),
           findsNothing);
+      expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byType(IconButton)),
+          findsOneWidget);
+      expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byTooltip('Routines menu')),
+          findsOneWidget);
     });
 
     testWidgets('debugIsIOS alone hides the floating button', (tester) async {

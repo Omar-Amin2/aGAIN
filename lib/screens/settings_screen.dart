@@ -25,6 +25,7 @@ import '../widgets/cloud_settings_card.dart';
 import '../widgets/glass.dart';
 import '../widgets/week_start_setting.dart';
 import 'data_settings.dart';
+import 'training_settings_screen.dart';
 
 /// Screen 10: your name, the optional backup and Pro, appearance (light or
 /// dark, preset, background), units, week start and rest, body profile,
@@ -84,6 +85,9 @@ class _SettingsBody extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const _NameCard(),
+                const SizedBox(height: AppSpacing.md),
+                // Level, equipment, steps and the six level switches.
+                const TrainingSettingsEntry(),
 
                 // Optional, and only when the lifter asks: no account is
                 // needed anywhere, and Pro never comes up by itself here.

@@ -1,0 +1,517 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../data/onboarding_questions.dart';
+import '../../data/starter_programs.dart';
+import '../../models/exercise.dart';
+import '../../models/experience_level.dart';
+import '../../models/goal.dart';
+import '../../services/demo_service.dart';
+import '../../services/program_installer.dart';
+import '../../services/rest_permission_flow.dart';
+import '../../state/goal_store.dart';
+import '../../state/library_store.dart';
+import '../../state/routine_store.dart';
+import '../../state/settings_controller.dart';
+import '../../state/training_profile.dart';
+import '../../theme/app_palette.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/unit_default.dart';
+import '../../utils/units.dart';
+import '../../widgets/adaptive.dart';
+import '../../widgets/buttons.dart';
+import '../../widgets/common.dart';
+import '../../widgets/glass.dart';
+import '../program_picker_screen.dart';
+import '../routine_builder_screen.dart';
+import '../workout_launcher.dart';
+import 'onboarding_frame.dart';
+
+/// Onboarding's last page (`'/onboarding/plan'`, arguments `{'answers':
+/// Map}`): the plan the answers recommend, the units, the rest buzz, and
+/// how to start (roadmap §4.5).
+///
+/// - Beginners and Intermediates see their program's card and two equal
+///   choices: start its first workout now, or start at the gym later.
+///   "Other plans" opens the program picker; "Change answers" goes back to
+///   a fresh question 1.
+/// - Experienced lifters run their own plan: an empty workout, their own
+///   routine, or a program they pick.
+///
+/// Start installs the program (in one transaction: if it fails nothing
+/// changes, and a snackbar says so), adds a weekly goal of the days
+/// answered unless there is one (not for Advanced), asks for rest alerts if
+/// the switch is on, finishes onboarding at the answered level, goes back
+/// to the tabs and opens the workout. An experienced lifter's own way
+/// (an empty workout, their routine) leaves the ask to the first workout.
+/// Nothing here mentions a price.
+class PlanPreviewPage extends StatefulWidget {
+  const PlanPreviewPage({super.key});
+
+  @override
+  State<PlanPreviewPage> createState() => _PlanPreviewPageState();
+}
+
+class _PlanPreviewPageState extends State<PlanPreviewPage> {
+  bool _read = false;
+  late ExperienceLevel _level;
+
+  /// Whether the days and equipment were asked (not for Advanced).
+  late bool _asked;
+  late int _days;
+  late EquipmentAccess _equipment;
+
+  /// The plan shown; null is an Advanced lifter's own log.
+  ProgramTemplate? _program;
+  late WeightUnit _unit;
+  bool _unitPicked = false;
+  late bool _buzz;
+  bool _busy = false;
+
+  /// The how-to pictures still downloading for [_program]; null when none
+  /// are (they ship with the app, or are already on the phone).
+  Future<void>? _downloading;
+  int _downloadFrames = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_read) return;
+    _read = true;
+    final args = ModalRoute.of(context)!.settings.arguments as Map? ?? const {};
+    final answers = (args['answers'] as Map?) ?? const {};
+    final training = context.read<TrainingProfile>();
+    final settings = context.read<SettingsController>();
+    _level =
+        ExperienceLevel.fromName(answers[OnboardingKeys.level]) ?? ExperienceLevel.intermediate;
+    _asked = _level != ExperienceLevel.advanced;
+    final days = answers[OnboardingKeys.days];
+    _days = days is int
+        ? days.clamp(TrainingProfile.minDaysPerWeek, TrainingProfile.maxDaysPerWeek)
+        : training.daysPerWeek;
+    _equipment = EquipmentAccess.fromName(answers[OnboardingKeys.equipment]) ?? training.equipment;
+    _program = _asked ? StarterPrograms.recommend(_level, _days, _equipment).first : null;
+    _buzz = settings.restAlerts;
+    _unit = settings.unit;
+    if (!settings.unitChosen) {
+      // kg until the phone's locale and time zone are read.
+      _unit = WeightUnit.kg;
+      UnitDefault.device(locale: View.of(context).platformDispatcher.locale).then((unit) {
+        if (mounted && !_unitPicked) setState(() => _unit = unit);
+      });
+    }
+    _fetchPictures();
+  }
+
+  /// Starts downloading [_program]'s how-to pictures that aren't on the
+  /// phone, and shows a line while they are.
+  void _fetchPictures() {
+    final program = _program;
+    if (program == null) return;
+    final demos = context.read<DemoService>();
+    final exercises = _exercisesOf(program);
+    final missing = demos.missingFrames(exercises);
+    if (missing.isEmpty) {
+      _downloading = null;
+      return;
+    }
+    _downloadFrames = missing.length;
+    late final Future<void> download;
+    download = demos
+        .prefetch(exercises)
+        .catchError((Object e) {
+          debugPrint('How-to pictures: $e');
+        })
+        .whenComplete(() {
+          if (mounted && identical(_downloading, download)) setState(() => _downloading = null);
+        });
+    _downloading = download;
+  }
+
+  List<Exercise> _exercisesOf(ProgramTemplate program) {
+    final library = context.read<LibraryStore>();
+    return [for (final id in program.exerciseIds) ?library.find(id)];
+  }
+
+  List<PlannedDay> _plan(ProgramTemplate program) => ProgramInstaller.plan(
+    program,
+    unit: _unit,
+    findExercise: context.read<LibraryStore>().find,
+    takenNames: context.read<RoutineStore>().routines.map((r) => r.name),
+  );
+
+  ProgramInstaller _installer() {
+    final library = context.read<LibraryStore>();
+    return ProgramInstaller(
+      routines: context.read<RoutineStore>(),
+      findExercise: library.find,
+      prefetch: context.read<DemoService>().prefetch,
+    );
+  }
+
+  Future<void> _pickProgram() async {
+    final picked = await pickProgram(context, level: _level, days: _days, equipment: _equipment);
+    if (picked == null || !mounted) return;
+    setState(() => _program = picked);
+    _fetchPictures();
+  }
+
+  /// The answers worth keeping: the unit, and the days and equipment when
+  /// they were asked.
+  Future<void> _saveAnswers() async {
+    final settings = context.read<SettingsController>();
+    final training = context.read<TrainingProfile>();
+    await settings.setUnit(_unit);
+    if (_asked) {
+      await training.setDaysPerWeek(_days);
+      await training.setEquipment(_equipment);
+    }
+  }
+
+  /// "Buzz me when rest is over": on keeps rest alerts on and, with [ask],
+  /// asks for notifications now (once per install, [RestPermissionFlow]);
+  /// off turns rest alerts off. Without [ask] the first workout asks (the
+  /// launcher today, P4's card in the workout after the merge).
+  Future<void> _settleAlerts({required bool ask}) async {
+    final settings = context.read<SettingsController>();
+    final permissions = context.read<RestPermissionFlow>();
+    try {
+      if (!_buzz) {
+        await settings.setRestAlerts(false);
+        return;
+      }
+      if (!settings.restAlerts) await settings.setRestAlerts(true);
+      if (ask) await permissions.run();
+    } catch (e) {
+      // The plan still starts; alerts just may not show.
+      debugPrint('Rest alerts: $e');
+    }
+  }
+
+  /// A weekly goal of the days answered, unless the lifter has one.
+  Future<void> _addWeeklyGoal() async {
+    final goals = context.read<GoalStore>();
+    if (goals.goals.any((g) => g.type == GoalType.weeklySessionCount)) return;
+    try {
+      await goals.add(type: GoalType.weeklySessionCount, targetValue: _days.toDouble());
+    } catch (e) {
+      debugPrint('Weekly goal: $e');
+    }
+  }
+
+  /// Installs [program] and finishes onboarding; with [now], opens its
+  /// first workout.
+  Future<void> _startProgram(ProgramTemplate program, {required bool now}) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final nav = Navigator.of(context);
+    // The tabs' navigator, which outlives this page.
+    final navContext = nav.context;
+    final messenger = ScaffoldMessenger.of(context);
+    final training = context.read<TrainingProfile>();
+    final InstalledProgram installed;
+    try {
+      installed = await _installer().install(program, _unit);
+    } catch (e) {
+      debugPrint('Plan not set up: $e');
+      if (mounted) setState(() => _busy = false);
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text("Couldn't set up your plan. Try again.")));
+      return;
+    }
+    if (!mounted) return;
+    await _saveAnswers();
+    if (!mounted) return;
+    if (_level != ExperienceLevel.advanced) await _addWeeklyGoal();
+    if (!mounted) return;
+    // Asked here, so the prompt is answered before the plan's first rest.
+    await _settleAlerts(ask: true);
+    await training.completeOnboarding(level: _level);
+    nav.popUntil((r) => r.isFirst);
+    if (now && navContext.mounted) unawaited(startWorkout(navContext, routine: installed.first));
+  }
+
+  /// Advanced without a program: finishes onboarding, then [then] on the
+  /// tabs. The OS prompt waits for the first workout, so nothing stands
+  /// between "Start empty workout" and the workout (roadmap §4.5: 3 taps);
+  /// there is no plan whose first rest it has to come before.
+  Future<void> _ownWay(void Function(BuildContext navContext) then) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final nav = Navigator.of(context);
+    final navContext = nav.context;
+    final training = context.read<TrainingProfile>();
+    await _saveAnswers();
+    if (!mounted) return;
+    await _settleAlerts(ask: false);
+    await training.completeOnboarding(level: _level);
+    nav.popUntil((r) => r.isFirst);
+    if (navContext.mounted) then(navContext);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final program = _program;
+    final days = program == null ? const <PlannedDay>[] : _plan(program);
+    return OnboardingFrame(
+      step: kOnboardingSteps - 1,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            program == null ? 'Your log, your way' : 'Your plan',
+            style: AppType.title(30, color: p.textPrimary),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          program == null
+              ? 'You run your own program. Log a workout now, build your routine, or '
+                    'pick one of ours to follow.'
+              : 'Picked for your answers. Every workout is ready to log: tap a set when '
+                    "it's done.",
+          style: context.secondaryText,
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        if (program != null)
+          _ProgramCard(
+            program: program,
+            days: days,
+            daysPerWeek: _days,
+            unit: _unit,
+            asked: _asked,
+          ),
+        const SectionLabel('Weights in'),
+        GlassSegmented<WeightUnit>(
+          values: WeightUnit.values,
+          selected: _unit,
+          labelOf: (u) => u.label,
+          onChanged: (u) => setState(() {
+            _unit = u;
+            _unitPicked = true;
+          }),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        GlassPanel(
+          padding: EdgeInsets.zero,
+          child: Material(
+            type: MaterialType.transparency,
+            child: SwitchListTile.adaptive(
+              value: _buzz,
+              onChanged: (on) => setState(() => _buzz = on),
+              title: const Text(
+                'Buzz me when rest is over',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                'A notification when your rest ends, even with the phone locked.',
+                style: context.secondaryText,
+              ),
+            ),
+          ),
+        ),
+        if (_downloading != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          _DownloadingLine(frames: _downloadFrames),
+        ],
+        const SizedBox(height: AppSpacing.xl),
+        if (program != null) ..._programActions(program, days) else ..._ownActions(),
+      ],
+    );
+  }
+
+  List<Widget> _programActions(ProgramTemplate program, List<PlannedDay> days) {
+    final first = days.isEmpty ? null : days.first.name;
+    return [
+      // Equal weight: starting now and starting later are both a fine
+      // first step.
+      GlassButton(
+        label: first == null ? 'Start' : 'Start $first',
+        icon: Icons.play_arrow_rounded,
+        expand: true,
+        height: 54,
+        onPressed: first == null || _busy ? null : () => _startProgram(program, now: true),
+      ),
+      const SizedBox(height: AppSpacing.md),
+      GlassButton(
+        label: "I'll start at the gym",
+        icon: Icons.event_available_rounded,
+        expand: true,
+        height: 54,
+        onPressed: first == null || _busy ? null : () => _startProgram(program, now: false),
+      ),
+      const SizedBox(height: AppSpacing.md),
+      Wrap(
+        alignment: WrapAlignment.center,
+        spacing: AppSpacing.lg,
+        children: [
+          AdaptiveTextButton(label: 'Other plans', onPressed: _busy ? null : _pickProgram),
+          AdaptiveTextButton(
+            label: _asked ? 'Change answers' : 'Back to my own log',
+            onPressed: _busy
+                ? null
+                : _asked
+                ? () => restartOnboarding(context)
+                : () => setState(() => _program = null),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  List<Widget> _ownActions() => [
+    PrimaryButton(
+      label: 'Start empty workout',
+      icon: Icons.play_arrow_rounded,
+      onPressed: _busy ? null : () => _ownWay((nav) => unawaited(startWorkout(nav))),
+    ),
+    const SizedBox(height: AppSpacing.md),
+    GlassButton(
+      label: 'Build my routine',
+      icon: Icons.edit_note_rounded,
+      expand: true,
+      onPressed: _busy ? null : () => _ownWay((nav) => unawaited(openRoutineBuilder(nav))),
+    ),
+    const SizedBox(height: AppSpacing.md),
+    GlassButton(
+      label: 'Pick a program',
+      icon: Icons.view_list_rounded,
+      expand: true,
+      onPressed: _busy ? null : _pickProgram,
+    ),
+    const SizedBox(height: AppSpacing.md),
+    Center(
+      child: AdaptiveTextButton(
+        label: 'Change answers',
+        onPressed: _busy ? null : () => restartOnboarding(context),
+      ),
+    ),
+  ];
+}
+
+/// The program at a glance: name, workouts and time, its first workout
+/// with start weights, how it progresses, and that it is free.
+class _ProgramCard extends StatelessWidget {
+  const _ProgramCard({
+    required this.program,
+    required this.days,
+    required this.daysPerWeek,
+    required this.unit,
+    required this.asked,
+  });
+
+  final ProgramTemplate program;
+  final List<PlannedDay> days;
+  final int daysPerWeek;
+  final WeightUnit unit;
+
+  /// Whether days a week was answered (it isn't for Advanced).
+  final bool asked;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final first = days.isEmpty ? null : days.first;
+    final minutes = first == null ? 0 : (first.estimate.inSeconds / 300).round() * 5;
+    final facts = [
+      plural(days.length, 'workout'),
+      if (asked) '$daysPerWeek days a week',
+      if (minutes > 0) 'about $minutes min',
+    ].join(' · ');
+    return GlassPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(program.name, style: AppType.title(26, color: p.textPrimary)),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            facts,
+            style: TextStyle(color: p.accentText, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(program.blurb, style: context.secondaryText),
+          if (first != null) ...[
+            const SizedBox(height: AppSpacing.lg),
+            Text(first.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
+            const SizedBox(height: AppSpacing.xs),
+            for (final item in first.items)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: Text(item.exercise.name)),
+                    const SizedBox(width: AppSpacing.sm),
+                    Flexible(
+                      child: Text(
+                        '${item.targetLabel} · ${item.weightLabel(unit)}',
+                        textAlign: TextAlign.end,
+                        style: context.secondaryText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ] else ...[
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              "This plan's exercises aren't in your library.",
+              style: TextStyle(color: p.dangerText),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.lg),
+          const Text('How it progresses', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: AppSpacing.xs),
+          Text(program.howItProgresses, style: context.secondaryText),
+          const SizedBox(height: AppSpacing.lg),
+          Row(
+            children: [
+              ExcludeSemantics(child: Icon(Icons.favorite_rounded, size: 18, color: p.accentText)),
+              const SizedBox(width: AppSpacing.sm),
+              const Expanded(
+                child: Text('Free, always', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Downloading how-to pictures (~2 MB)" while the plan's frames download.
+class _DownloadingLine extends StatelessWidget {
+  const _DownloadingLine({required this.frames});
+
+  /// How many frames are downloading.
+  final int frames;
+
+  /// A dataset frame is about 64 KB.
+  static const _bytesPerFrame = 64 * 1024;
+
+  @override
+  Widget build(BuildContext context) {
+    final mb = frames * _bytesPerFrame / (1024 * 1024);
+    final size = mb < 1 ? '<1 MB' : '~${mb.round()} MB';
+    return Semantics(
+      liveRegion: true,
+      child: Row(
+        children: [
+          const SizedBox(
+            width: 16,
+            height: 16,
+            child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Text('Downloading how-to pictures ($size)', style: context.secondaryText),
+          ),
+        ],
+      ),
+    );
+  }
+}

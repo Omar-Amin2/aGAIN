@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/exercise.dart';
+import '../models/experience_level.dart';
 import '../models/routine.dart';
 import '../models/workout_session.dart';
 import '../services/exercise_search.dart';
@@ -9,6 +10,7 @@ import '../state/favorites_store.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/routine_store.dart';
+import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/units.dart';
@@ -27,10 +29,19 @@ import '../widgets/muscle_grid.dart';
 ///
 /// A [SearchBar] (synonyms, stems and the lifter's own history rank the
 /// results: `ExerciseSearch`), Hevy's two filters (muscle and equipment)
-/// plus Favorites, the lifter's own exercises and (outside pick mode, once
-/// there are any) the ones they hid, and a sort sheet. With no search or
-/// filter it browses: Recent, a "Browse by muscle" grid, then every
-/// exercise.
+/// plus Favorites, the lifter's own exercises, "Beginner-friendly" and
+/// (outside pick mode, once there are any) the ones they hid, and a sort
+/// sheet. With no search or filter it browses: Recent, a "Browse by muscle"
+/// grid, then every exercise.
+///
+/// "Beginner-friendly" (roadmap §4.9, `LibraryStore.beginnerFriendlyIds`)
+/// is on by itself for a Beginner while they browse with nothing typed, and
+/// combines with the muscle and equipment filters; "378 beginner-friendly ·
+/// Show all 876" says what it leaves out. Typing searches everything, the
+/// beginner-friendly matches (and the lifter's own) lifted above the rest
+/// that match about as well. The lifter's own lists (Favorites, My
+/// exercises, Hidden) show whole unless the chip was turned on by hand. A
+/// tap on the chip is the lifter's choice from then on, at any level.
 ///
 /// Browsing, a tap opens the exercise's details and the ★ stars it. In
 /// [pickMode] a tap toggles the exercise ([onToggle]), the ⓘ previews it;
@@ -79,6 +90,10 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
   bool _favoritesOnly = false;
   bool _customOnly = false;
 
+  /// "Beginner-friendly" as the lifter set it; null follows the level
+  /// ([_beginnerOn]).
+  bool? _beginnerChoice;
+
   /// Showing the exercises the lifter hid instead of the library.
   bool _hiddenOnly = false;
   LibrarySort _sort = LibrarySort.relevance;
@@ -117,7 +132,21 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
         _favoritesOnly = false;
         _customOnly = false;
         _hiddenOnly = false;
+        _beginnerChoice = null;
       });
+
+  /// Whether "Beginner-friendly" filters the list: as the lifter set it, or
+  /// for a [beginner] browsing with nothing typed, unless they are looking
+  /// at one of their own lists ([ownList], or the Favorites, My exercises
+  /// and Hidden filters).
+  bool _beginnerOn(bool beginner, {bool ownList = false}) =>
+      _beginnerChoice ??
+      (beginner &&
+          _query.isEmpty &&
+          !ownList &&
+          !_favoritesOnly &&
+          !_customOnly &&
+          !_hiddenOnly);
 
   /// Opens the "New exercise" sheet, prefilled from the search and the
   /// filters, and reports what it created to [ExerciseLibraryView.onCreated].
@@ -225,11 +254,25 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
     final store = context.watch<LibraryStore>();
     final usage = _usageFrom(context.watch<HistoryStore>(), context.watch<RoutineStore>());
     final favorites = context.read<FavoritesStore>();
+    final beginner = context.select<TrainingProfile, bool>(
+        (t) => t.effectiveLevel == ExperienceLevel.beginner);
+    final beginnerOn = _beginnerOn(beginner);
     final visible = [for (final e in store.all) if (!e.isArchived) e];
     final hasCustom = visible.any((e) => e.isCustom);
     final hiddenCount = store.hiddenExercises.length;
-    // What the filter sheets count: the hidden ones while they are shown.
-    final pool = _hiddenOnly ? store.hiddenExercises : visible;
+    // What the filter sheets count: the hidden ones while they are shown,
+    // the beginner-friendly ones while the chip is on.
+    final pool = [
+      for (final e in _hiddenOnly ? store.hiddenExercises : visible)
+        if (!beginnerOn || store.beginnerFriendlyIds.contains(e.id)) e,
+    ];
+    final beginnerChip = FilterChip(
+      avatar: Icon(Icons.school_outlined,
+          color: beginnerOn ? p.selectionEdge : p.textSecondary),
+      label: _ChipLabel('Beginner-friendly', chosen: beginnerOn),
+      selected: beginnerOn,
+      onSelected: (v) => _update(() => _beginnerChoice = v),
+    );
 
     return Column(
       children: [
@@ -251,6 +294,9 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
             children: [
+              // A Beginner's own filter leads, where a narrow phone shows
+              // it; for the others it comes last.
+              if (beginner) ...[beginnerChip, const SizedBox(width: AppSpacing.sm)],
               _FacetChip(
                 label: _muscle ?? 'All muscles',
                 chosen: _muscle != null,
@@ -294,6 +340,7 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
                   onSelected: (v) => _update(() => _hiddenOnly = v),
                 ),
               ],
+              if (!beginner) ...[const SizedBox(width: AppSpacing.sm), beginnerChip],
             ],
           ),
         ),
@@ -311,8 +358,9 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
                         AppSpacing.lg, 0, AppSpacing.lg, widget.bottomPadding),
                     sliver: SliverMainAxisGroup(
                       slivers: _browsing
-                          ? _browse(store, visible, usage, favorites, c.maxWidth)
-                          : _results(store, usage, favorites, c.maxWidth),
+                          ? _browse(store, visible, usage, favorites, c.maxWidth,
+                              beginner: beginner)
+                          : _results(store, usage, favorites, c.maxWidth, beginner: beginner),
                     ),
                   ),
                 ],
@@ -329,9 +377,33 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
         onPressed: _chooseSort,
       );
 
-  /// No search, no filter: Recent, the grid, then everything.
+  /// "378 beginner-friendly · Show all 876" while the chip filters: how many
+  /// it shows of the [total] the other filters and the search leave.
+  Widget _beginnerLine(int shown, int total) => Padding(
+        padding: const EdgeInsets.fromLTRB(AppSpacing.cardInset, AppSpacing.xs, 0, 0),
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('$shown beginner-friendly · ', style: context.secondaryText),
+            AdaptiveTextButton(
+              label: 'Show all $total',
+              onPressed: () => _update(() => _beginnerChoice = false),
+            ),
+          ],
+        ),
+      );
+
+  /// No search, no filter: Recent, the grid, then everything (the
+  /// beginner-friendly exercises while that chip is on).
   List<Widget> _browse(LibraryStore store, List<Exercise> visible,
-      Map<String, ExerciseUsage> usage, FavoritesStore favorites, double width) {
+      Map<String, ExerciseUsage> usage, FavoritesStore favorites, double width,
+      {required bool beginner}) {
+    final beginnerOn = _beginnerOn(beginner);
+    final friendly = store.beginnerFriendlyIds;
+    bool inMuscleTiles(Exercise e) => !beginnerOn || friendly.contains(e.id);
+    // Favorites and My exercises open whole unless the chip was set by hand.
+    final ownOn = _beginnerOn(beginner, ownList: true);
+    bool inOwnTiles(Exercise e) => !ownOn || friendly.contains(e.id);
     // "Recently used" lists them first anyway.
     final recent = _sort == LibrarySort.recent
         ? const <Exercise>[]
@@ -344,7 +416,7 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
             .where((e) => !e.isArchived)
             .take(ExerciseLibraryView.recentCount)
             .toList();
-    final byMuscle = _countBy(visible, (e) => e.muscleGroup);
+    final byMuscle = _countBy(visible.where(inMuscleTiles), (e) => e.muscleGroup);
     final starred = favorites.ids;
     final tiles = [
       for (final g in MuscleGroups.all)
@@ -357,54 +429,82 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
       BrowseTile(
         label: 'Favorites',
         icon: Icons.star_rounded,
-        count: visible.where((e) => starred.contains(e.id)).length,
+        count: visible.where((e) => starred.contains(e.id) && inOwnTiles(e)).length,
         onTap: () => _update(() => _favoritesOnly = true),
       ),
       BrowseTile(
         label: 'My exercises',
         icon: Icons.edit_note_rounded,
-        count: visible.where((e) => e.isCustom).length,
+        count: visible.where((e) => e.isCustom && inOwnTiles(e)).length,
         onTap: () => _update(() => _customOnly = true),
       ),
     ];
+    final all = store.search(usage: usage, sort: _sort, beginnerOnly: beginnerOn);
     return [
+      if (beginnerOn)
+        SliverToBoxAdapter(child: _beginnerLine(all.length, visible.length)),
       if (recent.isNotEmpty) ...[
         const SliverToBoxAdapter(child: SectionLabel('Recent')),
         _rows(recent, width),
       ],
       const SliverToBoxAdapter(child: SectionLabel('Browse by muscle')),
       SliverToBoxAdapter(child: MuscleGrid(tiles: tiles)),
-      SliverToBoxAdapter(child: _ListHeader('All exercises', sort: _sortButton)),
-      _rows(store.search(usage: usage, sort: _sort), width),
+      SliverToBoxAdapter(
+        child: _ListHeader(beginnerOn ? 'Beginner-friendly' : 'All exercises', sort: _sortButton),
+      ),
+      _rows(all, width),
     ];
   }
 
-  /// A search or a filter: what matches, or why nothing does.
+  /// A search or a filter: what matches, or why nothing does. A Beginner's
+  /// search lifts the beginner-friendly matches and their own exercises
+  /// (`LibraryStore.search`'s `beginnerFirst`).
   List<Widget> _results(LibraryStore store, Map<String, ExerciseUsage> usage,
-      FavoritesStore favorites, double width) {
-    final results = store.search(
-      query: _query,
-      muscleGroup: _muscle,
-      equipment: _equipment,
-      ids: _favoritesOnly ? favorites.ids : null,
-      customOnly: _customOnly,
-      hidden: _hiddenOnly,
-      usage: usage,
-      sort: _sort,
-    );
-    if (results.isEmpty) return [SliverToBoxAdapter(child: _noMatch(store, favorites))];
+      FavoritesStore favorites, double width,
+      {required bool beginner}) {
+    final beginnerOn = _beginnerOn(beginner);
+    List<Exercise> find({required bool beginnerOnly}) => store.search(
+          query: _query,
+          muscleGroup: _muscle,
+          equipment: _equipment,
+          ids: _favoritesOnly ? favorites.ids : null,
+          customOnly: _customOnly,
+          hidden: _hiddenOnly,
+          beginnerOnly: beginnerOnly,
+          beginnerFirst: beginner,
+          usage: usage,
+          sort: _sort,
+        );
+    final results = find(beginnerOnly: beginnerOn);
+    final total = beginnerOn ? find(beginnerOnly: false).length : results.length;
+    if (results.isEmpty) {
+      return [
+        SliverToBoxAdapter(
+            child: _noMatch(store, favorites, beginnerHidden: beginnerOn ? total : 0)),
+      ];
+    }
     return [
+      if (beginnerOn) SliverToBoxAdapter(child: _beginnerLine(results.length, total)),
       SliverToBoxAdapter(
           child: _ListHeader(plural(results.length, 'exercise'), sort: _sortButton)),
       _rows(results, width),
     ];
   }
 
-  Widget _noMatch(LibraryStore store, FavoritesStore favorites) {
+  /// Why nothing matches. [beginnerHidden] is how many would with
+  /// "Beginner-friendly" off.
+  Widget _noMatch(LibraryStore store, FavoritesStore favorites, {int beginnerHidden = 0}) {
     final p = context.palette;
     final String message;
     Widget? action;
-    if (_query.isNotEmpty) {
+    if (beginnerHidden > 0) {
+      message = 'No beginner-friendly exercises match.';
+      action = GlassButton(
+        label: 'Show all $beginnerHidden',
+        icon: Icons.filter_alt_off_rounded,
+        onPressed: () => _update(() => _beginnerChoice = false),
+      );
+    } else if (_query.isNotEmpty) {
       message = 'No exercises match.';
       action = GlassButton(label: 'Create "$_query"', icon: Icons.add_rounded, onPressed: createCustom);
     } else if (_hiddenOnly && store.hiddenExercises.isEmpty) {
