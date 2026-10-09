@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../config/rest_limits.dart';
 import '../../models/exercise.dart';
 import '../../models/experience_level.dart';
+import '../../models/feature.dart';
 import '../../services/rest_resolver.dart';
 import '../../state/active_session_controller.dart';
 import '../../state/library_store.dart';
@@ -15,12 +16,14 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/units.dart';
 import '../barbell.dart';
-import '../buttons.dart';
 import '../common.dart';
 import '../exercise_details_sheet.dart';
+import '../feature_gate.dart';
 import '../glass.dart';
+import '../rest_plan_strip.dart';
 import 'exercise_menu.dart';
 import 'exercise_notes_sheet.dart';
+import 'rest_sheet.dart';
 import 'session_actions.dart';
 import 'set_labels.dart';
 import 'set_table.dart';
@@ -160,60 +163,6 @@ class SessionExerciseCard extends StatelessWidget {
     if (error != null) messenger.showSnackBar(SnackBar(content: Text(error)));
   }
 
-  /// The rest the next set starts, as the rest bar and the header's ⏱
-  /// have it (`previewRest`, one resolver for all of them). When the next
-  /// set starts none for another reason (the last set, a drop set next,
-  /// timers off), the exercise's rest after each set.
-  int _restShown(ActiveSessionController c, Exercise exercise) {
-    final next = c.previewRest(item, exercise: exercise);
-    return next.startsTimer || next.source == RestSource.off ? next.seconds : item.restSeconds;
-  }
-
-  Future<void> _editRest(BuildContext context) {
-    final c = context.read<ActiveSessionController>();
-    return showGlassSheet<void>(
-      context,
-      builder: (ctx) => ChangeNotifierProvider.value(
-        value: c,
-        child: Consumer<ActiveSessionController>(
-          builder: (ctx, c, _) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Rest for ${item.exercise.name}', style: Theme.of(ctx).textTheme.titleLarge),
-              const SizedBox(height: 4),
-              Text('Starts automatically after each set you log.', style: ctx.secondaryText),
-              const SizedBox(height: AppSpacing.lg),
-              Center(
-                child: RestStepper(
-                  seconds: item.restSeconds,
-                  size: 40,
-                  onChanged: (v) => c.setRest(item, v),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
-                children: [
-                  for (final preset in RestLimits.presets)
-                    GlassChip(
-                      label: formatDuration(preset),
-                      selected: item.restSeconds == preset,
-                      onTap: () => c.setRest(item, preset),
-                    ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              PrimaryButton(label: 'Done', onPressed: () => Navigator.pop(ctx)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final c = context.read<ActiveSessionController>();
@@ -239,12 +188,14 @@ class SessionExerciseCard extends StatelessWidget {
         children: [
           _CardHeader(
             item: item,
-            subtitle: t == null
-                ? item.exercise.muscleGroup
-                : '${t.targetSets} × ${t.targetReps} · ${unit.format(t.targetWeight)}',
             onDetails: () => showExerciseDetails(context, item.exercise),
-            restSeconds: _restShown(c, exercise),
-            onRest: () => _editRest(context),
+            rest: _RestRow(
+              item: item,
+              exercise: exercise,
+              subtitle: t == null
+                  ? item.exercise.muscleGroup
+                  : '${t.targetSets} × ${t.targetReps} · ${unit.format(t.targetWeight)}',
+            ),
             onMenu: () => _openMenu(context, exercise),
           ),
           // The sticky note on one line, edited in place (H12); with
@@ -281,25 +232,23 @@ class SessionExerciseCard extends StatelessWidget {
   }
 }
 
-/// The thumbnail, then the name with the target badge, then the rest chip
-/// with the target (or muscle), and ⋮ at the end: 69 dp for all of it.
+/// The thumbnail, then the name with the target badge, then the rest row
+/// (H9) with the target (or muscle), and ⋮ at the end: 69 dp for all of
+/// it. The rest row keeps to the header rather than a line of its own
+/// under it: that line would cost a set row on every card (§7.6).
 class _CardHeader extends StatelessWidget {
   const _CardHeader({
     required this.item,
-    required this.subtitle,
-    required this.restSeconds,
+    required this.rest,
     required this.onDetails,
-    required this.onRest,
     required this.onMenu,
   });
 
   final SessionExercise item;
-  final String subtitle;
 
-  /// What the rest chip shows ([SessionExerciseCard._restShown]).
-  final int restSeconds;
+  /// The second line: the rest row and the target ([_RestRow]).
+  final Widget rest;
   final VoidCallback onDetails;
-  final VoidCallback onRest;
 
   /// Opens the ⋮ sheet (H10).
   final VoidCallback onMenu;
@@ -352,20 +301,7 @@ class _CardHeader extends StatelessWidget {
                   ],
                 ],
               ),
-              Row(
-                children: [
-                  _RestChip(seconds: restSeconds, onTap: onRest),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: p.textSecondary, fontSize: 12.5),
-                    ),
-                  ),
-                ],
-              ),
+              rest,
             ],
           ),
         ),
@@ -378,6 +314,19 @@ class _CardHeader extends StatelessWidget {
       ],
     );
   }
+}
+
+/// How wide [text] is on one line in [style], at the screen's text scale.
+double _textWidth(BuildContext context, String text, TextStyle style) {
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: DefaultTextStyle.of(context).style.merge(style)),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  return width;
 }
 
 /// The exercise's sticky note on one line (H12, §7.6): the single-side
@@ -431,65 +380,115 @@ class _NoteLine extends StatelessWidget {
   }
 }
 
-/// "⏳ Rest 1:30 ›" on each card (H9); opens the per-exercise rest sheet.
-class _RestChip extends StatelessWidget {
-  const _RestChip({required this.seconds, required this.onTap});
-  final int seconds;
-  final VoidCallback onTap;
+/// The card's rest row (hevy-reference H9), Hevy's "⏱ Rest Timer: 1min
+/// 30s" as an accent text button: "Rest 2:00", "Rest 2:00 · 2 custom",
+/// "Rest off", or "Rest 3:00 · next set" when the next set rests a value
+/// of its own ([ActiveSessionController.previewRest], the resolver the bar
+/// and the header's ⏱ use, so the screen shows one value). A tap opens the
+/// rest sheet ([showSessionRestSheet]).
+///
+/// It is the header's second line, with the target ([subtitle]) after it
+/// when both fit whole: the rest is the control, and the target is in the
+/// rows below anyway, so on a narrow phone it gives way. A line of its own
+/// under the header would cost a set row on every card (§7.6).
+///
+/// Beginners (`Feature.restControls` off) see the same line as plain text,
+/// so the rest that will run is never hidden (H9; roadmap §3.14 hid it).
+///
+/// It works its line out on every change to the workout, not only its own
+/// card's: "the workout is done" and the next set depend on the others.
+class _RestRow extends StatelessWidget {
+  const _RestRow({required this.item, required this.exercise, required this.subtitle});
+  final SessionExercise item;
+  final Exercise exercise;
+
+  /// The target ("3 × 5 · 100 kg"), or the muscle for an exercise without
+  /// one.
+  final String subtitle;
+
+  /// The ⏳ and its gap before the text, and the padding after it.
+  static const _iconWidth = 15.0 + 4;
+  static const _endPadding = 6.0;
+
+  /// [item]'s line, [short] without "Rest" for large text.
+  static String label(ActiveSessionController c, SessionExercise item, Exercise exercise, {bool short = false}) {
+    final base = restSummary(item.rest, item.workingRows(), short: short);
+    final next = c.previewRest(item, exercise: exercise);
+    final own = switch (next.source) {
+      RestSource.setOverride || RestSource.beforeNext || RestSource.warmup => next.seconds,
+      // An Off of its own, the rest after each set being on.
+      RestSource.off when item.restSeconds > RestLimits.off => RestLimits.off,
+      _ => null,
+    };
+    if (own == null || own == item.restSeconds) return base;
+    final value = short ? restText(own) : (own == RestLimits.off ? 'Rest off' : 'Rest ${restText(own)}');
+    return '$value · next set';
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final br = BorderRadius.circular(AppRadii.pill);
-    final time = seconds == 0 ? 'off' : formatDuration(seconds);
-    return Semantics(
-      button: true,
-      label: 'Rest $time, change',
-      onTap: onTap,
-      excludeSemantics: true,
-      // The pill stays compact; taps in the padding around it count too, so
-      // the target is 48 dp tall.
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          child: Center(
-            widthFactor: 1,
-            heightFactor: 1,
+    final editable = context.feature(Feature.restControls);
+    // Timers on or off changes what the next set rests.
+    context.select<SettingsController, bool>((s) => s.restTimersEnabled);
+    // The time alone at large text, so it never cuts off (the ⏳ says
+    // what it is).
+    final short = MediaQuery.textScalerOf(context).scale(10) > 13;
+    final text = context.select<ActiveSessionController, String>(
+        (c) => label(c, item, exercise, short: short));
+    final spoken = context.select<ActiveSessionController, String>(
+        (c) => label(c, item, exercise).replaceAll(' · ', ', '));
+    final textStyle = TextStyle(
+      fontWeight: FontWeight.w600,
+      fontSize: 13,
+      color: editable ? p.accentText : p.textSecondary,
+    );
+    final targetStyle = TextStyle(color: p.textSecondary, fontSize: 12.5);
+    final row = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.hourglass_bottom_rounded, size: 15, color: editable ? p.accent : p.textSecondary),
+          const SizedBox(width: 4),
+          Flexible(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: textStyle)),
+        ],
+      ),
+    );
+    void open() => showSessionRestSheet(context, item);
+    final Widget control = !editable
+        ? Semantics(label: spoken, excludeSemantics: true, child: row)
+        : Semantics(
+            button: true,
+            label: '$spoken, change',
+            onTap: open,
+            excludeSemantics: true,
             child: Material(
               type: MaterialType.transparency,
               child: InkWell(
-                onTap: onTap,
-                borderRadius: br,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    borderRadius: br,
-                    border: Border.all(color: p.controlBorder),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.hourglass_bottom_rounded, size: 14, color: p.accent),
-                      const SizedBox(width: 3),
-                      // The time alone at large text, so it never cuts
-                      // off (the ⏳ and the label say what it is).
-                      Text(
-                          MediaQuery.textScalerOf(context).scale(10) > 13
-                              ? time
-                              : 'Rest $time',
-                          maxLines: 1,
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                    ],
-                  ),
+                onTap: open,
+                borderRadius: BorderRadius.circular(AppRadii.sm),
+                child: Padding(
+                  padding: const EdgeInsets.only(right: _endPadding),
+                  child: ConstrainedBox(constraints: const BoxConstraints(minWidth: 48), child: row),
                 ),
               ),
             ),
-          ),
-        ),
-      ),
-    );
+          );
+    return LayoutBuilder(builder: (context, constraints) {
+      final restWidth = _iconWidth + _textWidth(context, text, textStyle) + (editable ? _endPadding : 0);
+      final fits =
+          restWidth + AppSpacing.sm + _textWidth(context, subtitle, targetStyle) <= constraints.maxWidth;
+      if (!fits) return Row(children: [Flexible(child: control)]);
+      return Row(
+        children: [
+          // Its own width (bounded, for the text inside), the target after.
+          ConstrainedBox(constraints: BoxConstraints(maxWidth: constraints.maxWidth), child: control),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(child: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: targetStyle)),
+        ],
+      );
+    });
   }
 }
 

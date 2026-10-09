@@ -133,12 +133,17 @@ void main() {
 
   testWidgets('the P2 demo steps', (tester) async {
     _t = tester;
-    // No notification prompt: a system dialog would sit over the app. The
-    // install marker goes down first: on a fresh install the app would
-    // otherwise forget the key at launch (InstallMarker.deviceLocalKeys).
+    // The rest-alert card answered before, both steps: it would take the
+    // top of the first workout's list (and, on Android 12+ with exact
+    // alarms off, offer "Exact timing"), moving what the script taps, and
+    // its Allow would put a system dialog over the app. Nothing prompts by
+    // itself any more (P4). The install marker goes down first: on a fresh
+    // install the app would otherwise forget the keys at launch
+    // (InstallMarker.deviceLocalKeys).
     final prefs = await SharedPreferences.getInstance();
     await InstallMarker.resetIfNewInstall(prefs, await InstallMarker.directory());
     await prefs.setBool('rest.permissionAsked', true);
+    await prefs.setBool('rest.exactAsked', true);
     await app.main();
     await _waitFor(find.byType(MainShell));
     await _settle();

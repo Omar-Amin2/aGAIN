@@ -32,6 +32,7 @@ import 'services/photo_service.dart';
 import 'services/rest_alert_service.dart';
 import 'services/rest_permission_flow.dart';
 import 'services/routine_share.dart';
+import 'services/screen_awake.dart';
 import 'services/temporary_files.dart';
 import 'state/account_controller.dart';
 import 'state/account_links.dart';
@@ -244,6 +245,7 @@ List<SingleChildWidget> appProviders({
   FileSharer fileSharer = const SystemFileSharer(),
   DocumentPicker documentPicker = const SystemDocumentPicker(),
   RoutineShareFiles routineFiles = const RoutineShareFiles(),
+  ScreenAwake screenAwake = const WakelockScreenAwake(),
 }) =>
     [
       Provider.value(value: dbHelper),
@@ -274,7 +276,9 @@ List<SingleChildWidget> appProviders({
       // The workout minimised to the tabs (H11), kept while it goes on.
       Provider<LiveWorkout>(
         create: (context) => LiveWorkout(context.read<HistoryStore>(),
-            layouts: context.read<SettingsController>().sessionLayouts),
+            layouts: context.read<SettingsController>().sessionLayouts,
+            // A minimised rest follows Settings' rest switches.
+            settings: context.read<SettingsController>()),
         dispose: (_, live) => live.dispose(),
       ),
       ChangeNotifierProvider.value(value: goals),
@@ -289,6 +293,9 @@ List<SingleChildWidget> appProviders({
       Provider<DocumentPicker>.value(value: documentPicker),
       Provider.value(value: backup),
       Provider.value(value: routineFiles),
+      // The screen stays on while a workout screen holds it (H22); the
+      // phone behind an interface so tests can record it.
+      Provider<KeepScreenAwake>(create: (_) => KeepScreenAwake(screenAwake)),
     ];
 
 /// The store and the account start once the first frame is up, so neither

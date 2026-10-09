@@ -15,9 +15,9 @@ import 'session_layout_store.dart';
 import 'training_profile.dart';
 
 /// Local app preferences: theme preset, light or dark, backdrop, weight
-/// unit, rest alerts, the day weeks start on, the lifter's name, and how
-/// workouts pre-fill, rate and draw sets. Rest times belong to
-/// `TrainingProfile`.
+/// unit, rest alerts, the day weeks start on, the lifter's name, whether
+/// the screen stays on in a workout, and how workouts pre-fill, rate and
+/// draw sets. Rest times belong to `TrainingProfile`.
 class SettingsController extends ChangeNotifier {
   /// [defaultWeekStart] applies until the lifter picks a day; `main` passes
   /// [WeekStart.deviceDefault].
@@ -52,6 +52,8 @@ class SettingsController extends ChangeNotifier {
     _restAlerts = _prefs.getBool(_kRestAlerts) ?? true;
     _restTimersEnabled = _prefs.getBool(_kRestTimersEnabled) ?? true;
     _restLockScreen = _prefs.getBool(_kRestLockScreen) ?? true;
+    _keepScreenAwake = _prefs.getBool(_kKeepScreenAwake) ?? true;
+    _compactRestBar = _prefs.getBool(_kCompactRestBar) ?? false;
     final week = _prefs.getInt(_kWeekStart);
     _weekStart = WeekStart.isValid(week) ? week! : _defaultWeekStart;
     _prefillFrom = PrefillFrom.fromName(_prefs.getString(_kPrefillFrom));
@@ -72,6 +74,8 @@ class SettingsController extends ChangeNotifier {
   static const _kRestAlerts = 'settings.restAlerts';
   static const _kRestTimersEnabled = 'settings.restTimersEnabled';
   static const _kRestLockScreen = 'settings.restLockScreen';
+  static const _kKeepScreenAwake = 'settings.keepScreenAwake';
+  static const _kCompactRestBar = 'settings.compactRestBar';
   static const _kWeekStart = 'settings.weekStart';
   static const _kPrefillFrom = 'settings.prefillFrom';
   static const _kEffortScale = 'settings.effortScale';
@@ -99,6 +103,8 @@ class SettingsController extends ChangeNotifier {
   late bool _restAlerts;
   late bool _restTimersEnabled;
   late bool _restLockScreen;
+  late bool _keepScreenAwake;
+  late bool _compactRestBar;
   late int _weekStart;
   late PrefillFrom _prefillFrom;
   /// The scale the lifter picked; null until they pick one.
@@ -148,6 +154,29 @@ class SettingsController extends ChangeNotifier {
     _restLockScreen = on;
     notifyListeners();
     await _prefs.setBool(_kRestLockScreen, on);
+  }
+
+  /// Whether the screen stays on while the workout screen is open (H22,
+  /// Hevy's "Keep awake during workout"). On by default; the Workout
+  /// settings sheet switches it.
+  bool get keepScreenAwake => _keepScreenAwake;
+
+  Future<void> setKeepScreenAwake(bool on) async {
+    _keepScreenAwake = on;
+    notifyListeners();
+    await _prefs.setBool(_kKeepScreenAwake, on);
+  }
+
+  /// Whether a workout's rest panel is always Hevy's one line (`−15 ·
+  /// 02:11 · +15 · Skip`, hevy-reference H7's "Compact rest bar"), not only
+  /// while a text keyboard is up. Off by default; the Workout settings
+  /// sheet and Settings › Rest timer switch it.
+  bool get compactRestBar => _compactRestBar;
+
+  Future<void> setCompactRestBar(bool on) async {
+    _compactRestBar = on;
+    notifyListeners();
+    await _prefs.setBool(_kCompactRestBar, on);
   }
 
   /// Rest's own prefs: the running rest, each open workout's rest edits,

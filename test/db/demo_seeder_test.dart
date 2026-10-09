@@ -7,10 +7,13 @@ import 'package:workout_tracker/db/repositories/import_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
 import 'package:workout_tracker/models/experience_level.dart';
+import 'package:workout_tracker/models/rest_plan.dart';
+import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/set_type.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/state/training_profile.dart';
+import 'package:workout_tracker/widgets/rest_plan_strip.dart';
 
 import '../support/harness.dart';
 
@@ -66,6 +69,10 @@ void main() {
     final items = await h.db.query('routine_exercises', where: 'exercise_id = ?',
         whereArgs: ['seed-bench-press']);
     expect(items.single['warmup_sets'], 2);
+    // P4's per-set rest, read back through the model as a workout does.
+    final bench = RoutineExercise.fromMap(items.single);
+    expect(bench.rest, const RestPlan(defaultSeconds: 180, overrides: [null, null, 210], nextSeconds: 150));
+    expect(restSummary(bench.rest, bench.targetSets), 'Rest 3:00 · 1 custom');
     // Recently deleted's short duplicate (main's demo) has no warm-ups and
     // isn't one of the eight Push Days.
     final repo = SessionRepository(h.db);

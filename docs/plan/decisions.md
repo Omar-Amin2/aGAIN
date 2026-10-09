@@ -4556,3 +4556,680 @@ compiled but would have broken.
 - Only two conflicts: this log (both sides appended; the flag core first, then the p4 merge entry, by time) and the `PreferencePolicy` doc comment (both lists combined: the rest switches and the hand-set feature flags).
 - Kept main's erase behaviour that clears `rest.permissionAsked`, so after "Erase all data" the permission card may show once more. Erase means starting over, and the OS never re-prompts after a denial anyway; the card only explains and offers the system setting.
 
+
+---
+
+## P4, chunk p4b: the workout's rest UI
+
+The in-workout half of P4's UI on the P4a engine: the rest panel's states (roadmap §3.9
+with hevy-reference H7), the resting dock's budget, the card's rest row and rest sheet
+(H9), the shared strip widgets for the builder chunk, the permission card and the
+late-alert card (§3.12), and keeping the screen awake (H22). Not in this chunk: the
+builder's card and strip (H16), Settings' "Rest timer" section.
+
+**The rest panel (`lib/widgets/rest_timer_bar.dart`).**
+- `restBarState(phase, workoutComplete, timersOffAfterLog)` picks the state: a rest
+  under way wins, then "All sets done", then the timers-off note; otherwise there is no
+  panel at all (H7). Each state has a key (`RestTimerBar.runningKey`, …) for tests.
+- **Running:** the 44 dp ring, the countdown (`numeral(32)`), the caption, −15 / +15 /
+  Skip (48 dp pills, Skip tonal with an accent edge: Log stays the screen's one red).
+  - **The caption leaves the exercise's name out when the next set is the same
+    exercise's**: "Next: Set 2 · 5 × 100 kg", and "Next: Leg Press · Set 1 · 10 × 160 kg"
+    when the focus moves on. Beside three 48 dp buttons the caption has about 115 dp on a
+    360 dp phone, so the full "Next: Back Squat · Set 2 · …" was cut to "Next: Back
+    Squat …", which says nothing the dock below doesn't. The semantics label and the lock
+    screen keep the full `nextUpLabel`. `nextUpLabel(unit, withExercise:)` is the only
+    engine change for it.
+  - **Keep:** after −15 / +15, "Keep 1:45" takes the caption's line (so the panel keeps
+    its height), with the whole time block as its 48 dp target. It calls `keepAdjusted`
+    and shows the engine's snack ("Back Squat rest after set 2 is 2:45 for this
+    workout."). The timer gained `markKept()`: the kept length becomes the rest's, so
+    Keep goes away until the next ±15. **Beginners get no Keep**: they have no rest
+    controls to keep it in (§3.14); their ±15 changes this rest only.
+- **Overtime:** "+0:12" in green over "Go · Back Squat set 2" (one line, so the panel
+  keeps its height), and Done. The engine clears it on the next log or after five minutes.
+- **All sets done:** "All sets done" with a tonal Finish that runs the header's Finish.
+- **Timers off:** "Rest timer off" with [Start 1:30], shown for five minutes after a set
+  is logged (the time a rest would have taken to run out and go), then nothing; the
+  header's ⏱ starts the same fallback. H7 has only the ⏱ here; the roadmap's note is kept
+  as feedback right after a log, when the lifter would expect a rest.
+- **The header's progress line** (2 dp, accent) is drawn over its bottom edge while
+  counting down (`RestProgressLine`), so the header keeps its height.
+- **Keyboard form:** with a text keyboard up, the glass shows only a rest under way, as
+  one 48 dp line just above the keys (`−15 · 01:30 · +15 · Skip`, or `Go · +0:12 ·
+  Done`); with no rest, nothing is drawn over the keys. The bottom bar keeps one widget
+  tree in every case (offstage parts, not removed ones), so the set dock keeps its element
+  while the keyboard comes and goes, and a value dialog it opened keeps its opener.
+- At least 64 dp, growing with the text (at text scale above 1.35 the buttons go on a
+  line of their own); no `AnimatedSize`. The list's bottom padding is the glass's real
+  height through the scaffold's `extendBody`, as P3 had it.
+- **Zero in front** is the engine's (three heavy pulses, "Rest over. Next: …"); the
+  screen's timer uses the defaults (`SystemRestHaptics`, the implicit view's
+  announcement). A widget test now checks both through the platform channels.
+
+**The resting dock's budget.** Measured at 360 × 640 with §7.6's insets (24 dp status
+bar, 16 dp home indicator): while resting, the glass is the panel (64), the effort row
+(62), the steppers (50) and Undo/Log (51) with their gaps and the 16 dp inset: 253 dp,
+40% of the phone, and the current row plus three more (4 set rows) in view; idle it is
+195 dp and 5 rows. That is the floor with all four parts: a fifth row needs about 40 dp
+more, which only dropping the effort row or the steppers while resting would give, and
+the steppers are the two-tap ±step this chunk must keep. So the work here was keeping
+the new panel (ring, caption, Keep) at P3's 64 dp in **every** state, the timers-off note
+included (its detail was cut to one line: "Turn it back on in Settings.").
+`session_layout_test` now checks, in each state (running, Keep, overtime, timers off):
+4 rows and the current row in view, Log where it was, the panel at 64 dp, every panel
+button at least 48 × 48 dp, and the glass at most 40% of the phone.
+- **P3's effort row ⓘ is now a 48 dp target** (`EffortPicker.infoWidth`), so the dock
+  meets Android's tap-target guideline at 390 dp. At 360 dp the RPE row's six chips are
+  46.7 dp wide (P3 keeps them at 44 dp at least, the iOS minimum); 48 dp chips and a
+  48 dp ⓘ need 336 dp, and moving the ⓘ to the label line would cost 33 dp of the
+  budget. Left as P3 decided.
+
+**The card's rest row (H9).** It is the header's second line, as P3 placed the chip
+(a line of its own would cost a set row on every card, §7.6). The target ("4 × 5 ·
+100 kg") follows it only when both fit whole; on a 360 dp phone it gives way, since the
+rows below show it. Copy: "Rest 2:00", "Rest 2:00 · 2 custom", "Rest off", or "Rest 3:00 ·
+next set" when the next set rests a value of its own (a per-set value, → Next or a
+warm-up's), all from `previewRest`, so the row, the ⏱ and the panel agree. Beginners
+(`Feature.restControls` off) see the same line as plain text with no tap action.
+
+**The rest sheet (`lib/widgets/session/rest_sheet.dart`).** "Rest for Bench Press":
+"Every set" (`RestStepper(allowOff)` and the presets Off / 1:00 / 1:30 / 2:00 / 3:00 /
+5:00 as `ChoiceChip`s through `GlassChip`), then the strip, then "Applies to this
+workout. You can save it to Legs when you finish." Every change goes to the workout's
+plan at once (`setRest`, `setSetRest`, `setNextRest`, kept in `rest.sessionPlan.<id>`).
+- **The strip only for routine exercises.** An exercise added in the workout rests one
+  value (the resolver's rule 8 has no per-set values for it), so its sheet is the stepper
+  and "Applies to this workout."
+- Sets done are off (50%, `enabled: false`); the box the next set takes is highlighted
+  with an accent-tinted fill and an accent label, never the accent edge a custom box has
+  (the first build used the edge, and the two looked the same).
+- **Reset** says where it goes. A box the workout changed from the routine's value goes
+  back to it ("As in Legs (2:30)"); otherwise "Same as set 1 (1:30)" or, for → Next,
+  "Use app setting". Because an empty box in the workout falls back to the routine's
+  value, "Same as set 1" on a box the routine sets writes set 1's value.
+- Closing the sheet puts the list back at the offset it had when the sheet opened (review
+  C6), whatever moved it meanwhile.
+
+**Shared widgets (`lib/widgets/rest_plan_strip.dart`, for the builder chunk).**
+`RestBox` (64 × 48 dp at least, growing with the text; styles `standard`, `ghost` (dashed
+edge, secondary text), `custom` (accent edge and a dot); semantics like "Rest after set
+3, 3 minutes, custom"), `RestPlanStrip` (`slotsFor`, `valueOf`, `styleOf`, `nextSlot`,
+`describe`; a `Wrap`, so more than about six boxes take a second line), `RestPresetChips`,
+`showRestPicker` (a glass sheet: the stepper with Done, presets that pick at once, the
+reset; returns a `RestPick`), `restSummary`, `restText` and `spokenRest`. "→ Next" draws
+its arrow as an icon: Barlow has no "→" glyph. `RestStepper` gained `allowOff` (below
+0:15 is Off, + from Off is 0:15) and a pure `RestStepper.step`.
+
+**The permission card (`RestPermissionCard`, `lib/widgets/rest_alert_cards.dart`).**
+- **It replaces the launcher's prompt.** `startWorkout` and `resumeWorkout` no longer ask
+  for anything; the workout opens at once. The card sits at the top of the list before
+  the workout's first set, and goes for good with that set (an undone set doesn't bring
+  it back), so nothing ever asks mid-set. A workout resumed with sets has none.
+- Step 1 (alerts on, never asked): "Hear when rest is over, even with your phone locked.
+  [Not now] [Allow]". Allow is `RestPermissionFlow.run()` (marked before the prompt, so
+  one prompt whatever the answer); Not now is `decline()`. Asked at most once per install
+  across the card and P5's onboarding switch, through the same flow. A denial says
+  "Notifications are off, so rest alerts won't show with the phone locked."
+- Step 2, right after Allow, on Android 12+ with exact alarms off: "Exact timing
+  (recommended): alerts can be minutes late without it. [Not now] [Allow]", which opens
+  Alarms & reminders. Offered once (`rest.exactAsked`, set by either button). A lifter
+  asked before (onboarding asks step 1 only) gets this step alone at the top of a later
+  workout, before its first set.
+- `RestPermissionFlow` gained `declineExact()` and `exactDenied()`, and `needsExactStep()`
+  is false while the phone blocks the notifications themselves (on time or late, none
+  would show). Settings' "Exact timing" row (a later chunk) can still call
+  `requestExact()` at any time.
+- The card is `Nudge.restPermission`, critical, so the no-nagging caps let it show in the
+  workout.
+
+**The late-alert card (`LateRestAlertsCard`).** Last on the workout summary, once: when
+`Nudge.lateRestAlerts` was requested (P4a, on resume) and `NudgeQueue.mayShow` allows it
+there. Shown, it is recorded as the day's nudge and resolved; if another nudge already
+showed today, it waits for a later summary. "Rest alerts were late on this phone.", then
+[Allow exact timing] where exact alarms are off, and on Android the battery settings for
+Xiaomi, Oppo / Realme, Transsion (Tecno, Infinix, itel) and Samsung. The app reads no
+device info, so all four show; `BatteryTip.forManufacturer` narrows them once a
+manufacturer is known (no dependency added just for this). On iOS it says what to check
+instead (notifications on, no Focus holding them).
+
+**Keeping the screen awake (H22).**
+- **Dependency: `wakelock_plus: ^1.8.0`** (Android's `FLAG_KEEP_SCREEN_ON` on the
+  activity's window, iOS's `isIdleTimerDisabled`; no permission, and it only acts while
+  the app is in front). 1.8.0 is the newest that resolves on Flutter 3.47.6: 1.8.1
+  depends on `dbus ^0.8.0`, and `flutter_local_notifications` 22's Linux plugin on
+  `dbus ^0.7.8`. It brings `package_info_plus` 10.2.2 as a transitive dependency.
+- `lib/services/screen_awake.dart`: `ScreenAwake` (the phone, behind an interface;
+  `WakelockScreenAwake` never throws) and `KeepScreenAwake`, which keeps the screen on
+  while anything holds it and tells the phone of changes only. Holders, not a switch: a
+  workout screen opening while the last one is still closing (minimise, then Resume at
+  once) must not let the screen sleep. `appProviders` takes `screenAwake` (the harness
+  passes `FakeScreenAwake`).
+- `ActiveSessionScreen` holds it while mounted and the setting is on, re-checked on every
+  Settings change, and releases it in `dispose` (finish, discard, minimise).
+- `settings.keepScreenAwake` on `SettingsController`, on by default, read in `reload`,
+  switched by "Keep screen awake" in the Workout settings sheet. Classified like the
+  other switches: the backup file carries it (`settings.*`, the `PreferencePolicy` doc
+  names it), "Erase all data" clears it, and `InstallMarker` leaves it (the lifter's
+  choice travels with Auto Backup). The four classification tests list it.
+- The rest's end sound stays the notification channel's (H22's hearing-aid note); nothing
+  holds an audio session.
+
+**Tests added.**
+- `test/widgets/rest_bar_test.dart` (16): idle shows no panel and the ⏱ starts
+  `previewRest(focus)`; the running panel and its caption; timers off and its five
+  minutes; the final set's "All sets done" (and an exercise added after); overtime, Done,
+  the next set and the five minutes; Keep for the rest after each set and for a per-set
+  value; a Beginner's ±15 without Keep; the tap-target and label guidelines in every
+  state; the lock-screen countdown on paused / resumed; the three pulses and the
+  announcement at zero; no overflow at text scale 2.0 on 360 × 640 in five states; the
+  keyboard form.
+- `test/widgets/session_rest_sheet_test.dart` (13): the row's copy; "Rest off";
+  Beginners' read-only row; the sheet edits this workout only and is kept for a restart;
+  the strip (done boxes off, next highlighted, one box edited, reset, → Next); no strip
+  for an added exercise; the list's offset restored; the strip's helpers, the summary,
+  `RestStepper.step`, the box sizes and wrap, and the picker's results.
+- `test/widgets/rest_permission_card_test.dart` (9): Start opens at once and the card asks
+  once (the flow then says `alreadyAsked`); Not now; a denial; the exact step once on
+  Android 12+; none where it doesn't exist; the exact step alone after onboarding;
+  logging never asks (and an undone set doesn't bring the card back); alerts off; a
+  resumed workout.
+- `test/widgets/late_rest_alerts_card_test.dart` (5): found late mid-workout, shown only
+  on the summary, once, with exact timing and the four makers; no button with exact
+  allowed, and Close; another nudge today; iOS; `BatteryTip.forManufacturer`.
+- `test/services/screen_awake_test.dart` (5): `KeepScreenAwake`'s holders; the setting's
+  default, write and reload; on only while the workout screen is up (minimise, Resume,
+  finish); the Workout settings switch at once and kept; off before, never on.
+- `session_layout_test` (1, above), `rest_permission_flow_test` (1: no step 2 where it
+  can't help or doesn't exist, `declineExact`, `exactDenied`), `rest_timer_controller_test`
+  (1: `markKept`), `notification_permission_test` (1: Start shows no prompt, the card's
+  Allow does).
+
+**Tests adapted.**
+- The harness: `pumpSession(firstWorkout:)`, false by default, sets `rest.permissionAsked`
+  (unless `prefs` says otherwise), as on every workout but the first, so the card doesn't
+  take the top of every test's list. `FakeRestAlerts.exactApplies` stands for a phone
+  without the exact-alarm switch. `AppHarness.screenAwake` is the fake phone.
+- The old "Resting" label is gone (the panel says what comes next), so tests find the
+  panel by its key. With "All sets done" up there are two Finish buttons, so tests that
+  finish a complete workout tap the header's (`.first`). The rest row now reads "Rest 2:30
+  · next set" where the chip read "Rest 2:30".
+- `active_session_logging_test`'s three launcher-prompt tests are replaced by the card's
+  tests; `active_session_rest_test` expects no prompt from Start.
+- The integration tests (`demo_script_test`, `session_perf_test`) set `rest.exactAsked`
+  as well as `rest.permissionAsked`: nothing prompts by itself any more, but the card (and
+  on Android 12+ its exact step) would take the top of the first workout's list and move
+  what the scripts tap.
+- The four key-classification tests (backup, erase, install marker, reload) list
+  `settings.keepScreenAwake`.
+- `text_scale_test`'s details-sheet test starts its workout with the card answered: at
+  200% the card pushed the exercise card's thumbnail (what the test taps) under the dock.
+
+**Not done here (later P4 chunks or P5).** The builder's card rebuild and strip (H16):
+the widgets above are ready for it, and the builder chunk keeps new-item defaults behind
+one function for P5's `TrainingDefaults`. Settings' "Rest timer" section, with its
+"Exact timing" row.
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 1728 passed, 0 failed. The
+panel's states, the sheet and the permission card were also rendered to PNGs at 360 ×
+640 with the app's fonts and looked over (that is how the truncated caption, the cut
+"1 custom" and the look-alike highlight were found). `DemoSeeder` (`demo_seeder_test`)
+and `test/layout_test.dart` pass. Not run: the integration tests and device builds (no
+device), so `wakelock_plus` on a phone and the Android 12+ exact step are on the manual
+checklist with the rest of §3.17's.
+
+---
+
+## P4, chunk p4c: the routine builder's card and rest
+
+The builder half of P4's UI (roadmap §3.8 with hevy-reference H9 and H16, which win where
+they differ): the builder's exercise card rebuilt as the workout's card, the per-set rest
+sheet it opens, the routine's own rest under the list, and the Beginner view. Not in this
+chunk: Settings' "Rest timer" section (a later P4 chunk), P5b's rule picker and target RPE.
+
+**The card is the workout's card without ✓ or PREVIOUS (H16, the full rebuild).**
+- `RoutineExerciseCard` (`lib/widgets/routine_builder/routine_exercise_card.dart`): the
+  header (drag handle, thumbnail, name with muscle and equipment, Remove), the note line as
+  before, the rest row, then SET · KG · REPS with one 48 dp row per set, warm-ups first,
+  striped like the workout's (`SetTable.rowColor`, its column and row sizes), and "+ Add
+  set". Solid (`GlassPanel(blur: false)`), as the workout's cards are.
+- The rebuild did not need H16's fallback: every builder test could be adapted (below), so
+  none was dropped.
+- **One target per item.** `routine_exercises` has one `target_reps`/`target_weight` for
+  all working sets (per-set targets would need a migration; P4 has none). So the rows show
+  that target in every working row, and a KG or REPS cell on any of them opens the number
+  dialog titled "Weight for all 3 sets" / "Reps for all 3 sets": the lifter is told before
+  typing that it is every set's. Values are checked in the dialog (0 to 2000, 1 to 999),
+  so the Sets/Reps/Weight fields, their validators and "Check the sets for …" are gone;
+  the form keeps the name. A weight left untouched keeps its exact kilograms (the dialog
+  returns the initial value as is), which is what P1's `_shownWeight` did.
+- **Sets are rows.** "+ Add set" adds a working set (up to 999, the old field's limit);
+  the SET cell's sheet removes one, and so does a swipe left, with Undo (each row has an
+  identity, so the swiped row is the one that goes and Undo puts it back). The last
+  working set can't be removed or made a warm-up: "Keep at least one working set."
+- **Warm-ups through the set-type sheet (H2), not the stepper.** The SET cell opens
+  `showSetTypeSheet(full: false)`: Warm-up, Normal, Remove set. A routine stores no drop or
+  failure sets (no column for planned set types), so those stay the workout's. A working
+  row made a warm-up joins the W rows at the top (warm-ups come first in the workout too);
+  a warm-up made Normal becomes the first working set. `warmup_sets` is the number of W
+  rows, at most 10 (the CHECK): "At most 10 warm-up sets."
+- **The 40/60/80% ramp is kept.** W rows show what the workout will prefill, worked out by
+  the workout's own rule (`PrefillPolicy.seedFor` with the item as target, the empty bar
+  as floor), with the share under the weight ("25 / 40%"). They are read-only: there is
+  nothing per warm-up to store.
+- **Rep range (`Feature.builderAdvanced`).** The REPS header is then a button ("Reps or a
+  rep range for Bench Press"): a sheet with Reps / Rep range. Range opens a two-field
+  dialog (From, To, the top above the bottom, "To" selected and starting at reps + 4), and
+  every row shows "8–12"; Reps clears the top. Without the flag the header is a label, a
+  stored range still shows "8–12" (hidden is not deleted), the cell asks for the reps
+  alone, and reps past the top make it a fixed count (the CHECK; P1's rule, kept).
+  Considered: a separate max field under the table (rejected: H16 says the header).
+- **New-item defaults behind one function**, `newRoutineItem(exercise, restSeconds:)` in
+  `lib/state/routine_item_draft.dart` (3 × 10 at 0, no warm-ups). **For P5:** swap its body
+  for `TrainingDefaults` at the merge (§4.4: targets by level and kind, the last top set or
+  the equipment's start weight); if that needs history, make `_addExercises` await it
+  before its `setState`. The rest it is given stays the builder's (below).
+- **For P5 also:** the builder never shows the full set-type sheet, so `setTypePicker`
+  needs no gate here. P5b's rule picker and target RPE belong on this card behind
+  `builderAdvanced`; `RoutineItemDraft.base` already carries those columns through a save.
+
+**The editing model (`RoutineItemDraft`, a `ChangeNotifier`).** Rows (with identities),
+reps and the range, the weight in kilograms, the `RestPlan`, and the saved item it started
+from (`base`, so the target RPE, rule and superset survive). The screen listens to every
+draft for "unsaved changes"; each card rebuilds on its own draft only. `toItem` saves the
+rest through `RestPlan.normalizedFor(n)`, the same rules as `encodeOverrides(n)` (which
+`toMap` applies again).
+
+**The rest row and the per-set sheet (§3.8 in a sheet, as H9/H16 say).**
+- The row is H9's copy, as the workout's card: "Rest 2:00", "Rest 2:00 · 2 custom", "Rest
+  off" (`restSummary`), in accent, a 48 dp button read "Rest 2:00, 2 custom, change". The
+  roadmap's "Rest 2:00 after each set" title and its `ExpansionTile` are replaced by the
+  row and its sheet (H16: "the rest row opens P4's per-set RestPlanStrip sheet"); the
+  lecture's `ExpansionTile` is still used by the exercise details' how-to.
+- `showRoutineRestSheet` (`routine_rest.dart`), laid out like the workout's: "Rest for
+  Bench Press", "Every set" (`RestStepper(allowOff)` and Off / 1:00 / 1:30 / 2:00 / 3:00 /
+  5:00), then p4b's `RestPlanStrip` (`max(1, n − 1)` boxes plus "→ Next"; "Every set" and
+  "→ Next" with one set), then "Set 1 sets the rest for every set. Tap another set to
+  change only that one." It listens to the draft, so the boxes follow every edit; it
+  restores the list's offset on close (review C6), as the workout's does.
+- Box semantics as §3.8: box 1 moves every ghost; box k ≥ 2 writes only `overrides[k − 1]`;
+  a value equal to box 1's stays custom (`withSet` stores it). The picker offers a way back
+  only for a box with a value of its own: "Same as set 1 (2:00)", and for "→ Next" "Use
+  app setting (Same as sets)" or with Settings' own value ("(Off)", "(2:30)"). A ghost
+  "→ Next" shows Settings' "Before next exercise" (`training.restBeforeNextSeconds`), or
+  box 1 when that is "Same as sets".
+- **Sets going down and up.** The draft's `overrides` keep their full length, so 4 → 2 → 4
+  brings set 3's value back; it is dropped only on save. The number of boxes follows the
+  rows. §3.8's "an empty or invalid Sets field keeps the last valid n" has nothing left to
+  guard: the count is rows, never empty or invalid.
+
+**The routine's own rest, under the list (`RoutineRestPanel`).**
+- The "One for all / Per exercise" toggle and its inference are gone; each exercise keeps
+  its own rest (the old toggle overwrote it).
+- **Intermediate and Advanced:** "Rest for new exercises 1:30 [stepper]" and "Apply to
+  all", which asks "Apply 1:30 to 5 exercises? Custom per-set times are kept." and sets box
+  1 of every exercise (per-set values and "→ Next" stay). The stepper alone changes no
+  exercise.
+- **Its starting value** (design/rest.md §5.2): an existing routine starts at the rest most
+  of its exercises share (a tie: Settings' if it is among them, else the first exercise's
+  of them; `routineRestOf`), and new exercises then take it. A new routine (or one with no
+  exercises) follows Settings: big lifts get `restCompoundSeconds`, others
+  `restOtherSeconds`, as P1's builder did; the panel shows the "other" time and, while the
+  two differ, "Big lifts get 2:00, from Settings." Once the lifter moves the stepper or
+  applies it, every new exercise takes that one time. It is not saved itself.
+- **Beginners (`Feature.restControls` off):** only "Rest between sets", the same stepper,
+  which sets box 1 of every exercise as it moves and never touches a per-set value or
+  "→ Next". No rest rows on the cards. A card whose rest differs from the routine's (its
+  own box 1, a per-set value or a "→ Next") shows "Custom rest on this exercise · Show";
+  Show draws its boxes read-only (`RestPlanStrip` with no `onTap`: no button semantics),
+  and saving keeps them. The flag, not the level, decides (a Beginner with
+  `builderAdvanced` on gets the REPS header and still the single stepper).
+
+**Smaller changes.**
+- `RestPlanStrip.onTap` is optional (read-only boxes); `RestBox` with no `onTap` is not a
+  button to screen readers. The workout's sheet always passes one, so it is unchanged.
+- **The builder's snackbars float above Save.** Save sits at the bottom of the body, where
+  a floating snackbar covered it (the old "Check the sets" snackbar did, and an Undo there
+  would have blocked Save for four seconds). `_notice` lifts them by the Save bar's
+  measured height; the "first edit takes a problem snackbar away" rule is kept.
+
+**Tests added.**
+- `test/widgets/routine_builder_rest_test.dart` (11), §3.17's builder list: Sets 3 → 5
+  gives 4 boxes plus Next (and one set gives Every set + Next); editing set 1 updates the
+  ghosts, not a box of its own (the sheet's stepper too); editing set 3 marks only it
+  custom, at box 1's value, saved as `[null,null,120]`, and "Same as set 1" clears it;
+  4 → 2 → 4 restores the override and saving at 2 stores NULL; a 90/120/180 routine with
+  per-set values and → Next saved unchanged keeps every row; Apply to all keeps the
+  per-set values and → Next; a Beginner sees only the routine stepper (no rest rows, no
+  Apply), sees the custom line and its read-only boxes, and saves the hidden values
+  unchanged; a Beginner's stepper moves every box 1 and no per-set value; → Next's own
+  value and "Use app setting"; → Next following Settings' Off; the list's offset restored.
+- `test/widgets/routine_builder_card_test.dart` (9): the rows and their labels (the ramp
+  read as "Warm-up 1, 40% of the working weight: 25 kilograms for 10 reps"); warm-ups added
+  and removed through the set-type sheet (basic sheet only) and saved as `warmup_sets`; a
+  value on any row is every working set's and moves the ramp; swipe with Undo, the
+  snackbar above Save, the last set never swipes; the REPS header's range (the top above
+  the bottom) and back to Reps; without `builderAdvanced` a label with the range read-only;
+  the flag, not the level; a new exercise's 3 × 10; the tap-target and label guidelines.
+- `test/state/routine_item_draft_test.dart` (12): the draft's rows and limits, Undo's
+  identities, reps and ranges, the rest edits, the full-length plan and the save's
+  normalisation, the columns it keeps, `newRoutineItem`, no notify for a no-op,
+  `hasCustomRest`, `routineRestOf`, and the copy. Checked to fail when box 1 clears the
+  per-set values or a removed set trims the plan.
+- `test/support/builder.dart`: helpers to drive the cards (cells, the set-type sheet, Add
+  set, the rest sheet).
+
+**Tests adapted (none deleted).**
+- `routine_builder_test.dart`: the off-screen invalid-field test now types an out-of-range
+  weight into the dialog (refused there) and saves edits made on a card no longer built;
+  "switching rest modes" became "each exercise keeps its own rest: no mode" (the toggle is
+  gone); "follow the shared one" became the routine's rest going to new exercises and
+  Apply to all after asking; the two new-routine tests read the panel ("Big lifts get
+  2:00" / one time) and the cards' rest rows; one new test (a set routine rest goes to new
+  big lifts too). Its `_add` helper says "Add 1 exercise" for one.
+- `routine_builder_roundtrip_test.dart`: the fields became cells and sheets (a set
+  removed, the range's bottom, the weight); "reps typed past the top of a range" runs
+  without `builderAdvanced`, where the cell asks for the reps; "the warm-up stepper"
+  became warm-ups through the set-type sheet, 0 to 10, saving only `warmup_sets`; the
+  rounded weights show on every working row.
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 1761 passed (1728 + 33). The card,
+the rest sheet and picker, the REPS sheet and range dialog, the set-type sheet, the
+Beginner view and 200% text were rendered at 360 × 640 with the app's fonts and looked over
+(a temporary capture script, removed). `DemoSeeder` and `test/layout_test.dart` pass. Not
+run: the integration tests (the demo script still scrolls to "Add exercises" and taps it).
+
+---
+
+## P4, chunk p4d: Settings › Rest timer
+
+The last piece of P4's UI: the "Rest timer" section of Settings (roadmap §3.12, rows 1–7),
+its permission status line and "Exact timing" row, the `resumed` re-check, and making every
+switch reach a rest that is running when it changes. Nothing else in Settings moved: the
+section goes between "Backup and Pro" and "Appearance", and the old Default rest rows and
+"Alert when rest ends" switch leave Preferences for it (P5's `TrainingSettingsEntry` goes in
+after the name card, so the two edits don't touch the same lines).
+
+**The section (`lib/widgets/rest_timer_settings.dart`, `RestTimerSettings`).**
+1. **Rest timer** (`settings.restTimersEnabled`). Off, rows 2–7 are greyed out as real
+   disabled controls (`onChanged: null`), so a screen reader says so too. `GlassSegmented`
+   and `GlassChip` gained a nullable callback for that, drawn in `textDisabled`; every
+   other caller is unchanged.
+2. **Default rest**, "For new routines and freeform workouts." (the §3.16 copy bug). With
+   `Feature.restControls` on, "Big lifts" and "Other exercises"
+   (`training.restCompoundSeconds` / `restOtherSeconds`); off (Beginners), one "Default
+   rest" that writes both. A Beginner whose big-lift rest differs (set at another level)
+   sees "Big lifts rest 3:00. Changing this sets both." (hidden is not deleted). The flag
+   decides, not the level, as in the builder.
+3. **Warm-up rest** (`training.warmupRestSeconds`), Off allowed: no rest after warm-ups.
+4. **Before next exercise**: Same as sets (removes the key) / Off (stores 0) / Custom (a
+   time of its own, no Off in its picker since Off is its own choice). Custom starts at the
+   custom time used before, else at the big-lift rest (90 s if that is Off): moving to the
+   next station takes at least as long as a set's rest. Material 3's `SegmentedButton`
+   (through `GlassSegmented`); at large text (> 130%) the same three as chips that wrap,
+   since three equal segments cut "Same as sets" to "Sam…" at 200%.
+5. **Alert when rest ends** (`settings.restAlerts`) and its status line, read with
+   `RestAlerts.refreshPermissions`:
+   - "Notifications are on for this app.";
+   - "Blocked in the phone's settings, so rest alerts won't show." with **Open settings**;
+   - "Not asked yet. Allow notifications to hear it with the phone locked." with
+     **Allow**, which is `RestPermissionFlow.run()`, so the prompt is still offered at most
+     once across this row, the workout's card and P5's onboarding;
+   - no line when the OS can't say (the service didn't start), or while alerts or the
+     timer are off.
+   The OS reports "not allowed" both before the prompt and after a refusal, so "not asked"
+   is told apart by `rest.permissionAsked`. Turning the switch on when never asked runs the
+   same flow: that is the prompt asked in context. Settings is never over a workout, so it
+   is never mid-set. The Workout settings sheet's switch still doesn't prompt.
+6. **Exact timing**, Android only (`AppPlatform.isAndroid`, new, on `defaultTargetPlatform`
+   like `isIOS`) and only where the status has an exact-alarm answer. It reads "On: alerts
+   arrive on time." or "Off: alerts can be minutes late." with **Allow**
+   (`RestPermissionFlow.requestExact`, which also marks `rest.exactAsked`, so the card
+   doesn't offer it again). Greyed out with alerts off, since it only changes the alert.
+   **Limitation:** below Android 12 the plugin reports exact alarms as allowed, so the row
+   reads "On" there instead of being hidden. Hiding it needs the API level, which the app
+   doesn't read (no device-info dependency, as for the late card's battery tips). It is on
+   the manual list.
+7. **Lock-screen countdown** (`settings.restLockScreen`), **Android only**. The roadmap
+   lists it everywhere, but the countdown is an Android notification (1115), and iOS has
+   nothing behind the switch until P8's Live Activity.
+
+**Each time opens the rest picker, not an inline stepper with chips (deviation).** The
+roadmap asks for "`RestStepper` and presets". A row shows the time in a box, and the box
+opens the shared `showRestPicker`: `RestStepper(allowOff)`, the presets Off / 1:00 / 1:30 /
+2:00 / 3:00 / 5:00 and Done. That is how Hevy's Settings › Default Rest Timer works, and
+how our builder's rest boxes work. Inline chips for two values cost about 270 dp at 360 dp,
+since six chips wrap onto two lines each, and three lines each at 200%. The inline ±15 the
+P2 rows had is gone from Settings: rest times are set rarely, and a preset is one tap in the
+picker. Each row is one button to a screen reader ("Big lifts, 2 minutes, change"), at least
+56 dp tall.
+
+**The `resumed` re-check.** The section's own state is the `WidgetsBindingObserver`, not
+`_SettingsScreenState`, so `SettingsScreen` stays stateless (P5 edits its body). It reads
+the permissions when it opens, after every prompt or settings page it opens, and on every
+`resumed`. Only the newest read is shown.
+
+**Every switch reaches a running rest at once.**
+- A workout on screen: the screen's own Settings listener (P4a: `resync`, and a skip when
+  the timer is turned off). Settings is never over the workout screen, though.
+- **A minimised workout** (the usual case, since Settings opens from the tabs):
+  `LiveWorkout` had forwarded only the lifecycle. It now takes the `SettingsController` and,
+  while it keeps a rest, does what the screen does: timer off skips the rest, and the alert
+  and lock-screen switches `resync` it. The test failed without this change: the alert
+  stayed scheduled with alerts off.
+- **A rest an earlier run left** (the app was killed mid-rest, its workout not opened
+  since; no timer holds it): `applyRestSwitchesToLeftRest` in `rest_store.dart`. Timer off
+  ends it (`stopRest`: alert, countdown, snapshot). Alerts off take its alarm down and keep
+  the snapshot, so opening the workout brings the rest back, with its alert if alerts are on
+  by then. The section calls it unless `LiveWorkout` keeps a workout.
+- The rest times are read at each set (P4a's `_restSettings`), so they apply from the next
+  set. Reopening a minimised workout also refreshes the timer's `defaultSeconds` (the ⏱ with
+  nothing in focus), which was fixed when the timer was made.
+
+**Engine additions.** `RestAlerts.openNotificationSettings()` (and on
+`NotificationsGateway`): the plugin's `openAppNotificationSettings` (Android's app
+notification page, iOS 15.4+'s Notifications page). It never prompts, is guarded like the
+other calls, and returns false when the service didn't start. The fakes gained
+`openNotificationSettings`, plus `FakeRestAlerts.notificationsShown` for a phone that was
+never asked (the OS says no until the prompt is answered) and `settingsOpened`.
+
+**Tests added.**
+- `test/widgets/settings_rest_section_test.dart` (31):
+  - the master switch persists and greys rows 2–7, and nothing in them responds; reload;
+  - I/A's two values with presets and Off; a Beginner's one value writing both, the note,
+    and the flag deciding; the warm-up rest with the stepper and Off;
+  - "Before next exercise": Off persists 0, Same removes the key, Custom's seed, picker and
+    memory;
+  - the status line: allowed, not asked (Allow asks once), blocked (Open settings, then
+    the `resumed` re-check), none while alerts are off;
+  - asked at most once: Settings, then onboarding's flow, then the first workout's card;
+    the card, then Settings; the switch turned on when never asked;
+  - exact timing: logging never asks for it, Settings' Allow does; not where there is no
+    switch; greyed with alerts off;
+  - iOS (no Exact timing, no countdown);
+  - a minimised rest follows the timer switch (skipped, no rest on reopen), the alert
+    switch both ways and the countdown switch; a killed run's rest follows the timer and
+    alert switches;
+  - 200% at 360 × 640 with every row and button up; the tap-target and label guidelines
+    with the timer on and off; 4.5:1 text in all six palettes, all three status lines;
+  - the section above Appearance.
+  The `LiveWorkout`, left-rest and `resumed` paths were each checked to fail with the
+  change taken out.
+- `rest_alert_service_test` (1): Open settings opens the page, asks for nothing, and does
+  nothing when the service didn't start. `adaptive_test` (1): `AppPlatform.isAndroid`.
+
+**Tests adapted.** `settings_screen_test`: the default-rest test goes through the picker,
+and the 1.3× test checks the row's 48 dp instead of the old stepper's. `theme_mode_test`:
+the Mode control is now below the first screen, so the test scrolls to it.
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 1794 passed (1761 + 33). The
+section was rendered at 360 × 640 with the app's fonts (dark, Chalk, timer off, a
+Beginner, 200%, and the picker) and looked over, with a temporary capture script that has
+been removed. That pass made the top-level rows (Warm-up rest, a Beginner's Default rest)
+bold like the section's other headings. The off-state copy names the header's hourglass
+(the first draft said stopwatch; the header's "Start rest" is an hourglass). Not run: the integration tests (the
+demo script's Settings step taps Light and Dark through `ensureVisible`, so it still
+reaches them below the new section) and device builds. The device checks are in
+`manual-steps.md` (P4a's list, updated, and "P4 (Settings › Rest timer, chunk p4d)").
+
+---
+
+## P4, review fixes (two adversarial reviews of p4b–p4d)
+
+Each finding was checked against the code first; all fourteen were real. Where a fix
+changes something an earlier P4 entry says, this entry wins.
+
+**The rest panel follows H7 now (owner override over roadmap §3.9).**
+- **Running:** H7's "3 dp accent progress line on top edge, `numeral(40)` countdown" replaces
+  the roadmap's 44 dp ring and `numeral(32)` (p4b). The line is drawn by the bottom glass
+  over its top edge (`RestTimerBar.edgeLineKey`, `RestProgressLine(thickness: 3)`), full
+  width and taking no height; the header's 2 dp line stays. The ring is gone (H7's content
+  list has none, and the line says the same), which gives the caption the ring's 52 dp: the
+  panel holds 64 dp with the bigger numeral because its vertical padding went from 8 to 4
+  (40 + 14.4 for the caption = 54.4 of the 64). Overtime uses the same `numeral(40)` and
+  place, so the time stays put when it turns green; its static ring went too.
+- **Timers off: no panel (H7: "header ⏱ only").** p4b kept the roadmap's "Rest timer off
+  [Start 1:30]" for five minutes after each set; that overrode the owner's rule, and with
+  sets under five minutes apart it took the panel's 64 dp for the whole workout.
+  `RestBarState.timersOff`, its note, timer and Start are removed; the header's ⏱ is the one
+  manual start, and with timers off it always starts `RestLimits.fallback` (it used the
+  timer's default with nothing in focus). No snackbar or announcement replaces the note: the
+  lifter turned the timers off.
+- **"Compact rest bar" (H7's user choice, was missing).** `settings.compactRestBar`, off by
+  default, switched in the Workout settings sheet (beside Keep screen awake) and as row 8 of
+  Settings › Rest timer (never greyed out: a rest started by hand with the timer off shows
+  in the panel too). On, every rest is the one-line form above the dock (48 dp, 56 with its
+  padding), with no top-edge line (the header's line has the progress); "All sets done"
+  isn't a rest and keeps its form. Classified like the other switches: in the backup
+  (`settings.*`), cleared by "Erase all data", kept by `InstallMarker`; the four
+  classification tests list it.
+- **Keep and screen readers.** The Keep button wrapped the countdown with
+  `excludeSemantics`, so after ±15 TalkBack and VoiceOver read only "Keep 1:45 for this
+  workout". The countdown is now a semantics container of its own inside the Keep button
+  (the InkWell is `excludeFromSemantics`, the Keep text excluded), so both are read and the
+  48 dp target is unchanged.
+- **The ⏱ is never a dead control.** `startRestByHand` falls back to `RestLimits.fallback`
+  when the exercise's rest and the timer's default are both Off. And Settings' three Default
+  rest rows (Big lifts, Other exercises, a Beginner's one value) no longer offer Off
+  (`allowOff: false`; design/rest.md §7 has a plain stepper there; only Warm-up rest and
+  "Before next exercise" have Off).
+
+**The workout's rest edits: an empty value follows the default, never the routine (engine
+change).** The resolver's rules 6 and 7 fell back from the workout's plan to the routine's,
+but the workout's plan starts as a full copy of the routine's, so that fallback only ever
+fired for a value the workout had cleared, and turned "Same as set 1" / "Use app setting"
+into "the routine's value" again. p4b worked round it by writing fixed numbers (set 1's
+value, Settings' value), which showed the box as custom, stopped it following later changes
+to "Every set", and saved a fixed number to the routine at Finish instead of NULL.
+- `resolveRest` lost its `routinePlan` parameter: the routine's values are in the workout's
+  plan, and an empty one goes on to Settings' "before next exercise" / the exercise's rest.
+  `RestPlanStrip.valueOf` / `styleOf` and `restSummary` lost `inherited` the same way. The
+  roadmap's "else the routine's" is kept by the copy: an untouched workout rests exactly the
+  routine's values (resolver tests: "the routine's … in the workout's plan").
+- The sheet's resets: "Same as set 1 (1:30)" and "Use app setting (1:30)" write null; "As in
+  Legs (2:30)" writes the routine's value, and is also offered on a box the workout cleared.
+  `restChanges` then offers NULLs, which `RoutineChange.applyTo` saves as NULL.
+
+**The permission card's Not now asked nothing, but read as "asked".** `decline()` set
+`rest.permissionAsked`, so Settings said "Blocked in the phone's settings" with only Open
+settings, and on iOS (where an app that never asked has no Notifications switch) rest alerts
+could never be turned on. Now `rest.permissionAsked` means only that the OS prompt was shown
+(`run()`), and Not now writes `rest.permissionDeclined`: the card stays away (its exact step
+too), Settings reads "Not asked yet…" with Allow, and Allow (or turning the alert switch on)
+shows the prompt, still at most once. `rest.permissionDeclined` is device-local like the
+other rest flags (left out of backups by the `rest.*` prefix, forgotten by `InstallMarker`,
+erased); the four classification tests list it.
+
+**"Exact timing" only on Android 12+ (was a recorded limitation).** The app now reads the API
+level: `MainActivity.kt` answers `androidSdk` on a `workout_tracker/device` method channel
+(`Build.VERSION.SDK_INT`; no dependency), `NotificationsGateway.hasExactAlarmSwitch()` asks
+it, and `RestAlertService.refreshPermissions` reports no exact-alarm answer below API 31, so
+Settings hides the row and the card's step 2 can't apply. Alerts there are still scheduled
+exact (the plugin's answer drives that, as before). If the version can't be read, the
+plugin's answer stands. A debug APK was built to check the Kotlin.
+
+**Nothing in the list moves for the permission card.**
+- The first set took the card out of the top of the list, so everything jumped up by its
+  height (about 126 dp) as the lifter logged set 1. Now its height stays, empty, until a
+  scroll leaves it wholly above the view; then it goes and the offset moves up by as much in
+  the same frame (`_ExerciseListState._onScrollEnd`: a microtask after the scroll's end, so
+  the removal and the jump land together). A list too short to scroll that far keeps the
+  empty space at its top.
+- The card's step 2 alone (asked before, exact alarms off) was worked out after the list
+  had drawn and popped in over it. The launcher now runs `RestPermissionFlow.prepareCard()`
+  with the workout's other reads (at most 400 ms, then the card asks itself as before), and
+  the card takes the answer in `initState`, so it is there in the first frame.
+
+**Smaller fixes.**
+- **The highlighted rest box's label** (the next set's box in the workout's sheet) was
+  `accentText` on the accent-tinted fill: 4.34:1 in Garage dark. It is `textPrimary` now (the
+  fill and the weight still mark it). `RestBox.fillOf` / `labelColorOf` / `valueColorOf` are
+  what `contrast_test` checks, label and every style's value, plain and highlighted, on a card
+  and on a glass sheet, in all six palettes.
+- **The builder's set Undo after its exercise is removed** called `restoreRows` on a disposed
+  draft. Removing an exercise now takes its snackbar away (`_notice(of:)` records whose Undo
+  it is), and an Undo for a draft no longer in the builder does nothing.
+- **DemoSeeder** (roadmap §2: updated for the phase's features): Push's Bench Press 4 × 6 has
+  3:30 after set 3 and → Next 2:30, so the demo shows "Rest 3:00 · 1 custom", "Rest 3:30 · next
+  set", a custom box and → Next.
+
+**Tests added.**
+- `test/a11y/rest_surfaces_test.dart` (8): the tap-target and label guidelines, and 200% text
+  on 360 × 640 with every control reachable, for the workout's rest sheet with its strip, the
+  builder's rest sheet, the picker from each (stepper, presets, reset, Done), the permission
+  card's two steps, and the late-alert card with all four battery tips.
+- `rest_bar_test`: the top-edge line (on the glass's edge, full width at the start, half at
+  half time), `numeral(40)` and 64 dp; timers off shows no panel and the ⏱ starts 1:30 (with
+  and without focus); the ⏱ with everything Off; Keep's semantics (the countdown still read,
+  and counting); "Compact rest bar" from Workout settings; the 200% loop's timers-off case
+  became the compact form.
+- `session_layout_test`: timers off is the idle budget (5 rows, no panel); compact is under
+  64 dp with 4 rows and Log in place.
+- `session_rest_sheet_test`: a reset on the routine's own values writes null, follows Every
+  set, is offered as NULLs at the finish, and "As in Legs" brings the routine's back.
+- `rest_permission_card_test`: Not now asks nothing and the exact step stays away; the first
+  set leaves the list where it was and the held room goes once scrolled out (with the offset
+  moved); the exact step is in the first frame (checked to fail without `prepareCard`, with
+  the fake's permission read taking 60 ms: `FakeRestAlerts.statusDelay`).
+- `settings_rest_section_test`: no Off for the default rests; after the card's Not now,
+  Settings offers Allow (not Blocked) and prompts once, also from the alert switch; the
+  compact switch.
+- `rest_alert_service_test`: no exact-alarm answer below Android 12, alerts still exact, and
+  the plugin's answer when the version can't be read. `rest_permission_flow_test`: decline
+  vs asked. `rest_resolver_test`: a cleared value rests the exercise's rest.
+  `routine_builder_card_test`: the Undo after the exercise is removed. `contrast_test`: the
+  rest boxes. `demo_seeder_test`: the bench's plan round-trips through `RestPlan`.
+
+---
+
+## P4, verification (final verifier)
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 1820 passed, 0 failed.
+`flutter build apk --debug` and `flutter build ios --simulator --debug --no-codesign` both
+succeed on Xcode 27.0 with Flutter 3.47.6 (the README's Xcode 27 `lipo` note was for Flutter 3.32).
+
+**On the iPhone 17 Pro simulator (iOS 26.5)**, new `integration_test/rest_flow_test.dart`
+(`--dart-define=DEMO_DATA=true`, plus `REST_SHOTS=true` to pause for screenshots) walks every
+P4 surface in dark and then light mode, 20 steps, all passing: the builder's rest row, the
+per-set strip with a box made custom and the rest picker, leaving with Discard; the
+permission card before set 1 and Not now; idle with no panel, and the header ⏱ starting
+`previewRest(focus)`; the running panel (countdown, "Next: Set 2 · …", −15 / +15 / Skip, the
+top-edge and header lines); "Keep 2:45" after −15; the card's rest sheet (set 1 done, the
+next box highlighted, "Applies to this workout"); overtime ("Go · Barbell Bench Press set
+2", Done); every set logged to "All sets done" with no rest after the last; Discard; and
+Settings › Rest timer. It also checks H22 on the device: `WakelockPlus.enabled` is true in
+the workout and false after it closes. The screenshots (`xcrun simctl io … screenshot`, taken
+by a host-side watcher that answers the test's "REST SHOT <name>" through a file in the app's
+Documents folder) are in `docs/devices/p4/` (`dark_01`–`dark_12`, `light_01`–`light_12`,
+`00_launch`); each was looked over, with no overflow, clipped text, poor contrast, or dock
+over the row being logged.
+
+**Careful:** `flutter test` on a device uninstalls the app when the run ends, so the
+simulator's earlier install (its demo data and a locally stored sign-in) went with the first
+run. The demo data was put back with a `DEMO_DATA=true` build; the sign-in is the owner's to
+redo. The test's header says so.
+
+**The test taps in place** where a lifter would (`_tapInPlace`): `tester.ensureVisible` lines
+its target up with the top of the list even when it is already in view, which left the first
+screenshots scrolled with the card's header under the workout header. That was the test, not
+the app.

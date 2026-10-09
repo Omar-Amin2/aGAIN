@@ -113,21 +113,23 @@ class RestSettings {
 ///    with that k), started again;
 /// 5. a warm-up: the warm-up rest, at most the exercise's own rest;
 /// 6. working set k ≥ n (target met, extra sets included): the workout's
-///    "→ Next", else the routine's, else Settings' "before next exercise",
-///    else the exercise's rest;
-/// 7. working set k < n: the workout's value after set k, else the
-///    routine's, else the exercise's rest;
+///    "→ Next" (the routine's, unless this workout changed it), else
+///    Settings' "before next exercise", else the exercise's rest;
+/// 7. working set k < n: the workout's value after set k (the routine's,
+///    unless this workout changed it), else the exercise's rest;
 /// 8. no target (freeform, added): the exercise's rest in this workout,
 ///    which starts as `restFor(exercise)`;
 /// 9. a result of 0 is Off: none.
 ///
-/// [plan] is the workout's rest plan for the exercise (a copy of
-/// [routinePlan] with this workout's edits), [workingIndex] is k, the
-/// working sets done once this set is logged, and [targetSets] is n (null
-/// without a target). A failure set is a working set like any other.
+/// [plan] is the workout's rest plan for the exercise: a copy of the
+/// routine item's with this workout's edits, so the routine's values are
+/// in it. A value the workout cleared ("Same as set 1", "Use app setting"
+/// in its rest sheet) is empty there and goes on to the next rule, never
+/// back to the routine's. [workingIndex] is k, the working sets done once
+/// this set is logged, and [targetSets] is n (null without a target). A
+/// failure set is a working set like any other.
 RestDecision resolveRest({
   required RestPlan plan,
-  required RestPlan? routinePlan,
   required SetType type,
   required int workingIndex,
   required int? targetSets,
@@ -148,13 +150,10 @@ RestDecision resolveRest({
       return RestDecision(plan.defaultSeconds, RestSource.exerciseDefault, setIndex: k);
     }
     if (k >= n) {
-      final next = plan.nextSeconds ??
-          routinePlan?.nextSeconds ??
-          settings.beforeNextSeconds ??
-          plan.defaultSeconds;
+      final next = plan.nextSeconds ?? settings.beforeNextSeconds ?? plan.defaultSeconds;
       return RestDecision(next, RestSource.beforeNext, setIndex: k);
     }
-    final custom = plan.overrideFor(k) ?? routinePlan?.overrideFor(k);
+    final custom = plan.overrideFor(k);
     return custom == null
         ? RestDecision(plan.defaultSeconds, RestSource.exerciseDefault, setIndex: k)
         : RestDecision(custom, RestSource.setOverride, setIndex: k);

@@ -63,6 +63,11 @@ dependencies:
   # favorites, progress photos); no adapters, so no code generation.
   hive: ^2.2.3
   hive_flutter: ^1.1.0
+  # Keeps the screen on while the workout screen is open (hevy-reference
+  # H22, Workout settings' "Keep screen awake"). 1.8.0 is the newest that
+  # resolves on Flutter 3.47.6: 1.8.1 needs dbus ^0.8.0, and
+  # flutter_local_notifications 22's Linux plugin needs dbus ^0.7.8.
+  wakelock_plus: ^1.8.0
 
 dev_dependencies:
   flutter_test:

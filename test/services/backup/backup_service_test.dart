@@ -55,6 +55,7 @@ const _deviceLocal = <String, Object>{
   'rest.sessionPlan.open': '{"v":1,"warmup":45,"plans":{}}',
   'rest.exactAsked': true,
   'rest.lateAlertSeen': true,
+  'rest.permissionDeclined': true,
   'nudge.requested': ['lateRestAlerts'],
 };
 
@@ -166,9 +167,12 @@ const _portable = <String, Object>{
   // P3's settings travel: they are the lifter's choices.
   'settings.prefillFrom': 'routineTarget',
   'settings.effortScale': 'rir',
-  // P4's switches: rest timers and the lock-screen countdown.
+  // P4's switches: rest timers, the lock-screen countdown, keeping the
+  // screen awake in a workout and the one-line rest bar.
   'settings.restTimersEnabled': false,
   'settings.restLockScreen': false,
+  'settings.keepScreenAwake': false,
+  'settings.compactRestBar': true,
   'training.level': 'beginner',
   'training.onboardedAt': 1,
   'training.restCompoundSeconds': 150,

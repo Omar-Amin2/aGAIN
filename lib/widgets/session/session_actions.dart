@@ -3,6 +3,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/rest_limits.dart';
 import '../../models/set_type.dart';
 import '../../services/pr_service.dart';
 import '../../services/rest_resolver.dart';
@@ -89,7 +90,9 @@ void _announce(BuildContext context, String message) {
 
 /// The header's ⏱: a rest started by hand, which no undo stops. It is
 /// [decision]'s when that starts one (`previewRest` of the exercise in
-/// focus, H7), else [seconds], else the timer's default.
+/// focus, H7), else [seconds], else the timer's default, else
+/// [RestLimits.fallback]: a tap on the ⏱ always starts a rest, even where
+/// the rest that applies is Off.
 void startRestByHand(
   RestTimerController rest, {
   RestDecision? decision,
@@ -100,8 +103,10 @@ void startRestByHand(
 }) {
   _restStartedBy[rest] = null;
   final planned = decision != null && decision.startsTimer;
+  final byHand = [seconds, rest.defaultSeconds].whereType<int>().firstWhere((s) => s > RestLimits.off,
+      orElse: () => RestLimits.fallback);
   rest.start(
-    planned ? decision.seconds : (seconds != null && seconds > 0 ? seconds : rest.defaultSeconds),
+    planned ? decision.seconds : byHand,
     title: exercise,
     next: next,
     decision: planned ? decision : null,

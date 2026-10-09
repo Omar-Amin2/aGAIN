@@ -1089,7 +1089,9 @@ class ActiveSessionController extends ChangeNotifier {
   SessionExercise? get focus => focusedExercise;
 
   /// The rest settings as they are now, with the workout's own warm-up
-  /// rest.
+  /// rest: what the rest sheet's "→ Next" falls back to.
+  RestSettings get restSettings => _restSettingsNow;
+
   RestSettings get _restSettingsNow {
     final s = _restSettings?.call() ??
         RestSettings(
@@ -1162,7 +1164,6 @@ class ActiveSessionController extends ChangeNotifier {
     final next = setNumber + 1;
     return resolveRest(
       plan: e.rest,
-      routinePlan: e.routineRest,
       type: type,
       workingIndex: k,
       targetSets: e.target == null ? null : e.workingRows(upTo: setNumber),
@@ -1188,8 +1189,9 @@ class ActiveSessionController extends ChangeNotifier {
 
   /// What comes next, for the rest bar, the alert and the lock screen:
   /// "Bench Press · Set 3 · 8 × 60 kg" (the focused row and the values it
-  /// shows). Null when nothing is left to do.
-  String? nextUpLabel(WeightUnit unit) {
+  /// shows), or "Set 3 · 8 × 60 kg" without [withExercise]. Null when
+  /// nothing is left to do.
+  String? nextUpLabel(WeightUnit unit, {bool withExercise = true}) {
     final f = focusedExercise;
     if (f == null || workoutComplete) return null;
     final ex = exerciseOf(f);
@@ -1197,7 +1199,7 @@ class ActiveSessionController extends ChangeNotifier {
     final values = rowValues(f, row, exercise: ex);
     final name = f.nameOf(row.setNumber);
     final side = row.side == null ? '' : ', ${row.side!.label.toLowerCase()}';
-    return '${f.exercise.name} · ${name[0].toUpperCase()}${name.substring(1)}$side · '
+    return '${withExercise ? '${f.exercise.name} · ' : ''}${name[0].toUpperCase()}${name.substring(1)}$side · '
         '${values.reps} × ${unit.format(values.weightKg)}';
   }
 
@@ -1205,12 +1207,13 @@ class ActiveSessionController extends ChangeNotifier {
   /// set", box 1). Per-set values stay.
   void setRest(SessionExercise e, int seconds) => _editRest(e, e.rest.withSet(1, seconds));
 
-  /// The rest after working set [k] of [e], for this workout; null goes
-  /// back to the routine's value for it.
+  /// The rest after working set [k] of [e], for this workout; null is none
+  /// of its own: set 1's ("Same as set 1"), whatever the routine has there.
+  /// Saved back to the routine, that is a NULL there too.
   void setSetRest(SessionExercise e, int k, int? seconds) => _editRest(e, e.rest.withSet(k, seconds));
 
-  /// [e]'s "→ Next", for this workout; null goes back to the routine's,
-  /// then Settings'.
+  /// [e]'s "→ Next", for this workout; null follows Settings' "before next
+  /// exercise" ("Use app setting"), whatever the routine has.
   void setNextRest(SessionExercise e, int? seconds) => _editRest(e, e.rest.withNext(seconds));
 
   /// The workout's warm-up rest; null follows Settings.
