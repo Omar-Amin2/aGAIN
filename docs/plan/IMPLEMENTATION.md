@@ -29,6 +29,13 @@ Design details live in `docs/plan/design/*.md`, research in `docs/plan/research/
    legal review, closed testers) is built behind an interface with a fake/test
    implementation. List the remaining manual step in `docs/plan/manual-steps.md`.
 
+8. **Free at launch (owner decision, 9 Oct 2026).** The app launches fully free with no caps
+   on lifters; billing code stays dormant behind its interface (no paywall, no ProGate placed).
+   Focus is a usable product first. The Pro extras (periodized blocks, Insights+, gym
+   profiles, extra themes), an AI part, and a new final **P10 Coach** phase (coaches pay,
+   clients use the free app) are built LAST, after P5b, P7, P8 and the P9 sync work. Never
+   put an existing free feature behind Pro.
+
 ## Working rules
 
 - Repo: `/Users/omaric/Developer/workout_tracker` (git, branch `main`). **Do not commit,
