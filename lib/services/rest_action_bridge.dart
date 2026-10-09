@@ -1,0 +1,391 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:isolate';
+import 'dart:math' as math;
+import 'dart:ui';
+
+import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/widgets.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../config/app_info.dart';
+import '../config/rest_limits.dart';
+import '../state/rest_store.dart';
+import '../state/rest_timer_controller.dart' show RestPhase, RestSnapshot;
+import 'rest_alert_service.dart';
+
+/// The lock screen's rest buttons (hevy-reference §2.12; roadmap P7): on the
+/// Android countdown (1115) Complete set, +15 and Skip, and on iOS's
+/// rest-over alert Complete set.
+///
+/// A button's tap reaches the app through `flutter_local_notifications`'
+/// `ActionBroadcastReceiver` (Android) or its headless engine (iOS), which
+/// run [restNotificationBackgroundHandler] in an isolate of their own, even
+/// while the app is alive. That isolate never touches the database
+/// (sqflite belongs to the main isolate, and a locked phone may not open
+/// it). It hands the action to the main isolate's [RestActionPort] when
+/// that answers, and otherwise keeps it in `rest.actionQueue`
+/// ([RestStore.queueAction]) for `LiveWorkout` to replay once the workout
+/// is in memory again.
+enum RestActionKind {
+  complete('complete', 'Complete set'),
+  plus15('plus15', '+15'),
+  skip('skip', 'Skip');
+
+  const RestActionKind(this.id, this.label);
+
+  /// The notification action's id.
+  final String id;
+  final String label;
+
+  static RestActionKind? byId(String? id) => values.where((k) => k.id == id).firstOrNull;
+}
+
+/// What a lock-screen button acts on, carried in the notification's
+/// payload: the workout, the rest's generation
+/// (`RestTimerController.generation`, new with every rest started or
+/// skipped and with every set logged), the end time it showed, and the set
+/// it named. An action whose generation isn't the current one is stale (the
+/// set was logged in the app meanwhile, another rest started), and is
+/// dropped. A Complete set whose [next] is no longer what the workout would
+/// log is dropped too (`LiveWorkout`); +15 counts each tap once by when it
+/// was tapped ([RestAction.at], [RestSnapshot.taps]).
+@immutable
+class RestActionTarget {
+  const RestActionTarget({required this.sessionId, required this.generation, this.endsAt, this.next});
+
+  static const version = 1;
+
+  final String sessionId;
+  final int generation;
+
+  /// When the rest ends, while it counts down; null in overtime.
+  final DateTime? endsAt;
+
+  /// The set the notification named ("Bench Press · Set 3 · 8 × 60 kg"),
+  /// the one its Complete set logs; null when it named none.
+  final String? next;
+
+  String encode() => jsonEncode({
+        'v': version,
+        's': sessionId,
+        'g': generation,
+        if (endsAt != null) 'e': endsAt!.millisecondsSinceEpoch,
+        if (next != null) 'n': next,
+      });
+
+  /// Null for a payload that isn't one (another notification's, or none).
+  static RestActionTarget? decode(String? payload) {
+    if (payload == null || payload.isEmpty) return null;
+    try {
+      final json = jsonDecode(payload);
+      if (json is! Map || json['v'] != version) return null;
+      final s = json['s'];
+      final g = json['g'];
+      final e = json['e'];
+      final n = json['n'];
+      if (s is! String || g is! int) return null;
+      return RestActionTarget(
+        sessionId: s,
+        generation: g,
+        endsAt: e is int ? DateTime.fromMillisecondsSinceEpoch(e) : null,
+        next: n is String ? n : null,
+      );
+    } on FormatException {
+      return null;
+    }
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is RestActionTarget &&
+      other.sessionId == sessionId &&
+      other.generation == generation &&
+      other.endsAt?.millisecondsSinceEpoch == endsAt?.millisecondsSinceEpoch &&
+      other.next == next;
+
+  @override
+  int get hashCode => Object.hash(sessionId, generation, endsAt?.millisecondsSinceEpoch, next);
+}
+
+/// One tap on a lock-screen button: what, on which rest, and when.
+@immutable
+class RestAction {
+  const RestAction({required this.kind, required this.target, required this.at});
+
+  final RestActionKind kind;
+  final RestActionTarget target;
+
+  /// When it was tapped: a set completed from the lock screen is logged at
+  /// this time, however late it is replayed.
+  final DateTime at;
+
+  String get sessionId => target.sessionId;
+  int get generation => target.generation;
+
+  /// Null for a response that isn't a rest button's (a tap on the
+  /// notification itself, another notification).
+  static RestAction? fromResponse(NotificationResponse response, {required DateTime at}) {
+    if (response.notificationResponseType != NotificationResponseType.selectedNotificationAction) return null;
+    final kind = RestActionKind.byId(response.actionId);
+    final target = RestActionTarget.decode(response.payload);
+    if (kind == null || target == null) return null;
+    return RestAction(kind: kind, target: target, at: at);
+  }
+
+  Map<String, Object?> toJson() => {
+        'a': kind.id,
+        'p': target.encode(),
+        't': at.millisecondsSinceEpoch,
+      };
+
+  static RestAction? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final kind = RestActionKind.byId(json['a'] as String?);
+    final target = RestActionTarget.decode(json['p'] as String?);
+    final t = json['t'];
+    if (kind == null || target == null || t is! int) return null;
+    return RestAction(kind: kind, target: target, at: DateTime.fromMillisecondsSinceEpoch(t));
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is RestAction &&
+      other.kind == kind &&
+      other.target == target &&
+      other.at.millisecondsSinceEpoch == at.millisecondsSinceEpoch;
+
+  @override
+  int get hashCode => Object.hash(kind, target, at.millisecondsSinceEpoch);
+
+  @override
+  String toString() => 'RestAction(${kind.id}, ${target.sessionId}#${target.generation})';
+}
+
+/// How [deliverRestAction] got an action to the app.
+enum RestDelivery {
+  /// The main isolate took it (to act on it, or to keep it for its
+  /// workout).
+  live,
+
+  /// Nobody answered: kept in `rest.actionQueue` for the next launch, resume
+  /// or opening of the workout.
+  queued,
+}
+
+/// The name the main isolate's [RestActionPort] is registered under
+/// (`IsolateNameServer`).
+const restActionPortName = 'workout_tracker.rest_actions';
+
+/// How long the background isolate waits for the main one to answer. A
+/// mapping can outlive its isolate (the engine went with its activity), so
+/// a port that is found isn't proof anybody listens.
+const restActionAckTimeout = Duration(seconds: 2);
+
+/// The background isolate's entry point for the rest buttons, passed to
+/// the plugin's `initialize` (`onDidReceiveBackgroundNotificationResponse`).
+/// It runs in an isolate the plugin starts, so it is kept from tree-shaking
+/// and reaches the app only through [deliverRestAction].
+@pragma('vm:entry-point')
+Future<void> restNotificationBackgroundHandler(NotificationResponse response) async {
+  final action = RestAction.fromResponse(response, at: DateTime.now());
+  if (action == null) return;
+  // This isolate's own plugins (shared_preferences, the notifications).
+  WidgetsFlutterBinding.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized();
+  try {
+    await deliverRestAction(
+      action,
+      lookup: IsolateNameServer.lookupPortByName,
+      enqueue: (a) async {
+        final store = RestStore(await SharedPreferences.getInstance());
+        await store.reloadForActions();
+        await store.queueAction(a);
+        // Nothing in the app will act on it before the lifter opens it, so
+        // the lock screen follows the tap now.
+        await restActionFallback(a, store: store);
+      },
+    );
+  } catch (e) {
+    debugPrint('Couldn\'t hand over the rest action: $e');
+  }
+}
+
+/// Hands [action] to the main isolate: through the port found by [lookup],
+/// when the main isolate answers within [ackTimeout]; otherwise to
+/// [enqueue].
+Future<RestDelivery> deliverRestAction(
+  RestAction action, {
+  required SendPort? Function(String name) lookup,
+  required Future<void> Function(RestAction action) enqueue,
+  Duration ackTimeout = restActionAckTimeout,
+}) async {
+  final port = lookup(restActionPortName);
+  if (port != null) {
+    final reply = ReceivePort();
+    try {
+      port.send([action.toJson(), reply.sendPort]);
+      final answer = await reply.first.timeout(ackTimeout, onTimeout: () => false);
+      if (answer == true) return RestDelivery.live;
+    } catch (e) {
+      debugPrint('The app didn\'t take the rest action: $e');
+    } finally {
+      reply.close();
+    }
+  }
+  await enqueue(action);
+  return RestDelivery.queued;
+}
+
+/// What the lock screen does by itself for an action kept for later, so the
+/// phone is right even if the app is never opened. Only for a tap on the
+/// rest under way (`rest.active` is its workout's and `rest.generation` its
+/// generation): a tap on an older rest's notification (iOS keeps a
+/// delivered alert, Complete set and all) is dropped by the replay too.
+///
+/// - Skip takes the alarm down (the plugin already took the countdown).
+/// - +15 moves the alarm, the countdown and the stored rest 15 s on, as the
+///   timer's `plus15FromLockScreen` would (up to [RestLimits.max] left;
+///   nothing once the rest is over), the alarm only while Settings' alert
+///   switch is on. Each tap counts, even a second one on a countdown not
+///   posted again yet; the stored rest notes the tap ([RestSnapshot.taps]),
+///   so the replay, finding it taken, doesn't add it again.
+/// - Complete set takes the alarm of the rest it ends down and swaps the
+///   countdown for a note that the set is kept: the next rest's length
+///   needs the workout, which only the app reads.
+///
+/// Skip and Complete set leave the stored rest as it is: the replay ends
+/// it.
+///
+/// Android only: iOS has no countdown, and its one button (Complete set)
+/// is on an alert already delivered, so there is nothing on its lock
+/// screen to follow, and the plugin isn't started a second time in its
+/// headless engine.
+///
+/// [alerts] is a fresh [RestAlertService] by default, on this isolate's
+/// plugin (it opens no port: the main isolate's is the only one).
+Future<void> restActionFallback(
+  RestAction action, {
+  required RestStore store,
+  RestAlertService? alerts,
+}) async {
+  if (defaultTargetPlatform == TargetPlatform.iOS) return;
+  final snapshot = store.loadSnapshot();
+  if (snapshot == null ||
+      snapshot.sessionId != action.sessionId ||
+      store.restGeneration != action.generation) {
+    return;
+  }
+  final service = alerts ?? RestAlertService(PluginNotificationsGateway());
+  await service.init(sound: store.alertSound);
+  switch (action.kind) {
+    case RestActionKind.skip:
+      service
+        ..setEnd(null)
+        ..setOngoing(null);
+    case RestActionKind.plus15:
+      final end = snapshot.endsAt;
+      final now = clock.now();
+      final tap = action.at.millisecondsSinceEpoch;
+      // Only while it counts down, and once per tap.
+      if (snapshot.phase != RestPhase.running ||
+          snapshot.pausedLeft != null ||
+          end == null ||
+          !end.isAfter(now) ||
+          snapshot.taps.contains(tap)) {
+        break;
+      }
+      final left = end.difference(now) + const Duration(seconds: 15);
+      const most = Duration(seconds: RestLimits.max);
+      final capped = left > most ? most : left;
+      final later = now.add(capped);
+      final added = later.difference(end);
+      final taps = [...snapshot.taps, tap];
+      await store.writeSnapshot(RestSnapshot(
+        sessionId: snapshot.sessionId,
+        phase: RestPhase.running,
+        totalSeconds: math.max(0, snapshot.totalSeconds + (added.inMilliseconds / 1000).round()),
+        endsAt: later,
+        title: snapshot.title,
+        next: snapshot.next,
+        taps: taps.length > RestSnapshot.maxTaps ? taps.sublist(taps.length - RestSnapshot.maxTaps) : taps,
+      ));
+      final target = RestActionTarget(
+        sessionId: action.sessionId,
+        generation: action.generation,
+        endsAt: later,
+        next: snapshot.next,
+      );
+      // As Settings has the switches now, as the timer would post them.
+      if (store.alertsOn) {
+        service.setEnd(RestEndAlert(
+          endsAt: later,
+          exercise: snapshot.title,
+          next: snapshot.next,
+          inApp: false,
+          target: target,
+          canComplete: snapshot.next != null,
+        ));
+      }
+      if (store.lockScreenOn) {
+        service.setOngoing(
+            RestOngoing.resting(endsAt: later, exercise: snapshot.title, next: snapshot.next, target: target));
+      }
+    case RestActionKind.complete:
+      // "Rest over" for a rest the set ended would only mislead.
+      service
+        ..setEnd(null)
+        ..setOngoing(const RestOngoing.note(
+          title: 'Set saved',
+          body: 'It\'s logged when you open ${AppInfo.name}, with your next rest.',
+        ));
+  }
+  await service.settled;
+}
+
+/// The main isolate's end of the bridge: registered under
+/// [restActionPortName] while the app runs, it answers the background
+/// isolate (so that one doesn't queue the action too) and passes each
+/// action on ([RestAlertService.actions] holds it until `LiveWorkout`
+/// listens, early in launch).
+class RestActionPort {
+  RestActionPort({required this.onAction});
+
+  final void Function(RestAction action) onAction;
+  ReceivePort? _port;
+
+  bool get isOpen => _port != null;
+
+  /// Registers the port, replacing a mapping an earlier engine left.
+  void open() {
+    if (_port != null) return;
+    final port = ReceivePort('rest actions');
+    port.listen(_receive);
+    IsolateNameServer.removePortNameMapping(restActionPortName);
+    if (!IsolateNameServer.registerPortWithName(port.sendPort, restActionPortName)) {
+      debugPrint('Couldn\'t register the rest action port');
+    }
+    _port = port;
+  }
+
+  void _receive(Object? message) {
+    if (message is! List || message.length != 2) return;
+    final reply = message[1];
+    final action = RestAction.fromJson(message[0]);
+    if (reply is SendPort) reply.send(action != null);
+    if (action != null) onAction(action);
+  }
+
+  void close() {
+    final port = _port;
+    if (port == null) return;
+    // Only ours: another engine may have registered since.
+    if (IsolateNameServer.lookupPortByName(restActionPortName) == port.sendPort) {
+      IsolateNameServer.removePortNameMapping(restActionPortName);
+    }
+    port.close();
+    _port = null;
+  }
+}

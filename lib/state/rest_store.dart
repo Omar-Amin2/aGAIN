@@ -2,9 +2,13 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
+import 'package:shared_preferences_platform_interface/types.dart';
 
 import '../config/rest_limits.dart';
 import '../models/rest_plan.dart';
+import '../services/rest_action_bridge.dart';
+import '../services/rest_sounds.dart';
 import 'rest_timer_controller.dart';
 
 /// A workout's own rest edits (roadmap §3.9's session plan): each
@@ -56,8 +60,10 @@ class SessionRestPlan {
 }
 
 /// Everything rest keeps in prefs (roadmap §3.4): the running rest
-/// (`rest.active`), each open workout's own rest edits
-/// (`rest.sessionPlan.<id>`), and the permission flow's flags.
+/// (`rest.active`) and its generation (`rest.generation`), each open
+/// workout's own rest edits (`rest.sessionPlan.<id>`), the lock screen's
+/// taps kept for later (`rest.actionQueue`), and the permission flow's
+/// flags.
 class RestStore implements RestSnapshotStore {
   RestStore(this._prefs);
 
@@ -69,6 +75,18 @@ class RestStore implements RestSnapshotStore {
   static const exactAskedKey = 'rest.exactAsked';
   static const lateAlertSeenKey = 'rest.lateAlertSeen';
   static const permissionDeclinedKey = 'rest.permissionDeclined';
+  static const generationKey = 'rest.generation';
+  static const actionQueueKey = 'rest.actionQueue';
+
+  /// At most this many lock-screen taps wait for the app; older ones go.
+  static const maxQueuedActions = 20;
+
+  /// Settings' rest switches. `SettingsController` owns them; they are
+  /// named here so the background isolate, which has only the preferences,
+  /// reads the same keys ([alertsOn], [lockScreenOn]).
+  static const timersEnabledKey = 'settings.restTimersEnabled';
+  static const alertsKey = 'settings.restAlerts';
+  static const lockScreenKey = 'settings.restLockScreen';
 
   static String sessionPlanKey(String sessionId) => '$sessionPlanPrefix$sessionId';
 
@@ -103,6 +121,107 @@ class RestStore implements RestSnapshotStore {
     if (_prefs.getString(activeKey) == raw) return;
     _write(_prefs.setString(activeKey, raw));
   }
+
+  /// [saveSnapshot] for the background isolate, which must see the write
+  /// land before the plugin ends it.
+  Future<void> writeSnapshot(RestSnapshot snapshot) async {
+    await _prefs.setString(activeKey, jsonEncode(snapshot.toJson()));
+  }
+
+  @override
+  int get restGeneration => _prefs.getInt(generationKey) ?? 0;
+
+  @override
+  void saveRestGeneration(int generation) => _write(_prefs.setInt(generationKey, generation));
+
+  /// Whether Settings wants the end-of-rest alert (the timer and the alert
+  /// switches on), as the timer's `alertsEnabled` does.
+  bool get alertsOn => (_prefs.getBool(timersEnabledKey) ?? true) && (_prefs.getBool(alertsKey) ?? true);
+
+  /// Whether Settings wants the lock-screen countdown.
+  bool get lockScreenOn => (_prefs.getBool(timersEnabledKey) ?? true) && (_prefs.getBool(lockScreenKey) ?? true);
+
+  /// The end alert's sound and vibration, as Settings has them
+  /// ([RestAlertSound.read]): for the background isolate, which has only
+  /// the preferences.
+  RestAlertSound get alertSound => RestAlertSound.read(_prefs);
+
+  /// Reads the preferences again from the phone, for the background isolate
+  /// ([restNotificationBackgroundHandler]), whose copy can be from an
+  /// earlier tap. Never in the main isolate: a reload replaces this
+  /// isolate's whole copy with what the phone has, so a write this isolate
+  /// makes while it is on its way would be lost from the copy. The main
+  /// isolate reads only the queue past its copy ([loadQueuedActions]).
+  Future<void> reloadForActions() => _prefs.reload();
+
+  /// The prefix `SharedPreferences` stores its keys under on the phone
+  /// (the app never sets another).
+  static const _platformPrefix = 'flutter.';
+
+  /// The queue as the phone has it now, read past this isolate's copy of
+  /// the preferences. Each isolate has its own copy, read once: the main
+  /// isolate's never sees a tap the background isolate kept after launch
+  /// read it (one made while the app was starting, before its port was up,
+  /// or one the app didn't answer in time). So every read of the queue,
+  /// before acting on it or writing it back, comes from the phone.
+  Future<List<String>> _storedQueue() async {
+    const key = '$_platformPrefix$actionQueueKey';
+    final stored = await SharedPreferencesStorePlatform.instance.getAllWithParameters(
+      GetAllParameters(filter: PreferencesFilter(prefix: _platformPrefix, allowList: {key})),
+    );
+    final raw = stored[key];
+    return raw is List ? [for (final e in raw) if (e is String) e] : const [];
+  }
+
+  /// The lock-screen taps waiting for the app, oldest first, as the phone
+  /// has them now ([_storedQueue]).
+  Future<List<RestAction>> loadQueuedActions() async => [
+        for (final raw in await _storedQueue()) ?_decodeAction(raw),
+      ];
+
+  static RestAction? _decodeAction(String raw) {
+    try {
+      return RestAction.fromJson(jsonDecode(raw));
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// Keeps [action] for the app to replay, after any already waiting.
+  Future<void> queueAction(RestAction action) async {
+    final queue = [...await loadQueuedActions(), action];
+    final kept = queue.length > maxQueuedActions ? queue.sublist(queue.length - maxQueuedActions) : queue;
+    await _keepActions(kept);
+  }
+
+  /// Takes the waiting taps for [sessionId] out of the queue; the others
+  /// stay for their own workouts.
+  Future<List<RestAction>> takeQueuedActions(String sessionId) async {
+    final all = await loadQueuedActions();
+    final mine = [for (final a in all) if (a.sessionId == sessionId) a];
+    if (mine.isEmpty) return mine;
+    await _keepActions([for (final a in all) if (a.sessionId != sessionId) a]);
+    return mine;
+  }
+
+  /// Drops waiting taps of workouts not in [open].
+  Future<void> dropQueuedActionsExcept(Set<String> open) async {
+    final stored = await _storedQueue();
+    final kept = [
+      for (final raw in stored)
+        if (_decodeAction(raw) case final a? when open.contains(a.sessionId)) a,
+    ];
+    // Unreadable entries go too.
+    if (kept.length != stored.length) await _keepActions(kept);
+  }
+
+  /// Writes the queue (through this isolate's copy, which then has it
+  /// too). Each caller has just read it from the phone; a tap the other
+  /// isolate keeps between that read and this write is the one overlap left
+  /// (a few milliseconds, and only while the app starts or doesn't answer).
+  Future<void> _keepActions(List<RestAction> actions) => actions.isEmpty
+      ? _prefs.remove(actionQueueKey)
+      : _prefs.setStringList(actionQueueKey, [for (final a in actions) jsonEncode(a.toJson())]);
 
   void _write(Future<bool> write) {
     write.catchError((Object e) {
@@ -210,8 +329,9 @@ Future<void> applyRestSwitchesToLeftRest({
 /// countdown always goes: nothing is counting it now. If the rest's
 /// workout is no longer open (finished or discarded elsewhere, pruned), its
 /// alert goes too, with the snapshot. Rest edits of workouts no longer
-/// open are dropped. A rest whose workout is still open keeps its alarm:
-/// it fires on time, and reopening the workout restores the rest.
+/// open are dropped, and so are lock-screen taps kept for them. A rest whose
+/// workout is still open keeps its alarm: it fires on time, and reopening
+/// the workout restores the rest (and replays its taps, `LiveWorkout`).
 Future<void> restColdStart({
   required RestAlerts alerts,
   required RestStore store,
@@ -233,5 +353,10 @@ Future<void> restColdStart({
     await store.clearSessionPlansExcept(openSessions);
   } catch (e) {
     debugPrint('Couldn\'t clear old rest edits: $e');
+  }
+  try {
+    await store.dropQueuedActionsExcept(openSessions);
+  } catch (e) {
+    debugPrint('Couldn\'t clear old lock-screen taps: $e');
   }
 }

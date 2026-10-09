@@ -8,6 +8,7 @@ import '../../models/set_type.dart';
 import '../../services/pr_service.dart';
 import '../../services/rest_resolver.dart';
 import '../../state/active_session_controller.dart';
+import '../../state/log_with_rest.dart';
 import '../../state/rest_timer_controller.dart';
 import '../../state/settings_controller.dart';
 import '../../utils/units.dart';
@@ -17,10 +18,6 @@ import '../number_entry.dart';
 import 'pr_toast.dart';
 import 'set_labels.dart';
 import 'set_table.dart';
-
-/// The entry whose log started the rest now running, per rest timer, so
-/// undoing that log stops its rest and never one started by hand.
-final _restStartedBy = Expando<String>('restStartedBy');
 
 /// What the set dock's Log button and a row's ✓ share: logs [row] of
 /// [item] (its current row when null), starts the rest it calls for
@@ -37,7 +34,7 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
   final rest = context.read<RestTimerController>();
   // Null while the previous set is still saving, or for a row already
   // logged: a double tap logs once.
-  final outcome = row == null ? c.logNext(item) : c.logRow(item, row);
+  final outcome = logWithRest(c, rest, item, row: row, unit: context.read<SettingsController>().unit);
   if (outcome == null) return;
   final entry = outcome.entry;
   final records = outcome.records;
@@ -49,28 +46,8 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
     }
     if (outcome.resumed) _announce(context, 'Workout resumed');
   }
-  final decision = outcome.decision;
-  final started = entry != null && decision != null && decision.startsTimer;
-  if (started) {
-    rest.start(
-      decision.seconds,
-      // From the tap, not from when the write or this frame got here.
-      startedAt: entry.loggedAt,
-      title: item.exercise.name,
-      next: c.nextUpLabel(context.read<SettingsController>().unit),
-      decision: decision,
-      subject: item,
-    );
-    _restStartedBy[rest] = entry.id;
-  } else if (entry != null) {
-    // Single-side sets go straight to the other side, rest after both.
-    rest.skip();
-  }
   final error = await outcome.saved;
-  if (error != null && context.mounted) {
-    if (started && _restStartedBy[rest] == entry.id) rest.skip();
-    showSnack(context, error);
-  }
+  if (error != null && context.mounted) showSnack(context, error);
 }
 
 /// A personal record: the heavy haptic, the toast and the announcement
@@ -101,7 +78,7 @@ void startRestByHand(
   String? next,
   Object? subject,
 }) {
-  _restStartedBy[rest] = null;
+  restStartedBy[rest] = null;
   final planned = decision != null && decision.startsTimer;
   final byHand = [seconds, rest.defaultSeconds].whereType<int>().firstWhere((s) => s > RestLimits.off,
       orElse: () => RestLimits.fallback);
@@ -139,8 +116,8 @@ Future<void> undoLastLog(BuildContext context) async {
   final undone = c.undoLastLog();
   if (undone == null) return;
   HapticFeedback.selectionClick();
-  if (rest.isActive && _restStartedBy[rest] == undone.entry.id) {
-    _restStartedBy[rest] = null;
+  if (rest.isActive && restStartedBy[rest] == undone.entry.id) {
+    restStartedBy[rest] = null;
     rest.skip();
   }
   final view = View.maybeOf(context);

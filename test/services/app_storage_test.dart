@@ -211,6 +211,12 @@ void main() {
       await prefs.setBool(RestStore.lateAlertSeenKey, true);
       await prefs.setBool(RestStore.permissionDeclinedKey, true);
       await prefs.setStringList(NudgeQueue.kRequested, ['lateRestAlerts']);
+      // P7's: the rest-over sound and vibration, the lock screen's kept
+      // taps and the rest generation.
+      await prefs.setString('settings.restSound', 'bell');
+      await prefs.setBool('settings.restVibrate', false);
+      await prefs.setStringList(RestStore.actionQueueKey, ['{}']);
+      await prefs.setInt(RestStore.generationKey, 3);
 
       await eraser.eraseAll();
 

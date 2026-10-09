@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:workout_tracker/services/rest_alert_service.dart';
+import 'package:workout_tracker/services/rest_sounds.dart';
 
 /// Stands in for the notification plugin under [RestAlertService], with an
 /// OS whose state ([pending], [ongoing]) tests can inspect.
@@ -20,6 +22,33 @@ class FakeNotificationsGateway implements NotificationsGateway {
 
   /// The ongoing countdown on show, by id.
   final ongoing = <int, ({DateTime endsAt, String title, String body, Duration timeout})>{};
+
+  /// Each pending alert's sound, payload and whether it offers Complete set
+  /// (iOS's category), by id.
+  final sounds = <int, RestAlertSound>{};
+  final payloads = <int, String?>{};
+  final completeActions = <int, bool>{};
+
+  /// The countdown's payload and buttons (id and label), by id.
+  final ongoingPayloads = <int, String?>{};
+  final ongoingActions = <int, List<(RestActionKind, String)>>{};
+
+  /// Notes shown in the countdown's place, by id.
+  final notes = <int, ({String title, String body, Duration timeout})>{};
+
+  /// Previews played, by sound.
+  final previews = <RestAlertSound>[];
+
+  /// The Android channels the app has (ids), as the OS keeps them: P4's
+  /// pair by default, as on a phone upgrading from it.
+  final androidChannels = <String>{'rest_timer', 'rest_timer_inapp', 'rest_countdown'};
+
+  /// Each [useChannels], apart from [log] (the alerts' own calls):
+  /// `phone`, `bell still`.
+  final channelLog = <String>[];
+
+  /// What [initialize] was handed for taps reaching the main isolate.
+  void Function(NotificationResponse response)? onResponse;
 
   /// Android (exact alarms, the countdown) or iOS.
   bool android = true;
@@ -66,8 +95,18 @@ class FakeNotificationsGateway implements NotificationsGateway {
   bool get isAndroid => android;
 
   @override
-  Future<void> initialize() async {
+  Future<void> initialize({void Function(NotificationResponse response)? onResponse}) async {
     if (initError != null) throw initError!;
+    this.onResponse = onResponse;
+  }
+
+  @override
+  Future<void> useChannels(RestAlertSound sound) async {
+    final wanted = {for (final c in RestChannels.forSound(sound)) c.id};
+    channelLog.add('${sound.sound.id}${sound.vibrate ? '' : ' still'}');
+    androidChannels
+      ..removeWhere((id) => RestChannels.isOurs(id) && !wanted.contains(id))
+      ..addAll(wanted);
   }
 
   @override
@@ -105,6 +144,9 @@ class FakeNotificationsGateway implements NotificationsGateway {
     required String body,
     required bool exact,
     required bool inApp,
+    required RestAlertSound sound,
+    String? payload,
+    bool completeAction = false,
   }) async {
     log.add('schedule ${exact ? 'exact' : 'inexact'} ${_time(at)} ${inApp ? 'in-app' : 'heads-up'}');
     await scheduleGate?.future;
@@ -114,6 +156,9 @@ class FakeNotificationsGateway implements NotificationsGateway {
     }
     pending[id] = at;
     channels[id] = inApp ? 'in-app' : 'heads-up';
+    sounds[id] = sound;
+    payloads[id] = payload;
+    completeActions[id] = completeAction;
   }
 
   @override
@@ -123,9 +168,32 @@ class FakeNotificationsGateway implements NotificationsGateway {
     required String title,
     required String body,
     required Duration timeout,
+    String? payload,
+    List<(RestActionKind, String)> actions = const [],
   }) async {
     log.add('ongoing ${_time(endsAt)}');
     ongoing[id] = (endsAt: endsAt, title: title, body: body, timeout: timeout);
+    ongoingPayloads[id] = payload;
+    ongoingActions[id] = actions;
+    notes.remove(id);
+  }
+
+  @override
+  Future<void> showNote({
+    required int id,
+    required String title,
+    required String body,
+    required Duration timeout,
+  }) async {
+    log.add('note $title');
+    ongoing.remove(id);
+    notes[id] = (title: title, body: body, timeout: timeout);
+  }
+
+  @override
+  Future<void> preview({required int id, required RestAlertSound sound}) async {
+    log.add('preview ${sound.sound.id}');
+    previews.add(sound);
   }
 
   @override
@@ -134,6 +202,12 @@ class FakeNotificationsGateway implements NotificationsGateway {
     pending.remove(id);
     channels.remove(id);
     ongoing.remove(id);
+    sounds.remove(id);
+    payloads.remove(id);
+    completeActions.remove(id);
+    ongoingPayloads.remove(id);
+    ongoingActions.remove(id);
+    notes.remove(id);
   }
 
   @override

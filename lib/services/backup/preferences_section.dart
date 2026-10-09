@@ -19,8 +19,9 @@ class PreferencePolicy {
   /// - `settings.*`: theme, light or dark, backdrop, unit, rest alerts,
   ///   rest timers on or off, the lock-screen countdown, keeping the screen
   ///   awake in a workout (`settings.keepScreenAwake`), the one-line rest
-  ///   bar (`settings.compactRestBar`), week start, what sets pre-fill from
-  ///   and the rating scale (`SettingsController`);
+  ///   bar (`settings.compactRestBar`), the rest-over sound and vibration
+  ///   (`settings.restSound`, `settings.restVibrate`), week start, what
+  ///   sets pre-fill from and the rating scale (`SettingsController`);
   /// - `training.*`: level, onboarding, rest defaults and the feature flags
   ///   the lifter set by hand (`training.flag.<Feature.name>`)
   ///   (`TrainingProfile`);
@@ -32,10 +33,12 @@ class PreferencePolicy {
   ///   (`rest.exactAsked`), found an alert running late
   ///   (`rest.lateAlertSeen`) and had its permission card put away
   ///   (`rest.permissionDeclined`), all four also forgotten by
-  ///   `InstallMarker`; the rest under way (`rest.active`), whose alarm
-  ///   is this phone's; and an open workout's rest edits
-  ///   (`rest.sessionPlan.<id>`), which come back as the routine has them,
-  ///   like `session.order.<id>`;
+  ///   `InstallMarker`; the lock screen's taps waiting for the app
+  ///   (`rest.actionQueue`, forgotten by it too) and the rest generation
+  ///   they are checked against (`rest.generation`); the rest under way
+  ///   (`rest.active`), whose alarm is this phone's; and an open workout's
+  ///   rest edits (`rest.sessionPlan.<id>`), which come back as the
+  ///   routine has them, like `session.order.<id>`;
   /// - `library.assetVersion`: which bundled library this phone's database
   ///   has (a restore keeps the phone's library rows);
   /// - `auth.*`: the pre-guest-first login;

@@ -52,6 +52,12 @@ import 'utils/week_start.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // First of all, before the preferences are read: from here on a lock
+  // screen's rest button reaches this isolate (the service holds the tap
+  // until LiveWorkout listens) instead of the queue the background isolate
+  // keeps when nobody answers. LiveWorkout acts on it; the plugin starts
+  // with Settings' sound below.
+  final restAlerts = RestAlertService()..listenForActions();
   installPerfLog();
   // Optional cloud features start in the background and never hold up or
   // break an offline launch (see CloudBootstrap).
@@ -64,10 +70,6 @@ Future<void> main() async {
   final prefs = await SharedPreferences.getInstance();
   final photos = await PhotoService.init();
   final demos = await DemoService.init();
-  final restAlerts = RestAlertService();
-  await restAlerts.init();
-  // Nothing is counting a lock-screen countdown left by an earlier run.
-  restAlerts.setOngoing(null);
   // Hive holds small device-local documents (favorites, progress photos);
   // SQLite the relational data, SharedPreferences the settings.
   await initHive();
@@ -100,6 +102,12 @@ Future<void> main() async {
   // Listens to the profile: the effort scale follows the level until picked.
   final settings = SettingsController(prefs,
       defaultWeekStart: await WeekStart.deviceDefault(), training: training);
+  // The alerts start with Settings' sound (its channels exist before any
+  // alert), then follow it.
+  await restAlerts.init(sound: settings.restAlertSound);
+  linkRestSoundToSettings(settings, restAlerts);
+  // Nothing is counting a lock-screen countdown left by an earlier run.
+  restAlerts.setOngoing(null);
 
   // `flutter run --dart-define=DEMO_DATA=true`: sample data for demos.
   if (DemoSeeder.enabled) {
@@ -273,12 +281,16 @@ List<SingleChildWidget> appProviders({
       ChangeNotifierProvider.value(value: library),
       ChangeNotifierProvider.value(value: routines),
       ChangeNotifierProvider.value(value: history),
-      // The workout minimised to the tabs (H11), kept while it goes on.
+      // The workout minimised to the tabs (H11), kept while it goes on,
+      // and where the lock screen's rest buttons land: made at launch, so a
+      // tap that arrives before any screen asks for it isn't missed.
       Provider<LiveWorkout>(
+        lazy: false,
         create: (context) => LiveWorkout(context.read<HistoryStore>(),
             layouts: context.read<SettingsController>().sessionLayouts,
             // A minimised rest follows Settings' rest switches.
-            settings: context.read<SettingsController>()),
+            settings: context.read<SettingsController>(),
+            alerts: restAlerts),
         dispose: (_, live) => live.dispose(),
       ),
       ChangeNotifierProvider.value(value: goals),
@@ -297,6 +309,16 @@ List<SingleChildWidget> appProviders({
       // phone behind an interface so tests can record it.
       Provider<KeepScreenAwake>(create: (_) => KeepScreenAwake(screenAwake)),
     ];
+
+/// Keeps the rest alert's sound and vibration on Settings' choice
+/// (`settings.restSound`, `settings.restVibrate`), including after an erase
+/// or a restore reloads Settings. Returns how to stop.
+VoidCallback linkRestSoundToSettings(SettingsController settings, RestAlerts alerts) {
+  void apply() => alerts.setSound(settings.restAlertSound);
+  apply();
+  settings.addListener(apply);
+  return () => settings.removeListener(apply);
+}
 
 /// The store and the account start once the first frame is up, so neither
 /// can hold up launch. Neither shows anything by itself: no paywall and no

@@ -45,6 +45,7 @@ void main() {
     String? sessionId = 's1',
     bool Function()? alertsEnabled,
     bool Function()? lockScreenEnabled,
+    bool Function()? vibrateEnabled,
   }) {
     final alerts = FakeRestAlerts();
     final haptics = FakeHaptics();
@@ -54,6 +55,7 @@ void main() {
       alerts: alerts,
       alertsEnabled: alertsEnabled,
       lockScreenEnabled: lockScreenEnabled,
+      vibrateEnabled: vibrateEnabled,
       haptics: haptics,
       store: store,
       announce: said.add,
@@ -508,6 +510,198 @@ void main() {
       expect((store.permissionAsked, store.exactAsked), (true, true), reason: "the phone's own");
       expect(store.loadSessionPlan('open'), isNotNull,
           reason: 'a failed restore leaves its workout; the next cold start drops the rest');
+    });
+  });
+
+  group('the lock-screen buttons (P7)', () {
+    test('every rest started or skipped is a new generation, kept in the store; ±15 and pause are not', () {
+      inFakeTime((async) {
+        final t = make();
+        expect(t.rest.generation, 0);
+        t.rest.start(90);
+        expect(t.rest.generation, 1);
+        t.rest
+          ..adjust(15)
+          ..pause()
+          ..resume();
+        expect(t.rest.generation, 1, reason: 'a lock-screen +15 is counted once per tap instead');
+        t.rest.skip();
+        expect(t.rest.generation, 2);
+        // A set logged that starts no rest skips with nothing under way:
+        // the lock screen's older buttons go stale all the same.
+        t.rest.skip();
+        expect(t.rest.generation, 3);
+        expect(store.restGeneration, 3);
+        t.rest.dispose();
+      });
+    });
+
+    test('the countdown carries this rest; its buttons follow the phase and whether a set is next', () {
+      inFakeTime((async) {
+        final t = make();
+        t.rest.start(90, title: 'Bench Press', next: 'Bench Press · Set 2 · 8 × 60 kg');
+        t.rest.onLifecycle(AppLifecycleState.paused);
+        var shown = t.alerts.ongoing!;
+        expect(
+            shown.target,
+            RestActionTarget(
+              sessionId: 's1',
+              generation: 1,
+              endsAt: start.add(const Duration(seconds: 90)),
+              next: 'Bench Press · Set 2 · 8 × 60 kg',
+            ),
+            reason: 'the set its Complete set logs, named as on the notification');
+        expect([for (final (k, label) in shown.actions) '${k.id}:$label'],
+            ['complete:Complete set', 'plus15:+15', 'skip:Skip']);
+        expect(t.alerts.end!.target, shown.target);
+        expect(t.alerts.end!.canComplete, isTrue);
+
+        // Past zero, still away: the countdown is posted again without +15.
+        async.elapse(const Duration(seconds: 91));
+        shown = t.alerts.ongoing!;
+        expect(shown.overtime, isTrue);
+        expect(shown.target!.endsAt, isNull);
+        expect([for (final (k, label) in shown.actions) '${k.id}:$label'], ['complete:Complete set', 'skip:Done']);
+        t.rest.onLifecycle(AppLifecycleState.resumed);
+
+        // Nothing next (a rest by hand after the last set): no Complete set.
+        t.rest.start(60, title: 'Bench Press');
+        t.rest.onLifecycle(AppLifecycleState.paused);
+        expect([for (final (k, _) in t.alerts.ongoing!.actions) k], [RestActionKind.plus15, RestActionKind.skip]);
+        expect(t.alerts.end!.canComplete, isFalse);
+        t.rest.dispose();
+      });
+    });
+
+    test('without a workout the countdown has no buttons', () {
+      inFakeTime((async) {
+        final t = make(sessionId: null);
+        t.rest.start(90, next: 'Set 2');
+        t.rest.onLifecycle(AppLifecycleState.paused);
+        expect(t.alerts.ongoing!.actions, isEmpty);
+        t.rest.dispose();
+      });
+    });
+
+    test('Vibrate off: no buzz at zero in front, the announcement still made', () {
+      inFakeTime((async) {
+        var vibrate = false;
+        final t = make(vibrateEnabled: () => vibrate);
+        t.rest.start(30);
+        async.elapse(const Duration(seconds: 31));
+        expect(t.rest.isOvertime, isTrue);
+        expect(t.haptics.pulses, isEmpty);
+        expect(t.said, ['Rest over']);
+        vibrate = true;
+        t.rest.start(30);
+        async.elapse(const Duration(seconds: 31));
+        expect(t.haptics.pulses, hasLength(RestTimerController.pulses));
+        t.rest.dispose();
+      });
+    });
+
+    test("the lock screen's +15 counts once per tap: two taps on one countdown are 30 s, kept with the rest", () {
+      inFakeTime((async) {
+        final t = make();
+        t.rest.start(90);
+        final end = t.rest.endsAt!;
+        final first = clock.now();
+        final second = first.add(const Duration(milliseconds: 300));
+        expect(t.rest.plus15FromLockScreen(first), isTrue);
+        expect(t.rest.plus15FromLockScreen(first), isFalse, reason: 'the same tap again (the port, then the queue)');
+        // A second tap made on the same countdown before it was posted again.
+        expect(t.rest.plus15FromLockScreen(second), isTrue);
+        expect(t.rest.endsAt, end.add(const Duration(seconds: 30)));
+        expect(store.loadSnapshot()!.taps, [first.millisecondsSinceEpoch, second.millisecondsSinceEpoch]);
+
+        // A relaunch restores the rest with its taps: a replayed copy adds nothing.
+        t.rest.dispose();
+        store.saveSnapshot(
+            's1',
+            RestSnapshot(
+              sessionId: 's1',
+              phase: RestPhase.running,
+              totalSeconds: 120,
+              endsAt: end.add(const Duration(seconds: 30)),
+              taps: [first.millisecondsSinceEpoch, second.millisecondsSinceEpoch],
+            ));
+        final again = make();
+        again.rest.restore(store.loadSnapshot());
+        expect(again.rest.plus15FromLockScreen(second), isFalse);
+        expect(again.rest.endsAt, end.add(const Duration(seconds: 30)));
+        // A new rest starts with none taken.
+        again.rest.start(60);
+        expect(store.loadSnapshot()!.taps, isEmpty);
+        // Nothing while paused or once the rest is over.
+        again.rest.pause();
+        expect(again.rest.plus15FromLockScreen(clock.now()), isFalse);
+        again.rest.resume();
+        async.elapse(const Duration(seconds: 61));
+        expect(again.rest.plus15FromLockScreen(clock.now()), isFalse);
+        again.rest.dispose();
+      });
+    });
+
+    test("the rest's next set follows the workout: the countdown and the alert are posted again", () {
+      inFakeTime((async) {
+        final t = make();
+        t.rest.start(90, title: 'Bench Press', next: 'Bench Press · Set 3 · 8 × 60 kg');
+        t.rest.onLifecycle(AppLifecycleState.paused);
+        final generation = t.rest.generation;
+        t.rest.updateNext('Bench Press · Set 4 · 8 × 60 kg');
+        expect(t.alerts.ongoing!.body, 'Next: Bench Press · Set 4 · 8 × 60 kg');
+        expect(t.alerts.ongoing!.target!.next, 'Bench Press · Set 4 · 8 × 60 kg');
+        expect(t.alerts.end!.body, 'Next: Bench Press · Set 4 · 8 × 60 kg');
+        expect(t.rest.generation, generation, reason: 'the same rest');
+        expect(store.loadSnapshot()!.next, 'Bench Press · Set 4 · 8 × 60 kg');
+
+        // Nothing left to do: no Complete set any more.
+        t.rest.updateNext(null);
+        expect([for (final (k, _) in t.alerts.ongoing!.actions) k], [RestActionKind.plus15, RestActionKind.skip]);
+
+        // In overtime the alert already due is left alone (it may be late).
+        t.rest.updateNext('Squat · Set 1 · 5 × 100 kg');
+        async.elapse(const Duration(seconds: 91));
+        final due = t.alerts.end;
+        t.rest.updateNext('Squat · Set 2 · 5 × 100 kg');
+        expect(t.alerts.end, same(due));
+        expect(t.alerts.ongoing!.body, 'Next: Squat · Set 2 · 5 × 100 kg');
+
+        // Idle: nothing to say it on.
+        t.rest.skip();
+        final calls = [...t.alerts.ongoingCalls];
+        t.rest.updateNext('Squat · Set 3 · 5 × 100 kg');
+        expect(t.alerts.ongoingCalls, calls);
+        t.rest.dispose();
+      });
+    });
+
+    test('"All sets done" in the countdown\'s place only while away and idle, gone when the app is back', () {
+      inFakeTime((async) {
+        var lockScreen = true;
+        final t = make(lockScreenEnabled: () => lockScreen);
+        t.rest.showWorkoutDone();
+        expect(t.alerts.ongoing, isNull, reason: 'the app is in front');
+        t.rest.onLifecycle(AppLifecycleState.paused);
+        t.rest.showWorkoutDone();
+        final note = t.alerts.ongoing!;
+        expect((note.isNote, note.title), (true, 'All sets done'));
+        expect(note.actions, isEmpty, reason: 'no buttons');
+        expect(note.body, contains('to finish the workout'));
+        t.rest.onLifecycle(AppLifecycleState.resumed);
+        expect(t.alerts.ongoing, isNull);
+
+        // Resting, or with the lock-screen countdown off in Settings: none.
+        t.rest.start(90);
+        t.rest.onLifecycle(AppLifecycleState.paused);
+        t.rest.showWorkoutDone();
+        expect(t.alerts.ongoing!.isNote, isFalse);
+        t.rest.skip();
+        lockScreen = false;
+        t.rest.showWorkoutDone();
+        expect(t.alerts.ongoing, isNull);
+        t.rest.dispose();
+      });
     });
   });
 

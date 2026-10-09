@@ -10,7 +10,8 @@ import '../config/rest_limits.dart';
 import '../services/rest_alert_service.dart';
 import '../services/rest_resolver.dart';
 
-export '../services/rest_alert_service.dart' show RestAlerts, RestEndAlert, RestOngoing, RestPermissionStatus;
+export '../services/rest_alert_service.dart'
+    show RestAction, RestActionKind, RestActionTarget, RestAlerts, RestEndAlert, RestOngoing, RestPermissionStatus;
 
 /// Where a rest is: counting down, counting up past zero ("Go · +0:12"),
 /// or not resting.
@@ -28,9 +29,13 @@ class RestSnapshot {
     this.pausedLeft,
     this.title,
     this.next,
+    this.taps = const [],
   });
 
   static const version = 1;
+
+  /// At most this many of [taps] are kept: the newest.
+  static const maxTaps = 10;
 
   final String sessionId;
   final RestPhase phase;
@@ -50,6 +55,14 @@ class RestSnapshot {
   /// What comes next ("Bench Press · Set 3 · 8 × 60 kg").
   final String? next;
 
+  /// The lock screen's +15 taps this rest has taken, by when they were
+  /// tapped (ms since the epoch, [RestAction.at]): by the app
+  /// ([RestTimerController.plus15FromLockScreen]) or by the lock screen
+  /// itself while the app wasn't there (`restActionFallback`). The same tap
+  /// can arrive twice (from the port, then from the queue), and is taken
+  /// once; two taps are two, whatever the countdown showed.
+  final List<int> taps;
+
   Map<String, Object?> toJson() => {
         'v': version,
         'session': sessionId,
@@ -59,6 +72,7 @@ class RestSnapshot {
         'total': totalSeconds,
         'title': title,
         'next': next,
+        if (taps.isNotEmpty) 'taps': taps,
       };
 
   /// Null when [json] isn't a snapshot this build can read.
@@ -71,6 +85,7 @@ class RestSnapshot {
     final total = json['total'];
     final title = json['title'];
     final next = json['next'];
+    final taps = json['taps'];
     if (session is! String || phase == null || phase == RestPhase.idle || total is! int) return null;
     if (endsAt is! int && paused is! int) return null;
     return RestSnapshot(
@@ -81,6 +96,8 @@ class RestSnapshot {
       pausedLeft: paused is int ? Duration(milliseconds: paused) : null,
       title: title is String ? title : null,
       next: next is String ? next : null,
+      // Left out when none was taken.
+      taps: taps is List ? [for (final t in taps) if (t is int) t] : const [],
     );
   }
 }
@@ -92,6 +109,12 @@ abstract class RestSnapshotStore {
   /// Saves [snapshot] as [sessionId]'s rest; null removes it, if it is that
   /// session's.
   void saveSnapshot(String sessionId, RestSnapshot? snapshot);
+
+  /// The newest rest generation on this phone ([RestTimerController.generation]),
+  /// kept across launches so a lock-screen tap kept while the app was
+  /// closed is checked against the rest it was for.
+  int get restGeneration;
+  void saveRestGeneration(int generation);
 }
 
 /// The buzz when rest is over, behind an interface so tests can count it.
@@ -144,12 +167,15 @@ class RestTimerController extends ChangeNotifier {
     RestHaptics haptics = const SystemRestHaptics(),
     RestSnapshotStore? store,
     RestAnnouncer? announce,
+    bool Function()? vibrateEnabled,
     this.onLateAlert,
   })  : _alertsEnabled = alertsEnabled ?? _always,
         _lockScreenEnabled = lockScreenEnabled ?? _always,
+        _vibrateEnabled = vibrateEnabled ?? _always,
         _haptics = haptics,
         _store = store,
-        _announcer = announce ?? _announce;
+        _announcer = announce ?? _announce,
+        _generation = store?.restGeneration ?? 0;
 
   static bool _always() => true;
 
@@ -174,6 +200,9 @@ class RestTimerController extends ChangeNotifier {
   /// sync, so a switch applies at once ([resync]).
   final bool Function() _alertsEnabled;
   final bool Function() _lockScreenEnabled;
+
+  /// `settings.restVibrate`: the buzz at zero in front.
+  final bool Function() _vibrateEnabled;
   final RestHaptics _haptics;
   final RestSnapshotStore? _store;
   final RestAnnouncer _announcer;
@@ -198,6 +227,12 @@ class RestTimerController extends ChangeNotifier {
 
   /// The app is in front (roadmap §3.13).
   bool _visible = true;
+
+  /// See [generation].
+  int _generation;
+
+  /// The lock screen's +15 taps this rest took ([RestSnapshot.taps]).
+  final _taps = <int>[];
 
   /// The end alert as last set while counting down. It stays through
   /// overtime, so an alert running late still arrives while the app is
@@ -245,6 +280,31 @@ class RestTimerController extends ChangeNotifier {
   RestDecision? get decision => _decision;
   Object? get subject => _subject;
 
+  /// Which rest the lock screen's buttons act on: new with every [start]
+  /// and every [skip] (each set logged does one or the other, so a set
+  /// logged in the app makes an older button stale), and kept in the store
+  /// across launches. The countdown and the iOS alert carry it in their
+  /// payload ([RestActionTarget]); `LiveWorkout` drops a tap whose
+  /// generation isn't this one.
+  int get generation => _generation;
+
+  void _nextGeneration() {
+    _generation++;
+    _store?.saveRestGeneration(_generation);
+  }
+
+  /// What a lock-screen button posted now acts on; null without a workout.
+  RestActionTarget? _target() {
+    final id = sessionId;
+    if (id == null) return null;
+    return RestActionTarget(
+      sessionId: id,
+      generation: _generation,
+      endsAt: _phase == RestPhase.running && _pausedLeft == null ? _endsAt : null,
+      next: _next,
+    );
+  }
+
   /// The exercise rested after.
   String? get title => _title;
 
@@ -288,6 +348,8 @@ class RestTimerController extends ChangeNotifier {
     final from = startedAt == null || startedAt.isAfter(now) ? now : startedAt;
     final length = math.min(seconds, RestLimits.max);
     _cancelPulses();
+    _nextGeneration();
+    _taps.clear();
     _phase = RestPhase.running;
     _startedAt = from;
     _endsAt = from.add(Duration(seconds: length));
@@ -305,8 +367,12 @@ class RestTimerController extends ChangeNotifier {
   }
 
   /// Ends the rest (Skip, Done, the next set): back to idle, the alert
-  /// cancelled.
+  /// cancelled. Always a new [generation], even with no rest under way: a
+  /// set logged that starts no rest still makes the lock screen's older
+  /// buttons stale (iOS keeps a delivered alert, Complete set and all).
   void skip() {
+    if (_disposed) return;
+    _nextGeneration();
     if (_phase == RestPhase.idle) return;
     _toIdle();
   }
@@ -328,6 +394,47 @@ class RestTimerController extends ChangeNotifier {
     }
     _sync();
     _notify();
+  }
+
+  /// The lock screen's +15, tapped at [tappedAt]: 15 s more while counting
+  /// down, once per tap. The same tap can reach the app twice (the port
+  /// answered late, so the background isolate queued it too), or after the
+  /// lock screen followed it by itself while the app wasn't there
+  /// (`restActionFallback`, which notes it in the snapshot); each tap taken
+  /// is kept with the rest ([RestSnapshot.taps]), so neither adds it again.
+  /// Two taps are 30 s, even on the same countdown before it was posted
+  /// again. Returns whether it added the time.
+  bool plus15FromLockScreen(DateTime tappedAt) {
+    if (_disposed || _phase != RestPhase.running || _pausedLeft != null) return false;
+    final id = tappedAt.millisecondsSinceEpoch;
+    if (_taps.contains(id)) return false;
+    _taps.add(id);
+    if (_taps.length > RestSnapshot.maxTaps) _taps.removeAt(0);
+    adjust(15);
+    return true;
+  }
+
+  /// What comes next changed during the rest (another row or exercise
+  /// focused, a set added, a value or the unit changed): the lock-screen
+  /// countdown and the alert say [next] from now on, so their Complete set
+  /// logs the set they show (`LiveWorkout` follows the workout). An alert
+  /// already due (overtime) is left as it is: posting it again would cancel
+  /// one that is running late. Nothing while idle: the next rest says it.
+  void updateNext(String? next) {
+    if (_disposed || _phase == RestPhase.idle || next == _next) return;
+    _next = next;
+    if (_phase == RestPhase.running && _pausedLeft == null) _endAlert = _countdownAlert();
+    _sync();
+  }
+
+  /// The lock screen's Complete set logged the workout's last set while the
+  /// app is away, and no rest follows: the countdown's place says so ("All
+  /// sets done · Open … to finish", no buttons; design/rest.md §11.1)
+  /// rather than going blank. It goes when the app is back, as the countdown
+  /// would.
+  void showWorkoutDone() {
+    if (_disposed || _visible || _phase != RestPhase.idle || !_lockScreenEnabled()) return;
+    alerts?.setOngoing(RestOngoing.workoutDone());
   }
 
   /// The workout is paused (P3's Pause), and the rest with it: the time
@@ -433,6 +540,9 @@ class RestTimerController extends ChangeNotifier {
     _length = _initial = snapshot.totalSeconds;
     _title = snapshot.title;
     _next = snapshot.next;
+    _taps
+      ..clear()
+      ..addAll(snapshot.taps);
     if (paused != null) {
       _phase = RestPhase.running;
       _pausedLeft = paused;
@@ -463,17 +573,30 @@ class RestTimerController extends ChangeNotifier {
   RestEndAlert? _countdownAlert() {
     final end = _endsAt;
     if (_phase != RestPhase.running || _pausedLeft != null || end == null) return null;
-    return RestEndAlert(endsAt: end, exercise: _title, next: _next, inApp: _visible);
+    return RestEndAlert(
+      endsAt: end,
+      exercise: _title,
+      next: _next,
+      inApp: _visible,
+      target: _target(),
+      // There is a set to log from the alert (iOS's Complete set).
+      canComplete: _next != null,
+    );
   }
 
+  /// The lock-screen countdown, with its buttons: Complete set while there
+  /// is a next set ([next]), +15 while counting down, and Skip (Done in
+  /// overtime).
   RestOngoing? _ongoing() {
     final end = _endsAt;
     if (_visible || end == null || _phase == RestPhase.idle || _pausedLeft != null) return null;
     if (!_lockScreenEnabled()) return null;
-    return RestOngoing(
+    return RestOngoing.resting(
       endsAt: end,
-      title: _title == null ? 'Resting' : 'Resting · $_title',
-      body: _next == null ? 'Your next set is up when this ends.' : 'Next: $_next',
+      exercise: _title,
+      next: _next,
+      target: _target(),
+      overtime: _phase == RestPhase.overtime,
     );
   }
 
@@ -488,6 +611,7 @@ class RestTimerController extends ChangeNotifier {
       totalSeconds: _length,
       title: _title,
       next: _next,
+      taps: [..._taps],
     );
   }
 
@@ -522,12 +646,15 @@ class RestTimerController extends ChangeNotifier {
     _notifyIfShownChanged();
   }
 
-  /// Rest over with the app in front: the buzz, and the announcement.
+  /// Rest over with the app in front: the buzz (unless vibration is off in
+  /// Settings), and the announcement.
   void _restOver() {
     _cancelPulses();
-    _haptics.pulse();
-    for (var i = 1; i < pulses; i++) {
-      _pulseTimers.add(Timer(pulseGap * i, _haptics.pulse));
+    if (_vibrateEnabled()) {
+      _haptics.pulse();
+      for (var i = 1; i < pulses; i++) {
+        _pulseTimers.add(Timer(pulseGap * i, _haptics.pulse));
+      }
     }
     _announcer(_next == null ? 'Rest over' : 'Rest over. Next: $_next');
   }
@@ -540,6 +667,7 @@ class RestTimerController extends ChangeNotifier {
     _endAlert = null;
     _decision = null;
     _subject = null;
+    _taps.clear();
     _stopTicker();
     _sync();
     _notify();

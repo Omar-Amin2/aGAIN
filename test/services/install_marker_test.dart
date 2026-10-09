@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workout_tracker/services/install_marker.dart';
 import 'package:workout_tracker/services/rest_permission_flow.dart';
+import 'package:workout_tracker/services/rest_sounds.dart';
 import 'package:workout_tracker/state/rest_store.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 
@@ -60,10 +61,15 @@ void main() {
       RestStore.permissionDeclinedKey: true,
       RestStore.activeKey: '{}',
       RestStore.sessionPlanKey('open'): '{}',
+      // P7: taps the other phone's lock screen kept, and the generation.
+      RestStore.actionQueueKey: ['{}'],
+      RestStore.generationKey: 9,
       'settings.restTimersEnabled': false,
       'settings.restLockScreen': false,
       'settings.keepScreenAwake': false,
       'settings.compactRestBar': true,
+      'settings.restSound': 'chime',
+      'settings.restVibrate': false,
     });
     expect(await InstallMarker.resetIfNewInstall(restored, dir), isTrue);
     final store = RestStore(restored);
@@ -72,10 +78,14 @@ void main() {
     expect(restored.containsKey(RestStore.activeKey), isTrue,
         reason: 'restColdStart and the timer read it as after any relaunch');
     expect(restored.containsKey(RestStore.sessionPlanKey('open')), isTrue);
+    expect(restored.containsKey(RestStore.actionQueueKey), isFalse,
+        reason: "taps on the other phone's lock screen are that phone's");
+    expect(store.restGeneration, 9, reason: 'it only grows, so an old button never matches a new rest');
     final settings = SettingsController(restored);
     expect((settings.restTimersEnabled, settings.restLockScreen, settings.keepScreenAwake), (false, false, false),
         reason: "the lifter's choices travel");
     expect(settings.compactRestBar, isTrue);
+    expect(settings.restAlertSound, const RestAlertSound(RestSound.chime, vibrate: false));
   });
 
   test('the notification prompt is asked at most once per install', () async {

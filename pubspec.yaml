@@ -40,6 +40,11 @@ dependencies:
   path_provider: ^2.1.5
   image_picker: ^1.2.1
   shared_preferences: ^2.5.3
+  # Already in the tree under shared_preferences: RestStore reads the lock
+  # screen's queue (`rest.actionQueue`) from the platform, past this
+  # isolate's cached copy, which never sees what the background isolate
+  # writes (decisions.md, P7 rest part 1 review fixes).
+  shared_preferences_platform_interface: ^2.4.1
   uuid: ^4.6.0
   crypto: ^3.0.7
   intl: ^0.20.2

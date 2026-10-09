@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:workout_tracker/models/feature.dart';
@@ -14,6 +15,7 @@ import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
 import 'package:workout_tracker/services/rest_permission_flow.dart';
+import 'package:workout_tracker/services/rest_sounds.dart';
 import 'package:workout_tracker/state/live_workout.dart';
 import 'package:workout_tracker/state/rest_store.dart';
 import 'package:workout_tracker/state/rest_timer_controller.dart';
@@ -469,6 +471,150 @@ void main() {
     });
   });
 
+  group('the sound and vibration (P7)', () {
+    Finder soundRow(String sound) => valueRow('Sound, $sound, change');
+    final picker = find.byType(RestSoundPicker);
+
+    Future<void> openPicker(WidgetTester tester, String current) async {
+      await openRestSettings(tester);
+      await reveal(tester, soundRow(current));
+      await tester.tap(soundRow(current));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets("Sound opens the picker; a tap picks and plays it; the alerts follow", (tester) async {
+      final app = await pumpApp(tester);
+      await openPicker(tester, 'Phone\'s default');
+      expect(find.text('Rest-over sound'), findsOneWidget);
+      expect(find.descendant(of: picker, matching: find.byType(RadioListTile<RestSound>)),
+          findsNWidgets(RestSound.values.length));
+      for (final s in RestSound.values) {
+        expect(find.descendant(of: picker, matching: find.text(s.label)), findsOneWidget, reason: s.label);
+      }
+
+      // The sound already picked plays too (a radio row alone would do
+      // nothing), and stays picked.
+      await tester.tap(find.descendant(of: picker, matching: find.text('Phone\'s default')));
+      await tester.pumpAndSettle();
+      expect(app.alerts.previews, [const RestAlertSound(RestSound.phone)]);
+      expect(app.settings.restSound, RestSound.phone);
+
+      await tester.tap(find.descendant(of: picker, matching: find.text('Round bell')));
+      await tester.pumpAndSettle();
+      expect(app.settings.restSound, RestSound.roundBell);
+      expect(app.prefs.getString('settings.restSound'), 'round_bell');
+      expect(app.alerts.previews.last, const RestAlertSound(RestSound.roundBell), reason: 'heard, through the alert');
+      expect(app.alerts.sound, const RestAlertSound(RestSound.roundBell), reason: 'the next alert uses it');
+      expect(find.textContaining('Nothing to hear'), findsNothing);
+
+      // Another one: still open, so sounds can be compared; tapped again,
+      // heard again.
+      await tester.tap(find.descendant(of: picker, matching: find.text('Plates')));
+      await tester.pumpAndSettle();
+      expect(app.alerts.previews.last.sound, RestSound.plates);
+      await tester.tap(find.descendant(of: picker, matching: find.text('Plates')));
+      await tester.pumpAndSettle();
+      expect([for (final p in app.alerts.previews) p.sound],
+          [RestSound.phone, RestSound.roundBell, RestSound.plates, RestSound.plates]);
+      expect(app.settings.restSound, RestSound.plates, reason: 'never unpicked');
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(picker, findsNothing);
+      expect(soundRow('Plates'), findsOneWidget);
+
+      // Kept, and read back after a reload.
+      app.settings.reload();
+      expect(app.settings.restAlertSound, const RestAlertSound(RestSound.plates));
+    });
+
+    testWidgets('says why there is nothing to hear when notifications are off', (tester) async {
+      final app = await pumpApp(tester);
+      app.alerts.previewPlays = false;
+      await openPicker(tester, 'Phone\'s default');
+      await tester.tap(find.descendant(of: picker, matching: find.text('Chime')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Nothing to hear'), findsOneWidget);
+      expect(app.settings.restSound, RestSound.chime, reason: 'picked all the same');
+      // A screen reader says it as it appears (the focus stays on the row).
+      expect(
+          find.ancestor(
+              of: find.textContaining('Nothing to hear'),
+              matching: find.byWidgetPredicate((w) => w is Semantics && w.properties.liveRegion == true)),
+          findsOneWidget);
+    });
+
+    for (final key in ['settings.restAlerts', 'settings.restTimersEnabled']) {
+      testWidgets('Sound is greyed out with $key off', (tester) async {
+        await pumpApp(tester, prefs: {key: false});
+        await openRestSettings(tester);
+        await reveal(tester, soundRow('Phone\'s default'));
+        await tester.tap(soundRow('Phone\'s default'), warnIfMissed: false);
+        await tester.pumpAndSettle();
+        expect(picker, findsNothing);
+        expect(tester.getSemantics(soundRow('Phone\'s default')), isSemantics(isEnabled: false, isButton: true));
+      });
+    }
+
+    testWidgets('Vibrate persists and reaches the alerts', (tester) async {
+      final app = await pumpApp(tester);
+      await openRestSettings(tester);
+      expect(switchTile(tester, 'Vibrate').value, isTrue);
+      expect(inSection(find.text('When rest is over, in the app and on the lock screen')), findsOneWidget);
+      await tapSwitch(tester, 'Vibrate');
+      expect(app.settings.restVibrate, isFalse);
+      expect(app.prefs.getBool('settings.restVibrate'), isFalse);
+      expect(app.alerts.sound, const RestAlertSound(RestSound.phone, vibrate: false));
+    });
+
+    testWidgets('with Vibrate off, a workout\'s rest ends without the buzz', (tester) async {
+      final haptics = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'HapticFeedback.vibrate') haptics.add(call.arguments as String);
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+      await FakeClock().run(() async {
+        final s = await pumpSession(tester, prefs: {'settings.restVibrate': false});
+        await tester.tap(find.text('Log set 1'));
+        await tester.pump();
+        haptics.clear();
+        await tester.pump(const Duration(seconds: 91));
+        expect(s.rest.isOvertime, isTrue);
+        expect(haptics.where((h) => h == 'HapticFeedbackType.heavyImpact'), isEmpty);
+        s.rest.skip();
+      });
+    });
+
+    testWidgets("iOS: Vibrate says the locked phone follows its own settings", (tester) async {
+      await pumpApp(tester);
+      await openRestSettings(tester);
+      await reveal(tester, inSection(find.text('Vibrate')));
+      expect(inSection(find.textContaining('iOS follows its Sounds & Haptics settings')), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('the picker at 200% on a 360 × 640 phone, and its tap targets', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final semantics = tester.ensureSemantics();
+      await pumpApp(tester, size: const Size(360, 640));
+      await openPicker(tester, 'Phone\'s default');
+      for (final s in RestSound.values) {
+        final row = find.descendant(of: picker, matching: find.text(s.label));
+        await tester.ensureVisible(row);
+        await tester.pumpAndSettle();
+        expect(tester.getRect(row).right, lessThanOrEqualTo(360), reason: s.label);
+      }
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await tester.ensureVisible(find.text('Done'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      semantics.dispose();
+      // A RenderFlex overflow would have failed the test by now.
+    });
+  });
+
   testWidgets('iOS: no Exact timing and no lock-screen countdown (Android notifications)', (tester) async {
     final app = await pumpApp(tester);
     app.alerts.exactApplies = false;
@@ -603,6 +749,8 @@ void main() {
         valueRow('Rest before the next exercise, 2 minutes 30 seconds, change'),
         inSection(find.text('Alert when rest ends')),
         find.text(notAskedLine),
+        valueRow('Sound, Phone\'s default, change'),
+        inSection(find.text('Vibrate')),
         inSection(find.text('Exact timing')),
         inSection(find.text('Lock-screen countdown')),
       ]) {
@@ -636,6 +784,7 @@ void main() {
           inSection(find.text('Rest timer')),
           inSection(find.text('Warm-up rest')),
           inSection(find.text('Alert when rest ends')),
+          valueRow('Sound, Phone\'s default, change'),
           inSection(find.text('Lock-screen countdown')),
         ]) {
           await reveal(tester, f);

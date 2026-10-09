@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/experience_level.dart';
 import '../services/nudge_queue.dart';
 import '../services/prefill_policy.dart';
+import '../services/rest_sounds.dart';
 import '../theme/app_palette.dart';
 import '../theme/backdrop.dart';
 import '../utils/units.dart';
@@ -54,6 +55,8 @@ class SettingsController extends ChangeNotifier {
     _restLockScreen = _prefs.getBool(_kRestLockScreen) ?? true;
     _keepScreenAwake = _prefs.getBool(_kKeepScreenAwake) ?? true;
     _compactRestBar = _prefs.getBool(_kCompactRestBar) ?? false;
+    _restSound = RestSound.byId(_prefs.getString(RestAlertSound.soundKey));
+    _restVibrate = _prefs.getBool(RestAlertSound.vibrateKey) ?? true;
     final week = _prefs.getInt(_kWeekStart);
     _weekStart = WeekStart.isValid(week) ? week! : _defaultWeekStart;
     _prefillFrom = PrefillFrom.fromName(_prefs.getString(_kPrefillFrom));
@@ -71,9 +74,9 @@ class SettingsController extends ChangeNotifier {
   static const _kTheme = 'settings.theme';
   static const _kUnit = 'settings.unit';
   static const _kBackdrop = 'settings.backdrop';
-  static const _kRestAlerts = 'settings.restAlerts';
-  static const _kRestTimersEnabled = 'settings.restTimersEnabled';
-  static const _kRestLockScreen = 'settings.restLockScreen';
+  static const _kRestAlerts = RestStore.alertsKey;
+  static const _kRestTimersEnabled = RestStore.timersEnabledKey;
+  static const _kRestLockScreen = RestStore.lockScreenKey;
   static const _kKeepScreenAwake = 'settings.keepScreenAwake';
   static const _kCompactRestBar = 'settings.compactRestBar';
   static const _kWeekStart = 'settings.weekStart';
@@ -105,6 +108,8 @@ class SettingsController extends ChangeNotifier {
   late bool _restLockScreen;
   late bool _keepScreenAwake;
   late bool _compactRestBar;
+  late RestSound _restSound;
+  late bool _restVibrate;
   late int _weekStart;
   late PrefillFrom _prefillFrom;
   /// The scale the lifter picked; null until they pick one.
@@ -178,6 +183,32 @@ class SettingsController extends ChangeNotifier {
     notifyListeners();
     await _prefs.setBool(_kCompactRestBar, on);
   }
+
+  /// The sound at the end of a rest (`settings.restSound`, Settings › Rest
+  /// timer › Sound): the phone's own by default, as before there was a
+  /// choice. It plays through the alert's notification only (H22).
+  RestSound get restSound => _restSound;
+
+  Future<void> setRestSound(RestSound sound) async {
+    if (sound == _restSound) return;
+    _restSound = sound;
+    notifyListeners();
+    await _prefs.setString(RestAlertSound.soundKey, sound.id);
+  }
+
+  /// Whether the end of a rest vibrates (`settings.restVibrate`, on by
+  /// default): the timer's pulses in the app, the alert's channel on
+  /// Android. iOS vibrates its alerts as its own settings say.
+  bool get restVibrate => _restVibrate;
+
+  Future<void> setRestVibrate(bool on) async {
+    _restVibrate = on;
+    notifyListeners();
+    await _prefs.setBool(RestAlertSound.vibrateKey, on);
+  }
+
+  /// [restSound] and [restVibrate] together, as the alerts take them.
+  RestAlertSound get restAlertSound => RestAlertSound(_restSound, vibrate: _restVibrate);
 
   /// Rest's own prefs: the running rest, each open workout's rest edits,
   /// the permission flow's flags. It reads prefs on each call, so it holds

@@ -1,0 +1,10 @@
+# Release signing for Google Play (the upload key). Copy this file to
+# android/key.properties (git-ignored, never committed) and fill it in; see
+# docs/plan/manual-steps.md, "P7 (rest, part 1)", for making the key.
+#
+# Without android/key.properties a release build is signed with the debug key and
+# Gradle prints a warning: fine for `flutter run --release`, refused by Play.
+storeFile=/absolute/path/to/upload-keystore.jks
+storePassword=
+keyAlias=upload
+keyPassword=
