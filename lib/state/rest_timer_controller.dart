@@ -29,6 +29,7 @@ class RestSnapshot {
     this.pausedLeft,
     this.title,
     this.next,
+    this.completable = true,
     this.taps = const [],
   });
 
@@ -55,6 +56,12 @@ class RestSnapshot {
   /// What comes next ("Bench Press · Set 3 · 8 × 60 kg").
   final String? next;
 
+  /// Whether [next] can be logged as it shows, so the lock screen offers
+  /// Complete set for it ([RestTimerController.completable]): false for a
+  /// set the workout can't log yet (a hold planned by time with 0 reps).
+  /// Kept only when false, so a snapshot from before it reads as true.
+  final bool completable;
+
   /// The lock screen's +15 taps this rest has taken, by when they were
   /// tapped (ms since the epoch, [RestAction.at]): by the app
   /// ([RestTimerController.plus15FromLockScreen]) or by the lock screen
@@ -72,6 +79,7 @@ class RestSnapshot {
         'total': totalSeconds,
         'title': title,
         'next': next,
+        if (!completable) 'complete': false,
         if (taps.isNotEmpty) 'taps': taps,
       };
 
@@ -96,6 +104,7 @@ class RestSnapshot {
       pausedLeft: paused is int ? Duration(milliseconds: paused) : null,
       title: title is String ? title : null,
       next: next is String ? next : null,
+      completable: json['complete'] != false,
       // Left out when none was taken.
       taps: taps is List ? [for (final t in taps) if (t is int) t] : const [],
     );
@@ -222,6 +231,7 @@ class RestTimerController extends ChangeNotifier {
   int _length = 0;
   String? _title;
   String? _next;
+  bool _completable = true;
   RestDecision? _decision;
   Object? _subject;
 
@@ -311,6 +321,12 @@ class RestTimerController extends ChangeNotifier {
   /// What comes next.
   String? get next => _next;
 
+  /// Whether [next] can be logged as it shows: the lock screen offers
+  /// Complete set (the countdown's button, iOS's alert) only then. A hold
+  /// planned by time with 0 reps can't be, while the workout logs reps
+  /// only (schema v6, `TimedSets`): its rest keeps +15 and Skip.
+  bool get completable => _next != null && _completable;
+
   Duration get _left {
     final paused = _pausedLeft;
     if (paused != null) return paused;
@@ -340,6 +356,7 @@ class RestTimerController extends ChangeNotifier {
     DateTime? startedAt,
     String? title,
     String? next,
+    bool completable = true,
     RestDecision? decision,
     Object? subject,
   }) {
@@ -358,6 +375,7 @@ class RestTimerController extends ChangeNotifier {
     _length = length;
     _title = title;
     _next = next;
+    _completable = completable;
     _decision = decision;
     _subject = subject;
     _endAlert = _countdownAlert();
@@ -417,12 +435,14 @@ class RestTimerController extends ChangeNotifier {
   /// What comes next changed during the rest (another row or exercise
   /// focused, a set added, a value or the unit changed): the lock-screen
   /// countdown and the alert say [next] from now on, so their Complete set
-  /// logs the set they show (`LiveWorkout` follows the workout). An alert
-  /// already due (overtime) is left as it is: posting it again would cancel
-  /// one that is running late. Nothing while idle: the next rest says it.
-  void updateNext(String? next) {
-    if (_disposed || _phase == RestPhase.idle || next == _next) return;
+  /// logs the set they show (`LiveWorkout` follows the workout), offered
+  /// only while [completable]. An alert already due (overtime) is left as
+  /// it is: posting it again would cancel one that is running late. Nothing
+  /// while idle: the next rest says it.
+  void updateNext(String? next, {bool completable = true}) {
+    if (_disposed || _phase == RestPhase.idle || (next == _next && completable == _completable)) return;
     _next = next;
+    _completable = completable;
     if (_phase == RestPhase.running && _pausedLeft == null) _endAlert = _countdownAlert();
     _sync();
   }
@@ -540,6 +560,7 @@ class RestTimerController extends ChangeNotifier {
     _length = _initial = snapshot.totalSeconds;
     _title = snapshot.title;
     _next = snapshot.next;
+    _completable = snapshot.completable;
     _taps
       ..clear()
       ..addAll(snapshot.taps);
@@ -580,13 +601,13 @@ class RestTimerController extends ChangeNotifier {
       inApp: _visible,
       target: _target(),
       // There is a set to log from the alert (iOS's Complete set).
-      canComplete: _next != null,
+      canComplete: completable,
     );
   }
 
   /// The lock-screen countdown, with its buttons: Complete set while there
-  /// is a next set ([next]), +15 while counting down, and Skip (Done in
-  /// overtime).
+  /// is a next set that can be logged ([completable]), +15 while counting
+  /// down, and Skip (Done in overtime).
   RestOngoing? _ongoing() {
     final end = _endsAt;
     if (_visible || end == null || _phase == RestPhase.idle || _pausedLeft != null) return null;
@@ -595,6 +616,7 @@ class RestTimerController extends ChangeNotifier {
       endsAt: end,
       exercise: _title,
       next: _next,
+      completable: _completable,
       target: _target(),
       overtime: _phase == RestPhase.overtime,
     );
@@ -611,6 +633,7 @@ class RestTimerController extends ChangeNotifier {
       totalSeconds: _length,
       title: _title,
       next: _next,
+      completable: _completable,
       taps: [..._taps],
     );
   }

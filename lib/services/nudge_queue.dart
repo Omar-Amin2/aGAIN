@@ -19,6 +19,11 @@ enum Nudge {
   /// The level-up suggestion (P5), on the summary only.
   levelUp,
 
+  /// "Pick your level" (P5), on Home, for an install from before levels
+  /// that was put on Intermediate without being asked
+  /// (`TrainingProfile.legacyIntroPending`). Until it is answered.
+  levelPick,
+
   /// The store rating prompt, on the summary only.
   rating,
 

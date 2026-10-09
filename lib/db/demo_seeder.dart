@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
+import '../models/body_measurement.dart';
 import '../models/experience_level.dart';
 import '../models/goal.dart';
 import '../models/import_batch.dart';
@@ -18,6 +19,7 @@ import '../state/favorites_store.dart';
 import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
 import '../utils/units.dart';
+import 'repositories/body_measurement_repository.dart';
 import 'repositories/exercise_repository.dart';
 import 'repositories/goal_repository.dart';
 import 'repositories/routine_repository.dart';
@@ -43,10 +45,26 @@ class DemoSeeder {
   /// starts from a list. Ids missing from the library are skipped.
   static const favoriteIds = ['seed-bench-press', 'seed-back-squat', 'fedb-Dumbbell_Lunges'];
 
+  /// The folder Push Day and Pull Day are filed in.
+  static const upperFolder = 'Upper body';
+
+  /// The demo lifter's answers in Training settings: four days a week (the
+  /// weekly goal, which the days slider then moves) at a gym.
+  static const daysPerWeek = 4;
+  static const equipment = EquipmentAccess.gym;
+
+  /// The demo lifter's body weight (kg), oldest first, two weeks apart; the
+  /// last is this morning's.
+  static const weighIns = [82.4, 82.0, 81.6, 81.1];
+
   /// Seeds an empty database and returns true; returns false, changing
   /// nothing, once there are routines. With [settings] and [training], the
-  /// lifter is also named [displayName] and onboarded at [level]; with
-  /// [favorites], [favoriteIds] are starred.
+  /// lifter is also named [displayName] and onboarded at [level], training
+  /// [daysPerWeek] at a gym; with [favorites], [favoriteIds] are starred.
+  ///
+  /// No program runs: the course demo starts Push Day from Up next, and a
+  /// program's days would lead it. "Starter plans" in the Routines tab's ⋯
+  /// starts one live.
   Future<bool> seedIfEmpty({
     DateTime? now,
     SettingsController? settings,
@@ -78,11 +96,17 @@ class DemoSeeder {
           nextRestSeconds: nextRest,
         );
 
-    final push = Routine(id: _uuid.v4(), name: 'Push Day', createdAt: today);
+    // Push and Pull filed in a folder, so the Routines tab shows a folder
+    // section (hevy-reference H15) beside "My routines". Folders change no
+    // order: Up next still rotates Push, Leg, Pull.
+    final push = Routine(id: _uuid.v4(), name: 'Push Day', createdAt: today, folder: upperFolder);
     final legs = Routine(
         id: _uuid.v4(), name: 'Leg Day', createdAt: today.subtract(const Duration(days: 1)));
     final pull = Routine(
-        id: _uuid.v4(), name: 'Pull Day', createdAt: today.subtract(const Duration(days: 2)));
+        id: _uuid.v4(),
+        name: 'Pull Day',
+        createdAt: today.subtract(const Duration(days: 2)),
+        folder: upperFolder);
     final plans = {
       push: [
         // P4's per-set rest: 3:00 after each set, 3:30 after the heavy
@@ -234,13 +258,27 @@ class DemoSeeder {
     }
 
     final goals = GoalRepository(_db);
-    await goals.insert(
-        Goal(id: _uuid.v4(), type: GoalType.weeklySessionCount, targetValue: 4));
+    await goals.insert(Goal(
+        id: _uuid.v4(), type: GoalType.weeklySessionCount, targetValue: daysPerWeek.toDouble()));
     await goals.insert(Goal(
         id: _uuid.v4(),
         type: GoalType.targetOneRepMax,
         targetValue: 140,
         targetExerciseId: 'seed-back-squat'));
+
+    // A weigh-in every other week, drifting down, so the body-weight
+    // history (and bodyweight volume, logging.md §17) has something to
+    // show. No random calls, so the demo's numbers stay the same.
+    final body = BodyMeasurementRepository(_db);
+    for (final (i, kg) in weighIns.indexed) {
+      final day = today.subtract(Duration(days: (weighIns.length - 1 - i) * 14));
+      await body.insert(BodyMeasurement(
+        id: _uuid.v4(),
+        kind: MeasurementKind.weight,
+        value: kg,
+        measuredAt: DateTime(day.year, day.month, day.day, 7, 30),
+      ));
+    }
 
     if (favorites != null) {
       for (final id in favoriteIds) {
@@ -249,6 +287,8 @@ class DemoSeeder {
     }
 
     await settings?.setDisplayName(displayName);
+    await training?.setDaysPerWeek(daysPerWeek);
+    await training?.setEquipment(equipment);
     await training?.completeOnboarding(level: level);
     return true;
   }

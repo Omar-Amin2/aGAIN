@@ -70,6 +70,11 @@ void main() {
       'settings.compactRestBar': true,
       'settings.restSound': 'chime',
       'settings.restVibrate': false,
+      // P5a's (main into p7): the lifter's, so a restored phone keeps them.
+      'training.level': 'beginner',
+      'training.onboardedAt': 1,
+      'training.daysPerWeek': 4,
+      'training.flag.restControls': true,
     });
     expect(await InstallMarker.resetIfNewInstall(restored, dir), isTrue);
     final store = RestStore(restored);
@@ -86,6 +91,10 @@ void main() {
         reason: "the lifter's choices travel");
     expect(settings.compactRestBar, isTrue);
     expect(settings.restAlertSound, const RestAlertSound(RestSound.chime, vibrate: false));
+    expect([for (final k in ['training.level', 'training.onboardedAt', 'training.daysPerWeek']) restored.get(k)],
+        ['beginner', 1, 4],
+        reason: 'the level and onboarding are the lifter\'s: no second onboarding');
+    expect(restored.getBool('training.flag.restControls'), isTrue);
   });
 
   test('the notification prompt is asked at most once per install', () async {

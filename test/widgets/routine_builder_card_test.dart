@@ -11,6 +11,7 @@ import 'package:workout_tracker/widgets/buttons.dart';
 import '../support/builder.dart';
 import '../support/fonts.dart';
 import '../support/harness.dart';
+import '../support/workouts.dart';
 
 /// The routine builder's card as the workout's card (hevy-reference H16):
 /// SET · KG · REPS rows, warm-ups through the set-type sheet (H2) with the
@@ -233,7 +234,7 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('without builderAdvanced the REPS header is a label and a range shows read-only',
+  testWidgets('without builderAdvanced the REPS header offers no range and a range shows read-only',
       (tester) async {
     final app = await open(tester, [benchItem(repsMax: 12)], prefs: {'training.level': 'beginner'});
     expect(inCard(bench, 'Reps or a rep range for $bench'), findsNothing);
@@ -250,23 +251,92 @@ void main() {
     expect(find.text('Rest between sets'), findsOneWidget, reason: 'restControls is still off');
   });
 
-  testWidgets('a new exercise starts at 3 × 10 at 0, no warm-ups', (tester) async {
-    final app = await open(tester, [benchItem()]);
+  /// Adds [name] to the open builder through the picker.
+  Future<void> addExercise(WidgetTester tester, String name) async {
     await tester.tap(find.text('Add exercises'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(curl));
+    // Under Recent too, once it was done.
+    await tester.tap(find.text(name).first);
     await tester.pump();
     await tester.tap(find.text('Add 1 exercise'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(builderCard(curl));
-    expect(find.descendant(of: builderCard(curl), matching: find.text('10')), findsNWidgets(3));
+    await tester.ensureVisible(builderCard(name));
+  }
+
+  Finder inCurl(String text) => find.descendant(of: builderCard(curl), matching: find.text(text));
+
+  // New items follow the level (roadmap §4.4, `TrainingDefaults.newItem`
+  // through `newRoutineItem`); P4 had 3 × 10 at 0 for everyone.
+  testWidgets('a new exercise starts at the level\'s targets: Intermediate 3 × 8–12, the weight '
+      'left at 0, no warm-ups', (tester) async {
+    final app = await open(tester, [benchItem()]);
+    await addExercise(tester, curl);
+    expect(inCurl('8–12'), findsNWidgets(3), reason: 'not a big lift: 8–12');
+    expect(inCurl('0'), findsNWidgets(3), reason: 'no history: 0, for the lifter to type over');
     expect(warmupRows(curl), 0);
-    expect(find.descendant(of: builderCard(curl), matching: find.text('Rest 1:30')), findsOneWidget);
+    expect(inCurl('Rest 1:30'), findsOneWidget, reason: "Intermediate's rest for other exercises");
     await save(tester);
     final items = app.routines.itemsFor(routineId);
     expect(items.last.exerciseId, 'seed-bicep-curl');
-    expect([items.last.targetSets, items.last.targetReps, items.last.targetWeight], [3, 10, 0]);
+    expect([items.last.targetSets, items.last.targetReps, items.last.targetRepsMax, items.last.targetWeight],
+        [3, 8, 12, 0]);
     expect(items.last.id, isNot(''), reason: 'a new id');
+  });
+
+  testWidgets("a Beginner's new exercise is 3 × 10 at the equipment's start weight", (tester) async {
+    final app = await open(tester, [benchItem()], prefs: {'training.level': 'beginner'});
+    await addExercise(tester, curl);
+    expect(inCurl('10'), findsNWidgets(3));
+    expect(inCurl('5'), findsNWidgets(3), reason: 'a dumbbell starts at 5 kg');
+    await save(tester);
+    final last = app.routines.itemsFor(routineId).last;
+    expect([last.targetSets, last.targetReps, last.targetRepsMax, last.targetWeight], [3, 10, null, 5]);
+  });
+
+  testWidgets('an Advanced big lift is 3 × 5–8 @ RPE 8 at the last top set', (tester) async {
+    final app = await pumpApp(tester, prefs: {'training.level': 'advanced'}, size: const Size(390, 1600));
+    // Last time: 8 × 40 kg (logExercises' set).
+    await logExercises(app, ['seed-back-squat'], ago: const Duration(days: 2));
+    await app.routines.save(Routine(id: routineId, name: 'Push', createdAt: DateTime(2026)), [benchItem()]);
+    unawaited(openRoutineBuilder(tester.element(find.byType(MainShell)), routine: app.routines.find(routineId)));
+    await tester.pumpAndSettle();
+    await addExercise(tester, 'Back Squat');
+    final squatCard = builderCard('Back Squat');
+    expect(find.descendant(of: squatCard, matching: find.text('5–8')), findsNWidgets(3));
+    expect(find.descendant(of: squatCard, matching: find.text('40')), findsNWidgets(3));
+    expect(find.descendant(of: squatCard, matching: find.text('Rest 1:30')), findsOneWidget,
+        reason: "an existing routine's own rest goes to new exercises (P4's panel), not Settings'");
+    await save(tester);
+    final last = app.routines.itemsFor(routineId).last;
+    expect([last.targetReps, last.targetRepsMax, last.targetRpe, last.targetWeight], [5, 8, 8.0, 40]);
+  });
+
+  // The flag, not the level, shapes a new item: without Advanced targets
+  // the builder can't set or clear a range, so it starts as a fixed count.
+  testWidgets('Advanced targets off at Intermediate: a new exercise is a fixed count, and typed reps '
+      'stay one count', (tester) async {
+    final app = await open(tester, [benchItem()], prefs: {'training.flag.builderAdvanced': false});
+    await addExercise(tester, curl);
+    expect(inCurl('8'), findsNWidgets(3), reason: "8–12's bottom");
+    expect(inCurl('8–12'), findsNothing);
+    expect(inCard(curl, 'Reps or a rep range for $curl'), findsNothing);
+    expect(inCard(curl, 'About the rep range for $curl'), findsNothing, reason: 'no range to explain');
+    await setReps(tester, curl, '10');
+    expect(inCurl('10'), findsNWidgets(3));
+    await save(tester);
+    final last = app.routines.itemsFor(routineId).last;
+    expect([last.targetReps, last.targetRepsMax, last.targetRpe], [10, null, null]);
+  });
+
+  testWidgets('Advanced targets off at Advanced: a big lift is 3 × 5 with no hidden target RPE',
+      (tester) async {
+    final app = await open(tester, [benchItem()],
+        prefs: {'training.level': 'advanced', 'training.flag.builderAdvanced': false});
+    await addExercise(tester, 'Back Squat');
+    expect(find.descendant(of: builderCard('Back Squat'), matching: find.text('5')), findsNWidgets(3));
+    await save(tester);
+    final last = app.routines.itemsFor(routineId).last;
+    expect([last.targetReps, last.targetRepsMax, last.targetRpe], [5, null, null]);
   });
 
   testWidgets('every control on the cards meets the tap-target and label guidelines',
@@ -275,5 +345,23 @@ void main() {
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+  });
+
+  testWidgets("a Beginner's read-only range: the REPS header says what it means and meets the "
+      'guidelines', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await open(tester, [benchItem(repsMax: 12)], prefs: {'training.level': 'beginner'});
+    expect(inCard(bench, 'Reps or a rep range for $bench'), findsNothing);
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    await tapInCard(tester, bench, 'About the rep range for $bench');
+    expect(find.text('Each set aims for 8–12 reps: add reps up to 12, then add weight.'), findsOneWidget);
+    expect(find.text('Change in Training settings'), findsOneWidget);
+    await tester.tapAt(const Offset(195, 40));
+    await tester.pumpAndSettle();
+    expect(find.text('Change in Training settings'), findsNothing, reason: 'dismissed, nothing changed');
+    expect(inBench('8–12'), findsNWidgets(3));
+    semantics.dispose();
   });
 }

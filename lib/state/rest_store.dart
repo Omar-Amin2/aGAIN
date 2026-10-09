@@ -204,6 +204,24 @@ class RestStore implements RestSnapshotStore {
     return mine;
   }
 
+  /// The workout a waiting Complete set will log a set in: one tapped on
+  /// the rest under way (`rest.active` is its workout's, `rest.generation`
+  /// its generation) while its next set could be logged
+  /// ([RestSnapshot.completable]), so the replay logs it once the workout
+  /// opens (`LiveWorkout`) and Android's lock screen said "Set saved"
+  /// (`restActionFallback`). Launch keeps that workout open even with no
+  /// set stored yet (`SessionRepository.pruneEmptySessions`,
+  /// `HistoryStore`): a rest started by hand before its first set, or a
+  /// set deleted while its rest ran. Empty when there is none.
+  Future<Set<String>> workoutsAwaitingSet() async {
+    final snapshot = loadSnapshot();
+    if (snapshot == null || !snapshot.completable) return const {};
+    final generation = restGeneration;
+    final waiting = (await loadQueuedActions()).any((a) =>
+        a.kind == RestActionKind.complete && a.sessionId == snapshot.sessionId && a.generation == generation);
+    return waiting ? {snapshot.sessionId} : const {};
+  }
+
   /// Drops waiting taps of workouts not in [open].
   Future<void> dropQueuedActionsExcept(Set<String> open) async {
     final stored = await _storedQueue();

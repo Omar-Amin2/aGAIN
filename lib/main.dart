@@ -31,6 +31,7 @@ import 'services/legacy_auth_migration.dart';
 import 'services/photo_service.dart';
 import 'services/rest_alert_service.dart';
 import 'services/rest_permission_flow.dart';
+import 'services/routine_sections.dart';
 import 'services/routine_share.dart';
 import 'services/screen_awake.dart';
 import 'services/temporary_files.dart';
@@ -45,6 +46,7 @@ import 'state/live_workout.dart';
 import 'state/pro_controller.dart';
 import 'state/progress_photo_store.dart';
 import 'state/rest_store.dart';
+import 'state/routine_sections_store.dart';
 import 'state/routine_store.dart';
 import 'state/settings_controller.dart';
 import 'state/training_profile.dart';
@@ -70,11 +72,13 @@ Future<void> main() async {
   final prefs = await SharedPreferences.getInstance();
   final photos = await PhotoService.init();
   final demos = await DemoService.init();
-  // Hive holds small device-local documents (favorites, progress photos);
-  // SQLite the relational data, SharedPreferences the settings.
+  // Hive holds small device-local documents (favorites, progress photos,
+  // the Routines tab's collapsed sections); SQLite the relational data,
+  // SharedPreferences the settings.
   await initHive();
   final favorites = await FavoritesStore.open();
   final progressPhotos = await ProgressPhotoStore.open(photos.documents);
+  final routineSections = await RoutineSectionsStore.open();
 
   final exerciseRepo = ExerciseRepository(db);
   final routineRepo = RoutineRepository(db);
@@ -83,8 +87,11 @@ Future<void> main() async {
   final profileRepo = ProfileRepository(db);
 
   // Drop sessions that were started but had nothing logged, and workouts
-  // that have been in Recently deleted for 30 days.
-  await sessionRepo.pruneEmptySessions();
+  // that have been in Recently deleted for 30 days. A workout whose set
+  // the lock screen took while the app was closed stays, set or not: it is
+  // logged when the workout opens.
+  final awaitingSet = await RestStore(prefs).workoutsAwaitingSet();
+  await sessionRepo.pruneEmptySessions(keep: awaitingSet);
   await sessionRepo.purgeDeleted();
 
   // Installs from before guest-first keep their name and rest, and skip
@@ -117,7 +124,9 @@ Future<void> main() async {
 
   final library = LibraryStore(exerciseRepo, photos);
   final routines = RoutineStore(routineRepo);
-  final history = HistoryStore(sessionRepo);
+  // Read again: a phone restored from another one forgot that phone's taps
+  // (InstallMarker), and its workout kept above is pruned next launch.
+  final history = HistoryStore(sessionRepo, awaitingSet: await settings.rest.workoutsAwaitingSet());
   final goals = GoalStore(goalRepo);
   // Pro shows from the cached entitlement at once; the store starts after
   // the first frame and never holds up launch (see ProController).
@@ -143,6 +152,8 @@ Future<void> main() async {
   // on a merge or delete moves or drops its star.
   await favorites.prune(library.byId.keys);
   linkFavoritesToLibrary(library, favorites);
+  // Collapsed sections of programs and folders that are gone.
+  await routineSections.prune(RoutineSection.keysFor(routines.routines, routines.programs));
 
   final csvExport = CsvExportService(db);
   final importService = ImportService(db);
@@ -167,6 +178,7 @@ Future<void> main() async {
     temporaryFiles: const TemporaryFiles(),
     favorites: favorites,
     progressPhotos: progressPhotos,
+    routineSections: routineSections,
   );
   // A rest left by an earlier run, whose alarm cold start kept for a
   // workout still open (a minimised one's goes with `LiveWorkout.end`).
@@ -189,11 +201,11 @@ Future<void> main() async {
   }());
 
   // Keep demos for every exercise in a saved routine ready for offline use.
-  demos.prefetch({
+  unawaited(demos.prefetch({
     for (final r in routines.routines)
       for (final i in routines.itemsFor(r.id))
         if (library.find(i.exerciseId) != null) library.find(i.exerciseId)!,
-  });
+  }));
 
   runApp(
     MultiProvider(
@@ -219,6 +231,7 @@ Future<void> main() async {
         backup: backup,
         favorites: favorites,
         progressPhotos: progressPhotos,
+        routineSections: routineSections,
       ),
       child: const WorkoutTrackerApp(),
     ),
@@ -250,6 +263,7 @@ List<SingleChildWidget> appProviders({
   required BackupService backup,
   required FavoritesStore favorites,
   required ProgressPhotoStore progressPhotos,
+  required RoutineSectionsStore routineSections,
   FileSharer fileSharer = const SystemFileSharer(),
   DocumentPicker documentPicker = const SystemDocumentPicker(),
   RoutineShareFiles routineFiles = const RoutineShareFiles(),
@@ -276,6 +290,7 @@ List<SingleChildWidget> appProviders({
       // Views listen to the boxes themselves (`favorites.listenable()`).
       Provider.value(value: favorites),
       Provider.value(value: progressPhotos),
+      Provider.value(value: routineSections),
       ChangeNotifierProvider.value(value: settings),
       ChangeNotifierProvider.value(value: training),
       ChangeNotifierProvider.value(value: library),
@@ -290,6 +305,8 @@ List<SingleChildWidget> appProviders({
             layouts: context.read<SettingsController>().sessionLayouts,
             // A minimised rest follows Settings' rest switches.
             settings: context.read<SettingsController>(),
+            // Its "Next: …" follows the level's fresh drafts too (P5a).
+            training: context.read<TrainingProfile>(),
             alerts: restAlerts),
         dispose: (_, live) => live.dispose(),
       ),

@@ -151,8 +151,9 @@ class _RoutineRestSheet extends StatelessWidget {
 ///   after each set of every exercise after asking, and keeps every
 ///   per-set value;
 /// - without (Beginners), "Rest between sets", which sets the rest after
-///   each set of every exercise as it moves, and never touches a per-set
-///   value.
+///   each set of every exercise resting the routine's time as it moves.
+///   The [ownRest] exercises with a time of their own (a starter program's
+///   1:00 on the crunch) keep it, and it never touches a per-set value.
 ///
 /// [bigLiftSeconds] is Settings' rest for big lifts while new exercises
 /// still follow Settings and it differs from [seconds] (new big lifts
@@ -164,6 +165,7 @@ class RoutineRestPanel extends StatelessWidget {
     required this.beginner,
     required this.exercises,
     required this.onChanged,
+    this.ownRest = 0,
     this.onApplyAll,
     this.bigLiftSeconds,
   });
@@ -173,6 +175,10 @@ class RoutineRestPanel extends StatelessWidget {
 
   /// Exercises in the routine (Apply to all's count).
   final int exercises;
+
+  /// A Beginner's exercises that keep a rest of their own when
+  /// "Rest between sets" moves.
+  final int ownRest;
   final ValueChanged<int> onChanged;
 
   /// Intermediate and Advanced only.
@@ -187,12 +193,16 @@ class RoutineRestPanel extends StatelessWidget {
         style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15));
     final detail = big != null
         ? 'Big lifts get ${formatDuration(big)}, from Settings.'
-        : beginner
-            ? 'After each set of every exercise in this routine.'
-            : null;
+        : !beginner
+            ? null
+            : switch (ownRest) {
+                0 => 'After each set of every exercise in this routine.',
+                1 => 'After each set. 1 exercise keeps its own rest.',
+                final n => 'After each set. $n exercises keep their own rest.',
+              };
     final stepper = RestStepper(
       seconds: seconds,
-      subject: beginner ? 'every exercise' : 'new exercises',
+      subject: beginner ? 'this routine' : 'new exercises',
       onChanged: onChanged,
     );
     final label = Column(

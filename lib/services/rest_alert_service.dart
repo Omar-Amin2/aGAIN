@@ -108,11 +108,14 @@ class RestOngoing {
   /// The countdown of a rest after [exercise] with [next] to come
   /// ("Resting · Bench Press", "Next: Bench Press · Set 3 · 8 × 60 kg"),
   /// worded in this one place for the timer and the background isolate.
-  /// Complete set is offered when there is a next set.
+  /// Complete set is offered when there is a next set and it can be logged
+  /// as it shows ([completable]: not a hold planned by time with 0 reps,
+  /// which the workout can't log yet).
   factory RestOngoing.resting({
     required DateTime endsAt,
     String? exercise,
     String? next,
+    bool completable = true,
     RestActionTarget? target,
     bool overtime = false,
   }) =>
@@ -122,7 +125,7 @@ class RestOngoing {
         body: next == null ? 'Your next set is up when this ends.' : 'Next: $next',
         target: target,
         overtime: overtime,
-        canComplete: next != null,
+        canComplete: next != null && completable,
       );
 
   /// When the rest ends; null for a note.

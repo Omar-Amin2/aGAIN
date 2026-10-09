@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
 import 'package:path/path.dart' as p;
@@ -8,10 +9,13 @@ import 'package:uuid/uuid.dart';
 
 import '../config/app_info.dart';
 import '../config/rest_limits.dart';
+import '../config/timed_sets.dart';
 import '../models/exercise.dart';
+import '../models/exercise_tracking.dart';
 import '../models/experience_level.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
+import '../models/set_plan.dart';
 import '../utils/units.dart';
 import '../utils/validators.dart';
 import 'import/exercise_matcher.dart';
@@ -49,6 +53,11 @@ class SharedExercise {
     this.rpe,
     this.progression,
     this.supersetGroup,
+    this.tracking = ExerciseTracking.weightReps,
+    this.durationSeconds,
+    this.distanceM,
+    this.setPlan,
+    this.trainingMaxKg,
   });
 
   /// Library ids (`seed-`, `fedb-`) are the same exercise on every phone; a
@@ -71,14 +80,52 @@ class SharedExercise {
   final ProgressionRule? progression;
   final int? supersetGroup;
 
-  /// "1 warm-up + 3 × 8–12 at 60 kg, rest 2:00".
+  /// How the exercise is logged on the sharer's phone, so one created on
+  /// this phone logs the same way.
+  final ExerciseTracking tracking;
+
+  /// A timed or distance target (then [reps] is 0).
+  final int? durationSeconds;
+  final double? distanceM;
+
+  /// Reps, AMRAP sets and percentages set by set (5/3/1, GZCLP).
+  final SetPlan? setPlan;
+
+  /// What [setPlan]'s percentages are of: the sharer's own number, so like
+  /// [weightKg] it goes only when they include their weights.
+  final double? trainingMaxKg;
+
+  /// Whether version 1 of the format can't hold it: a timed or distance
+  /// target, a set plan or a training max (schema v6).
+  bool get needsVersion2 =>
+      durationSeconds != null || distanceM != null || setPlan != null || trainingMaxKg != null;
+
+  /// "1 warm-up + 3 × 8–12 at 60 kg, rest 2:00", "3 × 1:00, rest 1:30",
+  /// "3 sets of 5 · 5 · 5+ at 85% of 100 kg, rest 3:00".
   String describe(WeightUnit unit) {
     final range = repsMax != null && repsMax! > reps ? '$reps–$repsMax' : '$reps';
     final warmup = warmupSets > 0 ? '${plural(warmupSets, 'warm-up')} + ' : '';
     final kg = weightKg ?? 0;
     final weight = kg > 0 ? ' at ${formatNumber(unit.fromKg(kg))} ${unit.label}' : '';
     final rest = restSeconds == 0 ? 'no rest' : 'rest ${formatDuration(restSeconds)}';
-    return '$warmup$sets × $range$weight, $rest';
+    final plan = setPlan;
+    if (plan != null) {
+      final top = plan.sets.map((s) => s.percent ?? 0).fold(0.0, (a, b) => a > b ? a : b);
+      final tm = trainingMaxKg;
+      final load = top <= 0
+          ? weight
+          : ' at ${formatNumber(top)}%${tm == null ? '' : ' of ${formatNumber(unit.fromKg(tm))} ${unit.label}'}';
+      return '$warmup${plural(plan.length, 'set')} of ${plan.repsSummary}$load, $rest';
+    }
+    final what = reps > 0
+        ? range
+        : [
+            if (distanceM case final m?)
+              '${formatNumber(unit == WeightUnit.kg ? m / 1000 : m / 1609.344)} '
+                  '${unit == WeightUnit.kg ? 'km' : 'mi'}',
+            if (durationSeconds case final t?) formatDuration(t),
+          ].join(' in ');
+    return '$warmup$sets × $what$weight, $rest';
   }
 }
 
@@ -104,7 +151,12 @@ class SharedRoutine {
   final bool includesWeights;
 
   static const format = 'workout_tracker_routine';
-  static const version = 1;
+
+  /// The newest version this build reads and writes. A routine version 1
+  /// can hold is still written as 1, so older phones can add it; version 2
+  /// (schema v6) adds timed and distance targets, set plans and training
+  /// maxes, which an older build would quietly turn into reps.
+  static const version = 2;
   static const extension = '.wtroutine';
   static const mimeType = 'application/json';
   static const textPrefix = 'wtr1:';
@@ -140,14 +192,22 @@ class SharedRoutine {
               rpe: i.targetRpe,
               progression: i.progression,
               supersetGroup: i.supersetGroup,
+              tracking: e.tracking,
+              durationSeconds: i.targetDurationSeconds,
+              distanceM: i.targetDistanceM,
+              setPlan: i.setPlan,
+              trainingMaxKg: includeWeights ? i.trainingMaxKg : null,
             ),
       ],
     );
   }
 
+  /// The version [toJson] writes: 1 unless an exercise needs 2.
+  int get writtenVersion => exercises.any((e) => e.needsVersion2) ? 2 : 1;
+
   Map<String, Object?> toJson() => {
         'format': format,
-        'version': version,
+        'version': writtenVersion,
         'name': name,
         'weights': includesWeights,
         'exercises': [
@@ -168,6 +228,11 @@ class SharedRoutine {
               if (e.rpe != null) 'rpe': e.rpe,
               if (e.progression != null) 'progression': e.progression!.dbName,
               if (e.supersetGroup != null) 'superset': e.supersetGroup,
+              if (e.tracking != ExerciseTracking.weightReps) 'tracking': e.tracking.dbName,
+              if (e.durationSeconds != null) 'duration_seconds': e.durationSeconds,
+              if (e.distanceM != null) 'distance_m': e.distanceM,
+              if (e.setPlan != null) 'set_plan': e.setPlan!.toJson(),
+              if (e.trainingMaxKg != null) 'training_max_kg': e.trainingMaxKg,
             },
         ],
       };
@@ -281,8 +346,29 @@ class SharedRoutine {
     if (name == null || sets == null || reps == null) {
       throw const RoutineShareException('This shared routine is damaged.');
     }
-    final r = reps.clamp(1, Validators.maxCount);
+    final seconds = _int(e['duration_seconds']);
+    final duration = seconds != null && seconds > 0
+        ? math.min(seconds, ExerciseTracking.maxDurationSeconds)
+        : null;
+    final meters = e['distance_m'];
+    final distance = meters is num && meters.isFinite && meters > 0
+        ? math.min(meters.toDouble(), ExerciseTracking.maxDistanceM)
+        : null;
+    // 0 reps only for a timed or distance target (the item's metric CHECK).
+    final r = reps <= 0 && (duration != null || distance != null)
+        ? 0
+        : reps.clamp(1, Validators.maxCount);
+    // Until the builder and the workout screen take such a target
+    // ([TimedSets]), it is refused as a newer version is: turning it into
+    // reps would plan a 45 s plank as 1 rep.
+    if (r == 0 && !TimedSets.enabled) {
+      throw const RoutineShareException(
+          'This routine has timed or distance targets, which this version of ${AppInfo.name} '
+          "can't plan yet. Update the app, then add it.",
+          tooNew: true);
+    }
     final repsMax = _int(e['reps_max']);
+    final tm = e['training_max_kg'];
     final weight = e['weight_kg'];
     final rpe = e['rpe'];
     final rest = _int(e['rest_seconds']);
@@ -313,6 +399,13 @@ class SharedRoutine {
       rpe: rpe is num && rpe >= 5 && rpe <= 10 ? rpe.toDouble() : null,
       progression: ProgressionRule.fromDbName(e['progression']),
       supersetGroup: superset != null && superset >= 0 ? superset : null,
+      tracking: ExerciseTracking.fromDbName(e['tracking']) ?? ExerciseTracking.weightReps,
+      durationSeconds: duration,
+      distanceM: distance,
+      setPlan: SetPlan.fromJson(e['set_plan']),
+      trainingMaxKg: weights && tm is num && tm > 0 && tm <= Validators.maxWeight
+          ? tm.toDouble()
+          : null,
     );
   }
 }
@@ -360,6 +453,7 @@ class RoutineShareImport {
           MuscleGroups.all.contains(s.muscleGroup) ? s.muscleGroup : match.suggestion.muscleGroup,
       equipment:
           EquipmentTypes.all.contains(s.equipment) ? s.equipment : match.suggestion.equipment,
+      tracking: s.tracking,
     );
     final known = s.exerciseId == null ? null : byId[s.exerciseId];
     if (known != null) return PlannedExercise(shared: s, exercise: known, create: spec);
@@ -403,6 +497,10 @@ class RoutineShareImport {
         targetRpe: s.rpe,
         progression: s.progression,
         supersetGroup: s.supersetGroup,
+        targetDurationSeconds: s.durationSeconds,
+        targetDistanceM: s.distanceM,
+        setPlan: s.setPlan,
+        trainingMaxKg: s.trainingMaxKg,
       ));
     }
     return (made, items);

@@ -1,7 +1,9 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:uuid/uuid.dart';
 
 import 'library_seed.dart';
 import 'schema.dart';
@@ -20,9 +22,14 @@ import 'seed_data.dart';
 ///   Firestore collections later.
 /// * Tables, columns and indexes are declared once, in `schema.dart`.
 class DatabaseHelper {
-  DatabaseHelper._(this.db, {bool appliedLibrary = false}) : _appliedLibrary = appliedLibrary;
+  DatabaseHelper._(this.db, {bool appliedLibrary = false, this.upgradeReport})
+      : _appliedLibrary = appliedLibrary;
 
   final Database db;
+
+  /// What opening did to bring an older database up to date; null when it
+  /// was already current or just created.
+  final UpgradeReport? upgradeReport;
 
   /// Whether opening created or upgraded the database and, in doing so,
   /// applied the library it was given (rows, details and metadata).
@@ -77,6 +84,7 @@ class DatabaseHelper {
     final f = factory ?? databaseFactory;
     final dbPath = path ?? p.join(await f.getDatabasesPath(), fileName);
     var appliedLibrary = false;
+    UpgradeReport? report;
     final db = await f.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
@@ -87,12 +95,12 @@ class DatabaseHelper {
           appliedLibrary = true;
         },
         onUpgrade: (db, from, to) async {
-          await _onUpgrade(db, from, to, library);
+          report = await _onUpgrade(db, from, to, library);
           appliedLibrary = _upgradeAppliesLibrary(from);
         },
       ),
     );
-    return DatabaseHelper._(db, appliedLibrary: appliedLibrary);
+    return DatabaseHelper._(db, appliedLibrary: appliedLibrary, upgradeReport: report);
   }
 
   Future<void> close() {
@@ -126,9 +134,10 @@ class DatabaseHelper {
   /// version intact. Every statement must run on SQLite 3.8 (Android 5): no
   /// `RENAME COLUMN`, window functions, UPSERT or JSON1.
   ///
-  /// v2 and v3 have shipped, so they stay literal. v4 and v5 are generated
+  /// v2 and v3 have shipped, so they stay literal. v4 to v6 are generated
   /// from the registry (v4 around its literal backfills); once a version
   /// ships, it must never change (later columns use the next `since`).
+  /// What a migration needs Dart for runs right after it ([dataSteps]).
   static final migrations = <int, List<String>>{
     2: const [
       'ALTER TABLE exercises ADD COLUMN notes TEXT',
@@ -170,7 +179,62 @@ class DatabaseHelper {
       ...Schema.addedColumns(5),
       ...Schema.addedIndexes(5),
     ],
+    // Timed and cardio sets, exercise metadata, set plans and body
+    // measurements. set_entries and routine_exercises are rebuilt to relax
+    // `reps > 0` (and, on v1-origin installs, gain the CHECKs and RESTRICTs
+    // v1 never declared); nothing references them, so dropping them fires
+    // no foreign key action. The parents keep their tables ([dataSteps]).
+    6: [
+      ...Schema.newTables(6),
+      ...Schema.addedColumns(6),
+      ...Schema.rebuilds(6),
+      ...Schema.addedIndexes(6),
+    ],
   };
+
+  /// Work a migration needs Dart for, run in the same transaction right
+  /// after its statements. Each returns the rows it repaired, by table.
+  static final dataSteps = <int, Future<Map<String, int>> Function(Database db)>{
+    6: _v6Data,
+  };
+
+  /// v6's data step (logging.md §2.4):
+  /// 1. Rows of the tables no migration rebuilds that break a CHECK their
+  ///    v1-era table lacks ([Schema.dartChecks]: a blank name, a negative
+  ///    duration) are repaired, so every install's rows pass a fresh
+  ///    install's rules (a backup or sync from it then fits anywhere).
+  /// 2. The Settings body weight becomes the first weight measurement,
+  ///    dated now. One the measurement's CHECK refuses (1000 kg or more,
+  ///    which the profile allows) is left out and logged.
+  static Future<Map<String, int>> _v6Data(Database db) async {
+    final repaired = <String, int>{};
+    for (final c in Schema.dartChecks) {
+      final n = await db.rawUpdate(c.repairSql, [c.repairValue]);
+      if (n == 0) continue;
+      repaired.update(c.table, (m) => m + n, ifAbsent: () => n);
+      debugPrint('Upgrade to v6: $n ${c.table} rows broke ${c.check}; set to ${c.repairValue}');
+    }
+    final profile = await db.query('user_profile', columns: ['weight_kg']);
+    final weight = profile.firstOrNull?['weight_kg'];
+    if (weight != null) {
+      await db.insert(
+        'body_measurements',
+        {
+          'id': const Uuid().v4(),
+          'measured_at': clock.now().millisecondsSinceEpoch,
+          'kind': 'weight',
+          'value': weight,
+        },
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+      final copied =
+          Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM body_measurements'));
+      if (copied == 0) {
+        debugPrint('Upgrade to v6: profile weight $weight kg left out of measurements');
+      }
+    }
+    return repaired;
+  }
 
   static const _v4Backfills = [
     // Library and seed ids are fixed; everything else the lifter created.
@@ -189,11 +253,30 @@ class DatabaseHelper {
         'WHERE w.id = set_entries.session_id)',
   ];
 
-  static Future<void> _onUpgrade(
+  static Future<UpgradeReport> _onUpgrade(
       Database db, int from, int to, LibrarySeed library) async {
+    final skipped = <String, int>{};
+    final repaired = <String, int>{};
+    Future<int> count(String table) async =>
+        Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM $table'))!;
     for (var v = from + 1; v <= to; v++) {
+      final rebuilt = Schema.rebuiltAt(v);
+      final before = {for (final t in rebuilt) t.name: await count(t.name)};
       for (final stmt in migrations[v] ?? const <String>[]) {
         await db.execute(stmt);
+      }
+      // A rebuild copies only the rows its new table accepts.
+      for (final t in rebuilt) {
+        final lost = before[t.name]! - await count(t.name);
+        if (lost == 0) continue;
+        skipped.update(t.name, (n) => n + lost, ifAbsent: () => lost);
+        debugPrint('Upgrade to v$v: left out $lost ${t.name} rows that break its rules');
+      }
+      final step = dataSteps[v];
+      if (step != null) {
+        for (final MapEntry(key: table, value: n) in (await step(db)).entries) {
+          repaired.update(table, (m) => m + n, ifAbsent: () => n);
+        }
       }
     }
     if (_upgradeAppliesLibrary(from)) {
@@ -202,6 +285,7 @@ class DatabaseHelper {
       library.applyMetadata(batch);
       await batch.commit(noResult: true);
     }
+    return UpgradeReport(from: from, to: to, skippedRows: skipped, repairedRows: repaired);
   }
 
   /// Installs from before v3 have no library rows, and ones from before v4
@@ -213,4 +297,34 @@ class DatabaseHelper {
   /// Every CREATE statement of a fresh install, generated from the registry
   /// (`schema.dart`), so each table lists its columns in registry order.
   static final List<String> schema = Schema.create();
+}
+
+/// What upgrading an older database did besides adding to it. Every count
+/// is also logged (`debugPrint`) when it happens.
+class UpgradeReport {
+  const UpgradeReport({
+    required this.from,
+    required this.to,
+    this.skippedRows = const {},
+    this.repairedRows = const {},
+  });
+
+  final int from;
+  final int to;
+
+  /// Rows a table rebuild left out, by table: they broke a rule of the
+  /// rebuilt table (a v1-era row with RPE 11, say) or pointed at a row that
+  /// doesn't exist. Nothing references them.
+  final Map<String, int> skippedRows;
+
+  /// Rows a data step changed to pass a rule, by table
+  /// ([Schema.dartChecks]).
+  final Map<String, int> repairedRows;
+
+  /// Whether every row came through as it was.
+  bool get isClean => skippedRows.isEmpty && repairedRows.isEmpty;
+
+  @override
+  String toString() =>
+      'UpgradeReport(v$from → v$to, skipped $skippedRows, repaired $repairedRows)';
 }

@@ -45,6 +45,43 @@ class ImportedSessionRows {
   final List<SetEntry> sets;
 }
 
+/// A workout imported before (found by its `import_key`), as a re-import
+/// finds it.
+typedef ImportedSessionInfo = ({String id, String? notes});
+
+/// A stored set that gains the time or distance an earlier import left off.
+typedef ImportedSetFill = ({String setId, int? durationSeconds, double? distanceM});
+
+/// What a re-import adds to a workout imported before (v6: the timed and
+/// distance sets a v5 import could only keep in the workout's notes).
+class ImportedSessionUpdate {
+  const ImportedSessionUpdate({
+    required this.sessionId,
+    this.keptNote,
+    this.keptNoteAfter,
+    this.sets = const [],
+    this.fills = const [],
+  });
+
+  final String sessionId;
+
+  /// The paragraph of the workout's notes that held [sets]. They are added
+  /// only while the notes still have it, which then becomes [keptNoteAfter]
+  /// (the sets still kept there), or goes.
+  final String? keptNote;
+  final String? keptNoteAfter;
+
+  /// New rows. Their set numbers count from 1 within each card and are put
+  /// after that card's sets already there.
+  final List<SetEntry> sets;
+
+  /// Stored sets to give a time or distance, where they have none.
+  final List<ImportedSetFill> fills;
+}
+
+/// What [ImportRepository.updateWorkouts] changed.
+typedef ImportUpdateCounts = ({int workouts, int added, int filled});
+
 /// The importer's writes (`ImportService`): batches, their workouts, and
 /// Undo. Every workout it writes carries an `import_key`, unique per source
 /// (`idx_workout_sessions_import`), so the same workout is never written
@@ -68,6 +105,32 @@ class ImportRepository {
   /// Which of [ids] are already workouts here (our own export, read back on
   /// the phone that wrote it).
   Future<Set<String>> existingSessionIds(Iterable<String> ids) => _existing(_db, 'id', ids);
+
+  /// The workouts from [source] with one of [keys], by key: their ids and
+  /// notes, Recently deleted included.
+  Future<Map<String, ImportedSessionInfo>> importedSessions(
+      String source, Iterable<String> keys) async {
+    final list = keys.toSet().toList();
+    final found = <String, ImportedSessionInfo>{};
+    for (var i = 0; i < list.length; i += _maxArgs) {
+      final part = list.sublist(i, i + _maxArgs > list.length ? list.length : i + _maxArgs);
+      final rows = await _db.query(sessions,
+          columns: ['id', 'import_key', 'notes'],
+          where: 'import_source = ? AND import_key IN (${List.filled(part.length, '?').join(', ')})',
+          whereArgs: [source, ...part]);
+      for (final r in rows) {
+        found[r['import_key'] as String] = (id: r['id'] as String, notes: r['notes'] as String?);
+      }
+    }
+    return found;
+  }
+
+  /// The sets of workout [sessionId], in the order they were written.
+  Future<List<SetEntry>> setsOf(String sessionId) async => [
+        for (final r in await _db.query(sets,
+            where: 'session_id = ?', whereArgs: [sessionId], orderBy: 'rowid'))
+          SetEntry.fromMap(r),
+      ];
 
   static Future<Set<String>> _existing(DatabaseExecutor db, String column, Iterable<String> values,
       {String? source}) async {
@@ -123,6 +186,149 @@ class ImportRepository {
       return written;
     });
   }
+
+  /// Adds what a re-import has for workouts already here, in one
+  /// transaction ([ImportedSessionUpdate]). Running the same updates twice
+  /// changes nothing the second time: kept sets are added only while their
+  /// note is there (and the note then goes), and a fill writes only a time
+  /// or distance a set lacks. Workouts that are gone are skipped.
+  Future<ImportUpdateCounts> updateWorkouts(List<ImportedSessionUpdate> updates) {
+    if (updates.isEmpty) return Future.value((workouts: 0, added: 0, filled: 0));
+    return _db.transaction((txn) async {
+      var workouts = 0, added = 0, filled = 0;
+      for (final u in updates) {
+        var changed = false;
+        final note = u.keptNote;
+        if (u.sets.isNotEmpty && note != null) {
+          final rows = await txn.query(sessions,
+              columns: ['notes'], where: 'id = ?', whereArgs: [u.sessionId]);
+          final notes = rows.firstOrNull?['notes'] as String?;
+          if (notes != null && paragraphAt(notes, note) >= 0) {
+            final last = {
+              for (final r in await txn.rawQuery(
+                  'SELECT exercise_id, occurrence, MAX(set_number) AS n FROM $sets '
+                  'WHERE session_id = ? GROUP BY exercise_id, occurrence',
+                  [u.sessionId]))
+                (r['exercise_id'] as String, r['occurrence'] as int): r['n'] as int,
+            };
+            final batch = txn.batch();
+            for (final s in u.sets) {
+              final offset = last[(s.exerciseId, s.occurrence)] ?? 0;
+              batch.insert(sets, s.copyWith(setNumber: s.setNumber + offset).toMap());
+            }
+            batch.update(sessions, {'notes': replaceParagraph(notes, note, u.keptNoteAfter)},
+                where: 'id = ?', whereArgs: [u.sessionId]);
+            await batch.commit(noResult: true);
+            added += u.sets.length;
+            changed = true;
+          }
+        }
+        for (final f in u.fills) {
+          final n = await txn.rawUpdate(
+            'UPDATE $sets SET duration_seconds = COALESCE(duration_seconds, ?), '
+            'distance_m = COALESCE(distance_m, ?) WHERE id = ? AND session_id = ? AND '
+            '((? IS NOT NULL AND duration_seconds IS NULL) OR (? IS NOT NULL AND distance_m IS NULL))',
+            [f.durationSeconds, f.distanceM, f.setId, u.sessionId, f.durationSeconds, f.distanceM],
+          );
+          if (n > 0) {
+            filled += n;
+            changed = true;
+          }
+        }
+        if (changed) workouts++;
+      }
+      return (workouts: workouts, added: added, filled: filled);
+    });
+  }
+
+  /// Where [paragraph] stands whole in [notes]: from the start or a blank
+  /// line, to the end or a blank line, so an edit inside it (a word added
+  /// after its last line) isn't taken for it. -1 when it doesn't.
+  static int paragraphAt(String notes, String paragraph) {
+    for (var at = notes.indexOf(paragraph); at >= 0; at = notes.indexOf(paragraph, at + 1)) {
+      final end = at + paragraph.length;
+      final starts = at == 0 || (at >= 2 && notes.startsWith('\n\n', at - 2));
+      final ends = end == notes.length || notes.startsWith('\n\n', end);
+      if (starts && ends) return at;
+    }
+    return -1;
+  }
+
+  /// [notes] with [paragraph] ([paragraphAt]) replaced by [replacement], or
+  /// taken out with the blank line that set it apart. Null when nothing is
+  /// left; [notes] as they are when the paragraph isn't there.
+  static String? replaceParagraph(String notes, String paragraph, String? replacement) {
+    final at = paragraphAt(notes, paragraph);
+    if (at < 0) return notes;
+    var before = notes.substring(0, at);
+    var after = notes.substring(at + paragraph.length);
+    if (replacement == null) {
+      if (before.endsWith('\n\n')) {
+        before = before.substring(0, before.length - 2);
+      } else if (after.startsWith('\n\n')) {
+        after = after.substring(2);
+      }
+    }
+    final out = '$before${replacement ?? ''}$after';
+    return out.trim().isEmpty ? null : out;
+  }
+
+  /// After a run that added sets to workouts imported before: each custom
+  /// exercise [batchId] created that none of its own workouts uses goes to
+  /// the batch of a workout that does, so that import's Undo takes it back
+  /// with the workout. With [dissolve] (the run added no workouts of its
+  /// own) an exercise nothing uses is deleted and the batch goes too; the
+  /// names it learned stay learned.
+  Future<void> handOverCreated(String batchId, {bool dissolve = false}) =>
+      _db.transaction((txn) async {
+        final rows = await txn.query(batches, where: 'id = ?', whereArgs: [batchId]);
+        if (rows.isEmpty) return;
+        final batch = ImportBatch.fromMap(rows.single);
+        Future<int> count(String sql, List<Object?> args) async =>
+            Sqflite.firstIntValue(await txn.rawQuery(sql, args))!;
+        final kept = <String>[];
+        final adopted = <String, List<String>>{};
+        for (final id in batch.createdExerciseIds) {
+          final own = await count(
+              'SELECT COUNT(*) FROM $sets s JOIN $sessions w ON w.id = s.session_id '
+              'WHERE s.exercise_id = ? AND w.import_batch = ?',
+              [id, batchId]);
+          if (own > 0) {
+            kept.add(id);
+            continue;
+          }
+          final owner = await txn.rawQuery(
+              'SELECT w.import_batch FROM $sets s JOIN $sessions w ON w.id = s.session_id '
+              'WHERE s.exercise_id = ? AND w.import_batch IS NOT NULL AND w.import_batch <> ? '
+              'ORDER BY w.date LIMIT 1',
+              [id, batchId]);
+          final to = owner.firstOrNull?['import_batch'] as String?;
+          if (to != null) {
+            adopted.putIfAbsent(to, () => []).add(id);
+          } else if (!dissolve) {
+            kept.add(id);
+          } else if (await count('SELECT COUNT(*) FROM $sets WHERE exercise_id = ?', [id]) == 0) {
+            await txn.delete('exercises', where: 'id = ? AND is_custom = 1', whereArgs: [id]);
+          }
+        }
+        for (final MapEntry(key: to, value: ids) in adopted.entries) {
+          final owner = await txn.query(batches, where: 'id = ?', whereArgs: [to]);
+          if (owner.isEmpty) continue;
+          final b = ImportBatch.fromMap(owner.single);
+          await txn.update(
+              batches,
+              b.copyWith(createdExerciseIds: [...b.createdExerciseIds, ...ids]).toMap()
+                ..remove('id'),
+              where: 'id = ?',
+              whereArgs: [to]);
+        }
+        if (dissolve) {
+          await txn.delete(batches, where: 'id = ?', whereArgs: [batchId]);
+        } else if (adopted.isNotEmpty) {
+          await txn.update(batches, batch.copyWith(createdExerciseIds: kept).toMap()..remove('id'),
+              where: 'id = ?', whereArgs: [batchId]);
+        }
+      });
 
   /// Files every workout of [batchId] titled [name] under [routineId]:
   /// `UPDATE workout_sessions SET routine_id=? WHERE import_batch=? AND

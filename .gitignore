@@ -53,3 +53,6 @@ firebase-debug.log
 firestore-debug.log
 ui-debug.log
 /tool/firestore_rules_test/node_modules/
+
+# Frames tool/demos/bundle_demos.py downloaded (the WebP it makes is in assets/demos/)
+/tool/demos/.cache/

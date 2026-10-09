@@ -69,13 +69,15 @@ void _announce(BuildContext context, String message) {
 /// [decision]'s when that starts one (`previewRest` of the exercise in
 /// focus, H7), else [seconds], else the timer's default, else
 /// [RestLimits.fallback]: a tap on the ⏱ always starts a rest, even where
-/// the rest that applies is Off.
+/// the rest that applies is Off. [completable] is whether [next] can be
+/// logged as it shows (the lock screen's Complete set).
 void startRestByHand(
   RestTimerController rest, {
   RestDecision? decision,
   int? seconds,
   String? exercise,
   String? next,
+  bool completable = true,
   Object? subject,
 }) {
   restStartedBy[rest] = null;
@@ -86,6 +88,7 @@ void startRestByHand(
     planned ? decision.seconds : byHand,
     title: exercise,
     next: next,
+    completable: completable,
     decision: planned ? decision : null,
     subject: subject,
   );

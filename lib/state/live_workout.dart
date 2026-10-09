@@ -11,6 +11,7 @@ import 'rest_store.dart';
 import 'rest_timer_controller.dart';
 import 'session_layout_store.dart';
 import 'settings_controller.dart';
+import 'training_profile.dart';
 
 /// A workout in memory and its rest: the one on screen, or the one kept
 /// minimised.
@@ -61,23 +62,30 @@ class LiveWorkout {
   /// [layouts] are the open workouts' saved tables, so [holds] also sees a
   /// workout the app was closed on. [settings] holds the rest switches the
   /// kept rest follows, and the store the lock screen's taps wait in.
-  /// [alerts] brings those taps.
+  /// [alerts] brings those taps. [training] is the level whose fresh draft
+  /// an untouched row shows (P5a), so a level changed mid-rest renames the
+  /// set the lock screen's Complete set logs.
   LiveWorkout(
     this._history, {
     SessionLayoutStore? layouts,
     SettingsController? settings,
+    TrainingProfile? training,
     RestAlerts? alerts,
   })  : _layouts = layouts,
-        _settings = settings {
+        _settings = settings,
+        _training = training {
     _history.addListener(_onHistory);
-    // The unit is in the rest's "Next: …" too.
+    // The unit is in the rest's "Next: …" too, and so are the level's
+    // values for a row with nothing to go by.
     settings?.addListener(_followNext);
+    training?.addListener(_followNext);
     _actions = alerts?.actions.listen(_onAction);
   }
 
   final HistoryStore _history;
   final SessionLayoutStore? _layouts;
   final SettingsController? _settings;
+  final TrainingProfile? _training;
   ActiveSessionController? _kept;
   RestTimerController? _rest;
   AppLifecycleListener? _lifecycle;
@@ -136,11 +144,13 @@ class LiveWorkout {
 
   /// The workout in memory changed (another row focused, a set added, a
   /// value or the unit changed): its rest names the set that is next now,
-  /// on the lock screen and in the alert.
+  /// on the lock screen and in the alert, with Complete set only while that
+  /// set can be logged as it shows ([ActiveSessionController.nextUpLoggable]).
   void _followNext() {
     final held = _held;
     if (held == null) return;
-    held.rest.updateNext(held.controller.nextUpLabel(_settings?.unit ?? WeightUnit.kg));
+    final c = held.controller;
+    held.rest.updateNext(c.nextUpLabel(_settings?.unit ?? WeightUnit.kg), completable: c.nextUpLoggable);
   }
 
   /// The Rest timer switch when the kept rest last followed it: turned off,
@@ -327,7 +337,11 @@ class LiveWorkout {
 
   /// Complete set: logs the set the workout shows next, with the values it
   /// shows, and starts its rest, as the set dock's Log would; nothing when
-  /// every set is done. A single-side set is both its sides: the lock
+  /// the workout is done ([ActiveSessionController.workoutComplete]). Once
+  /// an exercise's rows are all logged with nothing left elsewhere (a
+  /// freeform workout past its planned sets), that is a new set after the
+  /// last, the one the dock's "Log set N" and the countdown's "Next: … Set
+  /// N" name. A single-side set is both its sides: the lock
   /// screen has no rest between them to show the second on, so the tap
   /// logs the first, then the other, and the rest after both starts. A
   /// replayed tap logs the set when it was tapped.
@@ -346,10 +360,12 @@ class LiveWorkout {
     final focus = c.focusedExercise;
     if (focus == null || c.workoutComplete) return false;
     final exercise = c.exerciseOf(focus);
-    if (!focus.hasPendingRow(unilateral: exercise.isUnilateral, weakerSide: exercise.weakerSide)) return false;
     final unit = _settings?.unit ?? WeightUnit.kg;
     final shown = action.target.next;
     if (!replayed && shown != null && shown != c.nextUpLabel(unit)) return false;
+    // A set the workout can't log as it shows (a hold planned by time, 0
+    // reps): no button was offered for it, and an older one logs nothing.
+    if (!c.nextUpLoggable) return false;
     final at = replayed ? action.at : null;
     final first = await _logOne(c, held.rest, focus, unit: unit, at: at);
     if (first == null) return false;
@@ -398,6 +414,7 @@ class LiveWorkout {
   void dispose() {
     _history.removeListener(_onHistory);
     _settings?.removeListener(_followNext);
+    _training?.removeListener(_followNext);
     unawaited(_actions?.cancel());
     _screen = null;
     _end();

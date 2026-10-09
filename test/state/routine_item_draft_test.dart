@@ -1,10 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/db/repositories/exercise_repository.dart';
 import 'package:workout_tracker/db/seed_data.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/rest_plan.dart';
+import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
+import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/set_plan.dart';
 import 'package:workout_tracker/state/routine_item_draft.dart';
+import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/routine_builder/routine_rest.dart';
+
+import '../support/harness.dart';
 
 /// The routine builder's editing model (roadmap §3.8, hevy-reference H16):
 /// rows, the shared target, the rest plan kept at full length, and what it
@@ -139,18 +146,154 @@ void main() {
     expect([saved.targetRpe, saved.progression, saved.supersetGroup],
         [8.5, ProgressionRule.doubleProgression, 1]);
 
-    final fresh = RoutineItemDraft(newRoutineItem(seedExercises.first, restSeconds: 120), isNew: true);
+    final fresh = RoutineItemDraft(
+        newRoutineItem(seedExercises.first, restSeconds: 120, level: ExperienceLevel.intermediate, advancedTargets: true),
+        isNew: true);
     final added = fresh.toItem(routineId: 'routine-9', order: 3, newId: () => 'new-id');
     expect([added.id, added.routineId, added.orderInRoutine], ['new-id', 'routine-9', 3]);
   });
 
-  test('new items: 3 × 10 at 0, no warm-ups, the rest given (clamped)', () {
-    final e = seedExercises.first;
-    final fresh = newRoutineItem(e, restSeconds: 120);
-    expect([fresh.exerciseId, fresh.targetSets, fresh.targetReps, fresh.targetWeight, fresh.warmupSets],
-        [e.id, 3, 10, 0.0, 0]);
-    expect(fresh.restSeconds, 120);
-    expect(newRoutineItem(e, restSeconds: 5000).restSeconds, 900);
+  test('new items: the level\'s targets (TrainingDefaults), no warm-ups, the rest given (clamped)',
+      () {
+    // The bench is a big lift (a barbell compound), the curl isn't.
+    final bench = seedExercises.firstWhere((e) => e.id == 'seed-bench-press');
+    final curl = seedExercises.firstWhere((e) => e.id == 'seed-bicep-curl');
+    List<Object?> targets(RoutineExercise i) =>
+        [i.targetSets, i.targetReps, i.targetRepsMax, i.targetRpe, i.targetWeight, i.warmupSets];
+
+    final beginner = newRoutineItem(bench, restSeconds: 120, level: ExperienceLevel.beginner, advancedTargets: false);
+    expect(beginner.exerciseId, bench.id);
+    expect(targets(beginner), [3, 10, null, null, 20.0, 0], reason: "3 × 10 at the bar's 20 kg");
+    expect(newRoutineItem(curl, restSeconds: 90, level: ExperienceLevel.beginner, advancedTargets: false).targetWeight, 5,
+        reason: 'a dumbbell starts at 5 kg');
+    expect(
+        newRoutineItem(bench, restSeconds: 90, level: ExperienceLevel.beginner, advancedTargets: false, unit: WeightUnit.lb)
+            .targetWeight,
+        closeTo(20.41, 0.01),
+        reason: '45 lb, stored in kg');
+
+    expect(targets(newRoutineItem(bench, restSeconds: 120, level: ExperienceLevel.intermediate, advancedTargets: true)),
+        [3, 6, 10, null, 0.0, 0],
+        reason: 'no history: 0 for the lifter to type over');
+    expect(targets(newRoutineItem(curl, restSeconds: 90, level: ExperienceLevel.intermediate, advancedTargets: true)),
+        [3, 8, 12, null, 0.0, 0]);
+    expect(targets(newRoutineItem(bench, restSeconds: 180, level: ExperienceLevel.advanced, advancedTargets: true)),
+        [3, 5, 8, 8.0, 0.0, 0],
+        reason: '5–8 @ RPE 8 for a big lift');
+
+    // The flag, not the level, decides the shape: without Advanced targets
+    // the builder can't set or clear a range, so a range starts as its
+    // bottom, with no target RPE.
+    expect(targets(newRoutineItem(bench, restSeconds: 120, level: ExperienceLevel.intermediate,
+            advancedTargets: false)),
+        [3, 6, null, null, 0.0, 0]);
+    expect(targets(newRoutineItem(curl, restSeconds: 90, level: ExperienceLevel.intermediate,
+            advancedTargets: false)),
+        [3, 8, null, null, 0.0, 0]);
+    expect(targets(newRoutineItem(bench, restSeconds: 180, level: ExperienceLevel.advanced,
+            advancedTargets: false)),
+        [3, 5, null, null, 0.0, 0],
+        reason: 'no hidden target RPE either');
+    expect(targets(newRoutineItem(bench, restSeconds: 90, level: ExperienceLevel.beginner,
+            advancedTargets: true)),
+        [3, 10, null, null, 20.0, 0],
+        reason: "a Beginner with the flag on still starts at the level's 3 × 10");
+
+    // The last top set's weight at every level.
+    const top = SetEntry(
+        id: 's', sessionId: 'w', exerciseId: 'seed-bench-press', actualReps: 5, actualWeight: 82.5,
+        setNumber: 2);
+    for (final level in ExperienceLevel.values) {
+      expect(newRoutineItem(bench,
+              restSeconds: 120, level: level, advancedTargets: level != ExperienceLevel.beginner, lastTopSet: top).targetWeight, 82.5);
+    }
+
+    final fresh = newRoutineItem(bench, restSeconds: 120, level: ExperienceLevel.intermediate, advancedTargets: true);
+    expect([fresh.restSeconds, fresh.progression], [120, null], reason: 'NULL resolves by level');
+    expect(newRoutineItem(bench, restSeconds: 5000, level: ExperienceLevel.beginner, advancedTargets: false).restSeconds, 900);
+  });
+
+  // The merge of main into p8: P4's draft builds on the item it opened
+  // (base.copyWith), so schema v6's columns survive it, the set plan's
+  // stored text included when this build reads it only in part or not at
+  // all (RoutineExercise's Expando).
+  test("a v6 item's time, distance, set plan and training max survive the draft, edited or not",
+      () {
+    final readable = SetPlan(const [
+      PlannedSet(reps: 5, percent: 65),
+      PlannedSet(reps: 5, percent: 75),
+      PlannedSet(reps: 5, percent: 85, amrap: true),
+    ]);
+    final v6 = item.copyWith(
+      targetDurationSeconds: () => 40,
+      targetDistanceM: () => 20,
+      setPlan: () => readable,
+      trainingMaxKg: () => 100,
+    );
+    // A newer build's key, and a plan this build refuses (a 250% set).
+    const newerPlan = '[{"reps":3,"pct":90,"amrap":true,"tempo":"31X1"}]';
+    const unreadable = '[{"reps":1,"pct":250}]';
+    for (final text in [null, newerPlan, unreadable]) {
+      final stored = RoutineExercise.fromMap({...v6.toMap(), 'set_plan': ?text});
+      expect(stored.toMap()['set_plan'], text ?? readable.encode(), reason: 'as read');
+      final untouched = save(RoutineItemDraft(stored));
+      expect(untouched.toMap(), stored.toMap(), reason: '$text: saved unchanged');
+
+      final edited = RoutineItemDraft(stored)
+        ..setWeight(70)
+        ..setReps(3)
+        ..addSet();
+      final after = save(edited).toMap();
+      expect(after, {
+        ...stored.toMap(),
+        'target_sets': 5,
+        // The bottom of its 8–12 range.
+        'target_reps': 3,
+        'target_weight': 70.0,
+        'set_rest_seconds': after['set_rest_seconds'],
+      }, reason: '$text: only what the card edits');
+      expect([after['target_duration_seconds'], after['target_distance_m'], after['training_max_kg']],
+          [40, 20.0, 100.0]);
+      expect(after['set_plan'], text ?? readable.encode());
+    }
+  });
+
+  // The merge of main into p8: P5a's new-item targets on P4's builder go
+  // into schema v6's routine_exercises, whose rebuild added a metric CHECK
+  // (reps, a time or a distance above 0) and `target_reps >= 0`.
+  test('every bundled exercise, at every level and either shape, saves as a row v6 accepts',
+      () async {
+    final helper = await openTestDatabase(library: bundledLibrary);
+    final db = helper.db;
+    final exercises = await ExerciseRepository(db).getAll();
+    expect(exercises, hasLength(greaterThan(800)));
+    await db.insert('routines', Routine(id: 'r', name: 'All', createdAt: DateTime(2026)).toMap());
+    var n = 0;
+    final batch = db.batch();
+    for (final e in exercises) {
+      for (final level in ExperienceLevel.values) {
+        for (final advanced in [false, true]) {
+          for (final unit in WeightUnit.values) {
+            final item = RoutineItemDraft(
+                    newRoutineItem(e,
+                        restSeconds: 90, level: level, advancedTargets: advanced, unit: unit),
+                    isNew: true)
+                .toItem(routineId: 'r', order: n, newId: () => 'i${n++}');
+            expect(item.targetReps, greaterThan(0), reason: '${e.id} ${level.name}');
+            final row = item.toMap();
+            expect(
+                [row['target_duration_seconds'], row['target_distance_m'], row['set_plan'],
+                    row['training_max_kg']],
+                [null, null, null, null],
+                reason: 'no v6 target the builder can\'t show');
+            batch.insert('routine_exercises', row);
+          }
+        }
+      }
+    }
+    // One CHECK refused would throw here.
+    await batch.commit(noResult: true);
+    expect((await db.rawQuery('SELECT COUNT(*) AS n FROM routine_exercises')).single['n'], n);
   });
 
   test('an edit that changes nothing doesn\'t notify', () {

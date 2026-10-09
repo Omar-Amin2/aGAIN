@@ -6,6 +6,7 @@ import '../../models/exercise.dart';
 import '../../models/set_entry.dart';
 import '../../models/set_type.dart';
 import '../../models/workout_session.dart';
+import '../schema.dart';
 
 /// One exercise's sets of one side, load and reps in finished workouts
 /// ([SessionRepository.setBestsFor]): how many there were, and the day of
@@ -66,11 +67,16 @@ class SessionRepository {
       );
 
   /// Saves a new session. A session is active from its start, so
-  /// `last_active_at` defaults to [WorkoutSession.date].
-  Future<void> insertSession(WorkoutSession s) => _db.insert(sessions, {
-        ...s.toMap(),
-        'last_active_at': (s.lastActiveAt ?? s.date).millisecondsSinceEpoch,
-      });
+  /// `last_active_at` defaults to [WorkoutSession.date]. A negative
+  /// duration throws an [ArgumentError] ([Schema.dartChecks]).
+  Future<void> insertSession(WorkoutSession s) async {
+    final row = {
+      ...s.toMap(),
+      'last_active_at': (s.lastActiveAt ?? s.date).millisecondsSinceEpoch,
+    };
+    Schema.checkRow(sessions, row);
+    await _db.insert(sessions, row);
+  }
 
   /// The session [id] as stored now; null when there is none.
   Future<WorkoutSession?> getSession(String id) async {
@@ -81,9 +87,10 @@ class SessionRepository {
   /// Marks a session finished after [seconds] of working out. A finished
   /// workout is never paused: an open pause is cleared, and [pausedSeconds]
   /// (the paused time, that pause included) is saved when given.
-  Future<void> finishSession(String sessionId, int seconds, DateTime finishedAt, {int? pausedSeconds}) {
+  Future<void> finishSession(String sessionId, int seconds, DateTime finishedAt, {int? pausedSeconds}) async {
+    Schema.checkRow(sessions, {'duration_seconds': seconds});
     final ms = finishedAt.millisecondsSinceEpoch;
-    return _db.rawUpdate(
+    await _db.rawUpdate(
       'UPDATE $sessions SET duration_seconds = ?, finished_at = ?, paused_at = NULL, '
       'paused_seconds = COALESCE(?, paused_seconds), '
       'last_active_at = MAX(COALESCE(last_active_at, 0), ?) WHERE id = ?',
@@ -224,19 +231,26 @@ class SessionRepository {
   }
 
   /// Corrects a logged set (used when editing a finished workout, and for
-  /// rating the set just logged).
-  Future<void> updateSet(SetEntry e) => _db.update(
-        sets,
-        {
-          'actual_reps': e.actualReps,
-          'actual_weight': e.actualWeight,
-          'rpe': e.rpe,
-          'set_type': e.setType.dbName,
-          'effort': e.effort?.name,
-        },
-        where: 'id = ?',
-        whereArgs: [e.id],
-      );
+  /// rating the set just logged): its numbers, time and distance included.
+  /// The time and distance are encoded as [SetEntry.toMap] writes them (0
+  /// as NULL), so "not timed" is stored one way here too.
+  Future<void> updateSet(SetEntry e) {
+    final m = e.toMap();
+    return _db.update(
+      sets,
+      {
+        'actual_reps': e.actualReps,
+        'actual_weight': e.actualWeight,
+        'rpe': e.rpe,
+        'set_type': e.setType.dbName,
+        'effort': e.effort?.name,
+        'duration_seconds': m['duration_seconds'],
+        'distance_m': m['distance_m'],
+      },
+      where: 'id = ?',
+      whereArgs: [e.id],
+    );
+  }
 
   /// Deletes entries (both sides of a single-side set) and rewrites the set
   /// numbers of later sets so they stay 1..n.
@@ -369,9 +383,18 @@ class SessionRepository {
       'GROUP BY s.side, s.actual_reps, s.actual_weight';
 
   /// Removes sessions that were started but never had a set logged
-  /// (e.g. the app was killed mid-workout before logging anything).
-  Future<int> pruneEmptySessions() => _db.delete(
-        sessions,
-        where: 'id NOT IN (SELECT DISTINCT session_id FROM $sets)',
-      );
+  /// (e.g. the app was killed mid-workout before logging anything), except
+  /// the open ones in [keep]: a workout whose set the lock screen took
+  /// while the app was closed, logged once it is opened again
+  /// (`RestStore.workoutsAwaitingSet`).
+  Future<int> pruneEmptySessions({Set<String> keep = const {}}) {
+    const empty = 'id NOT IN (SELECT DISTINCT session_id FROM $sets)';
+    if (keep.isEmpty) return _db.delete(sessions, where: empty);
+    final ids = List.filled(keep.length, '?').join(', ');
+    return _db.delete(
+      sessions,
+      where: '$empty AND NOT (finished_at IS NULL AND deleted_at IS NULL AND id IN ($ids))',
+      whereArgs: [...keep],
+    );
+  }
 }

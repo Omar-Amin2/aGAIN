@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
-import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glass.dart';
 import 'import/workout_import_screen.dart' show kImportPrompt, openWorkoutImport;
+import 'onboarding/onboarding_frame.dart';
 
-/// Screen 1: first-run landing. No account: "Start training" goes straight
-/// to the app (P5 puts three questions in between). "Coming from Strong or
-/// Hevy?" opens the import first (P7).
+/// Screen 1: first-run landing. No account: "Start training" opens three
+/// questions and a plan (`screens/onboarding/`), and Skip on any of them
+/// goes straight to the app. "Coming from Strong or Hevy?" opens the import
+/// first (P7).
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
 
@@ -60,8 +60,9 @@ class WelcomeScreen extends StatelessWidget {
                   const SizedBox(height: AppSpacing.xl),
                   PrimaryButton(
                     label: 'Start training',
-                    // AppGate swaps this screen for the tabs.
-                    onPressed: () => context.read<TrainingProfile>().completeOnboarding(),
+                    // The questions open over this screen; once they are
+                    // done, AppGate swaps it for the tabs.
+                    onPressed: () => startOnboarding(context),
                   ),
                   const SizedBox(height: AppSpacing.md),
                   Text(

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/config/timed_sets.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
 import 'package:workout_tracker/models/exercise.dart';
@@ -340,6 +341,57 @@ void main() {
         restFor: (_) => 90,
       );
       expect(items.single.targetSets, 6, reason: 'not 3: each card is numbered from 1');
+    });
+
+    group('a day of holds and runs (schema v6)', () {
+      SetEntry timed(String exercise, int n, {int? seconds, double? meters, double kg = 0,
+              SetType type = SetType.normal}) =>
+          set(exercise, n, reps: 0, kg: kg, type: type)
+              .copyWith(durationSeconds: () => seconds, distanceM: () => meters);
+      List<RoutineExercise> saved() => RoutineFromSession.items(
+            routineId: 'new',
+            sets: [
+              timed('plank', 1, seconds: 30, type: w),
+              timed('plank', 2, seconds: 60),
+              timed('plank', 3, seconds: 60),
+              timed('plank', 4, seconds: 45),
+              timed('run', 1, seconds: 1500, meters: 5000),
+              set('squat', 1),
+            ],
+            restFor: (_) => 90,
+          );
+
+      test('while timed sets are off, is planned by reps, as before v6', () {
+        expect(saved().map((i) => (i.exerciseId, i.targetReps, i.targetDurationSeconds)),
+            [('plank', 1, null), ('run', 1, null), ('squat', 5, null)],
+            reason: 'the builder and the workout screen take reps only');
+      });
+
+      test('with them on, is planned by its time and distance', () {
+        TimedSets.enabled = true;
+        addTearDown(() => TimedSets.enabled = false);
+        expect(
+            saved().map((i) => (i.exerciseId, i.targetSets, i.warmupSets, i.targetReps,
+                i.targetDurationSeconds, i.targetDistanceM)),
+            [('plank', 3, 1, 0, 60, null), ('run', 1, 0, 0, 1500, 5000.0), ('squat', 1, 0, 5, null, null)],
+            reason: 'the most frequent working time; a reps lift as before');
+      });
+    });
+
+    test("a day of holds proposes no reps target for the routine's item", () {
+      final hold = item('plank', reps: 0, sets: 2).copyWith(targetDurationSeconds: () => 45);
+      final changes = RoutineChangeSet.compute(
+        routine: legs,
+        items: [hold, item('squat', order: 1)],
+        sets: [
+          for (var i = 1; i <= 2; i++)
+            set('plank', i, reps: 0, kg: 0).copyWith(durationSeconds: () => 60),
+          for (var i = 1; i <= 3; i++) set('squat', i, reps: 0, kg: 100).copyWith(durationSeconds: () => 20),
+        ],
+        restFor: (_) => 90,
+      );
+      expect(changes.changes.where((c) => c.kind == RoutineChangeKind.target), isEmpty,
+          reason: '0 reps would break the metric CHECK of the reps item');
     });
 
     test('names are unique among the routines', () {

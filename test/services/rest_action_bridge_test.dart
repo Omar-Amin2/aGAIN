@@ -234,7 +234,8 @@ void main() {
 
     /// Back Squat's rest under way (generation 4, as the tap's), ending at
     /// [end]: what the app left in the preferences before it went.
-    Future<void> withRest({int generation = 4}) async {
+    Future<void> withRest(
+        {int generation = 4, String next = 'Back Squat · Set 2 · 5 × 100 kg', bool completable = true}) async {
       SharedPreferences.setMockInitialValues({
         RestStore.activeKey: jsonEncode(RestSnapshot(
           sessionId: 's1',
@@ -242,7 +243,8 @@ void main() {
           totalSeconds: 90,
           endsAt: end,
           title: 'Back Squat',
-          next: 'Back Squat · Set 2 · 5 × 100 kg',
+          next: next,
+          completable: completable,
         ).toJson()),
         RestStore.generationKey: generation,
       });
@@ -394,6 +396,28 @@ void main() {
           await fallback(tap(kind));
         }
         expect(os.log, isEmpty);
+      });
+    });
+
+    // The merge with P8's v6 data: the next set is a hold planned by time
+    // (0 reps), which the workout can't log yet, so its rest has no
+    // Complete set (RestSnapshot.completable).
+    test("a rest whose next set can't be logged: +15 keeps it without Complete set, and a Complete set "
+        'tap on an older posting says nothing was saved', () async {
+      await FakeClock(at).run(() async {
+        await withRest(next: 'Plank · Set 1 · 0 × 0 kg', completable: false);
+        await fallback(tap(RestActionKind.plus15));
+        expect([for (final (k, _) in os.ongoingActions[RestAlertService.ongoingId]!) k],
+            [RestActionKind.plus15, RestActionKind.skip]);
+        expect(os.completeActions[RestAlertService.endId], isFalse);
+        expect(store.loadSnapshot()!.completable, isFalse, reason: 'kept through the rewrite');
+
+        os.log.clear();
+        os.pending[RestAlertService.endId] = end;
+        await fallback(tap(RestActionKind.complete));
+        expect(os.notes, isEmpty, reason: 'no "Set saved": the replay logs nothing for it');
+        expect(os.pending, contains(RestAlertService.endId), reason: 'its rest is still on');
+        expect(os.log.where((l) => l.startsWith('cancel')), isEmpty);
       });
     });
 

@@ -42,6 +42,9 @@ void main() {
       'training.level': 'beginner',
       'training.onboardedAt': 1,
       'training.flag.restControls': true,
+      'training.daysPerWeek': 4,
+      'training.dumbbellStepKg': 2.0,
+      'training.levelUp.snoozedUntil': 5,
       LibrarySeed.versionKey: LibrarySeed.assetVersion,
     });
     prefs = await SharedPreferences.getInstance();
@@ -86,6 +89,7 @@ void main() {
     await db.insert('exercise_aliases',
         {'source': 'strong', 'external_name': 'Landmine Press (Barbell)', 'exercise_id': 'mine'});
     await db.insert('user_profile', {'id': 1, 'height_cm': 180, 'weight_kg': 80});
+    await db.insert('body_measurements', {'id': 'bm', 'measured_at': 1, 'kind': 'weight', 'value': 80});
     await db.insert('users', {
       'id': 'u', 'email': 'a@b.c', 'display_name': 'Mona', 'password_hash': 'h', 'salt': 's',
       'created_at': 1,

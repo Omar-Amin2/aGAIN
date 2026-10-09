@@ -26,18 +26,20 @@ import 'package:workout_tracker/services/temporary_files.dart';
 import 'package:workout_tracker/state/favorites_store.dart';
 import 'package:workout_tracker/state/library_store.dart';
 import 'package:workout_tracker/state/progress_photo_store.dart';
+import 'package:workout_tracker/state/routine_sections_store.dart';
 
 import '../support/harness.dart';
 
 /// One phone: its own database file, documents folder and Hive boxes, with
 /// the eraser and the backup registered as `main` registers them.
 class _Phone {
-  _Phone._(this.db, this.docs, this.favorites, this.photos, this.eraser, this.backup);
+  _Phone._(this.db, this.docs, this.favorites, this.photos, this.sections, this.eraser, this.backup);
 
   final Database db;
   final Directory docs;
   final FavoritesStore favorites;
   final ProgressPhotoStore photos;
+  final RoutineSectionsStore sections;
   final DataEraser eraser;
   final BackupService backup;
 
@@ -67,6 +69,7 @@ class _Phone {
         db: helper.db, prefs: prefs, photos: machinePhotos, loadLibrary: () async => LibrarySeed.empty);
     final favorites = await openTestFavorites();
     final photos = await openTestProgressPhotos(docs, canSave: photoBoxOpens);
+    final sections = await openTestRoutineSections();
     AppStorage.register(
       eraser: eraser,
       backup: backup,
@@ -75,8 +78,9 @@ class _Phone {
       temporaryFiles: TemporaryFiles(directory: () => sub('temporary')),
       favorites: favorites,
       progressPhotos: photos,
+      routineSections: sections,
     );
-    return _Phone._(helper.db, docs, favorites, photos, eraser, backup);
+    return _Phone._(helper.db, docs, favorites, photos, sections, eraser, backup);
   }
 
   /// Adds a progress photo whose image holds [content], taken on [day].
@@ -268,6 +272,53 @@ void main() {
       await favorites.toggle('seed-back-squat');
       await library.deleteCustom('band');
       expect(favorites.ids, {'seed-back-squat'});
+    });
+  });
+
+  group("P5's routine sections box (a preference: erased, backed up)", () {
+    test('Erase all data opens every section again', () async {
+      final phone = await _Phone.open('sections-erase');
+      await phone.sections.setCollapsed('mine', true);
+      await phone.sections.setCollapsed('program:old', false, byDefault: true);
+      expect(phone.sections.length, 2);
+      await phone.eraser.eraseAll();
+      expect(phone.sections.toJson(), isEmpty);
+      expect(phone.eraser.stepNames, contains(AppStorage.routineSectionsStep));
+      await phone.sections.setCollapsed('mine', true);
+      expect(phone.sections.isCollapsed('mine'), isTrue, reason: 'the box still works');
+    });
+
+    test('a backup carries it; restoring replaces, merging adds what the phone lacks', () async {
+      final a = await _Phone.open('sections-a');
+      await a.sections.setCollapsed('mine', true);
+      await a.sections.setCollapsed('folder:Summer', true);
+      final bytes = await (await a.backup.createBackup()).file.readAsBytes();
+      final preview = await a.backup.inspect(bytes);
+      expect(preview.backupCount(RoutineSectionsStore.boxName), 2);
+
+      final b = await _Phone.open('sections-b');
+      await b.sections.setCollapsed('mine', false, byDefault: true);
+      await b.sections.setCollapsed('program:p', true);
+      await b.backup.merge(await b.backup.inspect(bytes));
+      expect(b.sections.toJson(), {'mine': false, 'program:p': true, 'folder:Summer': true},
+          reason: "the phone's own choice wins a merge");
+
+      await b.backup.restore(await b.backup.inspect(bytes));
+      expect(b.sections.toJson(), {'mine': true, 'folder:Summer': true});
+    });
+
+    test('parse refuses what it cannot write; prune forgets sections that are gone', () async {
+      expect(() => RoutineSectionsStore.parse([1]), throwsFormatException);
+      expect(() => RoutineSectionsStore.parse({'mine': 'yes'}), throwsFormatException);
+      expect(() => RoutineSectionsStore.parse({'': true}), throwsFormatException);
+      expect(RoutineSectionsStore.parse({'mine': true}), {'mine': true});
+
+      final sections = await openTestRoutineSections();
+      await sections.setCollapsed('mine', true);
+      await sections.setCollapsed('program:gone', true);
+      expect(await sections.prune({'mine', 'program:here'}), 1);
+      expect(sections.toJson(), {'mine': true});
+      expect(await sections.prune({'mine'}), 0);
     });
   });
 }

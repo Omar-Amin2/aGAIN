@@ -42,6 +42,38 @@ class GoalStore extends ChangeNotifier {
     await load();
   }
 
+  /// The weekly goal Home's week bar counts towards: the first
+  /// [GoalType.weeklySessionCount] goal, or null.
+  Goal? get weekly {
+    for (final g in _goals) {
+      if (g.type == GoalType.weeklySessionCount) return g;
+    }
+    return null;
+  }
+
+  /// Training settings' days-a-week slider moved from [from] to [to]: the
+  /// weekly goal moves with it while it still equals [from] (onboarding set
+  /// it from the days answer). A goal the lifter set to something else is
+  /// theirs and stays. Returns whether it moved.
+  ///
+  /// The list changes at once and the row is written after, so each quick
+  /// step of a slider compares with the step before, not with a write
+  /// still on its way.
+  Future<bool> followDaysPerWeek({required int from, required int to}) async {
+    final goal = weekly;
+    if (goal == null || from == to || goal.targetValue.round() != from) return false;
+    final moved = Goal(id: goal.id, type: goal.type, targetValue: to.toDouble());
+    _goals = [for (final g in _goals) g.id == goal.id ? moved : g];
+    notifyListeners();
+    try {
+      await _repo.update(moved);
+    } catch (_) {
+      await load();
+      rethrow;
+    }
+    return true;
+  }
+
   Future<void> delete(String id) async {
     await _repo.delete(id);
     await load();

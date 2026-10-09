@@ -44,10 +44,7 @@ void main() {
       (tester) async {
     final app = await pumpApp(tester, onboarded: false);
     expect(find.byType(WelcomeScreen), findsOneWidget);
-    await tester.ensureVisible(find.text('Start training'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Start training'));
-    await tester.pumpAndSettle();
+    await skipOnboardingFromWelcome(tester);
 
     expect(find.byType(MainShell), findsOneWidget);
     expect(find.byType(AccountScreen), findsNothing);

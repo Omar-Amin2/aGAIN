@@ -254,7 +254,9 @@ Future<RestDelivery> deliverRestAction(
 ///   so the replay, finding it taken, doesn't add it again.
 /// - Complete set takes the alarm of the rest it ends down and swaps the
 ///   countdown for a note that the set is kept: the next rest's length
-///   needs the workout, which only the app reads.
+///   needs the workout, which only the app reads. Nothing for a rest whose
+///   next set can't be logged yet ([RestSnapshot.completable]): the replay
+///   would log nothing.
 ///
 /// Skip and Complete set leave the stored rest as it is: the replay ends
 /// it.
@@ -310,6 +312,7 @@ Future<void> restActionFallback(
         endsAt: later,
         title: snapshot.title,
         next: snapshot.next,
+        completable: snapshot.completable,
         taps: taps.length > RestSnapshot.maxTaps ? taps.sublist(taps.length - RestSnapshot.maxTaps) : taps,
       ));
       final target = RestActionTarget(
@@ -326,14 +329,22 @@ Future<void> restActionFallback(
           next: snapshot.next,
           inApp: false,
           target: target,
-          canComplete: snapshot.next != null,
+          canComplete: snapshot.next != null && snapshot.completable,
         ));
       }
       if (store.lockScreenOn) {
-        service.setOngoing(
-            RestOngoing.resting(endsAt: later, exercise: snapshot.title, next: snapshot.next, target: target));
+        service.setOngoing(RestOngoing.resting(
+            endsAt: later,
+            exercise: snapshot.title,
+            next: snapshot.next,
+            completable: snapshot.completable,
+            target: target));
       }
     case RestActionKind.complete:
+      // A rest whose next set can't be logged yet offers no Complete set;
+      // a tap on an older posting must not say "Set saved" for a set the
+      // replay won't log.
+      if (!snapshot.completable) break;
       // "Rest over" for a rest the set ended would only mislead.
       service
         ..setEnd(null)

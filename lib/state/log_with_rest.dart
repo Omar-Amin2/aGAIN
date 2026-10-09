@@ -20,6 +20,15 @@ final restStartedBy = Expando<String>('restStartedBy');
 /// With [at] the set is logged at that time (a tap kept while the app was
 /// closed, replayed later), and its rest starts only if it would still be
 /// running now.
+///
+/// The set is the controller's, with the values its row shows: the
+/// routine's targets, history, or the level's fresh draft
+/// (`TrainingDefaults.freeformDraft`, P5a) when there is neither, so the
+/// lock screen logs what the dock would. It has reps and no time or
+/// distance, as v6's CHECKs want; a row without reps is refused here as on
+/// the dock ([ActiveSessionController.logRefusal]), and the rest it starts
+/// offers no Complete set for such a row
+/// ([ActiveSessionController.nextUpLoggable]).
 LogOutcome? logWithRest(
   ActiveSessionController c,
   RestTimerController rest,
@@ -45,6 +54,7 @@ LogOutcome? logWithRest(
       startedAt: loggedAt,
       title: item.exercise.name,
       next: c.nextUpLabel(unit),
+      completable: c.nextUpLoggable,
       decision: decision,
       subject: item,
     );

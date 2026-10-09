@@ -96,6 +96,62 @@ class _RepsModeSheet extends StatelessWidget {
   }
 }
 
+/// What the REPS header opens on a card whose range the lifter can't edit
+/// (no `builderAdvanced`, a Beginner's default; a starter program's days
+/// all have ranges): what [from]–[to] means, that saving keeps it, what a
+/// reps cell does to it, and "Change in Training settings" (roadmap §4.1
+/// rule 3's link to the hidden control). True when the lifter chose the
+/// link, so the caller opens Training settings on Advanced targets; null
+/// when dismissed.
+Future<bool?> showHiddenRangeSheet(
+  BuildContext context, {
+  required String exerciseName,
+  required int from,
+  required int to,
+}) {
+  return showGlassSheet<bool>(
+    context,
+    builder: (ctx) {
+      final p = ctx.palette;
+      final body = TextStyle(color: p.textSecondary, fontSize: 14);
+      return SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Rep range', style: Theme.of(ctx).textTheme.titleLarge),
+            const SizedBox(height: 2),
+            Text(exerciseName, style: ctx.secondaryText),
+            const SizedBox(height: AppSpacing.md),
+            Text('Each set aims for $from–$to reps: add reps up to $to, then add weight.',
+                style: const TextStyle(fontSize: 15)),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'It stays as it is when you save. Typing reps changes its bottom, and more '
+              'than $to makes it one count.',
+              style: body,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Semantics(
+                button: true,
+                label: 'Change rep ranges in Training settings',
+                onTap: () => Navigator.pop(ctx, true),
+                excludeSemantics: true,
+                child: TextButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Change in Training settings'),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
 /// Asks for a rep range in a dialog, "From" and "To", both whole numbers
 /// with the top above the bottom. Opens with "To" selected (choosing a
 /// range is choosing its top). Null when cancelled.

@@ -22,9 +22,14 @@ class PreferencePolicy {
   ///   bar (`settings.compactRestBar`), the rest-over sound and vibration
   ///   (`settings.restSound`, `settings.restVibrate`), week start, what
   ///   sets pre-fill from and the rating scale (`SettingsController`);
-  /// - `training.*`: level, onboarding, rest defaults and the feature flags
-  ///   the lifter set by hand (`training.flag.<Feature.name>`)
-  ///   (`TrainingProfile`);
+  /// - `training.*`: level, onboarding, rest defaults, the feature flags
+  ///   the lifter set by hand (`training.flag.<Feature.name>`), onboarding's
+  ///   answers (`daysPerWeek`, `equipment`), the gym's weight steps
+  ///   (`dumbbellStepKg`, `machineStepKg`), the rating scale picked
+  ///   (`effortScale`; older builds kept it as `settings.effortScale`,
+  ///   which travels too until a launch moves it), `suggestOwnRoutines` and
+  ///   the level-up prompt's state (`levelUp.*`: shown at most twice per
+  ///   level for the lifter, not per phone) (`TrainingProfile`);
   /// - `profile.*`: the lifter's name.
   ///
   /// Left out on purpose:

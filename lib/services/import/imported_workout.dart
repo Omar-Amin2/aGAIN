@@ -1,4 +1,5 @@
 import '../../models/exercise.dart';
+import '../../models/exercise_tracking.dart';
 import '../../models/experience_level.dart';
 import '../../models/set_type.dart';
 import '../../utils/units.dart';
@@ -93,6 +94,10 @@ class ImportedSet {
   bool get hasData =>
       weight != null || reps != null || durationSeconds != null || distance != null;
 
+  /// Something a set row can hold besides a weight: reps, a time or a
+  /// distance (the table's metric CHECK).
+  bool get isMeasured => reps != null || durationSeconds != null || distance != null;
+
   Map<String, Object?> toJson() => {
         'type': type.dbName,
         if (weight != null) 'weight': weight,
@@ -119,6 +124,7 @@ class ImportedExercise {
     this.occurrence = 0,
     this.muscleGroup,
     this.equipment,
+    this.tracking,
   });
 
   final String name;
@@ -137,6 +143,10 @@ class ImportedExercise {
   final String? muscleGroup;
   final String? equipment;
 
+  /// Our own format (v6 files): how the exercise is logged, for one the
+  /// import creates. Other files' sets show it ([ImportService]).
+  final ExerciseTracking? tracking;
+
   /// Our own format: which card of [exerciseId] in the workout (0 for the
   /// first), when a workout has the same exercise twice.
   final int occurrence;
@@ -151,6 +161,7 @@ class ImportedExercise {
         if (occurrence != 0) 'occurrence': occurrence,
         if (muscleGroup != null) 'muscleGroup': muscleGroup,
         if (equipment != null) 'equipment': equipment,
+        if (tracking != null) 'tracking': tracking!.dbName,
         'sets': [for (final s in sets) s.toJson()],
       };
 }

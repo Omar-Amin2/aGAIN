@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 
 import '../../models/exercise.dart';
+import '../../models/exercise_tracking.dart';
+import '../../utils/units.dart';
+import '../schema.dart';
 
 /// Where an exercise is used. Any use blocks deleting it
 /// ([ExerciseRepository.deleteCustom]); hiding it is always allowed.
@@ -73,7 +76,13 @@ class ExerciseRepository {
     return rows.map(Exercise.fromMap).toList();
   }
 
-  Future<void> insert(Exercise exercise) => _db.insert(table, exercise.toMap());
+  /// Throws an [ArgumentError] for a blank name, which a v1-origin
+  /// database's table can't refuse itself ([Schema.dartChecks]).
+  Future<void> insert(Exercise exercise) async {
+    final row = exercise.toMap();
+    Schema.checkRow(table, row);
+    await _db.insert(table, row);
+  }
 
   Future<void> updateDetails(Exercise e) => _db.update(
         table,
@@ -94,14 +103,45 @@ class ExerciseRepository {
       );
 
   /// Changes the name, muscle group and equipment of an exercise the
-  /// lifter created. Library rows belong to the asset, so they are left
-  /// alone.
+  /// lifter created, and its [tracking] and [bodyweightFactor] when given.
+  /// Library rows belong to the asset, so they are left alone. A blank name
+  /// throws, as in [insert].
   Future<void> updateCustom(String exerciseId,
-          {required String name, required String muscleGroup, required String equipmentType}) =>
-      _db.update(
+      {required String name,
+      required String muscleGroup,
+      required String equipmentType,
+      ExerciseTracking? tracking,
+      double? bodyweightFactor}) async {
+    if (bodyweightFactor != null && (bodyweightFactor < 0 || bodyweightFactor > 1)) {
+      throw ArgumentError.value(bodyweightFactor, 'bodyweightFactor', 'must be from 0 to 1');
+    }
+    final row = {
+      'name': name,
+      'muscle_group': muscleGroup,
+      'equipment_type': equipmentType,
+      'tracking': ?tracking?.dbName,
+      'bodyweight_factor': ?bodyweightFactor,
+    };
+    Schema.checkRow(table, row);
+    await _db.update(table, row, where: 'id = ? AND is_custom = 1', whereArgs: [exerciseId]);
+  }
+
+  /// "Weight is per dumbbell": [loadCount] 2 counts each set's weight twice
+  /// in volume (logging.md §17.3). The lifter's setting, on library and
+  /// custom exercises alike; the library never writes it.
+  Future<void> setLoadCount(String exerciseId, int loadCount) {
+    if (!Exercise.loadCounts.contains(loadCount)) {
+      throw ArgumentError.value(loadCount, 'loadCount', 'must be 1 or 2');
+    }
+    return _db.update(table, {'load_count': loadCount}, where: 'id = ?', whereArgs: [exerciseId]);
+  }
+
+  /// The unit this exercise's weights are entered in, or null to follow
+  /// Settings (a machine stacked in pounds). Weights stay stored in kg.
+  Future<void> setUnitOverride(String exerciseId, WeightUnit? unit) => _db.update(
         table,
-        {'name': name, 'muscle_group': muscleGroup, 'equipment_type': equipmentType},
-        where: 'id = ? AND is_custom = 1',
+        {'unit_override': unit?.name},
+        where: 'id = ?',
         whereArgs: [exerciseId],
       );
 

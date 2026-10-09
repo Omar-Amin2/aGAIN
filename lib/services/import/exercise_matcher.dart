@@ -1,4 +1,5 @@
 import '../../models/exercise.dart';
+import '../../models/exercise_tracking.dart';
 import 'known_aliases.dart';
 
 /// How sure a match is, which decides what the review step shows.
@@ -42,6 +43,7 @@ class NewExerciseSpec {
     required this.muscleGroup,
     required this.equipment,
     this.id,
+    this.tracking = ExerciseTracking.weightReps,
   });
 
   final String name;
@@ -51,12 +53,18 @@ class NewExerciseSpec {
   /// Our own export's id for it, kept so a round trip keeps the exercise.
   final String? id;
 
-  NewExerciseSpec copyWith({String? name, String? muscleGroup, String? equipment}) =>
+  /// How its sets are logged: what the file or the shared routine shows
+  /// (a hold's times, a run's distances).
+  final ExerciseTracking tracking;
+
+  NewExerciseSpec copyWith(
+          {String? name, String? muscleGroup, String? equipment, ExerciseTracking? tracking}) =>
       NewExerciseSpec(
         name: name ?? this.name,
         muscleGroup: muscleGroup ?? this.muscleGroup,
         equipment: equipment ?? this.equipment,
         id: id,
+        tracking: tracking ?? this.tracking,
       );
 }
 
@@ -87,6 +95,18 @@ class ExerciseMatch {
 
   /// "(Assisted)": the file's weight is assistance, not load.
   final bool isAssisted;
+
+  /// This match with [suggestion] instead (the importer adds the tracking
+  /// the file's sets show).
+  ExerciseMatch withSuggestion(NewExerciseSpec suggestion) => ExerciseMatch(
+        externalName: externalName,
+        status: status,
+        reason: reason,
+        suggestion: suggestion,
+        exercise: exercise,
+        candidates: candidates,
+        isAssisted: isAssisted,
+      );
 }
 
 /// Matches another app's exercise names to the library

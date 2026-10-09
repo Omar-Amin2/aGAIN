@@ -1,15 +1,19 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../data/bundled_demos.dart';
 import '../models/exercise.dart';
 
 /// Exercise demo frames (start and end position) from free-exercise-db.
-/// Each frame is downloaded once and kept in the app's documents folder, so
-/// demos keep working offline afterwards.
+///
+/// The starter programs' frames ship with the app ([kBundledDemoFrames], in
+/// `assets/demos/`, made by `tool/demos/bundle_demos.py`), so a beginner's
+/// first workout shows them with no signal. Any other frame is downloaded
+/// once and kept in the app's documents folder, so demos keep working
+/// offline afterwards.
 class DemoService {
   DemoService(this._dir, [http.Client? client]) : _client = client ?? http.Client();
 
@@ -30,10 +34,39 @@ class DemoService {
   /// Where a frame ([Exercise.demoImages] path) is downloaded from.
   static String urlFor(String path) => baseUrl + Uri.encodeFull(path);
 
+  /// Where the app bundles frame [path] when it is one of
+  /// [kBundledDemoFrames]: `Barbell_Squat/0.jpg` is
+  /// `assets/demos/Barbell_Squat_0.webp` (asset folders don't include their
+  /// subfolders, so the path is flattened).
+  static String assetFor(String path) {
+    final dot = path.lastIndexOf('.');
+    final stem = dot > path.lastIndexOf('/') ? path.substring(0, dot) : path;
+    return 'assets/demos/${stem.replaceAll('/', '_')}.webp';
+  }
+
+  static bool _bundled(String path) => kBundledDemoFrames.contains(path);
+
+  /// The asset names of [e]'s frames when the app ships all of them; null
+  /// otherwise (they are downloaded instead).
+  List<String>? bundledAssets(Exercise e) {
+    if (e.demoImages.isEmpty || !e.demoImages.every(_bundled)) return null;
+    return [for (final f in e.demoImages) assetFor(f)];
+  }
+
   File _local(String path) => File(p.join(_dir.path, path));
 
-  bool isCached(Exercise e) =>
-      e.demoImages.isNotEmpty && e.demoImages.every((f) => _local(f).existsSync());
+  bool _onPhone(String path) => _bundled(path) || _local(path).existsSync();
+
+  /// Whether every frame of [e] is on the phone: bundled, or downloaded.
+  bool isCached(Exercise e) => e.demoImages.isNotEmpty && e.demoImages.every(_onPhone);
+
+  /// The frames of [exercises] that would have to be downloaded: neither
+  /// bundled nor downloaded yet.
+  Set<String> missingFrames(Iterable<Exercise> exercises) => {
+        for (final e in exercises)
+          for (final f in e.demoImages)
+            if (!_onPhone(f)) f,
+      };
 
   /// Local files for the exercise's frames, downloading any that are
   /// missing. Returns null if a frame can't be fetched (e.g. offline).
@@ -44,14 +77,12 @@ class DemoService {
   }
 
   /// Best-effort background download, e.g. for every exercise in a routine
-  /// so demos are ready in a gym with no signal.
-  void prefetch(Iterable<Exercise> exercises) {
-    for (final e in exercises) {
-      for (final f in e.demoImages) {
-        unawaited(_fetch(f));
-      }
-    }
-  }
+  /// so demos are ready in a gym with no signal. Bundled frames are skipped.
+  /// Completes when every download has finished or failed; callers that
+  /// don't show progress needn't wait.
+  Future<void> prefetch(Iterable<Exercise> exercises) => Future.wait([
+        for (final f in missingFrames(exercises)) _fetch(f),
+      ]);
 
   Future<File?> _fetch(String path) {
     final file = _local(path);

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:clock/clock.dart';
 import 'package:fake_async/fake_async.dart';
@@ -673,6 +674,51 @@ void main() {
         t.rest.updateNext('Squat · Set 3 · 5 × 100 kg');
         expect(t.alerts.ongoingCalls, calls);
         t.rest.dispose();
+      });
+    });
+
+    // The merge with P8's v6 data: a hold or a run planned by its time or
+    // distance has 0 reps, which the workout can't log yet (TimedSets off).
+    test("a next set that can't be logged as it shows: +15 and Skip, no Complete set, through the snapshot "
+        'and a restore, and back once it can be', () {
+      inFakeTime((async) {
+        final t = make();
+        t.rest.start(90, title: 'Back Squat', next: 'Plank · Set 1 · 0 × 0 kg', completable: false);
+        t.rest.onLifecycle(AppLifecycleState.paused);
+        expect(t.rest.completable, isFalse);
+        expect([for (final (k, _) in t.alerts.ongoing!.actions) k], [RestActionKind.plus15, RestActionKind.skip]);
+        expect(t.alerts.ongoing!.body, 'Next: Plank · Set 1 · 0 × 0 kg', reason: 'still named');
+        expect(t.alerts.end!.canComplete, isFalse, reason: "iOS's alert has no Complete set either");
+        final saved = store.loadSnapshot()!;
+        expect(saved.completable, isFalse);
+        expect(saved.toJson(), containsPair('complete', false));
+        expect(RestSnapshot.fromJson(jsonDecode(jsonEncode(saved.toJson())))!.completable, isFalse);
+
+        // A relaunch restores it as it was.
+        t.rest.dispose();
+        store.saveSnapshot('s1', saved);
+        final again = make();
+        again.rest.restore(store.loadSnapshot());
+        again.rest.onLifecycle(AppLifecycleState.paused);
+        expect([for (final (k, _) in again.alerts.ongoing!.actions) k], [RestActionKind.plus15, RestActionKind.skip]);
+
+        // The lifter types a rep: the same set can be logged now.
+        again.rest.updateNext('Plank · Set 1 · 1 × 0 kg');
+        expect(again.rest.completable, isTrue);
+        expect([for (final (k, _) in again.alerts.ongoing!.actions) k], RestActionKind.values);
+        expect(again.alerts.end!.canComplete, isTrue);
+        // Only the flag changing (the same label) posts again too.
+        again.rest.updateNext('Plank · Set 1 · 1 × 0 kg', completable: false);
+        expect([for (final (k, _) in again.alerts.ongoing!.actions) k], [RestActionKind.plus15, RestActionKind.skip]);
+        expect(store.loadSnapshot()!.completable, isFalse);
+        // A snapshot from before the flag (no key) reads as completable.
+        final older = {...store.loadSnapshot()!.toJson()}..remove('complete');
+        expect(RestSnapshot.fromJson(older)!.completable, isTrue);
+        // A new rest starts completable unless told.
+        again.rest.start(60, next: 'Push-up · Set 1 · 12 × 0 kg');
+        expect(again.rest.completable, isTrue);
+        expect(store.loadSnapshot()!.toJson().containsKey('complete'), isFalse, reason: 'the old shape');
+        again.rest.dispose();
       });
     });
 

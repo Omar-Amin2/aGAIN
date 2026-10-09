@@ -69,6 +69,7 @@ void main() {
       temporaryFiles: TemporaryFiles(directory: () => sub('temporary')),
       favorites: await openTestFavorites(),
       progressPhotos: await openTestProgressPhotos(dir),
+      routineSections: await openTestRoutineSections(),
       sync: d.engine,
     );
     return (eraser, backup);

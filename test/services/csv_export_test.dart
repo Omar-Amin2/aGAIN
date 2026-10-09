@@ -4,10 +4,14 @@ import 'dart:io';
 import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:workout_tracker/config/timed_sets.dart';
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
+import 'package:workout_tracker/db/database_helper.dart';
+import 'package:workout_tracker/db/library_seed.dart';
 import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/exercise_tracking.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
@@ -16,6 +20,7 @@ import 'package:workout_tracker/models/set_type.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/services/export/csv_export_service.dart';
 import 'package:workout_tracker/services/export/workout_csv.dart';
+import 'package:workout_tracker/services/import/import_service.dart';
 import 'package:workout_tracker/utils/csv.dart';
 import 'package:workout_tracker/utils/units.dart';
 
@@ -179,8 +184,9 @@ void main() {
     expect(warmup['weight_lb'], '132.28');
     expect((rpe['rpe'], rpe['effort'], rpe['weight_kg']), ('8.5', '', '102.5'));
     expect((effort['rpe'], effort['effort']), ('', 'hard'));
-    for (final empty in ['workout_notes', 'tracking', 'superset_group', 'side',
-      'duration_seconds', 'distance_m']) {
+    expect(warmup['tracking'], 'weightReps', reason: "the exercise's (schema v6)");
+    for (final empty in ['workout_notes', 'superset_group', 'side', 'duration_seconds',
+      'distance_m']) {
       expect(warmup[empty], '', reason: empty);
     }
 
@@ -316,5 +322,85 @@ void main() {
     final strong = await exported(CsvFormat.strong);
     expect(strong.skip(1).map((r) => r[10]).toSet(), {'Felt "fast", short rests'},
         reason: 'Workout Notes');
+  });
+
+  group('timed and distance sets (schema v6)', () {
+    /// A hold of 45 s with 10 kg on, and a 5.2 km run in 25:30, as custom
+    /// exercises nothing in the library matches.
+    Future<void> holdAndRun() async {
+      final exercises = ExerciseRepository(db);
+      await exercises.insert(const Exercise(id: 'hold', name: 'Zorblax Hold',
+          muscleGroup: MuscleGroups.core, equipmentType: 'Bodyweight', isCustom: true,
+          tracking: ExerciseTracking.duration));
+      await exercises.insert(const Exercise(id: 'run', name: 'Quux Trek',
+          muscleGroup: MuscleGroups.legs, equipmentType: 'Other', isCustom: true,
+          tracking: ExerciseTracking.cardio));
+      await workout('w', [
+        set('w', 1, exercise: 'hold', reps: 0, kg: 10, minute: 1).copyWith(durationSeconds: () => 45),
+        set('w', 1, exercise: 'run', reps: 0, kg: 0, minute: 5)
+            .copyWith(durationSeconds: () => 1530, distanceM: () => 5200),
+      ], name: 'Conditioning');
+    }
+
+    test('the full format fills tracking, duration_seconds and distance_m', () async {
+      await holdAndRun();
+      final rows = await exported(CsvFormat.full);
+      final h = rows.first;
+      Map<String, String> at(int i) => {for (var c = 0; c < h.length; c++) h[c]: rows[i][c]};
+      final hold = at(1), run = at(2);
+      expect([hold['tracking'], hold['reps'], hold['weight_kg'], hold['duration_seconds'],
+        hold['distance_m']], ['duration', '0', '10', '45', '']);
+      expect([run['tracking'], run['reps'], run['duration_seconds'], run['distance_m']],
+          ['cardio', '0', '1530', '5200']);
+    });
+
+    test('Strong rows put the distance in km or miles and the time in Seconds', () async {
+      await holdAndRun();
+      final kg = await exported(CsvFormat.strong);
+      expect(kg[1].sublist(5, 9), ['10', '0', '0', '45'], reason: 'weight, reps, distance, seconds');
+      expect(kg[2].sublist(5, 9), ['0', '0', '5.2', '1530'], reason: 'km in a kg file');
+      final lb = await exported(CsvFormat.strong, unit: WeightUnit.lb);
+      expect(lb[2][7], '3.231', reason: 'miles in a lb file');
+    });
+
+    test('both formats import back with the same time and distance', () async {
+      // As the importer will once the tracking UI lands ([TimedSets]).
+      TimedSets.enabled = true;
+      addTearDown(() => TimedSets.enabled = false);
+      await holdAndRun();
+      final workouts = await CsvExportService(db).loadWorkouts();
+      for (final format in CsvFormat.values) {
+        // Another phone: a second database file (a second in-memory open
+        // would be this test's own).
+        final phone = await Directory.systemTemp.createTemp('wt_other_phone');
+        addTearDown(() => phone.deleteSync(recursive: true));
+        final helper = await DatabaseHelper.open(
+            factory: databaseFactoryFfiNoIsolate,
+            path: '${phone.path}/phone.db',
+            library: LibrarySeed.parse(File(LibrarySeed.asset).readAsStringSync()));
+        addTearDown(helper.close);
+        final other = helper.db;
+        final importer = ImportService(other, runInBackground: runInPlace);
+        final p = await importer.preview(
+            await importer.read(WorkoutCsv.encode(workouts, format)),
+            await ExerciseRepository(other).getAll());
+        final report = await importer.run(ImportPlan(preview: p, choices: const {}));
+        expect((report.workouts, report.sets, report.setsKeptInNotes), (1, 2, 0),
+            reason: format.name);
+        final sets = await SessionRepository(other).getAllSets()
+          ..sort((a, b) => a.loggedAt!.compareTo(b.loggedAt!));
+        expect([for (final s in sets) (s.actualReps, s.actualWeight, s.durationSeconds)],
+            [(0, 10.0, 45), (0, 0.0, 1530)], reason: format.name);
+        expect(sets.last.distanceM, closeTo(5200, 1e-6), reason: format.name);
+        expect((await other.query('workout_sessions')).single['notes'], isNull,
+            reason: '${format.name}: nothing kept in the notes');
+        final created = {
+          for (final e in await ExerciseRepository(other).getAll())
+            if (e.isCustom) e.name: e.tracking,
+        };
+        expect(created, {'Zorblax Hold': ExerciseTracking.duration,
+          'Quux Trek': ExerciseTracking.cardio}, reason: format.name);
+      }
+    });
   });
 }

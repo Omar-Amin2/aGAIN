@@ -1,4 +1,5 @@
 import '../../models/exercise.dart';
+import '../../models/exercise_tracking.dart';
 import '../../models/set_entry.dart';
 import '../../models/set_type.dart';
 import '../../utils/csv.dart';
@@ -61,12 +62,16 @@ class ExportExercise {
     required this.muscleGroup,
     required this.equipment,
     required this.sets,
+    this.tracking = ExerciseTracking.weightReps,
   });
 
   final String id;
   final String name;
   final String muscleGroup;
   final String equipment;
+
+  /// How the exercise is logged (`exercises.tracking`).
+  final ExerciseTracking tracking;
   final List<SetEntry> sets;
 }
 
@@ -76,11 +81,12 @@ class WorkoutCsv {
   WorkoutCsv._();
 
   /// Our own full format (`docs/plan/design/logging.md` §9.1, plus
-  /// `occurrence` and `effort`). `tracking`, `duration_seconds` and
-  /// `distance_m` stay empty until v6, so the layout doesn't change when
-  /// they arrive. `occurrence` tells two cards of the same exercise in one
-  /// workout apart (0 for the first). The importer reads it back
-  /// (`WorkoutCsvParser`).
+  /// `occurrence` and `effort`). `tracking` is the exercise's
+  /// (`weightReps`, `duration`...); `duration_seconds` and `distance_m`
+  /// (meters) are a hold's or a cardio set's, empty when it has none
+  /// (logging.md §14.5). Files from before v6 have those three empty.
+  /// `occurrence` tells two cards of the same exercise in one workout apart
+  /// (0 for the first). The importer reads it back (`WorkoutCsvParser`).
   static const fullHeader = [
     'workout_id',
     'workout_name',
@@ -160,7 +166,7 @@ class WorkoutCsv {
           e.muscleGroup,
           e.equipment,
           s.occurrence,
-          null, // tracking (v6)
+          e.tracking.dbName,
           s.supersetGroup,
           s.setNumber,
           s.setType.dbName,
@@ -168,8 +174,8 @@ class WorkoutCsv {
           s.actualReps,
           decimal(s.actualWeight, 3),
           decimal(WeightUnit.lb.fromKg(s.actualWeight), 2),
-          null, // duration_seconds (v6)
-          null, // distance_m (v6)
+          s.durationSeconds,
+          s.distanceM == null ? null : decimal(s.distanceM!, 2),
           s.rpe == null ? null : decimal(s.rpe!, 1),
           s.effort?.name,
           s.loggedAt == null ? null : isoLocal(s.loggedAt!),
@@ -181,7 +187,9 @@ class WorkoutCsv {
   /// Strong writes 0 for what isn't tracked and leaves Notes and RPE empty.
   /// Set Order is the working-set ordinal, or W, D or F. A single-side set
   /// becomes two rows with the same Set Order, noted "Left side" and "Right
-  /// side".
+  /// side". Distance is in km for a kg file and miles for a lb one, as
+  /// Strong's importer (and ours) reads a file without units; Seconds is
+  /// the set's time.
   static Iterable<List<Object?>> _strongRows(ExportWorkout w, WeightUnit unit) sync* {
     final date = strongDate(w.start);
     final title = w.name ?? w.routineName ?? freeformName;
@@ -201,8 +209,8 @@ class WorkoutCsv {
           s.setType.badge ?? '$working',
           decimal(unit.fromKg(s.actualWeight), 2),
           s.actualReps,
-          0,
-          0,
+          s.distanceM == null ? 0 : decimal(strongDistance(s.distanceM!, unit), 3),
+          s.durationSeconds ?? 0,
           switch (s.side) {
             Side.left => 'Left side',
             Side.right => 'Right side',
@@ -214,6 +222,13 @@ class WorkoutCsv {
       }
     }
   }
+
+  /// [meters] in the distance unit that goes with [unit]: km with kg,
+  /// miles with lb (logging.md §14.5).
+  static double strongDistance(double meters, WeightUnit unit) =>
+      unit == WeightUnit.kg ? meters / 1000 : meters / metersPerMile;
+
+  static const metersPerMile = 1609.344;
 
   /// [v] with at most [places] decimals and no trailing zeros, always with
   /// a `.`: 100 → "100", 102.50 → "102.5".

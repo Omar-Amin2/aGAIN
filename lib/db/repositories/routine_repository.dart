@@ -2,20 +2,29 @@ import 'package:sqflite/sqflite.dart';
 
 import '../../models/routine.dart';
 import '../../models/routine_exercise.dart';
+import '../schema.dart';
+import 'program_repository.dart';
 
 class RoutineRepository {
   RoutineRepository(this._db);
   final Database _db;
 
+  /// The programs on the same database: their days are routines.
+  ProgramRepository get programs => ProgramRepository(_db);
+
   static const routines = 'routines';
   static const items = 'routine_exercises';
 
-  /// Program days first (by program, then day), then the lifter's own
-  /// routines in their list order: newest first until they are reordered.
-  /// A routine whose program was deleted keeps its `program_day`
+  /// Program days first, then the lifter's own routines in their list
+  /// order: newest first until they are reordered. The running program's
+  /// days come before an ended one's, ended ones newest first, each program
+  /// by day. A routine whose program was deleted keeps its `program_day`
   /// (`ON DELETE SET NULL` clears only `program_id`), so the day counts only
   /// while there is a program.
-  static const _order = 'program_id IS NULL, program_id, '
+  static const _order = 'program_id IS NULL, '
+      '(SELECT p.archived_at IS NOT NULL FROM programs p WHERE p.id = $routines.program_id), '
+      '(SELECT -p.started_at FROM programs p WHERE p.id = $routines.program_id), '
+      'program_id, '
       'CASE WHEN program_id IS NOT NULL THEN program_day END, position, created_at DESC, id';
 
   Future<List<Routine>> getAll() async {
@@ -59,10 +68,12 @@ class RoutineRepository {
   ///
   /// Uses UPDATE-then-INSERT rather than `INSERT OR REPLACE`: REPLACE deletes
   /// the parent row first, which would cascade into sessions' routine_id.
+  /// A blank name throws an [ArgumentError] ([Schema.dartChecks]).
   Future<void> save(Routine routine, List<RoutineExercise> exercises) {
     assert(exercises.every((e) => e.routineId == routine.id),
         'Every item must belong to the routine being saved');
     return _db.transaction((txn) async {
+      Schema.checkRow(routines, {'name': routine.name});
       final updated = await txn.update(
         routines,
         {'name': routine.name},
@@ -114,6 +125,35 @@ class RoutineRepository {
       var position = 0;
       for (final id in ordered) {
         batch.update(routines, {'position': position++}, where: 'id = ?', whereArgs: [id]);
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
+  /// Puts program [programId]'s days in the order of [ids]: `program_day`
+  /// 0, 1, 2… in one transaction, so the rotation follows the new order.
+  /// Days not listed keep their relative order after them; ids of other
+  /// routines (or of no routine) are ignored.
+  Future<void> reorderProgramDays(String programId, List<String> ids) {
+    return _db.transaction((txn) async {
+      final current = [
+        for (final r in await txn.query(routines,
+            columns: ['id'],
+            where: 'program_id = ?',
+            whereArgs: [programId],
+            orderBy: 'program_day, position, created_at, id'))
+          r['id'] as String,
+      ];
+      final known = current.toSet();
+      final ordered = <String>{
+        for (final id in ids)
+          if (known.contains(id)) id,
+        ...current,
+      };
+      final batch = txn.batch();
+      var day = 0;
+      for (final id in ordered) {
+        batch.update(routines, {'program_day': day++}, where: 'id = ?', whereArgs: [id]);
       }
       await batch.commit(noResult: true);
     });

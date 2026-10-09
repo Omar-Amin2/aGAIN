@@ -3,27 +3,67 @@ import 'package:flutter/widgets.dart';
 
 import '../config/rest_limits.dart';
 import '../models/exercise.dart';
+import '../models/experience_level.dart';
 import '../models/rest_plan.dart';
 import '../models/routine_exercise.dart';
+import '../models/set_entry.dart';
+import '../utils/units.dart';
 import '../utils/validators.dart';
+import 'training_defaults.dart';
 
-/// What an exercise added in the routine builder starts at: 3 × 10 at 0,
-/// no warm-ups, resting [restSeconds] (the routine's "Rest for new
-/// exercises", or Settings' rest for its kind).
+/// What an exercise added in the routine builder starts at: the targets of
+/// [level] for it (`TrainingDefaults.newItem`, roadmap §4.4), no warm-ups,
+/// resting [restSeconds] (the routine's "Rest for new exercises", or
+/// Settings' rest for its kind, which follows the level until the lifter
+/// sets one).
 ///
-/// The one place new-item targets come from: P5's `TrainingDefaults`
-/// (roadmap §4.4: targets by level and exercise kind, the last top set or
-/// the equipment's start weight) takes this function's place.
-RoutineExercise newRoutineItem(Exercise exercise, {required int restSeconds}) => RoutineExercise(
-      id: '',
-      routineId: '',
-      exerciseId: exercise.id,
-      targetSets: 3,
-      targetReps: 10,
-      targetWeight: 0,
-      orderInRoutine: 0,
-      restSeconds: RestLimits.clamp(restSeconds),
-    );
+/// - Sets and reps: 3 × 10 for a Beginner; from Intermediate a range, 6–10
+///   for a big lift and 8–12 for the rest, and 5–8 @ RPE 8 for an Advanced
+///   lifter's big lift (the target RPE is kept for P5b's progression; the
+///   builder doesn't show it yet).
+/// - [advancedTargets] is the lifter's `Feature.builderAdvanced`: the flag,
+///   not the level, decides the shape, as everywhere in P4's builder.
+///   Without it the builder can't set or clear a range, so a range starts
+///   as its bottom, a fixed count, with no target RPE (3 × 6, 3 × 8, 3 × 5).
+/// - Weight: [lastTopSet]'s (the heaviest working set of the exercise's
+///   last workout, `TrainingDefaults.lastTopSet`), else a Beginner's
+///   equipment start weight in [unit] (45 lb for a bar in pounds; none for
+///   bodyweight reps, holds and cardio by the exercise's v6 tracking), else
+///   0, which the KG cell shows and its dialog opens on, selected, for the
+///   lifter to type over.
+/// - No progression rule: NULL resolves by level when it runs (§4.1.4).
+/// - No time, distance, set plan or training max (schema v6): the reps
+///   above 0 meet the table's metric CHECK, and the builder shows none of
+///   those columns yet (`TimedSets` is off).
+///
+/// The one place new-item targets come from (P4 left it for this).
+RoutineExercise newRoutineItem(
+  Exercise exercise, {
+  required int restSeconds,
+  required ExperienceLevel level,
+  required bool advancedTargets,
+  SetEntry? lastTopSet,
+  WeightUnit unit = WeightUnit.kg,
+}) {
+  final d = TrainingDefaults.newItem(
+      level: level,
+      exercise: exercise,
+      advancedTargets: advancedTargets,
+      lastTopSet: lastTopSet,
+      unit: unit);
+  return RoutineExercise(
+    id: '',
+    routineId: '',
+    exerciseId: exercise.id,
+    targetSets: d.sets,
+    targetReps: d.reps,
+    targetRepsMax: d.repsMax,
+    targetRpe: d.targetRpe,
+    targetWeight: d.weightKg ?? 0,
+    orderInRoutine: 0,
+    restSeconds: RestLimits.clamp(restSeconds),
+  );
+}
 
 /// The rows of a [RoutineItemDraft], kept to undo a removed set.
 typedef DraftRows = ({List<Object> warmups, List<Object> work});

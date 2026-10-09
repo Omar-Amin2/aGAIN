@@ -1,0 +1,248 @@
+// Home by level and by program (roadmap §4.9): the running program's days
+// rotate in Up next ("Starter Full Body · workout 1 of 2", "5 exercises ·
+// about 25 min"); a Beginner gets the weekly-goal bar, "Train without a
+// plan" as a link and a starter-plan card, Intermediate and Advanced the
+// Change sheet and the Freeform button. No "Rest day is a good idea".
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/data/starter_programs.dart';
+import 'package:workout_tracker/models/goal.dart';
+import 'package:workout_tracker/screens/active_session_screen.dart';
+import 'package:workout_tracker/screens/home_screen.dart';
+import 'package:workout_tracker/screens/program_picker_screen.dart';
+import 'package:workout_tracker/services/program_installer.dart';
+import 'package:workout_tracker/utils/units.dart';
+import 'package:workout_tracker/widgets/program_sheets.dart';
+
+import '../support/harness.dart';
+import '../support/workouts.dart';
+
+/// The Up next card's title (the 40 pt routine name).
+Finder upNext(String name) => find.descendant(
+    of: find.byType(HomeScreen),
+    matching: find.byWidgetPredicate(
+        (w) => w is Text && w.data == name && (w.style?.fontSize ?? 0) >= 40));
+
+Finder onHome(Finder f) => find.descendant(of: find.byType(HomeScreen), matching: f);
+
+Future<AppHarness> pumpAt(WidgetTester tester, String? level, {Map<String, Object> prefs = const {}}) =>
+    pumpApp(tester, librarySeed: bundledLibrary, prefs: {'training.level': ?level, ...prefs});
+
+/// Enrolls the lifter in [template] as the plan page does.
+Future<InstalledProgram> install(AppHarness app, ProgramTemplate template) =>
+    ProgramInstaller(routines: app.routines, findExercise: app.library.find)
+        .install(template, WeightUnit.kg);
+
+Future<void> reveal(WidgetTester tester, Finder f) async {
+  await Scrollable.ensureVisible(tester.element(f.first), alignment: 0.5);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  group('Up next follows the running program', () {
+    testWidgets('day by day, cyclic, with the program and the time it takes', (tester) async {
+      final app = await pumpAt(tester, 'beginner');
+      await savePushPullLegs(app);
+      final plan = await install(app, StarterPrograms.starterFullBody);
+      await tester.pumpAndSettle();
+
+      expect(upNext('Full Body A'), findsOneWidget);
+      expect(find.text('Starter Full Body · workout 1 of 2'), findsOneWidget);
+      // 13 sets of 40 s and their rest (90 s, the crunch's 60 s): 26 min.
+      expect(find.text('5 exercises · about 25 min · Not done yet'), findsOneWidget);
+
+      await logFinished(app, plan.days[0], ago: const Duration(days: 2));
+      // The lifter's own Push doesn't move the plan on.
+      await logFinished(app, app.routines.find('push'), ago: const Duration(days: 1));
+      await tester.pumpAndSettle();
+      expect(upNext('Full Body B'), findsOneWidget);
+      expect(find.text('Starter Full Body · workout 2 of 2'), findsOneWidget);
+
+      await logFinished(app, plan.days[1], ago: const Duration(hours: 2));
+      await tester.pumpAndSettle();
+      expect(upNext('Full Body A'), findsOneWidget, reason: 'round again, even the same day');
+      expect(find.textContaining('Rest day'), findsNothing);
+
+      await tester.tap(onHome(find.text('Start workout')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller.session.routineId,
+          plan.days[0].id);
+    });
+
+    testWidgets('a deleted day is skipped; once the program ends, the own rotation is back',
+        (tester) async {
+      final app = await pumpAt(tester, null);
+      await savePushPullLegs(app);
+      final plan = await install(app, StarterPrograms.upperLower);
+      await logFinished(app, plan.days[0], ago: const Duration(days: 1));
+      await app.routines.delete(plan.days[1].id);
+      await tester.pumpAndSettle();
+      expect(upNext(plan.days[2].name), findsOneWidget);
+
+      await app.routines.endProgram(plan.program.id);
+      await tester.pumpAndSettle();
+      // As End program's confirm says: Up next goes back to the lifter's
+      // own routines (Push, never done), not the ended plan's next day.
+      expect(upNext('Push'), findsOneWidget);
+      expect(upNext(plan.days[2].name), findsNothing);
+      expect(find.textContaining(' · workout '), findsNothing);
+      expect(onHome(find.widgetWithText(TextButton, 'Change')), findsOneWidget);
+
+      // Its days stay startable from the Routines tab, and doing one doesn't
+      // pull Up next back into the ended plan.
+      await logFinished(app, plan.days[2], ago: const Duration(hours: 1));
+      await tester.pumpAndSettle();
+      expect(upNext('Push'), findsOneWidget);
+    });
+  });
+
+  group('Intermediate and Advanced', () {
+    for (final level in [null, 'advanced']) {
+      testWidgets('${level ?? 'no level'}: the Change sheet and the Freeform button, no plan card',
+          (tester) async {
+        final app = await pumpAt(tester, level);
+        await savePushPullLegs(app);
+        await tester.pumpAndSettle();
+        expect(onHome(find.widgetWithText(TextButton, 'Change')), findsOneWidget);
+        expect(onHome(find.widgetWithText(OutlinedButton, 'Freeform workout')), findsOneWidget);
+        expect(find.text('Train without a plan'), findsNothing);
+        expect(find.text('Start with a plan'), findsNothing);
+        expect(find.byType(LinearProgressIndicator), findsNothing, reason: 'the stat tiles instead');
+        expect(find.text('Workouts'), findsOneWidget);
+      });
+    }
+
+    testWidgets('a fresh install: the empty state, Freeform, and a link to the starter plans',
+        (tester) async {
+      await pumpAt(tester, null);
+      expect(find.text('Let\'s build your first routine'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, 'Freeform workout'), findsOneWidget);
+      await tester.tap(find.text('Or follow a starter plan'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProgramPickerScreen), findsOneWidget);
+    });
+  });
+
+  group('Beginner', () {
+    testWidgets('no Change; freeform is the "Train without a plan" link', (tester) async {
+      final app = await pumpAt(tester, 'beginner');
+      await savePushPullLegs(app);
+      await tester.pumpAndSettle();
+      expect(find.text('Change'), findsNothing);
+      expect(find.widgetWithText(OutlinedButton, 'Freeform workout'), findsNothing);
+      final link = onHome(find.widgetWithText(TextButton, 'Train without a plan'));
+      expect(link, findsOneWidget);
+      await reveal(tester, link);
+      await tester.tap(link);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller.isFreeform,
+          isTrue);
+    });
+
+    testWidgets("this week is a bar towards the weekly goal, or the days a week answered",
+        (tester) async {
+      final app = await pumpAt(tester, 'beginner', prefs: {'training.daysPerWeek': 4});
+      final [push, _, _] = await savePushPullLegs(app);
+      await tester.pumpAndSettle();
+      expect(find.text('0 of 4 workouts'), findsOneWidget, reason: 'no goal: the answer');
+
+      await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 3);
+      await logFinished(app, push, ago: const Duration(minutes: 90));
+      await tester.pumpAndSettle();
+      expect(find.text('1 of 3 workouts'), findsOneWidget);
+      final bar = tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator));
+      expect(bar.value, closeTo(1 / 3, 1e-9));
+      expect(find.bySemanticsLabel('This week: 1 of 3 workouts'), findsOneWidget);
+      expect(find.text('Workouts'), findsNothing, reason: 'no stat tiles');
+    });
+
+    testWidgets('with no plan running, a card offers one: See plans, the recommended one first, '
+        'Start plan', (tester) async {
+      final app = await pumpAt(tester, 'beginner');
+      await savePushPullLegs(app);
+      await tester.pumpAndSettle();
+      expect(find.text('Start with a plan'), findsOneWidget);
+
+      await reveal(tester, find.widgetWithText(OutlinedButton, 'See plans'));
+      await tester.tap(find.widgetWithText(OutlinedButton, 'See plans'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProgramPickerScreen), findsOneWidget);
+      expect(find.text('For you'), findsOneWidget);
+      // Beginner, 3 days, a gym: B1 first.
+      double top(String t) => tester.getTopLeft(find.text(t)).dy;
+      expect(top('Starter Full Body'), lessThan(top('Barbell Basics 3×5')));
+      await tester.tap(find.text('Starter Full Body'));
+      await tester.pumpAndSettle();
+      expect(find.text('Full Body A'), findsWidgets, reason: "the plan's workouts");
+      await tester.ensureVisible(find.text('Start plan'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Start plan'));
+      await tester.pumpAndSettle();
+
+      expect(app.routines.activeProgram?.templateId, StarterPrograms.starterFullBody.id);
+      expect(find.text('Starter Full Body is in your routines. Up next: Full Body A.'), findsOneWidget);
+      expect(upNext('Full Body A'), findsOneWidget);
+      expect(find.text('Start with a plan'), findsNothing, reason: 'a plan runs now');
+    });
+
+    testWidgets('Cancel in the preview starts nothing', (tester) async {
+      final app = await pumpAt(tester, 'beginner');
+      await savePushPullLegs(app);
+      await tester.pumpAndSettle();
+      await reveal(tester, find.widgetWithText(OutlinedButton, 'See plans'));
+      await tester.tap(find.widgetWithText(OutlinedButton, 'See plans'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Starter Full Body'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Cancel'));
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(app.routines.programs, isEmpty);
+      expect(app.routines.routines, hasLength(3));
+    });
+
+    testWidgets('a fresh install leads with the plan card', (tester) async {
+      await pumpAt(tester, 'beginner');
+      expect(find.text('Start with a plan'), findsOneWidget);
+      expect(find.widgetWithText(ElevatedButton, 'See plans'), findsOneWidget);
+      expect(find.text('Build my own routine'), findsOneWidget);
+      expect(find.text('Train without a plan'), findsOneWidget);
+      expect(find.text('Let\'s build your first routine'), findsNothing);
+    });
+
+    testWidgets('fits a 360 × 640 phone at 200% text', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final app = await pumpApp(tester,
+          size: const Size(360, 640), librarySeed: bundledLibrary, prefs: {'training.level': 'beginner'});
+      await install(app, StarterPrograms.starterFullBody);
+      await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 3);
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(HomeScreen), const Offset(0, -600));
+      await tester.pumpAndSettle();
+      // A RenderFlex overflow would have failed the test by now.
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets("the plan preview fits a 360 × 640 phone at 200% text", (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final app = await pumpApp(tester,
+        size: const Size(360, 640), librarySeed: bundledLibrary, prefs: {'training.level': 'beginner'});
+    await install(app, StarterPrograms.noEquipment);
+    await savePushPullLegs(app);
+    await tester.pumpAndSettle();
+    // Not awaited: it completes once the sheet is answered.
+    startPlan(tester.element(find.byType(HomeScreen)), StarterPrograms.starterFullBody).ignore();
+    await tester.pumpAndSettle();
+    expect(find.byType(ProgramPreviewSheet), findsOneWidget);
+    expect(find.textContaining('No-Equipment Starter ends'), findsOneWidget);
+    await tester.ensureVisible(find.text('Start plan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start plan'));
+    await tester.pumpAndSettle();
+    expect(app.routines.activeProgram?.templateId, StarterPrograms.starterFullBody.id);
+    expect(tester.takeException(), isNull);
+  }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
+}

@@ -2,8 +2,10 @@ import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+import '../data/beginner_friendly.dart';
 import '../db/repositories/exercise_repository.dart';
 import '../models/exercise.dart';
+import '../models/exercise_tracking.dart';
 import '../services/exercise_search.dart';
 import '../services/photo_service.dart';
 
@@ -34,10 +36,20 @@ class LibraryStore extends ChangeNotifier {
   List<Exercise> _all = const [];
   Map<String, Exercise> _byId = const {};
   ExerciseSearch _index = ExerciseSearch(const []);
+  Set<String> _beginnerFriendly = const {};
+
+  /// What a Beginner's search lifts: [beginnerFriendlyIds] and the
+  /// lifter's own exercises, which have no level to be friendly by.
+  Set<String> _beginnerBoost = const {};
 
   List<Exercise> get all => _all;
   Map<String, Exercise> get byId => _byId;
   Exercise? find(String id) => _byId[id];
+
+  /// The ids of the library's beginner-friendly exercises
+  /// ([BeginnerFriendly.idsIn]), hidden ones included: the library's
+  /// "Beginner-friendly" chip.
+  Set<String> get beginnerFriendlyIds => _beginnerFriendly;
 
   Future<void> load() async {
     _set(await _repo.getAll());
@@ -45,9 +57,14 @@ class LibraryStore extends ChangeNotifier {
 
   /// The library exercises that match [query] (see [ExerciseSearch]) and
   /// every filter given: [muscleGroup], [equipment], only [ids], only the
-  /// lifter's own ([customOnly]). Hidden (archived) exercises are left out;
-  /// with [hidden], only they are searched. [usage] ranks the lifter's
-  /// exercises first and orders [LibrarySort.recent].
+  /// lifter's own ([customOnly]), only the [beginnerFriendlyIds]
+  /// ([beginnerOnly]). Hidden (archived) exercises are left out; with
+  /// [hidden], only they are searched. [usage] ranks the lifter's exercises
+  /// first and orders [LibrarySort.recent]. [beginnerFirst] lifts the
+  /// beginner-friendly matches, and the lifter's own exercises, above the
+  /// rest that match about as well (a Beginner's search,
+  /// [ExerciseSearch.boostScore]): never above a clearly better match or an
+  /// exercise they have done.
   List<Exercise> search({
     String query = '',
     String? muscleGroup,
@@ -55,16 +72,24 @@ class LibraryStore extends ChangeNotifier {
     Set<String>? ids,
     bool customOnly = false,
     bool hidden = false,
+    bool beginnerOnly = false,
+    bool beginnerFirst = false,
     Map<String, ExerciseUsage> usage = const {},
     LibrarySort sort = LibrarySort.relevance,
   }) {
-    final filtered =
-        hidden || muscleGroup != null || equipment != null || ids != null || customOnly;
+    final filtered = hidden ||
+        muscleGroup != null ||
+        equipment != null ||
+        ids != null ||
+        customOnly ||
+        beginnerOnly;
+    final friendly = _beginnerFriendly;
     return _index.search(
       query: query,
       usage: usage,
       sort: sort,
       includeArchived: hidden,
+      boost: beginnerFirst && !beginnerOnly ? _beginnerBoost : null,
       where: !filtered
           ? null
           : (e) =>
@@ -72,7 +97,8 @@ class LibraryStore extends ChangeNotifier {
               (muscleGroup == null || e.muscleGroup == muscleGroup) &&
               (equipment == null || e.equipmentType == equipment) &&
               (ids == null || ids.contains(e.id)) &&
-              (!customOnly || e.isCustom),
+              (!customOnly || e.isCustom) &&
+              (!beginnerOnly || friendly.contains(e.id)),
     );
   }
 
@@ -80,6 +106,7 @@ class LibraryStore extends ChangeNotifier {
     required String name,
     required String muscleGroup,
     required String equipmentType,
+    ExerciseTracking tracking = ExerciseTracking.weightReps,
   }) async {
     final e = Exercise(
       id: const Uuid().v4(),
@@ -87,6 +114,7 @@ class LibraryStore extends ChangeNotifier {
       muscleGroup: muscleGroup,
       equipmentType: equipmentType,
       isCustom: true,
+      tracking: tracking,
     );
     await _repo.insert(e);
     _set(_sorted([..._all, e]));
@@ -280,6 +308,12 @@ class LibraryStore extends ChangeNotifier {
     _all = List.unmodifiable(list);
     _byId = {for (final e in list) e.id: e};
     _index = ExerciseSearch(list);
+    _beginnerFriendly = Set.unmodifiable(BeginnerFriendly.idsIn(list));
+    _beginnerBoost = Set.unmodifiable({
+      ..._beginnerFriendly,
+      for (final e in list)
+        if (e.isCustom) e.id,
+    });
     notifyListeners();
   }
 }

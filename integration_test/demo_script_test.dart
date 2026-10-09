@@ -175,7 +175,7 @@ void main() {
       }
     });
 
-    await _step('Routines tab: TabBar, ${_ios ? 'the header +' : 'the extended FAB'}', () async {
+    await _step('Routines tab: TabBar, ${_ios ? 'the header +' : 'the extended FAB'}, sections', () async {
       await _tab('Routines');
       expect(find.widgetWithText(Tab, 'Routines'), findsOneWidget);
       expect(find.widgetWithText(Tab, 'Exercises'), findsOneWidget);
@@ -185,7 +185,12 @@ void main() {
       } else {
         expect(find.widgetWithText(FloatingActionButton, 'New routine'), findsOneWidget);
       }
-      expect(find.byType(ReorderableListView), findsOneWidget);
+      // H15's sections: the demo's "Upper body" folder (Push and Pull),
+      // then "My routines" (Leg Day; the demo lifter runs no program), each
+      // section a SliverReorderableList, ReorderableListView's core.
+      expect(find.text('Upper body · 2'), findsOneWidget);
+      expect(find.text('My routines · 1'), findsOneWidget);
+      expect(find.byType(SliverReorderableList), findsNWidgets(2));
     });
 
     await _step('Edit a routine: pushNamed + arguments, then "Add exercises" in pick mode', () async {
@@ -281,8 +286,15 @@ void main() {
       await _t.tap(log);
       await _settle(const Duration(seconds: 1));
       expect(label(), 'Log set 3');
-      // The rest presets are ChoiceChips (the effort chips are P3's).
-      await _t.tap(find.bySemanticsLabel(RegExp(r'^Rest \d+:\d\d, change')).first);
+      // The rest presets are ChoiceChips (the effort chips are P3's). The
+      // card's rest row is brought to the middle of the list first: on a
+      // shorter phone (the iPhone Air's 912 dp) the next card's row sits
+      // under the dock and its rest bar, and `ensureVisible`'s top would
+      // put it under the workout's header.
+      final rest = find.bySemanticsLabel(RegExp(r'^Rest \d+:\d\d, change')).first;
+      await Scrollable.ensureVisible(_t.element(rest), alignment: 0.5);
+      await _settle();
+      await _t.tap(rest);
       await _settle(const Duration(seconds: 1));
       expect(find.byType(ChoiceChip), findsWidgets);
       await _t.tap(find.text('Done'));

@@ -299,6 +299,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
       seconds: timersOn ? focus.restSeconds : RestLimits.fallback,
       exercise: focus.exercise.name,
       next: _c.nextUpLabel(_settings.unit),
+      completable: _c.nextUpLoggable,
       subject: focus,
     );
   }
