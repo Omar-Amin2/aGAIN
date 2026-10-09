@@ -7,8 +7,8 @@ import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
-import 'package:workout_tracker/widgets/glass.dart';
 
+import '../support/builder.dart';
 import '../support/fonts.dart';
 import '../support/harness.dart';
 
@@ -57,35 +57,33 @@ Future<void> _add(WidgetTester tester, List<String> names) async {
     await tester.tap(find.text(n));
     await tester.pump();
   }
-  await tester.tap(find.text('Add ${names.length} exercises'));
+  await tester.tap(find.text('Add ${names.length} exercise${names.length == 1 ? '' : 's'}'));
   await tester.pumpAndSettle();
 }
 
 final _list = find.descendant(
     of: find.byType(ReorderableListView), matching: find.byType(Scrollable)).first;
 
-/// The Sets, Reps and Weight fields on [exercise]'s card.
-Finder _fields(String exercise) => find.descendant(
-    of: find.ancestor(of: find.text(exercise), matching: find.byType(GlassPanel)).first,
-    matching: find.byType(TextFormField));
-
 void main() {
   // Real glyph widths: with the test font the cards' tag rows overflow.
   setUpAll(loadAppFonts);
 
-  testWidgets('an invalid field on a card scrolled off screen gives a snackbar, not an exception',
-      (tester) async {
+  testWidgets('a value out of range is refused in its dialog, and a card scrolled off screen '
+      'still saves', (tester) async {
     // All ten seed exercises: the last cards are far below the first screen.
     final app = await _openBuilder(tester, _items([for (final e in seedExercises) e.id]));
     const last = 'Cable Crunch';
     expect(seedExercises.last.name, last);
 
-    await tester.scrollUntilVisible(find.text(last), 300, scrollable: _list);
-    await tester.enterText(_fields(last).at(0), '');
-    await tester.pump();
-    // The keyboard goes away (as a drag does), then the lifter scrolls back up.
-    FocusManager.instance.primaryFocus?.unfocus();
-    await tester.pump();
+    await tester.scrollUntilVisible(inCard(last, 'Add set to $last'), 300, scrollable: _list);
+    await tapInCard(tester, last, 'Set 1 weight');
+    expect(find.text('Weight for all 3 sets'), findsOneWidget, reason: 'the target is every set\'s');
+    await enterNumber(tester, '5000');
+    expect(find.text('Too large'), findsOneWidget, reason: 'the dialog keeps it from the card');
+    await enterNumber(tester, '45');
+    expect(find.byType(AlertDialog), findsNothing);
+    await addSet(tester, last);
+    // The lifter scrolls back up: the card is no longer built.
     tester.state<ScrollableState>(_list).position.jumpTo(0);
     await tester.pumpAndSettle();
     expect(find.text(last), findsNothing, reason: 'the card is no longer built');
@@ -93,22 +91,10 @@ void main() {
     await tester.tap(find.text('Save changes'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('Check the sets for $last.'), findsOneWidget);
-    expect(find.byType(RoutineBuilderScreen), findsOneWidget, reason: 'nothing was saved');
-    // The card is scrolled into view, with the field's own message.
-    expect(find.text(last).hitTestable(), findsOneWidget);
-    expect(find.text('Whole number'), findsOneWidget);
-    expect(app.routines.itemsFor(_routine.id).last.targetSets, 3);
-
-    // Fixing it takes the snackbar off the Save button.
-    await tester.enterText(_fields(last).at(0), '4');
-    await tester.pumpAndSettle();
-    expect(find.text('Check the sets for $last.'), findsNothing);
-    await tester.tap(find.text('Save changes'));
-    await tester.pumpAndSettle();
     expect(find.byType(RoutineBuilderScreen), findsNothing);
     final saved = app.routines.itemsFor(_routine.id);
     expect(saved.map((i) => i.targetSets), [...List.filled(9, 3), 4]);
+    expect(saved.map((i) => i.targetWeight), [...List.filled(9, 20.0), 45.0]);
   });
 
   testWidgets('an empty name scrolled off screen is named and brought back into view',
@@ -130,25 +116,22 @@ void main() {
     expect(find.byType(RoutineBuilderScreen), findsOneWidget);
   });
 
-  testWidgets("switching rest modes keeps each exercise's own rest", (tester) async {
+  testWidgets("each exercise keeps its own rest: no One for all / Per exercise mode", (tester) async {
     // Tall enough that all three cards are on screen.
     final app = await _openBuilder(tester,
         _items(['seed-bench-press', 'seed-overhead-press', 'seed-tricep-pushdown'],
             rests: [90, 120, 180]),
         size: const Size(390, 1300));
-    // Different rests, so the builder opens on Per exercise.
-    expect(find.text('Set the rest on each exercise below.'), findsOneWidget);
-    for (final t in ['1:30', '2:00', '3:00']) {
+    // The old toggle rewrote each exercise's rest when it was switched.
+    expect(find.text('One for all'), findsNothing);
+    expect(find.text('Per exercise'), findsNothing);
+    for (final t in ['Rest 1:30', 'Rest 2:00', 'Rest 3:00']) {
       expect(find.text(t), findsOneWidget);
     }
-
-    await tester.tap(find.text('One for all'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Per exercise'));
-    await tester.pumpAndSettle();
-    for (final t in ['1:30', '2:00', '3:00']) {
-      expect(find.text(t), findsOneWidget, reason: '$t survives the round trip');
-    }
+    // The routine's own rest, under the list, starts at the time most of
+    // them share; a tie goes to Settings' (1:30).
+    await tester.scrollUntilVisible(find.text('Rest for new exercises'), 300, scrollable: _list);
+    expect(find.text('1:30'), findsOneWidget);
 
     await tester.tap(find.text('Save changes'));
     await tester.pumpAndSettle();
@@ -156,43 +139,53 @@ void main() {
     expect(app.routines.itemsFor(_routine.id).map((i) => i.restSeconds), [90, 120, 180]);
   });
 
-  testWidgets('exercises without a rest of their own follow the shared one', (tester) async {
+  testWidgets('the routine\'s rest goes to new exercises, and Apply to all sets every one after '
+      'asking', (tester) async {
     final app = await _openBuilder(
-        tester, _items(['seed-bench-press', 'seed-overhead-press'], rests: [120, 120]));
-    expect(find.text('Every exercise'), findsOneWidget);
-    expect(find.text('2:00'), findsOneWidget);
+        tester, _items(['seed-bench-press', 'seed-overhead-press'], rests: [120, 120]),
+        size: const Size(390, 1300));
+    await tester.scrollUntilVisible(find.text('Rest for new exercises'), 300, scrollable: _list);
+    expect(find.text('2:00'), findsOneWidget, reason: 'the time they share');
 
-    await tester.tap(find.byTooltip('Longer rest'));
+    await tester.tap(find.byTooltip('Longer rest for new exercises'));
     await tester.pump();
-    await tester.tap(find.text('Per exercise'));
-    await tester.pumpAndSettle();
-    expect(find.text('2:15'), findsNWidgets(2), reason: 'both follow the shared 2:15');
+    expect(find.text('2:15'), findsOneWidget);
+    expect(find.text('Rest 2:00'), findsNWidgets(2), reason: 'the stepper alone changes no exercise');
 
-    // Bench gets its own time; the shared one then moves without it.
-    await tester.tap(find.byTooltip('Longer rest').first);
-    await tester.pump();
-    await tester.tap(find.text('One for all'));
+    // Cancelled: nothing changes.
+    await tester.tap(find.text('Apply to all'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Shorter rest'));
-    await tester.pump();
-    await tester.tap(find.text('Per exercise'));
+    expect(find.text('Apply 2:15 to 2 exercises?'), findsOneWidget);
+    expect(find.text('Custom per-set times are kept.'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    expect(find.text('2:30'), findsOneWidget);
-    expect(find.text('2:00'), findsOneWidget);
+    expect(find.text('Rest 2:00'), findsNWidgets(2));
+
+    await tester.tap(find.text('Apply to all'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rest 2:15'), findsNWidgets(2));
+
+    await _add(tester, ['Back Squat']);
+    expect(find.text('Rest 2:15'), findsNWidgets(3), reason: 'a new exercise takes the routine\'s');
 
     await tester.tap(find.text('Save changes'));
     await tester.pumpAndSettle();
-    expect(app.routines.itemsFor(_routine.id).map((i) => i.restSeconds), [150, 120]);
+    expect(app.routines.itemsFor(_routine.id).map((i) => i.restSeconds), [135, 135, 135]);
   });
 
   testWidgets('a new routine rests by the lifter\'s defaults: 2:00 for big lifts, 1:30 others',
       (tester) async {
     final app = await _openNew(tester);
-    // The two defaults differ, so each exercise gets its own.
-    expect(find.text('Set the rest on each exercise below.'), findsOneWidget);
-    await _add(tester, ['Back Squat', 'Dumbbell Bicep Curl']);
-    expect(find.text('2:00'), findsOneWidget);
+    // The two defaults differ: the panel shows the time for other
+    // exercises and says what big lifts get.
+    expect(find.text('Rest for new exercises'), findsOneWidget);
     expect(find.text('1:30'), findsOneWidget);
+    expect(find.text('Big lifts get 2:00, from Settings.'), findsOneWidget);
+    await _add(tester, ['Back Squat', 'Dumbbell Bicep Curl']);
+    expect(find.text('Rest 2:00'), findsOneWidget);
+    expect(find.text('Rest 1:30'), findsOneWidget);
 
     await tester.enterText(find.widgetWithText(TextFormField, 'Routine name'), 'Full body');
     await tester.tap(find.text('Save routine'));
@@ -206,14 +199,31 @@ void main() {
   testWidgets('with one rest for every exercise, a new routine uses it for all', (tester) async {
     final app = await _openNew(tester,
         prefs: {'training.restCompoundSeconds': 150, 'training.restOtherSeconds': 150});
-    expect(find.text('Every exercise'), findsOneWidget);
     expect(find.text('2:30'), findsOneWidget);
+    expect(find.textContaining('Big lifts'), findsNothing, reason: 'they rest the same');
     await _add(tester, ['Back Squat', 'Dumbbell Bicep Curl']);
+    expect(find.text('Rest 2:30'), findsNWidgets(2));
 
     await tester.enterText(find.widgetWithText(TextFormField, 'Routine name'), 'Full body');
     await tester.tap(find.text('Save routine'));
     await tester.pumpAndSettle();
     final saved = app.routines.routines.single;
     expect(app.routines.itemsFor(saved.id).map((i) => i.restSeconds), [150, 150]);
+  });
+
+  testWidgets('once the routine\'s rest is set, new big lifts take it too', (tester) async {
+    final app = await _openNew(tester);
+    await tester.tap(find.byTooltip('Shorter rest for new exercises'));
+    await tester.pump();
+    expect(find.text('1:15'), findsOneWidget);
+    expect(find.textContaining('Big lifts'), findsNothing, reason: 'the lifter chose one time');
+    await _add(tester, ['Back Squat', 'Dumbbell Bicep Curl']);
+    expect(find.text('Rest 1:15'), findsNWidgets(2));
+
+    await tester.enterText(find.widgetWithText(TextFormField, 'Routine name'), 'Full body');
+    await tester.tap(find.text('Save routine'));
+    await tester.pumpAndSettle();
+    final saved = app.routines.routines.single;
+    expect(app.routines.itemsFor(saved.id).map((i) => i.restSeconds), [75, 75]);
   });
 }

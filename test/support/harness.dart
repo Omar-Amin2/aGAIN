@@ -57,6 +57,7 @@ import 'package:workout_tracker/services/import/import_service.dart';
 import 'package:workout_tracker/services/legacy_auth_migration.dart';
 import 'package:workout_tracker/services/photo_service.dart';
 import 'package:workout_tracker/services/routine_share.dart';
+import 'package:workout_tracker/services/screen_awake.dart';
 import 'package:workout_tracker/services/temporary_files.dart';
 import 'package:workout_tracker/services/upsell_policy.dart';
 import 'package:workout_tracker/state/account_controller.dart';
@@ -111,6 +112,15 @@ class FakeRestAlerts implements RestAlerts {
   /// What the prompt answers.
   bool grantPermission = true;
 
+  /// What the OS reports about notifications before any prompt; null
+  /// follows [grantPermission]. Once the prompt is answered the OS reports
+  /// that answer, as a phone does: false here and true in [grantPermission]
+  /// is a phone that was never asked.
+  bool? notificationsShown;
+
+  /// How many times the app's notification settings were opened.
+  int settingsOpened = 0;
+
   /// When set, the prompt stays up until this completes.
   Completer<void>? permissionGate;
 
@@ -118,8 +128,16 @@ class FakeRestAlerts implements RestAlerts {
   int exactRequests = 0;
   bool exactAllowed = true;
 
+  /// Whether the phone has the exact-alarm switch at all (Android 12+);
+  /// false reads as iOS or an older Android, where the OS can't say.
+  bool exactApplies = true;
+
   /// How many times the permissions were read.
   int permissionChecks = 0;
+
+  /// How long the OS takes to say what it allows (a platform call's
+  /// round trip); none by default.
+  Duration statusDelay = Duration.zero;
 
   /// Each late check, and what it finds.
   final lateChecks = <DateTime>[];
@@ -155,13 +173,16 @@ class FakeRestAlerts implements RestAlerts {
   @override
   Future<RestPermissionStatus> refreshPermissions() async {
     permissionChecks++;
-    return RestPermissionStatus(notifications: grantPermission, exact: exactAllowed);
+    if (statusDelay > Duration.zero) await Future<void>.delayed(statusDelay);
+    return RestPermissionStatus(
+        notifications: notificationsShown ?? grantPermission, exact: exactApplies ? exactAllowed : null);
   }
 
   @override
   Future<bool> requestNotificationPermission() async {
     permissionRequests++;
     await permissionGate?.future;
+    if (notificationsShown != null) notificationsShown = grantPermission;
     return grantPermission;
   }
 
@@ -172,9 +193,32 @@ class FakeRestAlerts implements RestAlerts {
   }
 
   @override
+  Future<bool> openNotificationSettings() async {
+    settingsOpened++;
+    return true;
+  }
+
+  @override
   Future<bool> wasLate(DateTime endsAt) async {
     lateChecks.add(endsAt);
     return late;
+  }
+}
+
+/// Records whether the screen is being kept on instead of reaching the
+/// phone (`wakelock_plus`).
+class FakeScreenAwake implements ScreenAwake {
+  /// What the phone was last told; false until told anything.
+  bool on = false;
+
+  /// Every change, in order: `true` keeps the screen on, `false` lets it
+  /// sleep.
+  final calls = <bool>[];
+
+  @override
+  Future<void> setOn(bool on) async {
+    this.on = on;
+    calls.add(on);
   }
 }
 
@@ -518,6 +562,7 @@ class AppHarness {
     required this.favorites,
     required this.progressPhotos,
     required this.documents,
+    required this.screenAwake,
   });
 
   final DatabaseHelper db;
@@ -564,6 +609,9 @@ class AppHarness {
 
   /// [documents], by the name the data tests use.
   Directory get photoDir => documents;
+
+  /// Whether the workout screen keeps the screen on (H22).
+  final FakeScreenAwake screenAwake;
 }
 
 /// The name [pumpApp] gives the lifter unless told otherwise.
@@ -712,6 +760,7 @@ Future<AppHarness> pumpApp(
   final sharer = FakeFileSharer();
   final picker = FakeDocumentPicker();
   final importer = importService?.call(db) ?? ImportService(db, runInBackground: runInPlace);
+  final screenAwake = FakeScreenAwake();
 
   startCloudAfterFirstFrame(pro: pro, account: account);
   await tester.pumpWidget(MultiProvider(
@@ -740,6 +789,7 @@ Future<AppHarness> pumpApp(
       routineFiles: routineFiles,
       favorites: favorites,
       progressPhotos: progressPhotos,
+      screenAwake: screenAwake,
     ),
     child: const WorkoutTrackerApp(),
   ));
@@ -770,6 +820,7 @@ Future<AppHarness> pumpApp(
     favorites: favorites,
     progressPhotos: progressPhotos,
     documents: documents,
+    screenAwake: screenAwake,
   );
 }
 
@@ -814,11 +865,17 @@ class SessionHarness {
 /// workout instead. [beforeStart] runs once the routine is saved, just
 /// before the workout starts (e.g. to add the history it pre-fills from).
 /// The other arguments go to [pumpApp].
+///
+/// Unless [firstWorkout], the lifter has answered the rest-alert card
+/// before (`rest.permissionAsked`), as on every workout after the first,
+/// so it doesn't take the top of the list; [prefs] can still say
+/// otherwise.
 Future<SessionHarness> pumpSession(
   WidgetTester tester, {
   Routine? routine,
   List<RoutineExercise>? items,
   bool freeform = false,
+  bool firstWorkout = false,
   Map<String, Object> prefs = const {},
   Size size = phoneSize,
   Future<void> Function(Database db)? seed,
@@ -826,7 +883,13 @@ Future<SessionHarness> pumpSession(
   Future<void> Function(AppHarness app)? beforeStart,
 }) async {
   final app = await pumpApp(tester,
-      prefs: prefs, size: size, seed: seed, sessionRepository: sessionRepository);
+      prefs: {
+        if (!firstWorkout) RestStore.permissionAskedKey: true,
+        ...prefs,
+      },
+      size: size,
+      seed: seed,
+      sessionRepository: sessionRepository);
   Routine? run;
   if (!freeform) {
     run = routine ?? testRoutine;

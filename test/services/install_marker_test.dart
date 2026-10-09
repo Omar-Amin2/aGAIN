@@ -57,20 +57,25 @@ void main() {
       RestStore.permissionAskedKey: true,
       RestStore.exactAskedKey: true,
       RestStore.lateAlertSeenKey: true,
+      RestStore.permissionDeclinedKey: true,
       RestStore.activeKey: '{}',
       RestStore.sessionPlanKey('open'): '{}',
       'settings.restTimersEnabled': false,
       'settings.restLockScreen': false,
+      'settings.keepScreenAwake': false,
+      'settings.compactRestBar': true,
     });
     expect(await InstallMarker.resetIfNewInstall(restored, dir), isTrue);
     final store = RestStore(restored);
-    expect((store.permissionAsked, store.exactAsked, store.lateAlertSeen), (false, false, false));
+    expect((store.permissionAsked, store.exactAsked, store.lateAlertSeen, store.permissionDeclined),
+        (false, false, false, false));
     expect(restored.containsKey(RestStore.activeKey), isTrue,
         reason: 'restColdStart and the timer read it as after any relaunch');
     expect(restored.containsKey(RestStore.sessionPlanKey('open')), isTrue);
     final settings = SettingsController(restored);
-    expect((settings.restTimersEnabled, settings.restLockScreen), (false, false),
+    expect((settings.restTimersEnabled, settings.restLockScreen, settings.keepScreenAwake), (false, false, false),
         reason: "the lifter's choices travel");
+    expect(settings.compactRestBar, isTrue);
   });
 
   test('the notification prompt is asked at most once per install', () async {

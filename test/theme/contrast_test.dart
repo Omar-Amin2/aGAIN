@@ -3,6 +3,7 @@
 // surface the app paints.
 import 'dart:ui' show Brightness;
 
+import 'package:flutter/material.dart' show Colors;
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/exercise.dart';
@@ -10,6 +11,7 @@ import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
 import 'package:workout_tracker/models/set_type.dart';
 import 'package:workout_tracker/widgets/history_calendar.dart';
+import 'package:workout_tracker/widgets/rest_plan_strip.dart';
 import 'package:workout_tracker/widgets/session/set_labels.dart';
 import 'package:workout_tracker/widgets/session/set_table.dart';
 
@@ -34,6 +36,27 @@ void main() {
             final ratio = contrast(t.value, s.value);
             expect(ratio, greaterThanOrEqualTo(4.5),
                 reason: '${t.key} on ${s.key} is ${ratio.toStringAsFixed(2)}:1');
+          }
+        }
+      });
+
+      test("a rest box's label and value are at least 4.5:1, the next set's tinted box too", () {
+        // Where boxes are drawn: the glass sheets (the two rest sheets: the
+        // card at 92% over the dimmed screen) and a builder card (a
+        // Beginner's read-only boxes).
+        final card = surfaces(p)['card']!;
+        final sheet = Color.alphaBlend(card.withValues(alpha: 0.92), Color.alphaBlend(Colors.black54, p.base));
+        for (final (name, under) in [('card', card), ('sheet', sheet)]) {
+          for (final highlighted in [false, true]) {
+            final box = Color.alphaBlend(RestBox.fillOf(p, highlighted: highlighted), under);
+            final what = '${highlighted ? 'highlighted ' : ''}box on $name';
+            final label = contrast(RestBox.labelColorOf(p, highlighted: highlighted), box);
+            expect(label, greaterThanOrEqualTo(4.5), reason: 'label, $what: ${label.toStringAsFixed(2)}:1');
+            for (final style in RestBoxStyle.values) {
+              final value = contrast(RestBox.valueColorOf(p, style), box);
+              expect(value, greaterThanOrEqualTo(4.5),
+                  reason: '${style.name} value, $what: ${value.toStringAsFixed(2)}:1');
+            }
           }
         }
       });

@@ -17,8 +17,10 @@ class PreferencePolicy {
 
   /// The lifter's choices, which a new phone should have too:
   /// - `settings.*`: theme, light or dark, backdrop, unit, rest alerts,
-  ///   rest timers on or off, the lock-screen countdown, week start, what
-  ///   sets pre-fill from and the rating scale (`SettingsController`);
+  ///   rest timers on or off, the lock-screen countdown, keeping the screen
+  ///   awake in a workout (`settings.keepScreenAwake`), the one-line rest
+  ///   bar (`settings.compactRestBar`), week start, what sets pre-fill from
+  ///   and the rating scale (`SettingsController`);
   /// - `training.*`: level, onboarding, rest defaults and the feature flags
   ///   the lifter set by hand (`training.flag.<Feature.name>`)
   ///   (`TrainingProfile`);
@@ -27,8 +29,9 @@ class PreferencePolicy {
   /// Left out on purpose:
   /// - `rest.*` (`RestStore`): whether this phone showed its notification
   ///   prompt (`rest.permissionAsked`), offered "Exact timing"
-  ///   (`rest.exactAsked`) and found an alert running late
-  ///   (`rest.lateAlertSeen`), all three also forgotten by
+  ///   (`rest.exactAsked`), found an alert running late
+  ///   (`rest.lateAlertSeen`) and had its permission card put away
+  ///   (`rest.permissionDeclined`), all four also forgotten by
   ///   `InstallMarker`; the rest under way (`rest.active`), whose alarm
   ///   is this phone's; and an open workout's rest edits
   ///   (`rest.sessionPlan.<id>`), which come back as the routine has them,

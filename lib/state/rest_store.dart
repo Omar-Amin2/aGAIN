@@ -68,6 +68,7 @@ class RestStore implements RestSnapshotStore {
   static const permissionAskedKey = 'rest.permissionAsked';
   static const exactAskedKey = 'rest.exactAsked';
   static const lateAlertSeenKey = 'rest.lateAlertSeen';
+  static const permissionDeclinedKey = 'rest.permissionDeclined';
 
   static String sessionPlanKey(String sessionId) => '$sessionPlanPrefix$sessionId';
 
@@ -137,10 +138,17 @@ class RestStore implements RestSnapshotStore {
     }
   }
 
-  /// Whether the notification prompt for rest alerts has been offered: at
-  /// most once, whatever the answer.
+  /// Whether the OS notification prompt for rest alerts has been shown: at
+  /// most once, whatever the answer. Only a shown prompt sets it, so a
+  /// phone where it is false and alerts are off was never asked (and
+  /// Settings can still offer the prompt).
   bool get permissionAsked => _prefs.getBool(permissionAskedKey) ?? false;
   Future<void> markPermissionAsked() => _prefs.setBool(permissionAskedKey, true);
+
+  /// Whether the workout's permission card was put away with [Not now]
+  /// before any prompt: the card doesn't come back, but nothing was asked.
+  bool get permissionDeclined => _prefs.getBool(permissionDeclinedKey) ?? false;
+  Future<void> markPermissionDeclined() => _prefs.setBool(permissionDeclinedKey, true);
 
   /// Whether "Exact timing" (Android 12+) has been offered.
   bool get exactAsked => _prefs.getBool(exactAskedKey) ?? false;
@@ -171,6 +179,30 @@ Future<void> stopRest({required RestAlerts alerts, required RestStore store}) as
   } catch (e) {
     debugPrint('Couldn\'t clear the rest: $e');
   }
+}
+
+/// Settings' rest switches for a rest no timer holds: one an earlier run
+/// left mid-rest, whose workout is still open but not opened since
+/// ([restColdStart] kept its alarm). Settings is opened from the tabs, so
+/// no workout screen is up to follow them, and a minimised workout's rest
+/// follows them through `LiveWorkout`; the caller checks it keeps none.
+///
+/// - **Rest timer off** ends that rest, as it ends one under way (roadmap
+///   §3.15): the alert, the countdown and the snapshot go ([stopRest]).
+/// - **Alerts off** takes its alarm down. The snapshot stays, so opening
+///   the workout brings the rest back, with its alert again if alerts are
+///   on by then (the timer's first sync posts it).
+///
+/// Nothing to do without a snapshot.
+Future<void> applyRestSwitchesToLeftRest({
+  required RestAlerts alerts,
+  required RestStore store,
+  required bool timersEnabled,
+  required bool alertsEnabled,
+}) async {
+  if (store._prefs.getString(RestStore.activeKey) == null) return;
+  if (!timersEnabled) return stopRest(alerts: alerts, store: store);
+  if (!alertsEnabled) alerts.setEnd(null);
 }
 
 /// What launch does about a rest left by an earlier run (roadmap §3.13),

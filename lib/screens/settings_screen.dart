@@ -10,7 +10,6 @@ import '../models/experience_level.dart';
 import '../models/user_profile.dart';
 import '../services/prefill_policy.dart';
 import '../state/settings_controller.dart';
-import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/layout.dart';
@@ -23,12 +22,14 @@ import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/cloud_settings_card.dart';
 import '../widgets/glass.dart';
+import '../widgets/rest_timer_settings.dart';
 import '../widgets/week_start_setting.dart';
 import 'data_settings.dart';
 
-/// Screen 10: your name, the optional backup and Pro, appearance (light or
-/// dark, preset, background), units, week start and rest, body profile,
-/// and your data (export, import, backup files, Recently deleted, erase).
+/// Screen 10: your name, the optional backup and Pro, the rest timer
+/// ([RestTimerSettings]), appearance (light or dark, preset, background),
+/// units, week start, how sets are rated and pre-filled, body profile, and
+/// your data (export, import, backup files, Recently deleted, erase).
 /// The app needs no account: backup is a choice, made from here.
 ///
 /// Each platform gets its own chrome: an [AppBar] on Android, a
@@ -68,9 +69,7 @@ class _SettingsBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final settings = context.watch<SettingsController>();
-    final training = context.watch<TrainingProfile>();
     final brightness = Theme.of(context).brightness;
     return ListView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -89,6 +88,11 @@ class _SettingsBody extends StatelessWidget {
                 // needed anywhere, and Pro never comes up by itself here.
                 const SectionLabel('Backup and Pro'),
                 const CloudSettingsCard(),
+
+                // Rest between sets: the switch, the times, the alert and
+                // what the phone allows it (roadmap §3.12).
+                const SectionLabel('Rest timer'),
+                const RestTimerSettings(),
 
                 const SectionLabel('Appearance'),
                 GlassPanel(
@@ -235,44 +239,6 @@ class _SettingsBody extends StatelessWidget {
                         labelOf: prefillFromLabel,
                         onChanged: settings.setPrefillFrom,
                       ),
-                      const SizedBox(height: AppSpacing.lg),
-                      const Text(
-                        'Default rest',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 2),
-                      const Text(
-                        'For new routine exercises and freeform workouts.',
-                        style: TextStyle(fontSize: 13),
-                      ),
-                      _RestRow(
-                        label: 'Big lifts',
-                        detail: 'Squats, presses, rows and other compound lifts',
-                        seconds: training.restCompoundSeconds,
-                        onChanged: (v) => training.setRest(compound: v),
-                      ),
-                      _RestRow(
-                        label: 'Other exercises',
-                        seconds: training.restOtherSeconds,
-                        onChanged: (v) => training.setRest(other: v),
-                      ),
-                      Material(
-                        type: MaterialType.transparency,
-                        child: SwitchListTile.adaptive(
-                          contentPadding: EdgeInsets.zero,
-                          activeTrackColor: p.success,
-                          title: const Text('Alert when rest ends'),
-                          subtitle: Text(
-                            'Even with the phone locked',
-                            style: TextStyle(
-                              color: p.textTertiary,
-                              fontSize: 12,
-                            ),
-                          ),
-                          value: settings.restAlerts,
-                          onChanged: settings.setRestAlerts,
-                        ),
-                      ),
                     ],
                   ),
                 ),
@@ -334,47 +300,6 @@ class _NameCardState extends State<_NameCard> {
               ),
               onChanged: context.read<SettingsController>().setDisplayName,
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// One default rest: what it is for, then its stepper.
-class _RestRow extends StatelessWidget {
-  const _RestRow({
-    required this.label,
-    this.detail,
-    required this.seconds,
-    required this.onChanged,
-  });
-  final String label;
-  final String? detail;
-  final int seconds;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.sm),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label),
-                if (detail != null)
-                  Text(detail!, style: TextStyle(color: p.textTertiary, fontSize: 12)),
-              ],
-            ),
-          ),
-          RestStepper(
-            seconds: seconds,
-            onChanged: onChanged,
-            subject: label.toLowerCase(),
           ),
         ],
       ),

@@ -46,6 +46,9 @@ class EffortPicker extends StatefulWidget {
 
   static const minChipWidth = 44.0;
 
+  /// The ⓘ in the row: a whole 48 dp target.
+  static const infoWidth = 48.0;
+
   /// Chips in [scale]'s row, the ½ included.
   static int chipCount(EffortScale scale) => switch (scale) {
         EffortScale.rpe => 6,
@@ -54,9 +57,10 @@ class EffortPicker extends StatefulWidget {
         EffortScale.off => 0,
       };
 
-  /// Whether [scale]'s chips and an ⓘ fit [width] at [minChipWidth] each.
+  /// Whether [scale]'s chips at [minChipWidth] and the ⓘ at [infoWidth]
+  /// fit [width].
   static bool fitsInfo(EffortScale scale, double width) =>
-      width >= (chipCount(scale) + 1) * minChipWidth;
+      width >= chipCount(scale) * minChipWidth + infoWidth;
 
   @override
   State<EffortPicker> createState() => _EffortPickerState();
@@ -160,11 +164,11 @@ class _EffortPickerState extends State<EffortPicker> {
         ..._chips(context),
         if (widget.onInfo != null)
           SizedBox(
-            width: EffortPicker.minChipWidth,
+            width: EffortPicker.infoWidth,
             child: IconButton(
               tooltip: effortInfoTooltip(widget.scale),
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 44, minHeight: 48),
+              constraints: const BoxConstraints(minWidth: EffortPicker.infoWidth, minHeight: 48),
               icon: Icon(Icons.info_outline_rounded, size: 20, color: p.textSecondary),
               onPressed: widget.onInfo,
             ),
