@@ -99,16 +99,25 @@ void main() {
     await openSettings(tester);
     expect(find.text('Log out'), findsNothing, reason: 'there is no account to leave');
 
-    final longerBig = find.byTooltip('Longer rest for big lifts');
-    await tester.ensureVisible(longerBig);
+    // Each opens the rest picker: its stepper, the presets and Done.
+    Future<void> step(String row, String button) async {
+      await tester.ensureVisible(find.text(row));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(row));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(button));
+      await tester.pump();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+    }
+
+    await tester.ensureVisible(find.text('Other exercises'));
     await tester.pumpAndSettle();
     expect(find.text('2:00'), findsOneWidget);
     expect(find.text('1:30'), findsOneWidget);
 
-    await tester.tap(longerBig);
-    await tester.pump();
-    await tester.tap(find.byTooltip('Shorter rest for other exercises'));
-    await tester.pump();
+    await step('Big lifts', 'Longer rest');
+    await step('Other exercises', 'Shorter rest');
     expect(app.training.restCompoundSeconds, 135);
     expect(app.training.restOtherSeconds, 75);
     expect(app.prefs.getInt('training.restCompoundSeconds'), 135);
@@ -134,9 +143,8 @@ void main() {
       await tester.ensureVisible(find.text(row));
       await tester.pumpAndSettle();
     }
-    final longer = find.ancestor(
-        of: find.byTooltip('Longer rest for other exercises'), matching: find.byType(IconButton));
-    expect(tester.getSize(longer), const Size(48, 48));
+    expect(tester.getSize(find.bySemanticsLabel('Other exercises, 1 minute 30 seconds, change')).height,
+        greaterThanOrEqualTo(48));
     // A RenderFlex overflow would have failed the test by now.
   });
 

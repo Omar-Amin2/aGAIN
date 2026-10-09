@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workout_tracker/config/level_presets.dart';
 import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/feature.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/set_type.dart';
@@ -67,13 +69,12 @@ void main() {
       expect(TrainingDefaults.newItem(level: beginner, exercise: squat).label, '3 × 10');
     });
 
-    test('Intermediate: big lifts 3 × 6–10, others 3 × 8–12, the weight left empty', () {
+    test('Intermediate: big lifts 3 × 6–10, others 3 × 8–12, no weight to start from', () {
       final big = TrainingDefaults.newItem(level: intermediate, exercise: squat);
       expect(big, const NewItemDefaults(sets: 3, reps: 6, repsMax: 10, weightKg: null));
       expect(big.label, '3 × 6–10');
       final other = TrainingDefaults.newItem(level: intermediate, exercise: curl);
       expect(other, const NewItemDefaults(sets: 3, reps: 8, repsMax: 12, weightKg: null));
-      expect(NewItemDefaults.weightHint, '0');
     });
 
     test('Advanced: big lifts 3 × 5–8 @ RPE 8, others 3 × 8–12', () {
@@ -81,6 +82,30 @@ void main() {
       expect(big, const NewItemDefaults(sets: 3, reps: 5, repsMax: 8, targetRpe: 8, weightKg: null));
       expect(big.label, '3 × 5–8 @ RPE 8');
       expect(TrainingDefaults.newItem(level: advanced, exercise: curl).label, '3 × 8–12');
+    });
+
+    test('without Advanced targets a range is its bottom and there is no target RPE; the flag '
+        "defaults to the level's preset", () {
+      expect(TrainingDefaults.newItem(level: intermediate, exercise: squat, advancedTargets: false),
+          const NewItemDefaults(sets: 3, reps: 6, weightKg: null));
+      expect(TrainingDefaults.newItem(level: intermediate, exercise: curl, advancedTargets: false).label,
+          '3 × 8');
+      expect(TrainingDefaults.newItem(level: advanced, exercise: squat, advancedTargets: false),
+          const NewItemDefaults(sets: 3, reps: 5, weightKg: null));
+      expect(TrainingDefaults.newItem(level: beginner, exercise: squat, advancedTargets: true).label,
+          '3 × 10', reason: "the level's numbers: a Beginner's are a fixed count");
+      expect(TrainingDefaults.newItem(level: advanced, exercise: squat).label, '3 × 5–8 @ RPE 8',
+          reason: "no flag given: Advanced's preset (on)");
+      expect(TrainingDefaults.newItem(level: beginner, exercise: squat).label, '3 × 10');
+      for (final level in ExperienceLevel.values) {
+        final d = LevelPresets.defaultsFor(level);
+        for (final big in [true, false]) {
+          expect(d.newItemLabel(bigLift: big, advancedTargets: false),
+              TrainingDefaults.newItem(
+                      level: level, exercise: big ? squat : curl, advancedTargets: false)
+                  .label);
+        }
+      }
     });
 
     test('"big lift" is the rest rule\'s: a compound crunch is another exercise', () {
@@ -181,5 +206,15 @@ void main() {
     await t.setLevel(ExperienceLevel.beginner);
     expect(t.newItemFor(squat, unit: WeightUnit.kg).weightKg, 20);
     expect(t.freeformDraftFor(curl).weightKg, 5);
+  });
+
+  test("the profile's newItemFor follows its own Advanced targets, an override included", () async {
+    SharedPreferences.setMockInitialValues({'training.level': 'advanced'});
+    final t = TrainingProfile(await SharedPreferences.getInstance());
+    await t.setFlag(Feature.builderAdvanced, false);
+    expect(t.newItemFor(squat).label, '3 × 5');
+    await t.setLevel(ExperienceLevel.beginner);
+    await t.setFlag(Feature.builderAdvanced, true);
+    expect(t.newItemFor(squat).label, '3 × 10');
   });
 }

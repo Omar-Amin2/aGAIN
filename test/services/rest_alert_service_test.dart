@@ -255,6 +255,25 @@ void main() {
     });
   });
 
+  test('Android before 12 has no exact-alarm switch: no answer to show, and alerts still go exact', () async {
+    os.exactSwitch = false;
+    os.exactAllowed = false; // ignored: there is nothing to turn off
+    await FakeClock().run(() async {
+      final service = await ready();
+      expect(await service.refreshPermissions(), const RestPermissionStatus(notifications: true));
+      service.setEnd(endIn(90));
+      await pumpEventQueue();
+      expect(os.log.last, 'schedule exact 18:01:30 in-app');
+    });
+
+    // The version can't be read: the plugin's answer stands.
+    os
+      ..exactSwitch = null
+      ..exactAllowed = false;
+    final service = await ready();
+    expect((await service.refreshPermissions()).exact, isFalse);
+  });
+
   test('iOS: no exact alarms to ask for, no ongoing countdown', () async {
     os.android = false;
     final service = await ready();
@@ -279,6 +298,18 @@ void main() {
       ..setEnd(RestEndAlert(endsAt: DateTime.now().add(const Duration(minutes: 1))))
       ..setOngoing(null);
     await pumpEventQueue();
+    expect(broken.log, isEmpty);
+  });
+
+  test("Settings' Open settings opens the app's notification page and asks for nothing", () async {
+    final service = await ready();
+    expect(await service.openNotificationSettings(), isTrue);
+    expect(os.log.where((l) => l.startsWith('request') || l.startsWith('open')), ['openNotificationSettings']);
+
+    final broken = FakeNotificationsGateway()..initError = StateError('no plugin');
+    final off = RestAlertService(broken);
+    await off.init();
+    expect(await off.openNotificationSettings(), isFalse);
     expect(broken.log, isEmpty);
   });
 

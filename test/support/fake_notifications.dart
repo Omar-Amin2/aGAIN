@@ -8,7 +8,7 @@ import 'package:workout_tracker/services/rest_alert_service.dart';
 class FakeNotificationsGateway implements NotificationsGateway {
   /// Every call in order: `cancel 1114`, `schedule exact 18:01:30 in-app`,
   /// `ongoing 18:01:30`, `requestPermission`, `requestExactAlarms`,
-  /// `pending`. A schedule is logged when it is made, before it takes
+  /// `openNotificationSettings`, `pending`. A schedule is logged when it is made, before it takes
   /// effect.
   final log = <String>[];
 
@@ -26,6 +26,10 @@ class FakeNotificationsGateway implements NotificationsGateway {
 
   /// Whether Android grants exact alarms.
   bool exactAllowed = true;
+
+  /// Whether this Android has the exact-alarm switch (12+); null when the
+  /// version can't be read.
+  bool? exactSwitch = true;
 
   /// What "Alarms & reminders" ends with when opened.
   bool grantExactOnRequest = true;
@@ -70,7 +74,10 @@ class FakeNotificationsGateway implements NotificationsGateway {
   Future<bool?> notificationsEnabled() async => notificationsAllowed;
 
   @override
-  Future<bool> canScheduleExact() async => !android || exactAllowed;
+  Future<bool> canScheduleExact() async => !android || exactSwitch == false || exactAllowed;
+
+  @override
+  Future<bool?> hasExactAlarmSwitch() async => android ? exactSwitch : false;
 
   @override
   Future<bool> requestPermission() async {
@@ -82,6 +89,12 @@ class FakeNotificationsGateway implements NotificationsGateway {
   Future<void> requestExactAlarms() async {
     log.add('requestExactAlarms');
     if (grantExactOnRequest) exactAllowed = true;
+  }
+
+  @override
+  Future<bool> openNotificationSettings() async {
+    log.add('openNotificationSettings');
+    return true;
   }
 
   @override

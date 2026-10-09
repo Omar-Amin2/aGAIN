@@ -39,7 +39,6 @@ abstract final class WorkoutEstimate {
       final work = workSeconds * (exercise.isUnilateral ? 2 : 1);
       int after(SetType type, int k, {bool done = false}) => resolveRest(
             plan: item.rest,
-            routinePlan: item.rest,
             type: type,
             workingIndex: k,
             targetSets: item.targetSets,

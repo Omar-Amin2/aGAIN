@@ -20,7 +20,8 @@ import 'set_table.dart';
 
 /// The glass slab docked at the bottom of the workout (H1, §7.6): chrome,
 /// so it is the one glass surface the set table scrolls under. It holds
-/// the rest panel while resting and the [SetDock].
+/// the rest panel while resting and the [SetDock]; each brings its own gap
+/// from the top edge.
 class DockSurface extends StatelessWidget {
   const DockSurface({super.key, required this.child});
   final Widget child;
@@ -44,7 +45,7 @@ class DockSurface extends StatelessWidget {
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: context.contentMaxWidth),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(AppSpacing.gutter, 6, AppSpacing.gutter, 0),
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
                   child: child,
                 ),
               ),

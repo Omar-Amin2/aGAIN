@@ -18,6 +18,7 @@ import 'package:workout_tracker/screens/recently_deleted_screen.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
+import 'package:workout_tracker/state/rest_store.dart';
 import 'package:workout_tracker/widgets/exercise_details_sheet.dart';
 import 'package:workout_tracker/widgets/history_calendar.dart';
 import 'package:workout_tracker/widgets/main_drawer.dart';
@@ -185,6 +186,9 @@ void main() {
     final app = await pumpApp(tester,
         size: small,
         librarySeed: bundledLibrary,
+        // The rest-alert card answered, as after the first workout: at 200%
+        // it would push the card's thumbnail under the dock.
+        prefs: {RestStore.permissionAskedKey: true},
         seed: (db) => DemoSeeder(db).seedIfEmpty(now: FakeClock.defaultStart));
     final shell = tester.element(find.byType(MainShell));
     Future<void> checkSheet(String from) async {

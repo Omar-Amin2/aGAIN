@@ -6,6 +6,7 @@ import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/state/active_session_controller.dart';
+import 'package:workout_tracker/widgets/rest_timer_bar.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
 
 import '../support/fonts.dart';
@@ -78,7 +79,7 @@ void main() {
     // next row is still in view.
     await tester.tap(find.text('Log set 1'));
     await tester.pump();
-    final resting = tester.getRect(find.text('Resting'));
+    final resting = tester.getRect(find.byKey(RestTimerBar.runningKey));
     expect(resting.bottom, lessThanOrEqualTo(log.top));
     expect(tester.getRect(find.byType(LogSetButton)), log);
     expectOnScreen(tester, find.bySemanticsLabel('Mark set 2 done').first, 'the current row, resting');
@@ -96,11 +97,82 @@ void main() {
 
     await tester.tap(find.text('Log set 1'));
     await tester.pump();
-    expect(find.text('Resting'), findsOneWidget);
+    expect(find.byKey(RestTimerBar.runningKey), findsOneWidget);
     expect(rowsInView(tester), greaterThanOrEqualTo(4), reason: 'resting, the panel over the dock');
     expect(tester.getRect(find.byType(LogSetButton)), log, reason: 'Log stays put');
     final dock = tester.getRect(find.byType(DockSurface));
     expect(dock.height, lessThanOrEqualTo(200 + 64), reason: 'dock and rest panel');
+  });
+
+  testWidgets(
+      '360×640 with real insets, resting: the current row and 4 set rows stay in view, '
+      'whatever the panel shows', (tester) async {
+    phoneInsets(tester);
+    final time = FakeClock();
+    await time.run(() async {
+      final s = await pumpSession(tester, size: small, items: [
+        testRoutineItems.single.copyWith(targetSets: 8),
+        twoExercises.last,
+      ]);
+      final log = tester.getRect(find.byType(LogSetButton));
+      final panel = find.byType(RestTimerBar);
+      double? panelHeight;
+
+      /// The budget in one panel state, with set [current] the dock's.
+      void expectBudget(String state, int current) {
+        expect(rowsInView(tester), greaterThanOrEqualTo(4), reason: state);
+        expectOnScreen(tester, find.bySemanticsLabel('Mark set $current done').first, 'the current row, $state');
+        expect(tester.getRect(find.byType(LogSetButton)), log, reason: 'Log stays put, $state');
+        // One height in every state: nothing in the list moves when the
+        // panel changes what it says.
+        final height = tester.getSize(panel).height;
+        expect(height, RestTimerBar.minHeight, reason: state);
+        panelHeight ??= height;
+        expect(height, panelHeight, reason: state);
+        for (final button in tester.widgetList<RestBarButton>(find.byType(RestBarButton))) {
+          final size = tester.getSize(find.byWidget(button));
+          expect(size.width >= 48 && size.height >= 48, isTrue, reason: '${button.label} is $size, $state');
+        }
+        // The dock (effort row, steppers, Log) and the panel: 40% of the
+        // phone at most.
+        expect(tester.getSize(find.byType(DockSurface)).height, lessThanOrEqualTo(small.height * 0.4),
+            reason: state);
+      }
+
+      await tester.tap(find.text('Log set 1'));
+      await tester.pump();
+      expect(find.byKey(RestTimerBar.runningKey), findsOneWidget);
+      expectBudget('running', 2);
+
+      await tester.tap(find.bySemanticsLabel('15 seconds less rest'));
+      await tester.pump();
+      expect(find.text('Keep 1:15'), findsOneWidget);
+      expectBudget('Keep', 2);
+
+      await tester.pump(const Duration(seconds: 80));
+      expect(find.byKey(RestTimerBar.overtimeKey), findsOneWidget);
+      expectBudget('overtime', 2);
+
+      // Timers off: no panel at all, only the header's ⏱ (H7).
+      await s.app.settings.setRestTimersEnabled(false);
+      await tester.tap(find.text('Log set 2'));
+      await tester.pump();
+      expect(find.byType(RestTimerBar), findsNothing);
+      expect(rowsInView(tester), greaterThanOrEqualTo(5), reason: 'timers off: the idle budget');
+      expect(tester.getRect(find.byType(LogSetButton)), log, reason: 'Log stays put, timers off');
+
+      // "Compact rest bar": Hevy's one line, shorter than the panel.
+      await s.app.settings.setRestTimersEnabled(true);
+      await s.app.settings.setCompactRestBar(true);
+      await tester.tap(find.text('Log set 3'));
+      await tester.pump();
+      expect(find.byKey(RestTimerBar.compactKey), findsOneWidget);
+      expect(tester.getSize(panel).height, lessThan(RestTimerBar.minHeight));
+      expect(rowsInView(tester), greaterThanOrEqualTo(4), reason: 'compact');
+      expectOnScreen(tester, find.bySemanticsLabel('Mark set 4 done').first, 'the current row, compact');
+      expect(tester.getRect(find.byType(LogSetButton)), log, reason: 'Log stays put, compact');
+      s.rest.skip();
+    });
   });
 
   testWidgets('when an exercise is done, the next one scrolls into view with the focus',
@@ -168,12 +240,12 @@ void main() {
 
     await tester.tap(find.text('Log failure set, right side'));
     await tester.pump();
-    expect(find.text('Resting'), findsNothing, reason: 'the other side comes straight after');
+    expect(find.byKey(RestTimerBar.runningKey), findsNothing, reason: 'the other side comes straight after');
     await tester.tap(find.text('Log failure set, left side'));
     await tester.pump();
     await tester.tap(find.bySemanticsLabel('RPE for failure set, left side: 8'));
     await tester.pump();
-    expect(find.text('Resting'), findsOneWidget);
+    expect(find.byKey(RestTimerBar.runningKey), findsOneWidget);
     expect(tester.getRect(find.byType(LogSetButton)).bottom, lessThanOrEqualTo(small.height));
 
     // The rest of the list, and the guide.

@@ -28,6 +28,6 @@ const List<Map<String, Object>> setTypeGuide = [
   },
 ];
 
-/// The types the sheet offers when the full list is off (beginners, once
-/// P5's `setTypePicker` flag exists): warm-up and normal.
+/// The types the sheet offers when the full list is off (the routine
+/// builder's, at every level): warm-up and normal.
 const Set<SetType> basicSetTypes = {SetType.warmup, SetType.normal};

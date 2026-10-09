@@ -109,9 +109,12 @@ class LevelChange {
     bool on(ExperienceLevel l, Feature f) => overrides[f] ?? LevelPresets.isOn(l, f);
     final before = LevelPresets.defaultsFor(from);
     final after = LevelPresets.defaultsFor(to);
-    String targets(LevelDefaults d) {
-      final big = d.newItemLabel(bigLift: true);
-      final other = d.newItemLabel(bigLift: false);
+    // What the builder gives at that level: its numbers, shaped by Advanced
+    // targets as it will be on (an override stays).
+    String targets(ExperienceLevel l, LevelDefaults d) {
+      final advanced = on(l, Feature.builderAdvanced);
+      final big = d.newItemLabel(bigLift: true, advancedTargets: advanced);
+      final other = d.newItemLabel(bigLift: false, advancedTargets: advanced);
       return big == other ? big : '$big for big lifts and $other for the rest';
     }
 
@@ -124,7 +127,7 @@ class LevelChange {
       hidden: [for (final f in diffOrder) if (on(from, f) && !on(to, f)) f],
       effortFrom: effortPicked ? null : before.effortScale,
       effortTo: effortPicked || before.effortScale == after.effortScale ? null : after.effortScale,
-      newItemTargets: targets(before) == targets(after) ? null : targets(after),
+      newItemTargets: targets(from, before) == targets(to, after) ? null : targets(to, after),
       restTo: rest(before) == rest(after) ? null : rest(after),
       summaryScoreTo: before.summaryScore == after.summaryScore ? null : after.summaryScore,
       customCount: overrides.length + (effortPicked ? 1 : 0),
@@ -179,11 +182,16 @@ class LevelChange {
   /// "Hidden, not deleted: form tips."
   String? get hiddenLine => hidden.isEmpty ? null : 'Hidden, not deleted: ${_list(hidden)}.';
 
-  /// "Sets are rated in RPE instead of Easy / Good / Hard."
-  String? get effortLine => effortTo == null
-      ? null
-      : 'Sets are rated ${effortScaleWords(effortTo!)} instead of '
-          '${effortScaleWords(effortFrom!)}.';
+  /// "Rate sets in RPE instead of Easy / Good / Hard.", or to a Beginner
+  /// "Rate sets as Easy / Good / Hard instead of RPE."
+  String? get effortLine {
+    final to = effortTo;
+    if (to == null) return null;
+    if (to == EffortScale.off) return "Sets aren't rated.";
+    final from = effortFrom!;
+    final rate = 'Rate sets ${effortScaleWords(to)}';
+    return from == EffortScale.off ? '$rate.' : '$rate instead of ${effortScaleName(from)}.';
+  }
 
   /// "New routine exercises start at 3 × 5–8 @ RPE 8 for big lifts and
   /// 3 × 8–12 for the rest."
@@ -215,12 +223,22 @@ class LevelChange {
       };
 }
 
-/// How [scale] reads in a sentence: "in RPE", "by reps in reserve".
+/// How [scale] reads after "Rate sets": "in RPE", "by reps in reserve",
+/// "as Easy / Good / Hard".
 String effortScaleWords(EffortScale scale) => switch (scale) {
       EffortScale.rpe => 'in RPE',
       EffortScale.rir => 'by reps in reserve',
-      EffortScale.simple => 'Easy / Good / Hard',
+      EffortScale.simple => 'as Easy / Good / Hard',
       EffortScale.off => 'not at all',
+    };
+
+/// [scale] after "instead of": "RPE", "reps in reserve", "Easy / Good /
+/// Hard".
+String effortScaleName(EffortScale scale) => switch (scale) {
+      EffortScale.rpe => 'RPE',
+      EffortScale.rir => 'reps in reserve',
+      EffortScale.simple => 'Easy / Good / Hard',
+      EffortScale.off => 'no rating',
     };
 
 /// [scale] as the effort control names it.
@@ -645,6 +663,17 @@ class FeatureSwitchTile extends StatelessWidget {
 /// is set. Cancel pops null.
 typedef LevelSwitchChoice = ({ProgramTemplate? alsoStart});
 
+/// The edge of the switch sheet's "Also start …" box: [AppPalette.controlBorder]
+/// while unticked (2 dp, Material's width; 1.5 on iOS, near its 1 dp hairline),
+/// none once ticked, where the fill marks it.
+WidgetStateBorderSide offerSide(AppPalette p, TargetPlatform platform) =>
+    WidgetStateBorderSide.resolveWith((states) => states.contains(WidgetState.selected)
+        ? const BorderSide(width: 0, color: Colors.transparent)
+        : BorderSide(
+            color: p.controlBorder,
+            width: platform == TargetPlatform.iOS || platform == TargetPlatform.macOS ? 1.5 : 2,
+          ));
+
 /// The confirm sheet a level change opens: what appears and what is hidden,
 /// that the lifter's own settings stay and nothing in the database changes,
 /// an optional "Also start [program]", then Switch or Cancel. Pops a
@@ -681,6 +710,11 @@ class _LevelSwitchSheetState extends State<LevelSwitchSheet> {
           child: CheckboxListTile.adaptive(
             value: _alsoStart,
             onChanged: (on) => setState(() => _alsoStart = on ?? false),
+            // Unticked, the box's own edge is all there is to see: iOS's
+            // default in dark mode is grey at 20% (about 1.2:1 on the glass),
+            // so it takes the app's control edge, 3:1 or more on every
+            // surface (`contrast_test`). Ticked, the fill shows it.
+            side: offerSide(context.palette, Theme.of(context).platform),
             title: Text('Also start ${program.name}',
                 style: const TextStyle(fontWeight: FontWeight.w600)),
             subtitle: Text(

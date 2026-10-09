@@ -28,6 +28,7 @@ import 'package:workout_tracker/screens/welcome_screen.dart';
 import 'package:workout_tracker/services/demo_service.dart';
 import 'package:workout_tracker/services/program_installer.dart';
 import 'package:workout_tracker/utils/units.dart';
+import 'package:workout_tracker/widgets/rest_alert_cards.dart';
 
 import '../support/harness.dart';
 
@@ -178,15 +179,17 @@ void main() {
     expect(find.text('Weights in'), findsOneWidget, reason: 'units always show');
 
     await tap(find.text('Start empty workout'));
-    // Counted as on the Beginner's path: the OS prompt, answered by the
-    // fake. The plan page leaves it to the first workout, where the
-    // launcher still asks just before the workout opens; P4's card asks
-    // inside the workout instead (at the P4/P5 merge this becomes 3 taps
-    // with no prompt yet, manual-steps.md).
-    expect(app.alerts.permissionRequests, 1);
-    tap.count++;
-    expect(tap.count, 4, reason: "3 taps, then the launcher's OS prompt");
+    // Nothing stands between the third tap and the workout (roadmap §4.5):
+    // the plan page leaves the OS prompt to the first workout, and there
+    // P4's card asks before set 1 instead of the launcher before it opens.
+    expect(app.alerts.permissionRequests, 0, reason: 'no prompt before the workout');
+    expect(tap.count, 3);
     expect(find.byType(ActiveSessionScreen), findsOneWidget);
+    expect(find.byType(RestPermissionCard), findsOneWidget);
+    expect(find.text('Hear when rest is over, even with your phone locked.'), findsOneWidget);
+    await tester.tap(find.descendant(of: find.byType(RestPermissionCard), matching: find.text('Allow')));
+    await tester.pumpAndSettle();
+    expect(app.alerts.permissionRequests, 1, reason: "the card's Allow, once");
     final session = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
     expect(session.isFreeform, isTrue);
     expect(app.training.level, ExperienceLevel.advanced);

@@ -133,7 +133,8 @@ class LevelDefaults {
 
   /// Whether an exercise added to a routine with no history starts at its
   /// equipment's start weight (`TrainingLimits.startWeight`, Beginners) or
-  /// with the weight left empty (hint "0") for the lifter to fill in.
+  /// at 0, which the builder's KG cell shows and its dialog opens on,
+  /// selected, for the lifter to type over.
   final bool newItemAtStartWeight;
 
   /// The reps a freeform or added exercise with no history starts at: 10,
@@ -145,11 +146,29 @@ class LevelDefaults {
   /// days and deloads a completion score would misjudge.
   final bool summaryScore;
 
-  /// The targets of a new routine item: "3 × 10", "3 × 8–12", or
-  /// "3 × 5–8 @ RPE 8" for an Advanced lifter's big lift.
-  String newItemLabel({required bool bigLift}) {
+  /// The reps of an exercise added to a routine: [compoundReps] for a big
+  /// lift, [otherReps] otherwise. Without [advancedTargets]
+  /// (`Feature.builderAdvanced` off: the builder then has no way to set or
+  /// clear a range) a range starts as its bottom, a fixed count, as the
+  /// REPS sheet's "Reps" makes of a range. The flag decides the shape, the
+  /// level the numbers.
+  RepTarget newItemReps({required bool bigLift, required bool advancedTargets}) {
     final reps = bigLift ? compoundReps : otherReps;
-    final rpe = bigLift ? compoundTargetRpe : null;
+    return advancedTargets ? reps : RepTarget(reps.reps);
+  }
+
+  /// The target RPE of an exercise added to a routine: [compoundTargetRpe]
+  /// for a big lift with [advancedTargets] (target RPE is one of them),
+  /// none otherwise.
+  double? newItemTargetRpe({required bool bigLift, required bool advancedTargets}) =>
+      bigLift && advancedTargets ? compoundTargetRpe : null;
+
+  /// The targets of a new routine item: "3 × 10", "3 × 8–12", or
+  /// "3 × 5–8 @ RPE 8" for an Advanced lifter's big lift; without
+  /// [advancedTargets], "3 × 8" and "3 × 5" ([newItemReps]).
+  String newItemLabel({required bool bigLift, bool advancedTargets = true}) {
+    final reps = newItemReps(bigLift: bigLift, advancedTargets: advancedTargets);
+    final rpe = newItemTargetRpe(bigLift: bigLift, advancedTargets: advancedTargets);
     return '$newItemSets × ${reps.label}${rpe == null ? '' : ' @ RPE ${formatNumber(rpe)}'}';
   }
 }

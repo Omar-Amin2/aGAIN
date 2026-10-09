@@ -3,6 +3,7 @@
 // equipment's start weight for a Beginner and at 0 otherwise. History still
 // comes first.
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/models/experience_level.dart';
 
 import '../support/harness.dart';
 import '../support/workouts.dart';
@@ -46,5 +47,29 @@ void main() {
         await added(tester, 'seed-back-squat', prefs: {'training.level': 'beginner'}, history: true),
         (8, 40.0),
         reason: 'the last set anywhere (8 × 40 kg), not 10 × 20');
+  });
+
+  // The fallback is read live, so an untouched row follows a level changed
+  // mid-workout; the dock's ± on one field must keep the other as shown,
+  // not as the draft was filled in under the old level.
+  testWidgets("a level changed mid-workout: the dock's reps ± keeps the weight the row shows",
+      (tester) async {
+    final s = await pumpSession(tester, freeform: true);
+    final c = s.controller;
+    c.addExercise(s.app.library.find('seed-back-squat')!);
+    await tester.pumpAndSettle();
+    final e = c.exercises.single;
+    expect((c.draftOf(e).reps, c.draftOf(e).weightKg), (10, 0.0), reason: 'Intermediate: 10 × 0');
+
+    await s.app.training.setLevel(ExperienceLevel.beginner);
+    await tester.pumpAndSettle();
+    expect((c.draftOf(e).reps, c.draftOf(e).weightKg), (10, 20.0), reason: 'now the empty bar');
+
+    c.updateDraft(e, reps: c.draftOf(e).reps + 1);
+    await tester.pump();
+    expect((c.draftOf(e).reps, c.draftOf(e).weightKg), (11, 20.0));
+    c.updateDraft(e, weight: 22.5);
+    await tester.pump();
+    expect((c.draftOf(e).reps, c.draftOf(e).weightKg), (11, 22.5), reason: 'and the reps the other way');
   });
 }

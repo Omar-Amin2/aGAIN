@@ -2,19 +2,14 @@
 // type sheet; without it (a Beginner's default) the cell only shows the set,
 // and the warm-ups a routine plans still show as W rows.
 //
-// The gate is in `lib/widgets/session/set_table.dart`, which is P4's while
-// P4's UI is built in parallel, so P5a leaves it to the P4/P5 merge (the
-// hunk is in docs/plan/manual-steps.md). The two tests that need the gate
-// wait for it ([_atMerge]); the merge applies the hunk and removes the skip.
-// The other two hold either way.
+// The gate is in `lib/widgets/session/set_table.dart`'s SET cell (applied at
+// the P4/P5 merge). The routine builder's SET cell is not gated: it opens the
+// basic sheet (Warm-up, Normal, Remove set), which is how a routine plans its
+// warm-ups at every level (decisions.md, "Merge: main (P4) into p5").
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/feature.dart';
 
 import '../support/harness.dart';
-
-/// Skips the tests that need the SET cell gate until the P4/P5 merge brings
-/// it (manual-steps.md, "P5a review"). The merge deletes this and the skips.
-const _atMerge = true;
 
 void main() {
   /// Back Squat with two warm-ups before its 3 × 5.
@@ -42,7 +37,7 @@ void main() {
     expect(tester.getSemantics(find.bySemanticsLabel('Set 1, normal')),
         isSemantics(isButton: false, hasTapAction: false));
     semantics.dispose();
-  }, skip: _atMerge);
+  });
 
   testWidgets('an Intermediate taps the SET cell for the sheet', (tester) async {
     await pumpSession(tester, items: warmedUp, prefs: {'training.level': 'intermediate'});
@@ -59,7 +54,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(sheet, findsOneWidget, reason: 'the override wins over the level');
     expect(find.text('Remove set'), findsOneWidget);
-  }, skip: _atMerge);
+  });
 
   testWidgets('without the picker a set still swipes away', (tester) async {
     final s = await pumpSession(tester, prefs: {'training.level': 'beginner'});

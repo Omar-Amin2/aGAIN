@@ -5,6 +5,8 @@
 // opens on one switch.
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoCheckbox;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,9 +19,11 @@ import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/screens/training_settings_screen.dart';
 import 'package:workout_tracker/services/program_installer.dart';
+import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/adaptive.dart';
 
+import '../support/contrast.dart';
 import '../support/fonts.dart';
 import '../support/harness.dart';
 import '../support/navigation.dart';
@@ -129,7 +133,7 @@ void main() {
       expect(find.text("You'll see: rep ranges, RPE, rest per exercise, strength charts."), findsOneWidget);
       expect(find.text('Hidden, not deleted: automatic weight increases.'), findsOneWidget,
           reason: 'form tips are already off by hand');
-      expect(find.text('Sets are rated in RPE instead of Easy / Good / Hard.'), findsOneWidget);
+      expect(find.text('Rate sets in RPE instead of Easy / Good / Hard.'), findsOneWidget);
       expect(
           find.text('New routine exercises start at 3 × 6–10 for big lifts and 3 × 8–12 for the rest.'),
           findsOneWidget);
@@ -192,7 +196,7 @@ void main() {
       await tapLevel(tester, 'Advanced');
       expect(find.textContaining("You'll see"), findsNothing, reason: 'the same switches');
       expect(find.textContaining('Hidden, not deleted'), findsNothing);
-      expect(find.textContaining('Sets are rated'), findsNothing, reason: 'RIR was picked by hand');
+      expect(find.textContaining('Rate sets'), findsNothing, reason: 'RIR was picked by hand');
       expect(find.textContaining('Rest for new exercises'), findsNothing, reason: 'set by hand');
       expect(
           find.text('New routine exercises start at 3 × 5–8 @ RPE 8 for big lifts and '
@@ -268,6 +272,39 @@ void main() {
       await tapLevel(tester, 'Beginner');
       expect(find.byType(CheckboxListTile), findsNothing, reason: 'B1 is running already');
     });
+    testWidgets("the unticked box's edge is 3:1 on the glass card in dark mode (every palette)",
+        (tester) async {
+      final app = await pumpApp(tester, librarySeed: bundledLibrary, prefs: {'training.level': 'advanced'});
+      await openTraining(tester);
+      await tapLevel(tester, 'Beginner');
+      final ios = defaultTargetPlatform == TargetPlatform.iOS;
+      expect(find.byType(CupertinoCheckbox), ios ? findsOneWidget : findsNothing);
+      final side = tester.widget<CheckboxListTile>(offer('Starter Full Body')).side! as WidgetStateBorderSide;
+      final unticked = side.resolve(const {})!;
+      expect(side.resolve(const {WidgetState.selected})!.width, 0, reason: 'ticked, the fill shows it');
+      expect(unticked.width, ios ? 1.5 : 2);
+      if (ios) {
+        expect(tester.widget<CupertinoCheckbox>(find.byType(CupertinoCheckbox)).side, same(side),
+            reason: "iOS's own default is grey at 20%");
+      }
+      expect(app.settings.themeMode, ThemeMode.dark);
+      for (final p in [...AppPalettes.all, ...AppPalettes.chalk]) {
+        final edge = offerSide(p, defaultTargetPlatform).resolve(const {})!.color;
+        // The offer's GlassPanel on the glass sheet (the card at 92% over the
+        // dimmed screen), and the app's other glass surfaces.
+        final card = surfaces(p)['card']!;
+        final sheet =
+            Color.alphaBlend(card.withValues(alpha: 0.92), Color.alphaBlend(Colors.black54, p.base));
+        final under = {...surfaces(p), 'offer on the sheet': Color.alphaBlend(p.glassFill, sheet)};
+        for (final s in under.entries) {
+          expect(contrast(edge, s.value), greaterThanOrEqualTo(3),
+              reason: '${p.name} ${p.brightness.name}: the edge on ${s.key} is '
+                  '${contrast(edge, s.value).toStringAsFixed(2)}:1');
+        }
+      }
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+    }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
   });
 
   group('LevelChange', () {
@@ -276,11 +313,21 @@ void main() {
       expect(c.shownLine, "You'll see: form tips, automatic weight increases.");
       expect(c.hiddenLine, 'Hidden, not deleted: rep ranges, RPE, rest per exercise, set types, '
           'strength charts.');
-      expect(c.effortLine, 'Sets are rated Easy / Good / Hard instead of in RPE.');
+      expect(c.effortLine, 'Rate sets as Easy / Good / Hard instead of RPE.');
       expect(c.newItemLine, 'New routine exercises start at 3 × 10.');
       expect(c.restLine, 'Rest for new exercises: 1:30.');
       expect(c.summaryLine, 'Workout summaries show the score again.');
       expect(c.keptLine, "Routines and history don't change.");
+    });
+
+    test('the effort line reads naturally for every scale', () {
+      expect(LevelChange.between(ExperienceLevel.beginner, ExperienceLevel.intermediate).effortLine,
+          'Rate sets in RPE instead of Easy / Good / Hard.');
+      expect(LevelChange.between(ExperienceLevel.intermediate, ExperienceLevel.advanced).effortLine, isNull,
+          reason: 'RPE at both');
+      expect(effortScaleWords(EffortScale.rir), 'by reps in reserve');
+      expect(effortScaleName(EffortScale.rir), 'reps in reserve');
+      expect(effortScaleWords(EffortScale.simple), 'as Easy / Good / Hard');
     });
 
     test('an override never shows as changing, whichever way it points', () {
@@ -289,6 +336,27 @@ void main() {
       expect(c.hidden, isNot(contains(Feature.strengthCharts)));
       expect(c.shown, [Feature.formCues]);
       expect(c.customCount, 2);
+    });
+
+    test("the new-item line is what the builder gives: the level's numbers, shaped by Advanced "
+        'targets as they will be', () {
+      expect(LevelChange.between(ExperienceLevel.intermediate, ExperienceLevel.advanced).newItemLine,
+          'New routine exercises start at 3 × 5–8 @ RPE 8 for big lifts and 3 × 8–12 for the rest.');
+      // Advanced targets turned off by hand: no range or target RPE.
+      final off = {Feature.builderAdvanced: false};
+      expect(
+          LevelChange.between(ExperienceLevel.intermediate, ExperienceLevel.advanced, overrides: off)
+              .newItemLine,
+          'New routine exercises start at 3 × 5 for big lifts and 3 × 8 for the rest.');
+      expect(
+          LevelChange.between(ExperienceLevel.advanced, ExperienceLevel.beginner, overrides: off)
+              .newItemLine,
+          'New routine exercises start at 3 × 10.');
+      // On by hand, a Beginner's numbers are still a fixed count.
+      expect(
+          LevelChange.between(ExperienceLevel.intermediate, ExperienceLevel.beginner,
+              overrides: {Feature.builderAdvanced: true}).newItemLine,
+          'New routine exercises start at 3 × 10.');
     });
 
     test('own rest on one side only: the other follows the level', () {

@@ -74,7 +74,8 @@ class DemoSeeder {
     final sessions = SessionRepository(_db);
 
     RoutineExercise item(String routineId, String exerciseId, int order, int sets,
-            int reps, double kg, {int rest = 120, int warmups = 0}) =>
+            int reps, double kg,
+            {int rest = 120, int warmups = 0, List<int?> setRest = const [], int? nextRest}) =>
         RoutineExercise(
           id: _uuid.v4(),
           routineId: routineId,
@@ -85,6 +86,8 @@ class DemoSeeder {
           orderInRoutine: order,
           restSeconds: rest,
           warmupSets: warmups,
+          setRestOverrides: setRest,
+          nextRestSeconds: nextRest,
         );
 
     // Push and Pull filed in a folder, so the Routines tab shows a folder
@@ -100,7 +103,12 @@ class DemoSeeder {
         folder: upperFolder);
     final plans = {
       push: [
-        item(push.id, 'seed-bench-press', 0, 4, 6, 80, rest: 180, warmups: 2),
+        // P4's per-set rest: 3:00 after each set, 3:30 after the heavy
+        // third, and 2:30 before the next exercise. The card reads "Rest
+        // 3:00 · 1 custom", then "Rest 3:30 · next set" before set 3, and
+        // the rest sheet's strip shows a custom box and → Next.
+        item(push.id, 'seed-bench-press', 0, 4, 6, 80,
+            rest: 180, warmups: 2, setRest: [null, null, 210], nextRest: 150),
         item(push.id, 'seed-overhead-press', 1, 3, 8, 45),
         item(push.id, 'seed-tricep-pushdown', 2, 3, 12, 30, rest: 90),
       ],

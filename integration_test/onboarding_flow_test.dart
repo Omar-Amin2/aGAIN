@@ -166,8 +166,11 @@ void main() {
     _t = tester;
     final prefs = await SharedPreferences.getInstance();
     await InstallMarker.resetIfNewInstall(prefs, await InstallMarker.directory());
-    // The OS prompt, answered before the app starts (see the header).
+    // The OS prompt, answered before the app starts (see the header). And
+    // P4's card's "Exact timing" step, as the demo script does: on Android
+    // 12+ it would take the top of the first workout's list.
     await prefs.setBool('rest.permissionAsked', true);
+    await prefs.setBool('rest.exactAsked', true);
     await app.main();
     await _waitFor(find.byType(WelcomeScreen));
     await _settle(const Duration(seconds: 1));
@@ -348,8 +351,9 @@ void main() {
       await _settle(const Duration(seconds: 1));
       expect(training.isOnboarded, isFalse);
       expect(_read<RoutineStore>().routines, isEmpty);
-      // The OS remembers its answer; this install's flag went with the erase.
+      // The OS remembers its answer; this install's flags went with the erase.
       await prefs.setBool('rest.permissionAsked', true);
+      await prefs.setBool('rest.exactAsked', true);
     });
 
     await _step('Experienced: the plan page in 2 taps, an empty workout on the 3rd', () async {

@@ -172,8 +172,9 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
 
   /// "Buzz me when rest is over": on keeps rest alerts on and, with [ask],
   /// asks for notifications now (once per install, [RestPermissionFlow]);
-  /// off turns rest alerts off. Without [ask] the first workout asks (the
-  /// launcher today, P4's card in the workout after the merge).
+  /// off turns rest alerts off. Without [ask] the first workout asks, on
+  /// P4's `RestPermissionCard` before its first set. Asked here, that card
+  /// stays away, or offers only its "Exact timing" step where that applies.
   Future<void> _settleAlerts({required bool ask}) async {
     final settings = context.read<SettingsController>();
     final permissions = context.read<RestPermissionFlow>();

@@ -2,6 +2,7 @@ import '../config/level_presets.dart';
 import '../config/training_limits.dart';
 import '../models/exercise.dart';
 import '../models/experience_level.dart';
+import '../models/feature.dart';
 import '../models/set_entry.dart';
 import '../models/workout_session.dart';
 import '../services/prefill_policy.dart';
@@ -30,12 +31,11 @@ class NewItemDefaults {
   /// Planned effort (RPE); null for none.
   final double? targetRpe;
 
-  /// Kilograms; null leaves the weight empty, with [weightHint] as its
-  /// hint, for the lifter to fill in.
+  /// Kilograms; null when there is nothing to start from (no history, and
+  /// not a Beginner). The routine builder saves that as 0, which its KG
+  /// cell shows and its dialog opens on, selected, for the lifter to type
+  /// over (`target_weight` is NOT NULL; the P4/P5 merge's call).
   final double? weightKg;
-
-  /// What an empty weight field shows greyed out.
-  static const weightHint = '0';
 
   /// "3 × 10", "3 × 8–12" or "3 × 5–8 @ RPE 8".
   String get label {
@@ -57,18 +57,18 @@ class NewItemDefaults {
   int get hashCode => Object.hash(sets, reps, repsMax, targetRpe, weightKg);
 
   @override
-  String toString() => 'NewItemDefaults($label, ${weightKg ?? 'empty'} kg)';
+  String toString() => 'NewItemDefaults($label, ${weightKg ?? 'no'} kg)';
 }
 
 /// The level's defaults (`LevelPresets.defaults`) applied to one exercise:
 /// pure functions, so the routine builder, onboarding and the workout
 /// screen all start new exercises the same way.
 ///
-/// The routine builder (rebuilt in P4) is to call [newItem] when exercises
-/// are added, with [lastTopSet] over `HistoryStore`; until the P4/P5 merge
-/// wires it, it keeps its own 3 × 10 at 0. The workout calls
-/// [freeformDraft] for an exercise with nothing to go by
-/// (`ActiveSessionController.start`'s `freshDraft`).
+/// The routine builder calls [newItem] when exercises are added, with
+/// [lastTopSet] over `HistoryStore`, through `newRoutineItem`
+/// (`state/routine_item_draft.dart`, P4's one new-item function). The
+/// workout calls [freeformDraft] for an exercise with nothing to go by
+/// (`ActiveSessionController.start`'s `freshDraft`, from the launcher).
 abstract final class TrainingDefaults {
   /// The targets of [exercise] when it is added to a routine at [level]:
   ///
@@ -76,7 +76,13 @@ abstract final class TrainingDefaults {
   /// |---|---|---|---|
   /// | Big lift | 3 × 10 | 3 × 6–10 | 3 × 5–8 @ RPE 8 |
   /// | Other | 3 × 10 | 3 × 8–12 | 3 × 8–12 |
-  /// | Weight | [lastTopSet], else the start weight | [lastTopSet], else empty | same |
+  /// | Weight | [lastTopSet], else the start weight | [lastTopSet], else none | same |
+  ///
+  /// Without [advancedTargets] (`Feature.builderAdvanced` off, whatever the
+  /// level) a range is its bottom as a fixed count and there is no target
+  /// RPE: 3 × 6 and 3 × 8 for an Intermediate, 3 × 5 and 3 × 8 for an
+  /// Advanced lifter ([LevelDefaults.newItemReps]). Null takes [level]'s
+  /// preset for the flag; the builder passes the lifter's own.
   ///
   /// "Big lift" is [Exercise.isBigLift], as for rest. [lastTopSet] is the
   /// heaviest working set of the exercise's last workout ([topSet]); the
@@ -85,12 +91,14 @@ abstract final class TrainingDefaults {
   static NewItemDefaults newItem({
     required ExperienceLevel level,
     required Exercise exercise,
+    bool? advancedTargets,
     SetEntry? lastTopSet,
     WeightUnit unit = WeightUnit.kg,
   }) {
     final d = LevelPresets.defaultsFor(level);
     final big = exercise.isBigLift;
-    final reps = big ? d.compoundReps : d.otherReps;
+    final advanced = advancedTargets ?? LevelPresets.isOn(level, Feature.builderAdvanced);
+    final reps = d.newItemReps(bigLift: big, advancedTargets: advanced);
     final double? weight = lastTopSet != null
         ? lastTopSet.actualWeight
         : d.newItemAtStartWeight
@@ -100,7 +108,7 @@ abstract final class TrainingDefaults {
       sets: d.newItemSets,
       reps: reps.reps,
       repsMax: reps.max,
-      targetRpe: big ? d.compoundTargetRpe : null,
+      targetRpe: d.newItemTargetRpe(bigLift: big, advancedTargets: advanced),
       weightKg: weight,
     );
   }
@@ -167,11 +175,16 @@ abstract final class TrainingDefaults {
 
 /// [TrainingDefaults] at the lifter's level ([TrainingProfile.effectiveLevel]).
 extension TrainingProfileDefaults on TrainingProfile {
-  /// [TrainingDefaults.newItem] at the lifter's level.
+  /// [TrainingDefaults.newItem] at the lifter's level, shaped by their own
+  /// [Feature.builderAdvanced] (an override included).
   NewItemDefaults newItemFor(Exercise exercise,
           {SetEntry? lastTopSet, WeightUnit unit = WeightUnit.kg}) =>
       TrainingDefaults.newItem(
-          level: effectiveLevel, exercise: exercise, lastTopSet: lastTopSet, unit: unit);
+          level: effectiveLevel,
+          exercise: exercise,
+          advancedTargets: isOn(Feature.builderAdvanced),
+          lastTopSet: lastTopSet,
+          unit: unit);
 
   /// [TrainingDefaults.freeformDraft] at the lifter's level.
   DraftSeed freeformDraftFor(Exercise exercise, {WeightUnit unit = WeightUnit.kg}) =>

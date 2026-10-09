@@ -1,0 +1,516 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../config/rest_limits.dart';
+import '../models/feature.dart';
+import '../services/rest_resolver.dart';
+import '../state/active_session_controller.dart';
+import '../state/rest_timer_controller.dart';
+import '../state/settings_controller.dart';
+import '../theme/app_palette.dart';
+import '../theme/app_theme.dart';
+import '../utils/units.dart';
+import 'common.dart';
+import 'feature_gate.dart';
+import 'rest_plan_strip.dart';
+import 'session/set_labels.dart';
+
+/// What the rest panel above the set dock shows (roadmap §3.9, with
+/// hevy-reference H7: nothing while idle, and with rest timers off nothing
+/// but the header's ⏱).
+enum RestBarState {
+  /// Not resting, nothing to say: no panel. The header's ⏱ starts a rest
+  /// (with timers off too: H7's "header ⏱ only").
+  hidden,
+
+  /// Counting down: the time left, what comes next, −15 / +15 / Skip, and
+  /// "Keep 1:45" after an adjustment, under a progress line along the
+  /// panel's top edge.
+  running,
+
+  /// Past zero: "+0:12" counting up over "Go · Bench set 3", and Done. It
+  /// clears on the next set, or after [RestLimits.overtimeCap].
+  overtime,
+
+  /// The last planned set is in: "All sets done" and Finish.
+  workoutDone,
+}
+
+/// The panel's state, from the rest's [phase] and the workout: the rest
+/// under way wins, then "All sets done".
+RestBarState restBarState({required RestPhase phase, required bool workoutComplete}) => switch (phase) {
+      RestPhase.running => RestBarState.running,
+      RestPhase.overtime => RestBarState.overtime,
+      RestPhase.idle when workoutComplete => RestBarState.workoutDone,
+      RestPhase.idle => RestBarState.hidden,
+    };
+
+/// The rest panel (roadmap §3.9, H7), in the glass at the bottom of the
+/// workout, right above the set dock: it is there only for [state] other
+/// than [RestBarState.hidden]. At least [minHeight] tall and growing with
+/// the text; never animated in size (no `AnimatedSize`), and the list's
+/// bottom padding is the glass's real height, so nothing in the list moves
+/// when it comes and goes. While counting down, the glass draws a
+/// [edgeLineHeight] progress line over its top edge ([edgeLineKey]), so the
+/// line spans the glass and takes no height.
+///
+/// [compact] is Hevy's one-line form of a rest (`−15 · 02:11 · +15 ·
+/// Skip`, 48 dp), for when a text keyboard is up or the lifter chose
+/// "Compact rest bar" (`settings.compactRestBar`). "All sets done" isn't a
+/// rest, so it keeps its form.
+class RestTimerBar extends StatelessWidget {
+  const RestTimerBar({
+    super.key,
+    required this.state,
+    required this.onFinish,
+    this.compact = false,
+  });
+
+  final RestBarState state;
+
+  /// "All sets done"'s Finish: the header's.
+  final VoidCallback onFinish;
+  final bool compact;
+
+  static const minHeight = 64.0;
+
+  /// The progress line along the panel's top edge (H7: 3 dp, accent).
+  static const edgeLineHeight = 3.0;
+
+  /// For finding each form in tests.
+  static const runningKey = ValueKey('rest-bar-running');
+  static const overtimeKey = ValueKey('rest-bar-overtime');
+  static const workoutDoneKey = ValueKey('rest-bar-workout-done');
+  static const compactKey = ValueKey('rest-bar-compact');
+  static const edgeLineKey = ValueKey('rest-bar-edge-line');
+
+  /// Whether [state] is a rest under way: the states [compact] changes.
+  static bool isRest(RestBarState state) => state == RestBarState.running || state == RestBarState.overtime;
+
+  @override
+  Widget build(BuildContext context) {
+    if (state == RestBarState.hidden) return const SizedBox.shrink();
+    if (compact && isRest(state)) return const _CompactRest(key: compactKey);
+    final Widget child = switch (state) {
+      RestBarState.running => const _Running(key: runningKey),
+      RestBarState.overtime => const _Overtime(key: overtimeKey),
+      _ => _WorkoutDone(key: workoutDoneKey, onFinish: onFinish),
+    };
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: minHeight),
+      child: Padding(
+        // The countdown and its line take 55 dp of the 64.
+        padding: EdgeInsets.symmetric(vertical: isRest(state) ? AppSpacing.xs : AppSpacing.sm),
+        child: Center(heightFactor: 1, child: child),
+      ),
+    );
+  }
+}
+
+/// Whether the text is large enough that the panel's buttons go on a line
+/// of their own below the time.
+bool _stacked(BuildContext context) => MediaQuery.textScalerOf(context).scale(10) > 13.5;
+
+/// "Back Squat set 2": the set the dock is on, for "Go · …".
+String? _upNext(ActiveSessionController c) {
+  final f = c.focusedExercise;
+  if (f == null || c.workoutComplete) return null;
+  return '${f.exercise.name} ${rowName(f, c.currentRowOf(f))}';
+}
+
+/// The countdown's size (H7's `numeral(40)`), the same past zero, so the
+/// time stays where it was when it turns green.
+const _timeSize = 40.0;
+
+class _Running extends StatelessWidget {
+  const _Running({super.key});
+
+  /// The rules whose field "Keep" can write (`keepAdjusted`).
+  static bool _keepable(RestDecision? d) => switch (d?.source) {
+        RestSource.setOverride => d!.setIndex != null,
+        RestSource.exerciseDefault || RestSource.beforeNext || RestSource.warmup => true,
+        _ => false,
+      };
+
+  void _keep(BuildContext context, RestTimerController rest) {
+    final c = context.read<ActiveSessionController>();
+    final subject = rest.subject;
+    final decision = rest.decision;
+    if (subject is! SessionExercise || decision == null) return;
+    final message = c.keepAdjusted(subject, decision, rest.totalSeconds);
+    if (message == null) return;
+    rest.markKept();
+    showSnack(context, message);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final rest = context.watch<RestTimerController>();
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final next = context.select<ActiveSessionController, String?>((c) => c.nextUpLabel(unit));
+    // On screen, the exercise's name only when the next set is another
+    // exercise's: the room beside the buttons is short, and the set and its
+    // load are what changes between sets of one exercise. A screen reader
+    // gets it all.
+    final shown = context.select<ActiveSessionController, String?>(
+        (c) => c.nextUpLabel(unit, withExercise: !identical(c.focusedExercise, rest.subject)));
+    final subject = rest.subject;
+    final canKeep = rest.adjusted &&
+        _keepable(rest.decision) &&
+        subject is SessionExercise &&
+        // Beginners have no rest controls to keep it in (roadmap §3.14):
+        // their ±15 changes this rest only.
+        context.feature(Feature.restControls);
+    final left = rest.remainingSeconds;
+    final idleCaption = rest.title == null ? 'Resting' : 'Rest after ${rest.title}';
+    final caption = shown != null ? 'Next: $shown' : idleCaption;
+    final spokenCaption = next != null ? 'Next: $next' : idleCaption;
+    final kept = 'Keep ${restText(rest.totalSeconds)}';
+
+    // A node of its own, so a screen reader still has the countdown when
+    // "Keep" (a button around it) is offered.
+    final time = Semantics(
+      container: true,
+      label: 'Resting, ${spokenRest(left)} left. $spokenCaption',
+      excludeSemantics: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(formatDuration(left), maxLines: 1, style: AppType.numeral(_timeSize, color: p.accentLarge)),
+          ),
+          if (!canKeep)
+            Text(caption,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: p.textSecondary, fontSize: 12, height: 1.2)),
+        ],
+      ),
+    );
+    // "Keep 1:45" takes the caption's line, so the panel keeps its height;
+    // the whole block is its 48 dp target.
+    final Widget middle = !canKeep
+        ? time
+        : Semantics(
+            container: true,
+            button: true,
+            label: '$kept for this workout',
+            onTap: () => _keep(context, rest),
+            child: InkWell(
+              onTap: () => _keep(context, rest),
+              excludeFromSemantics: true,
+              borderRadius: BorderRadius.circular(AppRadii.sm),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    time,
+                    ExcludeSemantics(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.push_pin_outlined, size: 14, color: p.accentText),
+                          const SizedBox(width: 3),
+                          Flexible(
+                            child: Text(kept,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    color: p.accentText,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12.5,
+                                    height: 1.2)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+
+    final buttons = [
+      RestBarButton(
+        label: '−${RestLimits.step}',
+        semanticLabel: '${RestLimits.step} seconds less rest',
+        onTap: () => rest.adjust(-RestLimits.step),
+      ),
+      RestBarButton(
+        label: '+${RestLimits.step}',
+        semanticLabel: '${RestLimits.step} seconds more rest',
+        onTap: () => rest.adjust(RestLimits.step),
+      ),
+      RestBarButton(label: 'Skip', semanticLabel: 'Skip rest', onTap: rest.skip, emphasized: true),
+    ];
+    if (_stacked(context)) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          middle,
+          const SizedBox(height: AppSpacing.xs),
+          Row(children: [
+            for (final b in buttons) ...[
+              if (b != buttons.first) const SizedBox(width: 6),
+              Expanded(child: b),
+            ],
+          ]),
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(child: middle),
+        const SizedBox(width: AppSpacing.xs),
+        for (final b in buttons) ...[
+          if (b != buttons.first) const SizedBox(width: AppSpacing.xs),
+          b,
+        ],
+      ],
+    );
+  }
+}
+
+class _Overtime extends StatelessWidget {
+  const _Overtime({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final rest = context.watch<RestTimerController>();
+    final up = context.select<ActiveSessionController, String?>(_upNext);
+    final over = rest.overtimeSeconds;
+    final go = up == null ? 'Go' : 'Go · $up';
+    final text = Semantics(
+      label: 'Rest over ${spokenRest(over)} ago. $go',
+      excludeSemantics: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text('+${formatDuration(over)}',
+                maxLines: 1, style: AppType.numeral(_timeSize, color: p.successText)),
+          ),
+          // One line, so the panel keeps its height in every state.
+          Text(go,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: p.successText, fontWeight: FontWeight.w700, fontSize: 12.5, height: 1.2)),
+        ],
+      ),
+    );
+    return Row(
+      children: [
+        Expanded(child: text),
+        const SizedBox(width: AppSpacing.xs),
+        RestBarButton(label: 'Done', semanticLabel: 'Done resting', onTap: rest.skip, emphasized: true),
+      ],
+    );
+  }
+}
+
+class _WorkoutDone extends StatelessWidget {
+  const _WorkoutDone({super.key, required this.onFinish});
+  final VoidCallback onFinish;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final text = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('All sets done',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700, fontSize: 16)),
+        Text('Finish when you\'re ready.',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: p.textSecondary, fontSize: 12.5, height: 1.2)),
+      ],
+    );
+    final glyph = SizedBox.square(dimension: 44, child: Icon(Icons.check_circle_rounded, color: p.success, size: 28));
+    final finish = RestBarButton(label: 'Finish', semanticLabel: 'Finish workout', onTap: onFinish, emphasized: true);
+    if (_stacked(context)) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [glyph, const SizedBox(width: AppSpacing.md), Expanded(child: text)]),
+          const SizedBox(height: AppSpacing.xs),
+          finish,
+        ],
+      );
+    }
+    return Row(
+      children: [
+        glyph,
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(child: text),
+        const SizedBox(width: AppSpacing.xs),
+        finish,
+      ],
+    );
+  }
+}
+
+/// Hevy's one-line form (H7, its keyboard accessory row): `−15 · 02:11 ·
+/// +15 · Skip`, or `Go · +0:12 · Done` past zero, on one 48 dp line.
+class _CompactRest extends StatelessWidget {
+  const _CompactRest({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final rest = context.watch<RestTimerController>();
+    if (rest.isOvertime) {
+      final over = rest.overtimeSeconds;
+      return Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              label: 'Rest over ${spokenRest(over)} ago',
+              excludeSemantics: true,
+              child: Text('Go · +${formatDuration(over)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.numeral(24, color: p.successText)),
+            ),
+          ),
+          RestBarButton(label: 'Done', semanticLabel: 'Done resting', onTap: rest.skip, emphasized: true),
+        ],
+      );
+    }
+    final left = rest.remainingSeconds;
+    return Row(
+      children: [
+        RestBarButton(
+          label: '−${RestLimits.step}',
+          semanticLabel: '${RestLimits.step} seconds less rest',
+          onTap: () => rest.adjust(-RestLimits.step),
+        ),
+        Expanded(
+          child: Semantics(
+            label: 'Resting, ${spokenRest(left)} left',
+            excludeSemantics: true,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(_twoDigits(left), maxLines: 1, style: AppType.numeral(26, color: p.accentLarge)),
+            ),
+          ),
+        ),
+        RestBarButton(
+          label: '+${RestLimits.step}',
+          semanticLabel: '${RestLimits.step} seconds more rest',
+          onTap: () => rest.adjust(RestLimits.step),
+        ),
+        const SizedBox(width: 6),
+        RestBarButton(label: 'Skip', semanticLabel: 'Skip rest', onTap: rest.skip, emphasized: true),
+      ],
+    );
+  }
+
+  /// "02:11", as Hevy's row has it.
+  static String _twoDigits(int seconds) =>
+      '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
+}
+
+/// The rest's progress as a thin accent line (H7), drawn over an edge so it
+/// takes no room: the workout header's bottom edge ([height], so the
+/// countdown stays in sight when the panel is compact or out of view), and
+/// the panel's top edge ([RestTimerBar.edgeLineHeight]).
+class RestProgressLine extends StatelessWidget {
+  const RestProgressLine({super.key, this.thickness = height});
+
+  /// The header's.
+  static const height = 2.0;
+
+  /// The header's line, for tests.
+  static const headerKey = ValueKey('rest-header-line');
+
+  final double thickness;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final progress = context.select<RestTimerController, double?>((r) => r.isRunning ? r.progress : null);
+    if (progress == null) return const SizedBox.shrink();
+    return ExcludeSemantics(
+      child: SizedBox(
+        height: thickness,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: FractionallySizedBox(
+            widthFactor: progress,
+            heightFactor: 1,
+            child: ColoredBox(color: p.accentLarge),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A 48 dp pill for the panel: −15, +15, Skip, Done, Finish.
+/// [emphasized] is tonal with an accent edge; the dock's Log stays the one
+/// solid red (§7.1).
+class RestBarButton extends StatelessWidget {
+  const RestBarButton({
+    super.key,
+    required this.label,
+    required this.semanticLabel,
+    required this.onTap,
+    this.emphasized = false,
+  });
+  final String label;
+
+  /// What a screen reader says instead of the terse [label].
+  final String semanticLabel;
+  final VoidCallback onTap;
+  final bool emphasized;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppRadii.pill),
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(AppRadii.pill),
+              color: emphasized ? p.glassFillStrong : p.glassFill,
+              border: Border.all(color: emphasized ? p.selectionEdge : p.controlBorder),
+            ),
+            child: Text(label,
+                maxLines: 1,
+                style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                    color: emphasized ? p.accentText : p.textPrimary)),
+          ),
+        ),
+      ),
+    );
+  }
+}

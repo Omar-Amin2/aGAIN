@@ -14,14 +14,17 @@
 /// its overrides: add a value instead.
 enum Feature {
   /// The rest controls past the routine-level stepper: in a workout, the
-  /// card's rest chip and its sheet (the rest bar's ±15 and Skip always
-  /// show); in the builder, rest per exercise and the per-set strip
+  /// card's rest row as a control that opens its rest sheet (without the
+  /// flag the row is text) and the rest panel's Keep (its ±15 and Skip
+  /// always show); in the builder, rest per exercise and the per-set strip
   /// (roadmap §3.14). Off for Beginners.
   restControls,
 
-  /// The builder's advanced targets: the rep-range max field, the
-  /// progression rule picker (Auto / Linear / Rep range / RPE / Off) and the
-  /// target RPE. Off for Beginners.
+  /// The builder's advanced targets: the REPS header's rep range (H16),
+  /// and P5b's progression rule picker (Auto / Linear / Rep range / RPE /
+  /// Off) and target RPE. Without it new routine exercises get a fixed
+  /// count and no target RPE, and a stored range shows read-only. Off for
+  /// Beginners.
   builderAdvanced,
 
   /// A set's badge opens the set type chips (warm-up, drop, failure).
@@ -57,7 +60,7 @@ enum Feature {
 
   /// What it shows, under [title] in Training settings.
   String get description => switch (this) {
-        restControls => 'Rest per exercise and per set, and the rest chip in a workout',
+        restControls => "Rest per exercise and per set, and changing a workout's rest from its card",
         builderAdvanced => 'Rep ranges, the progression rule and target RPE in the routine builder',
         setTypePicker => "Tap a set's number to mark it warm-up, drop or failure",
         strengthCharts => 'Muscle-group and estimated 1RM charts in Trends',

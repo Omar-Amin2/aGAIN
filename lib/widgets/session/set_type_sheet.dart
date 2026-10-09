@@ -23,11 +23,16 @@ class RemoveSetChoice extends SetTypeChoice {
   const RemoveSetChoice();
 }
 
-/// Hevy's "Set type" sheet (H2), opened from the SET cell of any row,
-/// logged or not: Warm-up, Normal, Failure, Drop set, each with a (?) that
-/// explains it, then Remove set. [current] is checked. With [full] off
-/// (beginners, once P5's `setTypePicker` flag exists) only Warm-up and
-/// Normal are offered, with Remove set. Null when dismissed.
+/// Hevy's "Set type" sheet (H2): Warm-up, Normal, Failure, Drop set, each
+/// with a (?) that explains it, then Remove set. [current] is checked. Null
+/// when dismissed.
+///
+/// - The workout's SET cell opens it, on any row, logged or not, while
+///   `Feature.setTypePicker` is on; without the flag (a Beginner's default)
+///   the cell opens nothing.
+/// - The routine builder's SET cell opens it with [full] off, at every
+///   level: only Warm-up and Normal, with Remove set, since a routine plans
+///   warm-ups and working sets and no drop or failure sets.
 Future<SetTypeChoice?> showSetTypeSheet(
   BuildContext context, {
   required SetType current,
