@@ -311,7 +311,7 @@ class SharedRoutine {
       nextRestSeconds: next == null ? null : RestLimits.clamp(next),
       warmupSets: (_int(e['warmup_sets']) ?? 0).clamp(0, 10),
       rpe: rpe is num && rpe >= 5 && rpe <= 10 ? rpe.toDouble() : null,
-      progression: ProgressionRule.fromDbName(e['progression']),
+      progression: ProgressionRule.fromStored(e['progression']),
       supersetGroup: superset != null && superset >= 0 ? superset : null,
     );
   }

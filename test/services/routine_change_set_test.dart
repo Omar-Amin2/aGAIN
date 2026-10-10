@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
@@ -80,6 +82,8 @@ void main() {
               'target ${ch.exerciseId} ${ch.fromReps}×${ch.fromWeightKg}→${ch.toReps}×${ch.toWeightKg}',
             RoutineChangeKind.added =>
               'added ${ch.exerciseId} ${ch.added!.targetSets}×${ch.added!.targetReps}×${ch.added!.targetWeight}',
+            RoutineChangeKind.replace => 'replace ${ch.exerciseId}→${ch.replacedBy} ${ch.toReps}×${ch.toWeightKg}',
+            RoutineChangeKind.order => 'order ${ch.order!.join(',')}',
             _ => '${ch.kind.name} ${ch.exerciseId} ${ch.from}→${ch.to}',
           },
       ];
@@ -184,6 +188,20 @@ void main() {
       ]);
       expect(reps.isEmpty, isTrue);
     });
+
+    test("withoutTargets drops those items' derived targets only; the lifter's edits and other items stay", () {
+      final c = compute([item('squat'), item('curl', order: 1, kg: 20)], [
+        for (var i = 1; i <= 4; i++) set('squat', i, kg: 105),
+        for (var i = 1; i <= 3; i++) set('curl', i, kg: 22.5),
+      ]);
+      expect(describe(c), ['setCount squat 3→4', 'target squat 5×100.0→5×105.0', 'target curl 5×20.0→5×22.5']);
+      final without = c.withoutTargets({'item-squat'});
+      expect(describe(without), ['setCount squat 3→4', 'target curl 5×20.0→5×22.5']);
+      expect(without.routine, same(c.routine));
+      expect(without.defaultSelection, {'setCount:item-squat'});
+      expect(c.withoutTargets({'item-squat', 'item-curl'}).changes.map((ch) => ch.kind),
+          [RoutineChangeKind.setCount]);
+    });
   });
 
   group('added exercises', () {
@@ -242,6 +260,106 @@ void main() {
     expect(c.changes.single.itemId, 'item-squat');
   });
 
+  group('an exercise switched for another ("Replace exercise", roadmap §4.9)', () {
+    /// The item's own card, showing [exerciseId] now.
+    PlannedExercise switched(String item, String exerciseId, List<SetType> rows) =>
+        PlannedExercise(exerciseId: exerciseId, itemId: 'item-$item', rows: rows, restSeconds: 90);
+
+    /// [exerciseId], which took over [item] after sets on its card.
+    PlannedExercise standIn(String item, String exerciseId, List<SetType> rows) =>
+        PlannedExercise(exerciseId: exerciseId, replaces: 'item-$item', rows: rows, restSeconds: 90);
+
+    test("before set 1: offered in the item's place, ticked, at today's numbers; no target change of its own", () {
+      final c = compute([item('press', reps: 10, kg: 160)], [
+        for (var i = 1; i <= 3; i++) set('hack', i, kg: 60, reps: 9),
+      ], plan: SessionPlan([switched('press', 'hack', [x, x, x])]));
+      expect(describe(c), ['replace press→hack 9×60.0'], reason: "the press's 160 kg says nothing about the hack");
+      expect(c.defaultSelection, {'replace:item-press'});
+      expect(c.skipped, isEmpty);
+      final after = c.apply([item('press', reps: 10, kg: 160)], c.defaultSelection).single;
+      expect((after.id, after.exerciseId, after.targetSets, after.targetReps, after.targetWeight),
+          ('item-press', 'hack', 3, 9, 60.0));
+
+      // A rep range keeps its reps.
+      final range = compute([item('press', reps: 8, repsMax: 12, kg: 160)], [
+        for (var i = 1; i <= 3; i++) set('hack', i, kg: 60, reps: 11),
+      ], plan: SessionPlan([switched('press', 'hack', [x, x, x])]));
+      expect(describe(range), ['replace press→hack 8×60.0']);
+    });
+
+    test('after sets: the sets of both count for the item, the one that took over replaces it', () {
+      final items = [item('press', reps: 10, kg: 160), item('curl', order: 1)];
+      final c = compute(items, [
+        set('press', 1, kg: 160, reps: 10),
+        set('hack', 1, kg: 60, reps: 10),
+        set('hack', 2, kg: 60, reps: 10),
+        for (var i = 1; i <= 3; i++) set('curl', i),
+      ], plan: SessionPlan([
+        planned('press', [x]), // closed: its rows left went with the switch
+        standIn('press', 'hack', [x, x]),
+        planned('curl', [x, x, x]),
+      ]));
+      expect(describe(c), ['replace press→hack 10×60.0'],
+          reason: 'still three sets; the hack is no addition and no order change');
+
+      // One more set on the hack: four sets for the item.
+      final more = compute(items, [
+        set('press', 1),
+        for (var i = 1; i <= 3; i++) set('hack', i, kg: 60, reps: 10),
+      ], plan: SessionPlan([planned('press', [x]), standIn('press', 'hack', [x, x, x])]));
+      expect(describe(more), ['setCount press 3→4', 'replace press→hack 10×60.0']);
+    });
+
+    test('a switch with nothing done on the new exercise offers no replacement', () {
+      final c = compute([item('press', reps: 10, kg: 160)], [
+        set('press', 1, kg: 165, reps: 10),
+      ], plan: SessionPlan([planned('press', [x]), standIn('press', 'hack', [x, x])]));
+      expect(describe(c), ['target press 10×160.0→10×165.0'], reason: "the press's own numbers, unticked");
+    });
+
+    test('not to an exercise the routine has in another item: that item keeps its own', () {
+      final items = [item('press', reps: 10, kg: 160), item('hack', order: 1, reps: 10, kg: 60)];
+      final c = compute(items, [
+        for (var i = 1; i <= 3; i++) set('hack', i, kg: 70, reps: 10),
+      ], plan: SessionPlan([switched('press', 'hack', [x, x, x])]));
+      expect(c.changes.map((ch) => ch.kind), isNot(contains(RoutineChangeKind.replace)));
+      expect(c.changes.map((ch) => ch.kind), isNot(contains(RoutineChangeKind.added)));
+      final after = c.apply(items, {for (final ch in c.changes) ch.id});
+      expect(after.map((i) => i.exerciseId), ['press', 'hack'], reason: 'never the same exercise twice');
+
+      // Nor once the builder has given the routine that exercise since.
+      final inPlace = compute([item('press')], [for (var i = 1; i <= 3; i++) set('hack', i)],
+          plan: SessionPlan([switched('press', 'hack', [x, x, x])]));
+      final now = [item('press'), item('hack', order: 1)];
+      expect(inPlace.apply(now, inPlace.defaultSelection).map((i) => i.exerciseId), ['press', 'hack']);
+    });
+
+    test('the order goes by item: a switched item keeps its place whichever exercise it ends with', () {
+      final items = [item('press'), item('curl', order: 1)];
+      final c = compute(items, [
+        for (var i = 1; i <= 3; i++) set('curl', i, minute: i),
+        for (var i = 1; i <= 3; i++) set('hack', i, minute: 10 + i),
+      ], plan: SessionPlan([planned('curl', [x, x, x]), switched('press', 'hack', [x, x, x])]));
+      expect(describe(c), ['replace press→hack 5×100.0', 'order curl,hack']);
+      final all = c.apply(items, {for (final ch in c.changes) ch.id})
+        ..sort((a, b) => a.orderInRoutine.compareTo(b.orderInRoutine));
+      expect([for (final i in all) (i.id, i.exerciseId)], [('item-curl', 'curl'), ('item-press', 'hack')]);
+      final orderOnly = c.apply(items, {'order:'})..sort((a, b) => a.orderInRoutine.compareTo(b.orderInRoutine));
+      expect([for (final i in orderOnly) (i.id, i.exerciseId)], [('item-curl', 'curl'), ('item-press', 'press')],
+          reason: 'the replacement unticked: the press, in the new order');
+    });
+
+    test('the tables keep "replaces" through JSON; one from before has none', () {
+      final plan = SessionPlan([planned('press', [x]), standIn('press', 'hack', [x, x])]);
+      final back = SessionPlan.fromJson(jsonDecode(jsonEncode(plan.toJson())))!;
+      expect([for (final e in back.exercises) (e.itemId, e.replaces)], [('item-press', null), (null, 'item-press')]);
+      expect(back.exercisesFor('item-press'), ['press', 'hack']);
+      expect(jsonEncode(planned('press', [x]).toJson()), isNot(contains('replaces')));
+      expect(PlannedExercise.fromJson({'exercise': 'hack', 'item': null, 'replaces': 3, 'rows': [], 'rest': 90}),
+          isNull);
+    });
+  });
+
   group('saved through the store', () {
     test('one transaction; every item keeps its id, the skipped one untouched; the added one is new', () async {
       final db = await openTestDatabase();
@@ -278,6 +396,36 @@ void main() {
       // A second apply of the same change set keeps the same ids too.
       await c.save(store, {for (final ch in c.changes) ch.id});
       expect(store.itemsFor('legs').map((i) => i.id), after.map((i) => i.id));
+    });
+
+    test('a replacement is saved in the same transaction, the item keeping its id and order', () async {
+      final db = await openTestDatabase();
+      final store = RoutineStore(RoutineRepository(db.db));
+      const press = RoutineExercise(
+          id: 'item-press', routineId: 'legs', exerciseId: 'seed-leg-press', targetSets: 3,
+          targetReps: 10, targetRepsMax: 12, targetWeight: 160, orderInRoutine: 0, restSeconds: 150,
+          setRestOverrides: [null, 180]);
+      const curl = RoutineExercise(
+          id: 'item-curl', routineId: 'legs', exerciseId: 'seed-bicep-curl', targetSets: 3,
+          targetReps: 10, targetWeight: 12.5, orderInRoutine: 1);
+      await store.save(legs, [press, curl]);
+      final c = RoutineChangeSet.compute(
+        routine: legs,
+        items: store.itemsFor('legs'),
+        sets: [for (var i = 1; i <= 3; i++) set('seed-back-squat', i, kg: 80, reps: 10)],
+        plan: const SessionPlan([
+          PlannedExercise(exerciseId: 'seed-back-squat', itemId: 'item-press', rows: [x, x, x], restSeconds: 150),
+        ]),
+        restFor: (_) => 90,
+      );
+      expect(c.defaultSelection, {'replace:item-press'});
+      await c.save(store, c.defaultSelection);
+      final after = store.itemsFor('legs');
+      expect([for (final i in after) (i.id, i.exerciseId)],
+          [('item-press', 'seed-back-squat'), ('item-curl', 'seed-bicep-curl')]);
+      expect((after.first.targetWeight, after.first.targetRepsMax), (80.0, 12));
+      expect(after.first.setRestOverrides, [null, 180], reason: 'its rest plan stays');
+      expect(after[1].toMap(), curl.toMap());
     });
 
     test('a routine deleted meanwhile is an error, not a new routine', () async {

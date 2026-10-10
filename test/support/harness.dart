@@ -910,7 +910,8 @@ class SessionHarness {
 /// Unless [firstWorkout], the lifter has answered the rest-alert card
 /// before (`rest.permissionAsked`), as on every workout after the first,
 /// so it doesn't take the top of the list; [prefs] can still say
-/// otherwise.
+/// otherwise. [librarySeed] is [pumpApp]'s ([bundledLibrary] gives the
+/// core exercises their instructions and demos).
 Future<SessionHarness> pumpSession(
   WidgetTester tester, {
   Routine? routine,
@@ -922,6 +923,7 @@ Future<SessionHarness> pumpSession(
   Future<void> Function(Database db)? seed,
   SessionRepository Function(Database db)? sessionRepository,
   Future<void> Function(AppHarness app)? beforeStart,
+  LibrarySeed librarySeed = LibrarySeed.empty,
 }) async {
   final app = await pumpApp(tester,
       prefs: {
@@ -930,7 +932,8 @@ Future<SessionHarness> pumpSession(
       },
       size: size,
       seed: seed,
-      sessionRepository: sessionRepository);
+      sessionRepository: sessionRepository,
+      librarySeed: librarySeed);
   Routine? run;
   if (!freeform) {
     run = routine ?? testRoutine;

@@ -1,0 +1,196 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../data/swap_groups.dart';
+import '../models/exercise.dart';
+import '../models/experience_level.dart';
+import '../screens/exercise_library_screen.dart' show pickExercises;
+import '../state/active_session_controller.dart' show SwitchPreview;
+import '../state/library_store.dart';
+import '../state/training_profile.dart';
+import '../theme/app_palette.dart';
+import '../theme/app_theme.dart';
+import '../utils/units.dart';
+import 'buttons.dart';
+import 'common.dart';
+import 'custom_exercise_actions.dart' show ExerciseHolder;
+
+/// "Replace exercise", the card's ⋮ menu's second entry (hevy-reference H10,
+/// §2.10; the roadmap's "Switch exercise", §4.9): the exercises that train
+/// the same movement as [exercise] ([SwapGroups.swapsFor]) and that the
+/// lifter's equipment allows (Training settings, `training.equipment`), the
+/// most guided first, then "Search all exercises" (the library, one pick).
+///
+/// It says first what the switch does ([preview]): before the first set
+/// the new exercise takes over the card; after sets they stay and the new
+/// exercise goes below with the sets left. [inWorkout] are the workout's
+/// exercises: shown in the list, not pickable. [routineExercise] adds the
+/// line about the routine (the finish asks).
+///
+/// Completes with the exercise picked, or null.
+Future<Exercise?> showSwapSheet(
+  BuildContext context, {
+  required Exercise exercise,
+  required SwitchPreview preview,
+  required Set<String> inWorkout,
+  bool routineExercise = true,
+}) async {
+  final choice = await showGlassSheet<_SwapChoice>(
+    context,
+    builder: (_) => _SwapSheet(
+      exercise: exercise,
+      preview: preview,
+      inWorkout: inWorkout,
+      routineExercise: routineExercise,
+    ),
+  );
+  if (choice == null || !context.mounted) return null;
+  if (choice.exercise case final picked?) return picked;
+  final picked = await pickExercises(
+    context,
+    alreadyAdded: inWorkout,
+    holder: ExerciseHolder.workout,
+    single: true,
+    title: 'Replace ${exercise.name}',
+    action: 'Replace with',
+  );
+  return picked?.firstOrNull;
+}
+
+/// The sheet's answer: an exercise, or "Search all exercises" (none).
+class _SwapChoice {
+  const _SwapChoice(this.exercise);
+  const _SwapChoice.searchAll() : exercise = null;
+  final Exercise? exercise;
+}
+
+class _SwapSheet extends StatelessWidget {
+  const _SwapSheet({
+    required this.exercise,
+    required this.preview,
+    required this.inWorkout,
+    required this.routineExercise,
+  });
+
+  final Exercise exercise;
+  final SwitchPreview preview;
+  final Set<String> inWorkout;
+  final bool routineExercise;
+
+  /// What happens to the sets, in a sentence.
+  String get _what {
+    if (preview.inPlace) {
+      return routineExercise
+          ? 'Its sets, rest and targets carry over to the new exercise.'
+          : 'Its sets and rest carry over to the new exercise.';
+    }
+    final logged = preview.logged;
+    return '${plural(logged, 'logged set')} stay${logged == 1 ? 's' : ''} on ${exercise.name}. '
+        'The new exercise goes below it with ${plural(preview.moving, 'set')}.';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final library = context.watch<LibraryStore>();
+    final equipment = context.select<TrainingProfile, EquipmentAccess>((t) => t.equipment);
+    final group = SwapGroups.groupOf(exercise.id);
+    final allowed = SwapGroups.swapsFor(exercise.id, equipment);
+    final options = [
+      for (final id in allowed)
+        if (library.find(id) case final e? when !e.isArchived) e,
+    ];
+    // The group has moves the lifter's equipment doesn't allow.
+    final narrowed = SwapGroups.swapsFor(exercise.id, EquipmentAccess.gym).length > allowed.length;
+    final where = switch (equipment) {
+      EquipmentAccess.gym => null,
+      EquipmentAccess.dumbbells => 'with dumbbells',
+      EquipmentAccess.none => 'without equipment',
+    };
+
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Replace ${exercise.name}', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 4),
+          Text(_what, style: context.secondaryText),
+          const SizedBox(height: AppSpacing.md),
+          if (group != null) ...[
+            Semantics(
+              header: true,
+              child: Text(
+                where != null && narrowed ? 'Same movement · ${group.name} · $where' : 'Same movement · ${group.name}',
+                style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+          ],
+          for (final o in options) _OptionRow(exercise: o, inWorkout: inWorkout.contains(o.id)),
+          if (options.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+              child: Text(
+                group == null
+                    ? 'No like-for-like swap for ${exercise.name} yet.'
+                    : 'Nothing else for this movement${where == null ? '' : ' $where'}.',
+                style: context.secondaryText,
+              ),
+            ),
+          const SizedBox(height: AppSpacing.md),
+          GlassButton(
+            label: 'Search all exercises',
+            icon: Icons.search_rounded,
+            expand: true,
+            onPressed: () => Navigator.pop(context, const _SwapChoice.searchAll()),
+          ),
+          if (routineExercise) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'When you finish, you choose whether the routine keeps the new exercise.',
+              style: TextStyle(color: p.textSecondary, fontSize: 13),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// One exercise to switch to: its picture, name and equipment, a 56 dp
+/// row. One already in the workout shows, greyed, and can't be picked.
+class _OptionRow extends StatelessWidget {
+  const _OptionRow({required this.exercise, required this.inWorkout});
+  final Exercise exercise;
+  final bool inWorkout;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Opacity(
+      opacity: inWorkout ? 0.55 : 1,
+      child: Material(
+        type: MaterialType.transparency,
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+          minTileHeight: 56,
+          enabled: !inWorkout,
+          leading: ExerciseThumb(exercise: exercise, size: 44),
+          title: Text(
+            exercise.name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(
+            inWorkout ? 'In this workout' : '${exercise.equipmentType} · ${exercise.muscleGroup}',
+            style: TextStyle(color: p.textSecondary, fontSize: 13),
+          ),
+          trailing: inWorkout ? null : Icon(Icons.chevron_right_rounded, color: p.textSecondary),
+          onTap: inWorkout ? null : () => Navigator.pop(context, _SwapChoice(exercise)),
+        ),
+      ),
+    );
+  }
+}

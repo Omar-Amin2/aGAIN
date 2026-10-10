@@ -3,6 +3,7 @@ import '../models/set_entry.dart';
 import '../models/set_type.dart';
 import '../models/workout_session.dart';
 import 'pr_service.dart';
+import 'routine_change_set.dart' show SessionPlan;
 import 'stats_service.dart';
 
 /// Lab 2's weighted score for a routine workout (roadmap P3 item 7): each
@@ -13,8 +14,10 @@ import 'stats_service.dart';
 ///   score = round(100 × Σ target_i · r_i / Σ target_i)
 ///
 /// done_i is the working sets done ([SetType.countsTowardTarget], a
-/// single-side set once both sides are logged). Exercises added mid-workout
-/// count toward the totals, not the score. Freeform workouts have none.
+/// single-side set once both sides are logged), on the item's exercise or
+/// on one switched in for it ("Replace exercise", roadmap §4.9). Exercises
+/// added mid-workout count toward the totals, not the score. Freeform
+/// workouts have none.
 class WorkoutScore {
   const WorkoutScore({required this.score, required this.planned, required this.done});
 
@@ -28,8 +31,10 @@ class WorkoutScore {
   final int done;
 
   /// The score of [sets] against [items]; null when nothing was planned
-  /// (a freeform workout, or a routine with no exercises left).
-  static WorkoutScore? of(List<RoutineExercise> items, Iterable<SetEntry> sets) {
+  /// (a freeform workout, or a routine with no exercises left). With the
+  /// workout's tables ([plan]), the sets of an exercise switched in for an
+  /// item count for that item ([SessionPlan.exercisesFor]).
+  static WorkoutScore? of(List<RoutineExercise> items, Iterable<SetEntry> sets, {SessionPlan? plan}) {
     final done = doneWorkingSets(sets);
     var planned = 0;
     var weighted = 0.0;
@@ -40,9 +45,13 @@ class WorkoutScore {
     for (final item in items) {
       final target = item.targetSets;
       if (target <= 0) continue;
-      final d = left[item.exerciseId] ?? 0;
-      final used = d < target ? d : target;
-      left[item.exerciseId] = d - used;
+      var used = 0;
+      for (final id in {item.exerciseId, ...?plan?.exercisesFor(item.id)}) {
+        final d = left[id] ?? 0;
+        final take = d < target - used ? d : target - used;
+        left[id] = d - take;
+        used += take;
+      }
       final r = used / target; // = min(done_i / target_i, 1)
       planned += target;
       weighted += target * r;
@@ -133,13 +142,16 @@ class WorkoutSummary {
 
   /// Builds the summary of [session] ([sets] are its sets) against
   /// [items] (its routine's, empty for freeform) and the rest of the
-  /// history ([history], [setsBySession]: finished workouts).
+  /// history ([history], [setsBySession]: finished workouts). [plan] is the
+  /// workout's tables at the finish, when the workout screen handed them
+  /// over: an exercise switched in for an item counts for it.
   static WorkoutSummary build({
     required WorkoutSession session,
     required List<SetEntry> sets,
     required List<RoutineExercise> items,
     required List<WorkoutSession> history,
     required Map<String, List<SetEntry>> setsBySession,
+    SessionPlan? plan,
   }) {
     bool counts(WorkoutSession s) => s.isFinished && !s.isDeleted && s.id != session.id;
     final before = [
@@ -157,7 +169,7 @@ class WorkoutSummary {
 
     return WorkoutSummary(
       session: session,
-      score: session.routineId == null ? null : WorkoutScore.of(items, sets),
+      score: session.routineId == null ? null : WorkoutScore.of(items, sets, plan: plan),
       sets: StatsService.setCount(sets),
       volume: StatsService.totalVolume(sets),
       previousVolume: lastOfRoutine == null

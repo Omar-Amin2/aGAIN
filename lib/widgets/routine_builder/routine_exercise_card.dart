@@ -5,6 +5,7 @@ import 'package:flutter/semantics.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/exercise.dart';
+import '../../models/experience_level.dart';
 import '../../models/feature.dart';
 import '../../models/set_type.dart';
 import '../../screens/training_settings_screen.dart' show openTrainingSettings;
@@ -27,6 +28,7 @@ import '../rest_plan_strip.dart';
 import '../session/set_labels.dart' show capitalized, setTypeColor;
 import '../session/set_table.dart' show SetTable;
 import '../session/set_type_sheet.dart';
+import 'progression_sheet.dart';
 import 'rep_range.dart';
 import 'routine_rest.dart';
 
@@ -57,6 +59,12 @@ typedef BuilderNotice = void Function(String message, {VoidCallback? undo, Routi
 ///   ([showRoutineRestSheet]). Without (Beginners), the routine's rest is
 ///   the only control, and a card whose rest differs from it says so in a
 ///   read-only line that can show the values (hidden is not deleted).
+/// - With `builderAdvanced`, "Progression: Auto" beside the rest row opens
+///   the rule picker and the target RPE ([showProgressionSheet], roadmap
+///   §4.3). Without, a rule of the item's own that moves it differently
+///   from Auto shows read-only ("Rule: RPE @ 8"), with what it means and
+///   the way to Advanced targets ([showHiddenRuleSheet]); both are saved
+///   as they were.
 class RoutineExerciseCard extends StatelessWidget {
   const RoutineExerciseCard({
     super.key,
@@ -92,6 +100,9 @@ class RoutineExerciseCard extends StatelessWidget {
     final restControls = context.feature(Feature.restControls);
     final advanced = context.feature(Feature.builderAdvanced);
     final nextFallback = context.select<TrainingProfile, int?>((t) => t.restBeforeNextSeconds);
+    // What Auto resolves to follows the level and the opt-in.
+    context.select<TrainingProfile, (Object, bool?)>((t) => (t.effectiveLevel, t.suggestOwnRoutines));
+    final training = context.read<TrainingProfile>();
     return ListenableBuilder(
       listenable: draft,
       builder: (context, _) => GlassPanel(
@@ -121,9 +132,20 @@ class RoutineExerciseCard extends StatelessWidget {
                   label: const Text('Add notes or single-side setup'),
                 ),
               ),
-            if (restControls)
-              _RestRow(draft: draft, exercise: exercise, nextFallback: nextFallback)
-            else if (keepsOwnRest || draft.hasCustomRest(routineRest))
+            if (restControls || advanced || hasOwnRule(draft, exercise, training))
+              // Side by side while both fit, the rule at the end.
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (restControls) _RestRow(draft: draft, exercise: exercise, nextFallback: nextFallback),
+                  if (advanced)
+                    _RuleRow(draft: draft, exercise: exercise)
+                  else if (hasOwnRule(draft, exercise, training))
+                    _HiddenRule(draft: draft, exercise: exercise),
+                ],
+              ),
+            if (!restControls && (keepsOwnRest || draft.hasCustomRest(routineRest)))
               _HiddenRestLine(draft: draft, exercise: exercise, nextFallback: nextFallback),
             _TargetTable(
               draft: draft,
@@ -332,37 +354,152 @@ class _RestRow extends StatelessWidget {
     final p = context.palette;
     final text = restSummary(draft.rest, draft.sets);
     void open() => showRoutineRestSheet(context, draft, exerciseName: exercise.name, nextFallback: nextFallback);
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Semantics(
-        button: true,
-        label: '${text.replaceAll(' · ', ', ')}, change',
-        onTap: open,
-        excludeSemantics: true,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            onTap: open,
-            borderRadius: BorderRadius.circular(AppRadii.sm),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-              child: Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.hourglass_bottom_rounded, size: 15, color: p.accent),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        text,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: p.accentText),
-                      ),
+    return _LineButton(
+      icon: Icons.hourglass_bottom_rounded,
+      text: text,
+      semanticLabel: '${text.replaceAll(' · ', ', ')}, change',
+      onTap: open,
+      color: p.accentText,
+      iconColor: p.accent,
+    );
+  }
+}
+
+/// One of the card's accent text buttons under the header (H9's rest row,
+/// the Progression row): an icon and one line, 48 dp tall.
+class _LineButton extends StatelessWidget {
+  const _LineButton({
+    required this.icon,
+    required this.text,
+    required this.semanticLabel,
+    required this.onTap,
+    required this.color,
+    required this.iconColor,
+  });
+
+  final IconData icon;
+  final String text;
+  final String semanticLabel;
+  final VoidCallback onTap;
+  final Color color;
+  final Color iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppRadii.sm),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+            child: Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 15, color: iconColor),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: color),
                     ),
-                  ],
-                ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Progression: Auto" (`builderAdvanced`, roadmap §4.3; levels doc §9.4):
+/// the item's rule and its target RPE ("RPE @ 8"); a tap opens the picker.
+class _RuleRow extends StatelessWidget {
+  const _RuleRow({required this.draft, required this.exercise});
+  final RoutineItemDraft draft;
+  final Exercise exercise;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return _LineButton(
+      icon: Icons.trending_up_rounded,
+      text: 'Progression: ${progressionSummary(draft.rule, draft.targetRpe)}',
+      semanticLabel: 'Progression for ${exercise.name}: ${spokenProgression(draft.rule, draft.targetRpe)}, change',
+      onTap: () => showProgressionSheet(context, draft, exercise: exercise),
+      color: p.accentText,
+      iconColor: p.accent,
+    );
+  }
+}
+
+/// Without `builderAdvanced` (a Beginner's builder), a rule of the item's
+/// own that moves it differently from Auto: "Rule: RPE @ 8", read-only
+/// (roadmap §4.9's builder, §4.11), and a tap says what it means and how to
+/// change it ([showHiddenRuleSheet]). The target RPE shows with a rule
+/// that goes by it.
+class _HiddenRule extends StatelessWidget {
+  const _HiddenRule({required this.draft, required this.exercise});
+  final RoutineItemDraft draft;
+  final Exercise exercise;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final rule = draft.rule!;
+    final rpe = rule == ProgressionRule.rpe || rule == ProgressionRule.topSet ? draft.targetRpe : null;
+    Future<void> open() async {
+      final change = await showHiddenRuleSheet(context,
+          exerciseName: exercise.name, rule: rule, targetRpe: draft.targetRpe);
+      if (change == true && context.mounted) {
+        await openTrainingSettings(context, focus: Feature.builderAdvanced);
+      }
+    }
+
+    return Semantics(
+      button: true,
+      label: 'Rule for ${exercise.name}: ${spokenProgression(rule, rpe)}. About this rule',
+      onTap: open,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: open,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Center(
+            widthFactor: 1,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: p.glassFill,
+                borderRadius: BorderRadius.circular(AppRadii.pill),
+                border: Border.all(color: p.glassBorder),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      'Rule: ${progressionSummary(rule, rpe)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: p.textSecondary, fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(Icons.info_outline_rounded, size: 14, color: p.textSecondary),
+                ],
               ),
             ),
           ),

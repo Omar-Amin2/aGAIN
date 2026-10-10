@@ -1,0 +1,319 @@
+/// The workout summary's "Next time" (roadmap §4.7 "UI", §4.4 "Targets at
+/// finish"): each lift with what its next workout suggests and why, the
+/// line that says which routine targets moved (never silently, hevy
+/// §7.5), and the one-time question about suggestions on the lifter's own
+/// routines. The words for a suggestion are the workout card's
+/// (`suggestion_chip.dart`).
+library;
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../services/next_time.dart';
+import '../services/progression_service.dart';
+import '../state/library_store.dart';
+import '../state/settings_controller.dart';
+import '../theme/app_palette.dart';
+import '../theme/app_theme.dart';
+import '../utils/units.dart';
+import 'common.dart';
+import 'glass.dart';
+import 'suggestion_chip.dart';
+
+/// The summary's action buttons: a tonal button on the glass, as the change
+/// set's Update.
+ButtonStyle summaryActionStyle(AppPalette p) => FilledButton.styleFrom(
+      minimumSize: const Size(48, 48),
+      backgroundColor: p.glassFillStrong,
+      foregroundColor: p.textPrimary,
+      side: BorderSide(color: p.controlBorder),
+    );
+
+/// "Next time": one row per lift ([entries]), then [footer] (the targets
+/// line) when there is one.
+class NextTimeList extends StatelessWidget {
+  const NextTimeList({super.key, required this.entries, this.footer});
+
+  final List<NextTimeEntry> entries;
+  final Widget? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final library = context.watch<LibraryStore>();
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    String name(String id) => library.find(id)?.name ?? 'Exercise';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionLabel('Next time'),
+        GlassPanel(
+          radius: AppRadii.md,
+          padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, AppSpacing.sm),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, e) in entries.indexed) ...[
+                if (i > 0) Divider(height: 1, color: context.palette.glassBorder),
+                _NextTimeRow(entry: e, unit: unit, nameOf: name),
+              ],
+              if (footer != null) ...[
+                Divider(height: 1, color: context.palette.glassBorder),
+                footer!,
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// What [s] changes on the summary's line: "+5 kg", "−7.5 kg", "+1 rep a
+/// set", "Same weight". Signs, not the chip's arrows: the row's icon points
+/// already, and the app's font has no arrow glyph (P3's change set says
+/// "was" for the same reason).
+String nextTimeChangeText(ProgressionSuggestion s, WeightUnit unit) {
+  final delta = s.deltaKg;
+  if (s.raisesWeight) return '+${unit.format(delta)}';
+  if (delta < -NextTime.epsilonKg) return '−${unit.format(-delta)}';
+  return suggestionChangeText(s, unit);
+}
+
+/// One lift: its name, the plan and what changes ("45 kg × 8 · +5 kg"),
+/// and the reason in words.
+class _NextTimeRow extends StatelessWidget {
+  const _NextTimeRow({required this.entry, required this.unit, required this.nameOf});
+
+  final NextTimeEntry entry;
+  final WeightUnit unit;
+  final String Function(String exerciseId) nameOf;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final s = entry.suggestion;
+    final name = nameOf(entry.exerciseId);
+    final plan = suggestionPlanText(s, unit);
+    final change = nextTimeChangeText(s, unit);
+    final reason = progressionReasonText(s.reason, unit, nameOf: nameOf, today: true);
+    // The reason says what changes, in words: "↑" isn't read well.
+    return Semantics(
+      label: '$name next time: $plan. $reason',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(suggestionIcon(s), size: 20, color: p.accentText),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700)),
+                  Text(
+                    '$plan · $change',
+                    style: TextStyle(
+                      color: p.accentText,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(reason, style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Where the targets line stands.
+enum TargetsLineState {
+  /// Being written.
+  saving,
+
+  /// Written: "Targets updated: Leg Press 45 kg", with Undo.
+  updated,
+
+  /// Undone: the routine is as it was.
+  undone,
+
+  /// The write failed: nothing changed, with Try again.
+  failed,
+}
+
+/// The line under "Next time" when progression applies itself: which
+/// routine targets moved to the next workout's weight ([updates]), with
+/// [onUndo]; after Undo, that they are back; after a failed write, that
+/// nothing changed, with [onRetry].
+class TargetsLine extends StatelessWidget {
+  const TargetsLine({
+    super.key,
+    required this.state,
+    required this.updates,
+    this.onUndo,
+    this.onRetry,
+  });
+
+  final TargetsLineState state;
+  final List<TargetUpdate> updates;
+  final VoidCallback? onUndo;
+  final VoidCallback? onRetry;
+
+  /// "Targets updated: Leg Press 45 kg, Lat Pulldown 30 kg".
+  static String updatedText(List<TargetUpdate> updates, WeightUnit unit, String Function(String) nameOf) =>
+      'Targets updated: ${updates.map((u) => '${nameOf(u.exerciseId)} ${unit.format(u.toKg)}').join(', ')}';
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final library = context.watch<LibraryStore>();
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    String name(String id) => library.find(id)?.name ?? 'Exercise';
+    final (IconData icon, Color color, String text) = switch (state) {
+      TargetsLineState.saving => (Icons.sync_rounded, p.textSecondary, 'Updating the targets…'),
+      TargetsLineState.updated => (Icons.check_circle_rounded, p.successText, updatedText(updates, unit, name)),
+      TargetsLineState.undone => (Icons.undo_rounded, p.textSecondary, 'Targets kept as they were'),
+      TargetsLineState.failed => (Icons.error_outline_rounded, p.dangerText, "Couldn't update the targets"),
+    };
+    final (String? action, VoidCallback? onAction, String? spoken) = switch (state) {
+      TargetsLineState.updated => ('Undo', onUndo, 'Undo the target updates'),
+      TargetsLineState.failed => ('Try again', onRetry, 'Try updating the targets again'),
+      _ => (null, null, null),
+    };
+    final button = action == null
+        ? null
+        : Semantics(
+            button: true,
+            label: spoken,
+            excludeSemantics: true,
+            onTap: onAction,
+            child: TextButton(
+              onPressed: onAction,
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              child: Text(action, style: TextStyle(color: p.accentText, fontWeight: FontWeight.w800)),
+            ),
+          );
+    final line = Row(
+      children: [
+        ExcludeSemantics(child: Icon(icon, size: 20, color: color)),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Semantics(
+            liveRegion: true,
+            child: Text(text, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600)),
+          ),
+        ),
+        if (button != null && !isLargeText(context)) button,
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.xs),
+      // At large text the button goes under the words, which keep the
+      // card's width.
+      child: button == null || !isLargeText(context)
+          ? line
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [line, Align(alignment: AlignmentDirectional.centerEnd, child: button)],
+            ),
+    );
+  }
+}
+
+/// "Want weight suggestions on your own routines?" (roadmap §4.7): asked
+/// once, on an Intermediate or Advanced lifter's summary of a routine
+/// whose exercises follow the level ([routineName]'s). [onAnswer] gets
+/// Turn on (true) or No thanks (false); once [answer] is set the card says
+/// what it means and where to change it.
+class OwnRoutineSuggestionsCard extends StatelessWidget {
+  const OwnRoutineSuggestionsCard({
+    super.key,
+    required this.routineName,
+    required this.onAnswer,
+    this.answer,
+  });
+
+  final String routineName;
+  final ValueChanged<bool> onAnswer;
+  final bool? answer;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final answer = this.answer;
+    if (answer != null) {
+      return GlassPanel(
+        radius: AppRadii.md,
+        child: Semantics(
+          liveRegion: true,
+          child: Row(
+            children: [
+              Icon(answer ? Icons.check_circle_rounded : Icons.do_not_disturb_on_outlined,
+                  color: answer ? p.successText : p.textSecondary),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Text(
+                  answer
+                      ? 'Suggestions are on for your own routines. Change it in Settings › Training.'
+                      : 'No suggestions on your own routines. Turn them on in Settings › Training.',
+                  style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return GlassPanel(
+      radius: AppRadii.md,
+      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              'Want weight suggestions on your own routines?',
+              style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700, fontSize: 17),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'After each workout of $routineName and the other routines you build or import, '
+            'the next weight for every lift is worked out from how it went, as programs do. '
+            'Nothing changes until you use it.',
+            style: TextStyle(color: p.textSecondary),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          OverflowBar(
+            alignment: MainAxisAlignment.end,
+            spacing: AppSpacing.sm,
+            overflowSpacing: AppSpacing.sm,
+            overflowAlignment: OverflowBarAlignment.end,
+            children: [
+              TextButton(
+                onPressed: () => onAnswer(false),
+                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                child: Text('No thanks', style: TextStyle(color: p.textSecondary)),
+              ),
+              FilledButton.tonal(
+                onPressed: () => onAnswer(true),
+                style: summaryActionStyle(p),
+                child: const Text('Turn on', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

@@ -208,6 +208,35 @@ void main() {
     expect(newRoutineItem(bench, restSeconds: 5000, level: ExperienceLevel.beginner, advancedTargets: false).restSeconds, 900);
   });
 
+  test('the rule and the target RPE: Auto is none of its own, RPE in half steps from 5 to 10, both saved', () {
+    final d = RoutineItemDraft(item);
+    var notified = 0;
+    d.addListener(() => notified++);
+    expect((d.rule, d.targetRpe), (ProgressionRule.doubleProgression, 8.5));
+
+    d.setRule(ProgressionRule.rpe);
+    d.setTargetRpe(7.3);
+    expect((d.rule, d.targetRpe), (ProgressionRule.rpe, 7.5), reason: 'the nearest half step');
+    expect((save(d).progression, save(d).targetRpe), (ProgressionRule.rpe, 7.5));
+    expect((d.target.progression, d.target.targetRpe), (ProgressionRule.rpe, 7.5), reason: 'the ramp\'s item too');
+    d.setTargetRpe(11);
+    expect(d.targetRpe, 10, reason: "the column's CHECK");
+    d.setTargetRpe(3);
+    expect(d.targetRpe, 5);
+
+    d
+      ..setRule(null)
+      ..setTargetRpe(null);
+    final none = save(d);
+    expect((none.progression, none.targetRpe), (null, null));
+    expect(none.toMap()['progression'], isNull, reason: 'Auto: the level decides when it runs');
+    expect(notified, 6);
+    d
+      ..setRule(null)
+      ..setTargetRpe(null);
+    expect(notified, 6, reason: 'no change, no notice');
+  });
+
   test('an edit that changes nothing doesn\'t notify', () {
     final d = RoutineItemDraft(item);
     var notified = 0;

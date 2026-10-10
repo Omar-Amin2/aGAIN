@@ -15,16 +15,30 @@ import 'exercise_library_view.dart';
 /// [holder] is the screen picking (the routine builder or a workout), which
 /// keeps exercise ids: a details sheet opened from the picker leaves out
 /// Merge and Delete.
+///
+/// With [single] one exercise is picked (a tap on another picks that one
+/// instead), under [title], and the button reads "[action] Hack Squat"
+/// ("Replace exercise" passes "Replace with").
 Future<List<Exercise>?> pickExercises(
   BuildContext context, {
   Set<String> alreadyAdded = const {},
   ExerciseHolder holder = ExerciseHolder.workout,
+  bool single = false,
+  String? title,
+  String? action,
 }) async {
   // A route from `MaterialApp.routes` returns `dynamic`, so the list is
   // typed here rather than through `pushNamed<List<Exercise>>`.
   final picked = await Navigator.of(context).pushNamed(
     AppRoutes.library,
-    arguments: {'pickMode': true, 'alreadyAdded': alreadyAdded, 'holder': holder},
+    arguments: {
+      'pickMode': true,
+      'alreadyAdded': alreadyAdded,
+      'holder': holder,
+      if (single) 'single': true,
+      'title': ?title,
+      'action': ?action,
+    },
   );
   return (picked as List<Object?>?)?.cast<Exercise>();
 }
@@ -40,10 +54,23 @@ class ExerciseLibraryScreen extends StatefulWidget {
     this.pickMode = false,
     this.alreadyAdded = const {},
     this.holder,
+    this.single = false,
+    this.title,
+    this.action,
   });
 
   final bool pickMode;
   final Set<String> alreadyAdded;
+
+  /// In [pickMode], one exercise at a time ([pickExercises]' `single`).
+  final bool single;
+
+  /// The app bar's title in [pickMode] ("Add exercises" without one).
+  final String? title;
+
+  /// In [single] pick mode, what the button does with the exercise picked
+  /// ("Replace with"); "Use" without one.
+  final String? action;
 
   /// The screen that opened the picker, which holds exercise ids until it
   /// is done. Every picker has one, so in [pickMode] it is a workout unless
@@ -61,8 +88,23 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
   void _toggle(Exercise e) {
     setState(() {
       final i = _selected.indexWhere((x) => x.id == e.id);
-      i >= 0 ? _selected.removeAt(i) : _selected.add(e);
+      if (i >= 0) {
+        _selected.removeAt(i);
+      } else {
+        // One at a time: another tap picks that one instead.
+        if (widget.single) _selected.clear();
+        _selected.add(e);
+      }
     });
+  }
+
+  String get _pickLabel {
+    if (widget.single) {
+      return _selected.isEmpty ? 'Select an exercise' : '${widget.action ?? 'Use'} ${_selected.single.name}';
+    }
+    return _selected.isEmpty
+        ? 'Select exercises'
+        : 'Add ${_selected.length} exercise${_selected.length == 1 ? '' : 's'}';
   }
 
   @override
@@ -75,7 +117,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
   Widget _screen(BuildContext context) {
     return GlassScaffold(
       appBar: AppBar(
-        title: Text(widget.pickMode ? 'Add exercises' : 'Exercise library'),
+        title: Text(widget.pickMode ? widget.title ?? 'Add exercises' : 'Exercise library'),
         actions: [
           IconButton(
             icon: Icon(AppIcons.add),
@@ -92,16 +134,19 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
         selected: {for (final e in _selected) e.id},
         onToggle: _toggle,
         // A new exercise in pick mode is picked, ready to add.
-        onCreated: widget.pickMode ? (e) => setState(() => _selected.add(e)) : null,
+        onCreated: widget.pickMode
+            ? (e) => setState(() {
+                  if (widget.single) _selected.clear();
+                  _selected.add(e);
+                })
+            : null,
       ),
       bottom: widget.pickMode
           ? Padding(
               padding: const EdgeInsets.fromLTRB(
                   AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.md),
               child: PrimaryButton(
-                label: _selected.isEmpty
-                    ? 'Select exercises'
-                    : 'Add ${_selected.length} exercise${_selected.length == 1 ? '' : 's'}',
+                label: _pickLabel,
                 icon: Icons.check_rounded,
                 onPressed: _selected.isEmpty
                     ? null

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -12,8 +13,10 @@ import '../data/starter_programs.dart';
 import '../models/experience_level.dart';
 import '../models/feature.dart';
 import '../services/demo_service.dart';
+import '../services/level_advisor.dart';
 import '../services/program_installer.dart';
 import '../state/goal_store.dart';
+import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
@@ -25,6 +28,7 @@ import '../widgets/adaptive.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
+import '../widgets/level_up_card.dart';
 
 /// Opens Training settings (`'/settings/training'`), scrolled to [focus]'s
 /// switch and marking it when one is given: a "Show" link on a hidden
@@ -35,6 +39,54 @@ Future<void> openTrainingSettings(BuildContext context, {Feature? focus}) =>
 /// The [Feature] a `{'focus': …}` argument names: the feature itself or its
 /// name; null for anything else.
 Feature? focusFrom(Object? value) => value is Feature ? value : Feature.fromName(value);
+
+/// Switching to [to]: the switch sheet first ([LevelSwitchSheet], what
+/// appears and what is hidden, with an optional "Also start" a program),
+/// and only on Switch the new level, then the program when ticked. Says
+/// how it went in a snackbar. True when the level changed. Training
+/// settings' level control and the summary's level-up card ("Preview &
+/// switch") both come here.
+Future<bool> confirmLevelSwitch(BuildContext context, ExperienceLevel to) async {
+  final training = context.read<TrainingProfile>();
+  final settings = context.read<SettingsController>();
+  final from = training.effectiveLevel;
+  if (to == from) return false;
+  final change = LevelChange.between(from, to,
+      overrides: training.overrides,
+      effortPicked: settings.effortScalePicked,
+      ownRest: training.ownRest);
+  final routines = context.read<RoutineStore>();
+  final offer = StarterPrograms.recommend(to, training.daysPerWeek, training.equipment).first;
+  final choice = await showGlassSheet<LevelSwitchChoice>(context,
+      builder: (_) => LevelSwitchSheet(
+            change: change,
+            program: routines.activeProgram?.templateId == offer.id ? null : offer,
+          ));
+  if (choice == null || !context.mounted) return false;
+  await training.setLevel(to);
+  if (!context.mounted) return true;
+  final program = choice.alsoStart;
+  if (program == null) {
+    showSnack(context, "You're on ${to.label} now.");
+    return true;
+  }
+  final installer = ProgramInstaller(
+    routines: routines,
+    findExercise: context.read<LibraryStore>().find,
+    prefetch: context.read<DemoService>().prefetch,
+  );
+  try {
+    await installer.install(program, settings.unit);
+    if (!context.mounted) return true;
+    showSnack(context, "You're on ${to.label} now, with ${program.name} in your routines.");
+  } catch (e) {
+    debugPrint('${program.id} not started: $e');
+    if (!context.mounted) return true;
+    showSnack(context, "You're on ${to.label} now. ${program.name} couldn't be set up; "
+        'try again from Settings › Training.');
+  }
+  return true;
+}
 
 /// Your level and what it shows (roadmap §4.9): the level, days a week and
 /// equipment, the weight steps of your gym, how sets are rated, the six
@@ -292,47 +344,7 @@ class _TrainingBodyState extends State<_TrainingBody> {
     super.dispose();
   }
 
-  Future<void> _switchLevel(ExperienceLevel to) async {
-    final training = context.read<TrainingProfile>();
-    final settings = context.read<SettingsController>();
-    final from = training.effectiveLevel;
-    if (to == from) return;
-    final change = LevelChange.between(from, to,
-        overrides: training.overrides,
-        effortPicked: settings.effortScalePicked,
-        ownRest: training.ownRest);
-    final routines = context.read<RoutineStore>();
-    final offer = StarterPrograms.recommend(to, training.daysPerWeek, training.equipment).first;
-    final choice = await showGlassSheet<LevelSwitchChoice>(context,
-        builder: (_) => LevelSwitchSheet(
-              change: change,
-              program: routines.activeProgram?.templateId == offer.id ? null : offer,
-            ));
-    if (choice == null || !mounted) return;
-    await training.setLevel(to);
-    if (!mounted) return;
-    final program = choice.alsoStart;
-    if (program == null) {
-      showSnack(context, "You're on ${to.label} now.");
-      return;
-    }
-    final library = context.read<LibraryStore>();
-    final installer = ProgramInstaller(
-      routines: routines,
-      findExercise: library.find,
-      prefetch: context.read<DemoService>().prefetch,
-    );
-    try {
-      await installer.install(program, settings.unit);
-      if (!mounted) return;
-      showSnack(context, "You're on ${to.label} now, with ${program.name} in your routines.");
-    } catch (e) {
-      debugPrint('${program.id} not started: $e');
-      if (!mounted) return;
-      showSnack(context, "You're on ${to.label} now. ${program.name} couldn't be set up; "
-          'try again from Settings › Training.');
-    }
-  }
+  Future<void> _switchLevel(ExperienceLevel to) => confirmLevelSwitch(context, to);
 
   Future<void> _reset() async {
     final training = context.read<TrainingProfile>();
@@ -354,10 +366,20 @@ class _TrainingBodyState extends State<_TrainingBody> {
     showSnack(context, 'Back to ${level.label} defaults.');
   }
 
-  /// P5b's level-up readiness ("Ready for Intermediate: 14 workouts in 7
-  /// weeks…", from `LevelAdvisor`) goes here. Until it exists, the screen
-  /// shows no line.
-  String? _readiness(BuildContext context) => null;
+  /// How ready the lifter is for the next level (§4.9's readiness line,
+  /// `LevelAdvisor`), from their finished workouts and routines: worked
+  /// out again whenever either changes, nothing stored. Null at Advanced.
+  LevelReadiness? _readiness(BuildContext context) {
+    final training = context.watch<TrainingProfile>();
+    final history = context.watch<HistoryStore>();
+    final routines = context.watch<RoutineStore>();
+    return training.readiness(
+      sessions: history.sessions,
+      setsBySession: history.setsBySession,
+      items: [for (final r in routines.routines) ...routines.itemsFor(r.id)],
+      now: clock.now(),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -389,7 +411,14 @@ class _TrainingBodyState extends State<_TrainingBody> {
                 Text(level.blurb, style: context.secondaryText),
                 if (readiness != null) ...[
                   const SizedBox(height: AppSpacing.sm),
-                  Text(readiness, style: TextStyle(color: context.palette.accentText)),
+                  Text(
+                    levelReadinessLine(readiness,
+                        nameOf: (id) => context.watch<LibraryStore>().find(id)?.name ?? 'Exercise'),
+                    style: TextStyle(color: context.palette.accentText, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(levelRuleText(readiness),
+                      style: TextStyle(color: context.palette.textTertiary, fontSize: 13)),
                 ],
               ],
             ),
@@ -552,6 +581,30 @@ class _HowYouTrain extends StatelessWidget {
               'Switch Settings to kilograms to change them.',
               style: context.secondaryText,
             ),
+          // Beginners always get suggestions; for the other levels a
+          // routine of their own (or an imported one) suggests only once
+          // they say so (§4.7), here or on a workout's summary.
+          if (training.effectiveLevel != ExperienceLevel.beginner) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Material(
+              type: MaterialType.transparency,
+              child: SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                activeTrackColor: p.success,
+                // The size of this panel's other headings, not a list
+                // tile's title.
+                title: Text('Suggestions on your own routines',
+                    style: DefaultTextStyle.of(context).style.merge(heading)),
+                subtitle: Text(
+                  'The next weight for each lift of routines you build or import, from your last '
+                  'workouts. Programs always suggest.',
+                  style: caption,
+                ),
+                value: training.suggestOwnRoutines ?? false,
+                onChanged: training.setSuggestOwnRoutines,
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.lg),
           const Text('Rate each set', style: heading),
           Text(

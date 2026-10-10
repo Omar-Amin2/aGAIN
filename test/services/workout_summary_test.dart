@@ -6,6 +6,7 @@ import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/set_type.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/services/pr_service.dart';
+import 'package:workout_tracker/services/routine_change_set.dart';
 import 'package:workout_tracker/services/workout_summary.dart';
 
 /// The workout summary's numbers (roadmap P3 item 7): Lab 2's weighted
@@ -62,6 +63,32 @@ void main() {
         [item('x', target)],
         [for (var i = 1; i <= done; i++) set('x', i)],
       )!.score;
+
+  test('an exercise switched in for an item counts for it, up to its target (roadmap §4.9)', () {
+    final items = [item('press', 3), item('curl', 2, order: 1)];
+    final sets = [
+      set('press', 1),
+      set('hack', 1),
+      set('hack', 2),
+      set('hack', 3), // one more than the item planned
+      set('curl', 1),
+    ];
+    const plan = SessionPlan([
+      PlannedExercise(exerciseId: 'press', itemId: 'item-press-0', rows: [SetType.normal], restSeconds: 90),
+      PlannedExercise(exerciseId: 'hack', replaces: 'item-press-0', rows: [SetType.normal, SetType.normal], restSeconds: 90),
+      PlannedExercise(exerciseId: 'curl', itemId: 'item-curl-1', rows: [SetType.normal, SetType.normal], restSeconds: 90),
+    ]);
+    final score = WorkoutScore.of(items, sets, plan: plan)!;
+    expect((score.done, score.planned, score.score), (4, 5, 80));
+    expect(WorkoutScore.of(items, sets)!.done, 2, reason: 'without the tables, only the items\' own');
+
+    // Switched before the first set: the item's card shows the other one.
+    final inPlace = WorkoutScore.of([item('press', 3)], [for (var i = 1; i <= 3; i++) set('hack', i)],
+        plan: const SessionPlan([
+      PlannedExercise(exerciseId: 'hack', itemId: 'item-press-0', rows: [SetType.normal], restSeconds: 90),
+    ]))!;
+    expect(inPlace.score, 100);
+  });
 
   group('bands', () {
     test('the edges: 49 / 50, 74 / 75, 99 / 100', () {

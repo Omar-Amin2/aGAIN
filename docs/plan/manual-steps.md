@@ -1080,3 +1080,85 @@ above stay open for the parts a simulator can't do:
   "Rate sets in RPE instead of Easy / Good / Hard." going to Intermediate).
 - Not covered: the real OS prompt and the card (the tests answer it before launch), Android
   14's exact-alarm step, and "One rest setting" as an Advanced lifter.
+
+## P5b (chunk p5b2: suggestions in the workout, calibration, form cues)
+
+Device checks (`decisions.md`, "P5b, chunk p5b2"), on an iPhone and a 360 dp Android phone,
+both themes:
+- [ ] **A Beginner's first program workout** (onboarding, Full Body A): every card's second
+  line has calibration's instruction ("1:30 · Pick a weight or pin / you can do 12 times." on Leg
+  Press, on two lines at 360 dp; "Finding your weight / Start with 8 kg" on a dumbbell; a tablet
+  adds "3 × 8–12 · 40 kg"), each set's reps show "8–12" under them; a tap
+  opens "Finding your weight" with "Pick a weight or pin you can do 12 times." on Leg Press.
+  Log set 1, tap Easy: sets 2 and 3 show 45 kg and the line "Next set: 45 kg". The dock's +
+  on set 2 turns it to "Your numbers"; Hard then moves nothing.
+- [ ] **Form cues:** each card has one cue line under its header (nothing to tap on it); the
+  card's ⋮ sheet opens on "More tips" (closed), which lists the tips and "See how it's done".
+  "First time? See how it's done" is under the cue on the first workout and opens the exercise's
+  details only when tapped. Nothing opens by itself. At 360 dp, all 3 rows of Leg Press are on
+  screen above the dock with both lines; on a later workout, 5 rows idle and 4 resting (review
+  fixes).
+- [ ] **A Beginner's second workout of a day** (Barbell Basics 3×5, day A again after 3 × 5
+  at one weight on the squat): "↑ 5 kg · Why? · Undo" (Why? on a tap), the rows 5 kg up; Undo puts
+  last time's weight back and offers Use; VoiceOver / TalkBack announce both.
+- [ ] **An Intermediate** on an installed program (I1 Upper/Lower) with history: "Try 62.5 kg
+  / × 8 (+2.5) · Use" (two lines) in the header's second line at 360 dp, five set rows still in
+  view; Use moves the rows, Use after set 1 moves all the sets left;
+  Why? lists the last two workouts, the rule and the cap.
+- [ ] **Large text** (system text size at its largest): the chip takes a line of its own,
+  nothing is clipped, and Use / Undo stay 48 dp.
+
+## P5b (chunk p5b3: Replace exercise, the routine's replace, the builder's rule picker)
+
+Device checks (`decisions.md`, "P5b, chunk p5b3"), on an iPhone and a 360 dp Android phone,
+both themes:
+- [ ] **Before set 1:** a card's ⋮ › Replace exercise (second, after Reorder) lists the
+  movement's swaps for the equipment in Training settings; a pick takes the card's place with the
+  same sets, rest and reps, at the new exercise's own weight (its last time, or the start weight
+  for a Beginner, with "Finding your weight"). Minimise and resume: still switched.
+- [ ] **After sets:** log one set, then Replace: the card keeps it and reads "Switched to …",
+  the new card appears below with the sets left and the dock moves to it, scrolled into view.
+  Force-quit and resume: both cards come back, the first one closed.
+- [ ] **Search all exercises:** the library opens titled "Replace …"; a second tap changes the
+  pick; "Replace with …" switches.
+- [ ] **The finish:** "Replace Leg Press with Hack Squat: … " is ticked in the change set; Update
+  and the routine's next workout starts with the new exercise in the same place.
+- [ ] **Builder:** an Intermediate's card shows "Progression: Auto" beside the rest row; the sheet
+  sets RPE and a target, saved. A Beginner opening PHUL's day sees "Rule: RPE @ 8" read-only and
+  saving keeps it. VoiceOver / TalkBack read the rule rows as radio buttons.
+- [ ] **Large text:** the swap sheet scrolls, nothing is clipped, the rows stay 56 dp.
+
+## P5b (chunk p5b4: the summary's "Next time", targets, the opt-in question, the level-up card)
+
+Device checks (`decisions.md`, "P5b, chunk p5b4"), on an iPhone and a 360 dp Android phone,
+both themes:
+- [ ] **A Beginner's summary** (Full Body A after a workout at the suggestions): "Next time"
+  lists each lift done, "45 kg × 8 · +5 kg" and why; under it "Targets updated: Leg Press 45 kg"
+  with Undo. The routine builder shows 45. Undo: "Targets kept as they were", the builder shows
+  40 again; VoiceOver / TalkBack announce it.
+- [ ] **An Intermediate's first summary of their own routine:** "Want weight suggestions on your
+  own routines?"; Turn on fills in "Next time" below; the next summary doesn't ask; Settings ›
+  Training › "Suggestions on your own routines" shows the answer and changes it.
+- [ ] **The level-up card** (a Beginner 6+ weeks in with 12 workouts, two lifts short of their
+  reps three workouts in a row, or two Intermediate switches on in Training settings): "Ready
+  for Intermediate?" on the summary only; Not now hides it for 28 days; Preview & switch opens
+  the switch sheet and nothing changes until Switch. Settings › Training's line reads "Ready
+  for Intermediate: …" (before that, "Toward Intermediate: …").
+- [ ] **Integration tests:** `onboarding_flow_test` and `demo_script_test` still pass on the
+  simulator (their summaries now show "Next time"; the demo lifter has said yes to suggestions,
+  so the demo's workout shows the chip and Use and its summary doesn't ask; both only tap Done).
+- [ ] **Large text:** the summary scrolls, the targets line's Undo sits under its words, and
+  nothing is clipped.
+
+## P5b (review fixes)
+
+Device checks (`decisions.md`, "P5b review fixes"), on a 360 dp Android phone and an iPhone:
+- [ ] **B3 No-Equipment Starter** after 3 × 15 incline push-ups: the card has a 4th row ("0/4",
+  "+1 set"); Undo takes it out, Use puts it back. Log all four: the summary offers "4 sets (was
+  3)", ticked. The next workouts add a rep on the 4th, then "Ready for the harder version: Pushups".
+- [ ] **A replaced card:** after Replace exercise after sets, the closed card's ⋮ has no Replace.
+  At the finish, Keep original (or unticking the replace): "Next time" lists the original
+  exercise, and a Beginner's targets line includes it.
+- [ ] **The demo** (a build with `--dart-define=DEMO_DATA=true`): Push Day shows "Try … · Use"
+  and "Why?"; its summary shows "Next time" and no question.
+

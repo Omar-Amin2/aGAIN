@@ -19,8 +19,8 @@ import 'training_defaults.dart';
 ///
 /// - Sets and reps: 3 × 10 for a Beginner; from Intermediate a range, 6–10
 ///   for a big lift and 8–12 for the rest, and 5–8 @ RPE 8 for an Advanced
-///   lifter's big lift (the target RPE is kept for P5b's progression; the
-///   builder doesn't show it yet).
+///   lifter's big lift (the target RPE progression goes by; the card's
+///   Progression row shows it with `builderAdvanced`).
 /// - [advancedTargets] is the lifter's `Feature.builderAdvanced`: the flag,
 ///   not the level, decides the shape, as everywhere in P4's builder.
 ///   Without it the builder can't set or clear a range, so a range starts
@@ -79,6 +79,10 @@ typedef DraftRows = ({List<Object> warmups, List<Object> work});
 /// again (4 → 2 → 4 brings an override back); [toItem] drops what is past
 /// the last set ([RestPlan.normalizedFor]).
 ///
+/// The progression rule and the target RPE (roadmap §4.7, the card's
+/// Progression row behind `builderAdvanced`) are always loaded from the
+/// item and always saved, shown or not: hidden is not deleted (§4.1).
+///
 /// Every edit notifies, so the card, the rest sheet and the screen's
 /// "unsaved changes" follow it.
 class RoutineItemDraft extends ChangeNotifier {
@@ -88,6 +92,8 @@ class RoutineItemDraft extends ChangeNotifier {
         _reps = item.targetReps,
         _repsMax = item.targetRepsMax,
         _weightKg = item.targetWeight,
+        _rule = item.progression,
+        _targetRpe = item.targetRpe,
         _rest = item.rest,
         _warmups = [for (var i = 0; i < item.warmupSets; i++) Object()],
         _work = [for (var i = 0; i < item.targetSets; i++) Object()];
@@ -102,8 +108,7 @@ class RoutineItemDraft extends ChangeNotifier {
   final GlobalKey cardKey = GlobalKey();
 
   /// What the card started from: the saved item, whose other columns (the
-  /// target RPE, the rule, the superset) saving keeps, or a new item's
-  /// targets.
+  /// superset) saving keeps, or a new item's targets.
   final RoutineExercise base;
 
   /// Added since the builder opened: saved under a new id.
@@ -117,6 +122,8 @@ class RoutineItemDraft extends ChangeNotifier {
   int? _repsMax;
   double _weightKg;
   RestPlan _rest;
+  ProgressionRule? _rule;
+  double? _targetRpe;
 
   // One identity per row, so a swiped row is the one that goes.
   List<Object> _warmups;
@@ -151,6 +158,34 @@ class RoutineItemDraft extends ChangeNotifier {
   double get weightKg => _weightKg;
 
   RestPlan get rest => _rest;
+
+  /// How the targets move (`progression`); null is Auto, the lifter's
+  /// level's rule when it runs (§4.1 rule 4).
+  ProgressionRule? get rule => _rule;
+
+  /// The planned effort, RPE 5 to 10 in half steps; null for none (RPE
+  /// then aims for 8, and the rep range's effort gate is 9).
+  double? get targetRpe => _targetRpe;
+
+  /// The lowest and highest target RPE (the column's CHECK).
+  static const minTargetRpe = 5.0;
+  static const maxTargetRpe = 10.0;
+
+  /// Auto (null) or one of the rules.
+  void setRule(ProgressionRule? rule) {
+    if (rule == _rule) return;
+    _rule = rule;
+    notifyListeners();
+  }
+
+  /// [rpe] to the nearest half step within [minTargetRpe]–[maxTargetRpe],
+  /// or none.
+  void setTargetRpe(double? rpe) {
+    final value = rpe == null ? null : ((rpe * 2).round() / 2).clamp(minTargetRpe, maxTargetRpe).toDouble();
+    if (value == _targetRpe) return;
+    _targetRpe = value;
+    notifyListeners();
+  }
 
   /// Whether a Beginner, whose builder has only the routine's rest, has
   /// something on this exercise to be shown: a rest after each set other
@@ -283,6 +318,8 @@ class RoutineItemDraft extends ChangeNotifier {
       setRestOverrides: plan.overrides,
       nextRestSeconds: () => plan.nextSeconds,
       warmupSets: warmupSets,
+      progression: () => _rule,
+      targetRpe: () => _targetRpe,
     );
   }
 
@@ -293,6 +330,8 @@ class RoutineItemDraft extends ChangeNotifier {
         targetRepsMax: () => _repsMax,
         targetWeight: _weightKg,
         warmupSets: warmupSets,
+        progression: () => _rule,
+        targetRpe: () => _targetRpe,
       );
 
   @override

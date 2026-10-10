@@ -74,6 +74,13 @@ enum ProgressionRule {
     }
     return null;
   }
+
+  /// A stored rule as it reads (roadmap §4.7, §4.11): no value is null
+  /// (follow the lifter's level), a known one is its rule, and anything
+  /// else (a newer build's rule, a hand-edited file) is [none], so a rule
+  /// this build doesn't know never moves weights.
+  static ProgressionRule? fromStored(Object? value) =>
+      value == null ? null : fromDbName(value) ?? none;
 }
 
 /// What the lifter can train with, asked at onboarding.
