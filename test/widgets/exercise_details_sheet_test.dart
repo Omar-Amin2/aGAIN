@@ -1,12 +1,18 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path/path.dart' as p;
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/services/photo_service.dart';
 import 'package:workout_tracker/widgets/exercise_details_sheet.dart';
+import 'package:workout_tracker/widgets/undo_snack.dart';
 
 import '../support/harness.dart';
 import '../support/workouts.dart';
@@ -31,6 +37,42 @@ Future<void> _closeSheet(WidgetTester tester) async {
   expect(find.byType(BottomSheet), findsNothing);
 }
 
+/// The library picker: hands back a new file each time.
+class _Picker extends ImagePicker {
+  _Picker() : dir = Directory.systemTemp.createTempSync('wt_machine_picker');
+  final Directory dir;
+  var _n = 0;
+
+  @override
+  bool supportsImageSource(ImageSource source) => true;
+
+  @override
+  Future<XFile?> pickImage({
+    required ImageSource source,
+    double? maxWidth,
+    double? maxHeight,
+    int? imageQuality,
+    CameraDevice preferredCameraDevice = CameraDevice.rear,
+    bool requestFullMetadata = true,
+  }) async =>
+      XFile((File(p.join(dir.path, 'picked_${_n++}.jpg'))..writeAsStringSync('new $_n')).path);
+}
+
+/// Back Squat's machine photo, as a file under the documents folder.
+Future<String> _photo(AppHarness app, String name) async {
+  final relative = p.join(PhotoService.folder, name);
+  File(p.join(app.documents.path, relative))
+    ..parent.createSync(recursive: true)
+    ..writeAsStringSync(name);
+  await app.library.setPhoto(_squat, relative);
+  return relative;
+}
+
+File _onDisk(AppHarness app, String relative) => File(p.join(app.documents.path, relative));
+
+File _aside(AppHarness app, String relative) =>
+    File(p.join(app.documents.path, PhotoService.removedFolder, p.basename(relative)));
+
 /// Back Squat as stored in the database, not the store's copy.
 Future<Exercise> _stored(AppHarness app) async =>
     (await ExerciseRepository(app.db.db).getAll()).singleWhere((e) => e.id == _squat);
@@ -50,6 +92,28 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect((await _stored(app)).notes, 'Seat on 4, pins at 6');
     expect(app.library.find(_squat)!.notes, 'Seat on 4, pins at 6');
+  });
+
+  testWidgets('a note cleared comes back with Undo once the sheet closes (UX round 1)', (tester) async {
+    final app = await pumpApp(tester);
+    final squat = app.library.find(_squat)!;
+    await app.library.setDetails(_squat, notes: 'Pins on 6', isUnilateral: squat.isUnilateral, weakerSide: null);
+    await _openSheet(tester, app);
+    await tester.enterText(_notes, '  ');
+    await _closeSheet(tester);
+    expect((await _stored(app)).notes ?? '', isEmpty, reason: 'cleared, as typed');
+    expect(find.text('Cleared the note for Back Squat'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect((await _stored(app)).notes, 'Pins on 6');
+
+    // Changed, not cleared: nothing to undo.
+    await _openSheet(tester, app);
+    await tester.enterText(_notes, 'Pins on 5');
+    await _closeSheet(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Cleared the note for Back Squat'), findsNothing);
+    expect((await _stored(app)).notes, 'Pins on 5');
   });
 
   testWidgets('closing the sheet right after typing still saves the notes', (tester) async {
@@ -161,6 +225,112 @@ void main() {
     await tester.pump();
     expect(app.favorites.contains(_squat), isTrue);
     expect(find.byTooltip('Remove Back Squat from favorites'), findsOneWidget);
+  });
+
+  testWidgets("the star's top edge is the star's, not the sheet's X (UX round 1 review)", (tester) async {
+    final app = await pumpApp(tester);
+    await _openSheet(tester, app);
+    final star = tester.getRect(find.byTooltip('Add Back Squat to favorites'));
+    expect(star.overlaps(tester.getRect(find.byTooltip('Close'))), isFalse);
+    await tester.tapAt(Offset(star.right - 4, star.top + 1));
+    await tester.pumpAndSettle();
+    expect(app.favorites.contains(_squat), isTrue);
+    expect(find.text('Notes'), findsOneWidget, reason: 'the sheet stays open');
+  });
+
+  group('Remove photo has Undo (UX round 1 review)', () {
+    Future<void> tapInSheet(WidgetTester tester, String label) async {
+      final f = find.text(label);
+      await tester.ensureVisible(f);
+      await tester.pumpAndSettle();
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the photo goes, its file aside (in no backup); Undo puts it back', (tester) async {
+      final app = await pumpApp(tester);
+      final rack = await _photo(app, 'rack.jpg');
+      await _openSheet(tester, app);
+      await tapInSheet(tester, 'Remove photo');
+      expect(app.library.find(_squat)!.machinePhotoUrl, isNull);
+      expect((await _stored(app)).machinePhotoUrl, isNull);
+      expect(_onDisk(app, rack).existsSync(), isFalse, reason: 'out of the folder a backup carries');
+      expect(_aside(app, rack).existsSync(), isTrue, reason: 'kept for Undo');
+      final banner = find.byType(UndoBanner);
+      expect(find.text('Photo removed'), findsOneWidget);
+      expect(banner.hitTestable(), findsOneWidget, reason: 'in the sheet, over its barrier');
+
+      await tester.tap(find.descendant(of: banner, matching: find.text('Undo')));
+      await tester.pumpAndSettle();
+      expect(banner, findsNothing);
+      expect(app.library.find(_squat)!.machinePhotoUrl, rack);
+      expect((await _stored(app)).machinePhotoUrl, rack);
+      expect(_onDisk(app, rack).readAsStringSync(), 'rack.jpg', reason: 'the same file');
+      expect(_aside(app, rack).existsSync(), isFalse);
+      expect(find.text('Remove photo'), findsOneWidget);
+    });
+
+    testWidgets('left alone, the file goes after 5 s; closing the sheet makes it go too', (tester) async {
+      final app = await pumpApp(tester);
+      final rack = await _photo(app, 'rack.jpg');
+      await _openSheet(tester, app);
+      await tapInSheet(tester, 'Remove photo');
+      await tester.pump(kUndoDuration + const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.byType(UndoBanner), findsNothing);
+      expect(_aside(app, rack).existsSync(), isFalse);
+      expect(_onDisk(app, rack).existsSync(), isFalse);
+
+      final seat = await _photo(app, 'seat.jpg');
+      await tester.pumpAndSettle();
+      await tapInSheet(tester, 'Remove photo');
+      await _closeSheet(tester);
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      expect(_aside(app, seat).existsSync(), isFalse, reason: 'its Undo went with the sheet');
+      expect(app.library.find(_squat)!.machinePhotoUrl, isNull);
+    });
+
+    testWidgets('a photo replaced: the old one comes back with Undo, the new one goes', (tester) async {
+      final picker = _Picker();
+      addTearDown(() => picker.dir.deleteSync(recursive: true));
+      final app = await pumpApp(tester, imagePicker: picker);
+      final rack = await _photo(app, 'rack.jpg');
+      await _openSheet(tester, app);
+      await tester.ensureVisible(find.text('From library'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('From library'));
+      // The picked file is copied in for real (its spinner turns meanwhile).
+      for (var i = 0; i < 20 && find.text('Photo replaced').evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      final now = app.library.find(_squat)!.machinePhotoUrl!;
+      expect(now, isNot(rack));
+      expect(find.text('Photo replaced'), findsOneWidget);
+      expect(_aside(app, rack).existsSync(), isTrue);
+
+      await tester.tap(find.descendant(of: find.byType(UndoBanner), matching: find.text('Undo')));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      expect(app.library.find(_squat)!.machinePhotoUrl, rack);
+      expect(_onDisk(app, rack).existsSync(), isTrue);
+      expect(_onDisk(app, now).existsSync(), isFalse, reason: 'the new one is deleted');
+    });
+
+    test('a launch deletes what an Undo never came for', () {
+      final docs = Directory.systemTemp.createTempSync('wt_machine_aside');
+      addTearDown(() => docs.deleteSync(recursive: true));
+      final photos = PhotoService.forTesting(docs);
+      File(p.join(docs.path, PhotoService.folder, 'a.jpg'))
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync('a');
+      photos.setAside(p.join(PhotoService.folder, 'a.jpg'));
+      expect(Directory(p.join(docs.path, PhotoService.removedFolder)).listSync(), hasLength(1));
+      photos.emptyRemoved();
+      expect(Directory(p.join(docs.path, PhotoService.removedFolder)).existsSync(), isFalse);
+      expect(Directory(p.join(docs.path, PhotoService.folder)).listSync(), isEmpty);
+    });
   });
 
   testWidgets('the how-to starts open for an exercise new to the lifter, closed once it is not',

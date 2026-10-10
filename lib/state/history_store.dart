@@ -103,6 +103,21 @@ class HistoryStore extends ChangeNotifier {
     _put(sessionId, session, sets);
   }
 
+  /// Reads workouts [ids] back ([applyFinished]), after something else
+  /// changed their rows (a routine deleted or put back changes their
+  /// `routine_id`); past [rereadLimit] of them the whole history is read
+  /// once instead ([load]).
+  Future<void> reread(Iterable<String> ids) async {
+    final list = ids.toSet().toList();
+    if (list.length > rereadLimit) return load();
+    for (final id in list) {
+      await applyFinished(id);
+    }
+  }
+
+  /// How many workouts [reread] reads one by one.
+  static const rereadLimit = 30;
+
   /// Puts edits to workout [sessionId] in place without reading the
   /// history again: [changed] sets replace theirs (by id), [removedIds]
   /// go, and [session] replaces the workout's row when given. Its sets stay
@@ -240,21 +255,34 @@ class HistoryStore extends ChangeNotifier {
   /// Removes a whole set (both sides for single-side sets) from a finished
   /// workout. Deleting its last set moves the whole workout, that set
   /// included, to Recently deleted instead, so a restore brings it back as
-  /// it was.
-  Future<void> deleteSet(SetEntry e) async {
+  /// it was. Returns what went, for Undo ([restoreSet]).
+  Future<RemovedHistorySet> deleteSet(SetEntry e) async {
     final all = setsFor(e.sessionId).where((s) => s.exerciseId == e.exerciseId).toList();
-    final removed = all.where((s) => s.setNumber == e.setNumber).map((s) => s.id).toList();
+    final removed = all.where((s) => s.setNumber == e.setNumber).toList();
     if (setsFor(e.sessionId).length == removed.length) {
       await _repo.softDeleteSession(e.sessionId);
       await applyFinished(e.sessionId);
+      return RemovedHistorySet._(sessionId: e.sessionId, entries: removed, later: const [], workout: true);
+    }
+    final later = [for (final s in all) if (s.setNumber > e.setNumber) s];
+    final renumbered = [for (final s in later) s.copyWith(setNumber: s.setNumber - 1)];
+    await _repo.deleteSets([for (final s in removed) s.id], renumbered);
+    applyEdit(e.sessionId, changed: renumbered, removedIds: [for (final s in removed) s.id]);
+    return RemovedHistorySet._(sessionId: e.sessionId, entries: removed, later: later, workout: false);
+  }
+
+  /// Puts back a set [deleteSet] took out (Undo): the same entries, ids,
+  /// numbers and log times, the later sets numbered as before; or, when it
+  /// was the workout's last, the workout back from Recently deleted.
+  Future<void> restoreSet(RemovedHistorySet removed) async {
+    if (removed.workout) {
+      await restoreSession(removed.sessionId);
       return;
     }
-    final renumbered = [
-      for (final s in all)
-        if (s.setNumber > e.setNumber) s.copyWith(setNumber: s.setNumber - 1),
-    ];
-    await _repo.deleteSets(removed, renumbered);
-    applyEdit(e.sessionId, changed: renumbered, removedIds: removed);
+    final have = {for (final s in setsFor(removed.sessionId)) s.id};
+    if (removed.entries.every((s) => have.contains(s.id))) return; // back already
+    await _repo.restoreSets(removed.entries, removed.later);
+    await applyFinished(removed.sessionId);
   }
 
   /// Makes workout [sessionId] one of routine [routineId], named [name]
@@ -265,4 +293,25 @@ class HistoryStore extends ChangeNotifier {
     if (s == null) return;
     applyEdit(sessionId, session: s.copyWith(routineId: () => routineId, name: () => name));
   }
+}
+
+/// A set [HistoryStore.deleteSet] took out of a finished workout, for Undo.
+class RemovedHistorySet {
+  const RemovedHistorySet._({
+    required this.sessionId,
+    required this.entries,
+    required this.later,
+    required this.workout,
+  });
+
+  final String sessionId;
+
+  /// Its entries (both sides of a single-side set), as they were.
+  final List<SetEntry> entries;
+
+  /// The exercise's later sets, with the numbers they had before.
+  final List<SetEntry> later;
+
+  /// It was the workout's last set: the workout went to Recently deleted.
+  final bool workout;
 }

@@ -1,18 +1,18 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import '../config/rest_limits.dart';
 import '../models/exercise.dart';
-import '../services/photo_service.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
-import '../theme/layout.dart';
 import '../utils/units.dart';
 import 'adaptive.dart';
 import 'barbell.dart';
 import 'buttons.dart';
 import 'glass.dart';
+
+export 'exercise_thumb.dart';
+export 'glass_sheet.dart';
 
 /// A tab's large title, with an optional subtitle and actions. Pushed
 /// screens use an [AppBar] instead (`GlassScaffold.appBar`).
@@ -337,147 +337,6 @@ class StatTile extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Machine photo if one is attached, otherwise a muscle-group icon.
-class ExerciseThumb extends StatelessWidget {
-  const ExerciseThumb({
-    super.key,
-    required this.exercise,
-    this.size = 48,
-    this.showCameraBadge = false,
-  });
-
-  final Exercise exercise;
-  final double size;
-
-  /// Small camera badge hinting that tapping attaches a machine photo.
-  final bool showCameraBadge;
-
-  static IconData iconFor(String muscleGroup) => switch (muscleGroup) {
-        MuscleGroups.chest => Icons.fitness_center_rounded,
-        MuscleGroups.back => Icons.rowing_rounded,
-        MuscleGroups.legs => Icons.directions_run_rounded,
-        MuscleGroups.shoulders => Icons.accessibility_new_rounded,
-        MuscleGroups.arms => Icons.sports_gymnastics_rounded,
-        MuscleGroups.core => Icons.self_improvement_rounded,
-        _ => Icons.fitness_center_rounded,
-      };
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final file = context.read<PhotoService>().resolve(exercise.machinePhotoUrl);
-    final br = BorderRadius.circular(AppRadii.sm);
-    final thumb = Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        borderRadius: br,
-        color: p.glassFillStrong,
-        // Rounded borders must be uniform, so the plate color rings it.
-        border: Border.all(
-          color: p.muscle(exercise.muscleGroup).withValues(alpha: 0.85),
-          width: 1.5,
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: file != null
-          ? Image.file(file,
-              fit: BoxFit.cover,
-              cacheWidth: (size * 3).round(),
-              errorBuilder: (_, _, _) =>
-                  Icon(iconFor(exercise.muscleGroup), color: p.textSecondary))
-          : Icon(iconFor(exercise.muscleGroup),
-              size: size * 0.5, color: p.textSecondary),
-    );
-    if (!showCameraBadge) return thumb;
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        thumb,
-        Positioned(
-          right: -4,
-          bottom: -4,
-          child: Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: p.primary,
-              border: Border.all(color: p.base, width: 1.5),
-            ),
-            child: Icon(
-              file != null ? Icons.photo_rounded : Icons.photo_camera_rounded,
-              size: 11,
-              color: p.onPrimary,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// Modal bottom sheet rendered as a glass panel.
-Future<T?> showGlassSheet<T>(
-  BuildContext context, {
-  required WidgetBuilder builder,
-}) {
-  return showModalBottomSheet<T>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    backgroundColor: Colors.transparent,
-    barrierColor: Colors.black54,
-    builder: (ctx) {
-      final p = ctx.palette;
-      return Padding(
-        padding: EdgeInsets.only(
-            bottom: MediaQuery.of(ctx).viewInsets.bottom),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.sm),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: kFormMaxWidth),
-            child: Container(
-              decoration: BoxDecoration(
-                color: Color.alphaBlend(p.glassFill, p.base).withValues(alpha: 0.92),
-                borderRadius: BorderRadius.circular(AppRadii.lg),
-                border: Border.all(color: p.glassBorder),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: BackdropFilter(
-                filter: glassFilter(),
-                child: SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Center(
-                          child: Container(
-                            width: 36,
-                            height: 4,
-                            margin: const EdgeInsets.only(bottom: 16),
-                            decoration: BoxDecoration(
-                              color: p.textTertiary,
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                        ),
-                        Flexible(child: builder(ctx)),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-    },
-  );
 }
 
 /// Yes/no confirmation that looks native: a Cupertino alert on iOS,

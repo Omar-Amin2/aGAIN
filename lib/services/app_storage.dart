@@ -131,6 +131,22 @@ abstract final class AppStorage {
           'device-to-device transfer and the backup file carry them',
     ),
     StoredData(
+      owner: 'services/photo_service.dart',
+      holds: 'a machine photo taken off or replaced, while its Undo shows '
+          '(documents/machine_photos_removed)',
+      eraseStep: DataEraser.photosStep,
+      why: 'a photo the lifter removed, kept seconds for its Undo (UX round 1) and deleted '
+          'at the next launch if the app closed first: never in a backup',
+    ),
+    StoredData(
+      owner: 'services/photo_service.dart',
+      holds: 'a progress photo deleted, while its Undo shows (documents/progress_removed, '
+          'kept by ProgressPhotoStore)',
+      eraseStep: progressPhotosStep,
+      why: 'a photo the lifter deleted, kept seconds for its Undo (UX round 1) and deleted '
+          'when the store next opens if the app closed first: never in a backup',
+    ),
+    StoredData(
       owner: 'services/demo_service.dart',
       holds: 'exercise demo images (documents/demos)',
       why: 'the public library\'s images, downloaded again when needed: not the lifter\'s '

@@ -158,7 +158,9 @@ class _PrToastState extends State<PrToast> with SingleTickerProviderStateMixin {
             padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
             child: Row(
               children: [
-                ClipOval(child: ExerciseThumb(exercise: widget.exercise, size: 36)),
+                ClipOval(
+                    child: ExerciseThumb(
+                        exercise: widget.exercise, size: 36, excludeFromSemantics: true)),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(

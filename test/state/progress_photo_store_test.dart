@@ -6,6 +6,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:path/path.dart' as p;
+import 'package:workout_tracker/models/progress_photo.dart';
 import 'package:workout_tracker/state/progress_photo_store.dart';
 
 void main() {
@@ -83,6 +84,62 @@ void main() {
     await Hive.close();
     final reopened = await ProgressPhotoStore.open(documents);
     expect([for (final ph in reopened.photos) ph.id], [keep.id]);
+  });
+
+  test('Undo of a delete (UX round 1): remove moves the file aside, restore puts it and the record back, '
+      'purge deletes the file only once nothing uses it', () async {
+    final store = await ProgressPhotoStore.open(documents);
+    final photo = (await store.add([picked('a.jpg', 'front')], takenAt: DateTime(2026, 9, 1))).single;
+    await store.setNote(photo.id, 'Start of the cut');
+    final file = store.fileOf(photo)!;
+    final aside = File(p.join(documents.path, ProgressPhotoStore.removedFolder, p.basename(file.path)));
+
+    final removed = (await store.remove(photo.id))!;
+    expect(store.photos, isEmpty);
+    expect(file.existsSync(), isFalse, reason: 'out of the folder a backup carries');
+    expect(aside.readAsStringSync(), 'front', reason: 'kept aside for Undo');
+    await store.restore(removed);
+    expect(store.photos.single.note, 'Start of the cut');
+    expect(store.photos.single.takenAt, DateTime(2026, 9, 1));
+    expect(file.readAsStringSync(), 'front');
+    expect(aside.existsSync(), isFalse);
+    store.purge(removed);
+    expect(file.existsSync(), isTrue, reason: 'it was put back: its file stays');
+
+    await store.remove(photo.id);
+    store.purge(removed);
+    expect(file.existsSync(), isFalse);
+    expect(aside.existsSync(), isFalse);
+    expect(await store.remove('not-there'), isNull);
+  });
+
+  test('a photo removed and never committed (the app closed during its Undo): the next open deletes '
+      'its file (UX round 1 review)', () async {
+    final store = await ProgressPhotoStore.open(documents);
+    final [keep, drop] = await store.add([picked('a.jpg'), picked('b.jpg')], takenAt: DateTime(2026, 9, 1));
+    final keepFile = store.fileOf(keep)!;
+    final dropFile = store.fileOf(drop)!;
+    await store.remove(drop.id);
+    // No purge: the snackbar never closed.
+    await Hive.close();
+
+    final reopened = await ProgressPhotoStore.open(documents);
+    expect([for (final ph in reopened.photos) ph.id], [keep.id]);
+    expect(keepFile.existsSync(), isTrue);
+    expect(dropFile.existsSync(), isFalse);
+    expect(Directory(p.join(documents.path, ProgressPhotoStore.removedFolder)).existsSync(), isFalse);
+    expect(Directory(p.join(documents.path, ProgressPhotoStore.folder)).listSync(), hasLength(1),
+        reason: 'the folder a backup carries has only the photo kept');
+  });
+
+  test('a file two records share stays where it is while one of them is removed', () async {
+    final store = await ProgressPhotoStore.open(documents);
+    final photo = (await store.add([picked('a.jpg')], takenAt: DateTime(2026, 9, 1))).single;
+    await store.addMissing([ProgressPhoto(id: 'copy', imagePath: photo.imagePath, takenAt: photo.takenAt)]);
+    final removed = (await store.remove(photo.id))!;
+    expect(store.fileOf(store.find('copy')!), isNotNull, reason: 'the other still shows it');
+    store.purge(removed);
+    expect(store.fileOf(store.find('copy')!), isNotNull);
   });
 
   test('a missing file is tolerated: the photo still lists and can be deleted', () async {

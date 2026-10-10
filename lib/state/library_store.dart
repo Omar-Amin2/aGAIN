@@ -304,6 +304,41 @@ class LibraryStore extends ChangeNotifier {
     _set([for (final e in _all) e.id == exerciseId ? e.withPhoto(relativePath) : e]);
   }
 
+  /// Takes [exerciseId]'s machine photo off ([relativePath] null) or puts
+  /// [relativePath] on in its place, keeping the old file aside for Undo
+  /// (owner feedback, UX round 1: "an undo for removing anything"):
+  /// returns the old photo's path, for [restorePhoto] (Undo) or
+  /// [forgetPhoto] (no Undo), or null when there was none.
+  Future<String?> replacePhoto(String exerciseId, String? relativePath) async {
+    final old = _byId[exerciseId];
+    if (old == null) return null;
+    final previous = old.machinePhotoUrl;
+    await _repo.updatePhoto(exerciseId, relativePath);
+    _set([for (final e in _all) e.id == exerciseId ? e.withPhoto(relativePath) : e]);
+    if (previous == null || previous == relativePath) return null;
+    _photos.setAside(previous);
+    return previous;
+  }
+
+  /// Undo of [replacePhoto]: [previous] is [exerciseId]'s photo again, and
+  /// a photo put on since is deleted.
+  Future<void> restorePhoto(String exerciseId, String previous) async {
+    final e = _byId[exerciseId];
+    if (e == null) return forgetPhoto(previous);
+    final current = e.machinePhotoUrl;
+    _photos.putBack(previous);
+    await _repo.updatePhoto(exerciseId, previous);
+    _set([for (final x in _all) x.id == exerciseId ? x.withPhoto(previous) : x]);
+    if (current != null && current != previous) await _photos.delete(current);
+  }
+
+  /// [replacePhoto]'s old photo goes for good: its Undo has gone. Kept
+  /// while an exercise shows it (it was put back).
+  Future<void> forgetPhoto(String previous) async {
+    if (_all.any((e) => e.machinePhotoUrl == previous)) return;
+    await _photos.forget(previous);
+  }
+
   void _set(List<Exercise> list) {
     _all = List.unmodifiable(list);
     _byId = {for (final e in list) e.id: e};

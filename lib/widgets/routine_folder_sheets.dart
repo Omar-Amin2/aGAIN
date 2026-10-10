@@ -14,6 +14,7 @@ import '../utils/units.dart';
 import 'adaptive.dart';
 import 'buttons.dart';
 import 'common.dart';
+import 'undo_snack.dart';
 
 /// The Routines tab's folders (hevy-reference H15, §3.1): the sheets behind
 /// New folder (the header's folder icon and the tab's ⋯), a folder's ⋯
@@ -101,29 +102,28 @@ Future<void> moveRoutines(BuildContext context, List<Routine> routines, String? 
   }
 }
 
-/// A folder's ⋯ › Delete: asks first; its routines move to "My routines".
-Future<void> confirmDeleteFolder(BuildContext context, String folder) async {
+/// A folder's ⋯ › Delete: at once, with Undo rather than a question first
+/// (owner feedback, UX round 1): its routines move to "My routines", and
+/// Undo files them back in it, at their places, with the folder's place
+/// and collapse state ([RoutineFolders.restore]).
+Future<void> deleteFolderWithUndo(BuildContext context, String folder) async {
   final count = context.read<RoutineStore>().routinesInFolder(folder).length;
   final messenger = ScaffoldMessenger.of(context);
   final folders = _folders(context);
-  final ok = await confirmDialog(
-    context,
-    title: 'Delete "$folder"?',
-    message: count == 0
-        ? 'It has no routines in it.'
-        : 'Its ${plural(count, 'routine')} move to ${RoutineSection.mineTitle}. '
-            'Your workouts stay as they are.',
-    confirmLabel: 'Delete folder',
-  );
-  if (!ok) return;
+  final RemovedFolder removed;
   try {
-    await folders.delete(folder);
-    _say(messenger,
-        count == 0 ? 'Deleted "$folder".' : 'Deleted "$folder". Its routines are in My routines.');
+    removed = await folders.deleteForUndo(folder);
   } catch (e) {
     debugPrint('Delete folder: $e');
     _say(messenger, 'Couldn\'t delete the folder. Try again.');
+    return;
   }
+  showUndoSnack(
+    messenger,
+    count == 0 ? 'Deleted "$folder".' : 'Deleted "$folder". Its routines are in ${RoutineSection.mineTitle}.',
+    undo: () => folders.restore(removed),
+    failed: 'Couldn\'t bring the folder back. Try again.',
+  );
 }
 
 /// Opens the routine builder for a new routine and, once it is saved, files
@@ -273,7 +273,9 @@ class _NewFolderSheetState extends State<_NewFolderSheet> {
         children: [
           Text('New folder', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
-          Text('Group routines the way you train: a block, a split, a gym.',
+          Text(
+              'Group routines the way you train: a block, a split, a gym. Folders just '
+              "group them; a program's routines take turns as Up next on Home.",
               style: context.secondaryText),
           const SizedBox(height: AppSpacing.md),
           _NameField(

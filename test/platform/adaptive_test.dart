@@ -131,9 +131,21 @@ void main() {
       final add = find.descendant(
           of: find.byType(ScreenHeader), matching: find.byIcon(CupertinoIcons.add));
       expect(add, findsOneWidget);
-      expect(find.byTooltip('New routine'), findsOneWidget);
+      expect(find.byTooltip('New routine, program or folder'), findsOneWidget);
       expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byIcon(CupertinoIcons.folder_badge_plus)),
           findsOneWidget, reason: "Hevy's folder icon on the heading");
+      // On the Routines page it asks what to make, in a sheet with the X
+      // every bottom sheet has (UX round 1 review).
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      final menu = find.byWidgetPredicate((w) => w is ChooserSheet);
+      expect(menu, findsOneWidget);
+      for (final item in ['New routine', 'New program', 'New folder']) {
+        expect(find.descendant(of: menu, matching: find.text(item)), findsOneWidget);
+      }
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(menu, findsNothing);
 
       await tester.tap(find.text('Exercises'));
       await tester.pumpAndSettle();
@@ -146,7 +158,8 @@ void main() {
     testWidgets('Android: a floating button and no header +', (tester) async {
       await pumpApp(tester);
       await openRoutines(tester);
-      expect(find.widgetWithText(FloatingActionButton, 'New routine'), findsOneWidget);
+      expect(find.widgetWithText(FloatingActionButton, 'New'), findsOneWidget);
+      expect(find.byTooltip('New routine, program or folder'), findsOneWidget);
       // The header keeps its ⋯ menu (Starter plans, shared routines) and,
       // on the Routines page, Hevy's New folder icon: no "+".
       expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byTooltip('New routine')),

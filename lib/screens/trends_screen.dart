@@ -28,6 +28,7 @@ import '../widgets/feature_gate.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
 import '../widgets/pro_gate.dart';
+import '../widgets/undo_snack.dart';
 import 'workout_launcher.dart';
 
 /// Trends' three pages, as tabs on phones and small tablets.
@@ -123,6 +124,7 @@ class TrendsData {
     required this.weekly,
     required this.byGroup,
     required this.names,
+    required this.exercises,
     required this.history,
   });
 
@@ -145,6 +147,7 @@ class TrendsData {
       ),
       byGroup: StatsService.volumeByMuscleGroup(history.allSets, library.byId),
       names: {for (final r in prs.records) r.exerciseId: library.find(r.exerciseId)?.name ?? 'Exercise'},
+      exercises: {for (final r in prs.records) r.exerciseId: ?library.find(r.exerciseId)},
       history: history,
     );
   }
@@ -161,6 +164,9 @@ class TrendsData {
 
   /// Each logged exercise's name.
   final Map<String, String> names;
+
+  /// Each logged exercise still in the library, for its thumbnail.
+  final Map<String, Exercise> exercises;
   final HistoryStore history;
 
   /// Exercises with logged sets, strongest first (the records' order).
@@ -411,6 +417,7 @@ class _Parts {
           children: [
             for (final r in data.prs.records.take(8))
               _PrRow(
+                exercise: data.exercises[r.exerciseId],
                 name: data.names[r.exerciseId] ?? 'Exercise',
                 oneRm: unit.format(r.bestOneRepMax),
                 heaviest: unit.format(r.heaviestWeight),
@@ -431,6 +438,7 @@ class _Parts {
           children: [
             for (final b in data.bestSets.take(8))
               _BestSetRow(
+                exercise: data.exercises[b.exerciseId],
                 name: data.names[b.exerciseId] ?? 'Exercise',
                 best: b.isBodyweight
                     ? plural(b.reps, 'rep')
@@ -718,6 +726,7 @@ class _LiftPicker extends StatelessWidget {
 
 class _PrRow extends StatelessWidget {
   const _PrRow({
+    required this.exercise,
     required this.name,
     required this.oneRm,
     required this.heaviest,
@@ -725,6 +734,8 @@ class _PrRow extends StatelessWidget {
     required this.selected,
     required this.onTap,
   });
+  /// Its thumbnail; a gone exercise has the medal.
+  final Exercise? exercise;
   final String name;
   final String oneRm;
   final String heaviest;
@@ -752,7 +763,7 @@ class _PrRow extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 40),
             child: Row(
               children: [
-                Icon(Icons.emoji_events_rounded, size: 18, color: PlateColors.yellow),
+                _RowThumb(exercise: exercise, icon: Icons.emoji_events_rounded),
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: Column(
@@ -790,9 +801,32 @@ class _PrRow extends StatelessWidget {
   }
 }
 
+/// A records row's lead: the exercise's thumbnail (its name is read beside
+/// it), or [icon] in gold for one no longer in the library.
+class _RowThumb extends StatelessWidget {
+  const _RowThumb({required this.exercise, required this.icon});
+  final Exercise? exercise;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final e = exercise;
+    if (e == null) return Icon(icon, size: 18, color: PlateColors.yellow);
+    return ExerciseThumb(exercise: e, size: 36, excludeFromSemantics: true);
+  }
+}
+
 /// One exercise's best set: its name and day, then the set.
 class _BestSetRow extends StatelessWidget {
-  const _BestSetRow({required this.name, required this.best, required this.date});
+  const _BestSetRow({
+    required this.exercise,
+    required this.name,
+    required this.best,
+    required this.date,
+  });
+
+  /// Its thumbnail; a gone exercise has the star.
+  final Exercise? exercise;
   final String name;
 
   /// "100 kg × 5", or "20 reps" for bodyweight.
@@ -809,7 +843,7 @@ class _BestSetRow extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 40),
           child: Row(
             children: [
-              Icon(Icons.star_rounded, size: 18, color: PlateColors.yellow),
+              _RowThumb(exercise: exercise, icon: Icons.star_rounded),
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(
@@ -892,18 +926,24 @@ class _GoalCard extends StatelessWidget {
   const _GoalCard({required this.goal});
   final Goal goal;
 
+  /// Delete, with Undo rather than a question first (owner feedback, UX
+  /// round 1): Undo puts the same goal back.
   Future<void> _delete(BuildContext context, String title) async {
-    final ok = await confirmDialog(
-      context,
-      title: 'Delete goal?',
-      message: 'Remove "$title"? Your workouts aren\'t affected.',
-    );
-    if (!ok || !context.mounted) return;
+    final goals = context.read<GoalStore>();
+    final messenger = ScaffoldMessenger.of(context);
+    final goal = this.goal;
     try {
-      await context.read<GoalStore>().delete(goal.id);
+      await goals.delete(goal.id);
     } catch (_) {
       if (context.mounted) showSnack(context, 'Couldn\'t delete the goal. Try again.');
+      return;
     }
+    showUndoSnack(
+      messenger,
+      'Deleted "$title"',
+      undo: () => goals.restore(goal),
+      failed: 'Couldn\'t bring the goal back. Try again.',
+    );
   }
 
   @override

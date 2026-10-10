@@ -217,3 +217,41 @@ abstract final class FolderNames {
     return null;
   }
 }
+
+/// What a program the lifter makes or renames may be called (the program
+/// editor, a program's ⋯ › Rename). Programs may share a name, as two
+/// installs of one starter program do; a section header still has to read.
+abstract final class ProgramNames {
+  /// The longest name, in characters (runes), as for folders.
+  static const maxLength = FolderNames.maxLength;
+
+  /// Why [raw] can't name a program; null when it can.
+  static String? problem(String raw) {
+    final name = FolderNames.clean(raw);
+    if (name.isEmpty) return 'Give the program a name.';
+    if (FolderNames.same(name, RoutineSection.mineTitle)) {
+      return '"${RoutineSection.mineTitle}" holds the routines in no folder. Pick another name.';
+    }
+    if (name.runes.length > maxLength) return 'That name is too long.';
+    return null;
+  }
+}
+
+/// Names for routines (the builder's title, a routine's ⋯ › Rename).
+abstract final class RoutineNames {
+  /// Why [raw] can't name a routine; null when it can. Routines may share
+  /// a name: a copy and its original do until one is renamed.
+  static String? problem(String raw) =>
+      FolderNames.clean(raw).isEmpty ? 'Give the routine a name.' : null;
+
+  /// "[base] N" for the smallest N from [from] that none of [taken] is
+  /// called (case and spaces not counting): what a new routine is called
+  /// until the lifter names it ("Routine 3", a program's "Day 2").
+  static String suggest(String base, Iterable<String> taken, {int from = 1}) {
+    final names = {for (final t in taken) FolderNames.clean(t).toLowerCase()};
+    for (var n = from;; n++) {
+      final name = '$base $n';
+      if (!names.contains(name.toLowerCase())) return name;
+    }
+  }
+}

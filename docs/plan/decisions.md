@@ -9075,3 +9075,722 @@ hold at 35 kg of help).
 **Checked.** `flutter analyze`: no issues. `flutter test`: 2561 passed, 0 failed, 0 skipped
 (the merge's 2545 and the 16 above). `DemoSeeder` (`demo_seeder_test`) and
 `test/layout_test.dart` pass.
+
+---
+
+## UX round 1, chunk ux1a-programs-routines: programs and routines management
+
+The owner's feedback from the release build on their iPhone, not a roadmap phase: "i am not
+able to create my own program … i am not able to rename that … not able to delete programs i
+added or routines i added directly … there should be an undo for removing anything". Hevy
+(`hevy-reference.md` §3.1, H15, H16) for every interaction. No schema change and no migration
+(P8's v6 is frozen here); nothing in the workout screens, the summary or the sync code changes.
+
+**The lifter's own program is P5a's program (no migration).**
+- `ProgramRepository.create(program, dayIds)`: one transaction ends the running program at the
+  new one's start, inserts it running and makes the routines its days (`program_id`,
+  `program_day` 0…n−1), keeping their exercises, folders and places in the list. A day of
+  another program moves; unknown ids are skipped, and with none left it ends at once rather
+  than run empty. `update(program, dayIds)` saves the editor (name, template, days in order):
+  days taken out go back to the lifter's own (`program_id` and `program_day` NULL), where they
+  were; a running program left with no day ends. `rename`, `resume` (Start again, End
+  program's Undo: the running one ends; one with no day stays ended). From there it is a
+  starter program in every way: Up next rotates through it (`NextWorkout`, unchanged), it has
+  its section, End program, Program details.
+- **Days a week rides on `programs.template_id`.** The task asked for an optional days per
+  week and no column if avoidable; the table has none, and `template_id` is NOT NULL anyway
+  for a program with no template. The lifter's own program is `custom`, or `custom:N` with the
+  days they chose (`Program.customTemplate`, `isCustom`, `daysPerWeek`; 1–7, anything else
+  reads as not set). No starter id starts with `custom` (tested over `StarterPrograms.all`). A
+  build before this one reads it as a template it doesn't ship: no blurb, nothing else changes.
+  It backs up, merges and syncs with the row (`SyncSchema` already carries `template_id`).
+  Shown, not acted on: "Your plan · Up next follows it · 3 days a week" (no-break spaces, so a
+  wrapped subtitle keeps "3 days a week" whole) and in Program details.
+  Up next goes by order, not weekday, and the editor says so. A starter program's editor has no
+  days a week (its template id names its template).
+- **Rejected:** a second table or a Hive entry for the days a week (a migration, or a value a
+  backup restore and sync would split from its program); copying picked routines into the
+  program instead of moving them (Hevy's folders move; a routine in two places would edit as
+  two).
+
+**The program editor (`lib/screens/program_editor_screen.dart`, route `/program-editor`).**
+- New program: "My program" (then "My program 2"…), focused and selected; "Days a week"
+  (optional chips, Not set and 1–7, read as "3 days"); the days, each a routine: "Add routines"
+  (a checklist of every routine not a day already, each saying where it is: "In Summer", "Day 2
+  of Starter Full Body"; ticked ones join in list order) or "New routine" (the builder on a
+  routine called "Day 3" until named; the routine it saves, found by `saveCount` /
+  `lastSavedId` as P7's `newRoutineInFolder` does, is the next day). Days drag by a handle or a
+  long press (`ReorderableListView`, whose Move up/down actions serve screen readers); a tap
+  opens the routine in the builder; Remove takes a day out with Undo ("Took "Pull" out. It
+  stays in your routines."). "Start program" (disabled until there is a day and a name) starts
+  it, with "Up next follows it. <running> ends; its workouts stay in your routines." above.
+  "Or start a ready-made plan" opens the starter plans and closes the editor once one starts.
+- Edit days (a program's ⋯) is the same screen: name, days a week for the lifter's own, days;
+  Save changes; Delete program in the bar. Back with changes asks; discarding a new program
+  says the routines made in it stay in My routines (the builder saved them as it closed).
+- Judgement call: a pushed screen, not a sheet: it opens the builder over itself and holds a
+  reorderable list, and sheets over sheets are what the owner asked to be able to close.
+
+**Where it is made (owner: "i am only able to add a routine").**
+- The Routines page's "+" (iOS header, Android floating button, now labelled "New") asks
+  what to make: an adaptive chooser (`showAdaptiveChooser`, which gained a `message`) with New
+  routine, New program, New folder and "Programs rotate on Home; folders just group routines."
+  It costs New routine one tap; the "Routines" heading below keeps a one-tap New routine. The
+  tooltip and screen-reader label is "New routine, program or folder". The Exercises page's
+  "+" is New exercise as before.
+- Two headings now split the tab: **Programs** (with New program) over the program sections,
+  and **Routines** (with New routine) over the folders and My routines, so a folder no longer
+  reads as one of the programs. With no program the first says "None yet. Programs rotate on
+  Home; folders just group routines." At large text each heading's action is a "+" with that
+  label and the line goes (the "+" menu and the sheets say it): at 200% on 360 × 640 they had
+  pushed the first routine a screen down (the folder and sections tests caught it).
+- The tab's ⋯ has New program first; the empty tab says what programs and folders are and
+  offers Make a program beside Browse starter plans; New folder's sheet says folders only group.
+
+**A program's ⋯:** Program details, Rename (a sheet, the name selected), Edit days, End program
+(its snackbar now has Undo, `resumeProgram`) or, once ended, Start again (asks only when
+another program runs), and Delete program, for a starter program installed or one of the
+lifter's own. Delete is a sheet, not a dialog, because it asks a question: "Keep its routines in
+My routines" (the default) or "Delete its routines too" (their names under it), "Your workout
+history stays either way." Then Undo.
+
+**Routines.**
+- Rename from the ⋯ (`renameRoutine`, a shared `showRenameSheet`), and in the builder the name
+  is the title: 22 pt bold with a pencil ("Rename routine") that focuses it and selects it. A
+  new routine is "Routine N" (the first N not taken, `RoutineNames.suggest`; ux.md §5.12's
+  default), focused and selected so the first thing typed names it, saved under that name if
+  the lifter doesn't. An untouched new routine still closes without asking.
+- **Delete asks nothing; Undo is the way back** (the ⋯, a swipe left on the card, the
+  builder's Delete). Judgement call against "confirm only if it has history? Hevy: confirm
+  sheet": nothing is lost either way (its workouts stay, and Undo brings the routine back
+  exactly), and a confirm before an Undo is two steps for one decision. The confirm stays where
+  a choice is asked (Delete program) or nothing can bring it back.
+- The swipe is a `Dismissible` (end to start, white on a red that keeps 5.5:1) inside each
+  section's reorderable list; a long press still drags. `RoutineStore.delete` takes the card
+  out of the list before anything is written (a dismissed card must not be built again), and
+  `RoutineFolders.deleteRoutine` starts keeping an emptied folder in the same synchronous step.
+
+**Undo, exactly (`RemovedRoutines`, `RoutineRepository.deleteForUndo` / `restore`,
+`ProgramRepository.deleteForUndo`).** A delete reads, in its transaction, the routines' rows,
+their items' rows (targets, ranges, warm-ups, per-set rest, → Next, rule, plan, every column),
+which workouts named them, the list's order, the program's row and the days it keeps, and which
+running program it ended (a last day's delete, now in the same transaction). Restore, in one
+transaction: the program as it was; each routine at its old place (after the routine it came
+after then, the nearest still there; first if none), with its folder and program day; its items
+(one whose exercise was deleted since is skipped, as the foreign key would refuse it); the
+workouts' link (only where it is still NULL); the kept days back on the program; the program
+the delete ended running again; then only the newest program runs (`endAllButNewestIn`) and
+each program touched is numbered 0…n−1 again in list order. A program deleted since leaves a
+restored day as the lifter's own. What is back already is skipped, so a second Undo changes
+nothing. History is never deleted: after a delete and an Undo, `HistoryStore.reread` reads
+those workouts back (one by one through `applyFinished`, or the whole history once past 30), so
+a workout's routine link reads true at once without reading every set of a long history.
+
+**The shared helpers, for the next chunks and p8ui to adopt at the merge.**
+- `showUndoSnack(messenger, message, undo:, undone:, failed:, margin:)`
+  (`lib/widgets/undo_snack.dart`): replaces the snackbar showing, stays 6 s
+  (`kUndoDuration`) or until dismissed while a screen reader is on
+  (`MediaQuery.accessibleNavigation`), says `failed` when the Undo throws, and takes a margin
+  for screens whose Save sits at the bottom of the body. The messenger is taken before a route
+  pops, so the Undo shows on the screen underneath.
+- `showRenameSheet` (`lib/widgets/rename_sheet.dart`): one field, its text selected, the
+  problem under it, Save waiting until it can, a failure shown in the sheet.
+- The new sheets go through `showGlassSheet`, so the close (X) a later chunk adds there reaches
+  them too.
+
+**Tests changed (none deleted).** `routines_screen_test` and `platform/adaptive_test`: the "+"
+is "New" with the create menu (CupertinoActionSheet on iOS, its three items checked);
+`onboarding_flow_test`: "no keyboard, ever" holds until Build my routine opens the builder,
+where the new routine's name has the focus; `integration_test/demo_script_test.dart` (the "+"
+label) and `integration_test/p7b_folders_files_flow_test.dart` (New folder's longer line; the
+sheet's New routine, as the tab's heading has one too), not run here.
+
+**Tests added (39).**
+- `test/db/program_management_test.dart` (14): create (order, the running one ended, days a
+  week, a day moved from another program, folders and places kept); unknown ids, an empty
+  program ended, a blank name; update (rename, days a week, reorder, add, take out, all out
+  ends it); rename and resume; routine rename at once and a blank one refused; delete at once
+  and Undo exactly (every items column, folder, place after a reorder, the workouts relinked,
+  sets untouched, a second restore a no-op); places at the start and middle; a last day ending
+  the program and Undo running it, days renumbered; an exercise or program deleted since;
+  program delete keeping routines and Undo; with routines (workouts kept, unlinked, then every
+  row back); Undo after another program started; a starter program; an unknown id.
+- `test/screens/program_editor_test.dart` (11): New program from the "+" end to end (name
+  focused and selected, days a week, Add routines, a new routine as "Day 3", a drag, Start, the
+  section's subtitle, Home's Up next round three days and again); the Programs heading, its
+  line, the ⋯ entry and Start disabled with no day; Edit days (Remove with Undo, a drag, back
+  asks, Save, the day out the lifter's own); Delete program both ways with Undo and history;
+  a starter program deleted with its routines and back; Rename, End program's Undo, Start
+  again; discarding a new program; 200% text on Android and iOS; the tap-target and label
+  guidelines; the named route and its argument.
+- `test/screens/routine_manage_test.dart` (8): Rename from the ⋯; the builder's default name,
+  focus and pencil; Delete from the ⋯ with Undo (exercises, rest, folder, place, history);
+  a swipe; the builder's Delete; a program's last day and its Undo; `showUndoSnack` with a
+  screen reader (no time-out, a failed Undo) and without (time-out, `undone`); the guidelines.
+- `test/models/custom_program_test.dart` (4): the template form both ways, starter ids never
+  custom, `ProgramNames`, `RoutineNames`.
+- `test/services/backup/program_merge_test.dart` (+1): a custom program, renamed with a day
+  taken out, through restore and merge: every row, running, days in order, days a week, the
+  day out the lifter's own, a folder kept, Up next on day 1.
+- `test/state/history_store_test.dart` (+1): `reread` one by one (no full read, ids once),
+  and the whole history past the limit.
+
+**Lecture concepts used here** (best fit only): a named route with an argument read once (the
+editor, as the builder), `ReorderableListView`, `Dismissible`, `RadioGroup` with
+`RadioListTile.adaptive`, `CheckboxListTile.adaptive`, `ChoiceChip`, a `SnackBar` action, and
+the adaptive chooser (CupertinoActionSheet / SimpleDialog).
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2697 passed, 0 failed (the 2658 at
+`merged-p5b` and the 39 above). `DemoSeeder` (`demo_seeder_test`) and `test/layout_test.dart`
+pass. The Routines tab with and without a program, the "+" menu, the editor (new, with days,
+a day taken out), Add routines, the program ⋯, the delete sheet, the swipe and the builder's
+title were rendered at 360 × 740 with the app's fonts and looked over (a temporary capture
+test, removed); the subtitle's wrap was changed after it. Not run: the integration tests (two
+were updated) and device builds (manual-steps.md, "UX round 1").
+
+## UX round 1, chunk ux1b-builder-sheets-undo-reorder: the builder, sheets, Undo, reordering
+
+The owner's feedback again (the release build on their iPhone): "i should be able to add
+exercise while seeing the routine at the top not only at the bottom … there should be an x to
+close any bottom sheet. there should be an undo for removing anything i think. the moving of
+exercises position could be more smooth and better." Hevy (`hevy-reference.md` H10, H11, H16,
+§3.1) for the interactions. No schema change, no migration; the thumbnails and the exercise
+images are a later chunk's.
+
+**Add exercise at the top.**
+- The builder: the bar's "+" ("Add exercises", always in reach however far the list is
+  scrolled) and a "+ Add" beside "Exercises (8)" under the routine's name (read "Add
+  exercises"; its visible word is "Add" because the heading says what, and so the bottom
+  button stays the one "Add exercises" text). With no exercises only the bar's and the bottom
+  button show: the bottom one is right under the name then. Picked exercises go at the end, as
+  Hevy's do and as from the bottom; from the top the first of them scrolls into view.
+- The workout: the empty state's Add exercise was already at the top. Before the first set a
+  **freeform** workout also has "+ Add exercise" above its first card (in the rest-alert slot,
+  which already holds its place after the first set until scrolled away, so nothing moves).
+  **Judgement call:** not a routine's workout. The line costs its first card a set row, and
+  §7.6's budget (5 rows idle, 4 resting at 360 × 640, `session_layout_test`) is the owner's
+  acceptance; a header "+" would leave the title about 90 dp at 360 dp. Each card's ⋮ has "Add
+  exercise below" (H11, review C11), the top-of-the-list way in for a routine.
+- The builder's list is a `CustomScrollView` now (the name and the rest panel are box slivers,
+  built off screen as the old `ReorderableListView`'s header and footer were, so a check made
+  with the name scrolled away still shows on it).
+
+**The X on every sheet.** `showGlassSheet` moved to `lib/widgets/glass_sheet.dart` (re-exported
+by `common.dart`, so no import changed) with `GlassSheet`, the panel, and `SheetCloseButton`: a
+48 dp IconButton with a 32 dp disc, tooltip and screen-reader "Close", at the top trailing
+corner (`PositionedDirectional`, so top left right to left), on the grabber's line, popping with
+`maybePop` so a sheet that asks before closing still asks. Content starts 8 dp lower than before
+(at 40 dp), and the X reaches only that far into it, beside a title. Drag-to-dismiss, the
+grabber and the dimmed tap-to-close stay. Every bottom sheet already went through
+`showGlassSheet` (ux1a's new ones too), so all of them have it; a test reads `lib/` and fails on
+any `showModalBottomSheet`, `showBottomSheet`, `showCupertinoModalPopup`, `showCupertinoSheet`,
+`DraggableScrollableSheet` or `BottomSheet(` elsewhere. **The one exception:** the iOS action
+sheet of `showAdaptiveChooser` (the "+" menu, Take photo / Choose photos): iOS's own pattern,
+whose Cancel is its close. p8ui's new sheets get the X by opening through `showGlassSheet`; a
+sheet that isn't a modal bottom sheet can use `GlassSheet` directly.
+
+**Undo for every removal.** `showUndoSnack` (ux1a's) is the one way, now:
+- **5 s** (`kUndoDuration`; ux1a had 6, the chunk's brief says 5), or no time-out while a screen
+  reader is on; read as it appears (the snackbar is a live region, tested) with Undo a button.
+- Two ways to make a removal undoable, and each caller picks one: **put it back exactly** (the
+  removal happens at once; Undo re-inserts a snapshot with the same ids and place), or **make it
+  real later** (new `commit:`: the removal only hides the thing; `commit` runs once the
+  snackbar closes without Undo, timed out, swiped, or replaced by the next one; if the app
+  closes first the thing stays hidden, never lost). A tap on Undo never commits, whatever
+  reason the snackbar then closes with (its `undone` line hides it again: that was a bug the
+  tests caught).
+- `UndoBanner`: the same line inside a sheet, whose barrier covers the screen's snackbars (5 s,
+  waits for a screen reader, a live region, a 48 dp Undo).
+
+Where it is used:
+- **Builder:** Remove exercise (it had none) and remove set (it had a raw snackbar). The removed
+  draft is kept whole until the snackbar closes and goes back where it was, rows, warm-ups,
+  rest, edits and item id and all; removing an exercise replaces its set's Undo with its own.
+  The snackbar sits above Save, and goes when the builder closes (an Undo there would put
+  something into a routine no longer open).
+- **Workout:** Remove exercise now asks nothing (H10's "confirm when it has logged sets" gives
+  way to the owner's Undo; ux1a's rule: no confirm where Undo brings everything back).
+  `ActiveSessionController.takeOutExercise` / `restoreExercise` (`RemovedExercise`): its
+  place, the `SessionExercise` itself (plan, row tokens, values set, rest, progression), its
+  sets back in the database with their ids, types, ratings and log times
+  (`SessionRepository.restoreSets`), the order they were logged in, and the focus if it had it
+  and still has a row to do. An Undo before the delete is written waits for it; a failed delete
+  puts it back by itself (as before); a failed restore takes it out again; one added again
+  since is refused ("Back Squat is in the workout again."). `removeExercise` stays, as the same
+  without the snapshot. Remove set goes through `showUndoSnack` (it had a raw snackbar).
+- **Folder:** Delete folder now asks nothing. `RoutineFolders.deleteForUndo` / `restore`
+  (`RemovedFolder`): its routines filed back at their places in the list (one deleted since
+  stays gone, one made since stays first), its place among the folders, its collapse state and
+  whether it was kept (an empty folder comes back too).
+- **Progress photo:** no question; `ProgressPhotoStore.remove` takes the record out and keeps
+  the file, `restore` puts the record back (note and date), and `purge` (the commit) deletes the
+  file once nothing uses it. A photo's note cleared has Undo too.
+- **Goal:** no question; `GoalStore.restore` inserts the same row.
+- **Custom exercise:** Delete is hide, then Undo; the row is deleted on commit (a row deleted
+  can't come back with its id and links). Used meanwhile, it stays hidden. Delete while
+  something uses it still offers Hide, as before.
+- **A note cleared:** closing the notes sheet or the details sheet with the note emptied, once
+  that save is done, says "Cleared the note for Back Squat" with Undo, which writes it back
+  (`offerClearedNoteUndo`).
+- **History:** deleting a whole workout keeps its question (it goes to Recently deleted) and
+  its snackbar is `showUndoSnack`'s. Deleting a set asks nothing now: `HistoryStore.deleteSet`
+  returns `RemovedHistorySet`, and `restoreSet` puts the entries back with their ids and the
+  later sets' numbers; the Undo shows in the workout's sheet (`UndoBanner`). The workout's
+  only set takes the workout to Recently deleted, both sheets close, and the snackbar's Undo
+  brings it back.
+- Not present on main: supersets, body measurements (p8ui adopts the helper at the merge). A
+  program's day taken out in the editor had Undo already (ux1a).
+- **Kept as questions** (nothing could bring them back, or they ask a choice): Discard an
+  unfinished workout (its sets are deleted for good; Hevy asks too), Merge into…, Delete for
+  good in Recently deleted, Delete program's keep-or-delete sheet, a backup restore, the
+  account deletes.
+
+**Reordering (`lib/widgets/exercise_reorder.dart`).**
+- `ExerciseReorderHost` wraps a screen's list of full cards. A long press on a card's header
+  (`ReorderGrip`; Hevy's) or a drag on the builder's handle (`ReorderHandle`, 44 × 48 dp, at
+  once) turns the cards into one line each (`CompactReorderList`: thumbnail, name, "3 sets" or
+  "1 of 3 sets logged", ≡), with the pressed one lifted under the finger **in the same
+  gesture**: the pointer is handed from the card to the lines' `SliverReorderableList`
+  (`startItemDragReorder` with a down event for the same pointer where it is now, and the
+  pointer's new arena closed at once, as the card's long press won the old one). Where the
+  lines can't scroll that far, room is made at their top or bottom for that drag, so the line
+  still starts under the finger.
+- While dragging: a lifted proxy (up to 8 dp of shadow, 3% larger, no growth with reduced
+  motion), the others making way (the list's own 250 ms animation), a selection haptic at each
+  new place (worked out from the finger by the list's own halfway rule, also as it scrolls by
+  itself), the list's edge auto-scroll (no drag boundary, which would have stopped it), a
+  medium haptic on the lift and a light one on the drop; the drop eases in, the cards fade back
+  (180 ms) and the moved card scrolls into view. In the workout the lines end above the set
+  dock (the MediaQuery's bottom padding), where they scroll by themselves.
+- **No jank:** the full cards stay built offstage (state and scroll offset kept) and are not
+  rebuilt while a line moves (a test counts their rebuilds over a drag of 12: none); only the
+  fixed-extent lines draw. `integration_test/reorder_perf_test.dart` measures frames on a
+  device (manual step).
+- **A screen reader and a keyboard:** each builder card, and each workout card's ⋮ (one merged
+  node with the button), carries Move to the start / Move up / Move down / Move to the end (the
+  list's own words), announced as "Bench Press moved to 3 of 12", the card then brought into
+  view; the lines have the list's actions. Alt+↑ / Alt+↓ on a focused builder handle or sheet
+  line move it, and a focused handle keeps its card built when a move takes it off screen.
+  The long press is left out of the semantics tree (the Move actions do it there), so the
+  header's own nodes read as before.
+- The workout's ⋮ › Reorder exercises sheet uses the same lines, dragged by the handle at once
+  or by a long press, with the ticks.
+- **Rejected:** collapsing the cards in place inside one list (the drag's gap and item size
+  are measured at its start, so a card shrinking under the finger leaves a full-card gap), and
+  a reorder mode entered first and dragged second (two gestures, which the owner called not
+  smooth).
+
+**Shared, for p8ui at the merge:** `showGlassSheet` / `GlassSheet` / `SheetCloseButton`
+(`glass_sheet.dart`), `showUndoSnack` with `commit` and `UndoBanner` (`undo_snack.dart`),
+`ExerciseReorderHost` / `ReorderGrip` / `ReorderHandle` / `ReorderActions` /
+`CompactReorderList` (`exercise_reorder.dart`).
+
+**Tests changed (none deleted).** `routine_builder_card_test` (removing the exercise replaces
+its set's Undo with its own), `routine_builder_test` and `routine_builder_rest_test` (the list
+by its key, no longer a `ReorderableListView`), `session_menu_test` (the Reorder sheet's line;
+Remove exercise without a question, with Undo), `screens/routine_folders_test` (Delete folder
+with Undo, and its 200% iOS check), `progress_photos_screen_test` (Delete with Undo, the file
+kept until the snackbar goes), `trends_goal_test` (Delete with Undo), `data_ownership_test`
+(a custom exercise's Delete hides with Undo; a workout's only set with Undo), and
+`integration_test/p7b_folders_files_flow_test.dart` (Delete folder with Undo; not run).
+
+**Tests added (45).**
+- `test/screens/exercise_reorder_test.dart` (12): 12 exercises lifted by a long press (lines,
+  cards offstage, the lift haptic, three ticks for three places, no card rebuilt, the proxy one
+  line high under the finger, the drop haptic, the cards back with the moved one in view, the
+  saved order); edge auto-scroll taking the first to the end; the handle at once; a long press
+  let go without a move; Move up / Move down with the announcement; Alt+↓ / Alt+↑; one
+  exercise has nothing; 200% text; the workout's long press (the lines above the dock, two
+  ticks, the finish's order), a logged set staying with its card, the ⋮'s Move actions, the
+  Reorder sheet's long press and its X.
+- `test/widgets/glass_sheet_test.dart` (7): the X (48 dp, "Close", top trailing, beside the
+  grabber, closes), drag and barrier still close, a sheet that asks still asks, right to left,
+  200% text, the app's own sheets, and the audit of `lib/`.
+- `test/widgets/undo_snack_test.dart` (8): 5 s, commit once on time-out, Undo never commits,
+  the next removal commits the last, a failed Undo and a failed commit, a screen reader (live
+  region, no time-out), and `UndoBanner` (live region, 48 dp, its time, a screen reader).
+- `test/screens/routine_builder_undo_test.dart` (5): the bar's and the heading's Add, adding
+  from the top of a 10-exercise routine (at the end, in view), a removed exercise back exactly,
+  the Undo going with the builder, a removed set above Save.
+- `test/screens/workout_add_top_test.dart` (2): a freeform workout's top Add until the first
+  set (nothing moving), and none in a routine's workout.
+- `test/services/active_session_layout_test.dart` (+4): `takeOutExercise` / `restoreExercise`
+  exactly (place, table, ids, log order, a second Undo), Undo before the delete and a failed
+  delete, a failed restore and one added again, the focus.
+- `test/state/routine_folders_test.dart` (+2), `test/state/progress_photo_store_test.dart`
+  (+1), `test/state/history_store_test.dart` (+1), `test/screens/data_ownership_test.dart`
+  (+1: a set's Undo in the workout's sheet), `test/widgets/exercise_details_sheet_test.dart`
+  (+1) and `test/screens/session_menu_test.dart` (+1): a cleared note's Undo in both sheets.
+
+**Lecture concepts used here** (best fit only): `SliverReorderableList` with a
+`proxyDecorator`, gesture recognizers and the gesture arena, `InheritedWidget`, `Offstage`,
+`AutomaticKeepAliveClientMixin`, `CallbackShortcuts` / `Focus`, `CustomSemanticsAction`,
+`SnackBarAction` and `ScaffoldFeatureController.closed`, `HapticFeedback`.
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2742 passed (ux1a's 2697 and the 45
+above). `DemoSeeder` and `test/layout_test.dart` pass, and `session_layout_test`'s §7.6
+budget. The builder (top, the lines mid-drag in both themes, the Undo above Save) and the
+sheets (the menu at 200%, the set-type sheet) were rendered at 360 × 740 with the app's fonts
+and looked over (a temporary capture test, removed); the lines' name was given more room after
+it. Not run: the integration tests (one updated, one added) and device builds (manual-steps.md,
+"UX round 1 (chunk ux1b …)").
+
+## UX round 1, chunk ux1c-thumbnails-demo-media: exercise thumbnails and demo media
+
+The owner's feedback (the release build on their iPhone): "the icons of training look weird and
+not related to the training. the gif can we use the white and gray known videos for the
+exercises?" No schema change, no migration; nothing of the program, builder or Undo work changes.
+
+**Thumbnails (`lib/widgets/exercise_thumb.dart`, moved out of `common.dart`, which re-exports
+it, so no import changed).** The Material muscle icons (a runner for legs, a meditating figure for
+core…) are gone, and `ExerciseThumb.iconFor` with them; nothing else used it. `resolveThumbnail`
+picks the first of these, and only what is on the phone counts, so a list never waits:
+1. the lifter's machine photo (it always wins, as before);
+2. the demo pack's still (below), its own `thumbnail` or an animation's first frame;
+3. the exercise's first demo frame bundled with the app (`assets/demos/`, the 54 starter
+   exercises);
+4. the same frame downloaded before (`DemoService`'s folder: a routine's exercises are
+   prefetched at launch, a demo opened once keeps its frames);
+5. the pictogram (below).
+- A still is decoded at the thumbnail's size (`ResizeImage` by height, so a 48 dp tile on a 3×
+  phone decodes 144 px, not 480), `BoxFit.cover`, fading in the first time it decodes (at once
+  from the cache, never with Reduce Motion), with the pictogram as its `errorBuilder`.
+- **Cropped on the figure:** free-exercise-db's photographer centres the lifter, so the square
+  crop of a 3:2 frame is the centre. Checked on a contact sheet of all 54 bundled start frames
+  with the crop marked: the lifter is inside it in every one (Face Pull is the most off-centre,
+  still in). A frame-difference heuristic (where the lifter moves between the two frames) was
+  tried on the bundled frames and rejected: machines and bars move too, and it pulled Seated
+  Calf Raise's crop onto the machine. A pack's entry can set its own crop (`focus`).
+- **Downloads in the background, never in the way.** With no picture on the phone the
+  thumbnail shows the pictogram and asks `DemoService.fetchThumbnail` for the first frame only
+  (the end frame waits for the demo itself): three at a time, the newest asked first, at most 24
+  waiting (a fast scroll through 866 exercises fetches what is on screen, not all it passed); a
+  network error pauses thumbnail downloads for 2 minutes and clears the queue (a gym with no
+  signal doesn't retry on every scroll); a file the server refused (404) is not asked again this
+  run, though the demo's Try again still asks. `DemoService.downloads` ticks when a file lands
+  and a thumbnail showing its pictogram rebuilds onto the photo. About 64 KB a frame. It is on in
+  the app (`DemoService.init`) and off by default (`DemoService(dir, client)`), so the 2742
+  existing tests download nothing unasked; `DemoService.withOptions(fetchThumbnails: true)`
+  turns it on. **Judgement call:** against "cached-or-fallback" only, which would have left most
+  of the library as pictograms forever (P2's reason for not using frames as row thumbnails at
+  all: a list that mixes photos and icons); fetching what the lifter looks at fills it in once.
+- A download whose answer is a web page (`text/html`: a captive portal's sign-in answering 200)
+  is refused rather than kept as a frame forever. No `content-type` (the tests' mocks, some
+  CDNs) is accepted.
+- **Semantics:** an image named after the exercise, as the brief asks, except where the name is
+  read beside it (`excludeFromSemantics`: the library and picker rows, the swap sheet, the
+  reorder lines, the PR toast, History and Trends), so the name isn't read twice. The builder
+  card's thumbnail button said "Machine photo for Back Squat" but opened the details sheet; it
+  says "Details for Back Squat" now, as the workout card's (ux.md §5.12's fix), excluding its
+  child.
+- **Where they show:** everywhere `ExerciseThumb` already was (library and picker rows, builder
+  and workout cards, the reorder lines, Switch exercise, the PR toast), and now also by each
+  exercise's name in History's workout sheet (32 dp) and leading Trends' Personal records and
+  Best sets rows (36 dp; the trophy and star stay for an exercise no longer in the library).
+  Rendered at 360 × 740 in both themes and looked over (a temporary capture test, removed).
+
+**The pictogram (`lib/widgets/muscle_pictogram.dart`).** A `CustomPainter` lifter with the same
+shapes as the Browse by muscle art (`tool/art/muscle_art.py`'s 100 × 100 figure), so a
+thumbnail and the grid draw one figure. `PictogramView.of` lights the exercise's primary muscle
+(free-exercise-db's names; all 17 in the library are mapped) on the side that shows it:
+quadriceps from the front, hamstrings, glutes, calves, triceps and the back from behind. A custom
+exercise without muscles goes by its group. `EquipmentHint` draws what it is done with: a
+barbell or EZ bar across the hands, dumbbells or a kettlebell in them, a cable tower, a weight
+stack, a band under the feet, a medicine ball, an exercise ball, a foam roller; nothing for
+bodyweight and Other.
+- **Colours:** its own opaque tile (the theme's base on the dark palettes, near-white strong
+  glass on Chalk), so the contrast holds on any surface; the figure faint and opaque (overlapping
+  shapes don't darken); the highlight the muscle's plate colour where that reads at 3:1 on the
+  tile, otherwise a shade of it (a lighter blue on dark; gold, a deeper green and steel greys on
+  Chalk, where the yellow plate is 1.6:1); the equipment in tertiary ink. Tested on every palette,
+  dark and Chalk: highlight and equipment at least 3:1 on the tile, the highlight at least 1.8:1
+  against the figure. Strokes stay at least 1 dp at the reorder lines' 32 dp.
+- The rim stays the plate colour, as before. The pictogram is decorative to a screen reader.
+
+**Demo media (`lib/services/demo_media.dart`): the player is media-agnostic.**
+- `DemoMedia` is sealed: `DemoFrames` (stills in turn; the dataset's start and end photos are
+  this, the default), `DemoAnimation` (a GIF, animated WebP or APNG, which `Image` plays itself)
+  and `DemoVideo` (an MP4, muted and looping). Each has its box's aspect ratio, an optional
+  `thumbnail`, a crop `focus` and whether it is the pack's. Their files are `DemoSource`s:
+  `DemoAsset` (in the app) or `DemoDownload` (a URL, kept on the phone at a cache path once
+  down). `DemoService.mediaFor(e)` lists what to try, the pack's first, then the frames.
+- **`DemoPack`, the manifest** (`assets/demo_pack/manifest.json`, listed in `pubspec.yaml` and
+  shipped empty): exercise id → a file name (the kind from its extension) or an object (`file`
+  or `frames`, `thumbnail`, `kind`, `aspectRatio`, `focus`), plus the pack's `name`, `credit`
+  (shown under its demos), `licence` (added to the licence page) and `baseUrl`. A file is the
+  bundled asset `assets/demo_pack/<file>` when the app has it (the `AssetManifest`), otherwise
+  downloaded from `baseUrl` (or an `https://` address) into `demos/pack/`, which iCloud already
+  skips. Refused and reported, the rest still loading: paths that leave the folder, `http://`,
+  WebM (no iPhone plays it), unknown extensions, a bad box or crop, more than 8 frames. A newer
+  `format` is ignored whole; `DemoPack.load` never throws (a broken pack can't stop the app
+  starting).
+- **`ExerciseDemo`** plays the first option on the phone; with none it downloads them in turn
+  (the dataset's start frame from the web meanwhile, a spinner for a pack's file); a pack demo
+  not downloaded yet lets the bundled photos play now and comes down in the background for next
+  time; offline with nothing, the same "Connect to the internet once" box. Frames as before
+  (looped, a tap pauses, side by side with Reduce Motion). An animation: a tap pauses it on the
+  frame it is on (its `TickerMode`); with Reduce Motion it waits on its first frame until played
+  (`Image` holds animations still under `disableAnimations`, so a played one gets a
+  `MediaQuery` that lets it move). A video: looping and muted set before it opens (no sound, no
+  stop at the end), `mixWithOthers` so the lifter's music keeps playing, a tap pauses, Reduce
+  Motion waits, "This demo couldn't play." if the file won't open, disposed with the sheet. A
+  square animation or video is at most 360 dp tall on a wide sheet; the frames' box is as before.
+- `prefetch` and the onboarding plan's "Downloading how-to pictures" cover the pack's files
+  (media and thumbnail) for exercises that have them, instead of the photos they replace.
+- **`FirstFrameImage`** (`lib/widgets/first_frame_image.dart`): an `ImageProvider` that decodes
+  only an image's first frame, at a target height, and disposes the codec: a pack animation's
+  still in a list without decoding (or playing) the whole GIF per row.
+- **Not done, on purpose (licensing):** no third-party animation is added or downloaded. The
+  white-and-grey 3D exercise animations the owner means are commercial (Gymvisual's, and
+  ExerciseDB's GIFs on its paid plans); they need a licence that allows them in a published
+  app. `docs/plan/manual-steps.md`, "Adding a licensed demo pack", says how to drop one in, and
+  `tool/demos/pack_manifest.py` writes the manifest from a CSV (exercise id or name → file),
+  checking names, files, formats and the bundled size.
+
+**New dependency: `video_player: ^2.11.1`** (the Flutter team's plugin; 2.11.1 resolves on
+Flutter 3.47.6, iOS 13+ and Android API 24+, within the app's 15.0 and Flutter's minimum).
+**Why:** the brief asks for MP4 packs to drop in without code changes, and Flutter has no video
+decoder of its own (`Image` covers GIF and WebP). It adds ExoPlayer to the Android build and
+AVPlayer (the system's) on iOS; nothing plays a video until a pack is added. A debug APK and an
+iOS simulator app were built with it (`flutter build apk --debug`, `flutter build ios --simulator
+--debug`): on iOS it comes in as a Swift package, as the other plugins do, and nothing in `ios/`
+changed. Dev only: `video_player_platform_interface`, for the fake platform in the video test.
+**Rejected:** a WebView or a GIF-only pack (MP4 packs are the common licensed form and far
+smaller than the same GIF), and converting packs to frames at build time (loses the motion the
+owner asked for).
+
+**For p8ui at the merge:** its exercise detail screen can show `ExerciseDemo` as it is (its How
+to tab) and `ExerciseThumb` anywhere an exercise is listed, with `excludeFromSemantics` beside the
+name. Its muscle map can reuse `PictogramView` (muscle → side and parts) and the highlight
+colours (`MusclePictogram.highlightOf`), or the other way round; one figure for both would be
+best.
+
+**Tests changed:** none. **Tests added (51):**
+- `test/services/demo_pack_test.dart` (8): the shipped empty manifest; kinds by extension;
+  bundled, `baseUrl` and `https` sources and their cache paths; the object form (frames, a
+  thumbnail, the box, the crop, `kind`, credit, licence); every refusal reported with the rest
+  kept; a bad `baseUrl`; a newer format; `load` never throwing.
+- `test/services/demo_service_media_test.dart` (8): the order of an exercise's demos; what a
+  thumbnail can show without waiting; prefetch taking the pack's files instead of the photos; a
+  captive portal's page refused; no downloads unless asked; the first frame only, once, with a
+  tick; three at a time, the newest first, a fast scroll trimmed; the offline pause and a refused
+  file never asked again (the demo's Try again still asks).
+- `test/widgets/exercise_thumb_test.dart` (9): the resolution order; a bundled frame (provider,
+  decode height, crop, semantics, size, no request); offline (the pictogram at once, one request,
+  then none); no downloads by default; a frame landing replacing the pictogram; the machine photo
+  and its badge; a pack animation's first frame and crop; read once beside its name; no
+  services.
+- `test/widgets/muscle_pictogram_test.dart` (13): muscles to sides and parts, two muscles, the
+  group fallback, every library muscle drawn; every equipment type's hint; contrast on all six
+  palettes; painting every combination at 32–48 dp in both themes; `shouldRepaint`.
+- `test/widgets/exercise_demo_media_test.dart` (8): a two-frame GIF; an animation playing,
+  pausing, credited, square; Reduce Motion; a pack demo not downloaded (the bundled photos play,
+  it downloads); nothing anywhere (pack, then photos, then offline); an MP4 through a fake
+  `VideoPlayerPlatform` (muted and looping before it opens, mix with others, pause, the box,
+  disposed); Reduce Motion and a file that won't play; `FirstFrameImage`.
+- `test/screens/exercise_thumbnails_test.dart` (5): the library (photo, pictogram, the name read
+  once), the builder card ("Details for", opens the demo), the workout card, History's sheet and
+  Trends' records, on the real library.
+
+**Lecture concepts used here** (best fit only): `CustomPainter`, sealed classes with pattern
+matching (`switch` on `DemoMedia` and `DemoSource`), an `ImageProvider` of our own,
+`ValueListenableBuilder`, `TickerMode`, `FutureBuilder`, a plugin behind a platform interface
+(faked in the test).
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2793 passed, 0 failed (ux1b's 2742
+and the 51 above). `DemoSeeder` and `test/layout_test.dart` pass. Thumbnails (every group and equipment
+at 48 and 32 dp, the bundled photos), the library, the builder, History's sheet and Trends'
+records were rendered at 360 × 740 in both themes and looked over (temporary capture tests,
+removed). The debug APK and the iOS simulator app build. Not run: the app on a phone or a
+simulator (manual-steps.md, "UX round 1 (chunk ux1c …)").
+
+## UX round 1, review fixes (two adversarial reviews of ux1a–ux1c, 18 findings)
+
+Each finding was checked against the code first. An interrupted earlier attempt had already
+fixed some (marked "already in the tree"); this pass finished them and the rest. No schema
+change, no migration, nothing in `lib/services/cloud/` (P9 is being built in parallel; see the
+sync item below).
+
+**Fixed.**
+- **The sheet's X over the first row's controls (two findings).** Already in the tree:
+  `GlassSheet` starts its content under the X's 48 dp (`GlassSheet.contentTop`), so a control at
+  the end of a sheet's first row (the details sheet's ★ and ⋯) takes its own taps, its top edge
+  too. Tests: `glass_sheet_test` ("a band of its own") and `exercise_details_sheet_test` (the
+  ★'s top edge toggles it, the sheet stays).
+- **The builder's drag handle 44 × 48 dp.** Already in the tree: 48 × 48 (`ReorderHandle.size`),
+  asserted in `exercise_reorder_test`.
+- **"Add routines" in Edit days left out a day taken out.** Already in the tree: the picker lists
+  every routine not a day now; one taken out here reads "Taken out of PPL". Test:
+  `program_editor_test`.
+- **The Routines heading missing with only programs.** Already in the tree: appended after the
+  program sections, "None of your own yet. Routines you make, and folders, go here.", with its
+  one-tap New routine. Test: `program_editor_test`.
+- **A screen's Undo outliving it (the builder after two quick removals; the program editor
+  after Discard), and the screen-reader crash closing the builder.** `ScreenUndo`
+  (`undo_snack.dart`, for p8ui's screens too) remembers the screen's newest Undo only (an older
+  one closing never clears it). `dismiss()` runs in the screen's own ways out (Save, Discard,
+  Delete, a starter plan started) before the pop, in the event handler, so a screen reader's
+  synchronous hide never lands in a locked tree; `disposeLater()` covers any other way out after
+  the frame. `dismiss` takes away only its own snackbar: it reads the snackbar's animation (its
+  content finds its `SnackBar`), hides it while it is up, drops it while it is still queued, and
+  leaves alone a message that has taken its place ("Saved PPL.", the starter plan's). Tests:
+  `routine_builder_undo_test` (+3: two removals then Save; Save with a screen reader on; the
+  route removed some other way), `program_editor_test` (+1: Discard, then Save keeping its own
+  message), `undo_snack_test` (+3).
+- **History's set Undo off screen on a long workout.** `UndoBannerSlot` (`undo_snack.dart`)
+  puts a sheet's `UndoBanner` at its bottom edge, over the content as a snackbar sits over a
+  screen (elevation 6): in view however far the sheet is scrolled, and nothing moves under the
+  finger when it comes or goes. History's workout sheet and the details sheet use it; p8ui's
+  sheets can. Test: `data_ownership_test` (+1: 20 sets, set 18 deleted, the banner in view at the
+  bottom, nothing moving when it goes, Undo).
+- **Remove photo (machine photo) had no Undo; a replaced photo was deleted at once.** "Make it
+  real later": `LibraryStore.replacePhoto` takes the photo off (or puts the new one on) and
+  moves the old file aside (`PhotoService.setAside`, into `documents/machine_photos_removed`,
+  outside the folder a backup or Auto Backup carries); the sheet's `UndoBanner` ("Photo
+  removed" / "Photo replaced") puts it back (`restorePhoto`, deleting a photo put on since); the
+  file is deleted when the banner goes, the sheet closes, or a new photo replaces the pending
+  one (`forgetPhoto`, kept while an exercise still shows it). `PhotoService.init` empties the
+  folder at launch, so an Undo cut short by the app closing still deletes; "Erase all data"
+  empties it too. Tests: `exercise_details_sheet_test` (+4).
+- **A deleted progress photo orphaned on disk (and in backups) if the app closed during its
+  Undo (two findings).** `ProgressPhotoStore.remove` now moves the image aside into
+  `documents/progress_removed` (not when another record shows the same file); `restore` moves it
+  back, then writes the record; `purge` deletes it; `open` (every launch) and `clear` empty the
+  folder. So a photo deleted never sits in `progress/`, which the backup file and the phone's
+  device transfer carry whole, and one whose Undo never went is deleted at the next launch.
+  The second finding's other fix, a `DirectoryBackupSection` filter for files with no record,
+  is not needed: no deleted photo's file is in that folder any more. The old confirm's privacy
+  line is back, in the snackbar: "Photo deleted. Backups made before now still have it."
+  (`kPhotoDeletedMessage`). Both folders are in `AppStorage.entries`. Tests:
+  `progress_photo_store_test` (+2: reopened without a purge, a shared file), the screen test.
+- **No test for a progress photo's cleared note.** `progress_photos_screen_test` (+1): cleared,
+  "Note cleared", Undo puts it back; cleared again and left past `kUndoDuration`: still cleared.
+- **Remove exercise mid-workout hard-deleted its logged sets at once.** Now "make it real
+  later": `takeOutExercise` takes it out in memory only and keeps it in a list of removals;
+  `commitRemoval` (the snackbar's `commit`: timed out, swiped, replaced, the workout minimised)
+  deletes its sets, putting it back if that fails; `finish` commits whatever is left first, so
+  none of its sets is saved, and `discard` drops the list. Undo (`restoreExercise`) is purely in
+  memory: nothing is written, nothing can fail, nothing is re-inserted under a deleted id. The
+  same exercise added again meanwhile with nothing logged gives way to it; with sets logged on
+  it the Undo is still refused (two tables of one exercise). If the app is killed during the
+  Undo, its sets are still in the database and the workout comes back with them (at the end, as
+  sets its tables don't know of): never lost. `RemovedExercise.saved` is gone. The confirm is
+  not back: Undo now loses nothing it didn't before, and the owner asked for Undo. Tests:
+  `active_session_layout_test` (the group rewritten: nothing deleted until commit, a failed
+  delete, the re-added exercise, the finish), `session_menu_test` (the set kept while the Undo
+  shows, deleted once it goes).
+- **Add exercise at the top of a workout.** The workout header has a "+" (Add exercise, 48 dp,
+  between the title and Start rest) wherever it fits with the title keeping its duration line
+  whole (`_Header.hasRoomForAdd`, measured with the text scale: every phone at its usual text
+  size, a 360 dp one too, its totals cut short; not a small phone at 200%, where each card's ⋮ ›
+  "Add exercise below" stays the way in from the top). It costs no set row (§7.6's budget
+  holds: the line over a routine's list was measured at 4 rows idle, 3 resting, and rejected
+  again). It adds at the end and scrolls the first added into view. A freeform workout's line
+  above its first card now stays after the first set (it sits outside the rest-alert slot, so
+  nothing moves). Tests: `workout_add_top_test` (rewritten, 3).
+- **The iPhone's action sheets had no X (the "+" menu, Add progress photos).** On iOS
+  `showAdaptiveChooser` is a glass sheet now (`ChooserSheet`): the title, the line that tells
+  the options apart, a 56 dp row per option (icon and label, one button each) and the shared X;
+  drag down and the dimmed screen close it too. Android keeps its `SimpleDialog`. The
+  `glass_sheet_test` audit has no exception left. Lecture concept: `CupertinoActionSheet` goes
+  (the owner's "an x to close any bottom sheet" wins over keeping it); `demo_script_test`'s step
+  now shows the glass chooser. Tests changed: `platform/adaptive_test`, `program_editor_test`
+  (iOS 200%), `progress_photos_screen_test` (iOS), `glass_sheet_test` (the audit).
+- **The reorder performance test asserted nothing.** In profile mode it now fails over budget
+  at 60 Hz: the 90th-percentile build and raster times each under 16 ms, at most 2% of frames
+  over either budget, and more than 100 frames measured; in a debug build it only reports. It
+  prints its numbers. Not run: no phone is attached here (the owner's iPhone was not
+  reachable) and an emulator's frame times would not be the phone's; manual-steps.md has the
+  run and where to record it.
+- **Move actions in a changing order.** Found by the full run once the header had its "+": a
+  screen reader lists a node's custom actions by id, and ids are given out on first use, so a
+  card could read "Move down, Move to the end, Move to the start, Move up". `ReorderActions`
+  takes the four ids in order before building a card's actions, so every card reads start, up,
+  down, end.
+
+**Sync: Undo's same-id re-inserts and P9's "a delete is final" (two findings).** Real, and
+latent here (no v7 triggers on this branch). Put back exactly re-inserts deleted rows under
+their old ids: `RoutineRepository.restore` (routines, their items, programs),
+`GoalStore.restore`, `SessionRepository.restoreSets` (History's set, and P3's workout Remove
+set, which has done this since P3). The p9 worktree's triggers record a tombstone on every
+delete, and its engine removes a row that comes back under a tombstoned id (push and pull), so
+each of these Undos would be reverted at the next sync. This pass removes one path (the
+workout's Remove exercise is "make it real later" now, above) and leaves the sync code alone:
+P9 is changing `memory_sync_store.dart`, `sync_store.dart` and `sync_engine.dart` in its own
+worktree, and the rule belongs with its triggers. **What P9 must do at the merge** (also in the
+roadmap's P9 row): the tracked insert trigger, for a synced table, deletes the
+`sync_tombstones` row of `(entity, NEW.id)` when that tombstone has not been pushed (its
+outbox entry is still queued, or no account is attached), so the row is stamped past it and
+queued as any insert (the Undo wins); a tombstone already pushed stays final. And the engine
+does not push a tombstone younger than `kUndoDuration` (5 s), so an Undo inside its window is
+never raced by a push. `MemorySyncStore` (the contract) gets the same rule, with a test: delete,
+re-insert the same id, sync, and the row survives and is uploaded. Rejected for now: moving
+every removal to "make it real later" (routines and programs end and renumber programs in one
+transaction; the rule above is needed for P3's Remove set anyway).
+
+**Rejected:** none of the 18 outright; the backup-filter half of one progress photo finding is
+not needed (above).
+
+**Tests:** see each item. 22 more than ux1c's 2793 (4 of them from the earlier attempt); none
+deleted; the changed ones are named above. One more beside them: Remove exercise, then
+minimise, makes the removal real (`session_menu_test`), as `_minimise` now commits a pending
+removal before Home reads the workout.
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2815 passed, 0 failed. `DemoSeeder`
+(`demo_seeder_test`), `test/layout_test.dart` and `session_layout_test`'s §7.6 budget pass.
+Not run: the integration tests (`demo_script_test` and `reorder_perf_test` were changed) and
+the app on a phone (manual-steps.md, "UX round 1 (review fixes)").
+
+## UX round 1, verification (final verifier, iPhone 17 Pro simulator)
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2822 passed, 0 failed (the review
+fixes' 2815 and the 7 below). `flutter build apk --debug` and `flutter build ios --simulator
+--debug --no-codesign` succeed (Xcode 27.0, Flutter 3.47.6), before and after the fixes below.
+
+**On the iPhone 17 Pro simulator (iOS 26.5, 402 × 874 dp)**, passing: the new
+`integration_test/ux1_flow_test.dart` (`DEMO_DATA=true`, `UX1_SHOTS=true` holding for each
+screenshot through an ack file, as P7 part 2's), 18 steps in dark and then light, 56
+screenshots in `docs/devices/ux1/`: the "+" chooser closed by its X; New program named, 3 days
+a week, Push Day and Leg Day added from Add routines (its X checked), a third day made new in
+the builder from the bar's "+" and the heading's "+ Add" (above the list), Start program (the
+section's "Your plan · Up next follows it · 3 days a week"); Rename from the program's ⋯;
+Home's Up next "Ux Block · workout 3 of 3"; Delete program (keep its routines) with Undo, then
+for good (Push Day back in Upper body); in the builder the set-type sheet closed by its X,
+Remove set and Remove exercise each with Undo (back at its place), a long press lifting Cable
+Crunch to the top (lines, edge scroll) and saved in that order; a routine renamed from its ⋯,
+deleted from its ⋯ with Undo (its exercises as they were), then by a swipe; the library's
+thumbnails (5–7 photos on screen, 7 for "squat", no pictograms needed); a workout's thumbnails
+(3 photos), the header "+", Remove set and Remove exercise with Undo, the ⋮ sheet closed by
+its X, a long press moving Leg Press first; the workout discarded. What it changes is put
+back. Each screenshot was looked at in both themes.
+
+**Fixed here.**
+- **Undo all but invisible in the light theme (Chalk).** `snackBarTheme` set no
+  `actionTextColor`, so every snackbar's Undo took Material's `inversePrimary`, meant for a
+  dark snackbar, on Chalk's near-white one (a faint white "Undo" in every light screenshot;
+  dark was fine). Now `p.accentText`, which the contrast test already holds at 4.5:1 on that
+  fill; `UndoBanner` reads the same colour. Test: `contrast_test` ("a snackbar's message and
+  its Undo", on all six palettes).
+- **Remove exercise in a workout threw with a screen reader on.** `flushSemantics` failed
+  (`_updateSemanticsNodeGeometry`, a null check) as a middle card went, every time on the
+  simulator. Bisected in widget tests: `ExerciseReorderHost`'s `Stack(fit: StackFit.expand)`
+  gave the cards' scroll view tight constraints, and a bare `SizedBox.expand` reproduces it
+  while a loose `Stack` or a pass-through doesn't; `merged-p5b` (no host) doesn't. The cards
+  now sit in an `Align` inside the Stack, so they get loose constraints as before the host;
+  being a scroll view the list still fills it (the builder and workout screenshots are
+  unchanged, and the reorder tests pass). A framework bug underneath, worked around rather than
+  fixed. Test: `session_menu_test` (Remove exercise and its Undo with semantics on, three
+  exercises from the bundled library; it fails without the `Align`).
+
+**Not fixed (a product call): a new program's first Up next.** Start program says "Up next:
+<day 1>", but Home's Up next comes from `NextWorkout.programDay`, which counts the days'
+workouts from before the program existed. A program made of routines with history starts after
+the most recently done day: on the demo, Push Day, Leg Day, Ux Arms gave "Ux Arms · workout 3
+of 3" on Home while the snackbar said Push Day, and the order the lifter just dragged didn't
+lead. Either count only workouts since `program.startedAt` for the running program's days
+(`program_editor_test` logs its rotation backdated before the start, so it would change), or
+make the snackbar say Home's actual Up next. The first matches the editor's "Up next goes in
+this order".
+
+**Not run here:** `reorder_perf_test` in profile mode (a phone's frame times are the measure;
+manual-steps.md), and the other integration tests.

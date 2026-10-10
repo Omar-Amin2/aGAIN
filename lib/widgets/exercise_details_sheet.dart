@@ -20,6 +20,7 @@ import 'custom_exercise_actions.dart';
 import 'exercise_demo.dart';
 import 'favorite_button.dart';
 import 'glass.dart';
+import 'undo_snack.dart';
 
 /// Everything about an exercise: its ★, the demo and how-to, single-side
 /// setup with the weaker side to start on, notes and a machine photo
@@ -45,6 +46,36 @@ const _quickCues = [
   '3 seconds down',
 ];
 
+/// A note emptied in a sheet now closing ([before] had words, the field
+/// none): once its save is done, a snackbar says so with Undo (owner
+/// feedback, UX round 1: "an undo for removing anything"), which writes
+/// [before] back. Nothing when there was no note, or the save failed (the
+/// note is still there; the sheet's failure message says so).
+void offerClearedNoteUndo(
+  ScaffoldMessengerState? messenger,
+  LibraryStore library,
+  String exerciseId, {
+  required String before,
+  required Future<bool> saved,
+}) {
+  if (messenger == null || before.trim().isEmpty) return;
+  final name = library.find(exerciseId)?.name ?? 'this exercise';
+  saved.then((ok) {
+    if (!ok || !messenger.mounted) return;
+    // After the frame the sheet closes in: no snackbar while the tree is
+    // locked.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!messenger.mounted) return;
+      showUndoSnack(messenger, 'Cleared the note for $name', undo: () async {
+        final e = library.find(exerciseId);
+        if (e == null) return;
+        await library.setDetails(exerciseId, notes: before, isUnilateral: e.isUnilateral, weakerSide: e.weakerSide);
+      });
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  });
+}
+
 class _ExerciseDetailsSheet extends StatefulWidget {
   const _ExerciseDetailsSheet({required this.exerciseId, this.holder});
   final String exerciseId;
@@ -69,6 +100,9 @@ class _ExerciseDetailsSheetState extends State<_ExerciseDetailsSheet> {
   /// The notes as last saved (or as loaded), trimmed.
   late String _savedNotes;
 
+  /// The notes when the sheet opened: cleared, they come back with Undo.
+  late final String _opened;
+
   /// The field's text when the listener last ran, to tell typing from a
   /// cursor move.
   late String _lastText;
@@ -85,6 +119,11 @@ class _ExerciseDetailsSheetState extends State<_ExerciseDetailsSheet> {
   bool _sideFailed = false;
   String? _photoError;
 
+  /// The machine photo just taken off or replaced, whose Undo shows in the
+  /// sheet (its barrier covers the screen's snackbars): its file waits
+  /// aside until the Undo goes.
+  _PhotoUndo? _photoUndo;
+
   /// Logged in fewer than 3 workouts: the how-to starts open.
   late final bool _newToIt;
 
@@ -93,6 +132,7 @@ class _ExerciseDetailsSheetState extends State<_ExerciseDetailsSheet> {
     super.initState();
     _library = context.read<LibraryStore>();
     _savedNotes = _library.find(widget.exerciseId)?.notes ?? '';
+    _opened = _savedNotes.trim();
     _lastText = _savedNotes;
     _notes = TextEditingController(text: _savedNotes)..addListener(_notesChanged);
     final history = context.read<HistoryStore>();
@@ -115,6 +155,10 @@ class _ExerciseDetailsSheetState extends State<_ExerciseDetailsSheet> {
     // sheet is gone a snackbar can be seen, so a failure (of that save or of
     // one still running) is reported there.
     final last = _notes.text.trim() != _savedNotes ? _saveNotes() : _notesInFlight;
+    if (_notes.text.trim().isEmpty) {
+      offerClearedNoteUndo(_messenger, _library, widget.exerciseId,
+          before: _opened, saved: last ?? Future.value(true));
+    }
     if (last != null) {
       final name = _library.find(widget.exerciseId)?.name ?? 'this exercise';
       final messenger = _messenger;
@@ -126,6 +170,8 @@ class _ExerciseDetailsSheetState extends State<_ExerciseDetailsSheet> {
         }
       });
     }
+    // Closed with a photo's Undo up: the old photo goes for good.
+    _commitPhoto();
     _autosave?.cancel();
     _notes.dispose();
     super.dispose();
@@ -209,7 +255,11 @@ class _ExerciseDetailsSheetState extends State<_ExerciseDetailsSheet> {
     });
     try {
       final path = await photos.pickAndStore(source, widget.exerciseId);
-      if (path != null) await _library.setPhoto(widget.exerciseId, path);
+      if (path != null) {
+        _commitPhoto();
+        final previous = await _library.replacePhoto(widget.exerciseId, path);
+        if (previous != null) _offerPhotoUndo(previous, 'Photo replaced');
+      }
     } on PhotoException catch (e) {
       if (mounted) await _explain(e.failure);
     } catch (_) {
@@ -219,17 +269,47 @@ class _ExerciseDetailsSheetState extends State<_ExerciseDetailsSheet> {
     }
   }
 
+  /// Remove photo, with Undo rather than at once for good: the photo goes
+  /// and its file waits aside ([LibraryStore.replacePhoto]) until the
+  /// Undo in the sheet goes, or the sheet closes.
   Future<void> _removePhoto() async {
     setState(() {
       _busy = true;
       _photoError = null;
     });
     try {
-      await _library.setPhoto(widget.exerciseId, null);
+      _commitPhoto();
+      final previous = await _library.replacePhoto(widget.exerciseId, null);
+      if (previous != null) _offerPhotoUndo(previous, 'Photo removed');
     } catch (_) {
       if (mounted) _photoError = 'Couldn\'t remove the photo. Please try again.';
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _offerPhotoUndo(String previous, String message) {
+    if (!mounted) {
+      unawaited(_library.forgetPhoto(previous));
+      return;
+    }
+    setState(() => _photoUndo = _PhotoUndo(previous, message));
+  }
+
+  /// The photo's Undo is gone without a tap: its old file is deleted.
+  void _commitPhoto() {
+    final pending = _photoUndo;
+    if (pending == null) return;
+    _photoUndo = null;
+    if (!pending.undone) unawaited(_library.forgetPhoto(pending.previous));
+  }
+
+  Future<void> _undoPhoto(_PhotoUndo pending) async {
+    pending.undone = true;
+    try {
+      await _library.restorePhoto(widget.exerciseId, pending.previous);
+    } catch (_) {
+      if (mounted) setState(() => _photoError = 'Couldn\'t put the photo back. Please try again.');
     }
   }
 
@@ -273,8 +353,9 @@ class _ExerciseDetailsSheetState extends State<_ExerciseDetailsSheet> {
     if (exercise == null) return const SizedBox.shrink();
     final file = context.read<PhotoService>().resolve(exercise.machinePhotoUrl);
     final photos = context.read<PhotoService>();
+    final photoUndo = _photoUndo;
 
-    return SingleChildScrollView(
+    final content = SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -421,7 +502,31 @@ class _ExerciseDetailsSheetState extends State<_ExerciseDetailsSheet> {
         ],
       ),
     );
+    return UndoBannerSlot(
+      banner: photoUndo == null
+          ? null
+          : UndoBanner(
+              key: ObjectKey(photoUndo),
+              message: photoUndo.message,
+              onUndo: () => _undoPhoto(photoUndo),
+              onDone: () {
+                if (mounted && identical(_photoUndo, photoUndo)) setState(_commitPhoto);
+              },
+            ),
+      child: content,
+    );
   }
+}
+
+/// A machine photo taken off or replaced in the sheet, while its Undo
+/// shows: [previous] is the old photo's path, its file aside.
+class _PhotoUndo {
+  _PhotoUndo(this.previous, this.message);
+  final String previous;
+  final String message;
+
+  /// Undo was tapped: the old photo is back, nothing to delete.
+  bool undone = false;
 }
 
 /// "Single side" switch plus which side to start with.

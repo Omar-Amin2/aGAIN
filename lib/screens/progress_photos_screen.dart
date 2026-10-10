@@ -15,6 +15,7 @@ import '../widgets/adaptive.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
+import '../widgets/undo_snack.dart';
 
 /// Progress photos (the named route `/progress-photos`, from the drawer): a
 /// grid of the lifter's photos, newest first, that follows the Hive box.
@@ -356,15 +357,12 @@ Future<void> _explain(BuildContext context, PhotoFailure failure) {
   );
 }
 
+/// What Delete photo says, with Undo: earlier backups still have it.
+const kPhotoDeletedMessage = 'Photo deleted. Backups made before now still have it.';
+
 void _openPhoto(BuildContext context, String id) => Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => _PhotoViewer(id: id)),
     );
-
-/// What deleting a photo does. The app can't take it back, but a backup
-/// made before it can.
-const kDeletePhotoMessage = 'It\'s removed from the app, and this can\'t be undone here. '
-    'Backups made before now, this phone\'s safety and weekly copies included, still '
-    'have it until they\'re replaced.';
 
 /// One photo, full size and zoomable, with its note and Delete.
 class _PhotoViewer extends StatelessWidget {
@@ -372,21 +370,26 @@ class _PhotoViewer extends StatelessWidget {
 
   final String id;
 
+  /// Delete, with Undo rather than a question first (owner feedback, UX
+  /// round 1): the photo leaves the grid at once and its file waits aside
+  /// (in no backup made meanwhile) until the snackbar closes, so Undo
+  /// brings it back as it was. Backups made before keep it either way,
+  /// and the snackbar says so, as the question used to.
   Future<void> _delete(BuildContext context) async {
     final store = context.read<ProgressPhotoStore>();
-    final ok = await confirmDialog(
-      context,
-      title: 'Delete photo?',
-      // Every backup file carries the photos, this phone's safety and
-      // weekly copies too (`AppStorage.register`).
-      message: kDeletePhotoMessage,
-    );
-    if (!ok || !context.mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     // Leave first, so the page doesn't go blank on its way out.
     Navigator.of(context).pop();
     try {
-      await store.delete(id);
+      final photo = await store.remove(id);
+      if (photo == null) return;
+      showUndoSnack(
+        messenger,
+        kPhotoDeletedMessage,
+        undo: () => store.restore(photo),
+        commit: () => store.purge(photo),
+        failed: 'Couldn\'t bring the photo back. Try again.',
+      );
     } catch (e) {
       debugPrint('Progress photos: delete failed: $e');
       messenger.showSnackBar(const SnackBar(content: Text('Couldn\'t delete the photo. Try again.')));
@@ -494,9 +497,15 @@ class _NoteFormState extends State<_NoteForm> {
   Future<void> _save() async {
     final store = context.read<ProgressPhotoStore>();
     final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final before = widget.photo.note?.trim() ?? '';
     try {
       await store.setNote(widget.photo.id, _note.text);
       nav.pop();
+      // A note cleared comes back with Undo.
+      if (before.isNotEmpty && _note.text.trim().isEmpty) {
+        showUndoSnack(messenger, 'Note cleared', undo: () => store.setNote(widget.photo.id, before));
+      }
     } catch (_) {
       if (mounted) setState(() => _error = 'Couldn\'t save the note. Try again.');
     }

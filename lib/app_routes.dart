@@ -2,11 +2,13 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import 'app.dart';
+import 'models/program.dart';
 import 'models/routine.dart';
 import 'widgets/custom_exercise_actions.dart' show ExerciseHolder;
 import 'screens/exercise_library_screen.dart';
 import 'screens/onboarding/onboarding_question_page.dart';
 import 'screens/onboarding/plan_preview_page.dart';
+import 'screens/program_editor_screen.dart';
 import 'screens/program_picker_screen.dart';
 import 'screens/progress_photos_screen.dart';
 import 'screens/routine_builder_screen.dart';
@@ -28,11 +30,13 @@ import 'widgets/adaptive.dart';
 /// | [settings] | none | |
 /// | [trainingSettings] | `{'focus': Feature?}` (the switch to scroll to and mark) | |
 /// | [library] | `{'pickMode': bool, 'alreadyAdded': Set<String>, 'holder': ExerciseHolder, 'single': bool?, 'title': String?, 'action': String?}` | `List<Exercise>` in pick mode |
-/// | [routineBuilder] | `{'routine': Routine?}` (none for a new one) | |
+/// | [routineBuilder] | `{'routine': Routine?, 'name': String?}` (no routine for a new one, which is called `name` until named) | |
+/// | [programEditor] | `{'program': Program?}` (none for a new one) | |
 /// | [progressPhotos] | none | |
 /// | [workoutSummary] | `{'sessionId': String, 'plan': SessionPlan?}` | |
 ///
 /// Callers use the typed helpers next to each screen ([openRoutineBuilder],
+/// [openProgramEditor],
 /// [pickExercises], [openTrainingSettings], [pickProgram],
 /// [WorkoutSummaryScreen.arguments], `startOnboarding`) rather than
 /// building the maps themselves. The onboarding pages read their own
@@ -54,6 +58,7 @@ abstract final class AppRoutes {
   static const trainingSettings = '/settings/training';
   static const library = '/library';
   static const routineBuilder = '/routine-builder';
+  static const programEditor = '/program-editor';
 
   static const progressPhotos = '/progress-photos';
   static const workoutSummary = WorkoutSummaryScreen.routeName;
@@ -80,8 +85,14 @@ abstract final class AppRoutes {
     },
     // The builder reads its routine once, in initState, so it gets it here
     // rather than looking the arguments up itself.
-    routineBuilder: (context) =>
-        RoutineBuilderScreen(routine: _arguments(context)['routine'] as Routine?),
+    routineBuilder: (context) {
+      final args = _arguments(context);
+      return RoutineBuilderScreen(
+          routine: args['routine'] as Routine?, suggestedName: args['name'] as String?);
+    },
+    // As the builder: the editor reads its program once, in initState.
+    programEditor: (context) =>
+        ProgramEditorScreen(program: _arguments(context)['program'] as Program?),
     progressPhotos: (_) => const ProgressPhotosScreen(),
     // The screen reads its arguments itself, once, when it opens.
     workoutSummary: (_) => const WorkoutSummaryScreen(),

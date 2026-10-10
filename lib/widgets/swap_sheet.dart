@@ -178,7 +178,7 @@ class _OptionRow extends StatelessWidget {
           contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
           minTileHeight: 56,
           enabled: !inWorkout,
-          leading: ExerciseThumb(exercise: exercise, size: 44),
+          leading: ExerciseThumb(exercise: exercise, size: 44, excludeFromSemantics: true),
           title: Text(
             exercise.name,
             maxLines: 2,

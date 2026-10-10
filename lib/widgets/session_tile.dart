@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../db/repositories/session_repository.dart';
+import '../models/exercise.dart';
 import '../models/experience_level.dart';
 import '../models/set_entry.dart';
 import '../models/workout_session.dart';
@@ -25,6 +26,7 @@ import 'common.dart';
 import 'effort_picker.dart';
 import 'glass.dart';
 import 'save_as_routine.dart';
+import 'undo_snack.dart';
 
 /// An imported workout's own title (the other app's); else the routine's
 /// name now, else the name the workout was done under (a repeated workout,
@@ -138,6 +140,25 @@ class _SessionDetail extends StatefulWidget {
 class _SessionDetailState extends State<_SessionDetail> {
   String? _dateError;
 
+  /// A set just deleted from this sheet, whose Undo shows here: the
+  /// screen's snackbar would be under this sheet.
+  RemovedHistorySet? _removed;
+
+  /// Correct or delete [set]; a delete offers Undo in this sheet.
+  Future<void> _edit(SetEntry set, WeightUnit unit) async {
+    final removed = await _editSet(context, set, unit);
+    if (removed != null && mounted) setState(() => _removed = removed);
+  }
+
+  Future<void> _undo(RemovedHistorySet removed) async {
+    try {
+      await context.read<HistoryStore>().restoreSet(removed);
+    } catch (e) {
+      debugPrint('Undo set delete: $e');
+      if (mounted) setState(() => _dateError = 'Couldn\'t put the set back. Try again.');
+    }
+  }
+
   /// "Change date": the slide's `showDatePicker(...).then(...)`, with
   /// null for a cancelled picker. The workout keeps its time of day and
   /// its length; its sets move with it.
@@ -180,7 +201,7 @@ class _SessionDetailState extends State<_SessionDetail> {
       byExercise.putIfAbsent(s.exerciseId, () => []).add(s);
     }
 
-    return SingleChildScrollView(
+    final content = SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -205,13 +226,12 @@ class _SessionDetailState extends State<_SessionDetail> {
           const SizedBox(height: AppSpacing.md),
           for (final entry in byExercise.entries) ...[
             const SizedBox(height: AppSpacing.md),
-            Text(library.find(entry.key)?.name ?? 'Exercise',
-                style: const TextStyle(fontWeight: FontWeight.w700)),
+            _ExerciseHeading(exercise: library.find(entry.key)),
             const SizedBox(height: 6),
             for (final s in entry.value)
               InkWell(
                 borderRadius: BorderRadius.circular(AppRadii.sm),
-                onTap: () => _editSet(context, s, unit),
+                onTap: () => _edit(s, unit),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Row(
@@ -291,21 +311,53 @@ class _SessionDetailState extends State<_SessionDetail> {
               final messenger = ScaffoldMessenger.of(context);
               Navigator.pop(context);
               await history.deleteSession(session.id);
-              messenger
-                ..hideCurrentSnackBar()
-                ..showSnackBar(SnackBar(
-                  content: const Text('Workout moved to Recently deleted.'),
-                  // Recently deleted also restores it, so the bar can go.
-                  persist: false,
-                  action: SnackBarAction(
-                    label: 'Undo',
-                    onPressed: () => history.restoreSession(session.id),
-                  ),
-                ));
+              // Recently deleted restores it too, for 30 days.
+              showUndoSnack(
+                messenger,
+                'Workout moved to Recently deleted.',
+                undo: () => history.restoreSession(session.id),
+              );
             },
           ),
         ],
       ),
+    );
+    final removed = _removed;
+    return UndoBannerSlot(
+      // In view at the sheet's bottom edge, however far it is scrolled.
+      banner: removed == null
+          ? null
+          : UndoBanner(
+              key: ObjectKey(removed),
+              message: 'Set ${removed.entries.first.setNumber} of '
+                  '${library.find(removed.entries.first.exerciseId)?.name ?? 'the exercise'} deleted',
+              onUndo: () => _undo(removed),
+              onDone: () {
+                if (mounted && identical(_removed, removed)) setState(() => _removed = null);
+              },
+            ),
+      child: content,
+    );
+  }
+}
+
+/// An exercise's name over its sets, beside its thumbnail; "Exercise" for
+/// one no longer in the library.
+class _ExerciseHeading extends StatelessWidget {
+  const _ExerciseHeading({required this.exercise});
+  final Exercise? exercise;
+
+  @override
+  Widget build(BuildContext context) {
+    final e = exercise;
+    final name = Text(e?.name ?? 'Exercise', style: const TextStyle(fontWeight: FontWeight.w700));
+    if (e == null) return name;
+    return Row(
+      children: [
+        ExerciseThumb(exercise: e, size: 32, excludeFromSemantics: true),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(child: name),
+      ],
     );
   }
 }
@@ -368,9 +420,13 @@ class _WorkoutNotes extends StatelessWidget {
   }
 }
 
-/// Correct or delete a set in a finished workout.
-Future<void> _editSet(BuildContext context, SetEntry set, WeightUnit unit) {
-  return showGlassSheet<void>(context, builder: (_) => _EditSetForm(set: set, unit: unit));
+/// Correct or delete a set in a finished workout. Completes with the set
+/// deleted, when it was (and its workout stays).
+Future<RemovedHistorySet?> _editSet(BuildContext context, SetEntry set, WeightUnit unit) {
+  return showGlassSheet<RemovedHistorySet>(
+    context,
+    builder: (_) => _EditSetForm(set: set, unit: unit),
+  );
 }
 
 class _EditSetForm extends StatefulWidget {
@@ -410,41 +466,27 @@ class _EditSetFormState extends State<_EditSetForm> {
     nav.pop();
   }
 
+  /// Delete, with Undo rather than a question first (owner feedback, UX
+  /// round 1): Undo puts the set back as it was, its later sets numbered as
+  /// before (in the workout's sheet, which would cover a snackbar). A
+  /// workout's only set takes the workout to Recently deleted: both sheets
+  /// close, and the snackbar's Undo brings it back.
   Future<void> _delete() async {
-    final side = widget.set.side;
     final history = context.read<HistoryStore>();
-    final e = widget.set;
-    // The workout's only set: deleting it deletes the workout.
-    final last = history
-        .setsFor(e.sessionId)
-        .every((s) => s.exerciseId == e.exerciseId && s.setNumber == e.setNumber);
-    final ok = await confirmDialog(
-      context,
-      title: 'Delete set ${widget.set.setNumber}?',
-      message: last
-          ? 'It\'s the workout\'s only set, so the workout moves to Recently deleted.'
-          : side == null
-              ? 'Later sets are renumbered.'
-              : 'Both sides of this set are removed and later sets are renumbered.',
-    );
-    if (!ok || !mounted) return;
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    await history.deleteSet(widget.set);
-    nav.pop();
-    if (last) {
-      nav.pop(); // the workout's sheet
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(
-          content: const Text('Workout moved to Recently deleted.'),
-          persist: false,
-          action: SnackBarAction(
-            label: 'Undo',
-            onPressed: () => history.restoreSession(e.sessionId),
-          ),
-        ));
+    final removed = await history.deleteSet(widget.set);
+    if (!removed.workout) {
+      nav.pop(removed);
+      return;
     }
+    nav.pop();
+    nav.pop(); // the workout's sheet
+    showUndoSnack(
+      messenger,
+      'Workout moved to Recently deleted.',
+      undo: () => history.restoreSet(removed),
+    );
   }
 
   @override

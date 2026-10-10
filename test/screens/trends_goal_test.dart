@@ -236,7 +236,7 @@ void main() {
     expect(app.goals.goals, isEmpty);
   });
 
-  testWidgets('a goal\'s menu edits it in place and deletes it after asking', (tester) async {
+  testWidgets('a goal\'s menu edits it in place, and deletes it with Undo', (tester) async {
     final app = await pumpApp(tester);
     await logExercises(app, ['seed-back-squat'], ago: const Duration(days: 1));
     await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 4);
@@ -270,16 +270,24 @@ void main() {
         (id, GoalType.targetOneRepMax, 'seed-back-squat', 150));
     expect(find.text('Back Squat 1RM'), findsOneWidget);
 
+    // Delete goes at once, with Undo (owner feedback, UX round 1).
     await _menu(tester, 'Delete');
-    expect(find.text('Delete goal?'), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(app.goals.goals, hasLength(1));
-    await _menu(tester, 'Delete');
-    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
-    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
     expect(app.goals.goals, isEmpty);
     expect(find.text('Back Squat 1RM'), findsNothing);
+    expect(find.text('Deleted "Back Squat 1RM"'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    final back = app.goals.goals.single;
+    expect((back.id, back.type, back.targetExerciseId, back.targetValue),
+        (id, GoalType.targetOneRepMax, 'seed-back-squat', 150), reason: 'the same goal');
+    expect(find.text('Back Squat 1RM'), findsOneWidget);
+
+    await _menu(tester, 'Delete');
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(find.text('Undo'), findsNothing);
+    expect(app.goals.goals, isEmpty);
   });
 
   testWidgets('a goal from before the slider keeps its value: opening and saving it changes nothing',

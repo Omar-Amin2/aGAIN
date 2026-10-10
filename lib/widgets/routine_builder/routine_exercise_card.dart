@@ -22,6 +22,7 @@ import '../../utils/validators.dart';
 import '../barbell.dart';
 import '../common.dart';
 import '../exercise_details_sheet.dart';
+import '../exercise_reorder.dart';
 import '../feature_gate.dart';
 import '../glass.dart';
 import '../number_entry.dart';
@@ -69,7 +70,6 @@ typedef BuilderNotice = void Function(String message, {VoidCallback? undo, Routi
 class RoutineExerciseCard extends StatelessWidget {
   const RoutineExerciseCard({
     super.key,
-    required this.index,
     required this.draft,
     required this.exercise,
     required this.unit,
@@ -79,8 +79,6 @@ class RoutineExerciseCard extends StatelessWidget {
     required this.onNotice,
   });
 
-  /// Its place in the list, for the drag handle.
-  final int index;
   final RoutineItemDraft draft;
   final Exercise exercise;
   final WeightUnit unit;
@@ -114,7 +112,7 @@ class RoutineExerciseCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _Header(index: index, exercise: exercise, onRemove: onRemove),
+            _Header(entry: draft.key, exercise: exercise, onRemove: onRemove),
             if (exercise.hasNotes)
               Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.sm),
@@ -286,28 +284,35 @@ class RoutineExerciseCard extends StatelessWidget {
 }
 
 /// The drag handle, the thumbnail (the exercise's details), the name with
-/// its muscle and equipment, and Remove.
+/// its muscle and equipment, and Remove. A drag on the handle, or a long
+/// press anywhere on the header, moves the card ([ExerciseReorderHost]).
 class _Header extends StatelessWidget {
-  const _Header({required this.index, required this.exercise, required this.onRemove});
-  final int index;
+  const _Header({required this.entry, required this.exercise, required this.onRemove});
+
+  /// The card's place among the screen's [ReorderEntry]s.
+  final Key entry;
   final Exercise exercise;
   final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    return ReorderGrip(
+      entry: entry,
+      child: _row(context, p),
+    );
+  }
+
+  Widget _row(BuildContext context, AppPalette p) {
     return Row(
       children: [
-        ReorderableDragStartListener(
-          index: index,
-          child: Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: Icon(Icons.drag_indicator_rounded, color: p.textTertiary),
-          ),
-        ),
+        ReorderHandle(entry: entry, name: exercise.name),
+        // It opens the details (demo, machine photo), as the workout card's.
         Semantics(
           button: true,
-          label: 'Machine photo for ${exercise.name}',
+          label: 'Details for ${exercise.name}',
+          excludeSemantics: true,
+          onTap: () => showExerciseDetails(context, exercise),
           child: GestureDetector(
             onTap: () => showExerciseDetails(context, exercise),
             child: ExerciseThumb(exercise: exercise, showCameraBadge: true),

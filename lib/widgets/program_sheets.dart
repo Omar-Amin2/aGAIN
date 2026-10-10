@@ -7,6 +7,8 @@ import '../models/program.dart';
 import '../screens/program_picker_screen.dart';
 import '../services/demo_service.dart';
 import '../services/program_installer.dart';
+import '../services/routine_sections.dart';
+import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
@@ -17,6 +19,8 @@ import '../utils/units.dart';
 import 'adaptive.dart';
 import 'buttons.dart';
 import 'common.dart';
+import 'rename_sheet.dart';
+import 'undo_snack.dart';
 
 /// Home's "See plans" and the Routines tab's "Starter plans" (Hevy's
 /// Explore › Programs, free): the plan picker (`'/programs'`) for the
@@ -71,9 +75,10 @@ Future<InstalledProgram?> startPlan(BuildContext context, ProgramTemplate templa
 
 /// "End program": asks first, then ends [program]. Its days stay in the
 /// routines, in its section, and Up next goes back to the lifter's own
-/// routines. History doesn't change.
+/// routines. History doesn't change. The snackbar's Undo runs it again.
 Future<bool> confirmEndProgram(BuildContext context, Program program) async {
   final routines = context.read<RoutineStore>();
+  final messenger = ScaffoldMessenger.of(context);
   final days = routines.routinesIn(program.id).length;
   final ok = await confirmDialog(
     context,
@@ -85,12 +90,178 @@ Future<bool> confirmEndProgram(BuildContext context, Program program) async {
   if (!ok || !context.mounted) return false;
   try {
     await routines.endProgram(program.id);
-    if (context.mounted) showSnack(context, '${program.name} ended.');
+    showUndoSnack(messenger, '${program.name} ended.',
+        undo: () => routines.resumeProgram(program.id),
+        failed: "Couldn't start ${program.name} again. Try again.");
     return true;
   } catch (e) {
     debugPrint('Program ${program.id} not ended: $e');
     if (context.mounted) showSnack(context, "Couldn't end ${program.name}. Try again.");
     return false;
+  }
+}
+
+/// An ended program's ⋯ › Start again: it runs again where its rotation
+/// left off, and the program running now ends (its workouts stay in the
+/// routines). Asks first only when another program runs.
+Future<void> startProgramAgain(BuildContext context, Program program) async {
+  final routines = context.read<RoutineStore>();
+  final messenger = ScaffoldMessenger.of(context);
+  final running = routines.activeProgram;
+  if (running != null && running.id != program.id) {
+    final ok = await confirmDialog(
+      context,
+      title: 'Start ${program.name} again?',
+      message: '${running.name} ends; its workouts stay in your routines. '
+          'Up next follows ${program.name}.',
+      confirmLabel: 'Start again',
+      destructive: false,
+    );
+    if (!ok || !context.mounted) return;
+  }
+  try {
+    await routines.resumeProgram(program.id);
+    _say(messenger, '${program.name} is your plan again. Up next follows it.');
+  } catch (e) {
+    debugPrint('Program ${program.id} not started again: $e');
+    _say(messenger, "Couldn't start ${program.name} again. Try again.");
+  }
+}
+
+/// A program's ⋯ › Rename (the editor renames it too).
+Future<void> renameProgram(BuildContext context, Program program) async {
+  final routines = context.read<RoutineStore>();
+  final messenger = ScaffoldMessenger.of(context);
+  final name = await showRenameSheet(
+    context,
+    title: 'Rename program',
+    label: 'Program name',
+    initial: program.name,
+    problem: ProgramNames.problem,
+    save: (name) => routines.renameProgram(program.id, name),
+    failed: "Couldn't rename the program. Try again.",
+    maxLength: ProgramNames.maxLength,
+  );
+  if (name != null) _say(messenger, 'Renamed "${program.name}" to "$name".');
+}
+
+/// A program's ⋯ › Delete program (and the editor's Delete), a starter
+/// program installed or one of the lifter's own: a sheet asks whether its
+/// routines stay ("Keep its routines in My routines", the default) or go
+/// too, then it goes, with Undo. Workout history is never deleted.
+/// Completes with whether it was deleted.
+Future<bool> confirmDeleteProgram(BuildContext context, Program program,
+    {ScaffoldMessengerState? messenger}) async {
+  final routines = context.read<RoutineStore>();
+  final history = context.read<HistoryStore>();
+  final m = messenger ?? ScaffoldMessenger.of(context);
+  final withRoutines = await showGlassSheet<bool>(
+    context,
+    builder: (_) => DeleteProgramSheet(program: program),
+  );
+  if (withRoutines == null) return false;
+  try {
+    final removed = await routines.deleteProgram(program.id, withRoutines: withRoutines);
+    await history.reread(removed.sessions.keys);
+    final count = removed.routines.length;
+    showUndoSnack(
+      m,
+      withRoutines && count > 0
+          ? 'Deleted ${program.name} and ${count == 1 ? 'its routine' : 'its $count routines'}.'
+          : 'Deleted ${program.name}. Its routines are in ${RoutineSection.mineTitle}.',
+      undo: () async {
+        await routines.restore(removed);
+        await history.reread(removed.sessions.keys);
+      },
+      failed: "Couldn't bring back ${program.name}. Try again.",
+    );
+    return true;
+  } catch (e) {
+    debugPrint('Program ${program.id} not deleted: $e');
+    _say(m, "Couldn't delete ${program.name}. Try again.");
+    return false;
+  }
+}
+
+void _say(ScaffoldMessengerState messenger, String text) => messenger
+  ..hideCurrentSnackBar()
+  ..showSnackBar(SnackBar(content: Text(text)));
+
+/// Delete program's question: keep its routines (the default) or delete
+/// them too. Pops true to delete them, false to keep them, null for
+/// Cancel.
+class DeleteProgramSheet extends StatefulWidget {
+  const DeleteProgramSheet({super.key, required this.program});
+
+  final Program program;
+
+  @override
+  State<DeleteProgramSheet> createState() => _DeleteProgramSheetState();
+}
+
+class _DeleteProgramSheetState extends State<DeleteProgramSheet> {
+  bool _withRoutines = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final days = context.watch<RoutineStore>().routinesIn(widget.program.id);
+    final names = days.map((r) => r.name).join(', ');
+    final n = days.length;
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Delete ${widget.program.name}?', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: AppSpacing.xs),
+          Text('Your workout history stays either way.', style: context.secondaryText),
+          const SizedBox(height: AppSpacing.sm),
+          Material(
+            type: MaterialType.transparency,
+            child: RadioGroup<bool>(
+              groupValue: _withRoutines,
+              onChanged: (v) => setState(() => _withRoutines = v ?? false),
+              child: Column(
+                children: [
+                  RadioListTile<bool>.adaptive(
+                    value: false,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('Keep its routines in ${RoutineSection.mineTitle}'),
+                    subtitle: Text(n == 0
+                        ? 'It has no routines left.'
+                        : '${n == 1 ? 'Its routine stays' : 'Its $n routines stay'}, '
+                            'to start or edit like any other.'),
+                  ),
+                  RadioListTile<bool>.adaptive(
+                    value: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Delete its routines too'),
+                    subtitle: n == 0
+                        ? null
+                        : Text(names, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          GlassButton(
+            label: 'Delete program',
+            icon: Icons.delete_outline_rounded,
+            color: p.dangerText,
+            expand: true,
+            onPressed: () => Navigator.of(context).pop(_withRoutines),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Center(
+            child: AdaptiveTextButton(
+              label: 'Cancel',
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -218,11 +389,20 @@ class ProgramDetailsSheet extends StatelessWidget {
             child: Text(current.name, style: AppType.title(26, color: p.textPrimary)),
           ),
           const SizedBox(height: AppSpacing.xs),
-          Text('$status · ${plural(days.length, 'workout')}',
+          Text(
+              [
+                status,
+                plural(days.length, 'workout'),
+                if (current.daysPerWeek case final n?) '${plural(n, 'day')} a week',
+              ].join(' · '),
               style: TextStyle(color: p.accentText, fontWeight: FontWeight.w600)),
           if (template != null) ...[
             const SizedBox(height: AppSpacing.sm),
             Text(template.blurb, style: context.secondaryText),
+          ] else if (current.isCustom) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text('Your own program: its routines, in the order you set.',
+                style: context.secondaryText),
           ],
           for (final (i, day) in days.indexed) ...[
             const SizedBox(height: AppSpacing.lg),

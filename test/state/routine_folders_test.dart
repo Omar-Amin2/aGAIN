@@ -179,6 +179,46 @@ void main() {
     expect(labels(), ['My routines · 5']);
   });
 
+  group('Delete with Undo (UX round 1)', () {
+    test('Undo files its routines back at their places, its place, collapse state and keeping as they were',
+        () async {
+      await folders.create('Arms', const []);
+      await folders.create('Winter', ['d']);
+      await folders.reorder(['Winter', 'Summer', 'Arms']);
+      await sections.setCollapsed(RoutineSection.folderKey('Summer'), true);
+      final before = await saved();
+      final box = sections.toJson();
+
+      final removed = await folders.deleteForUndo('Summer');
+      expect(removed.routineIds, ['a', 'b']);
+      expect(await saved(), [('c', null), ('d', 'Winter'), ('e', null), ('a', null), ('b', null)]);
+      expect(folders.names, ['Winter', 'Arms']);
+
+      await folders.restore(removed);
+      expect(await saved(), before, reason: 'every routine in it again, at its place');
+      expect(folders.names, ['Winter', 'Summer', 'Arms'], reason: 'its place among the folders');
+      expect(sections.toJson(), box, reason: 'collapsed, kept and ordered as before');
+      await folders.restore(removed);
+      expect(await saved(), before, reason: 'a second Undo changes nothing');
+    });
+
+    test('an empty folder comes back kept; a routine deleted since stays deleted, one made since stays first',
+        () async {
+      await folders.create('Arms', const []);
+      final empty = await folders.deleteForUndo('Arms');
+      expect(folders.names, ['Summer']);
+      await folders.restore(empty);
+      expect(folders.names, ['Arms', 'Summer']);
+      expect(sections.keptFolders, contains('Arms'));
+
+      final summer = await folders.deleteForUndo('Summer');
+      await store.delete('b');
+      await store.save(r('f'), [item('f')]);
+      await folders.restore(summer);
+      expect(await saved(), [('f', null), ('a', 'Summer'), ('c', null), ('d', null), ('e', null)]);
+    });
+  });
+
   test("a program's days are never filed; its own routines are", () async {
     final library = {for (final e in await ExerciseRepository(db.db).getAll()) e.id: e};
     final plan = await ProgramInstaller(routines: store, findExercise: (id) => library[id])

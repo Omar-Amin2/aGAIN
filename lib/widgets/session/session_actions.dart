@@ -15,6 +15,7 @@ import '../../utils/units.dart';
 import '../../utils/validators.dart';
 import '../common.dart';
 import '../number_entry.dart';
+import '../undo_snack.dart';
 import 'pr_toast.dart';
 import 'set_labels.dart';
 import 'set_table.dart';
@@ -132,31 +133,60 @@ Future<void> undoLastLog(BuildContext context) async {
   if (error != null && context.mounted) showSnack(context, error);
 }
 
-/// Takes set [setNumber] out of [item]'s table, with an Undo snackbar.
+/// Takes set [setNumber] out of [item]'s table, with an Undo snackbar
+/// ([showUndoSnack]) that puts it back where it was, logged or not.
 void removeSetWithUndo(BuildContext context, SessionExercise item, int setNumber) {
   final c = context.read<ActiveSessionController>();
   final messenger = ScaffoldMessenger.of(context);
   final name = capitalized(setName(item, setNumber));
   final removed = c.removeSet(item, setNumber);
   if (removed == null) return;
+  showUndoSnack(
+    messenger,
+    removed.wasLogged ? '$name deleted' : '$name removed',
+    undo: () async {
+      final error = await c.restoreSet(removed);
+      if (error != null) _say(messenger, error);
+    },
+  );
+  removed.saved.then((error) {
+    if (error != null) _say(messenger, error);
+  });
+}
+
+/// Takes [item] out of the workout (its ⋮ menu's Remove exercise), its
+/// logged sets too, with Undo rather than a question first. The removal is
+/// made real later: the exercise leaves the list at once and its sets are
+/// deleted only once the snackbar closes without Undo (or at the finish),
+/// so Undo puts it back exactly, at its place with its table and its sets,
+/// with nothing to write.
+void removeExerciseWithUndo(BuildContext context, SessionExercise item) {
+  final c = context.read<ActiveSessionController>();
+  final messenger = ScaffoldMessenger.of(context);
+  final name = item.exercise.name;
+  final removed = c.takeOutExercise(item);
+  if (removed == null) return;
+  final logged = removed.loggedSets;
+  HapticFeedback.selectionClick();
+  showUndoSnack(
+    messenger,
+    logged == 0 ? 'Removed $name' : 'Removed $name and its ${plural(logged, 'logged set')}',
+    undo: () async {
+      final error = await c.restoreExercise(removed);
+      if (error != null) _say(messenger, error);
+    },
+    commit: () async {
+      final error = await c.commitRemoval(removed);
+      if (error != null) _say(messenger, error);
+    },
+  );
+}
+
+void _say(ScaffoldMessengerState messenger, String message) {
+  if (!messenger.mounted) return;
   messenger
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(
-      content: Text(removed.wasLogged ? '$name deleted' : '$name removed'),
-      action: SnackBarAction(
-        label: 'Undo',
-        onPressed: () async {
-          final error = await c.restoreSet(removed);
-          if (error != null) messenger.showSnackBar(SnackBar(content: Text(error)));
-        },
-      ),
-    ));
-  removed.saved.then((error) {
-    if (error == null) return;
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(error)));
-  });
+    ..showSnackBar(SnackBar(content: Text(message)));
 }
 
 /// Types a value into [row]: the current row's draft, or a correction to a

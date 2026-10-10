@@ -25,6 +25,12 @@ class ProgressPhotoStore {
   /// Where the images live, inside the documents folder.
   static const folder = 'progress';
 
+  /// Where a removed photo's image waits for its Undo ([remove]): beside
+  /// [folder], not in it, so no backup carries a photo the lifter deleted,
+  /// and emptied whenever the store opens, so a photo whose Undo never came
+  /// (the app closed first) is still deleted.
+  static const removedFolder = 'progress_removed';
+
   /// The most photos one pick adds (`pickMultiImage(limit:)`).
   static const batchLimit = 10;
 
@@ -42,7 +48,9 @@ class ProgressPhotoStore {
   /// adding off ([canSave]).
   static Future<ProgressPhotoStore> open(Directory documents) async {
     final opened = await openBoxOrMemory(boxName);
-    return ProgressPhotoStore(opened.box, documents, canSave: !opened.inMemory);
+    final store = ProgressPhotoStore(opened.box, documents, canSave: !opened.inMemory);
+    store._emptyRemoved();
+    return store;
   }
 
   /// Notifies on every added, edited or deleted photo ([keys]: only those).
@@ -132,6 +140,63 @@ class ProgressPhotoStore {
     await _box.delete(id);
   }
 
+  /// Takes [id]'s record out at once and moves its image aside (into
+  /// [removedFolder]), for Undo: the grid no longer shows it, no backup
+  /// made meanwhile carries it, [restore] puts it back exactly (note and
+  /// date too), and [purge] deletes the image once there is no Undo, or the
+  /// next [open] does if the app closes first. Null when there is no such
+  /// photo.
+  Future<ProgressPhoto?> remove(String id) async {
+    final photo = find(id);
+    if (photo == null) return null;
+    await _box.delete(id);
+    final file = File(p.join(_root.path, photo.imagePath));
+    try {
+      // Not a file another record still shows.
+      if (file.existsSync() && !photos.any((other) => other.imagePath == photo.imagePath)) {
+        final aside = _removedFile(photo)..parent.createSync(recursive: true);
+        file.renameSync(aside.path);
+      }
+    } on FileSystemException catch (e) {
+      // It stays where it was until [purge].
+      debugPrint('Progress photos: could not move ${photo.imagePath} aside: $e');
+    }
+    return photo;
+  }
+
+  /// Puts back a photo [remove] took out: its image first, then its record.
+  Future<void> restore(ProgressPhoto photo) async {
+    final aside = _removedFile(photo);
+    final target = File(p.join(_root.path, photo.imagePath));
+    if (aside.existsSync() && !target.existsSync()) {
+      target.parent.createSync(recursive: true);
+      aside.renameSync(target.path);
+    }
+    await _box.put(photo.id, photo.toMap());
+  }
+
+  /// Deletes the image of a photo [remove] took out, unless it was put
+  /// back (or another record uses the file).
+  void purge(ProgressPhoto photo) {
+    if (_box.containsKey(photo.id) || photos.any((p) => p.imagePath == photo.imagePath)) return;
+    _deleteFile(p.join(removedFolder, p.basename(photo.imagePath)));
+    _deleteFile(photo.imagePath);
+  }
+
+  File _removedFile(ProgressPhoto photo) =>
+      File(p.join(_root.path, removedFolder, p.basename(photo.imagePath)));
+
+  /// Deletes the images of photos removed before the store opened: their
+  /// Undo is gone with the app that offered it.
+  void _emptyRemoved() {
+    final dir = Directory(p.join(_root.path, removedFolder));
+    try {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    } on FileSystemException catch (e) {
+      debugPrint('Progress photos: could not empty $removedFolder: $e');
+    }
+  }
+
   /// Every photo's record, oldest first, as `{'id', 'imagePath', 'takenAt',
   /// 'note'}`: the backup file's `progress_photos` section. The images go
   /// in a section of their own ([directory]).
@@ -188,6 +253,7 @@ class ProgressPhotoStore {
     await _box.clear();
     final dir = directory;
     if (await dir.exists()) await dir.delete(recursive: true);
+    _emptyRemoved();
   }
 
   void _deleteFile(String relative) {

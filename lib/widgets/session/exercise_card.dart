@@ -22,6 +22,7 @@ import '../../utils/units.dart';
 import '../barbell.dart';
 import '../common.dart';
 import '../exercise_details_sheet.dart';
+import '../exercise_reorder.dart';
 import '../feature_gate.dart';
 import '../glass.dart';
 import '../rest_plan_strip.dart';
@@ -156,7 +157,7 @@ class SessionExerciseCard extends StatelessWidget {
       case ExerciseMenuChoice.addBelow:
         onAddBelow?.call();
       case ExerciseMenuChoice.remove:
-        await _remove(context);
+        _remove(context);
       case null:
         break;
     }
@@ -193,24 +194,10 @@ class SessionExerciseCard extends StatelessWidget {
     );
   }
 
-  /// Remove exercise, red in the menu: asks first when sets would go with
-  /// it.
-  Future<void> _remove(BuildContext context) async {
-    final c = context.read<ActiveSessionController>();
-    final logged = item.groups.length;
-    if (logged > 0) {
-      final ok = await confirmDialog(
-        context,
-        title: 'Remove ${item.exercise.name}?',
-        message: 'Its ${plural(logged, 'logged set')} will be deleted.',
-        confirmLabel: 'Remove',
-      );
-      if (!ok || !context.mounted) return;
-    }
-    final messenger = ScaffoldMessenger.of(context);
-    final error = await c.removeExercise(item);
-    if (error != null) messenger.showSnackBar(SnackBar(content: Text(error)));
-  }
+  /// Remove exercise, red in the menu: at once, with Undo (owner feedback,
+  /// UX round 1), which puts it back exactly, logged sets and all. No
+  /// question first: nothing is lost that Undo can't bring back.
+  void _remove(BuildContext context) => removeExerciseWithUndo(context, item);
 
   /// The suggestion chip for the header's second line (roadmap §4.7 "UI",
   /// §4.8), or null when [item] has no plan, or handed its sets left to
@@ -356,6 +343,9 @@ class SessionExerciseCard extends StatelessWidget {
 /// (H9) with the target (or muscle), and ⋮ at the end: 69 dp for all of
 /// it. The rest row keeps to the header rather than a line of its own
 /// under it: that line would cost a set row on every card (§7.6).
+///
+/// A long press on it moves the card (Hevy's, [ExerciseReorderHost]); its
+/// ⋮ carries Move up and Move down for a screen reader.
 class _CardHeader extends StatelessWidget {
   const _CardHeader({
     required this.item,
@@ -375,6 +365,11 @@ class _CardHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final entry = ObjectKey(item);
+    return ReorderGrip(entry: entry, child: _row(context, entry));
+  }
+
+  Widget _row(BuildContext context, Key entry) {
     final p = context.palette;
     final t = item.target;
     return Row(
@@ -425,11 +420,17 @@ class _CardHeader extends StatelessWidget {
             ],
           ),
         ),
-        IconButton(
-          tooltip: 'Options for ${item.exercise.name}',
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          icon: Icon(Icons.more_vert_rounded, color: p.textSecondary),
-          onPressed: onMenu,
+        // One node: the options button, with the card's Move actions.
+        MergeSemantics(
+          child: Semantics(
+            customSemanticsActions: ReorderActions.of(context, entry),
+            child: IconButton(
+              tooltip: 'Options for ${item.exercise.name}',
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              icon: Icon(Icons.more_vert_rounded, color: p.textSecondary),
+              onPressed: onMenu,
+            ),
+          ),
         ),
       ],
     );

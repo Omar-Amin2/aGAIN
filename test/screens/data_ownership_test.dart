@@ -23,6 +23,7 @@ import 'package:workout_tracker/theme/layout.dart';
 import 'package:workout_tracker/utils/csv.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
+import 'package:workout_tracker/widgets/undo_snack.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
@@ -234,20 +235,93 @@ void main() {
       expect(app.history.recentlyDeleted, isEmpty);
     });
 
-    testWidgets("deleting a workout's only set moves the workout there", (tester) async {
+    testWidgets("deleting a workout's only set moves the workout there, with Undo", (tester) async {
       final app = await pumpApp(tester, seed: (db) => _seedWorkout(db, sets: 1));
       await openWorkout(tester);
       await tester.tap(find.text('5 × 100 kg'));
       await tester.pumpAndSettle();
       await _tapRow(tester, 'Delete set');
-      expect(find.textContaining("only set, so the workout moves to Recently deleted"),
-          findsOneWidget);
-      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
-      await tester.pumpAndSettle();
+      // No question first (owner feedback, UX round 1): Undo, and Recently
+      // deleted, are the ways back.
+      expect(find.byType(AlertDialog), findsNothing);
       expect(find.text('Delete set'), findsNothing);
       expect(find.text('Delete workout'), findsNothing, reason: "the workout's sheet closed too");
       expect(app.history.recentlyDeleted.single.id, 's');
       expect(app.history.setsFor('s'), hasLength(1), reason: 'the set is kept for Restore');
+      expect(find.text('Workout moved to Recently deleted.'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(app.history.recentlyDeleted, isEmpty);
+      expect(app.history.sessions.single.id, 's');
+    });
+
+    testWidgets('deleting a set offers Undo in the workout\'s sheet, which puts it back as it was',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      final app = await pumpApp(tester, seed: (db) => _seedWorkout(db, sets: 3));
+      final before = [for (final s in await app.sessions.getAllSets()) s.toMap()];
+      await openWorkout(tester);
+      await tester.tap(find.text('Set 2'));
+      await tester.pumpAndSettle();
+      await _tapRow(tester, 'Delete set');
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Delete workout'), findsOneWidget, reason: "the workout's sheet stays");
+      expect(app.history.setsFor('s').map((e) => (e.id, e.setNumber)), [('e1', 1), ('e3', 2)],
+          reason: 'later sets renumbered');
+      // Over the sheet, where a snackbar would be hidden under it.
+      final banner = find.byType(UndoBanner);
+      expect(banner, findsOneWidget);
+      expect(find.text('Set 2 of Barbell Bench Press deleted'), findsOneWidget);
+      expect(tester.getSemantics(banner), isSemantics(isLiveRegion: true));
+      await tester.tap(find.descendant(of: banner, matching: find.text('Undo')));
+      await tester.pumpAndSettle();
+      expect(banner, findsNothing);
+      expect([for (final s in await app.sessions.getAllSets()) s.toMap()], unorderedEquals(before),
+          reason: 'every set back, ids, numbers and times');
+      expect(app.history.setsFor('s').map((e) => (e.id, e.setNumber)), [('e1', 1), ('e2', 2), ('e3', 3)]);
+
+      // Left alone, it goes after its time; the set stays deleted.
+      await tester.tap(find.text('Set 3'));
+      await tester.pumpAndSettle();
+      await _tapRow(tester, 'Delete set');
+      expect(banner, findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(banner, findsNothing);
+      expect(app.history.setsFor('s'), hasLength(2));
+      semantics.dispose();
+    });
+
+    testWidgets("a set deleted far down a long workout: its Undo is in view at the sheet's bottom, "
+        'and nothing moves (UX round 1 review)', (tester) async {
+      await pumpApp(tester, size: const Size(390, 844), seed: (db) => _seedWorkout(db, sets: 20));
+      await openWorkout(tester);
+      await tester.ensureVisible(find.text('Set 18'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Set 18'));
+      await tester.pumpAndSettle();
+      await _tapRow(tester, 'Delete set');
+      final banner = find.byType(UndoBanner);
+      expect(banner.hitTestable(), findsOneWidget, reason: 'in view, not scrolled away');
+      final sheet = tester.getRect(find.byType(BottomSheet));
+      final at = tester.getRect(banner);
+      expect(at.bottom, lessThanOrEqualTo(sheet.bottom));
+      expect(at.top, greaterThan(sheet.center.dy), reason: "at the sheet's bottom edge");
+      // Over the content: nothing moves when it goes (nor when it came).
+      final above = find.text('Set 17');
+      final shown = tester.getTopLeft(above);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(banner, findsNothing);
+      expect(tester.getTopLeft(above), shown, reason: 'nothing moved under the finger');
+
+      await tester.tap(find.text('Set 17'));
+      await tester.pumpAndSettle();
+      await _tapRow(tester, 'Delete set');
+      await tester.tap(find.descendant(of: banner, matching: find.text('Undo')).hitTestable());
+      await tester.pumpAndSettle();
+      expect(banner, findsNothing);
+      expect(find.text('Set 19'), findsOneWidget, reason: 'the set back, 19 of them now');
     });
 
     testWidgets('Delete for good empties it, after a confirmation', (tester) async {
@@ -459,7 +533,7 @@ void main() {
       expect(await app.db.db.query('exercises', where: "id = 'meadows'"), hasLength(1));
     });
 
-    testWidgets('an unused one is renamed, then deleted', (tester) async {
+    testWidgets('an unused one is renamed, then deleted with Undo', (tester) async {
       final app = await pumpApp(tester, seed: (db) => db.insert('exercises', {
             'id': 'band', 'name': 'Band Pull Apart', 'muscle_group': 'Shoulders',
             'equipment_type': 'Band', 'is_custom': 1,
@@ -480,11 +554,24 @@ void main() {
       expect(delete.style?.color, isNotNull, reason: 'in the danger colour');
       await tester.tap(find.text('Delete'));
       await tester.pumpAndSettle();
-      expect(find.text('Delete Band Pull-Apart?'), findsOneWidget);
-      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
-      await tester.pumpAndSettle();
-      expect(app.library.find('band'), isNull);
+      // No question first (owner feedback, UX round 1): hidden at once, with
+      // Undo, and deleted once the snackbar goes.
+      expect(find.byType(AlertDialog), findsNothing);
       expect(find.byIcon(Icons.more_vert_rounded), findsNothing, reason: 'the sheet closed');
+      expect(find.text('Deleted Band Pull-Apart'), findsOneWidget);
+      expect(app.library.find('band')!.isArchived, isTrue, reason: 'hidden while Undo shows');
+      expect(inList('Band Pull-Apart'), findsNothing);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(app.library.find('band')!.isArchived, isFalse, reason: 'back as it was');
+
+      await openExercise(tester, 'Band Pull-Apart');
+      await menu(tester, 'Delete');
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(find.text('Deleted Band Pull-Apart'), findsNothing);
+      expect(app.library.find('band'), isNull);
+      expect(await app.db.db.query('exercises', where: "id = 'band'"), isEmpty);
     });
 
     testWidgets('Edit… changes the group and equipment, blocks a duplicate, warns on a '

@@ -211,25 +211,30 @@ void main() {
     expect(await saved(app), contains(('Arms', 'Winter block')));
   });
 
-  testWidgets("a folder's ⋯ › Delete asks first; its routines go to My routines", (tester) async {
+  testWidgets("a folder's ⋯ › Delete goes at once, its routines to My routines; Undo puts it back as it was",
+      (tester) async {
     final app = await pumpApp(tester, size: tallPhone);
     await fill(app);
+    await app.routineSections.setCollapsed('folder:Summer', true);
     await openRoutinesTab(tester);
+    final order = [for (final r in app.routines.routines) r.id];
+    final box = app.routineSections.toJson();
     await folderMenu(tester, 'Summer', 'Delete folder');
-    expect(find.text('Delete "Summer"?'), findsOneWidget);
-    expect(find.text('Its 1 routine move to My routines. Your workouts stay as they are.'),
-        findsOneWidget);
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(find.text('Summer · 1'), findsOneWidget);
-
-    await folderMenu(tester, 'Summer', 'Delete folder');
-    await tester.tap(find.widgetWithText(TextButton, 'Delete folder'));
-    await tester.pumpAndSettle();
+    // No question first (owner feedback, UX round 1): Undo is the way back.
+    expect(find.byType(AlertDialog), findsNothing);
     expect(find.text('Deleted "Summer". Its routines are in My routines.'), findsOneWidget);
     expect(find.text('Summer · 1'), findsNothing);
     expect(find.text('My routines · 4'), findsOneWidget);
     expect(await saved(app), [('Push', null), ('Pull', null), ('Legs', null), ('Arms', null)]);
+    expect(app.routineSections.toJson(), isNot(box));
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Summer · 1'), findsOneWidget);
+    expect(find.text('Arms'), findsNothing, reason: 'collapsed again');
+    expect(await saved(app), contains(('Arms', 'Summer')));
+    expect([for (final r in app.routines.routines) r.id], order, reason: 'every routine at its place');
+    expect(app.routineSections.toJson(), box, reason: 'kept and collapsed as before');
   });
 
   testWidgets("a folder's ⋯ › Add routine › New routine files the routine the builder saves",
@@ -748,7 +753,7 @@ void main() {
     expect(tester.takeException(), isNull);
     await tap(tester, find.text('Save'));
     await folderMenu(tester, 'Summer', 'Delete folder');
-    expect(find.text('Delete "Summer"?'), findsOneWidget);
+    expect(find.text('Deleted "Summer". Its routines are in My routines.'), findsOneWidget);
     expect(tester.takeException(), isNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }

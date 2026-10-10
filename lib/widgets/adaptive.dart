@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_palette.dart';
 import '../utils/app_platform.dart';
+import 'glass_sheet.dart';
 
 export '../utils/app_platform.dart';
 
@@ -32,6 +33,10 @@ abstract final class AppIcons {
   static IconData get delete => _ios ? CupertinoIcons.delete : Icons.delete_outline_rounded;
   static IconData get newFolder =>
       _ios ? CupertinoIcons.folder_badge_plus : Icons.create_new_folder_outlined;
+  static IconData get newRoutine => _ios ? CupertinoIcons.square_list : Icons.post_add_rounded;
+
+  /// A program: routines done in turn.
+  static IconData get program => _ios ? CupertinoIcons.arrow_2_circlepath : Icons.repeat_rounded;
 
   // Drawer destinations.
   static IconData get photos =>
@@ -145,31 +150,21 @@ class ChooserOption<T> {
 
 /// Asks the lifter to pick one of [options] (where a photo comes from, say)
 /// and completes with its value, or null if they backed out. A
-/// [SimpleDialog] of [SimpleDialogOption]s on Android; on iOS a
-/// [CupertinoActionSheet] rising from the bottom, with Cancel apart.
+/// [SimpleDialog] of [SimpleDialogOption]s on Android; on iOS a sheet
+/// rising from the bottom ([ChooserSheet]), which has the X every bottom
+/// sheet has (owner feedback, UX round 1: "there should be an x to close
+/// any bottom sheet"), where iOS's own action sheet had only Cancel.
+/// [message] is a line under the title that tells the options apart.
 Future<T?> showAdaptiveChooser<T>(
   BuildContext context, {
   required String title,
   required List<ChooserOption<T>> options,
+  String? message,
 }) {
   if (AppPlatform.isIOS) {
-    return showCupertinoModalPopup<T>(
-      context: context,
-      builder: (ctx) => CupertinoActionSheet(
-        title: Text(title),
-        actions: [
-          for (final o in options)
-            CupertinoActionSheetAction(
-              onPressed: () => Navigator.pop(ctx, o.value),
-              child: Text(o.label),
-            ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          isDefaultAction: true,
-          onPressed: () => Navigator.pop(ctx),
-          child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
-        ),
-      ),
+    return showGlassSheet<T>(
+      context,
+      builder: (_) => ChooserSheet<T>(title: title, message: message, options: options),
     );
   }
   return showDialog<T>(
@@ -179,6 +174,11 @@ Future<T?> showAdaptiveChooser<T>(
       return SimpleDialog(
         title: Text(title),
         children: [
+          if (message != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+              child: Text(message, style: TextStyle(color: p.textSecondary)),
+            ),
           for (final o in options)
             SimpleDialogOption(
               onPressed: () => Navigator.pop(ctx, o.value),
@@ -200,4 +200,64 @@ Future<T?> showAdaptiveChooser<T>(
       );
     },
   );
+}
+
+/// [showAdaptiveChooser]'s iOS sheet: the title, the line that tells the
+/// options apart, and one 56 dp row per option (its icon and label, read
+/// as one button). The sheet's X, a drag down or a tap above it backs out.
+class ChooserSheet<T> extends StatelessWidget {
+  const ChooserSheet({super.key, required this.title, required this.options, this.message});
+
+  final String title;
+  final String? message;
+  final List<ChooserOption<T>> options;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(title, style: Theme.of(context).textTheme.titleLarge),
+          if (message case final message?) ...[
+            const SizedBox(height: 4),
+            Text(message, style: TextStyle(color: p.textSecondary)),
+          ],
+          const SizedBox(height: 8),
+          Material(
+            type: MaterialType.transparency,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final o in options)
+                  Semantics(
+                    button: true,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => Navigator.pop(context, o.value),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 56),
+                        child: Row(
+                          children: [
+                            Icon(o.icon, color: p.accentText),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                child: Text(o.label, style: const TextStyle(fontSize: 17)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

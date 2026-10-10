@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../db/repositories/routine_repository.dart' show RemovedRoutines;
 import '../models/routine.dart';
 import '../services/routine_sections.dart';
 import 'routine_sections_store.dart';
@@ -96,13 +97,64 @@ class RoutineFolders {
     return ids.length;
   }
 
-  /// Deletes routine [routine] ([RoutineStore.delete]), keeping its folder
-  /// if it was the last one in it.
-  Future<void> deleteRoutine(Routine routine) async {
-    if (routines.isOwn(routine) && routine.folder != null) {
-      await _keepIfEmptied({routine.folder!}, without: {routine.id});
+  /// [delete] with what Undo needs to put the folder back exactly
+  /// ([restore]): its routines and where each was in the list, its place
+  /// among the folders, its collapse state, and whether it was kept.
+  Future<RemovedFolder> deleteForUndo(String name) async {
+    final removed = RemovedFolder(
+      name: name,
+      routineIds: [for (final r in routines.routinesInFolder(name)) r.id],
+      order: [for (final r in routines.routines) r.id],
+      folderOrder: sections.folderOrder,
+      kept: sections.keptFolders.contains(name),
+      collapsed: sections.isCollapsed(RoutineSection.folderKey(name)),
+    );
+    await delete(name);
+    return removed;
+  }
+
+  /// Puts back a folder [deleteForUndo] took away: its routines filed in it
+  /// again, at their places in the list (those deleted since stay gone),
+  /// its place among the folders and its collapse state. A folder made
+  /// with that name since gets them too.
+  Future<void> restore(RemovedFolder removed) async {
+    final name = removed.name;
+    if (removed.kept || removed.routineIds.isEmpty) await _keep(name);
+    final ids = [for (final id in removed.routineIds) if (routines.find(id) case final r? when routines.isOwn(r)) id];
+    if (ids.isNotEmpty) await routines.moveToFolder(ids, name);
+    // The list as it was, with routines made since where they are now.
+    final before = {for (final (i, id) in removed.order.indexed) id: i};
+    final now = [for (final r in routines.routines) r.id];
+    if (ids.isNotEmpty && !listEquals(now, removed.order)) {
+      final back = [for (final id in removed.order) if (now.contains(id)) id];
+      final added = [for (final id in now) if (!before.containsKey(id)) id];
+      await routines.reorder([...added, ...back]);
     }
-    await routines.delete(routine.id);
+    if (removed.folderOrder.isNotEmpty) {
+      final order = [
+        for (final f in removed.folderOrder)
+          if (f == name || names.contains(f)) f,
+        for (final f in sections.folderOrder)
+          if (!removed.folderOrder.contains(f)) f,
+      ];
+      await sections.setFolderOrder(order);
+    }
+    if (removed.collapsed) await sections.setCollapsed(RoutineSection.folderKey(name), true);
+  }
+
+  /// Deletes routine [routine] ([RoutineStore.delete]), keeping its folder
+  /// if it was the last one in it, and returns what went (for Undo). The
+  /// routine leaves the list before anything here waits, as a card swiped
+  /// away must.
+  Future<RemovedRoutines> deleteRoutine(Routine routine) async {
+    final folder = routine.folder;
+    final emptied = routines.isOwn(routine) &&
+        folder != null &&
+        routines.routinesInFolder(folder).every((r) => r.id == routine.id);
+    // Both start now, so the folder is kept by the time the list shows it
+    // empty; waited on together, so neither one's error goes unheard.
+    final work = <Future<Object?>>[if (emptied) _keep(folder), routines.delete(routine.id)];
+    return (await Future.wait(work)).last as RemovedRoutines;
   }
 
   /// Keeps each of [folders] that has no routine left once [without] are
@@ -125,4 +177,31 @@ class RoutineFolders {
     if (why != null) throw ArgumentError.value(raw, 'name', why);
     return FolderNames.clean(raw);
   }
+}
+
+/// A folder [RoutineFolders.deleteForUndo] took away, for Undo.
+class RemovedFolder {
+  const RemovedFolder({
+    required this.name,
+    required this.routineIds,
+    required this.order,
+    required this.folderOrder,
+    required this.kept,
+    required this.collapsed,
+  });
+
+  final String name;
+
+  /// The routines filed in it.
+  final List<String> routineIds;
+
+  /// The whole list of routines, in order, before it went.
+  final List<String> order;
+
+  /// The lifter's order of folders before it went; empty for A–Z.
+  final List<String> folderOrder;
+
+  /// It was kept in the sections box (made empty, or emptied).
+  final bool kept;
+  final bool collapsed;
 }

@@ -2,7 +2,7 @@
 // dark and then light mode: the Routines tab's folders (the header's New
 // folder, a refused name, an empty folder's dashed tile, Add routine, a
 // folder's ⋯ with Reorder folders, Rename and Share, a routine's ⋯ › Move to
-// folder, Hevy's long-press drag onto another folder, Delete folder); files
+// folder, Hevy's long-press drag onto another folder, Delete folder with Undo); files
 // opened from another app through the real `workout_tracker/open_file`
 // channel (a `.wtroutine` and a `.wtbackup` the host opens with
 // `xcrun simctl openurl`, the backup waiting while a workout is up); a file
@@ -233,7 +233,7 @@ Future<void> _pass(String mode) async {
   await _step('$mode: New folder refuses a name in another case, then makes an empty one',
       () async {
     await _tapInPlace(find.byTooltip('New folder'));
-    await _waitFor(find.text('Group routines the way you train: a block, a split, a gym.'));
+    await _waitFor(find.textContaining('Group routines the way you train: a block, a split, a gym.'));
     final field = find.widgetWithText(TextField, 'Folder name');
     await _t.enterText(field, _upper.toUpperCase());
     await _settle();
@@ -259,7 +259,7 @@ Future<void> _pass(String mode) async {
   await _step('$mode: the dashed tile opens Add routine; Leg Day moves in', () async {
     await _tapInPlace(find.bySemanticsLabel('Add a routine to $winter'));
     await _waitFor(find.text('Add to $winter'));
-    expect(find.text('New routine'), findsOneWidget);
+    expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('New routine')), findsOneWidget);
     expect(find.text('Or move routines here'), findsOneWidget);
     await _tapInPlace(find.widgetWithText(CheckboxListTile, _legs));
     await _shot('${mode}_05_add_to_folder_sheet');
@@ -354,13 +354,12 @@ Future<void> _pass(String mode) async {
     expect(_folderOf(_legs), isNull);
   });
 
-  await _step('$mode: Delete folder asks, then the empty folder goes', () async {
+  await _step('$mode: Delete folder goes at once with Undo (UX round 1), then the empty folder is gone', () async {
     await _folderMenu(renamed, 'Delete folder');
-    await _waitFor(find.text('Delete "$renamed"?'));
-    expect(find.text('It has no routines in it.'), findsOneWidget);
-    await _shot('${mode}_14_delete_folder_dialog');
-    await _tapInPlace(find.text('Delete folder').last);
     await _waitFor(find.text('Deleted "$renamed".'));
+    expect(find.text('Undo'), findsOneWidget);
+    await _shot('${mode}_14_delete_folder_undo');
+    // The snackbar times out; the folder stays gone.
     await _waitGone(find.textContaining(renamed));
     expect(_sections.keptFolders, isNot(contains(renamed)));
   });

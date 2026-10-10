@@ -15,8 +15,11 @@ import 'package:workout_tracker/db/repositories/body_measurement_repository.dart
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/models/body_measurement.dart';
+import 'package:workout_tracker/models/routine.dart';
+import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_plan.dart';
 import 'package:workout_tracker/services/backup/backup_service.dart';
+import 'package:workout_tracker/services/next_workout.dart';
 import 'package:workout_tracker/services/photo_service.dart';
 import 'package:workout_tracker/services/program_installer.dart';
 import 'package:workout_tracker/services/routine_sections.dart';
@@ -151,5 +154,55 @@ void main() {
     expect(programs.map((p) => (p.id, p.isActive)),
         [(mine.program.id, true), (theirs.program.id, false)]);
     expect(phone.routines.routinesIn(theirs.program.id), hasLength(2));
+  });
+
+  // UX round 1: the lifter's own program is a programs row with its days
+  // per week in `template_id` and its days the lifter's routines; a backup
+  // carries all of it, and the restored phone rotates through it.
+  test("the lifter's own program restores and merges as it was, running, its days in order",
+      () async {
+    final old = await _Phone.open('custom');
+    for (final (id, name) in [('legs', 'Legs'), ('pull', 'Pull'), ('push', 'Push')]) {
+      await old.routines.save(Routine(id: id, name: name, createdAt: DateTime(2026)), [
+        RoutineExercise(id: '$id-1', routineId: id, exerciseId: 'seed-back-squat', targetSets: 3,
+            targetReps: 5, targetWeight: 100, orderInRoutine: 0,
+            setRestOverrides: const [null, 150]),
+      ]);
+    }
+    await old.routines.save(
+        Routine(id: 'arms', name: 'Arms', createdAt: DateTime(2026), folder: 'Summer'), const []);
+    final made = await old.routines.createProgram('PPL', ['pull', 'push', 'legs'], daysPerWeek: 3);
+    // Renamed and a day taken out, as the editor does.
+    await old.routines.updateProgram(made.copyWith(name: 'Pull Push'), ['pull', 'push']);
+    final before = await _rows(old);
+    expect(before['programs']!.single['template_id'], 'custom:3');
+    final bytes = await (await old.backup.createBackup()).file.readAsBytes();
+
+    for (final how in ['restore', 'merge']) {
+      final phone = await _Phone.open('custom_$how');
+      final backup = await phone.backup.inspect(bytes);
+      how == 'restore' ? await phone.backup.restore(backup) : await phone.backup.merge(backup);
+      expect(await _rows(phone), before, reason: how);
+      await phone.routines.load();
+      final program = phone.routines.activeProgram!;
+      expect((program.id, program.name, program.isCustom, program.daysPerWeek),
+          (made.id, 'Pull Push', true, 3), reason: how);
+      expect(phone.routines.routinesIn(made.id).map((r) => (r.id, r.programDay)),
+          [('pull', 0), ('push', 1)], reason: how);
+      expect(phone.routines.isOwn(phone.routines.find('legs')!), isTrue, reason: how);
+      expect(phone.routines.find('arms')!.folder, 'Summer', reason: how);
+      // Up next: day 1 first.
+      final next = NextWorkout.resolve(
+        routines: phone.routines.routines,
+        withExercises: {
+          for (final r in phone.routines.routines)
+            if (phone.routines.itemsFor(r.id).isNotEmpty) r.id,
+        },
+        sessions: const [],
+        now: DateTime.now(),
+        activeProgramId: program.id,
+      );
+      expect(next?.routine.id, 'pull', reason: how);
+    }
   });
 }

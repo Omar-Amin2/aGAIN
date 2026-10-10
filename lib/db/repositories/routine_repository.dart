@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../models/routine.dart';
@@ -200,4 +201,258 @@ class RoutineRepository {
   /// with routine_id set to NULL.
   Future<void> delete(String routineId) =>
       _db.delete(routines, where: 'id = ?', whereArgs: [routineId]);
+
+  /// Renames routine [id]; nothing else about it changes (its place, folder
+  /// and program day stay). A blank name throws an [ArgumentError]
+  /// ([Schema.dartChecks]). Returns whether there was such a routine.
+  Future<bool> rename(String id, String name) async {
+    Schema.checkRow(routines, {'name': name});
+    return await _db.update(routines, {'name': name}, where: 'id = ?', whereArgs: [id]) > 0;
+  }
+
+  /// Deletes routines [ids] as [delete] does, in one transaction, and
+  /// returns what went, for [restore] (Undo). A running program left with
+  /// no day ends there too (roadmap §4.11), and says so in
+  /// [RemovedRoutines.ended]. Unknown ids are ignored.
+  Future<RemovedRoutines> deleteForUndo(Iterable<String> ids, {DateTime? at}) {
+    final list = ids.toList();
+    return _db.transaction((txn) => removeIn(txn, list, at: at));
+  }
+
+  /// Deletes routines [ids] in [txn], and with [program] (its row) that
+  /// program too, after reading what goes ([RemovedRoutines]): the rows, the
+  /// workouts that were of them, the list's order, and the days of
+  /// [program] that stay (the lifter's own from then on). A running program
+  /// left with no day ends ([ProgramRepository.endEmptyIn]) at [at]. For
+  /// [deleteForUndo] and `ProgramRepository.deleteForUndo`.
+  static Future<RemovedRoutines> removeIn(Transaction txn, List<String> ids,
+      {Map<String, Object?>? program, DateTime? at}) async {
+    final order = [
+      for (final r in await txn.query(routines, columns: ['id'], orderBy: _order))
+        r['id'] as String,
+    ];
+    final known = order.toSet();
+    final gone = [for (final id in ids.toSet()) if (known.contains(id)) id];
+    final routineRows = gone.isEmpty
+        ? const <Map<String, Object?>>[]
+        : [
+            for (final r in await txn.query(routines,
+                where: 'id IN (${_marks(gone.length)})', whereArgs: gone, orderBy: _order))
+              Map<String, Object?>.of(r),
+          ];
+    final itemRows = gone.isEmpty
+        ? const <Map<String, Object?>>[]
+        : [
+            for (final r in await txn.query(items,
+                where: 'routine_id IN (${_marks(gone.length)})',
+                whereArgs: gone,
+                orderBy: 'routine_id, order_in_routine'))
+              Map<String, Object?>.of(r),
+          ];
+    final sessions = gone.isEmpty
+        ? const <String, String>{}
+        : {
+            for (final r in await txn.query('workout_sessions',
+                columns: ['id', 'routine_id'],
+                where: 'routine_id IN (${_marks(gone.length)})',
+                whereArgs: gone))
+              r['id'] as String: r['routine_id'] as String,
+          };
+    final programId = program?['id'] as String?;
+    final keptDays = programId == null
+        ? const <String, int?>{}
+        : {
+            for (final r in await txn.query(routines,
+                columns: ['id', 'program_day'], where: 'program_id = ?', whereArgs: [programId]))
+              if (!gone.contains(r['id'])) r['id'] as String: r['program_day'] as int?,
+          };
+    Future<Set<String>> running() async => {
+          for (final r in await txn.query(ProgramRepository.table,
+              columns: ['id'], where: 'archived_at IS NULL'))
+            r['id'] as String,
+        };
+    final before = await running();
+    for (final id in gone) {
+      // Items cascade; workouts keep their data with routine_id NULL.
+      await txn.delete(routines, where: 'id = ?', whereArgs: [id]);
+    }
+    if (programId != null) {
+      // Its days left are the lifter's own: ON DELETE SET NULL.
+      await txn.delete(ProgramRepository.table, where: 'id = ?', whereArgs: [programId]);
+    }
+    await ProgramRepository.endEmptyIn(txn, at ?? clock.now());
+    final after = await running();
+    return RemovedRoutines._(
+      routines: routineRows,
+      items: itemRows,
+      sessions: sessions,
+      order: order,
+      program: program == null ? null : Map.of(program),
+      keptDays: keptDays,
+      ended: [for (final id in before) if (!after.contains(id) && id != programId) id],
+    );
+  }
+
+  /// Puts back what [deleteForUndo] or `ProgramRepository.deleteForUndo`
+  /// took away, in one transaction: the program (as it was, running or
+  /// ended), each routine with its name, folder and program day at its old
+  /// place in the list (after the routine it came after, whatever moved
+  /// since), its exercises with their targets and rest plans, the link
+  /// from its workouts, the days the program kept, and a program its last
+  /// day's delete ended. What is back already is left alone; an exercise
+  /// deleted since takes its row with it; a program gone since leaves its
+  /// day as the lifter's own. Only one program runs after it, the newest
+  /// ([ProgramRepository.endAllButNewestIn]), and each program touched has
+  /// its days numbered 0…n−1 again.
+  Future<void> restore(RemovedRoutines removed) => _db.transaction((txn) async {
+        Future<bool> exists(String table, Object? id) async =>
+            (await txn.query(table, columns: ['id'], where: 'id = ?', whereArgs: [id], limit: 1))
+                .isNotEmpty;
+        final program = removed.program;
+        if (program != null && !await exists(ProgramRepository.table, program['id'])) {
+          await txn.insert(ProgramRepository.table, program);
+        }
+        final programs = {
+          for (final r in await txn.query(ProgramRepository.table, columns: ['id']))
+            r['id'] as String,
+        };
+        final back = <String>{};
+        final touched = <String>{};
+        for (final row in removed.routines) {
+          final id = row['id'] as String;
+          if (await exists(routines, id)) continue;
+          final programId = row['program_id'] as String?;
+          final known = programId != null && programs.contains(programId);
+          await txn.insert(routines, {
+            ...row,
+            if (programId != null && !known) ...{'program_id': null, 'program_day': null},
+          });
+          if (known) touched.add(programId);
+          back.add(id);
+        }
+        final itemRows = [for (final r in removed.items) if (back.contains(r['routine_id'])) r];
+        final exerciseIds = {for (final r in itemRows) r['exercise_id'] as String}.toList();
+        final exercises = exerciseIds.isEmpty
+            ? const <String>{}
+            : {
+                for (final r in await txn.query('exercises',
+                    columns: ['id'],
+                    where: 'id IN (${_marks(exerciseIds.length)})',
+                    whereArgs: exerciseIds))
+                  r['id'] as String,
+              };
+        for (final row in itemRows) {
+          if (exercises.contains(row['exercise_id'])) await txn.insert(items, row);
+        }
+        for (final MapEntry(key: session, value: routine) in removed.sessions.entries) {
+          if (!back.contains(routine)) continue;
+          await txn.update('workout_sessions', {'routine_id': routine},
+              where: 'id = ? AND routine_id IS NULL', whereArgs: [session]);
+        }
+        final programId = program?['id'] as String?;
+        if (programId != null && programs.contains(programId)) {
+          for (final MapEntry(key: id, value: day) in removed.keptDays.entries) {
+            final n = await txn.update(routines, {'program_id': programId, 'program_day': day},
+                where: 'id = ? AND program_id IS NULL', whereArgs: [id]);
+            if (n > 0) touched.add(programId);
+          }
+        }
+        for (final id in removed.ended) {
+          await txn.update(ProgramRepository.table, {'archived_at': null},
+              where: 'id = ?', whereArgs: [id]);
+        }
+        await ProgramRepository.endAllButNewestIn(txn);
+        if (back.isNotEmpty) await _reorder(txn, await _orderWith(txn, back, removed.order));
+        // After the order: two days on one number go in their list order.
+        for (final id in touched) {
+          await _renumberDays(txn, id);
+        }
+      });
+
+  /// The list's order now with [back] where [before] had them: each after
+  /// the routine it came after then (the nearest one still here), or first.
+  static Future<List<String>> _orderWith(
+      Transaction txn, Set<String> back, List<String> before) async {
+    final now = [
+      for (final r in await txn.query(routines, columns: ['id'], orderBy: _order))
+        if (!back.contains(r['id'])) r['id'] as String,
+    ];
+    for (final (k, id) in before.indexed) {
+      if (!back.contains(id)) continue;
+      var at = 0;
+      for (var j = k - 1; j >= 0; j--) {
+        final i = now.indexOf(before[j]);
+        if (i >= 0) {
+          at = i + 1;
+          break;
+        }
+      }
+      now.insert(at, id);
+    }
+    return now;
+  }
+
+  /// Numbers program [programId]'s days 0, 1, 2… in their order.
+  static Future<void> _renumberDays(Transaction txn, String programId) async {
+    final days = await txn.query(routines,
+        columns: ['id'],
+        where: 'program_id = ?',
+        whereArgs: [programId],
+        orderBy: 'program_day, position, created_at, id');
+    for (final (day, r) in days.indexed) {
+      await txn.update(routines, {'program_day': day}, where: 'id = ?', whereArgs: [r['id']]);
+    }
+  }
+
+  static String _marks(int n) => List.filled(n, '?').join(', ');
+}
+
+/// What a delete took away, row by row, so Undo ([RoutineRepository.restore])
+/// puts it back as it was (owner feedback: "an undo for removing
+/// anything"): each routine with its name, folder, program day and place
+/// in the list; its exercises with their targets, rest plans and rules; the
+/// workouts that were of it; and a program deleted with them, or ended
+/// because its last day went. Workouts are never deleted: a deleted
+/// routine's lose only their link to it, which a restore puts back.
+class RemovedRoutines {
+  const RemovedRoutines._({
+    this.routines = const [],
+    this.items = const [],
+    this.sessions = const {},
+    this.order = const [],
+    this.program,
+    this.keptDays = const {},
+    this.ended = const [],
+  });
+
+  /// The routines' rows as they were, in list order.
+  final List<Map<String, Object?>> routines;
+
+  /// Their exercises' rows.
+  final List<Map<String, Object?>> items;
+
+  /// Workout id → the routine it was a workout of.
+  final Map<String, String> sessions;
+
+  /// Every routine's id in list order, before the delete.
+  final List<String> order;
+
+  /// A deleted program's row.
+  final Map<String, Object?>? program;
+
+  /// The days a deleted program left as the lifter's own (its routines
+  /// kept): routine id → its `program_day`.
+  final Map<String, int?> keptDays;
+
+  /// Running programs the delete ended, as it left them no day.
+  final List<String> ended;
+
+  /// The routines' names, in list order.
+  List<String> get routineNames => [for (final r in routines) r['name'] as String];
+
+  /// The deleted program's name, if one went.
+  String? get programName => program?['name'] as String?;
+
+  /// How many workouts named a deleted routine (they stay, unlinked).
+  int get workouts => sessions.length;
 }

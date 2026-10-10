@@ -28,19 +28,29 @@ Finder inCard(String name, Finder f) => find.descendant(of: card(name), matching
 Finder get fab => find.byType(FloatingActionButton);
 
 void main() {
-  testWidgets('two labelled pages, Routines first, and a floating "New routine"', (tester) async {
+  testWidgets('two labelled pages, Routines first, and a floating "New": a routine, a program '
+      'or a folder', (tester) async {
     await pumpApp(tester);
     await openRoutinesTab(tester);
     expect(find.widgetWithText(Tab, 'Routines'), findsOneWidget);
     expect(find.widgetWithText(Tab, 'Exercises'), findsOneWidget);
     expect(find.byTooltip('Exercise library'), findsNothing, reason: 'no unlabelled book icon');
-    expect(find.widgetWithText(FloatingActionButton, 'New routine'), findsOneWidget);
+    expect(find.widgetWithText(FloatingActionButton, 'New'), findsOneWidget);
     final location = tester
         .widget<Scaffold>(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first)
         .floatingActionButtonLocation;
     expect(location, FloatingActionButtonLocation.endFloat);
 
     await tester.tap(fab);
+    await tester.pumpAndSettle();
+    final menu = find.byType(SimpleDialog);
+    expect(find.descendant(of: menu, matching: find.text('Create')), findsOneWidget);
+    expect(find.descendant(of: menu, matching: find.text('Programs rotate on Home; folders just group routines.')),
+        findsOneWidget);
+    for (final item in ['New program', 'New folder']) {
+      expect(find.descendant(of: menu, matching: find.text(item)), findsOneWidget);
+    }
+    await tester.tap(find.descendant(of: menu, matching: find.text('New routine')));
     await tester.pumpAndSettle();
     expect(find.byType(RoutineBuilderScreen), findsOneWidget);
     expect(find.widgetWithText(AppBar, 'New routine'), findsOneWidget);
@@ -71,10 +81,10 @@ void main() {
     Navigator.of(tester.element(find.byType(TextFormField).first)).pop();
     await tester.pumpAndSettle();
 
-    // A swipe back to Routines turns it back into "New routine".
+    // A swipe back to Routines turns it back into "New".
     await tester.fling(find.byType(TabBarView), const Offset(400, 0), 1000);
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(FloatingActionButton, 'New routine'), findsOneWidget);
+    expect(find.widgetWithText(FloatingActionButton, 'New'), findsOneWidget);
   });
 
   testWidgets('a routine is shared from its ⋯ menu, and a shared one added from the tab',
