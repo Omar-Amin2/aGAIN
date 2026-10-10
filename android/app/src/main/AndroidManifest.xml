@@ -37,6 +37,76 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Opened files are Dart's to route (AppGate's OpenedFileHandler):
+                 Flutter mustn't also push the URI as a route (deep linking is
+                 on by default), which would land on Home over the opened file. -->
+            <meta-data
+                android:name="flutter_deeplinking_enabled"
+                android:value="false"/>
+        </activity>
+        <!-- Opens what other apps hand over (the filters below) without a
+             second MainActivity: Files, Gmail and chat apps often start the
+             viewer in their own task, and a MainActivity there would run a
+             second Flutter engine on the same database and Hive boxes. It
+             shows nothing, forwards the file to the app's one MainActivity
+             (its task brought forward, or started) and finishes. -->
+        <activity
+            android:name=".OpenFileActivity"
+            android:exported="true"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <!-- A shared routine (.wtroutine) or a backup (.wtbackup).
+                 MainActivity copies it for Dart (lib/services/opened_files.dart),
+                 which tells the two apart by name and content.
+                 1. By name, where the URI's path carries it (Files, file
+                    managers). pathPattern can't match a dot after the first
+                    one, hence the patterns for names with up to three more. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="content"/>
+                <data android:scheme="file"/>
+                <data android:host="*"/>
+                <data android:mimeType="*/*"/>
+                <data android:pathPattern=".*\\.wtroutine"/>
+                <data android:pathPattern=".*\\..*\\.wtroutine"/>
+                <data android:pathPattern=".*\\..*\\..*\\.wtroutine"/>
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.wtroutine"/>
+                <data android:pathPattern=".*\\.wtbackup"/>
+                <data android:pathPattern=".*\\..*\\.wtbackup"/>
+                <data android:pathPattern=".*\\..*\\..*\\.wtbackup"/>
+                <data android:pathPattern=".*\\..*\\..*\\..*\\.wtbackup"/>
+            </intent-filter>
+            <!-- The same, sent with no type (older file managers). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="content"/>
+                <data android:scheme="file"/>
+                <data android:host="*"/>
+                <data android:pathPattern=".*\\.wtroutine"/>
+                <data android:pathPattern=".*\\..*\\.wtroutine"/>
+                <data android:pathPattern=".*\\.wtbackup"/>
+                <data android:pathPattern=".*\\..*\\.wtbackup"/>
+            </intent-filter>
+            <!-- 2. By type, where the URI is an id (Drive, Gmail, WhatsApp,
+                 Telegram): the types the app shares them as (routine
+                 application/json, backup application/zip) and the one a name
+                 the phone doesn't know gets. Other JSON and zip files list the
+                 app too; it says it can't open them and changes nothing. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="content"/>
+                <data android:mimeType="application/octet-stream"/>
+                <data android:mimeType="application/json"/>
+                <data android:mimeType="application/zip"/>
+            </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

@@ -5,13 +5,15 @@ import '../theme/app_theme.dart';
 import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
 import '../widgets/glass.dart';
+import 'backup_screen.dart' show kRestorePrompt, openBackupScreen;
 import 'import/workout_import_screen.dart' show kImportPrompt, openWorkoutImport;
 import 'onboarding/onboarding_frame.dart';
 
 /// Screen 1: first-run landing. No account: "Start training" opens three
 /// questions and a plan (`screens/onboarding/`), and Skip on any of them
 /// goes straight to the app. "Coming from Strong or Hevy?" opens the import
-/// first (P7).
+/// first, and "Restore from a backup" the backup screen (P7): a restore
+/// finishes onboarding, so the app opens on the tabs after it.
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
 
@@ -74,6 +76,11 @@ class WelcomeScreen extends StatelessWidget {
                   TextButton(
                     onPressed: () => openWorkoutImport(context),
                     child: const Text(kImportPrompt, textAlign: TextAlign.center),
+                  ),
+                  // A new phone, or the app installed again.
+                  TextButton(
+                    onPressed: () => openBackupScreen(context),
+                    child: const Text(kRestorePrompt, textAlign: TextAlign.center),
                   ),
                 ],
               ),

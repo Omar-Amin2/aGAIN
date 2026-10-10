@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../app_routes.dart';
 import '../config/app_info.dart';
@@ -25,6 +26,29 @@ class MainDrawer extends StatelessWidget {
 
   /// Shows the Routines tab's Exercises page.
   final VoidCallback onOpenExercises;
+
+  /// Opens a page in the browser (or the mail app); `url_launcher` unless a
+  /// test says otherwise. Returns whether it opened.
+  @visibleForTesting
+  static Future<bool> Function(Uri url) openUrl =
+      (u) => launchUrl(u, mode: LaunchMode.externalApplication);
+
+  /// "Send feedback": the feedback form ([AppInfo.feedbackUrl]), or a
+  /// snackbar when it can't open.
+  static Future<void> sendFeedback(ScaffoldMessengerState messenger, Uri url) async {
+    var opened = false;
+    try {
+      opened = await openUrl(url);
+    } catch (e) {
+      debugPrint('Feedback link: $e');
+    }
+    if (!opened) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(
+            content: Text('Couldn\'t open the feedback form. Check your connection and try again.')));
+    }
+  }
 
   /// Closes the drawer, then does [then].
   void _go(BuildContext context, VoidCallback then) {
@@ -118,6 +142,16 @@ class MainDrawer extends StatelessWidget {
             subtitle: const Text('Credits and open-source licences'),
             onTap: () => _go(context, () => _showAbout(context)),
           ),
+          if (AppInfo.feedbackUrl case final url?)
+            ListTile(
+              leading: Icon(AppIcons.feedback),
+              title: const Text('Send feedback'),
+              subtitle: const Text('What works, what doesn\'t, what\'s missing'),
+              onTap: () {
+                final messenger = ScaffoldMessenger.of(context);
+                _go(context, () => sendFeedback(messenger, url));
+              },
+            ),
         ],
       ),
     );

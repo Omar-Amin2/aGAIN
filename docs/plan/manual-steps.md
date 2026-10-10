@@ -1331,3 +1331,57 @@ stays open, since each needs a real lock screen, the OS prompt or a kill. What a
 could show: onboarding as a Beginner into Full Body A, then a Complete set handed to the app's
 port as the plugin's isolate hands it, which logged Leg Press set 2 at 8 × 40 kg; and a
 Beginner's Settings › Rest timer with one Default rest, Sound and Vibrate.
+
+## P7 (rest, part 2): routine folders, entry points, file associations
+
+Covered by widget tests on fakes and a mocked `workout_tracker/open_file` channel, and by
+reading the native files (`test/platform/file_associations_test.dart`). Checked once on the
+Pixel 7 emulator (API 37) and the iPhone 17 Pro simulator (`decisions.md`, "P7 (rest, part 2),
+chunk p7c"). These need real apps and phones:
+
+- [ ] **The feedback form.** Make the closed test's form (manual step above, "Closed test: 12
+  testers for 14 days") and build the closed-track release with its link:
+  `flutter build appbundle --dart-define=FEEDBACK_URL=https://forms.gle/…` (an `https` page
+  or a `mailto:` address). The drawer's "Send feedback" shows only in a build given one;
+  check it opens the form in the browser. Keep the same flag for every closed-track upload.
+- [ ] **Android, a routine from each app** (release build): share a routine "As a file" from
+  phone A into WhatsApp, Telegram, Gmail and Drive. On phone B, tap the received file in each
+  app with Workout Tracker closed, then again with it open in the background, then with a
+  workout running. Each time: the app (or the "Open with" list, which should name it) opens
+  "Add a shared routine" on the routine; with a workout running it opens over the workout, and
+  Back returns to it. Then check Recents: one Workout Tracker task, not a second one inside
+  the chat app's, and reopening it from Recents doesn't open the routine again.
+- [ ] **Android, a backup from Files and Drive:** tap a `.wtbackup` in Files (Downloads) and in
+  Drive. The backup screen opens on it, checked ("Restore this backup?"); with a workout open it
+  says "The backup opens once you finish or minimise this workout." and opens after Minimise.
+  A backup renamed by the app it came through (WhatsApp's "DOC-…") still opens as a backup.
+  A 200 MB backup (many photos) copies without the app freezing.
+- [ ] **Android, other files:** a `.json` or `.zip` that isn't ours lists the app under
+  "Open with"; choosing it says it opens only routines and backups, and changes nothing.
+- [ ] **iPhone:** AirDrop a `.wtroutine` and a `.wtbackup` from a Mac, and open each from
+  Files, Mail and Messages (Share › Workout Tracker, or a tap where the app owns the type):
+  the same sheets as on Android. Files shows both with the app's icon and the type names
+  "Workout Tracker routine" / "Workout Tracker backup", and Quick Look shows a routine's JSON.
+  After opening, the app's `Documents/Inbox` is empty (Xcode › Devices › Download Container).
+- [ ] **Google sign-in still works on an iPhone** with deep linking now off
+  (`FlutterDeepLinkingEnabled`): sign in with Google from the account screen, on a device.
+- [ ] **Folders on a phone:** make two folders, move routines by long-press drag between them
+  and onto "My routines" (the card says "Move to …" and the header lights up), collapse one,
+  rename it, then back up, erase and restore: the folders, an empty one included, and the
+  collapsed state come back. TalkBack and VoiceOver: a routine's ⋯ › Move to folder, and the
+  empty folder's "Add a routine to …" tile.
+- [ ] **Folders, from the review fixes:** with three folders, Reorder folders (a folder's ⋯)
+  by dragging each handle, then Sort A–Z; with TalkBack, move one with the list's own
+  actions. Hold a dragged routine at the bottom edge while the list scrolls: the card's
+  "Move to …" and the lit header follow the finger, and it goes where the finger is when let
+  go. Tap with a second finger mid-drag: the drag goes on. A folder's ⋯ › Share into
+  WhatsApp as a message and as files; on the other phone, paste the message (Add a shared
+  routine adds them all, into a folder of that name) and open one file.
+- [ ] **P9 merge: kept folders and the folder order sync.** The `routine_sections` box is
+  local-only (`SyncSchema.localOnlyStores`), but it is now the only record of a folder with no
+  routine in it (`keptFolder:<name>`) and of the folders' order (`folderAt:<place>:<name>`).
+  With P9 syncing `routines.folder` and not the box: an empty folder made on phone A never
+  shows on phone B; a folder deleted on A stays, kept and empty, on B if B ever kept it; the
+  order is per phone. Sync kept folders and the order (a field set per user, or folder rows in
+  a synced store), reconcile them with `routines.folder` (a folder deleted on one phone goes
+  on the other), and update the box's reason in `SyncSchema.localOnlyStores`.

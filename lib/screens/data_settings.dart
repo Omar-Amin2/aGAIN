@@ -79,7 +79,7 @@ class DataSettingsSection extends StatelessWidget {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.download_rounded),
-                  title: const Text('Import from Strong or Hevy'),
+                  title: const Text(kImportLabel),
                   subtitle: Text('Bring your workout history (CSV)', style: sub(p.textSecondary)),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => openWorkoutImport(context),

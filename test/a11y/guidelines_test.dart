@@ -6,6 +6,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/config/app_info.dart';
 import 'package:workout_tracker/data/starter_programs.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/set_entry.dart';
@@ -134,7 +135,7 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('Routines$name in sections (a program, a folder, mine) meets them', (tester) async {
+    testWidgets('Routines$name in sections (a program, folders, mine) meets them', (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = scale;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final semantics = tester.ensureSemantics();
@@ -142,6 +143,8 @@ void main() {
       await fillHome(tester, app);
       await app.routines.save(
           Routine(id: 'f', name: 'Arms', createdAt: DateTime(2026), folder: 'Summer'), const []);
+      // An empty folder: its "Add a routine" tile and its ⋯ (P7).
+      await app.routineSections.keepFolder('Winter');
       await ProgramInstaller(routines: app.routines, findExercise: app.library.find)
           .install(StarterPrograms.starterFullBody, WeightUnit.kg);
       await openRoutines(tester);
@@ -206,6 +209,35 @@ void main() {
     });
   }
 
+  testWidgets("a folder's sheets (Reorder folders, Share) meet them", (tester) async {
+    final semantics = tester.ensureSemantics();
+    final app = await pumpApp(tester, size: const Size(390, 1000));
+    await savePushPullLegs(app);
+    await app.routines.moveToFolder(['push', 'pull'], 'Summer');
+    await app.routineSections.keepFolder('Winter');
+    await openRoutines(tester);
+    Future<void> check(String what) async {
+      for (final g in all) {
+        await expectLater(tester, meetsGuideline(g), reason: '$what: ${g.description}');
+      }
+    }
+
+    Future<void> folderMenu(String item) async {
+      await tester.tap(find.byTooltip('Summer options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(item));
+      await tester.pumpAndSettle();
+    }
+
+    await folderMenu('Reorder folders');
+    await check('Reorder folders');
+    Navigator.of(tester.element(find.byType(BottomSheet))).pop();
+    await tester.pumpAndSettle();
+    await folderMenu('Share');
+    await check("the folder's Share");
+    semantics.dispose();
+  });
+
   testWidgets('the library\'s filtered list, its sheets and the details sheet meet them',
       (tester) async {
     final semantics = tester.ensureSemantics();
@@ -257,7 +289,9 @@ void main() {
     semantics.dispose();
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-  testWidgets('the drawer meets them', (tester) async {
+  testWidgets('the drawer, with Send feedback, meets them', (tester) async {
+    AppInfo.debugFeedbackUrl = Uri.parse('https://forms.gle/feedback-test');
+    addTearDown(() => AppInfo.debugFeedbackUrl = null);
     final semantics = tester.ensureSemantics();
     await pumpApp(tester);
     await openDrawer(tester);
@@ -265,6 +299,7 @@ void main() {
       await expectLater(tester, meetsGuideline(g), reason: g.description);
     }
     expect(find.byType(MainDrawer), findsOneWidget);
+    expect(find.text('Send feedback'), findsOneWidget);
     semantics.dispose();
   });
 

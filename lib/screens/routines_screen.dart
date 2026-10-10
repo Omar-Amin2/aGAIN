@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
@@ -10,6 +12,7 @@ import '../services/next_workout.dart';
 import '../services/routine_sections.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
+import '../state/routine_folders.dart';
 import '../state/routine_sections_store.dart';
 import '../state/routine_store.dart';
 import '../theme/app_palette.dart';
@@ -22,6 +25,7 @@ import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
 import '../widgets/program_sheets.dart';
+import '../widgets/routine_folder_sheets.dart';
 import '../widgets/routine_share_sheets.dart';
 import 'exercise_library_view.dart';
 import 'routine_builder_screen.dart';
@@ -96,8 +100,9 @@ class RoutinesFab extends StatelessWidget {
 /// manages the lifter's routines, in Hevy's collapsible sections (H15):
 /// the program running, ended programs, the lifter's folders, then "My
 /// routines". Exercises is the library, which used to hide behind an
-/// unlabelled book icon. The header's ⋯ opens the starter plans (Hevy's
-/// Explore › Programs).
+/// unlabelled book icon. The header has Hevy's New folder icon (on the
+/// Routines page) and a ⋯ with the starter plans (Hevy's Explore ›
+/// Programs).
 class RoutinesScreen extends StatefulWidget {
   const RoutinesScreen({super.key, this.controller});
 
@@ -132,21 +137,24 @@ class _RoutinesScreenState extends State<RoutinesScreen> {
         controller: controller,
         child: Column(
           children: [
-            ScreenHeader(
-              title: 'Routines',
-              subtitle: count == 0 ? null : plural(count, 'saved routine'),
-              actions: [
-                const _RoutinesMenu(),
-                if (!RoutinesFab.shown)
-                  ValueListenableBuilder(
-                    valueListenable: controller.section,
-                    builder: (context, section, _) => GlassIconButton(
+            ValueListenableBuilder(
+              valueListenable: controller.section,
+              builder: (context, section, _) => ScreenHeader(
+                title: 'Routines',
+                subtitle: count == 0 ? null : plural(count, 'saved routine'),
+                actions: [
+                  // Hevy's folder icon on its Routines heading (§3.1); also
+                  // in the ⋯.
+                  if (section == RoutinesSection.routines) const _NewFolderButton(),
+                  const _RoutinesMenu(),
+                  if (!RoutinesFab.shown)
+                    GlassIconButton(
                       icon: AppIcons.add,
                       tooltip: section.newLabel,
                       onPressed: () => controller.createNew(context),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
@@ -239,13 +247,74 @@ class _SectionSyncState extends State<_SectionSync> {
 /// [SliverReorderableList] of their own, so a drag reorders within its
 /// section: a program's days by `program_day` (Up next follows), the rest
 /// by `routines.position`.
-class _RoutineList extends StatelessWidget {
+///
+/// Hevy's long-press drag between folders (§3.1, P7): one of the lifter's
+/// own routines dragged over another folder or "My routines" (its header,
+/// its cards, an empty section's tile) lights up that section's header, and
+/// let go there it is filed in it, before the card under the finger (else
+/// at the end). Each section is a [SliverMainAxisGroup], whose painted
+/// extent says where the finger is. Only the finger holding the card
+/// counts (a second finger's tap changes nothing), and where it is when it
+/// lets go, as the list scrolls under a finger held at its edge. A
+/// program's days, and drops on a program, stay a reorder within the
+/// section, as before. Screen readers file a routine with its ⋯ › Move to
+/// folder.
+class _RoutineList extends StatefulWidget {
   const _RoutineList({required this.bottomPadding});
 
   final double bottomPadding;
 
+  @override
+  State<_RoutineList> createState() => _RoutineListState();
+}
+
+/// A card being dragged: the section it came from and its routine.
+typedef _Dragging = ({RoutineSection section, Routine routine});
+
+class _RoutineListState extends State<_RoutineList> {
+  final _lists = <String, GlobalKey<SliverReorderableListState>>{};
+  final _groups = <String, GlobalKey>{};
+
+  /// The cards on screen, by routine id: where a drop lands among them.
+  final _cards = <String, BuildContext>{};
+
+  List<RoutineSection> _sections = const [];
+  _Dragging? _drag;
+
+  /// The section under the finger that a drop would file [_drag] in.
+  String? _target;
+
+  /// Where each pointer down on the list went down, in the order they did:
+  /// which of them holds the card a drag starts with.
+  final _downs = <int, Offset>{};
+
+  /// The pointer dragging [_drag]. Another finger's touches (a tap with a
+  /// second finger) neither end the drag nor drop it.
+  int? _pointer;
+
+  /// Where [_pointer] last was. The list scrolls under a finger held at its
+  /// edge, so the section under it changes with no move.
+  Offset? _at;
+  bool _retargetQueued = false;
+
+  /// The name of the section [_target] is: what the dragged card says it
+  /// moves to. A notifier, as the card is the list's own overlay, rebuilt
+  /// on a move of the finger but not when the list scrolls under it.
+  final _targetTitle = ValueNotifier<String?>(null);
+
+  @override
+  void dispose() {
+    _targetTitle.dispose();
+    super.dispose();
+  }
+
+  void _setTarget(String? key) {
+    if (key != _target && mounted) setState(() => _target = key);
+    _targetTitle.value = _sections.where((s) => s.key == key).firstOrNull?.title;
+  }
+
   /// Moves the card at [from] to [to] within [section] and saves the order.
-  Future<void> _reorder(BuildContext context, RoutineSection section, int from, int to) async {
+  Future<void> _reorder(RoutineSection section, int from, int to) async {
     final store = context.read<RoutineStore>();
     final ids = [for (final r in section.routines) r.id];
     ids.insert(to, ids.removeAt(from));
@@ -262,8 +331,122 @@ class _RoutineList extends StatelessWidget {
         ]);
       }
     } catch (_) {
-      if (context.mounted) showSnack(context, 'Couldn\'t save the new order.');
+      if (mounted) showSnack(context, 'Couldn\'t save the new order.');
     }
+  }
+
+  void _startDrag(RoutineSection section, int index) {
+    // A program's days stay with it: their drags only reorder.
+    if (!section.takesRoutines || index >= section.routines.length) return;
+    final routine = section.routines[index];
+    _drag = (section: section, routine: routine);
+    _pointer = _pointerOn(routine.id);
+    _at = _pointer == null ? null : _downs[_pointer];
+  }
+
+  /// The pointer holding [id]'s card: the one down on it, else the one down
+  /// longest (a long press starts the drag).
+  int? _pointerOn(String id) {
+    final box = _cards[id]?.findRenderObject();
+    if (box is RenderBox && box.attached && box.hasSize) {
+      final card = box.localToGlobal(Offset.zero) & box.size;
+      for (final MapEntry(:key, :value) in _downs.entries) {
+        if (card.contains(value)) return key;
+      }
+    }
+    return _downs.keys.firstOrNull;
+  }
+
+  void _endDrag() {
+    _pointer = null;
+    _at = null;
+    _drag = null;
+    _setTarget(null);
+  }
+
+  /// The section a drop at [global] would file [_drag] in: another folder
+  /// or "My routines", never a program or its own section.
+  RoutineSection? _dropTarget(Offset global) {
+    final drag = _drag;
+    final over = _sectionAt(global);
+    if (drag == null || over == null || !over.takesRoutines || over.key == drag.section.key) {
+      return null;
+    }
+    return over;
+  }
+
+  /// Lights up the section under the dragging finger.
+  void _retarget() {
+    final at = _at;
+    _setTarget(at == null ? null : _dropTarget(at)?.key);
+  }
+
+  /// The list scrolled: once it is laid out again, the finger may be over
+  /// another section.
+  bool _onScroll(ScrollUpdateNotification n) {
+    if (_drag != null && !_retargetQueued) {
+      _retargetQueued = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _retargetQueued = false;
+        if (mounted) _retarget();
+      });
+    }
+    return false;
+  }
+
+  /// The section whose painted part holds [global], if any.
+  RoutineSection? _sectionAt(Offset global) {
+    for (final s in _sections) {
+      final sliver = _groups[s.key]?.currentContext?.findRenderObject();
+      if (sliver is! RenderSliver || !sliver.attached) continue;
+      final extent = sliver.geometry?.paintExtent ?? 0;
+      if (extent <= 0) continue;
+      final toLocal = Matrix4.tryInvert(sliver.getTransformTo(null));
+      if (toLocal == null) continue;
+      final y = MatrixUtils.transformPoint(toLocal, global).dy;
+      if (y >= 0 && y < extent) return s;
+    }
+    return null;
+  }
+
+  void _onDown(PointerDownEvent e) => _downs[e.pointer] = e.position;
+
+  void _onMove(PointerMoveEvent e) {
+    if (_drag == null || e.pointer != _pointer) return;
+    _at = e.position;
+    _retarget();
+  }
+
+  /// The dragging finger let go: over another folder (where it is now,
+  /// whatever lit up last), the routine is filed there instead of the
+  /// list's own drop (cancelled before the list sees the pointer up).
+  void _onUp(PointerUpEvent e) {
+    _downs.remove(e.pointer);
+    final drag = _drag;
+    if (drag == null || e.pointer != _pointer) return;
+    final section = _dropTarget(e.position);
+    _endDrag();
+    if (section == null) return;
+    _lists[drag.section.key]?.currentState?.cancelReorder();
+    unawaited(moveRoutines(context, [drag.routine], section.folder,
+        before: _dropBefore(section, e.position)));
+  }
+
+  void _onCancel(PointerCancelEvent e) {
+    _downs.remove(e.pointer);
+    if (e.pointer == _pointer) _endDrag();
+  }
+
+  /// The first card of [section] whose middle is below [global]: a drop
+  /// goes before it. Null (the end) when there is none on screen below it.
+  String? _dropBefore(RoutineSection section, Offset global) {
+    for (final r in section.routines) {
+      final box = _cards[r.id]?.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize) continue;
+      final top = box.localToGlobal(Offset.zero).dy;
+      if (global.dy < top + box.size.height / 2) return r.id;
+    }
+    return null;
   }
 
   @override
@@ -272,82 +455,121 @@ class _RoutineList extends StatelessWidget {
     final routines = store.routines;
     final sectionsStore = context.read<RoutineSectionsStore>();
     final lastDone = NextWorkout.lastDoneByRoutine(context.watch<HistoryStore>().sessions);
+    final bottomPadding = widget.bottomPadding;
     return LayoutBuilder(builder: (context, c) {
       // One column of cards, at most 720 wide; the margins still scroll.
       final side = math.max(AppSpacing.lg, (c.maxWidth - 720) / 2);
-      if (routines.isEmpty) {
-        return ListView(
-          padding: EdgeInsets.fromLTRB(side, AppSpacing.md, side, bottomPadding),
-          children: [
-            EmptyState(
-              icon: Icons.list_alt_rounded,
-              title: 'No routines yet',
-              message: 'A routine is a saved list of exercises with your target sets, '
-                  'reps and weight. Create one to start logging.',
-              actionLabel: 'Create your first routine',
-              onAction: () => openRoutineBuilder(context),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Center(
-              child: AdaptiveTextButton(
-                label: 'Browse starter plans',
-                onPressed: () => choosePlan(context),
-              ),
-            ),
-            const _AddSharedRoutine(),
-          ],
-        );
-      }
       return ValueListenableBuilder(
         valueListenable: sectionsStore.listenable(),
         builder: (context, _, _) {
-          final sections = RoutineSection.group(routines, store.programs);
+          final kept = sectionsStore.keptFolders;
+          if (routines.isEmpty && kept.isEmpty) {
+            _sections = const [];
+            return ListView(
+              padding: EdgeInsets.fromLTRB(side, AppSpacing.md, side, bottomPadding),
+              children: [
+                EmptyState(
+                  icon: Icons.list_alt_rounded,
+                  title: 'No routines yet',
+                  message: 'A routine is a saved list of exercises with your target sets, '
+                      'reps and weight. Create one to start logging.',
+                  actionLabel: 'Create your first routine',
+                  onAction: () => openRoutineBuilder(context),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Center(
+                  child: AdaptiveTextButton(
+                    label: 'Browse starter plans',
+                    onPressed: () => choosePlan(context),
+                  ),
+                ),
+                const _AddSharedRoutine(),
+              ],
+            );
+          }
+          final sections = RoutineSection.group(routines, store.programs,
+              folders: kept, folderOrder: sectionsStore.folderOrder);
+          _sections = sections;
           SliverPadding sides(Widget sliver, {double top = 0, double bottom = 0}) => SliverPadding(
                 padding: EdgeInsets.fromLTRB(side, top, side, bottom),
                 sliver: sliver,
               );
+          final folders = sections.where((s) => s.kind == RoutineSectionKind.folder).length;
           final slivers = <Widget>[];
           for (final (i, section) in sections.indexed) {
             final collapsed =
                 sectionsStore.isCollapsed(section.key, byDefault: section.collapsedByDefault);
+            final header = SliverToBoxAdapter(
+              child: _SectionHeader(
+                section: section,
+                collapsed: collapsed,
+                dropTarget: _target == section.key,
+                folders: folders,
+                onToggle: () => sectionsStore.setCollapsed(section.key, !collapsed,
+                    byDefault: section.collapsedByDefault),
+              ),
+            );
+            final Widget? body = collapsed
+                ? null
+                : section.isEmpty
+                    ? SliverToBoxAdapter(child: _EmptySectionTile(section: section))
+                    : SliverReorderableList(
+                        key: _lists.putIfAbsent(section.key, GlobalKey.new),
+                        itemCount: section.routines.length,
+                        onReorderStart: (k) => _startDrag(section, k),
+                        onReorderEnd: (_) => _endDrag(),
+                        onReorderItem: (from, to) => _reorder(section, from, to),
+                        // The card says where it goes: the finger, and the
+                        // card, sit on the header that lights up.
+                        proxyDecorator: (child, _, animation) => ScaleTransition(
+                          scale: Tween(begin: 1.0, end: 1.02).animate(animation),
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: ValueListenableBuilder(
+                              valueListenable: _targetTitle,
+                              builder: (context, into, _) => _DropBadge(into: into, child: child),
+                            ),
+                          ),
+                        ),
+                        itemBuilder: (context, k) {
+                          final r = section.routines[k];
+                          return Padding(
+                            key: ValueKey(r.id),
+                            padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                            // A handle on each card, and a long press anywhere on it.
+                            child: ReorderableDelayedDragStartListener(
+                              index: k,
+                              child: _CardSlot(
+                                id: r.id,
+                                slots: _cards,
+                                child: _RoutineCard(routine: r, index: k, lastDone: lastDone[r.id]),
+                              ),
+                            ),
+                          );
+                        },
+                      );
             slivers.add(sides(
               top: i == 0 ? AppSpacing.sm : 0,
-              SliverToBoxAdapter(
-                child: _SectionHeader(
-                  section: section,
-                  collapsed: collapsed,
-                  onToggle: () => sectionsStore.setCollapsed(section.key, !collapsed,
-                      byDefault: section.collapsedByDefault),
-                ),
+              SliverMainAxisGroup(
+                key: _groups.putIfAbsent(section.key, GlobalKey.new),
+                slivers: [header, ?body],
               ),
             ));
-            if (collapsed) continue;
-            slivers.add(sides(SliverReorderableList(
-              itemCount: section.routines.length,
-              onReorderItem: (from, to) => _reorder(context, section, from, to),
-              proxyDecorator: (child, _, animation) => ScaleTransition(
-                scale: Tween(begin: 1.0, end: 1.02).animate(animation),
-                child: Material(type: MaterialType.transparency, child: child),
-              ),
-              itemBuilder: (context, k) {
-                final r = section.routines[k];
-                return Padding(
-                  key: ValueKey(r.id),
-                  padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                  // A handle on each card, and a long press anywhere on it.
-                  child: ReorderableDelayedDragStartListener(
-                    index: k,
-                    child: _RoutineCard(routine: r, index: k, lastDone: lastDone[r.id]),
-                  ),
-                );
-              },
-            )));
           }
-          return CustomScrollView(
-            slivers: [
-              ...slivers,
-              sides(const SliverToBoxAdapter(child: _AddSharedRoutine()), bottom: bottomPadding),
-            ],
+          return Listener(
+            onPointerDown: _onDown,
+            onPointerMove: _onMove,
+            onPointerUp: _onUp,
+            onPointerCancel: _onCancel,
+            child: NotificationListener<ScrollUpdateNotification>(
+              onNotification: _onScroll,
+              child: CustomScrollView(
+                slivers: [
+                  ...slivers,
+                  sides(const SliverToBoxAdapter(child: _AddSharedRoutine()), bottom: bottomPadding),
+                ],
+              ),
+            ),
           );
         },
       );
@@ -355,20 +577,206 @@ class _RoutineList extends StatelessWidget {
   }
 }
 
+/// The dragged card while it is over another folder or "My routines"
+/// ([into]): an outline and "Move to Summer".
+class _DropBadge extends StatelessWidget {
+  const _DropBadge({required this.into, required this.child});
+
+  final String? into;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final into = this.into;
+    if (into == null) return child;
+    final p = context.palette;
+    return Stack(
+      children: [
+        child,
+        // Over the card, not the gap the item keeps below it.
+        Positioned.fill(
+          bottom: AppSpacing.md,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(AppRadii.lg),
+                border: Border.all(color: p.selectionEdge, width: 2),
+              ),
+              child: Center(
+                child: Container(
+                  margin: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+                  decoration: BoxDecoration(
+                    color: p.primary,
+                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.drive_file_move_outline, color: p.onPrimary, size: 20),
+                      const SizedBox(width: AppSpacing.sm),
+                      Flexible(
+                        child: Text('Move to $into',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: p.onPrimary, fontWeight: FontWeight.w700)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Keeps its context in [slots] under [id] while mounted: where a card is
+/// on screen, for a drop between cards.
+class _CardSlot extends StatefulWidget {
+  const _CardSlot({required this.id, required this.slots, required this.child});
+
+  final String id;
+  final Map<String, BuildContext> slots;
+  final Widget child;
+
+  @override
+  State<_CardSlot> createState() => _CardSlotState();
+}
+
+class _CardSlotState extends State<_CardSlot> {
+  @override
+  void initState() {
+    super.initState();
+    widget.slots[widget.id] = context;
+  }
+
+  @override
+  void didUpdateWidget(_CardSlot old) {
+    super.didUpdateWidget(old);
+    if (old.id != widget.id && identical(old.slots[old.id], context)) old.slots.remove(old.id);
+    widget.slots[widget.id] = context;
+  }
+
+  @override
+  void dispose() {
+    if (identical(widget.slots[widget.id], context)) widget.slots.remove(widget.id);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// An empty folder's, or an empty "My routines"', "+ Add a routine" (Hevy's
+/// dashed "Add new routine" tile): a new routine made in it, or routines
+/// moved in. A routine dragged onto it is filed there too.
+class _EmptySectionTile extends StatelessWidget {
+  const _EmptySectionTile({required this.section});
+
+  final RoutineSection section;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    void add() => showAddToFolderSheet(context, section.folder);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: Semantics(
+        button: true,
+        label: 'Add a routine to ${section.title}',
+        excludeSemantics: true,
+        onTap: add,
+        child: CustomPaint(
+          painter: _DashedBorder(color: p.textTertiary, radius: AppRadii.md),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppRadii.md),
+              onTap: add,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 64),
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(AppIcons.add, color: p.textSecondary),
+                      const SizedBox(width: AppSpacing.sm),
+                      Flexible(
+                        child: Text('Add a routine',
+                            style: TextStyle(
+                                color: p.textSecondary, fontWeight: FontWeight.w600)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A dashed rounded rectangle around its child.
+class _DashedBorder extends CustomPainter {
+  const _DashedBorder({required this.color, required this.radius});
+
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    final outline = Path()
+      ..addRRect(RRect.fromRectAndRadius(
+          (Offset.zero & size).deflate(0.75), Radius.circular(radius)));
+    const dash = 6.0, gap = 4.0;
+    for (final metric in outline.computeMetrics()) {
+      for (var d = 0.0; d < metric.length; d += dash + gap) {
+        canvas.drawPath(metric.extractPath(d, math.min(d + dash, metric.length)), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DashedBorder old) => old.color != color || old.radius != radius;
+}
+
 enum _SectionAction { details, end }
 
 /// A section's header: "▾ Starter Full Body · 2", what the section is
-/// (the plan running, when an ended one ended), and for a program its ⋯:
-/// Program details, and End program while it runs. A tap on the title
-/// collapses or opens the section.
+/// (the plan running, when an ended one ended), and its ⋯: for a program,
+/// Program details, and End program while it runs; for a folder, Share,
+/// Reorder folders, Rename, Add routine and Delete. A tap on the title collapses or opens the
+/// section. While a dragged routine would be filed here, it lights up.
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.section, required this.collapsed, required this.onToggle});
+  const _SectionHeader({
+    required this.section,
+    required this.collapsed,
+    required this.onToggle,
+    this.dropTarget = false,
+    this.folders = 0,
+  });
 
   final RoutineSection section;
   final bool collapsed;
   final VoidCallback onToggle;
+  final bool dropTarget;
+
+  /// How many folders the tab shows (a folder's ⋯ offers Reorder folders
+  /// with two or more).
+  final int folders;
 
   String? get _subtitle {
+    if (dropTarget) return 'Let go to move it here';
     final program = section.program;
     if (program == null) return null;
     final ended = program.archivedAt;
@@ -378,11 +786,18 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final store = context.read<RoutineStore>();
     final program = section.program;
     final subtitle = _subtitle;
     final count = section.routines.length;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 150),
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: dropTarget ? p.glassFillStrong : Colors.transparent,
+        borderRadius: BorderRadius.circular(AppRadii.sm),
+        border: Border.all(color: dropTarget ? p.accentText : Colors.transparent, width: 1.5),
+      ),
       child: Row(
         children: [
           Expanded(
@@ -419,7 +834,10 @@ class _SectionHeader extends StatelessWidget {
                                       fontWeight: FontWeight.w700)),
                               if (subtitle != null)
                                 Text(subtitle,
-                                    style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                                    style: TextStyle(
+                                        color: dropTarget ? p.accentText : p.textSecondary,
+                                        fontSize: 13,
+                                        fontWeight: dropTarget ? FontWeight.w600 : null)),
                             ],
                           ),
                         ),
@@ -431,8 +849,63 @@ class _SectionHeader extends StatelessWidget {
             ),
           ),
           if (program != null) _ProgramMenu(program: program),
+          if (section.kind == RoutineSectionKind.folder)
+            _FolderMenu(
+              folder: section.title,
+              shareable: section.routines.any((r) => store.itemsFor(r.id).isNotEmpty),
+              folders: folders,
+            ),
         ],
       ),
+    );
+  }
+}
+
+enum _FolderAction { share, reorder, rename, add, delete }
+
+/// A folder section's ⋯ (Hevy's folder ⋯): Share (its routines with
+/// exercises), Reorder folders (with another folder to order it among),
+/// Rename, Add routine, Delete (its routines move to "My routines").
+class _FolderMenu extends StatelessWidget {
+  const _FolderMenu({required this.folder, required this.shareable, required this.folders});
+
+  final String folder;
+
+  /// Whether a routine in it has exercises to share.
+  final bool shareable;
+
+  /// How many folders there are.
+  final int folders;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return PopupMenuButton<_FolderAction>(
+      tooltip: '$folder options',
+      icon: Icon(AppIcons.more, color: p.textSecondary),
+      color: Color.alphaBlend(p.glassFillStrong, p.base),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadii.sm),
+        side: BorderSide(color: p.glassBorder),
+      ),
+      onSelected: (a) => switch (a) {
+        _FolderAction.share => shareFolder(context, folder),
+        _FolderAction.reorder => showReorderFoldersSheet(context),
+        _FolderAction.rename => showRenameFolderSheet(context, folder),
+        _FolderAction.add => showAddToFolderSheet(context, folder),
+        _FolderAction.delete => confirmDeleteFolder(context, folder),
+      },
+      itemBuilder: (_) => [
+        if (shareable) const PopupMenuItem(value: _FolderAction.share, child: Text('Share')),
+        if (folders > 1)
+          const PopupMenuItem(value: _FolderAction.reorder, child: Text('Reorder folders')),
+        const PopupMenuItem(value: _FolderAction.rename, child: Text('Rename')),
+        const PopupMenuItem(value: _FolderAction.add, child: Text('Add routine')),
+        PopupMenuItem(
+          value: _FolderAction.delete,
+          child: Text('Delete folder', style: TextStyle(color: p.dangerText)),
+        ),
+      ],
     );
   }
 }
@@ -470,10 +943,23 @@ class _ProgramMenu extends StatelessWidget {
   }
 }
 
-enum _TabAction { plans, shared }
+/// The Routines page's "New folder" beside the header's ⋯ (Hevy's folder
+/// icon on its Routines heading).
+class _NewFolderButton extends StatelessWidget {
+  const _NewFolderButton();
 
-/// The Routines tab's ⋯: the starter plans (Hevy's Explore › Programs) and
-/// adding a shared routine.
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: 'New folder',
+        icon: Icon(AppIcons.newFolder, color: context.palette.textSecondary),
+        onPressed: () => showNewFolderSheet(context),
+      );
+}
+
+enum _TabAction { folder, plans, shared }
+
+/// The Routines tab's ⋯: a new folder (also the header's folder icon), the
+/// starter plans (Hevy's Explore › Programs) and adding a shared routine.
 class _RoutinesMenu extends StatelessWidget {
   const _RoutinesMenu();
 
@@ -489,10 +975,12 @@ class _RoutinesMenu extends StatelessWidget {
         side: BorderSide(color: p.glassBorder),
       ),
       onSelected: (a) => switch (a) {
+        _TabAction.folder => showNewFolderSheet(context),
         _TabAction.plans => choosePlan(context),
         _TabAction.shared => showAddSharedRoutine(context),
       },
       itemBuilder: (_) => const [
+        PopupMenuItem(value: _TabAction.folder, child: Text('New folder')),
         PopupMenuItem(value: _TabAction.plans, child: Text('Starter plans')),
         PopupMenuItem(value: _TabAction.shared, child: Text('Add a shared routine')),
       ],
@@ -514,11 +1002,12 @@ class _AddSharedRoutine extends StatelessWidget {
       );
 }
 
-enum _RoutineAction { edit, duplicate, share, delete }
+enum _RoutineAction { edit, duplicate, share, move, delete }
 
 /// A routine as Hevy lays it out: name, when it was last done, its
-/// exercises, and a full-width Start. Tap to edit; drag to reorder; ⋯ for
-/// Edit, Duplicate, Share and Delete.
+/// exercises, and a full-width Start. Tap to edit; drag to reorder (or into
+/// another folder); ⋯ for Edit, Duplicate, Share, Move to folder (the
+/// lifter's own routines) and Delete.
 class _RoutineCard extends StatelessWidget {
   const _RoutineCard({required this.routine, required this.index, required this.lastDone});
 
@@ -533,7 +1022,9 @@ class _RoutineCard extends StatelessWidget {
       message: 'Past workouts stay in your history.',
     );
     if (ok && context.mounted) {
-      await context.read<RoutineStore>().delete(routine.id);
+      // Its folder stays if this was the last routine in it.
+      await RoutineFolders(context.read<RoutineStore>(), context.read<RoutineSectionsStore>())
+          .deleteRoutine(routine);
     }
   }
 
@@ -549,7 +1040,8 @@ class _RoutineCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final routineItems = context.watch<RoutineStore>().itemsFor(routine.id);
+    final store = context.watch<RoutineStore>();
+    final routineItems = store.itemsFor(routine.id);
     final library = context.watch<LibraryStore>();
     final items = routineItems.length;
     final names = routineItems
@@ -610,6 +1102,7 @@ class _RoutineCard extends StatelessWidget {
                   _RoutineAction.edit => edit(),
                   _RoutineAction.duplicate => _duplicate(context),
                   _RoutineAction.share => shareRoutine(context, routine),
+                  _RoutineAction.move => showMoveToFolderSheet(context, routine),
                   _RoutineAction.delete => _delete(context),
                 },
                 itemBuilder: (_) => [
@@ -618,6 +1111,9 @@ class _RoutineCard extends StatelessWidget {
                   // A routine with no exercises has nothing to share.
                   if (items > 0)
                     const PopupMenuItem(value: _RoutineAction.share, child: Text('Share')),
+                  // A program's day stays with its program.
+                  if (store.isOwn(routine))
+                    const PopupMenuItem(value: _RoutineAction.move, child: Text('Move to folder')),
                   PopupMenuItem(
                     value: _RoutineAction.delete,
                     child: Text('Delete', style: TextStyle(color: p.dangerText)),

@@ -109,24 +109,45 @@ class RoutineRepository {
   /// Puts the routines in the order of [ids] (positions 0, 1, 2...). Any
   /// routine not listed keeps its relative order after them; unknown ids
   /// are ignored.
-  Future<void> reorder(List<String> ids) {
+  Future<void> reorder(List<String> ids) => _db.transaction((txn) => _reorder(txn, ids));
+
+  static Future<void> _reorder(Transaction txn, List<String> ids) async {
+    final current = [
+      for (final r in await txn.query(routines, columns: ['id'], orderBy: _order))
+        r['id'] as String,
+    ];
+    final known = current.toSet();
+    final ordered = <String>{
+      for (final id in ids)
+        if (known.contains(id)) id,
+      ...current,
+    };
+    final batch = txn.batch();
+    var position = 0;
+    for (final id in ordered) {
+      batch.update(routines, {'position': position++}, where: 'id = ?', whereArgs: [id]);
+    }
+    await batch.commit(noResult: true);
+  }
+
+  /// Files routines [ids] in [folder] (hevy-reference H15; null is "My
+  /// routines"), and with [order] puts the list in that order as [reorder]
+  /// does, in one transaction: a routine dropped into a folder lands where
+  /// it was dropped, or nothing changes. A blank [folder] throws an
+  /// [ArgumentError] before anything is written (the column's CHECK).
+  /// Returns how many routines it filed; unknown ids are ignored.
+  Future<int> setFolder(Iterable<String> ids, String? folder, {List<String>? order}) {
+    if (folder != null && folder.replaceAll(' ', '').isEmpty) {
+      throw ArgumentError.value(folder, 'folder', 'blank');
+    }
+    final list = ids.toList();
     return _db.transaction((txn) async {
-      final current = [
-        for (final r in await txn.query(routines, columns: ['id'], orderBy: _order))
-          r['id'] as String,
-      ];
-      final known = current.toSet();
-      final ordered = <String>{
-        for (final id in ids)
-          if (known.contains(id)) id,
-        ...current,
-      };
-      final batch = txn.batch();
-      var position = 0;
-      for (final id in ordered) {
-        batch.update(routines, {'position': position++}, where: 'id = ?', whereArgs: [id]);
+      var count = 0;
+      for (final id in list) {
+        count += await txn.update(routines, {'folder': folder}, where: 'id = ?', whereArgs: [id]);
       }
-      await batch.commit(noResult: true);
+      if (order != null) await _reorder(txn, order);
+      return count;
     });
   }
 

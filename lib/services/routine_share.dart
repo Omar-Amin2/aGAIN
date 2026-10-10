@@ -19,6 +19,7 @@ import '../models/set_plan.dart';
 import '../utils/units.dart';
 import '../utils/validators.dart';
 import 'import/exercise_matcher.dart';
+import 'routine_sections.dart';
 
 /// Why shared text or a file isn't a routine this app can add.
 class RoutineShareException implements Exception {
@@ -144,11 +145,17 @@ class SharedExercise {
 /// Like Hevy's shared routines, the sharer's weights stay out unless they
 /// choose to include them: the recipient's own history fills them in.
 class SharedRoutine {
-  const SharedRoutine({required this.name, required this.exercises, this.includesWeights = false});
+  const SharedRoutine(
+      {required this.name, required this.exercises, this.includesWeights = false, this.folder});
 
   final String name;
   final List<SharedExercise> exercises;
   final bool includesWeights;
+
+  /// The folder it was shared with, the rest of it (a folder's ⋯ › Share):
+  /// whoever adds it can file it in a folder of that name. Optional in
+  /// either version (a build before folders reads past it).
+  final String? folder;
 
   static const format = 'workout_tracker_routine';
 
@@ -164,15 +171,20 @@ class SharedRoutine {
   /// Most exercises a shared routine may hold.
   static const maxExercises = 60;
 
+  /// Most routines one message may hold (a folder's).
+  static const maxRoutines = 100;
+
   /// [routine] and its [items], with the exercises from [library]
   /// (items whose exercise is missing are left out). Weights go only with
   /// [includeWeights].
+  /// With [folder], it goes as one of that folder's routines.
   factory SharedRoutine.of(Routine routine, List<RoutineExercise> items,
-      Map<String, Exercise> library, {bool includeWeights = false}) {
+      Map<String, Exercise> library, {bool includeWeights = false, String? folder}) {
     final sorted = [...items]..sort((a, b) => a.orderInRoutine.compareTo(b.orderInRoutine));
     return SharedRoutine(
       name: routine.name,
       includesWeights: includeWeights,
+      folder: folder,
       exercises: [
         for (final i in sorted)
           if (library[i.exerciseId] case final e?)
@@ -210,6 +222,7 @@ class SharedRoutine {
         'version': writtenVersion,
         'name': name,
         'weights': includesWeights,
+        if (folder != null) 'folder': folder,
         'exercises': [
           for (final e in exercises)
             {
@@ -258,6 +271,41 @@ class SharedRoutine {
       '$textPrefix$_payload.',
     ];
     return lines.join('\n');
+  }
+
+  /// A folder's routines as one message (folder ⋯ › Share): a line
+  /// naming the folder, then each routine as [encodeText] writes it, with
+  /// its own [textPrefix] line, so pasting the message adds them all
+  /// ([decodeAll]).
+  static String encodeFolderText(String folder, List<SharedRoutine> routines, WeightUnit unit) {
+    final lines = [
+      '$folder: ${routines.length} ${routines.length == 1 ? 'routine' : 'routines'}',
+      for (final r in routines) ...[
+        '',
+        r.name,
+        for (final (i, e) in r.exercises.indexed) '${i + 1}. ${e.name}: ${e.describe(unit)}',
+        '$textPrefix${r._payload}.',
+      ],
+      '',
+      'To add them in ${AppInfo.name}: Settings › Data › Add a shared routine, then paste '
+          'this message.',
+    ];
+    return lines.join('\n');
+  }
+
+  /// Every routine in [input]: one per [textPrefix] line of a message (a
+  /// folder's holds several), else the one [decode] reads. Throws as
+  /// [decode] does; a message with one routine cut short fails whole, so
+  /// nothing is added from half of it.
+  static List<SharedRoutine> decodeAll(String input) {
+    final text = input.trim();
+    final starts = [for (final m in textPrefix.allMatches(text)) m.start];
+    if (starts.length <= 1) return [decode(text)];
+    if (starts.length > maxRoutines) {
+      throw const RoutineShareException('This message holds more routines than can be added at '
+          'once. Ask for fewer.');
+    }
+    return [for (final at in starts) decode(text.substring(at))];
   }
 
   /// The JSON, gzipped, as unpadded base64url.
@@ -316,9 +364,14 @@ class SharedRoutine {
       throw const RoutineShareException('This shared routine is damaged.');
     }
     final weights = json['weights'] == true;
+    final folder = json['folder'];
     return SharedRoutine(
       name: name,
       includesWeights: weights,
+      // A name a folder may have here, else none (the routine is still added).
+      folder: folder is String && FolderNames.problem(folder, const []) == null
+          ? FolderNames.clean(folder)
+          : null,
       exercises: [for (final e in list) _exercise(e, weights)],
     );
   }
@@ -521,13 +574,26 @@ class RoutineShareFiles {
       _directory?.call() ??
       Directory(p.join((await getTemporaryDirectory()).path, folder));
 
-  Future<File> write(SharedRoutine routine) async {
+  Future<File> write(SharedRoutine routine) async => (await writeAll([routine])).single;
+
+  /// Each of [routines] as its own file, for one share (a folder's), named
+  /// apart: "Push.wtroutine", "Push (2).wtroutine".
+  Future<List<File>> writeAll(List<SharedRoutine> routines) async {
     final dir = await _dir();
     await clear();
     await dir.create(recursive: true);
-    final file = File(p.join(dir.path, routine.fileName));
-    await file.writeAsBytes(routine.encodeFile(), flush: true);
-    return file;
+    final used = <String>{};
+    final files = <File>[];
+    for (final routine in routines) {
+      var name = routine.fileName;
+      for (var n = 2; !used.add(name.toLowerCase()); n++) {
+        name = '${p.basenameWithoutExtension(routine.fileName)} ($n)${SharedRoutine.extension}';
+      }
+      final file = File(p.join(dir.path, name));
+      await file.writeAsBytes(routine.encodeFile(), flush: true);
+      files.add(file);
+    }
+    return files;
   }
 
   Future<void> clear() async {

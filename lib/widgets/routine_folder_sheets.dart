@@ -1,0 +1,634 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+
+import '../models/routine.dart';
+import '../screens/routine_builder_screen.dart';
+import '../services/routine_sections.dart';
+import '../state/routine_folders.dart';
+import '../state/routine_sections_store.dart';
+import '../state/routine_store.dart';
+import '../theme/app_palette.dart';
+import '../theme/app_theme.dart';
+import '../utils/units.dart';
+import 'adaptive.dart';
+import 'buttons.dart';
+import 'common.dart';
+
+/// The Routines tab's folders (hevy-reference H15, §3.1): the sheets behind
+/// New folder (the header's folder icon and the tab's ⋯), a folder's ⋯
+/// (Reorder folders, Rename, Add routine, Delete; its Share is with the
+/// routine share sheets) and a routine's ⋯ › Move to folder. What they
+/// change goes through [RoutineFolders].
+
+RoutineFolders _folders(BuildContext context) =>
+    RoutineFolders(context.read<RoutineStore>(), context.read<RoutineSectionsStore>());
+
+void _say(ScaffoldMessengerState messenger, String text) => messenger
+  ..hideCurrentSnackBar()
+  ..showSnackBar(SnackBar(content: Text(text)));
+
+/// A folder New folder made: its name, and the routines moved into it.
+typedef MadeFolder = ({String name, Set<String> moved});
+
+/// "New folder": a name, and which of the lifter's routines move into it
+/// ([moving] ticked to start with, and then the caller says what was made).
+/// Completes with what it made, or null when closed.
+Future<MadeFolder?> showNewFolderSheet(BuildContext context, {Set<String> moving = const {}}) =>
+    showGlassSheet<MadeFolder>(context, builder: (_) => _NewFolderSheet(moving: moving));
+
+/// What New folder made, for its snackbar.
+String _madeText(MadeFolder made) => made.moved.isEmpty
+    ? 'Made the folder "${made.name}".'
+    : 'Made "${made.name}" with ${plural(made.moved.length, 'routine')}.';
+
+/// A folder's ⋯ › Rename.
+Future<void> showRenameFolderSheet(BuildContext context, String folder) =>
+    showGlassSheet<void>(context, builder: (_) => _RenameFolderSheet(folder: folder));
+
+/// A folder's ⋯ › Add routine, and an empty section's "Add a routine" tile:
+/// a new routine made in [folder] (null: "My routines"), or routines moved
+/// into it.
+Future<void> showAddToFolderSheet(BuildContext context, String? folder) async {
+  final made = await showGlassSheet<bool>(context, builder: (_) => _AddToFolderSheet(folder: folder));
+  if (made == true && context.mounted) await newRoutineInFolder(context, folder);
+}
+
+/// A folder's ⋯ › Reorder folders (Hevy's folder reorder by drag): the
+/// folders in their order, each dragged by its handle; "Sort A–Z" goes back
+/// to the order a new lifter has. Each change is saved as it is made.
+Future<void> showReorderFoldersSheet(BuildContext context) =>
+    showGlassSheet<void>(context, builder: (_) => const _ReorderFoldersSheet());
+
+/// A routine's ⋯ › Move to folder: "My routines", the other folders, or a
+/// new one.
+Future<void> showMoveToFolderSheet(BuildContext context, Routine routine) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final pick = await showGlassSheet<_Destination>(
+      context, builder: (_) => _MoveToFolderSheet(routine: routine));
+  if (pick == null || !context.mounted) return;
+  if (pick.isNew) {
+    final made = await showNewFolderSheet(context, moving: {routine.id});
+    if (made == null) return;
+    // The lifter may have unticked it, or ticked others too.
+    _say(
+        messenger,
+        made.moved.length == 1 && made.moved.contains(routine.id)
+            ? 'Moved ${routine.name} to ${made.name}.'
+            : _madeText(made));
+    return;
+  }
+  await moveRoutines(context, [routine], pick.folder);
+}
+
+/// Files [routines] in [folder] (null: "My routines"), before routine
+/// [before] or at the end, and says so; a failure says it too.
+Future<void> moveRoutines(BuildContext context, List<Routine> routines, String? folder,
+    {String? before}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final folders = _folders(context);
+  final where = folder ?? RoutineSection.mineTitle;
+  try {
+    await folders.move([for (final r in routines) r.id], folder, before: before);
+    _say(
+        messenger,
+        routines.length == 1
+            ? 'Moved ${routines.single.name} to $where.'
+            : 'Moved ${plural(routines.length, 'routine')} to $where.');
+  } catch (e) {
+    debugPrint('Move to folder: $e');
+    _say(messenger, 'Couldn\'t move it. Try again.');
+  }
+}
+
+/// A folder's ⋯ › Delete: asks first; its routines move to "My routines".
+Future<void> confirmDeleteFolder(BuildContext context, String folder) async {
+  final count = context.read<RoutineStore>().routinesInFolder(folder).length;
+  final messenger = ScaffoldMessenger.of(context);
+  final folders = _folders(context);
+  final ok = await confirmDialog(
+    context,
+    title: 'Delete "$folder"?',
+    message: count == 0
+        ? 'It has no routines in it.'
+        : 'Its ${plural(count, 'routine')} move to ${RoutineSection.mineTitle}. '
+            'Your workouts stay as they are.',
+    confirmLabel: 'Delete folder',
+  );
+  if (!ok) return;
+  try {
+    await folders.delete(folder);
+    _say(messenger,
+        count == 0 ? 'Deleted "$folder".' : 'Deleted "$folder". Its routines are in My routines.');
+  } catch (e) {
+    debugPrint('Delete folder: $e');
+    _say(messenger, 'Couldn\'t delete the folder. Try again.');
+  }
+}
+
+/// Opens the routine builder for a new routine and, once it is saved, files
+/// it in [folder] (null: "My routines", where the builder makes it). Only
+/// the routine the builder saved ([RoutineStore.lastSavedId]): not one added
+/// meanwhile, a shared routine opened over the builder from another app or
+/// one a sync brings.
+Future<void> newRoutineInFolder(BuildContext context, String? folder) async {
+  final store = context.read<RoutineStore>();
+  final folders = _folders(context);
+  final messenger = ScaffoldMessenger.of(context);
+  final before = {for (final r in store.routines) r.id};
+  final saves = store.saveCount;
+  await openRoutineBuilder(context);
+  if (folder == null || store.saveCount == saves) return;
+  final made = store.find(store.lastSavedId);
+  if (made == null || before.contains(made.id) || !store.isOwn(made) || made.folder != null) return;
+  try {
+    await folders.move([made.id], folder);
+  } catch (e) {
+    debugPrint('New routine in folder: $e');
+    _say(messenger, 'Saved ${made.name}, but couldn\'t put it in $folder.');
+  }
+}
+
+/// The folder name field of New folder and Rename: [FolderNames.maxLength]
+/// characters, its problem shown under it once the lifter has typed.
+class _NameField extends StatelessWidget {
+  const _NameField({required this.controller, required this.error, required this.onSubmitted});
+
+  final TextEditingController controller;
+  final String? error;
+  final VoidCallback onSubmitted;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: controller,
+        autofocus: true,
+        textCapitalization: TextCapitalization.sentences,
+        textInputAction: TextInputAction.done,
+        inputFormatters: [LengthLimitingTextInputFormatter(FolderNames.maxLength)],
+        decoration: InputDecoration(labelText: 'Folder name', errorText: error, errorMaxLines: 3),
+        onSubmitted: (_) => onSubmitted(),
+      );
+}
+
+/// Where a routine is now: "In Summer", "In My routines".
+String _whereIs(Routine r) => 'In ${r.folder ?? RoutineSection.mineTitle}';
+
+/// The lifter's routines as rows to tick, each saying where it is now.
+class _RoutineChecklist extends StatelessWidget {
+  const _RoutineChecklist({required this.routines, required this.ticked, required this.onChanged});
+
+  final List<Routine> routines;
+  final Set<String> ticked;
+  final void Function(String id, bool on)? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Material(
+      type: MaterialType.transparency,
+      child: Column(
+        children: [
+          for (final r in routines)
+            CheckboxListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: ticked.contains(r.id),
+              onChanged: onChanged == null ? null : (v) => onChanged!(r.id, v ?? false),
+              title: Text(r.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+              subtitle: Text(_whereIs(r), style: TextStyle(color: p.textSecondary, fontSize: 13)),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NewFolderSheet extends StatefulWidget {
+  const _NewFolderSheet({required this.moving});
+  final Set<String> moving;
+
+  @override
+  State<_NewFolderSheet> createState() => _NewFolderSheetState();
+}
+
+class _NewFolderSheetState extends State<_NewFolderSheet> {
+  final _name = TextEditingController();
+  late final Set<String> _ticked = {...widget.moving};
+  bool _typed = false;
+  bool _busy = false;
+  String? _failed;
+
+  @override
+  void initState() {
+    super.initState();
+    // The problem under the field (and the button) follow each key.
+    _name.addListener(() => setState(() => _typed = _typed || _name.text.isNotEmpty));
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _create() async {
+    final folders = _folders(context);
+    final problem = folders.problem(_name.text);
+    if (problem != null || _busy) {
+      setState(() => _typed = true);
+      return;
+    }
+    final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() {
+      _busy = true;
+      _failed = null;
+    });
+    try {
+      final moved = {..._ticked};
+      final made = (name: await folders.create(_name.text, moved), moved: moved);
+      nav.pop(made);
+      // Move to folder's "New folder" says where its routine went.
+      if (widget.moving.isEmpty) _say(messenger, _madeText(made));
+    } catch (e) {
+      debugPrint('New folder: $e');
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _failed = 'Couldn\'t make the folder. Try again.';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final folders = _folders(context);
+    context.watch<RoutineStore>();
+    final problem = folders.problem(_name.text);
+    final movable = folders.movable;
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('New folder', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 4),
+          Text('Group routines the way you train: a block, a split, a gym.',
+              style: context.secondaryText),
+          const SizedBox(height: AppSpacing.md),
+          _NameField(
+              controller: _name, error: _typed ? problem : null, onSubmitted: _create),
+          if (movable.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.lg),
+            Text('Move routines into it', style: Theme.of(context).textTheme.titleSmall),
+            Text('Optional. You can add them later from the folder\'s ⋯.',
+                style: context.secondaryText),
+            _RoutineChecklist(
+              routines: movable,
+              ticked: _ticked,
+              onChanged: _busy
+                  ? null
+                  : (id, on) => setState(() => on ? _ticked.add(id) : _ticked.remove(id)),
+            ),
+          ],
+          if (_failed != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            InlineError(_failed!),
+          ],
+          const SizedBox(height: AppSpacing.lg),
+          PrimaryButton(
+            label: _ticked.isEmpty
+                ? 'Make folder'
+                : 'Make folder with ${plural(_ticked.length, 'routine')}',
+            icon: Icons.create_new_folder_outlined,
+            loading: _busy,
+            onPressed: problem == null && !_busy ? _create : null,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RenameFolderSheet extends StatefulWidget {
+  const _RenameFolderSheet({required this.folder});
+  final String folder;
+
+  @override
+  State<_RenameFolderSheet> createState() => _RenameFolderSheetState();
+}
+
+class _RenameFolderSheetState extends State<_RenameFolderSheet> {
+  late final _name = TextEditingController(text: widget.folder)
+    ..selection = TextSelection(baseOffset: 0, extentOffset: widget.folder.length);
+  bool _busy = false;
+  String? _failed;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  bool get _unchanged => FolderNames.clean(_name.text) == widget.folder;
+
+  Future<void> _save() async {
+    final folders = _folders(context);
+    if (_busy || folders.problem(_name.text, renaming: widget.folder) != null) return;
+    final nav = Navigator.of(context);
+    if (_unchanged) {
+      nav.pop();
+      return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() {
+      _busy = true;
+      _failed = null;
+    });
+    try {
+      final name = await folders.rename(widget.folder, _name.text);
+      nav.pop();
+      _say(messenger, 'Renamed "${widget.folder}" to "$name".');
+    } catch (e) {
+      debugPrint('Rename folder: $e');
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _failed = 'Couldn\'t rename the folder. Try again.';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final folders = _folders(context);
+    return ValueListenableBuilder(
+      valueListenable: _name,
+      builder: (context, _, _) {
+        final problem = folders.problem(_name.text, renaming: widget.folder);
+        return SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Rename folder', style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: AppSpacing.md),
+              _NameField(controller: _name, error: problem, onSubmitted: _save),
+              if (_failed != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                InlineError(_failed!),
+              ],
+              const SizedBox(height: AppSpacing.lg),
+              PrimaryButton(
+                label: 'Save',
+                loading: _busy,
+                onPressed: problem == null && !_busy ? _save : null,
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _AddToFolderSheet extends StatefulWidget {
+  const _AddToFolderSheet({required this.folder});
+
+  /// Null: "My routines".
+  final String? folder;
+
+  @override
+  State<_AddToFolderSheet> createState() => _AddToFolderSheetState();
+}
+
+class _AddToFolderSheetState extends State<_AddToFolderSheet> {
+  final _ticked = <String>{};
+  bool _busy = false;
+
+  Future<void> _move() async {
+    final store = context.read<RoutineStore>();
+    final routines = [for (final id in _ticked) ?store.find(id)];
+    final nav = Navigator.of(context);
+    setState(() => _busy = true);
+    await moveRoutines(context, routines, widget.folder);
+    nav.pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    context.watch<RoutineStore>();
+    final others = [
+      for (final r in _folders(context).movable)
+        if (r.folder != widget.folder) r,
+    ];
+    final mine = widget.folder == null;
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Add to ${widget.folder ?? RoutineSection.mineTitle}',
+              style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: AppSpacing.md),
+          GlassButton(
+            label: 'New routine',
+            icon: Icons.add_rounded,
+            expand: true,
+            // The sheet closes, then the builder opens over the tab.
+            onPressed: _busy ? null : () => Navigator.pop(context, true),
+          ),
+          if (others.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.lg),
+            Text('Or move routines here', style: Theme.of(context).textTheme.titleSmall),
+            _RoutineChecklist(
+              routines: others,
+              ticked: _ticked,
+              onChanged: _busy
+                  ? null
+                  : (id, on) => setState(() => on ? _ticked.add(id) : _ticked.remove(id)),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            PrimaryButton(
+              label: _ticked.isEmpty ? 'Move routines' : 'Move ${plural(_ticked.length, 'routine')}',
+              icon: Icons.drive_file_move_outline,
+              loading: _busy,
+              onPressed: _ticked.isEmpty || _busy ? null : _move,
+            ),
+          ] else ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+                mine
+                    ? 'None of your routines are in a folder.'
+                    : 'All your own routines are in this folder already.',
+                style: context.secondaryText),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ReorderFoldersSheet extends StatefulWidget {
+  const _ReorderFoldersSheet();
+
+  @override
+  State<_ReorderFoldersSheet> createState() => _ReorderFoldersSheetState();
+}
+
+class _ReorderFoldersSheetState extends State<_ReorderFoldersSheet> {
+  /// The folders as shown: the order being made, ahead of the box.
+  late List<String> _names = _folders(context).names;
+  String? _failed;
+
+  Future<void> _save(List<String> names) async {
+    final folders = _folders(context);
+    setState(() {
+      _names = names.isEmpty ? ([..._names]..sort(FolderNames.compare)) : names;
+      _failed = null;
+    });
+    try {
+      await folders.reorder(names);
+    } catch (e) {
+      debugPrint('Reorder folders: $e');
+      if (mounted) {
+        setState(() {
+          _names = folders.names;
+          _failed = 'Couldn\'t save the order. Try again.';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final store = context.watch<RoutineStore>();
+    final az = [..._names]..sort(FolderNames.compare);
+    final sorted = _names.indexed.every((e) => az[e.$1] == e.$2);
+    // One scrolling list, the title and buttons with it: at large text the
+    // sheet can be shorter than all of them.
+    return Material(
+      type: MaterialType.transparency,
+      child: ReorderableListView.builder(
+        shrinkWrap: true,
+        buildDefaultDragHandles: false,
+        header: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Reorder folders', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 4),
+            Text(
+                'Drag a folder by its handle. Programs stay above them, '
+                '${RoutineSection.mineTitle} below.',
+                style: context.secondaryText),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+        ),
+        footer: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_failed != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              InlineError(_failed!),
+            ],
+            const SizedBox(height: AppSpacing.md),
+            PrimaryButton(label: 'Done', onPressed: () => Navigator.pop(context)),
+            const SizedBox(height: AppSpacing.xs),
+            Center(
+              child: AdaptiveTextButton(
+                  label: 'Sort A–Z', onPressed: sorted ? null : () => _save(const [])),
+            ),
+          ],
+        ),
+        itemCount: _names.length,
+        onReorderItem: (from, to) {
+          final next = [..._names];
+          next.insert(to, next.removeAt(from));
+          _save(next);
+        },
+        itemBuilder: (context, i) {
+          final name = _names[i];
+          return ListTile(
+            key: ValueKey(name),
+            contentPadding: EdgeInsets.zero,
+            minTileHeight: 56,
+            leading: Icon(Icons.folder_outlined, color: p.textSecondary),
+            title: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis),
+            subtitle: Text(plural(store.routinesInFolder(name).length, 'routine'),
+                style: TextStyle(color: p.textSecondary, fontSize: 13)),
+            trailing: ReorderableDragStartListener(
+              index: i,
+              child: Semantics(
+                label: 'Drag to move $name',
+                child: SizedBox.square(
+                  dimension: 48,
+                  child: Icon(Icons.drag_indicator_rounded, color: p.textTertiary),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Where Move to folder sends a routine: a folder, "My routines" (null), or
+/// a new folder.
+class _Destination {
+  const _Destination.folder(this.folder) : isNew = false;
+  const _Destination.create()
+      : folder = null,
+        isNew = true;
+
+  final String? folder;
+  final bool isNew;
+}
+
+class _MoveToFolderSheet extends StatelessWidget {
+  const _MoveToFolderSheet({required this.routine});
+  final Routine routine;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final store = context.watch<RoutineStore>();
+    final folders = _folders(context);
+    final current = store.find(routine.id)?.folder ?? routine.folder;
+    String count(String? folder) => plural(store.routinesInFolder(folder).length, 'routine');
+    Widget row(IconData icon, String title, String? subtitle, _Destination to) => ListTile(
+          contentPadding: EdgeInsets.zero,
+          minTileHeight: 48,
+          leading: Icon(icon, color: p.textSecondary),
+          title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+          subtitle: subtitle == null
+              ? null
+              : Text(subtitle, style: TextStyle(color: p.textSecondary, fontSize: 13)),
+          onTap: () => Navigator.pop(context, to),
+        );
+    return SingleChildScrollView(
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Move ${routine.name}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 4),
+            Text('Now in ${current ?? RoutineSection.mineTitle}.', style: context.secondaryText),
+            const SizedBox(height: AppSpacing.sm),
+            if (current != null)
+              row(Icons.folder_off_outlined, RoutineSection.mineTitle, count(null),
+                  const _Destination.folder(null)),
+            for (final name in folders.names)
+              if (name != current)
+                row(Icons.folder_outlined, name, count(name), _Destination.folder(name)),
+            row(Icons.create_new_folder_outlined, 'New folder', null, const _Destination.create()),
+          ],
+        ),
+      ),
+    );
+  }
+}

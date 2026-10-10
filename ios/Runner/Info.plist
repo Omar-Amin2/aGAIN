@@ -64,6 +64,84 @@
 	<string>Choose progress photos, or a photo of a gym machine for an exercise. The app keeps its own copy on this device and never changes your library.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<!-- Shared routines (.wtroutine) and backups (.wtbackup) open in the app
+	     from Files, Mail, Messages and chat apps: AppDelegate.swift's
+	     OpenFileChannel hands them to Dart (lib/services/opened_files.dart).
+	     iOS copies each into Documents/Inbox, which the app empties. -->
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Workout Tracker routine</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.csen1114.workoutTracker.routine</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Workout Tracker backup</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.csen1114.workoutTracker.backup</string>
+			</array>
+		</dict>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.csen1114.workoutTracker.routine</string>
+			<key>UTTypeDescription</key>
+			<string>Workout Tracker routine</string>
+			<!-- The file is JSON: Quick Look shows it as text. -->
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.json</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>wtroutine</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>com.csen1114.workoutTracker.backup</string>
+			<key>UTTypeDescription</key>
+			<string>Workout Tracker backup</string>
+			<!-- A zip inside, but not public.zip-archive: Files would offer to
+			     unpack it instead of opening it here. -->
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>wtbackup</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
+	<!-- Opened files are copies, not edited where they are. -->
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<false/>
+	<!-- Opened files are Dart's to route; Flutter mustn't push a URL as a
+	     route too. -->
+	<key>FlutterDeepLinkingEnabled</key>
+	<false/>
 	<!-- Google sign-in: both values come from GoogleService-Info.plist
 	     (CLIENT_ID and REVERSED_CLIENT_ID). Re-copy them if that file is
 	     regenerated for a different iOS app. -->
