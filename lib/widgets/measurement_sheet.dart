@@ -1,0 +1,509 @@
+import 'package:clock/clock.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+
+import '../models/body_measurement.dart';
+import '../models/progress_photo.dart';
+import '../state/body_store.dart';
+import '../state/progress_photo_store.dart';
+import '../state/settings_controller.dart';
+import '../theme/app_palette.dart';
+import '../theme/app_theme.dart';
+import '../utils/units.dart';
+import '../utils/validators.dart';
+import 'adaptive.dart';
+import 'buttons.dart';
+import 'common.dart';
+import 'progress_photo_image.dart';
+
+/// What [showMeasurementSheet] did: saved [measurement] (new or corrected),
+/// or, with [deleted], asked for it to be deleted (the caller deletes it,
+/// with Undo: [deleteMeasurementWithUndo]).
+class MeasurementSheetResult {
+  const MeasurementSheetResult.saved(this.measurement) : deleted = false;
+  const MeasurementSheetResult.deleted(this.measurement) : deleted = true;
+
+  final BodyMeasurement measurement;
+  final bool deleted;
+}
+
+/// "Log measurement" (logging.md §16.2), or "Edit measurement" for
+/// [editing]: the kind as chips, the value in Settings' unit (kg or lb,
+/// cm or in; stored metric, §16.4), the day ([showDatePicker], today at
+/// the latest), a note and, when there are progress photos, the photo it
+/// was taken with (H21). Every kind is free.
+///
+/// Null when the sheet is closed without saving.
+Future<MeasurementSheetResult?> showMeasurementSheet(
+  BuildContext context, {
+  MeasurementKind kind = MeasurementKind.weight,
+  BodyMeasurement? editing,
+}) =>
+    showGlassSheet<MeasurementSheetResult>(
+      context,
+      builder: (_) => MeasurementForm(kind: editing?.kind ?? kind, editing: editing),
+    );
+
+/// What a snackbar says after the sheet saved [m]: "Body weight logged".
+String measurementSavedMessage(BodyMeasurement m, {required bool edited}) =>
+    '${m.kind.label} ${edited ? 'saved' : 'logged'}';
+
+/// Deletes [m] with an Undo snackbar, which puts it back with its id (so a
+/// photo linked to it is linked again).
+Future<void> deleteMeasurementWithUndo(BuildContext context, BodyMeasurement m) async {
+  final body = context.read<BodyStore>();
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    await body.delete(m.id);
+  } catch (e) {
+    debugPrint('Measures: delete failed: $e');
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Couldn\'t delete the measurement. Try again.')));
+    return;
+  }
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      content: Text('${m.kind.label} entry deleted'),
+      action: SnackBarAction(
+        label: 'Undo',
+        onPressed: () async {
+          try {
+            await body.restore(m);
+          } catch (e) {
+            debugPrint('Measures: undo failed: $e');
+            messenger.showSnackBar(
+                const SnackBar(content: Text('Couldn\'t put the measurement back.')));
+          }
+        },
+      ),
+    ));
+}
+
+/// The sheet's form. Public for the tests; open it with
+/// [showMeasurementSheet].
+class MeasurementForm extends StatefulWidget {
+  const MeasurementForm({super.key, required this.kind, this.editing});
+
+  final MeasurementKind kind;
+  final BodyMeasurement? editing;
+
+  @override
+  State<MeasurementForm> createState() => _MeasurementFormState();
+}
+
+class _MeasurementFormState extends State<MeasurementForm> {
+  late MeasurementKind _kind = widget.kind;
+  late final WeightUnit _unit = context.read<SettingsController>().unit;
+
+  /// The value as the sheet opened with it, to tell an untouched value
+  /// (saved exactly as stored) from a typed one.
+  late final String _initialText = widget.editing == null
+      ? ''
+      : formatNumber(widget.editing!.kind.toDisplay(widget.editing!.value, _unit));
+  late final _value = TextEditingController(text: _initialText);
+  late final _note = TextEditingController(text: widget.editing?.note ?? '');
+
+  /// The day picked, at the moment it is stored ([_moment]).
+  late DateTime _day = widget.editing?.measuredAt ?? clock.now();
+
+  /// The photo it is linked to; [_photoTouched] once the lifter changed it.
+  late String? _photoId =
+      widget.editing == null ? null : context.read<ProgressPhotoStore>().photoForMeasurement(widget.editing!.id)?.id;
+  bool _photoTouched = false;
+
+  String? _valueError;
+  String? _error;
+  bool _saving = false;
+
+  bool get _editing => widget.editing != null;
+
+  @override
+  void dispose() {
+    _value.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  /// The value to store, or null with [_valueError] set.
+  double? _parse() {
+    final text = _value.text.trim();
+    final editing = widget.editing;
+    if (editing != null && editing.kind == _kind && text == _initialText) return editing.value;
+    if (text.isEmpty) {
+      _valueError = 'Enter the ${_kind.label.toLowerCase()}';
+      return null;
+    }
+    final shown = Validators.parseDouble(text);
+    if (shown == null) {
+      _valueError = 'Enter a number';
+      return null;
+    }
+    if (shown <= 0) {
+      _valueError = 'Must be above 0';
+      return null;
+    }
+    final stored = _kind.fromDisplay(shown, _unit);
+    if (_kind == MeasurementKind.bodyFat && stored > MeasurementKind.maxBodyFat) {
+      _valueError = 'Body fat is at most ${formatNumber(MeasurementKind.maxBodyFat)}%';
+      return null;
+    }
+    if (!_kind.accepts(stored)) {
+      _valueError = 'Too large';
+      return null;
+    }
+    return stored;
+  }
+
+  /// When the measurement is stored: its own time when the day didn't
+  /// change, now for today, else midday (clear of either midnight).
+  DateTime get _moment {
+    final editing = widget.editing;
+    if (editing != null && DateUtils.isSameDay(editing.measuredAt, _day)) return editing.measuredAt;
+    final now = clock.now();
+    if (DateUtils.isSameDay(_day, now)) return now;
+    return DateTime(_day.year, _day.month, _day.day, 12);
+  }
+
+  Future<void> _pickDay() async {
+    final now = clock.now();
+    final today = DateUtils.dateOnly(now);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: DateUtils.dateOnly(_day).isAfter(today) ? today : DateUtils.dateOnly(_day),
+      firstDate: DateTime(2000),
+      lastDate: today,
+      currentDate: now,
+      helpText: 'When was it measured?',
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _day = picked);
+  }
+
+  Future<void> _pickPhoto() async {
+    final store = context.read<ProgressPhotoStore>();
+    final picked = await showGlassSheet<String>(
+      context,
+      builder: (_) => _PhotoPicker(photos: store.photos, day: _day, selectedId: _photoId),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _photoId = picked;
+      _photoTouched = true;
+    });
+  }
+
+  Future<void> _save() async {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _valueError = null;
+      _error = null;
+    });
+    final value = _parse();
+    if (value == null) {
+      setState(() {});
+      return;
+    }
+    final body = context.read<BodyStore>();
+    final photos = context.read<ProgressPhotoStore>();
+    final nav = Navigator.of(context);
+    setState(() => _saving = true);
+    BodyMeasurement saved;
+    try {
+      final editing = widget.editing;
+      if (editing == null) {
+        saved = await body.add(kind: _kind, value: value, measuredAt: _moment, note: _note.text);
+      } else {
+        saved = editing.copyWith(kind: _kind, value: value, measuredAt: _moment, note: () => _note.text);
+        await body.update(saved);
+      }
+    } catch (e) {
+      debugPrint('Measures: save failed: $e');
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = 'Couldn\'t save the measurement. Try again.';
+        });
+      }
+      return;
+    }
+    if (_photoTouched && photos.canSave) {
+      try {
+        await photos.linkMeasurement(saved.id, _photoId);
+      } catch (e) {
+        // The measurement is saved; only the photo link is missing.
+        debugPrint('Measures: photo link failed: $e');
+      }
+    }
+    nav.pop(MeasurementSheetResult.saved(saved));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final body = context.read<BodyStore>();
+    final photos = context.read<ProgressPhotoStore>();
+    final last = body.latest(_kind);
+    final unitLabel = _kind.displayUnit(_unit);
+    final offerPhoto = photos.canSave && photos.length > 0;
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(_editing ? 'Edit measurement' : 'Log measurement', style: t.titleLarge),
+          const SizedBox(height: AppSpacing.md),
+          Wrap(
+            spacing: AppSpacing.sm,
+            children: [
+              for (final k in MeasurementKind.values)
+                GlassChip(
+                  label: k.label,
+                  selected: k == _kind,
+                  onTap: _saving ? null : () => setState(() {
+                    _kind = k;
+                    _valueError = null;
+                  }),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _value,
+            autofocus: !_editing,
+            enabled: !_saving,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+            textInputAction: TextInputAction.done,
+            decoration: InputDecoration(
+              labelText: '${_kind.label} ($unitLabel)',
+              suffixText: unitLabel,
+              hintText: last == null || _editing ? null : 'Last: ${formatNumber(_kind.toDisplay(last.value, _unit))}',
+              errorText: _valueError,
+            ),
+            onSubmitted: (_) => _save(),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          _ChangeRow(
+            label: 'Date',
+            value: DateFormat.yMMMd().format(_day),
+            action: 'Change date',
+            onPressed: _saving ? null : _pickDay,
+          ),
+          if (offerPhoto) ...[
+            const SizedBox(height: AppSpacing.xs),
+            _PhotoRow(
+              photo: _photoId == null ? null : photos.find(_photoId!),
+              onChoose: _saving ? null : _pickPhoto,
+              onRemove: _saving || _photoId == null
+                  ? null
+                  : () => setState(() {
+                        _photoId = null;
+                        _photoTouched = true;
+                      }),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.sm),
+          TextField(
+            controller: _note,
+            enabled: !_saving,
+            maxLength: 140,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              labelText: 'Note (optional)',
+              hintText: 'e.g. Morning, before breakfast',
+            ),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            InlineError(_error!),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          PrimaryButton(
+            label: _editing ? 'Save changes' : 'Save',
+            loading: _saving,
+            onPressed: _save,
+          ),
+          if (_editing) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Center(
+              child: AdaptiveTextButton(
+                label: 'Delete entry',
+                isDestructiveAction: true,
+                onPressed: _saving
+                    ? null
+                    : () => Navigator.of(context).pop(MeasurementSheetResult.deleted(widget.editing!)),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// "Date   Oct 10, 2026   Change date": a value with its change button,
+/// the button under it at large text.
+class _ChangeRow extends StatelessWidget {
+  const _ChangeRow({required this.label, required this.value, required this.action, this.onPressed});
+
+  final String label;
+  final String value;
+  final String action;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final text = MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: TextStyle(color: p.textSecondary, fontSize: 13)),
+          Text(value, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600, fontSize: 16)),
+        ],
+      ),
+    );
+    final button = AdaptiveTextButton(label: action, onPressed: onPressed);
+    if (isLargeText(context)) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [text, button]);
+    }
+    return Row(children: [Expanded(child: text), button]);
+  }
+}
+
+/// The photo the measurement was taken with: a thumbnail and its date, or
+/// none, with Choose and Remove.
+class _PhotoRow extends StatelessWidget {
+  const _PhotoRow({required this.photo, required this.onChoose, required this.onRemove});
+
+  final ProgressPhoto? photo;
+  final VoidCallback? onChoose;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final photo = this.photo;
+    final info = Row(
+      children: [
+        if (photo != null) ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadii.sm),
+            child: SizedBox(
+              width: 40,
+              height: 52,
+              child: ProgressPhotoImage(
+                photo: photo,
+                cacheWidth: (40 * MediaQuery.devicePixelRatioOf(context)).ceil(),
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.md),
+        ],
+        Expanded(
+          child: MergeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Progress photo', style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                Text(
+                  photo == null ? 'None' : DateFormat.yMMMd().format(photo.takenAt),
+                  style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600, fontSize: 16),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+    final buttons = Wrap(
+      children: [
+        if (photo != null) AdaptiveTextButton(label: 'Remove photo', onPressed: onRemove),
+        AdaptiveTextButton(label: photo == null ? 'Add photo' : 'Change photo', onPressed: onChoose),
+      ],
+    );
+    if (isLargeText(context)) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [info, buttons]);
+    }
+    return Row(children: [Expanded(child: info), buttons]);
+  }
+}
+
+/// Picks one of the lifter's progress photos, newest first; the ones taken
+/// on the measurement's [day] are marked. Returns the photo's id.
+class _PhotoPicker extends StatelessWidget {
+  const _PhotoPicker({required this.photos, required this.day, required this.selectedId});
+
+  final List<ProgressPhoto> photos;
+  final DateTime day;
+  final String? selectedId;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final t = Theme.of(context).textTheme;
+    const columns = 3;
+    const spacing = AppSpacing.sm;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Choose a progress photo', style: t.titleLarge),
+        const SizedBox(height: AppSpacing.md),
+        Flexible(
+          child: LayoutBuilder(builder: (context, constraints) {
+            final tile = (constraints.maxWidth - (columns - 1) * spacing) / columns;
+            final cacheWidth = (tile * MediaQuery.devicePixelRatioOf(context)).ceil();
+            return GridView.builder(
+              shrinkWrap: true,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                mainAxisSpacing: spacing,
+                crossAxisSpacing: spacing,
+                childAspectRatio: 3 / 4,
+              ),
+              itemCount: photos.length,
+              itemBuilder: (context, i) {
+                final photo = photos[i];
+                final date = DateFormat.yMMMd().format(photo.takenAt);
+                final sameDay = DateUtils.isSameDay(photo.takenAt, day);
+                final selected = photo.id == selectedId;
+                return Semantics(
+                  button: true,
+                  selected: selected,
+                  label: 'Progress photo, $date${sameDay ? ', the same day' : ''}',
+                  onTap: () => Navigator.of(context).pop(photo.id),
+                  excludeSemantics: true,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        ProgressPhotoImage(photo: photo, cacheWidth: cacheWidth),
+                        PhotoDateCaption(sameDay ? 'Same day' : date),
+                        if (selected)
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(AppRadii.md),
+                              border: Border.all(color: p.selectionEdge, width: 3),
+                            ),
+                          ),
+                        Material(
+                          type: MaterialType.transparency,
+                          child: InkWell(onTap: () => Navigator.of(context).pop(photo.id)),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            );
+          }),
+        ),
+      ],
+    );
+  }
+}

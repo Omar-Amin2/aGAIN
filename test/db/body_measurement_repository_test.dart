@@ -111,24 +111,20 @@ void main() {
     expect(timeline.profileWeightKg, 90);
   });
 
-  test('a body weight saved in Settings is logged as a weigh-in when it changes', () async {
+  // Since Measures (logging.md §16.3) body weight is logged as
+  // measurements: Settings saves only the height, with the profile's old
+  // weight kept as the timeline's fallback, and logs no weigh-in.
+  test('saving the profile logs no weigh-in and keeps the weight as the fallback', () async {
     final profile = ProfileRepository(db);
-    Future<List<double>> weighIns() async =>
-        [for (final m in await repo.list(kind: MeasurementKind.weight, newestFirst: false)) m.value];
-    await profile.save(const UserProfile(heightCm: 180));
-    expect(await weighIns(), isEmpty, reason: 'no weight');
     await profile.save(const UserProfile(heightCm: 180, weightKg: 82.4));
-    expect(await weighIns(), [82.4], reason: 'the first weight');
     await profile.save(const UserProfile(heightCm: 181, weightKg: 82.4));
-    await profile.save(const UserProfile(heightCm: 181, weightKg: 82.4 + 0.04));
-    expect(await weighIns(), [82.4], reason: 'height only, or the same weight shown rounded');
-    await profile.save(const UserProfile(heightCm: 181, weightKg: 81.9));
-    await profile.save(const UserProfile(heightCm: 181));
-    await profile.save(const UserProfile(heightCm: 181, weightKg: 1200));
-    expect(await weighIns(), [82.4, 81.9], reason: 'cleared or 1200 kg: the profile only');
-    expect((await profile.get()).weightKg, 1200);
-    expect((await repo.weightTimeline()).at(DateTime.now()), 81.9,
-        reason: 'the timeline follows the edit');
+    expect(await repo.list(), isEmpty);
+    expect(await repo.profileWeightKg(), 82.4);
+    expect((await repo.weightTimeline()).at(DateTime(2026, 9, 1)), 82.4, reason: 'no weigh-in yet');
+    await repo.insert(_m('w', MeasurementKind.weight, 81.9, DateTime(2026, 9, 1, 7)));
+    expect((await repo.weightTimeline()).at(DateTime(2026, 8, 1)), 81.9,
+        reason: 'a weigh-in wins over the profile, before it too');
+    expect((await profile.get()).heightCm, 181);
   });
 
   test('values the table refuses throw before anything is written', () async {

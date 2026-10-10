@@ -79,12 +79,17 @@ class BodyMeasurementRepository {
   /// Every weigh-in, as the body-weight timeline of bodyweight volume reads
   /// them (logging.md §16.1), with Settings' body weight
   /// (`user_profile.weight_kg`) for when there is none.
-  Future<BodyweightTimeline> weightTimeline() async {
+  Future<BodyweightTimeline> weightTimeline() async => BodyweightTimeline(
+        await list(kind: MeasurementKind.weight, newestFirst: false),
+        profileWeightKg: await profileWeightKg(),
+      );
+
+  /// Settings' body weight from before the Measures screen
+  /// (`user_profile.weight_kg`, kg): the timeline's fallback when there is
+  /// no weigh-in. Nothing writes it any more; null when there is none.
+  Future<double?> profileWeightKg() async {
     final profile = await _db.query(ProfileRepository.table, columns: ['weight_kg'], limit: 1);
-    return BodyweightTimeline(
-      await list(kind: MeasurementKind.weight, newestFirst: false),
-      profileWeightKg: profile.isEmpty ? null : (profile.single['weight_kg'] as num?)?.toDouble(),
-    );
+    return profile.isEmpty ? null : (profile.single['weight_kg'] as num?)?.toDouble();
   }
 
   /// The newest measurement of each kind that has one.

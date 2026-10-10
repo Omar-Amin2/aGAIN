@@ -10,6 +10,7 @@ import 'package:workout_tracker/db/repositories/program_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
 import 'package:workout_tracker/models/body_measurement.dart';
+import 'package:workout_tracker/models/exercise_tracking.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/rest_plan.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
@@ -17,6 +18,8 @@ import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/set_type.dart';
 import 'package:workout_tracker/services/routine_sections.dart';
 import 'package:workout_tracker/services/session_planner.dart';
+import 'package:workout_tracker/services/stats/volume_rules.dart';
+import 'package:workout_tracker/services/stats_service.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/state/training_profile.dart';
 import 'package:workout_tracker/utils/units.dart';
@@ -186,7 +189,8 @@ void main() {
     expect(await RoutineRepository(h.db).getAll(), hasLength(3), reason: 'not created by it');
   });
 
-  test('the demo lifter has weighed in every other week, this morning last', () async {
+  test('the demo lifter has weighed in every other week, this morning last, and measured '
+      'their waist once', () async {
     final h = await DatabaseHelper.open(factory: databaseFactoryFfi, path: inMemoryDatabasePath);
     addTearDown(h.close);
     final now = DateTime(2026, 9, 30, 12);
@@ -196,7 +200,47 @@ void main() {
     expect(weights.map((m) => m.value), DemoSeeder.weighIns);
     expect(weights.last.measuredAt, DateTime(2026, 9, 30, 7, 30));
     expect(weights.first.measuredAt, DateTime(2026, 8, 19, 7, 30), reason: 'six weeks before');
-    expect((await body.latestPerKind()).keys, [MeasurementKind.weight]);
+    final latest = await body.latestPerKind();
+    expect(latest.keys, unorderedEquals([MeasurementKind.weight, MeasurementKind.waist]));
+    expect(latest[MeasurementKind.waist]!.value, DemoSeeder.waistCm);
+    expect(latest[MeasurementKind.waist]!.measuredAt, DateTime(2026, 8, 19, 7, 35),
+        reason: 'measured with the first weigh-in');
+  });
+
+  // P8: bodyweight volume has a bodyweight lift to count (roadmap §2: the
+  // demo follows each phase's features).
+  test('Pull Day ends with pull-ups at body weight, whose volume counts the weigh-in of the day',
+      () async {
+    final h = await openTestDatabase(library: bundledLibrary);
+    final now = DateTime(2026, 9, 30, 12);
+    await DemoSeeder(h.db).seedIfEmpty(now: now);
+    final exercises = {for (final e in await ExerciseRepository(h.db).getAll()) e.id: e};
+    final pullUp = exercises[DemoSeeder.pullUpId]!;
+    expect((pullUp.tracking, pullUp.bodyweightFactor), (ExerciseTracking.bodyweight, 1.0));
+
+    final pull = (await RoutineRepository(h.db).getAll()).firstWhere((r) => r.name == 'Pull Day');
+    final items = await RoutineRepository(h.db).getItems(pull.id);
+    expect(items.last.exerciseId, DemoSeeder.pullUpId);
+    expect((items.last.targetWeight, items.last.warmupSets), (0.0, 0));
+
+    final repo = SessionRepository(h.db);
+    final sessions = await repo.getSessions();
+    final all = await repo.getAllSets();
+    final pullUps = [for (final s in all) if (s.exerciseId == DemoSeeder.pullUpId) s];
+    expect(pullUps, hasLength(8 * 3), reason: 'three sets on each of the eight Pull Days');
+    expect(pullUps.every((s) => s.actualWeight == 0 && s.rpe == null && s.setType == SetType.normal), isTrue);
+    expect({for (final s in pullUps) s.actualReps}, {5, 6, 7, 8, 9}, reason: 'climbing over the weeks');
+
+    // The last Pull Day: every pull-up rep moves the body weight of that day.
+    final timeline = await BodyMeasurementRepository(h.db).weightTimeline();
+    final rules = VolumeRules(exercises: exercises, bodyweight: timeline);
+    final last = sessions
+        .where((s) => s.routineId == pull.id)
+        .reduce((a, b) => a.date.isAfter(b.date) ? a : b);
+    final sets = [for (final s in all) if (s.sessionId == last.id && s.exerciseId == DemoSeeder.pullUpId) s];
+    final reps = sets.fold(0, (n, s) => n + s.actualReps);
+    expect(StatsService.totalVolume(sets, rules: rules, on: last.date), closeTo(reps * timeline.at(last.date)!, 1e-9));
+    expect(StatsService.totalVolume(sets), 0, reason: 'reps × weight alone counts nothing');
   });
 
   // The merge of main into p8: P4's per-set rest and P5a's folder and goal

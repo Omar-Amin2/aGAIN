@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../db/repositories/exercise_repository.dart';
 import '../models/exercise.dart';
+import '../models/muscle.dart';
 import '../state/goal_store.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
@@ -304,7 +305,40 @@ class CustomExerciseNote extends StatelessWidget {
   }
 }
 
-/// Edits a custom exercise's name, muscle group and equipment
+/// The custom exercise form's optional "Main muscle" (logging.md §13.2,
+/// §19.2): one of free-exercise-db's 17 muscles, A–Z, or none. With one,
+/// hard sets per muscle and the muscle map count the exercise by it;
+/// without, by its muscle group.
+class MainMuscleField extends StatelessWidget {
+  const MainMuscleField({super.key, required this.value, required this.onChanged});
+
+  final Muscle? value;
+  final ValueChanged<Muscle?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final muscles = [...Muscle.values]..sort((a, b) => a.label.compareTo(b.label));
+    return DropdownButtonFormField<Muscle?>(
+      initialValue: value,
+      isExpanded: true,
+      dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
+      decoration: const InputDecoration(
+        labelText: 'Main muscle (optional)',
+        helperText: 'Hard sets per muscle and the muscle map count it here.',
+        helperMaxLines: 3,
+      ),
+      hint: const Text('Not set'),
+      items: [
+        const DropdownMenuItem<Muscle?>(value: null, child: Text('Not set')),
+        for (final m in muscles) DropdownMenuItem<Muscle?>(value: m, child: Text(m.label)),
+      ],
+      onChanged: onChanged,
+    );
+  }
+}
+
+/// Edits a custom exercise's name, muscle group, equipment and main muscle
 /// ([LibraryStore.updateCustom]). Another custom exercise's name is
 /// refused; a library exercise's name is allowed after a warning, since
 /// the two would look alike in the picker.
@@ -321,6 +355,11 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
   late final _name = TextEditingController(text: widget.exercise.name);
   late String _group = widget.exercise.muscleGroup;
   late String _equipment = widget.exercise.equipmentType;
+
+  /// Its first primary muscle (an imported exercise may list several);
+  /// saved only when the lifter changes it.
+  late final Muscle? _mainBefore = widget.exercise.primaryMuscleList.firstOrNull;
+  late Muscle? _main = _mainBefore;
   bool _saving = false;
   String? _error;
 
@@ -368,8 +407,13 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
       _error = null;
     });
     try {
+      final mainChanged = _main != _mainBefore;
       await library.updateCustom(widget.exercise.id,
-          name: name, muscleGroup: _group, equipmentType: _equipment);
+          name: name,
+          muscleGroup: _group,
+          equipmentType: _equipment,
+          mainMuscle: mainChanged ? _main : null,
+          clearMainMuscle: mainChanged && _main == null);
       nav.pop();
     } on DuplicateExerciseNameException catch (e) {
       if (mounted) {
@@ -433,6 +477,8 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
               items: [for (final e in equipment) DropdownMenuItem(value: e, child: Text(e))],
               onChanged: (v) => setState(() => _equipment = v!),
             ),
+            const SizedBox(height: AppSpacing.md),
+            MainMuscleField(value: _main, onChanged: (m) => setState(() => _main = m)),
             if (_error != null) ...[
               const SizedBox(height: AppSpacing.md),
               InlineError(_error!),

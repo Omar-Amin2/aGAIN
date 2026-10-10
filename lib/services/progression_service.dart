@@ -21,6 +21,7 @@ import '../models/experience_level.dart';
 import '../models/feature.dart';
 import '../models/routine_exercise.dart';
 import '../models/set_entry.dart';
+import '../utils/date_grouping.dart' show calendarDaysBetween;
 import '../utils/units.dart';
 import 'previous_performance.dart' show numberedAsOneCard;
 
@@ -1076,7 +1077,7 @@ class _Evaluation {
         settings.calibrates && !repsMode && sessions.length == 1 && newest.weightsVary;
     final from = calibrated ? newest.groups.last.weightKg : w;
 
-    final days = newest.date == null ? null : _daysBetween(newest.date!, now);
+    final days = newest.date == null ? null : calendarDaysBetween(newest.date!, now);
     final onBreak = days != null && days >= ProgressionService.breakDays;
     if (onBreak && settings.level != ExperienceLevel.advanced) {
       return _break(days, from, repsMode: repsMode);
@@ -1352,10 +1353,4 @@ class _Evaluation {
 
   /// The reps of [s]'s top sets, set by set.
   List<int> _repsOf(ProgressionSession s) => [for (final g in s.topInOrder(sets)) g.reps];
-
-  /// Whole days from [from]'s date to [to]'s, by the calendar (a change of
-  /// clocks in between doesn't shorten it).
-  static int _daysBetween(DateTime from, DateTime to) => DateTime.utc(to.year, to.month, to.day)
-      .difference(DateTime.utc(from.year, from.month, from.day))
-      .inDays;
 }

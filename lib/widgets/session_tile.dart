@@ -11,6 +11,7 @@ import '../models/workout_session.dart';
 import '../screens/workout_launcher.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
+import '../state/live_workout.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
 import '../services/stats_service.dart';
@@ -25,6 +26,7 @@ import 'common.dart';
 import 'effort_picker.dart';
 import 'glass.dart';
 import 'save_as_routine.dart';
+import 'volume_context.dart';
 
 /// An imported workout's own title (the other app's); else the routine's
 /// name now, else the name the workout was done under (a repeated workout,
@@ -47,7 +49,7 @@ class SessionTile extends StatelessWidget {
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     context.watch<RoutineStore>();
     final sets = context.watch<HistoryStore>().setsFor(session.id);
-    final volume = StatsService.totalVolume(sets);
+    final volume = StatsService.totalVolume(sets, rules: context.watchVolumeRules(), on: session.date);
     final when = showDay
         ? '${relativeDay(session.date)} · ${DateFormat.jm().format(session.date)}'
         : DateFormat.jm().format(session.date);
@@ -244,24 +246,30 @@ class _SessionDetailState extends State<_SessionDetail> {
               ),
           ],
           const SizedBox(height: AppSpacing.xl),
-          // Do it again, or keep it as a plan (roadmap P3 item 13).
+          // Do it again, or keep it as a plan (roadmap P3 item 13). Not
+          // again while a workout's screen is up under this sheet (opened
+          // from an exercise's History in a workout): a second workout
+          // screen would stack on the first, and the lock screen's
+          // actions follow one at a time (`LiveWorkout`).
           if (session.isFinished) ...[
             Row(
               children: [
-                Expanded(
-                  child: GlassButton(
-                    label: 'Repeat workout',
-                    icon: Icons.replay_rounded,
-                    expand: true,
-                    onPressed: () {
-                      // The navigator outlives this sheet.
-                      final host = Navigator.of(context).context;
-                      Navigator.pop(context);
-                      startWorkout(host, repeat: session);
-                    },
+                if (!(context.read<LiveWorkout?>()?.onScreen ?? false)) ...[
+                  Expanded(
+                    child: GlassButton(
+                      label: 'Repeat workout',
+                      icon: Icons.replay_rounded,
+                      expand: true,
+                      onPressed: () {
+                        // The navigator outlives this sheet.
+                        final host = Navigator.of(context).context;
+                        Navigator.pop(context);
+                        startWorkout(host, repeat: session);
+                      },
+                    ),
                   ),
-                ),
-                const SizedBox(width: AppSpacing.md),
+                  const SizedBox(width: AppSpacing.md),
+                ],
                 Expanded(
                   child: GlassButton(
                     label: 'Save as routine',

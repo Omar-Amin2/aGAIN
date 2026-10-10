@@ -42,6 +42,7 @@ import '../widgets/save_as_routine.dart';
 import '../widgets/session/pr_chip.dart';
 import '../widgets/session/pr_toast.dart';
 import '../widgets/session_tile.dart';
+import '../widgets/volume_context.dart';
 
 /// The workout summary (roadmap P3 item 7, Lab 2's result screen): it takes
 /// the finished workout's place, so Back and Done both go Home.
@@ -154,6 +155,8 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
       history: history.sessions,
       setsBySession: history.setsBySession,
       plan: plan is SessionPlan ? plan : null,
+      // The volume the workout's header showed, and History's for it.
+      rules: context.readVolumeRules(),
     );
     final library = context.read<LibraryStore>();
     final training = context.read<TrainingProfile>();

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../models/exercise.dart';
 import '../models/experience_level.dart';
+import '../models/muscle.dart';
 import '../models/routine.dart';
 import '../models/workout_session.dart';
 import '../services/exercise_search.dart';
@@ -19,10 +20,11 @@ import '../widgets/adaptive.dart';
 import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
-import '../widgets/exercise_details_sheet.dart';
+import '../widgets/custom_exercise_actions.dart';
 import '../widgets/favorite_button.dart';
 import '../widgets/glass.dart';
 import '../widgets/muscle_grid.dart';
+import 'exercise_detail_screen.dart';
 
 /// The exercise library: the Routines tab's Exercises page, and the body of
 /// [ExerciseLibraryScreen].
@@ -545,8 +547,9 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
         selected: widget.selected.contains(e.id),
         onTap: widget.pickMode
             ? (added ? null : () => widget.onToggle?.call(e))
-            : () => showExerciseDetails(context, e),
-        onInfo: () => showExerciseDetails(context, e),
+            : () => openExerciseDetail(context, e),
+        // H17's ⓘ: the exercise's detail (H18), without picking it.
+        onInfo: () => openExerciseDetail(context, e),
       );
     }
 
@@ -832,7 +835,7 @@ class _ExerciseRow extends StatelessWidget {
   final bool selected;
   final VoidCallback? onTap;
 
-  /// Pick mode's ⓘ: the details sheet, demo first.
+  /// Pick mode's ⓘ: the exercise's detail (H18), without picking it.
   final VoidCallback onInfo;
 
   @override
@@ -959,6 +962,7 @@ class _NewExerciseFormState extends State<_NewExerciseForm> {
   late String _equipment = EquipmentTypes.all.contains(widget.initialEquipment)
       ? widget.initialEquipment!
       : EquipmentTypes.all.first;
+  Muscle? _main;
   bool _saving = false;
   String? _error;
 
@@ -981,6 +985,7 @@ class _NewExerciseFormState extends State<_NewExerciseForm> {
         name: _name.text,
         muscleGroup: _group,
         equipmentType: _equipment,
+        mainMuscle: _main,
       );
       nav.pop(e);
     } catch (_) {
@@ -1031,6 +1036,8 @@ class _NewExerciseFormState extends State<_NewExerciseForm> {
               ],
               onChanged: (v) => setState(() => _equipment = v!),
             ),
+            const SizedBox(height: AppSpacing.md),
+            MainMuscleField(value: _main, onChanged: (m) => setState(() => _main = m)),
             if (_error != null) ...[
               const SizedBox(height: AppSpacing.md),
               InlineError(_error!),

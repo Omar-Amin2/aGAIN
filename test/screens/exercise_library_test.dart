@@ -3,8 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/muscle.dart';
+import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/exercise_library_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/services/stats_service.dart';
+import 'package:workout_tracker/widgets/custom_exercise_actions.dart';
+import 'package:workout_tracker/widgets/muscle_map.dart';
 
 import '../support/harness.dart';
 
@@ -18,6 +23,24 @@ Future<List<Exercise>?> _openPicker(WidgetTester tester) {
 }
 
 Finder get _nameField => find.widgetWithText(TextFormField, 'Name');
+
+/// Picks [label] in the open form's Main muscle menu.
+Future<void> _pickMainMuscle(WidgetTester tester, String label) async {
+  final field = find.byType(MainMuscleField);
+  await tester.ensureVisible(field);
+  await tester.pumpAndSettle();
+  await tester.tap(field);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(label).last);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tapVisible(WidgetTester tester, Finder f) async {
+  await tester.ensureVisible(f);
+  await tester.pumpAndSettle();
+  await tester.tap(f);
+  await tester.pumpAndSettle();
+}
 
 void main() {
   testWidgets('a search with no match creates that exercise, named from the search',
@@ -42,6 +65,48 @@ void main() {
     await tester.tap(find.text('Add 1 exercise'));
     await tester.pumpAndSettle();
     expect((await picked)!.single.id, created.id);
+  });
+
+  // logging.md §13.2 and §19.2: the optional Main muscle fills
+  // `primary_muscles`, so the exercise counts by muscle and has a map.
+  testWidgets('a main muscle picked in the form: hard sets count it by muscle, its detail maps it; '
+      'Edit… changes and clears it', (tester) async {
+    final app = await pumpApp(tester);
+    unawaited(_openPicker(tester));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('New exercise'));
+    await tester.pumpAndSettle();
+    await tester.enterText(_nameField, 'Sled Push');
+    expect(find.text('Not set'), findsOneWidget, reason: 'optional, none to start');
+    await _pickMainMuscle(tester, 'Quads');
+    await _tapVisible(tester, find.text('Create exercise'));
+    final sled = app.library.all.singleWhere((e) => e.name == 'Sled Push');
+    expect(sled.primaryMuscles, ['quadriceps']);
+    expect(StatsService.hardSetShares(sled), {MuscleBucket.quads: 1});
+
+    unawaited(openExerciseDetail(tester.element(find.byType(ExerciseLibraryScreen)), sled));
+    await tester.pumpAndSettle();
+    expect(find.byType(MuscleMap), findsOneWidget);
+    expect(find.text('Primary: Quads'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('More for Sled Push'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit…'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<MainMuscleField>(find.byType(MainMuscleField)).value, Muscle.quadriceps);
+    await _pickMainMuscle(tester, 'Glutes');
+    await _tapVisible(tester, find.text('Save'));
+    expect(app.library.find(sled.id)!.primaryMuscles, ['glutes']);
+    expect(find.text('Primary: Glutes'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('More for Sled Push'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit…'));
+    await tester.pumpAndSettle();
+    await _pickMainMuscle(tester, 'Not set');
+    await _tapVisible(tester, find.text('Save'));
+    expect(app.library.find(sled.id)!.primaryMuscles, isEmpty);
+    expect(find.byType(MuscleMap), findsNothing, reason: 'no muscle data, no map');
   });
 
   testWidgets('the + button also starts from the search, keeping its capitals', (tester) async {

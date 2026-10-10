@@ -8,8 +8,11 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
+import 'package:workout_tracker/models/body_measurement.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
+import 'package:workout_tracker/screens/body_screen.dart';
+import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/exercise_library_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/progress_photos_screen.dart';
@@ -44,6 +47,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ProgressPhotosScreen), findsOneWidget);
     expect(routeOf(tester, find.byType(ProgressPhotosScreen)).settings.name, '/progress-photos');
+  });
+
+  testWidgets("'/body' opens Measures, on body weight or on the kind it is given", (tester) async {
+    await pumpApp(tester);
+    final nav = navigator(tester);
+    unawaited(nav.pushNamed(AppRoutes.body));
+    await tester.pumpAndSettle();
+    expect(find.byType(BodyScreen), findsOneWidget);
+    expect(routeOf(tester, find.byType(BodyScreen)).settings.name, '/body');
+    expect(tester.widget<BodyScreen>(find.byType(BodyScreen)).initialKind, MeasurementKind.weight);
+    nav.pop();
+    await tester.pumpAndSettle();
+
+    unawaited(openBodyScreen(tester.element(find.byType(MainShell)), kind: MeasurementKind.waist));
+    await tester.pumpAndSettle();
+    expect(routeOf(tester, find.byType(BodyScreen)).settings.arguments, {'kind': MeasurementKind.waist});
+    expect(tester.widget<BodyScreen>(find.byType(BodyScreen)).initialKind, MeasurementKind.waist);
+  });
+
+  testWidgets("'/exercise' opens an exercise's detail on the tab it is given", (tester) async {
+    await pumpApp(tester);
+    final nav = navigator(tester);
+    unawaited(nav.pushNamed(AppRoutes.exerciseDetail, arguments: {'exerciseId': 'seed-back-squat'}));
+    await tester.pumpAndSettle();
+    final screen = find.byType(ExerciseDetailScreen);
+    expect(routeOf(tester, screen).settings.name, '/exercise');
+    expect(tester.widget<ExerciseDetailScreen>(screen).initialTab, ExerciseDetailTab.summary);
+    nav.pop();
+    await tester.pumpAndSettle();
+
+    unawaited(openExerciseDetail(tester.element(find.byType(MainShell)),
+        const Exercise(id: 'seed-back-squat', name: 'Back Squat', muscleGroup: 'Legs', equipmentType: 'Barbell'),
+        tab: ExerciseDetailTab.howTo));
+    await tester.pumpAndSettle();
+    expect(routeOf(tester, screen).settings.arguments,
+        {'exerciseId': 'seed-back-squat', 'tab': ExerciseDetailTab.howTo});
+    expect(find.text('Notes'), findsOneWidget);
   });
 
   group("'/routine-builder'", () {

@@ -11,6 +11,8 @@ import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/screens/active_session_screen.dart';
+import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/services/prefill_policy.dart';
 import 'package:workout_tracker/state/active_session_controller.dart';
 import 'package:workout_tracker/widgets/session/effort_row.dart';
@@ -85,6 +87,24 @@ List<(int, double)> _rows(ActiveSessionController c, SessionExercise e) => [
     ];
 
 Finder _effort(String label) => find.descendant(of: find.byType(EffortRow), matching: find.text(label));
+
+/// Leg Press's page is open on How to (its notes and setup), over the
+/// workout (the card and the dock still there, offstage).
+void _expectHowTo(WidgetTester tester) {
+  final screen = find.byType(ExerciseDetailScreen);
+  expect(screen, findsOneWidget, reason: 'its details, over the workout');
+  expect(DefaultTabController.of(tester.element(find.descendant(of: screen, matching: find.byType(TabBar)))).index,
+      ExerciseDetailTab.howTo.index);
+  expect(find.descendant(of: screen, matching: find.text('Leg Press')), findsWidgets);
+  expect(find.byType(ActiveSessionScreen, skipOffstage: false), findsOneWidget);
+  expect(
+      find.descendant(
+          of: find.byType(ActiveSessionScreen, skipOffstage: false),
+          matching: find.text('Leg Press', skipOffstage: false),
+          skipOffstage: false),
+      findsNWidgets(2),
+      reason: 'the card and the dock, under it');
+}
 
 void main() {
   setUpAll(loadAppFonts);
@@ -278,15 +298,18 @@ void main() {
         await tester.tap(find.text("See how it's done"));
         await tester.pumpAndSettle();
         expect(find.text('More tips'), findsNothing, reason: 'the sheet closed');
-        expect(find.text('Leg Press'), findsNWidgets(3), reason: 'its details, over the workout');
+        // Its details: since P8 the exercise's page on How to (H18), pushed
+        // over the workout, which stays under it.
+        _expectHowTo(tester);
         // System back closes the details.
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
+        expect(find.byType(ExerciseDetailScreen), findsNothing);
         expect(find.text('Leg Press'), findsNWidgets(2));
 
         await tester.tap(find.text('First time? See how it\'s done'));
         await tester.pumpAndSettle();
-        expect(find.text('Leg Press'), findsNWidgets(3), reason: 'its details, over the workout');
+        _expectHowTo(tester);
       });
 
       testWidgets('done before: no "First time?"; an exercise with no cues of its own uses its first instruction',

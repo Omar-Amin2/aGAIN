@@ -3,12 +3,15 @@ import 'dart:math' as math;
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../db/repositories/profile_repository.dart';
+import '../models/body_measurement.dart';
 import '../models/experience_level.dart';
 import '../models/user_profile.dart';
 import '../services/prefill_policy.dart';
+import '../state/body_store.dart';
 import '../state/settings_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
@@ -22,14 +25,17 @@ import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/cloud_settings_card.dart';
 import '../widgets/glass.dart';
+import '../widgets/measurement_sheet.dart';
 import '../widgets/rest_timer_settings.dart';
 import '../widgets/week_start_setting.dart';
+import 'body_screen.dart';
 import 'data_settings.dart';
 import 'training_settings_screen.dart';
 
 /// Screen 10: your name, the optional backup and Pro, the rest timer
 /// ([RestTimerSettings]), appearance (light or dark, preset, background),
-/// units, week start, how sets are rated and pre-filled, body profile, and
+/// units, week start, how sets are rated and pre-filled, the body (body
+/// weight, which opens Measures, and height), and
 /// your data (export, import, backup files, Recently deleted, erase).
 /// The app needs no account: backup is a choice, made from here.
 ///
@@ -368,7 +374,10 @@ class _ThemeSwatch extends StatelessWidget {
   }
 }
 
-/// Height/weight — static fields stored in the single-row user_profile table.
+/// The body profile: body weight, logged as measurements ("Body weight
+/// 82.4 kg · Oct 1 · Log", logging.md §16.3), and the height, saved on the
+/// single-row `user_profile` table. The profile's old weight is no longer
+/// edited here: it stays only as the timeline's fallback (§16.1).
 class _BodyProfileCard extends StatefulWidget {
   const _BodyProfileCard();
 
@@ -379,8 +388,6 @@ class _BodyProfileCard extends StatefulWidget {
 class _BodyProfileCardState extends State<_BodyProfileCard> {
   final _form = GlobalKey<FormState>();
   final _height = TextEditingController();
-  final _weight = TextEditingController();
-  WeightUnit? _shownUnit;
   UserProfile _profile = const UserProfile();
   bool _loaded = false;
   bool _saving = false;
@@ -391,51 +398,27 @@ class _BodyProfileCardState extends State<_BodyProfileCard> {
     _load();
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // `select` only works in build; this refills only when the unit changed.
-    final unit = context.watch<SettingsController>().unit;
-    if (_loaded && unit != _shownUnit) _fill(unit);
-  }
-
   Future<void> _load() async {
     _profile = await context.read<ProfileRepository>().get();
     if (!mounted) return;
     _loaded = true;
-    _fill(context.read<SettingsController>().unit);
+    _height.text = _profile.heightCm == null ? '' : formatNumber(_profile.heightCm!);
     setState(() {});
-  }
-
-  void _fill(WeightUnit unit) {
-    _shownUnit = unit;
-    _height.text = _profile.heightCm == null
-        ? ''
-        : formatNumber(_profile.heightCm!);
-    _weight.text = _profile.weightKg == null
-        ? ''
-        : formatNumber(unit.fromKg(_profile.weightKg!));
   }
 
   @override
   void dispose() {
     _height.dispose();
-    _weight.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     FocusScope.of(context).unfocus();
     if (!_form.currentState!.validate()) return;
-    final unit = context.read<SettingsController>().unit;
-    final h = _height.text.trim().isEmpty
-        ? null
-        : Validators.parseDouble(_height.text);
-    final w = _weight.text.trim().isEmpty
-        ? null
-        : unit.toKg(Validators.parseDouble(_weight.text)!);
+    final h = _height.text.trim().isEmpty ? null : Validators.parseDouble(_height.text);
     setState(() => _saving = true);
-    _profile = UserProfile(heightCm: h, weightKg: w);
+    // The weight read is saved back as it was.
+    _profile = UserProfile(heightCm: h, weightKg: _profile.weightKg);
     await context.read<ProfileRepository>().save(_profile);
     if (!mounted) return;
     setState(() => _saving = false);
@@ -444,7 +427,6 @@ class _BodyProfileCardState extends State<_BodyProfileCard> {
 
   @override
   Widget build(BuildContext context) {
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final formatter = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))];
     return GlassPanel(
       // A form: 480 dp at most on a tablet (roadmap P6).
@@ -454,39 +436,16 @@ class _BodyProfileCardState extends State<_BodyProfileCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: TextFormField(
-                    controller: _height,
-                    enabled: _loaded,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    inputFormatters: formatter,
-                    decoration: const InputDecoration(labelText: 'Height (cm)'),
-                    validator: (v) =>
-                        Validators.optionalPositiveDouble(v, max: 300),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: TextFormField(
-                    controller: _weight,
-                    enabled: _loaded,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    inputFormatters: formatter,
-                    decoration: InputDecoration(
-                      labelText: 'Weight (${unit.label})',
-                    ),
-                    validator: (v) =>
-                        Validators.optionalPositiveDouble(v, max: 1000),
-                  ),
-                ),
-              ],
+            const _BodyWeightRow(),
+            const _BodyweightVolumeSwitch(),
+            const Divider(height: AppSpacing.xl),
+            TextFormField(
+              controller: _height,
+              enabled: _loaded,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              inputFormatters: formatter,
+              decoration: const InputDecoration(labelText: 'Height (cm)'),
+              validator: (v) => Validators.optionalPositiveDouble(v, max: 300),
             ),
             const SizedBox(height: AppSpacing.md),
             PrimaryButton(
@@ -497,6 +456,98 @@ class _BodyProfileCardState extends State<_BodyProfileCard> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// "Body weight · 82.4 kg · Oct 1" with Log: the row opens Measures, Log
+/// the add sheet for a weigh-in.
+class _BodyWeightRow extends StatelessWidget {
+  const _BodyWeightRow();
+
+  Future<void> _log(BuildContext context) async {
+    final result = await showMeasurementSheet(context, kind: MeasurementKind.weight);
+    if (result == null || result.deleted || !context.mounted) return;
+    showSnack(context, measurementSavedMessage(result.measurement, edited: false));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final body = context.watch<BodyStore>();
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    const kind = MeasurementKind.weight;
+    final latest = body.latest(kind);
+    final profileKg = body.weightTimeline.profileWeightKg;
+    final value = latest != null
+        ? '${kind.format(latest.value, unit)} · ${DateFormat.MMMd().format(latest.measuredAt)}'
+        : profileKg != null
+            ? '${kind.format(profileKg, unit)} · from your profile'
+            : 'Not logged yet';
+    // One button that reads its lines: "Body weight, 82.4 kg · Oct 1, …".
+    final info = MergeSemantics(
+      child: Semantics(
+        button: true,
+        hint: 'Opens Measures',
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadii.sm),
+          onTap: () => openBodyScreen(context),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Text('Body weight', style: TextStyle(fontWeight: FontWeight.w600)),
+                      Text(value, style: AppType.numeral(20, color: p.textPrimary)),
+                      Text('Waist, body fat and more in Measures', style: context.secondaryText),
+                    ],
+                  ),
+                ),
+                ExcludeSemantics(child: Icon(Icons.chevron_right_rounded, color: p.textSecondary)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final log = AdaptiveTextButton(label: 'Log', onPressed: () => _log(context));
+    if (isLargeText(context)) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [info, log]);
+    }
+    return Row(children: [Expanded(child: info), const SizedBox(width: AppSpacing.xs), log]);
+  }
+}
+
+/// Settings' "Count body weight in volume" (logging.md §17.1): on, a
+/// pull-up, dip or push-up adds the share of the body weight it lifts, on
+/// the day it was done; off, only weight added to it counts.
+class _BodyweightVolumeSwitch extends StatelessWidget {
+  const _BodyweightVolumeSwitch();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final settings = context.watch<SettingsController>();
+    // The tile's ink paints on the nearest Material, which the panel's fill
+    // would hide.
+    return Material(
+      type: MaterialType.transparency,
+      child: SwitchListTile.adaptive(
+        contentPadding: EdgeInsets.zero,
+        activeTrackColor: p.success,
+        title: const Text('Count body weight in volume', style: TextStyle(fontWeight: FontWeight.w600)),
+        subtitle: Text(
+          'Pull-ups, dips and push-ups add the share of your body weight they lift, '
+          'from your weigh-in that day.',
+          style: context.secondaryText,
+        ),
+        value: settings.bodyweightInVolume,
+        onChanged: settings.setBodyweightInVolume,
       ),
     );
   }

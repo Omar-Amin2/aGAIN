@@ -1557,3 +1557,158 @@ For later chunks (from this merge's review):
   not the bench set the countdown named (a replay isn't checked against its label). Keeping the
   focus with the tables would fix it.
 
+## P8 (part 2, chunk p8c1): Measures, Settings' body weight, progress photo Compare
+
+Widget tests cover the flows; these need a phone (the iPhone simulator and an Android emulator
+are enough unless said otherwise).
+
+- [ ] **Log, correct and delete on a phone:** Drawer › Measures › Log measurement: the
+  decimal keypad opens on the value (a comma typed on a European keypad is read as a point),
+  the date picker stops at today, and Save shows "Body weight logged". Tap the entry, change
+  the value and the day, Save changes. Swipe an entry away, then Undo; with TalkBack and
+  VoiceOver use the entry's "Delete entry" action instead of the swipe.
+- [ ] **Units:** switch Settings › Weight units to lb: Measures, Settings' "Body weight" row
+  and Trends' Body weight card show lb and inches; log a waist in inches, switch back to kg:
+  it shows in cm (stored cm, logging.md §16.4).
+- [ ] **Settings › Body profile:** the row reads "Body weight 82.4 kg · Oct 1" with Log; Log
+  opens the sheet on Body weight; the row opens Measures. On a phone upgraded from v5 with a
+  profile weight, the row shows that weigh-in (the v6 upgrade copied it); saving the height
+  logs no new weigh-in.
+- [ ] **A measurement with its photo:** with progress photos on the phone, Log measurement ›
+  Add photo, pick the same-day photo, Save: the entry gets a photo button that opens the photo,
+  and the photo's page says "Body weight … kg". Back up, erase, restore: the link is back.
+- [ ] **Compare with real photos:** Progress photos › Compare (the bar's button, two photos or
+  more), pick two, Compare. Side by side: the older on the left, each with its date and
+  weigh-in, "N days apart · −X kg body weight" on top. Slider: drag across the picture and use
+  the slider; the line follows both. On a tablet held sideways both views fit. Android's Back while
+  picking ends the pick, not the screen.
+- [ ] **P9 (sync):** `body_measurements` stays in `SyncSchema.localOnlyTables` until P9 syncs
+  it behind the body-data consent (money.md §3.9). A photo's links to its measurements live in
+  the local-only `progress_photos` box (`measurementIds`); when photo sync arrives (Pro, later)
+  they must travel with the photo, and a measurement deleted on another phone leaves a link
+  that readers already skip.
+
+## P8 (part 2, chunk p8c2): exercise detail and records, bodyweight volume, hard sets, muscle map
+
+Widget tests cover the flows; these need a phone (the iPhone simulator and an Android emulator
+are enough unless said otherwise).
+
+- [ ] **The four ways in:** Routines › Exercises, tap an exercise (Summary); the workout's Add
+  exercise picker, ⓘ on a row (Summary, nothing picked); Trends › Lifts, tap a record row
+  (Summary; back on Trends the chart shows that lift), and as a Beginner a Best sets row; in a
+  workout, tap the card's exercise name (Summary) and its thumbnail (How to, with the notes
+  and machine photo). Android's Back and iOS's swipe back return to where it was opened.
+- [ ] **Summary on real history:** on the demo data (`DEMO_DATA=true`), Back Squat: the chart's
+  chips (Heaviest weight, e1RM, Best set volume, Session volume, Reps) and 3M / 1Y / All; the
+  records with their medals and days, the (?) explainer; Set records opens to 20 rows, the
+  rows no set reached in grey with "est.". With TalkBack and VoiceOver: the map is read as
+  "Muscles worked. Primary: …", each set record as one sentence, each chart as one sentence.
+- [ ] **How to on a phone:** a library exercise shows its demo frames (downloaded once, then
+  offline), the steps and, for a starter exercise, its form tips; typing notes and leaving at
+  once keeps them; Take photo and From library still work, and a denied permission explains
+  itself. A dumbbell exercise's "Weight is per dumbbell" doubles its volume in History.
+- [ ] **Bodyweight volume:** log a weigh-in and a set of pull-ups (bodyweight, 100%): History's
+  tile, Home's week and Trends count the body weight; correct the weigh-in in Measures and the
+  totals follow. Settings › Body profile › "Count body weight in volume" off: they drop to the
+  added weight only. Back up, erase, restore: the switch comes back as it was.
+- [ ] **Trends › Hard sets per muscle:** the map shades the week's muscles (solid at 10 sets or
+  more, striped below), This week / Last week / 4-week avg, each bar's "Below range / In range /
+  Above range"; Weight shows the old weight by muscle group. A Beginner doesn't see the card
+  (Training settings › Strength charts on shows it). Look at the map in all three themes, dark
+  and light, and at 200% text.
+- [x] **For the P5b merge (session files):** the card's one-line hook is `ExerciseNameLink` in
+  `exercise_card.dart`'s `_CardHeader` (the name's `Text`). `ActiveSessionController.totalVolume`
+  (the workout header's "kg lifted in total") and `WorkoutSummary`'s volume
+  (`workout_summary.dart`, shown by `workout_summary_screen.dart`) still count reps × weight:
+  switch both to `VolumeRules` (`context.watchVolumeRules()` / `StatsService.totalVolume(sets,
+  rules:, on: session.date)`) after the merge, so a workout with pull-ups shows the same
+  volume in the workout, on its summary and in History. *Done at the merge of main into p8ui:
+  the hook merged as it was, beside P5b's chip, cue line and ⋮ sheet, and both volumes count by
+  the rules (`decisions.md`, "Merge: main into p8ui").*
+
+## P8 (part 2, review fixes): owner decisions and later steps
+
+- [x] **Right after the P5b merge (P8 volume rules, logging.md §17.4):** in
+  `active_session_controller.dart` make `totalVolume` count by `VolumeRules` (the screen passes
+  `context.watchVolumeRules()`, the day is the session's), and in `workout_summary_screen.dart`
+  pass the rules into `WorkoutSummary.build`, which then calls `StatsService.totalVolume(sets,
+  rules:, on: session.date)` for `volume` and `previousVolume` (on the last workout's own day).
+  Add a widget test: a workout with 10 pull-ups and an 80 kg weigh-in shows 800 kg in the
+  workout's header, on its summary and in History. *Done at the merge of main into p8ui:
+  `ActiveSessionController.volumeRules`, which the workout screen keeps, and
+  `WorkoutSummary.build(rules:)`. `volume_everywhere_test` logs a bodyweight, an assisted and a
+  per-dumbbell set through the app and finds one number in the header, the finish dialog, the
+  summary, History, Home and Trends.*
+- [ ] **Owner: confirm §17.5's deviation.** Records (the workout's PR toast, the detail's records
+  and Set records, Trends) stay on the weight logged: the added weight of bodyweight work, per
+  dumbbell. Only volume counts the body weight. If effective-load e1RM and weight PRs are
+  wanted for bodyweight and assisted work, build them with the tracking UI, in the controller's
+  `PrRecords` and the detail at once.
+- [ ] **Owner: hard sets at RPE 7.** Trends counts RPE 7 or harder (roadmap E33, levels.md §9.6);
+  logging.md §19.1 said 6. Confirm, or say 6 and change `StatsService.hardSetMinRpe`.
+- [ ] **P9's v7: move the measurement–photo link out of Hive.** Today a progress photo's Hive
+  record lists the measurements logged with it (`measurementIds`), against roadmap §7.4 and
+  logging.md §20.5. In v7 add a nullable `body_measurements.photo_id` (a progress photo's id;
+  the photo stays local), copy each photo's `measurementIds` into it in the migration's data
+  step (a measurement takes its newest photo, as `photoForMeasurement` picks), read the link
+  from SQL, and drop `measurementIds` from new records (old ones are skipped once copied).
+  Then the link syncs with `body_measurements`, and a photo missing on another phone is a
+  link readers already skip.
+- [ ] **Owner: the ghost overlay of the last progress photo (H21).** It needs the `camera`
+  plugin (a custom camera; `image_picker` opens the system's). Approve the dependency for the
+  last P8 slice (with Health and Live Activity, which also add native permissions), or move the
+  overlay to roadmap §8's unscheduled list.
+- [ ] **With the tracking-UI slice:** add Tracking (`SegmentedButton`, logging.md §13.2) to the
+  custom exercise form, so a custom bodyweight or assisted exercise (and its 0 / 50 / 65 / 100%
+  share) can be made in the app, not only imported.
+- [ ] **On a phone:** New exercise and Edit… show "Main muscle (optional)"; a custom exercise
+  with Quads counts under Quads on Trends' hard sets and shows the map on its page. A library
+  exercise's Summary leads with its demo frames. Measures' body weight card shows "… in 30
+  days" (or "since …") under the range's change. With TalkBack and VoiceOver, focus a Measures
+  entry and use its "Delete entry" action. In a workout, tap an exercise's name › History ›
+  a past workout: no Repeat workout. On the demo data, Pull Day's pull-ups count the weigh-in
+  in History's volume.
+
+## Merge: main into p8ui
+
+P5b (suggestions, calibration, Replace exercise, form cues, "Next time") with P8 part 2
+(Measures, the exercise page, bodyweight volume, hard sets). What was integrated is in
+`decisions.md`, "Merge: main into p8ui", covered by widget tests; these need a phone (an iPhone
+and a 360 dp Android, both themes):
+
+- [ ] **One volume:** log a weigh-in, then a routine with pull-ups (+5 kg), an assisted pull-up
+  (a custom exercise tracked as assisted, until the tracking UI lets the form set it) and a
+  dumbbell exercise with "Weight is per dumbbell" on: the workout header's "N sets, X kg", the
+  finish dialog, the summary's Volume, History's tile, Home's week and Trends' total all read
+  the same X. Turn Settings › "Count body weight in volume" off: the next workout's header
+  counts the added weight only, as History does.
+- [ ] **The card's name beside the chip:** on a 360 dp phone, an Intermediate's "Try … · Use"
+  card: tap the exercise name (the page opens on Summary, no "Next time" over a workout), Back,
+  then Use and Why? (no page). A Beginner's card: the cue line does nothing when tapped. ⋮ ›
+  Replace exercise opens the swap sheet, and after a swap the name opens the new exercise.
+  VoiceOver / TalkBack: the name is read as text, and the thumbnail is the "Details for …"
+  button.
+- [ ] **"Next time" on the exercise page:** on the demo data (`DEMO_DATA=true`), Routines ›
+  Exercises › Barbell Bench Press: Summary lists "Push Day" with the next workout's weight and
+  why, after Personal records; at the largest text it wraps, nothing clipped.
+
+## Merge: main into p8ui (review fixes)
+
+What two adversarial reviews of the merge found and what was done is in `decisions.md`, "Merge:
+main into p8ui, review fixes". Covered by widget tests; this needs a phone:
+
+- [ ] **"Next time" with a workout under way:** on the demo data, start Push Day, log a bench
+  set and minimise. Routines › Exercises › Barbell Bench Press: Summary lists no "Push Day"
+  (that workout is its next), and any other routine with the bench is still listed. Finish Push
+  Day and open the page again: "Push Day" is back with the workout after it. Then read Set
+  records to the end and scroll back up: the section is in place at once, nothing jumps.
+
+**Checked at the merge's verification, on the iPhone Air simulator** (`decisions.md`, "Merge:
+main into p8ui, verification"; screenshots in `docs/devices/merge-p8ui/`). Every box in this
+merge's two lists stays open, since each also needs a 360 dp Android, VoiceOver / TalkBack or
+the largest text. What the simulator showed: one volume for bodyweight Pullups (81.1 kg weigh-in)
+in the header, the finish dialog, the summary and History; the card's name opening the page
+on Summary with no "Next time", and the thumbnail on How to; the bench's "Next time" for Push
+Day from the library, gone while Push Day was minimised after a bench set and back once it
+was finished. Not walked: an assisted or per-dumbbell workout on a phone, Home's and Trends'
+totals, Set records read to the end and back up, and the largest text.

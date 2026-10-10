@@ -12,6 +12,7 @@ import 'utils/perf_log.dart';
 import 'db/database_helper.dart';
 import 'db/demo_seeder.dart';
 import 'db/library_seed.dart';
+import 'db/repositories/body_measurement_repository.dart';
 import 'db/repositories/exercise_repository.dart';
 import 'db/repositories/goal_repository.dart';
 import 'db/repositories/profile_repository.dart';
@@ -38,6 +39,7 @@ import 'services/screen_awake.dart';
 import 'services/temporary_files.dart';
 import 'state/account_controller.dart';
 import 'state/account_links.dart';
+import 'state/body_store.dart';
 import 'state/favorites_store.dart';
 import 'state/goal_store.dart';
 import 'state/hive_boxes.dart';
@@ -129,6 +131,9 @@ Future<void> main() async {
   // (InstallMarker), and its workout kept above is pruned next launch.
   final history = HistoryStore(sessionRepo, awaitingSet: await settings.rest.workoutsAwaitingSet());
   final goals = GoalStore(goalRepo);
+  // Weigh-ins and tape measurements (Measures, Settings' body weight, the
+  // photo compare and, later, bodyweight volume).
+  final body = BodyStore(BodyMeasurementRepository(db));
   // Pro shows from the cached entitlement at once; the store starts after
   // the first frame and never holds up launch (see ProController).
   final pro = ProController.create(prefs: prefs, cloud: cloud);
@@ -141,6 +146,7 @@ Future<void> main() async {
     routines.load(),
     history.load(),
     goals.load(),
+    body.load(),
   ]);
   // A rest left by an earlier run: its alert stays only while its workout
   // is still open (reopening it restores the rest).
@@ -224,6 +230,7 @@ Future<void> main() async {
         routines: routines,
         history: history,
         goals: goals,
+        body: body,
         pro: pro,
         account: account,
         csvExport: csvExport,
@@ -256,6 +263,7 @@ List<SingleChildWidget> appProviders({
   required RoutineStore routines,
   required HistoryStore history,
   required GoalStore goals,
+  required BodyStore body,
   required ProController pro,
   required AccountController account,
   required CsvExportService csvExport,
@@ -313,6 +321,7 @@ List<SingleChildWidget> appProviders({
         dispose: (_, live) => live.dispose(),
       ),
       ChangeNotifierProvider.value(value: goals),
+      ChangeNotifierProvider.value(value: body),
       ChangeNotifierProvider.value(value: pro),
       ChangeNotifierProvider.value(value: account),
       Provider.value(value: csvExport),

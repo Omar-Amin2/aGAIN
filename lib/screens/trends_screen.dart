@@ -6,11 +6,17 @@ import 'package:flutter/rendering.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../models/body_measurement.dart';
 import '../models/exercise.dart';
+import '../models/exercise_tracking.dart';
 import '../models/feature.dart';
 import '../models/goal.dart';
+import '../models/muscle.dart';
 import '../models/workout_session.dart';
+import '../services/pr_service.dart';
+import '../services/stats/volume_rules.dart';
 import '../services/stats_service.dart';
+import '../state/body_store.dart';
 import '../state/goal_store.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
@@ -27,7 +33,12 @@ import '../widgets/common.dart';
 import '../widgets/feature_gate.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
+import '../widgets/measurement_sheet.dart';
+import '../widgets/muscle_map.dart';
 import '../widgets/pro_gate.dart';
+import '../widgets/volume_context.dart';
+import 'body_screen.dart';
+import 'exercise_detail_screen.dart';
 import 'workout_launcher.dart';
 
 /// Trends' three pages, as tabs on phones and small tablets.
@@ -53,6 +64,32 @@ enum WeeklyMetric {
 
   /// The card's title while it is chosen.
   final String title;
+}
+
+/// What Overview's muscle card counts: hard sets per muscle (logging.md
+/// §19, the default), or the weight lifted by muscle group it replaced,
+/// which always favours legs.
+enum MuscleMetric {
+  hardSets('Hard sets'),
+  weight('Weight');
+
+  const MuscleMetric(this.label);
+  final String label;
+}
+
+/// Which week hard sets per muscle show (logging.md §19.3).
+enum HardSetPeriod {
+  thisWeek('This week', 'this week so far'),
+  lastWeek('Last week', 'last week'),
+  average('4-week avg', 'a week on average over the last 4 full weeks');
+
+  const HardSetPeriod(this.label, this.spoken);
+
+  /// The segment's label.
+  final String label;
+
+  /// In a sentence: "this week so far".
+  final String spoken;
 }
 
 /// Screen 9: weight lifted, personal records, estimated 1RM and goals.
@@ -83,6 +120,10 @@ class _TrendsScreenState extends State<TrendsScreen> {
   /// What the weekly chart counts; volume until the lifter picks another.
   WeeklyMetric _metric = WeeklyMetric.volume;
 
+  /// What the muscle card counts, and over which week.
+  MuscleMetric _muscleMetric = MuscleMetric.hardSets;
+  HardSetPeriod _period = HardSetPeriod.thisWeek;
+
   @override
   Widget build(BuildContext context) {
     final history = context.watch<HistoryStore>();
@@ -90,7 +131,9 @@ class _TrendsScreenState extends State<TrendsScreen> {
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final data = TrendsData.from(history, library,
         now: clock.now(),
-        firstWeekday: context.select<SettingsController, int>((s) => s.weekStart));
+        firstWeekday: context.select<SettingsController, int>((s) => s.weekStart),
+        // Bodyweight work counts the body weight of its day (logging.md §17).
+        rules: context.watchVolumeRules());
     final selected =
         data.trackedIds.contains(_exerciseId) ? _exerciseId : data.trackedIds.firstOrNull;
     final parts = _Parts(
@@ -101,6 +144,10 @@ class _TrendsScreenState extends State<TrendsScreen> {
       onSelect: (id) => setState(() => _exerciseId = id),
       metric: _metric,
       onMetric: (m) => setState(() => _metric = m),
+      muscleMetric: _muscleMetric,
+      onMuscleMetric: (m) => setState(() => _muscleMetric = m),
+      period: _period,
+      onPeriod: (p) => setState(() => _period = p),
     );
     final size = context.windowSize;
     // The orientation of the space Trends gets (a rail takes part of a
@@ -123,31 +170,87 @@ class TrendsData {
     required this.weekly,
     required this.byGroup,
     required this.names,
+    required this.liftRecords,
     required this.history,
+    required this.exercises,
+    required this.thisWeekStart,
   });
 
-  /// Weeks start on [firstWeekday] (Settings' "Week starts on").
+  /// Weeks start on [firstWeekday] (Settings' "Week starts on"). Volume
+  /// follows [rules] (logging.md §17): bodyweight work counts the body
+  /// weight of its day, a weight per dumbbell twice.
   factory TrendsData.from(HistoryStore history, LibraryStore library,
-      {required DateTime now, int firstWeekday = DateTime.monday}) {
+      {required DateTime now, int firstWeekday = DateTime.monday, VolumeRules rules = VolumeRules.plain}) {
     final prs = StatsService.personalRecords(
       sessions: history.sessions,
       setsBySession: history.setsBySession,
     );
+    // The lifts an estimated 1RM means something for (logging.md §17.5):
+    // weight × reps with a weight. A pull-up done at body weight would chart
+    // nothing and list as "0 kg est. 1RM"; its records are on its page.
+    bool hasE1rm(PersonalRecord r) =>
+        r.bestOneRepMax > PrService.epsilonKg &&
+        (library.find(r.exerciseId)?.tracking ?? ExerciseTracking.weightReps) == ExerciseTracking.weightReps;
     return TrendsData._(
       sessions: history.sessions,
-      totalVolume: StatsService.totalVolume(history.allSets),
+      totalVolume: StatsService.historyVolume(
+        sessions: history.sessions,
+        setsBySession: history.setsBySession,
+        rules: rules,
+      ),
       prs: prs,
       weekly: StatsService.weeklyVolume(
         sessions: history.sessions,
         setsBySession: history.setsBySession,
         now: now,
         firstWeekday: firstWeekday,
+        rules: rules,
       ),
-      byGroup: StatsService.volumeByMuscleGroup(history.allSets, library.byId),
+      byGroup: StatsService.volumeByMuscleGroup(history.allSets, library.byId,
+          rules: rules, sessionDates: {for (final s in history.sessions) s.id: s.date}),
       names: {for (final r in prs.records) r.exerciseId: library.find(r.exerciseId)?.name ?? 'Exercise'},
+      liftRecords: [for (final r in prs.records) if (hasE1rm(r)) r],
       history: history,
+      exercises: library.byId,
+      thisWeekStart: StatsService.startOfWeek(now, firstWeekday: firstWeekday),
     );
   }
+
+  /// The library, by id: what hard sets read muscles from.
+  final Map<String, Exercise> exercises;
+
+  /// Midnight starting the week under way.
+  final DateTime thisWeekStart;
+
+  final _hardSets = <HardSetPeriod, Map<MuscleBucket, double>>{};
+
+  /// The full weeks "4-week avg" averages: fewer for a lifter with less
+  /// history ([StatsService.averageWeeks]).
+  late final int averageWeeks =
+      StatsService.averageWeeks(sessions: history.sessions, thisWeekStart: thisWeekStart);
+
+  /// Hard sets per muscle in [period] (logging.md §19); worked out when
+  /// first read.
+  Map<MuscleBucket, double> hardSets(HardSetPeriod period) => _hardSets[period] ??= switch (period) {
+        HardSetPeriod.thisWeek => StatsService.weeklyHardSets(
+            sessions: history.sessions,
+            setsBySession: history.setsBySession,
+            exercises: exercises,
+            weekStart: thisWeekStart,
+          ),
+        HardSetPeriod.lastWeek => StatsService.weeklyHardSets(
+            sessions: history.sessions,
+            setsBySession: history.setsBySession,
+            exercises: exercises,
+            weekStart: DateTime(thisWeekStart.year, thisWeekStart.month, thisWeekStart.day - 7),
+          ),
+        HardSetPeriod.average => StatsService.averageHardSets(
+            sessions: history.sessions,
+            setsBySession: history.setsBySession,
+            exercises: exercises,
+            thisWeekStart: thisWeekStart,
+          ),
+      };
 
   final List<WorkoutSession> sessions;
   final double totalVolume;
@@ -161,10 +264,18 @@ class TrendsData {
 
   /// Each logged exercise's name.
   final Map<String, String> names;
+
+  /// The records of the lifts with an estimated 1RM (weight × reps, done
+  /// with a weight), strongest first: what the 1RM chart and Personal
+  /// records list. Bodyweight work, holds and runs are left out (§17.5).
+  final List<PersonalRecord> liftRecords;
   final HistoryStore history;
 
-  /// Exercises with logged sets, strongest first (the records' order).
-  List<String> get trackedIds => [for (final r in prs.records) r.exerciseId];
+  /// The lifts the 1RM chart can show, strongest first ([liftRecords]).
+  List<String> get trackedIds => [for (final r in liftRecords) r.exerciseId];
+
+  /// [trackedIds]' names, for the lift picker.
+  Map<String, String> get liftNames => {for (final id in trackedIds) id: names[id] ?? 'Exercise'};
 
   bool get isEmpty => sessions.isEmpty;
 
@@ -188,6 +299,10 @@ class _Parts {
     required this.onSelect,
     required this.metric,
     required this.onMetric,
+    required this.muscleMetric,
+    required this.onMuscleMetric,
+    required this.period,
+    required this.onPeriod,
   });
 
   final TrendsData data;
@@ -200,6 +315,10 @@ class _Parts {
   final ValueChanged<String> onSelect;
   final WeeklyMetric metric;
   final ValueChanged<WeeklyMetric> onMetric;
+  final MuscleMetric muscleMetric;
+  final ValueChanged<MuscleMetric> onMuscleMetric;
+  final HardSetPeriod period;
+  final ValueChanged<HardSetPeriod> onPeriod;
 
   String _vol(double kg) => formatCompact(unit.fromKg(kg));
 
@@ -274,17 +393,32 @@ class _Parts {
     final title = _weeklyTitle;
     String spoken(WeeklyPoint w) =>
         '${w == thisWeek ? 'this week so far' : weekLabel(w.weekStart)} ${_spokenValue(w)}';
+    final bars = [
+      for (final w in weeks)
+        BarDatum(
+          weekLabel(w.weekStart),
+          _weekValue(w),
+          // This week is still filling up: outlined, so it doesn't read as
+          // a drop next to the finished weeks.
+          color: w == thisWeek ? p.selectionEdge : null,
+          partial: w == thisWeek,
+          note: w == thisWeek ? 'so far' : null,
+        ),
+    ];
+    final chartLabel = '$title, last ${weeks.length} weeks: ${weeks.map(spoken).join(', ')}';
     final caption = switch (metric) {
       WeeklyMetric.duration => 'Each workout from start to finish, added up',
-      // P3's counting: warm-ups are left out (SetType.countsForVolume).
-      WeeklyMetric.volume => 'Reps × weight, added up over every working set (warm-ups left out)',
+      // P3's counting: warm-ups are left out (SetType.countsForVolume);
+      // P8's: body weight where it is the load (VolumeRules).
+      WeeklyMetric.volume => 'Reps × weight, added up over every working set (warm-ups left out; '
+          'your body weight counted where it is the load)',
       WeeklyMetric.sets =>
         'Every working set logged (warm-ups left out), a left and right pair counted once',
     };
     return _section(
       title: title,
       caption: '$caption, for the last 8 weeks. The outlined bar is this week so far.',
-      child: (_) => Column(
+      child: (fill) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // "This week" first, as Hevy's chart leads with it.
@@ -305,23 +439,11 @@ class _Parts {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          SimpleBarChart(
-            data: [
-              for (final w in weeks)
-                BarDatum(
-                  weekLabel(w.weekStart),
-                  _weekValue(w),
-                  // This week is still filling up: outlined, so it doesn't
-                  // read as a drop next to the finished weeks.
-                  color: w == thisWeek ? p.selectionEdge : null,
-                  partial: w == thisWeek,
-                  note: w == thisWeek ? 'so far' : null,
-                ),
-            ],
-            valueLabel: _barLabel,
-            semanticLabel: '$title, last ${weeks.length} weeks: '
-                '${weeks.map(spoken).join(', ')}',
-          ),
+          // Filling, the bars grow with the card it is paired with.
+          if (fill)
+            Expanded(child: SimpleBarChart.fill(data: bars, valueLabel: _barLabel, semanticLabel: chartLabel))
+          else
+            SimpleBarChart(data: bars, valueLabel: _barLabel, semanticLabel: chartLabel),
           const SizedBox(height: AppSpacing.sm),
           Wrap(
             spacing: AppSpacing.sm,
@@ -335,15 +457,65 @@ class _Parts {
     );
   }
 
-  _Card muscles(BuildContext context) => _section(
+  /// Overview's muscle card: hard sets per muscle (logging.md §19, free
+  /// as hevy-reference H20 asks) on the front and back figures and as bars
+  /// against the 10–20 band, for this week so far, last week or a 4-week
+  /// average; or, toggled, the weight lifted by muscle group.
+  _Card muscles(BuildContext context) {
+    final toggle = Wrap(
+      spacing: AppSpacing.sm,
+      children: [
+        for (final m in MuscleMetric.values)
+          GlassChip(label: m.label, selected: m == muscleMetric, onTap: () => onMuscleMetric(m)),
+      ],
+    );
+    if (muscleMetric == MuscleMetric.weight) {
+      return _section(
         title: 'Weight lifted by muscle group',
-        child: (_) => HorizontalBars(
-          data: [
-            for (final e in data.byGroup)
-              BarDatum(e.key, unit.fromKg(e.value), color: context.palette.muscle(e.key)),
+        caption: 'All time, reps × weight over every working set, your body weight counted '
+            'where it is the load',
+        child: (_) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            HorizontalBars(
+              data: [
+                for (final e in data.byGroup)
+                  BarDatum(e.key, unit.fromKg(e.value), color: context.palette.muscle(e.key)),
+              ],
+              valueLabel: formatCompact,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            toggle,
           ],
-          valueLabel: formatCompact,
         ),
+      );
+    }
+    final band = StatsService.hardSetBand;
+    return _section(
+      title: 'Hard sets per muscle',
+      caption: 'Working and failure sets at RPE 7 or harder (unrated sets count), a left and '
+          'right pair once; a muscle an exercise also works counts half. Shaded: '
+          '${formatNumber(band.low)}–${formatNumber(band.high)} sets a week, a commonly cited '
+          'range, not a prescription.',
+      child: (_) => _HardSetsBody(
+        sets: data.hardSets(period),
+        period: period,
+        averageWeeks: data.averageWeeks,
+        onPeriod: onPeriod,
+        toggle: toggle,
+      ),
+    );
+  }
+
+  /// Trends › Body (logging.md §16.2): the latest weigh-in and its change,
+  /// opening Measures.
+  _Card body(BuildContext context) => _Card(
+        label: SectionLabel(
+          'Body weight',
+          trailing: AdaptiveTextButton(label: 'Measures', onPressed: () => openBodyScreen(context)),
+        ),
+        // Paired, the panel stretches to its neighbour's height by itself.
+        body: (_) => const _BodySummary(),
       );
 
   Widget emptyLifts(BuildContext context) => EmptyState(
@@ -357,7 +529,20 @@ class _Parts {
         onAction: () => startWorkout(context),
       );
 
+  /// Lifts with sets, none of them with a weight (pull-ups, planks): no
+  /// 1RM to estimate.
+  bool get _noWeightedLifts => !data.isEmpty && data.trackedIds.isEmpty;
+
+  static const _noWeightedText = 'The estimated 1RM charts lifts done with a weight. Your '
+      'bodyweight work\'s records are on each exercise\'s page.';
+
   _Card liftChart(BuildContext context) {
+    if (_noWeightedLifts) {
+      return _section(
+        title: 'Estimated 1RM progression',
+        child: (_) => Text(_noWeightedText, style: context.secondaryText),
+      );
+    }
     final id = selectedId;
     final progression = id == null ? const <OneRepMaxPoint>[] : data.progressionOf(id);
     final name = id == null ? '' : data.names[id] ?? 'Exercise';
@@ -373,7 +558,7 @@ class _Parts {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _LiftPicker(
-            names: data.names,
+            names: data.liftNames,
             selectedId: id,
             onSelected: onSelect,
           ),
@@ -409,14 +594,23 @@ class _Parts {
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
         child: (_) => Column(
           children: [
-            for (final r in data.prs.records.take(8))
+            if (data.liftRecords.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Text('No weighted records yet.', style: context.secondaryText),
+              ),
+            for (final r in data.liftRecords.take(8))
               _PrRow(
                 name: data.names[r.exerciseId] ?? 'Exercise',
                 oneRm: unit.format(r.bestOneRepMax),
                 heaviest: unit.format(r.heaviestWeight),
                 date: DateFormat.MMMd().format(r.achievedOn),
                 selected: r.exerciseId == selectedId,
-                onTap: () => onSelect(r.exerciseId),
+                // Its records and history (H18); back here, its chart.
+                onTap: () {
+                  onSelect(r.exerciseId);
+                  _openDetail(context, r.exerciseId);
+                },
               ),
           ],
         ),
@@ -436,10 +630,18 @@ class _Parts {
                     ? plural(b.reps, 'rep')
                     : '${unit.format(b.weightKg)} × ${b.reps}',
                 date: DateFormat.MMMd().format(b.date),
+                onTap: () => _openDetail(context, b.exerciseId),
               ),
           ],
         ),
       );
+
+  /// The exercise detail of [exerciseId] (hevy-reference H18), when the
+  /// library still has it.
+  void _openDetail(BuildContext context, String exerciseId) {
+    final e = context.read<LibraryStore>().find(exerciseId);
+    if (e != null) openExerciseDetail(context, e);
+  }
 
   /// The Lifts tab's cards: the chart over the records, or with
   /// [sideBySide] the two in one row; "Best sets" alone without strength
@@ -447,6 +649,15 @@ class _Parts {
   List<Widget> liftsPage(BuildContext context, {required bool sideBySide}) {
     if (data.isEmpty) return [emptyLifts(context)];
     if (!strengthCharts) return [bestSets(context).stacked];
+    if (_noWeightedLifts) {
+      return [
+        EmptyState(
+          icon: Icons.show_chart_rounded,
+          title: 'No weighted lifts yet',
+          message: _noWeightedText,
+        ),
+      ];
+    }
     return sideBySide
         ? [_pair(liftChart(context), records(context))]
         : [liftChart(context).stacked, records(context).stacked];
@@ -585,6 +796,9 @@ class _Tabs extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
             child: TabBar(
+              // Large text would clip three fixed tabs on a phone ("Overv…").
+              isScrollable: isLargeText(context),
+              tabAlignment: isLargeText(context) ? TabAlignment.start : null,
               tabs: [for (final s in TrendsSection.values) Tab(text: s.label, height: 48)],
             ),
           ),
@@ -592,11 +806,12 @@ class _Tabs extends StatelessWidget {
             child: TabBarView(
               children: [
                 page(empty
-                    ? [parts.emptyOverview(context)]
+                    ? [parts.emptyOverview(context), parts.body(context).stacked]
                     : [
                         parts.statTiles,
                         parts.weekly(context).stacked,
                         if (parts.strengthCharts) parts.muscles(context).stacked,
+                        parts.body(context).stacked,
                       ]),
                 page(parts.liftsPage(context, sideBySide: liftsSideBySide)),
                 page([_goals(compactTitle: true).stacked]),
@@ -631,12 +846,13 @@ class _Dashboard extends StatelessWidget {
               // Only in the last two days of a Pro preview the lifter started.
               const ProPreviewBanner(margin: EdgeInsets.only(bottom: AppSpacing.md)),
               ...parts.data.isEmpty
-                ? [parts.emptyOverview(context), goals.stacked]
+                ? [parts.emptyOverview(context), _pair(goals, parts.body(context))]
                 : !parts.strengthCharts
                 ? [
                     parts.statTiles,
                     parts.weekly(context).stacked,
                     _pair(parts.bestSets(context), goals),
+                    parts.body(context).stacked,
                   ]
                 : [
                     parts.statTiles,
@@ -646,16 +862,83 @@ class _Dashboard extends StatelessWidget {
                     // records take the full width.
                     if (landscape) ...[
                       _pair(parts.liftChart(context), parts.records(context)),
-                      goals.stacked,
+                      _pair(goals, parts.body(context)),
                     ] else ...[
                       _pair(parts.liftChart(context), goals),
                       parts.records(context).stacked,
+                      parts.body(context).stacked,
                     ],
                   ],
             ],
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The Body weight card: the latest weigh-in, its day and the change over
+/// 30 days ([recentChangeText], as Measures' card says it); the panel
+/// opens Measures. Before the first weigh-in it offers to log one.
+class _BodySummary extends StatelessWidget {
+  const _BodySummary();
+
+  Future<void> _log(BuildContext context) async {
+    final result = await showMeasurementSheet(context, kind: MeasurementKind.weight);
+    if (result == null || result.deleted || !context.mounted) return;
+    showSnack(context, measurementSavedMessage(result.measurement, edited: false));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final body = context.watch<BodyStore>();
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    const kind = MeasurementKind.weight;
+    final weighIns = body.history(kind);
+    if (weighIns.isEmpty) {
+      return GlassPanel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Log your body weight to follow it here. Waist, body fat and the other '
+                'measurements are in Measures, all free.', style: context.secondaryText),
+            const SizedBox(height: AppSpacing.md),
+            GlassButton(label: 'Log body weight', icon: Icons.add, expand: true, onPressed: () => _log(context)),
+          ],
+        ),
+      );
+    }
+    final latest = weighIns.first;
+    final change = recentChangeText(body.recentChange(kind, now: clock.now())!, unit);
+    return GlassPanel(
+      onTap: () => openBodyScreen(context),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.end,
+                  spacing: AppSpacing.sm,
+                  children: [
+                    Text(kind.format(latest.value, unit), style: AppType.numeral(26, color: p.textPrimary)),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 3),
+                      child: Text(DateFormat.MMMd().format(latest.measuredAt), style: context.secondaryText),
+                    ),
+                  ],
+                ),
+                Text(change, style: context.secondaryText),
+              ],
+            ),
+          ),
+          ExcludeSemantics(child: Icon(Icons.chevron_right_rounded, color: p.textSecondary)),
+        ],
+      ),
     );
   }
 }
@@ -733,7 +1016,7 @@ class _PrRow extends StatelessWidget {
   /// Whether this lift is on the chart.
   final bool selected;
 
-  /// Charts this lift.
+  /// Opens the lift's detail, and charts it here.
   final VoidCallback onTap;
 
   @override
@@ -742,7 +1025,7 @@ class _PrRow extends StatelessWidget {
     return Semantics(
       selected: selected,
       button: true,
-      hint: 'Show on the chart',
+      hint: 'Opens its records and history',
       child: InkWell(
         onTap: onTap,
         child: Ink(
@@ -790,47 +1073,179 @@ class _PrRow extends StatelessWidget {
   }
 }
 
-/// One exercise's best set: its name and day, then the set.
+/// One exercise's best set: its name and day, then the set. Tap for the
+/// exercise's detail (H18).
 class _BestSetRow extends StatelessWidget {
-  const _BestSetRow({required this.name, required this.best, required this.date});
+  const _BestSetRow({required this.name, required this.best, required this.date, required this.onTap});
   final String name;
 
   /// "100 kg × 5", or "20 reps" for bodyweight.
   final String best;
   final String date;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     return MergeSemantics(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 8),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 40),
-          child: Row(
-            children: [
-              Icon(Icons.star_rounded, size: 18, color: PlateColors.yellow),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+      child: Semantics(
+        button: true,
+        hint: 'Opens its records and history',
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 8),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 40),
+              child: Row(
+                children: [
+                  Icon(Icons.star_rounded, size: 18, color: PlateColors.yellow),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        Text(date, style: TextStyle(color: p.textTertiary, fontSize: 12)),
+                      ],
                     ),
-                    Text(date, style: TextStyle(color: p.textTertiary, fontSize: 12)),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Text(best, style: AppType.numeral(20)),
+                ],
               ),
-              const SizedBox(width: AppSpacing.sm),
-              Text(best, style: AppType.numeral(20)),
-            ],
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The hard-sets card's panel: the week picked, the muscle map shaded by
+/// it, and a bar per muscle against the 10–20 band with what it means in
+/// words ("Below range", "In range", "Above range").
+class _HardSetsBody extends StatelessWidget {
+  const _HardSetsBody({
+    required this.sets,
+    required this.period,
+    required this.averageWeeks,
+    required this.onPeriod,
+    required this.toggle,
+  });
+
+  final Map<MuscleBucket, double> sets;
+  final HardSetPeriod period;
+
+  /// The full weeks the average is of: 4, or fewer with less history.
+  final int averageWeeks;
+  final ValueChanged<HardSetPeriod> onPeriod;
+
+  bool get _shortAverage =>
+      period == HardSetPeriod.average && averageWeeks < StatsService.hardSetAverageWeeks;
+
+  /// [period] in a sentence, the average's real weeks included.
+  String get _spoken => !_shortAverage
+      ? period.spoken
+      : averageWeeks == 1
+          ? 'last week, your only full week so far'
+          : 'a week on average over your $averageWeeks full weeks so far';
+
+  /// Hard sets | Weight.
+  final Widget toggle;
+
+  /// Where [n] hard sets stand against the band, in words.
+  static String status(double n) {
+    final band = StatsService.hardSetBand;
+    if (n < band.low) return 'Below range';
+    if (n > band.high) return 'Above range';
+    return 'In range';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final band = StatsService.hardSetBand;
+    // The 14 muscles always, so a week without one shows it; the coarse
+    // groups (exercises without muscle data) only with sets.
+    final rows = [
+      for (final b in MuscleBucket.muscles) (b, sets[b] ?? 0.0),
+      for (final b in MuscleBucket.values)
+        if (!b.isMuscle && (sets[b] ?? 0) > 0) (b, sets[b]!),
+    ];
+    String names(bool Function(double n) test) => [
+          for (final (b, n) in rows)
+            if (b.isMuscle && test(n)) b.label,
+        ].join(', ');
+    final full = names((n) => n >= band.low);
+    final some = names((n) => n > 0 && n < band.low);
+    final none = names((n) => n == 0);
+    final total = rows.fold(0.0, (t, r) => t + r.$2);
+    final mapLabel = [
+      'Muscle map of hard sets, $_spoken',
+      if (full.isNotEmpty) '${formatNumber(band.low)} or more: $full',
+      if (some.isNotEmpty) 'fewer: $some',
+      if (none.isNotEmpty) 'none: $none',
+    ].join('. ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GlassSegmented<HardSetPeriod>(
+          values: HardSetPeriod.values,
+          selected: period,
+          labelOf: (v) => v.label,
+          onChanged: onPeriod,
+        ),
+        // A new lifter's average is of the weeks they have trained in.
+        if (_shortAverage) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            averageWeeks == 1
+                ? 'Last week only: your one full week so far.'
+                : 'Averaged over $averageWeeks weeks: your full weeks so far.',
+            style: context.secondaryText,
+          ),
+        ],
+        const SizedBox(height: AppSpacing.md),
+        MuscleMap(
+          shades: shadesForSets(sets, fullFrom: band.low),
+          semanticLabel: mapLabel,
+          height: 190,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        MuscleMapLegend(items: [
+          (MuscleShade.full, '${formatNumber(band.low)}+ sets'),
+          (MuscleShade.light, 'Fewer'),
+        ]),
+        const SizedBox(height: AppSpacing.md),
+        if (total == 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: Text(
+              period == HardSetPeriod.thisWeek
+                  ? 'No hard sets this week yet.'
+                  : 'No hard sets in $_spoken.',
+              style: context.secondaryText,
+            ),
+          ),
+        HorizontalBars(
+          data: [
+            for (final (b, n) in rows) BarDatum(b.label, n, color: p.accentLarge, note: status(n)),
+          ],
+          valueLabel: formatNumber,
+          band: band,
+          labelWidth: 96,
+          semanticsOf: (d) => '${d.label}: ${formatNumber(d.value)} '
+              '${d.value == 1 ? 'hard set' : 'hard sets'}, ${d.note!.toLowerCase()}',
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        toggle,
+      ],
     );
   }
 }

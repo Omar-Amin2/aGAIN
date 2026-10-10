@@ -1,9 +1,13 @@
+import 'dart:math' as math;
+
 import '../models/exercise.dart';
 import '../models/goal.dart';
+import '../models/muscle.dart';
 import '../models/set_entry.dart';
 import '../models/set_type.dart';
 import '../models/workout_session.dart';
 import 'pr_service.dart';
+import 'stats/volume_rules.dart';
 
 /// Pure functions that derive trends, PRs and goal progress from raw history.
 /// Nothing here is persisted — it is recomputed on read.
@@ -12,6 +16,11 @@ import 'pr_service.dart';
 /// even when a caller passes them in. What each set counts toward follows
 /// its type ([SetType]): warm-ups add nothing to set counts or volume, and
 /// only working and failure sets can set a record or an estimated 1RM.
+///
+/// Volume follows [VolumeRules] (logging.md §17) when a caller passes them:
+/// bodyweight work counts the lifter's body weight on the day, a weight
+/// logged per dumbbell counts twice, a hold or a run adds none. Without
+/// them every set counts as logged, reps × weight.
 class StatsService {
   StatsService._();
 
@@ -32,9 +41,24 @@ class StatsService {
   static int loggedCount(Iterable<SetEntry> sets) =>
       sets.map((s) => '${s.exerciseId}#${s.occurrence}#${s.setNumber}').toSet().length;
 
-  /// Reps × weight over [sets], warm-ups excluded.
-  static double totalVolume(Iterable<SetEntry> sets) =>
-      sets.fold(0.0, (sum, s) => sum + s.countedVolume);
+  /// The volume of [sets], warm-ups excluded, all done in a workout on
+  /// [on] (the day bodyweight work is weighed on): by [rules], reps ×
+  /// weight without them.
+  static double totalVolume(Iterable<SetEntry> sets,
+          {VolumeRules rules = VolumeRules.plain, DateTime? on}) =>
+      rules.totalKg(sets, on: on);
+
+  /// The volume of every workout in [sessions] ([totalVolume] of each, on
+  /// its own day).
+  static double historyVolume({
+    required List<WorkoutSession> sessions,
+    required Map<String, List<SetEntry>> setsBySession,
+    VolumeRules rules = VolumeRules.plain,
+  }) =>
+      _live(sessions).fold(
+          0.0,
+          (sum, s) =>
+              sum + totalVolume(setsBySession[s.id] ?? const [], rules: rules, on: s.date));
 
   /// Midnight starting the week that contains [d], for weeks that begin on
   /// [firstWeekday] (a [DateTime.weekday]; Settings' "Week starts on").
@@ -54,6 +78,7 @@ class StatsService {
     required DateTime now,
     int weeks = 8,
     int firstWeekday = DateTime.monday,
+    VolumeRules rules = VolumeRules.plain,
   }) {
     final thisWeek = startOfWeek(now, firstWeekday: firstWeekday);
     final points = List.generate(weeks, (i) {
@@ -69,7 +94,7 @@ class StatsService {
       final logged = setsBySession[s.id] ?? const <SetEntry>[];
       points[idx] = WeeklyPoint(
         p.weekStart,
-        p.volume + totalVolume(logged),
+        p.volume + totalVolume(logged, rules: rules, on: s.date),
         p.sessions + 1,
         durationSeconds: p.durationSeconds + s.durationSeconds,
         sets: p.sets + setCount(logged),
@@ -79,19 +104,177 @@ class StatsService {
   }
 
   /// Total volume grouped by the exercise's muscle group, largest first.
+  /// [sessionDates] (a workout's id to its day) weighs bodyweight work on
+  /// the day it was done, by [rules].
   static List<MapEntry<String, double>> volumeByMuscleGroup(
     Iterable<SetEntry> sets,
-    Map<String, Exercise> exercises,
-  ) {
+    Map<String, Exercise> exercises, {
+    VolumeRules rules = VolumeRules.plain,
+    Map<String, DateTime> sessionDates = const {},
+  }) {
     final map = <String, double>{};
     for (final s in sets) {
       if (!s.setType.countsForVolume) continue;
       final group = exercises[s.exerciseId]?.muscleGroup ?? 'Other';
-      map[group] = (map[group] ?? 0) + s.volume;
+      map[group] = (map[group] ?? 0) + rules.setVolumeKg(s, on: sessionDates[s.sessionId]);
     }
     final list = map.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     return list;
+  }
+
+  /// The RPE below which a set isn't hard: RPE 7, three reps or fewer in
+  /// reserve (roadmap E33, levels.md §9.6). logging.md §19.1's 6 is the
+  /// design doc's; the roadmap wins.
+  static const hardSetMinRpe = 7.0;
+
+  /// The weekly hard sets a muscle is commonly said to need, and the most
+  /// that still counts as productive: Trends' band (§19.3). General
+  /// guidance, not a prescription; the levels design may move it.
+  static const hardSetBand = (low: 10.0, high: 20.0);
+
+  /// The full weeks Trends' "4-week avg" of hard sets averages, at most.
+  static const hardSetAverageWeeks = 4;
+
+  /// Whether [s], a set of [exercise], is a hard set (§19.1): a working or
+  /// failure set ([SetType.countsAsHardSet]), unrated or rated RPE 7 or
+  /// more ([hardSetMinRpe]), of an exercise that isn't cardio. A simple Easy / Good / Hard
+  /// rating isn't an RPE and doesn't change it.
+  static bool isHardSet(SetEntry s, Exercise? exercise) =>
+      s.setType.countsAsHardSet &&
+      (s.rpe == null || s.rpe! >= hardSetMinRpe) &&
+      (exercise?.tracking.countsAsHardSet ?? true);
+
+  /// What one hard set of [exercise] counts toward each bucket (§19.1): 1
+  /// for a primary muscle, 0.5 for a secondary one, once per bucket (a
+  /// bucket with a primary muscle and a secondary one, such as lats and
+  /// middle back, gets 1). An exercise without muscle data counts 1 toward
+  /// its muscle group's bucket (§19.2); one these stats don't know, toward
+  /// [MuscleBucket.other].
+  static Map<MuscleBucket, double> hardSetShares(Exercise? exercise) {
+    if (exercise == null) return const {MuscleBucket.other: 1};
+    final shares = <MuscleBucket, double>{
+      for (final m in exercise.secondaryMuscleList) m.bucket: 0.5,
+    };
+    for (final m in exercise.primaryMuscleList) {
+      shares[m.bucket] = 1;
+    }
+    if (shares.isEmpty) shares[MuscleBucket.forGroup(exercise.muscleGroup)] = 1;
+    return shares;
+  }
+
+  /// Hard sets per muscle in the week starting [weekStart] (logging.md
+  /// §19.1): seven calendar days from that midnight, so a week still under
+  /// way counts what is done so far. A single-side pair (left and right of
+  /// one set number) counts once; it is hard if either side is.
+  static Map<MuscleBucket, double> weeklyHardSets({
+    required List<WorkoutSession> sessions,
+    required Map<String, List<SetEntry>> setsBySession,
+    required Map<String, Exercise> exercises,
+    required DateTime weekStart,
+  }) {
+    final end = DateTime(weekStart.year, weekStart.month, weekStart.day + 7);
+    final out = <MuscleBucket, double>{};
+    for (final s in _live(sessions)) {
+      if (s.date.isBefore(weekStart) || !s.date.isBefore(end)) continue;
+      final counted = <String>{};
+      for (final e in setsBySession[s.id] ?? const <SetEntry>[]) {
+        final exercise = exercises[e.exerciseId];
+        if (!isHardSet(e, exercise)) continue;
+        if (!counted.add('${e.exerciseId}#${e.occurrence}#${e.setNumber}')) continue;
+        hardSetShares(exercise).forEach((b, share) => out[b] = (out[b] ?? 0) + share);
+      }
+    }
+    return out;
+  }
+
+  /// How many of the [weeks] full weeks before the one starting
+  /// [thisWeekStart] the lifter has history in: those ending after their
+  /// first workout, at least 1. A lifter who started 10 days ago has one
+  /// or two, not four of nothing.
+  static int averageWeeks({
+    required List<WorkoutSession> sessions,
+    required DateTime thisWeekStart,
+    int weeks = hardSetAverageWeeks,
+  }) {
+    DateTime? first;
+    for (final s in _live(sessions)) {
+      if (first == null || s.date.isBefore(first)) first = s.date;
+    }
+    if (first == null) return 1;
+    var n = 0;
+    for (var w = 1; w <= weeks; w++) {
+      final end = DateTime(thisWeekStart.year, thisWeekStart.month, thisWeekStart.day - 7 * (w - 1));
+      if (first.isBefore(end)) n++;
+    }
+    return math.max(1, n);
+  }
+
+  /// The average week of the [weeks] full weeks before the one starting
+  /// [thisWeekStart] ([weeklyHardSets] of each, added up and divided by
+  /// the weeks the lifter has history in, [averageWeeks]): the week under
+  /// way is left out, so a Monday doesn't pull it down, and so are the
+  /// weeks before the first workout, so a new lifter's average isn't
+  /// diluted by weeks they didn't train yet.
+  static Map<MuscleBucket, double> averageHardSets({
+    required List<WorkoutSession> sessions,
+    required Map<String, List<SetEntry>> setsBySession,
+    required Map<String, Exercise> exercises,
+    required DateTime thisWeekStart,
+    int weeks = hardSetAverageWeeks,
+  }) {
+    final divisor = averageWeeks(sessions: sessions, thisWeekStart: thisWeekStart, weeks: weeks);
+    final total = <MuscleBucket, double>{};
+    for (var w = 1; w <= weeks; w++) {
+      final start = DateTime(thisWeekStart.year, thisWeekStart.month, thisWeekStart.day - 7 * w);
+      weeklyHardSets(
+        sessions: sessions,
+        setsBySession: setsBySession,
+        exercises: exercises,
+        weekStart: start,
+      ).forEach((b, v) => total[b] = (total[b] ?? 0) + v);
+    }
+    return {for (final MapEntry(:key, :value) in total.entries) key: value / divisor};
+  }
+
+  /// The rep-max table of [exerciseId] (logging.md §18.1, hevy-reference
+  /// H18's "Set records"), rows 1 to [maxReps]: row r is the heaviest set
+  /// of at least r reps that can hold a record (`PrRecords.repMax`, warm-ups
+  /// and drop sets left out), so the table never goes up as r grows, with
+  /// the reps it was done for ("from 6 reps") and its day.
+  ///
+  /// A row no set reached is an estimate from the best estimated 1RM
+  /// (`PrRecords.bestE1rm`, sets of 1–12 reps), inverse Epley:
+  /// e1RM / (1 + r/30), never above the row before it. With no weighted
+  /// set at all, or without [estimates], there are no estimates, and only
+  /// rows done are returned.
+  static List<RepMaxRow> repMaxTable({
+    required String exerciseId,
+    required List<WorkoutSession> sessions,
+    required Map<String, List<SetEntry>> setsBySession,
+    int maxReps = PrService.repMaxLimit,
+    bool estimates = true,
+  }) {
+    final records = PrRecords();
+    for (final s in _live(sessions)) {
+      for (final e in setsBySession[s.id] ?? const <SetEntry>[]) {
+        if (e.exerciseId == exerciseId) records.add(e, s.date);
+      }
+    }
+    final e1rm = records.bestE1rm();
+    final rows = <RepMaxRow>[];
+    for (var r = 1; r <= maxReps; r++) {
+      final best = records.repMax(r);
+      if (best != null) {
+        rows.add(RepMaxRow(reps: r, loadKg: best.weightKg, fromReps: best.reps, date: best.date));
+        continue;
+      }
+      if (!estimates || e1rm <= 0) break;
+      var estimate = r == 1 ? e1rm : e1rm / (1 + r / 30);
+      if (rows.isNotEmpty) estimate = math.min(estimate, rows.last.loadKg);
+      rows.add(RepMaxRow(reps: r, loadKg: estimate));
+    }
+    return rows;
   }
 
   /// Best estimated 1RM per session for one exercise, in chronological order.
@@ -295,6 +478,27 @@ class BestSet {
 
   /// Done at 0 kg: measured by reps.
   bool get isBodyweight => weightKg <= 0;
+}
+
+/// A row of the rep-max table ([StatsService.repMaxTable]).
+class RepMaxRow {
+  const RepMaxRow({required this.reps, required this.loadKg, this.fromReps, this.date});
+
+  /// At least this many reps.
+  final int reps;
+
+  /// The heaviest weight done for [reps] or more, in kg, or the estimate.
+  final double loadKg;
+
+  /// The reps of the set it is: more than [reps] when no heavier set had
+  /// fewer ("from 6 reps"). Null for an estimate.
+  final int? fromReps;
+
+  /// The day of the workout the set was done in; null for an estimate.
+  final DateTime? date;
+
+  /// No set of [reps] or more yet: worked out from the best estimated 1RM.
+  bool get isEstimate => fromReps == null;
 }
 
 class PrSummary {

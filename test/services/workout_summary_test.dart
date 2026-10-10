@@ -1,12 +1,16 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/data/summary_bands.dart';
+import 'package:workout_tracker/models/body_measurement.dart';
+import 'package:workout_tracker/models/bodyweight_timeline.dart';
 import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/exercise_tracking.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/set_type.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/services/pr_service.dart';
 import 'package:workout_tracker/services/routine_change_set.dart';
+import 'package:workout_tracker/services/stats/volume_rules.dart';
 import 'package:workout_tracker/services/workout_summary.dart';
 
 /// The workout summary's numbers (roadmap P3 item 7): Lab 2's weighted
@@ -208,6 +212,70 @@ void main() {
       expect(s.previousVolume, 500, reason: "last week's Legs, not Push or the deleted one");
       expect(s.volumeChangePercent, 10);
       expect(s.workoutNumber, 4, reason: 'the 4th finished workout, deleted ones aside');
+    });
+
+    // The merge of main into p8ui: the summary's volume is the app's
+    // (logging.md §17), as the workout's header, History, Home and Trends
+    // count it; the last workout's on its own day's body weight.
+    test('volume and the last time by the volume rules, each workout on its own day', () {
+      const pullUp = Exercise(
+        id: 'pullup',
+        name: 'Pull-up',
+        muscleGroup: MuscleGroups.back,
+        equipmentType: 'Bodyweight',
+        tracking: ExerciseTracking.bodyweight,
+        bodyweightFactor: 1,
+      );
+      const assisted = Exercise(
+        id: 'assisted',
+        name: 'Assisted Pull-up',
+        muscleGroup: MuscleGroups.back,
+        equipmentType: 'Machine',
+        tracking: ExerciseTracking.assisted,
+        bodyweightFactor: 1,
+      );
+      const press = Exercise(
+          id: 'press', name: 'Dumbbell Press', muscleGroup: MuscleGroups.chest, equipmentType: 'Dumbbell', loadCount: 2);
+      final week = today.subtract(const Duration(days: 7));
+      final rules = VolumeRules(
+        exercises: {for (final e in [pullUp, assisted, press]) e.id: e},
+        bodyweight: BodyweightTimeline([
+          BodyMeasurement(id: 'w1', kind: MeasurementKind.weight, value: 80, measuredAt: week),
+          BodyMeasurement(id: 'w2', kind: MeasurementKind.weight, value: 78, measuredAt: today),
+        ]),
+      );
+      final history = [session('week', week), session('today', today)];
+      final sets = [
+        set('pullup', 1, kg: 0, reps: 10), // 78 × 10
+        set('pullup', 2, kg: 10, reps: 5, type: SetType.warmup), // nothing
+        set('assisted', 1, kg: 28, reps: 8), // (78 − 28) × 8
+        set('press', 1, kg: 20, reps: 10), // 20 × 10 × 2
+      ];
+      final s = WorkoutSummary.build(
+        session: history.last,
+        sets: sets,
+        items: [item('pullup', 1)],
+        history: history,
+        setsBySession: {
+          'week': [set('pullup', 1, kg: 0, reps: 10, session: 'week', at: week)], // 80 × 10
+        },
+        rules: rules,
+      );
+      expect(s.volume, 780 + 400 + 400);
+      expect(s.previousVolume, 800, reason: "last week's pull-ups at last week's 80 kg");
+      expect(s.volumeChangePercent, 98);
+
+      final plain = WorkoutSummary.build(
+        session: history.last,
+        sets: sets,
+        items: [item('pullup', 1)],
+        history: history,
+        setsBySession: {
+          'week': [set('pullup', 1, kg: 0, reps: 10, session: 'week', at: week)],
+        },
+      );
+      expect((plain.volume, plain.previousVolume), (28 * 8 + 20 * 10, 0),
+          reason: 'without rules: reps × weight, as logged');
     });
 
     test("one record per exercise, the headline kind first at the day's best; warm-ups never", () {

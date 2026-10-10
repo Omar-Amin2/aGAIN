@@ -31,11 +31,22 @@ ButtonStyle summaryActionStyle(AppPalette p) => FilledButton.styleFrom(
 
 /// "Next time": one row per lift ([entries]), then [footer] (the targets
 /// line) when there is one.
+///
+/// The summary names each row by its exercise and words the reasons about
+/// "Today". An exercise's page (the merge of main into p8ui) names each by
+/// its routine ([titleOf]) and words them about "Last time" ([today]
+/// false), since the workout read may be weeks old.
 class NextTimeList extends StatelessWidget {
-  const NextTimeList({super.key, required this.entries, this.footer});
+  const NextTimeList({super.key, required this.entries, this.footer, this.titleOf, this.today = true});
 
   final List<NextTimeEntry> entries;
   final Widget? footer;
+
+  /// A row's title; the exercise's name without it.
+  final String Function(NextTimeEntry entry)? titleOf;
+
+  /// The workout the reasons read was today's (the summary).
+  final bool today;
 
   @override
   Widget build(BuildContext context) {
@@ -54,7 +65,7 @@ class NextTimeList extends StatelessWidget {
             children: [
               for (final (i, e) in entries.indexed) ...[
                 if (i > 0) Divider(height: 1, color: context.palette.glassBorder),
-                _NextTimeRow(entry: e, unit: unit, nameOf: name),
+                _NextTimeRow(entry: e, unit: unit, nameOf: name, title: titleOf?.call(e), today: today),
               ],
               if (footer != null) ...[
                 Divider(height: 1, color: context.palette.glassBorder),
@@ -83,20 +94,24 @@ String nextTimeChangeText(ProgressionSuggestion s, WeightUnit unit) {
 /// One lift: its name, the plan and what changes ("45 kg × 8 · +5 kg"),
 /// and the reason in words.
 class _NextTimeRow extends StatelessWidget {
-  const _NextTimeRow({required this.entry, required this.unit, required this.nameOf});
+  const _NextTimeRow({required this.entry, required this.unit, required this.nameOf, this.title, this.today = true});
 
   final NextTimeEntry entry;
   final WeightUnit unit;
   final String Function(String exerciseId) nameOf;
 
+  /// The row's title; the exercise's name without one.
+  final String? title;
+  final bool today;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final s = entry.suggestion;
-    final name = nameOf(entry.exerciseId);
+    final name = title ?? nameOf(entry.exerciseId);
     final plan = suggestionPlanText(s, unit);
     final change = nextTimeChangeText(s, unit);
-    final reason = progressionReasonText(s.reason, unit, nameOf: nameOf, today: true, assisted: s.assisted);
+    final reason = progressionReasonText(s.reason, unit, nameOf: nameOf, today: today, assisted: s.assisted);
     // The reason says what changes, in words: "↑" isn't read well.
     return Semantics(
       label: '$name next time: $plan. $reason',

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
 import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/widgets/exercise_details_sheet.dart';
 
@@ -13,7 +14,11 @@ import '../support/workouts.dart';
 
 const _squat = 'seed-back-squat';
 
-/// Opens Back Squat's details sheet over the shell.
+// The details sheet's setup (single side, notes, machine photo) moved to
+// the exercise detail's How to tab (P8, hevy-reference H18), which
+// `showExerciseDetails` opens; these are its tests, on the screen.
+
+/// Opens Back Squat's details (the detail screen on How to) over the shell.
 Future<void> _openSheet(WidgetTester tester, AppHarness app) async {
   unawaited(showExerciseDetails(
       tester.element(find.byType(MainShell)), app.library.find(_squat)!));
@@ -22,13 +27,13 @@ Future<void> _openSheet(WidgetTester tester, AppHarness app) async {
 }
 
 Finder get _notes =>
-    find.descendant(of: find.byType(BottomSheet), matching: find.byType(TextField));
+    find.descendant(of: find.byType(ExerciseDetailScreen), matching: find.byType(TextField));
 
-/// Closes the sheet the way a swipe down or a tap outside does.
+/// Closes the screen the way Back does.
 Future<void> _closeSheet(WidgetTester tester) async {
   Navigator.of(tester.element(find.text('Notes'))).pop();
   await tester.pumpAndSettle();
-  expect(find.byType(BottomSheet), findsNothing);
+  expect(find.byType(ExerciseDetailScreen), findsNothing);
 }
 
 /// Back Squat as stored in the database, not the store's copy.
@@ -52,7 +57,7 @@ void main() {
     expect(app.library.find(_squat)!.notes, 'Seat on 4, pins at 6');
   });
 
-  testWidgets('closing the sheet right after typing still saves the notes', (tester) async {
+  testWidgets('closing the screen right after typing still saves the notes', (tester) async {
     final app = await pumpApp(tester);
     await _openSheet(tester, app);
 
@@ -106,7 +111,7 @@ void main() {
     expect((await _stored(app)).notes, 'Pins at 3');
   });
 
-  testWidgets('a failed save on close is reported once the sheet is gone', (tester) async {
+  testWidgets('a failed save on close is reported once the screen is gone', (tester) async {
     final app = await pumpApp(tester,
         exerciseRepository: (db) => FlakyExerciseRepository(db)..failUpdate = true);
     await _openSheet(tester, app);
@@ -125,11 +130,11 @@ void main() {
     await tester.enterText(_notes, 'Pins at 3');
     await tester.pump(const Duration(milliseconds: 700));
     expect(find.text('Couldn\'t save your notes.'), findsOneWidget);
-    // The test ends with the sheet open: tearing the app down disposes it,
+    // The test ends with the screen open: tearing the app down disposes it,
     // its last save fails, and there is no page left for a snackbar.
   });
 
-  testWidgets('an autosave still running when the sheet closes reports its failure',
+  testWidgets('an autosave still running when the screen closes reports its failure',
       (tester) async {
     late FlakyExerciseRepository repo;
     final app = await pumpApp(tester,
@@ -151,8 +156,10 @@ void main() {
     final app = await pumpApp(tester,
         seed: (db) =>
             db.update('exercises', {'level': 'beginner'}, where: 'id = ?', whereArgs: [_squat]));
-    await _openSheet(tester, app);
-    final sheet = find.byType(BottomSheet);
+    // The header is the Summary's.
+    unawaited(openExerciseDetail(tester.element(find.byType(MainShell)), app.library.find(_squat)!));
+    await tester.pumpAndSettle();
+    final sheet = find.byType(ExerciseDetailScreen);
     expect(find.descendant(of: sheet, matching: find.text('Legs')), findsOneWidget);
     expect(find.descendant(of: sheet, matching: find.text('Barbell')), findsOneWidget);
     expect(find.descendant(of: sheet, matching: find.text('Beginner')), findsOneWidget);
