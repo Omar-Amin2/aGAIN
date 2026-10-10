@@ -11,6 +11,7 @@ import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/services/session_planner.dart';
 import 'package:workout_tracker/state/active_session_controller.dart';
 import 'package:workout_tracker/widgets/rest_timer_bar.dart';
+import 'package:workout_tracker/widgets/session/exercise_card.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
 
 import '../support/fonts.dart';
@@ -210,7 +211,11 @@ void main() {
     phoneInsets(tester);
     final s = await pumpSession(tester,
         size: small, items: [eightSquats, twoExercises.last], beforeStart: squatHistory);
-    expect(find.text('Try 105 kg\n× 5 (+5)'), findsOneWidget, reason: "the chip's two lines on a 360 dp phone");
+    // The merge of main into p5b: one line, never "Try 105 kg / × 5 (+5)"
+    // split over two; on a 360 dp phone beside "Rest 1:30" that is the short
+    // form (the reps are the rows'), its number whole.
+    expect(find.text('Try 105 kg'), findsOneWidget, reason: "the chip's one line on a 360 dp phone");
+    expect(find.textContaining('\n'), findsNothing, reason: 'no two-line chip');
     expectOnScreen(tester, find.text('Use'), 'Use');
     final use = tester.getSize(find.ancestor(of: find.text('Use'), matching: find.byType(InkWell)).first);
     expect(use.width >= 48 && use.height >= 48, isTrue, reason: 'Use is $use');
@@ -395,4 +400,100 @@ void main() {
       // A RenderFlex overflow anywhere would have failed the test by now.
     });
   }
+
+  // The merge of main into p5b (the device check at 440 dp): a suggestion
+  // to try ("Try 95 kg × 7 · Use") never splits its weight and reps over
+  // two lines beside the rest row. Its chip is one line (the sentence, or
+  // the plan alone, or the short form), at every width and text scale,
+  // with Use a 48 dp target and nothing clipped.
+  group("the suggestion chip's numbers stay on one line", () {
+    /// Barbell Bench Press 4 × 6–8 at 95 kg after 2 warm-ups (the demo's
+    /// Push Day): the next set is a warm-up, so the rest row reads "Rest
+    /// 1:00 · next set".
+    const bench = RoutineExercise(
+      id: 'item-bench',
+      routineId: 'routine-legs',
+      exerciseId: 'seed-bench-press',
+      targetSets: 4,
+      targetReps: 6,
+      targetRepsMax: 8,
+      targetWeight: 95,
+      orderInRoutine: 0,
+      restSeconds: 180,
+      warmupSets: 2,
+      progression: ProgressionRule.doubleProgression,
+    );
+
+    Future<void> benchHistory(AppHarness app) async {
+      final start = DateTime.now().subtract(const Duration(days: 3));
+      await app.sessions.insertSession(WorkoutSession(id: 'past', date: start, durationSeconds: 0));
+      for (var i = 0; i < 4; i++) {
+        await app.sessions.insertSet(SetEntry(
+          id: 'past-$i',
+          sessionId: 'past',
+          exerciseId: 'seed-bench-press',
+          actualReps: 6,
+          actualWeight: 95,
+          setNumber: i + 1,
+          loggedAt: start.add(Duration(minutes: 3 * i)),
+        ));
+      }
+      await app.sessions.finishSession('past', 3600, start.add(const Duration(hours: 1)));
+    }
+
+    for (final size in const [Size(440, 956), Size(402, 874), Size(360, 640)]) {
+      for (final scale in const [1.0, 1.3, 2.0]) {
+        testWidgets('${size.width.round()} dp at text scale $scale', (tester) async {
+          final app = await pumpApp(tester, size: size, prefs: {'training.level': 'intermediate'});
+          final items = [bench, twoExercises.last.copyWith(orderInRoutine: 1)];
+          await app.routines.save(testRoutine, items);
+          await benchHistory(app);
+          final settings = app.training.progressionSettings(app.settings.unit);
+          final c = await ActiveSessionController.start(
+            repo: app.sessions,
+            routine: testRoutine,
+            items: items,
+            library: app.library.byId,
+            plans: await SessionPlanner.load(app.sessions, items: items, library: app.library.byId, settings: settings),
+            progression: settings,
+          );
+          Navigator.of(tester.element(find.byType(MainShell)))
+              .push(MaterialPageRoute<void>(
+                builder: (context) => MediaQuery(
+                  data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+                  child: ActiveSessionScreen(controller: c),
+                ),
+              ))
+              .ignore();
+          await tester.pumpAndSettle();
+
+          final chip = find.byWidgetPredicate((w) => w is Text && (w.data?.startsWith('Try ') ?? false));
+          expect(chip, findsOneWidget);
+          final text = tester.widget<Text>(chip);
+          expect(text.data, isNot(contains('\n')), reason: 'never on two lines');
+          expect(text.maxLines, 1);
+          expect(tester.renderObject<RenderParagraph>(chip).didExceedMaxLines, isFalse,
+              reason: '"${text.data}" is whole');
+          expect(text.data, anyOf('Try 95 kg × 7 (+1 rep a set)', 'Try 95 kg × 7', 'Try +1 rep'));
+          final use = tester.getSize(find.ancestor(of: find.text('Use'), matching: find.byType(InkWell)).first);
+          expect(use.width >= 48 && use.height >= 48, isTrue, reason: 'Use is $use');
+          final words = tester.getSize(find.ancestor(of: chip, matching: find.byType(InkWell)).first);
+          expect(words.height, greaterThanOrEqualTo(48), reason: 'the words open Why?');
+          // Beside the rest row (no set row spent), its plan whole, at 100%
+          // and, from 400 dp, at 1.3×; at larger text on a narrower phone it
+          // may take a line of its own rather than clip (P5b's rule).
+          final rest = find
+              .descendant(
+                  of: find.byType(SessionExerciseCard).first, matching: find.byIcon(Icons.hourglass_bottom_rounded))
+              .first;
+          final beside = (tester.getCenter(chip).dy - tester.getCenter(rest).dy).abs() < 4;
+          if (scale == 1.0 || (scale <= 1.3 && size.width >= 400)) {
+            expect(beside, isTrue, reason: 'on the rest row\'s line');
+            expect(text.data, contains('95 kg × 7'), reason: 'the plan itself, the rest row giving up its note');
+          }
+          // A RenderFlex overflow anywhere would have failed the test by now.
+        });
+      }
+    }
+  });
 }

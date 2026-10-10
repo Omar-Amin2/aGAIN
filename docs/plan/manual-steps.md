@@ -447,7 +447,10 @@ catch the ones marked (test); the rest need doing by hand.
     `nudge.*` stay on the phone (`PreferencePolicy`); the erase clears all five.
 - **P8** (schema v6): register row backfills in
   `DatabaseBackupSection.upgrades` for v5 backups, and match existing
-  `import_key`s to add the timed sets that v5 kept in notes.
+  `import_key`s to add the timed sets that v5 kept in notes. *Done by P8 (data):
+  `upgrades[6]` (`_toV6`), and the re-import of v5's notes paragraph, which waits behind
+  `TimedSets` (off) with the tracking UI; checked at the merge of main into p8
+  (decisions.md, "Merge: main into p8").*
 
 ## P2
 
@@ -1081,6 +1084,262 @@ above stay open for the parts a simulator can't do:
 - Not covered: the real OS prompt and the card (the tests answer it before launch), Android
   14's exact-alarm step, and "One rest setting" as an Advanced lifter.
 
+## P7 (rest, part 1): lock-screen actions, rest sound choice, release hygiene
+
+The lock-screen buttons, the sound choice and the Gradle setup are tested on fakes and by
+reading the native files (`test/platform/release_config_test.dart`). A release APK was built
+with the debug key (no upload key exists yet). Everything below needs a Play Console
+account, a real key or a phone.
+
+### Before the first Play upload
+
+- [ ] **Decide the app id, once.** `com.csen1114.workout_tracker` (Android
+  `applicationId` in `android/app/build.gradle.kts`) and `com.csen1114.workoutTracker`
+  (iOS) stay for now (IMPLEMENTATION.md override 6). After the first upload to Play the
+  Android id can never change, so pick the final one before it. If it changes: the
+  `applicationId` line only (the Kotlin `namespace` and `MainActivity.kt`'s package can
+  stay), then in Firebase add an Android app with the new id, download its
+  `google-services.json` over `android/app/google-services.json`, and run
+  `flutterfire configure` again so `lib/firebase_options.dart` matches. The display name
+  is in `lib/config/app_info.dart` and the platform name files, as before.
+- [ ] **Make the upload key** (never commit it; `android/.gitignore` ignores
+  `key.properties`, `*.jks` and `*.keystore`):
+  ```sh
+  keytool -genkey -v -keystore ~/keys/workout-tracker-upload.jks -keyalg RSA \
+    -keysize 2048 -validity 10000 -alias upload
+  cp android/key.properties.example android/key.properties   # then fill in the four values
+  ```
+  `storeFile` is the absolute path to the `.jks`. Keep the keystore and both passwords in a
+  password manager and one offline copy: losing the upload key means asking Google for a
+  reset, which takes days. Check: `flutter build appbundle` no longer prints "WARNING:
+  android/key.properties is missing or incomplete".
+- [ ] **Play App Signing.** Create the app in Play Console, then upload the first
+  `build/app/outputs/bundle/release/app-release.aab` to a testing track; Play App Signing
+  is on by default for new apps (Google keeps the app signing key, we keep the upload key).
+  Then, in Play Console › Test and release › App integrity, copy the **app signing key's**
+  SHA-1 and SHA-256 (and the upload key's, from `keytool -list -v -keystore …`) into
+  Firebase › Project settings › the Android app › SHA certificate fingerprints. Without the
+  app signing key's SHA-1, Google sign-in fails on every phone that installs from Play,
+  while it still works on debug builds.
+- [ ] **Target API.** `targetSdk = 36` is pinned in `android/app/build.gradle.kts`. Before
+  each release, check Play Console's current minimum target API for new apps and updates;
+  moving it means re-checking exact alarms, the notification permission and edge-to-edge.
+- [ ] **Closed test: 12 testers for 14 days.** A new personal developer account must run a
+  closed test with at least 12 testers opted in for 14 days in a row before it can apply
+  for production. Make a Google Group (or an email list) for the testers, add it to the
+  Closed testing track, share the opt-in link, and keep at least 12 opted in for the whole
+  14 days (one dropping out can restart the count). Make the opt-in feedback form (a Google
+  Form under the developer account) and put its link in the track's description; the app
+  has no feedback entry of its own yet (deferred in decisions.md, P7 rest part 1 review
+  fixes). Note the start date here.
+
+### On an Android phone (release build: `flutter build apk --release`)
+
+- [ ] **The three buttons, app alive.** Log a set in a routine workout, lock the phone: the
+  countdown shows Complete set, +15 and Skip. +15 moves the countdown and the alarm 15 s
+  on (the chronometer jumps); Skip takes both away and no alarm fires; Complete set logs
+  the next set as the workout showed it, and the countdown turns into the next set's rest
+  ("Next: … Set 3 …"). Unlock: the workout shows the set logged. With the workout
+  minimised to the tabs, the same, and Home's banner counts the set.
+- [ ] **Overtime.** Let a rest run out while locked: after the alert, the countdown (now
+  past zero) shows Complete set and Done, no +15. If it still shows +15 (the phone froze
+  or killed the app, so nothing re-posted it), +15 does nothing: the rest is over.
+- [ ] **After `adb shell am kill com.csen1114.workout_tracker` mid-rest:**
+  - +15 on the countdown: it and the alarm move 15 s on; tap +15 again: 15 s more. Open the
+    app and the workout from Home: the rest ends where the countdown said (not 15 s later
+    again).
+  - Skip: the countdown goes and the alarm doesn't fire. Open the workout: no rest.
+  - Complete set: the countdown becomes "Set saved · It's logged when you open …" and the
+    alarm doesn't fire. Open the app, then the workout: the snackbar says "Logged 1 set
+    from the lock screen.", the set's time is when it was tapped, and the next rest runs
+    from then.
+- [ ] **A stale button.** Log a set, lock, unlock and log the next set in the app, then
+  quickly lock again before the countdown updates (or use `adb shell cmd notification`
+  to look at the old one): an old countdown's Complete set must not log a third set.
+- [ ] **The countdown names what Complete set logs.** Log Bench Press set 2; during the rest
+  tap Add set (or a Squat row, or raise the weight), then lock: the countdown says the new
+  set ("Next: … Set 4 …", the new weight), and Complete set logs exactly that one.
+- [ ] **Quick +15s.** Right after a rest starts (the first tap starts the plugin's engine),
+  lock and tap +15 twice quickly: the countdown and the alarm move 30 s, with the app
+  alive and after `adb shell am kill`.
+- [ ] **The last set.** On the last set's rest, lock and tap Complete set: the countdown
+  becomes "All sets done · Open Workout Tracker to finish the workout." (no buttons) and no
+  alarm fires; unlock and open the app: it goes.
+- [ ] **A tap while the app starts.** Tap Complete set on the countdown and open the app at
+  once (the tap lands while it launches): the set is logged once, either straight away or
+  with "Logged 1 set from the lock screen." when the workout opens.
+- [ ] **Release build survives R8.** With the release APK: a rest's alarm fires; reboot the
+  phone mid-rest (a 5-minute rest), and the alarm still fires after the reboot (the
+  plugin's `ScheduledNotificationBootReceiver` reads its Gson-stored notification back,
+  which `proguard-rules.pro` keeps; if the rest ended during the reboot, the alarm goes off
+  as soon as the phone is up); the same after installing an update mid-rest (`adb install
+  -r`); the status bar icon is the stopwatch; each bundled sound plays (`res/raw/keep.xml`).
+- [ ] **The sounds.** Settings › Rest timer › Sound: each of Bell, Round bell, Chime,
+  Countdown and Plates plays once when tapped (a "Rest over" notification that goes after
+  4 s), "Phone's default" plays the phone's notification sound, "No sound" plays nothing.
+  Then for two of them, a locked 30-second rest: the heads-up alert plays the chosen sound;
+  with the app in front only the sound plays. With notifications blocked for the app, the
+  picker says "Nothing to hear…".
+- [ ] **Vibrate.** On: the alert vibrates with the phone locked, and the app buzzes three
+  times at zero in front. Off: neither, with the ringer on normal **and** on vibrate (check
+  whether the phone's vibrate mode buzzes the alert anyway; note the phone here).
+- [ ] **Channels after the upgrade from P4.** Install the P4 build, open it once, then
+  install this one over it: system Settings › Apps › Workout Tracker › Notifications lists
+  "Rest timer", "Rest timer (in the app)" and "Rest countdown" once each (P4's two were
+  deleted; Android may say "2 categories deleted"). Changing the sound replaces the two rest
+  timer channels again. **Limitation:** a P4 channel the lifter had turned off comes back
+  on as a new channel; the app's own "Alert when rest ends" switch is the supported way.
+- [ ] **Hearing aids / Bluetooth.** With headphones or a hearing aid connected, the
+  rest-over sound comes through as a notification sound would (the app holds no audio
+  session; H22), and music playing in another app is only ducked, not stopped.
+- [ ] **dontkillmyapp.com.** Make the late-alert card show (P4's steps above), tap "Other
+  phones: dontkillmyapp.com": the browser opens the site.
+- [ ] **TalkBack.** Each row of the sound picker reads as one radio button with its name
+  and description, and the chosen one as checked; double-tapping the chosen one plays it
+  again; with notifications blocked, "Nothing to hear…" is read out when it appears; the
+  countdown's three buttons are read on the lock screen.
+
+### On an iPhone
+
+- [ ] **Complete set on the rest-over alert.** Log a set, lock the phone, wait for the
+  alert; long-press it: Complete set logs the next set without opening the app (the
+  plugin's headless engine, `setPluginRegistrantCallback` in `AppDelegate.swift`). Again
+  with the app swiped away from the app switcher first: the set is kept and logged when
+  the workout is opened ("Logged 1 set from the lock screen."); if iOS doesn't run the
+  action for a force-quit app at all, note it here. An alert from an earlier rest left in
+  Notification Center doesn't log a set once a newer one was logged in the app.
+- [ ] **The sounds.** Each bundled sound plays on the locked alert (`ios/Runner/Sounds/*.caf`
+  are in the bundle); "No sound" shows a silent banner; Settings › Rest timer › Vibrate's
+  subtitle says iOS follows its own Sounds & Haptics settings with the phone locked.
+
+## Merge: main into p8
+
+P8 (data: schema v6, exercise metadata, body measurements) with main at `merged-p5a` (P4's
+rest UI and builder card, P5a's levels, onboarding and starter programs). P8 had no manual
+steps of its own; its one item for this merge (the builder round trip) is done
+(`decisions.md`, "Merge: main into p8"). Covered by tests on fakes and in-memory databases;
+these need a phone:
+
+- [ ] **Upgrade a phone on main's build to this one** (Android and iPhone): on the
+  `merged-p5a` build, onboard as a Beginner into Starter Full Body, log Full Body A, set a
+  per-set rest and "→ Next" on one exercise in the builder, file a routine in a folder (a
+  restored backup from the demo has one), and enter a body weight in Settings. Install this
+  build over it: the program section, Up next ("workout 2 of 2"), the per-set rest strip,
+  the folder and History are as they were; the body weight is the first weigh-in; nothing
+  is logged as left out (`DatabaseHelper.upgradeReport`, debug console).
+- [x] **The integration tests on a v6 database:** *Done at the merge's verification (iPhone Air simulator).* `integration_test/onboarding_flow_test.dart`
+  on a fresh install, then `demo_script_test.dart` and `rest_flow_test.dart` with
+  `DEMO_DATA=true` (the demo now also has four weigh-ins; nothing on screen shows them yet).
+- [x] **A Beginner's new cardio or hold item** *Done at the merge's verification (iPhone Air simulator).* (Routines › New routine › Add exercises):
+  Running, Treadmill and Plank start at 3 × 10 · 0, not the machine's 10 kg; Leg Press
+  still starts at 3 × 10 · 10 kg. A freeform workout's first Treadmill set reads 10 × 0.
+- [ ] **B3 No-Equipment Starter's Superman** (onboarding with no equipment): the plan card
+  shows it as 2 × 8–15 with "Bodyweight", and the workout logs it as reps.
+
+**Checked at the merge's verification, on the iPhone Air simulator** (`decisions.md`, "Merge:
+main into p8, verification"; screenshots in `docs/devices/merge-p8/`). Two boxes above are
+done; the others stay open for what a simulator can't do or what wasn't walked:
+- The upgrade, on an iPhone simulator only: main's `af77e9a` build with the demo data and a
+  profile body weight (80.5 kg, written to v5's `user_profile` while the app was closed),
+  then this build installed over it. It opened on Home with every v5 row unchanged, the
+  weight as the one weigh-in and nothing left out; History, Push Day's per-set rest and
+  "→ Next", the Upper body folder and Trends were as before. Still to do: Android, and a
+  Starter Full Body install on the old build (the demo has no program).
+- The integration tests: `onboarding_flow_test` on a fresh install, then
+  `demo_script_test` and `rest_flow_test` (`DEMO_DATA=true`) all pass.
+- The cardio and hold item, all of it: a Beginner's new Running, Treadmill and Plank are
+  3 × 10 · 0 and Leg Press 3 × 10 · 10 kg; a freeform Treadmill set is 10 × 0.
+- Not walked: the Superman (B3).
+
+For later chunks (from this merge):
+- **The tracking UI chunk (turns `TimedSets` on):** `newRoutineItem`
+  (`state/routine_item_draft.dart`) is the one place new builder items get their targets:
+  give a hold or a run a time target there (reps 0, `targetDurationSeconds`), and P4's
+  builder card a time or distance column for such items (today a hold's REPS cell reads "0"
+  and its time is kept but not shown). The workout card's target line
+  (`RoutineExercise.targetRepsLabel`, "3 × 0" for a hold), P5a's Best sets (bodyweight-only
+  exercises by reps) and `TrainingLimits.movesByWeight` (no weight step for holds and
+  cardio) are the other P4/P5a spots that read reps.
+- **P5b's Switch exercise:** the abs group's Plank is the one swap option tracked by time
+  (`starter_programs_test` pins it); a swap from a reps item to it needs a time target.
+  *Done at the merge of main into p5b: while `TimedSets` is off the swap sheet leaves holds
+  and cardio out of the like-for-like list (`ActiveSessionController.fitsSwapList`); once it is
+  on, a reps item switched to a hold is planned at 0 reps and 30 s, and an item planned by time
+  switched to a reps exercise gets reps (`switchedTarget`). The finish's replace writes v6 rows
+  (`decisions.md`, "Merge: main into p5b").*
+- **P5b's `ProgressionService` and calibration on assisted work:** `TrainingLimits.stepFor`
+  gives assisted tracking the equipment's step (5 kg on a Machine) and `startWeightFor` its
+  start weight (10 kg), but that weight is the assistance, and less of it is progress (its
+  record is `leastAssistance`, logging.md §8.1). Every "+step" in roadmap §4.7–4.8 (linear,
+  double, RPE, Easy in calibration) takes the step off instead, down to 0; every deload or
+  "−1 step" adds it; the deload floor at the equipment start weight doesn't apply. Only a
+  custom assisted exercise on a machine or cable meets this today: the library's one
+  assisted row, Band Assisted Pull-Up, is filed under Band, so it has no step and starts at
+  0. *Done at the merge of main into p5b: `ProgressionService` and calibration take help off
+  for assisted work (linear, double, RPE, Easy), add it for a deload, a "−1 step", a break and
+  a Hard set short of its reps, with no start-weight floor; its heaviest sets are those with
+  the least help (`progression_tracking_test`).*
+
+## Merge: main into p7
+
+P7 (rest, part 1: the lock screen's Complete set / +15 / Skip, the rest-over sound and
+Vibrate, release hygiene) with main at `merged-p8a` (P5a's levels, onboarding and starter
+programs, P8's schema v6 data). Neither side marked an item for this merge; what was
+integrated is in `decisions.md`, "Merge: main into p7", covered by widget tests on fakes
+(`test/screens/lock_screen_levels_merge_test.dart`). These need a phone:
+
+- [ ] **Onboarding, then the lock screen, on Android 13+** (a fresh install, release build):
+  Start training › I'm new › 3 › Full gym › Start Full Body A. The OS prompt shows once, on
+  the plan page. System Settings › Apps › Workout Tracker › Notifications then lists "Rest
+  timer", "Rest timer (in the app)" and "Rest countdown" once each (the default sound's pair,
+  made before the prompt). Log Leg Press set 1 and lock the phone: the countdown says "Next:
+  Leg Press · Set 2 · 8 × 40 kg" with Complete set, +15 and Skip; Complete set logs set 2 at
+  8 × 40 kg and the countdown moves to set 3.
+- [ ] **On an iPhone, the same path:** one prompt on the plan page; the first rest-over alert
+  (locked) offers Complete set, and it logs the program's next set.
+- [ ] **A hold planned by its time** (a routine with a Plank item planned at 45 s and 0 reps:
+  restore a backup made by a build with timed targets, or edit a debug build's database for
+  the check; this build makes none while `TimedSets` is off): log the set before it and lock
+  the phone. The countdown names "Plank · Set 1 · 0 × 0 kg" with +15
+  and Skip only (no Complete set); on an iPhone the rest-over alert has no Complete set.
+  Unlock, tap the Push-up row (or type a rep on the Plank), lock again: Complete set is back.
+- [ ] **A bodyweight move from the lock screen:** in a routine with Pushups (bundled library,
+  tracked as bodyweight), Complete set logs the planned reps at 0 kg added weight, and
+  History shows "12 × 0 kg" (or the bodyweight wording once the tracking UI lands).
+- [ ] **A level switched mid-rest.** Start a freeform workout as an Intermediate, add Back
+  Squat and Bench Press, log a squat set, tap Bench's set 1 row, minimise, Settings ›
+  Training › Beginner › Switch, lock the phone: the countdown reads "Barbell Bench Press ·
+  Set 1 · 10 × 20 kg", and Complete set logs exactly that.
+- [ ] **Buzz me off in onboarding:** Settings › Rest timer shows Sound greyed out (alerts off)
+  and Vibrate on; turning "Alert when rest ends" on shows the OS prompt once, and no workout
+  asks again.
+- [ ] **A restored phone** (Android Auto Backup from a phone onboarded as a Beginner with
+  Bell picked): the new phone opens on the tabs (no second onboarding), Settings › Rest
+  timer › Sound reads Bell, the lock screen replays nothing from the other phone, and the
+  first workout's card (or Settings' Allow) still shows this phone's prompt once.
+- [ ] **200% text on a 360 dp Android and an iPhone SE, as a Beginner:** Settings' Training
+  row, Rest timer's one Default rest, Sound and Vibrate, and the sound picker: nothing cut
+  off.
+- [ ] **A freeform workout past its planned sets** (from the merge's review; Android, release
+  build): start an empty workout, add Back Squat, log sets 1–3 and lock the phone. The
+  countdown says "Next: Back Squat · Set 4 · …" with Complete set, which logs set 4; the
+  countdown moves to set 5. Then add Bench Press, log its three sets, `adb shell am kill` mid
+  rest and tap Complete set ("Set saved"). Opening the workout logs Bench Press set 4, not a
+  squat set.
+- [ ] **A rest before the first set, then a kill** (from the merge's review): start a routine
+  workout, tap the header's ⏱ before logging anything, `adb shell am kill`, lock and tap
+  Complete set ("Set saved"). Open the app: Home's banner says "Your set from the lock screen
+  is logged when you resume."; Resume says "Logged 1 set from the lock screen." with set 1
+  there. On an iPhone, the same with the app swiped away and the rest-over alert's Complete
+  set.
+
+**Checked at the merge's verification, on the iPhone 17 Pro simulator** (`decisions.md`,
+"Merge: main into p7, verification"; screenshots in `docs/devices/merge-p7/`). Every box above
+stays open, since each needs a real lock screen, the OS prompt or a kill. What a simulator
+could show: onboarding as a Beginner into Full Body A, then a Complete set handed to the app's
+port as the plugin's isolate hands it, which logged Leg Press set 2 at 8 × 40 kg; and a
+Beginner's Settings › Rest timer with one Default rest, Sound and Vibrate.
+
 ## P5b (chunk p5b2: suggestions in the workout, calibration, form cues)
 
 Device checks (`decisions.md`, "P5b, chunk p5b2"), on an iPhone and a 360 dp Android phone,
@@ -1102,9 +1361,11 @@ both themes:
   at one weight on the squat): "↑ 5 kg · Why? · Undo" (Why? on a tap), the rows 5 kg up; Undo puts
   last time's weight back and offers Use; VoiceOver / TalkBack announce both.
 - [ ] **An Intermediate** on an installed program (I1 Upper/Lower) with history: "Try 62.5 kg
-  / × 8 (+2.5) · Use" (two lines) in the header's second line at 360 dp, five set rows still in
-  view; Use moves the rows, Use after set 1 moves all the sets left;
-  Why? lists the last two workouts, the rule and the cap.
+  × 8 · Use" on one line in the header's second line at 360 dp (or "Try 62.5 kg" where that
+  doesn't fit), five set rows still in view; Use moves the rows, Use after set 1 moves all the
+  sets left; Why? lists the last two workouts, the rule and the cap. *Changed at the merge of
+  main into p5b: a suggestion to try has no two-line form ("Try 62.5 kg / × 8 (+2.5)" split its
+  weight from its reps); see `decisions.md`, "Merge: main into p5b", the chip at 440 dp.*
 - [ ] **Large text** (system text size at its largest): the chip takes a line of its own,
   nothing is clipped, and Use / Undo stay 48 dp.
 
@@ -1161,4 +1422,84 @@ Device checks (`decisions.md`, "P5b review fixes"), on a 360 dp Android phone an
   exercise, and a Beginner's targets line includes it.
 - [ ] **The demo** (a build with `--dart-define=DEMO_DATA=true`): Push Day shows "Try … · Use"
   and "Why?"; its summary shows "Next time" and no question.
+
+## Merge: main into p5b
+
+P5b (suggestions, calibration, Replace exercise, form cues, "Next time", the level-up card)
+with main at `merged-p7r1` (P8's schema v6 data, P7's lock-screen actions and sounds). The two
+P5b items of "Merge: main into p8" above are done (marked). What was integrated is in
+`decisions.md`, "Merge: main into p5b", covered by tests on fakes and v6 databases. These need
+a phone:
+
+- [ ] **The chip on one line** (an iPhone Pro Max at 440 dp, an iPhone 17 Pro, a 360 dp
+  Android; system text at 100% and the next size up): on the demo's Push Day the bench's chip
+  reads "Try 95 kg × 7" with Use on the rest row's line (the rest row "1:00"), never "Try 95 kg"
+  over "× 7"; Use and Undo stay 48 dp; at the largest text it may take a line of its own, whole.
+- [ ] **A Beginner's suggestion from the lock screen** (Android, release build; Barbell Basics
+  after a 3 × 5 day): log set 1 at the suggested weight, lock: the countdown names "Set 2 · 5 ×
+  <the suggestion>" and Complete set logs it. Unlock, tap Undo on the chip, lock again: the
+  countdown names last time's weight, and Complete set logs that.
+- [ ] **Calibration and the lock screen** (a Beginner's first program workout, Leg Press): log
+  set 1, tap Easy, lock: "Set 2 · 10 × 45 kg", Complete set logs 45. Unlock: the effort row reads
+  "Effort · set 2" (the lock screen's set); Easy moves set 3 to 50 and the next countdown names it.
+- [ ] **Replace exercise during a rest** (an Intermediate's routine): log Leg Press set 1, then
+  ⋮ › Replace exercise › Hack Squat while the rest runs, and lock: the countdown names "Hack Squat
+  · Set 1 · …" and Complete set logs it on the Hack Squat card. Kill the app with `adb shell am
+  kill` mid-rest and tap Complete set ("Set saved"): opening the workout logs it on Hack Squat.
+- [ ] **The abs swaps** (Cable Crunch's ⋮ › Replace exercise): Dead Bug, Crunches and Reverse
+  Crunch, no Plank.
+- [ ] **Assisted work** (a custom exercise tracked as assisted on a Machine, 3 × 8–12 at 40 kg,
+  after a workout of 12, 12, 12; no screen sets a custom exercise's tracking until the tracking
+  UI chunk, so edit a debug build's database for the check): the chip reads "Try 35 kg × 8 (−5
+  help)", "Why?" says "35 kg of help", and the summary's "Next time" reads "−5 kg help".
+
+## Merge: main into p5b (review fixes)
+
+What two adversarial reviews of the merge found and what was done is in `decisions.md`, "Merge:
+main into p5b, review fixes". Covered by tests on fakes and v6 databases; these need a phone:
+
+- [ ] **A kill after Undo** (Android, release build; a Beginner on Barbell Basics after a 3 × 5
+  day): log set 1 at the suggested weight, tap Undo on the chip, lock: the countdown names last
+  time's weight. `adb shell am kill` mid-rest, tap Complete set ("Set saved"), open the workout:
+  set 2 is logged at last time's weight, the chip still offers Use (not Undo), and set 3 shows
+  last time's weight. The same for an Intermediate's Use: after the kill the rows still follow
+  the suggestion.
+- [ ] **A kill after Replace exercise, as a Beginner** (Full Body A, Leg Press with history): log
+  Leg Press set 1, ⋮ › Replace exercise › Hack Squat (or Back Squat) during the rest, lock,
+  `adb shell am kill`, tap Complete set: opening the workout logs it on the exercise that took
+  over, at its suggested weight; the Leg Press card still has only its one set (no rows to do),
+  and "All sets done" comes once the replacement's sets are done.
+- [ ] **A plan's extra set taken out, then a kill** (B3 No-Equipment Starter after 3 × 15
+  incline push-ups: "0/4", "+1 set"): swipe the 4th row away, `adb shell am kill`, open the
+  workout: three rows, as left.
+- [ ] **Weighted dips or pull-ups** (a routine with Weighted Pull Ups or Parallel Bar Dip, done at
+  20 kg × 3 × 5 last time, Intermediate with suggestions on): the chip reads "Try 22.5 kg × 5";
+  the same item done at bodyweight (0 kg) reads "Try +1 rep" (never "+2.5 kg").
+- [ ] **The builder's Progression row** (an Intermediate, a routine restored from a backup made
+  by a build with timed targets or a 5/3/1 plan): the hold's card reads "Progression: none for
+  timed sets yet" and the 5/3/1 item's "Progression: follows its set plan", neither tappable;
+  every other card still has "Progression: Auto".
+
+For later chunks (from this merge's review):
+- **The tracking UI chunk (turns `TimedSets` on):** a reps item switched to cardio is planned at
+  `TimedSets.defaultCardioSeconds` (10:00, a placeholder: logging.md leaves a cardio draft empty);
+  pick the real default there. The summary words a timed replace "5 km in 25:30" in the lifter's
+  distance unit (`formatDistance`). Progression moves no item planned by time
+  (`ProgressionService.movesItem`) and the builder says so; a time ladder for holds is that
+  chunk's.
+- **The set-plan UI chunk:** the finish's replace gives a 5/3/1 item a training max from today's
+  heaviest working set on the new exercise as the plan's top percentage
+  (`RoutineChangeSet.trainingMaxOn`); with no weight done it keeps the plan's sets, reps and AMRAPs
+  without percentages. A plan this build can't read (a newer build's) loses its training max on a
+  replace, as before; check what that chunk's format needs.
+- **The follow-up merge of main (P7 part 2, `4dd625e`) into p5b:** this merge is against
+  `3e28563`; `main` has since moved on. Shared files: `lib/services/routine_share.dart` (P5b's
+  `ProgressionRule.fromStored`), `test/services/routine_share_test.dart`,
+  `test/support/harness.dart`, `decisions.md` and `manual-steps.md`. This review round touched
+  none of the three code files.
+- **P7's resume focus** (not changed here): a workout reopened after a kill focuses the first
+  exercise with a row to do. A lifter who did a later exercise first (the leg press waiting, the
+  bench's set 1 done) and tapped Complete set with the app killed gets a leg press set logged,
+  not the bench set the countdown named (a replay isn't checked against its label). Keeping the
+  focus with the tables would fix it.
 

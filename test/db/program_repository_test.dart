@@ -137,6 +137,30 @@ void main() {
     expect(await count('routine_exercises'), 0);
   });
 
+  // The merge of main into p8: schema v6's rules hold for a program's days.
+  test("v6's CHECKs: an item without reps, a time or a distance rolls back; a timed one fits",
+      () async {
+    final days = _days('p1', 2);
+    final noMetric = days[1].$2.first.copyWith(targetReps: 0, targetRepsMax: () => null);
+    await expectLater(programs.enroll(_program('p1'), [days[0], (days[1].$1, [noMetric])]),
+        throwsA(isA<DatabaseException>()));
+    expect([await count('programs'), await count('routines'), await count('routine_exercises')],
+        [0, 0, 0]);
+
+    final hold = noMetric.copyWith(targetDurationSeconds: () => 45);
+    await programs.enroll(_program('p1'), [days[0], (days[1].$1, [hold])]);
+    final stored = await routines.getItems(days[1].$1.id);
+    expect(stored.single.toMap(), hold.toMap(), reason: 'reps 0 with 45 s');
+  });
+
+  test('a blank day name is refused before anything is written (Schema.dartChecks)', () async {
+    final days = _days('p1', 2);
+    final blank = (days[1].$1.copyWith(name: '   '), days[1].$2);
+    await expectLater(programs.enroll(_program('p1'), [days[0], blank]), throwsArgumentError);
+    expect([await count('programs'), await count('routines'), await count('routine_exercises')],
+        [0, 0, 0]);
+  });
+
   test("deleting a program row sets its routines' program_id to NULL (FK SET NULL)", () async {
     await programs.enroll(_program('p1'), _days('p1', 2));
     await programs.delete('p1');

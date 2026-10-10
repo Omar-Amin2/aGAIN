@@ -68,14 +68,15 @@ class NextTimeList extends StatelessWidget {
   }
 }
 
-/// What [s] changes on the summary's line: "+5 kg", "−7.5 kg", "+1 rep a
-/// set", "Same weight". Signs, not the chip's arrows: the row's icon points
-/// already, and the app's font has no arrow glyph (P3's change set says
-/// "was" for the same reason).
+/// What [s] changes on the summary's line: "+5 kg", "−7.5 kg" ("−5 kg
+/// help" for assisted work), "+1 rep a set", "Same weight". Signs, not the
+/// chip's arrows: the row's icon points already, and the app's font has no
+/// arrow glyph (P3's change set says "was" for the same reason).
 String nextTimeChangeText(ProgressionSuggestion s, WeightUnit unit) {
   final delta = s.deltaKg;
-  if (s.raisesWeight) return '+${unit.format(delta)}';
-  if (delta < -NextTime.epsilonKg) return '−${unit.format(-delta)}';
+  final help = s.assisted ? ' help' : '';
+  if (s.raisesWeight) return '+${unit.format(delta)}$help';
+  if (delta < -NextTime.epsilonKg) return '−${unit.format(-delta)}$help';
   return suggestionChangeText(s, unit);
 }
 
@@ -95,7 +96,7 @@ class _NextTimeRow extends StatelessWidget {
     final name = nameOf(entry.exerciseId);
     final plan = suggestionPlanText(s, unit);
     final change = nextTimeChangeText(s, unit);
-    final reason = progressionReasonText(s.reason, unit, nameOf: nameOf, today: true);
+    final reason = progressionReasonText(s.reason, unit, nameOf: nameOf, today: true, assisted: s.assisted);
     // The reason says what changes, in words: "↑" isn't read well.
     return Semantics(
       label: '$name next time: $plan. $reason',

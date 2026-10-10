@@ -141,16 +141,18 @@ void main() {
     final hit = _workout(_squat, 100, [5, 5, 5]);
     final press = _item(_legPress, rule: ProgressionRule.doubleProgression, reps: 10, max: 12, kg: 40);
 
-    test('everything the sentence says that matters: the plan, the change, the reps, "about 2 left"', () {
+    test('everything the sentence says that matters: the change, the reps, "about 2 left"', () {
       expect(_copy(_plan(_squat, item, hit), _squat).stacked, '↑ 5 kg\nWhy?');
-      expect(_copy(_plan(_squat, item, hit, level: ExperienceLevel.intermediate), _squat).stacked,
-          'Try 105 kg\n× 5 (+5)');
-      expect(
-          _copy(_plan(_legPress, press, _workout(_legPress, 40, [10, 10, 10]), level: ExperienceLevel.intermediate),
-                  _legPress)
-              .stacked,
-          'Try 40 kg\n× 11',
-          reason: 'more reps show in the reps');
+      // The merge of main into p5b: a suggestion to try is never split over
+      // two lines ("Try 105 kg / × 5 (+5)" wrapped its numbers at 440 dp);
+      // its plan alone stays on one line instead.
+      final tryIt = _copy(_plan(_squat, item, hit, level: ExperienceLevel.intermediate), _squat);
+      expect((tryIt.stacked, tryIt.compact), (null, 'Try 105 kg × 5'));
+      final moreReps = _copy(
+          _plan(_legPress, press, _workout(_legPress, 40, [10, 10, 10]), level: ExperienceLevel.intermediate),
+          _legPress);
+      expect((moreReps.stacked, moreReps.compact), (null, 'Try 40 kg × 11'), reason: 'more reps show in the reps');
+      expect(_copy(_plan(_squat, item, hit), _squat).compact, isNull, reason: 'only a suggestion to try has one');
       expect(_copy(_plan(_legPress, press, const [], level: ExperienceLevel.intermediate), _legPress).stacked,
           'Pick a weight for\n12 reps, about 2 left.');
       final pushUps = _item(_pushUps, rule: ProgressionRule.doubleProgression, reps: 8, max: 15, kg: 0);
@@ -169,12 +171,17 @@ void main() {
 
     testWidgets('widthOf: the longer line; none for two lines taller than the 48 dp line (large text)',
         (tester) async {
-      final copy = _copy(_plan(_squat, item, hit, level: ExperienceLevel.intermediate), _squat);
-      late double? stacked, plain, big;
+      final copy = _copy(_plan(_legPress, press, const [], level: ExperienceLevel.intermediate), _legPress);
+      expect(copy.stacked, 'Pick a weight for\n12 reps, about 2 left.');
+      final tryIt = _copy(_plan(_squat, item, hit, level: ExperienceLevel.intermediate), _squat);
+      late double? stacked, plain, big, compact, tryPlain, tryStacked;
       await tester.pumpWidget(MaterialApp(
         home: Builder(builder: (context) {
           stacked = SuggestionChip.widthOf(context, copy, ChipForm.stacked);
           plain = SuggestionChip.widthOf(context, copy, ChipForm.plain);
+          compact = SuggestionChip.widthOf(context, tryIt, ChipForm.compact);
+          tryPlain = SuggestionChip.widthOf(context, tryIt, ChipForm.plain);
+          tryStacked = SuggestionChip.widthOf(context, tryIt, ChipForm.stacked);
           return MediaQuery(
             data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2.0)),
             child: Builder(builder: (context) {
@@ -186,6 +193,8 @@ void main() {
       ));
       expect(stacked, lessThan(plain!), reason: 'narrower on two lines');
       expect(big, isNull);
+      expect(compact, lessThan(tryPlain!), reason: 'the plan alone is narrower, on one line');
+      expect(tryStacked, isNull, reason: 'a suggestion to try has no two-line form');
       const none = SuggestionCopy(text: 'a', short: 'a', spoken: 'a', icon: Icons.add);
       late double? missing;
       await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) {

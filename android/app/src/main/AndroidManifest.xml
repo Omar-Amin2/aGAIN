@@ -3,6 +3,9 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- Rest-timer alerts: on time even when the phone is idle. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <!-- A rest's alarm scheduled before a reboot or an app update is set
+         again afterwards (the plugin's boot receiver, below). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <!-- Auto Backup copies the lifter's data, not caches or ids: see
          res/xml/data_extraction_rules.xml. -->
     <application
@@ -43,6 +46,27 @@
         <receiver
             android:exported="false"
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"/>
+        <!-- Alarms don't survive a reboot: after one (and after an update of
+             the app) the plugin schedules the pending rest-over alarm (1114)
+             again from what it stored (flutter_local_notifications' README,
+             "AndroidManifest.xml setup"). An alarm whose time passed meanwhile
+             goes off at once. -->
+        <receiver
+            android:exported="false"
+            android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+        </receiver>
+        <!-- The lock-screen countdown's Complete set / +15 / Skip: run without
+             opening the app, in the plugin's background isolate
+             (restNotificationBackgroundHandler in lib/services/rest_action_bridge.dart). -->
+        <receiver
+            android:exported="false"
+            android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver"/>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

@@ -269,6 +269,7 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
             name: spec.name,
             muscleGroup: spec.muscleGroup,
             equipmentType: spec.equipment,
+            tracking: spec.tracking,
           ));
       await routines.save(routine, items);
       nav.pop();

@@ -6,9 +6,11 @@ import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../config/rest_limits.dart';
+import '../config/timed_sets.dart';
 import '../config/training_limits.dart';
 import '../db/repositories/session_repository.dart';
 import '../models/exercise.dart';
+import '../models/exercise_tracking.dart';
 import '../models/experience_level.dart';
 import '../models/rest_plan.dart';
 import '../models/routine.dart';
@@ -196,6 +198,12 @@ class SessionExercise {
   /// done under the other plan, so their change on the set before doesn't
   /// carry to the rows still to do. Null until a Use or Undo.
   int? _toggledAt;
+
+  /// The lifter's choices about [progression] that the tables kept
+  /// ([PlannedExercise.choice]), until [progression] is in to take them
+  /// (`ActiveSessionController._restoreChoice`): at once on a resume, or
+  /// once an exercise switched in has its plan read.
+  PlanChoice? _keptChoice;
 
   static List<SetType> _planFor(RoutineExercise? target, PreviousSession? previous) {
     if (target == null) {
@@ -430,10 +438,13 @@ class SessionExercise {
   /// needs at the end, and the rows it added go again, from the bottom,
   /// once it no longer wants them (Undo), while nothing is logged on or
   /// after them. Run when the plan, or whether it applies, changes: not on
-  /// every reseed, so a plan row the lifter took out stays out.
-  void _fitPlanRows() {
+  /// every reseed, so a plan row the lifter took out stays out. A workout
+  /// reopened adds back at most [maxAdded] (the plan rows its tables still
+  /// had, [PlanChoice.planRows]). A card closed by "Replace exercise" after
+  /// sets ([switchedTo]) has nothing left to do: its plan adds no row.
+  void _fitPlanRows({int? maxAdded}) {
     final p = progression;
-    final want = p != null && p.applied && target != null ? p.suggestion.sets : 0;
+    final want = p != null && p.applied && target != null && switchedTo == null ? p.suggestion.sets : 0;
     var working = workingRows();
     for (var n = rowCount; n >= 1 && working > want && _isPendingPlanRow(n); n--) {
       if (sets.any((s) => s.setNumber > n)) break;
@@ -444,13 +455,27 @@ class SessionExercise {
       if (_current?.setNumber == n) _current = null;
       working--;
     }
-    while (working < want) {
+    for (var added = 0; working < want && (maxAdded == null || added < maxAdded); added++) {
       _padPlan();
       plan.add(SetType.normal);
       _planIsFallback = false;
       _planRows.add(rowToken(rowCount));
       working++;
     }
+  }
+
+  /// The rows [progression] added still to do, when the lifter took some
+  /// of them out (fewer than [_fitPlanRows] would add back): what the
+  /// tables keep ([PlanChoice.planRows]). Null otherwise.
+  int? get _planRowsKept {
+    final p = progression;
+    if (p == null || !p.applied || target == null || switchedTo != null) return null;
+    var pending = 0;
+    for (var n = 1; n <= rowCount; n++) {
+      if (_isPendingPlanRow(n)) pending++;
+    }
+    final wanted = math.max(0, p.suggestion.sets - (workingRows() - pending));
+    return pending < wanted ? pending : null;
   }
 }
 
@@ -790,8 +815,31 @@ class ActiveSessionController extends ChangeNotifier {
             ],
             restSeconds: e.restSeconds,
             rest: e.rest,
+            choice: _choiceOf(e),
           ),
       ]);
+
+  /// The lifter's choices about [e]'s plan, for the tables
+  /// ([PlannedExercise.choice]): Use or Undo, with how many of the
+  /// workout's sets came before it, a calibration stopped and the plan rows
+  /// taken out. Those kept for a plan not read yet stay as they were.
+  PlanChoice? _choiceOf(SessionExercise e) {
+    final p = e.progression;
+    if (p == null) return e._keptChoice;
+    final cal = p.calibration;
+    final stopped = cal != null && cal.stopped;
+    final toggledAt = e._toggledAt;
+    final choice = PlanChoice(
+      applied: toggledAt == null ? null : p.applied,
+      logsBefore: toggledAt == null
+          ? null
+          : [for (final x in exercises) ...x.sets].where((s) => (_logOrder[s.id] ?? toggledAt) < toggledAt).length,
+      calibrationStopped: stopped,
+      calibrationKg: stopped ? cal.weightKg : null,
+      planRows: e._planRowsKept,
+    );
+    return choice.isEmpty ? null : choice;
+  }
 
   static int _fallbackRest(Exercise _) => RestLimits.fallback;
 
@@ -973,7 +1021,7 @@ class ActiveSessionController extends ChangeNotifier {
       SessionExercise switchedCard(RoutineExercise item, {required RestPlan rest, String? replaces, int? sets}) =>
           SessionExercise(
             exercise: to,
-            target: _switchedTarget(item, to,
+            target: switchedTarget(item, to,
                 sets: sets,
                 warmups: sets == null ? null : 0,
                 lastKg: previous.lastAnywhere(to.id)?.actualWeight,
@@ -1076,18 +1124,62 @@ class ActiveSessionController extends ChangeNotifier {
     }
     // The medals of the sets logged so far.
     exercises.forEach(c._recomputePrs);
-    // An applied plan's extra sets, which the tables keep only once logged.
+    // The lifter's Use or Undo and a calibration they stopped, as the
+    // tables kept them, then an applied plan's extra sets (which the tables
+    // keep only once logged, or as many as the lifter left in).
     for (final e in exercises) {
-      e._fitPlanRows();
+      final rows = e._keptChoice?.planRows;
+      c._restoreChoice(e);
+      e._fitPlanRows(maxAdded: rows);
     }
     // Carries on from the sets logged so far (prefill rule 4).
     exercises.forEach(c._reseed);
-    c._focused = c._firstWithPendingRow() ?? exercises.firstOrNull;
-    // A switched exercise's plan is made for it, not the item's.
-    for (final x in switched) {
-      if (c.exercises.contains(x)) unawaited(c._fillPlan(x));
-    }
+    // With every row done, on the exercise logged last, as the focus stays
+    // in the workout ([_advanceFrom]): a freeform workout's next set is a
+    // new one there, the one a lock-screen Complete set kept while the app
+    // was closed names. A card closed by "Replace exercise" after sets has
+    // no row left, so the exercise that took over is the one with rows.
+    final last = byTime.lastOrNull;
+    c._focused = c._firstWithPendingRow() ??
+        (last == null ? null : exercises.where((e) => e.sets.contains(last)).firstOrNull) ??
+        exercises.firstOrNull;
+    // A switched exercise's plan is made for it, not the item's; the
+    // lock-screen taps kept while the app was closed wait for it
+    // ([plansSettled]).
+    c._plansSettled = Future.wait([
+      for (final x in switched)
+        if (c.exercises.contains(x)) c._fillPlan(x),
+    ]).then<void>((_) {}, onError: (Object err) => debugPrint('Couldn\'t read a switched plan: $err'));
     return c;
+  }
+
+  Future<void> _plansSettled = Future<void>.value();
+
+  /// Completes once the plans a reopened workout reads after it opens are
+  /// in ([resume]: those of the exercises switched in for a routine item),
+  /// so the rows show what they will log. A lock-screen Complete set kept
+  /// while the app was closed is replayed after it (`LiveWorkout`).
+  Future<void> get plansSettled => _plansSettled;
+
+  /// Puts back what the tables kept of the lifter's choices about [e]'s
+  /// plan ([SessionExercise._keptChoice], [PlanChoice]), once it has its
+  /// plan: Use or Undo, with the sets logged before it done under the
+  /// other plan (as [_toggleSuggestion] has them), and a calibration
+  /// stopped at the weight it had found. So the rows show, and a kept
+  /// lock-screen tap logs, what they did before the app was closed.
+  void _restoreChoice(SessionExercise e) {
+    final choice = e._keptChoice;
+    var plan = e.progression;
+    if (choice == null || plan == null) return;
+    e._keptChoice = null;
+    if (choice.applied case final applied?) {
+      plan = applied ? plan.use() : plan.undo();
+      // The workout's sets were put in log order by their times ([resume]),
+      // so those logged before the choice are the first so many.
+      e._toggledAt = choice.logsBefore ?? _nextLog;
+    }
+    if (choice.calibrationStopped) plan = plan.stoppedAt(choice.calibrationKg);
+    e.progression = plan;
   }
 
   void _configure({
@@ -1148,7 +1240,8 @@ class ActiveSessionController extends ChangeNotifier {
         ..plan.clear()
         ..plan.addAll(p.rows)
         .._planIsFallback = false
-        ..rest = e.rest.withSet(1, p.restSeconds);
+        ..rest = e.rest.withSet(1, p.restSeconds)
+        .._keptChoice = p.choice;
       out.add(e);
     }
     // Sets the tables don't know of (the tables were saved before them).
@@ -1495,7 +1588,10 @@ class ActiveSessionController extends ChangeNotifier {
   /// numbers lead from now on, so calibration stops (§4.8).
   void _editedByHand(SessionExercise e, SetRowKey row) {
     if (!e.typeOf(row.setNumber).countsTowardTarget) return;
-    e.progression = e.progression?.edited();
+    final before = e.progression;
+    e.progression = before?.edited();
+    // Kept with the tables, so a workout reopened doesn't calibrate again.
+    if (before != null && before.calibrating && !e.progression!.calibrating) _saveLayout();
   }
 
   // ---- Replace exercise (H10, roadmap §4.9) --------------------------------
@@ -1568,7 +1664,7 @@ class ActiveSessionController extends ChangeNotifier {
         to,
         target: item == null
             ? null
-            : _switchedTarget(item, to,
+            : switchedTarget(item, to,
                 sets: e.target?.targetSets, warmups: e.target?.warmupSets, freshDraft: _freshDraft, unit: unit),
         routineItem: item,
         replaces: e.replaces,
@@ -1591,7 +1687,7 @@ class ActiveSessionController extends ChangeNotifier {
         to,
         target: item == null
             ? null
-            : _switchedTarget(item, to, sets: left, warmups: 0, freshDraft: _freshDraft, unit: unit),
+            : switchedTarget(item, to, sets: left, warmups: 0, freshDraft: _freshDraft, unit: unit),
         routineItem: item,
         replaces: e.replaces ?? item?.id,
         plan: List.filled(left, SetType.normal, growable: true),
@@ -1636,12 +1732,34 @@ class ActiveSessionController extends ChangeNotifier {
         previousReady: _lookup == null,
       );
 
+  /// Whether [to] goes in "Replace exercise"'s like-for-like list
+  /// (`SwapGroups.swapsFor`): while the workout logs reps only
+  /// ([TimedSets] off), not a hold or cardio (schema v6's tracking), which
+  /// would take a reps item's "3 × 12" (the abs group's Plank). Once the
+  /// workout logs time, they go in with their targets converted, a hold's
+  /// by time and cardio's by time or distance ([switchedTarget]). "Search
+  /// all exercises" offers every exercise, as "Add exercise" does; a hold
+  /// picked there is logged by reps, as one added to the workout is.
+  static bool fitsSwapList(Exercise to) => TimedSets.enabled || to.tracking.usesReps;
+
   /// [item] as an exercise switched in for it does it: its targets (reps,
   /// rule, target RPE, rest; [sets] and [warmups] when given) for [to], at
   /// [to]'s own weight, its newest working set ([lastKg]), else what an
   /// exercise with nothing to go by starts at ([freshDraft], the lifter's
   /// level's). [item] itself when [to] is its exercise.
-  static RoutineExercise _switchedTarget(
+  ///
+  /// Planned the way [to] is logged (schema v6): an item planned by time
+  /// or distance (0 reps, a hold's or a run's target) switched to an
+  /// exercise done by reps gets reps ([freshDraft]'s, else
+  /// [PrefillPolicy.defaultReps]) and no time or distance, so its rows can
+  /// be logged and its row meets the metric CHECK. Once the workout logs
+  /// time ([TimedSets]), one switched to an exercise done without reps (a
+  /// hold or cardio, not [ExerciseTracking.usesReps]) gets 0 reps and keeps
+  /// the item's own time (and, for cardio, its distance) when it had one; a
+  /// reps item gets [TimedSets.defaultHoldSeconds] for a hold and
+  /// [TimedSets.defaultCardioSeconds] for cardio. A hold goes no distance.
+  @visibleForTesting
+  static RoutineExercise switchedTarget(
     RoutineExercise item,
     Exercise to, {
     int? sets,
@@ -1651,7 +1769,7 @@ class ActiveSessionController extends ChangeNotifier {
     required WeightUnit unit,
   }) {
     final own = to.id == item.exerciseId;
-    return item.copyWith(
+    final target = item.copyWith(
       exerciseId: to.id,
       targetSets: sets,
       warmupSets: warmups,
@@ -1659,6 +1777,30 @@ class ActiveSessionController extends ChangeNotifier {
           ? null
           : lastKg ?? freshDraft?.call(to, unit).weightKg ?? PrefillPolicy.defaultWeightKg,
     );
+    if (own) return target;
+    final byTime = TimedSets.enabled && !to.tracking.usesReps;
+    final timedSlot = item.targetReps <= 0;
+    if (byTime) {
+      final hold = to.tracking == ExerciseTracking.duration;
+      final seconds = timedSlot ? item.targetDurationSeconds : null;
+      final metres = timedSlot && !hold ? item.targetDistanceM : null;
+      return target.copyWith(
+        targetReps: 0,
+        targetRepsMax: () => null,
+        targetDurationSeconds: () =>
+            seconds ?? (metres != null ? null : hold ? TimedSets.defaultHoldSeconds : TimedSets.defaultCardioSeconds),
+        targetDistanceM: () => metres,
+      );
+    }
+    if (timedSlot) {
+      return target.copyWith(
+        targetReps: math.max(1, freshDraft?.call(to, unit).reps ?? PrefillPolicy.defaultReps),
+        targetRepsMax: () => null,
+        targetDurationSeconds: () => null,
+        targetDistanceM: () => null,
+      );
+    }
+    return target;
   }
 
   /// Closes [e] for a switch after sets: its rows with nothing logged
@@ -1719,9 +1861,11 @@ class ActiveSessionController extends ChangeNotifier {
     }
     final plan = found[target.id];
     if (_disposed || !exercises.contains(x) || plan == null || plan.item.exerciseId != x.exercise.id) return;
-    x
-      ..progression = plan
-      .._fitPlanRows();
+    // A reopened workout's choices about it, kept with the tables.
+    final rows = x._keptChoice?.planRows;
+    x.progression = plan;
+    _restoreChoice(x);
+    x._fitPlanRows(maxAdded: rows);
     _reseed(x);
     _changed([x]);
   }
@@ -1845,6 +1989,28 @@ class ActiveSessionController extends ChangeNotifier {
     return '${withExercise ? '${f.exercise.name} · ' : ''}${name[0].toUpperCase()}${name.substring(1)}$side · '
         '${values.reps} × ${unit.format(values.weightKg)}';
   }
+
+  /// Whether the set [nextUpLabel] names would log with the values it
+  /// shows: false for one [logNext] would refuse ([logRefusal]), such as a
+  /// hold or a run planned by its time or distance with 0 reps (schema v6;
+  /// the workout logs reps until `TimedSets` is on). The lock screen then
+  /// offers no Complete set for it (`LiveWorkout`). False when nothing is
+  /// left to do.
+  bool get nextUpLoggable {
+    final f = focusedExercise;
+    if (f == null || workoutComplete) return false;
+    final ex = exerciseOf(f);
+    return logRefusal(rowValues(f, currentRowOf(f, exercise: ex), exercise: ex)) == null;
+  }
+
+  /// Why a set with [values] can't be logged, or null when it can: every
+  /// set needs a rep (v6's CHECK also takes a time or a distance, which the
+  /// workout doesn't log yet) and no negative weight.
+  static String? logRefusal(DraftSeed values) => values.reps <= 0
+      ? 'Reps must be at least 1.'
+      : values.weightKg < 0
+          ? 'Weight can\'t be negative.'
+          : null;
 
   /// The rest after each set of [e], for this workout (the sheet's "Every
   /// set", box 1). Per-set values stay.
@@ -2163,11 +2329,7 @@ class ActiveSessionController extends ChangeNotifier {
   LogOutcome? _log(SessionExercise e, SetRowKey row, Exercise ex) {
     if (_inFlight.contains(e) || _undoing.contains(e) || e.isLogged(row)) return null;
     final values = rowValues(e, row, exercise: ex);
-    final error = values.reps <= 0
-        ? 'Reps must be at least 1.'
-        : values.weightKg < 0
-            ? 'Weight can\'t be negative.'
-            : null;
+    final error = logRefusal(values);
     if (error != null) return LogOutcome._(error: error, saved: Future.value(error));
     // Before the set goes in, so it is exactly what [previewRest] showed.
     final decision = _decide(e, row, ex);

@@ -12,6 +12,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/db/database_helper.dart';
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
 import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/exercise_tracking.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
@@ -27,6 +28,7 @@ import 'package:workout_tracker/state/active_session_controller.dart';
 import 'package:workout_tracker/state/rest_store.dart';
 import 'package:workout_tracker/state/session_layout_store.dart';
 import 'package:workout_tracker/state/training_defaults.dart';
+import 'package:workout_tracker/utils/units.dart';
 
 import '../support/harness.dart' show FlakySessionRepository;
 
@@ -119,19 +121,27 @@ void main() {
   PlanLookup lookupPlans(ProgressionSettings settings) =>
       (items) => SessionPlanner.load(repo, items: items, library: library, settings: settings);
 
+  /// [planned] passes the items' plans and last time as `workout_launcher`
+  /// does (`SessionPlanner.load`, finished workouts only): a Beginner's
+  /// applied by themselves.
   Future<ActiveSessionController> start({
     ExperienceLevel level = ExperienceLevel.intermediate,
     List<RoutineExercise> routineItems = items,
-  }) {
+    bool planned = false,
+  }) async {
     final settings = ProgressionSettings.preset(level);
     return ActiveSessionController.start(
       repo: repo,
       routine: routine,
       items: routineItems,
       library: library,
+      previous: planned ? await lookup()({for (final i in routineItems) i.exerciseId}) : PreviousPerformance.empty,
       lookupPrevious: lookup(),
       lookupRecords: lookupRecords(),
       lookupPlans: lookupPlans(settings),
+      plans: planned
+          ? await SessionPlanner.load(repo, items: routineItems, library: library, settings: settings)
+          : const {},
       progression: settings,
       freshDraft: (e, unit) => TrainingDefaults.freeformDraft(level: level, exercise: e, unit: unit),
       layouts: layouts,
@@ -141,13 +151,15 @@ void main() {
 
   /// The workout as `resumeWorkout` rebuilds it after the app was closed.
   Future<ActiveSessionController> reopen(ActiveSessionController c,
-      {ExperienceLevel level = ExperienceLevel.intermediate}) async {
+      {ExperienceLevel level = ExperienceLevel.intermediate,
+      List<RoutineExercise> routineItems = items,
+      bool planned = false}) async {
     await c.idle;
     final id = c.session.id;
     final sets = [for (final s in await repo.getAllSets()) if (s.sessionId == id) s];
     final layout = layouts.load(id);
     final ids = {
-      for (final i in items) i.exerciseId,
+      for (final i in routineItems) i.exerciseId,
       for (final s in sets) s.exerciseId,
       ...?layout?.exercises.map((e) => e.exerciseId),
     };
@@ -157,13 +169,16 @@ void main() {
       session: (await repo.getSession(id))!,
       sets: sets,
       routine: routine,
-      items: items,
+      items: routineItems,
       library: library,
       previous: await lookup()(ids),
       lookupPrevious: lookup(),
       records: await lookupRecords()(ids),
       lookupRecords: lookupRecords(),
       lookupPlans: lookupPlans(settings),
+      plans: planned
+          ? await SessionPlanner.load(repo, items: routineItems, library: library, settings: settings)
+          : const {},
       progression: settings,
       freshDraft: (e, unit) => TrainingDefaults.freeformDraft(level: level, exercise: e, unit: unit),
       layout: layout,
@@ -377,6 +392,184 @@ void main() {
       expect((sqBack.replaces, sqBack.sets.length, sqBack.plan.length), (press.id, 1, 2));
       expect(sqBack.target!.targetSets, 2);
       expect(back.focusedExercise, same(sqBack), reason: 'its second set is next');
+    });
+
+    // The merge of main into p5b: P7's resume focus (the exercise logged
+    // last once no row is left) with P5b's switch, so what a lock-screen
+    // Complete set kept across the kill logs is the set the countdown named.
+    test("after a kill the lock screen's next set is the one that took over's; with all done, the one logged last",
+        () async {
+      final c = await start();
+      final lp = c.exercises.first;
+      expect(await c.logRow(lp, row(1))!.saved, isNull);
+      expect(c.switchExercise(lp, library['seed-back-squat']!), isNull);
+      await settle();
+      expect(c.nextUpLabel(WeightUnit.kg), startsWith('Back Squat · Set 1 · 10 × '));
+
+      final back = await reopen(c);
+      final sqBack = back.exercises[1];
+      expect(back.focusedExercise, same(sqBack), reason: 'the closed Leg Press card has nothing to do');
+      expect(back.nextUpLabel(WeightUnit.kg), c.nextUpLabel(WeightUnit.kg), reason: 'what the countdown named');
+      expect(back.nextUpLoggable, isTrue);
+      final logged = back.logNext(back.focusedExercise!)!;
+      expect(await logged.saved, isNull);
+      expect(logged.entry!.exerciseId, 'seed-back-squat');
+
+      // Bench first, then the leg press set, the switch and both squat
+      // sets: nothing left, and the focus is where the lifter was.
+      final d = await start();
+      final bench = d.exercises.last;
+      for (var n = 1; n <= 3; n++) {
+        expect(await d.logRow(bench, row(n))!.saved, isNull);
+      }
+      expect(await d.logRow(d.exercises.first, row(1))!.saved, isNull);
+      expect(d.switchExercise(d.exercises.first, library['seed-back-squat']!), isNull);
+      await settle();
+      for (var n = 1; n <= 2; n++) {
+        expect(await d.logRow(d.exercises[1], row(n))!.saved, isNull);
+      }
+      final done = await reopen(d);
+      expect(done.workoutComplete, isTrue);
+      expect(done.focusedExercise, same(done.exercises[1]), reason: 'the squat, logged last; not the closed card');
+    });
+  });
+
+  // The merge of main into p5b, review fixes: a workout reopened after the
+  // app was killed is rebuilt with the plans it started with
+  // (`workout_launcher` passes them), and keeps what the lifter chose about
+  // them (`PlanChoice`, with the tables), so the rows show, and a
+  // lock-screen Complete set kept across the kill logs, what the countdown
+  // named.
+  group('reopened after a kill, with the plans', () {
+    const beginner = ExperienceLevel.beginner;
+
+    test("a card Replace exercise closed gets no rows back from a Beginner's applied plan", () async {
+      // Top of the range last time: +5 kg, applied by itself.
+      await finished('seed-leg-press', 160, [12, 12, 12]);
+      final c = await start(level: beginner, planned: true);
+      final lp = c.exercises.first;
+      expect((lp.progression!.applied, lp.progression!.suggestion.sets), (true, 3));
+      expect(await c.logRow(lp, row(1))!.saved, isNull);
+      expect(c.switchExercise(lp, library['seed-back-squat']!), isNull);
+      await settle();
+      final named = c.nextUpLabel(WeightUnit.kg);
+      expect(named, startsWith('Back Squat · Set 1 · '));
+
+      final back = await reopen(c, level: beginner, planned: true);
+      final (lpBack, sqBack) = (back.exercises[0], back.exercises[1]);
+      expect((lpBack.switchedTo, lpBack.rowCount, lpBack.sets.length), ('seed-back-squat', 1, 1),
+          reason: 'its one set, no rows to do');
+      expect(lpBack.hasPendingRow(unilateral: false), isFalse);
+      expect(back.focusedExercise, same(sqBack));
+      await back.plansSettled;
+      expect(back.nextUpLabel(WeightUnit.kg), named, reason: 'what the countdown named');
+      final logged = back.logNext(back.focusedExercise!)!;
+      expect(await logged.saved, isNull);
+      expect(logged.entry!.exerciseId, 'seed-back-squat', reason: 'not on the leg press it replaced');
+      expect(back.plannedSetsNotLogged, 1 + 3, reason: "the squat's last set and the bench's three");
+      // Undo on the closed card adds nothing either.
+      back.undoSuggestion(lpBack);
+      back.applySuggestion(lpBack);
+      expect(lpBack.rowCount, 1);
+    });
+
+    test("a Beginner's Undo and an Intermediate's Use are kept, with the sets logged before them", () async {
+      await finished('seed-leg-press', 160, [12, 12, 12]);
+      // A Beginner's Undo before set 1: last time's numbers.
+      final b = await start(level: beginner, planned: true);
+      expect(b.nextUpLabel(WeightUnit.kg), 'Leg Press · Set 1 · 10 × 165 kg', reason: 'the suggestion, applied');
+      b.undoSuggestion(b.exercises.first);
+      final undone = b.nextUpLabel(WeightUnit.kg);
+      expect(undone, 'Leg Press · Set 1 · 12 × 160 kg', reason: "last time's numbers");
+      expect(layouts.load(b.session.id)!.exercises.first.choice,
+          const PlanChoice(applied: false, logsBefore: 0));
+      final bBack = await reopen(b, level: beginner, planned: true);
+      expect(bBack.exercises.first.progression!.applied, isFalse);
+      expect(bBack.nextUpLabel(WeightUnit.kg), undone, reason: 'not 165 again');
+      final logged = bBack.logNext(bBack.focusedExercise!)!;
+      expect(await logged.saved, isNull);
+      expect((logged.entry!.actualReps, logged.entry!.actualWeight), (12, 160.0));
+
+      // An Intermediate's set 1 at last time's, then Use: the sets left at
+      // the suggestion, set 1's numbers not carried.
+      final i = await start(planned: true);
+      final lp = i.exercises.first;
+      expect(await i.logRow(lp, row(1))!.saved, isNull);
+      i.applySuggestion(lp);
+      final used = rows(i, lp);
+      expect(used, [(12, 160.0), (10, 165.0), (10, 165.0)]);
+      expect(layouts.load(i.session.id)!.exercises.first.choice,
+          const PlanChoice(applied: true, logsBefore: 1));
+      final iBack = await reopen(i, planned: true);
+      final lpBack = iBack.exercises.first;
+      expect(lpBack.progression!.applied, isTrue);
+      expect(rows(iBack, lpBack), used);
+      expect(iBack.nextUpLabel(WeightUnit.kg), 'Leg Press · Set 2 · 10 × 165 kg');
+      expect(iBack.suggestionOf(lpBack)!.plan.applied, isTrue, reason: 'the chip offers Undo, not Use');
+    });
+
+    test('a plan row the lifter took out stays out; a calibration stopped by hand stays stopped', () async {
+      // Reps mode at its top on Pushups: "one more set", applied.
+      await ExerciseRepository(helper.db).insert(const Exercise(
+        id: 'my-push-up',
+        name: 'Push-up',
+        muscleGroup: 'Chest',
+        equipmentType: 'Bodyweight',
+        tracking: ExerciseTracking.bodyweight,
+        isCustom: true,
+      ));
+      library = {for (final e in await ExerciseRepository(helper.db).getAll()) e.id: e};
+      const push = RoutineExercise(
+        id: 'i-push',
+        routineId: 'r1',
+        exerciseId: 'my-push-up',
+        targetSets: 3,
+        targetReps: 20,
+        targetWeight: 0,
+        orderInRoutine: 0,
+        restSeconds: 60,
+        progression: ProgressionRule.linear,
+      );
+      // A chest press never done: a Beginner's calibrates.
+      const chest = RoutineExercise(
+        id: 'i-chest',
+        routineId: 'r1',
+        exerciseId: 'seed-chest-press-machine',
+        targetSets: 3,
+        targetReps: 10,
+        targetWeight: 40,
+        orderInRoutine: 1,
+        restSeconds: 60,
+        progression: ProgressionRule.doubleProgression,
+      );
+      const two = [push, chest];
+      await finished('my-push-up', 0, [20, 20, 20]);
+      final c = await start(level: beginner, routineItems: two, planned: true);
+      final (pu, cp) = (c.exercises[0], c.exercises[1]);
+      expect(pu.rowCount, 4, reason: 'the plan added a set');
+      expect(await c.removeSet(pu, 4)!.saved, isNull);
+      expect(pu.rowCount, 3);
+      // Set 1 of the chest press rated Easy, then set 2's weight set by hand.
+      expect(await c.logRow(cp, row(1))!.saved, isNull);
+      expect(await c.rateLastSet(cp, null, effort: Effort.easy), isNull);
+      final found = cp.progression!.calibration!.weightKg;
+      expect(found, greaterThan(40));
+      c
+        ..focusRow(cp, row(2))
+        ..updateDraft(cp, weight: 60);
+      expect(cp.progression!.calibrating, isFalse);
+      final third = c.rowValues(cp, row(3));
+
+      final back = await reopen(c, level: beginner, routineItems: two, planned: true);
+      final (puBack, cpBack) = (back.exercises[0], back.exercises[1]);
+      expect(puBack.rowCount, 3, reason: 'not the 4th row again');
+      expect(cpBack.progression!.calibration, Calibration(weightKg: found, stopped: true));
+      expect(cpBack.progression!.calibrating, isFalse, reason: 'ratings no longer move it');
+      expect((back.rowValues(cpBack, row(3)).reps, back.rowValues(cpBack, row(3)).weightKg),
+          (third.reps, third.weightKg), reason: 'the typed 60 on set 2 is not kept; the rest is as it was');
+      // Rating set 1 again moves nothing now.
+      expect(await back.rateEntry(cpBack, cpBack.sets.single.id, effort: Effort.easy), isNull);
+      expect(back.rowValues(cpBack, row(3)).weightKg, third.weightKg);
     });
   });
 

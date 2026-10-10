@@ -11,6 +11,7 @@ import 'package:workout_tracker/db/library_seed.dart';
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
 import 'package:workout_tracker/db/seed_data.dart';
 import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/exercise_tracking.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/services/exercise_search.dart';
@@ -346,6 +347,30 @@ void main() {
       expect(BeginnerFriendly.idsIn(const [
         Exercise(id: 'mine', name: 'Mine', muscleGroup: 'Arms', equipmentType: 'Band', isCustom: true),
       ]), isEmpty, reason: 'custom exercises have no level');
+    });
+
+    // The merge of main into p8: applyMetadata writes v6's tracking, factor
+    // and muscles beside the level, mechanic and category the chip reads.
+    test("v6's metadata beside it changes no membership and no Beginner's ranking", () {
+      expect({for (final e in store.all) e.tracking}, ExerciseTracking.values.toSet(),
+          reason: 'the store holds the v6 library');
+      expect(store.all.where((e) => e.primaryMuscles.isNotEmpty), hasLength(greaterThan(800)));
+      final v5 = [
+        for (final e in store.all)
+          e.copyWith(
+              tracking: ExerciseTracking.weightReps,
+              bodyweightFactor: 0,
+              primaryMuscles: const [],
+              secondaryMuscles: const []),
+      ];
+      expect(BeginnerFriendly.idsIn(v5), store.beginnerFriendlyIds);
+      final search = ExerciseSearch(v5);
+      for (final q in ['press', 'plank', 'curl', 'superman']) {
+        expect(
+            search.search(query: q, boost: store.beginnerFriendlyIds).map((e) => e.id),
+            store.search(query: q, beginnerFirst: true).map((e) => e.id),
+            reason: q);
+      }
     });
 
     test('beginnerOnly filters, and combines with the other filters', () {

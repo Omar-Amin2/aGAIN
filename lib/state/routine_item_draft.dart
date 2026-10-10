@@ -27,10 +27,14 @@ import 'training_defaults.dart';
 ///   as its bottom, a fixed count, with no target RPE (3 × 6, 3 × 8, 3 × 5).
 /// - Weight: [lastTopSet]'s (the heaviest working set of the exercise's
 ///   last workout, `TrainingDefaults.lastTopSet`), else a Beginner's
-///   equipment start weight in [unit] (45 lb for a bar in pounds), else 0,
-///   which the KG cell shows and its dialog opens on, selected, for the
+///   equipment start weight in [unit] (45 lb for a bar in pounds; none for
+///   bodyweight reps, holds and cardio by the exercise's v6 tracking), else
+///   0, which the KG cell shows and its dialog opens on, selected, for the
 ///   lifter to type over.
 /// - No progression rule: NULL resolves by level when it runs (§4.1.4).
+/// - No time, distance, set plan or training max (schema v6): the reps
+///   above 0 meet the table's metric CHECK, and the builder shows none of
+///   those columns yet (`TimedSets` is off).
 ///
 /// The one place new-item targets come from (P4 left it for this).
 RoutineExercise newRoutineItem(
@@ -254,12 +258,13 @@ class RoutineItemDraft extends ChangeNotifier {
   }
 
   /// A fixed count, or a new bottom of the range shown read-only (no
-  /// `builderAdvanced`): reps past the top of the range make it a fixed
-  /// count again (the column's CHECK, max ≥ reps).
+  /// `builderAdvanced`): reps at or past the top of the range make it a
+  /// fixed count again (the column's CHECK, max ≥ reps; a top equal to the
+  /// reps is no range, and new reps on it would break the CHECK).
   void setReps(int reps) {
     final max = _repsMax;
     // A top no higher than the bottom was no range to keep.
-    final keptMax = max != null && hasRange && max >= reps ? max : null;
+    final keptMax = max != null && hasRange && max > reps ? max : null;
     if (reps == _reps && keptMax == max) return;
     _reps = reps;
     _repsMax = keptMax;

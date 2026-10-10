@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
+import 'package:workout_tracker/models/set_plan.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/screens/training_settings_screen.dart';
@@ -460,6 +461,56 @@ void main() {
       expect((b['progression'], b['target_rpe'], b['target_reps']), ('rpe', 8.0, 6));
       final c = await stored(app, 'item-curl');
       expect((c['progression'], c['target_rpe'], c['target_reps_max']), ('double', 7.5, 15));
+      semantics.dispose();
+    });
+
+    // The merge of main into p5b, review fixes: progression moves neither
+    // an item with a set plan (P8's 5/3/1) nor one planned by time, so the
+    // card says so instead of offering a rule that would never suggest.
+    testWidgets('an item with a set plan, or planned by time, says why it has no rule; the others keep the row',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      final app = await open(tester, [
+        benchItem().copyWith(
+            progression: () => ProgressionRule.linear,
+            setPlan: () => SetPlan(const [
+                  PlannedSet(reps: 5, percent: 65),
+                  PlannedSet(reps: 5, percent: 75),
+                  PlannedSet(reps: 5, percent: 85, amrap: true),
+                ]),
+            trainingMaxKg: () => 100),
+        const RoutineExercise(
+          id: 'item-crunch',
+          routineId: routineId,
+          exerciseId: 'seed-cable-crunch',
+          targetSets: 3,
+          targetReps: 0,
+          targetWeight: 0,
+          orderInRoutine: 1,
+          targetDurationSeconds: 45,
+        ),
+        const RoutineExercise(
+          id: 'item-curl',
+          routineId: routineId,
+          exerciseId: 'seed-bicep-curl',
+          targetSets: 2,
+          targetReps: 10,
+          targetWeight: 5,
+          orderInRoutine: 2,
+        ),
+      ]);
+      const crunch = 'Cable Crunch';
+      expect(find.descendant(of: builderCard(bench), matching: find.text('Progression: follows its set plan')),
+          findsOneWidget);
+      expect(find.bySemanticsLabel('Progression for $bench: follows its set plan'), findsOneWidget);
+      expect(inCard(bench, RegExp(r'^Progression for .*, change$')), findsNothing, reason: 'nothing to pick');
+      expect(find.descendant(of: builderCard(crunch), matching: find.text('Progression: none for timed sets yet')),
+          findsOneWidget);
+      expect(inCard(curl, 'Progression for $curl: Auto, change'), findsOneWidget);
+      await save(tester);
+      final b = await stored(app, 'item-bench');
+      expect((b['progression'], b['training_max_kg']), ('linear', 100.0), reason: 'kept as stored');
+      expect(b['set_plan'], isNotNull);
       semantics.dispose();
     });
   });

@@ -33,7 +33,7 @@ import 'package:workout_tracker/db/repositories/profile_repository.dart';
 import 'package:workout_tracker/db/repositories/program_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
-import 'package:workout_tracker/main.dart' show appProviders, startCloudAfterFirstFrame;
+import 'package:workout_tracker/main.dart' show appProviders, linkRestSoundToSettings, startCloudAfterFirstFrame;
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/goal.dart';
 import 'package:workout_tracker/models/routine.dart';
@@ -57,6 +57,7 @@ import 'package:workout_tracker/services/file_sharer.dart';
 import 'package:workout_tracker/services/import/import_service.dart';
 import 'package:workout_tracker/services/legacy_auth_migration.dart';
 import 'package:workout_tracker/services/photo_service.dart';
+import 'package:workout_tracker/services/rest_sounds.dart';
 import 'package:workout_tracker/services/routine_share.dart';
 import 'package:workout_tracker/services/screen_awake.dart';
 import 'package:workout_tracker/services/temporary_files.dart';
@@ -104,7 +105,7 @@ class FakeRestAlerts implements RestAlerts {
   String? pendingExercise;
 
   /// The lock-screen countdown wanted now, and every change to it
-  /// (`show 90s Resting · Back Squat`, `hide`).
+  /// (`show 90s Resting · Back Squat`, `note All sets done`, `hide`).
   RestOngoing? ongoing;
   final ongoingCalls = <String>[];
 
@@ -169,7 +170,12 @@ class FakeRestAlerts implements RestAlerts {
   void setOngoing(RestOngoing? ongoing) {
     if (ongoing == this.ongoing) return;
     this.ongoing = ongoing;
-    ongoingCalls.add(ongoing == null ? 'hide' : 'show ${_ahead(ongoing.endsAt).inSeconds}s ${ongoing.title}');
+    final endsAt = ongoing?.endsAt;
+    ongoingCalls.add(switch (ongoing) {
+      null => 'hide',
+      _ when endsAt == null => 'note ${ongoing.title}',
+      _ => 'show ${_ahead(endsAt).inSeconds}s ${ongoing.title}',
+    });
   }
 
   @override
@@ -204,6 +210,52 @@ class FakeRestAlerts implements RestAlerts {
   Future<bool> wasLate(DateTime endsAt) async {
     lateChecks.add(endsAt);
     return late;
+  }
+
+  final _actions = StreamController<RestAction>.broadcast();
+
+  @override
+  Stream<RestAction> get actions => _actions.stream;
+
+  /// A lock-screen button's tap reaches the app's main isolate, as the
+  /// port would hand it over. Whether anybody listened (`LiveWorkout`).
+  bool tap(RestAction action) {
+    final heard = _actions.hasListener;
+    _actions.add(action);
+    return heard;
+  }
+
+  /// A tap on button [kind] of the lock-screen countdown on show now (its
+  /// payload), at [at] (now by default). Fails when the countdown isn't up
+  /// or doesn't offer it.
+  RestAction tapOngoing(RestActionKind kind, {DateTime? at}) {
+    final shown = ongoing;
+    if (shown == null) throw StateError('No lock-screen countdown is up');
+    if (!shown.actions.any((a) => a.$1 == kind)) throw StateError('The countdown has no ${kind.id}');
+    final action = RestAction(kind: kind, target: shown.target!, at: at ?? clock.now());
+    tap(action);
+    return action;
+  }
+
+  /// The sound the alerts were last given ([setSound]), and every change.
+  RestAlertSound sound = RestAlertSound.fallback;
+  final soundCalls = <RestAlertSound>[];
+
+  @override
+  void setSound(RestAlertSound sound) {
+    if (sound == this.sound) return;
+    this.sound = sound;
+    soundCalls.add(sound);
+  }
+
+  /// Every sound played by Settings' picker, and whether it could play.
+  final previews = <RestAlertSound>[];
+  bool previewPlays = true;
+
+  @override
+  Future<bool> previewSound(RestAlertSound sound) async {
+    previews.add(sound);
+    return previewPlays;
   }
 }
 
@@ -710,7 +762,8 @@ Future<AppHarness> pumpApp(
   final photos = PhotoService.forTesting(documents, imagePicker);
   final alerts = FakeRestAlerts();
   final sessionRepo = sessionRepository?.call(db) ?? SessionRepository(db);
-  await sessionRepo.pruneEmptySessions();
+  // As `main` prunes: a workout a lock-screen set waits for stays.
+  await sessionRepo.pruneEmptySessions(keep: await RestStore(sharedPrefs).workoutsAwaitingSet());
   await sessionRepo.purgeDeleted();
   // Onboarded first, so [seed] data is a current lifter's, not a legacy
   // install's.
@@ -721,7 +774,7 @@ Future<AppHarness> pumpApp(
   final settings = SettingsController(sharedPrefs, training: training);
   final library = LibraryStore(exerciseRepository?.call(db) ?? ExerciseRepository(db), photos);
   final routines = RoutineStore(RoutineRepository(db), programs: programRepository?.call(db));
-  final history = HistoryStore(sessionRepo);
+  final history = HistoryStore(sessionRepo, awaitingSet: await settings.rest.workoutsAwaitingSet());
   final goals = GoalStore(goalRepository?.call(db) ?? GoalRepository(db));
   // Read when called, so they follow a FakeClock the test runs under.
   DateTime now() => clock.now();
@@ -787,6 +840,9 @@ Future<AppHarness> pumpApp(
   final picker = FakeDocumentPicker();
   final importer = importService?.call(db) ?? ImportService(db, runInBackground: runInPlace);
   final screenAwake = FakeScreenAwake();
+  // As `main` links them: the alerts follow Settings' sound.
+  final unlinkSound = linkRestSoundToSettings(settings, alerts);
+  addTearDown(unlinkSound);
 
   startCloudAfterFirstFrame(pro: pro, account: account);
   await tester.pumpWidget(MultiProvider(

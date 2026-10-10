@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
+import '../models/body_measurement.dart';
 import '../models/experience_level.dart';
 import '../models/goal.dart';
 import '../models/import_batch.dart';
@@ -18,6 +19,7 @@ import '../state/favorites_store.dart';
 import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
 import '../utils/units.dart';
+import 'repositories/body_measurement_repository.dart';
 import 'repositories/exercise_repository.dart';
 import 'repositories/goal_repository.dart';
 import 'repositories/routine_repository.dart';
@@ -50,6 +52,10 @@ class DemoSeeder {
   /// weekly goal, which the days slider then moves) at a gym.
   static const daysPerWeek = 4;
   static const equipment = EquipmentAccess.gym;
+
+  /// The demo lifter's body weight (kg), oldest first, two weeks apart; the
+  /// last is this morning's.
+  static const weighIns = [82.4, 82.0, 81.6, 81.1];
 
   /// Seeds an empty database and returns true; returns false, changing
   /// nothing, once there are routines. With [settings] and [training], the
@@ -263,6 +269,20 @@ class DemoSeeder {
         type: GoalType.targetOneRepMax,
         targetValue: 140,
         targetExerciseId: 'seed-back-squat'));
+
+    // A weigh-in every other week, drifting down, so the body-weight
+    // history (and bodyweight volume, logging.md §17) has something to
+    // show. No random calls, so the demo's numbers stay the same.
+    final body = BodyMeasurementRepository(_db);
+    for (final (i, kg) in weighIns.indexed) {
+      final day = today.subtract(Duration(days: (weighIns.length - 1 - i) * 14));
+      await body.insert(BodyMeasurement(
+        id: _uuid.v4(),
+        kind: MeasurementKind.weight,
+        value: kg,
+        measuredAt: DateTime(day.year, day.month, day.day, 7, 30),
+      ));
+    }
 
     if (favorites != null) {
       for (final id in favoriteIds) {

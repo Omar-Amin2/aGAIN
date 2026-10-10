@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 import '../../models/program.dart';
 import '../../models/routine.dart';
 import '../../models/routine_exercise.dart';
+import '../schema.dart';
 import 'routine_repository.dart';
 
 /// One day of a program as it is enrolled: the routine and its items.
@@ -50,7 +51,9 @@ class ProgramRepository {
   /// Anything that fails (a missing exercise, a CHECK) rolls all of it
   /// back: the old program keeps running and no routine is half there. The
   /// routines' own `programId`, `programDay`, `createdAt` and `position`
-  /// are replaced; items must belong to their day's routine.
+  /// are replaced; items must belong to their day's routine. A blank day
+  /// name throws an [ArgumentError] before anything is written
+  /// ([Schema.dartChecks], as `RoutineRepository.save`).
   Future<void> enroll(Program program, List<ProgramDay> days) {
     assert(program.isActive, 'A program starts running');
     assert(
@@ -58,6 +61,9 @@ class ProgramRepository {
         "Every item must belong to its day's routine");
     final at = program.startedAt.millisecondsSinceEpoch;
     return _db.transaction((txn) async {
+      for (final (routine, _) in days) {
+        Schema.checkRow(RoutineRepository.routines, {'name': routine.name});
+      }
       // MAX: an old program "started" later than this one (a clock that
       // moved) still ends no earlier than it began (the CHECK).
       await txn.rawUpdate(

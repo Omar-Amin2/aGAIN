@@ -5,10 +5,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/exercise_tracking.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/set_plan.dart';
 import 'package:workout_tracker/services/next_time.dart';
 import 'package:workout_tracker/services/progression_service.dart';
 import 'package:workout_tracker/services/session_planner.dart';
@@ -226,6 +228,76 @@ void main() {
       repo.saves = 0;
       expect(await NextTime.save(store, _routine, updates), isEmpty, reason: 'already there');
       expect(repo.saves, 0);
+    });
+  });
+
+  // The merge of main into p5b: P8's schema v6 columns on the routine's
+  // items. A Beginner's targets that follow "Next time" move the weight
+  // only, so every v6 column stays as stored, and the rows still meet v6's
+  // CHECKs; an item planned by time, or by a set plan, has no plan and no
+  // target to move.
+  group('v6 items', () {
+    const plank = Exercise(
+        id: 'fedb-Plank',
+        name: 'Plank',
+        muscleGroup: MuscleGroups.core,
+        equipmentType: 'Bodyweight',
+        tracking: ExerciseTracking.duration);
+    final library = {..._library, plank.id: plank};
+    final fiveThreeOne = SetPlan(const [
+      PlannedSet(reps: 5, percent: 65),
+      PlannedSet(reps: 5, percent: 75),
+      PlannedSet(reps: 5, percent: 85, amrap: true),
+    ]);
+    // Reps and a time on one item, and a training max with no plan.
+    final press = _item(_legPress, 0).copyWith(targetDurationSeconds: () => 40, trainingMaxKg: () => 120);
+    final curl = _item(_curl, 1, kg: 10);
+    final hold = _item(plank, 2, reps: 0, max: null, kg: 0).copyWith(targetDurationSeconds: () => 45);
+    final bench = _item(_bench, 3, reps: 5, max: null, kg: 60)
+        .copyWith(setPlan: () => fiveThreeOne, trainingMaxKg: () => 100);
+    final items = [press, curl, hold, bench];
+
+    test('the weight moves, every other column stays, and the rows are v6 rows', () async {
+      final db = await openTestDatabase(library: bundledLibrary);
+      final repo = RoutineRepository(db.db);
+      final store = RoutineStore(repo);
+      await store.save(_routine, items);
+      final before = {for (final i in store.itemsFor('r')) i.id: i.toMap()};
+
+      final plans = SessionPlanner.plan(
+        items: store.itemsFor('r'),
+        library: library,
+        history: {
+          _legPress.id: _done(_legPress, 'today', 40, [12, 12, 12]),
+          _curl.id: _done(_curl, 'today', 10, [12, 12, 12]),
+          plank.id: _done(plank, 'today', 0, [1, 1, 1]),
+          _bench.id: _done(_bench, 'today', 65, [5, 5, 8]),
+        },
+        settings: ProgressionSettings.preset(ExperienceLevel.beginner),
+        now: _now,
+      );
+      expect(plans.keys, unorderedEquals([press.id, curl.id]),
+          reason: 'none for the hold planned by time, nor for the 5/3/1 bench');
+      final entries = NextTime.entries(items: store.itemsFor('r'), plans: plans, sessionId: 'today');
+      final updates = NextTime.targetUpdates(entries);
+      expect(updates, [
+        TargetUpdate(itemId: press.id, exerciseId: _legPress.id, fromKg: 40, toKg: 45),
+        TargetUpdate(itemId: curl.id, exerciseId: _curl.id, fromKg: 10, toKg: 12.5),
+      ]);
+
+      expect(await NextTime.save(store, _routine, updates), updates);
+      final fresh = RoutineStore(repo);
+      await fresh.load();
+      final after = {for (final i in fresh.itemsFor('r')) i.id: i.toMap()};
+      expect(after[press.id], {...before[press.id]!, 'target_weight': 45.0});
+      expect([after[press.id]!['target_duration_seconds'], after[press.id]!['training_max_kg']], [40, 120.0]);
+      expect(after[curl.id], {...before[curl.id]!, 'target_weight': 12.5});
+      expect(after[hold.id], before[hold.id], reason: 'reps 0 and 45 s, untouched');
+      expect(after[bench.id], before[bench.id], reason: 'the plan and its training max, untouched');
+
+      expect(await NextTime.save(fresh, _routine, updates, undoing: true), updates);
+      await fresh.load();
+      expect({for (final i in fresh.itemsFor('r')) i.id: i.toMap()}, before);
     });
   });
 }

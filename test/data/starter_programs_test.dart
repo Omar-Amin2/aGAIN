@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/config/rest_limits.dart';
+import 'package:workout_tracker/config/training_limits.dart';
 import 'package:workout_tracker/data/beginner_friendly.dart';
 import 'package:workout_tracker/data/bundled_demos.dart';
 import 'package:workout_tracker/data/form_cues.dart';
@@ -14,6 +15,7 @@ import 'package:workout_tracker/data/swap_groups.dart';
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/exercise_tracking.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/services/demo_service.dart';
 import 'package:workout_tracker/services/program_installer.dart';
@@ -259,6 +261,42 @@ void main() {
     expect(store.programs, hasLength(programs.length));
     expect(store.programs.where((p) => p.isActive), hasLength(1), reason: 'each ended the last');
     expect(store.activeProgram?.templateId, programs.last.id);
+  });
+
+  // The merge of main into p8: schema v6 gives every library exercise a
+  // tracking. A template prescribes reps, so each of its exercises must be
+  // logged by reps, and each installed item meets v6's CHECKs by reps alone.
+  test("every starter exercise is logged by reps (v6's tracking), and its items need no time "
+      'or distance', () async {
+    final ids = {
+      for (final (_, _, i) in rows()) i.exerciseId,
+      ...StarterPrograms.harderVariant.keys,
+      ...StarterPrograms.harderVariant.values,
+    };
+    for (final id in ids) {
+      expect(library[id]!.tracking.usesReps, isTrue, reason: '$id is ${library[id]!.tracking}');
+    }
+    expect(library['fedb-Superman']!.tracking, ExerciseTracking.bodyweight,
+        reason: "filed as a stretch, done for reps (B3's 2 × 8–15)");
+    // A swap to a hold would need a time target (P5b's Switch exercise).
+    expect([for (final id in SwapGroups.ids) if (!library[id]!.tracking.usesReps) id],
+        ['fedb-Plank']);
+
+    for (final t in programs) {
+      await ProgramInstaller(routines: store, findExercise: (id) => library[id])
+          .install(t, WeightUnit.lb);
+    }
+    final items = [for (final r in store.routines) ...store.itemsFor(r.id)];
+    expect(items, hasLength(rows().length));
+    for (final i in items) {
+      expect(i.targetReps, greaterThan(0), reason: i.exerciseId);
+      expect([i.targetDurationSeconds, i.targetDistanceM, i.setPlan, i.trainingMaxKg],
+          [null, null, null, null], reason: i.exerciseId);
+      // Bodyweight reps start at no weight, in either unit.
+      if (!TrainingLimits.movesByWeight(library[i.exerciseId]!)) {
+        expect(i.targetWeight, 0, reason: i.exerciseId);
+      }
+    }
   });
 
   test('harder variants step up within bodyweight work', () {

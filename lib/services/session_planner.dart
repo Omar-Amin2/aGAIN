@@ -92,6 +92,12 @@ class ExercisePlan {
       ? _copy(calibration: Calibration(weightKg: calibration!.weightKg, stopped: true))
       : this;
 
+  /// [edited] as it was before the workout was reopened: stopped at
+  /// [weightKg], the weight it had found then (`PlanChoice`). Nothing for a
+  /// plan that doesn't calibrate.
+  ExercisePlan stoppedAt(double? weightKg) =>
+      calibration == null ? this : _copy(calibration: Calibration(weightKg: weightKg, stopped: true));
+
   /// [set] (logged in this workout) was rated [effort]. While calibrating
   /// and for a working set of this exercise, the next sets start at
   /// [SessionPlanner.calibrate]'s weight; otherwise nothing changes.

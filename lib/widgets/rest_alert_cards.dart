@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../config/app_info.dart';
 import '../services/nudge_queue.dart';
@@ -266,11 +267,21 @@ class BatteryTip {
 /// appears, and it is the day's one nudge.
 ///
 /// [manufacturer] narrows the tips to the phone's maker; the app reads no
-/// device info yet, so all of them show.
+/// device info yet, so all of them show. Below them, on Android, a link to
+/// dontkillmyapp.com ([dontKillMyAppUrl]), which keeps the steps for every
+/// maker up to date (roadmap §3.12, waiting for `url_launcher` until P7).
 class LateRestAlertsCard extends StatefulWidget {
-  const LateRestAlertsCard({super.key, this.manufacturer});
+  const LateRestAlertsCard({super.key, this.manufacturer, this.openUrl});
 
   final String? manufacturer;
+
+  /// Opens a web page in the browser; `url_launcher` unless a test says
+  /// otherwise. Returns whether it opened.
+  final Future<bool> Function(Uri url)? openUrl;
+
+  /// The guide to the battery settings that hold alarms back, phone by
+  /// phone.
+  static final dontKillMyAppUrl = Uri.parse('https://dontkillmyapp.com/');
 
   @override
   State<LateRestAlertsCard> createState() => _LateRestAlertsCardState();
@@ -326,6 +337,17 @@ class _LateRestAlertsCardState extends State<LateRestAlertsCard> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _openGuide() async {
+    final open = widget.openUrl ?? (u) => launchUrl(u, mode: LaunchMode.externalApplication);
+    var opened = false;
+    try {
+      opened = await open(LateRestAlertsCard.dontKillMyAppUrl);
+    } catch (e) {
+      debugPrint('Couldn\'t open dontkillmyapp.com: $e');
+    }
+    if (!opened && mounted) showSnack(context, 'Couldn\'t open dontkillmyapp.com. Try it in your browser.');
   }
 
   @override
@@ -392,6 +414,20 @@ class _LateRestAlertsCardState extends State<LateRestAlertsCard> {
                   style: small,
                 ),
               ),
+            const SizedBox(height: AppSpacing.xs),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _openGuide,
+                style: TextButton.styleFrom(
+                  foregroundColor: p.accentText,
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(48, 48),
+                ),
+                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                label: const Text('Other phones: dontkillmyapp.com'),
+              ),
+            ),
           ],
         ],
       ),

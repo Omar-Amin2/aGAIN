@@ -17,11 +17,16 @@ class SetEntry {
     this.loggedAt,
     this.occurrence = 0,
     this.supersetGroup,
+    this.durationSeconds,
+    this.distanceM,
   }) : assert(effort == null || rpe == null, 'A set is rated with RPE or effort, not both');
 
   final String id;
   final String sessionId;
   final String exerciseId;
+
+  /// 0 for a hold or a distance ([durationSeconds], [distanceM]): a set
+  /// measures reps, a time or a distance (the table's metric CHECK).
   final int actualReps;
 
   /// Kilograms.
@@ -51,6 +56,20 @@ class SetEntry {
   /// for a straight set.
   final int? supersetGroup;
 
+  /// How long a hold or a cardio set took, in seconds (logging.md §14);
+  /// null when it wasn't timed. [toMap] writes 0 as null: the column holds
+  /// a time above 0 or none, so "not timed" is stored one way.
+  final int? durationSeconds;
+
+  /// A cardio set's distance, always in meters; null without one (0 is
+  /// written as null, as for [durationSeconds]).
+  final double? distanceM;
+
+  /// Whether it measured something the table accepts: reps, a time or a
+  /// distance above 0 (the metric CHECK).
+  bool get hasMetric =>
+      actualReps > 0 || (durationSeconds ?? 0) > 0 || (distanceM ?? 0) > 0;
+
   /// Reps × weight, whatever the set's type.
   double get volume => actualReps * actualWeight;
 
@@ -71,6 +90,8 @@ class SetEntry {
     DateTime? Function()? loggedAt,
     int? occurrence,
     int? Function()? supersetGroup,
+    int? Function()? durationSeconds,
+    double? Function()? distanceM,
   }) =>
       SetEntry(
         id: id,
@@ -86,6 +107,8 @@ class SetEntry {
         loggedAt: loggedAt != null ? loggedAt() : this.loggedAt,
         occurrence: occurrence ?? this.occurrence,
         supersetGroup: supersetGroup != null ? supersetGroup() : this.supersetGroup,
+        durationSeconds: durationSeconds != null ? durationSeconds() : this.durationSeconds,
+        distanceM: distanceM != null ? distanceM() : this.distanceM,
       );
 
   Map<String, Object?> toMap() => {
@@ -102,10 +125,13 @@ class SetEntry {
         'logged_at': loggedAt?.millisecondsSinceEpoch,
         'occurrence': occurrence,
         'superset_group': supersetGroup,
+        'duration_seconds': durationSeconds == 0 ? null : durationSeconds,
+        'distance_m': distanceM == 0 ? null : distanceM,
       };
 
   /// Reads a row. A row holding both an RPE and an effort (only possible by
-  /// writing SQL by hand) keeps the RPE.
+  /// writing SQL by hand) keeps the RPE. Rows from before v6 have no time
+  /// or distance.
   factory SetEntry.fromMap(Map<String, Object?> m) {
     final rpe = (m['rpe'] as num?)?.toDouble();
     return SetEntry(
@@ -124,6 +150,8 @@ class SetEntry {
           : DateTime.fromMillisecondsSinceEpoch(m['logged_at'] as int),
       occurrence: m['occurrence'] as int? ?? 0,
       supersetGroup: m['superset_group'] as int?,
+      durationSeconds: (m['duration_seconds'] as num?)?.toInt(),
+      distanceM: (m['distance_m'] as num?)?.toDouble(),
     );
   }
 }

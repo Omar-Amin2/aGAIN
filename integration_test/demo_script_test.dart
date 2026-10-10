@@ -286,8 +286,15 @@ void main() {
       await _t.tap(log);
       await _settle(const Duration(seconds: 1));
       expect(label(), 'Log set 3');
-      // The rest presets are ChoiceChips (the effort chips are P3's).
-      await _t.tap(find.bySemanticsLabel(RegExp(r'^Rest \d+:\d\d, change')).first);
+      // The rest presets are ChoiceChips (the effort chips are P3's). The
+      // card's rest row is brought to the middle of the list first: on a
+      // shorter phone (the iPhone Air's 912 dp) the next card's row sits
+      // under the dock and its rest bar, and `ensureVisible`'s top would
+      // put it under the workout's header.
+      final rest = find.bySemanticsLabel(RegExp(r'^Rest \d+:\d\d, change')).first;
+      await Scrollable.ensureVisible(_t.element(rest), alignment: 0.5);
+      await _settle();
+      await _t.tap(rest);
       await _settle(const Duration(seconds: 1));
       expect(find.byType(ChoiceChip), findsWidgets);
       await _t.tap(find.text('Done'));

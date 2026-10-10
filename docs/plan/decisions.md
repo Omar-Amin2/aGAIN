@@ -6446,6 +6446,1262 @@ and each was looked over. There was no overflow or clipped text. The switch shee
 phone's settings" line is the simulator's: the tests answer the OS prompt before launch, so
 notifications were never allowed. Nothing needed fixing.
 
+---
+
+## P8 (data), chunk p8a1-schema-v6: the v5→v6 migration
+
+Built in the `p8` worktree on `merged-p4a`. The data layer only: no screen reads the new
+columns yet (the models, the library's muscles and tracking, the Measures screen and the
+rest of P8 come in later chunks), and p4 and p5 are finishing in other worktrees, so
+screens, models and `library_seed.dart` are untouched and the repository edits are one
+guard line each.
+
+- **The registry now versions what a rebuild changes.** `ColumnDef.sqlBefore` keeps a
+  column's SQL from before the rebuild that changed it (`actual_reps` and `target_reps`
+  were `> 0` up to v5), and `TableCheck(sql, since)` dates table constraints (the two
+  metric CHECKs are `since: 6`). `Schema.create(5)` is still the frozen v5 DDL, statement
+  by statement, and `create(6)` is a fresh install. A column may change, and a table
+  CHECK be added after its table, only at a version listed in the table's `rebuilds`; a
+  test checks both.
+- **v6 is: `body_measurements`, six `ADD COLUMN`s on `exercises`, then two rebuilds.**
+  `Schema.rebuilds(6)` generates, for `routine_exercises` and then `set_entries`:
+  `CREATE TABLE <t>__v6` at the v6 shape; `INSERT OR IGNORE INTO <t>__v6 (rowid, <cols>)
+  SELECT rowid, <cols> FROM <t> WHERE <every REFERENCES resolves> ORDER BY rowid`, with
+  the columns the old and new tables share; `DROP TABLE <t>`; `ALTER TABLE <t>__v6
+  RENAME TO <t>`; the table's indexes. Rowids are copied too, so rowid order (History's
+  set order, a backup's row order) is exactly as it was, gaps included.
+  `test/db/fixtures/schema_v6.dart` freezes the fresh install and `migrations[6]`.
+- **SQLite judges which rows fit, rather than a copy of its rules.** The roadmap's
+  "copy the rows where the v6 CHECKs hold" is `INSERT OR IGNORE`: on every SQLite
+  (Android 5's included) OR IGNORE skips a row that breaks a NOT NULL or CHECK, so the
+  rules aren't parsed out of the DDL into a WHERE that could drift from it. It doesn't
+  cover foreign keys, which would abort the upgrade instead, so the WHERE drops rows that
+  point at nothing (`col IS NULL OR col IN (SELECT id FROM parent)`). `DatabaseHelper`
+  counts each rebuilt table before and after, logs any difference (`debugPrint`) and
+  reports it as `DatabaseHelper.upgradeReport.skippedRows`. Only v1-era rows can be left
+  out (v2 and later had the CHECKs): RPE 11, a negative weight, set number 0, an orphan.
+  They're dropped, not salvaged (logging.md's old draft nulled a bad RPE): the roadmap
+  says skip and count, and per-column salvage rules would be a second rulebook.
+- **Why `exercises`, `routines` and `workout_sessions` are not rebuilt.** sqflite runs
+  `onUpgrade` inside a transaction, where `PRAGMA foreign_keys = OFF` does nothing. A
+  `DROP TABLE` then runs an implicit `DELETE`: dropping `workout_sessions` would cascade
+  into every set, dropping `routines` into every routine item, and dropping `exercises`
+  is refused while anything uses one. `PRAGMA defer_foreign_keys` defers violations, not
+  actions, so it doesn't help. A test shows both inside a transaction. `set_entries` and
+  `routine_exercises` are leaves: nothing references them, so their DROP fires nothing. A
+  registry test fails if a rebuilt table is ever referenced, and a test upgrades a v5
+  phone with about 2,600 sets and 350 items (random ids, rowid gaps) and compares every
+  row of every table, rowid included. If a parent ever needs a rebuild, foreign keys must
+  go off before the transaction (sqflite's `onConfigure`, outside it); nothing needs that
+  now.
+- **The three CHECKs v1-origin parents lack are held in Dart (`Schema.dartChecks`):**
+  a non-blank `exercises.name` and `routines.name`, and `workout_sessions.duration_seconds
+  >= 0`. v6's data step repairs stored rows that break them (to "Unnamed exercise",
+  "Unnamed routine" and 0), counted in `upgradeReport.repairedRows`, so a v1-origin
+  phone's backup or later sync fits a fresh install. The repositories' writes
+  (`ExerciseRepository.insert` and `updateCustom`, `RoutineRepository.save`,
+  `SessionRepository.insertSession` and `finishSession`) call `Schema.checkRow` and throw
+  an `ArgumentError` on every install. Before, a fresh install threw a
+  `DatabaseException` from the CHECK; the UI never sends these values. A backup's rows go
+  through the same check in `prepare`, so a bad row is refused before the safety copy,
+  and a v5 backup's rows are repaired first, as the migration does. The Dart test of the
+  name mirrors SQLite's `trim`, which strips only spaces (a name of a tab passes both).
+  The importer writes its own rows, but it already trims names (with a fallback) and
+  clamps durations to 0 or more. The gap test now lists exactly these three and must
+  equal `dartChecks`, so the gap can't grow unnoticed.
+- **v1-origin installs now restrict deleting a used exercise.** The rebuild gives the
+  two `exercise_id` foreign keys v1 declared without `ON DELETE` the registry's
+  `RESTRICT`, so the v1 → latest parity test no longer needs an exception. v1, v3, v4 and
+  v5 → latest all match a fresh install (v3, v4 and v5 down to the stored SQL).
+  `storedSql` drops the quotes SQLite puts round a renamed table's name
+  (`CREATE TABLE "set_entries"`); they don't change the name.
+- **Columns.** Names and types are those of `sync_schema.dart`'s `since: 6` fields (its
+  coverage test now checks them against the live schema). `tracking` is `NOT NULL
+  DEFAULT 'weightReps'` with a CHECK on logging.md §2.6's five kinds (`weightReps`,
+  `bodyweight`, `assisted`, `duration`, `cardio`). Because `exercises` can't be rebuilt in
+  the upgrade transaction, that list, like `unit_override IN ('kg','lb')`, is fixed
+  unless a later migration rebuilds the table outside it: flagged for the owner, as a
+  kind like Hevy's "weight and distance" (a carry) would need that. `bodyweight_factor
+  REAL NOT NULL DEFAULT 0` (0 to 1) and `load_count INTEGER NOT NULL DEFAULT 1` (1 or 2)
+  are as logging.md §2.3: the defaults change no volume. `duration_seconds`,
+  `distance_m` and the two routine targets CHECK `> 0`, as logging.md §2.3 has them
+  (this chunk first had `>= 0`; changed in review, see "P8 (data), review fixes"); the
+  metric CHECKs require reps, a time or a distance above 0. `training_max_kg` is `> 0`.
+  `set_plan` and the muscle lists are JSON read by Dart (no JSON1). `body_measurements`
+  and `idx_body_measurements_kind_date` are logging.md §2.3's DDL as written.
+- **The profile's body weight becomes the first weight measurement**, dated now
+  (`clock.now()`) with a UUID v4. It's an `INSERT OR IGNORE`, so the measurement's own
+  CHECK (`value < 1000`; the profile only needs above 0) decides, and a refused weight is
+  logged instead of failing the upgrade. `user_profile` is left as it is: Settings reads
+  it until the Measures chunk.
+- **Backups.** `body_measurements` travels. `DatabaseBackupSection.upgrades[6]` brings a
+  v5 backup's rows to v6 the way the migration does: the Dart-check repairs, and the
+  profile weight as a measurement, dated when the backup was made (`BackupRowUpgrade` now
+  gets that date). Its id is a UUID v5 of that date, so merging the same backup twice adds
+  it once. `BackupTables.libraryColumns` gains `tracking`, `bodyweight_factor` and the two
+  muscle lists, which the library writes (logging.md §2.4); `load_count` (per dumbbell)
+  and `unit_override` are the lifter's and are copied onto library rows like notes. The
+  sync registry marks `load_count` library-only (`customOnly`), so P9 won't sync that
+  toggle for a library dumbbell exercise although a backup carries it: flagged for P9. A
+  v5 backup from a v1-origin phone that holds a row the rebuild would skip (RPE 11) is
+  still refused as a whole, as a fresh v5 phone refused it: a restore never drops rows
+  silently.
+- **Erase and sync.** "Erase all data" empties `body_measurements` through the registry
+  (its test now fills it). `SyncSchema.localOnlyTables` lists it until P9, which syncs it
+  behind the separate body-data consent (money.md §3.9).
+- **Models untouched.** `RoutineRepository.save` updates only the model's columns, so a
+  set plan or timed target written elsewhere survives an edit through the builder
+  (`database_test`). Two tests that compared a whole stored row with `toMap()`
+  (`database_test`, `routine_builder_roundtrip_test`) now also require the columns the
+  model doesn't carry yet to be NULL.
+
+**Tests.** `migration_test.dart`: parity v5 → latest, and v1 → latest with no exception;
+the v6 freeze (`create(5)` and `create(6)` statement by statement, `migrations[6]`); the
+registry rules (changes only at a rebuild, rebuilt tables are leaves, the copy's column
+list); every column of a v5 row kept, with the v6 defaults and a clean report; the large
+rebuild; v1 rows left out and counted (6 sets, 5 items) with order kept; foreign keys and
+cascades on every origin; every new CHECK accepting and refusing on every origin; the
+profile weight step (copied, none, height only, 1200 kg); the Dart checks (repairs,
+repository refusals on v1-origin and fresh, SQLite's trim); and the cascade a parent's
+DROP would cause. `backup_service_test.dart`: `_fill` covers every v6 column and table; a
+v5 backup restores (upgraded rows, repaired name, the weight measurement, merged twice
+adds it once); no measurement without a usable weight; library versus lifter columns; a
+blank name refused. Also `data_eraser_test` and `sync_schema_test`.
+
+## P8 (data), chunk p8a2-metadata-models-import: what reads and writes the v6 data
+
+Built on p8a1 in the `p8` worktree. No new screens: the models, the library metadata,
+the repositories and every path that maps rows now carry the v6 columns. The only UI
+edit is one argument in the shared-routine sheet (and, since the review, a renamed count
+on the import screen). The review put every write of a set or target without reps
+behind `TimedSets` (off) until the tracking UI lands: see "P8 (data), review fixes".
+
+- **The asset carries `tracking`, `bwFactor`, `loadCount`, `primary` and `secondary`**
+  on every library row and seed (logging.md §2.5's keys), and nothing else changed: the
+  asset with those five keys removed is the previous asset byte for byte, and
+  `library_seed_test` checks its SHA-256, so every id and earlier field is pinned. 866
+  rows and 10 seeds, as before; 808 KB became 901 KB. Tracking: weightReps 632,
+  duration 129, bodyweight 101, cardio 13, assisted 1. Factors: 1.0 on 21 rows, 0.65 on
+  21, 0 elsewhere (after the review's name fix: "Pull Ups", "Chin(s)", "Push Up"). Where
+  the data contradicted §2.5's rules, the data won:
+  - pull-ups, chin-ups, dips, muscle-ups and push-ups that the dataset files under
+    equipment `other` or none (rings, bars, a ball) are bodyweight too; the rule's
+    `body only` alone left Ring Dips, Muscle Up and Parallel Bar Dip as weight × reps;
+  - a factor only means something for bodyweight and assisted tracking (VolumeRules
+    reads it nowhere else), so a name match on a loaded lift gets 0: Jerk Dip Squat
+    (a barbell lift) and Dip Machine would have shown "counts 100% of your body
+    weight";
+  - Isometric Wipers left the hold list (its instructions count repetitions) and Side
+    Bridge, a side plank, joined it;
+  - nine dataset rows list a primary muscle again as secondary; the importer lists it
+    once, so P8's hard sets per muscle can't count it twice;
+  - `loadCount` is 1 everywhere: §17.3's default, so no total changes. The asset
+    carries it for the rows `applyTo` inserts; nothing else reads it from the asset.
+- **`applyMetadata` stays the one metadata method** (roadmap Appendix A). The v6 part is
+  `LibrarySeed.profiles` (tracking, factor, muscles by id, library rows and seeds), kept
+  apart from `Exercise` so a row the asset has no v6 keys for (an older asset) writes no
+  v6 column and erases nothing, as v4's rule does for level. Each row is one UPDATE of
+  the v4 and v6 columns, `WHERE id = ? AND is_custom = 0`. It never writes `load_count`
+  or `unit_override`: they are the lifter's, as p8a1's backup split already says. A
+  tracking this build doesn't know (a newer importer) is no profile rather than a value
+  the CHECK refuses, which would fail the whole batch; a factor outside 0–1 is clamped.
+  `assetVersion` is 2. A v5 phone upgrading gets the metadata from `refresh` on its
+  first launch (the migration applies the library only from before v4); a fresh
+  install and "Erase all data" get it from `addSeedRows`; the 10 core seeds keep no
+  muscles in `seed_data.dart` and take them from the asset like level.
+  `bodyweight_factor` is library-owned on library rows (applyMetadata writes it, backups
+  and sync treat it as the library's); the review decided §17.2's chips accordingly (see
+  "P8 (data), review fixes").
+- **Models.** `ExerciseTracking` (`lib/models/exercise_tracking.dart`): the five CHECK
+  names as `dbName`, unknown values null (readers fall back to weightReps), and the
+  policy getters §2.6 names plus what §14.5 and §17 need (`weightLabel`,
+  `weightIsOptional`, `usesBodyweight`, `countsForVolume`, `countsAsHardSet`). It also
+  holds the stored limits for a time and a distance (a day, 1,000 km), used by the
+  importer and shared routines; §14.4's tighter limits belong to the logging screen.
+  `Exercise` gains tracking, bodyweightFactor, loadCount, primaryMuscles,
+  secondaryMuscles and unitOverride (a `WeightUnit?`); `fromMap` reads a row from before
+  v6 with the columns' defaults and reads a bad value as the default (a factor is
+  clamped, muscles that aren't a JSON list of names are none), so one odd row can't
+  stop the library loading. `SetEntry` gains durationSeconds and distanceM (meters) and
+  `hasMetric`, the metric CHECK in Dart. `RoutineExercise` gains targetDurationSeconds,
+  targetDistanceM, setPlan and trainingMaxKg; an empty plan is written as NULL.
+- **`SetPlan` (`lib/models/set_plan.dart`) is a list of `PlannedSet {reps, percent?,
+  amrap}`**, stored as `[{"reps":5,"pct":65},…,{"reps":5,"pct":85,"amrap":true}]`: set k
+  is working set k (as for per-set rest), percent is of the item's training max, a null
+  percent means the item's own weight (GZCLP's T1 has no training max). A list, not a
+  map, because sync's JSON type takes either and order is the point. Decoding is
+  strict: anything but 1–20 valid sets is no plan, so a damaged set doesn't shift the
+  rest onto the wrong sets; the item then falls back to its own targets. Unknown keys
+  are ignored for a newer build. Percent is limited to 200 (a 105% single is real) and
+  reps to 999. `weightKg(tm)` is unrounded: rounding to the plates is the screen's.
+- **`BodyMeasurement` (`lib/models/body_measurement.dart`):** `MeasurementKind` with
+  §16.1's ten kinds, each with its stored unit (kg, %, cm: always metric, §16.4) and
+  the display conversion (lb and inches when the unit is lb; body fat stays %), and
+  `accepts`, the table's CHECKs in Dart. A row of a kind this build doesn't know reads
+  as null and is skipped.
+- **`BodyMeasurementRepository`**, not logging.md's `body_repository.dart`: the brief's
+  name, and "body" alone reads like the profile. It takes a `DatabaseExecutor`, so it
+  works inside a transaction, and refuses a value the CHECK would before writing
+  (an `ArgumentError`, as `Schema.checkRow` does). `list` filters by kind and a date
+  range, newest or oldest first, ties in the order saved; `latest(kind, at:)` is the
+  newest at or before a moment (the review added §16.1's day-based `BodyweightTimeline`
+  and `weightTimeline()`); `latestPerKind` is
+  one query without window functions (Android 5's SQLite). Kind reads use
+  `idx_body_measurements_kind_date` (a test explains them). `BodyStore` and the screen
+  come with the Measures chunk.
+- **Repositories.** `SessionRepository.updateSet` writes the time and distance too.
+  `ExerciseRepository.updateCustom` takes an optional tracking and factor (custom rows
+  only, as before); `setLoadCount` and `setUnitOverride` write the lifter's two columns
+  on any exercise. Everything else (`insert`, `save`, `updateItems`, `insertSet`,
+  `restoreSets`, imports, backups) maps whole models, so it carries the columns now;
+  `RoutineRepository.save` still keeps any column through the builder's
+  `original.copyWith`. The two tests p8a1 changed to expect NULL in the columns the
+  model lacked are back to comparing the stored row with `toMap()`;
+  `routine_builder_roundtrip_test` is exactly merged-p4a's again, which keeps it out of
+  p4's way.
+- **Save as routine plans a hold or a run by its time and distance** (with `TimedSets`
+  on; off, by reps as before v6): when the most
+  frequent working set has no reps, the item gets reps 0 and the most frequent time and
+  distance (the longer on a tie). The workout summary's change set proposes no reps
+  target from a day without reps: 0 reps on a reps item breaks its metric CHECK. Timed
+  targets in the change set come with the summary's UI.
+- **Routine share (`.wtroutine`) is version 2 only when it has to be.** It carries an
+  item's target time and distance, its set plan and training max, and the exercise's
+  tracking (so a custom hold created on the other phone logs as a hold). A routine
+  version 1 can hold is still written as 1, so older phones can add it; one with v6
+  targets is written as 2, which an older build refuses with "update the app" instead
+  of turning a 45 s plank into 1 rep (and, while `TimedSets` is off, so does this
+  build for a timed target). The training max is the sharer's own number, so
+  like their weights it goes only when they include them; the plan always goes. Reading
+  allows reps 0 only with a time or distance, clamps a time to a day and a distance to
+  1,000 km, and drops a damaged plan or a training max out of range.
+- **CSV export fills the columns it left empty** (logging.md §14.5): the full format's
+  `tracking` is the exercise's, `duration_seconds` the set's time and `distance_m` its
+  meters (2 decimals). The Strong-compatible format writes Distance in km for a kg file
+  and miles for a lb one (what Strong's importer, and ours, assume for a file without
+  units) and Seconds; still 0 for what isn't tracked. Both formats import back with the
+  same time and distance (`csv_export_test`).
+- **The importer stores holds and cardio as sets** once `TimedSets` is on (off, it keeps
+  v5's notes paragraph word for word) (reps 0, `duration_seconds`,
+  `distance_m` in meters from the file's unit, else km for a kg file and miles for a lb
+  one). Only a set with nothing but a weight still goes into the notes, under a new
+  heading ("Sets without reps, time or distance, kept as a note:"), and a workout with
+  nothing else is still left out. A time over a day or a distance over 1,000 km is a
+  typo, skipped like 1,500 reps. An exercise created for a file's name gets the tracking
+  its sets show: a distance makes it cardio, times without reps a hold, "(Assisted)"
+  assisted reps; our own format's new `tracking` column wins. `setsWithoutReps` became
+  `setsKeptInNotes` on the preview and the report: the old name would now be wrong.
+- **Re-importing a file imported before v6 adds what v5 couldn't store, once** (only
+  with `TimedSets` on, and its review copy and Undo come with the tracking UI). v5
+  wrote every set without reps into a notes paragraph it headed "Sets without reps,
+  kept as a note:". The preview rebuilds that paragraph from the file exactly as v5
+  wrote it (`v5KeptNote`, in kg and in lb: the paragraph shows which unit v5 read a
+  unitless file in) and looks for it whole in the notes of each workout already
+  imported under the same `import_key`, from a blank line to a blank line, so a lifter's
+  edit inside it means "leave it alone". Its timed and distance sets are then added,
+  numbered after the sets of their card already there, and the paragraph is replaced by
+  the weight-only sets it still holds, or removed. That removal is what makes it
+  idempotent: the repository re-checks the paragraph inside the transaction, so running
+  the same review twice adds nothing the second time. v5 also dropped the time of a set
+  that had reps; such a set (found by exercise, card, v5's set number, side, type, reps
+  and weight) gets its time or distance with a COALESCE, which writes only what is
+  missing. Neither Strong's nor Hevy's export writes reps and a time on one set, so that
+  part is rare. The added sets' names are reviewed like new ones. An exercise a run
+  creates only for sets it adds to older workouts goes to the batch of the workout that
+  uses it, so that import's Undo takes it back with the workout (otherwise neither Undo
+  would). A run that adds no workouts of its own keeps no batch, and the names it
+  learned stay learned. The review says "1 workout already here will get 1
+  timed or distance set…", its button reads "Add 1 set", and the report "Updated 1
+  workout". Workouts found only by id (our own export on the phone that wrote it) are
+  never changed.
+- **DemoSeeder** logs four weigh-ins two weeks apart (82.4 → 81.1 kg, this morning
+  last), with no random calls, so the demo's other numbers are unchanged and
+  bodyweight volume will have a weight to use.
+
+**Tests.** New: `test/models/set_plan_test.dart`, `test/models/body_measurement_test.dart`,
+`test/db/body_measurement_repository_test.dart` (CRUD, lists, latest, the CHECKs, the
+index, a transaction, a backup to another phone merged twice and restored). Extended:
+`models_test` (tracking getters, every new field's round trip, legacy and bad values),
+`database_test` (v6 round trip, updateSet with a time, the lifter's columns, every new
+enum value against the CHECKs), `library_seed_test` (parse, applyMetadata on library and
+seed rows, custom rows and an older asset untouched, a fresh install, the refresh from
+asset 1; the asset's hash, count, trackings, factors, load counts and muscles, and the
+rules on named rows), `csv_export_test` (both formats, and both read back),
+`import_service_test` (timed and cardio sets, limits, created holds, the v5 re-import
+with its unit, idempotence, an edited note, weight-only sets, a filled time, the
+created exercise's batch with and without new workouts, paragraph matching), `routine_share_test` (version 2, plan,
+training max, timed targets, a created hold), `routine_change_set_test` (Save as routine
+with holds and a run; no reps target from a timed day), `demo_seeder_test` (and
+`workout_import_test`, whose new copy the review took back with the screen's). Existing expectations
+changed where v6 changes the behaviour: the import tests that had timed sets in the
+notes, the CSV test that expected an empty `tracking`, and the share test that expected
+version 1 to be the newest.
+
+## P8 (data), review fixes
+
+Two reviewers read p8a1 and p8a2. What changed, and what was decided:
+
+- **Sets and targets without reps wait for the screens that show them (`TimedSets`,
+  `lib/config/timed_sets.dart`, off).** The data chunk had switched on writes the UI
+  can't handle: History's set rows read "0 × 0 kg" for a hold, the set editor and the
+  builder refuse 0 reps (so a routine with an imported Plank item couldn't be saved at
+  all, and starting it prefilled 0 reps that logging refuses), and a re-import removed
+  the notes paragraph that was the only readable copy of those sets. Rather than
+  rebuild History, the editor and the builder card here (p4 is rebuilding that card),
+  every path that makes such a row is gated: the importer keeps sets without reps in
+  the notes exactly as v5 wrote them (heading included, so the re-import can find them
+  later), creates nothing for a name with only such sets, and offers no re-import
+  update; routines from frequent titles and Save as routine plan by reps as before; a
+  `.wtroutine` with a timed or distance target is refused with "update the app" (the
+  same `tooNew` an older build gives version 2). A set with reps keeps any time or
+  distance the file has: no screen shows it, and nothing is lost. The schema, models,
+  repositories, CSV export and backups handle such rows either way, and their tests
+  run with the gate on (`import_service_test` also runs a group with it off, ending
+  with a gate-on re-import that turns this build's notes into sets). The import
+  screen is back to merged-p4a's copy (one renamed count), which is right again with
+  the gate off. **For the tracking UI chunk:** turn `TimedSets` on in the same change
+  that makes History, the set editor, the builder and the workout screen take time
+  and distance, and restore p8a2's import copy: the review line "N workouts already
+  here will get N timed or distance sets an earlier version kept in the notes.", the
+  button "Add N sets" when nothing else is new, the report title "Updated N workouts"
+  and its line "N timed or distance sets added to N workouts already here", and the
+  weight-only wording ("N sets with only a weight (no reps, time or distance) will be
+  kept in the workouts' notes.", "N weight-only sets kept in the workout's notes",
+  "N workouts with only weights logged (N sets): a set needs reps, a time or a
+  distance", "over 999 reps, 2000 kg, a day or 1,000 km"). It must also give a run
+  that only updates older workouts an Undo (P7's undo by batch): today such a run
+  keeps no batch, so it can't be taken back on its own (Undo of the older import
+  removes those workouts whole). That needs an undo log (the added set ids, the filled ones, each notes
+  text before), most simply a local-only `import_batches` column. **Flagged for the
+  owner:** if v6 reaches testers' phones before that chunk, the column needs a
+  migration of its own; otherwise it can join v6.
+- **A time or distance is above 0 or NULL** (logging.md §2.3): the four CHECKs are
+  `> 0`, and `SetEntry.toMap` and `RoutineExercise.toMap` write 0 as NULL, so "not
+  tracked" has one encoding. Nothing wrote 0 (the parser reads 0 as none), so no
+  path changes; the frozen v6 fixture and the CHECK tests follow.
+- **Body weight by day: `BodyweightTimeline`** (`lib/models/bodyweight_timeline.dart`,
+  pure), §16.1's rule: the latest weigh-in on or before the day, else the earliest
+  after it, else `user_profile.weight_kg`, else none. A day, not a moment: a 07:00
+  weigh-in is the weight of a 06:30 workout. `BodyMeasurementRepository.weightTimeline()`
+  builds it (weigh-ins oldest first, the profile's weight); `latest(kind, at:)` is now
+  documented as a moment. Tests: before, between, the same day, after, ties, the
+  profile fallback, none (§16.5). `BodyStore` comes with the Measures chunk and wraps it.
+- **Settings' body weight logs a weigh-in when it changes.** The upgrade copied the
+  profile weight once, and the timeline prefers measurements, so a later edit in
+  Settings would have lost to the upgrade's copy. `ProfileRepository.save` now also
+  inserts a weight measurement dated now, in the same transaction, when the weight is
+  set for the first time or moves by more than 0.05 kg (half Settings' 0.1, so a weight
+  re-saved as shown, or through lb and back, logs nothing). Clearing it, or a weight
+  the table refuses (1000 kg or more), changes the profile only. When the Measures
+  chunk turns the field into "Body weight 82.4 kg · Oct 1 · Log" (§16.3) the profile
+  weight stops being written there, and this goes with it.
+- **`bodyweight_factor` stays the library's on library rows; decided.** logging.md
+  §17.2 has chips (0 / 50 / 65 / 100%) on the details sheet. The sync registry (cloud
+  code, which fixes v6's columns) already marks the factor `customOnly`, the backup
+  keeps it with the library's columns and `applyMetadata` writes it at every asset
+  refresh; an override column would be a v6 column the registry doesn't have. So: the
+  chips edit the factor of a custom exercise (`ExerciseRepository.updateCustom` already
+  takes it); on a library exercise the sheet shows the rule ("Counts 65% of your body
+  weight plus added weight") without chips, and the Settings switch
+  `bodyweightInVolume` (§17.1) is the way to count none. A new asset may correct a
+  library factor for everyone, which is the point of it being the library's. If the
+  owner wants per-lifter factors on library rows later, it is a new column with a sync
+  field, in a migration of its own.
+- **A set plan this build can't read survives a save.** Since p8a2,
+  `RoutineRepository.save` and `updateItems` write every column from the model, and
+  `SetPlan.decode` reads a plan it refuses (21 sets, a percentage over 200) as none, so
+  the first edit of such an item (from a newer build, via a restored backup or later
+  sync) wrote NULL; a readable plan also lost any key a newer build added. The model
+  keeps the column's text it read (an `Expando` keyed by the item, so the constructor
+  and every caller stay as they are), `copyWith` carries it unless the plan is set,
+  and `toMap` writes it back unchanged until the plan is replaced or cleared on
+  purpose. Tests in `models_test`, `database_test` and the builder test below.
+- **The builder round trip covers the later columns** in a file of its own,
+  `test/screens/routine_builder_v6_roundtrip_test.dart`: a 5/3/1 item with an AMRAP
+  plan, a training max, a target time and distance and a superset group, beside an
+  item holding a newer build's plan, opened and saved unchanged, and edited (only reps
+  and weight change). The P1 test stays merged-p4a's to keep out of p4's way. **For
+  the p4 merge:** fold these fields (`setPlan` with an AMRAP set, `trainingMaxKg`,
+  `targetDurationSeconds`, `targetDistanceM`, `supersetGroup`) into
+  `routine_builder_roundtrip_test`'s `_bench`, or keep the new file passing against
+  the rebuilt card; either way an item the builder rebuilds must start from
+  `original.copyWith`.
+- **An upgraded phone's library equals a fresh install's** (`migration_test`): v3 and
+  v5 files holding the bundled library as those builds had it (only their columns; the
+  v5 one with asset 1 recorded), opened with the bundled asset and refreshed as
+  `DatabaseHelper.instance` does, give every library and seed row the level, mechanic,
+  category, tracking, factor, load count, muscles and unit of a fresh install. It fails
+  when the refresh is skipped.
+- **The bodyweight names the importer missed.** `FULL_BODYWEIGHT` and `PUSH_UP` in
+  `tool/import_exercises.py` now match "Pull Ups", "Chin" and "Chins" ("Machine" is no
+  chin: the `\b`), and "Push Up". Regenerated: Weighted Pull Ups, Mixed Grip Chin, Side
+  To Side Chins and Gironda Sternum Chins become bodyweight at 1.0, Gorilla Chin/Crunch
+  (already bodyweight) 1.0, Push Up to Side Plank 0.65; nothing else changed (the
+  stripped asset's SHA-256 holds). `assetVersion` stays 2: asset 2 hasn't shipped.
+  `library_seed_test` pins the six names and the counts.
+- **A v5 backup restored resets the per-dumbbell toggle.** "Replace everything" nulls
+  the lifter's nullable columns on library rows and copies the backup's, but
+  `load_count` is NOT NULL and a v5 row has none, so this phone's 2 stayed. `_toV6` now
+  gives every v5 exercise row `load_count` 1 and `unit_override` NULL, as v6's ADD
+  COLUMN does, so a restore copies them; a merge still leaves this phone's own setting
+  (the backup had none). Test in `backup_service_test`.
+- **Verification fix: `SessionRepository.updateSet` encodes a time or distance as `toMap`
+  does.** It wrote `durationSeconds` and `distanceM` as given, so a 0 (which `toMap`
+  writes as NULL) would have broken the `> 0` CHECK on an edit. It now takes both from
+  `SetEntry.toMap`, so "not timed" is stored one way on every path (`database_test`).
+
+---
+
+## P7 (rest, part 1), chunk p7d: lock-screen actions, rest sound choice, release hygiene
+
+The rest half of P7 that P4 deferred (roadmap §3.18, §8 "Deferred"): Complete set / +15 /
+Skip on the lock screen, the rest-over sound and a vibration switch, the dontkillmyapp link,
+and the release setup. Built on main at `merged-p4`. Routine folders, supersets, the same
+exercise twice and workout notes are later chunks; nothing here touches onboarding, Home, the
+Routines list, the library, Trends, `schema.dart` or the migrations.
+
+**The buttons (design/rest.md §11.1–11.2, hevy-reference §2.12).**
+- **Android, on the countdown (1115):** Complete set while there is a next set, +15 while it
+  counts down, and Skip, which reads Done in overtime (+15 goes: the rest is over). A rest
+  started by hand after the last set has no Complete set. Skip takes the countdown down at once
+  (`cancelNotification`); the other two leave it for the app to post again. None opens the app
+  (`showsUserInterface: false`).
+- **iOS, on the rest-over alert:** the `rest_end` category with Complete set only (the alert
+  arrives at zero, so +15 and Skip have nothing to act on), without the foreground option.
+  `AppDelegate.swift` sets `FlutterLocalNotificationsPlugin.setPluginRegistrantCallback`, so the
+  plugin's headless engine has shared_preferences.
+- **Not built: the "not resting" countdown** (§11.1's "Bench Press · Set 3 of 4" with Complete
+  set while idle; §15's open question 5). The countdown still shows only while resting, as P4
+  made it.
+- **The payload is the rest, not the set** (`RestActionTarget`: session, rest generation, and
+  the end time while counting down). §11.1 carried the set (`e, n, side, reps, kg`) and checked
+  `(e, n, side)` against the focus to catch a set already logged in the app. Instead
+  `RestTimerController.generation` is new with every `start` and every `skip`, and every set
+  logged does one or the other (a set that starts no rest skips, even with nothing under way),
+  so any set logged in the app makes every older button stale. +15 is also checked against the
+  end it showed, so the same tap arriving twice (the port and the queue) adds 15 s once.
+  Complete set logs what the workout shows next *now* (§11.1: "with the current draft
+  values"). The generation is kept in `rest.generation`, so a tap kept across a kill is checked
+  against the rest it was for; `restore` doesn't change it.
+
+**The bridge (`lib/services/rest_action_bridge.dart`).**
+- `restNotificationBackgroundHandler`, top-level with `@pragma('vm:entry-point')`, is the
+  plugin's `onDidReceiveBackgroundNotificationResponse`; the manifest declares the plugin's
+  `ActionBroadcastReceiver` (not exported). It never opens the database (sqflite guidance, and
+  a locked phone may not open it).
+- It looks up the main isolate's port (`workout_tracker.rest_actions`) and sends the tap with a
+  reply port; **it waits up to 2 s for an answer**, because a mapping can outlive its isolate
+  (the engine went with its activity while the process lives on). No answer: the tap goes to
+  `rest.actionQueue` (oldest first, at most 20).
+- **Every kind is queued**, not only Complete set as §11.1 had it: a Skip must end the rest the
+  workout restores, or it comes back running.
+- **The lock screen follows a queued tap by itself (`restActionFallback`, Android only)**, so
+  the phone is right even if the app isn't opened: Skip takes the alarm down; +15 moves the
+  alarm, the countdown **and the stored rest** (`rest.active`) 15 s on, as `adjust` would
+  (capped at `RestLimits.max` left, nothing once the rest is over, no alarm with Settings'
+  alert switch off); Complete set takes the ended rest's alarm down and puts "Set saved · It's
+  logged when you open …" in the countdown's place for 10 minutes (the next rest's length
+  needs the workout, which only the app reads). Moving the stored rest on +15 is what lets a
+  second +15 on the updated countdown work, and makes the replay find the rest already moved
+  and drop both taps. Only a tap on the rest under way (its workout and generation) is
+  followed; iOS is left out (no countdown; its button is on an alert already delivered).
+- **The main isolate:** `RestAlertService.listenForActions()` (called by `main` only, never by
+  the background isolate's own service) registers `RestActionPort`, replacing a mapping an
+  earlier engine left, answers each tap, and passes it to `RestAlerts.actions`. The plugin's
+  foreground callback feeds the same stream. It is a broadcast stream that keeps taps arriving
+  before anybody listens (early in launch) for the first listener.
+- **Known overlap:** the main isolate never reloads its preferences (a reload can drop a write
+  still on its way), so it doesn't see what the background isolate queues while it runs. That
+  only happens when the main isolate answers late (over 2 s): then the tap is both acted on and
+  queued, and the queued copy is dropped as stale when replayed.
+
+**Where the taps land: `LiveWorkout`.** It is made at launch (`lazy: false`) and listens.
+The workout screen `attach`es its controller and timer (`detach` in `dispose`); a minimised
+workout is the one `LiveWorkout` keeps. A tap for the workout in memory is applied if it is for
+its rest; one for an open workout that isn't in memory (the app was closed since) is queued in
+the main isolate; one for a workout no longer open is dropped.
+- **Complete set** logs through `logWithRest` (below) exactly as the dock's Log: the next row
+  with the values it shows, then the rest it calls for, timed from the tap. **A single-side
+  set is completed whole:** both sides, then the rest after both, since there is no rest
+  between sides to show the second side's button on (logging only "Set 2, left" made the
+  countdown disappear with the right side unlogged). Minimised, Home's banner is refreshed.
+- **Replay:** after the workout screen's first frame, the workout's queued taps are applied
+  oldest first through the same checks; a replayed Complete set is logged at its tap time
+  (`logWithRest(at:)` runs the log on a clock fixed at the tap for that call only), and its
+  rest starts only if it would still be running, from the tap. "Logged 1 set from the lock
+  screen." §11.1 also replayed on `resumed`; with the port answering whenever the main isolate
+  runs, the queue only fills while it doesn't, so opening the workout is when to replay.
+- **Cold start:** `restColdStart` also drops queued taps of workouts no longer open (and
+  unreadable entries).
+
+**Minimal hooks outside LiveWorkout / RestStore / RestTimerController / RestAlertService.**
+- `active_session_screen.dart`: `attach` in `initState`, `detach` in `dispose`, and the
+  timer's `vibrateEnabled` (8 lines).
+- `widgets/session/session_actions.dart`: `logSet`'s log-then-rest moved, unchanged, to
+  `lib/state/log_with_rest.dart` (`logWithRest`, with `restStartedBy`), so the lock screen's
+  Complete set and the dock share one path; `logSet` and `undoLastLog` call it. The failed-write
+  skip now runs even when the screen is gone (it was inside `context.mounted`).
+- `main.dart`: the alerts start after Settings (they need its sound), `listenForActions`,
+  `linkRestSoundToSettings`, and `LiveWorkout` made at launch with the alerts.
+- Nothing in `active_session_controller.dart`, the routine builder or the summary.
+
+**The rest-over sound (Settings › Rest timer › Sound, H22).**
+- `RestSound`: Phone's default (the default, as before there was a choice), five bundled tones
+  (Bell, Round bell, Chime, Countdown, Plates) and No sound. The tones are synthesised from sine
+  partials and seeded noise by `tool/sounds/rest_sounds.py`, so they are our own work,
+  dedicated CC0; under 2.5 s, 7–13 KB as Ogg Vorbis in `res/raw/rest_<id>.ogg`, 29–56 KB as IMA4
+  CAF in `ios/Runner/Sounds/` (in Runner's Resources phase, so at the bundle's root where iOS
+  looks). `res/raw/keep.xml` keeps them from resource shrinking.
+- **Versioned Android channels** (`RestChannels`): a channel's sound, vibration and importance
+  are fixed once it exists, and a deleted channel's id comes back with its old settings, so
+  each choice has a pair of its own: `rest_end_v2_<sound><file version>_<buzz|still>` (the
+  heads-up: high, alarm category, vibrating as chosen) and `rest_inapp_v2_<sound><file
+  version>` (default importance, never vibrating: the app buzzes). Only the chosen pair is
+  kept; the others of ours, P4's `rest_timer` and `rest_timer_inapp` included, are deleted at
+  launch and on a change. Changing a sound file means bumping its `RestSound.version`. A new
+  sound re-posts the pending alert on the new pair, through the same `_kick` loop, after the
+  channels. **Limitation:** a P4 channel the lifter had turned off comes back on as a new one.
+- **iOS** names the file on each notification; No sound sets `presentSound: false`.
+- **Sound only through the notification (H22's hearing-aid fix):** no audio session and no
+  audio package. Picking a sound plays it as a "Rest over" notification on the in-app channel
+  (id 1116, taken down after 4 s), so what is heard is what the end of a rest sounds like.
+  With notifications blocked the preview posts nothing and the sheet says "Nothing to hear:
+  rest alerts can't sound while notifications are off for this app."
+- **No volume levels** (Hevy has four): the alert plays at the phone's notification volume,
+  which is what a channel-only sound can do.
+- **Vibrate** (`settings.restVibrate`, on): the timer's three pulses in the app and the
+  heads-up channel. iOS vibrates its alerts as its Sounds & Haptics settings say; the subtitle
+  says so. Greyed out only with the timer off (it also governs the in-app buzz); Sound is
+  greyed out with the alerts off too.
+- **The picker** is a glass sheet of `RadioListTile.adaptive` rows (name and a line on what it
+  sounds like) in a `RadioGroup`; a tap picks and plays, Done closes. It is rows 6 and 7 of
+  the section; the rows after it are renumbered in the doc comment.
+- `settings.restSound` / `settings.restVibrate` are the lifter's choices: in the `.wtbackup`
+  (`settings.*`), cleared by "Erase all data", kept by `InstallMarker`. Their keys live on
+  `RestAlertSound` so the background isolate reads them without `SettingsController`; the
+  alerts follow Settings through `linkRestSoundToSettings`, including after an erase or a
+  restore reloads it.
+
+**dontkillmyapp.com.** The late-alert card (Android) ends with "Other phones:
+dontkillmyapp.com", opened in the browser with `url_launcher` (already a dependency since the
+cloud chunks: no new package). If it can't open, a snackbar says to try the browser. The
+four makers' own tips stay above it.
+
+**Device-local keys.** `rest.actionQueue` and `rest.generation` stay out of backups (`rest.*`).
+A restored install (`InstallMarker`) forgets the queue (taps on the other phone's lock screen
+are that phone's) but keeps the generation: it only grows, so keeping it can't make an old
+notification's button match a new rest, and resetting it could (iOS keeps delivered alerts).
+Settings' three rest-switch keys are named on `RestStore` (`SettingsController` uses them), so
+the background isolate reads the same switches.
+
+**Release hygiene.**
+- **Signing:** `android/key.properties` (git-ignored, with `*.jks`) gives the release build its
+  upload key; `android/key.properties.example` says what goes in it. Without all four values a
+  release is signed with the debug key and Gradle warns, only when a release task runs, so
+  `flutter run --release` still works anywhere. No secret is in the build file (a test checks).
+- **`targetSdk = 36`, pinned.** Flutter 3.47.6's default is 36 too, so nothing changes today;
+  pinned so a Flutter upgrade can't move it before exact alarms, the notification permission
+  and edge-to-edge are re-checked.
+- **R8:** the Flutter Gradle plugin turns on minify and resource shrinking for release and
+  adds `android/app/proguard-rules.pro`. It keeps `flutter_local_notifications`' model classes
+  (scheduled notifications are stored as Gson JSON and read back when the alarm fires and after
+  a reboot; a renamed field would read back empty) and its receivers and isolate classes. The
+  release build's R8 mapping shows them unrenamed, and `resources.txt` the sounds and the icon
+  "reachable from keep xml file".
+- **The app id stays** (override 6); deciding it before the first upload, the upload key, Play
+  App Signing (and the SHA fingerprints Firebase needs for Google sign-in), the target API
+  check and the closed test (12 testers, 14 days) are in `manual-steps.md`.
+
+**Tests added.**
+- `test/services/rest_action_bridge_test.dart` (20): the payload and a tap round-trip; the
+  handler live (the port answers, nothing queued), queued (no port; a port nobody answers), the
+  port replacing a stale mapping and refusing junk, the entry point itself and its pragma; the
+  queue's order, cap and per-workout take; the generation across a relaunch; the fallback for
+  each kind, a second +15, the cap and a rest already over, Settings' alert switch off, a stale
+  or foreign tap, iOS; the service's port and plugin callback; taps before anyone listens.
+- `test/services/rest_channels_test.dart` (13): the channel matrix (ids unique and versioned,
+  importance, sound and vibration per choice, P4's pair ours, the countdown not), the bundled
+  files (Ogg in `res/raw` and kept, CAF in the bundle and the Resources phase, none extra), the
+  service (init's pair, a new sound re-posting the alert, a killed run's alarm untouched, the
+  preview, blocked notifications, the payloads), and on the plugin's channel: Android's
+  created and deleted channels, the alert's channel and sound, the buttons' flags, iOS's
+  category and file.
+- `test/state/lock_screen_actions_test.dart` (12): the buttons and their payload; Complete set
+  away; +15 once per tap, then Skip; stale taps (logged in the app, another workout); no
+  Complete set after the last set; overtime; a minimised workout and Home; a single-side set
+  completed whole; a tap queued while not in memory, replayed at its tap time; after a kill, a
+  Complete set replayed and a stale one dropped; two +15s followed by the fallback and not
+  added again; launch dropping taps of closed workouts.
+- `test/platform/release_config_test.dart` (7): the receiver in the manifest, exact-alarm
+  policy, `targetSdk = 36`, the signing fallback without secrets, the git-ignored key and the
+  example, the R8 rules and `keep.xml`, and iOS's registrant callback before the engine runs.
+- `settings_rest_section_test` (8): the picker plays and keeps a sound, says why nothing
+  played, greys out with the alerts or the timer off, Vibrate persists and reaches the alerts
+  and the workout's buzz, iOS's subtitle, 200% text and tap targets.
+- `rest_timer_controller_test` (4): generations, the countdown's buttons by phase, no buttons
+  without a workout, Vibrate off. `late_rest_alerts_card_test` (1): the link opens the browser
+  and says so when it can't; none on iOS.
+
+**Tests adapted.** `notification_permission_test` expects the sound's channel pair instead of
+P4's ids. The harness's `FakeRestAlerts` taps buttons (`tap`, `tapOngoing`) and records the
+sound and previews; `FakeNotificationsGateway` keeps the channels, payloads, buttons, notes and
+previews. The four key-classification tests (backup, erase, install marker, reload) list
+`settings.restSound`, `settings.restVibrate`, `rest.actionQueue` and `rest.generation`.
+
+**Deferred.** The not-resting countdown above; per-sound volume and a PR sound (Hevy); an
+interactive Live Activity (unscheduled, §3.18); opening a `.wtroutine` from Files (P7 data's
+deferral, unchanged).
+
+## P7 (rest, part 1), review fixes (two adversarial reviews of p7d)
+
+Ten findings, each checked against the code first. Nine were real and are fixed. The tenth
+(the feedback form) is outside this slice, and its deferral is now recorded here. Where a fix
+changes something the p7d entry says, this entry wins.
+
+**The queue is read from the phone, and the port opens first (data loss).** Each isolate's
+`SharedPreferences` is a copy read once. The main isolate's copy never saw a tap the
+background isolate queued after launch had read the preferences, so the replay missed it.
+Worse, the main isolate's next write of `rest.actionQueue` (from that stale copy) wiped it.
+This happens on iOS, where an action without the foreground option launches a terminated app
+in the background (both engines start at once), and on Android when a tap lands while the
+app starts. The p7d note "never reloads" took the queue to fill only while the main isolate
+doesn't run, which isn't true during launch.
+- `main` makes the `RestAlertService` and calls `listenForActions()` first, before
+  `SharedPreferences.getInstance()`. A tap during launch now reaches the port and waits in the
+  service until `LiveWorkout` listens. The plugin still starts later, with Settings' sound.
+- Every queue operation in `RestStore` (`loadQueuedActions`, `queueAction`,
+  `takeQueuedActions`, `dropQueuedActionsExcept`) reads the queue from the platform, past
+  the copy: `SharedPreferencesStorePlatform.instance.getAllWithParameters` with an allow-list
+  of that one key, the same store and decoding the legacy API uses. Each write goes through
+  the copy and is based on that fresh read. The sync `queuedActions` getter is gone (it could
+  only read the stale copy).
+- Not `reload()` in the main isolate. A reload replaces the whole copy with the platform's,
+  so a write this isolate makes while the reload is on its way (a snapshot save, which is
+  fire-and-forget) would be lost from the copy. Then `saveSnapshot`'s "unchanged, skip" check
+  could keep a wrong rest on the phone. The background isolate still reloads
+  (`reloadForActions`), because it does nothing else meanwhile.
+- **New dependency, declared only:** `shared_preferences_platform_interface: ^2.4.1`. It was
+  already in the tree under `shared_preferences` (2.4.2 in the lock file, no new download),
+  and is now a direct dependency because `RestStore` imports it (`depend_on_referenced_packages`).
+- §11.1's replay on `resumed` is still not added. With the port open from `main`'s first
+  line, a tap queued while the app runs is one the app also got, late (over 2 s), and the
+  replay drops it as stale (generation) or taken (+15, below). Opening the workout is when a
+  queued tap matters.
+- **Overlap left:** a background write that lands between one of these fresh reads and the
+  write right after it (a few milliseconds, and only while the app starts or doesn't answer).
+
+**+15 counts taps, not end times (`RestSnapshot.taps`).** p7d dropped a +15 whose shown end
+was no longer the rest's. So two real taps on one countdown, made before it was posted again,
+added 15 s and not 30 s. That always happens on the first tap after a (re)start, when the
+plugin holds the events while its engine starts, and also when the app is dead (the fallback
+did the same check).
+- The rest keeps the +15 taps it has taken, by tap time (`RestAction.at`, ms; the newest 10),
+  in memory and in `rest.active`. `RestTimerController.plus15FromLockScreen(at)` adds 15 s
+  once per tap (while counting down). `restActionFallback` applies each tap not yet in the
+  stored rest's list, from the stored end, and adds it to the list in the same write.
+- So the same tap seen twice (port and queue, or followed by the lock screen first and then
+  replayed) counts once. Two taps count twice, whatever end their countdown showed. A new
+  rest (`start`) or idle clears the list. The p7d fallback rule "the tap's end must be the
+  stored end" is gone, and so is `LiveWorkout`'s end check. The fallback also does nothing
+  once the stored end has passed (it extended a rest that ended under 15 s ago).
+- `RestActionTarget.endsAt` stays in the payload (what the countdown showed), but no longer
+  decides anything.
+
+**The countdown names the set Complete set logs (`updateNext`, `RestActionTarget.next`).**
+`_next` was set only when a rest started. Focusing another row, Add set or a changed weight
+during the rest left the lock screen and the alert naming the old set, while Complete set
+logged the current one.
+- `RestTimerController.updateNext(next)` changes `_next` while resting and syncs, so the
+  countdown, the alert's body and the snapshot follow. An alert already due (overtime) is
+  left as it is, because posting it again would cancel one that is running late. Idle does
+  nothing.
+- `LiveWorkout` calls it whenever the workout in memory changes (on screen or minimised; one
+  listener on whichever controller it holds, moved by attach, detach, open, keep and end)
+  and when Settings change (the unit is in the label). This is the screen-free hook the
+  scope rules ask for: `active_session_controller.dart` is untouched.
+- The payload carries the set it named (`n`, optional). A live Complete set whose named set
+  isn't `nextUpLabel` now is dropped: it was posted before the workout changed and reached
+  the app late. A replayed one isn't held to that. The workout was rebuilt from its sets
+  (drafts aren't kept), so values can read differently, and the lock screen said the set
+  would be logged. In practice the label is current whenever a countdown is up: edits happen
+  with the app in front, and coming back to the front takes the countdown down and cancels a
+  delivered alert.
+
+**"All sets done" on the lock screen (design/rest.md §11.1).** A lock-screen Complete set
+that logged the workout's last set with the app away made the countdown vanish, with no word
+that the set was logged. `LiveWorkout._complete` now calls `RestTimerController.showWorkoutDone()`.
+That posts `RestOngoing.workoutDone()` ("All sets done", "Open Workout Tracker to finish the
+workout.", no buttons) in the countdown's place, only while away, idle and with the
+lock-screen switch on. It goes with the timer's next sync (coming back to the app).
+- `RestOngoing.note` is the slot's note form (`endsAt` null: no chronometer, no buttons,
+  `showNote` on the gateway, gone after `noteFor`). The fallback's "Set saved" uses it too, so
+  `RestAlertService.showNote` (a call around the slot) is gone.
+- Still not built: §11.1's "not resting" countdown while idle (p7d's deferral; §15 question
+  5). The note shows only after the lock screen's own Complete set, not after the last set
+  is logged in the app.
+
+**The replay runs before the time-away check.** `attach` scheduled the replay and the screen
+scheduled `_excludeTimeAway` in the same frame, and the replay's first `await` let the check
+run first. Last active at 10:00, a lock-screen set at 10:05 and opening at 10:33 left out 33
+minutes as "away". `LiveWorkout.attach` now returns the replay's Future, and the screen's
+post-frame check waits for it (`whenComplete`). The hook in `active_session_screen.dart` grew
+by 4 lines.
+
+**The boot receiver (release hygiene).** flutter_local_notifications 16+ leaves
+`RECEIVE_BOOT_COMPLETED` and `ScheduledNotificationBootReceiver` to the app (its README,
+"AndroidManifest.xml setup"). Without them a pending rest-over alarm was lost on a reboot,
+which manual-steps' R8 check expects to survive. Both are now in the manifest (exported
+false; BOOT_COMPLETED, MY_PACKAGE_REPLACED and both QUICKBOOT_POWERON actions). An alarm whose
+time passed during the reboot goes off once the phone is up. `release_config_test` checks
+the permission, the receiver and its actions.
+
+**The sound picker.**
+- **Tapping the chosen sound plays it.** `RadioListTile` ignores a tap on its checked row,
+  so "Tap a sound to hear it." was false for the current sound. The rows are now
+  `toggleable`, so that tap calls `onChanged(null)`, which `_pick` reads as "the one picked,
+  again": it plays, and nothing is unpicked.
+- **"Nothing to hear…" is a live region** (`Semantics(container: true, liveRegion: true)`),
+  so TalkBack and VoiceOver read it out when it appears while the focus stays on the row.
+  This is the pattern SnackBar uses. Not `SemanticsService.sendAnnouncement`, which Android
+  16 deprecates.
+
+**Deferred: the opt-in feedback form (roadmap §2's P7 row, §8).** It is not built. This
+slice is the lock-screen actions, the sound, the dontkillmyapp link and release hygiene. The
+closed test the form belongs to is a manual step (Play Console, testers), and so is the form
+itself (a Google Form under the developer account). manual-steps.md says to put its link in
+the closed track's description. An in-app entry point (a Settings or drawer row opening a
+configured URL with `url_launcher`) comes with the closed test.
+
+**Tests.**
+- `lock_screen_actions_test` (+6): a saved Skip ends the rest the reopened workout restores;
+  a saved Complete set older than its rest is logged at its time, with no rest left running;
+  a lock-screen set counts as activity (35 minutes since the last activity, a set 10 minutes
+  ago: nothing left out); a tap written by "the other isolate" after launch read the
+  preferences is replayed, and a write here keeps it; the countdown follows Add set and a
+  new weight, Complete set logs that set and a tap on the older posting logs nothing; "All
+  sets done" after the last set. The +15 tests now count taps (two on one countdown are 30 s).
+- `rest_timer_controller_test` (+3): the per-tap +15 and its list across a restore; `updateNext`
+  (posted again, overtime's alert left alone, nothing when idle); `showWorkoutDone`'s
+  conditions.
+- `rest_action_bridge_test` (+2, 1 rewritten): `main` opens the port before reading the
+  preferences; the queue read past the copy; the fallback skips a tap already taken and
+  applies two quick ones on the same countdown.
+- `release_config_test` (+1): the boot receiver. `settings_rest_section_test`: the chosen
+  sound plays again and stays chosen; the warning is a live region.
+
+## P7 (rest, part 1), verification (final verifier)
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 1897 passed, 0 failed.
+`flutter build apk --debug` and `flutter build ios --simulator --debug --no-codesign` both
+succeed (Flutter 3.47.6). The debug APK has the five `res/raw/rest_*.ogg` and the simulator
+bundle the five `rest_*.caf` at its root.
+
+**On the iPhone 17 Pro simulator (iOS 26.5)**, new `integration_test/p7_rest_flow_test.dart`
+(`--dart-define=DEMO_DATA=true`, plus `REST_SHOTS=true` to pause for screenshots; it prints
+"P7 SHOT <name>" and "P7 MODE <dark|light>", and a host-side watcher takes the screenshot,
+matches the simulator's appearance and answers through `Documents/p7_shots`) walks every new
+P7 state in dark and then light mode, 20 steps, all passing: Settings › Rest timer's Sound and
+Vibrate rows (iOS's Vibrate subtitle); the sound picker; Bell picked, kept and tapped again
+(the simulator has notifications off, so "Nothing to hear…" shows, as it should); Vibrate off
+persisted; then, in Push Day, the lock screen's taps handed to the app's real port with
+`deliverRestAction` (what the plugin's background isolate calls) and the payload the
+countdown / alert carries: +15 adds 15 s and the same tap again adds nothing; Complete set on
+the countdown logs the next set and starts its rest, and the older countdown's Complete set
+logs nothing; Complete set in overtime (iOS's rest-over alert) logs the set; Skip ends the
+rest; minimised, Complete set is counted by Home's banner; a Complete set kept in
+`rest.actionQueue` is replayed when the workout opens from Home ("Logged 1 set from the lock
+screen.", the queue emptied); and the late-alert card's dontkillmyapp.com link (rendered
+with `AppPlatform.debugIsIOS = false` on a pushed page, since iOS doesn't show it): a tap
+opens the URL, and a failed open shows the snackbar. The workouts are discarded and the
+preferences it touches are put back. Screenshots in `docs/devices/p7/` (`dark_01`–`dark_12`,
+`light_01`–`light_12`, `00_launch`), each looked over. The demo data was reinstalled
+afterwards (a `DEMO_DATA=true` build, `xcrun simctl install`), since `flutter test` uninstalls
+the app.
+
+**Not on the device:** the lock screen itself (no `simctl` way to lock or long-press a
+notification, and the simulator's notification permission can't be granted from a script),
+so the buttons' rendering on Android's countdown and iOS's alert stays with
+`manual-steps.md`'s device checklist.
+
+**Fixed during verification.** Settings › Rest timer › Sound: the value and chevron ended
+about 45 pt short of the switches' and the rest boxes' right edge (a loose `Flexible` beside
+the label's `Expanded` left its half's spare width empty). The trailing half is now an
+`Expanded` row aligned to the end (`lib/widgets/rest_timer_settings.dart`, `_SoundRow`).
+
+**Seen, not changed:** the picker's unselected `RadioListTile.adaptive` circles are iOS's own
+`CupertinoRadio` (white on the light sheet, grey on the dark one), which read faintly; the
+labels carry each row, and the chosen one is clear.
+
+---
+
+## Merge: main into p8
+
+`main` at `af77e9a` (`merged-p5a`: P4's rest UI and rebuilt builder card, P5a's levels,
+onboarding and starter programs, their merge and its review) into `p8` (`fc28be8`, P8's
+data chunks on `merged-p4a`). Each side was verified alone. Where an entry above said "for
+the p4 merge" (P8's review fixes), this entry says what was done.
+
+**Conflicts (three), both sides kept in each.**
+- **This log:** main's sections (P4 p4b to its verification, P5 p5a1 to its verification,
+  "Merge: main (P4) into p5" with its review and verification) come first, then P8's three
+  (p8a1, p8a2, review fixes), by commit time, then this entry. `manual-steps.md` merged
+  without a conflict (P8 wrote no manual steps); the data track's P8 hook is marked done and
+  a list for this merge is added at the end.
+- **`routine_repository.dart`:** both imports, P8's `schema.dart` (`Schema.checkRow` in
+  `save`) and P5a's `program_repository.dart` (`programs`).
+- **`demo_seeder.dart`:** both sets of constants, P5a's `upperFolder`, `daysPerWeek` and
+  `equipment` and P8's `weighIns`. The rest merged by itself: P4's per-set rest on Push
+  Day's bench, P5a's folder, goal and Training answers, P8's four weigh-ins.
+
+**The builder round trip (P8's item for the p4 merge).**
+- P4's `RoutineItemDraft.toItem` (and `target`) build on the item the card opened
+  (`base.copyWith`), so the v6 columns and the stored `set_plan` text (the Expando) survive
+  every save; no code change was needed.
+- `routine_builder_v6_roundtrip_test` stays a file of its own (it holds a newer build's
+  plan and a hold), now driving P4's card through `test/support/builder.dart` instead of
+  P1's text fields. It gained a hold item (reps 0, 45 s, on a custom exercise tracked by
+  time) that keeps its time when saved unchanged and when its weight and sets are edited.
+- The fields are also folded into P4's `routine_builder_roundtrip_test`: `_bench` has an
+  AMRAP set plan on a training max, a target time and distance and a superset group (the
+  press is in it too), so every P4 builder test (save unchanged, edits, a removed exercise,
+  warm-ups, pounds) checks them.
+
+**New builder items meet v6's CHECKs.** `newRoutineItem` (P5a's `TrainingDefaults.newItem`
+in P4's one new-item function) always plans reps (5 or more) and no time, distance, plan or
+training max, so the metric CHECK and `target_reps >= 0` hold. Tested over every bundled
+exercise, level, Advanced-targets shape and unit, inserted into a v6 database. A time target
+for a hold waits for the tracking UI (`TimedSets` is off); `manual-steps.md` names the spot.
+
+**Start weights and steps follow v6's tracking (P5a's `training_limits.dart`).**
+- `TrainingLimits.movesByWeight(exercise)`: the logged weight is the load progression moves
+  for weight × reps and assisted work (the assistance). A bodyweight move or a hold has only
+  optional added weight (`ExerciseTracking.weightIsOptional`), and cardio has none.
+- `startWeightFor(exercise, unit)` is the equipment's start weight only when it moves by
+  weight, else 0. `TrainingDefaults.newItem` and `freeformDraft` use it. Before, a
+  Beginner's new Running, Treadmill or Rowing, Stationary (filed under Machine) started at
+  10 kg, and Plyo Kettlebell Pushups at 8 kg.
+- `stepFor`: none for cardio; then the exercise's own step (P5a's rule kept: a lifter who
+  set one on a weighted dip adds weight by it); none for bodyweight reps and holds, which
+  progress by reps or time; then the table. Every bundled weight × reps exercise gets
+  exactly the table as before, tested in kg and lb.
+- **`loadCount` changes neither.** A weight is logged per dumbbell either way (2 only counts
+  it twice in volume), so the start weight and the step stay per hand. Tested.
+- Unchanged: `programStartKg` (programs give a start weight only to loaded rows), the
+  workout's ± (`fineStep`) and the warm-up floor (barbells only).
+- Rejected: letting the tracking win over an own step on bodyweight work. The step is the
+  lifter's explicit choice, and P5a's test of it stands.
+
+**The Superman is bodyweight reps (the asset).** P8's importer files every stretch as a hold,
+but B3 prescribes the Superman 2 × 8–15 (roadmap §4.6) and its instructions count
+repetitions, the reason P8 took Isometric Wipers off the hold list. `REPS_STRETCHES` in
+`tool/import_exercises.py` makes it bodyweight; the regenerated asset differs from P8's in
+that one value (holds 129 → 128, bodyweight 101 → 102; the stripped asset's SHA-256 holds).
+`assetVersion` stays 2: asset 2 hasn't shipped. Its category stays `stretching`, so P5a's
+beginner chip (where it is curated) and the search order are as before. Every starter
+exercise and harder variant is now logged by reps (tested); the swap groups' Plank is the
+one hold, which P5b's Switch exercise must give a time target (`manual-steps.md`). The other
+16 stretches whose instructions mention repetitions stay holds: no program uses them, and
+reclassifying the stretches is the tracking UI's call.
+
+**Programs on v6.**
+- `ProgramRepository.enroll` checks each day's name with `Schema.checkRow` inside its
+  transaction, as P8 made every repository write of a routine do (`RoutineRepository.save`);
+  a blank name throws an `ArgumentError` with nothing written.
+- The installer's items are reps only, so they meet the metric CHECK; an item without reps,
+  a time or a distance rolls the whole enroll back (P5a's rollback), and a timed one fits.
+- Installed and edited days keep every column: P5a's `progression`, `target_reps_max` and
+  `target_rpe`, P4's rest, P8's plan (tested through backup below).
+
+**Backup, erase, install marker and sync: checked, nothing to change.** P4's
+`settings.keepScreenAwake` and `compactRestBar` travel by the `settings.` prefix and P5a's
+keys by `training.`; P5a's `routine_sections` box has its `StoredData`, erase step,
+`JsonBackupSection`, Auto Backup entry and `localOnlyStores` place; P8's `body_measurements`
+is in the backup tables, the erase registry and `localOnlyTables`, and the v6 columns travel
+by `columnsAt`. P5a added no column (`programs` is v4's), and `InstallMarker` gains no key
+from either side. The merged fixtures (`_fill`, `_portable`, the erase fixture) already hold
+all of it and pass. Added: a v6 phone with Starter Full Body installed by `ProgramInstaller`,
+P4's per-set rest and "→ Next", P8's plan and training max, a hold, a plan this build can't
+read and a weigh-in, restored and merged on new phones, row for row, and saved again
+unchanged after the restore.
+
+**The library: P8's metadata and P5a's readers.** `applyMetadata` writes the v4 three and the
+v6 five; the beginner chip reads level and category, the installer's main-lift rule mechanic
+and category. The refresh runs as the database opens, before `LibraryStore` loads and before
+anything P5a installs; a fresh install and "Erase all data" (onboarding again) seed through
+`addSeedRows` and record the version. Every starter, swap, cue and bundled-frame id is in the
+regenerated asset (P5a's tests). Added: v6's tracking, factor and muscles change neither the
+chip's members nor a Beginner's boosted search order.
+
+**DemoSeeder** is both sides' content, valid under v6 (every set and item by reps, no time or
+distance); one test checks P4's rest, P5a's folder and P8's weigh-ins on one database.
+
+**P4/P5a write paths, checked.** The workout logs a `SetEntry` with no time or distance and
+edits through `updateSet` (P8: `toMap`'s NULLs); Repeat workout only prefills a workout that
+then logs that way; Save as routine is P3's and P8's (`routine_change_set`, gated); P5a's
+Duplicate copies items with `copyWith` (the
+stored plan text too) and `reorderProgramDays` writes `program_day` only; the installer is
+tested above; the shared-routine import is P8's. No P4 or P5a path writes a 0 time or
+distance or a row without reps.
+
+**Tests added (15).**
+- `training_limits_test` (+4): cardio, bodyweight reps and holds start at 0 with no step
+  whatever the equipment; assisted work and an own step; every weight × reps exercise as
+  before; a load count of 2 changes neither.
+- `training_defaults_test` (+2): a Beginner's new item and freeform set for a treadmill,
+  plyo push-ups and a hold start at 0, with reps; history still wins.
+- `routine_item_draft_test` (+2): the v6 columns and a newer or unreadable plan through the
+  draft, unchanged and edited; every bundled exercise's new item saved into v6.
+- `routine_builder_v6_roundtrip_test` (+1): a hold edited through P4's card.
+- `program_repository_test` (+2): v6's metric CHECK in an enroll; a blank day name.
+- `starter_programs_test` (+1): every starter exercise is logged by reps, the Plank the one
+  hold among the swaps, every installed item reps only (in lb).
+- `program_merge_test` (+1): the v6 program backup round trip above.
+- `demo_seeder_test` (+1), `library_search_test` (+1): above.
+
+**Tests changed (none deleted).**
+- `routine_builder_v6_roundtrip_test`: the edit test drives P4's REPS and KG cells; the
+  fixture gained the hold; one unused import went.
+- `routine_builder_roundtrip_test`: `_bench` and `_press` carry the v6 columns.
+- `training_limits_test`'s "every bundled exercise has a step or is in reps mode": reps mode
+  is also a tracking that doesn't move by weight.
+- `library_seed_test`: the tracking counts, the Superman pinned, and "every stretch is a
+  hold" became every stretch but the Superman.
+
+**Checked.** After resolving the conflicts, before any of the above: `flutter analyze` no
+issues, `flutter test` 2183 passed and 1 failed (the v6 builder test typing into P1's text
+fields, which P4's card no longer has). After: `flutter pub get`, then `flutter analyze`: no
+issues. `flutter test`: 2199 passed, 0 failed, 0 skipped (2184 plus the 15 above), also under
+`TZ=Africa/Cairo`. `DemoSeeder` (`demo_seeder_test`) and `test/layout_test.dart` pass. The
+importer rerun on `tool/data/fedb.json` reproduced P8's asset byte for byte before the
+Superman change. Not run: the integration tests and device builds (no device); they are in
+`manual-steps.md`, "Merge: main into p8".
+
+## Merge: main into p8, review fixes (two adversarial reviews of the merge)
+
+**Assisted work's step is a size, not a direction (kept, documented).** `movesByWeight` counts
+assisted tracking, so `stepFor` gives it the equipment's step and `startWeightFor` its start
+weight (a custom assisted exercise on a Machine: 5 kg, 10 kg). That weight is the assistance,
+and less of it is progress (`leastAssistance`). Kept: the step's size and the starting help
+are right for a machine's pin stack, and the merge's test pins them. Returning null instead
+would put assisted work in reps mode and lose the step P5b needs. Documented on
+`movesByWeight` and `stepFor` (progression takes the step off, a deload adds it, the start
+weight is no floor), with the test's reasons saying so, and `manual-steps.md` ("For later
+chunks (from this merge)") gives P5b's `ProgressionService` and calibration the inverted
+rules. Nothing meets it in the library today: Band Assisted Pull-Up is filed under Band.
+
+**`TimedSets`' comment after P4's card.** It said a routine holding a timed item couldn't be
+saved in the builder. P4's card saves it and keeps its time (`RoutineItemDraft.toItem` over
+`base.copyWith`; `routine_builder_v6_roundtrip_test` pins it) but shows REPS 0 and no time
+column; the workout screen still can't log it as a hold (no time field, a 0-rep prefill, a
+set needs a rep). Reworded; the gating list is unchanged.
+
+## Merge: main into p8, verification (final verifier)
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2199 passed, 0 failed, 0 skipped.
+`flutter build apk --debug` and `flutter build ios --simulator --debug --no-codesign` succeed.
+
+**On the iPhone Air simulator (iOS 26.5, 420 × 912 dp)**, all passing:
+- **A real v5 → v6 upgrade.** Main at `af77e9a` was checked out in a temporary worktree
+  outside the repo, built for the simulator with `DEMO_DATA=true`, installed and launched,
+  so the demo's v5 database was written. A profile body weight (180 cm, 80.5 kg) went into
+  v5's `user_profile` with the app closed. This merge's build (no `DEMO_DATA`, so every row
+  came from v5) was installed over it without an uninstall and launched. It opened on Home
+  as before, and `user_version` was 6. An MD5 of every v5 column of `set_entries` (290
+  rows), `routine_exercises` (9), `workout_sessions` (25), `routines` (3) and `goals` (2)
+  was the same before and after. The weight was the one `body_measurements` row,
+  `integrity_check` was ok, there was no foreign key violation, and the log had no "left
+  out" line. The library got v6's tracking (632 weight × reps, 128 holds, 102 bodyweight,
+  13 cardio, 1 assisted; the Superman bodyweight, the Plank a hold). A throwaway walk then
+  showed History (24 workouts), the Routines tab (Upper body · 2, My routines · 1), Push
+  Day's bench in the builder ("Rest 3:00 · 1 custom": 180 s, set 3 at 210 s, "→ Next"
+  150 s, 2 warm-ups) and Trends (Overview and Lifts). The temporary worktree was removed.
+- `integration_test/onboarding_flow_test.dart` on a fresh install: every step, 7 taps to
+  the first logged set, the §4.6 start weights.
+- `integration_test/demo_script_test.dart` (`DEMO_DATA=true`): every step, after the fix
+  below.
+- `integration_test/rest_flow_test.dart` (`DEMO_DATA=true`, `REST_SHOTS=true`): all 20 steps
+  in dark and light.
+- A throwaway check of the merge's start weights: a Beginner's new Running, Treadmill and
+  Plank are 3 × 10 · 0, Leg Press is 3 × 10 · 10 kg, and a freeform Treadmill set is 10 × 0.
+
+**Fixed: `demo_script_test`'s rest-row tap on a shorter phone.** The "Log a set" step tapped
+the first "Rest m:ss, change" row where it stood. On the Air the bench card is scrolled past
+it, and the next card's row sits under the dock and its rest bar (y 646 of 912), so the tap
+missed and the rest sheet's ChoiceChips never showed. Main's own test fails the same way on
+the Air (it was verified on the 440 × 956 Pro Max), so the merge didn't cause it. The step
+now brings the row to the middle of the list (`Scrollable.ensureVisible`, alignment 0.5)
+before the tap. The tester's `ensureVisible` would line it up with the top, under the
+workout's glass header, as `rest_flow_test`'s note says.
+
+The screenshots are in `docs/devices/merge-p8/` in dark and light (`00`, dark only: the v5 build
+and the first launch after the upgrade; `01`–`06`, the upgrade walk; `10`–`18`, onboarding; `20`–`25`,
+the rest flow; `30`–`31`, the new items). Each was looked over, and none showed overflow,
+clipped text or poor contrast. The throwaway tests aren't kept in the repo.
+
+---
+
+## Merge: main into p7
+
+`main` at `86fffa6` (`merged-p8a`: P5a's levels, onboarding and starter programs with their
+P4 merge, then P8's schema v6 data with its merge) into `p7` (`ef44c1a`, P7 rest part 1 on
+`merged-p4`). Each side was verified alone (P7: 1897 tests; main: 2199). Neither side marked
+an item for this merge. The work below is where the two sides meet: the lock screen's
+Complete set logging P5a's drafts as v6 rows, onboarding's prompt with P7's channels, and
+the launch, preferences and Settings both sides changed.
+
+**Conflicts (four), both sides kept in each.**
+- **This log and `manual-steps.md`:** both sides appended after P4's verification. The
+  sections now go by commit time:
+  1. main's P5 sections (p5a1 to its verification) and "Merge: main (P4) into p5" (with its
+     review and verification);
+  2. P8's three (p8a1, p8a2, review fixes);
+  3. P7's three (p7d, review fixes, verification), committed after P8's chunks;
+  4. "Merge: main into p8" (with its review and verification), committed after P7;
+  5. this entry.
+
+  `manual-steps.md` follows the same order: P5a's lists and "Merge: main (P4) into p5", then
+  P7's list, then "Merge: main into p8", then a list for this merge. Every line of both sides
+  is kept (checked line by line against both parents).
+- **`lib/main.dart`:** P7's order is kept: the port first, the alerts started after Settings
+  with its sound, `linkRestSoundToSettings`, and `LiveWorkout` made at launch with the alerts.
+  So is main's Hive comment (the Routines tab's collapsed sections). Main moved nothing in the
+  launch. Its `routineSections` box, prune and registration merged by themselves.
+- **`preferences_section.dart`'s doc:** both lists. P7's `settings.restSound` and
+  `settings.restVibrate` go under `settings.*`, and P5a's `training.*` keys (onboarding's
+  answers, the weight steps, the effort scale's move, `levelUp.*`) under `training.*`.
+
+**The launch order (checked, one addition).** `main` runs, in this order:
+1. `RestAlertService()..listenForActions()`, before any preference is read
+   (`DatabaseHelper.instance`'s library refresh reads them too, and comes later);
+2. the database, with P8's v5 → v6 upgrade (`upgradeReport`) and the asset refresh;
+3. the preferences, photos and demos;
+4. Hive (favorites, photos, P5a's routine sections);
+5. the prune and the purge, `LegacyAuthMigration` and `InstallMarker`;
+6. `TrainingProfile`, then `SettingsController`;
+7. `restAlerts.init(sound:)`, the sound link, and the countdown cleared;
+8. `DemoSeeder`, then the stores load;
+9. `restColdStart`, which drops queued taps of workouts no longer open;
+10. the favorites and sections are pruned, then `AppStorage.register` and the rest's erase
+    step;
+11. `runApp`.
+
+A queued tap is replayed when its workout's screen opens (`LiveWorkout.attach`), after all of
+this. A source-order test pins the list. The one change to it: `LiveWorkout` now also gets
+`TrainingProfile` (below).
+
+**The lock screen's Complete set with P5a's drafts and P8's v6 rows.**
+- `logWithRest` logs through `ActiveSessionController.logNext` / `logRow`. So a lock-screen
+  set is the row as the workout shows it: a program's targets (B1's leg press, 8 × 40 kg),
+  history, or the level's fresh draft (`TrainingDefaults.freeformDraft`: a Beginner's
+  freeform barbell lift is 10 × 20 kg). Its `SetEntry` has reps ≥ 1 and no time or distance
+  (`toMap` writes NULL), so it meets v6's metric CHECK and the `> 0` CHECKs. The tests check
+  the stored rows.
+- **A row the workout can't log gets no Complete set.** With `TimedSets` off the workout
+  logs reps only, and `_log` refuses 0 reps. A hold or a run planned by its time or distance
+  has 0 reps (such a routine comes from a backup or a newer build). Before this merge its
+  rest showed Complete set, and a tap logged nothing and said nothing. Logging the planned
+  time instead was rejected: that writes a row without reps, which History and the set
+  editor still read as "0 × 0 kg", the reason P8 put such rows behind `TimedSets`. The
+  changes:
+  - `ActiveSessionController.nextUpLoggable` says whether the row `nextUpLabel` names would
+    log as it shows. `logRefusal` is the dock's rule (reps ≥ 1, weight ≥ 0), now shared.
+  - `RestTimerController.completable` comes with `start(completable:)` and
+    `updateNext(next, completable:)`. `RestSnapshot.completable` carries it through `restore`
+    (`"complete": false` in `rest.active`, written only when false, so older snapshots read as
+    before).
+  - The countdown (`RestOngoing.resting(completable:)`) and the iOS alert (`canComplete`)
+    offer Complete set only while it is true. +15 and Skip stay. The rest bar and the lock
+    screen still name the set ("Next: Plank · Set 1 · 0 × 0 kg").
+  - Every caller passes it: `logWithRest`; `LiveWorkout._followNext`, so typing a rep or
+    moving to another exercise brings the button back; and the header's ⏱
+    (`startRestByHand(completable:)`, one line in `active_session_screen.dart`).
+  - `LiveWorkout._complete` drops a Complete set, live or replayed, while the next set can't
+    be logged.
+  - `restActionFallback` keeps the flag on +15, and on a Complete set for such a rest it shows
+    no "Set saved" and leaves the alarm.
+- Bodyweight and assisted work logs the draft's reps and weight (the added weight, or the
+  assistance), as the dock does. Cardio logs reps too, until `TimedSets`.
+- **A level changed mid-rest.** An untouched row's values come from the level's fresh draft,
+  read live (the P5 merge's review). `LiveWorkout` followed Settings (for the unit) and the
+  workout. A level change that doesn't move the effort scale notified neither. So the
+  countdown kept "10 × 0 kg" for a row that now showed 10 × 20 kg, and its Complete set was
+  dropped as stale. `LiveWorkout(training:)` now follows `TrainingProfile` too.
+
+**Onboarding's prompt and P7's channels: checked, nothing to change.** This was tested with
+the real `RestAlertService` on a fake plugin.
+- `init` makes the versioned channels for Settings' sound (`RestChannels`), and `main` awaits
+  it before `runApp`. By onboarding's "Buzz me" prompt they exist and P4's `rest_timer` pair
+  is gone. Android 13+ (targetSdk 36) never prompts when a channel is made, so the plan page's
+  `RestPermissionFlow.run()` is the one prompt.
+- A sound chosen earlier (a restored backup) gets its own pair. A later pick in Settings
+  changes the pair and asks nothing.
+- "Buzz me" stays the alert switch, as P5a made it. On, it keeps `settings.restAlerts` on and
+  asks once. Off, it turns alerts off: Settings › Rest timer then greys Sound (P7), and its
+  alert switch asks once later.
+- "Buzz me" leaves `settings.restVibrate` alone (on by default). Its subtitle is about the
+  notification, and vibration has its own row in Settings.
+- P4's card, Settings' Allow and onboarding still share `rest.permissionAsked`. The sound
+  preview never prompts: it checks `notificationsEnabled` first.
+
+**Preferences, backup, install marker and erase: checked, nothing to change.**
+- `settings.restSound` and `settings.restVibrate` travel by the `settings.` prefix, and
+  P5a's keys by `training.`. `rest.actionQueue` and `rest.generation` stay out (`rest.*`).
+- `InstallMarker` forgets the queue (another phone's taps) and P4's four flags. It keeps the
+  generation, the sound and every `training.*` key, so a restored phone isn't onboarded
+  again.
+- "Erase all data" clears all of them except `account.`, `consent.` and `pro.`.
+- P8 added no preference.
+- After the auto-merge the fixtures held both sides' keys in all but two places:
+  `app_storage_test`'s erase fixture and `install_marker_test`'s restored phone. Both now
+  hold P5a's keys too.
+
+**Settings › Rest timer.** Main didn't touch it, so P7's Sound (row 6) and Vibrate (row 7) sit
+with P4's rows and the Beginner gate (`Feature.restControls`: one Default rest), as P7 left
+them. P5a's Training row is under the name card, above the section. Sound and Vibrate show at
+every level: they set how an alert sounds, not how rest is controlled. A Beginner's Settings
+at 200% text on a 360 × 640 phone is tested on Android and iOS, the picker included.
+
+**Tests added (12; 13 runs).**
+- `test/screens/lock_screen_levels_merge_test.dart` (10 tests, 11 runs):
+  - Onboarding to Full Body A. One prompt, the alerts on Settings' sound, and Complete set
+    logs B1's leg press at 8 × 40 kg as a v6 row.
+  - A Beginner's freeform squat at 10 × 20 kg.
+  - A level changed mid-rest renames the set, and Complete set logs it at the new level.
+  - A hold planned by time gets no Complete set, and an older button logs nothing. +15 still
+    works. The push-ups (bodyweight) log 12 × 0 kg once focused.
+  - A kept Complete set for the hold is dropped on replay, with no snackbar.
+  - Three tests on the channels before the prompt: a fresh install, a restored Bell and a
+    later pick, and Buzz me off.
+  - `main`'s launch order.
+  - A Beginner's Settings at 200%, on Android and iOS.
+- `rest_timer_controller_test` (+1): the flag through the snapshot, a restore and
+  `updateNext`, and older snapshots.
+- `rest_action_bridge_test` (+1): the fallback for a rest whose next set can't be logged.
+
+The hold and level tests were checked to fail with the change taken out.
+
+**Tests changed (none deleted).** `app_storage_test` (P5a's keys in the erase fixture),
+`install_marker_test` (P5a's keys kept on a restored phone), and `rest_action_bridge_test`'s
+`withRest`, which now takes the next set and the flag.
+
+**The integration tests, on the iPhone 17 Pro simulator (iOS 26.5), with this merge's
+`main.dart`:**
+- `onboarding_flow_test` on a fresh install: every step, 7 taps to the first logged set;
+- `rest_flow_test` (`DEMO_DATA=true`): all 20 steps in dark and light;
+- `p7_rest_flow_test` (`DEMO_DATA=true`): all 26 steps in dark and light (the simulator has
+  notifications off, so the preview's "Nothing to hear…" shows, as at P7's verification);
+- `demo_script_test` (`DEMO_DATA=true`): every step.
+
+None needed a change. Each run uninstalls the app, so a `DEMO_DATA=true` simulator build was
+installed again afterwards.
+
+**Checked.** `flutter pub get`, then `flutter analyze`: no issues. `flutter test`: 2289 passed,
+0 failed, 0 skipped. That is P7's 1897 and main's 2199 over their shared base (`merged-p4`,
+1820), 2276 in all (also the count right after the conflicts were resolved), plus the 13
+runs above. `flutter build apk --debug` and `flutter build ios --simulator --debug
+--no-codesign` succeed.
+
+## Merge: main into p7, review fixes (two adversarial reviews of the merge)
+
+**A freeform exercise past its planned sets: Complete set logs the set after the last.** A
+freeform workout is never `workoutComplete`. So once an exercise's rows are all logged (3 by
+default, `SessionExercise.fallbackSets`) with nothing left elsewhere, the dock offers "Log set
+4" and the rest says "Next: Back Squat · Set 4 · …". The merge's `nextUpLoggable` was true
+there, so the lock screen offered Complete set. But `LiveWorkout._complete` returned on
+`!hasPendingRow`, so the tap logged nothing, after Android's fallback had already said "Set
+saved". P7 did the same. P5a's Advanced "Start empty workout" and a Beginner's freeform draft
+reach it after every third set.
+- The guard is gone. `_complete` logs the row `logNext` would (a new set after the last; a
+  single-side set's other side follows as before) and stops only on `workoutComplete`.
+- Making `nextUpLoggable` false there was rejected: the dock logs set 4 there, and the lock
+  screen offers what the dock does.
+- **The replay after a kill, with every row done.** A resumed workout focused the first
+  exercise with a row to do, else the first exercise. In the workout the focus stays on the
+  exercise logged last once every row is done (`_advanceFrom`), so the lock screen named that
+  one ("Barbell Bench Press · Set 4"), and a kept tap would have logged a squat set 4.
+  `ActiveSessionController.resume` now focuses the exercise of the set logged last when no row
+  is left. The dock's "Log set 4" is then there too, where the lifter was.
+
+**A workout with no set stored yet stays at launch for its lock-screen set.** Launch pruned
+every session without a set before `restColdStart`, and `HistoryStore` lists only workouts
+with a set. So a Complete set kept for such a workout was dropped with its rest and the
+workout, after Android's lock screen said "Set saved". Such a workout comes from a rest started
+by hand before the first set, or from its only set deleted while the rest ran, and then the
+app killed. P7 had the same order. Now:
+- `RestStore.workoutsAwaitingSet()` names the workout a waiting Complete set will log in. The
+  tap must be on the rest under way (`rest.active` is its workout's, `rest.generation` its
+  generation), and that rest's next set must be loggable (`completable`). That is the
+  fallback's test for "Set saved", and what the replay acts on.
+- `main` reads it before the prune, and `pruneEmptySessions(keep:)` keeps that workout while
+  it is open. `HistoryStore(awaitingSet:)` lists it in `inProgress` with no set (in `load` and
+  `_put`). That set is read again after `InstallMarker`: a restored phone has forgotten the
+  other phone's taps, and the workout kept for one is pruned at the next launch.
+- So `restColdStart` keeps its rest and its tap, Home's banner offers Resume, and the replay
+  logs the set when the workout opens. The banner says "Your set from the lock screen is
+  logged when you resume." rather than "0 sets saved." (`HistoryStore.awaitsLockScreenSet`).
+- An empty workout without such a tap goes as before. One whose replay logs nothing is pruned
+  at the next launch, since its tap was taken.
+- Keeping every empty workout with a rest left was rejected: nothing was promised for it, and
+  empty workouts are dropped on purpose. Holding back "Set saved" was rejected too: the lock
+  screen would be honest, but the set would still be lost, on iOS as well (its alert's
+  Complete set is replayed the same way).
+- The launch order test pins the read before the prune and `HistoryStore` after Settings.
+
+**The merge's files staged together.** The new test file was untracked and the code edits
+unstaged, while `decisions.md` and `manual-steps.md` were staged. Everything is now staged
+(`git add -A`), and `git status` shows nothing unstaged or untracked. So the merge commit
+holds the docs, the code and the tests together.
+
+**Tests added (5).**
+- `lock_screen_levels_merge_test.dart`, "the merge's review" (4):
+  - the freeform set after the last, live;
+  - after a kill, the kept tap logs on the exercise the lock screen named;
+  - a workout with no set is kept and resumed, while another empty one is pruned;
+  - `workoutsAwaitingSet`'s conditions.
+- `database_test.dart` (1): `pruneEmptySessions(keep:)` keeps only an open session.
+
+Each widget test was checked to fail with its fix taken out. Changed: the launch order test
+(two steps added, one renamed).
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2294 passed, 0 failed, 0 skipped
+(the merge's 2289 and the 5 above).
+
+## Merge: main into p7, verification (final verifier)
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2294 passed, 0 failed, 0 skipped
+(the review fixes' count). `flutter build apk --debug` and `flutter build ios --simulator
+--debug --no-codesign` succeed (Flutter 3.47.6); the APK has the five `res/raw/rest_*.ogg`
+and the simulator bundle the five `rest_*.caf`.
+
+**On the iPhone 17 Pro simulator (iOS 26.5, 402 × 874 dp)**, all passing:
+- `integration_test/onboarding_flow_test.dart` on a fresh install: all 11 steps, 7 taps to
+  the first logged set, §4.6's start weights (40, 15, 25, 5, 10 kg).
+- `integration_test/p7_rest_flow_test.dart` (`DEMO_DATA=true`, `REST_SHOTS=true`): all 26
+  steps in dark and light (notifications are off on the simulator, so the preview shows
+  "Nothing to hear…", as at P7's verification).
+- `integration_test/rest_flow_test.dart` (`DEMO_DATA=true`, `REST_SHOTS=true`): all 20 steps
+  in dark and light.
+- A throwaway test on a fresh install (not kept in the repo) for what only the merge does:
+  onboarding as a Beginner (3 days, full gym) into Full Body A, where "Buzz me" left the
+  alerts on and Vibrate on; Leg Press set 1 logged, the rest named "Leg Press · Set 2 · 8 ×
+  40 kg" with Complete set offered; Complete set handed to the app's real port
+  (`deliverRestAction`) logged set 2 at 8 × 40 kg with no time or distance (a v6 row), the
+  countdown moved to set 3, and the older countdown's tap logged nothing. Then a Beginner's
+  Settings: the Training row, Rest timer's one Default rest with Sound and Vibrate, and the
+  sound picker.
+
+The app was uninstalled by each `flutter test` run, so a `DEMO_DATA=true` simulator build
+was installed again and launched once (v6, 25 workouts, 4 weigh-ins, 3 routines; it opens
+on Home as Alex). The simulator's appearance was put back to dark and it was shut down.
+
+The screenshots are in `docs/devices/merge-p7/`, in dark and light: `onb_01`–`onb_16`
+(onboarding), `merge_01`–`merge_05` (the throwaway test's states), `p7_01`–`p7_12` (the
+lock screen, sounds and the late-alert card), `rest_01`–`rest_12` (P4's rest UI), and
+`dark_00_demo_reinstall_home`. Each was looked over, and none showed overflow, clipped text
+or poor contrast. Nothing needed a fix.
+
+---
+
 ## P5b, chunk p5b1: the progression engine, the session planner, the data checks
 
 Roadmap §4.7, §4.8 and §4.13's progression and planner bullets. Where the levels doc §8
@@ -7165,3 +8421,330 @@ fixed (cosmetic): at 440 dp a closed card's "Switched to Dumbbell Ben…" is ell
 a running rest time, and an exercise with no cue of its own shows its library instruction as
 a one-line ellipsized cue (the whole text is in "More tips"). Nothing in the app needed fixing.
 
+---
+
+## Merge: main into p5b
+
+`main` at `3e28563` (`merged-p7r1`: P8's schema v6 data and P7's lock-screen actions, sounds
+and release hygiene, each with its merge, review and verification) into `p5b` (`bd28e20`: P5b
+on `af77e9a`). Each side was verified alone (P5b: 2291 tests; main: 2294; their shared base
+`af77e9a`: 2079). The work below is where they meet: P7's lock-screen Complete set on P5b's
+suggestions, calibration and Replace exercise, and P5b's progression, swaps and targets on P8's
+tracking and v6 columns.
+
+**Conflicts (six), both sides kept in each.**
+- **This log:** main's sections first, by commit time (P8's three, 9 Oct 20:34; P7's three,
+  21:26; "Merge: main into p8" and "Merge: main into p7" with their reviews and verifications,
+  10 Oct 01:00 and 02:26), then P5b's six (p5b1 to its verification, committed 10 Oct 14:55),
+  then this entry. Every line of both parents is kept (checked with a script).
+- **`manual-steps.md`:** the same order (P7's list, "Merge: main into p8", "Merge: main into
+  p7", then P5b's four lists), then this merge's list. The two P5b items of "Merge: main into
+  p8"'s "For later chunks" are marked done, with what was done.
+- **`routine_change_set.dart`:** P5b's branch (the exercise the item ended on is offered in
+  its place, else the item's own target change) with main's guard on both: a day without reps
+  proposes no reps target (below, for the replace).
+- **`active_session_controller.dart` (`resume`):** main's focus rule (with every row done, the
+  exercise logged last) and P5b's plans for the switched cards, made after the focus.
+- **`test/db/demo_seeder_test.dart`:** both imports. **`test/state/routine_item_draft_test.dart`:**
+  P5b's rule and target RPE test and main's two v6 tests.
+
+**The lock screen's Complete set on P5b's workout.** `logWithRest` logs through `logNext`,
+whose values are `rowValues`, which follow the exercise's plan (`SessionPlanner.seedFor`). So
+no code change was needed, only tests:
+- A Beginner's applied suggestion (105 kg after 100 × 5, 5, 5) is what Complete set logs, and
+  after Undo it is last time's 100. An Intermediate's suggestion is logged only after Use. Use
+  and Undo notify the controller, so `LiveWorkout._followNext` renames the countdown's set at
+  once ("Next: Back Squat · Set 3 · 5 × 100 kg").
+- **Calibration is fed as a dock log feeds it, and the lock screen rates nothing.** Logging runs
+  the controller's `_reseed`, whose `_recalibrate` reads the newest rated working set, as for
+  the dock. An unrated set moves nothing (as a dock set left unrated): Complete set after set
+  1's Easy logs 45 kg, and set 3 stays at 45. The effort row rates the set logged last whichever
+  path logged it ("Effort · set 2"), so rating the lock-screen set after unlocking moves set 3
+  to 50 through `rateEntry` (`rateLastSet`'s path). Rejected: Easy / Good / Hard buttons on the
+  countdown. Android shows three actions (P7's Complete set, +15, Skip), iOS one, and a rating
+  per scale would need a notification category each.
+- **Replace exercise names its set.** `switchExercise` moves the focus to the new card and
+  notifies, so the countdown names it. After a set, that is the exercise below with the sets
+  left ("Next: Back Squat · Set 1 · 10 × 80 kg", its own last time). Before set 1, it is the card
+  in place. The reads that follow (`_fillSwitched`, `_fillPlan`) notify too, so the name follows
+  its weight and plan. A countdown posted before the switch still names "Leg Press · Set 2", so
+  its Complete set is dropped (P7's stale check against `nextUpLabel`).
+- **After a kill:** `resume` rebuilds the switch from `session.order` before it picks the focus.
+  The card a switch closed has no row left, so the focus is the exercise that took over, and a
+  kept tap logs there. With every row done the focus is the exercise logged last (main's rule).
+  Before this merge, P5b's `exercises.firstOrNull` picked the closed card.
+- A hold planned by its time (0 reps) switched to a reps exercise gets reps (below), so its
+  next set is loggable and the countdown offers Complete set again (`nextUpLoggable`).
+
+**Progression on P8's tracking (`progression_service.dart`).**
+- **How it moves is the v6 tracking's.** A weight step only for what `TrainingLimits
+  .movesByWeight` says moves by weight (weight × reps, assisted). Bodyweight work, a hold and
+  cardio are in reps mode whatever their equipment and logged weight: a treadmill filed under
+  Machine, dips filed under Other with a 20 kg belt, a weighted wall sit on Dumbbell. They
+  never get a kg step, and no calibration. P5b's own rule (equipment "Bodyweight" is reps mode)
+  stays. The start weight, and so a deload's floor and calibration's start, is `startWeightFor`'s
+  in the lifter's unit (the equipment's when it moves by weight, else 0), so a treadmill no
+  longer starts or floors at a machine's 10 kg.
+- **An own step on bodyweight work doesn't make it weighted.** `stepFor` keeps it (P5a's rule,
+  kept at the p8 merge), but P5b already read bodyweight-equipment work by reps with one, and
+  the brief says bodyweight work never moves by kg steps. The ± in the workout still uses it.
+- **Assisted work progresses by taking help off** (the p8 merge's note). Every step up (linear's
+  hit, double's top of the range, RPE's +1 and +2 within the cap, calibration's Easy) takes a
+  step of help off, down to none. Every step down (a deload, double's 3 misses, RPE 10, a Hard
+  set short of its reps) adds a step of help, with no start-weight floor. A break eases in with
+  a step more help after 3 weeks and two after 6, rather than 90% and 80% of the help. Its
+  heaviest sets are the least assisted (`ProgressionSession.assisted` orders `top`), and a
+  single-side set's weaker side is the one with more help. `missStreak` runs the other way: a
+  miss with less help counts, one with more ends it, and a deload "came down" when it added the
+  help. At no help left it is reps mode. `ProgressionService.stepUp` and `stepDown` (calibration)
+  are "a step harder" and "a step easier". `DeloadReason.floored` is now "didn't move", which is
+  the same for a weight and right for help.
+- **Assisted words:** "↓ 5 kg help" (Next time: "−5 kg help"), "5 kg less help than last time",
+  the up arrow for progress, "Next is 35 kg of help", "Up to 45 kg of help to build back up",
+  and the rule and calibration lines ("5 kg of help comes off", "Easy: the next set has 5 kg
+  less help"). `ProgressionSuggestion.assisted` and `progresses` carry it.
+- **No suggestion** for an item planned by time or distance (0 reps: a hold's or a run's v6
+  target), so a timed hold gets no weight suggestion and no reps ladder until the tracking UI
+  can move time. None either for an item with a set plan (P8's 5/3/1 or GZCLP): its sets follow
+  the plan and its training max, which no rule here moves yet.
+- LevelAdvisor's stall count is unchanged. It has no library, so it reads assisted work by the
+  logged weights. At one assistance, which is how such a stall happens, the count is the same.
+
+**Replace exercise on v6.**
+- **The swap list leaves holds and cardio out while the workout logs reps only** (`TimedSets`
+  off; `ActiveSessionController.fitsSwapList`). The abs group's Plank would take a crunch's
+  "3 × 12" and be done as twelve reps of a hold. Once the workout logs time, it is offered.
+  "Search all exercises" offers every exercise, as Add exercise does, and a hold picked there is
+  logged by reps, as one added to the workout is today.
+- **A switched card is planned the way its exercise is logged** (`switchedTarget`, which the
+  switch and the resume share). An item planned by time switched to a reps exercise gets the
+  level's fresh reps (10) and no time or distance, so it can be logged. A reps item switched to
+  a hold once the workout logs time gets 0 reps and `TimedSets.defaultHoldSeconds` (30 s,
+  logging.md's default), with no range. Switched back, the card is the item's own exactly.
+- **The finish's replace** (`RoutineChangeKind.replace`): the item keeps its id, place, sets,
+  rest plan, rule, target RPE and **set plan** (the slot's sets, reps and AMRAPs, its stored
+  text through the Expando). Its **training max goes**, since it was the old exercise's weight,
+  as P5b's reason for the weight says. Its **time and distance** are the new exercise's: none
+  when it was done by reps (every workout logs reps today). A day on it without reps is planned
+  by its time and distance (`todaysTimedTarget`, 0 reps, no range) once `TimedSets` is on, and
+  until then the replace isn't offered (0 reps would break the metric CHECK). The summary words
+  a timed replace by its time. Each row is saved into a v6 database in the tests, through
+  `RoutineStore`'s transaction too.
+
+**"Next time" and a Beginner's targets on v6 items.** `NextTime.apply` copies the item with
+its new weight only, so every v6 column stays as stored: a time beside reps, a training max,
+the set plan's text. The rows still meet v6's CHECKs (reps are never touched). An item planned
+by time, or with a set plan, has no plan, so it is never listed and never moved. Undo puts every
+row back as it was. Tested on a v6 database.
+
+**The chip at 440 dp (P5b's verification note).** On the 17 Pro Max, "Try 95 kg × 7" with Use
+went on two lines beside "Rest 1:00 · next set" ("Try 95 kg / × 7"): P5b's two-line form
+(`ChipForm.stacked`) split its weight from its reps. A suggestion to try now has no two-line
+form. In its place is `ChipForm.compact`: the plan alone, on one line ("Try 95 kg × 7", without
+"(+1 rep a set)"). The rest row also gives up its "· next set" note (its time alone, "1:00")
+before the chip's numbers go (the rest bar names the value as it runs, and the row's
+semantics label is whole). Order: the sentence, the plan alone, then the short form ("Try +1
+rep", "Try 105 kg"), each on one line beside the rest row. A line of its own comes only when
+even the short form doesn't fit (large text), as before. The results, from the new test:
+- at 100%, on the rest row's line at 440, 402 and 360 dp: "Try 95 kg × 7";
+- at 1.3×, on its line at 440 and 402 dp, and on a line of its own at 360 dp;
+- at 2.0×, "Try +1 rep" beside the rest row at 440 dp; a line of its own at 402 dp ("Try 95
+  kg × 7") and 360 dp ("Try +1 rep").
+
+Never split, never cut off; Use and the words are 48 dp. The 360 × 640 budget holds (5 rows
+idle, 4 resting): its squat chip beside "Rest 1:30" is now "Try 105 kg" (it was "Try 105 kg /
+× 5 (+5)"). The applied chip's "↑ 5 kg / Why?" and calibration's sentences keep their two
+lines: they don't split a number. Rejected: the chip always on a line of its own (a set row on
+every card, §7.6). Also rejected: "Try 95 kg × 7 / (+1 rep a set)" (still two lines, and its
+first line doesn't fit at 360 dp).
+
+**Preferences: checked, fixtures extended.** P5b's keys (`training.suggestOwnRoutines`,
+`…Asked`, `training.levelUp.*`) travel and are kept by the `training.` prefix, as P5a's are.
+P7's two fixtures that list the lifter's keys now hold them too: `install_marker_test`'s
+restored phone (kept: asked once, at most 2 cards a level) and `app_storage_test`'s erase
+fixture (erased).
+
+**Tests added (39).**
+- `test/services/progression_tracking_test.dart` (14): assisted double, linear down to none,
+  the least-help top sets, the help deload and its streak, RPE, breaks, calibration's
+  directions, the Band row's fine step; dips, holds and a treadmill in reps mode with no step;
+  the leg press unchanged; no suggestion for a timed hold or a set plan.
+- `test/screens/lock_screen_progression_merge_test.dart` (5): a Beginner's applied suggestion
+  and Undo from the lock screen; an Intermediate's after Use only; calibration through Complete
+  set and the effort row; Replace after a set (the new name, the stale countdown, the set logged
+  on the new card) and before set 1.
+- `test/services/switch_tracking_test.dart` (8): the swap list by tracking, `switchedTarget`
+  both ways, a switched timed item logged as a v6 set, and the finish's replace on a timed item,
+  a 5/3/1 item and a hold done by time, saved into v6 (also through `RoutineStore`).
+- `test/screens/session_layout_test.dart` (+9): the chip on one line at 440, 402 and 360 dp,
+  at 1.0, 1.3 and 2.0.
+- `test/services/next_time_test.dart` (+1): "Next time" and its targets on v6 items.
+- `test/services/active_session_switch_test.dart` (+1): the resume focus after a switch.
+- `test/screens/session_switch_test.dart` (+1): no Plank for a crunch while `TimedSets` is off.
+
+**Tests changed (none deleted):** `session_layout_test`'s 360 dp budget test (the chip's one
+line, "Try 105 kg", for its old two lines); `suggestion_chip_test`'s two-line forms (a
+suggestion to try has `compact` and no `stacked`; `widthOf` is checked on the first-time hint's
+two lines and on `compact`); `install_marker_test` and `app_storage_test` (P5b's keys, above);
+`integration_test/p7_rest_flow_test.dart`'s discard step waits for the replay's snackbar to go
+(below).
+
+**The integration tests, on the iPhone 17 Pro Max simulator (iOS 26.5, 440 × 956 dp)**, the
+device of P5b's chip note, all passing on the merged tree:
+- `p5b_flow_test` (`DEMO_DATA=true`): all 20 steps;
+- `p7_rest_flow_test` (`DEMO_DATA=true`): all 24 steps, 12 in dark and 12 in light, after one
+  fix. Its "discard the test workout" step tapped "Discard workout" at the list's end, where on
+  this taller phone the replay's "Logged 1 set from the lock screen." snackbar covered it, so the
+  tap missed (main verified it on the 402 dp 17 Pro). The step now waits for the snackbar to go;
+  no app change;
+- `rest_flow_test` (`DEMO_DATA=true`): all 20 steps;
+- `demo_script_test` (`DEMO_DATA=true`): all 21 steps;
+- `onboarding_flow_test` on a fresh install: all 11 steps, 7 taps to the first logged set.
+
+Each run uninstalls the app; the Pro Max simulator was booted for these runs and shut down
+afterwards (the iPhone 17 Pro, already booted, was left as it was). Not run here: device builds and the screenshots (the device checks are in
+`manual-steps.md`, "Merge: main into p5b").
+
+**Checked.** After resolving the conflicts, before any of the above: `flutter analyze` no
+issues, `flutter test` 2506 passed (P5b's 2291 and main's 2294 over their base's 2079). After:
+`flutter pub get`, then `flutter analyze`: no issues. `flutter test`: 2545 passed, 0 failed, 0
+skipped (2506 plus the 39 above). `DemoSeeder` (`demo_seeder_test`) and `test/layout_test.dart`
+pass.
+
+## Merge: main into p5b, review fixes (two adversarial reviews of the merge, 14 findings)
+
+**Weighted bodyweight work moves its belt again (reverses the merge's "never a kg step" and
+restores the p8 merge's own step).** The merge put every `bodyweight`-tracked move in reps
+mode. The library files 16 of them under Other, among them Weighted Pull Ups, Weighted Bench
+Dip, Parallel Bar Dip and Ring Dips. So a lifter at 20 kg × 5 got +1 rep, then +1 set, then
+"Hold a weight to keep progressing" while holding 20 kg. It also ignored an own step, which
+"Merge: main into p8" had kept as the lifter's explicit choice, and `stepFor`'s doc ("the
+lifter's added weight on a dip moves by it") no longer matched the code.
+- `_Evaluation._addedWeight`: bodyweight work (not on Bodyweight equipment, P5b's own rule)
+  moves by weight once a weight is on it, or planned on it. It moves by its own step, else the
+  fine step (levels.md §8.2: "reps mode; 2.5 if `w > 0`", which was P5b's rule before v6). At
+  0 kg it is reps mode as before, own step or not. An own step alone doesn't make it weighted
+  (`_start`: no calibration, no "pick a weight" without a planned weight). Holds and cardio stay
+  in reps mode whatever they hold.
+- `MaxedOutReason` carries the weight it was done at. With a weight held (Bodyweight
+  equipment, a hold with a plate) it reads "4 × 20 at 10 kg: as far as reps go here. More
+  weight keeps it progressing.", and "Hold a weight" only at bodyweight.
+- Rejected: reps only, with only the wording fixed. A belt is the lifter's choice of load, and
+  the reps ladder would stall a weighted pull-up at 4 × 20.
+
+**A Hard hit holds once on assisted work too.** `_holdsHard` asked whether the workout before
+was lighter, which for help is the wrong way round. So help that had just come off and was hit
+Hard came off again. It now asks `_eased` (less weight, or more help). The words are "35 kg of
+help once more, then less help" (`HardHoldReason`'s "then up" for loads).
+
+**After a kill the workout keeps the plan the lifter left it on.**
+- **A card Replace exercise closed gets no rows back.** `resume` re-fits every applied plan's
+  rows, so a Beginner's auto-applied plan on the closed card added its sets back. The focus
+  then went to that card, and a replayed Complete set (not label-checked) logged on the
+  exercise that was replaced. `SessionExercise._fitPlanRows` now wants no row on a card with
+  `switchedTo`, live or after a resume. Undo or Use on it adds nothing either.
+- **Use, Undo, a calibration stopped by hand and plan rows taken out are kept with the
+  tables.** `PlannedExercise.choice` (`PlanChoice`, `"plan"` in the layout JSON, only when
+  something was chosen; older builds ignore it) holds Use or Undo, with how many of the
+  workout's sets came before it (so `_toggledAt` is the same, and sets done under the other
+  plan don't carry), whether a hand-set value stopped calibration and the weight it had found,
+  and how many of the plan's extra rows the lifter left in. `resume` and a switched card's
+  `_fillPlan` restore it (`_restoreChoice`) before rows are fitted, so the countdown's set is
+  the one a kept tap logs: a Beginner's Undo stays undone, an Intermediate's Use stays used,
+  and a removed "+1 set" row stays out. An entry it can't read is no choice, and the tables are
+  kept. `ExercisePlan.stoppedAt` rebuilds the stopped calibration. Stopping calibration by hand
+  now saves the tables.
+- **The replay waits for the switched cards' plans.** `resume` filled them unawaited, which
+  raced the post-frame `replayKeptActions`. `ActiveSessionController.plansSettled` completes
+  once they are in (a failed read is logged, not thrown), and `LiveWorkout` awaits it before
+  taking the queue.
+- Rejected: dropping a replayed tap whose label no longer matches. The lock screen said "Set
+  saved", so the set is kept. With the choices restored, the label matches anyway.
+- Still open (manual-steps): P7's resume focus picks the first exercise with a row to do, so a
+  lifter who did a later exercise first gets the earlier one's set from a replayed tap. Keeping
+  the focus with the tables would fix it. This merge didn't change it.
+
+**Replace exercise once the workout logs time (dormant while `TimedSets` is off).**
+`switchedTarget` called only `duration` "by time", while `fitsSwapList` lets cardio in once
+`TimedSets` is on. Now anything not `usesReps` is timed. A timed slot keeps its own time, and
+for cardio its distance. A reps slot gets `TimedSets.defaultHoldSeconds` for a hold and the new
+`TimedSets.defaultCardioSeconds` (10:00, a placeholder for the tracking UI chunk) for cardio. A
+hold never gets a distance. The summary's timed replace reads "5 km in 25:30" in the lifter's
+unit (`formatDistance` in `units.dart`: km with kg, mi with lb, as CSV export does).
+
+**The finish's replace and v6's rows.**
+- **A 5/3/1 plan keeps working loads.** Its training max was set to null while its
+  percentages stayed, so no set had a load. `RoutineChangeSet.trainingMaxOn` gives the new
+  exercise a training max: today's heaviest working set on it, as the plan's top percentage
+  (30 kg at 85%: 35.29 kg). With no weight done (a bodyweight move), the plan keeps its sets,
+  reps and AMRAPs without percentages, at the item's weight. A plan without percentages is
+  untouched.
+- **`target_reps_max >= target_reps` holds.** An item whose top equals its reps (12/12, which
+  the builder saved after `setReps(12)` on 8–12) took new reps of 13+ and kept 12, which failed
+  the summary's transaction on the CHECK. Replace and target now clear a top that is no range.
+  `RoutineItemDraft.setReps` makes reps at the top a fixed count (12, not 12–12).
+
+**The builder says when no rule moves an item.** `ProgressionService.movesItem` (reps > 0 and
+no set plan) is what `suggest` checks. Where the card would show the Progression row (or a
+Beginner's own rule), an item planned by time reads "Progression: none for timed sets yet" and
+one with a set plan "Progression: follows its set plan". Both are read-only, with no rule to
+pick that would never suggest. A stored rule is kept as it was.
+
+**Docs.** `manual-steps.md`'s p5b2 Intermediate item now expects the one-line "Try 62.5 kg × 8"
+(or "Try 62.5 kg") at 360 dp, marked as changed at this merge. The new device checks are under
+"Merge: main into p5b (review fixes)".
+
+**`main` has moved on.** This merge is against `3e28563` (`merged-p7r1`), as planned, and the
+commit message should say so. `main` is now `4dd625e` (P7 part 2: routine folders, entry
+points, file associations). A follow-up merge of it into p5b overlaps in
+`lib/services/routine_share.dart` (P5b's `ProgressionRule.fromStored`),
+`test/services/routine_share_test.dart`, `test/support/harness.dart` and both logs. This round
+touched none of the three code files. It is listed for that merge in `manual-steps.md`.
+
+**The chip at 440 dp, on the simulator.** `p5b_flow_test` with `DEMO_DATA=true` and
+`P5B_SHOTS=true` on the iPhone 17 Pro Max (iOS 26.5, 440 dp) wrote 61 screenshots to
+`docs/devices/merge-p5b/`: `00_demo_reinstall_home`, then `01`–`30`, each in dark and light.
+Among them: `01_i_chip_try_use` (Push Day's bench, "1:00 · next set   Try 95 kg × 7   Use" on
+the rest row's line), `03_i_chip_used_undo`, the swap sheet and switched cards (`05`–`08`), the
+summary's Next time and replace (`09`–`11`), the builder's Progression row and sheet (`12`,
+`13`), the opt-in question (`16`, `17`), a Beginner's applied chips with form cues (`18`, "Same
+weight · Why? · Undo"; `29`, "↑ 5 kg · Why? · Undo"), calibration (`21`, `22`), the level-up
+card and sheet (`26`, `27`), and Use after Undo (`30`, "Try 122.5 kg × 5 (+5)   Use"). No
+chip splits a weight from its reps or is cut off. The applied chip's "+1 rep a set / Why?" and
+the first-time hint keep their two lines, as the merge decided. The closed card's "Switched to
+Dumbbell Ben…" and a long form cue are one ellipsised line, as in P5b. Afterwards a
+`DEMO_DATA=true` build was installed on the Pro Max again (`flutter build ios --simulator
+--debug --no-codesign`, `xcrun simctl install`; Home shows "Hi, Alex", 24 workouts and Push Day
+up next) and left there. The 17 Pro, also booted, holds an install this round didn't make, so it
+was left alone; its 402 dp layout is covered by `session_layout_test`.
+
+**Tests added (16).**
+- `progression_tracking_test.dart` (+5): an assisted Hard hold, linear and a Beginner's double,
+  with the machine reading the same history the other way; an own step on dips; dips at
+  bodyweight in reps mode, own step or not; a weighted pull-up at 20 kg × 5 and maxed at 4 × 20;
+  a Bodyweight-equipment pull-up maxed while holding 10 kg.
+- `active_session_switch_test.dart` (+3, with `plans:` passed as `workout_launcher` does): the
+  closed card after a kill (rows, focus, `nextUpLabel`, the log on the replacement, the set
+  count); a Beginner's Undo and an Intermediate's Use kept; a plan row taken out and a
+  calibration stopped, kept.
+- `lock_screen_progression_merge_test.dart` (+2, the app through `resumeWorkout`): a Beginner's
+  kept Complete set after Replace waits for the slow plan read, then logs 10 × 105 kg on the
+  squat; a Beginner's Undo kept through a kill.
+- `switch_tracking_test.dart` (+2): cardio both ways and a hold from a run, saved into v6; the
+  12/12 item through replace and target, saved into v6.
+- `routine_change_set_test.dart` (+1): `PlanChoice` through JSON, none and unreadable.
+- `routine_builder_card_test.dart` (+1): the two read-only lines, the rule kept on save.
+- `test/utils/distance_format_test.dart` (2, new): km and mi, the same unit as CSV.
+
+**Tests changed (none deleted):** `progression_tracking_test`'s weighted dips at 20 kg (now +2.5
+kg at the top of the range, and double's rep a set below it, where the merge had +1 set and
+reps-mode reps); its 5/3/1 replace in `switch_tracking_test` (a training max from today's 30 kg,
+where the merge had none); `routine_item_draft_test`'s reps at the top of a range.
+
+The closed card's re-fit, the replay's wait and the assisted Hard hold were each taken out
+again: their tests fail without them (the closed card's rows; "the kept tap waits for it"; the
+hold at 35 kg of help).
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2561 passed, 0 failed, 0 skipped
+(the merge's 2545 and the 16 above). `DemoSeeder` (`demo_seeder_test`) and
+`test/layout_test.dart` pass.

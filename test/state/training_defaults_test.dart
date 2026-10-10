@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workout_tracker/config/level_presets.dart';
 import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/exercise_tracking.dart';
 import 'package:workout_tracker/models/feature.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/set_entry.dart';
@@ -129,6 +130,57 @@ void main() {
       expect(WeightUnit.lb.format(item.weightKg!, withUnit: false), '45');
       final dumbbell = TrainingDefaults.newItem(level: beginner, exercise: curl, unit: WeightUnit.lb);
       expect(WeightUnit.lb.format(dumbbell.weightKg!, withUnit: false), '10');
+    });
+  });
+
+  // The merge of main into p8: schema v6's tracking decides whether there
+  // is a load to start at; equipment alone said a treadmill was 10 kg.
+  group("v6 tracking: a Beginner's start weight only where the weight is the load", () {
+    const treadmill = Exercise(
+      id: 'fedb-Running_Treadmill',
+      name: 'Running, Treadmill',
+      muscleGroup: MuscleGroups.legs,
+      equipmentType: 'Machine',
+      category: 'cardio',
+      tracking: ExerciseTracking.cardio,
+    );
+    const plyoPushUp = Exercise(
+      id: 'fedb-Plyo_Kettlebell_Pushups',
+      name: 'Plyo Kettlebell Pushups',
+      muscleGroup: MuscleGroups.chest,
+      equipmentType: 'Kettlebell',
+      category: 'strength',
+      tracking: ExerciseTracking.bodyweight,
+      bodyweightFactor: 0.65,
+    );
+    final hold = legPress.copyWith(id: 'hold', name: 'Wall Sit', tracking: ExerciseTracking.duration);
+
+    test('a new routine item: none for cardio, bodyweight reps and holds; reps above 0 always', () {
+      for (final e in [treadmill, plyoPushUp, hold]) {
+        final d = TrainingDefaults.newItem(level: beginner, exercise: e);
+        expect(d.weightKg, 0, reason: e.name);
+        expect(d.reps, greaterThan(0), reason: '${e.name}: the metric CHECK holds by reps');
+        expect(TrainingDefaults.newItem(level: beginner, exercise: e, unit: WeightUnit.lb).weightKg, 0,
+            reason: e.name);
+      }
+      // Weight × reps on the same equipment is unchanged.
+      expect(TrainingDefaults.newItem(level: beginner, exercise: legPress).weightKg, 10);
+      expect(TrainingDefaults.newItem(level: beginner, exercise: curl).weightKg, 5);
+      // History still wins, whatever the tracking.
+      const top = SetEntry(
+          id: 't', sessionId: 'w', exerciseId: 'fedb-Plyo_Kettlebell_Pushups', actualReps: 12,
+          actualWeight: 4, setNumber: 1);
+      expect(TrainingDefaults.newItem(level: beginner, exercise: plyoPushUp, lastTopSet: top).weightKg, 4);
+    });
+
+    test('a freeform first set: the same rule', () {
+      for (final e in [treadmill, plyoPushUp, hold]) {
+        expect(TrainingDefaults.freeformDraft(level: beginner, exercise: e),
+            const DraftSeed(reps: 10, weightKg: 0, source: PrefillSource.defaults),
+            reason: e.name);
+      }
+      expect(TrainingDefaults.freeformDraft(level: beginner, exercise: legPress).weightKg, 10);
+      expect(TrainingDefaults.freeformDraft(level: intermediate, exercise: treadmill).weightKg, 0);
     });
   });
 

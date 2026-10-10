@@ -284,6 +284,9 @@ class SyncSchema {
     'exercise_aliases': "What another app calls one of our exercises, learned when this "
         "phone's import was reviewed: import matching memory, not training data. It is keyed "
         'by name rather than a UUID, and the next import on another phone asks again.',
+    'body_measurements': 'Body weight and tape measurements (schema v6, logging.md §16). Body '
+        'data: P9 syncs them behind the separate body-data consent (money.md §3.9), like the '
+        'profile; until then they stay on this phone, and the backup file carries them.',
   };
 
   /// The lifter's stores outside SQLite (P2's Hive boxes, by name), which

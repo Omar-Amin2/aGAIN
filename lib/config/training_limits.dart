@@ -83,6 +83,33 @@ abstract final class TrainingLimits {
   static double startWeightKg(String equipment, WeightUnit unit) =>
       unit.toKg(startWeight(equipment, unit));
 
+  /// Whether [exercise]'s logged weight is the load its progression moves
+  /// (schema v6's `tracking`, logging.md §2.6): weight × reps, and the
+  /// assistance of assisted work. A bodyweight move or a hold only has
+  /// optional added weight ("+ Add weight"), and cardio has none, so they
+  /// start at no weight and progress by reps or time, whatever equipment
+  /// the library files them under (a treadmill is a Machine, plyo push-ups
+  /// a Kettlebell).
+  ///
+  /// Assisted work moves the other way. Its weight is help taken off the
+  /// body, so less of it is progress (its record is the least assistance,
+  /// `leastAssistance` in logging.md §8.1, shown as "−20 × 8"). Progression
+  /// takes [stepFor] off it rather than adding it, down to 0, and a deload
+  /// adds help back; its [startWeightFor] is the help it starts with, not
+  /// a floor a deload stops at. A reader of this or [stepFor] that moves
+  /// weight must check `ExerciseTracking.assisted` for the direction.
+  static bool movesByWeight(Exercise exercise) =>
+      exercise.tracking.usesWeight && !exercise.tracking.weightIsOptional;
+
+  /// What [exercise] starts at with nothing to go by, in kg for [unit]:
+  /// its equipment's [startWeightKg] when it [movesByWeight], else 0.
+  ///
+  /// [Exercise.loadCount] changes nothing here: a weight is logged per
+  /// dumbbell either way (it only counts twice in volume), so the start
+  /// weight stays per hand, like [startWeightsKg]' dumbbell.
+  static double startWeightFor(Exercise exercise, WeightUnit unit) =>
+      movesByWeight(exercise) ? startWeightKg(exercise.equipmentType, unit) : 0;
+
   /// The bar the plate maths loads and warm-ups never go below: a
   /// barbell's [startWeight] (20 kg, 45 lb).
   static double barWeight(WeightUnit unit) => startWeight('Barbell', unit);
@@ -113,10 +140,19 @@ abstract final class TrainingLimits {
 
   /// How far [exercise]'s weight moves when progression adds or takes off
   /// weight, in [unit]; null for reps mode (bodyweight, band, other), where
-  /// progression adds reps instead.
+  /// progression adds reps (or, for a hold, time) instead.
   ///
-  /// In order: the exercise's own [Exercise.weightStepKg], then the step of
-  /// [kStepOverrides]' equipment for it, then its own equipment's:
+  /// In order: none for cardio (no weight); the exercise's own
+  /// [Exercise.weightStepKg] (the lifter's added weight on a dip moves by
+  /// it); none for an exercise that doesn't [movesByWeight] (bodyweight
+  /// reps or a hold, by its v6 tracking); then the step of
+  /// [kStepOverrides]' equipment for it, then its own equipment's. A
+  /// weight × reps exercise gets exactly the table. [Exercise.loadCount]
+  /// changes nothing: the step is per dumbbell, as the weight is logged.
+  ///
+  /// The step is a size, not a direction. Progression adds it, except for
+  /// `ExerciseTracking.assisted`, whose weight is the assistance: there it
+  /// takes the step off, since less help is progress ([movesByWeight]).
   ///
   /// | Equipment | kg | lb |
   /// |---|---|---|
@@ -127,8 +163,10 @@ abstract final class TrainingLimits {
   /// | Machine, Cable | [StepPrefs.machineKg] | 10 |
   /// | Bodyweight, Band, Other | reps mode | reps mode |
   static double? stepFor(Exercise exercise, WeightUnit unit, {StepPrefs prefs = const StepPrefs()}) {
+    if (!exercise.tracking.usesWeight) return null;
     final own = exercise.weightStepKg;
     if (own != null && own > 0) return _inUnit(own, unit);
+    if (!movesByWeight(exercise)) return null;
     return equipmentStep(exercise.stepEquipment, unit,
         lowerBody: exercise.isLowerBody, prefs: prefs);
   }

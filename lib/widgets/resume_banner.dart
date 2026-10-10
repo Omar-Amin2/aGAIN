@@ -30,7 +30,14 @@ class ResumeBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final sets = context.watch<HistoryStore>().setsFor(session.id);
+    final history = context.watch<HistoryStore>();
+    final sets = history.setsFor(session.id);
+    // Kept at launch for a set the lock screen took while the app was
+    // closed (`RestStore.workoutsAwaitingSet`), with none stored yet.
+    final saved = history.awaitsLockScreenSet(session.id)
+        ? 'Your set from the lock screen is logged when you resume.'
+        // Warm-ups too: Resume brings every one back.
+        : '${plural(StatsService.loggedCount(sets), 'set')} saved.';
     return GlassPanel(
       borderColor: p.accent.withValues(alpha: 0.6),
       child: Column(
@@ -49,9 +56,7 @@ class ResumeBanner extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             '${sessionTitle(context, session)}, started ${_started(session.date)} '
-            'at ${DateFormat.jm().format(session.date)}. '
-            // Warm-ups too: Resume brings every one back.
-            '${plural(StatsService.loggedCount(sets), 'set')} saved.',
+            'at ${DateFormat.jm().format(session.date)}. $saved',
             style: TextStyle(color: p.textSecondary),
           ),
           const SizedBox(height: AppSpacing.md),

@@ -865,8 +865,13 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
         '$ex: ${load(c.toReps!, c.toWeightKg!)} (was ${load(c.fromReps!, c.fromWeightKg!)})',
       RoutineChangeKind.rest => _describeRest(ex, c, rest),
       RoutineChangeKind.order => 'Exercise order: ${c.order!.map(name).join(', ')}',
-      RoutineChangeKind.replace =>
-        'Replace $ex with ${name(c.replacedBy!)}: ${load(c.toReps!, c.toWeightKg!)}',
+      // A hold or a run planned by its time and distance (schema v6, once
+      // the workout logs time): "5 km in 25:30", in the lifter's unit.
+      RoutineChangeKind.replace => 'Replace $ex with ${name(c.replacedBy!)}: '
+          '${c.toReps == 0 && (c.toDurationSeconds != null || c.toDistanceM != null) ? [
+              if (c.toDistanceM case final m?) formatDistance(m, unit),
+              if (c.toDurationSeconds case final t?) formatDuration(t),
+            ].join(' in ') : load(c.toReps!, c.toWeightKg!)}',
     };
   }
 

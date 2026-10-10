@@ -11,6 +11,7 @@ import '../../models/set_type.dart';
 import '../../screens/training_settings_screen.dart' show openTrainingSettings;
 import '../../services/prefill_policy.dart';
 import '../../services/previous_performance.dart' show SetSlot;
+import '../../services/progression_service.dart' show ProgressionService;
 import '../../state/active_session_controller.dart' show ActiveSessionController;
 import '../../state/routine_item_draft.dart';
 import '../../state/training_profile.dart';
@@ -139,7 +140,12 @@ class RoutineExerciseCard extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   if (restControls) _RestRow(draft: draft, exercise: exercise, nextFallback: nextFallback),
-                  if (advanced)
+                  // An item no rule moves (planned by time, or by a set
+                  // plan) says so instead of offering one.
+                  if ((advanced || hasOwnRule(draft, exercise, training)) &&
+                      !ProgressionService.movesItem(draft.target))
+                    _NoRuleLine(draft: draft, exercise: exercise)
+                  else if (advanced)
                     _RuleRow(draft: draft, exercise: exercise)
                   else if (hasOwnRule(draft, exercise, training))
                     _HiddenRule(draft: draft, exercise: exercise),
@@ -440,6 +446,46 @@ class _RuleRow extends StatelessWidget {
       onTap: () => showProgressionSheet(context, draft, exercise: exercise),
       color: p.accentText,
       iconColor: p.accent,
+    );
+  }
+}
+
+/// In place of the Progression row for an item no rule moves
+/// (`ProgressionService.movesItem`): "Progression: follows its set plan"
+/// (P8's 5/3/1 or GZCLP, whose loads the plan sets) or "Progression: none
+/// for timed sets yet" (planned by time or distance, which progression
+/// doesn't move until the tracking UI). Read-only: a rule picked here would
+/// never suggest anything.
+class _NoRuleLine extends StatelessWidget {
+  const _NoRuleLine({required this.draft, required this.exercise});
+  final RoutineItemDraft draft;
+  final Exercise exercise;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final why = draft.target.setPlan != null ? 'follows its set plan' : 'none for timed sets yet';
+    return Semantics(
+      label: 'Progression for ${exercise.name}: $why',
+      excludeSemantics: true,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.trending_flat_rounded, size: 15, color: p.textSecondary),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(
+                'Progression: $why',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: p.textSecondary),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

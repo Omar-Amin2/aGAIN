@@ -18,7 +18,8 @@ import '../state/rest_store.dart';
 /// notification prompt and rest alerts could stay off; with
 /// `rest.exactAsked`, never offer "Exact timing"; with `rest.lateAlertSeen`,
 /// never explain a late alert of its own; with `rest.permissionDeclined`,
-/// never show the workout's permission card. The marker file lives where no
+/// never show the workout's permission card; with `rest.actionQueue`,
+/// replay taps made on the other phone's lock screen. The marker file lives where no
 /// backup reaches, so a restored install has none: it forgets those keys
 /// once and writes the marker. (The `.wtbackup` file leaves them out by
 /// `PreferencePolicy`.)
@@ -26,17 +27,22 @@ class InstallMarker {
   InstallMarker._();
 
   /// Keys that belong to this install: what the rest permission flow has
-  /// offered or found on this phone ([RestStore]). They never travel in a
-  /// `.wtbackup` either (`PreferencePolicy`). The rest under way
-  /// (`rest.active`) and a workout's rest edits (`rest.sessionPlan.<id>`)
-  /// belong to a workout, which Auto Backup brings along; launch's
-  /// `restColdStart` and the timer's `restore` deal with them as after any
-  /// relaunch (a rest whose time is long past is cleared).
+  /// offered or found on this phone, and the taps its lock screen kept for
+  /// the app ([RestStore]). They never travel in a `.wtbackup` either
+  /// (`PreferencePolicy`). The rest under way (`rest.active`) and a
+  /// workout's rest edits (`rest.sessionPlan.<id>`) belong to a workout,
+  /// which Auto Backup brings along; launch's `restColdStart` and the
+  /// timer's `restore` deal with them as after any relaunch (a rest whose
+  /// time is long past is cleared). The rest generation
+  /// (`rest.generation`) stays: it only ever grows, so keeping it can't
+  /// make an old notification's button match a new rest, and forgetting it
+  /// could (iOS keeps delivered alerts).
   static const deviceLocalKeys = {
     RestStore.permissionAskedKey,
     RestStore.exactAskedKey,
     RestStore.lateAlertSeenKey,
     RestStore.permissionDeclinedKey,
+    RestStore.actionQueueKey,
   };
 
   static const fileName = 'install_marker';

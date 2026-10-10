@@ -16,6 +16,7 @@ import '../config/level_presets.dart';
 import '../config/training_limits.dart';
 import '../data/starter_programs.dart';
 import '../models/exercise.dart';
+import '../models/exercise_tracking.dart';
 import '../models/experience_level.dart';
 import '../models/feature.dart';
 import '../models/routine_exercise.dart';
@@ -144,10 +145,19 @@ class WorkGroup {
 
 /// One past workout of an exercise, as progression reads it.
 class ProgressionSession {
-  ProgressionSession({required this.sessionId, required this.date, required List<WorkGroup> groups})
-      : groups = List.unmodifiable(groups);
+  ProgressionSession({
+    required this.sessionId,
+    required this.date,
+    required List<WorkGroup> groups,
+    this.assisted = false,
+  }) : groups = List.unmodifiable(groups);
 
   final String sessionId;
+
+  /// Its weights are assistance (`ExerciseTracking.assisted`, schema v6):
+  /// help taken off the body, so less is heavier. The heaviest sets
+  /// ([top]) are then those with the least help.
+  final bool assisted;
 
   /// When its last set was logged; null when no set says.
   final DateTime? date;
@@ -157,12 +167,12 @@ class ProgressionSession {
   /// here.
   final List<WorkGroup> groups;
 
-  /// The [sets] heaviest groups (the most reps first among equal weights):
-  /// the sets the working weight and the hits are read from. Fewer when
-  /// fewer were done.
+  /// The [sets] heaviest groups (the most reps first among equal weights;
+  /// for [assisted] work the least help first): the sets the working
+  /// weight and the hits are read from. Fewer when fewer were done.
   List<WorkGroup> top(int sets) {
     final sorted = [...groups]..sort((a, b) {
-        final byWeight = b.weightKg.compareTo(a.weightKg);
+        final byWeight = assisted ? a.weightKg.compareTo(b.weightKg) : b.weightKg.compareTo(a.weightKg);
         if (byWeight != 0) return byWeight;
         final byReps = b.reps.compareTo(a.reps);
         return byReps != 0 ? byReps : a.setNumber.compareTo(b.setNumber);
@@ -178,7 +188,8 @@ class ProgressionSession {
   bool isComplete(int sets) => groups.length >= sets;
 
   /// The working weight: the [sets]-th heaviest group, the most it managed
-  /// for every target set. With fewer groups, the lightest of them.
+  /// for every target set (for [assisted] work the least help it managed
+  /// on every one). With fewer groups, the lightest of them.
   double workingWeight(int sets) {
     final t = top(sets);
     return t.isEmpty ? 0 : t.last.weightKg;
@@ -311,8 +322,9 @@ sealed class ProgressionReason {
   const factory ProgressionReason.harderVariant({required String exerciseId, required int reps}) =
       HarderVariantReason;
 
-  /// Reps mode at its most sets and reps, with no harder version to offer.
-  const factory ProgressionReason.maxedOut({required int sets, required int reps}) =
+  /// Reps mode at its most sets and reps, with no harder version to offer,
+  /// at [weightKg] (added weight already held, or 0).
+  const factory ProgressionReason.maxedOut({required int sets, required int reps, double weightKg}) =
       MaxedOutReason;
 
   /// The values that make two reasons equal.
@@ -452,7 +464,8 @@ final class DeloadReason extends ProgressionReason {
   final double toKg;
 
   /// Already as light as it goes (the equipment's start weight): it holds.
-  bool get floored => toKg >= fromKg - _eps;
+  /// (A deload of assisted work adds help, so it always moves.)
+  bool get floored => (toKg - fromKg).abs() <= _eps;
   @override
   List<Object?> get _props => [misses, fromKg, toKg];
 }
@@ -499,11 +512,16 @@ final class HarderVariantReason extends ProgressionReason {
 }
 
 final class MaxedOutReason extends ProgressionReason {
-  const MaxedOutReason({required this.sets, required this.reps});
+  const MaxedOutReason({required this.sets, required this.reps, this.weightKg = 0});
   final int sets;
   final int reps;
+
+  /// The weight it is done with: 0 at bodyweight, else one already held
+  /// (bodyweight equipment, a hold with a plate), so the tip isn't "hold a
+  /// weight".
+  final double weightKg;
   @override
-  List<Object?> get _props => [sets, reps];
+  List<Object?> get _props => [sets, reps, weightKg];
 }
 
 /// The next workout of one routine exercise: every working set at
@@ -521,6 +539,7 @@ class ProgressionSuggestion {
     this.capKg,
     this.breakDays,
     this.basis = const [],
+    this.assisted = false,
   });
 
   /// The item's rule, resolved ([ProgressionService.resolveRule]).
@@ -559,14 +578,22 @@ class ProgressionSuggestion {
   /// two).
   final List<ProgressionSession> basis;
 
+  /// Its weights are assistance (`ExerciseTracking.assisted`): less is
+  /// progress, so an [ProgressionAction.increase] takes help off and a
+  /// deload adds it ([progresses]).
+  final bool assisted;
+
   int get sets => reps.length;
 
   /// What it changes the weight by, in kg (0 for a start).
   double get deltaKg => fromKg == null ? 0 : weightKg - fromKg!;
 
-  /// Whether it moves the weight up (what the summary counts as "earned
-  /// more weight").
+  /// Whether it moves the weight up.
   bool get raisesWeight => deltaKg > _eps;
+
+  /// Whether it makes the work harder by weight: more of it, or for
+  /// [assisted] work less help.
+  bool get progresses => assisted ? deltaKg < -_eps : raisesWeight;
 
   ProgressionSuggestion _withBreak(int days) => ProgressionSuggestion(
         rule: rule,
@@ -580,6 +607,7 @@ class ProgressionSuggestion {
         capKg: capKg,
         breakDays: days,
         basis: basis,
+        assisted: assisted,
       );
 
   @override
@@ -659,6 +687,19 @@ abstract final class ProgressionService {
   /// only); the first workout after calibrating holds at its last set;
   /// fewer working sets than the target hold; then reps mode, linear,
   /// double or RPE.
+  ///
+  /// Schema v6's tracking (logging.md §2.6) decides how it moves: weight ×
+  /// reps by weight ([TrainingLimits.movesByWeight], [TrainingLimits.stepFor]);
+  /// assisted work by taking help off ([ProgressionSession.assisted]: every
+  /// step up is a step of help less, down to none, every step down one
+  /// more, and the equipment's start weight is no floor); holds, cardio and
+  /// bodyweight work at bodyweight by reps ([_Evaluation._repsMode]), never
+  /// by a weight step; bodyweight work with added weight on it (a belt on a
+  /// dip) by its own step, else the fine step ([_Evaluation._addedWeight]).
+  /// Also null for an item planned by time or distance (0 reps: a
+  /// hold or a run's v6 target, which nothing here moves yet) and for one
+  /// with a set plan (P8's 5/3/1 or GZCLP, `RoutineExercise.setPlan`): its
+  /// sets follow the plan, not one weight × reps.
   static ProgressionSuggestion? suggest({
     required RoutineExercise item,
     required Exercise exercise,
@@ -672,21 +713,29 @@ abstract final class ProgressionService {
       level: settings.level,
       suggestOwnRoutines: settings.suggestOwnRoutines,
     );
-    if (rule == ProgressionRule.none) return null;
-    return _Evaluation(item, exercise, rule, sessionsFrom(history), settings, now).run();
+    if (rule == ProgressionRule.none || !movesItem(item)) return null;
+    final assisted = exercise.tracking == ExerciseTracking.assisted;
+    return _Evaluation(item, exercise, rule, sessionsFrom(history, assisted: assisted), settings, now).run();
   }
+
+  /// Whether any rule moves [item] at all: one planned by reps, without a
+  /// set plan. An item planned by time or distance (0 reps) or by a set plan
+  /// gets no suggestion ([suggest]), so the builder doesn't offer it a rule
+  /// either.
+  static bool movesItem(RoutineExercise item) => item.targetReps > 0 && item.setPlan == null;
 
   /// [newestFirst] (one exercise's sets, `recentSetsFor`'s order) as
   /// workouts, newest first. Workouts with no working set of it (only
   /// warm-ups, say) are left out. An imported workout's second card of the
-  /// exercise is numbered after its first ([numberedAsOneCard]).
-  static List<ProgressionSession> sessionsFrom(Iterable<SetEntry> newestFirst) {
+  /// exercise is numbered after its first ([numberedAsOneCard]). [assisted]
+  /// reads the weights as assistance ([ProgressionSession.assisted]).
+  static List<ProgressionSession> sessionsFrom(Iterable<SetEntry> newestFirst, {bool assisted = false}) {
     final bySession = <String, List<SetEntry>>{};
     for (final s in numberedAsOneCard(newestFirst)) {
       bySession.putIfAbsent(s.sessionId, () => []).add(s);
     }
     return [
-      for (final MapEntry(key: id, value: sets) in bySession.entries) ?_session(id, sets),
+      for (final MapEntry(key: id, value: sets) in bySession.entries) ?_session(id, sets, assisted),
     ];
   }
 
@@ -702,12 +751,17 @@ abstract final class ProgressionService {
   /// one the newest came down from. Without it, a tenth or more heavier is
   /// (linear's deload); a rule that deloads by a step (double: 60 to 55 on
   /// a machine, under a tenth) passes its own.
+  ///
+  /// Assisted work ([ProgressionSession.assisted]) the other way round: a
+  /// miss with less help counts, one with more ends it, and a deload adds
+  /// help (without [deloadTo], a tenth or more less help came down).
   static int missStreak(
     List<ProgressionSession> sessions, {
     required int sets,
     required int reps,
     double Function(double kg)? deloadTo,
   }) {
+    final assisted = sessions.firstOrNull?.assisted ?? false;
     double? w;
     var misses = 0;
     for (final s in sessions) {
@@ -717,8 +771,13 @@ abstract final class ProgressionService {
       if (s.hitAt(sets, reps)) break;
       final same = (ws - w).abs() <= _eps;
       if (!same) {
-        if (ws < w) break;
-        final cameDown = deloadTo == null ? ws >= w / deloadFactor - _eps : w <= deloadTo(ws) + _eps;
+        if (assisted ? ws > w : ws < w) break;
+        final bool cameDown;
+        if (assisted) {
+          cameDown = deloadTo == null ? ws <= w * deloadFactor + _eps : w >= deloadTo(ws) - _eps;
+        } else {
+          cameDown = deloadTo == null ? ws >= w / deloadFactor - _eps : w <= deloadTo(ws) + _eps;
+        }
         if (cameDown) break;
       }
       misses++;
@@ -726,17 +785,19 @@ abstract final class ProgressionService {
     return misses;
   }
 
-  /// [kg] of [exercise] plus one step, on a weight the equipment takes,
-  /// in [settings]' unit (kg in and out).
+  /// [kg] of [exercise] one step harder, on a weight the equipment takes,
+  /// in [settings]' unit (kg in and out): a step more, or for assisted work
+  /// a step of help less, down to none.
   static double stepUp(double kg, Exercise exercise, ProgressionSettings settings) =>
-      _Weights(exercise, settings.unit, settings.steps).up(kg);
+      _Weights(exercise, settings.unit, settings.steps).harder(kg);
 
-  /// [kg] of [exercise] less one step, never below [floorKg] (by default
-  /// the equipment's start weight, or [kg] when it is already lighter).
+  /// [kg] of [exercise] one step easier: a step less, never below [floorKg]
+  /// (by default the equipment's start weight, or [kg] when it is already
+  /// lighter); for assisted work a step more help, with no floor.
   static double stepDown(double kg, Exercise exercise, ProgressionSettings settings,
       {double? floorKg}) {
     final weights = _Weights(exercise, settings.unit, settings.steps);
-    return weights.down(kg, floor: floorKg == null ? null : weights.show(floorKg));
+    return weights.easier(kg, floor: floorKg == null ? null : weights.show(floorKg));
   }
 
   /// The lightest [exercise] can be loaded with weight on it, in kg: the
@@ -747,7 +808,7 @@ abstract final class ProgressionService {
     return weights.store(onBar ? weights.start : weights.step);
   }
 
-  static ProgressionSession? _session(String id, List<SetEntry> sets) {
+  static ProgressionSession? _session(String id, List<SetEntry> sets, bool assisted) {
     DateTime? date;
     final byNumber = <int, List<SetEntry>>{};
     for (final s in sets) {
@@ -757,15 +818,16 @@ abstract final class ProgressionService {
     }
     final numbers = byNumber.keys.toList()..sort();
     final groups = [
-      for (final n in numbers) ?_group(n, byNumber[n]!),
+      for (final n in numbers) ?_group(n, byNumber[n]!, assisted: assisted),
     ];
     if (groups.isEmpty) return null;
-    return ProgressionSession(sessionId: id, date: date, groups: groups);
+    return ProgressionSession(sessionId: id, date: date, groups: groups, assisted: assisted);
   }
 
   /// The entries of one set number as a group; null for one side of a
-  /// single-side set alone.
-  static WorkGroup? _group(int setNumber, List<SetEntry> entries) {
+  /// single-side set alone. The weaker side decides: the lower weight, or
+  /// for [assisted] work the more help.
+  static WorkGroup? _group(int setNumber, List<SetEntry> entries, {bool assisted = false}) {
     final sides = {for (final e in entries) e.side};
     if (!sides.contains(null) && sides.length < 2) return null;
     double? rpe;
@@ -777,7 +839,7 @@ abstract final class ProgressionService {
     return WorkGroup(
       setNumber: setNumber,
       reps: entries.map((e) => e.actualReps).reduce(math.min),
-      weightKg: entries.map((e) => e.actualWeight).reduce(math.min),
+      weightKg: entries.map((e) => e.actualWeight).reduce(assisted ? math.max : math.min),
       rpe: rpe,
       effort: effort,
     );
@@ -792,7 +854,13 @@ const _eps = 1e-6;
 class _Weights {
   _Weights(Exercise exercise, this.unit, StepPrefs prefs)
       : _equipmentStep = TrainingLimits.stepFor(exercise, unit, prefs: prefs),
-        start = TrainingLimits.startWeight(exercise.equipmentType, unit),
+        // What it starts at with nothing to go by (schema v6's tracking:
+        // nothing for bodyweight work, a hold or cardio, the help it starts
+        // with for assisted work).
+        start = TrainingLimits.movesByWeight(exercise)
+            ? TrainingLimits.startWeight(exercise.equipmentType, unit)
+            : 0,
+        assisted = exercise.tracking == ExerciseTracking.assisted,
         _ownStep = (exercise.weightStepKg ?? 0) > 0,
         _onBar = exercise.stepEquipment == 'Barbell' || exercise.stepEquipment == 'EZ bar';
 
@@ -801,8 +869,14 @@ class _Weights {
 
   /// The equipment's start weight, in [unit]: no deload or break goes
   /// below it (unless the weight already is), on a weight the equipment
-  /// takes ([_floor]).
+  /// takes ([_floor]). For [assisted] work it is the help it starts with,
+  /// and no floor: a deload adds help.
   final double start;
+
+  /// The weight is assistance (`ExerciseTracking.assisted`): less is
+  /// progress, so [harder] takes help off and [easier] adds it (manual
+  /// steps, "For later chunks" of the merge of main into p8).
+  final bool assisted;
 
   /// The exercise has its own step (`Exercise.weightStepKg`): its weights
   /// move by that from wherever they are.
@@ -835,6 +909,41 @@ class _Weights {
   /// the nearest step.
   double rpeCap(double kg) =>
       math.max(step, (show(kg) * ProgressionService.rpeCapShare / step).round() * step);
+
+  /// [steps] steps harder than [kg]: [up], or for [assisted] work that
+  /// much help less ([_lessHelp]).
+  double harder(double kg, {int steps = 1, double? cap}) =>
+      assisted ? _lessHelp(kg, steps: steps, cap: cap) : up(kg, steps: steps, cap: cap);
+
+  /// A step easier than [kg]: [down], or for [assisted] work a step more
+  /// help (no floor: the start weight is the help it began with).
+  double easier(double kg, {double? floor}) => assisted ? _moreHelp(kg) : down(kg, floor: floor);
+
+  /// [kg] of help less [steps] steps, no more than [cap] (in [unit]) nor
+  /// 10 kg / 20 lb, on the nearest weight the equipment takes at or above
+  /// that, and never below none.
+  double _lessHelp(double kg, {int steps = 1, double? cap}) {
+    final w = show(kg);
+    final limit = math.min(cap ?? double.infinity, ProgressionService.maxIncrease(unit));
+    final target = math.max(0.0, w - math.min(steps * step, limit));
+    final grid = _grid;
+    if (grid == null) return store(target);
+    var snapped = (target / grid).round() * grid;
+    if (snapped < target - _eps) snapped += grid;
+    return store(snapped < w - _eps ? snapped : target);
+  }
+
+  /// [kg] of help plus [steps] steps, on the nearest weight the equipment
+  /// takes at or below that.
+  double _moreHelp(double kg, {int steps = 1}) {
+    final w = show(kg);
+    final target = w + steps * step;
+    final grid = _grid;
+    if (grid == null) return store(target);
+    var snapped = (target / grid).round() * grid;
+    if (snapped > target + _eps) snapped -= grid;
+    return store(snapped > w + _eps ? snapped : target);
+  }
 
   /// [kg] plus [steps] steps, no more than [cap] (in [unit]) nor 10 kg /
   /// 20 lb, on the nearest weight the equipment takes at or below that.
@@ -877,8 +986,10 @@ class _Weights {
   }
 
   /// The deload: 90% of [kg] rounded down, at least one step less, never
-  /// below the start weight ([_floor]).
+  /// below the start weight ([_floor]). For [assisted] work a step more
+  /// help.
   double deload(double kg) {
+    if (assisted) return _moreHelp(kg);
     final w = show(kg);
     final target =
         math.min(_roundDown(w, w * ProgressionService.deloadFactor), _roundDown(w, w - step));
@@ -886,8 +997,10 @@ class _Weights {
   }
 
   /// [factor] of [kg] rounded down, never below the start weight
-  /// ([_floor]).
+  /// ([_floor]). For [assisted] work, easing in is more help: a step for
+  /// 90%, two for 80%.
   double scaled(double kg, double factor) {
+    if (assisted) return _moreHelp(kg, steps: factor < ProgressionService.breakFactor - _eps ? 2 : 1);
     final w = show(kg);
     return store(math.max(_roundDown(w, w * factor), _floor(w)));
   }
@@ -927,11 +1040,38 @@ class _Evaluation {
 
   List<int> get _atReps => List.filled(sets, reps);
 
+  /// Assisted work: its weight is help ([_Weights.assisted]).
+  bool get _assisted => weights.assisted;
+
+  /// Whether the weight moves at all (schema v6's tracking): weight × reps
+  /// and assisted work ([TrainingLimits.movesByWeight]), and bodyweight work
+  /// with added weight ([_addedWeight]); but not on bodyweight equipment
+  /// (P5b's rule, whatever the tracking says), nor a hold or cardio.
+  bool get _movesByWeight =>
+      _assisted ||
+      (!exercise.isBodyweight && (TrainingLimits.movesByWeight(exercise) || _addedWeight));
+
+  /// Bodyweight work (a dip, a pull-up) whose logged weight is what the
+  /// lifter adds to it (a belt, a vest): reps mode while there is none, so
+  /// bodyweight work never gets a kg step of its own; with some on (or a
+  /// target weight), it moves by the exercise's own step, else the fine
+  /// step (levels doc §8.2: "reps mode; 2.5 if w > 0", P5b's rule before
+  /// v6). A held weight is the lifter's choice of load.
+  bool get _addedWeight => exercise.tracking == ExerciseTracking.bodyweight;
+
+  /// [next] is easier than [w]: less weight, or more help.
+  bool _eased(double next, double w) => _assisted ? next > w + _eps : next < w - _eps;
+
+  /// [next] is harder than [w]: more weight, or less help.
+  bool _harder(double next, double w) => _assisted ? next < w - _eps : next > w + _eps;
+
   ProgressionSuggestion run() {
     if (sessions.isEmpty) return _start();
     final newest = sessions.first;
     final w = newest.workingWeight(sets);
-    final repsMode = exercise.isBodyweight || (w <= _eps && item.targetWeight <= _eps);
+    // Reps mode: no weight that moves, or none on it (assisted work with
+    // no help left has nothing to take off).
+    final repsMode = !_movesByWeight || (_assisted ? w <= _eps : w <= _eps && item.targetWeight <= _eps);
     final calibrated =
         settings.calibrates && !repsMode && sessions.length == 1 && newest.weightsVary;
     final from = calibrated ? newest.groups.last.weightKg : w;
@@ -976,6 +1116,7 @@ class _Evaluation {
         stepKg: weighted ? weights.stepKg : null,
         capKg: capKg,
         basis: sessions,
+        assisted: _assisted,
       );
 
   /// 2. Never done: the routine's targets. Calibration starts at the
@@ -984,7 +1125,10 @@ class _Evaluation {
   /// start weight, as a Beginner's new item would (§4.4).
   ProgressionSuggestion _start() {
     final top = topReps(rule);
-    final weighted = !exercise.isBodyweight && (weights.hasStep || item.targetWeight > _eps);
+    // Bodyweight work is weighted only with a weight planned on it: an own
+    // step alone doesn't make a dip a weighted one.
+    final weighted =
+        _movesByWeight && ((weights.hasStep && !_addedWeight) || item.targetWeight > _eps);
     final startKg = item.targetWeight > _eps ? item.targetWeight : weights.store(weights.start);
     final calibrates = settings.calibrates && weighted && startKg > _eps;
     return _make(
@@ -1037,7 +1181,7 @@ class _Evaluation {
       if (_holdsHard(newest, reps, w)) {
         return _make(ProgressionAction.hold, w, _atReps, HardHoldReason(weightKg: w), fromKg: w);
       }
-      final next = weights.up(w);
+      final next = weights.harder(w);
       return _make(
         ProgressionAction.increase,
         next,
@@ -1051,7 +1195,7 @@ class _Evaluation {
     if (misses >= ProgressionService.missesToDeload) {
       final next = weights.deload(w);
       return _make(
-        next < w - _eps ? ProgressionAction.deload : ProgressionAction.hold,
+        _eased(next, w) ? ProgressionAction.deload : ProgressionAction.hold,
         next,
         _atReps,
         DeloadReason(misses: misses, fromKg: w, toKg: next),
@@ -1074,7 +1218,7 @@ class _Evaluation {
         return _make(ProgressionAction.hold, w, [for (final n in last) n.clamp(reps, top)], held,
             fromKg: w, applied: applied);
       }
-      final next = weights.up(w);
+      final next = weights.harder(w);
       return _make(
         ProgressionAction.increase,
         next,
@@ -1092,11 +1236,12 @@ class _Evaluation {
     }
     // Double's deload is one step, often under a tenth (60 to 55 on a
     // stack): the misses before it end at the weight it came down from.
-    final misses = ProgressionService.missStreak(sessions, sets: sets, reps: reps, deloadTo: weights.down);
+    final misses = ProgressionService.missStreak(sessions,
+        sets: sets, reps: reps, deloadTo: (kg) => weights.easier(kg));
     if (misses >= ProgressionService.missesToDeload) {
-      final next = weights.down(w);
+      final next = weights.easier(w);
       return _make(
-        next < w - _eps ? ProgressionAction.deload : ProgressionAction.hold,
+        _eased(next, w) ? ProgressionAction.deload : ProgressionAction.hold,
         next,
         _atReps,
         DeloadReason(misses: misses, fromKg: w, toKg: next),
@@ -1142,15 +1287,15 @@ class _Evaluation {
                 : -1;
     final cap = weights.rpeCap(w);
     final next = steps > 0
-        ? weights.up(w, steps: steps, cap: cap)
+        ? weights.harder(w, steps: steps, cap: cap)
         : steps < 0
-            ? weights.down(w)
+            ? weights.easier(w)
             : w;
     final top = topReps(ProgressionRule.rpe);
     return _make(
-      next > w + _eps
+      _harder(next, w)
           ? ProgressionAction.increase
-          : next < w - _eps
+          : _eased(next, w)
               ? ProgressionAction.deload
               : ProgressionAction.hold,
       next,
@@ -1188,7 +1333,7 @@ class _Evaluation {
     }
     final variant = StarterPrograms.harderVariant[exercise.id];
     return variant == null
-        ? _make(ProgressionAction.hold, w, last, MaxedOutReason(sets: done, reps: cap),
+        ? _make(ProgressionAction.hold, w, last, MaxedOutReason(sets: done, reps: cap, weightKg: w),
             fromKg: w, weighted: false)
         : _make(ProgressionAction.harderVariant, w, last,
             HarderVariantReason(exerciseId: variant, reps: cap),
@@ -1198,10 +1343,11 @@ class _Evaluation {
   /// Whether a hit of [n] reps rated Hard holds: only once, so not when the
   /// workout before it (short ones skipped) already hit [n] at this weight
   /// or more.
+  /// "Or more" is harder: for assisted work, as much help or less.
   bool _holdsHard(ProgressionSession newest, int n, double w) {
     if (!(newest.lastRated?.isHard ?? false)) return false;
     final before = sessions.skip(1).where((s) => s.isComplete(sets)).firstOrNull;
-    return before == null || !before.hitAt(sets, n) || before.workingWeight(sets) < w - _eps;
+    return before == null || !before.hitAt(sets, n) || _eased(before.workingWeight(sets), w);
   }
 
   /// The reps of [s]'s top sets, set by set.

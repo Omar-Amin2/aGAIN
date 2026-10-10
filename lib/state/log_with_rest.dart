@@ -1,0 +1,88 @@
+import 'package:clock/clock.dart';
+
+import '../utils/units.dart';
+import 'active_session_controller.dart';
+import 'rest_timer_controller.dart';
+
+/// The entry whose log started the rest now running, per rest timer, so
+/// undoing that log (the set dock's Undo) stops its rest and never one
+/// started by hand.
+final restStartedBy = Expando<String>('restStartedBy');
+
+/// The set dock's Log and a row's ✓ (`logSet`) without a screen, shared
+/// with the lock screen's Complete set (`LiveWorkout`): logs [row] of
+/// [item] (its current row when null) and
+/// starts the rest it calls for, timed from the log, or ends the rest under
+/// way when it calls for none; if the write fails, the rest it started is
+/// skipped again. Null when nothing was logged (a set still saving, a row
+/// already logged).
+///
+/// With [at] the set is logged at that time (a tap kept while the app was
+/// closed, replayed later), and its rest starts only if it would still be
+/// running now.
+///
+/// The set is the controller's, with the values its row shows: the
+/// routine's targets, history, or the level's fresh draft
+/// (`TrainingDefaults.freeformDraft`, P5a) when there is neither, so the
+/// lock screen logs what the dock would. It has reps and no time or
+/// distance, as v6's CHECKs want; a row without reps is refused here as on
+/// the dock ([ActiveSessionController.logRefusal]), and the rest it starts
+/// offers no Complete set for such a row
+/// ([ActiveSessionController.nextUpLoggable]).
+LogOutcome? logWithRest(
+  ActiveSessionController c,
+  RestTimerController rest,
+  SessionExercise item, {
+  SetRowKey? row,
+  required WeightUnit unit,
+  DateTime? at,
+}) {
+  LogOutcome? log() => row == null ? c.logNext(item) : c.logRow(item, row);
+  final outcome = at == null ? log() : _loggedAt(at, log);
+  if (outcome == null) return null;
+  final entry = outcome.entry;
+  final decision = outcome.decision;
+  final loggedAt = entry?.loggedAt ?? clock.now();
+  final started = entry != null &&
+      decision != null &&
+      decision.startsTimer &&
+      loggedAt.add(Duration(seconds: decision.seconds)).isAfter(clock.now());
+  if (started) {
+    rest.start(
+      decision.seconds,
+      // From the tap, not from when the write or this frame got here.
+      startedAt: loggedAt,
+      title: item.exercise.name,
+      next: c.nextUpLabel(unit),
+      completable: c.nextUpLoggable,
+      decision: decision,
+      subject: item,
+    );
+    restStartedBy[rest] = entry.id;
+  } else if (entry != null) {
+    // Single-side sets go straight to the other side, rest after both.
+    rest.skip();
+  }
+  if (started) {
+    outcome.saved.then((error) {
+      if (error != null && restStartedBy[rest] == entry.id) rest.skip();
+    });
+  }
+  return outcome;
+}
+
+/// Runs [body] with `clock.now()` at [at] (never later than now), for
+/// that synchronous call only: a timer or a write [body] starts reads the
+/// real time once it runs, so nothing outlives the log on a stopped clock.
+T _loggedAt<T>(DateTime at, T Function() body) {
+  final outer = clock;
+  final now = outer.now();
+  final when = at.isAfter(now) ? now : at;
+  var fixed = true;
+  try {
+    return withClock(Clock(() => fixed ? when : outer.now()), body);
+  } finally {
+    fixed = false;
+  }
+}
+

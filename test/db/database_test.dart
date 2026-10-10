@@ -2,21 +2,26 @@ import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/db/database_helper.dart';
+import 'package:workout_tracker/db/repositories/body_measurement_repository.dart';
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
 import 'package:workout_tracker/db/repositories/goal_repository.dart';
 import 'package:workout_tracker/db/repositories/profile_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
+import 'package:workout_tracker/models/body_measurement.dart';
 import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/exercise_tracking.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/goal.dart';
 import 'package:workout_tracker/models/program.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/set_plan.dart';
 import 'package:workout_tracker/models/set_type.dart';
 import 'package:workout_tracker/models/user_profile.dart';
 import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/utils/units.dart';
 
 void main() {
   sqfliteFfiInit();
@@ -137,6 +142,18 @@ void main() {
     expect(await repo.getAllSets(), isEmpty);
   });
 
+  test('the prune keeps an open session awaiting its lock-screen set, and only an open one', () async {
+    final repo = SessionRepository(db);
+    final now = DateTime.now();
+    await repo.insertSession(WorkoutSession(id: 'open', date: now, durationSeconds: 0));
+    await repo.insertSession(WorkoutSession(id: 'done', date: now, durationSeconds: 0, finishedAt: now));
+    await repo.insertSession(WorkoutSession(id: 'other', date: now, durationSeconds: 0));
+
+    expect(await repo.pruneEmptySessions(keep: {'open', 'done'}), 2);
+    expect((await repo.getSessions()).map((s) => s.id), ['open']);
+    expect(await repo.pruneEmptySessions(), 1, reason: 'with nothing waiting, it goes too');
+  });
+
   test('exercises referenced by history cannot be deleted', () async {
     final repo = SessionRepository(db);
     await repo.insertSession(WorkoutSession(id: 's1', date: DateTime.now(), durationSeconds: 0));
@@ -208,7 +225,7 @@ void main() {
     );
   });
 
-  /// An item with every optional v4 column set.
+  /// An item with every optional column set (v4 to v6).
   RoutineExercise fullItem(String id, {int order = 0}) => RoutineExercise(
         id: id,
         routineId: 'r1',
@@ -226,6 +243,16 @@ void main() {
         // which is nextRestSeconds) are dropped on write.
         setRestOverrides: const [60, 180, 210, 240],
         nextRestSeconds: 120,
+        supersetGroup: 1,
+        targetDurationSeconds: 30,
+        targetDistanceM: 400,
+        setPlan: SetPlan(const [
+          PlannedSet(reps: 6, percent: 70),
+          PlannedSet(reps: 6, percent: 75),
+          PlannedSet(reps: 6, percent: 80),
+          PlannedSet(reps: 6, percent: 82.5, amrap: true),
+        ]),
+        trainingMaxKg: 120,
       );
 
   Future<Map<String, Object?>> row(String table, String id) async =>
@@ -268,6 +295,22 @@ void main() {
       final loaded = (await routines.getItems('r1')).single;
       await routines.save(routine, [loaded.copyWith(targetWeight: 102.5)]);
       expect(await row('routine_exercises', 'a'), {...stored, 'target_weight': 102.5});
+    });
+
+    test("a set plan this build can't read survives an edit through save and updateItems",
+        () async {
+      final routines = RoutineRepository(db);
+      await routines.save(routine, [item('a', 'seed-back-squat', 0)]);
+      // From a newer build (a restored backup, later sync): 21 sets, more
+      // than this build's SetPlan reads.
+      final newer = '[${List.filled(21, '{"reps":3,"pct":90}').join(',')}]';
+      await db.update('routine_exercises', {'set_plan': newer}, where: "id = 'a'");
+      final loaded = (await routines.getItems('r1')).single;
+      expect(loaded.setPlan, isNull, reason: 'read as no plan');
+      await routines.save(routine, [loaded.copyWith(targetWeight: 110)]);
+      expect((await row('routine_exercises', 'a'))['set_plan'], newer);
+      await routines.updateItems({'a': (await routines.getItems('r1')).single.copyWith(targetSets: 4)});
+      expect((await row('routine_exercises', 'a'))['set_plan'], newer);
     });
 
     test("an item id from another routine is refused and nothing changes", () async {
@@ -415,6 +458,24 @@ void main() {
       expect((back.actualReps, back.setType, back.effort, back.rpe),
           (6, SetType.failure, Effort.hard, null));
       expect(back.loggedAt, logged.loggedAt);
+    });
+
+    test('updateSet writes a time and a distance, and a hold with 0 reps', () async {
+      await repo.insertSession(WorkoutSession(id: 's1', date: DateTime(2026), durationSeconds: 0));
+      await repo.insertSet(set('a'));
+      final logged = (await repo.getAllSets()).single;
+      await repo.updateSet(logged.copyWith(
+          actualReps: 0, durationSeconds: () => 75, distanceM: () => 250.5));
+      final back = (await repo.getAllSets()).single;
+      expect((back.actualReps, back.durationSeconds, back.distanceM), (0, 75, 250.5));
+      await repo.updateSet(back.copyWith(actualReps: 8, durationSeconds: () => 0, distanceM: () => 0));
+      final zeroed = (await repo.getAllSets()).single;
+      expect((zeroed.actualReps, zeroed.durationSeconds, zeroed.distanceM), (8, null, null),
+          reason: 'a time or distance of 0 is stored as NULL, as toMap writes it');
+      await expectLater(
+          repo.updateSet(back.copyWith(durationSeconds: () => null, distanceM: () => null)),
+          throwsA(isA<DatabaseException>()),
+          reason: 'no reps, time or distance: the metric CHECK');
     });
 
     test('restoreSets puts deleted entries back as they were, after the renumbering', () async {
@@ -657,6 +718,78 @@ void main() {
     expect((await sessions.getAllSets()).single.toMap(), entry.toMap());
   });
 
+  test('every v6 field round-trips through the database', () async {
+    final hold = Exercise(
+      id: 'custom-hold',
+      name: 'Weighted Plank',
+      muscleGroup: MuscleGroups.core,
+      equipmentType: 'Bodyweight',
+      isCustom: true,
+      tracking: ExerciseTracking.duration,
+      bodyweightFactor: 0.7,
+      loadCount: 2,
+      primaryMuscles: const ['abdominals'],
+      secondaryMuscles: const ['lower back', 'shoulders'],
+      unitOverride: WeightUnit.lb,
+    );
+    final exercises = ExerciseRepository(db);
+    await exercises.insert(hold);
+    final ex = (await exercises.getAll()).firstWhere((e) => e.id == hold.id);
+    expect(ex.toMap(), hold.toMap());
+    expect((await row('exercises', hold.id))['primary_muscles'], '["abdominals"]');
+
+    await RoutineRepository(db).save(routine, [fullItem('a')]);
+    final it = (await RoutineRepository(db).getItems('r1')).single;
+    expect(it.toMap(), fullItem('a').toMap());
+    expect((it.setPlan!.forSet(4)!.repsLabel, it.trainingMaxKg), ('6+', 120.0));
+
+    final sessions = SessionRepository(db);
+    await sessions.insertSession(WorkoutSession(id: 's1', date: DateTime(2026, 9, 1), durationSeconds: 0));
+    final entry = SetEntry(
+      id: 'e1',
+      sessionId: 's1',
+      exerciseId: hold.id,
+      actualReps: 0,
+      actualWeight: 10,
+      setNumber: 1,
+      durationSeconds: 60,
+      distanceM: 12.5,
+      loggedAt: DateTime(2026, 9, 1, 18, 5),
+    );
+    await sessions.insertSet(entry);
+    expect((await sessions.getAllSets()).single.toMap(), entry.toMap());
+  });
+
+  test('ExerciseRepository writes the lifter\'s load count and unit, and a custom tracking', () async {
+    final exercises = ExerciseRepository(db);
+    await exercises.setLoadCount('seed-bicep-curl', 2);
+    await exercises.setUnitOverride('seed-chest-press-machine', WeightUnit.lb);
+    final byId = {for (final e in await exercises.getAll()) e.id: e};
+    expect(byId['seed-bicep-curl']!.loadCount, 2, reason: 'library rows too');
+    expect(byId['seed-chest-press-machine']!.unitOverride, WeightUnit.lb);
+    await exercises.setUnitOverride('seed-chest-press-machine', null);
+    expect((await row('exercises', 'seed-chest-press-machine'))['unit_override'], isNull);
+    expect(() => exercises.setLoadCount('seed-bicep-curl', 3), throwsArgumentError);
+
+    await exercises.insert(const Exercise(id: 'mine', name: 'Hang', muscleGroup: MuscleGroups.back,
+        equipmentType: 'Bodyweight', isCustom: true));
+    await exercises.updateCustom('mine', name: 'Dead Hang', muscleGroup: MuscleGroups.back,
+        equipmentType: 'Bodyweight', tracking: ExerciseTracking.duration, bodyweightFactor: 1);
+    expect(((await row('exercises', 'mine'))['tracking'], (await row('exercises', 'mine'))['bodyweight_factor']),
+        ('duration', 1.0));
+    await exercises.updateCustom('mine', name: 'Dead Hang', muscleGroup: MuscleGroups.back,
+        equipmentType: 'Bodyweight');
+    expect((await row('exercises', 'mine'))['tracking'], 'duration', reason: 'not given: kept');
+    await exercises.updateCustom('seed-back-squat', name: 'Squat', muscleGroup: MuscleGroups.legs,
+        equipmentType: 'Barbell', tracking: ExerciseTracking.cardio);
+    expect((await row('exercises', 'seed-back-squat'))['tracking'], 'weightReps',
+        reason: 'library rows belong to the asset');
+    expect(
+        () => exercises.updateCustom('mine', name: 'Dead Hang', muscleGroup: MuscleGroups.back,
+            equipmentType: 'Bodyweight', bodyweightFactor: 1.5),
+        throwsArgumentError);
+  });
+
   test("every enum value the models write is one the schema's CHECKs accept", () async {
     final sessions = SessionRepository(db);
     await sessions.insertSession(WorkoutSession(id: 's1', date: DateTime(2026), durationSeconds: 0));
@@ -681,6 +814,23 @@ void main() {
             equipmentType: 'Cable', level: level, mechanic: mechanic));
       }
     }
+    // v6: tracking, load count, unit and measurement kinds.
+    for (final tracking in ExerciseTracking.values) {
+      for (final load in Exercise.loadCounts) {
+        for (final unit in [null, ...WeightUnit.values]) {
+          await ExerciseRepository(db).insert(Exercise(
+              id: 't-${tracking.name}-$load-$unit', name: 'Row', muscleGroup: MuscleGroups.back,
+              equipmentType: 'Cable', tracking: tracking, loadCount: load, unitOverride: unit,
+              bodyweightFactor: 1));
+        }
+      }
+    }
+    final body = BodyMeasurementRepository(db);
+    for (final kind in MeasurementKind.values) {
+      await body.insert(BodyMeasurement(
+          id: kind.name, kind: kind, value: 50, measuredAt: DateTime(2026)));
+    }
+    expect(await body.list(), hasLength(MeasurementKind.values.length));
   });
 
   test('a malformed set_rest_seconds reads as no overrides and never throws', () async {

@@ -5,7 +5,7 @@ import '../data/swap_groups.dart';
 import '../models/exercise.dart';
 import '../models/experience_level.dart';
 import '../screens/exercise_library_screen.dart' show pickExercises;
-import '../state/active_session_controller.dart' show SwitchPreview;
+import '../state/active_session_controller.dart' show ActiveSessionController, SwitchPreview;
 import '../state/library_store.dart';
 import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
@@ -96,9 +96,11 @@ class _SwapSheet extends StatelessWidget {
     final equipment = context.select<TrainingProfile, EquipmentAccess>((t) => t.equipment);
     final group = SwapGroups.groupOf(exercise.id);
     final allowed = SwapGroups.swapsFor(exercise.id, equipment);
+    // Not a hold or cardio while the workout logs reps only (the abs
+    // group's Plank on a crunch's "3 × 12").
     final options = [
       for (final id in allowed)
-        if (library.find(id) case final e? when !e.isArchived) e,
+        if (library.find(id) case final e? when !e.isArchived && ActiveSessionController.fitsSwapList(e)) e,
     ];
     // The group has moves the lifter's equipment doesn't allow.
     final narrowed = SwapGroups.swapsFor(exercise.id, EquipmentAccess.gym).length > allowed.length;

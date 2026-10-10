@@ -5,6 +5,7 @@
 // place, and the finish offers it to the routine.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/config/timed_sets.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/screens/exercise_library_screen.dart';
@@ -105,6 +106,40 @@ void main() {
         reason: "the item's sets and reps at the goblet's own weight (none yet), not 160 kg");
     expect(goblet.progression?.item.exerciseId, 'fedb-Goblet_Squat', reason: 'its own plan: a first time');
     expect(find.text('Log set 1'), findsOneWidget, reason: 'the dock is on it');
+  });
+
+  // The merge of main into p5b: P8's tracking. The abs group's Plank is a
+  // hold, logged by time, which the workout can't log yet (`TimedSets`
+  // off): offered for a crunch's "3 × 12" it would be done as reps, so it
+  // stays out of the list until the workout logs time.
+  testWidgets("a hold isn't offered for a reps exercise while the workout logs reps only", (tester) async {
+    addTearDown(() => TimedSets.enabled = false);
+    const crunch = RoutineExercise(
+      id: 'item-crunch',
+      routineId: 'routine-legs',
+      exerciseId: 'seed-cable-crunch',
+      targetSets: 3,
+      targetReps: 12,
+      targetWeight: 25,
+      orderInRoutine: 0,
+      restSeconds: 60,
+    );
+    await pumpSession(tester, items: const [crunch], librarySeed: bundledLibrary);
+    await openReplace(tester, 'Cable Crunch');
+    expect(find.text('Same movement · Abs'), findsOneWidget);
+    for (final name in ['Dead Bug', 'Crunches', 'Reverse Crunch']) {
+      expect(find.text(name), findsOneWidget, reason: name);
+    }
+    expect(find.text('Plank'), findsNothing);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    // Once the workout logs time, it is offered (planned at 30 s).
+    TimedSets.enabled = true;
+    await openReplace(tester, 'Cable Crunch');
+    expect(find.text('Plank'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('with no like-for-like swap the sheet says so; "Search all exercises" picks one', (tester) async {

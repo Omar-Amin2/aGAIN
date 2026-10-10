@@ -649,8 +649,13 @@ class _RestRow extends StatelessWidget {
       if (coach != null) {
         // The first arrangement that fits on the one line: the target
         // after the chip while there is room (a tablet), then the chip
-        // alone, its words on one line, then on two (a phone), then short;
-        // the rest row's time alone before the chip's words get fewer.
+        // alone, its words on one line, a suggestion to try as its plan
+        // alone (never split over two lines), other words on two (a
+        // phone), then short; the rest row's time alone before the chip's
+        // words get fewer, and its time without "· next set" before a
+        // suggestion's numbers go (the rest bar names the value as it runs,
+        // and a screen reader still hears the whole row).
+        final timeText = shortText.split(' · ').first;
         final targetWidth = AppSpacing.sm + _textWidth(context, subtitle, targetStyle);
         for (final (rest, form, target) in [
           (text, ChipForm.full, true),
@@ -659,10 +664,14 @@ class _RestRow extends StatelessWidget {
           (text, ChipForm.plain, false),
           (shortText, ChipForm.full, false),
           (shortText, ChipForm.plain, false),
+          (text, ChipForm.compact, false),
+          (shortText, ChipForm.compact, false),
+          (timeText, ChipForm.compact, false),
           (text, ChipForm.stacked, false),
           (shortText, ChipForm.stacked, false),
           (text, ChipForm.short, false),
           (shortText, ChipForm.short, false),
+          (timeText, ChipForm.short, false),
         ]) {
           final chip = coach.width(context, form);
           if (chip == null) continue;
@@ -680,7 +689,7 @@ class _RestRow extends StatelessWidget {
             ],
           );
         }
-        final alone = [ChipForm.full, ChipForm.plain, ChipForm.stacked]
+        final alone = [ChipForm.full, ChipForm.plain, ChipForm.compact, ChipForm.stacked]
                 .where((f) => (coach.width(context, f) ?? double.infinity) <= max)
                 .firstOrNull ??
             ChipForm.short;

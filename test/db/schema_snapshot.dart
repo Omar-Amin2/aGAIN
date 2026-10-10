@@ -40,11 +40,19 @@ Future<Map<String, Object?>> describeSchema(Database db) async {
 /// with whitespace normalized, keyed by name. An `ALTER TABLE ... ADD
 /// COLUMN` appends its column to the stored `CREATE TABLE`, so this also
 /// compares every CHECK, DEFAULT and REFERENCES clause.
+///
+/// A rebuilt table (`Schema.rebuilds`) was renamed into place, and SQLite
+/// stores a renamed table's name quoted (`CREATE TABLE "set_entries"`);
+/// the quotes are dropped, as they don't change the name.
 Future<Map<String, String>> storedSql(Database db) async {
   final rows = await db.rawQuery(
       "SELECT name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' "
       'ORDER BY name');
-  return {for (final r in rows) r['name'] as String: normalizeSql(r['sql'] as String)};
+  return {
+    for (final r in rows)
+      r['name'] as String: normalizeSql(r['sql'] as String)
+          .replaceFirstMapped(RegExp(r'^CREATE TABLE "(\w+)"'), (m) => 'CREATE TABLE ${m[1]}'),
+  };
 }
 
 /// [sql] with runs of whitespace collapsed and none inside parentheses or

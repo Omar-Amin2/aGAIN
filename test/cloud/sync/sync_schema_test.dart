@@ -275,6 +275,15 @@ void main() {
       expect((deletedAt.column, deletedAt.sticky), ('deleted_at', false));
     });
 
+    test('v6 (P8 data) is placed: body measurements stay on the phone until P9', () {
+      expect(SyncSchema.localOnlyTables, contains('body_measurements'));
+      expect(SyncSchema.forTable('body_measurements'), isNull);
+      final exercise = SyncSchema.of(SyncEntity.exercise);
+      expect(exercise.trackedColumns(6), containsAll(['tracking', 'bodyweight_factor', 'load_count',
+          'primary_muscles', 'secondary_muscles', 'unit_override']));
+      expect(exercise.trackedColumns(5), isNot(contains('tracking')));
+    });
+
     test('programs are an entity, pulled before the routines that point at them', () {
       final order = SyncSchema.entities.map((s) => s.entity).toList();
       expect(order, contains(SyncEntity.program));

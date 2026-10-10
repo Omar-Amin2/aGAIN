@@ -5,6 +5,7 @@ import 'package:workout_tracker/config/training_limits.dart';
 import 'package:workout_tracker/db/library_seed.dart';
 import 'package:workout_tracker/db/seed_data.dart';
 import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/exercise_tracking.dart';
 import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/barbell.dart';
 
@@ -156,12 +157,94 @@ void main() {
       for (final e in byId.values) {
         final step = TrainingLimits.stepFor(e, kg);
         if (step == null) {
-          expect(['Bodyweight', 'Band', 'Other', 'Medicine ball', 'Exercise ball', 'Foam roller'],
-              contains(e.stepEquipment), reason: e.id);
+          // Equipment with no load, or (schema v6) a tracking whose weight
+          // isn't the load: bodyweight reps, a hold, cardio.
+          expect(
+              ['Bodyweight', 'Band', 'Other', 'Medicine ball', 'Exercise ball', 'Foam roller']
+                      .contains(e.stepEquipment) ||
+                  !TrainingLimits.movesByWeight(e),
+              isTrue,
+              reason: e.id);
         } else {
           expect([2.5, 4, 5], contains(step), reason: e.id);
+          expect(TrainingLimits.movesByWeight(e), isTrue, reason: e.id);
         }
       }
+    });
+  });
+
+  // The merge of main into p8: P5a's table meets P8's tracking and load
+  // count (logging.md §2.6, §17.3).
+  group('v6 tracking and load count', () {
+    test('bodyweight reps, holds and cardio start at no weight and progress by reps or time, '
+        'whatever their equipment', () {
+      final treadmill = byId['fedb-Running_Treadmill']!;
+      final rower = byId['fedb-Rowing_Stationary']!;
+      final plyo = byId['fedb-Plyo_Kettlebell_Pushups']!;
+      final plank = byId['fedb-Plank']!;
+      expect([treadmill.tracking, rower.tracking, plyo.tracking, plank.tracking], [
+        ExerciseTracking.cardio,
+        ExerciseTracking.cardio,
+        ExerciseTracking.bodyweight,
+        ExerciseTracking.duration,
+      ]);
+      expect([treadmill.equipmentType, plyo.equipmentType], ['Machine', 'Kettlebell'],
+          reason: 'equipment the table loads');
+      for (final e in [treadmill, rower, plyo, plank]) {
+        expect(TrainingLimits.movesByWeight(e), isFalse, reason: e.id);
+        expect(TrainingLimits.stepFor(e, kg), isNull, reason: e.id);
+        expect(TrainingLimits.stepFor(e, lb), isNull, reason: e.id);
+        expect(TrainingLimits.startWeightFor(e, kg), 0, reason: e.id);
+        expect(TrainingLimits.startWeightFor(e, lb), 0, reason: e.id);
+      }
+      // The same row tracked by weight × reps gets the table again.
+      final machineRun = treadmill.copyWith(tracking: ExerciseTracking.weightReps);
+      expect(TrainingLimits.stepFor(machineRun, kg), 5);
+      expect(TrainingLimits.startWeightFor(machineRun, kg), 10);
+    });
+
+    test('assisted work moves its assistance by the equipment; an own step still wins on '
+        'bodyweight work but never on cardio', () {
+      final assisted = lift('Assisted Pull-up', 'Machine', muscle: MuscleGroups.back)
+          .copyWith(tracking: ExerciseTracking.assisted);
+      expect(TrainingLimits.movesByWeight(assisted), isTrue);
+      expect(TrainingLimits.stepFor(assisted, kg), 5,
+          reason: 'a size: progression takes the assistance off by it (P5b)');
+      expect(TrainingLimits.startWeightFor(assisted, kg), 10,
+          reason: 'the help it starts with, not a deload floor');
+      // A belt on a dip: the lifter said how far its added weight moves.
+      final dip = byId['fedb-Dips_-_Triceps_Version']!.copyWith(weightStepKg: () => 2.5);
+      expect(dip.tracking, ExerciseTracking.bodyweight);
+      expect(TrainingLimits.stepFor(dip, kg), 2.5);
+      expect(TrainingLimits.startWeightFor(dip, kg), 0, reason: 'added weight starts at none');
+      final run = byId['fedb-Running_Treadmill']!.copyWith(weightStepKg: () => 2.5);
+      expect(TrainingLimits.stepFor(run, kg), isNull, reason: 'cardio has no weight');
+    });
+
+    test('weight × reps exercises are as before: the equipment table and start weight', () {
+      var checked = 0;
+      for (final e in byId.values.where((e) => e.tracking == ExerciseTracking.weightReps)) {
+        for (final unit in WeightUnit.values) {
+          expect(TrainingLimits.startWeightFor(e, unit),
+              TrainingLimits.startWeightKg(e.equipmentType, unit), reason: e.id);
+          expect(TrainingLimits.stepFor(e, unit),
+              TrainingLimits.equipmentStep(e.stepEquipment, unit, lowerBody: e.isLowerBody),
+              reason: e.id);
+        }
+        checked++;
+      }
+      expect(checked, greaterThan(600));
+    });
+
+    test('a load count of 2 changes neither: weights and steps are per dumbbell', () {
+      final press = byId['fedb-Dumbbell_Bench_Press']!;
+      final both = press.copyWith(loadCount: 2);
+      for (final unit in WeightUnit.values) {
+        expect(TrainingLimits.startWeightFor(both, unit), TrainingLimits.startWeightFor(press, unit));
+        expect(TrainingLimits.stepFor(both, unit), TrainingLimits.stepFor(press, unit));
+      }
+      expect(TrainingLimits.startWeightFor(both, kg), 5, reason: 'per hand');
+      expect(TrainingLimits.stepFor(both, kg), 2.5);
     });
   });
 }

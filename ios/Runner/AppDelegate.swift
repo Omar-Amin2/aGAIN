@@ -1,6 +1,8 @@
 import Flutter
 import UIKit
 import UserNotifications
+// FlutterLocalNotificationsPlugin.setPluginRegistrantCallback, below.
+import flutter_local_notifications
 
 /// Owns the Flutter engine. The window is created per scene by SceneDelegate:
 /// apps built with the iOS 27 SDK must use the scene lifecycle or iOS
@@ -15,6 +17,12 @@ import UserNotifications
   ) -> Bool {
     // Lets rest-timer notifications play while the app is in the foreground.
     UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
+    // The rest alert's Complete set runs in the plugin's own headless engine
+    // (restNotificationBackgroundHandler in Dart), which needs the plugins
+    // too: shared_preferences keeps the tap when the app doesn't answer.
+    FlutterLocalNotificationsPlugin.setPluginRegistrantCallback { registry in
+      GeneratedPluginRegistrant.register(with: registry)
+    }
     flutterEngine.run()
     GeneratedPluginRegistrant.register(with: flutterEngine)
     registerBackupExclusion()

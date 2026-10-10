@@ -360,9 +360,9 @@ class _ReviewView extends StatelessWidget {
               if (preview.duplicates > 0 && fresh.isNotEmpty)
                 Text('${plural(preview.duplicates, 'workout')} already here will be left alone.',
                     style: _secondary(context, 13)),
-              if (preview.setsWithoutReps > 0)
+              if (preview.setsKeptInNotes > 0)
                 Text(
-                    '${plural(preview.setsWithoutReps, 'timed or distance set')} will be kept '
+                    '${plural(preview.setsKeptInNotes, 'timed or distance set')} will be kept '
                     'in the workouts\' notes: this app logs reps and weight.',
                     style: _secondary(context, 13)),
               if (preview.workoutsWithoutSets > 0)
@@ -676,9 +676,9 @@ class _DoneView extends StatelessWidget {
       if (r.routinesCreated > 0) '${plural(r.routinesCreated, 'routine')} created',
     ];
     // Not left out: written into the notes, which History shows.
-    final keptInNotes = r.setsWithoutReps == 0
+    final keptInNotes = r.setsKeptInNotes == 0
         ? null
-        : '${plural(r.setsWithoutReps, 'timed or distance set')} kept in the workout\'s notes '
+        : '${plural(r.setsKeptInNotes, 'timed or distance set')} kept in the workout\'s notes '
             '(open the workout in History to see them).';
     final skipped = <String>[
       if (r.duplicates > 0) '${plural(r.duplicates, 'workout')} already on this phone',

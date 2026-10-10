@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../models/exercise.dart';
+import '../models/exercise_tracking.dart';
 
 /// What the asset adds to one of the original seed exercises: how-to
 /// details and the dataset's metadata.
@@ -16,10 +17,21 @@ typedef SeedDetails = ({
   String? category,
 });
 
+/// What the asset says about how an exercise is logged and what it trains
+/// (schema v6; logging.md §2.5): the columns [LibrarySeed.applyMetadata]
+/// writes besides level, mechanic and category. `load_count` and
+/// `unit_override` aren't here: they are the lifter's.
+typedef LibraryProfile = ({
+  ExerciseTracking tracking,
+  double bodyweightFactor,
+  List<String> primaryMuscles,
+  List<String> secondaryMuscles,
+});
+
 /// The bundled exercise library (free-exercise-db, public domain), generated
 /// by `tool/import_exercises.py` into `assets/data/exercises.json`.
 class LibrarySeed {
-  const LibrarySeed(this.exercises, this.seedDetails);
+  const LibrarySeed(this.exercises, this.seedDetails, {this.profiles = const {}});
 
   static const asset = 'assets/data/exercises.json';
 
@@ -28,7 +40,8 @@ class LibrarySeed {
   /// metadata once ([refresh]), without a schema bump.
   ///
   /// 1: level, mechanic and category (schema v4).
-  static const assetVersion = 1;
+  /// 2: tracking, bodyweight factor, load count and muscles (schema v6).
+  static const assetVersion = 2;
 
   /// Pref holding the [assetVersion] last applied to the app's database.
   static const versionKey = 'library.assetVersion';
@@ -40,6 +53,11 @@ class LibrarySeed {
   /// those).
   final Map<String, SeedDetails> seedDetails;
 
+  /// Tracking, bodyweight factor and muscles for the library and seed
+  /// exercises the asset has them for, by id. Rows of an asset from before
+  /// v6 have none.
+  final Map<String, LibraryProfile> profiles;
+
   static const empty = LibrarySeed([], {});
 
   bool get isEmpty => exercises.isEmpty && seedDetails.isEmpty;
@@ -50,7 +68,7 @@ class LibrarySeed {
   }
 
   /// Reads the asset. Rows from before the metadata keys existed parse with
-  /// null metadata.
+  /// null metadata, and without a [LibraryProfile].
   static LibrarySeed parse(String raw) {
     final json = jsonDecode(raw) as Map<String, dynamic>;
     List<String> strings(Object? v) => List<String>.from(v as List);
@@ -67,6 +85,7 @@ class LibrarySeed {
           level: _oneOf(e['level'], Exercise.levels),
           mechanic: _oneOf(e['mechanic'], Exercise.mechanics),
           category: e['category'] as String?,
+          loadCount: e['loadCount'] == 2 ? 2 : 1,
         ),
     ];
     final seeds = <String, SeedDetails>{
@@ -79,7 +98,42 @@ class LibrarySeed {
           category: d['category'] as String?,
         ),
     };
-    return LibrarySeed(exercises, seeds);
+    final profiles = <String, LibraryProfile>{
+      for (final e in json['exercises'] as List)
+        e['id'] as String: ?_profile(e as Map<String, dynamic>),
+      for (final MapEntry(key: id, value: d) in (json['seeds'] as Map<String, dynamic>).entries)
+        id: ?_profile(d as Map<String, dynamic>),
+    };
+    return LibrarySeed([for (final e in exercises) _withProfile(e, profiles[e.id])], seeds,
+        profiles: profiles);
+  }
+
+  /// [e] with [profile]'s columns, so the rows [applyTo] inserts are whole.
+  static Exercise _withProfile(Exercise e, LibraryProfile? profile) => profile == null
+      ? e
+      : e.copyWith(
+          tracking: profile.tracking,
+          bodyweightFactor: profile.bodyweightFactor,
+          primaryMuscles: profile.primaryMuscles,
+          secondaryMuscles: profile.secondaryMuscles,
+        );
+
+  /// A row's [LibraryProfile]: null without a `tracking` the table accepts
+  /// (an asset from before v6, or a kind this build doesn't know, which
+  /// would fail the whole library update). A factor outside 0–1 is brought
+  /// into it; muscles that aren't names are dropped.
+  static LibraryProfile? _profile(Map<String, dynamic> row) {
+    final tracking = ExerciseTracking.fromDbName(row['tracking']);
+    if (tracking == null) return null;
+    final factor = row['bwFactor'];
+    List<String> muscles(Object? v) =>
+        v is List ? List.unmodifiable(v.whereType<String>()) : const <String>[];
+    return (
+      tracking: tracking,
+      bodyweightFactor: factor is num && factor.isFinite ? factor.toDouble().clamp(0.0, 1.0) : 0.0,
+      primaryMuscles: muscles(row['primary']),
+      secondaryMuscles: muscles(row['secondary']),
+    );
   }
 
   /// [value] when it is one of [allowed], otherwise null. The column's CHECK
@@ -107,21 +161,34 @@ class LibrarySeed {
     });
   }
 
-  /// Writes the dataset's level, mechanic and category onto the library and
-  /// seed exercises already in the database. Only those three columns: the
-  /// lifter's notes, photo and single-side setup stay as they are. Exercises
-  /// the lifter created (`is_custom = 1`) are never touched, and neither are
-  /// rows the asset has no metadata for (an asset from before v4), so an
-  /// older asset can't erase what a newer one wrote.
+  /// Writes the dataset's metadata onto the library and seed exercises
+  /// already in the database: level, mechanic and category (v4), and the
+  /// [profiles]' tracking, bodyweight factor and muscles (v6), one UPDATE
+  /// per row. Only those columns: the lifter's notes, photo, single-side
+  /// setup, load count and unit stay as they are. Exercises the lifter
+  /// created (`is_custom = 1`) are never touched, and neither are columns
+  /// the asset has nothing for (the v4 three of a pre-v4 asset, the v6 ones
+  /// of a pre-v6 asset), so an older asset can't erase what a newer one
+  /// wrote.
   void applyMetadata(Batch batch) {
+    String? names(List<String> list) => list.isEmpty ? null : jsonEncode(list);
     void update(String id, String? level, String? mechanic, String? category) {
-      if (level == null && mechanic == null && category == null) return;
-      batch.update(
-        'exercises',
-        {'level': level, 'mechanic': mechanic, 'category': category},
-        where: 'id = ? AND is_custom = 0',
-        whereArgs: [id],
-      );
+      final profile = profiles[id];
+      final values = <String, Object?>{
+        if (level != null || mechanic != null || category != null) ...{
+          'level': level,
+          'mechanic': mechanic,
+          'category': category,
+        },
+        if (profile != null) ...{
+          'tracking': profile.tracking.dbName,
+          'bodyweight_factor': profile.bodyweightFactor,
+          'primary_muscles': names(profile.primaryMuscles),
+          'secondary_muscles': names(profile.secondaryMuscles),
+        },
+      };
+      if (values.isEmpty) return;
+      batch.update('exercises', values, where: 'id = ? AND is_custom = 0', whereArgs: [id]);
     }
 
     for (final e in exercises) {

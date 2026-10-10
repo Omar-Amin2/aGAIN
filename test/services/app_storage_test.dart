@@ -215,6 +215,28 @@ void main() {
       await prefs.setBool(RestStore.lateAlertSeenKey, true);
       await prefs.setBool(RestStore.permissionDeclinedKey, true);
       await prefs.setStringList(NudgeQueue.kRequested, ['lateRestAlerts']);
+      // P7's: the rest-over sound and vibration, the lock screen's kept
+      // taps and the rest generation.
+      await prefs.setString('settings.restSound', 'bell');
+      await prefs.setBool('settings.restVibrate', false);
+      await prefs.setStringList(RestStore.actionQueueKey, ['{}']);
+      await prefs.setInt(RestStore.generationKey, 3);
+      // P5a's (main into p7): the level, onboarding's answers, a step, a flag
+      // set by hand and the level-up prompt's state go with the lifter.
+      await prefs.setString('training.level', 'beginner');
+      await prefs.setInt('training.onboardedAt', 1);
+      await prefs.setInt('training.daysPerWeek', 4);
+      await prefs.setString('training.equipment', 'dumbbells');
+      await prefs.setDouble('training.dumbbellStepKg', 2.0);
+      await prefs.setBool('training.flag.restControls', true);
+      await prefs.setString('training.effortScale', 'rir');
+      await prefs.setInt('training.levelUp.snoozedUntil', 5);
+      // P5b's (main into p5b): the suggestions answer, asked, and the cards
+      // shown at a level and the last switch down.
+      await prefs.setBool('training.suggestOwnRoutines', true);
+      await prefs.setBool('training.suggestOwnRoutinesAsked', true);
+      await prefs.setInt('training.levelUp.count.beginner', 1);
+      await prefs.setInt('training.levelUp.switchedDownAt', 7);
 
       await eraser.eraseAll();
 
