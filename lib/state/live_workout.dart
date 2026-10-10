@@ -173,6 +173,10 @@ class LiveWorkout {
   /// its screen open (no store messages, roadmap §5.3).
   bool get keeping => _kept != null;
 
+  /// Whether the workout screen is up ([attach]): a backup opened from
+  /// another app waits until it closes, since a restore replaces workouts.
+  bool get onScreen => _screen != null;
+
   /// Whether an open workout has exercise [exerciseId] on its list, logged
   /// or not: the one kept here (its controller holds the id), or any
   /// unfinished one whose saved tables list it ([SessionLayoutStore]: one

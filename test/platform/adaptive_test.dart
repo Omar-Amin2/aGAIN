@@ -132,6 +132,8 @@ void main() {
           of: find.byType(ScreenHeader), matching: find.byIcon(CupertinoIcons.add));
       expect(add, findsOneWidget);
       expect(find.byTooltip('New routine'), findsOneWidget);
+      expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byIcon(CupertinoIcons.folder_badge_plus)),
+          findsOneWidget, reason: "Hevy's folder icon on the heading");
 
       await tester.tap(find.text('Exercises'));
       await tester.pumpAndSettle();
@@ -145,12 +147,23 @@ void main() {
       await pumpApp(tester);
       await openRoutines(tester);
       expect(find.widgetWithText(FloatingActionButton, 'New routine'), findsOneWidget);
-      // The header keeps only its ⋯ menu (Starter plans, shared routines).
+      // The header keeps its ⋯ menu (Starter plans, shared routines) and,
+      // on the Routines page, Hevy's New folder icon: no "+".
       expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byTooltip('New routine')),
           findsNothing);
       expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byType(IconButton)),
-          findsOneWidget);
+          findsNWidgets(2));
       expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byTooltip('Routines menu')),
+          findsOneWidget);
+      final folder =
+          find.descendant(of: find.byType(ScreenHeader), matching: find.byTooltip('New folder'));
+      expect(folder, findsOneWidget);
+      expect(tester.getSize(find.ancestor(of: folder, matching: find.byType(IconButton))).height,
+          greaterThanOrEqualTo(48));
+      await tester.tap(find.text('Exercises'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('New folder'), findsNothing, reason: 'folders are for routines');
+      expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byType(IconButton)),
           findsOneWidget);
     });
 

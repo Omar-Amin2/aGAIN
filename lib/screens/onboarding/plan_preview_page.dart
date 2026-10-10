@@ -24,6 +24,8 @@ import '../../widgets/adaptive.dart';
 import '../../widgets/buttons.dart';
 import '../../widgets/common.dart';
 import '../../widgets/glass.dart';
+import '../backup_screen.dart' show kRestorePrompt, openBackupScreen;
+import '../import/workout_import_screen.dart' show kImportLabel, openWorkoutImport;
 import '../program_picker_screen.dart';
 import '../routine_builder_screen.dart';
 import '../workout_launcher.dart';
@@ -47,6 +49,11 @@ import 'onboarding_frame.dart';
 /// to the tabs and opens the workout. An experienced lifter's own way
 /// (an empty workout, their routine) leaves the ask to the first workout.
 /// Nothing here mentions a price.
+///
+/// Switching (P7): an experienced lifter's page also offers the Strong /
+/// Hevy import, which brings their history before they go on here, and
+/// both pages "Restore from a backup", which finishes onboarding as the
+/// backup's lifter and goes back to the tabs.
 class PlanPreviewPage extends StatefulWidget {
   const PlanPreviewPage({super.key});
 
@@ -253,6 +260,16 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
     if (navContext.mounted) then(navContext);
   }
 
+  /// "Restore from a backup": a restore finishes onboarding (the backup's
+  /// lifter is past it), so the questions and this page go too, before a
+  /// restore that couldn't finish says so (`openBackupScreen`).
+  Future<void> _restore() async {
+    final training = context.read<TrainingProfile>();
+    await openBackupScreen(context, onRestored: (nav) {
+      if (training.isOnboarded) nav.popUntil((r) => r.isFirst);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -359,6 +376,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
                 ? () => restartOnboarding(context)
                 : () => setState(() => _program = null),
           ),
+          AdaptiveTextButton(label: kRestorePrompt, onPressed: _busy ? null : _restore),
         ],
       ),
     ];
@@ -385,11 +403,24 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
       onPressed: _busy ? null : _pickProgram,
     ),
     const SizedBox(height: AppSpacing.md),
-    Center(
-      child: AdaptiveTextButton(
-        label: 'Change answers',
-        onPressed: _busy ? null : () => restartOnboarding(context),
-      ),
+    // Coming from another app: their history first, then on from here.
+    GlassButton(
+      label: kImportLabel,
+      icon: Icons.upload_file_rounded,
+      expand: true,
+      onPressed: _busy ? null : () => openWorkoutImport(context),
+    ),
+    const SizedBox(height: AppSpacing.md),
+    Wrap(
+      alignment: WrapAlignment.center,
+      spacing: AppSpacing.lg,
+      children: [
+        AdaptiveTextButton(
+          label: 'Change answers',
+          onPressed: _busy ? null : () => restartOnboarding(context),
+        ),
+        AdaptiveTextButton(label: kRestorePrompt, onPressed: _busy ? null : _restore),
+      ],
     ),
   ];
 }

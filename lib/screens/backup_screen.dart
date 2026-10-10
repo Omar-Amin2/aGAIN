@@ -28,9 +28,42 @@ import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
 
-/// Opens Settings › Data › Back up and restore.
-Future<void> openBackupScreen(BuildContext context) => Navigator.of(context)
-    .push(MaterialPageRoute<void>(builder: (_) => const BackupScreen()));
+/// The line Welcome and onboarding's plan page use to offer a restore.
+const kRestorePrompt = 'Restore from a backup';
+
+/// Opens Settings › Data › Back up and restore (also Welcome's and the
+/// plan page's "Restore from a backup"). With [file] (a backup opened from
+/// another app) it is checked at once, as if chosen.
+///
+/// After a restore or a merge, [onRestored] runs once the screen has closed
+/// (the plan page pops the questions under it), and only then does a restore
+/// that couldn't finish say so in "Almost restored": shown by the screen
+/// itself, the dialog went with the routes popped after it, unread.
+Future<void> openBackupScreen(BuildContext context,
+    {PickedDocument? file, void Function(NavigatorState nav)? onRestored}) async {
+  final nav = Navigator.of(context);
+  final restored =
+      await nav.push(MaterialPageRoute<_Restored>(builder: (_) => BackupScreen(file: file)));
+  if (restored == null) return;
+  onRestored?.call(nav);
+  final incomplete = restored.incomplete;
+  if (incomplete == null || !nav.mounted) return;
+  await showDialog<void>(
+    context: nav.context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Almost restored'),
+      content: Text(incomplete),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+    ),
+  );
+}
+
+/// What [BackupScreen] closes with after a restore or a merge: what it
+/// couldn't finish, if anything.
+class _Restored {
+  const _Restored(this.incomplete);
+  final String? incomplete;
+}
 
 /// "Last backup: Tue, Oct 6, 2026", or null before the first.
 String? lastBackupLabel(DateTime? at) =>
@@ -55,7 +88,10 @@ enum RestoreMode {
 /// one: pick it, see what it holds next to what this phone has (the dry
 /// run), then replace this phone's data, after a safety copy.
 class BackupScreen extends StatefulWidget {
-  const BackupScreen({super.key});
+  const BackupScreen({super.key, this.file});
+
+  /// A backup to check as the screen opens: one opened from another app.
+  final PickedDocument? file;
 
   @override
   State<BackupScreen> createState() => _BackupScreenState();
@@ -78,12 +114,19 @@ class _BackupScreenState extends State<BackupScreen> {
   void initState() {
     super.initState();
     _loadSafetyCopies();
+    if (widget.file case final file?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _inspect(file.bytes, file.name);
+      });
+    }
   }
 
   Future<void> _loadSafetyCopies() async {
+    // Read before the first await: the screen can be closed meanwhile.
+    final service = _service;
     try {
-      final copies = await _service.safetyCopies();
-      final weekly = await _service.weeklyCopies();
+      final copies = await service.safetyCopies();
+      final weekly = await service.weeklyCopies();
       if (mounted) {
         setState(() {
           _safetyCopies = copies;
@@ -258,28 +301,20 @@ class _BackupScreenState extends State<BackupScreen> {
     if (!training.isOnboarded) await training.completeOnboarding();
     final (library, routines, history, goals) = stores;
     await Future.wait([library.load(), routines.load(), history.load(), goals.load()]);
-    nav.pop();
+    // What couldn't be restored is said by openBackupScreen once this is
+    // closed and its caller has moved on.
+    nav.pop(_Restored(incomplete));
+    if (incomplete != null) return;
     final when = DateFormat('EEE, MMM d, y').format(preview.createdAt);
-    if (incomplete == null) {
-      final text = merged == null
-          ? 'Restored the backup from $when.'
-          : merged.count('workouts') + merged.count('routines') == 0
-              ? 'Nothing to add: this phone already had everything in the backup from $when.'
-              : 'Added ${plural(merged.count('workouts'), 'workout')} and '
-                  '${plural(merged.count('routines'), 'routine')} from the backup of $when.';
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(text)));
-    } else if (nav.mounted) {
-      await showDialog<void>(
-        context: nav.context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Almost restored'),
-          content: Text(incomplete!),
-          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
-        ),
-      );
-    }
+    final text = merged == null
+        ? 'Restored the backup from $when.'
+        : merged.count('workouts') + merged.count('routines') == 0
+            ? 'Nothing to add: this phone already had everything in the backup from $when.'
+            : 'Added ${plural(merged.count('workouts'), 'workout')} and '
+                '${plural(merged.count('routines'), 'routine')} from the backup of $when.';
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
   }
 
   @override

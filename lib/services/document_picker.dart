@@ -44,8 +44,8 @@ class SystemDocumentPicker implements DocumentPicker {
   /// copies each picked file to `cache/<uuid>/<name>` and never removes it,
   /// so a picked backup would stay there whole), with its folder once
   /// empty. A file anywhere else (the lifter's own) is never touched.
-  /// Returns whether it deleted it.
-  @visibleForTesting
+  /// Returns whether it deleted it. The copy of a file another app opened
+  /// in this one goes the same way (`PlatformOpenedFiles.read`).
   static Future<bool> deleteTemporaryCopy(String path, Directory temporary) async {
     final file = File(path);
     if (path.isEmpty || !await file.exists() || !await temporary.exists()) return false;

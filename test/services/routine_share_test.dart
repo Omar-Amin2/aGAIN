@@ -112,6 +112,64 @@ void main() {
       }
     });
 
+    test("a folder's routines: each carries the folder, and one message adds them all", () {
+      final legs = Routine(id: 'legs', name: 'Legs', createdAt: DateTime(2026));
+      const squat = [
+        RoutineExercise(id: 'l0', routineId: 'legs', exerciseId: 'seed-back-squat', targetSets: 5,
+            targetReps: 5, targetWeight: 100, orderInRoutine: 0),
+      ];
+      final push = SharedRoutine.of(_routine, _items, sharerLibrary(), folder: 'Summer');
+      final leg = SharedRoutine.of(legs, squat, sharerLibrary(), folder: 'Summer');
+      expect(push.toJson()['folder'], 'Summer');
+      expect(push.writtenVersion, 1, reason: 'a build before folders reads past it');
+      expect(SharedRoutine.decode(utf8.decode(push.encodeFile())).folder, 'Summer');
+      expect(SharedRoutine.of(_routine, _items, sharerLibrary()).toJson().containsKey('folder'),
+          isFalse);
+
+      final text = SharedRoutine.encodeFolderText('Summer', [push, leg], WeightUnit.kg);
+      final lines = text.split('\n');
+      expect(lines.first, 'Summer: 2 routines');
+      expect(lines, containsAllInOrder(['Push Day', 'Legs']));
+      expect(lines.where((l) => l.startsWith(SharedRoutine.textPrefix)), hasLength(2));
+      final back = SharedRoutine.decodeAll(text);
+      expect(back.map((r) => r.name), ['Push Day', 'Legs']);
+      expect(back.map((r) => r.folder), ['Summer', 'Summer']);
+      expect(back.last.exercises.single.sets, 5);
+      // One routine's message, or its file, is still one.
+      expect(SharedRoutine.decodeAll(push.encodeText(WeightUnit.kg)).single.name, 'Push Day');
+      expect(SharedRoutine.decodeAll(utf8.decode(push.encodeFile())).single.name, 'Push Day');
+      // One of them cut short: none is added.
+      final cut = text.replaceFirst(RegExp('${SharedRoutine.textPrefix}[A-Za-z0-9_-]{20}'),
+          SharedRoutine.textPrefix);
+      expect(() => SharedRoutine.decodeAll(cut), throwsA(isA<RoutineShareException>()));
+    });
+
+    test("a folder name this phone can't use is dropped; the routine still reads", () {
+      final json = SharedRoutine.of(_routine, _items, sharerLibrary()).toJson();
+      SharedRoutine read(Object? folder) =>
+          SharedRoutine.fromJson({...json, 'folder': folder});
+      expect(read('  Leg   days ').folder, 'Leg days');
+      expect(read('My routines').folder, isNull);
+      expect(read('x' * 41).folder, isNull);
+      expect(read('   ').folder, isNull);
+      expect(read(42).folder, isNull);
+      expect(read(42).name, 'Push Day');
+    });
+
+    test('several files for one share are named apart', () async {
+      final dir = Directory.systemTemp.createTempSync('wt_share');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final files = RoutineShareFiles(directory: () async => dir);
+      final push = SharedRoutine.of(_routine, _items, sharerLibrary());
+      final written = await files.writeAll([push, push, push]);
+      expect(written.map((f) => f.uri.pathSegments.last),
+          ['Push Day.wtroutine', 'Push Day (2).wtroutine', 'Push Day (3).wtroutine']);
+      expect(SharedRoutine.decode(written.last.readAsStringSync()).name, 'Push Day');
+      // The next share empties the folder first.
+      expect((await files.write(push)).existsSync(), isTrue);
+      expect(dir.listSync(), hasLength(1));
+    });
+
     test('anything else is refused with a reason', () {
       Matcher refused({bool tooNew = false}) =>
           throwsA(isA<RoutineShareException>().having((e) => e.tooNew, 'tooNew', tooNew));

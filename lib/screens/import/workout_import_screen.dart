@@ -25,6 +25,10 @@ import 'import_mapping_sheet.dart';
 /// The line onboarding (P5) and Settings use to offer the import.
 const kImportPrompt = 'Coming from Strong or Hevy?';
 
+/// The import's button: Settings › Data's row and the experienced lifter's
+/// plan page.
+const kImportLabel = 'Import from Strong or Hevy';
+
 /// Opens the Strong / Hevy import (Settings › Data, and onboarding's
 /// "Coming from Strong or Hevy?"). It works before onboarding is finished:
 /// nothing in it depends on the lifter's level.

@@ -8,8 +8,13 @@ import '../config/app_info.dart';
 import '../models/routine.dart';
 import '../services/document_picker.dart';
 import '../services/file_sharer.dart';
+import '../models/exercise.dart';
+import '../services/import/exercise_matcher.dart' show NewExerciseSpec;
+import '../services/routine_sections.dart';
 import '../services/routine_share.dart';
 import '../state/library_store.dart';
+import '../state/routine_folders.dart';
+import '../state/routine_sections_store.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
 import '../theme/app_palette.dart';
@@ -24,11 +29,19 @@ import 'common.dart';
 Future<void> shareRoutine(BuildContext context, Routine routine) =>
     showGlassSheet<void>(context, builder: (_) => _ShareRoutineSheet(routine: routine));
 
+/// A folder's ⋯ › Share (Hevy's folder Share): its routines as one message
+/// or as one file each, without the lifter's weights unless they include
+/// them. Each carries the folder's name, so they can be added into a folder
+/// of that name.
+Future<void> shareFolder(BuildContext context, String folder) =>
+    showGlassSheet<void>(context, builder: (_) => _ShareFolderSheet(folder: folder));
+
 /// "Add a shared routine" (Settings › Data, and under the Routines tab's
 /// list): paste the message or choose the file, see how its
-/// exercises land here, add it.
-Future<void> showAddSharedRoutine(BuildContext context) =>
-    showGlassSheet<void>(context, builder: (_) => const _AddSharedRoutineSheet());
+/// exercises land here, add it. With [file] (a `.wtroutine` opened from
+/// another app) it opens on that file, read as if chosen.
+Future<void> showAddSharedRoutine(BuildContext context, {PickedDocument? file}) =>
+    showGlassSheet<void>(context, builder: (_) => _AddSharedRoutineSheet(file: file));
 
 class _ShareRoutineSheet extends StatefulWidget {
   const _ShareRoutineSheet({required this.routine});
@@ -186,8 +199,206 @@ class _ShareRoutineSheetState extends State<_ShareRoutineSheet> {
   }
 }
 
+class _ShareFolderSheet extends StatefulWidget {
+  const _ShareFolderSheet({required this.folder});
+  final String folder;
+
+  @override
+  State<_ShareFolderSheet> createState() => _ShareFolderSheetState();
+}
+
+class _ShareFolderSheetState extends State<_ShareFolderSheet> {
+  bool _weights = false;
+  bool _busy = false;
+  String? _error;
+  String? _done;
+  final _button = GlobalKey();
+
+  /// The folder's routines as they go out; one with no exercises has
+  /// nothing to share.
+  List<(Routine, SharedRoutine)> _all() {
+    final store = context.read<RoutineStore>();
+    final library = context.read<LibraryStore>().byId;
+    return [
+      for (final r in store.routinesInFolder(widget.folder))
+        (
+          r,
+          SharedRoutine.of(r, store.itemsFor(r.id), library,
+              includeWeights: _weights, folder: widget.folder),
+        ),
+    ];
+  }
+
+  List<SharedRoutine> _shared() => [
+        for (final (_, shared) in _all())
+          if (shared.exercises.isNotEmpty) shared,
+      ];
+
+  Rect? _origin() {
+    final box = _button.currentContext?.findRenderObject() as RenderBox?;
+    return box == null || !box.hasSize ? null : box.localToGlobal(Offset.zero) & box.size;
+  }
+
+  Future<void> _run(Future<ShareOutcome?> Function() action, String done) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _done = null;
+    });
+    try {
+      final outcome = await action();
+      if (mounted && outcome != ShareOutcome.dismissed) _done = done;
+    } catch (e) {
+      debugPrint('Folder share: $e');
+      if (mounted) _error = 'Couldn\'t share the folder. Try again.';
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _text() => SharedRoutine.encodeFolderText(
+      widget.folder, _shared(), context.read<SettingsController>().unit);
+
+  Future<void> _shareText() {
+    final sharer = context.read<FileSharer>();
+    final text = _text();
+    final origin = _origin();
+    return _run(() => sharer.shareText(text, subject: widget.folder, origin: origin), 'Shared.');
+  }
+
+  Future<void> _shareFiles() {
+    final sharer = context.read<FileSharer>();
+    final files = context.read<RoutineShareFiles>();
+    final shared = _shared();
+    return _run(() async {
+      final written = await files.writeAll(shared);
+      return sharer.shareFiles(written,
+          mimeType: SharedRoutine.mimeType, subject: widget.folder, origin: _origin());
+    }, 'Shared.');
+  }
+
+  Future<void> _copy() {
+    final text = _text();
+    return _run(() async {
+      await Clipboard.setData(ClipboardData(text: text));
+      return null;
+    }, 'Copied. Paste it into a message.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    context.watch<RoutineStore>();
+    context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final all = _all();
+    final shared = [
+      for (final (_, s) in all)
+        if (s.exercises.isNotEmpty) s,
+    ];
+    final empty = [
+      for (final (r, s) in all)
+        if (s.exercises.isEmpty) r.name,
+    ];
+    final none = shared.isEmpty || _busy;
+    return SingleChildScrollView(
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Share ${widget.folder}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 4),
+            Text(
+              'Send its routines as one message or as files. The person who gets them adds '
+              'them in ${AppInfo.name} from Settings › Data › Add a shared routine, into a '
+              'folder called ${widget.folder}.',
+              style: context.secondaryText,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            for (final r in shared)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Text('${r.name} · ${plural(r.exercises.length, 'exercise')}',
+                    maxLines: 2, overflow: TextOverflow.ellipsis),
+              ),
+            if (empty.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.xs),
+                child: Text('Left out, with no exercises: ${empty.join(', ')}.',
+                    style: TextStyle(color: p.textSecondary, fontSize: 13)),
+              ),
+            const SizedBox(height: AppSpacing.sm),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Include my weights'),
+              subtitle: Text(
+                  _weights ? 'They start from your weights.' : 'They fill in their own weights.',
+                  style: TextStyle(color: p.textSecondary, fontSize: 13)),
+              value: _weights,
+              onChanged: _busy ? null : (v) => setState(() => _weights = v),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              InlineError(_error!),
+            ],
+            if (_done != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Semantics(
+                liveRegion: true,
+                child: Text(_done!, style: TextStyle(color: p.accentText)),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.lg),
+            PrimaryButton(
+              key: _button,
+              label: 'Share as a message',
+              icon: Icons.ios_share_rounded,
+              loading: _busy,
+              onPressed: none ? null : _shareText,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              children: [
+                Expanded(
+                  child: GlassButton(
+                    label: 'As files',
+                    icon: Icons.insert_drive_file_outlined,
+                    expand: true,
+                    onPressed: none ? null : _shareFiles,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: GlassButton(
+                    label: 'Copy',
+                    icon: Icons.copy_rounded,
+                    expand: true,
+                    onPressed: none ? null : _copy,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "3 exercises · 1 new exercise to add · with weights".
+String _summary(RoutineShareImport plan) => [
+      plural(plan.exercises.length, 'exercise'),
+      if (plan.newExercises > 0) '${plural(plan.newExercises, 'new exercise')} to add',
+      if (plan.routine.includesWeights) 'with weights',
+    ].join(' · ');
+
 class _AddSharedRoutineSheet extends StatefulWidget {
-  const _AddSharedRoutineSheet();
+  const _AddSharedRoutineSheet({this.file});
+
+  final PickedDocument? file;
 
   @override
   State<_AddSharedRoutineSheet> createState() => _AddSharedRoutineSheetState();
@@ -195,9 +406,20 @@ class _AddSharedRoutineSheet extends StatefulWidget {
 
 class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
   final _text = TextEditingController();
-  RoutineShareImport? _plan;
+
+  /// The routines read, one or (a folder's message) several.
+  List<RoutineShareImport> _plans = const [];
   String? _error;
   bool _busy = false;
+
+  /// Whether routines shared with a folder go into a folder of its name.
+  bool _intoFolder = true;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.file case final file?) _readFile(file, rebuild: false);
+  }
 
   @override
   void dispose() {
@@ -205,18 +427,57 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
     super.dispose();
   }
 
-  void _read(String input) {
-    setState(() {
-      _plan = null;
-      _error = null;
-      if (input.trim().isEmpty) return;
+  void _read(String input) => setState(() => _parse(input));
+
+  void _parse(String input) {
+    _plans = const [];
+    _error = null;
+    if (input.trim().isEmpty) return;
+    try {
+      final library = context.read<LibraryStore>().all;
+      _plans = [
+        for (final shared in SharedRoutine.decodeAll(input)) RoutineShareImport.plan(shared, library),
+      ];
+    } on RoutineShareException catch (e) {
+      _error = e.message;
+    }
+  }
+
+  /// The folder the routines were shared with, if they name one.
+  String? get _sharedFolder {
+    for (final plan in _plans) {
+      if (plan.routine.folder case final folder?) return folder;
+    }
+    return null;
+  }
+
+  /// This phone's folder of [shared]'s name ("summer" for "Summer"), or
+  /// null when there is none.
+  String? _existing(String shared, RoutineFolders folders) {
+    for (final name in folders.names) {
+      if (FolderNames.same(name, shared)) return name;
+    }
+    return null;
+  }
+
+  /// [picked]'s text, read as a shared routine: the file chosen here, or
+  /// one opened from another app ([rebuild] false while the sheet is first
+  /// built).
+  void _readFile(PickedDocument picked, {bool rebuild = true}) {
+    void apply() {
+      final String text;
       try {
-        final shared = SharedRoutine.decode(input);
-        _plan = RoutineShareImport.plan(shared, context.read<LibraryStore>().all);
-      } on RoutineShareException catch (e) {
-        _error = e.message;
+        text = utf8.decode(picked.bytes);
+      } on FormatException {
+        _plans = const [];
+        _error = 'This file isn\'t a shared routine.';
+        return;
       }
-    });
+      _text.clear();
+      _parse(text);
+    }
+
+    rebuild ? setState(apply) : apply();
   }
 
   Future<void> _paste() async {
@@ -236,54 +497,88 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
     try {
       final picked = await picker.pickDocument();
       if (picked == null || !mounted) return;
-      final String text;
-      try {
-        text = utf8.decode(picked.bytes);
-      } on FormatException {
-        setState(() {
-          _plan = null;
-          _error = 'This file isn\'t a shared routine.';
-        });
-        return;
-      }
-      _text.clear();
-      _read(text);
+      _readFile(picked);
     } catch (e) {
       debugPrint('Routine file: $e');
       if (mounted) setState(() => _error = 'Couldn\'t open that file. Try again.');
     }
   }
 
+  /// Adds every routine read, in order, then files them in the folder they
+  /// were shared with (this phone's of that name, or a new one) when asked.
+  /// A new exercise two of them use is made once.
   Future<void> _add() async {
-    final plan = _plan!;
+    final plans = _plans;
     final library = context.read<LibraryStore>();
     final routines = context.read<RoutineStore>();
+    final folders = RoutineFolders(routines, context.read<RoutineSectionsStore>());
+    final shared = _intoFolder ? _sharedFolder : null;
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    void say(String text) => messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
     setState(() {
       _busy = true;
       _error = null;
     });
-    try {
-      final (routine, items) = await plan.build((spec) => library.addCustom(
-            name: spec.name,
-            muscleGroup: spec.muscleGroup,
-            equipmentType: spec.equipment,
-            tracking: spec.tracking,
-          ));
-      await routines.save(routine, items);
-      nav.pop();
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('Added ${routine.name} to your routines.')));
-    } catch (e) {
-      debugPrint('Add shared routine: $e');
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _error = 'Couldn\'t add the routine. Try again.';
-        });
+    final created = <String, Future<Exercise>>{};
+    Future<Exercise> create(NewExerciseSpec spec) =>
+        created[spec.name.toLowerCase()] ??= library.addCustom(
+          name: spec.name,
+          muscleGroup: spec.muscleGroup,
+          equipmentType: spec.equipment,
+          tracking: spec.tracking,
+        );
+    final added = <Routine>[];
+    // Last first: each new routine goes to the top, so they end up in the
+    // order they were shared in.
+    for (final plan in plans.reversed) {
+      try {
+        final (routine, items) = await plan.build(create);
+        await routines.addShared(routine, items);
+        added.add(routine);
+      } catch (e) {
+        debugPrint('Add shared routine: $e');
+        if (added.isEmpty) {
+          if (mounted) {
+            setState(() {
+              _busy = false;
+              _error = plans.length == 1
+                  ? 'Couldn\'t add the routine. Try again.'
+                  : 'Couldn\'t add the routines. Try again.';
+            });
+          }
+          return;
+        }
+        // Some are in: what was added stays, and says so.
+        nav.pop();
+        say('Added ${plural(added.length, 'routine')} of ${plans.length}. '
+            'Couldn\'t add ${plan.routine.name}.');
+        return;
       }
+    }
+    String? into;
+    if (shared != null) {
+      final ids = [for (final r in added.reversed) r.id];
+      try {
+        final existing = _existing(shared, folders);
+        if (existing != null) {
+          await folders.move(ids, existing);
+          into = existing;
+        } else if (folders.problem(shared) == null) {
+          into = await folders.create(shared, ids);
+        }
+      } catch (e) {
+        debugPrint('Shared routines not filed: $e');
+      }
+    }
+    nav.pop();
+    final what = added.length == 1 ? added.single.name : plural(added.length, 'routine');
+    if (shared != null && into == null) {
+      say('Added $what, but couldn\'t put ${added.length == 1 ? 'it' : 'them'} in $shared.');
+    } else {
+      say(into == null ? 'Added $what to your routines.' : 'Added $what to $into.');
     }
   }
 
@@ -291,7 +586,13 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
-    final plan = _plan;
+    final plans = _plans;
+    final plan = plans.length == 1 ? plans.single : null;
+    final folder = _sharedFolder;
+    final existing = folder == null
+        ? null
+        : _existing(folder,
+            RoutineFolders(context.watch<RoutineStore>(), context.read<RoutineSectionsStore>()));
     return SingleChildScrollView(
       child: Material(
         type: MaterialType.transparency,
@@ -339,18 +640,24 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
               const SizedBox(height: AppSpacing.md),
               InlineError(_error!),
             ],
+            if (plans.length > 1) ...[
+              const SizedBox(height: AppSpacing.lg),
+              Text(plural(plans.length, 'routine'),
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              for (final each in plans)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  minTileHeight: 48,
+                  leading: Icon(Icons.list_alt_rounded, color: p.textSecondary),
+                  title: Text(each.routine.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(_summary(each), style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                ),
+            ],
             if (plan != null) ...[
               const SizedBox(height: AppSpacing.lg),
               Text(plan.routine.name,
                   style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-              Text(
-                [
-                  plural(plan.exercises.length, 'exercise'),
-                  if (plan.newExercises > 0) '${plural(plan.newExercises, 'new exercise')} to add',
-                  if (plan.routine.includesWeights) 'with weights',
-                ].join(' · '),
-                style: TextStyle(color: p.textSecondary, fontSize: 13),
-              ),
+              Text(_summary(plan), style: TextStyle(color: p.textSecondary, fontSize: 13)),
               for (final e in plan.exercises)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -366,12 +673,24 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
                       style: TextStyle(color: p.textSecondary, fontSize: 13)),
                 ),
             ],
+            if (folder != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: Text('Put ${plans.length == 1 ? 'it' : 'them'} in ${existing ?? folder}'),
+                subtitle: Text(
+                    existing != null ? 'Your folder of that name.' : 'A new folder.',
+                    style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                value: _intoFolder,
+                onChanged: _busy ? null : (v) => setState(() => _intoFolder = v),
+              ),
+            ],
             const SizedBox(height: AppSpacing.xl),
             PrimaryButton(
-              label: 'Add routine',
+              label: plans.length > 1 ? 'Add ${plural(plans.length, 'routine')}' : 'Add routine',
               icon: Icons.playlist_add_rounded,
               loading: _busy,
-              onPressed: plan == null || _busy ? null : _add,
+              onPressed: plans.isEmpty || _busy ? null : _add,
             ),
           ],
         ),

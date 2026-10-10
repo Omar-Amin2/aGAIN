@@ -11,6 +11,10 @@ import flutter_local_notifications
 @objc class AppDelegate: FlutterAppDelegate {
   lazy var flutterEngine = FlutterEngine(name: "main")
 
+  /// Routines and backups opened from other apps (SceneDelegate hands them
+  /// over).
+  lazy var openFiles = OpenFileChannel(messenger: flutterEngine.binaryMessenger)
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -26,6 +30,7 @@ import flutter_local_notifications
     flutterEngine.run()
     GeneratedPluginRegistrant.register(with: flutterEngine)
     registerBackupExclusion()
+    _ = openFiles
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -53,5 +58,110 @@ import flutter_local_notifications
           code: "exclude_failed", message: error.localizedDescription, details: path))
       }
     }
+  }
+}
+
+/// `PlatformOpenedFiles` in Dart (lib/services/opened_files.dart): a
+/// `.wtroutine` or `.wtbackup` opened in the app from Files, Mail, Messages or
+/// a chat app (the document types in Info.plist). iOS copies it into
+/// `Documents/Inbox` (LSSupportsOpeningDocumentsInPlace is false); it is
+/// moved, off the main thread, to `Library/Caches/opened_files/<uuid>/<name>`
+/// (what Dart's getTemporaryDirectory is; Dart deletes it once read), so
+/// nothing is left in Documents, and handed over as `{name, path}`, or
+/// `{name, error}` when it can't be read or is bigger than any backup.
+///
+/// Dart asks for the file the app was opened with (`takeOpenedFile`, once);
+/// from then on each new one is sent (`openFile`). Until Dart asks, the
+/// newest waits here.
+final class OpenFileChannel {
+  private static let folder = "opened_files"
+  /// `BackupFormat.maxTotalBytes`: no backup is bigger.
+  private static let maxBytes: Int64 = 1024 * 1024 * 1024
+
+  private let channel: FlutterMethodChannel
+  /// One serial queue for the clean-up at launch and every copy, so the
+  /// clean-up can't remove a file opened right at launch.
+  private let io = DispatchQueue(label: "workout_tracker.open_file", qos: .userInitiated)
+  private var pending: [String: Any]?
+  private var ready = false
+
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(name: "workout_tracker/open_file", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "takeOpenedFile", let self = self else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      self.ready = true
+      result(self.pending)
+      self.pending = nil
+    }
+    // Copies an earlier run left behind (opened, but never read).
+    io.async {
+      if let root = OpenFileChannel.root() { try? FileManager.default.removeItem(at: root) }
+    }
+  }
+
+  /// A URL a scene was opened with. Anything but a file is left alone.
+  func receive(_ url: URL) {
+    guard url.isFileURL else { return }
+    io.async {
+      let file = OpenFileChannel.copy(url)
+      DispatchQueue.main.async { self.deliver(file) }
+    }
+  }
+
+  private func deliver(_ file: [String: Any]) {
+    if ready {
+      channel.invokeMethod("openFile", arguments: file)
+    } else {
+      pending = file
+    }
+  }
+
+  private static func root() -> URL? {
+    FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+      .appendingPathComponent(folder, isDirectory: true)
+  }
+
+  private static func copy(_ url: URL) -> [String: Any] {
+    let name = url.lastPathComponent.isEmpty ? "file" : url.lastPathComponent
+    guard let root = root() else { return ["name": name, "error": "unreadable"] }
+    let fm = FileManager.default
+    let dir = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    let target = dir.appendingPathComponent(name)
+    // A file still in another app's place (shared in place) needs access.
+    let scoped = url.startAccessingSecurityScopedResource()
+    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+    do {
+      let size = (try fm.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value ?? 0
+      if size > maxBytes {
+        removeInboxCopy(url)
+        return ["name": name, "error": "too_large"]
+      }
+      try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+      if isInbox(url) {
+        try fm.moveItem(at: url, to: target)
+      } else {
+        try fm.copyItem(at: url, to: target)
+      }
+      return ["name": name, "path": target.path]
+    } catch {
+      try? fm.removeItem(at: dir)
+      removeInboxCopy(url)
+      return ["name": name, "error": "unreadable"]
+    }
+  }
+
+  /// Whether [url] is the copy iOS made in this app's `Documents/Inbox`.
+  private static func isInbox(_ url: URL) -> Bool {
+    guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+    else { return false }
+    let inbox = docs.appendingPathComponent("Inbox", isDirectory: true).standardizedFileURL.path
+    return url.standardizedFileURL.path.hasPrefix(inbox + "/")
+  }
+
+  private static func removeInboxCopy(_ url: URL) {
+    if isInbox(url) { try? FileManager.default.removeItem(at: url) }
   }
 }

@@ -301,9 +301,13 @@ class SyncSchema {
     'progress_photos': 'Progress photo records whose images are files on this phone '
         '(documents/progress). Syncing them needs file storage (Cloud Storage, not '
         'Firestore) and its own consent text, as body photos are sensitive: P9 or later.',
-    'routine_sections': "Which Routines tab sections are collapsed: how this phone's list "
-        'is laid out, not workout data. The backup file carries it; a phone that signs in '
-        'starts with every section at its default.',
+    'routine_sections': "Which Routines tab sections are collapsed and the folders' order: "
+        "how this phone's list is laid out. It also keeps the folders the lifter made or "
+        'emptied (`keptFolder:<name>`): a folder with routines in it syncs with them '
+        '(routines.folder), an empty one stays on its phone, and one deleted here can stay '
+        'kept, empty, on another until P9 syncs these (manual-steps.md, P7 part 2). The '
+        'backup file carries it all; a phone that signs in starts with every section at its '
+        'default.',
   };
 
   /// Columns every synced table gets in v7 that are bookkeeping, not data.

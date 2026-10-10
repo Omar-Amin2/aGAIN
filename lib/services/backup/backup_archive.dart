@@ -128,7 +128,7 @@ class BackupArchive {
     if (manifestFile == null || !manifestFile.isFile) {
       // Ours cut short (the zip's index and the manifest come last), or
       // another zip.
-      throw _startsWithMarker(bytes)
+      throw startsWithMarker(bytes)
           ? const BackupDamagedException('no manifest')
           : const NotABackupException('no manifest');
     }
@@ -181,8 +181,9 @@ class BackupArchive {
 
   /// Whether the zip's first entry is our stored [BackupFormat.markerName]:
   /// read from its local header, which survives when the end of the file
-  /// (the index) doesn't.
-  static bool _startsWithMarker(Uint8List bytes) {
+  /// (the index) doesn't. Also how a file another app opened in this one
+  /// is told for a backup when its name doesn't say (`OpenedFileKind`).
+  static bool startsWithMarker(Uint8List bytes) {
     const header = 30;
     if (bytes.length < header || bytes[2] != 0x03 || bytes[3] != 0x04) return false;
     int u16(int at) => bytes[at] | bytes[at + 1] << 8;

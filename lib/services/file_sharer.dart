@@ -30,6 +30,10 @@ abstract class FileSharer {
   Future<ShareOutcome> shareFile(File file,
       {required String mimeType, String? subject, Rect? origin});
 
+  /// Shares [files] at once (a folder's routines), each of [mimeType].
+  Future<ShareOutcome> shareFiles(List<File> files,
+      {required String mimeType, String? subject, Rect? origin});
+
   /// Shares [text], e.g. a routine as a message for a chat app.
   Future<ShareOutcome> shareText(String text, {String? subject, Rect? origin});
 }
@@ -40,9 +44,14 @@ class SystemFileSharer implements FileSharer {
 
   @override
   Future<ShareOutcome> shareFile(File file,
+          {required String mimeType, String? subject, Rect? origin}) =>
+      shareFiles([file], mimeType: mimeType, subject: subject, origin: origin);
+
+  @override
+  Future<ShareOutcome> shareFiles(List<File> files,
           {required String mimeType, String? subject, Rect? origin}) async =>
       ShareOutcome.of((await SharePlus.instance.share(ShareParams(
-        files: [XFile(file.path, mimeType: mimeType)],
+        files: [for (final f in files) XFile(f.path, mimeType: mimeType)],
         subject: subject,
         sharePositionOrigin: origin,
       )))

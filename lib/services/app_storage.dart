@@ -111,8 +111,9 @@ abstract final class AppStorage {
     ),
     StoredData(
       owner: 'state/hive_boxes.dart',
-      holds: 'which Routines tab sections the lifter collapsed or opened (Hive box '
-          'routine_sections: documents/routine_sections.hive)',
+      holds: 'which Routines tab sections the lifter collapsed or opened, the folders they '
+          'made or emptied (a folder with no routine is kept only here) and the order they '
+          'put the folders in (Hive box routine_sections: documents/routine_sections.hive)',
       hiveBox: RoutineSectionsStore.boxName,
       eraseStep: routineSectionsStep,
       backupSection: RoutineSectionsStore.boxName,
@@ -163,6 +164,13 @@ abstract final class AppStorage {
     StoredData(
       owner: 'services/document_picker.dart',
       holds: 'the file picker\'s copy of a picked file, deleted once read',
+      eraseStep: 'temporary files',
+      why: 'a copy of a file the lifter has elsewhere',
+    ),
+    StoredData(
+      owner: 'services/opened_files.dart',
+      holds: 'the copy of a routine or backup another app opened in this one '
+          '(temporary/opened_files), deleted once read',
       eraseStep: 'temporary files',
       why: 'a copy of a file the lifter has elsewhere',
     ),

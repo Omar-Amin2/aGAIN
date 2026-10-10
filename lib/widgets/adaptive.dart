@@ -30,6 +30,8 @@ abstract final class AppIcons {
   static IconData get more => Icons.adaptive.more_rounded;
   static IconData get add => _ios ? CupertinoIcons.add : Icons.add_rounded;
   static IconData get delete => _ios ? CupertinoIcons.delete : Icons.delete_outline_rounded;
+  static IconData get newFolder =>
+      _ios ? CupertinoIcons.folder_badge_plus : Icons.create_new_folder_outlined;
 
   // Drawer destinations.
   static IconData get photos =>
@@ -38,6 +40,8 @@ abstract final class AppIcons {
   static IconData get settings => _ios ? CupertinoIcons.settings : Icons.settings_outlined;
   static IconData get effortGuide => _ios ? CupertinoIcons.speedometer : Icons.speed_rounded;
   static IconData get about => _ios ? CupertinoIcons.info_circle : Icons.info_outline_rounded;
+  static IconData get feedback =>
+      _ios ? CupertinoIcons.chat_bubble_text : Icons.feedback_outlined;
 
   // Photo sources.
   static IconData get camera => _ios ? CupertinoIcons.camera : Icons.photo_camera_outlined;

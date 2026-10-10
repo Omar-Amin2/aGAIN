@@ -78,7 +78,27 @@ class RoutineStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  int _saves = 0;
+  String? _lastSaved;
+
+  /// How many routines [save] has saved since launch, and the last one's
+  /// id ([lastSavedId]): how a caller that opened the routine builder finds
+  /// the routine it saved (`newRoutineInFolder`). A routine added another
+  /// way, a shared one ([addShared]) or one a sync brings, doesn't count.
+  int get saveCount => _saves;
+  String? get lastSavedId => _lastSaved;
+
   Future<void> save(Routine routine, List<RoutineExercise> items) async {
+    await _repo.save(routine, items);
+    _saves++;
+    _lastSaved = routine.id;
+    await load();
+  }
+
+  /// Saves a routine someone shared ("Add a shared routine") as [save]
+  /// does, but not as one the lifter saved ([saveCount]): it can be added
+  /// over the routine builder, from a file opened in another app.
+  Future<void> addShared(Routine routine, List<RoutineExercise> items) async {
     await _repo.save(routine, items);
     await load();
   }
@@ -160,6 +180,75 @@ class RoutineStore extends ChangeNotifier {
     } finally {
       await load();
     }
+  }
+
+  /// Whether [r] is the lifter's own, so it can be filed in a folder: not a
+  /// day of a program the store knows (that shows with its program whatever
+  /// its folder says; `RoutineSection.group`).
+  bool isOwn(Routine r) => r.programId == null || findProgram(r.programId) == null;
+
+  /// The folders the lifter's own routines are filed in (not those only a
+  /// program day names), as stored.
+  Set<String> get folderNames => {
+        for (final r in _routines)
+          if (isOwn(r)) ?r.folder,
+      };
+
+  /// The lifter's own routines in folder [folder] (null: "My routines"), in
+  /// list order.
+  List<Routine> routinesInFolder(String? folder) =>
+      [for (final r in _routines) if (isOwn(r) && r.folder == folder) r];
+
+  /// Files the lifter's own routines [ids] in [folder] (null: "My
+  /// routines"); program days among them are left alone. They go before
+  /// routine [before] when it is in that folder, else after the folder's
+  /// last routine (where they are already, for an empty one). The list
+  /// changes at once, as in [reorder]; if saving fails, it returns to what
+  /// was saved and the error is rethrown.
+  Future<void> moveToFolder(Iterable<String> ids, String? folder, {String? before}) async {
+    final moving = {
+      for (final id in ids)
+        if (find(id) case final r? when isOwn(r)) id,
+    };
+    if (moving.isEmpty) return;
+    final order = orderAfterMove(_routines, moving,
+        inTarget: (r) => isOwn(r) && r.folder == folder, before: before);
+    final byId = {for (final r in _routines) r.id: r};
+    final moved = [
+      for (final id in order ?? [for (final r in _routines) r.id])
+        if (byId[id] case final r?) moving.contains(id) ? r.copyWith(folder: () => folder) : r,
+    ];
+    _routines = moved;
+    notifyListeners();
+    try {
+      await _repo.setFolder(moving, folder, order: order);
+    } finally {
+      await load();
+    }
+  }
+
+  /// The whole list's order once [moving] join the routines [inTarget]:
+  /// before [before] if it is one of them, else right after the last of
+  /// them, keeping [moving] in their list order. Null when nothing needs to
+  /// move: the target is empty (or holds only [moving]), so its routines'
+  /// places are theirs already.
+  @visibleForTesting
+  static List<String>? orderAfterMove(List<Routine> list, Set<String> moving,
+      {required bool Function(Routine r) inTarget, String? before}) {
+    final rest = [for (final r in list) if (!moving.contains(r.id)) r];
+    final movers = [for (final r in list) if (moving.contains(r.id)) r.id];
+    var at = -1;
+    if (before != null && !moving.contains(before)) {
+      at = rest.indexWhere((r) => r.id == before && inTarget(r));
+    }
+    if (at < 0) {
+      final last = rest.lastIndexWhere(inTarget);
+      if (last < 0) return null;
+      at = last + 1;
+    }
+    final ids = [for (final r in rest) r.id];
+    ids.insertAll(at, movers);
+    return ids;
   }
 
   /// Saves a copy of [routine], with its exercises and targets, right

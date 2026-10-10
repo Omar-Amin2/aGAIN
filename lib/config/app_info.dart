@@ -11,6 +11,29 @@ abstract final class AppInfo {
       '(github.com/yuhonas/free-exercise-db), dedicated to the public domain '
       'under The Unlicense.';
 
+  /// Where "Send feedback" (the drawer) goes: the closed test's opt-in
+  /// feedback form (roadmap §2's P7 row; a Google Form, manual-steps.md),
+  /// given at build time with `--dart-define=FEEDBACK_URL=https://…` (or a
+  /// `mailto:` address). Null while there is none: the row isn't shown
+  /// rather than going nowhere.
+  static Uri? get feedbackUrl => debugFeedbackUrl ?? parseFeedbackUrl(_feedbackUrl);
+
+  static const _feedbackUrl = String.fromEnvironment('FEEDBACK_URL');
+
+  /// Stands in for the build's [feedbackUrl] (tests).
+  @visibleForTesting
+  static Uri? debugFeedbackUrl;
+
+  /// [raw] as a feedback address: an `https` page or a `mailto:` address,
+  /// else null.
+  static Uri? parseFeedbackUrl(String raw) {
+    final uri = Uri.tryParse(raw.trim());
+    if (uri == null) return null;
+    if (uri.scheme == 'https' && uri.host.isNotEmpty) return uri;
+    if (uri.scheme == 'mailto' && uri.path.contains('@')) return uri;
+    return null;
+  }
+
   static bool _licensesAdded = false;
 
   /// Adds free-exercise-db to the licence page next to the packages'

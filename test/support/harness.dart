@@ -56,6 +56,7 @@ import 'package:workout_tracker/services/export/csv_export_service.dart';
 import 'package:workout_tracker/services/file_sharer.dart';
 import 'package:workout_tracker/services/import/import_service.dart';
 import 'package:workout_tracker/services/legacy_auth_migration.dart';
+import 'package:workout_tracker/services/opened_files.dart';
 import 'package:workout_tracker/services/photo_service.dart';
 import 'package:workout_tracker/services/rest_sounds.dart';
 import 'package:workout_tracker/services/routine_share.dart';
@@ -314,6 +315,20 @@ class FakeFileSharer implements FileSharer {
       {required String mimeType, String? subject, Rect? origin}) async {
     if (error != null) throw error!;
     shared.add((file.path, file.readAsBytesSync(), mimeType));
+    return outcome;
+  }
+
+  /// How many files each share held, in order.
+  final shares = <int>[];
+
+  @override
+  Future<ShareOutcome> shareFiles(List<File> files,
+      {required String mimeType, String? subject, Rect? origin}) async {
+    if (error != null) throw error!;
+    shares.add(files.length);
+    for (final f in files) {
+      shared.add((f.path, f.readAsBytesSync(), mimeType));
+    }
     return outcome;
   }
 
@@ -714,6 +729,8 @@ const testLifterName = 'Test Lifter';
 /// on [FakeAuthService] and [FakeBilling]. With [accountsReady] false the
 /// account behaves as on a phone where Firebase didn't start. [demos]
 /// replaces the demo frames' cache, which is otherwise offline.
+/// [openedFiles] is where files opened from other apps come from: the
+/// platform's channel, which nothing answers, unless a test mocks it.
 Future<AppHarness> pumpApp(
   WidgetTester tester, {
   bool onboarded = true,
@@ -731,6 +748,7 @@ Future<AppHarness> pumpApp(
   ImagePicker? imagePicker,
   bool photoBoxOpens = true,
   DemoService? demos,
+  OpenedFiles? openedFiles,
 }) async {
   assert(seed == null || v3Seed == null, 'Seed one database, not both');
   tester.view.physicalSize = size * 3;
@@ -873,6 +891,7 @@ Future<AppHarness> pumpApp(
       progressPhotos: progressPhotos,
       routineSections: routineSections,
       screenAwake: screenAwake,
+      openedFiles: openedFiles,
     ),
     child: const WorkoutTrackerApp(),
   ));
@@ -978,6 +997,7 @@ Future<SessionHarness> pumpSession(
   Future<void> Function(Database db)? seed,
   SessionRepository Function(Database db)? sessionRepository,
   Future<void> Function(AppHarness app)? beforeStart,
+  OpenedFiles? openedFiles,
 }) async {
   final app = await pumpApp(tester,
       prefs: {
@@ -986,7 +1006,8 @@ Future<SessionHarness> pumpSession(
       },
       size: size,
       seed: seed,
-      sessionRepository: sessionRepository);
+      sessionRepository: sessionRepository,
+      openedFiles: openedFiles);
   Routine? run;
   if (!freeform) {
     run = routine ?? testRoutine;

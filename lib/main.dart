@@ -28,6 +28,7 @@ import 'services/file_sharer.dart';
 import 'services/import/import_service.dart';
 import 'services/install_marker.dart';
 import 'services/legacy_auth_migration.dart';
+import 'services/opened_files.dart';
 import 'services/photo_service.dart';
 import 'services/rest_alert_service.dart';
 import 'services/rest_permission_flow.dart';
@@ -268,6 +269,7 @@ List<SingleChildWidget> appProviders({
   DocumentPicker documentPicker = const SystemDocumentPicker(),
   RoutineShareFiles routineFiles = const RoutineShareFiles(),
   ScreenAwake screenAwake = const WakelockScreenAwake(),
+  OpenedFiles? openedFiles,
 }) =>
     [
       Provider.value(value: dbHelper),
@@ -322,6 +324,14 @@ List<SingleChildWidget> appProviders({
       Provider<DocumentPicker>.value(value: documentPicker),
       Provider.value(value: backup),
       Provider.value(value: routineFiles),
+      // A routine or backup opened from another app (AppGate opens it);
+      // an interface so tests hand one over.
+      Provider<OpenedFiles>(
+        create: (_) => openedFiles ?? PlatformOpenedFiles(),
+        dispose: (_, files) {
+          if (files is PlatformOpenedFiles) unawaited(files.dispose());
+        },
+      ),
       // The screen stays on while a workout screen holds it (H22); the
       // phone behind an interface so tests can record it.
       Provider<KeepScreenAwake>(create: (_) => KeepScreenAwake(screenAwake)),

@@ -7699,3 +7699,332 @@ The screenshots are in `docs/devices/merge-p7/`, in dark and light: `onb_01`–`
 lock screen, sounds and the late-alert card), `rest_01`–`rest_12` (P4's rest UI), and
 `dark_00_demo_reinstall_home`. Each was looked over, and none showed overflow, clipped text
 or poor contrast. Nothing needed a fix.
+
+---
+
+## P7 (rest, part 2), chunk p7c: routine folders, entry points, file associations
+
+The lifter's own folders on the Routines tab (hevy-reference §3.1, H15's "user-made folders,
+P7"), Welcome's and the plan page's "Restore from a backup" and the plan page's [Import],
+opening a `.wtroutine` or `.wtbackup` from Files or a chat app (the deferral in "P7 (data):
+backup and restore…" and in P7 part 1), and "Send feedback" (P7 part 1's deferred entry
+point). Built on main at `merged-p7r1`. Nothing here touches the workout screens, the routine
+builder, the summary, `schema.dart`, the migrations or the account and sync screens; `main.dart`
+gains one provider (`OpenedFiles`). Supersets, the same exercise twice, workout notes and "Log
+a past workout" are a later slice.
+
+**Folders are names, kept in P5a's box (no migration).**
+- A folder is the name its routines share in `routines.folder` (v5's column, which P5a reads).
+  No table: renaming a folder is one `UPDATE` per routine in one transaction, and sync (P9)
+  carries it with the routines.
+- A folder with no routines would vanish, so the `routine_sections` box also keeps folders:
+  `keptFolder:<name>` → `true`. Bool values like its collapse entries, so the backup section's
+  format and its restore/merge rules are unchanged; a build before folders reads them as
+  unknown sections and prunes them.
+- **Every folder made, filled or renamed here is kept until Delete folder**, not only one left
+  empty. Judgement call: the routine builder's Delete (outside this chunk) goes straight to
+  `RoutineStore.delete`, and a folder whose last routine went that way would vanish. A folder
+  only routines name (restored from a build before folders, or synced from another phone) is
+  kept once this UI empties it. The box is local-only (`SyncSchema.localOnlyStores`), so an
+  empty folder stays on its phone.
+- `RoutineSectionsStore.prune` keeps kept folders and their collapse state; Delete folder
+  forgets both.
+- **Names** (`FolderNames`): trimmed with one space between words; not empty; not "My
+  routines" (it holds the routines in no folder); not a folder's name in another case ("arms"
+  and "Arms" would read as one); at most 40 characters, so a key always fits Hive's 255 bytes
+  as the name itself (P5a's hash for long names stays for names from elsewhere). Rename may
+  change only the case. The field shows the problem as it is typed; Make folder / Save stay
+  disabled meanwhile.
+
+**The order: programs, folders A–Z, My routines.** P5a ordered folders by their first routine;
+now they go A–Z, case not counting (then as written, so two spellings keep one order). A kept
+empty folder is a section too ("Winter · 0"). Not built: Hevy's folder reorder by drag (A–Z
+was asked for, and is what the lifter finds without arranging) and its folder Share.
+
+**What the lifter does (Hevy §3.1).**
+- **New folder** is the tab's ⋯ › New folder (Hevy's folder icon on its Routines heading; our
+  header keeps one ⋯, which the adaptive test counts). A glass sheet: the name, then "Move
+  routines into it" with each of the lifter's own routines and where it is now ("In
+  Summer"), optional; "Make folder with 2 routines". Moved routines keep their places in the
+  list (a new folder has no routine to go after).
+- **A folder's ⋯:** Rename (its routines keep their order, the section keeps whether it was
+  collapsed), Add routine (New routine, which opens the builder and files the routine it
+  saves in the folder once it closes, found as the one routine saved meanwhile; or tick
+  routines to move in), and Delete folder (asks; its routines go to My routines and nothing
+  else about them or their workouts changes).
+- **An empty folder** shows a dashed "Add a routine" tile (Hevy's "+ Add new routine"), a
+  button to screen readers ("Add a routine to Winter"), opening Add routine.
+- **A routine's ⋯ › Move to folder** (the lifter's own routines; a program day stays with its
+  program, so it has none): My routines, the other folders with their counts, or New folder
+  with the routine ticked.
+- **Long-press drag** (Hevy): within a section it reorders, as P5a made it. Dragged over
+  another folder or My routines (its header, its cards or its empty tile), that section's
+  header lights up with "Let go to move it here"; let go there, the routine is filed before
+  the card under the finger (its upper half) or at the end, and a snackbar says where. A
+  collapsed folder takes it at its end. The dragged card sits on the header under the finger,
+  so it says it too: an outline and "Move to Summer" (seen on the emulator, where the card
+  hid the header's highlight). Program days, and drops on a program, stay a reorder
+  in their own section. Each section is now a `SliverMainAxisGroup` (header plus list), whose
+  painted extent says which section is under the finger; a `Listener` over the scroll view
+  follows the pointer and cancels the source list's own reorder before it sees the pointer
+  up. Screen readers have Move to folder.
+- **Where moved routines land:** `RoutineStore.moveToFolder` puts them before the routine
+  dropped on, else after the folder's last routine, in one transaction
+  (`RoutineRepository.setFolder(ids, folder, order:)`, sharing `reorder`'s positions). The
+  list changes at once and is read back after; a failed write puts it back and says "Couldn't
+  move it." A blank folder is refused before anything is written (the column's CHECK).
+- Not built: folders on Home (H14 item 4 groups Home's routines by folder; Home is unchanged).
+
+**Restore from a backup and [Import] (roadmap §4.5).**
+- Welcome has "Restore from a backup" under "Coming from Strong or Hevy?"; both onboarding
+  plan pages have it beside Change answers. An experienced lifter's plan page gets
+  [Import from Strong or Hevy] after Pick a program (§4.5: "P7 adds [Import]"); it brings the
+  history and comes back to the page, ending nothing. A Beginner's page offers the plan, as
+  before.
+- A restore finishes onboarding (the backup screen already completes it: a backup comes from
+  a lifter past Welcome). From the plan page the questions are then popped, so the tabs show.
+- **Fixed: the restore's snackbar during AppGate's swap.** After a restore from Welcome, the
+  backup screen's pop runs while AppGate's `AnimatedSwitcher` fades Welcome into the tabs;
+  both scaffolds show the snackbar, each in a Hero with the same tag, and the pop's hero flight
+  asserted ("multiple heroes that share the same tag"). The child fading out now has its heroes
+  off (`_HeroesWhileShown` in `app.dart`).
+
+**Opening a file from another app.**
+- **Android:** a trampoline, `OpenFileActivity`, holds the `ACTION_VIEW` filters: by name
+  (`pathPattern` for both extensions with up to three more dots, with `*/*` and with no type,
+  for Files and file managers) and by type on `content:` URIs (`application/json`,
+  `application/zip` and `application/octet-stream`, what the app shares them as and what an
+  unknown extension gets), for Drive, Gmail, WhatsApp and Telegram, whose URIs are ids. Other
+  JSON and zip files list the app too; it says it can't open them and changes nothing.
+  - Why a trampoline: those apps often start the viewer inside their own task. A MainActivity
+    there would be a second one, with a second Flutter engine on the same database and Hive
+    boxes. `OpenFileActivity` (no display, no history, out of Recents, no task affinity)
+    forwards the file to MainActivity with `NEW_TASK | CLEAR_TOP | SINGLE_TOP` and the read
+    grant, and finishes: the app's task comes forward and MainActivity gets it in
+    `onNewIntent`, or the app starts in its own task. Rejected: `singleTask` on MainActivity,
+    which also clears whatever is over it (the camera, the file picker) each time the lifter
+    comes back from the launcher. Cost: the forward closes what is open over MainActivity, only
+    when the lifter opens a file.
+  - MainActivity copies the file off the main thread (a single-thread executor) to
+    `cache/opened_files/<uuid>/<name>` (the name from `OpenableColumns.DISPLAY_NAME`),
+    stopping at 1 GiB (`BackupFormat.maxTotalBytes`), and skips an intent relaunched from
+    Recents or a recreated activity's. Copies an earlier run left are removed at launch.
+- **iOS:** `CFBundleDocumentTypes` (Viewer, Owner) with exported types: the routine conforms
+  to `public.json` (Quick Look shows the text), the backup only to `public.data` (as
+  `public.zip-archive`, Files would offer to unpack it). `LSSupportsOpeningDocumentsInPlace`
+  is false: iOS copies the file into `Documents/Inbox`, and `OpenFileChannel` (in
+  `AppDelegate.swift`) moves it to `Library/Caches/opened_files/<uuid>/` (Dart's temporary
+  folder), so nothing is left in Documents. `SceneDelegate` hands over the launch's and later
+  URLs. One serial queue for the launch's clean-up and the copies, so the clean-up can't remove
+  a file opened at launch.
+- **Flutter's deep linking is off** on both (`flutter_deeplinking_enabled`,
+  `FlutterDeepLinkingEnabled`): it would push the file's URI as a route. The app has no deep
+  links; Google sign-in's URL scheme is untouched (GoogleSignIn on iOS 13+ answers through
+  `ASWebAuthenticationSession`).
+- **The channel** (`workout_tracker/open_file`): Dart's `takeOpenedFile` returns the launch
+  file once and tells the platform Dart is ready; later files come as `openFile`. Each is
+  `{name, path}` or `{name, error: unreadable | too_large}`. Until Dart asks, the newest file
+  waits on the platform. `PlatformOpenedFiles` sits behind the `OpenedFiles` interface (a
+  provider; tests hand files over through a fake, or mock the channel).
+- **Dart (`OpenedFileHandler`, in `AppGate` for the app's whole run):** a file is a routine or
+  a backup by its extension, else by its content (the backup zip's stored marker, P7 data's;
+  the routine format's name or the message's `wtr1:` line), since chat apps rename files.
+  - A routine opens "Add a shared routine" on that file, over whatever shows (a workout too:
+    adding a routine changes nothing there). It is a preview: nothing is added until Add.
+  - A backup opens Back up and restore with the file checked at once (the dry run), only when
+    nothing covers the first route, as from Settings: a restore replaces workouts, so never
+    under a workout's screen or the builder. Otherwise it waits with "The backup opens once
+    you finish or minimise this workout." or "…when you go back."; a newer one replaces the
+    one waiting. Back from its summary returns to the screen's start, as for a chosen file.
+  - Anything else: "Workout Tracker opens shared routines (.wtroutine) and backups
+    (.wtbackup). photo.jpg is neither." Too big: "… is too big to open." Unreadable: "Couldn't
+    open …. Save it to Files, then try again."
+  - The platform's copy is deleted once read (`deleteTemporaryCopy`, only inside the
+    temporary folder). `AppStorage` lists `services/opened_files.dart` (erase: temporary
+    files; a copy of a file the lifter has elsewhere).
+- No new package: `OpenFileActivity`, the channel and `OpenedFiles` are ours.
+
+**Send feedback.** A drawer row after About ("What works, what doesn't, what's missing"),
+opening `AppInfo.feedbackUrl` in the browser (or the mail app) with `url_launcher`, a snackbar
+if it can't open. The address is given at build time, `--dart-define=FEEDBACK_URL=…`, an
+`https` page or a `mailto:` address (anything else is ignored). Without one the row isn't
+shown, rather than going nowhere: the closed test's form is a manual step (manual-steps.md), so
+the closed-track build passes it. This is the in-app entry point P7 part 1's review deferred.
+
+**Small fixes on the way.** The backup screen read its service after an await, so closing it
+quickly logged "This widget has been unmounted"; it reads it first now.
+
+**Tests added:**
+- `test/state/routine_folders_test.dart` (15): New folder with and without routines, refused
+  names, Move to folder at the end or before a routine, the emptied folder kept, deleting the
+  last routine (here and straight through the store), Rename (routines, order, collapse
+  state, keeping, case only), Delete, program days never filed, a blank folder refused, a
+  failed write put back; `orderAfterMove`. Every change read back from a fresh store.
+- `test/screens/routine_folders_test.dart` (14): New folder from the tab's ⋯ (A–Z before My
+  routines), refused names in place, an empty folder and its tile across a reload, a folder's
+  ⋯ (Rename keeping collapse, Delete with Cancel, Add routine › New routine through the
+  builder and closed without saving), Move to folder (another, My routines, a new one), none
+  for a program day, the long-press drag (onto a header with its highlight, between cards,
+  back to My routines, onto a collapsed folder, a program day staying a reorder), 200% text
+  on Android and iOS.
+- `test/services/routine_sections_test.dart` (+10): folders A–Z, kept empty folders as
+  sections and keys, `takesRoutines` / `folder`, `FolderNames` (clean, problems, length in
+  characters and bytes, the order), kept folders in the box (backup form, prune, a rename's
+  collapse choice).
+- `test/services/opened_files_test.dart` (8): the channel's messages, a routine or a backup by
+  name and by content, `PlatformOpenedFiles` on a mocked channel (the launch file asked for
+  once, later files, junk and unknown methods, no channel), and the copy deleted only inside
+  the temporary folder.
+- `test/screens/opened_files_flow_test.dart` (8): opened with a routine (shown, added on Add),
+  a message saved as text, a backup told by its content and checked (nothing changed; back to
+  the tabs), during a workout waiting until minimised (the summary's in-progress warning),
+  over Settings waiting until back (the newer file wins), on Welcome restoring onto the tabs,
+  other and unreadable files named, and the whole path through the mocked platform channel.
+- `test/screens/switching_entry_points_test.dart` (8): Restore from Welcome (back changes
+  nothing; a restore ends onboarding on the tabs), the experienced plan page's Import and
+  Restore, the Beginner's Restore, both pages at 200% text on 360 × 640; Send feedback hidden
+  without a form, opening it, failing (false and a throw), and `parseFeedbackUrl`.
+- `test/platform/file_associations_test.dart` (8): the trampoline's filters (by name with and
+  without a type, by type), its attributes and forward, MainActivity single-top with deep
+  linking off and its channel half, iOS's types, document types and scene hand-over (read
+  from the native files, with a small plist reader instead of a new XML package).
+- `test/a11y/guidelines_test.dart`: the sections case has an empty folder; the drawer case
+  shows Send feedback.
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2365 passed. `flutter build apk
+--debug` and `flutter build ios --simulator --debug --no-codesign` succeed.
+- **Pixel 7 emulator (API 37), debug build:** `cmd package query-activities` resolves a
+  Files-style `content:` URI ending `.wtroutine`, an octet-stream `.wtbackup`, a WhatsApp-style
+  JSON id and a Gmail-style zip id to `OpenFileActivity`, and neither a JPEG nor an `https`
+  link. A routine file sent to the trampoline with the app running opened "Add a shared
+  routine" on it, in the app's one task (`dumpsys activity`: one MainActivity), its copy gone
+  from `cache/opened_files`; with the app stopped, the app started on it, its task's intent the
+  forwarded one (`NEW_TASK | CLEAR_TOP | SINGLE_TOP`, read grant); relaunched as from Recents,
+  nothing opened; an unreadable file said "Couldn't open … Save it to Files, then try again."
+  New folder, the dashed tile, a long-press drag into the folder and back between two routines
+  (the card's "Move to …"), and Delete folder; the demo data was left as it was.
+- **iPhone 17 Pro simulator:** a `.wtroutine` opened with `simctl openurl`, running and cold,
+  opened "Add a shared routine" on it; iOS put it in `Documents/Inbox`, which was empty after,
+  as was `Library/Caches/opened_files`.
+- Not checked: real chat apps, Drive, Files and AirDrop, and a backup through them
+  (manual-steps.md).
+
+**Tests changed:** `test/support/harness.dart` (`openedFiles` on `pumpApp` and `pumpSession`),
+`test/support/opened_files.dart` (`FakeOpenedFiles`), and `app_storage_test` through the new
+`AppStorage` entry.
+
+## P7 (rest, part 2), review fixes (two adversarial reviews of p7c)
+
+Ten findings; all ten were real and are fixed. Nothing here touches the workout screens, the
+routine builder, the summary, `schema.dart`, the migrations or the account and sync screens.
+
+**Folders: Hevy's whole folder ⋯ (supersedes "Not built: … folder reorder by drag … and its
+folder Share" above).** The folder ⋯ is now Share, Reorder folders, Rename, Add routine, Delete
+folder, in Hevy's order (§3.1). Share shows only when a routine in the folder has exercises;
+Reorder folders only with two folders or more.
+- **The order.** A–Z stays the order until the lifter sets one. Reorder folders is a glass
+  sheet of the folders, each dragged by its handle (a `ReorderableListView`, whose own
+  semantics actions move a row for screen readers), saved on each drop, with "Sort A–Z" to go
+  back. Kept in the `routine_sections` box as `folderAt:<place>:<name>` → `true`: bool values
+  like the box's other entries, so the backup section's format and its restore are unchanged.
+  Folders the order doesn't list (made since) go after it, A–Z (`FolderNames.ordered`); Move to
+  folder and the New folder checklist follow it too. Rename keeps the folder's place, Delete
+  folder takes it out, `prune` drops the places of folders that are gone. A merged backup's
+  order never mixes into a phone that has one (`addMissing` skips it then); a phone without one
+  takes the backup's. Judgement call: a sheet rather than dragging section headers, which would
+  compete with the routine drag on the same list.
+- **Share.** "Share Summer": its routines as one message (a "Summer: 2 routines" line, then each
+  routine as one routine's message is written, each with its own `wtr1:` line), as files (one
+  `.wtroutine` each, named apart, in one share: `FileSharer.shareFiles`, new) or copied.
+  Weights stay out unless included. A routine with no exercises is left out and named. Each
+  routine's JSON carries an optional `"folder"`; the version is unchanged, as a build before
+  folders reads past it (a name this build couldn't use as a folder is dropped on reading).
+- **Adding them.** "Add a shared routine" reads every `wtr1:` line of a message
+  (`SharedRoutine.decodeAll`; one cut short refuses the message, so half of it is never added)
+  and lists the routines, "Add 2 routines". They are added in the order shared, a new exercise
+  two of them use is made once, and with "Put them in Summer" (on unless switched off) they go
+  into this phone's folder of that name, in any case, or a new one. A single shared routine
+  that names a folder offers the same.
+
+**The header's New folder icon (Hevy's on its Routines heading).** A labelled `IconButton`
+(tooltip "New folder", 48 dp) beside the header's ⋯, on the Routines page only (folders are
+not for exercises); the ⋯ keeps New folder as a second way in. `platform/adaptive_test` counts
+two header buttons on Android's Routines page. At 200% text on a 360 dp phone the subtitle
+("8 saved routines") wraps to a second line beside it: accepted.
+
+**My routines stays while there is a folder.** With every routine of the lifter's filed, "My
+routines · 0" shows with the dashed "Add a routine" tile, so a routine can be dragged out of the
+last folder; the tile opens "Add to My routines" (New routine, or move routines out of their
+folders). A tab of only program days and no folder has no My routines, as before.
+
+**Add routine › New routine files only the builder's routine.** `RoutineStore` counts what
+`save` saves (`saveCount`, `lastSavedId`); a shared routine is added with `addShared`, which
+doesn't count, and a sync's routines arrive through `load`. `newRoutineInFolder` files the
+routine `save` saved last while the builder was open, if it is new, the lifter's own and in no
+folder; one added over the builder from a file opened in another app stays in My routines.
+
+**The restore from the plan page tells what it couldn't finish.** The backup screen closes with
+what it couldn't restore, and `openBackupScreen` shows "Almost restored" after its caller's
+`onRestored` (the plan page pops the questions there): shown by the screen itself, the dialog
+went with the routes the plan page popped after it, unread. Settings, Welcome and an opened
+backup show it the same way.
+
+**Move to folder › New folder says what was made.** `showNewFolderSheet` completes with the
+folder and the routines moved into it (`MadeFolder`); "Moved Legs to Lower." only when Legs was
+the one moved, else the sheet's own "Made the folder …" / "Made … with 2 routines."
+
+**An opened file is told by its start.** `OpenedFiles.peek` reads at most 1 MiB
+(`OpenedFileKind.sniffBytes`) and the size, before anything is read whole: Android lists the
+app for every zip and JSON file. A routine is told by its content only when that is the whole
+file, and one named `.wtroutine` but bigger is "too big to open"; a file that is neither has its
+copy deleted unread (`discard`). Judgement call: the native side still copies a file (to 1 GiB)
+before Dart looks: refusing natively would repeat the backup marker and the routine sniff in
+Kotlin and Swift, and the copy costs disk for a moment, not memory.
+
+**The Android copy's name.** `cache/opened_files/<uuid>/file.<ext>`, the extension kept when it
+is a short plain one: a display name can pass the 255 bytes a file name may have (three a
+character in Chinese), and cutting it at 120 characters could cut the extension off. Dart reads
+the name from the message, never the copy.
+
+**The drag follows one finger, and where it is.** The list's `Listener` notes where each
+pointer went down; the drag's pointer is the one down on the card (else the one down longest).
+Other pointers neither end the drag nor drop it. At let go the section is the one under the
+finger then, not the last lit; while the list scrolls under a held finger the header and the
+card's "Move to …" follow it (a scroll notification, after layout; the card's badge listens to
+a notifier, as the list rebuilds its overlay only on a move).
+
+**Sync (P9).** The box's reason in `SyncSchema.localOnlyStores` and its `AppStorage` entry now
+say it holds kept folders and the folders' order, and what that leaves unsynced; manual-steps.md
+has the P9 item (sync them, reconcile with `routines.folder`).
+
+**Tests added:**
+- `test/screens/routine_folders_test.dart` (+10): the header's folder icon; Move to folder ›
+  New folder with the routine unticked (and another ticked); every routine filed, My routines ·
+  0, a drag back and its tile; Add routine › New routine with a shared routine added over the
+  builder, closed and saved; Reorder folders (a drag, Move to folder's order, Sort A–Z); the
+  folder ⋯ without Share or Reorder; a folder's Share as a message and as files; a pasted folder
+  added into a new folder and into one of the same name in another case, a new exercise made
+  once; a second finger mid-drag; a drop after the list scrolled under a held finger. The 200%
+  text test opens Reorder folders and Share too.
+- `test/services/routine_sections_test.dart` (+6): My routines with a folder; the order's
+  entries, rename and delete, prune, merge, and the sections following it.
+- `test/state/routine_folders_test.dart` (+2): the order through RoutineFolders; `saveCount`
+  and `addShared`.
+- `test/services/routine_share_test.dart` (+3): the folder in the JSON, the folder message and
+  `decodeAll`, folder names dropped on reading, files named apart.
+- `test/services/opened_files_test.dart` (+1, and `peek`/`discard` on real files);
+  `test/screens/opened_files_flow_test.dart` (+1): a large zip and an oversized `.wtroutine`,
+  never read whole.
+- `test/screens/switching_entry_points_test.dart` (+1): an incomplete restore from the plan
+  page shows "Almost restored" on the tabs (it fails on the code before the fix).
+- `test/platform/file_associations_test.dart` (+1): the copy's name.
+- `test/a11y/guidelines_test.dart` (+1): Reorder folders and the folder's Share.
+
+**Tests changed:** `platform/adaptive_test` (two header buttons on Android's Routines page, the
+folder icon on iOS), `routines_sections_test` (its list finder: at 200% only a header may show),
+`test/support/harness.dart` (`FakeFileSharer.shareFiles`) and `test/support/opened_files.dart`
+(`peek`, `discard`, `sizes`).
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2391 passed. `flutter build apk
+--debug` succeeds (the Kotlin change). Not run on a phone or the emulator: manual-steps.md, "P7
+(rest, part 2)", has the drags, the Reorder sheet and a folder's Share to try.

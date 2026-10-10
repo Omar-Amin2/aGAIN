@@ -30,8 +30,10 @@ Future<void> openRoutinesTab(WidgetTester tester) async {
 
 Finder card(String name) => find.ancestor(of: find.text(name), matching: find.byType(Card)).first;
 Finder inCard(String name, Finder f) => find.descendant(of: card(name), matching: f);
+// A section's group, not its card list: at 200% text on a small phone only
+// the first header may show.
 Finder get list => find
-    .ancestor(of: find.byType(SliverReorderableList).first, matching: find.byType(Scrollable))
+    .ancestor(of: find.byType(SliverMainAxisGroup).first, matching: find.byType(Scrollable))
     .first;
 
 double top(WidgetTester tester, String text) => tester.getTopLeft(find.text(text)).dy;
