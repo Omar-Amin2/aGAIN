@@ -11,9 +11,11 @@ import '../models/set_entry.dart';
 import '../services/pr_service.dart';
 import '../services/prefill_policy.dart';
 import '../services/previous_performance.dart';
+import '../services/progression_service.dart';
 import '../services/rest_permission_flow.dart';
 import '../services/rest_resolver.dart';
 import '../services/routine_change_set.dart';
+import '../services/session_planner.dart';
 import '../state/active_session_controller.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
@@ -87,6 +89,9 @@ Future<_Opened?> _start(
   final ids = {for (final i in items) i.exerciseId, ...freeExercises};
   final previous = _orNothing(repeat == null ? lookup(ids) : _repeating(repo, repeated));
   final records = _noRecords(lookupRecords(ids));
+  // Progression's one history read, beside last time's and the records.
+  final progression = training.progressionSettings(settings.unit);
+  final plans = _plans(repo, items, library, progression);
 
   // Rest alerts are asked for by the workout's own card, before its first
   // set (`RestPermissionCard`), never here: no prompt stands between Start
@@ -111,6 +116,9 @@ Future<_Opened?> _start(
       unit: settings.unit,
       prefillFrom: settings.prefillFrom,
       freshDraft: _freshDraft(training),
+      plans: await plans,
+      lookupPlans: _planLookup(repo, library, progression),
+      progression: progression,
       layouts: settings.sessionLayouts,
       rests: settings.rest,
     );
@@ -143,6 +151,30 @@ Future<PreviousPerformance> _repeating(SessionRepository repo, List<SetEntry> se
   final global = await repo.recentSetsFor(byExercise.keys.toSet(), maxSessions: 3);
   return PreviousPerformance(routine: byExercise, global: global);
 }
+
+/// The progression plans of [items] (`SessionPlanner.load`): one read of
+/// their exercises' last workouts. A workout still starts when it fails,
+/// with no suggestions.
+Future<Map<String, ExercisePlan>> _plans(
+  SessionRepository repo,
+  List<RoutineExercise> items,
+  LibraryStore library,
+  ProgressionSettings settings,
+) async {
+  if (items.isEmpty) return const {};
+  try {
+    return await SessionPlanner.load(repo, items: items, library: library.byId, settings: settings);
+  } catch (e) {
+    debugPrint('Couldn\'t work out the suggestions: $e');
+    return const {};
+  }
+}
+
+/// The plans of exercises switched in for a routine item mid-workout
+/// ("Replace exercise"): the same read and settings as the workout's own,
+/// with the library as it is then (an exercise made in the picker too).
+PlanLookup _planLookup(SessionRepository repo, LibraryStore library, ProgressionSettings settings) =>
+    (items) => SessionPlanner.load(repo, items: items, library: library.byId, settings: settings);
 
 /// A workout still starts when history can't be read; it just isn't
 /// pre-filled from last time.
@@ -227,6 +259,10 @@ Future<_Opened?> _resume(BuildContext context, NavigatorState nav, WorkoutSessio
   };
   final previous = _orNothing(lookup(ids));
   final records = _noRecords(lookupRecords(ids));
+  // The suggestions it started with (finished workouts only), for every
+  // routine exercise: one with sets still has sets to do that follow it.
+  final progression = training.progressionSettings(settings.unit);
+  final plans = _plans(repo, items, library, progression);
   // The clock as stored now: History's copy is from when it last loaded,
   // before any pause or touch since.
   final stored = repo.getSession(session.id).then<WorkoutSession?>(
@@ -253,6 +289,9 @@ Future<_Opened?> _resume(BuildContext context, NavigatorState nav, WorkoutSessio
     unit: settings.unit,
     prefillFrom: settings.prefillFrom,
     freshDraft: _freshDraft(training),
+    plans: await plans,
+    lookupPlans: _planLookup(repo, library, progression),
+    progression: progression,
     layout: layout,
     layouts: settings.sessionLayouts,
     // The rest edits it was left with.

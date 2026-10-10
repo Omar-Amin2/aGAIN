@@ -75,7 +75,11 @@ class DemoSeeder {
   /// Seeds an empty database and returns true; returns false, changing
   /// nothing, once there are routines. With [settings] and [training], the
   /// lifter is also named [displayName] and onboarded at [level], training
-  /// [daysPerWeek] at a gym; with [favorites], [favoriteIds] are starred.
+  /// [daysPerWeek] at a gym, and has said yes to weight suggestions on
+  /// their own routines (roadmap §4.7's question), so the demo's workouts
+  /// show the suggestion chip, Use and "Why?", and its summaries "Next
+  /// time", from the eight weeks below; with [favorites], [favoriteIds]
+  /// are starred.
   ///
   /// No program runs: the course demo starts Push Day from Up next, and a
   /// program's days would lead it. "Starter plans" in the Routines tab's ⋯
@@ -318,6 +322,9 @@ class DemoSeeder {
     await training?.setDaysPerWeek(daysPerWeek);
     await training?.setEquipment(equipment);
     await training?.completeOnboarding(level: level);
+    // Their routines name no rule, so at Intermediate they follow this
+    // answer (double progression); the summary doesn't ask again.
+    await training?.setSuggestOwnRoutines(true);
     return true;
   }
 }

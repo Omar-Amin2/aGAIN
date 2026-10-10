@@ -51,12 +51,15 @@ enum SetType {
   bool get countsForVolume => this != warmup;
 
   /// Can set a personal record or an estimated 1RM. A drop set's reps would
-  /// make false rep PRs.
-  bool get countsForPr => this == normal || this == failure;
+  /// make false rep PRs. The working sets ([countsTowardTarget]), the sets
+  /// progression reads (P5b): one rule for the summary's score, the
+  /// suggestions, the records and the hard sets.
+  bool get countsForPr => countsTowardTarget;
 
-  /// Counts as a hard set for weekly per-muscle totals. A drop set continues
-  /// the set before it.
-  bool get countsAsHardSet => this == normal || this == failure;
+  /// Counts as a hard set for weekly per-muscle totals (logging.md §19.1):
+  /// the working sets ([countsTowardTarget]). A drop set continues the set
+  /// before it; a warm-up isn't hard.
+  bool get countsAsHardSet => countsTowardTarget;
 
   /// Which sets this one lines up with from one workout to the next, for
   /// "last time" and prefill. A failure set is a working set taken to

@@ -75,6 +75,12 @@ void main() {
       'training.onboardedAt': 1,
       'training.daysPerWeek': 4,
       'training.flag.restControls': true,
+      // P5b's (main into p5b): the answer to "Want weight suggestions on
+      // your own routines?" and the level-up card's promise (2 a level).
+      'training.suggestOwnRoutines': true,
+      'training.suggestOwnRoutinesAsked': true,
+      'training.levelUp.count.beginner': 2,
+      'training.levelUp.snoozedUntil': 5,
     });
     expect(await InstallMarker.resetIfNewInstall(restored, dir), isTrue);
     final store = RestStore(restored);
@@ -95,6 +101,10 @@ void main() {
         ['beginner', 1, 4],
         reason: 'the level and onboarding are the lifter\'s: no second onboarding');
     expect(restored.getBool('training.flag.restControls'), isTrue);
+    expect(
+        [for (final k in ['training.suggestOwnRoutines', 'training.suggestOwnRoutinesAsked', 'training.levelUp.count.beginner', 'training.levelUp.snoozedUntil']) restored.get(k)],
+        [true, true, 2, 5],
+        reason: 'asked once and at most 2 cards a level, on the new phone too');
   });
 
   test('the notification prompt is asked at most once per install', () async {

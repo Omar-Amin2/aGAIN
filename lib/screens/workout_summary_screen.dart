@@ -1,15 +1,28 @@
+import 'dart:async';
+
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:flutter/semantics.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 
 import '../config/level_presets.dart';
 import '../config/rest_limits.dart';
 import '../data/summary_bands.dart';
+import '../db/repositories/session_repository.dart';
+import '../models/experience_level.dart';
+import '../models/feature.dart';
 import '../models/rest_plan.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
+import '../models/set_entry.dart';
 import '../models/workout_session.dart';
+import '../services/level_advisor.dart';
+import '../services/next_time.dart';
+import '../services/nudge_queue.dart';
+import '../services/progression_service.dart';
 import '../services/routine_change_set.dart';
+import '../services/session_planner.dart';
 import '../services/workout_summary.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
@@ -22,11 +35,14 @@ import '../utils/units.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
+import '../widgets/level_up_card.dart';
+import '../widgets/next_time_list.dart';
 import '../widgets/rest_alert_cards.dart';
 import '../widgets/save_as_routine.dart';
 import '../widgets/session/pr_chip.dart';
 import '../widgets/session/pr_toast.dart';
 import '../widgets/session_tile.dart';
+import '../widgets/volume_context.dart';
 
 /// The workout summary (roadmap P3 item 7, Lab 2's result screen): it takes
 /// the finished workout's place, so Back and Done both go Home.
@@ -41,10 +57,15 @@ import '../widgets/session_tile.dart';
 /// (routines only, and not for Advanced lifters, whose deloads and planned
 /// light days a completion score would misjudge: `LevelDefaults.summaryScore`,
 /// roadmap §4.3), duration · sets · volume against the last time, the
-/// records (one per exercise), then the routine's change set or, for a
-/// freeform workout, "Save as routine", and last, once, the card about
-/// rest alerts that came late during a workout ([LateRestAlertsCard], a
-/// nudge: never in the workout itself). Done stays at the bottom.
+/// records (one per exercise), "Next time" (each lift's next suggestion,
+/// worked out once the workout is saved, §4.7) with, when progression
+/// applies itself, the routine targets it moved and Undo (§4.4), the
+/// one-time question about suggestions on the lifter's own routines, then
+/// the routine's change set or, for a freeform workout, "Save as routine",
+/// and last at most one nudge (never in the workout itself): the level-up
+/// card ([LevelUpCard], §4.10) or, once, the card about rest alerts that
+/// came late during a workout ([LateRestAlertsCard]). Done stays at the
+/// bottom.
 class WorkoutSummaryScreen extends StatefulWidget {
   const WorkoutSummaryScreen({super.key});
 
@@ -63,6 +84,50 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
   bool _ready = false;
   WorkoutSummary? _summary;
   RoutineChangeSet? _changes;
+
+  /// The workout's routine and its items as they were when the summary
+  /// opened; null and empty for a freeform workout.
+  Routine? _routine;
+  List<RoutineExercise> _items = const [];
+
+  /// "Next time", once worked out; null until then, or when it couldn't be.
+  List<NextTimeEntry>? _nextTime;
+
+  /// The change set has been saved, or the routine kept as it was: "Next
+  /// time" now goes by the routine as it is, not as it was when the
+  /// summary opened.
+  bool _changesSaved = false;
+
+  /// The items whose targets "Next time" left to the change set's replace
+  /// (an exercise switched in for them), by id: if the change set is saved
+  /// without it, the routine keeps their exercise, and its target follows
+  /// "Next time" as every other lift's does.
+  Set<String> _heldBack = const {};
+
+  /// Progression applies itself (`Feature.autoApplyProgression`): the
+  /// routine's targets follow "Next time", with an undo line.
+  bool _autoTargets = false;
+
+  /// The targets line: null until a target moved.
+  TargetsLineState? _targets;
+
+  /// The targets moved (what the line names and Undo puts back), and those
+  /// a failed write left to try again.
+  List<TargetUpdate> _updates = const [];
+  List<TargetUpdate> _pending = const [];
+
+  /// Whether "Want weight suggestions on your own routines?" shows, and
+  /// its answer once given.
+  bool _askOwnRoutines = false;
+  bool? _ownRoutinesAnswer;
+
+  /// The level-up card's readiness, when the card shows.
+  LevelReadiness? _levelUp;
+
+  /// The summary's writes to the routine (the targets, their Undo, the
+  /// change set) run one after another, each against the routine as the
+  /// one before left it.
+  Future<void> _writes = Future.value();
 
   @override
   void didChangeDependencies() {
@@ -89,19 +154,226 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
       items: [...items],
       history: history.sessions,
       setsBySession: history.setsBySession,
+      plan: plan is SessionPlan ? plan : null,
+      // The volume the workout's header showed, and History's for it.
+      rules: context.readVolumeRules(),
     );
+    final library = context.read<LibraryStore>();
+    final training = context.read<TrainingProfile>();
+    _autoTargets = training.isOn(Feature.autoApplyProgression);
     if (routine != null) {
-      final library = context.read<LibraryStore>();
-      final training = context.read<TrainingProfile>();
-      final changes = RoutineChangeSet.compute(
+      _routine = routine;
+      _items = [...items];
+      var changes = RoutineChangeSet.compute(
         routine: routine,
         items: [...items],
         sets: sets,
         plan: plan is SessionPlan ? plan : null,
         restFor: (exerciseId) => training.restFor(library.find(exerciseId)),
       );
+      // Their targets follow "Next time" instead of today's sets.
+      if (_autoTargets) changes = changes.withoutTargets(_progressing(_items, training, library));
       if (!changes.isEmpty) _changes = changes;
+      _askOwnRoutines = _shouldAskOwnRoutines(training, sets);
+      if (_askOwnRoutines) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          training.markSuggestOwnRoutinesAsked().catchError((Object e) {
+            debugPrint('Couldn\'t note the suggestions question: $e');
+          });
+        });
+      }
+      unawaited(_loadNextTime(applyTargets: _autoTargets));
     }
+    // One question at a time: the level-up card waits for another summary.
+    if (!_askOwnRoutines) _levelUp = _levelUpFor(training, history, routines);
+  }
+
+  /// The ids of [items] that progression moves at the lifter's level (a
+  /// rule other than none).
+  static Set<String> _progressing(List<RoutineExercise> items, TrainingProfile training, LibraryStore library) => {
+        for (final item in items)
+          if (library.find(item.exerciseId) case final exercise?
+              when ProgressionService.resolveRule(
+                    item: item,
+                    exercise: exercise,
+                    level: training.effectiveLevel,
+                    suggestOwnRoutines: training.suggestOwnRoutines,
+                  ) !=
+                  ProgressionRule.none)
+            item.id,
+      };
+
+  /// Roadmap §4.7: an Intermediate or Advanced lifter who hasn't been asked
+  /// is asked once, on the first summary where the answer changes
+  /// something: a routine with an exercise that follows the level (no rule
+  /// of its own, as in the routines they build or import) done today.
+  bool _shouldAskOwnRoutines(TrainingProfile training, List<SetEntry> sets) {
+    if (training.effectiveLevel == ExperienceLevel.beginner || training.suggestOwnRoutinesAsked) return false;
+    final done = {
+      for (final s in sets)
+        if (s.setType.countsTowardTarget) s.exerciseId,
+    };
+    return _items.any((i) => i.progression == null && done.contains(i.exerciseId));
+  }
+
+  /// The level-up card's readiness when it may show now (§4.10): the rule
+  /// holds, its spacing allows it, and it is the summary's one nudge (the
+  /// late rest-alert card goes first when it is due).
+  LevelReadiness? _levelUpFor(TrainingProfile training, HistoryStore history, RoutineStore routines) {
+    final now = clock.now();
+    final readiness = training.readiness(
+      sessions: history.sessions,
+      setsBySession: history.setsBySession,
+      items: [for (final r in routines.routines) ...routines.itemsFor(r.id)],
+      now: now,
+    );
+    if (readiness == null || !LevelAdvisor.mayPrompt(readiness, training.levelUpState, now: now)) {
+      return null;
+    }
+    final nudges = context.read<SettingsController>().nudges;
+    final candidates = [
+      if (nudges.isRequested(Nudge.lateRestAlerts)) Nudge.lateRestAlerts,
+      Nudge.levelUp,
+    ];
+    return nudges.pick(NudgeScreen.workoutSummary, candidates).contains(Nudge.levelUp) ? readiness : null;
+  }
+
+  /// Works out "Next time" from the history with this workout in it
+  /// ([SessionPlanner.load], the read the next workout starts with) and,
+  /// with [applyTargets], moves the routine's targets to it. A failed read
+  /// leaves the list out.
+  ///
+  /// It goes by the routine the next workout will use: until the change
+  /// set is saved, an item the workout switched to another exercise
+  /// (Replace exercise) is that exercise, as the change set's replace
+  /// (ticked) makes it, and its target is the replace's, not moved here;
+  /// once the change set is saved, by the routine as saved.
+  ///
+  /// With [only] (item id → exercise id), the targets moved are those of
+  /// these items, while they still have that exercise.
+  Future<void> _loadNextTime({required bool applyTargets, Map<String, String>? only}) async {
+    final summary = _summary;
+    final routine = _routine;
+    if (summary == null || routine == null) return;
+    final repo = context.read<SessionRepository>();
+    final library = context.read<LibraryStore>();
+    final settings =
+        context.read<TrainingProfile>().progressionSettings(context.read<SettingsController>().unit);
+    final replaces = {
+      if (!_changesSaved)
+        for (final c in _changes?.changes ?? const <RoutineChange>[])
+          if (c.kind == RoutineChangeKind.replace && c.itemId != null) c.itemId!: c,
+    };
+    final items = _changesSaved
+        ? context.read<RoutineStore>().itemsFor(routine.id)
+        : [for (final i in _items) replaces[i.id]?.applyTo(i) ?? i];
+    final List<NextTimeEntry> entries;
+    try {
+      final plans = await SessionPlanner.load(repo, items: items, library: library.byId, settings: settings);
+      entries = NextTime.entries(items: items, plans: plans, sessionId: summary.session.id);
+    } catch (e) {
+      debugPrint('No "Next time" for ${summary.session.id}: $e');
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _nextTime = entries);
+    if (!applyTargets) return;
+    if (only == null) _heldBack = replaces.keys.toSet();
+    await _applyTargets(NextTime.targetUpdates(entries.where(
+        (e) => only == null ? !replaces.containsKey(e.item.id) : only[e.item.id] == e.exerciseId)));
+  }
+
+  /// The change set was saved, or the routine kept as it was: "Next time"
+  /// again, by the routine as it is now (an exercise replaced or kept, its
+  /// targets).
+  void _changesUpdated() {
+    _changesSaved = true;
+    // A replace left unticked: the routine kept the exercise, so its
+    // target follows "Next time" now.
+    final kept = {
+      if (_autoTargets)
+        for (final i in _items)
+          if (_heldBack.contains(i.id)) i.id: i.exerciseId,
+    };
+    _heldBack = const {};
+    unawaited(_loadNextTime(applyTargets: kept.isNotEmpty, only: kept));
+  }
+
+  /// Runs [write] after the summary's other writes to the routine.
+  Future<T> _serial<T>(Future<T> Function() write) {
+    final run = _writes.then((_) => write());
+    _writes = run.then((_) {}, onError: (_) {});
+    return run;
+  }
+
+  /// Moves the routine's targets ([updates]) in one transaction, and says
+  /// so on the targets line (§4.4: never silently). Targets moved before
+  /// (a second "Next time" after Turn on) stay on the line.
+  Future<void> _applyTargets(List<TargetUpdate> updates) async {
+    final routine = _routine;
+    if (routine == null || updates.isEmpty) return;
+    final store = context.read<RoutineStore>();
+    final before = _targets == TargetsLineState.updated ? _updates : const <TargetUpdate>[];
+    setState(() {
+      _pending = updates;
+      _targets = TargetsLineState.saving;
+    });
+    try {
+      final applied = await _serial(() => NextTime.save(store, routine, updates));
+      if (!mounted) return;
+      final moved = {for (final u in [...before, ...applied]) u.itemId: u}.values.toList();
+      setState(() {
+        _updates = moved;
+        _pending = const [];
+        _targets = moved.isEmpty ? null : TargetsLineState.updated;
+      });
+    } catch (e) {
+      debugPrint('Targets of ${routine.id} not updated: $e');
+      if (!mounted) return;
+      if (before.isEmpty) {
+        setState(() => _targets = TargetsLineState.failed);
+        return;
+      }
+      // Those moved before stay moved, with their Undo.
+      setState(() => _targets = TargetsLineState.updated);
+      showSnack(context, "Couldn't update the other targets. Please try again later.");
+    }
+  }
+
+  /// The targets line's Undo: the targets go back, where nothing changed
+  /// them since.
+  Future<void> _undoTargets() async {
+    final routine = _routine;
+    if (routine == null || _targets != TargetsLineState.updated) return;
+    final store = context.read<RoutineStore>();
+    final view = View.maybeOf(context);
+    setState(() => _targets = TargetsLineState.saving);
+    try {
+      await _serial(() => NextTime.save(store, routine, _updates, undoing: true));
+      if (!mounted) return;
+      setState(() => _targets = TargetsLineState.undone);
+      if (view != null) {
+        unawaited(SemanticsService.sendAnnouncement(view, 'Targets back as they were', TextDirection.ltr));
+      }
+    } catch (e) {
+      debugPrint('Targets of ${routine.id} not put back: $e');
+      if (!mounted) return;
+      setState(() => _targets = TargetsLineState.updated);
+      showSnack(context, "Couldn't undo the targets. Please try again.");
+    }
+  }
+
+  /// The answer to "Want weight suggestions on your own routines?": stored,
+  /// and with Turn on, "Next time" worked out again with them.
+  Future<void> _answerOwnRoutines(bool on) async {
+    setState(() => _ownRoutinesAnswer = on);
+    try {
+      await context.read<TrainingProfile>().setSuggestOwnRoutines(on);
+    } catch (e) {
+      debugPrint('Suggestions answer not stored: $e');
+      return;
+    }
+    if (on && mounted) await _loadNextTime(applyTargets: _autoTargets);
   }
 
   /// Lab 2's restart: back to Home, with everything above it closed.
@@ -137,15 +409,42 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                     const SizedBox(height: AppSpacing.xl),
                     _Records(records: summary.records),
                   ],
+                  if (_nextTime case final entries? when entries.isNotEmpty)
+                    NextTimeList(
+                      entries: entries,
+                      footer: _targets == null
+                          ? null
+                          : TargetsLine(
+                              state: _targets!,
+                              updates: _updates,
+                              onUndo: _undoTargets,
+                              onRetry: () => _applyTargets(_pending),
+                            ),
+                    ),
+                  if (_askOwnRoutines) ...[
+                    const SizedBox(height: AppSpacing.xl),
+                    OwnRoutineSuggestionsCard(
+                      routineName: _routine!.name,
+                      answer: _ownRoutinesAnswer,
+                      onAnswer: _answerOwnRoutines,
+                    ),
+                  ],
                   if (_changes != null) ...[
                     const SizedBox(height: AppSpacing.xl),
-                    _ChangeSetCard(changes: _changes!),
+                    _ChangeSetCard(changes: _changes!, serial: _serial, onSaved: _changesUpdated),
                   ],
                   if (summary.isFreeform) ...[
                     const SizedBox(height: AppSpacing.xl),
                     _SaveAsRoutineCard(session: summary.session),
                   ],
-                  const LateRestAlertsCard(),
+                  if (_levelUp case final readiness?) ...[
+                    const SizedBox(height: AppSpacing.xl),
+                    LevelUpCard(
+                      readiness: readiness,
+                      nameOf: (id) => context.read<LibraryStore>().find(id)?.name ?? 'Exercise',
+                    ),
+                  ],
+                  if (_levelUp == null) const LateRestAlertsCard(),
                 ],
         ),
       ),
@@ -478,9 +777,18 @@ enum _ChangeSetState { open, saving, updated, kept }
 /// (today's weight × reps) don't. Shown once: the workout is never offered
 /// again.
 class _ChangeSetCard extends StatefulWidget {
-  const _ChangeSetCard({required this.changes});
+  const _ChangeSetCard({required this.changes, required this.serial, this.onSaved});
 
   final RoutineChangeSet changes;
+
+  /// Runs a write after the summary's other writes to the routine (the
+  /// targets line's), so each starts from what the one before saved.
+  final Future<T> Function<T>(Future<T> Function() write) serial;
+
+  /// Once the changes are saved, or the routine kept as it was: either
+  /// way the routine is now what the next workout uses, and "Next time"
+  /// follows it.
+  final VoidCallback? onSaved;
 
   @override
   State<_ChangeSetCard> createState() => _ChangeSetCardState();
@@ -502,12 +810,14 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
       _error = null;
     });
     try {
-      final note = await widget.changes.save(store, {..._selected});
+      final selected = {..._selected};
+      final note = await widget.serial(() => widget.changes.save(store, selected));
       if (!mounted) return;
       setState(() {
         _saved = _selected.length;
         _state = _ChangeSetState.updated;
       });
+      widget.onSaved?.call();
       // The rest times had nowhere to go (the routine was edited).
       if (note != null) showSnack(context, note);
     } catch (_) {
@@ -558,6 +868,13 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
         '$ex: ${load(c.toReps!, c.toWeightKg!)} (was ${load(c.fromReps!, c.fromWeightKg!)})',
       RoutineChangeKind.rest => _describeRest(ex, c, rest),
       RoutineChangeKind.order => 'Exercise order: ${c.order!.map(name).join(', ')}',
+      // A hold or a run planned by its time and distance (schema v6, once
+      // the workout logs time): "5 km in 25:30", in the lifter's unit.
+      RoutineChangeKind.replace => 'Replace $ex with ${name(c.replacedBy!)}: '
+          '${c.toReps == 0 && (c.toDurationSeconds != null || c.toDistanceM != null) ? [
+              if (c.toDistanceM case final m?) formatDistance(m, unit),
+              if (c.toDurationSeconds case final t?) formatDuration(t),
+            ].join(' in ') : load(c.toReps!, c.toWeightKg!)}',
     };
   }
 
@@ -685,18 +1002,18 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
               overflowAlignment: OverflowBarAlignment.end,
               children: [
                 TextButton(
-                  onPressed: saving ? null : () => setState(() => _state = _ChangeSetState.kept),
+                  onPressed: saving
+                      ? null
+                      : () {
+                          setState(() => _state = _ChangeSetState.kept);
+                          widget.onSaved?.call();
+                        },
                   style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                   child: Text('Keep original', style: TextStyle(color: p.textSecondary)),
                 ),
                 FilledButton.tonal(
                   onPressed: saving || _selected.isEmpty ? null : _update,
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                    backgroundColor: p.glassFillStrong,
-                    foregroundColor: p.textPrimary,
-                    side: BorderSide(color: p.controlBorder),
-                  ),
+                  style: summaryActionStyle(p),
                   child: Text(
                     'Update ${_routine.name}',
                     overflow: TextOverflow.ellipsis,

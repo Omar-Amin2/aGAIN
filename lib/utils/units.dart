@@ -71,10 +71,16 @@ String formatDuration(int seconds) {
 /// Meters per mile.
 const metersPerMile = 1609.344;
 
-/// A distance stored in meters, in kilometers ("5.25 km", "800 m") or, for
-/// a lifter in pounds, miles ("3.26 mi").
+/// A distance stored in meters, in the unit that goes with [unit] (logging.md
+/// §14.5, as CSV export has it): kilometers with kg ("5.25 km", "5 km",
+/// "800 m" under one), miles with lb ("3.11 mi"). Two decimals at most, so a
+/// run's record keeps its 5.25. One function for the exercise page, its
+/// records and the summary's replace of a run (the merge of main into p8ui
+/// joined P5b's one-decimal copy into this one). The meters are rounded
+/// before the 1 km test, so 999.6 m reads "1 km", never "1000 m".
 String formatDistance(double meters, WeightUnit unit) {
   String two(double v) => formatPlateWeight(v);
   if (unit == WeightUnit.lb) return '${two(meters / metersPerMile)} mi';
-  return meters < 1000 ? '${meters.round()} m' : '${two(meters / 1000)} km';
+  final m = meters.round();
+  return m < 1000 ? '$m m' : '${two(meters / 1000)} km';
 }

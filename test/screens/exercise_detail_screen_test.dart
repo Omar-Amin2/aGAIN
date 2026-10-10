@@ -10,14 +10,18 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
+import 'package:workout_tracker/db/repositories/session_repository.dart';
 import 'package:workout_tracker/models/body_measurement.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/exercise_tracking.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/muscle.dart';
+import 'package:workout_tracker/models/routine.dart';
+import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/set_type.dart';
 import 'package:workout_tracker/models/workout_session.dart';
@@ -25,6 +29,7 @@ import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/exercise_library_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/state/live_workout.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/custom_exercise_actions.dart';
@@ -391,6 +396,195 @@ void main() {
     });
   });
 
+  // The merge of main (P5b) into p8ui: the routine's next workout of the
+  // exercise, in the summary's words, on Summary.
+  group('Summary: Next time', () {
+    final legs = Routine(id: 'r-legs', name: 'Leg Day', createdAt: DateTime(2026));
+    RoutineExercise squatItem({ProgressionRule? rule}) => RoutineExercise(
+          id: 'i-squat',
+          routineId: legs.id,
+          exerciseId: _squat,
+          targetSets: 3,
+          targetReps: 5,
+          targetWeight: 100,
+          orderInRoutine: 0,
+          progression: rule,
+        );
+    Future<void> squatsAt100(AppHarness app) =>
+        _log(app, 3, [for (var i = 0; i < 3; i++) (_squat, 5, 100.0, SetType.normal)]);
+    Future<void> scrollTo(WidgetTester tester, Finder f) async {
+      await tester.scrollUntilVisible(f, 200, scrollable: _list);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets("a routine's rule: what its next workout starts with, and why", (tester) async {
+      final semantics = tester.ensureSemantics();
+      final app = await pumpApp(tester, prefs: {'training.level': 'intermediate'});
+      await app.routines.save(legs, [squatItem(rule: ProgressionRule.linear)]);
+      await squatsAt100(app);
+      await _open(tester, app, _squat);
+      await scrollTo(tester, _inDetail(find.text('105 kg × 5 · +5 kg')));
+      expect(_inDetail(find.text('Next time')), findsOneWidget);
+      expect(_inDetail(find.text('Leg Day')), findsOneWidget, reason: 'named by its routine');
+      expect(_inDetail(find.text('Last time 3 × 5 at 100 kg: every rep. Next is 105 kg.')), findsOneWidget,
+          reason: 'the workout card\'s words, about last time');
+      expect(find.bySemanticsLabel(RegExp(r'^Leg Day next time: 105 kg × 5\. Last time')), findsOneWidget);
+      semantics.dispose();
+    });
+
+    testWidgets("an Intermediate's own routine: nothing until they opt in, then reps first", (tester) async {
+      final app = await pumpApp(tester, prefs: {'training.level': 'intermediate'});
+      await app.routines.save(legs, [squatItem()]);
+      await squatsAt100(app);
+      await _open(tester, app, _squat);
+      expect(_inDetail(find.text('Next time', skipOffstage: false)), findsNothing);
+
+      await app.training.setSuggestOwnRoutines(true);
+      await tester.pumpAndSettle();
+      await scrollTo(tester, _inDetail(find.text('100 kg × 6 · +1 rep a set')));
+      expect(_inDetail(find.text('Leg Day')), findsOneWidget);
+    });
+
+    testWidgets('no routine, a rule of none, or no history: no section', (tester) async {
+      final app = await pumpApp(tester, prefs: {'training.level': 'intermediate'});
+      await squatsAt100(app);
+      await _open(tester, app, _squat);
+      expect(_inDetail(find.text('Next time', skipOffstage: false)), findsNothing, reason: 'in no routine');
+      Navigator.of(tester.element(find.byType(ExerciseDetailScreen))).pop();
+      await tester.pumpAndSettle();
+
+      await app.routines.save(legs, [squatItem(rule: ProgressionRule.none)]);
+      await _open(tester, app, _squat);
+      expect(_inDetail(find.text('Next time', skipOffstage: false)), findsNothing, reason: 'rule none');
+      Navigator.of(tester.element(find.byType(ExerciseDetailScreen))).pop();
+      await tester.pumpAndSettle();
+
+      await app.routines.save(legs, [
+        squatItem(),
+        RoutineExercise(
+            id: 'i-bench', routineId: legs.id, exerciseId: 'seed-bench-press', targetSets: 3, targetReps: 5,
+            targetWeight: 60, orderInRoutine: 1, progression: ProgressionRule.linear),
+      ]);
+      await _open(tester, app, 'seed-bench-press');
+      expect(_inDetail(find.text('Next time', skipOffstage: false)), findsNothing,
+          reason: 'never done: a first time says nothing new here');
+    });
+
+    // The merge's review: kept alive in the Summary's list.
+    testWidgets('scrolled out of view and back, it stays laid out and is not read again', (tester) async {
+      late _CountingPlans repo;
+      final app = await pumpApp(tester,
+          size: const Size(360, 640),
+          prefs: {'training.level': 'intermediate'},
+          sessionRepository: (db) => repo = _CountingPlans(db));
+      await app.routines.save(legs, [squatItem(rule: ProgressionRule.linear)]);
+      await _squats(app);
+      await squatsAt100(app);
+      await _open(tester, app, _squat);
+      final row = find.descendant(
+          of: find.byType(ExerciseDetailScreen),
+          matching: find.text('105 kg × 5 · +5 kg', skipOffstage: false),
+          skipOffstage: false);
+      await scrollTo(tester, row);
+      final reads = repo.reads;
+      expect(reads, 1, reason: 'one read for the page');
+      final position = tester.state<ScrollableState>(_list).position;
+      final at = position.pixels;
+
+      // Set records open (20 rows) and read to their end, then back up to
+      // the chart at the top: each time the section is far out of view.
+      await _openSetRecords(tester);
+      for (final to in [position.maxScrollExtent, 0.0]) {
+        position.jumpTo(to);
+        await tester.pumpAndSettle();
+        expect(find.text('Next time'), findsNothing, reason: 'out of view at $to');
+        expect(row, findsOneWidget, reason: 'kept at $to, not rebuilt from nothing');
+      }
+
+      // Back to where it was.
+      position.jumpTo(at);
+      await tester.pump();
+      expect(_inDetail(find.text('105 kg × 5 · +5 kg')), findsOneWidget,
+          reason: 'laid out on the first frame back, so nothing above it jumps');
+      await tester.pumpAndSettle();
+      expect(repo.reads, reads, reason: 'the history is not read again');
+    });
+
+    testWidgets("a routine with a workout under way lists none: that workout is its next", (tester) async {
+      final lowerA = Routine(id: 'r-lower-a', name: 'Lower A', createdAt: DateTime(2026));
+      final s = await pumpSession(tester,
+          routine: lowerA,
+          items: [squatItem(rule: ProgressionRule.linear).copyWith(id: 'i-lower-a', routineId: lowerA.id)],
+          prefs: {'training.level': 'intermediate'},
+          beforeStart: (app) async {
+            await app.routines.save(legs, [squatItem(rule: ProgressionRule.linear)]);
+            await squatsAt100(app);
+          });
+      Future<void> openAndExpect({required bool lowerAListed}) async {
+        await _open(tester, s.app, _squat);
+        await scrollTo(tester, _inDetail(find.text('Leg Day')));
+        expect(_inDetail(find.text('Lower A', skipOffstage: false)), lowerAListed ? findsOneWidget : findsNothing);
+        Navigator.of(tester.element(find.byType(ExerciseDetailScreen))).pop();
+        await tester.pumpAndSettle();
+      }
+
+      LiveWorkout live() => tester.element(find.byType(MainShell)).read<LiveWorkout>();
+
+      // Minimised after a set: kept, and one of History's open workouts.
+      await tester.tap(find.text('Log set 1'));
+      await tester.pumpAndSettle();
+      final id = s.controller.session.id;
+      await tester.tap(find.byTooltip('Minimise workout'));
+      await tester.pumpAndSettle();
+      expect(live().keptRoutineId, lowerA.id);
+      expect(s.app.history.inProgress.single.routineId, lowerA.id);
+      await openAndExpect(lowerAListed: false);
+
+      // Left open when the app was closed (no longer in memory): resumed
+      // from Home, it is still Lower A's next workout.
+      live().end();
+      expect(live().keptRoutineId, isNull);
+      expect(s.app.history.inProgress.single.id, id);
+      await openAndExpect(lowerAListed: false);
+
+      // Finished: Lower A's next workout is a new one again.
+      await s.app.sessions.finishSession(id, 3600, DateTime.now());
+      await s.app.history.load();
+      expect(s.app.history.inProgress, isEmpty);
+      await openAndExpect(lowerAListed: true);
+    });
+
+    testWidgets("Edit… changes the exercise's step: the suggestion follows at once", (tester) async {
+      final app = await pumpApp(tester, prefs: {'training.level': 'intermediate'});
+      final row = await app.library
+          .addCustom(name: 'Seated Cable Row', muscleGroup: MuscleGroups.back, equipmentType: 'Cable');
+      await app.routines.save(legs, [
+        RoutineExercise(
+            id: 'i-row', routineId: legs.id, exerciseId: row.id, targetSets: 3, targetReps: 10,
+            targetWeight: 40, orderInRoutine: 0, progression: ProgressionRule.linear),
+      ]);
+      await _log(app, 3, [for (var i = 0; i < 3; i++) (row.id, 10, 40.0, SetType.normal)]);
+      await _open(tester, app, row.id);
+      await scrollTo(tester, _inDetail(find.text('45 kg × 10 · +5 kg')));
+
+      await app.library.updateCustom(row.id, equipmentType: 'Dumbbell');
+      await tester.pumpAndSettle();
+      await scrollTo(tester, _inDetail(find.text('42.5 kg × 10 · +2.5 kg')));
+      expect(_inDetail(find.text('45 kg × 10 · +5 kg', skipOffstage: false)), findsNothing);
+    });
+
+    testWidgets('lays out at 200% on a 360 × 640 phone', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final app = await pumpApp(tester, size: const Size(360, 640), prefs: {'training.level': 'intermediate'});
+      await app.routines.save(legs, [squatItem(rule: ProgressionRule.linear)]);
+      await squatsAt100(app);
+      await _open(tester, app, _squat);
+      await scrollTo(tester, _inDetail(find.text('Last time 3 × 5 at 100 kg: every rep. Next is 105 kg.')));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('History', () {
     testWidgets('each workout with it, newest first, its sets numbered as the workout does; tap to open',
         (tester) async {
@@ -612,4 +806,19 @@ void main() {
       });
     }
   });
+}
+
+/// Counts `SessionPlanner.load`'s history reads: the exercise page's "Next
+/// time" is the only reader on it.
+class _CountingPlans extends SessionRepository {
+  _CountingPlans(super.db);
+
+  var reads = 0;
+
+  @override
+  Future<Map<String, List<SetEntry>>> recentSetsFor(Set<String> exerciseIds,
+      {int maxSessions = 6, String? routineId}) {
+    reads++;
+    return super.recentSetsFor(exerciseIds, maxSessions: maxSessions, routineId: routineId);
+  }
 }

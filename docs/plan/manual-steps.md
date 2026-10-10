@@ -1262,6 +1262,11 @@ For later chunks (from this merge):
   cardio) are the other P4/P5a spots that read reps.
 - **P5b's Switch exercise:** the abs group's Plank is the one swap option tracked by time
   (`starter_programs_test` pins it); a swap from a reps item to it needs a time target.
+  *Done at the merge of main into p5b: while `TimedSets` is off the swap sheet leaves holds
+  and cardio out of the like-for-like list (`ActiveSessionController.fitsSwapList`); once it is
+  on, a reps item switched to a hold is planned at 0 reps and 30 s, and an item planned by time
+  switched to a reps exercise gets reps (`switchedTarget`). The finish's replace writes v6 rows
+  (`decisions.md`, "Merge: main into p5b").*
 - **P5b's `ProgressionService` and calibration on assisted work:** `TrainingLimits.stepFor`
   gives assisted tracking the equipment's step (5 kg on a Machine) and `startWeightFor` its
   start weight (10 kg), but that weight is the assistance, and less of it is progress (its
@@ -1270,7 +1275,10 @@ For later chunks (from this merge):
   "−1 step" adds it; the deload floor at the equipment start weight doesn't apply. Only a
   custom assisted exercise on a machine or cable meets this today: the library's one
   assisted row, Band Assisted Pull-Up, is filed under Band, so it has no step and starts at
-  0.
+  0. *Done at the merge of main into p5b: `ProgressionService` and calibration take help off
+  for assisted work (linear, double, RPE, Easy), add it for a deload, a "−1 step", a break and
+  a Hard set short of its reps, with no start-weight floor; its heaviest sets are those with
+  the least help (`progression_tracking_test`).*
 
 ## Merge: main into p7
 
@@ -1386,6 +1394,169 @@ chunk p7c"). These need real apps and phones:
   a synced store), reconcile them with `routines.folder` (a folder deleted on one phone goes
   on the other), and update the box's reason in `SyncSchema.localOnlyStores`.
 
+## P5b (chunk p5b2: suggestions in the workout, calibration, form cues)
+
+Device checks (`decisions.md`, "P5b, chunk p5b2"), on an iPhone and a 360 dp Android phone,
+both themes:
+- [ ] **A Beginner's first program workout** (onboarding, Full Body A): every card's second
+  line has calibration's instruction ("1:30 · Pick a weight or pin / you can do 12 times." on Leg
+  Press, on two lines at 360 dp; "Finding your weight / Start with 8 kg" on a dumbbell; a tablet
+  adds "3 × 8–12 · 40 kg"), each set's reps show "8–12" under them; a tap
+  opens "Finding your weight" with "Pick a weight or pin you can do 12 times." on Leg Press.
+  Log set 1, tap Easy: sets 2 and 3 show 45 kg and the line "Next set: 45 kg". The dock's +
+  on set 2 turns it to "Your numbers"; Hard then moves nothing.
+- [ ] **Form cues:** each card has one cue line under its header (nothing to tap on it); the
+  card's ⋮ sheet opens on "More tips" (closed), which lists the tips and "See how it's done".
+  "First time? See how it's done" is under the cue on the first workout and opens the exercise's
+  details only when tapped. Nothing opens by itself. At 360 dp, all 3 rows of Leg Press are on
+  screen above the dock with both lines; on a later workout, 5 rows idle and 4 resting (review
+  fixes).
+- [ ] **A Beginner's second workout of a day** (Barbell Basics 3×5, day A again after 3 × 5
+  at one weight on the squat): "↑ 5 kg · Why? · Undo" (Why? on a tap), the rows 5 kg up; Undo puts
+  last time's weight back and offers Use; VoiceOver / TalkBack announce both.
+- [ ] **An Intermediate** on an installed program (I1 Upper/Lower) with history: "Try 62.5 kg
+  × 8 · Use" on one line in the header's second line at 360 dp (or "Try 62.5 kg" where that
+  doesn't fit), five set rows still in view; Use moves the rows, Use after set 1 moves all the
+  sets left; Why? lists the last two workouts, the rule and the cap. *Changed at the merge of
+  main into p5b: a suggestion to try has no two-line form ("Try 62.5 kg / × 8 (+2.5)" split its
+  weight from its reps); see `decisions.md`, "Merge: main into p5b", the chip at 440 dp.*
+- [ ] **Large text** (system text size at its largest): the chip takes a line of its own,
+  nothing is clipped, and Use / Undo stay 48 dp.
+
+## P5b (chunk p5b3: Replace exercise, the routine's replace, the builder's rule picker)
+
+Device checks (`decisions.md`, "P5b, chunk p5b3"), on an iPhone and a 360 dp Android phone,
+both themes:
+- [ ] **Before set 1:** a card's ⋮ › Replace exercise (second, after Reorder) lists the
+  movement's swaps for the equipment in Training settings; a pick takes the card's place with the
+  same sets, rest and reps, at the new exercise's own weight (its last time, or the start weight
+  for a Beginner, with "Finding your weight"). Minimise and resume: still switched.
+- [ ] **After sets:** log one set, then Replace: the card keeps it and reads "Switched to …",
+  the new card appears below with the sets left and the dock moves to it, scrolled into view.
+  Force-quit and resume: both cards come back, the first one closed.
+- [ ] **Search all exercises:** the library opens titled "Replace …"; a second tap changes the
+  pick; "Replace with …" switches.
+- [ ] **The finish:** "Replace Leg Press with Hack Squat: … " is ticked in the change set; Update
+  and the routine's next workout starts with the new exercise in the same place.
+- [ ] **Builder:** an Intermediate's card shows "Progression: Auto" beside the rest row; the sheet
+  sets RPE and a target, saved. A Beginner opening PHUL's day sees "Rule: RPE @ 8" read-only and
+  saving keeps it. VoiceOver / TalkBack read the rule rows as radio buttons.
+- [ ] **Large text:** the swap sheet scrolls, nothing is clipped, the rows stay 56 dp.
+
+## P5b (chunk p5b4: the summary's "Next time", targets, the opt-in question, the level-up card)
+
+Device checks (`decisions.md`, "P5b, chunk p5b4"), on an iPhone and a 360 dp Android phone,
+both themes:
+- [ ] **A Beginner's summary** (Full Body A after a workout at the suggestions): "Next time"
+  lists each lift done, "45 kg × 8 · +5 kg" and why; under it "Targets updated: Leg Press 45 kg"
+  with Undo. The routine builder shows 45. Undo: "Targets kept as they were", the builder shows
+  40 again; VoiceOver / TalkBack announce it.
+- [ ] **An Intermediate's first summary of their own routine:** "Want weight suggestions on your
+  own routines?"; Turn on fills in "Next time" below; the next summary doesn't ask; Settings ›
+  Training › "Suggestions on your own routines" shows the answer and changes it.
+- [ ] **The level-up card** (a Beginner 6+ weeks in with 12 workouts, two lifts short of their
+  reps three workouts in a row, or two Intermediate switches on in Training settings): "Ready
+  for Intermediate?" on the summary only; Not now hides it for 28 days; Preview & switch opens
+  the switch sheet and nothing changes until Switch. Settings › Training's line reads "Ready
+  for Intermediate: …" (before that, "Toward Intermediate: …").
+- [ ] **Integration tests:** `onboarding_flow_test` and `demo_script_test` still pass on the
+  simulator (their summaries now show "Next time"; the demo lifter has said yes to suggestions,
+  so the demo's workout shows the chip and Use and its summary doesn't ask; both only tap Done).
+- [ ] **Large text:** the summary scrolls, the targets line's Undo sits under its words, and
+  nothing is clipped.
+
+## P5b (review fixes)
+
+Device checks (`decisions.md`, "P5b review fixes"), on a 360 dp Android phone and an iPhone:
+- [ ] **B3 No-Equipment Starter** after 3 × 15 incline push-ups: the card has a 4th row ("0/4",
+  "+1 set"); Undo takes it out, Use puts it back. Log all four: the summary offers "4 sets (was
+  3)", ticked. The next workouts add a rep on the 4th, then "Ready for the harder version: Pushups".
+- [ ] **A replaced card:** after Replace exercise after sets, the closed card's ⋮ has no Replace.
+  At the finish, Keep original (or unticking the replace): "Next time" lists the original
+  exercise, and a Beginner's targets line includes it.
+- [ ] **The demo** (a build with `--dart-define=DEMO_DATA=true`): Push Day shows "Try … · Use"
+  and "Why?"; its summary shows "Next time" and no question.
+
+## Merge: main into p5b
+
+P5b (suggestions, calibration, Replace exercise, form cues, "Next time", the level-up card)
+with main at `merged-p7r1` (P8's schema v6 data, P7's lock-screen actions and sounds). The two
+P5b items of "Merge: main into p8" above are done (marked). What was integrated is in
+`decisions.md`, "Merge: main into p5b", covered by tests on fakes and v6 databases. These need
+a phone:
+
+- [ ] **The chip on one line** (an iPhone Pro Max at 440 dp, an iPhone 17 Pro, a 360 dp
+  Android; system text at 100% and the next size up): on the demo's Push Day the bench's chip
+  reads "Try 95 kg × 7" with Use on the rest row's line (the rest row "1:00"), never "Try 95 kg"
+  over "× 7"; Use and Undo stay 48 dp; at the largest text it may take a line of its own, whole.
+- [ ] **A Beginner's suggestion from the lock screen** (Android, release build; Barbell Basics
+  after a 3 × 5 day): log set 1 at the suggested weight, lock: the countdown names "Set 2 · 5 ×
+  <the suggestion>" and Complete set logs it. Unlock, tap Undo on the chip, lock again: the
+  countdown names last time's weight, and Complete set logs that.
+- [ ] **Calibration and the lock screen** (a Beginner's first program workout, Leg Press): log
+  set 1, tap Easy, lock: "Set 2 · 10 × 45 kg", Complete set logs 45. Unlock: the effort row reads
+  "Effort · set 2" (the lock screen's set); Easy moves set 3 to 50 and the next countdown names it.
+- [ ] **Replace exercise during a rest** (an Intermediate's routine): log Leg Press set 1, then
+  ⋮ › Replace exercise › Hack Squat while the rest runs, and lock: the countdown names "Hack Squat
+  · Set 1 · …" and Complete set logs it on the Hack Squat card. Kill the app with `adb shell am
+  kill` mid-rest and tap Complete set ("Set saved"): opening the workout logs it on Hack Squat.
+- [ ] **The abs swaps** (Cable Crunch's ⋮ › Replace exercise): Dead Bug, Crunches and Reverse
+  Crunch, no Plank.
+- [ ] **Assisted work** (a custom exercise tracked as assisted on a Machine, 3 × 8–12 at 40 kg,
+  after a workout of 12, 12, 12; no screen sets a custom exercise's tracking until the tracking
+  UI chunk, so edit a debug build's database for the check): the chip reads "Try 35 kg × 8 (−5
+  help)", "Why?" says "35 kg of help", and the summary's "Next time" reads "−5 kg help".
+
+## Merge: main into p5b (review fixes)
+
+What two adversarial reviews of the merge found and what was done is in `decisions.md`, "Merge:
+main into p5b, review fixes". Covered by tests on fakes and v6 databases; these need a phone:
+
+- [ ] **A kill after Undo** (Android, release build; a Beginner on Barbell Basics after a 3 × 5
+  day): log set 1 at the suggested weight, tap Undo on the chip, lock: the countdown names last
+  time's weight. `adb shell am kill` mid-rest, tap Complete set ("Set saved"), open the workout:
+  set 2 is logged at last time's weight, the chip still offers Use (not Undo), and set 3 shows
+  last time's weight. The same for an Intermediate's Use: after the kill the rows still follow
+  the suggestion.
+- [ ] **A kill after Replace exercise, as a Beginner** (Full Body A, Leg Press with history): log
+  Leg Press set 1, ⋮ › Replace exercise › Hack Squat (or Back Squat) during the rest, lock,
+  `adb shell am kill`, tap Complete set: opening the workout logs it on the exercise that took
+  over, at its suggested weight; the Leg Press card still has only its one set (no rows to do),
+  and "All sets done" comes once the replacement's sets are done.
+- [ ] **A plan's extra set taken out, then a kill** (B3 No-Equipment Starter after 3 × 15
+  incline push-ups: "0/4", "+1 set"): swipe the 4th row away, `adb shell am kill`, open the
+  workout: three rows, as left.
+- [ ] **Weighted dips or pull-ups** (a routine with Weighted Pull Ups or Parallel Bar Dip, done at
+  20 kg × 3 × 5 last time, Intermediate with suggestions on): the chip reads "Try 22.5 kg × 5";
+  the same item done at bodyweight (0 kg) reads "Try +1 rep" (never "+2.5 kg").
+- [ ] **The builder's Progression row** (an Intermediate, a routine restored from a backup made
+  by a build with timed targets or a 5/3/1 plan): the hold's card reads "Progression: none for
+  timed sets yet" and the 5/3/1 item's "Progression: follows its set plan", neither tappable;
+  every other card still has "Progression: Auto".
+
+For later chunks (from this merge's review):
+- **The tracking UI chunk (turns `TimedSets` on):** a reps item switched to cardio is planned at
+  `TimedSets.defaultCardioSeconds` (10:00, a placeholder: logging.md leaves a cardio draft empty);
+  pick the real default there. The summary words a timed replace "5 km in 25:30" in the lifter's
+  distance unit (`formatDistance`). Progression moves no item planned by time
+  (`ProgressionService.movesItem`) and the builder says so; a time ladder for holds is that
+  chunk's.
+- **The set-plan UI chunk:** the finish's replace gives a 5/3/1 item a training max from today's
+  heaviest working set on the new exercise as the plan's top percentage
+  (`RoutineChangeSet.trainingMaxOn`); with no weight done it keeps the plan's sets, reps and AMRAPs
+  without percentages. A plan this build can't read (a newer build's) loses its training max on a
+  replace, as before; check what that chunk's format needs.
+- **The follow-up merge of main (P7 part 2, `4dd625e`) into p5b:** this merge is against
+  `3e28563`; `main` has since moved on. Shared files: `lib/services/routine_share.dart` (P5b's
+  `ProgressionRule.fromStored`), `test/services/routine_share_test.dart`,
+  `test/support/harness.dart`, `decisions.md` and `manual-steps.md`. This review round touched
+  none of the three code files.
+- **P7's resume focus** (not changed here): a workout reopened after a kill focuses the first
+  exercise with a row to do. A lifter who did a later exercise first (the leg press waiting, the
+  bench's set 1 done) and tapped Complete set with the app killed gets a leg press set logged,
+  not the bench set the countdown named (a replay isn't checked against its label). Keeping the
+  focus with the tables would fix it.
+
 ## P8 (part 2, chunk p8c1): Measures, Settings' body weight, progress photo Compare
 
 Widget tests cover the flows; these need a phone (the iPhone simulator and an Android emulator
@@ -1445,23 +1616,29 @@ are enough unless said otherwise).
   Above range"; Weight shows the old weight by muscle group. A Beginner doesn't see the card
   (Training settings › Strength charts on shows it). Look at the map in all three themes, dark
   and light, and at 200% text.
-- [ ] **For the P5b merge (session files):** the card's one-line hook is `ExerciseNameLink` in
+- [x] **For the P5b merge (session files):** the card's one-line hook is `ExerciseNameLink` in
   `exercise_card.dart`'s `_CardHeader` (the name's `Text`). `ActiveSessionController.totalVolume`
   (the workout header's "kg lifted in total") and `WorkoutSummary`'s volume
   (`workout_summary.dart`, shown by `workout_summary_screen.dart`) still count reps × weight:
   switch both to `VolumeRules` (`context.watchVolumeRules()` / `StatsService.totalVolume(sets,
   rules:, on: session.date)`) after the merge, so a workout with pull-ups shows the same
-  volume in the workout, on its summary and in History.
+  volume in the workout, on its summary and in History. *Done at the merge of main into p8ui:
+  the hook merged as it was, beside P5b's chip, cue line and ⋮ sheet, and both volumes count by
+  the rules (`decisions.md`, "Merge: main into p8ui").*
 
 ## P8 (part 2, review fixes): owner decisions and later steps
 
-- [ ] **Right after the P5b merge (P8 volume rules, logging.md §17.4):** in
+- [x] **Right after the P5b merge (P8 volume rules, logging.md §17.4):** in
   `active_session_controller.dart` make `totalVolume` count by `VolumeRules` (the screen passes
   `context.watchVolumeRules()`, the day is the session's), and in `workout_summary_screen.dart`
   pass the rules into `WorkoutSummary.build`, which then calls `StatsService.totalVolume(sets,
   rules:, on: session.date)` for `volume` and `previousVolume` (on the last workout's own day).
   Add a widget test: a workout with 10 pull-ups and an 80 kg weigh-in shows 800 kg in the
-  workout's header, on its summary and in History.
+  workout's header, on its summary and in History. *Done at the merge of main into p8ui:
+  `ActiveSessionController.volumeRules`, which the workout screen keeps, and
+  `WorkoutSummary.build(rules:)`. `volume_everywhere_test` logs a bodyweight, an assisted and a
+  per-dumbbell set through the app and finds one number in the header, the finish dialog, the
+  summary, History, Home and Trends.*
 - [ ] **Owner: confirm §17.5's deviation.** Records (the workout's PR toast, the detail's records
   and Set records, Trends) stay on the weight logged: the added weight of bodyweight work, per
   dumbbell. Only volume counts the body weight. If effective-load e1RM and weight PRs are
@@ -1491,3 +1668,47 @@ are enough unless said otherwise).
   entry and use its "Delete entry" action. In a workout, tap an exercise's name › History ›
   a past workout: no Repeat workout. On the demo data, Pull Day's pull-ups count the weigh-in
   in History's volume.
+
+## Merge: main into p8ui
+
+P5b (suggestions, calibration, Replace exercise, form cues, "Next time") with P8 part 2
+(Measures, the exercise page, bodyweight volume, hard sets). What was integrated is in
+`decisions.md`, "Merge: main into p8ui", covered by widget tests; these need a phone (an iPhone
+and a 360 dp Android, both themes):
+
+- [ ] **One volume:** log a weigh-in, then a routine with pull-ups (+5 kg), an assisted pull-up
+  (a custom exercise tracked as assisted, until the tracking UI lets the form set it) and a
+  dumbbell exercise with "Weight is per dumbbell" on: the workout header's "N sets, X kg", the
+  finish dialog, the summary's Volume, History's tile, Home's week and Trends' total all read
+  the same X. Turn Settings › "Count body weight in volume" off: the next workout's header
+  counts the added weight only, as History does.
+- [ ] **The card's name beside the chip:** on a 360 dp phone, an Intermediate's "Try … · Use"
+  card: tap the exercise name (the page opens on Summary, no "Next time" over a workout), Back,
+  then Use and Why? (no page). A Beginner's card: the cue line does nothing when tapped. ⋮ ›
+  Replace exercise opens the swap sheet, and after a swap the name opens the new exercise.
+  VoiceOver / TalkBack: the name is read as text, and the thumbnail is the "Details for …"
+  button.
+- [ ] **"Next time" on the exercise page:** on the demo data (`DEMO_DATA=true`), Routines ›
+  Exercises › Barbell Bench Press: Summary lists "Push Day" with the next workout's weight and
+  why, after Personal records; at the largest text it wraps, nothing clipped.
+
+## Merge: main into p8ui (review fixes)
+
+What two adversarial reviews of the merge found and what was done is in `decisions.md`, "Merge:
+main into p8ui, review fixes". Covered by widget tests; this needs a phone:
+
+- [ ] **"Next time" with a workout under way:** on the demo data, start Push Day, log a bench
+  set and minimise. Routines › Exercises › Barbell Bench Press: Summary lists no "Push Day"
+  (that workout is its next), and any other routine with the bench is still listed. Finish Push
+  Day and open the page again: "Push Day" is back with the workout after it. Then read Set
+  records to the end and scroll back up: the section is in place at once, nothing jumps.
+
+**Checked at the merge's verification, on the iPhone Air simulator** (`decisions.md`, "Merge:
+main into p8ui, verification"; screenshots in `docs/devices/merge-p8ui/`). Every box in this
+merge's two lists stays open, since each also needs a 360 dp Android, VoiceOver / TalkBack or
+the largest text. What the simulator showed: one volume for bodyweight Pullups (81.1 kg weigh-in)
+in the header, the finish dialog, the summary and History; the card's name opening the page
+on Summary with no "Next time", and the thumbnail on How to; the bench's "Next time" for Push
+Day from the library, gone while Push Day was minimised after a bench set and back once it
+was finished. Not walked: an assisted or per-dumbbell workout on a phone, Home's and Trends'
+totals, Set records read to the end and back up, and the largest text.

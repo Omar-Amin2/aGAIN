@@ -357,6 +357,32 @@ void main() {
       });
     });
 
+    test('the suggestions question is asked once: shown or answered', () async {
+      final (t, prefs) = await profile({'training.level': 'intermediate'});
+      expect((t.suggestOwnRoutines, t.suggestOwnRoutinesAsked), (null, false));
+      var notified = 0;
+      t.addListener(() => notified++);
+      await t.markSuggestOwnRoutinesAsked();
+      await t.markSuggestOwnRoutinesAsked();
+      expect((t.suggestOwnRoutines, t.suggestOwnRoutinesAsked, notified), (null, true, 1));
+      expect(prefs.getBool('training.suggestOwnRoutinesAsked'), isTrue);
+
+      final (answered, _) = await profile({'training.suggestOwnRoutines': false});
+      expect(answered.suggestOwnRoutinesAsked, isTrue, reason: 'an answer was asked for');
+      final (odd, _) = await profile({'training.suggestOwnRoutinesAsked': 'yes'});
+      expect(odd.suggestOwnRoutinesAsked, isFalse, reason: 'a value of the wrong type is ignored');
+    });
+
+    test('a switch down is stamped (no level-up card for 8 weeks); up clears it', () async {
+      final (t, prefs) = await profile({'training.level': 'intermediate'});
+      await withClock(Clock.fixed(now), () => t.setLevel(ExperienceLevel.beginner));
+      expect(t.levelSwitchedDownAt, now);
+      expect(prefs.getInt('training.levelUp.switchedDownAt'), now.millisecondsSinceEpoch);
+      await t.setLevel(ExperienceLevel.intermediate);
+      expect(t.levelSwitchedDownAt, isNull);
+      expect(prefs.containsKey('training.levelUp.switchedDownAt'), isFalse);
+    });
+
     test('levelSetAt is when the level was chosen', () async {
       final (t, _) = await profile();
       await withClock(Clock.fixed(now), () => t.setLevel(ExperienceLevel.advanced));

@@ -32,6 +32,7 @@ class SetRowData {
     this.isCurrent = false,
     this.isEdited = false,
     this.isPr = false,
+    this.repsRange,
   }) : spokenName = spokenName ?? name;
 
   final SetRowKey key;
@@ -66,6 +67,10 @@ class SetRowData {
   final bool isEdited;
   final bool isPr;
 
+  /// The rep range a pending working set aims in ("8–12"), shown under its
+  /// reps as Hevy shows a range in REPS; null without one.
+  final String? repsRange;
+
   bool get isLogged => entry != null;
 }
 
@@ -97,6 +102,7 @@ class SetTable extends StatelessWidget {
     required this.onRemove,
     required this.onCopyPrevious,
     required this.bestFor,
+    this.headerTopPadding = defaultHeaderTopPadding,
   });
 
   final List<SetRowData> rows;
@@ -111,6 +117,11 @@ class SetTable extends StatelessWidget {
   final ValueChanged<int> onRemove;
   final ValueChanged<SetRowData> onCopyPrevious;
   final String Function(SetRowData row) bestFor;
+
+  /// Space above the column labels: none right under a line whose own
+  /// spacing parts them (the form cue's).
+  final double headerTopPadding;
+  static const defaultHeaderTopPadding = 4.0;
 
   /// Fixed column widths; PREVIOUS takes the rest (§7.6).
   static const setWidth = 48.0;
@@ -154,7 +165,7 @@ class SetTable extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _HeaderRow(unit: unit, widths: widths),
+          _HeaderRow(unit: unit, widths: widths, topPadding: headerTopPadding),
           for (var i = 0; i < sets.length; i++)
             _SetGroup(
               key: ObjectKey(sets[i].first.token),
@@ -173,9 +184,10 @@ class SetTable extends StatelessWidget {
 typedef ValueWidths = ({double weight, double reps});
 
 class _HeaderRow extends StatelessWidget {
-  const _HeaderRow({required this.unit, required this.widths});
+  const _HeaderRow({required this.unit, required this.widths, required this.topPadding});
   final WeightUnit unit;
   final ValueWidths widths;
+  final double topPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -198,7 +210,7 @@ class _HeaderRow extends StatelessWidget {
     // The rows carry their own labels; the header is for eyes only.
     return ExcludeSemantics(
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
+        padding: EdgeInsets.only(top: topPadding, bottom: 4),
         child: Row(
           children: [
             cell('SET', width: SetTable.setWidth),
@@ -403,10 +415,13 @@ class _RowLine extends StatelessWidget {
     // stays in view once the effort row has moved on to the next set.
     final entry = row.entry;
     final rating = weight || entry == null ? null : formatRating(entry, scale: table.effortScale);
+    // A pending set's range sits where a logged one's rating does.
+    final range = weight || entry != null ? null : row.repsRange;
     final spoken = weight
         ? '$text $unitName'
         : '$text rep${v.reps == 1 ? '' : 's'}'
-            '${entry == null ? '' : spokenRating(entry, scale: table.effortScale) ?? ''}';
+            '${entry == null ? '' : spokenRating(entry, scale: table.effortScale) ?? ''}'
+            '${range == null ? '' : ', range ${range.replaceAll('–', ' to ')}'}';
     final name = capitalized(row.spokenName);
     final VoidCallback onTap = row.isLogged || row.isCurrent
         ? () => table.onEdit(row, field)
@@ -450,9 +465,9 @@ class _RowLine extends StatelessWidget {
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
-                    if (rating != null)
+                    if (rating ?? range case final under?)
                       Text(
-                        rating,
+                        under,
                         maxLines: 1,
                         style: TextStyle(
                           fontSize: 11.5,

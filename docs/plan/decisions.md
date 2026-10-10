@@ -8029,6 +8029,1053 @@ folder icon on iOS), `routines_sections_test` (its list finder: at 200% only a h
 --debug` succeeds (the Kotlin change). Not run on a phone or the emulator: manual-steps.md, "P7
 (rest, part 2)", has the drags, the Reorder sheet and a folder's Share to try.
 
+## P5b, chunk p5b1: the progression engine, the session planner, the data checks
+
+Roadmap §4.7, §4.8 and §4.13's progression and planner bullets. Where the levels doc §8
+differs, §4.7 is followed (said below where it matters). Nothing is wired into the workout
+screen, its controller, the launcher or the summary yet: the suggestion chip, auto-apply in
+the workout, calibration's banner, swaps, form cues, "Next time" and the level-up card are
+later P5b chunks, and this one gives them their calls. No schema change and no migration.
+
+**`lib/services/progression_service.dart` (pure).**
+- **Rule resolution** (`resolveRule`): an explicit rule wins, `top_set` behaves as `rpe`;
+  NULL is a Beginner's barbell or EZ bar lift linear and anything else double, and for
+  Intermediate and Advanced `suggestOwnRoutines == true ? double : none`.
+- **Unknown rule → none at the parse boundary.** The column's CHECK can't hold a value this
+  build doesn't know, so an unknown value can only come from a hand-edited or newer share
+  file. `ProgressionRule.fromStored` reads no value as null (follow the level), a known one
+  as its rule and anything else as `none`; `RoutineExercise.fromMap` and the share parser
+  use it (one line each). Two existing tests asserted the old null: `models_test` ('mystery')
+  and `routine_share_test` ('magic') now expect `none`.
+- **"Hints off"** (§4.7 step 1) has no switch among the six flags. For Intermediate and
+  Advanced it is the "No thanks" answer on NULL-rule items (none); a freeform workout has no
+  items, so no plans. No separate setting was added.
+- **Definitions.** Working sets are `countsTowardTarget`, grouped by set number; both sides
+  of a single-side set are one group whose reps and weight are the lower side's, and one side
+  alone is half a set (not a group, so a workout ended mid-pair is short, which is neutral).
+  An import's second card is numbered after the first (`numberedAsOneCard`). w is the S-th
+  heaviest group (ties: more reps first); fewer than S groups is `incomplete`.
+- **lastEffort** is whichever rating the set holds (an RPE, or Easy / Good / Hard), from the
+  last rated working set, so a scale change between workouts reads both. Hard is Hard or RPE
+  9.5 and up.
+- **The Hard hold "once"**: a Hard hit holds unless the workout before it (short ones
+  skipped) already hit at this weight or more. A parity count was rejected: a lifter who
+  ignored the earned increase would be held again.
+- **The miss streak** counts misses at the newest weight or heavier, but not at a weight a
+  deload has since come down from (`w ≤ wᵢ < w / 0.9`). The levels doc's "≥ w" alone would
+  count the three misses before a deload again after it, and deload every workout. Short
+  workouts are skipped; a hit ends it. `missStreak` is public for LevelAdvisor.
+- **Linear** as §4.7: never more than one step however easy (an RPE 6 hit is still +2.5).
+  The deload is `min(roundDown(0.9w), roundDown(w − step))`, floored at `min(start, w)` (it
+  never raises a weight already under the start); at the floor it holds with
+  `DeloadReason.floored`.
+- **Double** as §4.7. The I/A gate reads the last rated set's RPE (`≤ (targetRpe ?? 9) +
+  0.5`); rated Easy / Good / Hard instead, the Beginner's one-workout Hard hold applies; not
+  rated, it passes. 3 misses below r take one step off, floored the same way.
+- **RPE**: the hardest of the top S sets (a set short of r counts as 10); no RPE on any of
+  them falls back to double (`applied` says so, `rule` stays rpe). Reps are last time's,
+  clamped into [r, R]. `capKg` is `max(step, 5% to the nearest step)`, and 10 kg / 20 lb.
+- **Reps mode** (bodyweight, or w = 0 with a 0 target): §4.7's order, a rep on the set with
+  the fewest up to R (20 without a range), then a set up to 4 (the new set aims at r), then
+  the harder version's tip, or `maxedOut` without one. Weighted work on equipment with no
+  step (Band, Other: a trap bar deadlift is "Other") moves by the fine step, as the levels
+  doc §8.2 says; the roadmap's table only lists those as reps mode, and its own definition
+  of reps mode is about the weight.
+- **Breaks** (B/I): `roundDown(0.9w)` or `0.8w`, floored at `min(start, w)`, S × r;
+  bodyweight keeps its weight. Advanced: the rule as usual and `breakDays` for the note.
+  Days are calendar days (a clock change doesn't shorten them).
+- **Where weights land** (in the lifter's unit, stored in kg): on a bar any multiple of the
+  fine step (2.5 kg / 5 lb), on a rack, stack or kettlebell shelf a multiple of the step, and
+  an exercise's own step exactly a step away. An increase lands at or below w + n steps, so
+  8 kg on a 2.5 kg rack goes to 10, not 10.5, and 60 kg in pounds (132.3 lb) to 135.
+- **Reasons** are a sealed `ProgressionReason` with `const factory` constructors
+  (`ProgressionReason.topOfRange(reps:, fromKg:, toKg:)`…), equal by type and numbers, kg
+  only; no string in the service. Each suggestion keeps `basis` (the workouts read) for the
+  "Why?" sheet, `stepKg` and `capKg`.
+- **No history:** `start` at the routine's weight, S × r (what prefill shows already); the
+  reason is `calibrating` (with R, for "a weight or pin you can do 12 times") or
+  `firstTime(reps: R, weighted:)`.
+
+**Calibration (§4.8) is gated by `Feature.autoApplyProgression` and the simple scale**, not
+by the level's name: §4.3 lists calibration under that flag, so a Beginner who turns
+automatic increases off doesn't calibrate and an Intermediate who turns it on with Easy /
+Good / Hard does. A step off calibrates down to the bar or one step, not to the start weight
+(that floor would stop a Beginner finding a lighter dumbbell than 5 kg). **"The last set
+becomes the baseline":** w is the S-th heaviest set, which after a rising calibration is its
+lightest, so the first workout after it (the exercise's only workout, weights not all equal,
+calibrating settings) holds at its last set's weight (`calibrated`).
+
+**`lib/services/session_planner.dart`.**
+- `SessionPlanner.plan` (pure) gives an `ExercisePlan` per routine item with a rule, applied
+  from the start with auto-apply; `load` reads `recentSetsFor(ids, maxSessions: 6)`, any
+  routine's workouts (the task's call; a routine-scoped read would miss a lift done in
+  another day), and is what the summary's "Next time" runs after the save.
+- `ExercisePlan` is immutable: `use()` (the chip's Use), `undo()` (back to plain prefill),
+  `edited()` (stops calibration) and `rated(set, effort)` (calibration's next weight).
+- `SessionPlanner.seedFor` wraps `PrefillPolicy.seedFor`. An applied plan is a made-up "last
+  time": last time's warm-ups and drops plus the suggestion's working sets, so rule 3's
+  "today's change on the set before" carries over to the next set, warm-ups ramp to the
+  suggested weight when last time had none, and a set past the plan copies today's. Working
+  sets of an applied plan ignore "Routine targets" as the prefill (the plan is the target);
+  their draft source is `PrefillSource.suggested`. While calibrating, every pending working
+  set takes the calibrated weight; an edited row and a set's second side keep theirs.
+- `TrainingProfile.progressionSettings(unit)` builds `ProgressionSettings`; `ProgressionSettings
+  .preset(level)` is the presets' (tests, and anything without a profile).
+
+**The data tables** (`swap_groups.dart`, `form_cues.dart`, `StarterPrograms.harderVariant`)
+were written by P5a's review fixes and are unchanged; `starter_programs_test` already checks
+every id against the database built from the asset. A new test reads the asset file and the
+seed list directly, and runs each harder variant through the engine.
+
+**Merge notes.** p8 edits `routine_exercise.dart` (new columns): this chunk changed one line
+of `fromMap` and a doc comment. `routine_share.dart` (the share parser, near p7's file
+associations) has one changed line.
+
+**Tests added** (62): `test/services/progression_service_test.dart` (45: rule resolution and
+NULL for I/A until opted in; S-th heaviest [60, 60, 55] → 55 and [60, 60, 60, 40] → 60;
+warm-ups, drops, failure sets; incomplete; unilateral min(L, R) and half a pair; an import's
+second card; no history, calibration's conditions and the baseline after it; linear +2.5 /
++5 / deadlift / EZ bar, one step at most, the Hard hold once, misses, the deload with the bar
+floor and the post-deload streak; double's range, reset, r + 2, misses, the I/A RPE gate and
+the effort hold, six Hard sessions increasing by session 3 for a Beginner; RPE +2 within the
+5% cap, +1, hold, −1, a short set as 10, the default target, the range, the double fallback
+and top_set; breaks of 21 and 42 days, Advanced's note, the floor, bodyweight; reps mode's
+rep, set, harder version and maxed out, a fixed count to 20, the fine step for Other; lb;
+the dumbbell 2.0 preference and off-rack weights; the 10 kg / 20 lb cap with own steps; own
+steps; `missStreak`; reason equality; `basis`; presets; the asset ids) and
+`test/services/session_planner_test.dart` (17: plans by level, none for rule none, missing
+or freeform; Beginner auto-apply with Undo and Use; an increase; an Intermediate's Use;
+today's change carrying over; warm-up ramp, drops and an extra set; edits and the second
+side; routine targets as the prefill; calibration Easy / Good / Hard, its floors and lb, a
+manual edit stopping it, what moves it, when there is none, the next workout's baseline;
+`load` from the database with 6 workouts, a workout in progress, and "Next time" after a new
+one; `progressionSettings`). Changed: the two unknown-rule expectations above.
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2141 passed (main's 2079 plus the
+62 above). `DemoSeeder` and `test/layout_test.dart` pass. Not run: integration tests and
+device builds (nothing on screen changed).
+
+---
+
+## P5b, chunk p5b2: suggestions in the workout, calibration, form cues
+
+Roadmap §4.7 "UI", §4.8, §4.9 "Session", §4.3's `formCues` and `autoApplyProgression`, and
+§4.13's `active_session_level_test` (but its "Switch exercise" line, which is the swap
+chunk's). No schema change, no migration, no new package. Not in this chunk: the summary's
+"Next time" list and targets, the opt-in question, "Switch exercise", LevelAdvisor.
+
+**One history read per start, and on resume.** `workout_launcher.dart` runs
+`SessionPlanner.load` beside last time's and the records' reads (in parallel); a failed read
+starts the workout with no suggestions. Resume reads the same way. **Deviation (levels doc
+§8.6 says "items without sets"):** every routine exercise gets its plan back, sets or not. It
+is the same one read either way, and an exercise with sets still has sets to do: without its
+plan a Beginner's set 3 would go back to last time's 100 kg after two sets at the suggested
+105 (prefill carries today's change one set), and a first workout's calibration couldn't go
+on from the ratings logged. The read is finished workouts only, so the plans are the ones the
+workout started with. Not kept across a resume (as P3 keeps none of the values typed on rows
+still to do): a Use or Undo, and an edit that stopped calibration.
+
+**The controller** (`ActiveSessionController`):
+- `SessionExercise.progression` holds the item's `ExercisePlan` (a plan made for another
+  item, a stale map, is ignored). Rows to do come from `SessionPlanner.seedFor`, so an
+  applied plan's working sets are `PrefillSource.suggested`.
+- `applySuggestion` / `undoSuggestion` (the chip's Use and Undo) drop the lifter's values on
+  the working rows still to do, as choosing a plan is a choice about those rows too, and
+  reseed. Logged sets never change.
+- `suggestionOf(e)` is what the card shows: the plan, `canToggle` (Use or Undo would change a
+  row still to do; a hold that is last time again, or a plan the rows show anyway once set 2
+  carries to set 3, offers no button), `workDone` and the newest working weight.
+- **Calibration follows the ratings, worked out again on every reseed** (`_recalibrate`, from
+  the newest rated working set), so rating, re-rating, clearing a rating, undoing the set and
+  a rating that fails to save all move the next sets the same way. `rateEntry` (the dock's
+  effort row) and `rateLastSet` reseed. A value set by hand on a working row (the dock's ±, a
+  typed value, PREVIOUS copied in) stops it; a warm-up edit and a corrected logged set don't.
+- **A stopped calibration keeps the weight it found** (p5b1's `ExercisePlan.edited()` dropped
+  it): the rows after the edited one show 45, not the routine's 40, until the edited set is
+  logged and carries. p5b1's planner test now expects `Calibration(weightKg: 45, stopped:
+  true)`.
+- Plans are made with the settings the workout opened with: a level switch mid-workout
+  applies nothing (tested).
+- `SessionExercise.previousReady`: false while an exercise added mid-workout has its last
+  time read, so its "First time?" banner can't show and vanish.
+
+**The chip (`lib/widgets/suggestion_chip.dart`) sits in the card header's second line, in the
+target's place**, beside the rest row (H9): a line of its own would cost a set row on every
+card. Arrangements, the first that fits: chip and target (a tablet; a range like "3 × 8–12"
+is nowhere else on the card), the short chip and target, the chip, the short chip, the short
+chip with the rest row's time alone ("1:30"); at large text it takes a line of its own rather
+than clip. Words:
+- Beginner (applied): "↑ 5 kg · Why?" with Undo (short "↑ 5 kg"); after Undo, the I/A form.
+- I/A: "Try 62.5 kg × 8 (+2.5)" with Use (short "Try 62.5 kg", or "Try +1 rep"); after Use,
+  "↑ 2.5 kg · Why?" with Undo. Holds read "Same weight" ("Same reps" in reps mode).
+- No history, not calibrating: "Pick a weight you could lift for 12 reps with about 2 left."
+  (short "Pick a weight"; bodyweight "Aim for 15 reps, stopping with about 2 left.").
+- **Calibration's banner is this line** (§4.8 "Banner", in the chip's slot, for the same
+  reason): "Finding your weight. Start with 8 kg.", on a machine or cable "Pick a weight or
+  pin you can do 12 times."; after a rating "Finding your weight. Next set: 45 kg."; after an
+  edit "Your numbers from here"; with every working set done "Next time starts at 50 kg" (the
+  last set is the next session's baseline, p5b1). Short form "Finding your weight".
+- The words are one 48 dp button (opens Why?, read as the full sentence and reason), Use or
+  Undo another ("Use 105 kg × 5 for Back Squat"). Use and Undo tick and announce.
+- Reasons are worded here only (`progressionReasonText`), so the summary's "Next time" can use
+  the same words. Reps-mode reasons say "The same again" rather than "Same weight, 0 kg".
+
+**The "Why?" sheet** (glass): title "Why 105 kg?" ("Your first time", "Finding your
+weight"), the reason, a note when calibration was stopped or (Advanced) after a break, the
+last two workouts read (date, sets, how the last rated set felt), "How it moves" (the rule
+in words, the I/A RPE gate, the RPE fallback) and the cap ("Never more than one step (5 kg)
+at a time."), then Use / Not today, or Got it / Undo.
+
+**Form cues (`Feature.formCues`, not the level):** one cue line under the header, from
+`FormCues` or else the library's first instruction, as an `ExpansionTile` whose "More tips"
+opens the other cues and "See how it's done"; on an exercise never done with a demo, a
+"First time? See how it's done" banner that opens its details. Neither opens by itself, and
+the tile stays as left while the workout goes on.
+
+**The §7.6 budget** (`session_layout_test`, extended). An Intermediate's chip costs no row:
+5 set rows in view idle and 4 resting at 360 × 640, before and after Use, with Use on screen
+and 48 dp. **Deviation for Beginner cards:** the cue line is a 48 dp target ("More tips"), so
+like P3's note line it costs one row: 4 rows idle and 3 resting; a first workout's card adds
+the banner, and still shows all 3 rows of a starter-program exercise (§4.6 tops out at 3
+sets) idle, and the current row while resting, with Log in place. Rejected: a 20 dp
+plain-text cue with "More tips" in the ⋮ menu (§4.3 names the ExpansionTile, and a 20 dp
+line can't be a tap target), the cue under the table (read after the sets), and hiding the
+banner after set 1 (the rows would move under the lifter's thumb).
+
+**Tests added (52).**
+- `test/screens/active_session_level_test.dart` (22): a Beginner's chip, rows at the
+  suggestion, rest as text, the cue and the faces, then Undo and Use with their announcements;
+  a `restControls` override; Undo also drops typed values; no Undo once the rows show it
+  anyway; calibration on a machine and a bar (Easy, Good, Hard), a weight set by hand stopping
+  it and its Why?, "Next time starts at"; More tips and "First time?" never opening by
+  themselves, the banner's details, the instruction fallback, cues off for I/A and on by
+  override; an Intermediate's Use and Undo, nothing on their own routine until they opt in,
+  then double; Why?'s two workouts, rule, cap and Use; the first-time hint on a tablet and a
+  phone; a mid-workout level switch; tap-target and label guidelines for both levels at 360 dp;
+  the chip's semantics.
+- `test/services/active_session_suggestion_test.dart` (13): the controller's apply, Undo and
+  Use, `canToggle`, holds, an Intermediate's wait, no plan before opting in, calibration's
+  ratings, a manual edit stopping it (and set 3 keeping the found weight), warm-up edits,
+  undoing a rated set, a failed rating save, RPE and Intermediates never calibrating, resume.
+- `test/widgets/suggestion_chip_test.dart` (11): the chip's words by level and state, in lb,
+  more reps, holds and reps mode, first-time hints, calibration's lines, every reason's
+  wording, the rule and the cap.
+- `test/screens/session_layout_test.dart` (+6): the chip's budget, the Beginner budgets above,
+  and no overflow at text scale 2.0 with the chip and the cue at every level. Its row counter
+  now also counts a Beginner's SET cell and a record's.
+
+**Changed:** `session_planner_test`'s manual-edit test (the found weight is kept).
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2193 passed (p5b1's 2141 plus the 52
+above). `DemoSeeder` and `test/layout_test.dart` pass. Not run: integration tests and device
+builds; the device checks are in `manual-steps.md`, "P5b (chunk p5b2)".
+
+---
+
+## P5b, chunk p5b3: "Switch exercise" (Replace exercise), the change set's replace, the builder's rule picker
+
+Roadmap §4.9 "Session" ("Switch exercise" in the ⋯ menu at any time), hevy-reference H10 and
+§2.10 (Hevy's menu order and name), §4.13's `active_session_level_test` line "Switch exercise
+after sets keeps the logged sets", and §4.3's `builderAdvanced` row of the builder (the rule
+picker and target RPE; levels doc §9.4). No schema change, no migration, no new package.
+
+**The menu.** "Replace exercise" is the ⋮ sheet's second entry, after Reorder exercises (H10,
+Hevy's order and word; the roadmap calls it "Switch exercise"). It is offered at any time, as
+§4.9 says. **Deviation (levels doc §8.6/§9.2: "only while the card has no sets"):** the roadmap's
+after-sets behaviour wins, below.
+
+**The sheet (`lib/widgets/swap_sheet.dart`).**
+- "Replace Leg Press", then what the switch does: "Its sets, rest and targets carry over to the
+  new exercise." before set 1, or "1 logged set stays on Leg Press. The new exercise goes below
+  it with 2 sets." after.
+- "Same movement · Squat" and the group's other exercises that `training.equipment` allows
+  (`SwapGroups.swapsFor`), the most guided first, as 56 dp rows (picture, name, equipment and
+  muscle). Only exercises in the library, hidden ones left out; one already in the workout shows
+  greyed, "In this workout", and can't be picked. When the equipment narrowed the group, the
+  heading says so ("· with dumbbells", "· without equipment").
+- No group: "No like-for-like swap for Barbell Shrug yet." A group with nothing the equipment
+  allows (P5a's two no-equipment gaps, the bodyweight squat's and the Superman's): "Nothing else
+  for this movement without equipment." Neither offers a different movement, as `swap_groups`
+  says the sheet should.
+- "Search all exercises" opens the library through `pickExercises` in a new **single** mode:
+  title "Replace Leg Press", one exercise at a time (a tap on another picks that one instead,
+  and so does a new custom exercise), the button "Replace with Hack Squat". Rejected: the
+  multi-select picker taking the first of several (a lifter could tick three and lose two).
+- For a routine exercise, the last line: "When you finish, you choose whether the routine keeps
+  the new exercise." (the summary's change set, below; levels doc §9.2's "This workout only /
+  Always" choice is that change, at the finish, as P3's other routine edits are).
+- A switch ticks and is announced ("Hack Squat in place of Leg Press", "… added below Leg
+  Press with 2 sets").
+
+**Before set 1: in place** (`ActiveSessionController.switchExercise`). The new exercise takes
+the card's place:
+- the routine item (its id, so the tables, the rest edits and the finish all still go by it);
+- its targets: sets, reps and range, warm-ups, rule, target RPE;
+- the rest plan with this workout's edits;
+- the rows (warm-ups, sets added or taken out).
+The values typed on the rows were for the other exercise and go; the rows fill in again for
+the new one (re-seeded).
+- **Its weight is its own:** its newest working set once its last time is read, else what an
+  exercise with nothing to go by starts at (`TrainingDefaults.freeformDraft`: a Beginner's
+  equipment start weight, 0 otherwise). Never the old exercise's 160 kg on a goblet squat. The
+  card's target (`SessionExercise.target`, now mutable) is the item's for the new exercise at
+  that weight, so "Routine targets" prefill and the target line are right too.
+- **Its own progression plan** through a new `PlanLookup` (the launcher's: `SessionPlanner.load`
+  with the workout's settings, the library read at the call): a lift with history gets its
+  suggestion, a Beginner's never-done exercise calibrates ("Finding your weight"). Without one,
+  or if the read fails, it has none, as an exercise added mid-workout.
+- Switched back to the item's own exercise, the card is the item's again, exactly.
+- An exercise added mid-workout switches the same way, with no item.
+
+**After sets: the card closes, the new exercise goes below.**
+- The card keeps its logged sets. Its rows with nothing logged go: those after the last logged
+  set from the plan, a row skipped between logged sets through `removeSet` (the later set moves
+  up, in the database too, with its rollback). A single-side set with one side logged keeps its
+  row (the other side can still be done there). It then has nothing to do.
+- Its second line says "Switched to Hack Squat"; the rest row gives way to its time, and the
+  suggestion chip, the cue and the "First time?" banner go (the exercise is done).
+- The new exercise goes right below with the working sets that were left (at least one), the
+  item's reps and rule, no warm-ups and the card's rest plan. It is a routine exercise with
+  those targets ("0/2", rest by the item's plan, counted in "N planned sets not logged" and
+  "All sets done"), and its own weight and plan as above. `SessionExercise.replaces` names the
+  item it took over; its `itemId` is null, since the item's own card is still the closed one.
+- The focus goes to the new card when the closed one had it (or nothing else has a row to do),
+  and the list scrolls it into view as for any focus change.
+- Refused while a set of the card is being written or taken back ("Still saving Leg Press. Try
+  again in a moment."): which way it switches depends on the sets. The dock's Undo is spent (the
+  lifter has moved on), as when another row is picked.
+
+**Kept and resumed.** `session.order` (`PlannedExercise`) gains an optional `replaces` (written
+only when set, so a layout without a switch reads as before; the format stays `v: 1`). A
+switched card is the item's own entry with another exercise. On a resume the switches are
+rebuilt before the sets find their cards: an item's card showing the other exercise, and the
+exercise that took over, with the sets left as rows. The closed card's "Switched to" comes from
+the order of the item's cards. Their plans are made again with the `PlanLookup`. Without the
+layout (unreadable) the routine's card comes back and the other exercise's sets go to a card of
+their own, as before.
+
+**The routine at the finish: `RoutineChangeKind.replace`** (explicit, so ticked by default;
+applied in `RoutineStore.save`'s one transaction like every other change).
+- "Replace Leg Press with Hack Squat: 10 × 10 kg": the exercise the item ended on (the last of
+  its cards), at today's most frequent working weight × reps on it (a rep range keeps its
+  reps). The item keeps its id, place, sets, rest plan, rule and target RPE.
+- **No target change of its own for a replaced item** (deviation from P3's derived target
+  change): the old exercise's weight says nothing about the new one's, and a derived change
+  ticked without the replacement would write the hack squat's 10 kg onto the leg press. When
+  the replacement isn't offered, the item's own exercise gets its usual unticked target change.
+- **One item, several cards:** the item's set count sums the rows of all its cards (the closed
+  card's logged sets and the new exercise's rows), so a switch after sets is no "3 → 1 set"; its
+  warm-ups are its own card's; its rest change its own card's. The exercise that took over is
+  not an "added" exercise.
+- Not offered when nothing was done on the new exercise (no weight to plan from), nor when the
+  routine already has that exercise in another item: a routine never gets an exercise twice
+  that way. `apply` also drops it if the builder has added that exercise since.
+- **The order change now goes by item** (`RoutineChange.orderIds`, item ids; `order` keeps the
+  exercises for the words), so a switched item keeps its place whichever exercise it ends up
+  with. `_reordered` ranks by item id; P3's order tests pass unchanged.
+- **The summary's score counts the sets of an exercise switched in for an item for that item**
+  (`WorkoutScore.of(plan:)`, `SessionPlan.exercisesFor`); without it the sets done on the new
+  exercise read as sets skipped (the level test's full workout, one leg press set and two on the
+  hack squat, scored 33%).
+
+**The builder's Progression row (`builderAdvanced`; `lib/widgets/routine_builder/progression_sheet.dart`).**
+- "Progression: Auto" (with a target, "Progression: RPE @ 8") beside the rest row, on its line
+  while both fit (a `Wrap`): a 48 dp accent button, as H9's rest row. No height on a phone where
+  both fit; a line of its own otherwise.
+- The sheet edits the draft live, like the rest sheet: Auto ("Your level's choice: Rep range.
+  …", or "no suggestions on routines you make" for an Intermediate who hasn't opted in), Linear,
+  Rep range, RPE, Off, each a radio row with what it does; Top set only on an item that has it
+  (kept, not offered: P9). Then Target RPE: None or 5 to 10 in half steps (chips), and what uses
+  it (RPE aims for it, 8 with none; Rep range's effort gate, 9 with none).
+- `RoutineItemDraft` carries the rule and the target RPE (half steps, clamped to the column's
+  CHECK), loaded from the item and always saved; Auto saves NULL (§4.1 rule 4).
+- **A Beginner (no `builderAdvanced`)** sees an item's rule read-only only when it moves the item
+  differently from Auto: "Rule: RPE @ 8" on PHUL's bench press, nothing on B1's machines or B4's
+  bar lifts, whose explicit rules are what the level picks anyway. A tap says what the rule does,
+  that saving keeps it, and "Change in Training settings" (on Advanced targets), as P5a's range
+  sheet does (§4.1 rule 3, §4.11 "Beginner opens a routine with an RPE rule: read-only; saved
+  unchanged"). A target RPE on a rule that doesn't use it at the lifter's level (a Beginner's
+  rep range goes by reps alone) isn't shown; it is saved as it was.
+- Not done: levels doc §9.4's "plus an increment". A routine item has no step column (roadmap
+  §4.4: steps come from `exercise.weightStepKg`, then the tables); P8's data layer is where an
+  item's own step would go.
+
+**Merge notes.** No schema or migration file touched (p8's). `routine_change_set.dart`
+(`PlannedExercise.replaces`, the change kind, compute/apply), `workout_summary.dart` (one
+argument) and `routine_item_draft.dart` (two fields) changed; p8's new item columns go through
+`RoutineItemDraft.base` and `copyWith` as before. `exercise_library_screen.dart` and
+`app_routes.dart` gained the single-pick arguments (p7's entry points don't use the picker).
+
+**Tests added (31).**
+- `test/services/active_session_switch_test.dart` (12): in place keeps the item, its targets,
+  rule, rest plan with edits and rows, drops typed values, fills in from the new exercise's last
+  time and gives the target its weight and a plan of its own, and is kept in `session.order`; a
+  never-done exercise at the level's start weight, calibrating for a Beginner; switched back;
+  refused for an exercise in the workout and while a set saves; resumed. After sets: the logged
+  set stays, the card closes, the sets left move with the reps and the rest plan, the focus and
+  the planned-sets count; a skipped row between logged sets goes, renumbered in the database;
+  every set done still gives one; an added exercise; both cards resumed. The change set from the
+  controller: replace ticked at today's numbers, no target change, no addition, the range kept;
+  after sets no set-count change.
+- `test/screens/session_switch_test.dart` (6): second in the ⋮ menu; the squat group with
+  dumbbells and a pick in place; "Search all exercises" with one pick at a time; no group; no
+  equipment's gap; tap-target and label guidelines and 200% text at 360 dp.
+- `test/screens/active_session_level_test.dart` (+1, §4.13's line): a Beginner switches after a
+  set: the set stays, "Switched to Hack Squat", the two sets left at a machine's start weight,
+  calibrating; the finish scores 100% and offers "Replace Leg Press with Hack Squat: 10 × 10 kg",
+  ticked; Update keeps the item's id, sets, range and rule.
+- `test/services/routine_change_set_test.dart` (+7): in place and after sets, more sets on the
+  replacement, nothing done on it, an exercise another item has (and one the builder added since),
+  the order by item with and without the replacement, `replaces` through JSON; saved through
+  `RoutineStore` in one transaction.
+- `test/services/workout_summary_test.dart` (+1): the score counts a switched-in exercise's sets
+  for its item, up to its target, after sets and in place.
+- `test/widgets/routine_builder_card_test.dart` (+3): the Progression row and sheet (RPE @ 8.5
+  saved, Auto and no target saved as NULL); Auto's words for a Beginner with the flag; a
+  Beginner's read-only rule, its sheet and link, and the hidden values saved unchanged (Beginner
+  round trip), with the level's own rule showing nothing.
+- `test/state/routine_item_draft_test.dart` (+1): the rule and target RPE, half steps and limits,
+  saved, no notice for no change.
+
+**Changed:** `active_session_level_test`'s header comment (the switch line is in now). No test
+expectation changed.
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2224 passed (p5b2's 2193 plus the 31
+above). The sheet, the menu, the closed card with its replacement, the builder's row and sheet
+and a Beginner's rule at 100% and 200% were rendered at 360 dp with the app's fonts and looked
+over (a temporary capture test, removed). `DemoSeeder` and `test/layout_test.dart` pass. Not
+run: integration tests and device builds; the device checks are in `manual-steps.md`, "P5b
+(chunk p5b3)".
+
+---
+
+## P5b, chunk p5b4: the summary's "Next time", targets that follow it, the opt-in question, the level-up card
+
+Roadmap §4.4 ("Targets at finish"), §4.7 ("UI": the summary's "Next time"; the opt-in question),
+§4.9's readiness line, §4.10 and §4.13's `level_advisor_test`, with hevy §2.17 (a rep range is
+exempt from value updates) and §7.5 (no silent routine rewrites). No schema change, no
+migration, no new package. Where the levels doc (§9.3, §10) differs, the roadmap is followed
+(said below).
+
+**"Next time" (`lib/services/next_time.dart`, `lib/widgets/next_time_list.dart`).**
+- Worked out when the summary opens by `SessionPlanner.load` over the routine's items as they
+  are then: the read the next workout starts with, against the history with this workout in it
+  (finished, so the planner reads it). A failed read leaves the list out.
+- Lists only the lifts whose newest workout is this one (`basis.first`), in routine order, a
+  second copy of an exercise once. A lift skipped today, or switched for another before its
+  first set, has nothing new to say. An older workout's summary has no list and moves nothing.
+- Each row: the name, "45 kg × 8 · +5 kg" and the reason in the workout card's words
+  (`progressionReasonText`, with a new `today:` so "Last time" reads "Today" right after the
+  workout). Signs, not the chip's arrows: Barlow has no arrow glyph (P3's change set avoided it
+  for the same reason; the renders showed a box), and the row's icon points already. A screen
+  reader hears "Leg Press next time: 45 kg × 8. Today every set reached 12 …".
+- The chip's helpers it reuses are public now (`suggestionPlanText`, `suggestionChangeText`,
+  `suggestionSpokenChange`, `suggestionIcon`); nothing on the workout card changed.
+
+**Targets follow it when progression applies itself (§4.4, `Feature.autoApplyProgression`,
+so Beginners by default; the flag, not the level, as for calibration in p5b1).**
+- Each listed lift whose next weight isn't its routine target gets it, all in one
+  `RoutineStore.save` transaction against the routine as it is then (`NextTime.save`; ids,
+  order, sets, the range and the rule kept). **Weights only:** reps never move (§4.4 "weights
+  auto-applied"; a range is the routine's). Reps mode moves nothing. A deload moves the target
+  down: it is what next time starts at.
+- **Never silent** (hevy §7.5): the line under the list says "Targets updated: Leg Press 45 kg,
+  Lat Pulldown 30 kg" with Undo. Undo puts back only an item still at the new weight (one the
+  change set or the builder changed since keeps its value) and reads "Targets kept as they
+  were", announced. A failed write reads "Couldn't update the targets" with Try again; a failed
+  Undo keeps the line and says so. At large text the button goes under the words.
+- **The change set drops the derived target rows of the items that progress** (a rule other
+  than none; `RoutineChangeSet.withoutTargets`): today's 62.5 kg would undercut the 65 just
+  applied. An item whose rule is none keeps its unticked row. Explicit changes stay.
+- **One write at a time:** the targets, their Undo and the change set's Update run one after
+  another (`_serial`), each against what the one before saved, since `RoutineStore.save` writes
+  whole rows from the list it was given.
+- Not `RoutineStore.updateTargets` (levels doc §9.3): no such call exists; `save` already
+  updates items by id in one transaction.
+
+**Intermediate and Advanced (and anyone with the flag off): no change to P3's rows.** Today's
+most frequent weight × reps stays a derived, unticked row, a range moving its weight only (P3
+had it; hevy §2.17's exemption). Now tested on the summary for an opted-in Intermediate. Levels
+doc §9.3's "checked by default for I" is not followed: the roadmap says derived changes start
+unselected. "Next time" shows what the next workout will offer, to Use there.
+
+**"Want weight suggestions on your own routines?" (§4.7).**
+- Asked once, on the first summary of an Intermediate or Advanced lifter (no level chosen
+  counts as Intermediate) **where the answer changes something:** a routine with an exercise
+  that follows the level (`progression IS NULL`, as their own and imported routines are) done
+  today. Judgement call on "first summary": on a program's day (explicit rules) or a freeform
+  workout the question would be about nothing on screen, and the answer would show nothing.
+- Asked means shown: `training.suggestOwnRoutinesAsked` is set when the card first draws, so a
+  lifter who leaves without answering isn't asked again (§4.7 "asked once"; not answering
+  reads as no suggestions, the same as No thanks, but stays unanswered). An answer counts as
+  asked. The new key is `training.*`, so backups carry it and Erase clears it.
+- Turn on stores `suggestOwnRoutines` and works "Next time" out again, so the list appears
+  under the card at once; No thanks stores no. Either way the card says where to change it.
+- **Training settings › How you train › "Suggestions on your own routines"** (Intermediate and
+  Advanced; Beginners always have them): the same answer, to change later. Not in §4.9's list,
+  but without it "No thanks" would be for good.
+- Not a nudge: it is the setting behind a feature, asked once, like the change set it sits
+  beside. The level-up card doesn't share a summary with it (one question at a time).
+
+**`lib/services/level_advisor.dart` (pure, §4.10).**
+- **Beginner → Intermediate:** 6 weeks at the level and 12 finished workouts since it was set,
+  and either 2 lifts that missed their reps 3 workouts in a row in the last 6 weeks or 2
+  Intermediate controls turned on by hand.
+  - A miss is `ProgressionService.missStreak`'s (p5b1 made it public for this), against each
+    routine item's sets and reps, so the same count that deloads is the stall.
+  - **The longest run in the window counts**, not only the newest: a lifter who followed the
+    deload is hitting again, and the stall still happened. Short workouts stay neutral.
+  - "Controls" are the flags Intermediate shows and Beginner doesn't (rest controls, advanced
+    targets, set types, strength charts) set on by hand, and a picked RPE or RIR scale counts
+    as one (the levels doc's `effortScale = rpe`). Turning Beginner's own help off doesn't.
+- **Intermediate → Advanced:** 16 weeks, 40 workouts, and an RPE on at least half the working
+  sets of the last 4 weeks (RIR is stored as RPE; warm-ups left out).
+- Weeks are calendar days from `levelSetAt`, else `onboardedAt`, else the first workout.
+  Workouts count from then. Advanced: no readiness.
+- **Deviation from the levels doc §10:** no 0–100 score or bands; the roadmap's "simple rule"
+  is ready or not, with its numbers typed (`LevelReadiness`) and worded in
+  `lib/widgets/level_up_card.dart`. At most 2 cards per transition (the roadmap), not 3.
+
+**When the card shows (`LevelAdvisor.mayPrompt`, then NudgeQueue).** Ready; 7 days or more after
+the level's date; 14 days or more after the last card; "Not now" (28 days) run out; fewer than 2
+cards at this level (`levelUp.count.<from>`, which travels in backups: a promise to the lifter,
+as p5a1 said); not within 8 weeks of a switch down. A switch down from a level the lifter had
+chosen now stamps `training.levelUp.switchedDownAt` in `TrainingProfile.setLevel` (a first pick
+from no level isn't a switch down); a switch up clears it. Then `NudgeQueue.pick` on the summary
+with the late rest-alert card first when it is waiting (it is about the app not working), so the
+summary shows at most one nudge and the day's one nudge holds. Never in a workout, never on app
+open, never automatic.
+
+**The card (`LevelUpCard`).** "Ready for Intermediate?", why ("13 workouts in 7 weeks, and Back
+Squat and Barbell Bench Press missed their reps 3 workouts in a row." or "…, and you turned on
+rest controls and strength charts yourself."), what the level adds from the presets' diff
+("Intermediate adds rep ranges, RPE, rest per exercise, set types and strength charts. Your
+routines and history don't change."; to Advanced, whose flags are the same, "See what changes
+before you switch."), then Not now and **Preview & switch**, which opens P5a's switch sheet
+through `confirmLevelSwitch` (moved out of Training settings' state, unchanged, so both use one
+flow): Cancel keeps the card, Switch changes the level and the card goes (the switch's snackbar
+says so). Recorded as shown when it first draws: the count, the date and the day's nudge.
+
+**Training settings' readiness line (§4.9),** under the level's blurb, for Beginner and
+Intermediate: "Toward Intermediate: 3 of 6 weeks · 8 of 12 workouts · 1 of 2 lifts stalled"
+(only what is still missing) or "Ready for Intermediate: …" with the card's why, then what the
+rule asks and that switching is the lifter's call. Worked out from HistoryStore and RoutineStore
+on every build, so an edit to history moves it (§4.11). The I → A part reads "RPE on 12 of 40
+sets in 4 weeks (half needed)": no percentage, which the screen-reader test of the days slider
+checks the screen for. Levels doc §9.8's Settings badge isn't built (not in the roadmap).
+
+**Merge notes.** Files outside this chunk's own: `training_profile.dart` (two keys, `setLevel`),
+`routine_change_set.dart` (`withoutTargets`), `suggestion_chip.dart` (public helpers, `today:`),
+`training_settings_screen.dart` (`confirmLevelSwitch`, the line, the switch) and a doc line in
+`backup/preferences_section.dart`. Nothing of p7's or p8's (no schema, migration, rest sound,
+notification or folder code).
+
+**Tests added (48).**
+- `test/services/level_advisor_test.dart` (18): ready at the floors; under 6 weeks or 12
+  workouts; one stalled lift, misses older than 6 weeks or not in a row; a stall that ended in a
+  deload and a short workout between misses; controls by hand (RPE as one, Beginner's own help
+  not); the first workout as the start; I → A by RPE share, under half, exactly half, warm-ups;
+  none for Advanced; the card's 7 days, 14 days, snooze, 2 per transition and 8 weeks after a
+  switch down; the longest run; the profile's readiness, count per level and switch-down stamp.
+- `test/services/next_time_test.dart` (7): the lifts listed (order, skipped, another workout,
+  a second copy); which targets move (more weight, a deload; not more reps, reps mode); apply
+  and undo by item; one transaction per write, a failed write changing nothing, items or a
+  routine gone, nothing to change writing nothing.
+- `test/screens/summary_next_time_test.dart` (15): a Beginner's list, line, stored targets and
+  Undo; end to end from a finished workout; a failed write with Try again and a failed Undo;
+  derived rows dropped and a rule-none row kept; an older workout's summary; an opted-in
+  Intermediate's list with unticked derived rows and a range moving its weight; asked once
+  (Turn on fills the list, the next summary doesn't ask), No thanks, unanswered, and not asked
+  on a program day, a freeform workout or for a Beginner; the level-up card's why and Not now,
+  Preview & switch with Cancel and Switch, one nudge a summary, and the 8 weeks and the limit;
+  360 dp at 200% text with the tap-target and label guidelines.
+- `test/screens/training_settings_test.dart` (+4, one replaced): the line for a new Beginner,
+  ready from history and controls and worked out again on a toggle, Intermediate toward
+  Advanced as history changes and none for Advanced; the suggestions switch by level.
+- `test/state/training_profile_test.dart` (+2), `test/widgets/suggestion_chip_test.dart` (+2:
+  "Today" and the summary's words), `test/services/routine_change_set_test.dart` (+1).
+
+**Changed:** `training_settings_test`'s "no readiness line until the level advisor exists (P5b)"
+is replaced by the readiness tests above (it described the placeholder).
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2272 passed (p5b3's 2224 plus the 48
+above). The summary (Beginner with "Next time", the targets line and the level-up card;
+Intermediate's question before and after Turn on) and Training settings were rendered at 360 dp
+at 100% and 200%, dark and light, with the app's fonts and looked over (a temporary capture
+test, removed); the arrows' missing glyph and the targets line squeezed beside Undo at 200% were
+fixed from them. `DemoSeeder` and `test/layout_test.dart` pass. Not run: integration tests and
+device builds; the device checks are in `manual-steps.md`, "P5b (chunk p5b4)".
+
+---
+
+## P5b review fixes (two adversarial reviewers, 12 findings)
+
+Every finding was checked against the code first; all 12 were real and are fixed. No schema
+change, no migration, no new package; nothing of p7's or p8's touched.
+
+**Progression engine (`progression_service.dart`).**
+- **The miss streak knows the rule's deload** (finding 7, major). The "a tenth heavier came
+  down by a deload" break only fit linear's 10%; double's one-step deload is under a tenth from
+  55 kg on a 5 kg stack (27.5 kg on dumbbells), so the three misses before it still counted and
+  one miss after it deloaded again, every workout. `missStreak` takes the rule's deload
+  (`deloadTo`: linear `weights.deload`, double `weights.down`) and an older workout whose deload
+  lands at or below the newest weight ends the streak. LevelAdvisor's longest-run count keeps the
+  default (its stall is ≥ 3 either way).
+- **Calibration with no target weight** (finding 4): I1–I3 and A1 items, and items built at
+  Intermediate, have target 0; a Beginner on them calibrated from "0 kg". `_start` now starts from
+  the equipment's start weight (`TrainingLimits.startWeight`, as a Beginner's new item does), both
+  the plan's weight and `CalibratingReason.startKg`; non-calibrating lifters keep the 0 hint.
+- **Floors on the lifter's rack** (finding 11): a deload, step down or break floored at the start
+  weight gave a 5 kg dumbbell on a 2 kg rack. The floor is the rack weight at or under the start
+  (4 kg), or the weight itself when it is already lighter.
+- **Reps mode counts the sets done** (findings 1 and 8, major): `_repsMode` reads
+  `max(S, min(4, sets logged))`, so the set the ladder added and the lifter did is built on next
+  time whether or not the routine's count was raised. 3 × 15 → +1 set → 15, 15, 15, 6 → … → the
+  harder-version tip; three done again asks for the set again.
+
+**The workout (`active_session_controller.dart`).**
+- **The plan's extra set is a row** (findings 1 and 8): an applied plan with more working sets
+  than the table gets them at the end (`_fitPlanRows`, on start, resume, Use/Undo and a switched
+  exercise's plan); Undo takes them out again while nothing is logged on or after them; a row
+  the lifter takes out by hand stays out. Until a set is logged on it, it isn't the lifter's change
+  (`finalPlan` leaves it out, so the change set doesn't offer it and a reopened workout adds it
+  again); once logged, the change set offers "4 sets (was 3)", ticked. The badge and target line
+  count to the plan's sets (`SessionExercise.plannedSets`: "0/4"). A switch takes no plan rows to
+  the new exercise (it has its own plan).
+- **Use and Undo after a set rebase the rows still to do** (finding 9, major). Sets logged before
+  the choice were done under the other plan, so their change on the set before no longer carries
+  (`_toggledAt` in the log order; `_seed` filters `todayAt`): Use after set 1 at 100 puts sets 2 and
+  3 at 105, and logging set 2 at 105 carries 105. A Beginner's Undo after set 1 at 105 is the mirror.
+- **No "Replace" on a card that already handed its sets on** (finding 10, major): the ⋮ sheet
+  leaves it out, and `switchExercise` refuses it ("… was already replaced by Hack Squat. Replace
+  Hack Squat instead."), so no extra set, third card or wrong replace is made.
+
+**The summary (`workout_summary_screen.dart`).**
+- **"Next time" goes by the routine the next workout will use** (finding 6): while the change set
+  offers an item's replace (ticked), "Next time" lists the new exercise and the item's target is
+  the replace's, not moved; once the change set is saved, or the routine kept as it was ("Keep
+  original" now settles it too), it is worked out again from the routine as it is. **Added in this
+  round:** an item the replace was left off (unticked, or Keep original) keeps its exercise, so a
+  Beginner's target follows "Next time" for it then, on the same targets line with the same Undo.
+
+**The demo (finding 3).** `DemoSeeder` answers §4.7's question (`setSuggestOwnRoutines(true)`):
+the demo's Intermediate gets the chip, Use and "Why?" from the eight weeks, and "Next time", and
+the summary doesn't ask. Its routines keep NULL rules (they are "their own"), so they follow the
+answer as the lifter's own would.
+
+**The card on a 360 dp phone (findings 2, 5, 12).**
+- **The chip keeps its words** (finding 2). Its words come in forms, the first that fits wins:
+  the sentence with its icon, without it, **on two short lines** (`ChipForm.stacked`, inside the
+  header line's 48 dp, so no height), then short. The rest row gives up its word "Rest" (the ⏳
+  says it) before the chip gives up words. At 360 × 640: "Finding your weight / Start with 8 kg",
+  "Pick a weight or pin / you can do 12 times.", "Pick a weight for / 12 reps, about 2 left.",
+  "Try 62.5 kg / × 8 (+2.5)" with Use, a Beginner's "↑ 5 kg · Why?" with Undo on one line. The
+  short forms keep the start weight ("Start with 8 kg") and the pin ("Pick a pin for 12").
+  Fixed on the way: the arrangement under-measured an editable rest row by up to 4.5 dp (a control
+  is at least 48 dp wide), which the tighter forms made overflow.
+- **A Beginner's cue costs no set row** (finding 5): 5 rows idle and 4 resting at 360 × 640, as
+  for Intermediates (§7.6). The cue is a one-line caption with nothing to tap, pulled 6 dp up into
+  the whitespace under the header's 48 dp line (a small `RenderShiftedBox`; less at larger text,
+  none from about 1.5×) with the set table's labels right under it: Beginner cards are 6 dp taller,
+  not 48. **"More tips" moved to the card's ⋮ sheet**, first in it, still the `ExpansionTile`
+  §4.3 names (closed until tapped): every tip, then "See how it's done". Rejected: a 48 dp tips
+  button on the header's second line (no width left beside the chip at 360 dp), and the cue under
+  the table (read after the sets). Deviation: §2.10's order puts Replace second; for a Beginner it
+  is third, after "More tips". "First time? See how it's done" is unchanged (a 48 dp banner on a
+  never-done exercise): a first workout now shows 4 rows idle where it showed 3.
+- **The range stays on phones** (finding 12): a pending working set of a rep-range item shows
+  the range under its reps ("10 / 8–12"), where a logged set shows its rating (Hevy shows the
+  range in REPS, §2.5), and a screen reader hears "10 reps, range 8 to 12". The header's target
+  line still shows where it fits (a tablet).
+
+**Tests.** Added: `progression_service_test` (the no-weight calibration, the one-step deload on a
+stack and on dumbbells, the 2 kg rack's floor, the sets the ladder added), `active_session_suggestion_test`
+(Use after a set, Undo after a set, B3's Incline Push-Up from 3 × 15 through the 4th row, the
+change set's "4 sets", the next workouts and the harder version; an Intermediate's Use and Undo of
+the row; a reopened workout; the badge's count), `active_session_switch_test` and
+`session_switch_test` (no Replace on a closed card), `demo_seeder_test` (Push Day's plans from the
+history), `summary_next_time_test` (a switched-after-sets workout; the replace not taken, by Keep
+original and unticked), `suggestion_chip_test` (the two-line forms, `widthOf` and large text).
+Changed to the new layout: `session_layout_test` (the Beginner budget back to ≥ 5 idle / ≥ 4
+resting; the two-line chip; the machine's calibration words at 360 dp), `active_session_level_test`
+("More tips" in the ⋮ sheet, the phone's two-line hint and the REPS range, the ⋮ sheet's tap
+targets), `session_rest_sheet_test` (a Beginner's rest row beside calibration at 390 dp reads
+"1:30 · 1 custom"). Renders at 360 × 640 (Beginner and Intermediate, history and first workout,
+1.3× text, the ⋮ sheet) were looked over from a temporary capture test, removed.
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2291 passed (p5b4's 2272 plus the 19
+added). `DemoSeeder` and `test/layout_test.dart` pass. Not run: integration tests and device
+builds; the device checks are in `manual-steps.md`, "P5b (review fixes)".
+
+---
+
+## P5b, verification (final verifier, iPhone 17 Pro Max simulator)
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2291 passed, 0 skipped, 0 failed.
+`flutter build apk --debug` and `flutter build ios --simulator --debug --no-codesign` succeed
+(Xcode 27, Flutter 3.47.6). A `DEMO_DATA=true` simulator build was installed with `xcrun simctl
+install` and launched to Home with the demo data (`docs/devices/p5b/00_launch_installed.png`).
+
+**On the iPhone 17 Pro Max simulator (iOS 26.5, 440 × 956 dp)**, all passing:
+- New `integration_test/p5b_flow_test.dart` (`DEMO_DATA=true`, `P5B_SHOTS=true` to hold for
+  screenshots through an ack file, as P4's rest flow): 20 steps, 30 states in dark and light
+  (`docs/devices/p5b/01`–`30`). Intermediate on Push Day: "Try 95 kg × 7 · Use", Why? (the
+  last two workouts, the rule, the cap), Use (the rows go to 7), the ⋮ sheet with Replace
+  second, Replace before set 1 in place (the overhead-press group) and after a set (the bench
+  card closes, "Switched to …", Dumbbell Bench Press below with the 3 sets left, the dock on
+  it), the summary's 100% (switched sets counted), "Next time" and the change set's two
+  replaces; the builder's "Progression: Auto" and its sheet; Training settings' readiness line
+  and "Suggestions on your own routines". The opt-in question on Leg Day (no chip before it),
+  Turn on filling "Next time". Beginner on Pull Day: applied holds with Undo, the cue line, the
+  faces, rest as text, Why?, "More tips" closed until tapped; Replace with a never-done cable
+  pulldown: "Pick a weight or pin you can do 12 times." and "First time? See how it's done",
+  Easy on set 1 moving sets 2–4 from 10 to 15 kg ("Next set: 15 kg"); the summary's "Next time"
+  ("Your first workout found 15 kg"), "Targets updated: …" and its Undo, the level-up card
+  (7 weeks, 24 workouts, two controls by hand) and Preview & switch with Cancel; "Ready for
+  Intermediate" in Training settings; Leg Day's "↑ 5 kg · Why? · Undo" on the back squat after
+  a hit, and Undo's "Try 122.5 kg × 5 (+5) · Use".
+- `integration_test/demo_script_test.dart` (`DEMO_DATA=true`) and
+  `integration_test/onboarding_flow_test.dart` (fresh install): every step.
+
+The test sets three things in code, not through the screens: the level (P5a's tests cover
+the switch sheet), `training.levelSetAt` back 49 days with no switch-down stamp (so the demo's
+history can meet §4.10), and, before the Beginner's finish, the day's nudge stamp cleared
+(Home's backup card was that day's one nudge, which correctly holds the level-up card back).
+
+Each screenshot was looked at: no overflow stripes, no unreadable text, the dock never over the
+row being logged. The "↑" draws on iOS from the system font fallback (no box). Noted, not
+fixed (cosmetic): at 440 dp a closed card's "Switched to Dumbbell Ben…" is ellipsized beside
+a running rest time, and an exercise with no cue of its own shows its library instruction as
+a one-line ellipsized cue (the whole text is in "More tips"). Nothing in the app needed fixing.
+
+---
+
+## Merge: main into p5b
+
+`main` at `3e28563` (`merged-p7r1`: P8's schema v6 data and P7's lock-screen actions, sounds
+and release hygiene, each with its merge, review and verification) into `p5b` (`bd28e20`: P5b
+on `af77e9a`). Each side was verified alone (P5b: 2291 tests; main: 2294; their shared base
+`af77e9a`: 2079). The work below is where they meet: P7's lock-screen Complete set on P5b's
+suggestions, calibration and Replace exercise, and P5b's progression, swaps and targets on P8's
+tracking and v6 columns.
+
+**Conflicts (six), both sides kept in each.**
+- **This log:** main's sections first, by commit time (P8's three, 9 Oct 20:34; P7's three,
+  21:26; "Merge: main into p8" and "Merge: main into p7" with their reviews and verifications,
+  10 Oct 01:00 and 02:26), then P5b's six (p5b1 to its verification, committed 10 Oct 14:55),
+  then this entry. Every line of both parents is kept (checked with a script).
+- **`manual-steps.md`:** the same order (P7's list, "Merge: main into p8", "Merge: main into
+  p7", then P5b's four lists), then this merge's list. The two P5b items of "Merge: main into
+  p8"'s "For later chunks" are marked done, with what was done.
+- **`routine_change_set.dart`:** P5b's branch (the exercise the item ended on is offered in
+  its place, else the item's own target change) with main's guard on both: a day without reps
+  proposes no reps target (below, for the replace).
+- **`active_session_controller.dart` (`resume`):** main's focus rule (with every row done, the
+  exercise logged last) and P5b's plans for the switched cards, made after the focus.
+- **`test/db/demo_seeder_test.dart`:** both imports. **`test/state/routine_item_draft_test.dart`:**
+  P5b's rule and target RPE test and main's two v6 tests.
+
+**The lock screen's Complete set on P5b's workout.** `logWithRest` logs through `logNext`,
+whose values are `rowValues`, which follow the exercise's plan (`SessionPlanner.seedFor`). So
+no code change was needed, only tests:
+- A Beginner's applied suggestion (105 kg after 100 × 5, 5, 5) is what Complete set logs, and
+  after Undo it is last time's 100. An Intermediate's suggestion is logged only after Use. Use
+  and Undo notify the controller, so `LiveWorkout._followNext` renames the countdown's set at
+  once ("Next: Back Squat · Set 3 · 5 × 100 kg").
+- **Calibration is fed as a dock log feeds it, and the lock screen rates nothing.** Logging runs
+  the controller's `_reseed`, whose `_recalibrate` reads the newest rated working set, as for
+  the dock. An unrated set moves nothing (as a dock set left unrated): Complete set after set
+  1's Easy logs 45 kg, and set 3 stays at 45. The effort row rates the set logged last whichever
+  path logged it ("Effort · set 2"), so rating the lock-screen set after unlocking moves set 3
+  to 50 through `rateEntry` (`rateLastSet`'s path). Rejected: Easy / Good / Hard buttons on the
+  countdown. Android shows three actions (P7's Complete set, +15, Skip), iOS one, and a rating
+  per scale would need a notification category each.
+- **Replace exercise names its set.** `switchExercise` moves the focus to the new card and
+  notifies, so the countdown names it. After a set, that is the exercise below with the sets
+  left ("Next: Back Squat · Set 1 · 10 × 80 kg", its own last time). Before set 1, it is the card
+  in place. The reads that follow (`_fillSwitched`, `_fillPlan`) notify too, so the name follows
+  its weight and plan. A countdown posted before the switch still names "Leg Press · Set 2", so
+  its Complete set is dropped (P7's stale check against `nextUpLabel`).
+- **After a kill:** `resume` rebuilds the switch from `session.order` before it picks the focus.
+  The card a switch closed has no row left, so the focus is the exercise that took over, and a
+  kept tap logs there. With every row done the focus is the exercise logged last (main's rule).
+  Before this merge, P5b's `exercises.firstOrNull` picked the closed card.
+- A hold planned by its time (0 reps) switched to a reps exercise gets reps (below), so its
+  next set is loggable and the countdown offers Complete set again (`nextUpLoggable`).
+
+**Progression on P8's tracking (`progression_service.dart`).**
+- **How it moves is the v6 tracking's.** A weight step only for what `TrainingLimits
+  .movesByWeight` says moves by weight (weight × reps, assisted). Bodyweight work, a hold and
+  cardio are in reps mode whatever their equipment and logged weight: a treadmill filed under
+  Machine, dips filed under Other with a 20 kg belt, a weighted wall sit on Dumbbell. They
+  never get a kg step, and no calibration. P5b's own rule (equipment "Bodyweight" is reps mode)
+  stays. The start weight, and so a deload's floor and calibration's start, is `startWeightFor`'s
+  in the lifter's unit (the equipment's when it moves by weight, else 0), so a treadmill no
+  longer starts or floors at a machine's 10 kg.
+- **An own step on bodyweight work doesn't make it weighted.** `stepFor` keeps it (P5a's rule,
+  kept at the p8 merge), but P5b already read bodyweight-equipment work by reps with one, and
+  the brief says bodyweight work never moves by kg steps. The ± in the workout still uses it.
+- **Assisted work progresses by taking help off** (the p8 merge's note). Every step up (linear's
+  hit, double's top of the range, RPE's +1 and +2 within the cap, calibration's Easy) takes a
+  step of help off, down to none. Every step down (a deload, double's 3 misses, RPE 10, a Hard
+  set short of its reps) adds a step of help, with no start-weight floor. A break eases in with
+  a step more help after 3 weeks and two after 6, rather than 90% and 80% of the help. Its
+  heaviest sets are the least assisted (`ProgressionSession.assisted` orders `top`), and a
+  single-side set's weaker side is the one with more help. `missStreak` runs the other way: a
+  miss with less help counts, one with more ends it, and a deload "came down" when it added the
+  help. At no help left it is reps mode. `ProgressionService.stepUp` and `stepDown` (calibration)
+  are "a step harder" and "a step easier". `DeloadReason.floored` is now "didn't move", which is
+  the same for a weight and right for help.
+- **Assisted words:** "↓ 5 kg help" (Next time: "−5 kg help"), "5 kg less help than last time",
+  the up arrow for progress, "Next is 35 kg of help", "Up to 45 kg of help to build back up",
+  and the rule and calibration lines ("5 kg of help comes off", "Easy: the next set has 5 kg
+  less help"). `ProgressionSuggestion.assisted` and `progresses` carry it.
+- **No suggestion** for an item planned by time or distance (0 reps: a hold's or a run's v6
+  target), so a timed hold gets no weight suggestion and no reps ladder until the tracking UI
+  can move time. None either for an item with a set plan (P8's 5/3/1 or GZCLP): its sets follow
+  the plan and its training max, which no rule here moves yet.
+- LevelAdvisor's stall count is unchanged. It has no library, so it reads assisted work by the
+  logged weights. At one assistance, which is how such a stall happens, the count is the same.
+
+**Replace exercise on v6.**
+- **The swap list leaves holds and cardio out while the workout logs reps only** (`TimedSets`
+  off; `ActiveSessionController.fitsSwapList`). The abs group's Plank would take a crunch's
+  "3 × 12" and be done as twelve reps of a hold. Once the workout logs time, it is offered.
+  "Search all exercises" offers every exercise, as Add exercise does, and a hold picked there is
+  logged by reps, as one added to the workout is today.
+- **A switched card is planned the way its exercise is logged** (`switchedTarget`, which the
+  switch and the resume share). An item planned by time switched to a reps exercise gets the
+  level's fresh reps (10) and no time or distance, so it can be logged. A reps item switched to
+  a hold once the workout logs time gets 0 reps and `TimedSets.defaultHoldSeconds` (30 s,
+  logging.md's default), with no range. Switched back, the card is the item's own exactly.
+- **The finish's replace** (`RoutineChangeKind.replace`): the item keeps its id, place, sets,
+  rest plan, rule, target RPE and **set plan** (the slot's sets, reps and AMRAPs, its stored
+  text through the Expando). Its **training max goes**, since it was the old exercise's weight,
+  as P5b's reason for the weight says. Its **time and distance** are the new exercise's: none
+  when it was done by reps (every workout logs reps today). A day on it without reps is planned
+  by its time and distance (`todaysTimedTarget`, 0 reps, no range) once `TimedSets` is on, and
+  until then the replace isn't offered (0 reps would break the metric CHECK). The summary words
+  a timed replace by its time. Each row is saved into a v6 database in the tests, through
+  `RoutineStore`'s transaction too.
+
+**"Next time" and a Beginner's targets on v6 items.** `NextTime.apply` copies the item with
+its new weight only, so every v6 column stays as stored: a time beside reps, a training max,
+the set plan's text. The rows still meet v6's CHECKs (reps are never touched). An item planned
+by time, or with a set plan, has no plan, so it is never listed and never moved. Undo puts every
+row back as it was. Tested on a v6 database.
+
+**The chip at 440 dp (P5b's verification note).** On the 17 Pro Max, "Try 95 kg × 7" with Use
+went on two lines beside "Rest 1:00 · next set" ("Try 95 kg / × 7"): P5b's two-line form
+(`ChipForm.stacked`) split its weight from its reps. A suggestion to try now has no two-line
+form. In its place is `ChipForm.compact`: the plan alone, on one line ("Try 95 kg × 7", without
+"(+1 rep a set)"). The rest row also gives up its "· next set" note (its time alone, "1:00")
+before the chip's numbers go (the rest bar names the value as it runs, and the row's
+semantics label is whole). Order: the sentence, the plan alone, then the short form ("Try +1
+rep", "Try 105 kg"), each on one line beside the rest row. A line of its own comes only when
+even the short form doesn't fit (large text), as before. The results, from the new test:
+- at 100%, on the rest row's line at 440, 402 and 360 dp: "Try 95 kg × 7";
+- at 1.3×, on its line at 440 and 402 dp, and on a line of its own at 360 dp;
+- at 2.0×, "Try +1 rep" beside the rest row at 440 dp; a line of its own at 402 dp ("Try 95
+  kg × 7") and 360 dp ("Try +1 rep").
+
+Never split, never cut off; Use and the words are 48 dp. The 360 × 640 budget holds (5 rows
+idle, 4 resting): its squat chip beside "Rest 1:30" is now "Try 105 kg" (it was "Try 105 kg /
+× 5 (+5)"). The applied chip's "↑ 5 kg / Why?" and calibration's sentences keep their two
+lines: they don't split a number. Rejected: the chip always on a line of its own (a set row on
+every card, §7.6). Also rejected: "Try 95 kg × 7 / (+1 rep a set)" (still two lines, and its
+first line doesn't fit at 360 dp).
+
+**Preferences: checked, fixtures extended.** P5b's keys (`training.suggestOwnRoutines`,
+`…Asked`, `training.levelUp.*`) travel and are kept by the `training.` prefix, as P5a's are.
+P7's two fixtures that list the lifter's keys now hold them too: `install_marker_test`'s
+restored phone (kept: asked once, at most 2 cards a level) and `app_storage_test`'s erase
+fixture (erased).
+
+**Tests added (39).**
+- `test/services/progression_tracking_test.dart` (14): assisted double, linear down to none,
+  the least-help top sets, the help deload and its streak, RPE, breaks, calibration's
+  directions, the Band row's fine step; dips, holds and a treadmill in reps mode with no step;
+  the leg press unchanged; no suggestion for a timed hold or a set plan.
+- `test/screens/lock_screen_progression_merge_test.dart` (5): a Beginner's applied suggestion
+  and Undo from the lock screen; an Intermediate's after Use only; calibration through Complete
+  set and the effort row; Replace after a set (the new name, the stale countdown, the set logged
+  on the new card) and before set 1.
+- `test/services/switch_tracking_test.dart` (8): the swap list by tracking, `switchedTarget`
+  both ways, a switched timed item logged as a v6 set, and the finish's replace on a timed item,
+  a 5/3/1 item and a hold done by time, saved into v6 (also through `RoutineStore`).
+- `test/screens/session_layout_test.dart` (+9): the chip on one line at 440, 402 and 360 dp,
+  at 1.0, 1.3 and 2.0.
+- `test/services/next_time_test.dart` (+1): "Next time" and its targets on v6 items.
+- `test/services/active_session_switch_test.dart` (+1): the resume focus after a switch.
+- `test/screens/session_switch_test.dart` (+1): no Plank for a crunch while `TimedSets` is off.
+
+**Tests changed (none deleted):** `session_layout_test`'s 360 dp budget test (the chip's one
+line, "Try 105 kg", for its old two lines); `suggestion_chip_test`'s two-line forms (a
+suggestion to try has `compact` and no `stacked`; `widthOf` is checked on the first-time hint's
+two lines and on `compact`); `install_marker_test` and `app_storage_test` (P5b's keys, above);
+`integration_test/p7_rest_flow_test.dart`'s discard step waits for the replay's snackbar to go
+(below).
+
+**The integration tests, on the iPhone 17 Pro Max simulator (iOS 26.5, 440 × 956 dp)**, the
+device of P5b's chip note, all passing on the merged tree:
+- `p5b_flow_test` (`DEMO_DATA=true`): all 20 steps;
+- `p7_rest_flow_test` (`DEMO_DATA=true`): all 24 steps, 12 in dark and 12 in light, after one
+  fix. Its "discard the test workout" step tapped "Discard workout" at the list's end, where on
+  this taller phone the replay's "Logged 1 set from the lock screen." snackbar covered it, so the
+  tap missed (main verified it on the 402 dp 17 Pro). The step now waits for the snackbar to go;
+  no app change;
+- `rest_flow_test` (`DEMO_DATA=true`): all 20 steps;
+- `demo_script_test` (`DEMO_DATA=true`): all 21 steps;
+- `onboarding_flow_test` on a fresh install: all 11 steps, 7 taps to the first logged set.
+
+Each run uninstalls the app; the Pro Max simulator was booted for these runs and shut down
+afterwards (the iPhone 17 Pro, already booted, was left as it was). Not run here: device builds and the screenshots (the device checks are in
+`manual-steps.md`, "Merge: main into p5b").
+
+**Checked.** After resolving the conflicts, before any of the above: `flutter analyze` no
+issues, `flutter test` 2506 passed (P5b's 2291 and main's 2294 over their base's 2079). After:
+`flutter pub get`, then `flutter analyze`: no issues. `flutter test`: 2545 passed, 0 failed, 0
+skipped (2506 plus the 39 above). `DemoSeeder` (`demo_seeder_test`) and `test/layout_test.dart`
+pass.
+
+## Merge: main into p5b, review fixes (two adversarial reviews of the merge, 14 findings)
+
+**Weighted bodyweight work moves its belt again (reverses the merge's "never a kg step" and
+restores the p8 merge's own step).** The merge put every `bodyweight`-tracked move in reps
+mode. The library files 16 of them under Other, among them Weighted Pull Ups, Weighted Bench
+Dip, Parallel Bar Dip and Ring Dips. So a lifter at 20 kg × 5 got +1 rep, then +1 set, then
+"Hold a weight to keep progressing" while holding 20 kg. It also ignored an own step, which
+"Merge: main into p8" had kept as the lifter's explicit choice, and `stepFor`'s doc ("the
+lifter's added weight on a dip moves by it") no longer matched the code.
+- `_Evaluation._addedWeight`: bodyweight work (not on Bodyweight equipment, P5b's own rule)
+  moves by weight once a weight is on it, or planned on it. It moves by its own step, else the
+  fine step (levels.md §8.2: "reps mode; 2.5 if `w > 0`", which was P5b's rule before v6). At
+  0 kg it is reps mode as before, own step or not. An own step alone doesn't make it weighted
+  (`_start`: no calibration, no "pick a weight" without a planned weight). Holds and cardio stay
+  in reps mode whatever they hold.
+- `MaxedOutReason` carries the weight it was done at. With a weight held (Bodyweight
+  equipment, a hold with a plate) it reads "4 × 20 at 10 kg: as far as reps go here. More
+  weight keeps it progressing.", and "Hold a weight" only at bodyweight.
+- Rejected: reps only, with only the wording fixed. A belt is the lifter's choice of load, and
+  the reps ladder would stall a weighted pull-up at 4 × 20.
+
+**A Hard hit holds once on assisted work too.** `_holdsHard` asked whether the workout before
+was lighter, which for help is the wrong way round. So help that had just come off and was hit
+Hard came off again. It now asks `_eased` (less weight, or more help). The words are "35 kg of
+help once more, then less help" (`HardHoldReason`'s "then up" for loads).
+
+**After a kill the workout keeps the plan the lifter left it on.**
+- **A card Replace exercise closed gets no rows back.** `resume` re-fits every applied plan's
+  rows, so a Beginner's auto-applied plan on the closed card added its sets back. The focus
+  then went to that card, and a replayed Complete set (not label-checked) logged on the
+  exercise that was replaced. `SessionExercise._fitPlanRows` now wants no row on a card with
+  `switchedTo`, live or after a resume. Undo or Use on it adds nothing either.
+- **Use, Undo, a calibration stopped by hand and plan rows taken out are kept with the
+  tables.** `PlannedExercise.choice` (`PlanChoice`, `"plan"` in the layout JSON, only when
+  something was chosen; older builds ignore it) holds Use or Undo, with how many of the
+  workout's sets came before it (so `_toggledAt` is the same, and sets done under the other
+  plan don't carry), whether a hand-set value stopped calibration and the weight it had found,
+  and how many of the plan's extra rows the lifter left in. `resume` and a switched card's
+  `_fillPlan` restore it (`_restoreChoice`) before rows are fitted, so the countdown's set is
+  the one a kept tap logs: a Beginner's Undo stays undone, an Intermediate's Use stays used,
+  and a removed "+1 set" row stays out. An entry it can't read is no choice, and the tables are
+  kept. `ExercisePlan.stoppedAt` rebuilds the stopped calibration. Stopping calibration by hand
+  now saves the tables.
+- **The replay waits for the switched cards' plans.** `resume` filled them unawaited, which
+  raced the post-frame `replayKeptActions`. `ActiveSessionController.plansSettled` completes
+  once they are in (a failed read is logged, not thrown), and `LiveWorkout` awaits it before
+  taking the queue.
+- Rejected: dropping a replayed tap whose label no longer matches. The lock screen said "Set
+  saved", so the set is kept. With the choices restored, the label matches anyway.
+- Still open (manual-steps): P7's resume focus picks the first exercise with a row to do, so a
+  lifter who did a later exercise first gets the earlier one's set from a replayed tap. Keeping
+  the focus with the tables would fix it. This merge didn't change it.
+
+**Replace exercise once the workout logs time (dormant while `TimedSets` is off).**
+`switchedTarget` called only `duration` "by time", while `fitsSwapList` lets cardio in once
+`TimedSets` is on. Now anything not `usesReps` is timed. A timed slot keeps its own time, and
+for cardio its distance. A reps slot gets `TimedSets.defaultHoldSeconds` for a hold and the new
+`TimedSets.defaultCardioSeconds` (10:00, a placeholder for the tracking UI chunk) for cardio. A
+hold never gets a distance. The summary's timed replace reads "5 km in 25:30" in the lifter's
+unit (`formatDistance` in `units.dart`: km with kg, mi with lb, as CSV export does).
+
+**The finish's replace and v6's rows.**
+- **A 5/3/1 plan keeps working loads.** Its training max was set to null while its
+  percentages stayed, so no set had a load. `RoutineChangeSet.trainingMaxOn` gives the new
+  exercise a training max: today's heaviest working set on it, as the plan's top percentage
+  (30 kg at 85%: 35.29 kg). With no weight done (a bodyweight move), the plan keeps its sets,
+  reps and AMRAPs without percentages, at the item's weight. A plan without percentages is
+  untouched.
+- **`target_reps_max >= target_reps` holds.** An item whose top equals its reps (12/12, which
+  the builder saved after `setReps(12)` on 8–12) took new reps of 13+ and kept 12, which failed
+  the summary's transaction on the CHECK. Replace and target now clear a top that is no range.
+  `RoutineItemDraft.setReps` makes reps at the top a fixed count (12, not 12–12).
+
+**The builder says when no rule moves an item.** `ProgressionService.movesItem` (reps > 0 and
+no set plan) is what `suggest` checks. Where the card would show the Progression row (or a
+Beginner's own rule), an item planned by time reads "Progression: none for timed sets yet" and
+one with a set plan "Progression: follows its set plan". Both are read-only, with no rule to
+pick that would never suggest. A stored rule is kept as it was.
+
+**Docs.** `manual-steps.md`'s p5b2 Intermediate item now expects the one-line "Try 62.5 kg × 8"
+(or "Try 62.5 kg") at 360 dp, marked as changed at this merge. The new device checks are under
+"Merge: main into p5b (review fixes)".
+
+**`main` has moved on.** This merge is against `3e28563` (`merged-p7r1`), as planned, and the
+commit message should say so. `main` is now `4dd625e` (P7 part 2: routine folders, entry
+points, file associations). A follow-up merge of it into p5b overlaps in
+`lib/services/routine_share.dart` (P5b's `ProgressionRule.fromStored`),
+`test/services/routine_share_test.dart`, `test/support/harness.dart` and both logs. This round
+touched none of the three code files. It is listed for that merge in `manual-steps.md`.
+
+**The chip at 440 dp, on the simulator.** `p5b_flow_test` with `DEMO_DATA=true` and
+`P5B_SHOTS=true` on the iPhone 17 Pro Max (iOS 26.5, 440 dp) wrote 61 screenshots to
+`docs/devices/merge-p5b/`: `00_demo_reinstall_home`, then `01`–`30`, each in dark and light.
+Among them: `01_i_chip_try_use` (Push Day's bench, "1:00 · next set   Try 95 kg × 7   Use" on
+the rest row's line), `03_i_chip_used_undo`, the swap sheet and switched cards (`05`–`08`), the
+summary's Next time and replace (`09`–`11`), the builder's Progression row and sheet (`12`,
+`13`), the opt-in question (`16`, `17`), a Beginner's applied chips with form cues (`18`, "Same
+weight · Why? · Undo"; `29`, "↑ 5 kg · Why? · Undo"), calibration (`21`, `22`), the level-up
+card and sheet (`26`, `27`), and Use after Undo (`30`, "Try 122.5 kg × 5 (+5)   Use"). No
+chip splits a weight from its reps or is cut off. The applied chip's "+1 rep a set / Why?" and
+the first-time hint keep their two lines, as the merge decided. The closed card's "Switched to
+Dumbbell Ben…" and a long form cue are one ellipsised line, as in P5b. Afterwards a
+`DEMO_DATA=true` build was installed on the Pro Max again (`flutter build ios --simulator
+--debug --no-codesign`, `xcrun simctl install`; Home shows "Hi, Alex", 24 workouts and Push Day
+up next) and left there. The 17 Pro, also booted, holds an install this round didn't make, so it
+was left alone; its 402 dp layout is covered by `session_layout_test`.
+
+**Tests added (16).**
+- `progression_tracking_test.dart` (+5): an assisted Hard hold, linear and a Beginner's double,
+  with the machine reading the same history the other way; an own step on dips; dips at
+  bodyweight in reps mode, own step or not; a weighted pull-up at 20 kg × 5 and maxed at 4 × 20;
+  a Bodyweight-equipment pull-up maxed while holding 10 kg.
+- `active_session_switch_test.dart` (+3, with `plans:` passed as `workout_launcher` does): the
+  closed card after a kill (rows, focus, `nextUpLabel`, the log on the replacement, the set
+  count); a Beginner's Undo and an Intermediate's Use kept; a plan row taken out and a
+  calibration stopped, kept.
+- `lock_screen_progression_merge_test.dart` (+2, the app through `resumeWorkout`): a Beginner's
+  kept Complete set after Replace waits for the slow plan read, then logs 10 × 105 kg on the
+  squat; a Beginner's Undo kept through a kill.
+- `switch_tracking_test.dart` (+2): cardio both ways and a hold from a run, saved into v6; the
+  12/12 item through replace and target, saved into v6.
+- `routine_change_set_test.dart` (+1): `PlanChoice` through JSON, none and unreadable.
+- `routine_builder_card_test.dart` (+1): the two read-only lines, the rule kept on save.
+- `test/utils/distance_format_test.dart` (2, new): km and mi, the same unit as CSV.
+
+**Tests changed (none deleted):** `progression_tracking_test`'s weighted dips at 20 kg (now +2.5
+kg at the top of the range, and double's rep a set below it, where the merge had +1 set and
+reps-mode reps); its 5/3/1 replace in `switch_tracking_test` (a training max from today's 30 kg,
+where the merge had none); `routine_item_draft_test`'s reps at the top of a range.
+
+The closed card's re-fit, the replay's wait and the assisted Hard hold were each taken out
+again: their tests fail without them (the closed card's rows; "the kept tap waits for it"; the
+hold at 35 kg of help).
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2561 passed, 0 failed, 0 skipped
+(the merge's 2545 and the 16 above). `DemoSeeder` (`demo_seeder_test`) and
+`test/layout_test.dart` pass.
+
 ## P8 (part 2), chunk p8c1-body-measurements: Measures, Settings' body weight, photo Compare
 
 Built in the `p8ui` worktree on `merged-p7r2`. The screens outside the workout that read P8
@@ -8491,3 +9538,247 @@ unreadable text. The simulator was shut down afterwards (`flutter test` uninstal
 **Not on the device:** the workout's own total and the summary's volume still count reps ×
 weight (P5b's files, as recorded above); VoiceOver itself, and Android (the APK builds; the
 widget tests cover Android's floating button and Back).
+
+## Merge: main into p8ui
+
+`main` at `6530ca0` (`merged-p5b`: P5b's progression, calibration, Replace exercise, form cues,
+"Next time" and level-up card, with its merge of P8's data and P7 part 1, merged into `main` on
+top of P7 part 2) into `p8ui` (`94e7975`: P8 part 2, Measures, the exercise detail and records,
+bodyweight volume, hard sets and the muscle map, on `merged-p7r2`). Their shared base is
+`4dd625e` (`merged-p7r2`). Each side was verified alone. The work below is where they meet: P8's
+volume rules in P5b's workout and summary, P8's exercise page beside P5b's card, and one rule for
+the working sets both read.
+
+**Conflicts (four), both sides kept in each.**
+- **This log:** P5b's sections first, by commit time (its six, committed 10 Oct 14:55, then
+  "Merge: main into p5b" and its review, 19:33, merged into `main` at 19:36), then P8 part 2's
+  four (committed 21:12), then this entry. Every line of both parents is kept (checked with a
+  script).
+- **`manual-steps.md`:** the same order (P5b's lists, its two merge lists, then P8 part 2's
+  three), then this merge's list. P8's two "for the P5b merge" items are marked done, with what
+  was done.
+- **`lib/app_routes.dart`:** the route table's doc: P5b's `library` row with its single-pick
+  arguments (`single`, `title`, `action`) and P8's `exerciseDetail` row. The code merged by
+  itself (the library route reads the single-pick arguments, `/exercise` is in the table).
+- **`test/db/demo_seeder_test.dart`:** both sides' imports (P5b's `session_planner.dart`, P8's
+  `volume_rules.dart` and `stats_service.dart`).
+
+**Compiled on neither side's terms: two `formatDistance`s.** P5b's merge review added one to
+`units.dart` (km or mi, one decimal, for the summary's replace of a run) and P8 part 2 another
+(two decimals, metres under 1 km, for the exercise page's runs and records). The merged file
+declared it twice. One is kept: P8's, since a run's record of 5.25 km shouldn't read 5.3 and a
+replace of 800 m shouldn't read "0.8 km". P5b's use is unchanged ("5 km in 25:30" still reads
+so), and its private `_metersPerMile` gave way to the public `metersPerMile`.
+`distance_format_test` keeps both its tests (km with kg, mi with lb, the same unit as CSV) with
+the joined rule's numbers: 5000 m in lb is "3.11 mi" where it was "3.1 mi", and 5250 m and 800 m
+are added.
+
+**One volume in the workout, its summary, History, Home and Trends (P8's deferred item,
+logging.md §17.4).** P8 part 2 counted bodyweight work at the body weight of the day, assisted
+work as that weight less the help and a weight per dumbbell twice in Home, History and Trends,
+and left the two P5b files: the workout still counted reps × weight, so 5 pull-ups with a 5 kg
+belt were "25 kg" in the workout and "375 kg" in History.
+- **`ActiveSessionController.volumeRules`** (`VolumeRules.plain` until a screen sets it):
+  `totalVolume` counts the logged sets by it, the body weight taken on the workout's start day,
+  which is the date it is saved under, so the summary and History weigh it on the same day. The
+  workout screen sets it at the top of its `build` from `context.watchVolumeRules()`, so the
+  header's "1 set, 375 kg" and the finish dialog's "… lifted in total" follow a weigh-in, the
+  library (the per-dumbbell switch on the exercise page's How to) and Settings' switch.
+  Judgement call: a field the screen keeps rather than a `totalVolume(rules)` method. The
+  controller already takes the screen's library through `resolveExercise`, and every caller and
+  test that reads `totalVolume` keeps its meaning (without a screen it is reps × weight, which
+  P3 to P5b's controller tests assert). `SessionExercise.countedVolume` stays the logged reps ×
+  weight, as its doc now says; nothing on screen reads it.
+- **`WorkoutSummary.build(rules:)`:** `volume` on the workout's day and `previousVolume` on the
+  last workout of the routine's own day, so "+X% vs last time" compares like with like when the
+  lifter's weight moved between them. The summary screen passes `context.readVolumeRules()`
+  (new beside `watchVolumeRules`, read once without listening) when it opens, as it works out
+  its score once.
+- Records stay on the weight logged (P8's §17.5 deviation, unchanged), so the workout's PR
+  toast, the summary's records and the exercise page still agree with each other.
+
+**The card's name beside P5b's card (H18).** P8's one-line hook (`ExerciseNameLink` on the
+header's first line) merged as it was beside P5b's second line (the suggestion chip, the rest
+row) and its ⋮ sheet (More tips, Replace exercise). Nothing shares a tap. The name's gesture is
+on the name's `Text` alone. Use, Undo and the chip's words (Why?) are their own 48 dp buttons on
+the second line. The cue line has nothing to tap. "More tips" › "See how it's done" and the
+"First time? See how it's done" banner open the page on How to (P8's `showExerciseDetails`). The
+swap sheet's rows pick, and their picture has no tap of its own. Its "Search all exercises"
+library keeps P8's split in pick mode: a row tap picks (one at a time in P5b's single mode), the
+ⓘ opens the page. After Replace in place the name opens the new exercise (`item.exercise`). On a
+card a switch after sets closed, it opens the exercise that card kept. `session_layout_test`'s
+§7.6 budgets pass unchanged (the name is the same `Text` in the same place).
+
+**The exercise page's Summary shows "Next time" (the optional item, done).** For each routine
+with the exercise (its first item there), `SessionPlanner.load` (the read a workout starts with)
+gives the next workout's suggestion. The section lists those read from history, named by the
+routine, in the summary's row ("Leg Day", "105 kg × 5 · +5 kg", "Last time 3 × 5 at 100 kg:
+every rep. Next is 105 kg."), after Personal records. `NextTimeList` gained `titleOf` and
+`today` (false here, so a reason reads "Last time", not "Today"); the summary is unchanged.
+Left out: a first time (calibration and "pick a weight" say nothing about this page), a rule of
+none, an Intermediate's own routine before they opt in (it appears when they do), an item
+planned by time or by a set plan (no plan, as P5b's merge decided), and over a workout (the
+card's name, the picker), where the next workout is the one under way and its card already
+shows the suggestion. A failed read leaves the section out. It is read again when the history,
+the routines' items or the training settings change. Rejected: one rule line per exercise. The
+rule is a routine item's, and the same exercise can move by Linear in a program and by Rep range
+in the lifter's own routine.
+
+**Working sets: one rule for the score, progression, records and hard sets.** P5b reads working
+sets as `SetType.countsTowardTarget` (normal and failure). P8's hard sets (`countsAsHardSet`)
+and records (`countsForPr`) listed the same two types separately. They are now defined as
+`countsTowardTarget`, so the rule can't drift: warm-ups and drop sets never count (§19.1,
+§18.3), failure sets do. The policy table in `models_test` passes unchanged. Kept as they were,
+both on purpose: a single-side set with one side logged counts once in hard sets (§19.1's "a
+pair once", as `StatsService.setCount` counts it), while progression reads it as half a set
+(P5b, neutral for the weight), and hard sets' RPE floor stays 7 (P8's review, an owner item in
+`manual-steps.md`). P5b's simple Easy / Good / Hard ratings are not an RPE for either.
+
+**Tests changed (none deleted):**
+- `active_session_level_test`'s form-cue test: "See how it's done" and the "First time?"
+  banner opened P5b's details sheet over the workout (3 × "Leg Press" on screen). Since P8 they
+  open the exercise page on How to, a route over the workout. The test now checks the page, its
+  How to tab and the workout's card and dock under it (offstage), then Back.
+- `distance_format_test`: the joined rule's numbers (above).
+- `integration_test/demo_script_test.dart`'s "Exercise details" step. It tapped Romanian
+  Deadlift in the library and waited for the details sheet's how-to `ExpansionTile`, with the
+  sheet's star and the row's both on screen. P8 part 2 made that tap open the exercise's page,
+  and its verifier didn't run this test, so the step failed on the merged tree, from P8's side
+  alone. The step now waits for the page, opens How to (where `ExerciseDemo`'s how-to
+  `ExpansionTile` is), stars and unstars from the page's bar, and counts both stars with the
+  library's offstage under it. Back closes the page. The lecture concepts it shows are the
+  same.
+
+**Tests added (15):**
+- `test/screens/volume_everywhere_test.dart` (4): a bodyweight (pull-ups, 70 kg weigh-in, +5 kg:
+  375), an assisted (30 kg of help: 200) and a per-dumbbell (15 kg × 10 × 2: 300) workout, each
+  logged through the app. The header, the finish dialog, the summary's Volume, History's tile
+  and week line, Home's week and Trends' total show the same number, never the reps × weight
+  one. Plus a weigh-in logged mid-workout moving the header's total. With the two wirings taken
+  out, all four fail.
+- `test/services/active_session_volume_test.dart` (1): the controller's total by the rules
+  (bodyweight, assisted, per dumbbell, a warm-up), the body weight of the workout's day and not
+  a later weigh-in, equal to `StatsService.totalVolume` for the same sets, Settings' switch off,
+  and reps × weight without a screen.
+- `test/services/workout_summary_test.dart` (+1): `volume` and `previousVolume` by the rules,
+  each on its own day's weigh-in, and plain without them.
+- `test/screens/card_name_detail_merge_test.dart` (3): an Intermediate's "Try … · Use". The name
+  opens the page on Summary, held by the workout, and leaves the suggestion waiting. Use opens
+  no page, and Why? opens its sheet. A Beginner's applied chip, cue line, More tips and Replace
+  exercise each open their own thing. After Replace in place, and after a set, each card's name
+  opens the exercise it shows.
+- `test/services/working_set_rules_test.dart` (2): the three policies are the same set types.
+  One workout with a warm-up, a working set, a failure set and a drop: the score, progression,
+  hard sets, records and Set records all read the same two sets.
+- `test/screens/exercise_detail_screen_test.dart` (+4, "Summary: Next time"): a program rule's
+  row, its words and its spoken label; an Intermediate's own routine before and after opting
+  in; no section for no routine, rule none or a never-done exercise; 200% text at 360 × 640.
+
+**The integration tests, on the iPhone Air simulator (iOS 26.5, 420 × 912 dp; booted for these
+runs and shut down after; the iPhone 17 Pro, already booted, was left alone)**, each on a fresh
+install, all passing on the merged tree:
+- `p8ui_flow_test` (`DEMO_DATA=true`): all 14 steps (7 in dark, 7 in light). The bench's page
+  from the library now also shows P5b's "Next time" for Push Day.
+- `p5b_flow_test` (`DEMO_DATA=true`): all 20 steps, P8's demo pull-ups on Pull Day included.
+- `demo_script_test` (`DEMO_DATA=true`): all 21 steps, after the step above. Before it, the
+  "Exercise details" step timed out waiting for the sheet's `ExpansionTile`.
+- `onboarding_flow_test` (no demo data): all 11 steps.
+Not run: screenshots, device builds, `p7_rest_flow_test`, `rest_flow_test`, `p7b_folders_files_flow_test`
+and `session_perf_test` (none of their screens changed, beyond the header's total).
+
+**Checked.** After resolving the conflicts and joining `formatDistance`, before the rest:
+`flutter analyze` no issues, `flutter test` 2828 tests, 2827 passed, 1 failed (the level test's
+"its details, over the workout", above). After: `flutter pub get`, then `flutter analyze`: no
+issues. `flutter test`: 2843 passed, 0 failed, 0 skipped (the 2828 plus the 15 above). The new
+and changed tests also pass under `TZ=America/New_York` and `TZ=Africa/Cairo`. `DemoSeeder`
+(`demo_seeder_test`) and `test/layout_test.dart` pass. Nothing committed; the merge is left
+staged for the orchestrator.
+
+## Merge: main into p8ui, review fixes (two adversarial reviews of the merge, 6 findings)
+
+All six were confirmed in the code and fixed. None was rejected.
+
+**The exercise page's "Next time" (three findings).**
+- **Kept alive while it is scrolled away.** `_NextTimeSection` kept its read in its own State, a
+  direct child of the Summary's lazy `ListView`. Scrolled past the list's cache (to the end of
+  Set records, or back up to the chart), the State was disposed. Coming back rebuilt it empty:
+  it read the history again, and the section grew by its full height above whatever was on
+  screen. It now uses `AutomaticKeepAliveClientMixin`. Judgement call: the mixin rather than
+  lifting the future into `_SummaryTabState`, which would rebuild the whole Summary (chart,
+  records) on every routine or training-settings change.
+- **No row for a routine with a workout under way.** Only "over the workout screen"
+  (`LiveWorkout.onScreen`) left the section out. So with Push Day minimised, or left open when
+  the app was closed, the page still listed "Push Day · 105 kg × 5", which is the suggestion of
+  the workout under way, not the one after it, and it changed once that workout was finished.
+  The routines of `HistoryStore.inProgress` and of the minimised workout
+  (`LiveWorkout.keptRoutineId`, new, for the moment before History has read it back) are left
+  out, and other routines with the exercise are still listed. The `onScreen` check stays for
+  the card's name and the picker.
+- **Read again when the exercise changes.** The re-read key held the history, the items and the
+  settings, not the exercise. Edit… on this page (Cable to Dumbbell) left "+5 kg" up where the
+  next workout would suggest "+2.5 kg". The key now holds what `ProgressionService` reads off
+  the exercise: equipment, `stepEquipment`, `isLowerBody`, its own step and its tracking. The
+  exercise's other fields (notes, favourite) don't trigger a read.
+
+**One rule each.**
+- **`SessionExercise.countedVolume` removed.** After the merge nothing read it, and it was a
+  second definition of an exercise's volume (reps × weight) beside `VolumeRules`, the one a
+  later per-card total would likely have picked up. This reverses the merge's "stays the logged
+  reps × weight". A per-exercise figure, if one is wanted, is
+  `volumeRules.totalKg(e.sets, on: …)` on the controller. `SetEntry.countedVolume` stays,
+  because it is `VolumeRules`' fallback for an exercise missing from the library.
+- **`calendarDaysBetween` everywhere.** `ProgressionService._daysBetween` (the break's days) and
+  `LevelAdvisor._days` (weeks trained) were private copies of `utils/date_grouping.dart`'s
+  DST-safe day count. Both are gone and the helper is called instead, as is `lastDoneLabel`'s
+  inline copy in the same file. Nothing behaves differently.
+- **`formatDistance` rounds before the 1 km line.** 999.5 m up to 1000 m read "1000 m". It now
+  rounds to whole metres first, so these read "1 km", and 999.4 m reads "999 m".
+
+**Tests added (4):** `exercise_detail_screen_test`'s "Summary: Next time" +3. The first opens Set
+records, scrolls to their end and to the top, then back. The section is kept (offstage), laid
+out on the first frame back, and the history read once (`recentSetsFor` counted). The second
+minimises a Lower A workout after a set, then ends it in memory so it is left open as after a
+kill, then finishes it. Lower A is unlisted in the first two cases and listed after the finish,
+and Leg Day is listed throughout. The third changes a custom Cable row to Dumbbell, and
+"45 kg × 10 · +5 kg" becomes "42.5 kg × 10 · +2.5 kg". With each fix reverted, its test fails.
+`distance_format_test` +1 (999.6, 999.5, 999.4 and 1000 m).
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2847 passed, 0 failed, 0 skipped (the
+merge's 2843 plus the 4 above). The progression, level advisor, planner, exercise detail, date
+grouping and distance tests also pass under `TZ=Africa/Cairo` and `TZ=America/New_York`.
+Nothing committed, and the merge is left as it was for the orchestrator.
+
+## Merge: main into p8ui, verification (final verifier)
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2847 passed, 0 failed, 0 skipped
+(the review fixes' count). `flutter build apk --debug` and `flutter build ios --simulator
+--debug --no-codesign` succeed (Flutter 3.47.6).
+
+**On the iPhone Air simulator (iOS 26.5, region en_EG; booted for these runs and shut down
+after; the iPhone 17 Pro and 17 Pro Max were left alone)**, each on a fresh install, all passing:
+- `integration_test/p8ui_flow_test.dart` (`DEMO_DATA=true`, `P8UI_SHOTS=true`): all 14 steps
+  (7 in dark, 7 in light). The bench's page from the library shows "Next time" for Push Day
+  ("95 kg × 7 · +1 rep a set") after Personal records, and Pull-ups' page "Pull Day · 3 × 9".
+- `integration_test/p5b_flow_test.dart` (`DEMO_DATA=true`, `P5B_SHOTS=true`): all 20 steps.
+- `integration_test/demo_script_test.dart` (`DEMO_DATA=true`): all 21 steps, the "Exercise
+  details" step on the exercise page.
+- A throwaway test (not kept in the repo) for what only the merge does, 7 steps: Pull Day,
+  two sets of Pullups at body weight (0 kg × 9, 9) with the demo's 81.1 kg weigh-in. The
+  header read "2 sets, 1.5k kg" (1459.8 kg, where reps × weight alone is 0), and so did the
+  finish dialog ("2 sets, 1.5k kg lifted in total."), the summary's Volume (1.5k), History's
+  tile (1.5k kg) and its week line ("1 workout · 1.5k kg"). The card's name opened Pullups'
+  page on Summary with no "Next time" over the workout, and the thumbnail opened How to.
+  Then Push Day, one bench set, minimised: the bench's page from the library had no "Next
+  time" section (Push Day is the bench's only routine). After Push Day was finished, the
+  page listed "Push Day · 95 kg × 6 · Same weight" ("Last time was 1 of 4 sets").
+
+Trends' "No hard sets this week yet" on the demo data is the simulator's region: en_EG's week
+starts on Saturday, so this week began today. P8's own screenshots (`docs/devices/p8ui/`) show
+the same, and Last week is filled.
+
+The screenshots are in `docs/devices/merge-p8ui/`, in dark and light: `p8ui_01`–`p8ui_21`
+(Measures, the sheet, Settings, Compare, the exercise page, Trends), `p5b_01`–`p5b_30` (the
+chip, swaps, cues, calibration, the summary's "Next time", the level-up card) and
+`merge_01`–`merge_09` (the throwaway test's states). Each was looked over, and none showed
+overflow, clipped text or poor contrast. Nothing needed a fix. Nothing committed; the merge is
+left as it was for the orchestrator.

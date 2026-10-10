@@ -66,13 +66,16 @@ void main() {
   testWidgets('Beginners see the rest row as text, never hidden, opening nothing', (tester) async {
     final semantics = tester.ensureSemantics();
     await pumpSession(tester, items: squat, prefs: {'training.level': 'beginner'});
-    expect(find.text('Rest 1:30 · 1 custom'), findsOneWidget);
+    // Beside calibration's start weight, the time alone (the ⏳ says what
+    // it is); a screen reader hears it whole.
+    expect(find.text('1:30 · 1 custom'), findsOneWidget);
+    expect(find.text('Start with 100 kg'), findsOneWidget);
     expect(rowButton('Rest 1:30, 1 custom'), findsNothing);
     expect(
       tester.getSemantics(find.bySemanticsLabel('Rest 1:30, 1 custom')),
       isSemantics(label: 'Rest 1:30, 1 custom', isButton: false, hasTapAction: false),
     );
-    await tester.tap(find.text('Rest 1:30 · 1 custom'));
+    await tester.tap(find.text('1:30 · 1 custom'));
     await tester.pumpAndSettle();
     expect(find.text('Rest for Back Squat'), findsNothing);
     semantics.dispose();

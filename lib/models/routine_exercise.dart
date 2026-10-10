@@ -57,7 +57,9 @@ class RoutineExercise {
   /// Planned effort, RPE 5–10.
   final double? targetRpe;
 
-  /// How the targets move; null follows the lifter's level.
+  /// How the targets move; null follows the lifter's level. A stored value
+  /// this build doesn't know reads as [ProgressionRule.none]
+  /// (`ProgressionRule.fromStored`).
   final ProgressionRule? progression;
 
   /// Warm-up sets before the working sets (their rest comes from Settings).
@@ -221,7 +223,7 @@ class RoutineExercise {
         restSeconds: m['rest_seconds'] as int? ?? defaultRestSeconds,
         targetRepsMax: m['target_reps_max'] as int?,
         targetRpe: (m['target_rpe'] as num?)?.toDouble(),
-        progression: ProgressionRule.fromDbName(m['progression']),
+        progression: ProgressionRule.fromStored(m['progression']),
         warmupSets: m['warmup_sets'] as int? ?? 0,
         setRestOverrides: RestPlan.decodeOverrides(m['set_rest_seconds']),
         nextRestSeconds: m['next_rest_seconds'] as int?,

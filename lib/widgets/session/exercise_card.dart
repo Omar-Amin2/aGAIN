@@ -1,10 +1,13 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 
 import '../../config/rest_limits.dart';
+import '../../data/form_cues.dart';
 import '../../models/exercise.dart';
 import '../../models/experience_level.dart';
 import '../../models/feature.dart';
@@ -12,6 +15,7 @@ import '../../services/rest_resolver.dart';
 import '../../state/active_session_controller.dart';
 import '../../state/library_store.dart';
 import '../../state/settings_controller.dart';
+import '../../state/training_profile.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/units.dart';
@@ -21,6 +25,8 @@ import '../exercise_details_sheet.dart';
 import '../feature_gate.dart';
 import '../glass.dart';
 import '../rest_plan_strip.dart';
+import '../suggestion_chip.dart';
+import '../swap_sheet.dart';
 import 'exercise_menu.dart';
 import 'exercise_notes_sheet.dart';
 import 'rest_sheet.dart';
@@ -58,6 +64,7 @@ class SessionExerciseCard extends StatelessWidget {
   SetRowData _row(ActiveSessionController c, Exercise ex, SetRowKey k, {required bool isCurrent}) {
     final entry = item.entryFor(k);
     final slot = item.slotFor(k.setNumber, side: k.side);
+    final t = item.target;
     final RowValues values;
     if (entry != null) {
       values = (reps: entry.actualReps, weightKg: entry.actualWeight);
@@ -78,6 +85,9 @@ class SessionExerciseCard extends StatelessWidget {
       isCurrent: isCurrent && entry == null,
       isEdited: entry == null && item.editOf(k) != null,
       isPr: entry != null && item.prEntryIds.contains(entry.id),
+      // The range a working set aims in (Hevy's "6-10" in REPS), so it is
+      // in view when the header's line has the suggestion in its place.
+      repsRange: entry == null && slot.type.countsTowardTarget && t != null && t.hasRange ? t.targetRepsLabel : null,
     );
   }
 
@@ -117,20 +127,28 @@ class SessionExerciseCard extends StatelessWidget {
         '(${DateFormat('d MMM').format(best.date)})';
   }
 
-  /// The ⋮ sheet (H10) and what its choice does.
+  /// The ⋮ sheet (H10) and what its choice does. With form cues on, it
+  /// opens on "More tips" ([_FormCue]).
   Future<void> _openMenu(BuildContext context, Exercise exercise) async {
     final c = context.read<ActiveSessionController>();
+    final tips = context.featureNow(Feature.formCues) && item.switchedTo == null ? _FormCue.tipsFor(exercise) : null;
     final choice = await showExerciseMenu(
       context,
       item: item,
       canReorder: c.exercises.length > 1,
       canAddWarmups: c.canAddWarmups(item),
       hasNotes: exercise.notes?.trim().isNotEmpty ?? false,
+      tips: tips == null ? null : [tips.$1, ...tips.$2],
+      hasDemo: exercise.hasDemo,
     );
     if (!context.mounted) return;
     switch (choice) {
+      case ExerciseMenuChoice.howTo:
+        await showExerciseDetails(context, item.exercise);
       case ExerciseMenuChoice.reorder:
         await showReorderExercises(context, c);
+      case ExerciseMenuChoice.replace:
+        await _replace(context, exercise);
       case ExerciseMenuChoice.addWarmups:
         c.addWarmups(item, exercise: exercise);
       case ExerciseMenuChoice.notes:
@@ -142,6 +160,37 @@ class SessionExerciseCard extends StatelessWidget {
       case null:
         break;
     }
+  }
+
+  /// Replace exercise (H10, roadmap §4.9): the swap sheet, then the switch.
+  /// Before set 1 the new exercise takes this card's place; after sets it
+  /// goes below with the sets left, and the focus goes to it.
+  Future<void> _replace(BuildContext context, Exercise exercise) async {
+    final c = context.read<ActiveSessionController>();
+    final preview = c.switchPreviewOf(item);
+    final picked = await showSwapSheet(
+      context,
+      exercise: exercise,
+      preview: preview,
+      inWorkout: {for (final e in c.exercises) e.exercise.id},
+      routineExercise: item.target != null,
+    );
+    if (picked == null || !context.mounted) return;
+    final error = c.switchExercise(item, picked);
+    if (error != null) {
+      showSnack(context, error);
+      return;
+    }
+    HapticFeedback.selectionClick();
+    final view = View.maybeOf(context);
+    if (view == null) return;
+    SemanticsService.sendAnnouncement(
+      view,
+      preview.inPlace
+          ? '${picked.name} in place of ${item.exercise.name}'
+          : '${picked.name} added below ${item.exercise.name} with ${plural(preview.moving, 'set')}',
+      TextDirection.ltr,
+    );
   }
 
   /// Remove exercise, red in the menu: asks first when sets would go with
@@ -163,18 +212,75 @@ class SessionExerciseCard extends StatelessWidget {
     if (error != null) messenger.showSnackBar(SnackBar(content: Text(error)));
   }
 
+  /// The suggestion chip for the header's second line (roadmap §4.7 "UI",
+  /// §4.8), or null when [item] has no plan, or handed its sets left to
+  /// another exercise (nothing is left to suggest for).
+  _Coach? _coach(BuildContext context, ActiveSessionController c, Exercise exercise, WeightUnit unit) {
+    if (item.switchedTo != null) return null;
+    final state = c.suggestionOf(item, exercise: exercise);
+    if (state == null) return null;
+    final copy = SuggestionCopy.of(state, exercise: exercise, unit: unit);
+    void use() => _toggle(context, c, applied: true);
+    void undo() => _toggle(context, c, applied: false);
+    return _Coach(
+      copy: copy,
+      onWhy: () {
+        final library = context.read<LibraryStore>();
+        // Read again at the tap: the card may not have rebuilt since.
+        final now = c.suggestionOf(item, exercise: exercise);
+        if (now == null) return;
+        showSuggestionSheet(
+          context,
+          state: now,
+          exercise: exercise,
+          unit: unit,
+          level: context.read<TrainingProfile>().effectiveLevel,
+          nameOf: (id) => library.find(id)?.name ?? id,
+          onUse: use,
+          onUndo: undo,
+        );
+      },
+      onAction: switch (copy.action) {
+        SuggestionAction.use => use,
+        SuggestionAction.undo => undo,
+        null => null,
+      },
+    );
+  }
+
+  /// The chip's Use or Undo, with a tick and a word for screen readers.
+  void _toggle(BuildContext context, ActiveSessionController c, {required bool applied}) {
+    applied ? c.applySuggestion(item) : c.undoSuggestion(item);
+    HapticFeedback.selectionClick();
+    final view = View.maybeOf(context);
+    if (view == null) return;
+    SemanticsService.sendAnnouncement(
+      view,
+      applied ? '${item.exercise.name}: suggestion in use' : "${item.exercise.name}: back to last time's numbers",
+      TextDirection.ltr,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.read<ActiveSessionController>();
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final scale = context.select<SettingsController, EffortScale>((s) => s.effortScale);
+    final cues = context.feature(Feature.formCues);
     // The live exercise, so notes and single-side edits mid-workout show at
     // once.
     final exercise = context.watch<LibraryStore>().find(item.exercise.id) ?? item.exercise;
     final rows = _rows(c, exercise);
     final t = item.target;
+    final library = context.read<LibraryStore>();
+    final switchedTo = item.switchedTo;
     final current = c.currentRowOf(item, exercise: exercise);
     final barbell = item.exercise.equipmentType == 'Barbell';
+    // Never done anywhere: no last time and no newest set, once known (an
+    // exercise just added is still being read).
+    final firstTime = item.previousReady && item.previous == null && item.lastAnywhere == null;
+    final cue = cues && switchedTo == null ? _FormCue.tipsFor(exercise) : null;
+    final banner = cues && switchedTo == null && firstTime && exercise.hasDemo;
 
     // Solid, not frosted (P2's `GlassPanel(blur: false)`, hevy-reference
     // §7.1): the set table reads on a fixed shade ([AppPalette.cardSurface]),
@@ -192,17 +298,30 @@ class SessionExerciseCard extends StatelessWidget {
             rest: _RestRow(
               item: item,
               exercise: exercise,
-              subtitle: t == null
-                  ? item.exercise.muscleGroup
-                  // A range as the plan page and the builder show it.
-                  : '${t.targetSets} × ${t.targetRepsLabel} · ${unit.format(t.targetWeight)}',
+              subtitle: switchedTo != null
+                  // Closed by "Replace exercise": what took over.
+                  ? 'Switched to ${library.find(switchedTo)?.name ?? 'another exercise'}'
+                  : t == null
+                      ? item.exercise.muscleGroup
+                      // A range as the plan page and the builder show it.
+                      : '${item.plannedSets ?? t.targetSets} × ${t.targetRepsLabel} · ${unit.format(t.targetWeight)}',
+              coach: _coach(context, c, exercise, unit),
+              switched: switchedTo != null,
             ),
             onMenu: () => _openMenu(context, exercise),
           ),
           // The sticky note on one line, edited in place (H12); with
           // none, the ⋮ menu adds one.
           if (exercise.hasNotes) _NoteLine(exercise: exercise, onTap: () => showExerciseNotes(context, exercise)),
+          // Beginners' form cue (`Feature.formCues`): one line, the rest
+          // under "More tips" in the ⋮ sheet; and on an exercise never
+          // done, the way to its demo. Never opened for them.
+          // Not on a card another exercise took over from: it is done.
+          if (cue != null) _FormCue(cue: cue.$1),
+          if (banner) _FirstTimeBanner(exercise: exercise, onTap: () => showExerciseDetails(context, item.exercise)),
           SetTable(
+            // Right under the cue, whose line spacing parts them.
+            headerTopPadding: cue != null && !banner ? 0 : SetTable.defaultHeaderTopPadding,
             rows: rows,
             unit: unit,
             effortScale: scale,
@@ -293,7 +412,7 @@ class _CardHeader extends StatelessWidget {
                         color: item.targetMet ? p.success.withValues(alpha: 0.2) : p.glassFill,
                         border: Border.all(color: item.targetMet ? p.success : p.glassBorder),
                       ),
-                      child: Text('${item.completedSets}/${t.targetSets}',
+                      child: Text('${item.completedSets}/${item.plannedSets ?? t.targetSets}',
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
                               fontSize: 13,
@@ -398,14 +517,41 @@ class _NoteLine extends StatelessWidget {
 ///
 /// It works its line out on every change to the workout, not only its own
 /// card's: "the workout is done" and the next set depend on the others.
+///
+/// With a progression plan, the suggestion chip ([coach]) takes the
+/// target's place, and never gives way: in full beside the rest row when
+/// it fits, else without its icon, else on two short lines (a 360 dp
+/// phone: [ChipForm.stacked], in the line's 48 dp), and only then its
+/// short form; the rest row gives up its word "Rest" before the chip
+/// gives up words. Only when even that is too wide (large text) does the
+/// chip take a line of its own. The target's rep range is then in the
+/// REPS column instead ([SetRowData.repsRange]).
+///
+/// On a card that handed its sets left to another exercise ("Replace
+/// exercise" after sets, [switched]) the subtitle says so, and it is the
+/// rest row that gives way, to its time alone.
 class _RestRow extends StatelessWidget {
-  const _RestRow({required this.item, required this.exercise, required this.subtitle});
+  const _RestRow({
+    required this.item,
+    required this.exercise,
+    required this.subtitle,
+    this.coach,
+    this.switched = false,
+  });
   final SessionExercise item;
   final Exercise exercise;
 
   /// The target ("3 × 5 · 100 kg", or "3 × 8–12 · 40 kg" for a rep
-  /// range), or the muscle for an exercise without one.
+  /// range), the muscle for an exercise without one, or "Switched to Hack
+  /// Squat" ([switched]).
   final String subtitle;
+
+  /// The suggestion chip; null without a plan.
+  final _Coach? coach;
+
+  /// The card handed its sets left to another exercise: [subtitle] says
+  /// which, and keeps its place.
+  final bool switched;
 
   /// The ⏳ and its gap before the text, and the padding after it.
   static const _iconWidth = 15.0 + 4;
@@ -437,6 +583,8 @@ class _RestRow extends StatelessWidget {
     final short = MediaQuery.textScalerOf(context).scale(10) > 13;
     final text = context.select<ActiveSessionController, String>(
         (c) => label(c, item, exercise, short: short));
+    final shortText = context.select<ActiveSessionController, String>(
+        (c) => label(c, item, exercise, short: true));
     final spoken = context.select<ActiveSessionController, String>(
         (c) => label(c, item, exercise).replaceAll(' · ', ', '));
     final textStyle = TextStyle(
@@ -445,51 +593,305 @@ class _RestRow extends StatelessWidget {
       color: editable ? p.accentText : p.textSecondary,
     );
     final targetStyle = TextStyle(color: p.textSecondary, fontSize: 12.5);
-    final row = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 48),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.hourglass_bottom_rounded, size: 15, color: editable ? p.accent : p.textSecondary),
-          const SizedBox(width: 4),
-          Flexible(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: textStyle)),
-        ],
-      ),
-    );
-    void open() => showSessionRestSheet(context, item);
-    final Widget control = !editable
-        ? Semantics(label: spoken, excludeSemantics: true, child: row)
-        : Semantics(
-            button: true,
-            label: '$spoken, change',
-            onTap: open,
-            excludeSemantics: true,
-            child: Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                onTap: open,
-                borderRadius: BorderRadius.circular(AppRadii.sm),
-                child: Padding(
-                  padding: const EdgeInsets.only(right: _endPadding),
-                  child: ConstrainedBox(constraints: const BoxConstraints(minWidth: 48), child: row),
+    Widget control(String text) {
+      final row = ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.hourglass_bottom_rounded, size: 15, color: editable ? p.accent : p.textSecondary),
+            const SizedBox(width: 4),
+            Flexible(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: textStyle)),
+          ],
+        ),
+      );
+      void open() => showSessionRestSheet(context, item);
+      return !editable
+          ? Semantics(label: spoken, excludeSemantics: true, child: row)
+          : Semantics(
+              button: true,
+              label: '$spoken, change',
+              onTap: open,
+              excludeSemantics: true,
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  onTap: open,
+                  borderRadius: BorderRadius.circular(AppRadii.sm),
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: _endPadding),
+                    child: ConstrainedBox(constraints: const BoxConstraints(minWidth: 48), child: row),
+                  ),
                 ),
               ),
-            ),
-          );
+            );
+    }
+
     return LayoutBuilder(builder: (context, constraints) {
-      final restWidth = _iconWidth + _textWidth(context, text, textStyle) + (editable ? _endPadding : 0);
-      final fits =
-          restWidth + AppSpacing.sm + _textWidth(context, subtitle, targetStyle) <= constraints.maxWidth;
-      if (!fits) return Row(children: [Flexible(child: control)]);
+      final max = constraints.maxWidth;
+      // As [control] lays it out: a control is at least 48 dp wide, plus
+      // its end padding.
+      double restWidth(String t) {
+        final row = _iconWidth + _textWidth(context, t, textStyle);
+        return editable ? math.max(48, row) + _endPadding : row;
+      }
+      if (switched) {
+        final whole = restWidth(text) + AppSpacing.sm + _textWidth(context, subtitle, targetStyle) <= max;
+        return Row(
+          children: [
+            control(whole ? text : shortText),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(child: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: targetStyle)),
+          ],
+        );
+      }
+      final coach = this.coach;
+      if (coach != null) {
+        // The first arrangement that fits on the one line: the target
+        // after the chip while there is room (a tablet), then the chip
+        // alone, its words on one line, a suggestion to try as its plan
+        // alone (never split over two lines), other words on two (a
+        // phone), then short; the rest row's time alone before the chip's
+        // words get fewer, and its time without "· next set" before a
+        // suggestion's numbers go (the rest bar names the value as it runs,
+        // and a screen reader still hears the whole row).
+        final timeText = shortText.split(' · ').first;
+        final targetWidth = AppSpacing.sm + _textWidth(context, subtitle, targetStyle);
+        for (final (rest, form, target) in [
+          (text, ChipForm.full, true),
+          (text, ChipForm.plain, true),
+          (text, ChipForm.full, false),
+          (text, ChipForm.plain, false),
+          (shortText, ChipForm.full, false),
+          (shortText, ChipForm.plain, false),
+          (text, ChipForm.compact, false),
+          (shortText, ChipForm.compact, false),
+          (timeText, ChipForm.compact, false),
+          (text, ChipForm.stacked, false),
+          (shortText, ChipForm.stacked, false),
+          (text, ChipForm.short, false),
+          (shortText, ChipForm.short, false),
+          (timeText, ChipForm.short, false),
+        ]) {
+          final chip = coach.width(context, form);
+          if (chip == null) continue;
+          final used = restWidth(rest) + AppSpacing.sm + chip + (target ? targetWidth : 0);
+          if (used > max) continue;
+          return Row(
+            children: [
+              control(rest),
+              const SizedBox(width: AppSpacing.sm),
+              coach.build(form),
+              if (target) ...[
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(child: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: targetStyle)),
+              ],
+            ],
+          );
+        }
+        final alone = [ChipForm.full, ChipForm.plain, ChipForm.compact, ChipForm.stacked]
+                .where((f) => (coach.width(context, f) ?? double.infinity) <= max)
+                .firstOrNull ??
+            ChipForm.short;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [Flexible(child: control(text))]),
+            Row(children: [Flexible(child: coach.build(alone))]),
+          ],
+        );
+      }
+      final fits = restWidth(text) + AppSpacing.sm + _textWidth(context, subtitle, targetStyle) <= max;
+      if (!fits) return Row(children: [Flexible(child: control(text))]);
       return Row(
         children: [
           // Its own width (bounded, for the text inside), the target after.
-          ConstrainedBox(constraints: BoxConstraints(maxWidth: constraints.maxWidth), child: control),
+          ConstrainedBox(constraints: BoxConstraints(maxWidth: max), child: control(text)),
           const SizedBox(width: AppSpacing.sm),
           Expanded(child: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: targetStyle)),
         ],
       );
     });
+  }
+}
+
+/// The suggestion chip as the header's second line places it.
+class _Coach {
+  const _Coach({required this.copy, required this.onWhy, this.onAction});
+  final SuggestionCopy copy;
+  final VoidCallback onWhy;
+  final VoidCallback? onAction;
+
+  /// Its width in [form] ([SuggestionChip.widthOf]); null when it has no
+  /// such form, or it wouldn't fit the line's height.
+  double? width(BuildContext context, ChipForm form) => SuggestionChip.widthOf(context, copy, form);
+
+  Widget build(ChipForm form) => SuggestionChip(copy: copy, form: form, onWhy: onWhy, onAction: onAction);
+}
+
+/// A Beginner's form cue (`Feature.formCues`, roadmap §4.3): the first cue
+/// on one line under the header (the library's first instruction for an
+/// exercise with none of its own). The other tips and the demo are under
+/// "More tips" in the card's ⋮ sheet, so nothing here is a tap target and
+/// the line can be short: it goes up into the whitespace under the
+/// header's 48 dp line ([_PullUp]), and with the set table's labels right
+/// under it the card is a few dp taller, not a set row (hevy-reference
+/// §7.6: 5 rows idle, 4 resting at 360 × 640).
+class _FormCue extends StatelessWidget {
+  const _FormCue({required this.cue});
+  final String cue;
+
+  static const _fontSize = 13.0;
+  static const _height = 1.2;
+
+  /// The cue line and the tips under "More tips" for [e]; null when it has
+  /// none.
+  static (String, List<String>)? tipsFor(Exercise e) {
+    final own = FormCues.tipsFor(e.id);
+    final all = [
+      for (final t in own.isNotEmpty ? own : e.instructions)
+        if (t.trim().isNotEmpty) t.trim(),
+    ];
+    if (all.isEmpty) return null;
+    return (all.first, all.skip(1).take(4).toList());
+  }
+
+  /// How far the line goes up into the header at [scaler]: what the
+  /// header's 48 dp line leaves under its words, even the chip's two lines
+  /// of them, less 3 dp to keep the two apart. None at large text.
+  static double pullUp(TextScaler scaler) => math
+      .max(0.0,
+          (SuggestionChip.lineHeight - 2 * scaler.scale(_fontSize) * SuggestionChip.stackedLineHeight) / 2 - 3)
+      .floorToDouble();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Semantics(
+      label: 'Form tip: $cue',
+      excludeSemantics: true,
+      child: _PullUp(
+        by: pullUp(MediaQuery.textScalerOf(context)),
+        child: Row(
+          children: [
+            Icon(Icons.lightbulb_outline_rounded, size: 14, color: p.accent),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                cue,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: p.textPrimary, fontSize: _fontSize, height: _height),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Lays its child out as it comes, but takes [by] less height and paints
+/// it that much higher: into the whitespace at the bottom of the widget
+/// above. For a child with nothing to tap: what it paints above its own
+/// box takes no hits.
+class _PullUp extends SingleChildRenderObjectWidget {
+  const _PullUp({required this.by, required super.child});
+  final double by;
+
+  @override
+  _RenderPullUp createRenderObject(BuildContext context) => _RenderPullUp(by);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderPullUp renderObject) => renderObject.by = by;
+}
+
+class _RenderPullUp extends RenderShiftedBox {
+  _RenderPullUp(this._by) : super(null);
+
+  double _by;
+  set by(double value) {
+    if (value == _by) return;
+    _by = value;
+    markNeedsLayout();
+  }
+
+  BoxConstraints _childConstraints(BoxConstraints c) => BoxConstraints(minWidth: c.minWidth, maxWidth: c.maxWidth);
+
+  Size _sizeFor(BoxConstraints c, Size child) =>
+      c.constrain(Size(child.width, math.max(0, child.height - _by)));
+
+  @override
+  double computeMinIntrinsicHeight(double width) => math.max(0, super.computeMinIntrinsicHeight(width) - _by);
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => math.max(0, super.computeMaxIntrinsicHeight(width) - _by);
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final c = child;
+    if (c == null) return constraints.smallest;
+    return _sizeFor(constraints, c.getDryLayout(_childConstraints(constraints)));
+  }
+
+  @override
+  void performLayout() {
+    final c = child;
+    if (c == null) {
+      size = constraints.smallest;
+      return;
+    }
+    c.layout(_childConstraints(constraints), parentUsesSize: true);
+    (c.parentData! as BoxParentData).offset = Offset(0, -math.min(_by, c.size.height));
+    size = _sizeFor(constraints, c.size);
+  }
+}
+
+/// "First time? See how it's done" on an exercise never done (roadmap §4.3
+/// `Feature.formCues`): a tap opens its details, with the demo. Never
+/// opened by itself.
+class _FirstTimeBanner extends StatelessWidget {
+  const _FirstTimeBanner({required this.exercise, required this.onTap});
+  final Exercise exercise;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Semantics(
+      button: true,
+      label: "First time? See how ${exercise.name} is done",
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppRadii.sm),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: p.accent.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(AppRadii.sm),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.play_circle_outline_rounded, size: 18, color: p.accent),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text("First time? See how it's done",
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: p.accentText, fontSize: 13, fontWeight: FontWeight.w600)),
+                ),
+                Icon(Icons.chevron_right_rounded, size: 20, color: p.textSecondary),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

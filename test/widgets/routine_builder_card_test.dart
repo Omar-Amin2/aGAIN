@@ -2,10 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
+import 'package:workout_tracker/models/set_plan.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
+import 'package:workout_tracker/screens/training_settings_screen.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
 
 import '../support/builder.dart';
@@ -363,5 +366,152 @@ void main() {
     expect(find.text('Change in Training settings'), findsNothing, reason: 'dismissed, nothing changed');
     expect(inBench('8–12'), findsNWidgets(3));
     semantics.dispose();
+  });
+
+  group('progression (roadmap §4.3 builderAdvanced, levels doc §9.4)', () {
+    testWidgets('the Progression row opens the rule picker and the target RPE; Auto saves no rule',
+        (tester) async {
+      final app = await open(tester, [benchItem()]);
+      expect(inCard(bench, 'Progression for $bench: Auto, change'), findsOneWidget);
+      await tapInCard(tester, bench, 'Progression for $bench: Auto, change');
+      expect(find.text('Progression'), findsOneWidget);
+      expect(find.text("Your level's choice: no suggestions on routines you make."), findsOneWidget,
+          reason: 'an Intermediate who has not turned suggestions on');
+      for (final rule in ['Linear', 'Rep range', 'RPE', 'Off']) {
+        expect(find.text(rule), findsOneWidget, reason: rule);
+      }
+      expect(find.text('Top set'), findsNothing, reason: 'not offered');
+
+      await tester.tap(find.text('RPE'));
+      await tester.pump();
+      await tester.tap(find.bySemanticsLabel('Target RPE 8.5'));
+      await tester.pump();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(find.text('Progression: RPE @ 8.5'), findsOneWidget);
+      await save(tester);
+      var saved = await stored(app, 'item-bench');
+      expect((saved['progression'], saved['target_rpe']), ('rpe', 8.5));
+
+      unawaited(openRoutineBuilder(tester.element(find.byType(MainShell)), routine: app.routines.find(routineId)));
+      await tester.pumpAndSettle();
+      await tapInCard(tester, bench, RegExp(r'^Progression for'));
+      await tester.tap(find.text('Auto'));
+      await tester.pump();
+      await tester.tap(find.bySemanticsLabel('No target RPE'));
+      await tester.pump();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(find.text('Progression: Auto'), findsOneWidget);
+      await save(tester);
+      saved = await stored(app, 'item-bench');
+      expect((saved['progression'], saved['target_rpe']), (null, null));
+    });
+
+    testWidgets("Auto says what the level picks: a Beginner's barbell lift is linear", (tester) async {
+      await open(tester, [benchItem()], prefs: {'training.level': 'beginner', 'training.flag.builderAdvanced': true});
+      await tapInCard(tester, bench, RegExp(r'^Progression for'));
+      expect(find.text("Your level's choice: Linear. Adds weight each workout you get every rep."), findsOneWidget);
+    });
+
+    testWidgets(
+        "a Beginner's rule of its own shows read-only, links to Advanced targets, and saves unchanged; "
+        "the level's own rule and a hidden target RPE show nothing and save unchanged", (tester) async {
+      final semantics = tester.ensureSemantics();
+      final app = await open(
+        tester,
+        [
+          benchItem().copyWith(progression: () => ProgressionRule.rpe, targetRpe: () => 8),
+          RoutineExercise(
+            id: 'item-curl',
+            routineId: routineId,
+            exerciseId: 'seed-bicep-curl',
+            targetSets: 2,
+            targetReps: 10,
+            targetRepsMax: 15,
+            targetWeight: 5,
+            orderInRoutine: 1,
+            targetRpe: 7.5,
+            // A dumbbell lift: what a Beginner's level picks anyway.
+            progression: ProgressionRule.doubleProgression,
+          ),
+        ],
+        prefs: {'training.level': 'beginner'},
+      );
+      expect(find.textContaining('Progression:'), findsNothing, reason: 'no picker without builderAdvanced');
+      expect(find.descendant(of: builderCard(bench), matching: find.text('Rule: RPE @ 8')), findsOneWidget);
+      expect(find.descendant(of: builderCard(curl), matching: find.textContaining('Rule:')), findsNothing);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+
+      await tapInCard(tester, bench, 'Rule for $bench: RPE, target RPE 8. About this rule');
+      expect(find.text('RPE: Moves the weight by how hard your hardest set felt. It aims for RPE 8.'), findsOneWidget);
+      expect(find.text('It stays as it is when you save.'), findsOneWidget);
+      await tester.tap(find.text('Change in Training settings'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TrainingSettingsScreen), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(RoutineBuilderScreen), findsOneWidget, reason: 'the builder stays open underneath');
+
+      // An edit elsewhere, then save: the hidden values come back as they were.
+      await setReps(tester, bench, '6');
+      await save(tester);
+      final b = await stored(app, 'item-bench');
+      expect((b['progression'], b['target_rpe'], b['target_reps']), ('rpe', 8.0, 6));
+      final c = await stored(app, 'item-curl');
+      expect((c['progression'], c['target_rpe'], c['target_reps_max']), ('double', 7.5, 15));
+      semantics.dispose();
+    });
+
+    // The merge of main into p5b, review fixes: progression moves neither
+    // an item with a set plan (P8's 5/3/1) nor one planned by time, so the
+    // card says so instead of offering a rule that would never suggest.
+    testWidgets('an item with a set plan, or planned by time, says why it has no rule; the others keep the row',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      final app = await open(tester, [
+        benchItem().copyWith(
+            progression: () => ProgressionRule.linear,
+            setPlan: () => SetPlan(const [
+                  PlannedSet(reps: 5, percent: 65),
+                  PlannedSet(reps: 5, percent: 75),
+                  PlannedSet(reps: 5, percent: 85, amrap: true),
+                ]),
+            trainingMaxKg: () => 100),
+        const RoutineExercise(
+          id: 'item-crunch',
+          routineId: routineId,
+          exerciseId: 'seed-cable-crunch',
+          targetSets: 3,
+          targetReps: 0,
+          targetWeight: 0,
+          orderInRoutine: 1,
+          targetDurationSeconds: 45,
+        ),
+        const RoutineExercise(
+          id: 'item-curl',
+          routineId: routineId,
+          exerciseId: 'seed-bicep-curl',
+          targetSets: 2,
+          targetReps: 10,
+          targetWeight: 5,
+          orderInRoutine: 2,
+        ),
+      ]);
+      const crunch = 'Cable Crunch';
+      expect(find.descendant(of: builderCard(bench), matching: find.text('Progression: follows its set plan')),
+          findsOneWidget);
+      expect(find.bySemanticsLabel('Progression for $bench: follows its set plan'), findsOneWidget);
+      expect(inCard(bench, RegExp(r'^Progression for .*, change$')), findsNothing, reason: 'nothing to pick');
+      expect(find.descendant(of: builderCard(crunch), matching: find.text('Progression: none for timed sets yet')),
+          findsOneWidget);
+      expect(inCard(curl, 'Progression for $curl: Auto, change'), findsOneWidget);
+      await save(tester);
+      final b = await stored(app, 'item-bench');
+      expect((b['progression'], b['training_max_kg']), ('linear', 100.0), reason: 'kept as stored');
+      expect(b['set_plan'], isNotNull);
+      semantics.dispose();
+    });
   });
 }

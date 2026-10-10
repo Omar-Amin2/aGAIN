@@ -8,14 +8,20 @@ import 'package:provider/provider.dart';
 
 import '../app_routes.dart';
 import '../config/app_info.dart';
+import '../db/repositories/session_repository.dart';
 import '../data/form_cues.dart';
 import '../models/exercise.dart';
 import '../models/exercise_tracking.dart';
 import '../models/feature.dart';
 import '../models/muscle.dart';
+import '../models/routine.dart';
+import '../models/routine_exercise.dart';
 import '../models/set_entry.dart';
+import '../services/next_time.dart';
 import '../services/photo_service.dart';
 import '../services/pr_service.dart';
+import '../services/progression_service.dart' show ProgressionSettings;
+import '../services/session_planner.dart';
 import '../services/stats/exercise_stats.dart';
 import '../services/stats/volume_rules.dart';
 import '../services/stats_service.dart' show RepMaxRow;
@@ -23,7 +29,9 @@ import '../state/active_session_controller.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/live_workout.dart';
+import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
+import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/units.dart';
@@ -37,6 +45,7 @@ import '../widgets/favorite_button.dart';
 import '../widgets/feature_gate.dart';
 import '../widgets/glass.dart';
 import '../widgets/muscle_map.dart';
+import '../widgets/next_time_list.dart';
 import '../widgets/session_tile.dart';
 import '../widgets/volume_context.dart';
 
@@ -244,6 +253,9 @@ class _SummaryTabState extends State<_SummaryTab> {
           const SizedBox(height: AppSpacing.md),
           _chart(context, stats, unit, strength),
           ..._records(context, stats, unit, strength),
+          // P5b's suggestion for each routine with it (the merge of main
+          // into p8ui): what its next workout there starts with, and why.
+          _NextTimeSection(exercise: e),
           if (stats.repMaxes.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.md),
             _SetRecords(
@@ -366,6 +378,130 @@ class _SummaryTabState extends State<_SummaryTab> {
           ],
         ),
       );
+}
+
+/// "Next time" for [exercise] in each routine that has it (P5b's progression,
+/// roadmap §4.7): what the routine's next workout suggests and why, in the
+/// workout card's and the summary's words, by `SessionPlanner.load`, the read
+/// a workout starts with. Only suggestions read from history are listed (a
+/// first time says nothing new here), so an item whose rule is none, an
+/// Intermediate's own routine before they opt in, or an item planned by
+/// time list nothing, and the section is left out. Over a workout (the
+/// card's name, the picker) it is left out too: there the next workout is
+/// the one under way, whose card already shows its suggestion. So is a
+/// routine with a workout under way elsewhere (minimised, or left open when
+/// the app was closed): its next workout is that one.
+///
+/// Kept alive in the Summary's list, so scrolling it out of view and back
+/// doesn't read the history again or make the page jump as it reappears.
+class _NextTimeSection extends StatefulWidget {
+  const _NextTimeSection({required this.exercise});
+  final Exercise exercise;
+
+  @override
+  State<_NextTimeSection> createState() => _NextTimeSectionState();
+}
+
+class _NextTimeSectionState extends State<_NextTimeSection> with AutomaticKeepAliveClientMixin {
+  /// What the entries were read for: the history, the routines' items, the
+  /// exercise's progression inputs and the settings. A change reads them
+  /// again.
+  int? _readFor;
+  Future<List<(Routine, NextTimeEntry)>>? _entries;
+
+  /// Opened over the workout screen.
+  late final bool _overWorkout;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    _overWorkout = context.read<LiveWorkout?>()?.onScreen ?? false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    if (_overWorkout) return const SizedBox.shrink();
+    final e = widget.exercise;
+    final history = context.watch<HistoryStore>();
+    final routines = context.watch<RoutineStore>();
+    final training = context.watch<TrainingProfile>();
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final settings = training.progressionSettings(unit);
+    // Routines with a workout under way: minimised (kept, as soon as it
+    // is), or left open when the app was closed.
+    final underWay = {
+      for (final s in history.inProgress) ?s.routineId,
+      ?context.read<LiveWorkout?>()?.keptRoutineId,
+    };
+    // The first item of each routine with the exercise (a second copy's
+    // sets are the first's).
+    final items = <(Routine, RoutineExercise)>[
+      for (final r in routines.routines)
+        if (!underWay.contains(r.id))
+          if (routines.itemsFor(r.id).where((i) => i.exerciseId == e.id).firstOrNull case final item?)
+            (r, item),
+    ];
+    final key = Object.hash(
+      identityHashCode(history.sessions),
+      identityHashCode(history.setsBySession),
+      Object.hashAll([
+        for (final (r, i) in items)
+          Object.hash(r.name, i.id, i.targetSets, i.targetReps, i.targetRepsMax, i.targetWeight, i.progression,
+              i.targetRpe, i.targetDurationSeconds, i.setPlan),
+      ]),
+      // What the suggestion reads off the exercise: its step comes from the
+      // equipment (and for a barbell whether it is lower body), its own
+      // step, and how it is tracked. Edit… on this page changes them.
+      Object.hash(e.equipmentType, e.stepEquipment, e.isLowerBody, e.weightStepKg, e.tracking),
+      Object.hash(settings.level, settings.unit, settings.suggestOwnRoutines, settings.autoApply,
+          settings.effortScale, settings.steps),
+    );
+    if (key != _readFor) {
+      _readFor = key;
+      _entries = items.isEmpty ? Future.value(const []) : _load(items, settings);
+    }
+    return FutureBuilder<List<(Routine, NextTimeEntry)>>(
+      future: _entries,
+      builder: (context, snapshot) {
+        final entries = snapshot.data ?? const [];
+        if (entries.isEmpty) return const SizedBox.shrink();
+        final routineOf = {for (final (r, e) in entries) e.item.id: r.name};
+        return Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.sm),
+          child: NextTimeList(
+            entries: [for (final (_, e) in entries) e],
+            titleOf: (e) => routineOf[e.item.id] ?? widget.exercise.name,
+            today: false,
+          ),
+        );
+      },
+    );
+  }
+
+  Future<List<(Routine, NextTimeEntry)>> _load(
+      List<(Routine, RoutineExercise)> items, ProgressionSettings settings) async {
+    try {
+      final plans = await SessionPlanner.load(
+        context.read<SessionRepository>(),
+        items: [for (final (_, i) in items) i],
+        library: context.read<LibraryStore>().byId,
+        settings: settings,
+      );
+      return [
+        for (final (r, i) in items)
+          if (plans[i.id] case final plan? when plan.suggestion.basis.isNotEmpty)
+            (r, NextTimeEntry(item: i, suggestion: plan.suggestion)),
+      ];
+    } catch (e) {
+      // The page works without it, as a workout starts without suggestions.
+      debugPrint('Exercise detail: next time not read: $e');
+      return const [];
+    }
+  }
 }
 
 /// The name, then its muscle group, equipment, level and how it is logged.

@@ -24,4 +24,12 @@ extension VolumeRulesContext on BuildContext {
       countBodyweight: countBodyweight,
     );
   }
+
+  /// The same rules, read once without listening: for what is worked out
+  /// once, as the workout summary is when it opens.
+  VolumeRules readVolumeRules() => VolumeRules(
+        exercises: read<LibraryStore>().byId,
+        bodyweight: read<BodyStore?>()?.weightTimeline,
+        countBodyweight: read<SettingsController>().bodyweightInVolume,
+      );
 }

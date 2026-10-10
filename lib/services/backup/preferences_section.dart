@@ -28,9 +28,11 @@ class PreferencePolicy {
   ///   answers (`daysPerWeek`, `equipment`), the gym's weight steps
   ///   (`dumbbellStepKg`, `machineStepKg`), the rating scale picked
   ///   (`effortScale`; older builds kept it as `settings.effortScale`,
-  ///   which travels too until a launch moves it), `suggestOwnRoutines` and
-  ///   the level-up prompt's state (`levelUp.*`: shown at most twice per
-  ///   level for the lifter, not per phone) (`TrainingProfile`);
+  ///   which travels too until a launch moves it), `suggestOwnRoutines`
+  ///   with whether it was asked (`suggestOwnRoutinesAsked`), and the
+  ///   level-up prompt's state (`levelUp.*`, the last switch down too:
+  ///   shown at most twice per level for the lifter, not per phone)
+  ///   (`TrainingProfile`);
   /// - `profile.*`: the lifter's name.
   ///
   /// Left out on purpose:

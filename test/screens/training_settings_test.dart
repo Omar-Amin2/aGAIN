@@ -638,11 +638,80 @@ void main() {
     });
   });
 
-  testWidgets('no readiness line until the level advisor exists (P5b)', (tester) async {
-    await pumpApp(tester, prefs: {'training.level': 'beginner'});
-    await openTraining(tester);
-    expect(find.textContaining('Ready for'), findsNothing);
-    expect(find.textContaining('Keep building'), findsNothing);
+  group('readiness (roadmap §4.10, LevelAdvisor)', () {
+    int daysAgo(int d) => DateTime.now().subtract(Duration(days: d)).millisecondsSinceEpoch;
+
+    testWidgets('a new Beginner: how far there is to go, and what the rule asks', (tester) async {
+      await pumpApp(tester, prefs: {'training.level': 'beginner', 'training.levelSetAt': daysAgo(15)});
+      await openTraining(tester);
+      expect(find.text('Toward Intermediate: 2 of 6 weeks · 0 of 12 workouts · 0 of 2 lifts stalled'),
+          findsOneWidget);
+      expect(find.textContaining('Intermediate fits after 6 weeks and 12 workouts, once 2 lifts stall'),
+          findsOneWidget);
+      expect(find.textContaining('it never happens by itself'), findsOneWidget);
+    });
+
+    testWidgets('ready: why, from the history and the controls turned on by hand; recomputed as they change',
+        (tester) async {
+      final app = await pumpApp(tester, prefs: {
+        'training.level': 'beginner',
+        'training.levelSetAt': daysAgo(50),
+        'training.flag.restControls': true,
+      });
+      for (var i = 0; i < 12; i++) {
+        await logFinished(app, null, ago: Duration(days: 2 + i * 3));
+      }
+      await openTraining(tester);
+      expect(find.text('Toward Intermediate: 0 of 2 lifts stalled'), findsOneWidget,
+          reason: 'the floors are met; one control on is not two');
+      await toggle(tester, Feature.strengthCharts);
+      expect(
+          find.text('Ready for Intermediate: 12 workouts in 7 weeks, and you turned on rest controls and '
+              'strength charts yourself.'),
+          findsOneWidget);
+    });
+
+    testWidgets('Intermediate is measured toward Advanced; Advanced has no line', (tester) async {
+      final app = await pumpApp(tester, prefs: {'training.level': 'intermediate', 'training.levelSetAt': daysAgo(3)});
+      await openTraining(tester);
+      expect(find.text('Toward Advanced: 0 of 16 weeks · 0 of 40 workouts · no sets in the last 4 weeks'),
+          findsOneWidget);
+      await logFinished(app, null, ago: const Duration(days: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Toward Advanced: 0 of 16 weeks · 1 of 40 workouts · RPE on 0 of 1 set in 4 weeks (half needed)'),
+          findsOneWidget, reason: 'History changed: worked out again');
+
+      await app.training.setLevel(ExperienceLevel.advanced);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Toward'), findsNothing);
+      expect(find.textContaining('Ready for'), findsNothing);
+    });
+  });
+
+  group('suggestions on your own routines (roadmap §4.7)', () {
+    Finder suggestions() => find.widgetWithText(SwitchListTile, 'Suggestions on your own routines');
+
+    testWidgets('Intermediate and Advanced can turn them on or off here; Beginners always have them',
+        (tester) async {
+      final app = await pumpApp(tester, prefs: {'training.level': 'intermediate'});
+      await openTraining(tester);
+      await tester.ensureVisible(suggestions());
+      expect(tester.widget<SwitchListTile>(suggestions()).value, isFalse, reason: 'not answered: off');
+      await tester.tap(suggestions());
+      await tester.pumpAndSettle();
+      expect(app.training.suggestOwnRoutines, isTrue);
+      expect(app.training.suggestOwnRoutinesAsked, isTrue, reason: 'answered here, so never asked');
+      await tester.tap(suggestions());
+      await tester.pumpAndSettle();
+      expect(app.training.suggestOwnRoutines, isFalse);
+
+      await app.training.setLevel(ExperienceLevel.beginner);
+      await tester.pumpAndSettle();
+      expect(suggestions(), findsNothing);
+      await app.training.setLevel(ExperienceLevel.advanced);
+      await tester.pumpAndSettle();
+      expect(suggestions(), findsOneWidget);
+    });
   });
 
   testWidgets('lays out at 200% on a 360 × 640 phone, the switch sheet too', (tester) async {

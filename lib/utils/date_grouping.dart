@@ -79,11 +79,7 @@ String relativeDay(DateTime d, {DateTime? now}) {
 String lastDoneLabel(DateTime? d, {DateTime? now}) {
   if (d == null) return 'Not done yet';
   final n = now ?? DateTime.now();
-  // Calendar days, counted in UTC so a daylight-saving change can't make a
-  // day 23 hours long.
-  final diff =
-      DateTime.utc(n.year, n.month, n.day).difference(DateTime.utc(d.year, d.month, d.day)).inDays;
-  final when = switch (diff) {
+  final when = switch (calendarDaysBetween(d, n)) {
     <= 0 => 'today',
     1 => 'yesterday',
     < 7 => DateFormat.E().format(d),

@@ -10,6 +10,7 @@ import '../models/rest_plan.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
 import '../models/set_entry.dart';
+import '../models/set_plan.dart';
 import '../models/set_type.dart';
 import '../models/workout_session.dart';
 import '../state/history_store.dart';
@@ -25,16 +26,26 @@ class PlannedExercise {
   const PlannedExercise({
     required this.exerciseId,
     this.itemId,
+    this.replaces,
     required this.rows,
     required this.restSeconds,
     this.rest,
+    this.choice,
   });
 
   final String exerciseId;
 
   /// The routine item it was planned from; null for an exercise added
-  /// during the workout.
+  /// during the workout. An item switched before its first set ("Replace
+  /// exercise", roadmap §4.9) keeps its card, so [exerciseId] is then
+  /// another exercise than the item's.
   final String? itemId;
+
+  /// The routine item this exercise took over from after some of its sets
+  /// were logged on the item's own card (§4.9: the replacement inserted
+  /// below with the sets left); null otherwise. [itemId] is then null: the
+  /// item's own card is still the one with [itemId].
+  final String? replaces;
 
   /// The type of every row of its table, logged or not, by set number.
   final List<SetType> rows;
@@ -48,6 +59,13 @@ class PlannedExercise {
   /// [restSeconds] with the routine's other values.
   final RestPlan? rest;
 
+  /// What the lifter chose about its progression plan in the workout (Use
+  /// or Undo, a calibration stopped, the plan's extra rows taken out), so a
+  /// workout reopened after the app was closed follows the plan the lifter
+  /// left it on: the one the lock screen's countdown named. Null when they
+  /// chose nothing.
+  final PlanChoice? choice;
+
   /// Rows that count toward the target ([SetType.countsTowardTarget]).
   int get workingRows => rows.where((t) => t.countsTowardTarget).length;
   int get warmupRows => rows.where((t) => t == SetType.warmup).length;
@@ -55,8 +73,12 @@ class PlannedExercise {
   Map<String, Object?> toJson() => {
         'exercise': exerciseId,
         'item': itemId,
+        // Only when set, so a layout without a switch reads as before.
+        'replaces': ?replaces,
         'rows': [for (final t in rows) t.dbName],
         'rest': restSeconds,
+        // Only when the lifter chose something; older builds ignore it.
+        if (choice case final c?) 'plan': c.toJson(),
       };
 
   /// Null when [json] isn't one (a newer build's format).
@@ -66,14 +88,101 @@ class PlannedExercise {
     final rows = json['rows'];
     final rest = json['rest'];
     final item = json['item'];
-    if (id is! String || rows is! List || rest is! int || (item != null && item is! String)) return null;
+    final replaces = json['replaces'];
+    if (id is! String ||
+        rows is! List ||
+        rest is! int ||
+        (item != null && item is! String) ||
+        (replaces != null && replaces is! String)) {
+      return null;
+    }
     return PlannedExercise(
       exerciseId: id,
       itemId: item as String?,
+      replaces: replaces as String?,
       rows: [for (final r in rows) SetType.fromDbName(r)],
       restSeconds: rest,
+      // One it can't read is no choice: the plan it opens with.
+      choice: PlanChoice.fromJson(json['plan']),
     );
   }
+}
+
+/// The lifter's choices about one exercise's progression plan in a workout
+/// (`ExercisePlan`), as `ActiveSessionController` keeps them with its
+/// tables ([PlannedExercise.choice]). Only the choices: the plan itself is
+/// worked out again from finished workouts, so it is the same one.
+@immutable
+class PlanChoice {
+  const PlanChoice({this.applied, this.logsBefore, this.calibrationStopped = false, this.calibrationKg, this.planRows});
+
+  /// The chip's Use (true) or Undo (false), the newest; null for neither.
+  final bool? applied;
+
+  /// How many of the workout's sets were logged before that Use or Undo:
+  /// they were done under the other plan (the first so many by log time).
+  final int? logsBefore;
+
+  /// A value set by hand on a working row stopped calibration (§4.8), at
+  /// [calibrationKg], the weight it had found (null: none yet).
+  final bool calibrationStopped;
+  final double? calibrationKg;
+
+  /// The rows the applied plan added (reps mode's "one more set") still in
+  /// the table, when the lifter took some out; null when they are all there
+  /// or the plan adds none.
+  final int? planRows;
+
+  bool get isEmpty => applied == null && !calibrationStopped && planRows == null;
+
+  Map<String, Object?> toJson() => {
+        'applied': ?applied,
+        'before': ?logsBefore,
+        if (calibrationStopped) 'stopped': true,
+        'kg': ?calibrationKg,
+        'rows': ?planRows,
+      };
+
+  /// Null when [json] isn't one, or says nothing.
+  static PlanChoice? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final applied = json['applied'];
+    final before = json['before'];
+    final stopped = json['stopped'];
+    final kg = json['kg'];
+    final rows = json['rows'];
+    if ((applied != null && applied is! bool) ||
+        (before != null && (before is! int || before < 0)) ||
+        (stopped != null && stopped is! bool) ||
+        (kg != null && (kg is! num || !kg.isFinite || kg < 0)) ||
+        (rows != null && (rows is! int || rows < 0))) {
+      return null;
+    }
+    final choice = PlanChoice(
+      applied: applied as bool?,
+      logsBefore: before as int?,
+      calibrationStopped: stopped == true,
+      calibrationKg: (kg as num?)?.toDouble(),
+      planRows: rows as int?,
+    );
+    return choice.isEmpty ? null : choice;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlanChoice &&
+      other.applied == applied &&
+      other.logsBefore == logsBefore &&
+      other.calibrationStopped == calibrationStopped &&
+      other.calibrationKg == calibrationKg &&
+      other.planRows == planRows;
+
+  @override
+  int get hashCode => Object.hash(applied, logsBefore, calibrationStopped, calibrationKg, planRows);
+
+  @override
+  String toString() => 'PlanChoice(applied: $applied, before: $logsBefore, stopped: $calibrationStopped, '
+      'kg: $calibrationKg, rows: $planRows)';
 }
 
 /// The workout's tables, in card order: at the finish (for the change
@@ -103,11 +212,28 @@ class SessionPlan {
     return SessionPlan(exercises);
   }
 
+  /// The item's own card ([PlannedExercise.itemId]), whatever exercise it
+  /// shows now.
   PlannedExercise? forItem(String itemId) =>
       exercises.where((e) => e.itemId == itemId).firstOrNull;
 
   PlannedExercise? forExercise(String exerciseId) =>
       exercises.where((e) => e.exerciseId == exerciseId).firstOrNull;
+
+  /// The exercises that took over item [itemId] after sets on its own card
+  /// ([PlannedExercise.replaces]), in card order.
+  List<PlannedExercise> standInsFor(String itemId) => [
+        for (final e in exercises)
+          if (e.replaces == itemId) e,
+      ];
+
+  /// Every exercise done for item [itemId] today: its own card's (switched
+  /// or not), then the ones that took over from it. Empty when the item
+  /// has no card.
+  List<String> exercisesFor(String itemId) => {
+        ?forItem(itemId)?.exerciseId,
+        for (final e in standInsFor(itemId)) e.exerciseId,
+      }.toList();
 }
 
 /// What a change does to its routine item.
@@ -134,6 +260,11 @@ enum RoutineChangeKind {
   /// or "Add exercise below", H10 and H11). One change for the whole
   /// routine, not an item.
   order,
+
+  /// Another exercise in the item's place ("Replace exercise", H10 and
+  /// roadmap §4.9), at the weight × reps it was done at today: the old
+  /// exercise's weight says nothing about the new one's.
+  replace,
 }
 
 /// One proposed change to the routine.
@@ -151,11 +282,18 @@ class RoutineChange {
     this.toWeightKg,
     this.added,
     this.order,
+    this.orderIds,
     this.fromRest,
     this.toRest,
+    this.replacedBy,
+    this.toDurationSeconds,
+    this.toDistanceM,
+    this.toTrainingMaxKg,
   });
 
   final RoutineChangeKind kind;
+
+  /// The exercise it is about: the item's, as the routine has it.
   final String exerciseId;
 
   /// The routine item it changes; null for [RoutineChangeKind.added].
@@ -171,7 +309,8 @@ class RoutineChange {
   final int? from;
   final int? to;
 
-  /// [RoutineChangeKind.target]'s values, before and after (kg).
+  /// [RoutineChangeKind.target]'s and [RoutineChangeKind.replace]'s
+  /// values, before and after (kg).
   final int? fromReps;
   final int? toReps;
   final double? fromWeightKg;
@@ -180,18 +319,54 @@ class RoutineChange {
   /// [RoutineChangeKind.added]'s new item.
   final RoutineExercise? added;
 
-  /// [RoutineChangeKind.order]'s exercises (ids), in the workout's order.
+  /// [RoutineChangeKind.order]'s exercises (ids), in the workout's order,
+  /// as they were done (a switched item by the exercise done).
   final List<String>? order;
+
+  /// [order] by item: the routine items' ids and the added items' ids,
+  /// what [RoutineChangeSet.apply] places them by (an item keeps its id
+  /// whatever exercise it ends up with).
+  final List<String>? orderIds;
 
   /// [RoutineChangeKind.rest]'s plans, the routine's and the workout's
   /// ([from] and [to] are their rest after each set).
   final RestPlan? fromRest;
   final RestPlan? toRest;
 
+  /// [RoutineChangeKind.replace]'s new exercise (id).
+  final String? replacedBy;
+
+  /// [RoutineChangeKind.replace]'s time and distance targets (schema v6):
+  /// a hold or a run done without reps on the new exercise ([TimedSets]),
+  /// with [toReps] 0; null for one planned by reps, which every workout
+  /// logs today. The item's own time, distance and training max were the
+  /// old exercise's, like its weight, so a replace never keeps them; its
+  /// set plan (the slot's sets, reps and AMRAPs) stays.
+  final int? toDurationSeconds;
+  final double? toDistanceM;
+
+  /// [RoutineChangeKind.replace]'s training max for the item's set plan on
+  /// the new exercise, when the plan's loads are percentages of one (P8's
+  /// 5/3/1): today's heaviest working set on it as the plan's top
+  /// percentage ([RoutineChangeSet.trainingMaxOn]). Null otherwise; with
+  /// no weight done on it (a bodyweight move) the plan keeps its sets and
+  /// reps and loses its percentages ([applyTo]).
+  final double? toTrainingMaxKg;
+
   /// Stable within a change set: what the summary's checkboxes key on.
   String get id => '${kind.name}:${itemId ?? exerciseId}';
 
-  /// [item] with this change made. Ids, order and everything else stay.
+  /// [item] with this change made. Ids, order and everything else stay
+  /// (a replaced exercise keeps the item's sets, rest, rule, target RPE
+  /// and set plan; its time and distance are [toDurationSeconds] and
+  /// [toDistanceM], and its training max is [toTrainingMaxKg]: the old one
+  /// was the old exercise's weight). A plan whose percentages have no
+  /// training max to be of keeps its sets, reps and AMRAPs at the item's
+  /// weight, so no set is left without a load.
+  ///
+  /// New reps on an item without a range (a stored top no higher than its
+  /// reps is none) clear that top, so the row keeps `target_reps_max >=
+  /// target_reps`.
   RoutineExercise applyTo(RoutineExercise item) => switch (kind) {
         RoutineChangeKind.setCount => item.copyWith(targetSets: to),
         RoutineChangeKind.warmups => item.copyWith(warmupSets: to),
@@ -202,7 +377,27 @@ class RoutineChange {
                 setRestOverrides: toRest!.overrides,
                 nextRestSeconds: () => toRest!.nextSeconds,
               ),
-        RoutineChangeKind.target => item.copyWith(targetReps: toReps, targetWeight: toWeightKg),
+        RoutineChangeKind.target => item.copyWith(
+            targetReps: toReps,
+            targetWeight: toWeightKg,
+            targetRepsMax: item.hasRange ? null : () => null,
+          ),
+        RoutineChangeKind.replace => item.copyWith(
+            exerciseId: replacedBy,
+            targetReps: toReps,
+            targetWeight: toWeightKg,
+            // A time target has no rep range.
+            targetRepsMax: toReps == 0 || !item.hasRange ? () => null : null,
+            targetDurationSeconds: () => toDurationSeconds,
+            targetDistanceM: () => toDistanceM,
+            trainingMaxKg: () => toTrainingMaxKg,
+            setPlan: switch (item.setPlan) {
+              final plan? when plan.usesTrainingMax && toTrainingMaxKg == null => () => SetPlan([
+                    for (final s in plan.sets) PlannedSet(reps: s.reps, amrap: s.amrap),
+                  ]),
+              _ => null,
+            },
+          ),
         RoutineChangeKind.added || RoutineChangeKind.order => item,
       };
 }
@@ -211,9 +406,10 @@ class RoutineChange {
 /// workout differs from its routine, worked out once for the summary.
 ///
 /// It covers set counts, warm-ups, targets (the most frequent working
-/// weight × reps), rest, and exercises added. **Skipped exercises are
-/// always kept**, untouched: an exercise with no working set logged is
-/// listed in [skipped] and nothing about it changes.
+/// weight × reps), rest, exercises added, the order, and an exercise
+/// switched for another ("Replace exercise", roadmap §4.9). **Skipped
+/// exercises are always kept**, untouched: an exercise with no working set
+/// logged is listed in [skipped] and nothing about it changes.
 ///
 /// Applied in one transaction ([RoutineStore.save], which keeps every item
 /// id), against the routine as it is when applied.
@@ -231,6 +427,20 @@ class RoutineChangeSet {
 
   bool get isEmpty => changes.isEmpty;
 
+  /// This change set without the derived target changes
+  /// ([RoutineChangeKind.target]) of [itemIds]: the summary applies those
+  /// items' targets itself when progression applies itself
+  /// (`Feature.autoApplyProgression`, roadmap §4.4), so a second, older
+  /// weight isn't offered beside it.
+  RoutineChangeSet withoutTargets(Set<String> itemIds) => RoutineChangeSet._(
+        routine: routine,
+        changes: [
+          for (final c in changes)
+            if (c.kind != RoutineChangeKind.target || !itemIds.contains(c.itemId)) c,
+        ],
+        skipped: skipped,
+      );
+
   /// What starts ticked: the lifter's own edits.
   Set<String> get defaultSelection => {
         for (final c in changes)
@@ -241,6 +451,15 @@ class RoutineChangeSet {
   /// these are. [plan] is the workout's tables at the finish; without it
   /// only the sets count, so a planned set never logged reads as skipped,
   /// not removed. [restFor] is the rest of an exercise added without one.
+  ///
+  /// An item switched for another exercise ([plan]'s cards for it: its own,
+  /// switched before its first set, and those that took over after sets,
+  /// [SessionPlan.standInsFor]) is one item: the working sets of all its
+  /// cards count toward its set count, and the exercise it ended on is
+  /// offered in its place ([RoutineChangeKind.replace], ticked: the lifter
+  /// chose it) at today's weight × reps on it, with no target change of
+  /// its own. Not when that exercise is another item's already: a routine
+  /// doesn't get an exercise twice that way.
   static RoutineChangeSet compute({
     required Routine routine,
     required List<RoutineExercise> items,
@@ -253,26 +472,45 @@ class RoutineChangeSet {
     for (final s in sets) {
       byExercise.putIfAbsent(s.exerciseId, () => []).add(s);
     }
+    List<SetEntry> setsFor(String exerciseId) => byExercise[exerciseId] ?? const <SetEntry>[];
+    int workingOf(String exerciseId) => setsOf(setsFor(exerciseId), (t) => t.countsTowardTarget);
+
     final ordered = [...items]..sort((a, b) => a.orderInRoutine.compareTo(b.orderInRoutine));
+    final inRoutine = {for (final i in items) i.exerciseId};
     final changes = <RoutineChange>[];
     final skipped = <RoutineExercise>[];
+    // Exercises whose sets an item has taken: its own, and those switched
+    // in for it.
     final claimed = <String>{};
     for (final item in ordered) {
       // The same exercise twice: its sets are the first one's (sets carry
       // no item until P7's `occurrence`), and the copy is left as it is.
-      if (!claimed.add(item.exerciseId)) continue;
-      final mine = byExercise[item.exerciseId] ?? const <SetEntry>[];
-      final working = setsOf(mine, (t) => t.countsTowardTarget);
+      // Likewise an item whose exercise an earlier one was switched to.
+      if (claimed.contains(item.exerciseId)) continue;
+      final planned = plan?.forItem(item.id);
+      // Its cards today, in order: its own, then those that took over. A
+      // card switched to an exercise an earlier item has is that item's.
+      final cards = [
+        for (final p in [?planned, ...?plan?.standInsFor(item.id)])
+          if (p.exerciseId == item.exerciseId || !claimed.contains(p.exerciseId)) p,
+      ];
+      final exerciseIds = {item.exerciseId, for (final p in cards) p.exerciseId};
+      claimed.addAll(exerciseIds);
+      final working = exerciseIds.fold(0, (n, id) => n + workingOf(id));
       if (working == 0) {
         skipped.add(item);
         continue;
       }
-      final warmups = setsOf(mine, (t) => t == SetType.warmup);
-      final planned = plan?.forItem(item.id);
+      final own = cards.where((p) => identical(p, planned)).firstOrNull;
+      final warmups = setsOf(setsFor(own?.exerciseId ?? item.exerciseId), (t) => t == SetType.warmup);
 
       // Without the tables, a planned set not logged is a set skipped
-      // today, not one taken out of the routine: only more can show.
-      final todayWorking = math.max(planned?.workingRows ?? item.targetSets, working);
+      // today, not one taken out of the routine: only more can show. With
+      // them, each card's rows (the item's own card closed when another
+      // took over, so its rows left are the replacement's).
+      final todayWorking = cards.isEmpty
+          ? math.max(item.targetSets, working)
+          : cards.fold(0, (n, p) => n + math.max(p.workingRows, workingOf(p.exerciseId)));
       if (todayWorking != item.targetSets) {
         changes.add(RoutineChange._(
           kind: RoutineChangeKind.setCount,
@@ -284,7 +522,7 @@ class RoutineChangeSet {
         ));
       }
       final todayWarmups = math.min(
-          math.max(planned?.warmupRows ?? item.warmupSets, warmups), RoutineExercise.maxWarmupSets);
+          math.max(own?.warmupRows ?? item.warmupSets, warmups), RoutineExercise.maxWarmupSets);
       if (todayWarmups != item.warmupSets) {
         changes.add(RoutineChange._(
           kind: RoutineChangeKind.warmups,
@@ -295,10 +533,40 @@ class RoutineChangeSet {
           to: todayWarmups,
         ));
       }
-      final target = todaysTarget(mine);
-      // A day of holds or runs (no reps) has no weight × reps to propose;
-      // 0 reps on a reps target would break the item's metric CHECK.
-      if (target != null && target.reps > 0) {
+      // The exercise the item ended on, when another: in its place, at
+      // today's numbers on it (once done; a rep range keeps its reps). A
+      // day without reps on it (a hold or a run, schema v6) is planned by
+      // its time and distance once the workout can log them ([TimedSets]);
+      // until then it isn't offered, as 0 reps on a reps target would break
+      // the item's metric CHECK.
+      final last = cards.lastOrNull?.exerciseId;
+      final switchedTo = last != null && last != item.exerciseId && !inRoutine.contains(last) ? last : null;
+      final onIt = switchedTo == null ? null : todaysTarget(setsFor(switchedTo));
+      final timedOnIt = onIt == null || onIt.reps > 0 || !TimedSets.enabled
+          ? null
+          : todaysTimedTarget(setsFor(switchedTo!));
+      if (switchedTo != null && onIt != null && (onIt.reps > 0 || timedOnIt != null)) {
+        changes.add(RoutineChange._(
+          kind: RoutineChangeKind.replace,
+          exerciseId: item.exerciseId,
+          itemId: item.id,
+          explicit: true,
+          replacedBy: switchedTo,
+          fromReps: item.targetReps,
+          toReps: timedOnIt != null
+              ? 0
+              : item.hasRange
+                  ? item.targetReps
+                  : onIt.reps,
+          fromWeightKg: item.targetWeight,
+          toWeightKg: onIt.weightKg,
+          toDurationSeconds: timedOnIt?.durationSeconds,
+          toDistanceM: timedOnIt?.distanceM,
+          toTrainingMaxKg: trainingMaxOn(item, setsFor(switchedTo)),
+        ));
+      } else if (todaysTarget(setsFor(item.exerciseId)) case final target? when target.reps > 0) {
+        // (A day of holds or runs, no reps, has no weight × reps to
+        // propose: 0 reps on a reps target would break the metric CHECK.)
         // A rep range keeps its reps; only the weight can move.
         final reps = item.hasRange ? item.targetReps : target.reps;
         final moved = (target.weightKg - item.targetWeight).abs() > PrService.epsilonKg;
@@ -317,7 +585,7 @@ class RoutineChangeSet {
       }
       if (planned != null) {
         // The workout's whole plan, or its rest after each set over the
-        // routine's other values.
+        // routine's other values: the item's own card's.
         final today = planned.rest ?? item.rest.withSet(1, RestLimits.clamp(planned.restSeconds));
         if (restDiffers(item, today, todayWorking)) {
           changes.add(RoutineChange._(
@@ -335,28 +603,29 @@ class RoutineChangeSet {
     }
 
     // Exercises the routine doesn't have, in the order the workout had
-    // them; only those with a working set logged.
-    final inRoutine = {for (final i in items) i.exerciseId};
+    // them; only those with a working set logged. One switched in for an
+    // item is that item's, not an addition.
     final order = <String>[
       ...?plan?.exercises.map((e) => e.exerciseId),
       ...exercisesInOrder(sets),
     ];
     final seen = <String>{};
+    final addedIds = <String, String>{};
     var position = items.fold(-1, (m, i) => math.max(m, i.orderInRoutine)) + 1;
     for (final id in order) {
-      if (inRoutine.contains(id) || !seen.add(id)) continue;
-      final mine = byExercise[id] ?? const <SetEntry>[];
+      if (inRoutine.contains(id) || claimed.contains(id) || !seen.add(id)) continue;
       final item = _itemFrom(
         id: (newId ?? _newId)(),
         routineId: routine.id,
         exerciseId: id,
-        sets: mine,
+        sets: setsFor(id),
         order: position,
         restSeconds: plan?.forExercise(id)?.restSeconds ?? restFor(id),
         needsWorkingSet: true,
       );
       if (item == null) continue;
       position++;
+      addedIds[id] = item.id;
       changes.add(RoutineChange._(
         kind: RoutineChangeKind.added,
         exerciseId: id,
@@ -366,37 +635,48 @@ class RoutineChangeSet {
     }
 
     // The order the workout had them in, when the lifter changed it: the
-    // routine's exercises and those it would add, as the tables stood.
+    // routine's exercises and those it would add, as the tables stood. By
+    // item, so a switched item keeps its place whichever exercise it ends
+    // up with.
     if (plan != null) {
-      final added = {
-        for (final c in changes)
-          if (c.kind == RoutineChangeKind.added) c.exerciseId,
-      };
+      final byId = {for (final i in items) i.id: i};
       final firstOf = <String, RoutineExercise>{};
       for (final item in ordered) {
         firstOf.putIfAbsent(item.exerciseId, () => item);
       }
-      final workout = <String>[
-        for (final e in plan.exercises)
-          if ((e.itemId != null && firstOf[e.exerciseId]?.id == e.itemId) ||
-              (e.itemId == null && added.contains(e.exerciseId)))
-            e.exerciseId,
-      ];
+      // A card's place: its item's (the first copy of an exercise), none
+      // for a card that took over from an item (the item's own card has
+      // the place), or the item it would add.
+      String? placeOf(PlannedExercise e) {
+        final item = byId[e.itemId];
+        if (item != null) return identical(firstOf[item.exerciseId], item) ? item.id : null;
+        if (byId.containsKey(e.replaces)) return null;
+        return addedIds[e.exerciseId];
+      }
+
+      final workout = <({String id, String exerciseId})>[];
+      final placed = <String>{};
+      for (final e in plan.exercises) {
+        final id = placeOf(e);
+        if (id != null && placed.add(id)) workout.add((id: id, exerciseId: e.exerciseId));
+      }
       // As it would be without the change: the routine's order, the
       // added exercises at the end.
-      final kept = workout.toSet();
+      final added = addedIds.values.toSet();
       final asIs = [
         for (final item in ordered)
-          if (identical(firstOf[item.exerciseId], item) && kept.contains(item.exerciseId)) item.exerciseId,
-        for (final id in workout)
-          if (added.contains(id)) id,
+          if (identical(firstOf[item.exerciseId], item) && placed.contains(item.id)) item.id,
+        for (final w in workout)
+          if (added.contains(w.id)) w.id,
       ];
-      if (!listEquals(workout, asIs)) {
+      final ids = [for (final w in workout) w.id];
+      if (!listEquals(ids, asIs)) {
         changes.add(RoutineChange._(
           kind: RoutineChangeKind.order,
           exerciseId: '',
           explicit: true,
-          order: workout,
+          order: [for (final w in workout) w.exerciseId],
+          orderIds: ids,
         ));
       }
     }
@@ -406,30 +686,33 @@ class RoutineChangeSet {
   /// [current] (the routine's items now) with the [selected] changes made.
   /// Items keep their ids and order; skipped and unselected ones are
   /// unchanged. Added exercises go at the end. A change for an item that
-  /// is gone (edited in the builder meanwhile) is dropped.
+  /// is gone (edited in the builder meanwhile) is dropped, and so is a
+  /// replacement by an exercise the routine has in another item by now.
   List<RoutineExercise> apply(List<RoutineExercise> current, Set<String> selected) {
     final chosen = [
       for (final c in changes)
         if (selected.contains(c.id)) c,
     ];
-    final out = [
-      for (final item in current)
-        chosen.where((c) => c.itemId == item.id).fold(item, (i, c) => c.applyTo(i)),
-    ];
     final have = {for (final i in current) i.exerciseId};
+    bool applies(RoutineChange c, RoutineExercise item) =>
+        c.itemId == item.id &&
+        (c.kind != RoutineChangeKind.replace || c.replacedBy == item.exerciseId || !have.contains(c.replacedBy));
+    final out = [
+      for (final item in current) chosen.where((c) => applies(c, item)).fold(item, (i, c) => c.applyTo(i)),
+    ];
     var next = current.fold(-1, (m, i) => math.max(m, i.orderInRoutine)) + 1;
     for (final c in chosen) {
       final added = c.added;
       if (c.kind != RoutineChangeKind.added || added == null || !have.add(added.exerciseId)) continue;
       out.add(added.copyWith(routineId: routine.id, orderInRoutine: next++));
     }
-    final order = chosen.where((c) => c.kind == RoutineChangeKind.order).firstOrNull?.order;
+    final order = chosen.where((c) => c.kind == RoutineChangeKind.order).firstOrNull?.orderIds;
     return order == null ? out : _reordered(out, order);
   }
 
-  /// [items] with those in [order] (exercise ids) in that order. The
-  /// others (skipped, or a second copy of an exercise) keep their place
-  /// after the item they followed. Positions are 0..n-1 again.
+  /// [items] with those in [order] (item ids) in that order. The others
+  /// (skipped, or a second copy of an exercise) keep their place after the
+  /// item they followed. Positions are 0..n-1 again.
   static List<RoutineExercise> _reordered(List<RoutineExercise> items, List<String> order) {
     final sorted = [...items]..sort((a, b) => a.orderInRoutine.compareTo(b.orderInRoutine));
     final rank = <String, int>{};
@@ -440,8 +723,8 @@ class RoutineChangeSet {
     final keys = <RoutineExercise, double>{};
     var last = -1.0;
     for (final item in sorted) {
-      final r = rank[item.exerciseId];
-      if (r != null && placed.add(item.exerciseId)) {
+      final r = rank[item.id];
+      if (r != null && placed.add(item.id)) {
         last = r.toDouble();
         keys[item] = last;
       } else {
@@ -577,6 +860,21 @@ class RoutineChangeSet {
       targetDurationSeconds: timed?.durationSeconds,
       targetDistanceM: timed?.distanceM,
     );
+  }
+
+  /// A training max for [item]'s set plan on another exercise, from
+  /// [sets] (today's on it): the heaviest working set done, as the plan's
+  /// top percentage (5/3/1's 85% set), to the hundredth of a kilogram. Null
+  /// for an item whose plan has no percentages, and with no weight done.
+  static double? trainingMaxOn(RoutineExercise item, Iterable<SetEntry> sets) {
+    final plan = item.setPlan;
+    if (plan == null || !plan.usesTrainingMax) return null;
+    final top = plan.sets.fold(0.0, (p, s) => math.max(p, s.percent ?? 0));
+    final heaviest = sets
+        .where((s) => s.setType.countsTowardTarget)
+        .fold(0.0, (w, s) => math.max(w, s.actualWeight));
+    if (top <= 0 || heaviest <= 0) return null;
+    return (heaviest * 100 / top * 100).round() / 100;
   }
 
   /// The day's timed target for an exercise logged without reps (a hold, a

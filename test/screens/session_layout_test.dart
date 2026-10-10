@@ -2,11 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
+import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/services/session_planner.dart';
 import 'package:workout_tracker/state/active_session_controller.dart';
 import 'package:workout_tracker/widgets/rest_timer_bar.dart';
+import 'package:workout_tracker/widgets/session/exercise_card.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
 
 import '../support/fonts.dart';
@@ -27,11 +32,14 @@ void main() {
   }
 
   /// The set table's rows wholly on screen above the bottom glass, logged
-  /// or not (each row's SET cell).
+  /// or not (each row's SET cell; a Beginner's isn't a button, and a
+  /// record's reads as one).
   int rowsInView(WidgetTester tester) {
     final dockTop = tester.getTopLeft(find.byType(DockSurface)).dy;
     var n = 0;
-    for (final cell in find.bySemanticsLabel(RegExp(r'^Set \d+, normal\. Change set type$')).evaluate()) {
+    for (final cell in find
+        .bySemanticsLabel(RegExp(r'^Set \d+, (normal|personal record)(\. Change set type)?$'))
+        .evaluate()) {
       final box = cell.renderObject! as RenderBox;
       final rect = box.localToGlobal(Offset.zero) & box.size;
       if (rect.top >= 0 && rect.bottom <= dockTop) n++;
@@ -175,6 +183,101 @@ void main() {
     });
   });
 
+  /// Back Squat [kg] × 5 for each of [sets] sets, three days ago.
+  Future<void> squatHistory(AppHarness app, {int sets = 8, double kg = 100}) async {
+    final start = DateTime.now().subtract(const Duration(days: 3));
+    await app.sessions.insertSession(WorkoutSession(id: 'past', date: start, durationSeconds: 0));
+    for (var i = 0; i < sets; i++) {
+      await app.sessions.insertSet(SetEntry(
+        id: 'past-$i',
+        sessionId: 'past',
+        exerciseId: 'seed-back-squat',
+        actualReps: 5,
+        actualWeight: kg,
+        setNumber: i + 1,
+        loggedAt: start.add(Duration(minutes: 3 * i)),
+      ));
+    }
+    await app.sessions.finishSession('past', 3600, start.add(const Duration(hours: 1)));
+  }
+
+  /// Back Squat 8 × 5, linear (an Intermediate's program names its rule).
+  final eightSquats = testRoutineItems.single.copyWith(targetSets: 8, progression: () => ProgressionRule.linear);
+
+  // Progression (roadmap §4.7 "UI"): the chip takes the target's place in
+  // the header's second line, so it costs no set row.
+  testWidgets("360×640 with real insets: an Intermediate's suggestion chip costs no row: 5 idle, 4 resting",
+      (tester) async {
+    phoneInsets(tester);
+    final s = await pumpSession(tester,
+        size: small, items: [eightSquats, twoExercises.last], beforeStart: squatHistory);
+    // The merge of main into p5b: one line, never "Try 105 kg / × 5 (+5)"
+    // split over two; on a 360 dp phone beside "Rest 1:30" that is the short
+    // form (the reps are the rows'), its number whole.
+    expect(find.text('Try 105 kg'), findsOneWidget, reason: "the chip's one line on a 360 dp phone");
+    expect(find.textContaining('\n'), findsNothing, reason: 'no two-line chip');
+    expectOnScreen(tester, find.text('Use'), 'Use');
+    final use = tester.getSize(find.ancestor(of: find.text('Use'), matching: find.byType(InkWell)).first);
+    expect(use.width >= 48 && use.height >= 48, isTrue, reason: 'Use is $use');
+    expect(rowsInView(tester), greaterThanOrEqualTo(5), reason: 'idle');
+
+    await tester.tap(find.text('Use'));
+    await tester.pump();
+    expect(find.text('↑ 5 kg\nWhy?'), findsOneWidget, reason: 'beside Undo, on two lines');
+    expect(rowsInView(tester), greaterThanOrEqualTo(5), reason: 'the chip as applied');
+    await tester.tap(find.text('Log set 1'));
+    await tester.pump();
+    expect(rowsInView(tester), greaterThanOrEqualTo(4), reason: 'resting');
+    expectOnScreen(tester, find.bySemanticsLabel('Mark set 2 done').first, 'the current row, resting');
+    s.rest.skip();
+  });
+
+  // A Beginner's form cue is a short line with nothing to tap ("More tips"
+  // is in the ⋮ sheet), tucked under the header's 48 dp line: the card is
+  // a few dp taller, not a set row (§7.6, the same budget as above).
+  testWidgets("360×640 with real insets: a Beginner's cue and chip cost no row: 5 idle, 4 resting",
+      (tester) async {
+    phoneInsets(tester);
+    final s = await pumpSession(tester,
+        size: small,
+        prefs: {'training.level': 'beginner'},
+        items: [eightSquats, twoExercises.last],
+        beforeStart: squatHistory);
+    expect(find.text('↑ 5 kg · Why?'), findsOneWidget, reason: 'the whole chip, "Why?" too');
+    expectOnScreen(tester, find.text('Brace, sit down between your heels, then drive up.'), 'the cue');
+    expect(rowsInView(tester), greaterThanOrEqualTo(5), reason: 'idle');
+    expectOnScreen(tester, find.text('Undo'), 'Undo');
+    await tester.tap(find.text('Log set 1'));
+    await tester.pump();
+    expect(rowsInView(tester), greaterThanOrEqualTo(4), reason: 'resting');
+    expectOnScreen(tester, find.bySemanticsLabel('Mark set 2 done').first, 'the current row, resting');
+    s.rest.skip();
+  });
+
+  testWidgets(
+      "360×640 with real insets: a Beginner's first workout, cue and \"First time?\": "
+      'all 3 sets of Leg Press idle, the current row resting', (tester) async {
+    phoneInsets(tester);
+    final s = await pumpSession(tester,
+        size: small,
+        prefs: {'training.level': 'beginner'},
+        librarySeed: bundledLibrary,
+        items: [
+          twoExercises.last.copyWith(
+              orderInRoutine: 0, targetRepsMax: () => 12, progression: () => ProgressionRule.doubleProgression),
+        ]);
+    await tester.pumpAndSettle();
+    expect(find.text("First time? See how it's done"), findsOneWidget);
+    // Calibration's whole instruction on a machine, on two lines.
+    expect(find.text('Pick a weight or pin\nyou can do 12 times.'), findsOneWidget);
+    expect(rowsInView(tester), 3, reason: 'idle');
+    await tester.tap(find.text('Log set 1'));
+    await tester.pump();
+    expectOnScreen(tester, find.bySemanticsLabel('Mark set 2 done').first, 'the current row, resting');
+    expect(tester.getRect(find.byType(LogSetButton)).bottom, lessThanOrEqualTo(small.height - 16));
+    s.rest.skip();
+  });
+
   testWidgets('when an exercise is done, the next one scrolls into view with the focus',
       (tester) async {
     final s = await pumpSession(tester, size: small, items: [
@@ -257,5 +360,140 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Got it'), findsOneWidget);
     // A RenderFlex overflow anywhere would have failed the test by now.
+  });
+
+  // The suggestion chip and a Beginner's cue at large text: the chip drops
+  // to a line of its own rather than clip, and the cue stays one line.
+  for (final level in ExperienceLevel.values) {
+    testWidgets('nothing overflows at TextScaler 2.0 with the chip (and the cue), ${level.name}', (tester) async {
+      final app = await pumpApp(tester,
+          size: small, prefs: {'training.level': level.name, 'training.flag.formCues': true});
+      final items = [eightSquats.copyWith(targetSets: 3), twoExercises.last];
+      await app.routines.save(testRoutine, items);
+      await squatHistory(app, sets: 3);
+      final settings = app.training.progressionSettings(app.settings.unit);
+      final c = await ActiveSessionController.start(
+        repo: app.sessions,
+        routine: testRoutine,
+        items: items,
+        library: app.library.byId,
+        plans: await SessionPlanner.load(app.sessions, items: items, library: app.library.byId, settings: settings),
+        progression: settings,
+      );
+      expect(c.exercises.first.progression, isNotNull);
+      Navigator.of(tester.element(find.byType(MainShell)))
+          .push(MaterialPageRoute<void>(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2.0)),
+              child: ActiveSessionScreen(controller: c),
+            ),
+          ))
+          .ignore();
+      await tester.pumpAndSettle();
+      expect(find.text(level == ExperienceLevel.beginner ? 'Undo' : 'Use'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'^Form tip: ')), findsWidgets);
+      final list = tester.state<ScrollableState>(
+          find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)));
+      list.position.jumpTo(list.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(find.text('Discard workout'), findsOneWidget);
+      // A RenderFlex overflow anywhere would have failed the test by now.
+    });
+  }
+
+  // The merge of main into p5b (the device check at 440 dp): a suggestion
+  // to try ("Try 95 kg × 7 · Use") never splits its weight and reps over
+  // two lines beside the rest row. Its chip is one line (the sentence, or
+  // the plan alone, or the short form), at every width and text scale,
+  // with Use a 48 dp target and nothing clipped.
+  group("the suggestion chip's numbers stay on one line", () {
+    /// Barbell Bench Press 4 × 6–8 at 95 kg after 2 warm-ups (the demo's
+    /// Push Day): the next set is a warm-up, so the rest row reads "Rest
+    /// 1:00 · next set".
+    const bench = RoutineExercise(
+      id: 'item-bench',
+      routineId: 'routine-legs',
+      exerciseId: 'seed-bench-press',
+      targetSets: 4,
+      targetReps: 6,
+      targetRepsMax: 8,
+      targetWeight: 95,
+      orderInRoutine: 0,
+      restSeconds: 180,
+      warmupSets: 2,
+      progression: ProgressionRule.doubleProgression,
+    );
+
+    Future<void> benchHistory(AppHarness app) async {
+      final start = DateTime.now().subtract(const Duration(days: 3));
+      await app.sessions.insertSession(WorkoutSession(id: 'past', date: start, durationSeconds: 0));
+      for (var i = 0; i < 4; i++) {
+        await app.sessions.insertSet(SetEntry(
+          id: 'past-$i',
+          sessionId: 'past',
+          exerciseId: 'seed-bench-press',
+          actualReps: 6,
+          actualWeight: 95,
+          setNumber: i + 1,
+          loggedAt: start.add(Duration(minutes: 3 * i)),
+        ));
+      }
+      await app.sessions.finishSession('past', 3600, start.add(const Duration(hours: 1)));
+    }
+
+    for (final size in const [Size(440, 956), Size(402, 874), Size(360, 640)]) {
+      for (final scale in const [1.0, 1.3, 2.0]) {
+        testWidgets('${size.width.round()} dp at text scale $scale', (tester) async {
+          final app = await pumpApp(tester, size: size, prefs: {'training.level': 'intermediate'});
+          final items = [bench, twoExercises.last.copyWith(orderInRoutine: 1)];
+          await app.routines.save(testRoutine, items);
+          await benchHistory(app);
+          final settings = app.training.progressionSettings(app.settings.unit);
+          final c = await ActiveSessionController.start(
+            repo: app.sessions,
+            routine: testRoutine,
+            items: items,
+            library: app.library.byId,
+            plans: await SessionPlanner.load(app.sessions, items: items, library: app.library.byId, settings: settings),
+            progression: settings,
+          );
+          Navigator.of(tester.element(find.byType(MainShell)))
+              .push(MaterialPageRoute<void>(
+                builder: (context) => MediaQuery(
+                  data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+                  child: ActiveSessionScreen(controller: c),
+                ),
+              ))
+              .ignore();
+          await tester.pumpAndSettle();
+
+          final chip = find.byWidgetPredicate((w) => w is Text && (w.data?.startsWith('Try ') ?? false));
+          expect(chip, findsOneWidget);
+          final text = tester.widget<Text>(chip);
+          expect(text.data, isNot(contains('\n')), reason: 'never on two lines');
+          expect(text.maxLines, 1);
+          expect(tester.renderObject<RenderParagraph>(chip).didExceedMaxLines, isFalse,
+              reason: '"${text.data}" is whole');
+          expect(text.data, anyOf('Try 95 kg × 7 (+1 rep a set)', 'Try 95 kg × 7', 'Try +1 rep'));
+          final use = tester.getSize(find.ancestor(of: find.text('Use'), matching: find.byType(InkWell)).first);
+          expect(use.width >= 48 && use.height >= 48, isTrue, reason: 'Use is $use');
+          final words = tester.getSize(find.ancestor(of: chip, matching: find.byType(InkWell)).first);
+          expect(words.height, greaterThanOrEqualTo(48), reason: 'the words open Why?');
+          // Beside the rest row (no set row spent), its plan whole, at 100%
+          // and, from 400 dp, at 1.3×; at larger text on a narrower phone it
+          // may take a line of its own rather than clip (P5b's rule).
+          final rest = find
+              .descendant(
+                  of: find.byType(SessionExerciseCard).first, matching: find.byIcon(Icons.hourglass_bottom_rounded))
+              .first;
+          final beside = (tester.getCenter(chip).dy - tester.getCenter(rest).dy).abs() < 4;
+          if (scale == 1.0 || (scale <= 1.3 && size.width >= 400)) {
+            expect(beside, isTrue, reason: 'on the rest row\'s line');
+            expect(text.data, contains('95 kg × 7'), reason: 'the plan itself, the rest row giving up its note');
+          }
+          // A RenderFlex overflow anywhere would have failed the test by now.
+        });
+      }
+    }
   });
 }

@@ -63,6 +63,12 @@ void main() {
         ['none', 'linear', 'double', 'rpe', 'top_set']);
     expect(ProgressionRule.fromDbName('double'), ProgressionRule.doubleProgression);
     expect(ProgressionRule.fromDbName('doubleProgression'), isNull);
+    // Roadmap §4.11: a stored rule this build doesn't know is none; no
+    // value follows the level.
+    expect(ProgressionRule.fromStored('top_set'), ProgressionRule.topSet);
+    expect(ProgressionRule.fromStored('wave'), ProgressionRule.none);
+    expect(ProgressionRule.fromStored(3), ProgressionRule.none);
+    expect(ProgressionRule.fromStored(null), isNull);
   });
 
   group('Exercise', () {
@@ -318,8 +324,10 @@ void main() {
       expect((old.targetRepsMax, old.progression, old.warmupSets, old.nextRestSeconds),
           (null, null, 0, null));
       expect(old.setRestOverrides, isEmpty);
-      expect(RoutineExercise.fromMap({...old.toMap(), 'progression': 'mystery'}).progression,
-          isNull);
+      // An unknown rule is none (roadmap §4.11), and saves as none.
+      final unknown = RoutineExercise.fromMap({...old.toMap(), 'progression': 'mystery'});
+      expect(unknown.progression, ProgressionRule.none);
+      expect(unknown.toMap()['progression'], 'none');
     });
   });
 

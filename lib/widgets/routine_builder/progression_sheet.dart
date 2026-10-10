@@ -1,0 +1,264 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../models/exercise.dart';
+import '../../models/experience_level.dart';
+import '../../services/progression_service.dart';
+import '../../state/routine_item_draft.dart';
+import '../../state/training_profile.dart';
+import '../../theme/app_palette.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/units.dart';
+import '../buttons.dart';
+import '../common.dart';
+
+/// What the builder calls an item's rule (levels doc §9.4's picker): Auto
+/// is no rule of its own, the lifter's level's when it runs.
+String progressionRuleName(ProgressionRule? rule) => switch (rule) {
+      null => 'Auto',
+      ProgressionRule.linear => 'Linear',
+      ProgressionRule.doubleProgression => 'Rep range',
+      ProgressionRule.rpe => 'RPE',
+      ProgressionRule.topSet => 'Top set',
+      ProgressionRule.none => 'Off',
+    };
+
+/// What [rule] does, in a sentence.
+String progressionRuleDetail(ProgressionRule rule) => switch (rule) {
+      ProgressionRule.linear => 'Adds weight each workout you get every rep.',
+      ProgressionRule.doubleProgression => 'Adds reps up to the top of the range, then weight.',
+      ProgressionRule.rpe => 'Moves the weight by how hard your hardest set felt.',
+      ProgressionRule.topSet => 'Works as RPE for now.',
+      ProgressionRule.none => 'No suggestions for this exercise.',
+    };
+
+/// The rule and the target RPE on one line: "RPE @ 8", "Auto".
+String progressionSummary(ProgressionRule? rule, double? targetRpe) =>
+    targetRpe == null ? progressionRuleName(rule) : '${progressionRuleName(rule)} @ ${formatNumber(targetRpe)}';
+
+/// [progressionSummary] for a screen reader: "RPE, target RPE 8".
+String spokenProgression(ProgressionRule? rule, double? targetRpe) => targetRpe == null
+    ? progressionRuleName(rule)
+    : '${progressionRuleName(rule)}, target RPE ${formatNumber(targetRpe)}';
+
+/// The rule [draft] follows with no rule of its own, at the lifter's level
+/// now (`ProgressionService.resolveRule`, §4.4).
+ProgressionRule autoRuleOf(RoutineItemDraft draft, Exercise exercise, TrainingProfile training) =>
+    ProgressionService.resolveRule(
+      item: draft.target.copyWith(progression: () => null),
+      exercise: exercise,
+      level: training.effectiveLevel,
+      suggestOwnRoutines: training.suggestOwnRoutines,
+    );
+
+/// Whether [draft]'s rule moves it differently from Auto: what a card that
+/// can't change it (no `builderAdvanced`) still shows, read-only.
+bool hasOwnRule(RoutineItemDraft draft, Exercise exercise, TrainingProfile training) {
+  final rule = draft.rule;
+  if (rule == null) return false;
+  final effective = rule == ProgressionRule.topSet ? ProgressionRule.rpe : rule;
+  return effective != autoRuleOf(draft, exercise, training);
+}
+
+/// The target RPEs the sheet offers: 5 to 10 in half steps.
+const targetRpeChoices = [5.0, 5.5, 6.0, 6.5, 7.0, 7.5, 8.0, 8.5, 9.0, 9.5, 10.0];
+
+/// The builder card's Progression sheet (roadmap §4.3's `builderAdvanced`,
+/// levels doc §9.4): how [exercise]'s targets move, Auto (the lifter's
+/// level's rule), Linear, Rep range, RPE or Off, and its target RPE, none or
+/// 5 to 10 in half steps. Every change goes into [draft] at once, as the
+/// rest sheet's do.
+Future<void> showProgressionSheet(BuildContext context, RoutineItemDraft draft, {required Exercise exercise}) =>
+    showGlassSheet<void>(
+      context,
+      builder: (_) => _ProgressionSheet(draft: draft, exercise: exercise),
+    );
+
+class _ProgressionSheet extends StatelessWidget {
+  const _ProgressionSheet({required this.draft, required this.exercise});
+  final RoutineItemDraft draft;
+  final Exercise exercise;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final training = context.watch<TrainingProfile>();
+    return ListenableBuilder(
+      listenable: draft,
+      builder: (context, _) {
+        final auto = autoRuleOf(draft, exercise, training);
+        final autoDetail = auto == ProgressionRule.none
+            ? "Your level's choice: no suggestions on routines you make."
+            : "Your level's choice: ${progressionRuleName(auto)}. ${progressionRuleDetail(auto)}";
+        Widget option(ProgressionRule? rule, String detail) => _RuleOption(
+              title: progressionRuleName(rule),
+              detail: detail,
+              checked: draft.rule == rule,
+              onTap: () => draft.setRule(rule),
+            );
+        final rpe = draft.targetRpe;
+        return SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Progression', style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 2),
+              Text(exercise.name, style: context.secondaryText),
+              const SizedBox(height: AppSpacing.md),
+              option(null, autoDetail),
+              for (final rule in [
+                ProgressionRule.linear,
+                ProgressionRule.doubleProgression,
+                ProgressionRule.rpe,
+                // Kept as it is, but not offered (P9's strength wave).
+                if (draft.rule == ProgressionRule.topSet) ProgressionRule.topSet,
+                ProgressionRule.none,
+              ])
+                option(rule, progressionRuleDetail(rule)),
+              const SizedBox(height: AppSpacing.lg),
+              Semantics(
+                header: true,
+                child: const Text('Target RPE', style: TextStyle(fontWeight: FontWeight.w600)),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  for (final v in [null, ...targetRpeChoices])
+                    Semantics(
+                      label: v == null ? 'No target RPE' : 'Target RPE ${formatNumber(v)}',
+                      excludeSemantics: true,
+                      inMutuallyExclusiveGroup: true,
+                      selected: rpe == v,
+                      button: true,
+                      onTap: () => draft.setTargetRpe(v),
+                      child: GlassChip(
+                        label: v == null ? 'None' : formatNumber(v),
+                        selected: rpe == v,
+                        onTap: () => draft.setTargetRpe(v),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                'RPE aims for it (8 with none). Rep range adds weight only when your sets felt this '
+                'hard or easier (9 with none).',
+                style: TextStyle(color: p.textSecondary, fontSize: 13),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              PrimaryButton(label: 'Done', onPressed: () => Navigator.pop(context)),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// One rule, a radio row (one rule per exercise), 56 dp or more.
+class _RuleOption extends StatelessWidget {
+  const _RuleOption({required this.title, required this.detail, required this.checked, required this.onTap});
+  final String title;
+  final String detail;
+  final bool checked;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Semantics(
+      inMutuallyExclusiveGroup: true,
+      checked: checked,
+      button: true,
+      label: '$title. $detail',
+      onTap: onTap,
+      excludeSemantics: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadii.sm),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title,
+                            style: TextStyle(fontSize: 16, fontWeight: checked ? FontWeight.w700 : FontWeight.w500)),
+                        const SizedBox(height: 2),
+                        Text(detail, style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                      ],
+                    ),
+                  ),
+                  if (checked) Icon(Icons.check_rounded, color: p.selectionEdge),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// What a card's read-only rule opens without `builderAdvanced` (a
+/// Beginner's default; roadmap §4.1 rule 3, §4.11 "Beginner opens a routine
+/// with … an RPE rule": read-only, saved unchanged): what the rule does,
+/// that saving keeps it, and "Change in Training settings". True when the
+/// lifter chose the link (the caller opens Training settings on Advanced
+/// targets); null when dismissed.
+Future<bool?> showHiddenRuleSheet(
+  BuildContext context, {
+  required String exerciseName,
+  required ProgressionRule rule,
+  required double? targetRpe,
+}) {
+  return showGlassSheet<bool>(
+    context,
+    builder: (ctx) {
+      final p = ctx.palette;
+      final uses = rule == ProgressionRule.rpe || rule == ProgressionRule.topSet;
+      return SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Progression', style: Theme.of(ctx).textTheme.titleLarge),
+            const SizedBox(height: 2),
+            Text(exerciseName, style: ctx.secondaryText),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              '${progressionRuleName(rule)}: ${progressionRuleDetail(rule)}'
+              '${uses && targetRpe != null ? ' It aims for RPE ${formatNumber(targetRpe)}.' : ''}',
+              style: const TextStyle(fontSize: 15),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text('It stays as it is when you save.', style: TextStyle(color: p.textSecondary, fontSize: 14)),
+            const SizedBox(height: AppSpacing.sm),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Semantics(
+                button: true,
+                label: 'Change progression rules in Training settings',
+                onTap: () => Navigator.pop(ctx, true),
+                excludeSemantics: true,
+                child: TextButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('Change in Training settings'),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
