@@ -64,6 +64,21 @@ enum MeasurementKind {
         MeasurementUnit.cm => unit == WeightUnit.lb ? 'in' : 'cm',
         MeasurementUnit.percent => '%',
       };
+
+  /// [value] (stored units) as shown, to one decimal: "81.1 kg",
+  /// "178.8 lb", "86 cm", "33.9 in", "18.5%".
+  String format(double value, WeightUnit unit) => _withUnit(formatNumber(toDisplay(value, unit)), unit);
+
+  /// A change of [delta] (stored units) as shown, signed: "−0.4 kg",
+  /// "+1.2 in", "±0 cm" when it rounds to nothing.
+  String formatChange(double delta, WeightUnit unit) {
+    final shown = (toDisplay(delta.abs(), unit) * 10).round() / 10;
+    final sign = shown == 0 ? '±' : (delta < 0 ? '−' : '+');
+    return _withUnit('$sign${formatNumber(shown)}', unit);
+  }
+
+  String _withUnit(String number, WeightUnit unit) =>
+      this.unit == MeasurementUnit.percent ? '$number%' : '$number ${displayUnit(unit)}';
 }
 
 /// How a kind's value is stored: always metric (logging.md §16.4).

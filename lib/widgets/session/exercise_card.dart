@@ -279,7 +279,7 @@ class _CardHeader extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text(item.exercise.name,
+                    child: ExerciseNameLink(item.exercise,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),

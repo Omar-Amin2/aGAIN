@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
@@ -52,6 +53,7 @@ class GlassPanel extends StatelessWidget {
     this.borderColor,
     this.contentMaxWidth,
     this.checked,
+    this.customSemanticsActions,
   });
 
   final Widget child;
@@ -75,6 +77,10 @@ class GlassPanel extends StatelessWidget {
   /// For a tappable panel that picks something (a row in a pick list): its
   /// state, read with the panel's text as one checkbox.
   final bool? checked;
+
+  /// A screen reader's extra actions on a tappable panel ("Delete entry"
+  /// for a swipe), on the panel's own node: the one that takes focus.
+  final Map<CustomSemanticsAction, VoidCallback>? customSemanticsActions;
 
   @override
   Widget build(BuildContext context) {
@@ -106,6 +112,7 @@ class GlassPanel extends StatelessWidget {
         container: true,
         button: onTap != null && checked == null,
         checked: checked,
+        customSemanticsActions: customSemanticsActions,
         child: InkWell(
           onTap: onTap,
           onLongPress: onLongPress,

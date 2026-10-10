@@ -9,6 +9,7 @@ import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/goal.dart';
+import 'package:workout_tracker/models/muscle.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
@@ -16,6 +17,7 @@ import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/services/export/csv_export_service.dart';
 import 'package:workout_tracker/services/export/workout_csv.dart';
 import 'package:workout_tracker/services/photo_service.dart';
+import 'package:workout_tracker/services/stats_service.dart';
 import 'package:workout_tracker/state/history_store.dart';
 import 'package:workout_tracker/state/library_store.dart';
 import 'package:workout_tracker/widgets/custom_exercise_actions.dart';
@@ -92,6 +94,45 @@ void main() {
         ('Cable Kickback', MuscleGroups.arms, 'Band'));
     expect(library.find(e.id)!.muscleGroup, MuscleGroups.arms);
     expect(library.search(muscleGroup: MuscleGroups.arms).map((x) => x.id), contains(e.id));
+  });
+
+  // logging.md §13.2 and §19.2: the form's optional Main muscle fills
+  // `primary_muscles`, so hard sets and the map count it by muscle.
+  test('a main muscle is stored as the primary muscle, changed, cleared and otherwise kept',
+      () async {
+    Future<Exercise> stored(String id) async =>
+        (await ExerciseRepository(db).getAll()).firstWhere((x) => x.id == id);
+    final sled = await library.addCustom(
+        name: 'Sled Push', muscleGroup: MuscleGroups.legs, equipmentType: 'Other', mainMuscle: Muscle.quadriceps);
+    expect(sled.primaryMuscles, ['quadriceps']);
+    expect((await stored(sled.id)).primaryMuscles, ['quadriceps']);
+    expect(StatsService.hardSetShares(sled), {MuscleBucket.quads: 1},
+        reason: 'not "Legs (unspecified)"');
+    expect(sled.hasMuscleData, isTrue);
+
+    final plain = await custom('Rope Climb');
+    expect(plain.primaryMuscles, isEmpty);
+    expect((await stored(plain.id)).primaryMuscles, isEmpty);
+    expect(StatsService.hardSetShares(plain), {MuscleBucket.back: 1}, reason: 'by its group');
+
+    // Changed: the one picked replaces it. A rename alone keeps it.
+    await library.updateCustom(sled.id, mainMuscle: Muscle.glutes);
+    expect(library.find(sled.id)!.primaryMuscles, ['glutes']);
+    await library.updateCustom(sled.id, name: 'Prowler Push');
+    expect((await stored(sled.id)).primaryMuscles, ['glutes']);
+    expect((await stored(sled.id)).name, 'Prowler Push');
+
+    // An imported one's secondary muscles stay when its main one changes.
+    await db.update('exercises', {'secondary_muscles': '["hamstrings"]'},
+        where: 'id = ?', whereArgs: [sled.id]);
+    await library.load();
+    await library.updateCustom(sled.id, clearMainMuscle: true);
+    final cleared = await stored(sled.id);
+    expect(cleared.primaryMuscles, isEmpty);
+    expect(cleared.secondaryMuscles, ['hamstrings']);
+    expect(library.find(sled.id)!.primaryMuscles, isEmpty);
+    expect((await db.query('exercises', where: 'id = ?', whereArgs: [sled.id])).single['primary_muscles'],
+        isNull, reason: 'none is NULL, as a fresh row');
   });
 
   test('updateCustom refuses blank, overlong and unknown values, and library exercises',

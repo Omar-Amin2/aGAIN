@@ -61,6 +61,7 @@ void main() {
     expect(find.text('Total weight lifted per week'), findsOneWidget);
     expect(find.text('Weight lifted per week'), findsNothing);
     expect(find.byType(SimpleBarChart), findsOneWidget);
+    expect(find.text('Hard sets per muscle'), findsNothing);
     expect(find.text('Weight lifted by muscle group'), findsNothing);
     expect(find.byType(HorizontalBars), findsNothing);
 
@@ -83,7 +84,8 @@ void main() {
   testWidgets('Intermediate keeps every chart (today\'s Trends)', (tester) async {
     await _openTrends(tester, level: 'intermediate');
     expect(find.text('Weight lifted per week'), findsOneWidget);
-    expect(find.text('Weight lifted by muscle group'), findsOneWidget);
+    // P8: hard sets per muscle lead; the weight by muscle group is its toggle.
+    expect(find.text('Hard sets per muscle'), findsOneWidget);
     await _tab(tester, 'Lifts');
     expect(find.text('Estimated 1RM progression'), findsOneWidget);
     expect(find.text('Personal records'), findsOneWidget);
@@ -106,7 +108,7 @@ void main() {
     await app.training.setFlag(Feature.strengthCharts, true);
     await tester.pumpAndSettle();
     expect(find.text('Weight lifted per week'), findsOneWidget, reason: 'the override shows the charts');
-    expect(find.text('Weight lifted by muscle group'), findsOneWidget);
+    expect(find.text('Hard sets per muscle'), findsOneWidget);
   });
 
   testWidgets('the dashboard (840 dp and up) swaps the same sections', (tester) async {

@@ -139,6 +139,48 @@ void main() {
     expect(heard, 3);
   });
 
+  // H21: a measurement logged with a photo. The link lives on the photo's
+  // record, so the measurements table needs no column for it.
+  test('a measurement links to one photo; a photo holds several; a note keeps them', () async {
+    final store = await ProgressPhotoStore.open(documents);
+    final [a, b] = await store.add([picked('a.jpg'), picked('b.jpg')], takenAt: DateTime(2026, 9, 1));
+    expect(store.photoForMeasurement('weigh-in'), isNull);
+
+    await store.linkMeasurement('weigh-in', a.id);
+    await store.linkMeasurement('waist', a.id);
+    expect(store.find(a.id)!.measurementIds, ['weigh-in', 'waist']);
+    expect(store.photoForMeasurement('weigh-in')!.id, a.id);
+
+    // Moving it takes it off the first photo.
+    await store.linkMeasurement('weigh-in', b.id);
+    expect(store.find(a.id)!.measurementIds, ['waist']);
+    expect(store.find(b.id)!.measurementIds, ['weigh-in']);
+
+    await store.setNote(b.id, 'Front');
+    expect(store.find(b.id)!.measurementIds, ['weigh-in'], reason: 'a note keeps the links');
+    await store.linkMeasurement('weigh-in', null);
+    expect(store.photoForMeasurement('weigh-in'), isNull);
+    // A photo with no links is stored as before links existed.
+    expect(Hive.box<dynamic>(ProgressPhotoStore.boxName).get(b.id),
+        {'imagePath': b.imagePath, 'takenAt': b.takenAt.millisecondsSinceEpoch, 'note': 'Front'});
+    expect(Hive.box<dynamic>(ProgressPhotoStore.boxName).get(a.id)['measurementIds'], ['waist']);
+  });
+
+  test('links travel in the backup records, and a damaged list reads as none', () async {
+    final store = await ProgressPhotoStore.open(documents);
+    final photo = (await store.add([picked('a.jpg')], takenAt: DateTime(2026, 9, 1))).single;
+    await store.linkMeasurement('weigh-in', photo.id);
+    final json = store.toJson();
+    expect(json.single['measurementIds'], ['weigh-in']);
+    expect(ProgressPhotoStore.parse(json).single.measurementIds, ['weigh-in']);
+
+    final box = Hive.box<dynamic>(ProgressPhotoStore.boxName);
+    await box.put('odd', {'imagePath': 'progress/2.jpg', 'takenAt': 1, 'measurementIds': 'weigh-in'});
+    await box.put('mixed', {'imagePath': 'progress/3.jpg', 'takenAt': 2, 'measurementIds': [7, 'm', '', 'm']});
+    expect(store.find('odd')!.measurementIds, isEmpty);
+    expect(store.find('mixed')!.measurementIds, ['m']);
+  });
+
   test("a box file that can't be opened opens empty, with adding off so no photo is lost",
       () async {
     final ok = await ProgressPhotoStore.open(documents);

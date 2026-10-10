@@ -67,3 +67,14 @@ String formatDuration(int seconds) {
   if (h > 0) return '${h}h ${m.toString().padLeft(2, '0')}m';
   return '$m:${s.toString().padLeft(2, '0')}';
 }
+
+/// Meters per mile.
+const metersPerMile = 1609.344;
+
+/// A distance stored in meters, in kilometers ("5.25 km", "800 m") or, for
+/// a lifter in pounds, miles ("3.26 mi").
+String formatDistance(double meters, WeightUnit unit) {
+  String two(double v) => formatPlateWeight(v);
+  if (unit == WeightUnit.lb) return '${two(meters / metersPerMile)} mi';
+  return meters < 1000 ? '${meters.round()} m' : '${two(meters / 1000)} km';
+}

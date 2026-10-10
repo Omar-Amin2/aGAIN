@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/exercise_library_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/widgets/custom_exercise_actions.dart';
@@ -59,6 +60,9 @@ Finder get results =>
     find.descendant(of: find.byType(CustomScrollView), matching: find.byType(Scrollable)).first;
 
 Finder inSheet(Finder f) => find.descendant(of: find.byType(BottomSheet), matching: f);
+
+/// [f] on the exercise detail screen (H18), which a row and ⓘ open.
+Finder inDetail(Finder f) => find.descendant(of: find.byType(ExerciseDetailScreen), matching: f);
 
 /// The exercise names on screen, top to bottom.
 List<String> namesInOrder(WidgetTester tester, List<String> names) => [...names]
@@ -262,7 +266,7 @@ void main() {
   });
 
   group('favorites', () {
-    testWidgets('a star shows at once in the row, the details sheet, the grid and the filter', (
+    testWidgets('a star shows at once in the row, the exercise detail, the grid and the filter', (
       tester,
     ) async {
       final app = await pumpApp(tester);
@@ -279,14 +283,14 @@ void main() {
         isTrue,
       );
 
-      // The details sheet's star is the same star.
+      // The exercise detail's star is the same star.
       await tester.tap(find.text('Back Squat'));
       await tester.pumpAndSettle();
-      expect(inSheet(find.byTooltip('Remove Back Squat from favorites')), findsOneWidget);
-      await tester.tap(inSheet(find.byTooltip('Remove Back Squat from favorites')));
+      expect(inDetail(find.byTooltip('Remove Back Squat from favorites')), findsOneWidget);
+      await tester.tap(inDetail(find.byTooltip('Remove Back Squat from favorites')));
       await tester.pumpAndSettle();
       expect(app.favorites.contains('seed-back-squat'), isFalse);
-      Navigator.of(tester.element(find.text('Notes'))).pop();
+      Navigator.of(tester.element(find.byType(ExerciseDetailScreen))).pop();
       await tester.pumpAndSettle();
       expect(find.byTooltip('Add Back Squat to favorites'), findsOneWidget);
 
@@ -341,9 +345,10 @@ void main() {
 
       await tester.tap(find.byTooltip('About Overhead Press'));
       await tester.pumpAndSettle();
-      expect(inSheet(find.text('Overhead Press')), findsOneWidget);
-      expect(inSheet(find.text('Notes')), findsOneWidget);
-      Navigator.of(tester.element(find.text('Notes'))).pop();
+      // The exercise's detail (H18), on Summary.
+      expect(inDetail(find.text('Overhead Press')), findsWidgets);
+      expect(inDetail(find.widgetWithText(Tab, 'Summary')), findsOneWidget);
+      Navigator.of(tester.element(find.byType(ExerciseDetailScreen))).pop();
       await tester.pumpAndSettle();
       expect(box('Overhead Press').value, isFalse, reason: 'previewing doesn\'t pick');
 
@@ -378,7 +383,7 @@ void main() {
         expect(find.text('Hide from library'), findsOneWidget);
         expect(find.text('Merge into…'), findsNothing);
         expect(find.text('Delete'), findsNothing);
-        expect(find.textContaining(why), findsWidgets, reason: 'the sheet says where they are');
+        expect(find.textContaining(why), findsWidgets, reason: 'the detail says where they are');
       });
     }
 

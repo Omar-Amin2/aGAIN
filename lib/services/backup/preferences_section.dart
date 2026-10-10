@@ -21,7 +21,8 @@ class PreferencePolicy {
   ///   awake in a workout (`settings.keepScreenAwake`), the one-line rest
   ///   bar (`settings.compactRestBar`), the rest-over sound and vibration
   ///   (`settings.restSound`, `settings.restVibrate`), week start, what
-  ///   sets pre-fill from and the rating scale (`SettingsController`);
+  ///   sets pre-fill from, the rating scale and whether body weight counts
+  ///   in volume (`settings.bodyweightInVolume`) (`SettingsController`);
   /// - `training.*`: level, onboarding, rest defaults, the feature flags
   ///   the lifter set by hand (`training.flag.<Feature.name>`), onboarding's
   ///   answers (`daysPerWeek`, `equipment`), the gym's weight steps

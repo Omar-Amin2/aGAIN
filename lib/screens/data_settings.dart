@@ -12,6 +12,7 @@ import '../services/export/csv_export_service.dart';
 import '../services/export/workout_csv.dart';
 import '../services/file_sharer.dart';
 import '../state/account_controller.dart';
+import '../state/body_store.dart';
 import '../state/goal_store.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
@@ -248,6 +249,7 @@ Future<void> eraseAllData(BuildContext context) async {
   final routines = context.read<RoutineStore>();
   final history = context.read<HistoryStore>();
   final goals = context.read<GoalStore>();
+  final body = context.read<BodyStore>();
   final nav = Navigator.of(context);
   final messenger = ScaffoldMessenger.of(context);
 
@@ -277,7 +279,7 @@ Future<void> eraseAllData(BuildContext context) async {
   }
   settings.reload();
   training.reload();
-  await Future.wait([library.load(), routines.load(), history.load(), goals.load()]);
+  await Future.wait([library.load(), routines.load(), history.load(), goals.load(), body.load()]);
   // Back to the root, which now shows Welcome.
   nav.popUntil((route) => route.isFirst);
   final root = nav.context;

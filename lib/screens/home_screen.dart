@@ -30,6 +30,7 @@ import '../widgets/main_drawer.dart';
 import '../widgets/program_sheets.dart';
 import '../widgets/resume_banner.dart';
 import '../widgets/session_tile.dart';
+import '../widgets/volume_context.dart';
 import 'main_shell.dart';
 import 'routine_builder_screen.dart';
 import 'workout_launcher.dart';
@@ -117,8 +118,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final firstWeekday = context.select<SettingsController, int>((s) => s.weekStart);
     final weekStart = StatsService.startOfWeek(now, firstWeekday: firstWeekday);
     final thisWeek = history.sessions.where((s) => !s.date.isBefore(weekStart));
+    // Bodyweight work counts the body weight of its day (logging.md §17).
+    final rules = context.watchVolumeRules();
     final weekVolume = thisWeek.fold<double>(
-        0, (v, s) => v + StatsService.totalVolume(history.setsFor(s.id)));
+        0, (v, s) => v + StatsService.totalVolume(history.setsFor(s.id), rules: rules, on: s.date));
 
     final noData = routines.routines.isEmpty &&
         history.sessions.isEmpty &&

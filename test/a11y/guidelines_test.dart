@@ -66,7 +66,7 @@ Future<void> expectGuidelinesWhileScrolling(
   Finder? scrollable,
 }) async {
   final list = scrollable ?? find.descendant(of: screen, matching: find.byType(Scrollable)).first;
-  for (var page = 0; page < 10; page++) {
+  for (var page = 0; page < 14; page++) {
     for (final g in guidelines) {
       await expectLater(tester, meetsGuideline(g), reason: 'page $page: ${g.description}');
     }

@@ -19,12 +19,23 @@ import 'glass.dart';
 /// bundled is opened its frames are still downloading, so its start frame
 /// is shown straight from the web meanwhile. With Reduce Motion on, both
 /// frames are shown side by side instead of looping; a tap pauses the loop.
+///
+/// Without [showSteps] it is the frames alone: the exercise detail's
+/// Summary leads with them (hevy-reference H18), its How to has the steps.
 class ExerciseDemo extends StatefulWidget {
-  const ExerciseDemo({super.key, required this.exercise, this.instructionsExpanded = false});
+  const ExerciseDemo({
+    super.key,
+    required this.exercise,
+    this.instructionsExpanded = false,
+    this.showSteps = true,
+  });
   final Exercise exercise;
 
   /// Whether the steps start open (for exercises the lifter is new to).
   final bool instructionsExpanded;
+
+  /// Whether the steps show under the frames.
+  final bool showSteps;
 
   @override
   State<ExerciseDemo> createState() => _ExerciseDemoState();
@@ -79,7 +90,7 @@ class _ExerciseDemoState extends State<ExerciseDemo> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (e.demoImages.isNotEmpty) _frameBox(context, reduceMotion),
-        if (e.instructions.isNotEmpty) ...[
+        if (widget.showSteps && e.instructions.isNotEmpty) ...[
           if (e.demoImages.isNotEmpty) const SizedBox(height: AppSpacing.md),
           _HowTo(steps: e.instructions, initiallyExpanded: widget.instructionsExpanded),
         ],

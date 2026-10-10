@@ -16,6 +16,7 @@ import '../widgets/glass_nav_bar.dart';
 import '../widgets/history_calendar.dart';
 import '../widgets/resume_banner.dart';
 import '../widgets/session_tile.dart';
+import '../widgets/volume_context.dart';
 import 'main_shell.dart';
 import 'recently_deleted_screen.dart';
 import 'routine_builder_screen.dart';
@@ -59,6 +60,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final history = context.watch<HistoryStore>();
     final hasRoutines = context.watch<RoutineStore>().routines.isNotEmpty;
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final rules = context.watchVolumeRules();
     final weekStart = context.select<SettingsController, int>((s) => s.weekStart);
     final period = _view.period;
     final groups = period == null
@@ -141,7 +143,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           ),
                           Text(
                             '${g.sessions.length} workout${g.sessions.length == 1 ? '' : 's'} · '
-                            '${formatCompact(unit.fromKg(g.sessions.fold(0.0, (v, s) => v + StatsService.totalVolume(history.setsFor(s.id)))))} ${unit.label}',
+                            '${formatCompact(unit.fromKg(g.sessions.fold(0.0, (v, s) => v + StatsService.totalVolume(history.setsFor(s.id), rules: rules, on: s.date))))} ${unit.label}',
                             style: TextStyle(color: p.textTertiary, fontSize: 12.5),
                           ),
                         ],

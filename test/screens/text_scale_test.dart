@@ -154,6 +154,8 @@ void main() {
       'Recently deleted': () => openRecentlyDeleted(shell),
       'Import': () => openWorkoutImport(shell),
       'Progress photos': () => Navigator.of(shell).pushNamed(AppRoutes.progressPhotos),
+      // P8: the demo's weigh-ins and waist.
+      'Measures': () => Navigator.of(shell).pushNamed(AppRoutes.body),
       'Account': () => AccountScreen.push(shell),
       'Pro': () => ProScreen.push(shell),
       'Free promise': () => FreePromiseScreen.push(shell),

@@ -6,6 +6,7 @@ import '../data/beginner_friendly.dart';
 import '../db/repositories/exercise_repository.dart';
 import '../models/exercise.dart';
 import '../models/exercise_tracking.dart';
+import '../models/muscle.dart';
 import '../services/exercise_search.dart';
 import '../services/photo_service.dart';
 
@@ -102,11 +103,15 @@ class LibraryStore extends ChangeNotifier {
     );
   }
 
+  /// Creates an exercise of the lifter's own. [mainMuscle], when picked,
+  /// is its primary muscle (logging.md §13.2 and §19.2), so hard sets and
+  /// the muscle map count it by muscle rather than by [muscleGroup].
   Future<Exercise> addCustom({
     required String name,
     required String muscleGroup,
     required String equipmentType,
     ExerciseTracking tracking = ExerciseTracking.weightReps,
+    Muscle? mainMuscle,
   }) async {
     final e = Exercise(
       id: const Uuid().v4(),
@@ -115,6 +120,7 @@ class LibraryStore extends ChangeNotifier {
       equipmentType: equipmentType,
       isCustom: true,
       tracking: tracking,
+      primaryMuscles: [?mainMuscle?.dbName],
     );
     await _repo.insert(e);
     _set(_sorted([..._all, e]));
@@ -153,8 +159,11 @@ class LibraryStore extends ChangeNotifier {
   }
 
   /// Changes an exercise the lifter created (logging.md §13.1): its name
-  /// (trimmed), muscle group and equipment; what isn't given stays. Its
-  /// history, routines and goals follow, since they hold its id.
+  /// (trimmed), muscle group, equipment and main muscle; what isn't given
+  /// stays. [mainMuscle] replaces its primary muscles with that one, and
+  /// [clearMainMuscle] leaves it none (hard sets then count it by its
+  /// muscle group, §19.2); its secondary muscles stay. Its history,
+  /// routines and goals follow, since they hold its id.
   ///
   /// Throws [ArgumentError] for a library exercise (its details come with
   /// the library), a blank name, one longer than [maxNameLength], or an
@@ -166,7 +175,10 @@ class LibraryStore extends ChangeNotifier {
     String? name,
     String? muscleGroup,
     String? equipmentType,
+    Muscle? mainMuscle,
+    bool clearMainMuscle = false,
   }) async {
+    assert(mainMuscle == null || !clearMainMuscle, 'Pick a main muscle or clear it, not both');
     final old = _byId[exerciseId];
     if (old == null) return;
     if (!old.isCustom) {
@@ -189,10 +201,25 @@ class LibraryStore extends ChangeNotifier {
     if (customNamed(newName, exceptId: exerciseId) case final clash?) {
       throw DuplicateExerciseNameException(clash);
     }
-    if (newName == old.name && group == old.muscleGroup && equipment == old.equipmentType) return;
+    final List<String>? primary = clearMainMuscle
+        ? const []
+        : mainMuscle == null
+            ? null
+            : [mainMuscle.dbName];
+    final musclesSame = primary == null || listEquals(primary, old.primaryMuscles);
+    if (newName == old.name && group == old.muscleGroup && equipment == old.equipmentType && musclesSame) {
+      return;
+    }
     await _repo.updateCustom(exerciseId,
-        name: newName, muscleGroup: group, equipmentType: equipment);
-    final updated = old.copyWith(name: newName, muscleGroup: group, equipmentType: equipment);
+        name: newName,
+        muscleGroup: group,
+        equipmentType: equipment,
+        primaryMuscles: musclesSame ? null : primary);
+    final updated = old.copyWith(
+        name: newName,
+        muscleGroup: group,
+        equipmentType: equipment,
+        primaryMuscles: musclesSame ? null : primary);
     _set(_sorted([for (final e in _all) e.id == exerciseId ? updated : e]));
   }
 
@@ -290,6 +317,36 @@ class LibraryStore extends ChangeNotifier {
     );
     await _repo.updateDetails(updated);
     _set([for (final e in _all) e.id == exerciseId ? updated : e]);
+  }
+
+  /// "Weight is per dumbbell": [perDumbbell] counts each set's weight twice
+  /// in volume (`load_count` 2, logging.md §17.3). Records and the weight
+  /// logged stay per dumbbell. The lifter's setting, on library and custom
+  /// exercises alike.
+  Future<void> setPerDumbbell(String exerciseId, bool perDumbbell) async {
+    final old = _byId[exerciseId];
+    final count = perDumbbell ? 2 : 1;
+    if (old == null || old.loadCount == count) return;
+    await _repo.setLoadCount(exerciseId, count);
+    _set([for (final e in _all) e.id == exerciseId ? e.copyWith(loadCount: count) : e]);
+  }
+
+  /// The share of the lifter's body weight one rep of a custom bodyweight
+  /// or assisted exercise moves, 0 to 1 (logging.md §17.2's chips). A
+  /// library exercise's share is the library's (P8 data's review), so it
+  /// throws an [ArgumentError] there, as for a share outside 0–1.
+  Future<void> setBodyweightFactor(String exerciseId, double factor) async {
+    final old = _byId[exerciseId];
+    if (old == null || old.bodyweightFactor == factor) return;
+    if (!old.isCustom) {
+      throw ArgumentError.value(exerciseId, 'exerciseId', "a library exercise's share is the library's");
+    }
+    await _repo.updateCustom(exerciseId,
+        name: old.name,
+        muscleGroup: old.muscleGroup,
+        equipmentType: old.equipmentType,
+        bodyweightFactor: factor);
+    _set([for (final e in _all) e.id == exerciseId ? e.copyWith(bodyweightFactor: factor) : e]);
   }
 
   /// Saves (or clears, with null) an exercise's machine photo and removes the

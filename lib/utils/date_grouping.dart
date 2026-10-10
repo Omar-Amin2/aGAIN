@@ -94,7 +94,7 @@ String lastDoneLabel(DateTime? d, {DateTime? now}) {
 
 /// Calendar days from [from] to [to] (both as dates), counted in UTC so a
 /// daylight-saving change can't make a day 23 hours long.
-int _daysBetween(DateTime from, DateTime to) =>
+int calendarDaysBetween(DateTime from, DateTime to) =>
     DateTime.utc(to.year, to.month, to.day).difference(DateTime.utc(from.year, from.month, from.day)).inDays;
 
 /// Weeks in a row (starting on [firstWeekday], as History's weeks) with at
@@ -123,6 +123,6 @@ int? restDays(Iterable<DateTime> dates, {required DateTime now}) {
     if (last == null || d.isAfter(last)) last = d;
   }
   if (last == null) return null;
-  final days = _daysBetween(last, now);
+  final days = calendarDaysBetween(last, now);
   return days < 0 ? 0 : days;
 }

@@ -57,6 +57,21 @@ class DemoSeeder {
   /// last is this morning's.
   static const weighIns = [82.4, 82.0, 81.6, 81.1];
 
+  /// The demo lifter's waist (cm), measured with the first weigh-in, so
+  /// Measures shows a second kind.
+  static const waistCm = 86.5;
+
+  /// Pull Day's bodyweight lift (the library's, tracked by bodyweight at
+  /// 1.0 of the body weight): its sets add the weigh-in of their day to
+  /// volume (logging.md §17), and its page shows bodyweight records.
+  static const pullUpId = 'fedb-Pullups';
+
+  /// The pull-ups of set [n] (1–3) in the workout [week] weeks back
+  /// (7 is the first): 6 reps the first fortnight up to 9 the last, one
+  /// fewer on the third set. No random calls, so the demo's other numbers
+  /// are the same as before they were added.
+  static int pullUpReps(int week, int n) => 6 + (7 - week) ~/ 2 - (n == 3 ? 1 : 0);
+
   /// Seeds an empty database and returns true; returns false, changing
   /// nothing, once there are routines. With [settings] and [training], the
   /// lifter is also named [displayName] and onboarded at [level], training
@@ -127,6 +142,8 @@ class DemoSeeder {
         item(pull.id, 'seed-lat-pulldown', 0, 4, 10, 55),
         item(pull.id, 'seed-seated-cable-row', 1, 3, 10, 50),
         item(pull.id, 'seed-bicep-curl', 2, 3, 12, 12, rest: 60),
+        // Last, at body weight: no warm-ups, no added weight.
+        item(pull.id, pullUpId, 3, 3, 8, 0, rest: 150),
       ],
     };
     // Library exercises are optional (tests seed without the asset).
@@ -186,6 +203,7 @@ class DemoSeeder {
               loggedAt: loggedAt,
             ));
           }
+          final pullUps = it.exerciseId == pullUpId;
           for (var n = 1; n <= it.targetSets; n++) {
             for (final side in sided ? ['left', 'right'] : [null]) {
               loggedAt = loggedAt.add(const Duration(minutes: 2));
@@ -193,9 +211,12 @@ class DemoSeeder {
                 'id': _uuid.v4(),
                 'session_id': session.id,
                 'exercise_id': it.exerciseId,
-                'actual_reps': math.max(1, it.targetReps - (n > 2 ? rnd.nextInt(2) : 0)),
+                // Pull-ups make no random calls (see [pullUpReps]).
+                'actual_reps': pullUps
+                    ? pullUpReps(week, n)
+                    : math.max(1, it.targetReps - (n > 2 ? rnd.nextInt(2) : 0)),
                 'actual_weight': kg,
-                'rpe': n == it.targetSets ? 8.0 + rnd.nextInt(2) : null,
+                'rpe': !pullUps && n == it.targetSets ? 8.0 + rnd.nextInt(2) : null,
                 'set_number': ramp.length + n,
                 'side': side,
                 'logged_at': loggedAt.millisecondsSinceEpoch,
@@ -266,8 +287,8 @@ class DemoSeeder {
         targetValue: 140,
         targetExerciseId: 'seed-back-squat'));
 
-    // A weigh-in every other week, drifting down, so the body-weight
-    // history (and bodyweight volume, logging.md §17) has something to
+    // A weigh-in every other week, drifting down, and one waist, so
+    // Measures (and bodyweight volume, logging.md §17) has something to
     // show. No random calls, so the demo's numbers stay the same.
     final body = BodyMeasurementRepository(_db);
     for (final (i, kg) in weighIns.indexed) {
@@ -279,6 +300,13 @@ class DemoSeeder {
         measuredAt: DateTime(day.year, day.month, day.day, 7, 30),
       ));
     }
+    final firstWeighIn = today.subtract(Duration(days: (weighIns.length - 1) * 14));
+    await body.insert(BodyMeasurement(
+      id: _uuid.v4(),
+      kind: MeasurementKind.waist,
+      value: waistCm,
+      measuredAt: DateTime(firstWeighIn.year, firstWeighIn.month, firstWeighIn.day, 7, 35),
+    ));
 
     if (favorites != null) {
       for (final id in favoriteIds) {

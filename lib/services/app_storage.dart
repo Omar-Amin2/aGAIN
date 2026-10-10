@@ -100,8 +100,8 @@ abstract final class AppStorage {
     ),
     StoredData(
       owner: 'state/hive_boxes.dart',
-      holds: 'progress photo records: date, note, image path (Hive box progress_photos: '
-          'documents/progress_photos.hive)',
+      holds: 'progress photo records: date, note, image path, the measurements logged with '
+          'the photo (Hive box progress_photos: documents/progress_photos.hive)',
       hiveBox: ProgressPhotoStore.boxName,
       eraseStep: progressPhotosStep,
       backupSection: ProgressPhotoStore.boxName,

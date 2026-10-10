@@ -1385,3 +1385,109 @@ chunk p7c"). These need real apps and phones:
   order is per phone. Sync kept folders and the order (a field set per user, or folder rows in
   a synced store), reconcile them with `routines.folder` (a folder deleted on one phone goes
   on the other), and update the box's reason in `SyncSchema.localOnlyStores`.
+
+## P8 (part 2, chunk p8c1): Measures, Settings' body weight, progress photo Compare
+
+Widget tests cover the flows; these need a phone (the iPhone simulator and an Android emulator
+are enough unless said otherwise).
+
+- [ ] **Log, correct and delete on a phone:** Drawer › Measures › Log measurement: the
+  decimal keypad opens on the value (a comma typed on a European keypad is read as a point),
+  the date picker stops at today, and Save shows "Body weight logged". Tap the entry, change
+  the value and the day, Save changes. Swipe an entry away, then Undo; with TalkBack and
+  VoiceOver use the entry's "Delete entry" action instead of the swipe.
+- [ ] **Units:** switch Settings › Weight units to lb: Measures, Settings' "Body weight" row
+  and Trends' Body weight card show lb and inches; log a waist in inches, switch back to kg:
+  it shows in cm (stored cm, logging.md §16.4).
+- [ ] **Settings › Body profile:** the row reads "Body weight 82.4 kg · Oct 1" with Log; Log
+  opens the sheet on Body weight; the row opens Measures. On a phone upgraded from v5 with a
+  profile weight, the row shows that weigh-in (the v6 upgrade copied it); saving the height
+  logs no new weigh-in.
+- [ ] **A measurement with its photo:** with progress photos on the phone, Log measurement ›
+  Add photo, pick the same-day photo, Save: the entry gets a photo button that opens the photo,
+  and the photo's page says "Body weight … kg". Back up, erase, restore: the link is back.
+- [ ] **Compare with real photos:** Progress photos › Compare (the bar's button, two photos or
+  more), pick two, Compare. Side by side: the older on the left, each with its date and
+  weigh-in, "N days apart · −X kg body weight" on top. Slider: drag across the picture and use
+  the slider; the line follows both. On a tablet held sideways both views fit. Android's Back while
+  picking ends the pick, not the screen.
+- [ ] **P9 (sync):** `body_measurements` stays in `SyncSchema.localOnlyTables` until P9 syncs
+  it behind the body-data consent (money.md §3.9). A photo's links to its measurements live in
+  the local-only `progress_photos` box (`measurementIds`); when photo sync arrives (Pro, later)
+  they must travel with the photo, and a measurement deleted on another phone leaves a link
+  that readers already skip.
+
+## P8 (part 2, chunk p8c2): exercise detail and records, bodyweight volume, hard sets, muscle map
+
+Widget tests cover the flows; these need a phone (the iPhone simulator and an Android emulator
+are enough unless said otherwise).
+
+- [ ] **The four ways in:** Routines › Exercises, tap an exercise (Summary); the workout's Add
+  exercise picker, ⓘ on a row (Summary, nothing picked); Trends › Lifts, tap a record row
+  (Summary; back on Trends the chart shows that lift), and as a Beginner a Best sets row; in a
+  workout, tap the card's exercise name (Summary) and its thumbnail (How to, with the notes
+  and machine photo). Android's Back and iOS's swipe back return to where it was opened.
+- [ ] **Summary on real history:** on the demo data (`DEMO_DATA=true`), Back Squat: the chart's
+  chips (Heaviest weight, e1RM, Best set volume, Session volume, Reps) and 3M / 1Y / All; the
+  records with their medals and days, the (?) explainer; Set records opens to 20 rows, the
+  rows no set reached in grey with "est.". With TalkBack and VoiceOver: the map is read as
+  "Muscles worked. Primary: …", each set record as one sentence, each chart as one sentence.
+- [ ] **How to on a phone:** a library exercise shows its demo frames (downloaded once, then
+  offline), the steps and, for a starter exercise, its form tips; typing notes and leaving at
+  once keeps them; Take photo and From library still work, and a denied permission explains
+  itself. A dumbbell exercise's "Weight is per dumbbell" doubles its volume in History.
+- [ ] **Bodyweight volume:** log a weigh-in and a set of pull-ups (bodyweight, 100%): History's
+  tile, Home's week and Trends count the body weight; correct the weigh-in in Measures and the
+  totals follow. Settings › Body profile › "Count body weight in volume" off: they drop to the
+  added weight only. Back up, erase, restore: the switch comes back as it was.
+- [ ] **Trends › Hard sets per muscle:** the map shades the week's muscles (solid at 10 sets or
+  more, striped below), This week / Last week / 4-week avg, each bar's "Below range / In range /
+  Above range"; Weight shows the old weight by muscle group. A Beginner doesn't see the card
+  (Training settings › Strength charts on shows it). Look at the map in all three themes, dark
+  and light, and at 200% text.
+- [ ] **For the P5b merge (session files):** the card's one-line hook is `ExerciseNameLink` in
+  `exercise_card.dart`'s `_CardHeader` (the name's `Text`). `ActiveSessionController.totalVolume`
+  (the workout header's "kg lifted in total") and `WorkoutSummary`'s volume
+  (`workout_summary.dart`, shown by `workout_summary_screen.dart`) still count reps × weight:
+  switch both to `VolumeRules` (`context.watchVolumeRules()` / `StatsService.totalVolume(sets,
+  rules:, on: session.date)`) after the merge, so a workout with pull-ups shows the same
+  volume in the workout, on its summary and in History.
+
+## P8 (part 2, review fixes): owner decisions and later steps
+
+- [ ] **Right after the P5b merge (P8 volume rules, logging.md §17.4):** in
+  `active_session_controller.dart` make `totalVolume` count by `VolumeRules` (the screen passes
+  `context.watchVolumeRules()`, the day is the session's), and in `workout_summary_screen.dart`
+  pass the rules into `WorkoutSummary.build`, which then calls `StatsService.totalVolume(sets,
+  rules:, on: session.date)` for `volume` and `previousVolume` (on the last workout's own day).
+  Add a widget test: a workout with 10 pull-ups and an 80 kg weigh-in shows 800 kg in the
+  workout's header, on its summary and in History.
+- [ ] **Owner: confirm §17.5's deviation.** Records (the workout's PR toast, the detail's records
+  and Set records, Trends) stay on the weight logged: the added weight of bodyweight work, per
+  dumbbell. Only volume counts the body weight. If effective-load e1RM and weight PRs are
+  wanted for bodyweight and assisted work, build them with the tracking UI, in the controller's
+  `PrRecords` and the detail at once.
+- [ ] **Owner: hard sets at RPE 7.** Trends counts RPE 7 or harder (roadmap E33, levels.md §9.6);
+  logging.md §19.1 said 6. Confirm, or say 6 and change `StatsService.hardSetMinRpe`.
+- [ ] **P9's v7: move the measurement–photo link out of Hive.** Today a progress photo's Hive
+  record lists the measurements logged with it (`measurementIds`), against roadmap §7.4 and
+  logging.md §20.5. In v7 add a nullable `body_measurements.photo_id` (a progress photo's id;
+  the photo stays local), copy each photo's `measurementIds` into it in the migration's data
+  step (a measurement takes its newest photo, as `photoForMeasurement` picks), read the link
+  from SQL, and drop `measurementIds` from new records (old ones are skipped once copied).
+  Then the link syncs with `body_measurements`, and a photo missing on another phone is a
+  link readers already skip.
+- [ ] **Owner: the ghost overlay of the last progress photo (H21).** It needs the `camera`
+  plugin (a custom camera; `image_picker` opens the system's). Approve the dependency for the
+  last P8 slice (with Health and Live Activity, which also add native permissions), or move the
+  overlay to roadmap §8's unscheduled list.
+- [ ] **With the tracking-UI slice:** add Tracking (`SegmentedButton`, logging.md §13.2) to the
+  custom exercise form, so a custom bodyweight or assisted exercise (and its 0 / 50 / 65 / 100%
+  share) can be made in the app, not only imported.
+- [ ] **On a phone:** New exercise and Edit… show "Main muscle (optional)"; a custom exercise
+  with Quads counts under Quads on Trends' hard sets and shows the map on its page. A library
+  exercise's Summary leads with its demo frames. Measures' body weight card shows "… in 30
+  days" (or "since …") under the range's change. With TalkBack and VoiceOver, focus a Measures
+  entry and use its "Delete entry" action. In a workout, tap an exercise's name › History ›
+  a past workout: no Repeat workout. On the demo data, Pull Day's pull-ups count the weigh-in
+  in History's volume.

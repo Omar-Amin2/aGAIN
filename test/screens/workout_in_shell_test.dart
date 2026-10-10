@@ -112,10 +112,11 @@ void main() {
     expect(find.text('Delete'), findsNothing);
     expect(find.textContaining('after your workout'), findsWidgets);
 
-    // Once it ends, the library offers them again.
+    // Once it ends, the library offers them again. (The exercise detail
+    // covers the tabs.)
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
-    Navigator.of(tester.element(find.byType(MainShell))).popUntil((r) => r.isFirst);
+    Navigator.of(tester.element(find.byType(MainShell, skipOffstage: false))).popUntil((r) => r.isFirst);
     await tester.pumpAndSettle();
     live(tester).end();
     expect(live(tester).holds('band'), isFalse);

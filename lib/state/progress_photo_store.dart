@@ -109,20 +109,43 @@ class ProgressPhotoStore {
     return added;
   }
 
-  /// Sets [id]'s note; blank clears it.
+  /// Sets [id]'s note; blank clears it. Its links stay.
   Future<void> setNote(String id, String? note) async {
     final photo = find(id);
     if (photo == null) return;
     final text = note?.trim();
-    await _box.put(
-      id,
-      ProgressPhoto(
-        id: id,
-        imagePath: photo.imagePath,
-        takenAt: photo.takenAt,
-        note: text == null || text.isEmpty ? null : text,
-      ).toMap(),
-    );
+    await _box.put(id, photo.copyWith(note: () => text == null || text.isEmpty ? null : text).toMap());
+  }
+
+  /// The photo the measurement [measurementId] was logged with (H21), or
+  /// null. A measurement has at most one ([linkMeasurement] keeps it so).
+  ProgressPhoto? photoForMeasurement(String measurementId) {
+    for (final photo in photos) {
+      if (photo.measurementIds.contains(measurementId)) return photo;
+    }
+    return null;
+  }
+
+  /// Links the measurement [measurementId] to the photo [photoId], or to no
+  /// photo when it is null, taking it off any other photo first. A photo
+  /// may hold several measurements (a weigh-in and a waist the same
+  /// morning). Throws when ![canSave].
+  Future<void> linkMeasurement(String measurementId, String? photoId) async {
+    if (!canSave) throw StateError('Progress photos can\'t be saved this launch');
+    final changes = <String, Map<String, Object?>>{};
+    for (final photo in photos) {
+      final has = photo.measurementIds.contains(measurementId);
+      final wants = photo.id == photoId;
+      if (has == wants) continue;
+      changes[photo.id] = photo
+          .copyWith(
+            measurementIds: wants
+                ? [...photo.measurementIds, measurementId]
+                : [for (final id in photo.measurementIds) if (id != measurementId) id],
+          )
+          .toMap();
+    }
+    if (changes.isNotEmpty) await _box.putAll(changes);
   }
 
   /// Deletes [id]'s image (if it is still there) and its record.
