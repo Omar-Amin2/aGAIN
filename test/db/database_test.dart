@@ -131,8 +131,9 @@ void main() {
 
   test('deleting a session cascades to its sets; empty sessions are pruned', () async {
     final repo = SessionRepository(db);
-    await repo.insertSession(WorkoutSession(id: 's1', date: DateTime.now(), durationSeconds: 0));
-    await repo.insertSession(WorkoutSession(id: 's2', date: DateTime.now(), durationSeconds: 0));
+    final started = DateTime.now().subtract(const Duration(hours: 2));
+    await repo.insertSession(WorkoutSession(id: 's1', date: started, durationSeconds: 0));
+    await repo.insertSession(WorkoutSession(id: 's2', date: started, durationSeconds: 0));
     await repo.insertSet(set('a'));
 
     expect(await repo.pruneEmptySessions(), 1);

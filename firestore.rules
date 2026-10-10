@@ -43,7 +43,11 @@ service cloud.firestore {
     //
     // displayName       string
     // createdAt         int (ms)
-    // consent           map {cloudAt: int, bodyDataAt: int|null, version: int}
+    // consent           map: the account's backup agreement, which every
+    //                   phone of the account reads (v7): given,
+    //                   {cloudAt: int, bodyDataAt: int|null, version: int,
+    //                   changedAt: int}, or turned off on one phone after it
+    //                   erased the cloud copy, {withdrawnAt: int, changedAt: int}
     // proPreviewStartedAt int (ms), set once and never changed or removed
     // lastWriteAt       timestamp, always the server time of the write
     // lastWriteDevice   string
@@ -51,10 +55,13 @@ service cloud.firestore {
     function validConsent(data) {
       return !('consent' in data) || (
         data.consent is map
-        && data.consent.keys().hasOnly(['cloudAt', 'bodyDataAt', 'version'])
+        && data.consent.keys().hasOnly(
+             ['cloudAt', 'bodyDataAt', 'version', 'changedAt', 'withdrawnAt'])
         && optInt(data.consent, 'cloudAt')
         && optIntOrNull(data.consent, 'bodyDataAt')
-        && optInt(data.consent, 'version'));
+        && optInt(data.consent, 'version')
+        && optInt(data.consent, 'changedAt')
+        && optInt(data.consent, 'withdrawnAt'));
     }
 
     function validUser(data) {
@@ -99,9 +106,12 @@ service cloud.firestore {
     // A tombstone keeps only those four fields, and deletes are final.
     // Add a collection here (and to the tests) before the app writes to it.
 
+    // `measurements` (body weight and tape measurements, v7) is body data:
+    // the app uploads it only with the separate body-data consent.
     function syncedCollection(collection) {
       return collection in
-        ['routines', 'sessions', 'sets', 'exercises', 'goals', 'programs', 'meta'];
+        ['routines', 'sessions', 'sets', 'exercises', 'goals', 'programs', 'measurements',
+         'meta'];
     }
 
     function stamped(docId) {

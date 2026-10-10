@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'cloud_consent.dart';
 import 'sync_models.dart';
 import 'sync_remote.dart';
 
@@ -81,9 +82,17 @@ class FirestoreSyncRemote implements SyncRemote {
         batch.set(ref, data, SetOptions(mergeFields: fields));
       }
     }
-    batch.set(_head(uid), FirestoreSyncFormat.headData(head, serverTime), SetOptions(merge: true));
+    batch.set(
+      _head(uid),
+      FirestoreSyncFormat.headData(head, serverTime),
+      SetOptions(mergeFields: FirestoreSyncFormat.headFields),
+    );
     await batch.commit();
   });
+
+  @override
+  Future<void> setConsent(String uid, Map<String, Object?> consent) =>
+      _guard(() => _head(uid).set({'consent': consent}, SetOptions(mergeFields: ['consent'])));
 
   @override
   Future<void> hardDelete(String uid, List<(String, String)> docs) => _guard(() async {
@@ -143,9 +152,19 @@ class FirestoreSyncFormat {
     'consent': head.consent,
   };
 
+  /// The head fields a push replaces, each one whole: `merge: true` would
+  /// merge the `consent` map key by key, and an agreement given again after
+  /// a withdrawal would keep the withdrawal's `withdrawnAt`. Every other
+  /// field of the head (the Pro preview start, the name) stays.
+  static const headFields = ['lastWriteAt', 'lastWriteDevice', 'consent'];
+
   static RemoteHead headFrom(Map<String, Object?> data) {
     final device = data['lastWriteDevice'];
-    return RemoteHead(lastWriteMicros: micros(data['lastWriteAt']), lastWriteDevice: device is String ? device : null);
+    return RemoteHead(
+      lastWriteMicros: micros(data['lastWriteAt']),
+      lastWriteDevice: device is String ? device : null,
+      consent: AccountConsent.fromFirestore(data['consent']),
+    );
   }
 
   /// A stored document, or null if its bookkeeping is broken (it is then

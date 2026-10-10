@@ -24,6 +24,7 @@ import 'repositories/exercise_repository.dart';
 import 'repositories/goal_repository.dart';
 import 'repositories/routine_repository.dart';
 import 'repositories/session_repository.dart';
+import 'sync_triggers.dart';
 
 /// Fills an empty database with realistic sample data for demos and
 /// screenshots. Only runs when the app is launched with
@@ -65,6 +66,11 @@ class DemoSeeder {
   /// No program runs: the course demo starts Push Day from Up next, and a
   /// program's days would lead it. "Starter plans" in the Routines tab's ⋯
   /// starts one live.
+  ///
+  /// The sync triggers are off while it writes (thousands of rows, and a
+  /// soft delete): its rows then get the versions an upgraded install's get
+  /// (`SyncTriggers.backfills`: each workout its own dates), so signing in
+  /// uploads the demo history like any other, but seeding queues nothing.
   Future<bool> seedIfEmpty({
     DateTime? now,
     SettingsController? settings,
@@ -74,7 +80,22 @@ class DemoSeeder {
     final hasRoutines =
         Sqflite.firstIntValue(await _db.rawQuery('SELECT COUNT(*) FROM routines'))! > 0;
     if (hasRoutines) return false;
-    final today = now ?? DateTime.now();
+    await SyncTracking.pausedWhile(_db, () async {
+      await _seed(now ?? DateTime.now(), favorites);
+      final stamps = _db.batch();
+      for (final sql in SyncTriggers.backfills) {
+        stamps.execute(sql);
+      }
+      await stamps.commit(noResult: true);
+    });
+    await settings?.setDisplayName(displayName);
+    await training?.setDaysPerWeek(daysPerWeek);
+    await training?.setEquipment(equipment);
+    await training?.completeOnboarding(level: level);
+    return true;
+  }
+
+  Future<void> _seed(DateTime today, FavoritesStore? favorites) async {
 
     final routines = RoutineRepository(_db);
     final sessions = SessionRepository(_db);
@@ -285,11 +306,5 @@ class DemoSeeder {
         if (known.contains(id) && !favorites.contains(id)) await favorites.toggle(id);
       }
     }
-
-    await settings?.setDisplayName(displayName);
-    await training?.setDaysPerWeek(daysPerWeek);
-    await training?.setEquipment(equipment);
-    await training?.completeOnboarding(level: level);
-    return true;
   }
 }

@@ -29,6 +29,12 @@ void main() {
         isTrue);
   });
 
+  test("AppInfo.version is the pubspec's version (sync reports it in its health documents)", () {
+    final pubspec = File('pubspec.yaml').readAsStringSync();
+    final version = RegExp(r'^version: (\S+)$', multiLine: true).firstMatch(pubspec)!.group(1);
+    expect(AppInfo.version, version, reason: 'bump AppInfo.version with the pubspec');
+  });
+
   test('the app name is written once, in AppInfo (a rename is one line)', () {
     final found = <String>[];
     for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {

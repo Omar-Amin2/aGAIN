@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -7,7 +8,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/db/database_helper.dart';
 import 'package:workout_tracker/models/experience_level.dart';
-import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
 import 'package:workout_tracker/services/legacy_auth_migration.dart';
@@ -54,8 +54,10 @@ void main() {
 
     /// A v3 database file (the last build with local accounts) holding
     /// [users], and data unless [withData] is false, opened and so upgraded
-    /// through the app's helper.
-    Future<Database> v3Install(List<Map<String, Object?>> users, {bool withData = true}) async {
+    /// through the app's helper with [prefs], as the app opens it: v7 drops
+    /// `users` and keeps the accounts' names there.
+    Future<Database> v3Install(List<Map<String, Object?>> users,
+        {bool withData = true, required SharedPreferences prefs}) async {
       final path = p.join(dir.path, 'v3.db');
       final old = await databaseFactoryFfi.openDatabase(path,
           options: OpenDatabaseOptions(
@@ -70,7 +72,7 @@ void main() {
             },
           ));
       await old.close();
-      final h = await DatabaseHelper.open(factory: databaseFactoryFfi, path: path);
+      final h = await DatabaseHelper.open(factory: databaseFactoryFfi, path: path, prefs: prefs);
       addTearDown(h.close);
       return h.db;
     }
@@ -82,8 +84,8 @@ void main() {
 
     test('signed in with data: the name stays, the session goes, and Welcome is skipped '
         'with the same rest', () async {
-      final db = await v3Install([_user('u', 'Sam Lifter')]);
       final p = await prefs({_session: 'u', TrainingProfile.legacyRestKey: 120});
+      final db = await v3Install([_user('u', 'Sam Lifter')], prefs: p);
 
       await LegacyAuthMigration.run(db, p);
 
@@ -94,48 +96,59 @@ void main() {
       expect(training.level, ExperienceLevel.intermediate);
       expect((training.restCompoundSeconds, training.restOtherSeconds), (120, 120));
       expect(p.containsKey(TrainingProfile.legacyRestKey), isFalse);
-      expect(await db.query('users'), hasLength(1), reason: 'the table stays until P9');
+      expect(await db.rawQuery("SELECT name FROM sqlite_master WHERE name = 'users'"), isEmpty,
+          reason: 'v7 dropped the old accounts');
+      expect(p.containsKey(DatabaseHelper.legacyAccountsKey), isFalse, reason: 'read once, then removed');
+    });
+
+    test('the upgrade keeps only each account\'s id and name, never an email or a hash', () async {
+      final p = await prefs({});
+      await v3Install([_user('a', 'Ana'), _user('b', 'Ben', createdAt: 2000)], prefs: p);
+      expect(jsonDecode(p.getString(DatabaseHelper.legacyAccountsKey)!), [
+        {'id': 'a', 'name': 'Ana'},
+        {'id': 'b', 'name': 'Ben'},
+      ]);
     });
 
     test('every key the local accounts kept goes, and nothing else', () async {
-      final db = await v3Install([_user('u', 'Sam')]);
       final p = await prefs({
         _session: 'u',
         'auth.rememberEmail': 'sam@example.test',
         'account.uid': 'cloud-uid',
         'settings.unit': 'kg',
       });
+      final db = await v3Install([_user('u', 'Sam')], prefs: p);
       await LegacyAuthMigration.run(db, p);
       expect(p.getKeys().where((k) => k.startsWith('auth.')), isEmpty);
       expect((p.getString('account.uid'), p.getString('settings.unit')), ('cloud-uid', 'kg'));
     });
 
     test('signed out with one account: that account\'s name is kept', () async {
-      final db = await v3Install([_user('u', '  Sam  ')]);
       final p = await prefs({});
+      final db = await v3Install([_user('u', '  Sam  ')], prefs: p);
       await LegacyAuthMigration.run(db, p);
       expect(p.getString(_name), 'Sam');
       expect(TrainingProfile(p).isOnboarded, isTrue);
     });
 
     test('the signed-in account is the one named, among several', () async {
-      final db = await v3Install([_user('a', 'Ana'), _user('b', 'Ben', createdAt: 2000)]);
-      final p = await prefs({_session: 'a'});
+      final p = await prefs({_session: 'b'});
+      final db = await v3Install([_user('a', 'Ana'), _user('b', 'Ben', createdAt: 2000)], prefs: p);
       await LegacyAuthMigration.run(db, p);
-      expect(p.getString(_name), 'Ana');
+      expect(p.getString(_name), 'Ben');
     });
 
     test('several accounts and no session: no name is guessed', () async {
-      final db = await v3Install([_user('a', 'Ana'), _user('b', 'Ben')]);
       final p = await prefs({});
+      final db = await v3Install([_user('a', 'Ana'), _user('b', 'Ben')], prefs: p);
       await LegacyAuthMigration.run(db, p);
       expect(p.containsKey(_name), isFalse);
       expect(TrainingProfile(p).isOnboarded, isTrue, reason: 'the data still skips Welcome');
     });
 
     test('an account with no data: the name stays, and Welcome comes next', () async {
-      final db = await v3Install([_user('u', 'Sam')], withData: false);
       final p = await prefs({_session: 'u'});
+      final db = await v3Install([_user('u', 'Sam')], withData: false, prefs: p);
       await LegacyAuthMigration.run(db, p);
       expect(p.getString(_name), 'Sam');
       expect(p.containsKey(_session), isFalse);
@@ -143,8 +156,8 @@ void main() {
     });
 
     test('a name the lifter already has, or clears later, is never replaced', () async {
-      final db = await v3Install([_user('u', 'Sam')]);
       final p = await prefs({_session: 'u', _name: 'Samantha'});
+      final db = await v3Install([_user('u', 'Sam')], prefs: p);
       await LegacyAuthMigration.run(db, p);
       expect(p.getString(_name), 'Samantha');
 
@@ -170,9 +183,9 @@ void main() {
       tester,
       onboarded: false,
       prefs: {_session: 'u', TrainingProfile.legacyRestKey: 120},
-      seed: (db) async {
+      v3Seed: (db) async {
         await _insertUsers(db, [_user('u', 'Sam Lifter')]);
-        await db.insert('routines', Routine(id: 'r', name: 'Legs', createdAt: DateTime(2026)).toMap());
+        await db.insert('routines', {'id': 'r', 'name': 'Legs', 'created_at': DateTime(2026).millisecondsSinceEpoch});
       },
     );
 

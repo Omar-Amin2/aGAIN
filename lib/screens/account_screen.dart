@@ -5,12 +5,16 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../cloud/cloud_bootstrap.dart';
+import '../config/legal_links.dart';
 import '../services/billing/billing_config.dart';
 import '../services/cloud/auth_service.dart';
 import '../state/account_controller.dart';
+import '../state/live_workout.dart';
 import '../state/pro_controller.dart';
+import '../state/sync_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
+import '../utils/units.dart';
 import '../utils/validators.dart';
 import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
@@ -18,15 +22,14 @@ import '../widgets/cloud_consent_panel.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/google_mark.dart';
+import '../widgets/legal_link.dart';
+import '../widgets/sync_widgets.dart';
 
 /// Back up & sync: the optional account (guest-first; the app never needs
 /// one). Signed out it offers Google and email with the backup consent;
-/// signed in it shows the account, the body-data choice, sign out and
-/// account deletion.
-///
-/// Until the sync engine is wired in ([AccountController.backupUploads] is
-/// false), nothing uploads, and every line here says so: no copy promises a
-/// backup that doesn't run.
+/// signed in it shows the account, where backup stands (`SyncStatusPanel`,
+/// with the first download's sheet and the merge-or-erase choice), the
+/// body-data choice, sign out and account deletion.
 ///
 /// Open it with [AccountScreen.push]. It uses the app's [AccountController]
 /// when one is provided above the navigator, or makes its own for the
@@ -35,12 +38,6 @@ class AccountScreen extends StatefulWidget {
   const AccountScreen({super.key, this.openUrl});
 
   static const routeName = '/account';
-
-  /// Said wherever backup would otherwise be promised, until the sync engine
-  /// is wired in ([AccountController.backupUploads]).
-  static const notUploadingYet =
-      "Your workouts live on this phone. Backup isn't switched on yet: you can sign in "
-      'now, but nothing uploads until a later update.';
 
   /// Opens the store's subscription page; tests pass a fake.
   final Future<bool> Function(Uri url)? openUrl;
@@ -119,6 +116,13 @@ void _snack(ScaffoldMessengerState messenger, String message) => messenger
   ..hideCurrentSnackBar()
   ..showSnackBar(SnackBar(content: Text(message)));
 
+/// The privacy policy, in the browser (or the screen's [AccountScreen.openUrl]).
+Future<void> _openPrivacyPolicy(BuildContext context) => openLegalPage(
+  context,
+  LegalLinks.privacyPolicy,
+  open: context.findAncestorWidgetOfExactType<AccountScreen>()?.openUrl,
+);
+
 // ---- starting / unavailable ---------------------------------------------------
 
 class _Starting extends StatelessWidget {
@@ -178,7 +182,7 @@ class _Unavailable extends StatelessWidget {
 enum _EmailMode { create, signIn }
 
 /// Which action the current error belongs to, so it shows next to it.
-enum _ErrorSpot { google, email }
+enum _ErrorSpot { google, apple, email }
 
 class _SignedOutView extends StatefulWidget {
   const _SignedOutView({super.key, this.reauth = false});
@@ -235,9 +239,13 @@ class _SignedOutViewState extends State<_SignedOutView> {
 
   bool get _creating => _mode == _EmailMode.create;
 
-  /// Records the agreement, or points at the box if it isn't ticked.
-  Future<bool> _consentGiven() async {
+  /// Records the agreement, or points at the box if it isn't ticked. Only
+  /// creating an account needs the tick ([required]): signing in to one that
+  /// backs up already uses the agreement given on the other phone, and the
+  /// signed-in view asks otherwise.
+  Future<bool> _consentGiven({required bool required}) async {
     if (!_agreed) {
+      if (!required) return true;
       setState(() => _consentError = true);
       final target = _consentKey.currentContext;
       if (target != null) {
@@ -253,20 +261,26 @@ class _SignedOutViewState extends State<_SignedOutView> {
     return true;
   }
 
-  Future<void> _google() async {
+  Future<void> _google() => _federated(_ErrorSpot.google, (a) => a.signInWithGoogle());
+
+  Future<void> _apple() => _federated(_ErrorSpot.apple, (a) => a.signInWithApple());
+
+  /// Google or Apple: their sheet decides whether the account is new.
+  Future<void> _federated(_ErrorSpot spot, Future<bool> Function(AccountController) signIn) async {
     FocusScope.of(context).unfocus();
     final account = context.read<AccountController>();
     final messenger = ScaffoldMessenger.of(context);
-    setState(() => _errorSpot = _ErrorSpot.google);
-    if (!await _consentGiven()) return;
-    final ok = await account.signInWithGoogle();
+    setState(() => _errorSpot = spot);
+    if (!await _consentGiven(required: false)) return;
+    final ok = await signIn(account);
     if (ok) {
       _snack(messenger, 'Signed in as ${account.user?.email ?? account.user?.label}.');
       return;
     }
     if (!mounted) return;
     if (account.errorCode == AuthErrorCode.accountExistsWithDifferentCredential) {
-      // Sign in with the password once; Google is linked to it afterwards.
+      // Sign in with the password once; Google or Apple is linked to it
+      // afterwards.
       setState(() {
         _mode = _EmailMode.signIn;
         _email.text = account.linkEmail ?? _email.text;
@@ -285,10 +299,10 @@ class _SignedOutViewState extends State<_SignedOutView> {
     account.clearError();
     final valid = _form.currentState!.validate();
     if (!valid) {
-      if (!_agreed) setState(() => _consentError = true);
+      if (!_agreed && _creating) setState(() => _consentError = true);
       return;
     }
-    if (!await _consentGiven()) return;
+    if (!await _consentGiven(required: _creating)) return;
     final ok = _creating
         ? await account.createAccount(
             email: _email.text,
@@ -357,12 +371,9 @@ class _SignedOutViewState extends State<_SignedOutView> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (widget.reauth)
-                _ReauthBanner(
-                  uploads: account.backupUploads,
-                  onUseWithoutAccount: busy ? null : _useWithoutAccount,
-                )
+                _ReauthBanner(onUseWithoutAccount: busy ? null : _useWithoutAccount)
               else
-                _Intro(uploads: account.backupUploads),
+                const _Intro(),
               const SectionLabel('Your data'),
               KeyedSubtree(
                 key: _consentKey,
@@ -380,9 +391,28 @@ class _SignedOutViewState extends State<_SignedOutView> {
                   errorText: _consentError && !_agreed
                       ? AccountController.consentRequiredMessage
                       : null,
+                  onOpenPrivacyPolicy: () => _openPrivacyPolicy(context),
                 ),
               ),
+              if (!widget.reauth) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  'Already backing up on another phone? Just sign in: the agreement you '
+                  'gave there carries over.',
+                  style: TextStyle(color: p.textSecondary, fontSize: 13, height: 1.35),
+                ),
+              ],
               const SizedBox(height: AppSpacing.xl),
+              // Apple first where it is offered: App Store guideline 4.8 and
+              // Apple's design rules want it at least as prominent as Google.
+              if (account.offersApple && Theme.of(context).platform == TargetPlatform.iOS) ...[
+                _AppleButton(
+                  loading: account.busy == AccountTask.apple,
+                  onPressed: busy ? null : _apple,
+                ),
+                if (error != null && _errorSpot == _ErrorSpot.apple) _ErrorText(error),
+                const SizedBox(height: AppSpacing.md),
+              ],
               _GoogleButton(
                 loading: account.busy == AccountTask.google,
                 onPressed: busy ? null : _google,
@@ -510,10 +540,8 @@ class _SignedOutViewState extends State<_SignedOutView> {
 /// "Sign in again to resume backup" (money.md §3.3): the sign-in ended
 /// without the user signing out. Nothing is lost; backup waits.
 class _ReauthBanner extends StatelessWidget {
-  const _ReauthBanner({required this.uploads, required this.onUseWithoutAccount});
+  const _ReauthBanner({required this.onUseWithoutAccount});
 
-  /// Backup runs on this phone ([AccountController.backupUploads]).
-  final bool uploads;
   final VoidCallback? onUseWithoutAccount;
 
   @override
@@ -533,16 +561,14 @@ class _ReauthBanner extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        uploads ? 'Sign in again to resume backup' : 'Sign in again',
-                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                      const Text(
+                        'Sign in again to resume backup',
+                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        uploads
-                            ? 'Your sign-in ended, so backup is paused. Your workouts are safe '
-                                  'on this phone and will back up once you sign in.'
-                            : 'Your sign-in ended. Your workouts are safe on this phone.',
+                        'Your sign-in ended, so backup is paused. Your workouts are safe '
+                        'on this phone and will back up once you sign in.',
                         style: TextStyle(color: p.textSecondary, height: 1.35),
                       ),
                     ],
@@ -566,10 +592,7 @@ class _ReauthBanner extends StatelessWidget {
 }
 
 class _Intro extends StatelessWidget {
-  const _Intro({required this.uploads});
-
-  /// Backup runs on this phone ([AccountController.backupUploads]).
-  final bool uploads;
+  const _Intro();
 
   @override
   Widget build(BuildContext context) {
@@ -589,10 +612,8 @@ class _Intro extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  uploads
-                      ? 'Your workouts already live on this phone. An account adds a free '
-                            'backup and keeps your phones in sync.'
-                      : AccountScreen.notUploadingYet,
+                  'Your workouts already live on this phone. An account adds a free '
+                  'backup and keeps your phones in sync.',
                   style: TextStyle(color: p.textSecondary, height: 1.35),
                 ),
               ],
@@ -651,6 +672,70 @@ class _GoogleButton extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// "Continue with Apple" in Apple's own style (Human Interface Guidelines,
+/// Sign in with Apple): a solid black button with white text and the Apple
+/// mark, white with black in dark mode, as tall as the Google button. The
+/// mark is Material's `Icons.apple` until Apple's official asset is
+/// bundled (manual-steps.md).
+class _AppleButton extends StatelessWidget {
+  const _AppleButton({required this.loading, required this.onPressed});
+  final bool loading;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = context.palette.brightness == Brightness.dark;
+    final fill = dark ? Colors.white : Colors.black;
+    final ink = dark ? Colors.black : Colors.white;
+    return Semantics(
+      button: true,
+      enabled: onPressed != null,
+      label: 'Continue with Apple',
+      excludeSemantics: true,
+      child: Opacity(
+        opacity: onPressed == null && !loading ? 0.5 : 1,
+        child: Material(
+          color: fill,
+          borderRadius: BorderRadius.circular(AppRadii.md),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onPressed,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 52),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (loading)
+                      SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator.adaptive(
+                          strokeWidth: 2.4,
+                          valueColor: AlwaysStoppedAnimation(ink),
+                        ),
+                      )
+                    else
+                      Icon(Icons.apple, size: 22, color: ink),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Text(
+                        'Continue with Apple',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: ink, fontWeight: FontWeight.w600, fontSize: 16),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -772,21 +857,39 @@ class _SignedInView extends StatelessWidget {
   /// showing them while the switcher fades it out.
   final AccountUser user;
 
+  /// Sign-out keeps the workouts on the phone by default (roadmap U18).
+  /// "Remove workouts from this phone" is there only when everything here
+  /// is in the account (money.md §3.8, [SyncController.checkRemoval]).
   Future<void> _signOut(BuildContext context) async {
     final account = context.read<AccountController>();
+    final sync = maybeSync(context, listen: false);
+    final live = context.read<LiveWorkout?>();
     final messenger = ScaffoldMessenger.of(context);
-    final ok = await confirmDialog(
+    final choice = await showGlassSheet<_SignOutChoice>(
       context,
-      title: 'Sign out?',
-      message: account.backupUploads
-          ? 'Your workouts stay on this phone. Backup pauses until you sign in again.'
-          : 'Your workouts stay on this phone.',
-      confirmLabel: 'Sign out',
-      destructive: false,
+      builder: (_) => _SignOutSheet(sync: account.canEraseLocalData ? sync : null),
     );
-    if (!ok) return;
-    if (await account.signOut()) {
-      _snack(messenger, 'Signed out. Your workouts are still on this phone.');
+    if (choice == null) return;
+    final remove = choice == _SignOutChoice.remove;
+    if (remove) {
+      // Checked again at the last moment: a change made since the sheet
+      // opened exists only here.
+      final check = await sync?.checkRemoval();
+      if (check == null || !check.allowed) {
+        _snack(messenger, "A change on this phone hasn't backed up yet, so nothing was removed. Try again.");
+        return;
+      }
+      // A workout kept in memory goes with the data it writes to.
+      live?.end();
+    }
+    if (await account.signOut(eraseLocalData: remove)) {
+      _snack(
+        messenger,
+        account.error ??
+            (remove
+                ? 'Signed out. The workouts on this phone were removed; they are in your account.'
+                : 'Signed out. Your workouts are still on this phone.'),
+      );
     }
   }
 
@@ -803,6 +906,9 @@ class _SignedInView extends StatelessWidget {
       ),
     );
     if (choice == null || !context.mounted) return;
+    // A workout kept in memory goes before the data it writes to (it stays
+    // resumable from Home if the deletion doesn't go through).
+    if (choice.eraseLocal) context.read<LiveWorkout?>()?.end();
     // At most two re-authentications; Firebase never asks more than once.
     for (var attempt = 0; attempt < 3; attempt++) {
       final result = await account.deleteAccount(eraseLocalData: choice.eraseLocal);
@@ -861,25 +967,16 @@ class _SignedInView extends StatelessWidget {
   Future<void> _withdraw(BuildContext context) async {
     final account = context.read<AccountController>();
     final messenger = ScaffoldMessenger.of(context);
-    final uploads = account.backupUploads;
     final ok = await confirmDialog(
       context,
-      title: uploads ? 'Turn off backup?' : 'Withdraw your agreement?',
-      message: uploads
-          ? 'Your cloud backup is erased and this phone stops syncing. Your workouts stay on '
-                'this phone, and you stay signed in.'
-          : 'Nothing will upload from this phone, and anything kept for this account in the '
-                'cloud is erased. Your workouts stay on this phone, and you stay signed in.',
-      confirmLabel: uploads ? 'Turn off and erase' : 'Withdraw',
+      title: 'Turn off backup?',
+      message: 'Your cloud backup is erased and this phone stops syncing. Your workouts stay on '
+          'this phone, and you stay signed in.',
+      confirmLabel: 'Turn off and erase',
     );
     if (!ok) return;
     if (await account.withdrawConsent()) {
-      _snack(
-        messenger,
-        uploads
-            ? 'Backup is off and the cloud copy is erased.'
-            : 'Agreement withdrawn. Nothing is kept in the cloud.',
-      );
+      _snack(messenger, 'Backup is off and the cloud copy is erased.');
     }
   }
 
@@ -893,12 +990,7 @@ class _SignedInView extends StatelessWidget {
     final account = context.read<AccountController>();
     final messenger = ScaffoldMessenger.of(context);
     await account.keepAccount();
-    _snack(
-      messenger,
-      account.backupUploads
-          ? 'Your account stays. This phone will back up again.'
-          : 'Your account stays.',
-    );
+    _snack(messenger, 'Your account stays. This phone will back up again.');
   }
 
   Future<bool> _reauthenticate(BuildContext context, AccountController account) async {
@@ -920,6 +1012,17 @@ class _SignedInView extends StatelessWidget {
         );
         if (!ok) return false;
         return account.reauthenticateWithGoogle();
+      case ReauthMethod.apple:
+        final ok = await confirmDialog(
+          context,
+          title: "Confirm it's you",
+          message: 'Sign in with Apple again to delete your account. This also ends the '
+              "app's access to your Apple ID.",
+          confirmLabel: 'Continue',
+          destructive: false,
+        );
+        if (!ok) return false;
+        return account.reauthenticateWithApple();
     }
   }
 
@@ -946,16 +1049,13 @@ class _SignedInView extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final account = context.watch<AccountController>();
+    final sync = maybeSync(context);
     final user = account.user ?? this.user;
     final busy = account.isBusy;
     final deleting = account.busy == AccountTask.delete;
     final withdrawing = account.busy == AccountTask.withdraw;
     final email = user.email;
-    final provider = user.usesGoogle && !user.usesPassword
-        ? 'Signed in with Google'
-        : user.usesGoogle
-        ? 'Signed in with email and Google'
-        : 'Signed in with email';
+    final provider = _providerLine(user);
     return ListView(
       padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xxl),
       children: [
@@ -1016,10 +1116,8 @@ class _SignedInView extends StatelessWidget {
                           const SizedBox(width: AppSpacing.md),
                           Expanded(
                             child: Text(
-                              account.backupUploads
-                                  ? 'Verify your email with the link we sent. Backup works '
-                                        'while you wait.'
-                                  : 'Verify your email with the link we sent.',
+                              'Verify your email with the link we sent. Backup works '
+                              'while you wait.',
                               style: TextStyle(color: p.textPrimary, height: 1.35),
                             ),
                           ),
@@ -1043,8 +1141,22 @@ class _SignedInView extends StatelessWidget {
                 ),
               ),
               const SectionLabel('Backup'),
-              if (!account.backupUploads) ...[
-                const _NotUploadingYet(),
+              if (sync != null) ...[
+                const SyncSheetsWatcher(),
+                if (account.backupEnabled || sync.status == BackupStatus.needsChoice) ...[
+                  const SyncStatusPanel(),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+              ],
+              if (!account.hasConsent &&
+                  !account.cloudErasePending &&
+                  !account.deletePending &&
+                  !withdrawing) ...[
+                _ConsentNeeded(
+                  outdated: account.consentOutdated,
+                  check: sync?.consentCheck ?? ConsentCheck.idle,
+                  onRetry: sync?.recheckConsent,
+                ),
                 const SizedBox(height: AppSpacing.md),
               ],
               CloudConsentPanel(
@@ -1055,8 +1167,9 @@ class _SignedInView extends StatelessWidget {
                     : (v) {
                         if (v) account.recordConsent(bodyData: false);
                       },
-                bodyData: account.consent?.includesBodyData ?? false,
+                bodyData: account.hasConsent && (account.consent?.includesBodyData ?? false),
                 onBodyDataChanged: busy || !account.hasConsent ? null : account.setBodyDataConsent,
+                onOpenPrivacyPolicy: () => _openPrivacyPolicy(context),
               ),
               if (account.cloudErasePending && !withdrawing)
                 _PendingErase(onErase: busy ? null : () => _finishErase(context)),
@@ -1071,10 +1184,8 @@ class _SignedInView extends StatelessWidget {
                       foregroundColor: p.dangerText,
                       minimumSize: const Size(48, 48),
                     ),
-                    child: Text(
-                      account.backupUploads
-                          ? 'Turn off backup and erase the cloud copy'
-                          : 'Withdraw my agreement to back up',
+                    child: const Text(
+                      'Turn off backup and erase the cloud copy',
                       textAlign: TextAlign.center,
                     ),
                   ),
@@ -1116,44 +1227,95 @@ class _SignedInView extends StatelessWidget {
   }
 }
 
-/// The signed-in view's honest status line until the sync engine is wired
-/// in: the sign-in and the agreement are kept, but nothing uploads yet.
-class _NotUploadingYet extends StatelessWidget {
-  const _NotUploadingYet();
+/// Signed in, but backup waits for the agreement: being looked up in the
+/// account (it may have been given on another phone), a newer consent text
+/// to review, or none yet.
+class _ConsentNeeded extends StatelessWidget {
+  const _ConsentNeeded({required this.outdated, required this.check, this.onRetry});
+
+  final bool outdated;
+  final ConsentCheck check;
+  final Future<void> Function()? onRetry;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final (title, body) = switch (check) {
+      ConsentCheck.checking => (
+        'Checking your backup agreement…',
+        'If you agreed on another phone, backup turns on by itself.',
+      ),
+      _ when outdated => (
+        "We've updated what backup covers",
+        'Read the points below and tick the box to keep backing up. Until then, nothing '
+            'new goes up and your workouts stay on this phone.',
+      ),
+      ConsentCheck.failed => (
+        'Backup is off',
+        "We couldn't check whether you agreed on another phone. Tick the box below, or try "
+            "again when you're online.",
+      ),
+      _ => ('Backup is off', "Tick the box below to back up this phone's workouts to your account."),
+    };
     return Semantics(
       container: true,
+      liveRegion: true,
       child: GlassPanel(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(Icons.cloud_off_rounded, color: p.textSecondary, size: 20),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    "Backup isn't switched on yet",
-                    style: TextStyle(fontWeight: FontWeight.w700),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (check == ConsentCheck.checking)
+                  SizedBox.square(
+                    dimension: 22,
+                    child: CircularProgressIndicator.adaptive(
+                      strokeWidth: 2.4,
+                      valueColor: AlwaysStoppedAnimation(p.accent),
+                    ),
+                  )
+                else
+                  Icon(Icons.cloud_off_rounded, color: p.textSecondary, size: 22),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 2),
+                      Text(body, style: TextStyle(color: p.textSecondary, height: 1.35)),
+                    ],
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Your workouts are only on this phone for now. Nothing uploads until a '
-                    'later update switches backup on; your choice below is kept for then.',
-                    style: TextStyle(color: p.textSecondary, height: 1.35),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
+            if (check == ConsentCheck.failed && onRetry != null)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: onRetry,
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  child: const Text('Try again'),
+                ),
+              ),
           ],
         ),
       ),
     );
   }
+}
+
+/// "Signed in with Google", "Signed in with email and Apple", …
+String _providerLine(AccountUser user) {
+  final ways = [
+    if (user.usesPassword) 'email',
+    if (user.usesGoogle) 'Google',
+    if (user.usesApple) 'Apple',
+  ];
+  if (ways.isEmpty) return 'Signed in';
+  final last = ways.removeLast();
+  return 'Signed in with ${ways.isEmpty ? last : '${ways.join(', ')} and $last'}';
 }
 
 /// "Erasing your cloud backup…", with the running count.
@@ -1295,8 +1457,8 @@ class _DeleteAccountSheet extends StatefulWidget {
 
   final VoidCallback onManageSubscription;
 
-  /// Offer "Also erase workouts from this phone" (only once sync is wired;
-  /// see [AccountController.canEraseLocalData]).
+  /// Offer "Also erase workouts from this phone" (only with the app's sync
+  /// engine; see [AccountController.canEraseLocalData]).
   final bool canEraseLocal;
 
   @override
@@ -1481,6 +1643,141 @@ class _ConfirmPasswordDialogState extends State<_ConfirmPasswordDialog> {
         ),
         TextButton(onPressed: _confirm, child: const Text('Confirm')),
       ],
+    );
+  }
+}
+
+/// What the lifter chose in [_SignOutSheet].
+enum _SignOutChoice {
+  /// Sign out; the workouts stay here as guest data (the default, U18).
+  keep,
+
+  /// "Remove workouts from this phone": they are all in the account.
+  remove,
+}
+
+/// Sign out (money.md §3.8): keep the workouts here (the default), or, when
+/// everything on this phone is in the account, remove them. With changes
+/// still waiting, removing waits for them: "Back up now" sends them and the
+/// sheet checks again.
+class _SignOutSheet extends StatefulWidget {
+  const _SignOutSheet({required this.sync});
+
+  /// Null when this phone can't remove anything (no sync engine).
+  final SyncController? sync;
+
+  @override
+  State<_SignOutSheet> createState() => _SignOutSheetState();
+}
+
+class _SignOutSheetState extends State<_SignOutSheet> {
+  RemovalCheck? _check;
+  bool _backingUp = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final sync = widget.sync;
+    if (sync == null) return;
+    final check = await sync.checkRemoval();
+    if (mounted) setState(() => _check = check);
+  }
+
+  Future<void> _backUpNow() async {
+    setState(() => _backingUp = true);
+    await widget.sync?.syncNow();
+    await _refresh();
+    if (mounted) setState(() => _backingUp = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final t = Theme.of(context).textTheme;
+    final check = _check;
+    final removal = check == null || !check.attached
+        ? null
+        : check.allowed
+        ? Center(
+            child: TextButton(
+              onPressed: () => Navigator.pop(context, _SignOutChoice.remove),
+              style: TextButton.styleFrom(
+                foregroundColor: p.dangerText,
+                minimumSize: const Size(48, 48),
+              ),
+              child: const Text(
+                'Sign out and remove workouts from this phone',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+          )
+        : check.pending > 0
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                "${plural(check.pending, 'change')} ${check.pending == 1 ? "hasn't" : "haven't"} "
+                'backed up yet, so the workouts on this phone can\'t be removed until '
+                '${check.pending == 1 ? 'it has' : 'they have'}.',
+                style: TextStyle(color: p.textSecondary, height: 1.35),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: _backingUp ? null : _backUpNow,
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  child: Text(_backingUp ? 'Backing up…' : 'Back up now'),
+                ),
+              ),
+            ],
+          )
+        : Text(
+            "Body measurements on this phone aren't in your backup (their switch is off), so "
+            "the workouts on this phone can't be removed.",
+            style: TextStyle(color: p.textSecondary, height: 1.35),
+          );
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Sign out?', style: t.titleLarge),
+          const SizedBox(height: AppSpacing.md),
+          const Text(
+            'Your workouts stay on this phone, and backup pauses until you sign in again.',
+            style: TextStyle(height: 1.35),
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          PrimaryButton(
+            label: 'Sign out',
+            icon: Icons.logout_rounded,
+            onPressed: () => Navigator.pop(context, _SignOutChoice.keep),
+          ),
+          if (removal != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            removal,
+            if (check!.allowed)
+              Text(
+                'They are safe in your account. Progress photos and favourites stay here.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: p.textSecondary, fontSize: 13),
+              ),
+          ],
+          const SizedBox(height: AppSpacing.sm),
+          Center(
+            child: TextButton(
+              onPressed: () => Navigator.pop(context),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              child: Text('Cancel', style: TextStyle(color: p.textSecondary)),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

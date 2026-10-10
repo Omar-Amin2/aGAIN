@@ -41,8 +41,8 @@ void main() {
     expect(prefs.getString(SettingsController.displayNameKey), 'Alex Demo');
     expect(training.isOnboarded, isTrue);
     expect(training.level, ExperienceLevel.intermediate);
-    expect(await h.db.query('users'), isEmpty, reason: 'no sign-up');
-    expect(prefs.getKeys().where((k) => k.startsWith('auth.')), isEmpty);
+    expect(prefs.getKeys().where((k) => k.startsWith('auth.') || k.startsWith('account.')), isEmpty,
+        reason: 'no sign-up');
 
     final routines = await RoutineRepository(h.db).getAll();
     expect([for (final r in routines) (r.name, r.position)],
@@ -172,14 +172,14 @@ void main() {
   });
 
   // The merge of main into p8: P4's per-set rest and P5a's folder and goal
-  // on the same v6 database as P8's weigh-ins, every row by v6's rules.
-  test("both sides' demo content on one v6 database: rest, folders, weigh-ins, and every set "
+  // on the same database as P8's weigh-ins, every row by v6's rules.
+  test("both sides' demo content on one database: rest, folders, weigh-ins, and every set "
       'and item counted by reps', () async {
     final h = await DatabaseHelper.open(factory: databaseFactoryFfi, path: inMemoryDatabasePath);
     addTearDown(h.close);
     final now = DateTime(2026, 9, 30, 12);
     await DemoSeeder(h.db).seedIfEmpty(now: now);
-    expect(await h.db.getVersion(), 6);
+    expect(await h.db.getVersion(), DatabaseHelper.schemaVersion);
 
     final routines = RoutineRepository(h.db);
     final push = (await routines.getAll()).firstWhere((r) => r.name == 'Push Day');

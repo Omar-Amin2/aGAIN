@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 import 'cloud/cloud_bootstrap.dart';
+import 'config/app_info.dart';
 import 'utils/perf_log.dart';
 import 'db/database_helper.dart';
 import 'db/demo_seeder.dart';
@@ -17,9 +18,14 @@ import 'db/repositories/goal_repository.dart';
 import 'db/repositories/profile_repository.dart';
 import 'db/repositories/routine_repository.dart';
 import 'db/repositories/session_repository.dart';
+import 'db/sqlite_sync_store.dart';
 import 'services/app_storage.dart';
 import 'services/backup/backup_exclusion.dart';
 import 'services/backup/backup_service.dart';
+import 'services/cloud/firestore_sync_remote.dart';
+import 'services/cloud/install_id_store.dart';
+import 'services/cloud/network_watch.dart';
+import 'services/cloud/sync_engine.dart';
 import 'services/data_eraser.dart';
 import 'services/demo_service.dart';
 import 'services/document_picker.dart';
@@ -49,7 +55,9 @@ import 'state/rest_store.dart';
 import 'state/routine_sections_store.dart';
 import 'state/routine_store.dart';
 import 'state/settings_controller.dart';
+import 'state/sync_controller.dart';
 import 'state/training_profile.dart';
+import 'state/workout_hooks.dart';
 import 'utils/week_start.dart';
 
 Future<void> main() async {
@@ -84,9 +92,21 @@ Future<void> main() async {
   final goalRepo = GoalRepository(db);
   final profileRepo = ProfileRepository(db);
 
-  // Drop sessions that were started but had nothing logged, and workouts
-  // that have been in Recently deleted for 30 days.
-  await sessionRepo.pruneEmptySessions();
+  // Backup and sync (P9): the v7 store on this database and the account's
+  // Firestore copy. Its install id lives where no backup reaches (critic
+  // E9), and is fixed before anything prunes or opens a workout. Nothing
+  // here touches the network; SyncController starts after the first frame.
+  final syncEngine = SyncEngine(
+    store: SqliteSyncStore.forApp(db),
+    remote: FirestoreSyncRemote(),
+    installIds: FileInstallIdStore.noBackup(),
+    appVersion: AppInfo.version,
+  );
+  final installId = await SyncController.prepareInstall(syncEngine);
+
+  // Drop sessions this phone started but had nothing logged in, and
+  // workouts that have been in Recently deleted for 30 days.
+  await sessionRepo.pruneEmptySessions(deviceId: installId);
   await sessionRepo.purgeDeleted();
 
   // Installs from before guest-first keep their name and rest, and skip
@@ -119,9 +139,34 @@ Future<void> main() async {
   // the first frame and never holds up launch (see ProController).
   final pro = ProController.create(prefs: prefs, cloud: cloud);
   // The optional account (Settings › Back up & sync). Nothing waits for
-  // it, and Pro follows its sign-ins.
-  final account = AccountController.firebase(cloud: cloud, prefs: prefs);
+  // it, and Pro follows its sign-ins. Its sign-out, deletion and
+  // withdrawal stop the engine before they let go of the account; "remove
+  // workouts from this phone" erases what the engine syncs, then the stores
+  // read again.
+  late final SyncController sync;
+  final account = AccountController.firebase(
+    cloud: cloud,
+    prefs: prefs,
+    stopSync: syncEngine.detach,
+    eraseLocalData: () async {
+      await syncEngine.detach(eraseLocal: true);
+      await sync.reloadAll();
+    },
+  );
   linkProToAccount(account, pro);
+  sync = SyncController(
+    engine: syncEngine,
+    account: account,
+    sessions: sessionRepo,
+    library: library,
+    routines: routines,
+    history: history,
+    goals: goals,
+    installId: installId,
+    network: ConnectivityNetworkWatch(),
+    prefs: prefs,
+    bodyDataOnPhone: () => SqliteSyncStore.hasBodyData(db),
+  );
   await Future.wait([
     library.load(),
     routines.load(),
@@ -153,9 +198,9 @@ Future<void> main() async {
   );
   // Every store outside the database and the preferences (P2's Hive boxes
   // and progress photos too) registers its erase step and backup section
-  // in AppStorage.register. P9 passes its sync engine there too (`sync:`),
-  // so an erase or a restore keeps sync's bookkeeping right; main has no
-  // engine yet, so nothing uploads.
+  // in AppStorage.register. The sync engine is there too: an erase lets go
+  // of the account's bookkeeping and a restore is queued for upload, and
+  // sync pauses for both.
   final eraser = DataEraser(db: db, prefs: prefs, photos: photos, loadLibrary: LibrarySeed.load);
   AppStorage.register(
     eraser: eraser,
@@ -166,6 +211,8 @@ Future<void> main() async {
     favorites: favorites,
     progressPhotos: progressPhotos,
     routineSections: routineSections,
+    sync: syncEngine,
+    pauseSync: sync.pausedWhile,
   );
   // A rest left by an earlier run, whose alarm cold start kept for a
   // workout still open (a minimised one's goes with `LiveWorkout.end`).
@@ -212,6 +259,7 @@ Future<void> main() async {
         goals: goals,
         pro: pro,
         account: account,
+        sync: sync,
         csvExport: csvExport,
         eraser: eraser,
         importService: importService,
@@ -223,7 +271,7 @@ Future<void> main() async {
       child: const WorkoutTrackerApp(),
     ),
   );
-  startCloudAfterFirstFrame(pro: pro, account: account);
+  startCloudAfterFirstFrame(pro: pro, account: account, sync: sync);
 }
 
 /// Everything the widget tree reads. The test harness builds the app from
@@ -244,6 +292,7 @@ List<SingleChildWidget> appProviders({
   required GoalStore goals,
   required ProController pro,
   required AccountController account,
+  required SyncController sync,
   required CsvExportService csvExport,
   required DataEraser eraser,
   required ImportService importService,
@@ -294,6 +343,10 @@ List<SingleChildWidget> appProviders({
       ChangeNotifierProvider.value(value: goals),
       ChangeNotifierProvider.value(value: pro),
       ChangeNotifierProvider.value(value: account),
+      // Owned by the tree, so its timers end with the app (a test's too).
+      ChangeNotifierProvider<SyncController>(create: (_) => sync, lazy: false),
+      // The workout's seam to sync (device id, set numbers, pushes).
+      Provider<WorkoutHooks>.value(value: sync.workoutHooks),
       Provider.value(value: csvExport),
       Provider.value(value: eraser),
       // Typed as the interface so tests can record what is shared.
@@ -308,15 +361,17 @@ List<SingleChildWidget> appProviders({
       Provider<KeepScreenAwake>(create: (_) => KeepScreenAwake(screenAwake)),
     ];
 
-/// The store and the account start once the first frame is up, so neither
-/// can hold up launch. Neither shows anything by itself: no paywall and no
-/// sign-in prompt at start (roadmap §5.3).
+/// The store, the account and sync start once the first frame is up, so
+/// none can hold up launch. None shows anything by itself: no paywall and
+/// no sign-in prompt at start (roadmap §5.3).
 void startCloudAfterFirstFrame({
   required ProController pro,
   required AccountController account,
+  SyncController? sync,
 }) {
   WidgetsBinding.instance.addPostFrameCallback((_) {
     pro.start();
     account.start();
+    sync?.start();
   });
 }

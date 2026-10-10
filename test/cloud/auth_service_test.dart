@@ -65,7 +65,15 @@ void main() {
     test('provider ids', () {
       expect(FirebaseAuthService.providerFor('password'), SignInProvider.password);
       expect(FirebaseAuthService.providerFor('google.com'), SignInProvider.google);
-      expect(FirebaseAuthService.providerFor('apple.com'), SignInProvider.other);
+      expect(FirebaseAuthService.providerFor('apple.com'), SignInProvider.apple);
+      expect(FirebaseAuthService.providerFor('phone'), SignInProvider.other);
+    });
+
+    test("Apple's sheet: closing it is a cancel, a sheet that can't run says so", () {
+      expect(FirebaseAuthService.codeForFirebase('canceled'), AuthErrorCode.cancelled);
+      for (final code in ['failed', 'invalid-response', 'not-handled']) {
+        expect(FirebaseAuthService.codeForFirebase(code), AuthErrorCode.appleUnavailable, reason: code);
+      }
     });
   });
 
@@ -89,14 +97,23 @@ void main() {
 
     test('the consent record has exactly the fields the rules accept', () {
       final keys = RegExp(
-        r"consent\.keys\(\)\.hasOnly\(\[([^\]]*)\]\)",
+        r"consent\.keys\(\)\.hasOnly\(\s*\[([^\]]*)\]\)",
       ).firstMatch(rules)!.group(1)!;
       final allowed = RegExp(r"'(\w+)'").allMatches(keys).map((m) => m.group(1)).toSet();
-      final doc = CloudConsent(version: 1, cloudAt: DateTime(2026)).toFirestore();
-      expect(doc.keys.toSet(), allowed);
-      expect(doc['cloudAt'], isA<int>());
-      expect(doc['version'], isA<int>());
-      expect(doc['bodyDataAt'], isNull);
+      final given = CloudConsent(version: 1, cloudAt: DateTime(2026)).toFirestore();
+      final withdrawn = AccountConsent.withdrawn(DateTime(2026, 2)).toFirestore();
+      // Every key either shape writes is allowed, and every allowed key is
+      // written by one of them.
+      expect({...given.keys, ...withdrawn.keys}, allowed);
+      expect(given['cloudAt'], isA<int>());
+      expect(given['version'], isA<int>());
+      expect(given['changedAt'], isA<int>());
+      expect(given['bodyDataAt'], isNull);
+      expect(withdrawn.keys, unorderedEquals(['withdrawnAt', 'changedAt']));
+      // Each typed in the rules.
+      for (final key in allowed) {
+        expect(rules, contains(RegExp("opt(Int|IntOrNull)\\(data\\.consent, '$key'\\)")), reason: key);
+      }
     });
   });
 

@@ -14,6 +14,7 @@ class WorkoutSession {
     this.importSource,
     this.importKey,
     this.importBatch,
+    this.deviceId,
   });
 
   final String id;
@@ -61,6 +62,12 @@ class WorkoutSession {
   /// whole batch.
   final String? importBatch;
 
+  /// The install that writes it while it is in progress (`device_id`, v7):
+  /// set when the workout starts and by "Continue here". Null for workouts
+  /// from before v7 and those written by an import or a seeder, which count
+  /// as this phone's (`SyncSchema.isWrittenHere`). Never in a backup.
+  final String? deviceId;
+
   bool get isFinished => finishedAt != null;
   bool get isPaused => pausedAt != null;
   bool get isDeleted => deletedAt != null;
@@ -95,6 +102,7 @@ class WorkoutSession {
         importSource: importSource,
         importKey: importKey,
         importBatch: importBatch,
+        deviceId: deviceId,
       );
 
   Map<String, Object?> toMap() => {
@@ -112,6 +120,7 @@ class WorkoutSession {
         'import_key': importKey,
         'import_batch': importBatch,
         'notes': notes,
+        'device_id': deviceId,
       };
 
   factory WorkoutSession.fromMap(Map<String, Object?> m) => WorkoutSession(
@@ -129,6 +138,7 @@ class WorkoutSession {
         importSource: m['import_source'] as String?,
         importKey: m['import_key'] as String?,
         importBatch: m['import_batch'] as String?,
+        deviceId: m['device_id'] as String?,
       );
 
   static DateTime? _date(Object? ms) =>

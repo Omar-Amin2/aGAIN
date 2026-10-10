@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/db/database_helper.dart';
 import 'package:workout_tracker/db/library_seed.dart';
+import 'package:workout_tracker/db/sync_triggers.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/exercise_tracking.dart';
 
@@ -67,9 +68,14 @@ void main() {
     return h;
   }
 
+  /// As the app runs it (creating the database, upgrading, the refresh and
+  /// the erase): with the sync triggers off, so the library is nobody's
+  /// change.
   Future<void> applyMetadata(Database db, LibrarySeed library) async {
     final batch = db.batch();
+    SyncTracking.pauseIn(batch);
     library.applyMetadata(batch);
+    SyncTracking.resumeIn(batch);
     await batch.commit(noResult: true);
   }
 

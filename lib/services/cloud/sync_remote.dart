@@ -35,6 +35,12 @@ abstract class SyncRemote {
   /// data survives an older app's edit). A tombstone replaces the document.
   Future<void> commit(String uid, List<RemoteWrite> writes, HeadUpdate head);
 
+  /// Replaces `users/{uid}.consent` with [consent] and nothing else: a
+  /// change of the account's agreement with no document to upload. It
+  /// leaves `lastWriteAt` alone, so no phone pulls again for it (each run
+  /// reads the head's agreement anyway).
+  Future<void> setConsent(String uid, Map<String, Object?> consent);
+
   /// Hard-deletes documents (withdrawing body-data consent). Sync itself
   /// never hard-deletes; it writes tombstones.
   Future<void> hardDelete(String uid, List<(String collection, String id)> docs);

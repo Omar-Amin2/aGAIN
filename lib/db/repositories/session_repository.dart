@@ -382,10 +382,70 @@ class SessionRepository {
       'AND s.set_type IN (${List.filled(typeCount, '?').join(', ')}) '
       'GROUP BY s.side, s.actual_reps, s.actual_weight';
 
-  /// Removes sessions that were started but never had a set logged
-  /// (e.g. the app was killed mid-workout before logging anything).
-  Future<int> pruneEmptySessions() => _db.delete(
+  /// How long a workout with nothing logged is kept before
+  /// [pruneEmptySessions] may remove it (money.md §3.4).
+  static const emptySessionGrace = Duration(hours: 1);
+
+  /// Removes workouts that were started more than [emptySessionGrace] ago
+  /// and never had a set logged (e.g. the app was killed mid-workout before
+  /// logging anything). A prune is a delete, so with backup on it reaches
+  /// the account; each guard below keeps it to workouts nobody else has:
+  /// - **Only this phone's** ([deviceId], this install's id): a workout
+  ///   another phone writes can arrive before its sets, and pruning it here
+  ///   would delete it there too. A session with no writer counts as this
+  ///   phone's, the rule `SyncSchema.isWrittenHere` states; without
+  ///   [deviceId] (the install id couldn't be read) only those go.
+  /// - **Only unfinished ones**: a finished workout is history, even if
+  ///   its sets haven't arrived yet.
+  /// - **Not during a download**: while the phone is bound to an account
+  ///   whose first full download hasn't finished (after a sign-in, "Erase
+  ///   all data" or a restore), this phone's own workouts may be here
+  ///   without their sets, which come in a later collection. Nothing is
+  ///   pruned until the download is complete.
+  Future<int> pruneEmptySessions({String? deviceId, DateTime? now}) {
+    final before = (now ?? clock.now()).subtract(emptySessionGrace).millisecondsSinceEpoch;
+    return _db.delete(
+      sessions,
+      where: [
+        'finished_at IS NULL',
+        'date < ?',
+        'id NOT IN (SELECT DISTINCT session_id FROM $sets)',
+        if (deviceId == null) 'device_id IS NULL' else '(device_id IS NULL OR device_id = ?)',
+        'NOT EXISTS (SELECT 1 FROM sync_state WHERE owner_uid IS NOT NULL AND last_pulled_head IS NULL)',
+      ].join(' AND '),
+      whereArgs: [before, ?deviceId],
+    );
+  }
+
+  /// Makes [deviceId] the phone that writes workout [sessionId] while it is
+  /// in progress: when it starts, and "Continue here" on a workout another
+  /// phone was logging (money.md §3.6). An ordinary tracked edit, so the
+  /// other phone learns of it at its next sync.
+  Future<void> setWriter(String sessionId, String deviceId) => _db.update(
         sessions,
-        where: 'id NOT IN (SELECT DISTINCT session_id FROM $sets)',
+        {'device_id': deviceId},
+        where: 'id = ? AND device_id IS NOT ?',
+        whereArgs: [sessionId, deviceId],
+      );
+
+  /// Gives sets new numbers ([numbers]: set id → number), in one
+  /// transaction: the numbering two phones' sets of one workout get on
+  /// Finish (`finishNumbers`).
+  Future<void> setNumbers(Map<String, int> numbers) {
+    if (numbers.isEmpty) return Future.value();
+    return _db.transaction((txn) async {
+      for (final MapEntry(key: id, value: n) in numbers.entries) {
+        await txn.update(sets, {'set_number': n}, where: 'id = ?', whereArgs: [id]);
+      }
+    });
+  }
+
+  /// Moves the workouts of routine [from] to routine [to] (a duplicate
+  /// routine removed after a merge keeps its history with the one kept).
+  Future<int> relinkRoutine(String from, String to) => _db.update(
+        sessions,
+        {'routine_id': to},
+        where: 'routine_id = ?',
+        whereArgs: [from],
       );
 }

@@ -12,6 +12,7 @@ import '../widgets/adaptive.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
 import '../widgets/main_drawer.dart';
+import '../widgets/sync_widgets.dart';
 import 'history_screen.dart';
 import 'home_screen.dart';
 import 'routines_screen.dart';
@@ -127,7 +128,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     final rail = context.useNavRail;
     final unfinished = context.select<HistoryStore, bool>((h) => h.inProgress.isNotEmpty);
     final items = _items(unfinished: unfinished);
-    return GlassScaffold(
+    // What a sync reports (a workout continued elsewhere, a routine
+    // overwritten) shows over whatever is open, from here.
+    return SyncFeedback(child: GlassScaffold(
       endDrawer: MainDrawer(onOpenExercises: _openExercises),
       floatingActionButton: _index == AppTab.routines.index && RoutinesFab.shown
           ? RoutinesFab(controller: _routines)
@@ -152,6 +155,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       navigationBar: rail
           ? null
           : GlassNavBar(items: items, index: _index, onChanged: _select),
-    );
+    ));
   }
 }

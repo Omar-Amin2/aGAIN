@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -121,44 +123,34 @@ void main() {
     expect(store.isAnonymous, isTrue, reason: 'RevenueCat logOut');
   });
 
-  test('the Back up & sync line follows the account, and says when nothing uploads yet',
-      () async {
+  test('the Back up & sync line follows the account', () async {
     String line() => CloudSettingsCard.backupSummary(account);
     auth.addAccount(email: 'sam@example.com', password: 'secret123');
 
-    // The app today: no sync engine, so nothing uploads.
-    expect(account.backupUploads, isFalse);
     await account.start();
-    expect(line(), 'Free and optional. Backup starts in a later update');
+    expect(line(), 'Free and optional');
     await account.recordConsent(bodyData: false);
     await account.signInWithEmail(email: 'sam@example.com', password: 'secret123');
-    expect(line(), 'sam@example.com. Backup starts in a later update');
+    expect(line(), 'sam@example.com');
+    await account.withdrawConsent();
+    expect(line(), 'sam@example.com. Backup is off');
+    await account.recordConsent(bodyData: false);
     auth.expireSession();
     await pumpEventQueue();
-    expect(line(), 'Your sign-in ended. Sign in again');
+    expect(line(), 'Sign in again to resume backup');
+  });
 
-    // Once P9 passes the engine's stopSync.
-    final synced = AccountController(
-      auth: auth,
-      cloudReady: () async => true,
-      eraser: FakeCloudDataEraser(),
-      prefs: prefs,
-      stopSync: () async {},
-    );
-    addTearDown(synced.dispose);
-    String syncedLine() => CloudSettingsCard.backupSummary(synced);
-    expect(synced.backupUploads, isTrue);
-    await synced.start();
-    await pumpEventQueue();
-    await synced.forgetAccount(); // the lost sign-in above is on file: carry on as a guest
-    expect(syncedLine(), 'Free and optional');
-    await synced.signInWithEmail(email: 'sam@example.com', password: 'secret123');
-    expect(syncedLine(), 'sam@example.com');
-    await synced.withdrawConsent();
-    expect(syncedLine(), 'sam@example.com. Backup is off');
-    await synced.recordConsent(bodyData: false);
-    auth.expireSession();
-    await pumpEventQueue();
-    expect(syncedLine(), 'Sign in again to resume backup');
+  test('no screen says backup comes in a later update', () {
+    // Sync runs (P9): the copy from before it was wired in must not come back.
+    const gone = ['later update', "isn't switched on yet", 'Withdraw my agreement'];
+    final offenders = <String>[];
+    for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
+      if (!f.path.endsWith('.dart')) continue;
+      final text = f.readAsStringSync();
+      for (final phrase in gone) {
+        if (text.contains(phrase)) offenders.add('${f.path}: $phrase');
+      }
+    }
+    expect(offenders, isEmpty);
   });
 }

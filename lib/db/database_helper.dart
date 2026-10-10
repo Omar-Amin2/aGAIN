@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -8,6 +10,7 @@ import 'package:uuid/uuid.dart';
 import 'library_seed.dart';
 import 'schema.dart';
 import 'seed_data.dart';
+import 'sync_triggers.dart';
 
 /// Owns the SQLite connection and the schema.
 ///
@@ -52,11 +55,11 @@ class DatabaseHelper {
   static Future<DatabaseHelper> _openInstance() async {
     try {
       final library = await LibrarySeed.load();
-      final helper = await open(library: library);
+      final prefs = await SharedPreferences.getInstance();
+      final helper = await open(library: library, prefs: prefs);
       helper._shared = true;
       try {
-        await library.refresh(helper.db, await SharedPreferences.getInstance(),
-            alreadyApplied: helper._appliedLibrary);
+        await library.refresh(helper.db, prefs, alreadyApplied: helper._appliedLibrary);
       } catch (e) {
         // The database works without it; the version isn't recorded, so the
         // next launch tries again.
@@ -75,11 +78,17 @@ class DatabaseHelper {
   /// Opens (creating or upgrading) the database at [path] with [factory].
   /// The app uses [instance]; tests open their own, usually in memory.
   /// [library] is the bundled exercise library to seed with (tests usually
-  /// pass none and get just the 10 core exercises).
+  /// pass none and get just the 10 core exercises). [prefs] receives what an
+  /// upgrade keeps outside the database ([preSteps]: the old local
+  /// accounts' names, for `LegacyAuthMigration`); without it that is lost.
+  /// [singleInstance] false opens a second connection rather than sharing
+  /// the open one (tests that hold several in-memory databases at once).
   static Future<DatabaseHelper> open({
     DatabaseFactory? factory,
     String? path,
     LibrarySeed library = LibrarySeed.empty,
+    SharedPreferences? prefs,
+    bool singleInstance = true,
   }) async {
     final f = factory ?? databaseFactory;
     final dbPath = path ?? p.join(await f.getDatabasesPath(), fileName);
@@ -89,15 +98,19 @@ class DatabaseHelper {
       dbPath,
       options: OpenDatabaseOptions(
         version: schemaVersion,
+        singleInstance: singleInstance,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
         onCreate: (db, v) async {
           await _onCreate(db, v, library);
           appliedLibrary = true;
         },
         onUpgrade: (db, from, to) async {
-          report = await _onUpgrade(db, from, to, library);
+          report = await _onUpgrade(db, from, to, library, prefs);
           appliedLibrary = _upgradeAppliesLibrary(from);
         },
+        // No transaction outlives a launch, so tracking is on at every open
+        // (SyncTracking): a pause left behind by a crash can't stay.
+        onOpen: (db) => db.rawUpdate(SyncTracking.resetSql),
       ),
     );
     return DatabaseHelper._(db, appliedLibrary: appliedLibrary, upgradeReport: report);
@@ -113,13 +126,17 @@ class DatabaseHelper {
     for (final stmt in schema) {
       batch.execute(stmt);
     }
+    // The bundled library is nobody's change: never stamped or queued.
+    SyncTracking.pauseIn(batch);
     addSeedRows(batch, library);
+    SyncTracking.resumeIn(batch);
     await batch.commit(noResult: true);
   }
 
   /// The rows a fresh install starts with: the core seed exercises, then
   /// [library] with its metadata. "Erase all data" (`DataEraser`) reuses it,
-  /// so an erased phone matches a fresh install.
+  /// so an erased phone matches a fresh install. Run it with tracking off
+  /// ([SyncTracking]): the metadata is an update of every library row.
   static void addSeedRows(Batch batch, LibrarySeed library) {
     for (final e in seedExercises) {
       batch.insert('exercises', e.toMap());
@@ -134,10 +151,11 @@ class DatabaseHelper {
   /// version intact. Every statement must run on SQLite 3.8 (Android 5): no
   /// `RENAME COLUMN`, window functions, UPSERT or JSON1.
   ///
-  /// v2 and v3 have shipped, so they stay literal. v4 to v6 are generated
+  /// v2 and v3 have shipped, so they stay literal. v4 to v7 are generated
   /// from the registry (v4 around its literal backfills); once a version
   /// ships, it must never change (later columns use the next `since`).
-  /// What a migration needs Dart for runs right after it ([dataSteps]).
+  /// What a migration needs Dart for runs right before ([preSteps]) or
+  /// after ([dataSteps]) it.
   static final migrations = <int, List<String>>{
     2: const [
       'ALTER TABLE exercises ADD COLUMN notes TEXT',
@@ -190,7 +208,49 @@ class DatabaseHelper {
       ...Schema.rebuilds(6),
       ...Schema.addedIndexes(6),
     ],
+    // Sync (money.md §3.4, decisions.md cloud-d): the bookkeeping tables,
+    // `updated_at` on every synced table and the workout's writer, the
+    // backfills, then the change-tracking triggers, created last so the
+    // backfills fire none of them. The old local accounts go (their names
+    // are kept first, [preSteps]).
+    7: [
+      ...Schema.newTables(7),
+      ...Schema.addedColumns(7),
+      ...SyncTriggers.backfills,
+      ...Schema.addedIndexes(7),
+      ...Schema.droppedTables(7),
+      SyncTriggers.stateRow,
+      ...SyncTriggers.create(7),
+    ],
   };
+
+  /// Work a migration needs Dart for, run in the upgrade transaction right
+  /// before its statements, with the preferences [open] was given (null in
+  /// tests that pass none).
+  static final preSteps = <int, Future<void> Function(Database db, SharedPreferences? prefs)>{
+    7: _v7KeepLegacyAccounts,
+  };
+
+  /// Where v7 keeps the old local accounts (`users`: id and display name,
+  /// as a JSON list, in table order) for `LegacyAuthMigration`, which picks
+  /// the lifter's name from them on the same launch and removes the key
+  /// with the rest of `auth.`. Nothing else of the table is kept: no email,
+  /// and no password hash.
+  static const legacyAccountsKey = 'auth.legacyAccounts';
+
+  /// v7's pre-step: the table is about to be dropped, so the names
+  /// `LegacyAuthMigration` may still need (an install from before P1 that
+  /// jumps straight to v7) are kept in [prefs].
+  static Future<void> _v7KeepLegacyAccounts(Database db, SharedPreferences? prefs) async {
+    if (prefs == null) return;
+    final exists = await db.rawQuery(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'");
+    if (exists.isEmpty) return;
+    final rows = await db.query('users', columns: ['id', 'display_name'], orderBy: 'rowid');
+    if (rows.isEmpty) return;
+    await prefs.setString(legacyAccountsKey,
+        jsonEncode([for (final r in rows) {'id': r['id'], 'name': r['display_name']}]));
+  }
 
   /// Work a migration needs Dart for, run in the same transaction right
   /// after its statements. Each returns the rows it repaired, by table.
@@ -254,7 +314,7 @@ class DatabaseHelper {
   ];
 
   static Future<UpgradeReport> _onUpgrade(
-      Database db, int from, int to, LibrarySeed library) async {
+      Database db, int from, int to, LibrarySeed library, SharedPreferences? prefs) async {
     final skipped = <String, int>{};
     final repaired = <String, int>{};
     Future<int> count(String table) async =>
@@ -262,6 +322,7 @@ class DatabaseHelper {
     for (var v = from + 1; v <= to; v++) {
       final rebuilt = Schema.rebuiltAt(v);
       final before = {for (final t in rebuilt) t.name: await count(t.name)};
+      await preSteps[v]?.call(db, prefs);
       for (final stmt in migrations[v] ?? const <String>[]) {
         await db.execute(stmt);
       }
@@ -281,8 +342,10 @@ class DatabaseHelper {
     }
     if (_upgradeAppliesLibrary(from)) {
       final batch = db.batch();
+      SyncTracking.pauseIn(batch);
       library.applyTo(batch);
       library.applyMetadata(batch);
+      SyncTracking.resumeIn(batch);
       await batch.commit(noResult: true);
     }
     return UpgradeReport(from: from, to: to, skippedRows: skipped, repairedRows: repaired);
@@ -294,9 +357,14 @@ class DatabaseHelper {
   /// nothing to it. Later asset refreshes go through [LibrarySeed.refresh].
   static bool _upgradeAppliesLibrary(int from) => from < 4;
 
-  /// Every CREATE statement of a fresh install, generated from the registry
-  /// (`schema.dart`), so each table lists its columns in registry order.
-  static final List<String> schema = Schema.create();
+  /// Every statement of a fresh install, generated from the registries
+  /// (`schema.dart`, so each table lists its columns in registry order, and
+  /// `SyncSchema` for the triggers), and the one `sync_state` row.
+  static final List<String> schema = [
+    ...Schema.create(),
+    SyncTriggers.stateRow,
+    ...SyncTriggers.create(Schema.version),
+  ];
 }
 
 /// What upgrading an older database did besides adding to it. Every count

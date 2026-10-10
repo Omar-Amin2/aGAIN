@@ -120,6 +120,7 @@ class TableDef {
     this.indexes = const [],
     this.since = 1,
     this.rebuilds = const [],
+    this.dropped,
   });
 
   final String name;
@@ -137,6 +138,15 @@ class TableDef {
   /// ([ColumnDef.sqlBefore]) or add a [TableCheck]. No other table may
   /// reference a rebuilt table (a test checks; see the library comment).
   final List<int> rebuilds;
+
+  /// The version whose migration drops the table (`DROP TABLE`), or null
+  /// while it is part of the schema. A dropped table stays in
+  /// [Schema.allTables], so the DDL of the versions that had it is still
+  /// generated exactly as it shipped.
+  final int? dropped;
+
+  /// Whether the table is part of the schema at [version].
+  bool existsAt(int version) => since <= version && (dropped == null || version < dropped!);
 
   /// The version a column first exists at: a column can't be older than its
   /// table.
@@ -176,7 +186,7 @@ class TableDef {
   /// table that already existed. A table rebuilt at [version] gets them
   /// from its rebuild instead.
   List<String> addColumnSql(int version) => [
-        if (since < version && !rebuilds.contains(version))
+        if (since < version && existsAt(version) && !rebuilds.contains(version))
           for (final c in columns)
             if (c.since == version)
               'ALTER TABLE $name ADD COLUMN ${c.name} ${c.sqlAt(version)}',
@@ -224,10 +234,21 @@ class Schema {
   Schema._();
 
   /// The newest version in the registry.
-  static const version = 6;
+  static const version = 7;
 
-  /// Every table, in creation order.
-  static const tables = <TableDef>[
+  /// The tables of the schema at [version], in creation order: what the
+  /// app's code reads, backs up and erases.
+  static final tables = tablesAt(version);
+
+  /// The tables at [at], in creation order.
+  static List<TableDef> tablesAt(int at) => [
+        for (final t in allTables)
+          if (t.existsAt(at)) t,
+      ];
+
+  /// Every table any version had, in creation order, dropped ones included
+  /// ([TableDef.dropped]), so older versions' DDL is generated as shipped.
+  static const allTables = <TableDef>[
     TableDef('exercises', columns: [
       ColumnDef('id', 'TEXT PRIMARY KEY'),
       ColumnDef('name', 'TEXT NOT NULL CHECK (length(trim(name)) > 0)'),
@@ -280,6 +301,8 @@ class Schema {
       ColumnDef('unit_override',
           "TEXT CHECK (unit_override IS NULL OR unit_override IN ('kg','lb'))",
           since: 6),
+      // Sync's hybrid clock value of the row's last change ([syncedColumn]).
+      _updatedAt,
     ]),
     // A starter program the lifter enrolled in; its days are routines.
     TableDef('programs', since: 4, columns: [
@@ -289,6 +312,7 @@ class Schema {
       ColumnDef('started_at', 'INTEGER NOT NULL'),
       ColumnDef('archived_at',
           'INTEGER CHECK (archived_at IS NULL OR archived_at >= started_at)'),
+      _updatedAt,
     ]),
     TableDef('routines', columns: [
       ColumnDef('id', 'TEXT PRIMARY KEY'),
@@ -302,6 +326,7 @@ class Schema {
       // the routines in it; NULL is "My routines". The folders UI reads and
       // writes it; until then it stays NULL.
       ColumnDef('folder', 'TEXT CHECK (folder IS NULL OR length(trim(folder)) > 0)', since: 5),
+      _updatedAt,
     ], indexes: [
       IndexDef('idx_routines_program', 'program_id', since: 4),
     ]),
@@ -413,6 +438,12 @@ class Schema {
               'CHECK (import_batch IS NULL OR import_source IS NOT NULL)',
           since: 5),
       ColumnDef('notes', 'TEXT', since: 5),
+      _updatedAt,
+      // The install that writes the workout while it is in progress
+      // (money.md §3.6): NULL for one made here and not uploaded yet
+      // (`SyncSchema.isWrittenHere`). A backup leaves it out: it names a
+      // phone, not the lifter's data.
+      ColumnDef('device_id', 'TEXT', since: 7),
     ], indexes: [
       IndexDef('idx_workout_sessions_date', 'date'),
       IndexDef('idx_workout_sessions_import', 'import_source, import_key',
@@ -453,6 +484,7 @@ class Schema {
           'INTEGER CHECK (duration_seconds IS NULL OR duration_seconds > 0)',
           since: 6),
       ColumnDef('distance_m', 'REAL CHECK (distance_m IS NULL OR distance_m > 0)', since: 6),
+      _updatedAt,
     ], checks: [
       // Every set measured something: reps, a time or a distance.
       TableCheck(
@@ -475,6 +507,7 @@ class Schema {
           "TEXT NOT NULL CHECK (type IN ('targetOneRepMax', 'weeklySessionCount'))"),
       ColumnDef('target_value', 'REAL NOT NULL CHECK (target_value > 0)'),
       ColumnDef('target_exercise_id', 'TEXT REFERENCES exercises(id) ON DELETE CASCADE'),
+      _updatedAt,
     ], checks: [
       TableCheck("CHECK (type <> 'targetOneRepMax' OR target_exercise_id IS NOT NULL)"),
     ]),
@@ -482,10 +515,11 @@ class Schema {
       ColumnDef('id', 'INTEGER PRIMARY KEY CHECK (id = 1)'),
       ColumnDef('height_cm', 'REAL CHECK (height_cm IS NULL OR height_cm > 0)'),
       ColumnDef('weight_kg', 'REAL CHECK (weight_kg IS NULL OR weight_kg > 0)'),
+      _updatedAt,
     ]),
-    // Local-auth stand-in, no longer routed (guest-first since v4).
-    // LegacyAuthMigration reads the name from it; P9 drops it.
-    TableDef('users', columns: [
+    // Local-auth stand-in from before guest-first (v4). v7 drops it, after
+    // its pre-step has kept the accounts' names for LegacyAuthMigration.
+    TableDef('users', dropped: 7, columns: [
       ColumnDef('id', 'TEXT PRIMARY KEY'),
       ColumnDef('email', 'TEXT NOT NULL UNIQUE COLLATE NOCASE'),
       ColumnDef('display_name', 'TEXT NOT NULL'),
@@ -518,12 +552,89 @@ class Schema {
               "'thigh','calf','neck','shoulders'))"),
       ColumnDef('value', 'REAL NOT NULL CHECK (value > 0 AND value < 1000)'),
       ColumnDef('note', 'TEXT'),
+      _updatedAt,
     ], checks: [
       TableCheck("CHECK (kind <> 'bodyFat' OR value <= 75)"),
     ], indexes: [
       IndexDef('idx_body_measurements_kind_date', 'kind, measured_at'),
     ]),
+    // ---- sync bookkeeping (v7; money.md §3.4, decisions.md cloud-d) ----
+    // Filled by the change-tracking triggers (`SyncTriggers`) and the sync
+    // engine's store (`SqliteSyncStore`). None of it travels in a backup:
+    // it describes this install's link to the account, not the lifter's
+    // data. Nothing references these tables, so a later version can
+    // rebuild them.
+    //
+    // The one row: this install's id (kept outside backups too, critic E9),
+    // the account the database syncs with (NULL for a guest), whether the
+    // engine is writing (the triggers record nothing while it is), the
+    // hybrid clock, the account head at the last complete pull (E7), the
+    // daily write budget (E10) and when the health document was written.
+    TableDef('sync_state', since: 7, columns: [
+      ColumnDef('id', 'INTEGER PRIMARY KEY CHECK (id = 1)'),
+      ColumnDef('device_id', 'TEXT'),
+      ColumnDef('owner_uid', 'TEXT'),
+      ColumnDef('applying_remote',
+          'INTEGER NOT NULL DEFAULT 0 CHECK (applying_remote IN (0, 1))'),
+      ColumnDef('hlc', 'INTEGER NOT NULL DEFAULT 0'),
+      ColumnDef('last_pulled_head', 'INTEGER'),
+      ColumnDef('budget_day', 'INTEGER'),
+      ColumnDef('budget_used', 'INTEGER NOT NULL DEFAULT 0'),
+      ColumnDef('last_health_at', 'INTEGER'),
+    ]),
+    // What still has to go up: one row per record, "its current state needs
+    // pushing". Re-queuing replaces the row, and AUTOINCREMENT gives it a
+    // new seq that is never reused, so an upload's acknowledgement only
+    // removes the version it sent.
+    TableDef('sync_outbox', since: 7, columns: [
+      ColumnDef('seq', 'INTEGER PRIMARY KEY AUTOINCREMENT'),
+      ColumnDef('entity', 'TEXT NOT NULL CHECK (length(entity) > 0)'),
+      ColumnDef('entity_id', 'TEXT NOT NULL'),
+      ColumnDef('queued_at', 'INTEGER NOT NULL'),
+      ColumnDef('attempts', 'INTEGER NOT NULL DEFAULT 0'),
+      ColumnDef('last_error', 'TEXT'),
+      ColumnDef('retry_at', 'INTEGER'),
+    ], checks: [
+      TableCheck('UNIQUE (entity, entity_id)'),
+    ]),
+    // Every delete, guest or not, so a delete made while signed out is not
+    // undone at the next sign-in. Deletes are final.
+    TableDef('sync_tombstones', since: 7, columns: [
+      ColumnDef('entity', 'TEXT NOT NULL'),
+      ColumnDef('entity_id', 'TEXT NOT NULL'),
+      ColumnDef('deleted_at', 'INTEGER NOT NULL'),
+    ], checks: [
+      TableCheck('PRIMARY KEY (entity, entity_id)'),
+    ]),
+    // Per collection: the newest server time (microseconds) pulled.
+    TableDef('sync_cursors', since: 7, columns: [
+      ColumnDef('collection', 'TEXT PRIMARY KEY'),
+      ColumnDef('server_micros', 'INTEGER NOT NULL'),
+    ]),
+    // Pulled documents waiting for the record they point at (a set whose
+    // workout hasn't arrived): the document as JSON, its version, and what
+    // it waits for.
+    TableDef('sync_parked', since: 7, columns: [
+      ColumnDef('entity', 'TEXT NOT NULL'),
+      ColumnDef('entity_id', 'TEXT NOT NULL'),
+      ColumnDef('doc', 'TEXT NOT NULL'),
+      ColumnDef('doc_updated_at', 'INTEGER NOT NULL'),
+      ColumnDef('waiting_entity', 'TEXT NOT NULL'),
+      ColumnDef('waiting_id', 'TEXT NOT NULL'),
+      ColumnDef('parked_at', 'INTEGER NOT NULL'),
+    ], checks: [
+      TableCheck('PRIMARY KEY (entity, entity_id)'),
+    ]),
   ];
+
+  /// `updated_at`: the hybrid clock value of a synced row's last change
+  /// (`HybridClock`), stamped by the v7 triggers. 0 for a row nobody
+  /// changed (a bundled library exercise), which is never uploaded. Every
+  /// table `SyncSchema` syncs has it, at the end (a test checks).
+  static const _updatedAt = ColumnDef('updated_at', 'INTEGER NOT NULL DEFAULT 0', since: 7);
+
+  /// The column [_updatedAt] adds to each synced table.
+  static const syncedColumn = 'updated_at';
 
   /// `REFERENCES <table>(<column>)` in a column's SQL.
   static final references = RegExp(r'REFERENCES (\w+)\((\w+)\)');
@@ -570,8 +681,7 @@ class Schema {
   /// Every statement that creates a fresh database at [at]: each table in
   /// order, followed by its indexes.
   static List<String> create([int at = version]) => [
-        for (final t in tables)
-          if (t.since <= at) ...[t.createSql(at), ...t.indexSql(at)],
+        for (final t in tablesAt(at)) ...[t.createSql(at), ...t.indexSql(at)],
       ];
 
   /// Creates whatever a database just below [at] should already have but
@@ -579,33 +689,39 @@ class Schema {
   /// complete installs are untouched. (v1 installs never got goals,
   /// user_profile, users or the indexes.)
   static List<String> repairs(int at) => [
-        for (final t in tables)
-          if (t.since < at) ...[
-            t.createSql(at - 1, ifNotExists: true),
-            ...t.indexSql(at - 1, ifNotExists: true),
-          ],
+        for (final t in tablesAt(at - 1)) ...[
+          t.createSql(at - 1, ifNotExists: true),
+          ...t.indexSql(at - 1, ifNotExists: true),
+        ],
       ];
 
   /// The tables first created at [at], with their indexes.
   static List<String> newTables(int at) => [
-        for (final t in tables)
+        for (final t in allTables)
           if (t.since == at) ...[t.createSql(at), ...t.indexSql(at)],
       ];
 
   /// `ADD COLUMN`s for the columns added at [at], in registry order.
-  static List<String> addedColumns(int at) => [for (final t in tables) ...t.addColumnSql(at)];
+  static List<String> addedColumns(int at) => [for (final t in allTables) ...t.addColumnSql(at)];
 
   /// Indexes added at [at] to tables that already existed. A table rebuilt
   /// at [at] creates all of its own.
   static List<String> addedIndexes(int at) => [
-        for (final t in tables)
+        for (final t in tablesAt(at))
           if (t.since < at && !t.rebuilds.contains(at)) ...t.indexSql(at, onlyAt: true),
       ];
 
   /// The tables the migration to [at] rebuilds, in registry order.
   static List<TableDef> rebuiltAt(int at) => [
-        for (final t in tables)
+        for (final t in tablesAt(at))
           if (t.rebuilds.contains(at)) t,
+      ];
+
+  /// `DROP TABLE` for the tables the migration to [at] drops. `IF EXISTS`:
+  /// a v1-origin install got `users` only from v4's repair.
+  static List<String> droppedTables(int at) => [
+        for (final t in allTables)
+          if (t.dropped == at) 'DROP TABLE IF EXISTS ${t.name}',
       ];
 
   /// Every rebuild the migration to [at] runs ([TableDef.rebuildSql]).

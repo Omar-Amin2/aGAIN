@@ -7055,3 +7055,395 @@ The screenshots are in `docs/devices/merge-p8/` in dark and light (`00`, dark on
 and the first launch after the upgrade; `01`–`06`, the upgrade walk; `10`–`18`, onboarding; `20`–`25`,
 the rest flow; `30`–`31`, the new items). Each was looked over, and none showed overflow,
 clipped text or poor contrast. The throwaway tests aren't kept in the repo.
+
+## P9 (sync), chunk p9a-schema-v7-sqlite-store: schema v7 and the SQLite sync store
+
+Built in the `p9` worktree on `merged-p8a`. The data layer only: the sync core
+(cloud-d's engine, registry and reference store) gets its SQLite side. Nothing wires the
+engine into the app yet (that is the sync controller chunk), so no workout uploads, and
+Settings' "Backup starts in a later update" copy (`AccountController.backupUploads`) is
+unchanged. No workout code was touched: `active_session_controller.dart`, the summary and
+`widgets/session/` are as on `merged-p8a` (p5b and p7 work there), so this chunk adds no
+`WorkoutHooks` seam; the controller chunk adds it. No package was added.
+
+**Schema v7, from the registries** (`schema.dart`, `SyncSchema`, `lib/db/sync_triggers.dart`):
+- `updated_at INTEGER NOT NULL DEFAULT 0` at the end of every synced table (exercises,
+  programs, routines, workout sessions, sets, goals, the profile, body measurements),
+  `workout_sessions.device_id` (the writer of a workout in progress), and the bookkeeping
+  tables `sync_state` (one row: device id, owner, `applying_remote`, hybrid clock, last
+  pulled head, write budget, health time), `sync_outbox` (`seq INTEGER PRIMARY KEY
+  AUTOINCREMENT` with `UNIQUE (entity, entity_id)`: re-queuing replaces the row and gets a
+  seq never used before, so an ack only removes the version it sent; `retry_at`),
+  `sync_tombstones`, `sync_cursors` and `sync_parked` (the document as JSON, its version as
+  `doc_updated_at`, what it waits for). A test checks that every synced table has
+  `updated_at` last and no other table has it.
+- `users` is dropped. `TableDef.dropped` keeps it in `Schema.allTables`, so `create(6)` and
+  earlier still generate the DDL that shipped; `Schema.tables` (now `final`) is the tables at
+  the current version, which the backup, the eraser and the tests read.
+- `migrations[7]`: new tables, ADD COLUMNs, the backfills, `DROP TABLE IF EXISTS users`
+  (v1-origin installs got it only from v4's repair), the `sync_state` row, then the
+  triggers, last, so the backfills fire none. A fresh install runs `Schema.create()`, the row
+  and the same triggers (`DatabaseHelper.schema`). `test/db/fixtures/schema_v7.dart`
+  freezes both; v1, v3, v4, v5 and v6 → latest match a fresh install, triggers included.
+- **Triggers, generated from `trackedColumns(7)`:** insert and update stamp
+  `MAX(MAX(MIN(hlc + 1, NOW + 43200000), NOW), OLD.updated_at + 1)` (0 for an insert) and
+  raise `hlc` to it; delete records a tombstone stamped the same way past the deleted
+  version; all three queue the record while `owner_uid` is set. Tombstones are always
+  recorded. Exercise inserts are tracked only `WHEN NEW.is_custom = 1`; routine items stamp
+  and queue their routine (an item moved between routines stamps both); the profile (a
+  single-row table) has no delete trigger, so its document is never tombstoned and can
+  always be written again (the memory store follows). `NOW` is money.md's julianday
+  expression; `create(version, now:)` lets a test put the triggers on a fake clock.
+- **Three changes to money.md's trigger sketch**, each found by a test:
+  - *Only real changes are stamped.* Each update trigger's `WHEN` also needs
+    `OLD.x IS NOT NEW.x` for one of its columns. Without it a routine opened and saved
+    unchanged got a new version (the builder round trip caught it), which on another
+    phone would beat a real edit made there meanwhile. `MemorySyncStore.put` now skips a
+    write that changes nothing, as the contract test shows on both stores.
+  - *DELETE, then INSERT, inside triggers.* SQLite gives a trigger's statements the
+    conflict policy of the statement that fired it, so `INSERT OR REPLACE INTO sync_outbox`
+    fired by a foreign-key action (ON DELETE SET NULL is an ABORT update) failed with a
+    UNIQUE error when the record was already queued, and fired by an `INSERT OR IGNORE`
+    would have skipped. The contract test "deleting a routine clears it from past sessions"
+    failed on SQLite until then.
+  - *`COALESCE` around every subquery that raises `hlc`.* `MAX(hlc, NULL)` is NULL in
+    SQLite, and the item trigger of a routine being deleted reads a parent that is gone.
+- **Backfills** (`SyncTriggers.backfills`, money.md §3.4 for v7's tables): the latest
+  moment a row is known to have changed. Routines `created_at`; programs the later of start
+  and archive; sessions the latest of start, finish and deletion; sets `logged_at`, else
+  their workout's start; custom exercises, goals, the profile and measurements the upgrade
+  time; library exercises the upgrade time when the lifter set something on them (notes,
+  single side or weaker side, hidden, a step, a unit; `is_unilateral = 1` counts, as in
+  money.md, though some library rows are single-side by default: about 85 small
+  documents at a first sign-in, against losing a lifter's own single-side setup), else 0,
+  never uploaded. Every value is at least 1, so `enqueueAll` uploads every row the lifter
+  made. They only touch rows still at 0, so the demo seeder reuses them.
+
+**Writes with tracking off** (`SyncTracking`, critic E10): `sync_state.applying_remote = 1`
+for the transaction. A restore (replace and merge), "Erase all data", the library (fresh
+install, upgrade, `refresh`) and the demo seeder run that way; the engine's own writes too.
+`untracked(txn, body)` nests; `pauseIn`/`resumeIn` bracket a batch; `pausedWhile` covers the
+demo seeder, whose repositories open their own transactions (nothing else writes at launch).
+`DatabaseHelper` clears the flag on every open (`onOpen`), so a crash can't leave tracking
+off for good. The importer stays tracked, as the brief lists: its rows are new and need
+uploading, and its Undo's deletes are real ones.
+- **The demo seeder** also runs the backfills over its rows when it is done, so its
+  workouts carry their own dates and a demo lifter who signs in uploads the history like an
+  upgraded install would. Untracked alone would leave them at 0, never uploaded, and an edit
+  to one demo set would upload it pointing at a workout that never goes up. (Beyond the
+  brief.)
+- **The library refresh** is untracked: `applyMetadata` updates every library row, which
+  would otherwise stamp and queue 866 rows. `applyTo` now also completes a sync stand-in
+  (a library row another phone's newer library had first: `instructions` NULL) with the
+  library's name, muscle, equipment and how-to, cloud-d's handoff item.
+- **Erase** keeps `sync_state`'s row (this install's id and its clock, which must never go
+  back) and clears its pull state; every other sync table is emptied. The account in it is
+  the sync step's to drop (`detach`), as before.
+- **Restore** keeps each row's `updated_at` from the backup; the engine's after-restore step
+  (`adoptLocalDataset`, `AppStorage.register(sync:)`) queues them. A replace-restore resets
+  library rows' `updated_at` with their lifter columns.
+
+**Backups.** The five sync tables are excluded (`BackupTables`), `workout_sessions.device_id`
+is device-local (a restored workout is this phone's), and `updated_at` travels: a restore
+onto a phone that backs up must upload what it restored, and the newer copy must still win.
+`DatabaseBackupSection.upgrades[7]` (`_toV7`) gives an older backup's rows the versions the
+migration would, with the backup's time where the migration has the upgrade's (as v6 dates
+its weight).
+
+**Body measurements sync** (P8's handoff): `SyncEntity.measurement`, table
+`body_measurements`, collection `measurements`, body data like the profile (uploaded only with
+the body-data consent; `enqueueBodyData` queues them when it is given). `firestore.rules`,
+`FakeSyncRemote.syncedCollections` and `FirestoreDataEraser.collections` list the collection;
+an emulator test writes, queries and hard-deletes one (25 rules tests pass). Pull order:
+… goals → measurements → meta. `SyncEngine.purgeBodyData` used to hard-delete only
+single documents (`meta/profile`); it now also pages through every body-data collection in
+the cloud (other phones' measurements and tombstones included), deletes them in batches of
+400, and drops every body-data entry from the outbox. Deploying the rules is a manual step
+and must come before any v7 build ships (manual-steps.md).
+
+**The old local accounts.** v7's pre-step (`DatabaseHelper.preSteps[7]`, run in the upgrade
+transaction before its statements) keeps each `users` row's id and display name, and nothing
+else, under `auth.legacyAccounts` in the preferences `DatabaseHelper.open(prefs:)` is given
+(`instance` passes the app's). `LegacyAuthMigration` reads the name from there (same rules:
+the signed-in account, or the only one) and removes the key with the rest of `auth.`. An
+install from before P1 that jumps straight to v7 keeps its greeting. Deleted:
+`UserRepository`, `PasswordHasher`, `AppUser`, the password-hashing test, the registry's
+`users` entry in `localOnlyTables` and its backup policy. `crypto` stays (backup checksums).
+`ProfileRepository.save` is UPDATE-then-INSERT now: REPLACE deleted the row first, so the
+trigger stamped the new one without its previous version.
+
+**`SqliteSyncStore`** (`lib/db/sqlite_sync_store.dart`) implements cloud-d's contract:
+- The first write of a transaction sets `applying_remote = 1` and `PRAGMA
+  defer_foreign_keys = ON`; reads alone write nothing. Before the body returns, every table
+  it wrote is checked with `PRAGMA foreign_key_check(<table>)` and a broken link throws a
+  `StateError`, so the transaction rolls back. Left to COMMIT, a deferred violation would
+  fail the COMMIT and, in sqflite, leave the transaction open.
+- UPDATE, then INSERT; routine items matched by id (updated where they are, inserted,
+  deleted when the document no longer lists them); `Schema.checkRow` before every write, so a
+  v1-origin phone refuses what a fresh install's CHECK refuses (the engine skips and counts
+  it); a stand-in with a blank copied name gets the repair value instead of failing.
+- Deletes follow the registry's `DeletedParent`, which a test pins to the schema's ON DELETE
+  clauses: cascaded rows get tombstones, SET NULL children are reported as detached, and an
+  exercise sets or items still use stays (RESTRICT) with only its tombstone.
+- **One file imported on two phones** before they synced: two workouts with one
+  `(import_source, import_key)`, which the unique index refuses. The workout with the
+  smaller id is kept everywhere. When the pulled one is the smaller, the local one is
+  deleted with its sets and the deletes queued; when the pulled one is the larger, it isn't
+  stored, its tombstone is queued (`_keepQueued` stops the engine's `dequeue` of the record
+  it was applying from dropping that), and its sets, when they arrive, go with it. Tested
+  in both upload orders with a third phone.
+- A JSON column that isn't JSON is read as NULL (logged): the codec would throw on it every
+  time, and one damaged value would stop every upload.
+- `eraseSyncedData` empties every data table (the import helpers too) and re-seeds the
+  library through `reseedLibrary`; `SqliteSyncStore.forApp(db)` uses the bundled asset.
+
+**Memory store, to match SQLite:** a delete's tombstone is stamped past the deleted version
+and the clock only rises; the profile is never tombstoned; a write that changes nothing
+records nothing. The randomized runs still converge.
+
+**Tests** (2,294 in all; 2,199 before):
+- `memory_sync_store_test` runs every contract case on both stores (`StoreKind`), 23 each,
+  with new cases: no-op updates, a routine's items, delete results, body-data enqueue,
+  parked documents, the bookkeeping round trip.
+- `sync_convergence_test`'s randomized runs (four phones, skewed clocks) run 40 seeds on
+  each store; `SYNC_FUZZ_SQLITE_SEEDS` raises the SQLite count. The harness (`TestDb`,
+  `SqliteTestDb`) writes like the repositories through plain SQL, so the real triggers do the
+  tracking, on a `test_clock` the triggers read.
+- `sqlite_sync_test` (new): the triggers under the app's repositories (a routine save queues
+  one record, a moved item, a heartbeat stamps nothing, the profile, custom and library
+  exercises, the hybrid clock's cap and floors), the store (a pulled workout keeps its sets,
+  CHECKs a v1 install lacks, the import-key collision, a stand-in completed by the library,
+  damaged JSON), two phones on the repositories end to end, body data with and without its
+  consent and its purge, and Erase all data, a replace-restore and the demo seeder on one
+  database with the engine registered through `AppStorage`.
+- `migration_test`: parity v6 → latest with the triggers, the v7 freeze, a v6 phone's every
+  value kept with each backfill checked and nothing queued, `users` gone, the Android 5
+  statement check now covering the triggers. `sync_schema_test`: the measurement entity,
+  `updated_at` placement, ON DELETE vs `DeletedParent`, the triggers' column lists and the
+  clock ceiling. Updated where v7 changes behaviour: `legacy_auth_migration_test` (the names
+  come through the upgrade), `backup_service_test` (sync tables and the writer never travel,
+  a restore records no deletes, a v6 backup's versions), `data_eraser_test` (no tombstones,
+  the install's id and clock kept), `demo_seeder_test`, `library_seed_test` (metadata applied
+  untracked, as the app does), the builder round trip (an item edit moves the routine's
+  version), `data_ownership_test`.
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2,294 passed, 0 failed. The rules
+tests on the Firestore emulator (`demo-` project, the cached emulator, the cloud worktree's
+`node_modules` linked for the run and unlinked after): 25 pass. A larger randomized run on
+SQLite, 200 seeds × 200 steps, passed. A first try at 400 seeds stopped after 159 passing
+seeds when the test process exited during seed 160; that seed passes on its own and in the
+200-seed run. Nothing was deployed and nothing touched the real project.
+
+**For the next P9 chunks:**
+- `main.dart`: `SyncEngine(store: SqliteSyncStore.forApp(db), remote: FirestoreSyncRemote(),
+  installIds: FileInstallIdStore.noBackup())`, `engine.prepare()` before
+  `pruneEmptySessions`, `AppStorage.register(..., sync: engine)` (the erase's detach and the
+  restore's adopt depend on it), and `stopSync`/`eraseLocalData` to the account.
+- `pruneEmptySessions` with `SyncSchema.isWrittenHere` and the install id, and the workout's
+  start writing `device_id`, through the `WorkoutHooks` seam; `renumberSets` on Finish.
+- The rules deploy (manual-steps.md) before a v7 build ships.
+
+## P9 (sync), chunk p9b-sync-controller-and-flows: the sync controller and its flows
+
+Built on p9a in the `p9` worktree. The engine is wired into the app: a signed-in lifter who
+gave the consent backs up and syncs, and the screens say where backup stands. The workout
+is touched only through a `WorkoutHooks` seam (below), since p5b and p7 work in the same
+files. Billing stays dormant (owner override 8): no paywall, no `ProGate` placed. Nothing
+reached the real Firebase project: every test runs on `FakeSyncRemote`.
+
+| File | What it holds |
+|---|---|
+| `lib/state/sync_controller.dart` | `SyncController` (app-level lifecycle observer over `SyncEngine`), `BackupStatus`, the `SyncNotice`s, `RemovalCheck`, `SyncWorkoutHooks` |
+| `lib/state/workout_hooks.dart` | `WorkoutHooks`: the workout's seam (started, set saved, finished, written here, continue here) |
+| `lib/services/cloud/network_watch.dart` | `NetworkWatch`, `ConnectivityNetworkWatch` (`connectivity_plus`), `ManualNetworkWatch` (tests) |
+| `lib/widgets/sync_widgets.dart` | `syncStatusLine`, `SyncFeedback` (snackbars, closing a workout taken over), `SyncTroubleButton` (Home's cloud-off icon), `SyncStatusPanel`, the first-sync sheet, the merge-or-erase sheet, `SyncSheetsWatcher` |
+
+**Package: `connectivity_plus` ^7.3.1** (the latest; resolves on Flutter 3.47.6). money.md
+§3.7 syncs "when connectivity comes back": without it a set logged offline waits for the
+next 10-minute run or a trip to the background. It is a hint only (a Wi-Fi without
+internet reads as online and the sync then fails like any offline run), so nothing is
+decided from it alone, and a failing check counts as online. It brings Android's
+`ACCESS_NETWORK_STATE` permission through its own manifest and installs on iOS through
+Swift Package Manager; the debug APK and the iOS simulator build succeed with it, and
+neither changed a tracked file.
+
+**Wiring (`main.dart`, mirrored by the test harness).**
+- `SyncEngine(store: SqliteSyncStore.forApp(db), remote: FirestoreSyncRemote(), installIds:
+  FileInstallIdStore.noBackup())`. `SyncController.prepareInstall` runs the engine's
+  `prepare()` (critic E9: a database restored from another install takes this install's
+  id) before `pruneEmptySessions`, and returns the id for the prune and the hooks. It never
+  throws: without an id every workout counts as this phone's, as before v7.
+- `AccountController.firebase(stopSync: engine.detach, eraseLocalData: …)`, where erasing
+  is `engine.detach(eraseLocal: true)` and then every store reloads. This flips the
+  account's "can erase this phone" (`canEraseLocalData`).
+- `AppStorage.register(sync: engine, pauseSync: sync.pausedWhile)`: p9a's erase and restore
+  steps, plus a guard around each whole erase and restore (`DataEraser.addGuard`,
+  `BackupService.addGuard`) that stops the running sync, holds the schedule and syncs once
+  afterwards.
+- The controller is provided (`ChangeNotifierProvider`, owned by the tree so its timers end
+  with it), and so is its `WorkoutHooks`. It starts after the first frame with the
+  account and Pro (`startCloudAfterFirstFrame`); nothing touches the network before.
+
+**When it syncs** (money.md §3.7), only while `account.backupEnabled` (signed in, consent,
+no erase or deletion to finish):
+- backup turning on (sign-in, consent given, "Keep my account"): the first run finds the
+  database unbound (`notAttached`) and binds it with `attach` (merge), so the guest data is
+  queued and the account comes down;
+- back from the background (`paused` or `hidden`, then `resumed`; Control Center's
+  `inactive` alone does nothing): pull and push. Into the background: push only;
+- the network coming back (`NetworkWatch.changes`);
+- every 10 minutes while in front;
+- 2 s after a set is stored, restarted by the next set, so a burst is one push;
+- at once on Finish;
+- after a failure, again after the engine's `retryAfter` (2^n s, at most 15 min), in front
+  only.
+
+One run at a time; a trigger during a run asks for one more after it. Logging never waits
+on it. `SyncOutcome.accessDenied` calls `account.syncAccessDenied()`, which turns the
+account to "Sign in again" when Firebase agrees the sign-in is gone; the database stays
+bound meanwhile, so nothing is lost. `ownerMismatch` (the phone's data belongs to another
+account) stops every run until the lifter chooses. The account's sign-out, deletion and
+withdrawal stop the engine themselves (`stopSync`, cloud-b's order); while one of them is
+busy the controller starts nothing, so a run can't bind the database again in between.
+
+**After a run**, the stores whose data changed reload (`report.changed`: library, routines
+and programs, history, goals; the profile and measurements have no store and are read when
+their screens open), and `SyncFeedback` (under the tabs, in `MainShell`) shows:
+- "This workout continued on another phone. Its sets are saved." (`sessionsTakenOver`), or
+  "…was deleted on another phone." (`openSessionsDeleted`): the workout screen closes if it
+  is up (the launcher remembers the screen it pushed, `closeWorkoutScreen`) and a
+  minimised workout ends;
+- "'Push Day' was updated from your other phone." (`routinesOverwritten`);
+- after merging a phone with routines into an account: "A routine is here twice after
+  joining your account. Remove the copy?" with Remove (same name, program day and items;
+  the oldest stays and the copies' workouts move to it, `relinkRoutine`).
+
+**Status** (`BackupStatus`, `syncStatusLine`), on Settings' Back up & sync row and the
+account screen's panel: "Backed up · just now / 5 min ago / yesterday", "2 changes waiting,
+will back up when online", "Backup paused: sign in again", "Backup paused: choose what
+happens to this phone's workouts", "Backing up 40 of 1,234…", "Downloading your workouts…
+512", "N changes couldn't back up yet. Check the phone's date and time" (refused uploads,
+cloud-a's "never silently"), and "the rest backs up tomorrow" (the daily write budget).
+`sync.lastSyncedAt` and `sync.failingSince` are kept in prefs, so a day of failures counts
+across relaunches; "Erase all data" clears them. Home's cloud-off icon (`SyncTroubleButton`,
+which opens Back up & sync) shows only after 24 h of failures with changes waiting.
+
+**The flows** (money.md §3.7-3.8):
+- **First download and upload:** the account screen opens "Setting up your backup" with a
+  `LinearProgressIndicator` (the count downloading, n of m uploading) during a bind's
+  first run, and it closes itself; Hide leaves it running. Not for a later retry: a sheet
+  popping up unasked while the lifter does something else on the screen is worse than the
+  status line. The engine yields between pages of 500 (its default `yieldToUi`).
+- **Merge or erase**, on `ownerMismatch`: opens by itself on the account screen (once per
+  visit). "Merge them into <email>" (`attach` merge), "Erase them from this phone"
+  (confirmed; `attach` replaceLocal, a minimised workout ends, every store reloads) or "Not
+  now" (backup stays paused, the panel offers Choose).
+- **Sign-out** is a sheet: "Sign out" keeps the workouts (roadmap U18, the default and the
+  primary button). "Sign out and remove workouts from this phone" shows only when
+  everything here is in the account (`checkRemoval`: bound to this account,
+  `pendingCount() == 0`, and no body data stranded on the phone while its switch is off).
+  With changes waiting it says "2 changes haven't backed up yet" with Back up now. The
+  check runs again right before the sign-out, and the workouts go only after the account
+  is let go of (`signOut(eraseLocalData:)`); if that erase fails the sign-out stands and
+  the message says the workouts are still here.
+- **Body data:** the switch off records `account.bodyDataPurgePending` (kept through "Erase
+  all data", like the account's other unfinished erase) and the next runs call
+  `engine.purgeBodyData` until it succeeds; on, `enqueueBodyData()` and a push.
+- **"Later update" copy is gone** (`AccountController.backupUploads`,
+  `AccountScreen.notUploadingYet`, `_NotUploadingYet`): the intro says an account "keeps
+  your phones in sync", withdrawing is "Turn off backup and erase the cloud copy". A test
+  scans `lib/` so the old phrases can't come back.
+
+**Deviation: a guest signing in merges without asking.** money.md §3.8's table shows the
+merge sheet for "guest with local data signs into an existing account with data". The
+brief scopes the sheet to `ownerMismatch`, and that is kept: UUIDs make the union
+duplicate-free, records on both sides resolve by last writer, and asking would need a read
+of the account before binding. What the merge can double (two routines made alike) is
+offered for removal afterwards. A phone already bound to another account always asks.
+
+**The `WorkoutHooks` seam** (for the p5b and p7 merges). `active_session_controller.dart`
+gains an import, a `hooks` field (`WorkoutHooks.none` by default) and two one-line calls:
+`hooks.setSaved(_session.id)` after a set is inserted and `await
+hooks.finished(_session.id)` at the end of `finish()`. The summary is untouched. The rest
+is outside the workout's files:
+- `workout_launcher.dart` hands the provided hooks to the controller, calls
+  `hooks.started` (the session's `device_id` = this install, money.md §3.6) once the row
+  is written, and remembers the screen it pushed (`_show`, `closeWorkoutScreen`);
+- `ResumeBanner`: a workout in progress whose writer is another phone
+  (`!isWrittenHere`, `SyncSchema.isWrittenHere`) shows "In progress on another phone" with
+  its set count, no Resume or Discard, and "Continue here" (confirmed), which writes this
+  install as its writer (an ordinary tracked edit, so the other phone gets
+  `sessionsTakenOver` and closes it) and opens it here;
+- **Finish numbers** (`finishNumbers` in `set_order.dart`, on top of `renumberSets`): the
+  workout already numbers its own cards 1..n; the hook then reads the session's sets from
+  the database, where another phone's may be too. A card numbered without a clash keeps
+  its numbers (the lifter's row order, which logging times don't know: a warm-up added
+  last still comes first); a card with a clash is numbered by logging order, and the left
+  and right of one single-side set keep one number. Every phone gets the same answer.
+
+**`pruneEmptySessions` has four guards** (the review round's handoff, plus one): this
+phone's (`device_id IS NULL OR device_id = <install>`), unfinished, started over an hour
+ago, no sets, and **not while the account's first full download is unfinished** (bound,
+and `sync_state.last_pulled_head` still NULL after a sign-in, "Erase all data", the
+merge-or-erase choice or a restore). The added guard closes a hole: after an erase (which
+keeps this install's id) a download stopped between the sessions and the sets collections
+leaves this phone's own workouts without their sets, and the launch prune would have
+deleted them, tombstones and all, everywhere. A finished workout is never pruned now; an
+empty one stays in History until the lifter deletes it.
+
+**Engine and account additions.** `SyncEngine.boundAccount()` (the removal check) and
+`stopRunning()` (the pause: cancels the run at its next step and waits, keeping the
+account). `AccountController.signOut(eraseLocalData:)`; `backupUploads` removed.
+
+**Tests (36 new; 2,328 in all, from 2,294: the account screen's four "nothing uploads yet" tests became one, and the settings card gained one).**
+- `test/state/sync_controller_test.dart` (14), one phone on SQLite: a guest never syncs and
+  sign-in binds and backs up; the 2 s push and its debounce; Finish, every 10 minutes, the
+  background push and the resume sync; offline lines and the network coming back; backoff
+  retries; the cloud-off icon after a day; a refused sign-in; nothing runs during a pause
+  and one sync after; a run in flight stops before a paused operation; the body-data
+  purge retried until done and the re-queue; `ownerMismatch` waiting, merge, erase; the
+  duplicate routines; the removal check.
+- `test/cloud/sync/sync_controller_e2e_test.dart` (9), two phones on SQLite stores with real
+  triggers and `FakeSyncRemote`: a workout, a routine edit and a delete crossing over;
+  "In progress on another phone", Continue here, the first phone told, both logging set 2
+  and the numbers fixed on Finish; a routine edited on both (newer wins, the loser told);
+  the prune guard on the next launch; a guest phone merging both ways. Then the orders:
+  sign-out with a batch in flight and a set's push during it (nothing goes up after, the
+  workouts stay); sign-out removing the workouts (the account keeps them, signing in again
+  brings them back); deletion with a batch in flight and a push during it (nothing left in
+  the cloud, the phone empty with "also erase"); withdrawal (stops first, erases, agreeing
+  again uploads everything).
+- `test/cloud/sync_flows_test.dart` (9), the app through the harness: Settings' line and the
+  first-download sheet; the sign-out sheet with and without changes waiting; a plain
+  sign-out; merge and erase on `ownerMismatch`; another phone's workout read-only and
+  Continue here; a workout taken over closing with its snackbar; the routine snackbar; the
+  cloud-off icon after a day.
+- `test/db/prune_empty_sessions_test.dart` (4): the four guards.
+- Changed: `account_screen_test`, `cloud_settings_card_test`, `app_cloud_test` (the old
+  "nothing uploads yet" copy, now the backup's), `data_ownership_test` (erasing while signed
+  in downloads the account again), `database_test` (prune dates).
+
+**Test clocks.** The v7 triggers stamp with SQLite's own time (the wall clock); `pump`
+moves only the Dart clock. With the engine and the fake Firestore on the Dart clock, two
+phones' edits were ordered by two clocks and a test failed or passed by run order. The
+harness and `SyncPhone` now run the engine and the remote on the wall clock, as a phone
+does (one clock), and the controller and the account on the test's clock (timers, "a day
+of failures"). `wallClockTick` lets a few real milliseconds pass where a test needs one
+edit stamped after another. Also found: under `testWidgets`, awaiting a future completed in
+the root zone (`StreamSubscription.cancel()` on a broadcast stream) resumes the test body
+outside fake time, and every database call after it waits for a pump that never comes; the
+tests leave such subscriptions to close with the phone.
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2,328 passed, 0 failed. `flutter
+build apk --debug` and `flutter build ios --simulator --debug --no-codesign` succeed. Not
+run on a simulator or device: the flows need an account, and nobody may sign in to the
+real project from here (manual-steps.md lists the two-phone checks). Nothing was deployed,
+and no test or script talks to the real project.
+
+**For later chunks and the merges:**
+- p5b and p7 merges: keep the two hook calls in `active_session_controller.dart` and the
+  launcher's `_show`/`hooks.started` (every way a workout opens goes through it).
+- The rules deploy (manual-steps.md) before a v7 build ships; then the two-phone checks.
+- A relaunch during an unfinished first download shows "Backing up…" rather than the
+  download sheet (the controller knows a bind's first run only in the run that made it).
+- Device names for "In progress on another phone" can come from the health documents.

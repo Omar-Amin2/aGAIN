@@ -14,6 +14,7 @@ import 'package:workout_tracker/db/repositories/profile_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
 import 'package:workout_tracker/db/schema.dart';
+import 'package:workout_tracker/db/sync_triggers.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/goal.dart';
 import 'package:workout_tracker/models/routine.dart';
@@ -25,6 +26,7 @@ import 'fixtures/schema_v3.dart';
 import 'fixtures/schema_v4.dart';
 import 'fixtures/schema_v5.dart';
 import 'fixtures/schema_v6.dart';
+import 'fixtures/schema_v7.dart';
 import 'schema_snapshot.dart';
 
 /// Version-1 schema exactly as Phase 2 first shipped it (before notes,
@@ -296,14 +298,15 @@ void main() {
     expect(cols, containsAll(['notes', 'is_unilateral', 'weaker_side', 'instructions', 'demo_images']));
   });
 
-  test('a v1 install gains the goals, user_profile and users tables, ready to use', () async {
+  test('a v1 install gains the goals and user_profile tables, ready to use', () async {
     final h = await fromV1((db) => db.insert('exercises',
         {'id': 'x', 'name': 'Squat', 'muscle_group': 'Legs', 'equipment_type': 'Barbell'}));
     final tables = {
       for (final r in await h.db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table'"))
         r['name'],
     };
-    expect(tables, containsAll(['goals', 'user_profile', 'users', 'programs']));
+    expect(tables, containsAll(['goals', 'user_profile', 'programs']));
+    expect(tables, isNot(contains('users')), reason: "v4's repair made it; v7 dropped it");
 
     final goals = GoalRepository(h.db);
     await goals.insert(const Goal(
@@ -340,7 +343,7 @@ void main() {
       expect(await describeSchema(migrated.db), await describeSchema(f.db));
       expect(await storedSql(migrated.db), await storedSql(f.db));
       expect(migrated.upgradeReport, isA<UpgradeReport>()
-          .having((r) => (r.from, r.to, r.isClean), 'from, to, clean', (5, 6, true)));
+          .having((r) => (r.from, r.to, r.isClean), 'from, to, clean', (5, 7, true)));
       expect(f.upgradeReport, isNull, reason: 'created, not upgraded');
     });
 
@@ -403,8 +406,19 @@ void main() {
             unorderedEquals(Schema.addedColumns(v).map(normalizeSql)),
             reason: 'v$v');
       }
-      expect(DatabaseHelper.migrations.keys, [2, 3, 4, 5, 6]);
-      expect(DatabaseHelper.schemaVersion, 6);
+      expect(DatabaseHelper.migrations.keys, [2, 3, 4, 5, 6, 7]);
+      expect(DatabaseHelper.schemaVersion, 7);
+      // v7 adds the sync version to every synced table and the workout's
+      // writer, and drops the old accounts.
+      expect(Schema.addedColumns(7).map(normalizeSql), [
+        for (final t in ['exercises', 'programs', 'routines', 'workout_sessions'])
+          'ALTER TABLE $t ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0',
+        'ALTER TABLE workout_sessions ADD COLUMN device_id TEXT',
+        for (final t in ['set_entries', 'goals', 'user_profile', 'body_measurements'])
+          'ALTER TABLE $t ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0',
+      ]);
+      expect(Schema.droppedTables(7), ['DROP TABLE IF EXISTS users']);
+      expect(Schema.rebuiltAt(7), isEmpty);
       // The tables v6 rebuilds get their new columns from the rebuild.
       expect(Schema.addedColumns(6).where((s) => !s.startsWith('ALTER TABLE exercises ')), isEmpty);
       expect(Schema.rebuiltAt(6).map((t) => t.name), ['routine_exercises', 'set_entries']);
@@ -504,10 +518,15 @@ void main() {
       }
 
       final statements = [
-        ...Schema.create(),
+        ...DatabaseHelper.schema,
         for (final v in DatabaseHelper.migrations.keys) ...DatabaseHelper.migrations[v]!,
         for (final c in Schema.dartChecks) c.repairSql,
+        // Sync (v7): the triggers are in the schema and migrations above.
+        SyncTracking.pauseSql,
+        SyncTracking.resumeSql,
+        SyncTracking.resetSql,
       ];
+      expect(statements.where((s) => s.startsWith('CREATE TRIGGER')), isNotEmpty);
       for (final sql in statements) {
         expect(_tooNew(sql), isEmpty, reason: sql);
       }
@@ -629,6 +648,7 @@ void main() {
     final h = await open(path);
     expect(await h.db.getVersion(), DatabaseHelper.schemaVersion);
     for (final MapEntry(key: table, value: row) in _v3Rows.entries) {
+      if (table == 'users') continue; // dropped by v7, its names kept first (legacy_auth_migration_test)
       final stored = await h.db.query(table);
       expect(stored, hasLength(1), reason: table);
       for (final MapEntry(:key, :value) in row.entries) {
@@ -719,11 +739,13 @@ void main() {
       library: LibrarySeed.parse(_libraryV4),
     );
     final rows = {for (final r in await h.db.query('exercises')) r['id'] as String: r};
-    const v4Defaults = {
+    final v4Defaults = {
       'is_custom': 0, 'archived_at': null, 'weight_step_kg': null,
       // v6's, until the library brings muscles and tracking.
       'tracking': 'weightReps', 'bodyweight_factor': 0.0, 'load_count': 1,
       'primary_muscles': null, 'secondary_muscles': null, 'unit_override': null,
+      // v7: the lifter's notes make each a change to upload.
+      'updated_at': greaterThan(0),
     };
     expect(rows['seed-back-squat'], {
       ...v3Exercises['seed-back-squat']!,
@@ -906,6 +928,7 @@ void main() {
     final h = await open(path);
     expect(await h.db.getVersion(), DatabaseHelper.schemaVersion);
     for (final MapEntry(key: table, value: row) in _v4Rows.entries) {
+      if (table == 'users') continue; // dropped by v7
       final stored = await h.db.query(table);
       expect(stored, hasLength(1), reason: table);
       for (final MapEntry(:key, :value) in row.entries) {
@@ -1035,9 +1058,10 @@ void main() {
         }
       });
       final h = await open(path);
-      expect(await h.db.getVersion(), 6);
+      expect(await h.db.getVersion(), DatabaseHelper.schemaVersion);
       expect(h.upgradeReport!.isClean, isTrue);
       for (final MapEntry(key: table, value: row) in _v5Rows.entries) {
+        if (table == 'users') continue; // dropped by v7
         final stored = await h.db.query(table);
         expect(stored, hasLength(1), reason: table);
         for (final MapEntry(:key, :value) in row.entries) {
@@ -1332,7 +1356,7 @@ void main() {
 
       final copied = (await measurementsAfter({'height_cm': 181.0, 'weight_kg': 79.5})).single;
       expect(copied['id'], matches(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')));
-      expect({...copied}..remove('id'), {
+      expect({...copied}..remove('id')..remove('updated_at'), {
         'measured_at': at.millisecondsSinceEpoch,
         'kind': 'weight',
         'value': 79.5,
@@ -1397,6 +1421,128 @@ void main() {
       expect(Schema.violation('workout_sessions', {'duration_seconds': -1})?.column,
           'duration_seconds');
       expect(Schema.violation('workout_sessions', {'date': 1}), isNull);
+    });
+  });
+
+  group('v7', () {
+    Future<DatabaseHelper> fromV6([Future<void> Function(Database db)? fill, SharedPreferences? prefs]) async {
+      final h = await DatabaseHelper.open(
+          factory: databaseFactoryFfi, path: await legacyFile('v6.db', 6, schemaV6, fill), prefs: prefs);
+      addTearDown(h.close);
+      return h;
+    }
+
+    test('v6 → latest: columns, foreign keys, indexes, stored SQL and the triggers', () async {
+      final migrated = await fromV6();
+      final f = await fresh();
+      expect(await describeSchema(migrated.db), await describeSchema(f.db));
+      expect(await storedSql(migrated.db), await storedSql(f.db));
+      final triggers = await migrated.db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'trigger'");
+      expect(triggers.map((r) => r['name']), unorderedEquals(SyncTriggers.create(7).map(SyncTriggers.nameOf)));
+      expect(migrated.upgradeReport, isA<UpgradeReport>()
+          .having((r) => (r.from, r.to, r.isClean), 'from, to, clean', (6, 7, true)));
+    });
+
+    test('schema v7 is frozen: fresh installs and the v6 → v7 upgrade stay as shipped', () async {
+      final generated = [...Schema.create(7), SyncTriggers.stateRow, ...SyncTriggers.create(7)];
+      Future<Database> build(List<String> statements) async {
+        final db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath,
+            options: OpenDatabaseOptions(
+                singleInstance: false,
+                version: 7,
+                onCreate: (db, _) async {
+                  for (final s in statements) {
+                    await db.execute(s);
+                  }
+                }));
+        addTearDown(db.close);
+        return db;
+      }
+
+      final frozen = await build(schemaV7);
+      final built = await build(generated);
+      expect(await storedSql(built), await storedSql(frozen));
+      expect(await describeSchema(built), await describeSchema(frozen));
+      expect(generated.map(normalizeSql), schemaV7.map(normalizeSql));
+      expect(DatabaseHelper.migrations[7]!.map(normalizeSql), migrationV7.map(normalizeSql));
+    });
+
+    test('a v6 phone keeps every value; each row gets its version, and nothing is queued or deleted',
+        () async {
+      final before = DateTime.now().millisecondsSinceEpoch;
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final h = await fromV6((db) async {
+        for (final MapEntry(key: table, value: row) in _v6Rows.entries) {
+          await db.insert(table, row);
+        }
+        // The fixture really covers every v6 column.
+        for (final table in _v6Rows.keys) {
+          final columns = [
+            for (final c in await db.rawQuery('PRAGMA table_info($table)')) c['name'] as String,
+          ];
+          expect(_v6Rows[table]!.keys, unorderedEquals(columns), reason: table);
+        }
+        // A library row nobody touched, one the lifter noted, a set from
+        // before logged_at, an open workout and one in Recently deleted.
+        await db.insert('exercises', {'id': 'fedb-Plain', 'name': 'Plain', 'muscle_group': 'Back', 'equipment_type': 'Cable'});
+        await db.insert('exercises', {'id': 'fedb-Noted', 'name': 'Noted', 'muscle_group': 'Back', 'equipment_type': 'Cable', 'notes': 'slow'});
+        await db.insert('workout_sessions', {'id': 'open', 'date': 20000});
+        await db.insert('workout_sessions', {'id': 'binned', 'date': 30000, 'finished_at': 31000, 'deleted_at': 99000});
+        await db.insert('set_entries', {'id': 'old', 'session_id': 'open', 'exercise_id': 'fedb-Plain',
+          'actual_reps': 5, 'actual_weight': 50, 'set_number': 1});
+      }, prefs);
+      final after = DateTime.now().millisecondsSinceEpoch;
+      final db = h.db;
+      expect(await db.getVersion(), 7);
+      for (final MapEntry(key: table, value: row) in _v6Rows.entries) {
+        if (table == 'users') continue;
+        final stored = (await db.query(table, where: table == 'exercise_aliases' ? null : 'id = ?',
+            whereArgs: table == 'exercise_aliases' ? null : [row['id']])).single;
+        for (final MapEntry(:key, :value) in row.entries) {
+          expect(stored[key], value, reason: '$table.$key');
+        }
+      }
+      Future<Object?> version(String table, Object id) async =>
+          (await db.query(table, columns: ['updated_at'], where: 'id = ?', whereArgs: [id])).single['updated_at'];
+      final now = inInclusiveRange(before, after);
+      // The latest moment each row is known to have changed.
+      expect(await version('routines', 'r'), 5000, reason: 'created');
+      expect(await version('programs', 'p'), 4600, reason: 'archived after it started');
+      expect(await version('workout_sessions', 's'), 80000, reason: 'deleted after it finished');
+      expect(await version('workout_sessions', 'open'), 20000, reason: 'started');
+      expect(await version('workout_sessions', 'binned'), 99000);
+      expect(await version('set_entries', 'e'), 15000, reason: 'logged');
+      expect(await version('set_entries', 'old'), 20000, reason: "no log time: its workout's start");
+      // Where nothing tells, the upgrade time; the library only where the lifter changed it.
+      expect(await version('exercises', '7d1c2a4e-0b7f-4c55-9a51-2f7d5c1e9b10'), now, reason: 'custom');
+      expect(await version('exercises', 'fedb-Noted'), now);
+      expect(await version('exercises', 'fedb-Plain'), 0, reason: 'nobody changed it: never uploaded');
+      expect(await version('goals', 'g'), now);
+      expect(await version('user_profile', 1), now);
+      expect(await version('body_measurements', 'm'), now);
+      // Nobody writes a workout yet, and the old accounts are gone.
+      expect((await db.query('workout_sessions', columns: ['device_id'])).map((r) => r['device_id']).toSet(), {null});
+      expect(await db.rawQuery("SELECT name FROM sqlite_master WHERE name = 'users'"), isEmpty);
+      expect(prefs.getString(DatabaseHelper.legacyAccountsKey), '[{"id":"u","name":"Lifter"}]');
+      // The backfills fired no trigger: nothing queued or deleted, clock at 0.
+      expect(await db.query('sync_state'), [
+        {
+          'id': 1, 'device_id': null, 'owner_uid': null, 'applying_remote': 0, 'hlc': 0,
+          'last_pulled_head': null, 'budget_day': null, 'budget_used': 0, 'last_health_at': null,
+        },
+      ]);
+      for (final t in ['sync_outbox', 'sync_tombstones', 'sync_cursors', 'sync_parked']) {
+        expect(await db.query(t), isEmpty, reason: t);
+      }
+      expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+
+      // From here the app's writes are tracked.
+      await db.update('set_entries', {'actual_reps': 6}, where: 'id = ?', whereArgs: ['e']);
+      expect(await version('set_entries', 'e'), greaterThanOrEqualTo(after), reason: 'stamped now');
+      await db.delete('set_entries', where: 'id = ?', whereArgs: ['e']);
+      expect((await db.query('sync_tombstones')).single['entity_id'], 'e');
+      expect(await db.query('sync_outbox'), isEmpty, reason: 'a guest queues nothing');
     });
   });
 }
@@ -1475,4 +1621,35 @@ final _v5Rows = <String, Map<String, Object?>>{
     'external_name': 'Landmine Press (Barbell)',
     'exercise_id': '7d1c2a4e-0b7f-4c55-9a51-2f7d5c1e9b10',
   },
+};
+
+/// A v6 row in every table, with a value in every column, keyed by table in
+/// insertion order.
+final _v6Rows = <String, Map<String, Object?>>{
+  'exercises': {
+    ..._v5Rows['exercises']!,
+    'tracking': 'bodyweight',
+    'bodyweight_factor': 0.65,
+    'load_count': 2,
+    'primary_muscles': '["shoulders"]',
+    'secondary_muscles': '["triceps"]',
+    'unit_override': 'lb',
+  },
+  'programs': _v5Rows['programs']!,
+  'routines': _v5Rows['routines']!,
+  'routine_exercises': {
+    ..._v5Rows['routine_exercises']!,
+    'target_duration_seconds': 45,
+    'target_distance_m': 400.0,
+    'set_plan': '[{"reps":5,"pct":65}]',
+    'training_max_kg': 100.0,
+  },
+  'import_batches': _v5Rows['import_batches']!,
+  'workout_sessions': _v5Rows['workout_sessions']!,
+  'set_entries': {..._v5Rows['set_entries']!, 'duration_seconds': 30, 'distance_m': 10.0},
+  'goals': _v5Rows['goals']!,
+  'user_profile': _v5Rows['user_profile']!,
+  'users': _v5Rows['users']!,
+  'exercise_aliases': _v5Rows['exercise_aliases']!,
+  'body_measurements': {'id': 'm', 'measured_at': 6000, 'kind': 'waist', 'value': 84.5, 'note': 'morning'},
 };

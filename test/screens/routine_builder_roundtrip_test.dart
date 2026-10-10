@@ -160,7 +160,13 @@ void main() {
       'set_rest_seconds': '[null,180]',
     });
     expect(after['routine_exercises']!['item-press'], before['routine_exercises']!['item-press']);
-    expect(after['routines'], before['routines']);
+    // The routine's own columns are as they were. Its sync version moved on:
+    // the items are part of the routine's document (schema v7).
+    Map<String, Object?> unstamped(Map<String, Object?> r) => {...r}..remove('updated_at');
+    expect(after['routines']!.map((id, r) => MapEntry(id, unstamped(r))),
+        before['routines']!.map((id, r) => MapEntry(id, unstamped(r))));
+    expect(after['routines']![_routineId]!['updated_at'] as int,
+        greaterThan(before['routines']![_routineId]!['updated_at'] as int));
   });
 
   testWidgets('reps typed past the top of a range make it a fixed target', (tester) async {

@@ -31,11 +31,16 @@ class ProfileRepository {
   /// measurements table refuses (1000 kg or more) is saved on the profile
   /// only.
   ///
-  /// Single-row table: nothing references it, so REPLACE is safe here.
+  /// UPDATE, then INSERT when there is no row yet: REPLACE would delete
+  /// the row first, and the sync trigger would then stamp the new one as if
+  /// it had no earlier version.
   Future<void> save(UserProfile profile) => _db.transaction((txn) async {
         final before = await txn.query(table, columns: ['weight_kg'], limit: 1);
         final old = before.isEmpty ? null : (before.single['weight_kg'] as num?)?.toDouble();
-        await txn.insert(table, profile.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+        final row = profile.toMap();
+        final updated = await txn.update(table, {...row}..remove('id'),
+            where: 'id = ?', whereArgs: [UserProfile.singletonId]);
+        if (updated == 0) await txn.insert(table, row);
         final kg = profile.weightKg;
         if (kg == null || !MeasurementKind.weight.accepts(kg)) return;
         if (old != null && (kg - old).abs() <= weightChangeKg) return;

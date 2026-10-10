@@ -1,8 +1,9 @@
 import 'package:flutter/foundation.dart';
 
 /// How an account can sign in. Only the providers the app offers are named;
-/// anything else Firebase reports (phone, Apple before it ships) is [other].
-enum SignInProvider { password, google, other }
+/// anything else Firebase reports (phone, say) is [other]. Apple is offered
+/// on iOS only, once it is switched on (`SignInConfig`).
+enum SignInProvider { password, google, apple, other }
 
 /// The signed-in Firebase user, reduced to what the app needs.
 ///
@@ -26,6 +27,7 @@ class AccountUser {
 
   bool get usesPassword => providers.contains(SignInProvider.password);
   bool get usesGoogle => providers.contains(SignInProvider.google);
+  bool get usesApple => providers.contains(SignInProvider.apple);
 
   /// Name to show: the display name, else the email, else a neutral label.
   String get label {
@@ -95,6 +97,10 @@ enum AuthErrorCode {
   /// Google sign-in can't run here (no Play services, misconfigured client).
   googleUnavailable,
 
+  /// Sign in with Apple can't run here (no Apple ID on the device, or the
+  /// capability isn't set up in this build).
+  appleUnavailable,
+
   /// The stored sign-in is no longer valid (revoked, deleted elsewhere).
   sessionExpired,
 
@@ -157,6 +163,13 @@ abstract class AuthService {
   /// the Google sheet.
   Future<AccountUser> signInWithGoogle();
 
+  /// Sign in with Apple (iOS; App Store guideline 4.8 asks for it next to
+  /// Google). Throws [AuthErrorCode.cancelled] if the user closes Apple's
+  /// sheet. An email that already has a password account fails with
+  /// [AuthErrorCode.accountExistsWithDifferentCredential], and Apple is
+  /// linked after the password sign-in, as Google is.
+  Future<AccountUser> signInWithApple();
+
   Future<void> sendEmailVerification();
 
   /// Refreshes the user from the server (e.g. after verifying the email).
@@ -164,11 +177,15 @@ abstract class AuthService {
 
   Future<void> reauthenticateWithPassword(String password);
   Future<void> reauthenticateWithGoogle();
+  Future<void> reauthenticateWithApple();
 
   Future<void> signOut();
 
   /// Deletes the signed-in account. Throws [AuthErrorCode.requiresRecentLogin]
   /// when the last sign-in is too old; re-authenticate, then call again.
+  /// An account that signs in with Apple has its Apple tokens revoked first
+  /// (App Store guideline 5.1.1(v)), which needs an Apple sign-in from the
+  /// last few minutes: without one this asks for re-authentication too.
   /// Cloud data is erased separately, before this ([CloudDataEraser]).
   Future<void> deleteAccount();
 }

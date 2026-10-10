@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../db/schema.dart';
+import '../../db/sync_triggers.dart';
 import 'backup_format.dart';
 import 'backup_section.dart';
 
@@ -77,7 +80,39 @@ class DatabaseBackupSection implements BackupSection {
   /// Rows written at an older schema, brought up to date version by
   /// version (v5 is the first schema with backups): a version whose
   /// migration changes or adds rows does the same to a backup's here.
-  static const upgrades = <int, BackupRowUpgrade>{6: _toV6};
+  static const upgrades = <int, BackupRowUpgrade>{6: _toV6, 7: _toV7};
+
+  /// v7's backfills (`SyncTriggers.backfills`) on an older backup's rows:
+  /// each row gets the version the migration gives it, so a restore onto a
+  /// phone that backs up uploads it and an edit made since on another phone
+  /// still wins. Where the migration uses the upgrade time, the backup's
+  /// own time stands in, as for v6's weight. A library exercise nobody
+  /// changed stays at 0.
+  static void _toV7(Map<String, List<Map<String, Object?>>> tables, DateTime createdAt) {
+    final made = math.max(1, createdAt.millisecondsSinceEpoch);
+    int latest(Iterable<Object?> times) => times.whereType<int>().fold(1, math.max);
+    void stamp(String table, int Function(Map<String, Object?> row) at) {
+      for (final r in tables[table] ?? const <Map<String, Object?>>[]) {
+        r[Schema.syncedColumn] = at(r);
+      }
+    }
+
+    stamp('exercises', (r) {
+      final touched = r['is_custom'] == 1 ||
+          r['is_unilateral'] == 1 ||
+          ['notes', 'weaker_side', 'archived_at', 'weight_step_kg', 'unit_override']
+              .any((c) => r[c] != null);
+      return touched ? made : 0;
+    });
+    stamp('programs', (r) => latest([r['started_at'], r['archived_at']]));
+    stamp('routines', (r) => latest([r['created_at']]));
+    stamp('workout_sessions', (r) => latest([r['date'], r['finished_at'], r['deleted_at']]));
+    final started = {for (final w in tables['workout_sessions'] ?? const []) w['id']: w['date']};
+    stamp('set_entries', (r) => latest([r['logged_at'] ?? started[r['session_id']]]));
+    for (final table in ['goals', 'body_measurements', 'user_profile']) {
+      stamp(table, (_) => made);
+    }
+  }
 
   /// v6's migration on a v5 backup's rows: every exercise gets the
   /// lifter's two new columns as `ADD COLUMN` gave them (one load per
@@ -370,7 +405,11 @@ class DatabaseBackupSection implements BackupSection {
         if (!BackupTables.libraryColumns.contains(c.name) && !c.sql.contains('NOT NULL')) c.name,
     ];
     final added = <String, List<Map<String, Object?>>>{};
-    await _db.transaction((txn) async {
+    // With the sync triggers off (critic E10): the rows keep the versions
+    // they had, and the restore records no change of its own. The sync
+    // engine's after-restore step then queues everything for a merge with
+    // the account by the usual rules.
+    await _db.transaction((txn) => SyncTracking.untracked(txn, () async {
       // Per table: ids on the phone once the table is done, and the
       // backup's ids that were left out (the phone's row kept, or one
       // whose link went nowhere).
@@ -449,7 +488,7 @@ class DatabaseBackupSection implements BackupSection {
         throw BackupRestoreFailedException('foreign key check: ${broken.first}',
             table: '${broken.first['table']}');
       }
-    });
+    }));
     return [
       for (final c in _countRows(added))
         if (c.key != 'in_progress') c,
@@ -462,15 +501,21 @@ class DatabaseBackupSection implements BackupSection {
       for (final c in _columns(exercises, Schema.version))
         if (!BackupTables.libraryColumns.contains(c.name)) c,
     ];
-    await _db.transaction((txn) async {
+    // With the sync triggers off, as for a merge: replacing everything with
+    // them on would turn every row removed into a tombstone, and the next
+    // sync would delete those workouts from the account (critic E10).
+    await _db.transaction((txn) => SyncTracking.untracked(txn, () async {
       for (final t in _included.reversed) {
         if (t.name == 'exercises') {
           await txn.delete('exercises', where: 'is_custom = 1');
           // What the lifter set on library rows, except NOT NULL columns
           // with a library value (single side), which a backup row sets.
+          // Their sync version goes with it: a row the backup lacks is back
+          // to nobody's change.
           final reset = {
             for (final c in lifterColumns)
               if (!c.sql.contains('NOT NULL')) c.name: null,
+            Schema.syncedColumn: 0,
           };
           if (reset.isNotEmpty) await txn.update('exercises', reset);
         } else {
@@ -510,7 +555,7 @@ class DatabaseBackupSection implements BackupSection {
         throw BackupRestoreFailedException('foreign key check: ${broken.first}',
             table: '${broken.first['table']}');
       }
-    });
+    }));
   }
 }
 
@@ -532,16 +577,27 @@ class BackupTables {
     'routines': TableBackupPolicy.included(),
     'routine_exercises': TableBackupPolicy.included(),
     'import_batches': TableBackupPolicy.included(),
-    'workout_sessions': TableBackupPolicy.included(),
+    // The writer of a workout in progress names a phone, not the lifter's
+    // data: a restored workout is this phone's.
+    'workout_sessions': TableBackupPolicy.included(deviceLocalColumns: {'device_id'}),
     'set_entries': TableBackupPolicy.included(),
     'goals': TableBackupPolicy.included(),
     'user_profile': TableBackupPolicy.included(),
-    'users': TableBackupPolicy.excluded(
-        'the old on-device accounts, with password hashes (logging.md §12.2); '
-        'LegacyAuthMigration has read what it needs, and P9 drops the table'),
     'exercise_aliases': TableBackupPolicy.included(),
     // The lifter's body weight and measurements (logging.md §16).
     'body_measurements': TableBackupPolicy.included(),
+    // v7's sync bookkeeping describes this install's link to the account.
+    // A restore leaves it as it is, and the sync engine's after-restore
+    // step queues the restored rows itself.
+    'sync_state': TableBackupPolicy.excluded(
+        "this install's id, account, clock and pull state (critic E9: the id must never "
+        'travel to another phone)'),
+    'sync_outbox': TableBackupPolicy.excluded(
+        "this install's uploads still to do; a restore queues its own rows"),
+    'sync_tombstones': TableBackupPolicy.excluded(
+        "this install's deletes, already on their way to the account"),
+    'sync_cursors': TableBackupPolicy.excluded("how far this install has pulled"),
+    'sync_parked': TableBackupPolicy.excluded("pulled documents waiting on this install"),
   };
 
   /// Columns of a library exercise that come with the bundled library, not

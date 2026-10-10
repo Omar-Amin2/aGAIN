@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models/exercise.dart';
 import '../models/exercise_tracking.dart';
+import 'sync_triggers.dart';
 
 /// What the asset adds to one of the original seed exercises: how-to
 /// details and the dataset's metadata.
@@ -144,9 +145,30 @@ class LibrarySeed {
 
   /// Adds library exercises the database doesn't have yet and fills in
   /// how-to details for seed exercises. Never overwrites the lifter's data.
+  ///
+  /// A library row sync made as a stand-in (another phone's newer library
+  /// had it first: `instructions` NULL, money.md §3.6 step 6) gets the
+  /// library's name, muscle, equipment and how-to details, so it ends up as
+  /// a fresh install has it; the lifter's columns stay.
   void applyTo(Batch batch) {
     for (final e in exercises) {
-      batch.insert('exercises', e.toMap(), conflictAlgorithm: ConflictAlgorithm.ignore);
+      final row = e.toMap();
+      batch.insert('exercises', row, conflictAlgorithm: ConflictAlgorithm.ignore);
+      batch.update(
+        'exercises',
+        {
+          for (final c in const [
+            'name',
+            'muscle_group',
+            'equipment_type',
+            'instructions',
+            'demo_images',
+          ])
+            c: row[c],
+        },
+        where: 'id = ? AND is_custom = 0 AND instructions IS NULL',
+        whereArgs: [e.id],
+      );
     }
     seedDetails.forEach((id, d) {
       batch.update(
@@ -202,12 +224,18 @@ class LibrarySeed {
   /// [applyMetadata] in one transaction, then records the version. With
   /// [alreadyApplied] (opening the database just did both) it only records
   /// it. Returns whether it wrote to [db].
+  ///
+  /// The sync triggers are off meanwhile ([SyncTracking]): the library is
+  /// the same on every phone, so a refresh is nobody's change, and with
+  /// them on it would queue all 866 rows.
   Future<bool> refresh(Database db, SharedPreferences prefs, {bool alreadyApplied = false}) async {
     if (isEmpty || (prefs.getInt(versionKey) ?? 0) >= assetVersion) return false;
     if (!alreadyApplied) {
       final batch = db.batch();
+      SyncTracking.pauseIn(batch);
       applyTo(batch);
       applyMetadata(batch);
+      SyncTracking.resumeIn(batch);
       await batch.commit(noResult: true);
     }
     await prefs.setInt(versionKey, assetVersion);

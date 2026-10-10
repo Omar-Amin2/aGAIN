@@ -22,6 +22,7 @@ import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
 import '../state/training_defaults.dart';
 import '../state/training_profile.dart';
+import '../state/workout_hooks.dart';
 import '../utils/units.dart';
 import 'active_session_screen.dart';
 
@@ -49,6 +50,47 @@ Future<void> _openOnce(NavigatorState nav, Future<_Opened?> Function() open) asy
 /// A workout screen that was pushed: [closed] completes when it closes.
 /// (A record, so `await` on the opening doesn't wait for the closing.)
 typedef _Opened = ({Future<void> closed});
+
+/// The workout screen up on each navigator, so sync can close it when the
+/// workout continues on (or is deleted by) another phone
+/// ([closeWorkoutScreen]).
+final _shown = Expando<({String sessionId, Route<void> route})>('shownWorkout');
+
+/// Pushes the workout screen on [controller], told [hooks] (sync's
+/// [WorkoutHooks]), and remembers it until it closes or the summary takes
+/// its place.
+_Opened _show(NavigatorState nav, ActiveSessionController controller, WorkoutHooks hooks) {
+  controller.hooks = hooks;
+  final route = adaptiveFullscreenRoute<void>(
+    builder: (_) => ActiveSessionScreen(controller: controller),
+  );
+  final shown = (sessionId: controller.session.id, route: route);
+  _shown[nav] = shown;
+  return (
+    closed: nav.push<void>(route).whenComplete(() {
+      if (identical(_shown[nav], shown)) _shown[nav] = null;
+    }),
+  );
+}
+
+/// Closes the workout screen of [sessionId] if it is up on [nav], with
+/// anything opened over it, without saving or discarding anything (the
+/// sets are in the database). Returns whether it was up.
+bool closeWorkoutScreen(NavigatorState nav, String sessionId) {
+  final shown = _shown[nav];
+  if (shown == null || shown.sessionId != sessionId || !shown.route.isActive) return false;
+  nav.popUntil((r) => r == shown.route);
+  nav.pop();
+  return true;
+}
+
+WorkoutHooks _hooks(BuildContext context) {
+  try {
+    return Provider.of<WorkoutHooks>(context, listen: false);
+  } on ProviderNotFoundException {
+    return WorkoutHooks.none;
+  }
+}
 
 /// Starts a session against [routine] (or freeform when null) and opens the
 /// active-session screen, full screen over the tabs and handed its
@@ -93,6 +135,7 @@ Future<_Opened?> _start(
   // and the workout. What the card will show is read with the rest, so it
   // is there in the screen's first frame.
   final card = _prepareRestCard(context.read<RestPermissionFlow?>());
+  final hooks = _hooks(context);
   try {
     final controller = await ActiveSessionController.start(
       repo: repo,
@@ -114,12 +157,10 @@ Future<_Opened?> _start(
       layouts: settings.sessionLayouts,
       rests: settings.rest,
     );
+    // This phone writes it (money.md §3.6).
+    await hooks.started(controller.session.id);
     await card;
-    return (
-      closed: nav.push<void>(adaptiveFullscreenRoute<void>(
-        builder: (_) => ActiveSessionScreen(controller: controller),
-      )),
-    );
+    return _show(nav, controller, hooks);
   } catch (_) {
     messenger
       ..hideCurrentSnackBar()
@@ -199,13 +240,8 @@ Future<void> resumeWorkout(BuildContext context, WorkoutSession session) {
 Future<_Opened?> _resume(BuildContext context, NavigatorState nav, WorkoutSession session) async {
   // Minimised in this run: it is still in memory, rest and all.
   final kept = context.read<LiveWorkout>().minimised(session.id);
-  if (kept != null) {
-    return (
-      closed: nav.push<void>(adaptiveFullscreenRoute<void>(
-        builder: (_) => ActiveSessionScreen(controller: kept),
-      )),
-    );
-  }
+  final hooks = _hooks(context);
+  if (kept != null) return _show(nav, kept, hooks);
   final settings = context.read<SettingsController>();
   final training = context.read<TrainingProfile>();
   final history = context.read<HistoryStore>();
@@ -259,9 +295,5 @@ Future<_Opened?> _resume(BuildContext context, NavigatorState nav, WorkoutSessio
     restPlan: settings.rest.loadSessionPlan(session.id),
     rests: settings.rest,
   );
-  return (
-    closed: nav.push<void>(adaptiveFullscreenRoute<void>(
-      builder: (_) => ActiveSessionScreen(controller: controller),
-    )),
-  );
+  return _show(nav, controller, hooks);
 }

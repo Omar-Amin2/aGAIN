@@ -25,6 +25,7 @@ import '../services/session_clock.dart';
 import '../state/session_layout_store.dart';
 import '../utils/units.dart';
 import 'rest_store.dart';
+import 'workout_hooks.dart';
 
 /// A row of the set table: one set, or one side of a single-side set
 /// (both sides share the set number).
@@ -487,6 +488,10 @@ class ActiveSessionController extends ChangeNotifier {
   /// The exercise as currently edited (single side and weaker side can
   /// change mid-workout), by id; the screen points it at the library.
   Exercise? Function(String exerciseId)? resolveExercise;
+
+  /// Sync's seam ([WorkoutHooks]), set by the launcher: told when a set is
+  /// stored and when the workout is finished.
+  WorkoutHooks hooks = WorkoutHooks.none;
 
   /// "Last time" for exercises added mid-workout; null in tests that don't
   /// need history.
@@ -1643,6 +1648,7 @@ class ActiveSessionController extends ChangeNotifier {
   Future<bool> _insert(SetEntry entry) async {
     try {
       await _repo.insertSet(entry);
+      hooks.setSaved(_session.id);
       return true;
     } catch (_) {
       return false;
@@ -2238,6 +2244,7 @@ class ActiveSessionController extends ChangeNotifier {
         debugPrint('Couldn\'t renumber the saved sets: $err');
       }
     }
+    await hooks.finished(_session.id);
     return true;
   }
 

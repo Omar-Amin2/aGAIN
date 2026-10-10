@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workout_tracker/config/legal_links.dart';
 import 'package:workout_tracker/screens/account_screen.dart';
 import 'package:workout_tracker/services/cloud/auth_service.dart';
+import 'package:workout_tracker/services/cloud/cloud_consent.dart';
 import 'package:workout_tracker/services/cloud/fake_auth_service.dart';
 import 'package:workout_tracker/state/account_controller.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
@@ -42,6 +44,8 @@ void main() {
     double textScale = 1,
     bool consent = false,
     bool syncWired = true,
+    bool offersApple = false,
+    TargetPlatform? platform,
     AppPalette palette = AppPalettes.competition,
   }) async {
     tester.view.physicalSize = size * 3;
@@ -53,9 +57,10 @@ void main() {
       eraser: eraser,
       prefs: prefs,
       clock: () => now,
-      // As once P9 wires the sync engine in; false is the app today.
+      // As the app wires its sync engine; false is a screen opened alone.
       stopSync: syncWired ? () async {} : null,
       eraseLocalData: syncWired ? () async => localErases++ : null,
+      offersApple: offersApple,
     );
     addTearDown(account.dispose);
     if (consent) {
@@ -64,7 +69,7 @@ void main() {
     }
     await tester.pumpWidget(
       MaterialApp(
-        theme: buildAppTheme(palette),
+        theme: platform == null ? buildAppTheme(palette) : buildAppTheme(palette).copyWith(platform: platform),
         builder: (context, child) => MediaQuery(
           data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
           child: child!,
@@ -112,8 +117,10 @@ void main() {
     expect(find.text('Back up & sync'), findsOneWidget);
     expect(find.textContaining('servers in the EU'), findsOneWidget);
     expect(find.textContaining('never sold or used for ads'), findsOneWidget);
-    expect(find.text('Include height and body weight'), findsOneWidget);
+    expect(find.text('Include body measurements'), findsOneWidget);
+    expect(find.textContaining('body fat and tape measurements'), findsOneWidget);
     expect(find.text('Continue with Google'), findsOneWidget);
+    expect(find.text('Continue with Apple'), findsNothing, reason: 'Apple is off in this build');
     expect(field('Email'), findsOneWidget);
     expect(field('Name (optional)'), findsOneWidget, reason: 'new accounts by default');
 
@@ -123,20 +130,89 @@ void main() {
     expect(body.onChanged, isNull);
   });
 
-  testWidgets('every way in waits for the consent tick', (tester) async {
+  testWidgets('creating an account waits for the tick; signing in carries the agreement over', (tester) async {
     auth.googleEmail = 'lee@gmail.com';
-    await open(tester);
+    final account = await open(tester);
+    expect(find.textContaining('Already backing up on another phone?'), findsOneWidget);
 
-    await tapVisible(tester, find.text('Continue with Google'));
+    await tester.enterText(field('Email'), 'new@example.com');
+    await tester.enterText(field('Password'), 'secret123');
+    await tapVisible(tester, primary);
     expect(find.text(AccountController.consentRequiredMessage), findsOneWidget);
-    expect(auth.calls, isEmpty);
+    expect(auth.calls, isEmpty, reason: 'a new account has no agreement to carry over');
 
-    await agree(tester);
-    expect(find.text(AccountController.consentRequiredMessage), findsNothing);
+    // Google needs no tick: an account that backs up already has the
+    // agreement (the sync controller reads it). This one has none, so the
+    // signed-in view asks before anything uploads.
     await tapVisible(tester, find.text('Continue with Google'));
     expect(find.text('Account'), findsOneWidget);
     expect(find.text('Signed in with Google'), findsOneWidget);
     expect(find.text('Signed in as lee@gmail.com.'), findsOneWidget);
+    expect(account.backupEnabled, isFalse);
+    expect(find.text('Backup is off'), findsOneWidget);
+    expect(find.textContaining("Tick the box below to back up this phone's workouts"), findsOneWidget);
+    await agree(tester);
+    expect(account.backupEnabled, isTrue);
+    expect(find.text('Backup is off'), findsNothing);
+  });
+
+  testWidgets('a tick before signing in is recorded with the sign-in', (tester) async {
+    auth.googleEmail = 'lee@gmail.com';
+    final account = await open(tester);
+    await agree(tester);
+    await tapVisible(tester, find.text('Continue with Google'));
+    expect(account.hasConsent, isTrue);
+    expect(account.backupEnabled, isTrue);
+    expect(find.text('Backup is off'), findsNothing);
+  });
+
+  testWidgets('Sign in with Apple: on iOS only, when the build offers it, above Google', (tester) async {
+    auth.appleEmail = 'x7k2@privaterelay.appleid.com';
+    final account = await open(tester, offersApple: true, platform: TargetPlatform.iOS);
+    final apple = find.text('Continue with Apple');
+    expect(apple, findsOneWidget);
+    expect(tester.getTopLeft(apple).dy, lessThan(tester.getTopLeft(find.text('Continue with Google')).dy),
+        reason: "Apple's rules: at least as prominent as the other providers");
+    await tapVisible(tester, apple);
+    expect(account.user!.usesApple, isTrue);
+    expect(find.text('Signed in with Apple'), findsOneWidget);
+  });
+
+  testWidgets('Sign in with Apple stays hidden on Android, and on iOS without the build flag', (tester) async {
+    await open(tester, offersApple: true, platform: TargetPlatform.android);
+    expect(find.text('Continue with Apple'), findsNothing);
+  });
+
+  testWidgets('Sign in with Apple stays hidden on iOS without the build flag', (tester) async {
+    await open(tester, platform: TargetPlatform.iOS);
+    expect(find.text('Continue with Apple'), findsNothing);
+  });
+
+  testWidgets('an agreement to an older text: the signed-in view says what changed and asks again', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'consent.version': 1,
+      'consent.cloudAt': now.millisecondsSinceEpoch,
+      'consent.bodyDataAt': now.millisecondsSinceEpoch,
+    });
+    prefs = await SharedPreferences.getInstance();
+    auth
+      ..addAccount(email: 'sam@example.com', password: 'secret123', emailVerified: true)
+      ..signInAs('sam@example.com');
+    final account = await open(tester);
+    expect(account.consentOutdated, isTrue);
+    expect(find.text("We've updated what backup covers"), findsOneWidget);
+    final body = tester.widget<SwitchListTile>(find.byType(SwitchListTile));
+    expect(body.value, isFalse, reason: 'the old body-data choice counts only once agreed again');
+    await agree(tester);
+    expect(account.hasConsent, isTrue);
+    expect(account.consent!.version, CloudConsent.currentVersion);
+    expect(find.text("We've updated what backup covers"), findsNothing);
+  });
+
+  testWidgets('the consent links the privacy policy', (tester) async {
+    await open(tester);
+    await tapVisible(tester, find.text('Read the privacy policy'));
+    expect(opened, [LegalLinks.privacyPolicy]);
   });
 
   testWidgets('create account: validation first, then the signed-in view', (tester) async {
@@ -232,7 +308,9 @@ void main() {
 
     await tapVisible(tester, find.widgetWithText(GlassButton, 'Sign out'));
     expect(find.text('Sign out?'), findsOneWidget);
-    await tester.tap(find.widgetWithText(TextButton, 'Sign out'));
+    expect(find.textContaining('remove workouts'), findsNothing,
+        reason: 'no sync engine on this screen: nothing says what is backed up');
+    await tester.tap(find.widgetWithText(PrimaryButton, 'Sign out'));
     await tester.pumpAndSettle();
 
     expect(account.status, AccountStatus.signedOut);
@@ -247,7 +325,7 @@ void main() {
     final account = await open(tester, consent: true);
     expect(find.text('I agree to back up my workout data'), findsNothing, reason: 'already agreed');
 
-    await tapVisible(tester, find.text('Include height and body weight'));
+    await tapVisible(tester, find.text('Include body measurements'));
     expect(account.consent!.includesBodyData, isTrue);
   });
 
@@ -326,7 +404,7 @@ void main() {
     expect(find.text('Account deleted, and the workouts on this phone were removed.'), findsOneWidget);
   });
 
-  testWidgets('before sync is wired in, the sheet never offers to erase this phone', (tester) async {
+  testWidgets('without a sync engine, the sheet never offers to erase this phone', (tester) async {
     auth
       ..addAccount(email: 'sam@example.com', password: 'secret123', emailVerified: true)
       ..signInAs('sam@example.com');
@@ -355,8 +433,8 @@ void main() {
 
     expect(account.hasConsent, isFalse);
     final box = tester.widget<CheckboxListTile>(find.byType(CheckboxListTile));
-    expect(box.value, isFalse, reason: 'signing in again needs a new tick');
-    await tapVisible(tester, find.text('Continue with Google'));
+    expect(box.value, isFalse, reason: 'a new account needs a new tick');
+    await tapVisible(tester, primary);
     expect(find.text(AccountController.consentRequiredMessage), findsOneWidget);
   });
 
@@ -415,79 +493,19 @@ void main() {
     expect(find.text('Free, and optional'), findsOneWidget);
   });
 
-  group('before sync is wired in, nothing claims a backup', () {
-    const claims = [
-      'keeps your phones in sync',
-      'Backup works while',
-      'will back up',
-      'Backup pauses',
-      'resume backup',
-      'Turn off backup',
-    ];
-    void expectNoClaims() {
-      for (final claim in claims) {
-        expect(find.textContaining(claim), findsNothing, reason: claim);
-      }
-    }
+  testWidgets('the screen speaks of the backup it runs, never of a later update', (tester) async {
+    await open(tester);
+    expect(find.textContaining('keeps your phones in sync'), findsOneWidget);
+    expect(find.textContaining('later update'), findsNothing);
 
-    testWidgets('signed out: the intro says nothing uploads yet', (tester) async {
-      final account = await open(tester, syncWired: false);
-      expect(account.backupUploads, isFalse);
-      expect(find.text(AccountScreen.notUploadingYet), findsOneWidget);
-      expectNoClaims();
-    });
-
-    testWidgets('signed in: a status line, no backup promise, and the agreement can go',
-        (tester) async {
-      auth
-        ..addAccount(email: 'sam@example.com', password: 'secret123')
-        ..signInAs('sam@example.com');
-      final account = await open(tester, consent: true, syncWired: false);
-      expect(find.text("Backup isn't switched on yet"), findsOneWidget);
-      expect(find.textContaining('Verify your email with the link we sent'), findsOneWidget);
-      expectNoClaims();
-
-      await tapVisible(tester, find.widgetWithText(GlassButton, 'Sign out'));
-      expect(find.text('Your workouts stay on this phone.'), findsOneWidget);
-      await tester.tap(find.text('Cancel'));
-      await tester.pumpAndSettle();
-
-      await tapVisible(tester, find.text('Withdraw my agreement to back up'));
-      expect(find.text('Withdraw your agreement?'), findsOneWidget);
-      await tester.tap(find.widgetWithText(TextButton, 'Withdraw'));
-      await tester.pumpAndSettle();
-      expect(account.hasConsent, isFalse);
-      expect(account.status, AccountStatus.signedIn);
-      expect(find.text('Agreement withdrawn. Nothing is kept in the cloud.'), findsOneWidget);
-    });
-
-    testWidgets('a lost sign-in asks to sign in again, without promising a backup',
-        (tester) async {
-      auth
-        ..addAccount(email: 'sam@example.com', password: 'secret123')
-        ..signInAs('sam@example.com');
-      final account = await open(tester, consent: true, syncWired: false);
-      auth.expireSession();
-      await tester.pumpAndSettle();
-      expect(account.status, AccountStatus.needsReauth);
-      expect(find.text('Sign in again'), findsOneWidget);
-      expect(
-        find.text('Your sign-in ended. Your workouts are safe on this phone.'),
-        findsOneWidget,
-      );
-      expectNoClaims();
-    });
-
-    testWidgets('once sync is wired in, the screen speaks of the backup', (tester) async {
-      auth
-        ..addAccount(email: 'sam@example.com', password: 'secret123')
-        ..signInAs('sam@example.com');
-      final account = await open(tester, consent: true);
-      expect(account.backupUploads, isTrue);
-      expect(find.text("Backup isn't switched on yet"), findsNothing);
-      expect(find.textContaining('Backup works while you wait'), findsOneWidget);
-      expect(find.text('Turn off backup and erase the cloud copy'), findsOneWidget);
-    });
+    auth
+      ..addAccount(email: 'sam@example.com', password: 'secret123')
+      ..signInAs('sam@example.com');
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Backup works while you wait'), findsOneWidget);
+    expect(find.text("Backup isn't switched on yet"), findsNothing);
   });
 
   testWidgets('without Firebase it explains, keeps data safe and can retry', (tester) async {
@@ -561,7 +579,7 @@ void main() {
         final handle = tester.ensureSemantics();
         auth.addAccount(email: 'sam@example.com', password: 'secret123');
         final account = await open(tester, palette: palette);
-        await tapVisible(tester, find.text('Continue with Google')); // no tick yet
+        await tapVisible(tester, primary); // creating an account, no tick yet
         expectReadableText(tester, find.text(AccountController.consentRequiredMessage), palette);
         await agree(tester);
         // The ticked consent box: its fill on the card and its tick on the

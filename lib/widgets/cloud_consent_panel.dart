@@ -11,6 +11,12 @@ import 'glass.dart';
 /// health-related, so it needs an explicit tick; body measurements get a
 /// separate switch that is off by default.
 ///
+/// This is the versioned text (`CloudConsent.currentVersion`): a change in
+/// substance bumps the version, which asks everyone again, once per
+/// account. Version 2 names every body measurement under the switch. The
+/// privacy policy (docs/legal/privacy.md) says the same in full, and
+/// [onOpenPrivacyPolicy] links it.
+///
 /// With [agreed] null the agreement is already on file, and only the
 /// summary and the body-data switch show (the signed-in view).
 class CloudConsentPanel extends StatelessWidget {
@@ -21,6 +27,7 @@ class CloudConsentPanel extends StatelessWidget {
     this.agreed,
     this.onAgreedChanged,
     this.errorText,
+    this.onOpenPrivacyPolicy,
   });
 
   final bool? agreed;
@@ -32,6 +39,9 @@ class CloudConsentPanel extends StatelessWidget {
 
   /// Shown under the checkbox, e.g. when the user tried to sign in first.
   final String? errorText;
+
+  /// Opens the hosted privacy policy; null hides the link.
+  final VoidCallback? onOpenPrivacyPolicy;
 
   @override
   Widget build(BuildContext context) {
@@ -47,8 +57,9 @@ class CloudConsentPanel extends StatelessWidget {
             const _Point(
               icon: Icons.fitness_center_rounded,
               text:
-                  'Backup stores your routines, workouts, sets, custom exercises and goals, '
-                  'plus your name and email.',
+                  'Backup stores your workouts and sets, routines and programs, custom '
+                  'exercises, your notes and settings on exercises, and goals, plus your name, '
+                  'your email and a random id for each phone.',
             ),
             const SizedBox(height: AppSpacing.md),
             const _Point(
@@ -72,7 +83,17 @@ class CloudConsentPanel extends StatelessWidget {
                   'Your data is never sold or used for ads. Turn backup off or delete your '
                   'account on this screen at any time to erase the cloud copy.',
             ),
-            const SizedBox(height: AppSpacing.sm),
+            if (onOpenPrivacyPolicy != null)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  onPressed: onOpenPrivacyPolicy,
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  child: const Text('Read the privacy policy'),
+                ),
+              )
+            else
+              const SizedBox(height: AppSpacing.sm),
             Divider(color: p.glassBorder),
             if (agreed != null) ...[
               CheckboxListTile.adaptive(
@@ -108,9 +129,9 @@ class CloudConsentPanel extends StatelessWidget {
               activeTrackColor: p.success,
               value: bodyData,
               onChanged: onBodyDataChanged,
-              title: const Text('Include height and body weight'),
+              title: const Text('Include body measurements'),
               subtitle: Text(
-                'Off unless you turn it on.',
+                'Height, body weight, body fat and tape measurements. Off unless you turn it on.',
                 style: TextStyle(color: p.textSecondary, fontSize: 13),
               ),
             ),

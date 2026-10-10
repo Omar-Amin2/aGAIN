@@ -317,8 +317,10 @@ class _EraseConfirmDialogState extends State<_EraseConfirmDialog> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    // The erase leaves the optional account alone, sign-in included.
+    // The erase leaves the optional account alone, sign-in included, so a
+    // phone that backs up downloads the account again afterwards.
     final hasAccount = context.select<AccountController, bool>((a) => a.accountUid != null);
+    final backsUp = context.select<AccountController, bool>((a) => a.backupEnabled);
     return AlertDialog(
       title: const Text('Erase all data?'),
       content: SizedBox(
@@ -335,6 +337,11 @@ class _EraseConfirmDialogState extends State<_EraseConfirmDialog> {
               if (hasAccount) ...[
                 const SizedBox(height: AppSpacing.sm),
                 const Text('Your account isn\'t touched: nothing in it is deleted.'),
+                if (backsUp) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  const Text('While you\'re signed in, this phone downloads your backup again '
+                      'afterwards. To keep it empty, sign out first.'),
+                ],
               ],
               const SizedBox(height: AppSpacing.sm),
               Text('Want a copy? Back up to a file first (Back up and restore).',

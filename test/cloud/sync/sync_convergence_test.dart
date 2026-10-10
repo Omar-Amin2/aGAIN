@@ -584,20 +584,30 @@ void main() {
     });
   });
 
-  group('no set loss under interleavings', () {
-    // More with: flutter test --dart-define=SYNC_FUZZ_SEEDS=2000 --dart-define=SYNC_FUZZ_STEPS=300
-    const seeds = int.fromEnvironment('SYNC_FUZZ_SEEDS', defaultValue: 40);
-    const steps = int.fromEnvironment('SYNC_FUZZ_STEPS', defaultValue: 120);
-    for (var seed = 1; seed <= seeds; seed++) {
-      test('seed $seed', () => _randomRun(seed, clock: TestClock(), steps: steps));
-    }
-  });
+  // The same runs on the reference store and on the app's v7 SQLite store
+  // (its triggers, foreign keys and SqliteSyncStore).
+  for (final kind in StoreKind.values) {
+    group('no set loss under interleavings (${kind.name})', () {
+      // More with: flutter test --dart-define=SYNC_FUZZ_SEEDS=2000 --dart-define=SYNC_FUZZ_STEPS=300
+      // (and SYNC_FUZZ_SQLITE_SEEDS for the SQLite store).
+      const seeds = int.fromEnvironment('SYNC_FUZZ_SEEDS', defaultValue: 40);
+      const sqliteSeeds = int.fromEnvironment('SYNC_FUZZ_SQLITE_SEEDS', defaultValue: 40);
+      const steps = int.fromEnvironment('SYNC_FUZZ_STEPS', defaultValue: 120);
+      for (var seed = 1; seed <= (kind == StoreKind.memory ? seeds : sqliteSeeds); seed++) {
+        test('seed $seed', () => _randomRun(seed, clock: TestClock(), steps: steps, kind: kind));
+      }
+    });
+  }
 }
 
 /// Runs one seed with [inspect] called before the checks, for a throwaway
 /// test that prints what a failing seed did.
-Future<void> debugRun(int seed, int steps, void Function(List<Device>, FakeSyncRemote) inspect) =>
-    _randomRun(seed, clock: TestClock(), steps: steps, inspect: inspect);
+Future<void> debugRun(
+  int seed,
+  int steps,
+  void Function(List<Device>, FakeSyncRemote) inspect, {
+  StoreKind kind = StoreKind.memory,
+}) => _randomRun(seed, clock: TestClock(), steps: steps, inspect: inspect, kind: kind);
 
 /// Three devices with different clocks take random actions (log, edit,
 /// delete, finish, routines, library notes, sign out and in, full, partial
@@ -609,6 +619,7 @@ Future<void> _randomRun(
   int seed, {
   required TestClock clock,
   required int steps,
+  required StoreKind kind,
   void Function(List<Device>, FakeSyncRemote)? inspect,
 }) async {
   final rnd = Random(seed);
@@ -623,16 +634,19 @@ Future<void> _randomRun(
     'D': Duration(days: -2),
   };
   for (final name in skews.keys) {
+    final db = await openTestDb(kind, clock: () => clock.now().add(skews[name]!));
+    if (db is SqliteTestDb) addTearDown(db.close);
     final d = Device(
       name,
       remote: remote,
       clock: clock,
       skew: skews[name]!,
       limits: const SyncLimits(pushBatchSize: 7, pullPageSize: 5),
+      db: db,
     );
     await d.install();
     if (name == 'A') {
-      await d.store.seedLibrary({
+      await d.db.seedLibrary({
         'fedb-Extra': {'name': 'Extra', 'muscleGroup': 'Arms', 'equipmentType': 'Cable'},
       });
     }
@@ -659,10 +673,12 @@ Future<void> _randomRun(
 
   Future<void> act(Device d, {bool localOnly = false}) async {
     final roll = rnd.nextInt(100);
-    final sessions = d.sessions.keys.toList();
-    final sets = d.sets.keys.toList();
+    final allSessions = await d.allSessions();
+    final sessions = allSessions.keys.toList();
+    final sets = (await d.allSets()).keys.toList();
+    Future<List<String>> routineIds() async => (await d.db.records(SyncEntity.routine)).keys.toList();
     if (roll < 8 || sessions.isEmpty) {
-      final routines = d.store.records(SyncEntity.routine).keys.toList();
+      final routines = await routineIds();
       final id = await d.startSession(
         routineId: routines.isNotEmpty && rnd.nextBool() ? pick(routines) : null,
         legacy: rnd.nextInt(6) == 0, // no writer, like a session from before v7
@@ -678,28 +694,28 @@ Future<void> _randomRun(
     } else if (roll < 58 && sets.isNotEmpty) {
       final id = pick(sets);
       deletedSets.add(id);
-      await d.store.remove(SyncEntity.set, id);
+      await d.db.remove(SyncEntity.set, id);
     } else if (roll < 61) {
       final id = pick(sessions);
       deletedSessions.add(id);
-      await d.store.remove(SyncEntity.session, id);
+      await d.db.remove(SyncEntity.session, id);
     } else if (roll < 66) {
-      final open = sessions.where((s) => d.sessions[s]!.fields['finishedAt'] == null);
+      final open = sessions.where((s) => allSessions[s]!.fields['finishedAt'] == null);
       if (open.isNotEmpty) await d.finishSession(pick(open));
     } else if (roll < 72) {
-      final routines = d.store.records(SyncEntity.routine).keys.toList();
+      final routines = await routineIds();
       final id = routines.isNotEmpty && rnd.nextBool() ? pick(routines) : null;
       await d.saveRoutine('R${rnd.nextInt(9)}', [
         for (var i = 0; i <= rnd.nextInt(3); i++) pick(library.keys),
       ], id: id);
     } else if (roll < 74) {
-      final routines = d.store.records(SyncEntity.routine).keys.toList();
-      if (routines.isNotEmpty) await d.store.remove(SyncEntity.routine, pick(routines));
+      final routines = await routineIds();
+      if (routines.isNotEmpty) await d.db.remove(SyncEntity.routine, pick(routines));
     } else if (roll < 76) {
-      await d.store.put(SyncEntity.exercise, 'seed-row', {'notes': 'note ${rnd.nextInt(99)} by ${d.name}'});
+      await d.db.put(SyncEntity.exercise, 'seed-row', {'notes': 'note ${rnd.nextInt(99)} by ${d.name}'});
     } else if (roll < 78 && !localOnly) {
       // Sign out keeping the data, or back in (everything is queued again).
-      if (d.store.state.ownerUid == null) {
+      if ((await d.db.state()).ownerUid == null) {
         await d.signIn();
       } else {
         await d.engine.detach();
@@ -726,7 +742,7 @@ Future<void> _randomRun(
   remote.offline = false;
   remote.beforeCommit = null;
   for (final d in devices) {
-    if (d.store.state.ownerUid == null) await d.signIn();
+    if ((await d.db.state()).ownerUid == null) await d.signIn();
   }
   // Everyone syncs until quiet. Between rounds the app prunes its own empty
   // sessions, as on its next launch (money.md §3.4: only this device's);
@@ -747,14 +763,12 @@ Future<void> _randomRun(
       if (!deletedSets.contains(id) && !deletedSessions.contains(s)) id,
   };
   for (final d in devices) {
-    expect(d.store.outbox, isEmpty, reason: 'seed $seed: ${d.name} has unsent changes ${d.store.outbox}');
-    expect(d.store.parkedDocs, isEmpty, reason: 'seed $seed: ${d.name} has parked documents');
-    expect(
-      d.store.snapshot(),
-      cloud,
-      reason: 'seed $seed: ${d.name} differs from the cloud:\n${_diff(d.store.snapshot(), cloud)}',
-    );
-    expect(d.sets.keys.toSet(), alive, reason: 'seed $seed: ${d.name} lost or resurrected a set');
+    final outbox = await d.db.outbox();
+    expect(outbox, isEmpty, reason: 'seed $seed: ${d.name} has unsent changes $outbox');
+    expect(await d.db.parked(), isEmpty, reason: 'seed $seed: ${d.name} has parked documents');
+    final snapshot = await d.db.snapshot();
+    expect(snapshot, cloud, reason: 'seed $seed: ${d.name} differs from the cloud:\n${_diff(snapshot, cloud)}');
+    expect((await d.allSets()).keys.toSet(), alive, reason: 'seed $seed: ${d.name} lost or resurrected a set');
   }
 }
 
