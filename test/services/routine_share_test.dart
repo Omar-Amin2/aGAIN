@@ -202,8 +202,10 @@ void main() {
         ],
       });
       final e = back.exercises.single;
+      // An unknown rule is none (roadmap §4.11), not the lifter's level.
       expect([e.sets, e.repsMax, e.weightKg, e.restSeconds, e.rpe, e.progression, e.warmupSets,
-        e.supersetGroup, e.setRestSeconds], [1, null, null, 900, null, null, 10, null, [15, null, null]]);
+        e.supersetGroup, e.setRestSeconds],
+          [1, null, null, 900, null, ProgressionRule.none, 10, null, [15, null, null]]);
     });
   });
 

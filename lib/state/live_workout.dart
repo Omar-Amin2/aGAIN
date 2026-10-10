@@ -304,6 +304,9 @@ class LiveWorkout {
     if (held == null || rests == null || _replaying) return;
     _replaying = true;
     try {
+      // A reopened workout's switched cards read their plans as it opens:
+      // a kept Complete set logs what their rows show once those are in.
+      await held.controller.plansSettled;
       final kept = await rests.takeQueuedActions(held.controller.session.id);
       var logged = 0;
       for (final action in kept) {
@@ -355,7 +358,10 @@ class LiveWorkout {
   /// app late): it never logs a set the lifter didn't see. A replayed one
   /// isn't held to that: the workout was rebuilt from its sets since, so
   /// its values can read differently, and the lock screen said the set
-  /// would be logged.
+  /// would be logged. The rebuild keeps what decides them: the lifter's
+  /// Use or Undo and a calibration they stopped (`PlanChoice`, with the
+  /// tables), and the plans of the cards switched in, read before the
+  /// replay ([ActiveSessionController.plansSettled]).
   ///
   /// The workout's last set logged this way with the app away leaves "All
   /// sets done" on the lock screen ([RestTimerController.showWorkoutDone]).

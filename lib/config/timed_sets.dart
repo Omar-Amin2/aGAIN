@@ -28,4 +28,16 @@
 /// (reset it in a tearDown); nothing in the app assigns it.
 abstract final class TimedSets {
   static bool enabled = false;
+
+  /// A hold's time target with nothing else to go by (logging.md's
+  /// defaults: "duration 30 s"): what a reps item switched to a hold is
+  /// planned at once this is on (`ActiveSessionController.switchExercise`).
+  static const defaultHoldSeconds = 30;
+
+  /// A cardio target with nothing else to go by: 10 minutes. logging.md
+  /// leaves a cardio draft empty, but a routine item needs a time or a
+  /// distance (its metric CHECK), so this is what a reps item switched to
+  /// cardio is planned at once this is on (`switchExercise`). The tracking
+  /// UI chunk may choose another.
+  static const defaultCardioSeconds = 600;
 }

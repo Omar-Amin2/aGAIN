@@ -4,6 +4,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/db/database_helper.dart';
 import 'package:workout_tracker/db/demo_seeder.dart';
 import 'package:workout_tracker/db/repositories/body_measurement_repository.dart';
+import 'package:workout_tracker/db/repositories/exercise_repository.dart';
 import 'package:workout_tracker/db/repositories/import_repository.dart';
 import 'package:workout_tracker/db/repositories/program_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
@@ -15,8 +16,10 @@ import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/set_type.dart';
 import 'package:workout_tracker/services/routine_sections.dart';
+import 'package:workout_tracker/services/session_planner.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/state/training_profile.dart';
+import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/rest_plan_strip.dart';
 
 import '../support/harness.dart';
@@ -57,6 +60,31 @@ void main() {
     expect((training.daysPerWeek, training.equipment), (4, EquipmentAccess.gym));
     final weekly = (await h.db.query('goals', where: "type = 'weeklySessionCount'")).single;
     expect(weekly['target_value'], 4, reason: 'the goal follows the days answered');
+  });
+
+  test("the demo lifter said yes to suggestions: Push Day's lifts have a plan from the history",
+      () async {
+    final h = await DatabaseHelper.open(factory: databaseFactoryFfi, path: inMemoryDatabasePath);
+    addTearDown(h.close);
+    SharedPreferences.setMockInitialValues({});
+    final training = TrainingProfile(await SharedPreferences.getInstance());
+    final now = DateTime(2026, 9, 30);
+    await DemoSeeder(h.db).seedIfEmpty(now: now, training: training);
+    expect((training.suggestOwnRoutines, training.suggestOwnRoutinesAsked), (true, true),
+        reason: 'the summary has nothing to ask');
+
+    final push = (await RoutineRepository(h.db).getAll()).firstWhere((r) => r.name == 'Push Day');
+    final items = await RoutineRepository(h.db).getItems(push.id);
+    expect(items.first.progression, isNull, reason: "the lifter's own routine follows the level");
+    final library = {for (final e in await ExerciseRepository(h.db).getAll()) e.id: e};
+    final plans = await SessionPlanner.load(SessionRepository(h.db),
+        items: items, library: library, settings: training.progressionSettings(WeightUnit.kg), now: now);
+    final bench = plans[items.first.id];
+    expect(bench, isNotNull, reason: 'a chip, Use and Why? in the demo workout');
+    expect(bench!.suggestion.rule, ProgressionRule.doubleProgression);
+    expect(bench.suggestion.basis, isNotEmpty, reason: 'read from the eight weeks');
+    expect(bench.applied, isFalse, reason: 'an Intermediate uses it with Use');
+    expect(plans.keys, containsAll([for (final i in items) i.id]));
   });
 
   test('the demo lifter has starred exercises, so Favorites is not empty', () async {

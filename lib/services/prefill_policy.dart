@@ -54,8 +54,8 @@ enum PrefillSource {
   /// The second side of a single-side set: what the first side just did.
   otherSide,
 
-  /// Reserved for P5's progression, which will wrap [PrefillPolicy.seedFor]
-  /// without touching the UI.
+  /// A working set of an applied progression plan, or a calibrating one
+  /// (`SessionPlanner.seedFor`, which wraps [PrefillPolicy.seedFor]).
   suggested,
 }
 

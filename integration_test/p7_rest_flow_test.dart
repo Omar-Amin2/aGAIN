@@ -456,6 +456,10 @@ Future<void> _pass(String mode) async {
   await _step('$mode: discard the test workout', () async {
     _rest.skip();
     final list = find.descendant(of: find.byType(ActiveSessionScreen), matching: find.byType(Scrollable)).first;
+    // The replay's snackbar goes first: on a taller phone (the 17 Pro Max,
+    // at the merge of main into p5b) the button at the list's end sits
+    // under it, and it takes the tap.
+    await _waitGone(find.text('Logged 1 set from the lock screen.'));
     await _t.scrollUntilVisible(find.text('Discard workout'), 300, scrollable: list);
     await _tap(find.text('Discard workout'));
     await _waitFor(find.text('Discard this workout?'));

@@ -49,12 +49,14 @@ class TrainingProfile extends ChangeNotifier {
   static final _kDumbbellStep = _k('dumbbellStepKg');
   static final _kMachineStep = _k('machineStepKg');
   static final _kSuggestOwnRoutines = _k('suggestOwnRoutines');
+  static final _kSuggestOwnRoutinesAsked = _k('suggestOwnRoutinesAsked');
   static final _kEffortScale = _k('effortScale');
 
   /// The level-up prompt's state (roadmap §4.10): `training.levelUp.*`.
   static final _levelUpPrefix = _k('levelUp.');
   static final _kLevelUpLastShown = '${_levelUpPrefix}lastShownAt';
   static final _kLevelUpSnoozed = '${_levelUpPrefix}snoozedUntil';
+  static final _kLevelDown = '${_levelUpPrefix}switchedDownAt';
   static String _levelUpCountKey(ExperienceLevel from) => '${_levelUpPrefix}count.${from.name}';
 
   /// Training days a week onboarding asks for, and Training settings' slider.
@@ -114,9 +116,20 @@ class TrainingProfile extends ChangeNotifier {
   /// ([overrides]), and nothing in the database changes (roadmap §4.1).
   /// Choosing the level already chosen changes nothing, so the time at the
   /// level keeps counting.
+  ///
+  /// A switch down from a level the lifter had chosen stamps
+  /// [levelSwitchedDownAt] (no level-up card for 8 weeks, §4.10); a switch
+  /// up clears it.
   Future<void> setLevel(ExperienceLevel level) async {
-    if (level == this.level) return;
-    await _writeLevel(level, clock.now().millisecondsSinceEpoch);
+    final from = this.level;
+    if (level == from) return;
+    final now = clock.now().millisecondsSinceEpoch;
+    await _writeLevel(level, now);
+    if (from != null && level.index < from.index) {
+      await _prefs.setInt(_kLevelDown, now);
+    } else if (from != null) {
+      await _prefs.remove(_kLevelDown);
+    }
     // Chosen: Home's "Pick your level" card has nothing left to ask.
     await _prefs.remove(_kLegacyIntro);
     notifyListeners();
@@ -247,13 +260,27 @@ class TrainingProfile extends ChangeNotifier {
   }
 
   /// The answer to "Want weight suggestions on your own routines?", asked
-  /// once on an Intermediate or Advanced lifter's first summary (P5b,
-  /// roadmap §4.7); null until asked. Stored here, read by P5b's
-  /// progression.
+  /// once on an Intermediate or Advanced lifter's first summary of a
+  /// routine it applies to (roadmap §4.7); null until answered. Training
+  /// settings changes it later. Read by progression
+  /// (`ProgressionSettings.suggestOwnRoutines`).
   bool? get suggestOwnRoutines => _bool(_kSuggestOwnRoutines);
 
   Future<void> setSuggestOwnRoutines(bool on) async {
     await _prefs.setBool(_kSuggestOwnRoutines, on);
+    notifyListeners();
+  }
+
+  /// Whether the summary has asked [suggestOwnRoutines]' question: it asks
+  /// once, answered or not ([markSuggestOwnRoutinesAsked]). An answer
+  /// counts as asked.
+  bool get suggestOwnRoutinesAsked =>
+      (_bool(_kSuggestOwnRoutinesAsked) ?? false) || suggestOwnRoutines != null;
+
+  /// The summary showed the question. Nothing changes the second time.
+  Future<void> markSuggestOwnRoutinesAsked() async {
+    if (_bool(_kSuggestOwnRoutinesAsked) ?? false) return;
+    await _prefs.setBool(_kSuggestOwnRoutinesAsked, true);
     notifyListeners();
   }
 
@@ -282,6 +309,10 @@ class TrainingProfile extends ChangeNotifier {
     await _prefs.setInt(_kLevelUpSnoozed, until.millisecondsSinceEpoch);
     notifyListeners();
   }
+
+  /// When the lifter last switched down a level ([setLevel]); null if they
+  /// haven't, or switched up since. No level-up card for 8 weeks after it.
+  DateTime? get levelSwitchedDownAt => _time(_kLevelDown);
 
   /// Whether [migrateLegacy] has run on this install.
   bool get legacyChecked => _bool(_kLegacyChecked) ?? false;

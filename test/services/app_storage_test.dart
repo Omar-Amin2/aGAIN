@@ -231,6 +231,12 @@ void main() {
       await prefs.setBool('training.flag.restControls', true);
       await prefs.setString('training.effortScale', 'rir');
       await prefs.setInt('training.levelUp.snoozedUntil', 5);
+      // P5b's (main into p5b): the suggestions answer, asked, and the cards
+      // shown at a level and the last switch down.
+      await prefs.setBool('training.suggestOwnRoutines', true);
+      await prefs.setBool('training.suggestOwnRoutinesAsked', true);
+      await prefs.setInt('training.levelUp.count.beginner', 1);
+      await prefs.setInt('training.levelUp.switchedDownAt', 7);
 
       await eraser.eraseAll();
 

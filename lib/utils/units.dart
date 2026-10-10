@@ -60,6 +60,14 @@ String formatWorkoutLength(int seconds) {
   return '${minutes ~/ 60}h ${(minutes % 60).toString().padLeft(2, '0')}m';
 }
 
+/// A distance of [meters] in the unit that goes with [unit] (logging.md
+/// §14.5, as CSV export has it): "5 km" with kg, "3.1 mi" with lb.
+String formatDistance(double meters, WeightUnit unit) => unit == WeightUnit.kg
+    ? '${formatNumber(meters / 1000)} km'
+    : '${formatNumber(meters / _metersPerMile)} mi';
+
+const _metersPerMile = 1609.344;
+
 String formatDuration(int seconds) {
   final h = seconds ~/ 3600;
   final m = (seconds % 3600) ~/ 60;

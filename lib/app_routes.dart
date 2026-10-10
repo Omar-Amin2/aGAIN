@@ -27,7 +27,7 @@ import 'widgets/adaptive.dart';
 /// | [programs] | `{'level': ExperienceLevel?, 'days': int?, 'equipment': EquipmentAccess?}` | `ProgramTemplate?` |
 /// | [settings] | none | |
 /// | [trainingSettings] | `{'focus': Feature?}` (the switch to scroll to and mark) | |
-/// | [library] | `{'pickMode': bool, 'alreadyAdded': Set<String>, 'holder': ExerciseHolder}` | `List<Exercise>` in pick mode |
+/// | [library] | `{'pickMode': bool, 'alreadyAdded': Set<String>, 'holder': ExerciseHolder, 'single': bool?, 'title': String?, 'action': String?}` | `List<Exercise>` in pick mode |
 /// | [routineBuilder] | `{'routine': Routine?}` (none for a new one) | |
 /// | [progressPhotos] | none | |
 /// | [workoutSummary] | `{'sessionId': String, 'plan': SessionPlan?}` | |
@@ -73,6 +73,9 @@ abstract final class AppRoutes {
         pickMode: args['pickMode'] as bool? ?? false,
         alreadyAdded: {...?(args['alreadyAdded'] as Iterable<Object?>?)?.cast<String>()},
         holder: args['holder'] as ExerciseHolder?,
+        single: args['single'] as bool? ?? false,
+        title: args['title'] as String?,
+        action: args['action'] as String?,
       );
     },
     // The builder reads its routine once, in initState, so it gets it here
