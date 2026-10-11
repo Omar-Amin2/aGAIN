@@ -11322,3 +11322,490 @@ had its workouts a day earlier), and the finders reach built cards scrolled off 
 
 **Not run:** the other integration tests; reduced motion, VoiceOver, a 360 dp Android, large text
 and a circuit on the device (widget tests cover them; manual-steps.md, "P7 (rest, part 3…)").
+
+## P8 (part 4, pulled forward by the owner on 11 Oct), chunk la-a-card: the iOS Live Activity card
+
+**Owner decision (11 Oct), over design/rest.md §11.3's "Defer" and the roadmap's "interactive:
+unscheduled":** the iOS Live Activity is built now, its lock-screen buttons included (the next
+chunk). The Apple Developer account is paid (team 7CSS4WLJ7Y), so the App Group and the widget
+extension can be signed. This chunk is the card itself: the extension, its lifecycle, what it says,
+the tap that opens the workout, and Settings' row. No schema change; Android is untouched (its
+ongoing countdown notification stays the reference behaviour, §11.1).
+
+**Dart side: a small MethodChannel in Runner, not `live_activities`.** The newest release that
+resolves on Dart 3.13 is 2.6.0 (2.4.3+ need Dart 3.10, 2.5+ need 3.12). It doesn't fit:
+- it now has an Android half: a `LiveActivityFirebaseMessagingService` in its manifest and
+  `firebase-messaging`, plus `permission_handler`, `image` and `flutter_app_group_directory`.
+  Android must stay exactly as it is, and none of it would be used;
+- `staleIn` is whole minutes, so a 90-second rest can't go stale at its end;
+- the content goes through App Group UserDefaults with an empty `ContentState`, read by keys in the
+  widget, rather than typed state ActivityKit hands the view;
+- it has no interactive buttons (URL links only), so the next chunk's `LiveActivityIntent`s need our
+  own Swift in Runner and the extension anyway.
+
+`LiveActivityChannel.swift` (`workout_tracker/live_activity`: `supported`, `enabled`, `start`,
+`update`, `end`, `running`, `takeLink`, `openSettings`, and `openLink` back) is about 250 lines and
+adds no dependency. Its event direction (`openLink`) is where the buttons' taps will come in.
+
+**Every id from one place (`ios/AppIdentity.xcconfig`, `APP_BUNDLE_ID`).** The project's three
+build configurations are based on it, so every target inherits it: Runner is `$(APP_BUNDLE_ID)`,
+RunnerTests `$(APP_BUNDLE_ID).RunnerTests`, the extension `$(APP_BUNDLE_ID).RestTimerLive`, the App
+Group `group.$(APP_BUNDLE_ID)` (both entitlements files, and `WTAppGroup` in both Info.plists for
+Swift), the card's URL scheme `$(APP_BUNDLE_ID)` (`WTLinkScheme`). A rename of the bundle id is that
+line (plus a new Firebase iOS app). The document types (`com.csen1114.workoutTracker.routine` /
+`.backup`) keep their literal names: files already saved are known by them. `firebase_config_test`
+read Runner's literal id from the pbxproj; it reads the xcconfig now and checks that no target
+writes an id out.
+
+**The extension (`ios/RestTimerLive/`, target RestTimerLive).** A widget extension on iOS 16.1
+(Runner stays at 15.0, with ActivityKit weakly linked, `-weak_framework ActivityKit`, and every
+ActivityKit use behind `@available(iOS 16.1, *)`); automatic signing with DEVELOPMENT_TEAM
+7CSS4WLJ7Y; its version is the app's (`RestTimerLive.xcconfig` includes Flutter's
+`Generated.xcconfig`: an extension's version must match its app's). `WorkoutActivityAttributes.swift`
+is built into both targets. Runner embeds it in "Embed Foundation Extensions", placed before
+Flutter's Thin Binary script (after it Xcode reports a dependency cycle). Added with the
+`xcodeproj` gem (CocoaPods' own), so `pod install` and `flutter build` keep working; the extension
+isn't in the Podfile (it uses no pods). `NSSupportsLiveActivities` is on in both Info.plists.
+
+**What the card says** (hevy-reference §2.12 "Lock screen (free)", S26). Every word comes from Dart
+(`workoutCardFor` in `lib/state/workout_live_activity.dart`), so the card, the Android notification
+and the app say the same; the extension only lays it out.
+- The set that is next (the dock's): its exercise; which set it is among the table's rows of its
+  kind, as the SET column numbers them ("Set 3 of 4", "Warm-up 1 of 2", "Set 5" past the planned
+  rows, "Drop set", "Failure set", ", right" for a side); its reps and weight in the lifter's unit,
+  in the app's order ("5 × 100 kg", as `nextUpLabel`); its superset's pill ("Superset A1",
+  `SupersetTag.cardLabel`, P7 part 3).
+- Resting: the rest counting down (`Text(timerInterval:countsDown:)`) with a system-drawn progress
+  bar (`ProgressView(timerInterval:)`), so neither needs the app. `staleDate` is the rest's end
+  (iOS 16.2+): the card then says "Rest over" and "Time for set 3 · 5 × 100 kg". On 16.1, which
+  has no `staleDate`, the countdown stops at 0:00; the view also reads an end that has passed as
+  over whenever it is drawn.
+- Between rests, and once a rest is over: the workout's honest clock counting up (paused time and
+  time away left out: it reads zero at `start + pausedSeconds`, the new
+  `ActiveSessionController.activeSince`), standing still while paused (`pauseTime`, `pausedAt`).
+  Not an overtime count: with the app asleep it would grow for as long as the phone stays locked.
+- A rest paused with the workout: its time left, standing still. All sets done: "All sets done"
+  and "Open Workout Tracker to finish the workout." (`RestOngoing.workoutDone`'s words).
+- The status line says what the card shows, in words ("Resting", "Rest over", "Rest paused",
+  "Workout paused", the workout's name), with a symbol, so colour carries no meaning by itself. The
+  accent is the app's (`AppPalettes`' plate yellow on a dark lock screen, its gold text shade,
+  6.3:1 on white, on a light one), not the Android notification's red; the background is the
+  system's material and the text its styles, so it follows both appearances and Dynamic Type.
+- Dynamic Island: compact is the symbol and the timer, minimal the timer, expanded the status, the
+  timer, the exercise, the set and the progress bar.
+
+**Lifecycle (`LiveActivityService` and `WorkoutLiveActivity`).**
+- **One card per workout**, the workout `LiveWorkout` holds (on screen or minimised): it starts when
+  that workout opens or comes back into memory, follows it, and ends (dismissal `.immediate`) when
+  it finishes, is discarded, or is ended (another workout opened, an erase or a restore). Changes in
+  one frame are one wish (a microtask), so opening a minimised workout (`open` then `attach`) never
+  ends and restarts its card. The platform also refuses a second card for a workout.
+- **Updated on every change the Android countdown follows**, and more: a rest started, ±15, Skip,
+  overtime; a set logged, the focus moving, a value edited, a superset; the unit and the level's
+  drafts; Pause, and time away left out. The rest's own ticks don't update it (they are drawn by
+  the system).
+- **Started only with the app in front** (`lifecycleState` resumed): ActivityKit refuses a start
+  from the background, and the platform checks too. A rest begun from the lock screen (the
+  rest-over alert's Complete set, the app in the background) is an update of the card that is up;
+  with none up it waits, and starts when the app is next in front (`onForeground`).
+- **Desired state, applied one call at a time** (as §9.2's alerts): a finish that lands while a
+  start is still on its way ends the card it started.
+- **Live Activities off** (the phone's Settings) or a phone without them: no card, nothing said in
+  the workout; a failed start is tried again only when the app is next in front. **Swiped away**
+  (or ended by iOS after its 8 hours): not started again for that workout in this run; turning
+  Settings' switch off and on brings it back, and so does a relaunch.
+- **`settings.restLockScreen`** off: no card (it ends at once); on: it starts. On iOS it isn't
+  greyed out by the Rest timer switch: the card shows the workout with the timer off too.
+- **A past workout** (`loggedFor`, H19) has none: no rest runs for it and it has no lock-screen
+  timer.
+- **Cold start (deviation, on purpose):** the brief said "end stale ones on cold start". Only the
+  cards whose workout is no longer open are stale, and those end (with a second card for one
+  workout, and every card with Settings' switch off); a card of a workout still open is kept and
+  taken over when that workout opens (an update, not a second card). Ending them all would take the
+  lifter's card down whenever iOS launches the app in the background (the rest-over alert's Complete
+  set does, P7), with nothing able to start it again from there. A kept card whose workout is
+  discarded from Home before it opens ends with that (`retain`, from `HistoryStore`).
+
+**The tap.** `widgetURL` is `<APP_BUNDLE_ID>://workout?session=<id>` (a new `CFBundleURLTypes`
+entry, after Google sign-in's). `SceneDelegate` gives it to `LiveActivityChannel` before
+`OpenFileChannel` (which takes only files); Dart's `LiveActivityLinks` (in `AppGate`, beside
+`OpenedFileHandler`) opens the workout over the tabs with `resumeWorkout` (minimised, or closed
+since), and does nothing when its screen is up, when something covers the tabs (a pushed page or a
+sheet: the lifter's place is kept, and a restore must never run under a workout), or when the
+card's workout is no longer open. A tap that launched the app is taken once (`takeLink`).
+`FlutterDeepLinkingEnabled` stays off: the URL is never pushed as a route.
+
+**Settings › Rest timer, row 9.** Android keeps "Lock-screen countdown". iOS now has "Live Activity"
+("Your exercise, the next set and the rest countdown on the lock screen and in the Dynamic
+Island"; no buttons named until the next chunk adds them), with a status line when the phone has
+Live Activities off for the app ("Open settings" opens the app's own page in Settings, where that
+switch is) or has none (before iOS 16.1); read again when the app comes back. The doc comment's
+"iOS has none before P8's Live Activity" is gone. `settings_rest_section_test`'s iOS test changed on
+purpose (it asserted no row on iOS).
+
+**Small hooks outside the new files:** `LiveWorkout` (the card follows `_held` in `_refollow`, hears
+Settings and the level in `_followNext`, the open workouts in `_onHistory`); `ActiveSessionController`
+(`activeSince`, `pausedAt`); `main.dart` (the service on iOS only, `cleanUp` after `restColdStart`,
+two providers' arguments); `app.dart` (`LiveActivityLinks` around `OpenedFileHandler`);
+`AppDelegate.swift` (the channel) and `SceneDelegate.swift` (two lines).
+
+**Tests added.**
+- `test/services/live_activity_service_test.dart` (17): start once, update on a change, the same
+  card twice is one call, end; another workout's card first; a finish during a start; no start from
+  the background, then on coming back; an update away; Live Activities off (no retry per change, a
+  retry in front); swiped away (not again until the switch is turned off and on); the launch's
+  clean-up (an open workout's card kept and taken over from the background, the rest and a second
+  one ended, all with the switch off, one swiped away since); `retain`; a throwing platform; the
+  availability; the state map; the channel's calls, its junk-proof `running`, iOS 15, a tap's link.
+- `test/state/workout_live_activity_test.dart` (22, through the app with `FakeLiveActivities`):
+  the card's words (unit, set progress, rest vs between rests, overtime, warm-ups, supersets, drop,
+  failure and a side), Pause, all sets done, none for a past workout; one card across minimise and
+  reopen; another workout's card first; finish and discard end it; the lock screen's Complete set
+  updates it and starts none; a card that couldn't start waits for the app in front; Settings'
+  switch; a swiped card; the launch (taken over, ended, all with the switch off, ended when the
+  workout is discarded from Home); a tap that launched the app and taps after it.
+- `test/platform/live_activity_config_test.dart` (6): the ids from `AppIdentity.xcconfig`; the
+  extension's target (16.1, team, signing, entitlements, version); Runner (iOS 15, weak ActivityKit,
+  Live Activities on, embedded before Thin Binary, the attributes in both targets); the channel's
+  methods and every state key Swift reads equal to Dart's; the card's timers, stale date, regions and
+  links; Android without any of it.
+- `settings_rest_section_test` (+2, 1 changed): iOS's Live Activity row (persisted, not greyed by the
+  timer switch), its status lines and Open settings, and 200% text at 360 dp with its tap targets.
+- `test/support/fake_live_activities.dart`: the fake ActivityKit; `pumpApp`/`pumpSession` take it
+  (`liveActivities:`) and run the launch's clean-up as `main` does.
+
+**Not in this chunk:** the card's buttons (Complete set, ±15, Skip through `LiveActivityIntent`, the
+next chunk); push updates (not used); a device check (manual-steps.md).
+
+## P8 (part 4, pulled forward by the owner on 11 Oct), chunk la-b-buttons: the card's lock-screen buttons
+
+**Owner decision (11 Oct), over design/rest.md §11.3's "Defer" and the roadmap's "interactive:
+unscheduled":** the Live Activity gets the lock screen's rest buttons now. They are the same as
+Android's countdown and the iOS rest-over alert's (P7 part 1): Complete set, +15 and Skip
+(hevy-reference §2.12 "Lock screen (free)", S26). They are on iOS 17 and later; on 16.x the card
+stays display-only. No schema change. Android is untouched: its countdown and
+`restActionFallback` behave as before, and only a shared helper moved (below).
+
+**Which buttons, when** (`WorkoutCard.buttonsAt` in Dart, `CardModel.buttons` in Swift, which
+mirrors it):
+- While resting: **Complete set**, **+15** and **Skip**.
+- Once the rest is over (the card has gone stale): Complete set, and Skip, which reads **Done**
+  (as on Android's countdown).
+- Between rests: Complete set. Hevy's lock screen completes the next set without unlocking too.
+  Android's countdown shows nothing between rests: §11.1's "not resting" countdown is still not
+  built there.
+- Complete set shows only while the next set can be logged as it shows (`nextUpLoggable`: not a
+  hold planned by time). No buttons while the workout or its rest is paused, because Android's
+  countdown is down then too, and none once all sets are done.
+- Complete set is filled with the app's accent; +15 and Skip are plain. All three aim at 44 pt
+  high (not measured on a phone yet). Their VoiceOver labels are "Complete set", "Add 15 seconds to the rest", "Skip
+  the rest" and "End the rest". The rest of the card is one accessibility element, as before,
+  and the buttons stay separate from it. With buttons the card is a little tighter (one detail
+  line, 12 pt vertical padding) so it stays within the lock screen's 160 pt. The expanded
+  Dynamic Island has the same buttons.
+- **No −15** (Hevy shows ±15 on its lock screen). This matches Android's countdown and the brief
+  ("+15 s and Skip"), and a fourth button would not fit at a usable size. −15 stays in the app.
+
+**What a button carries.** It carries the same `RestActionTarget` as the notifications'
+buttons: the workout, the rest's generation, the end while counting down, and the set Complete
+set logs. A live tap therefore goes through `LiveWorkout._apply` unchanged: the generation check
+and, for Complete set, the check that the set named is `nextUpLabel` now. The card's `next` is
+`nextUpLabel(unit)` worked out with the card. It is not the timer's `_next`, which
+`updateNext` leaves alone between rests, so a Complete set tapped between rests would otherwise
+be dropped as naming an old set. Three more fields go into the state from Dart:
+- `skipTarget`: the generation once a Skip has run (`RestTimerController.generationAfterSkip`,
+  `generation + 1`).
+- `canComplete`.
+- The "Set saved" words, now `RestOngoing.setSaved()`, which `restActionFallback` uses too.
+
+All wording still comes from Dart. The buttons' labels are the only words in Swift, and a test
+holds them to `RestActionKind`'s labels.
+
+**How a tap travels** (`ios/RestTimerLive/WorkoutCardButtons.swift`, built into both targets):
+- Each button is `Button(intent: WorkoutCardButtonIntent(...))`. The intent is a
+  `LiveActivityIntent` (`isDiscoverable = false`, never opens the app), so iOS runs `perform()`
+  in the app's process, starting the app in the background if it isn't running. Both bundles'
+  App Intents metadata list it, with LiveActivityIntent's system protocol.
+- **Live path.** If Dart listens (`LiveWorkout` calls `listenTaps` once it is made, through
+  `LiveActivityService.handleTaps`), `LiveActivityChannel` sends the tap as `tap` (a
+  `RestAction`'s JSON plus a fresh UUID `i` and its time) and waits up to 4 s for the answer.
+  Dart answers at once with false when the tap is not for the workout in memory. When it is,
+  Dart applies it, waits until the rest-over alert and the card are on their way
+  (`RestAlerts.settled`, new on the interface; `LiveActivityService.settled`), and then answers
+  true, within 3 s. iOS may suspend the app as soon as `perform()` returns, so the answer comes
+  only after the lock screen has caught up.
+- **Fallback.** Otherwise (Dart not listening yet, not the workout in memory, or no answer in
+  time) the tap goes into the App Group's defaults (`workoutCardTaps`, oldest first, at most 20
+  like `rest.actionQueue`), and the lock screen follows it by itself (`WorkoutCardFallback`):
+  - +15: the card's countdown moves on (up to `RestLimits.max` left, Dart's formula) along with
+    the end in its button payload. The pending rest-over notification `1114` is added again
+    with the same content, a time-interval trigger at the new end, and its payload's `e` moved.
+  - Skip: the card goes between rests, and its buttons move to `skipTarget`, so a Complete set
+    tapped next isn't stale. The alert of that rest goes, pending or delivered.
+  - Complete set: the card shows "Set saved · It's logged when you open Workout Tracker, with
+    your next rest." with no buttons, and the ended rest's alert goes. This is what Android's
+    lock screen does.
+  - Each step is compare-and-set. It acts only while the card still shows the tap's rest (same
+    workout and generation, and the same end for +15), and on the alert only when its payload
+    is that rest's. So a tap Dart took after all (a late answer) changes nothing twice.
+
+**Dart drains the kept taps** with `keepCardTaps` (in `workout_live_activity.dart`) at these
+times: at launch in `main` (before the queue is read, so `workoutsAwaitingSet` keeps an empty
+workout whose set the card took from being pruned), when `LiveWorkout` starts listening, and
+every time the app comes back to the front. What the drain does:
+- It moves the taps into `rest.actionQueue`, so the existing replay applies them (oldest first,
+  the generation check, a Complete set logged at its tap time with its rest running from the
+  tap, "Logged 1 set from the lock screen."). When their workout is in memory the replay runs
+  at once; otherwise it runs when that workout opens.
+- Taps for a workout no longer open are dropped. At launch, `restColdStart` drops them. Card
+  taps from before their workout started are dropped by the replay.
+- A +15 on a rest no timer holds moves the stored rest on (`RestStore.followPlus15`). This is
+  Android's fallback snapshot write, moved out of `restActionFallback` with the same math, now
+  `RestSnapshot.plus15`. A workout reopened after the old end but before the new one then
+  restores the rest the card showed, and the replay finds the tap already taken.
+- **Each tap once.** `LiveActivityService` notes the ids it took (live or drained, the last 200).
+  Drains run one after another, the platform forgets the taps only after they were kept, and a
+  failed keep forgets nothing.
+- **No double log.** A Complete set that reached Dart live and was kept as well (the answer came
+  late) is skipped by its id. A copy under another id is stale by generation: every set logged
+  starts a rest or skips.
+- The replay goes round again if more taps were kept while it ran.
+- `LiveActivityService.shownChanged()` puts the card back where the workout is even when Dart's
+  wish hasn't changed (a kept tap the platform followed but Dart dropped), so the desired-state
+  loop wins.
+
+**Small changes outside the new code:**
+- `RestTimerController.skip()` with nothing under way now notifies its listeners. The
+  generation moved and the card's buttons must follow; nothing on screen changes.
+- `WorkoutLiveActivity` hears the generation.
+- `RestAction` has an optional `id`.
+- `LiveActivityChannel` is `@MainActor` (it was only ever used on the main thread; this keeps
+  `deliver` free of Sendable warnings).
+- Runner weak-links AppIntents (`-weak_framework AppIntents`) beside ActivityKit, so iOS 15
+  still runs.
+- Settings' iOS row now ends "…with Complete set, +15 and Skip on iOS 17 and later".
+
+**Tests added.**
+- `test/state/live_activity_buttons_test.dart` (17, through the app with `FakeLiveActivities`,
+  which now presses buttons, keeps taps and follows them as the Swift fallback does):
+  - The buttons' payload by state: between rests, resting, paused, all done, and a set that
+    starts no rest.
+  - Live +15 (rest, alert and card; once per tap), Skip (the predicted generation), and Complete
+    set (logged as the dock would, its rest, alert and card).
+  - Stale taps: an older rest, a renamed set. A minimised workout.
+  - Kept taps replayed on coming back: Complete set at its tap time with the card re-synced,
+    drained once; no double log live plus kept; +15 then Skip then Complete set in order; a kept
+    +15 agrees with the card; stale, foreign and too-early taps dropped, with the card put back.
+  - A workout not in memory: kept, then replayed when it opens.
+  - After a kill: launch moves the taps, the reopened workout logs the set at its tap time and
+    takes over its card; a +15 moves the stored rest at launch, so a late reopen still counts
+    down, once; a workout with no set yet is not pruned.
+- `live_activity_service_test` (+7): `buttonsAt`; the handler (taken, once per id, answers within
+  its time, stop clears only its own); drains (once each, a live-taken id skipped, two at once,
+  nothing forgotten on failure); `shownChanged`; the channel's `tap`, `listenTaps`,
+  `pendingTaps` and `removeTaps`. The state-map test lists the new keys.
+- `live_activity_config_test` (+2):
+  - The intent in both targets' Sources, iOS 17 only, LiveActivityIntent, not discoverable, never
+    opening the app.
+  - AppIntents weakly linked; the buttons drawn only on 17 and on both surfaces.
+  - Swift's actions, labels, alert id, rest cap, queue size, App Group key and tap JSON keys
+    equal Dart's; the channel's methods; Swift's wait longer than Dart's answer.
+- `rest_action_bridge_test` (+1): the id's round trip. `rest_timer_controller_test` (+1): an idle
+  skip notifies; `generationAfterSkip`.
+
+**Checked, and what could not be tested on the simulator.** Both builds succeed
+(`flutter build ios --simulator --debug --no-codesign`, `flutter build ios --release
+--no-codesign`). Our Swift files compile with no warnings. The intent is in Runner.app's and
+RestTimerLive.appex's `Metadata.appintents`. AppIntents and ActivityKit are weak imports. The
+debug build launches and draws its first screen on an iPhone 17 Pro Max simulator (iOS 26.5).
+None of the following ran anywhere; it is left for the owner's iPhone (manual-steps.md):
+- The buttons themselves. A Live Activity's buttons are system UI: `simctl` can't lock the
+  phone, expand the Dynamic Island or press a button, and no Dart or integration test reaches
+  them.
+- `perform()` in the app's process, whether live or after a background launch of a killed app.
+- The App Group queue. Unsigned simulator builds carry no entitlements; the paid team signs the
+  App Group in the orchestrator's signed build.
+- ActivityKit updating the card from the fallback, and the rest-over notification being re-added
+  or removed by id.
+- How the buttons lay out within the lock screen's height at large Dynamic Type, in dark and
+  light, and VoiceOver on them.
+- Whether iOS gives `perform()` enough time for a Complete set's database write before it
+  suspends the app.
+
+**Known limit.** If Dart takes longer than 4 s and the fallback runs as well, its removal of the
+rest-over alert can land just after Dart scheduled the next rest's alert under the same id. The
+check reads the payload first, so the window is a few milliseconds and only exists when Dart is
+that slow. The next change in the app posts the alert again.
+
+## P8 (part 4, pulled forward by the owner on 11 Oct), review fixes (two adversarial reviews of la-a-card and la-b-buttons, 13 findings)
+
+Two findings were duplicates (the switch turned off at runtime; a kept +15 drained late), so 11
+distinct problems. All were real and are fixed; none was rejected.
+
+**Settings' switch turned off while the app runs takes an earlier run's card down too.** The
+card a launch kept for a workout still open (`cleanUp`) sat in `_adopted`, which only `retain`
+(the workout closed) ever ended. Switching off only wished for no card, so the kept card, its
+buttons included, stayed up for the whole workout. `WorkoutLiveActivity` now calls the new
+`LiveActivityService.endAdopted()` on the on→off change. Opening that workout with the switch off
+brings no card; turning it on starts one.
+
+**One card at a time, an earlier run's included.** With two workouts open and a card kept for B,
+opening A started a second card, and B's buttons would log into B. When any card is wanted,
+`_step` now ends every adopted card of another workout first, and then takes over or starts the
+wanted one.
+
+**The iOS card's ±15 is worked out from when it was tapped, however late the app takes it.** The
+Swift fallback moved the card and the rest-over alert at tap time. Dart moved the stored rest at
+drain time (`snapshot.plus15(at, now: clock.now())`, which does nothing once the old end has
+passed), and the in-memory replay did nothing in overtime. So a workout opened after the old end
+but before the moved one said "over" while the card still counted down. Now:
+- `RestStore.followPlus15` uses the tap's time for a card tap (one with an id). Android's
+  `restActionFallback` runs at tap time anyway and is unchanged.
+- `RestTimerController.adjustFromCard(seconds, tappedAt)` does the same for a workout in memory,
+  live or replayed. A rest that ran out since the tap but whose moved end is still ahead counts
+  down again; one whose moved end has passed too is over from that end. It is once per tap, as
+  `plus15FromLockScreen` is.
+- `RestSnapshot.adjustedBy` is the one formula, shared with `plus15`.
+- The Swift fallback now also reads its "now" from the tap. It used to read it when the fallback
+  ran, up to 4 s later, after the live hand-over timed out.
+
+**A Complete set kept for a workout with no set stored yet is no longer pruned at launch.**
+`workoutsAwaitingSet` protected a workout only through a rest snapshot, but the card offers
+Complete set between rests too: a workout's first set, or right after a Skip the card followed.
+Such a workout was deleted at launch, and its "Set saved" was lost. The rule for the
+notifications' taps is unchanged. For card taps (with an id) it now simulates the replay per
+workout in queue order: the generation starts at `rest.generation`, a Skip on it moves it on by
+one, and a Complete set on the generation reached keeps its workout.
+
+**−15 on the card (reverses la-b-buttons' "No −15").** hevy-reference §2.12 "Lock screen (free)",
+mandatory for this phase, says "the countdown with ±15 and Skip". la-b-buttons dropped −15 on a
+size argument nobody had measured. Measured now (below), four buttons fit at 48 pt.
+- `RestActionKind.minus15` ("−15", as the app's rest bar labels it). Only the card has it:
+  Android's countdown and the iOS alert keep their three and one actions. Tests that compared
+  Android's actions with `RestActionKind.values` now list the three.
+- While resting the card offers Complete set, −15, +15 and Skip (`WorkoutCard.buttonsAt`,
+  `ContentState.buttons(at:stale:)`).
+- −15 down to zero (or past it) is a Skip, as the app's −15 is. Live and replayed:
+  `adjustFromCard(-15, …)` skips, so the generation moves to the card's `skipTarget`. Kept with
+  the workout not in memory: `RestStore.followMinus15` removes the stored rest and moves
+  `rest.generation` on, which is what `skip` keeps. On the card the Swift fallback goes between
+  rests and takes the alert down.
+- With time left, −15 moves the end, the stored rest and the alert 15 s sooner, noted as a tap
+  (`RestSnapshot.taps` now holds the card's −15 too), so the replay takes it once.
+
+**The workout's elapsed time while resting.** hevy-reference §2.12 lists "elapsed time". While a
+rest counts down (or stands paused), the caption under the countdown reads "Workout 32:10"
+(`Text("Workout ") + Text(timerInterval:pauseTime:)`, ticking by itself). It replaces "Rest",
+which only repeated the status line, so the card is no taller. Between rests the big clock is the
+workout's, as before.
+
+**Buttons at least 48 pt, and a card that fits 160 pt at every text size.** These are measured,
+not estimated:
+- The buttons are `.plain` with their own capsule, so the label's frame (`minHeight: 48`) is the
+  button. Complete set takes the width left over; −15, +15 and Skip are at least 56 × 48. Without
+  Complete set they share the row equally.
+- The lock-screen card stops growing text at xLarge with buttons and at xxLarge without
+  (`.dynamicTypeSize(...)`; the lock screen cuts off anything past 160 pt). With buttons it has 10
+  pt vertical padding, a title2 clock, one detail line, and above the default size no progress
+  bar (the countdown says the same).
+- The expanded island has no progress bar with buttons, and its text stops growing at xLarge.
+- The project's rule is "layouts survive text scale 1.3": the clamp is how the card survives,
+  since nothing can scroll on the lock screen.
+- The measured sizes are in manual-steps.md: at most 149.7 pt of 160, and every button 48 pt.
+
+**Native tests (RunnerTests, on a simulator, unsigned).** The reviewers were right that the Swift
+logic had no behavioural test, and the Dart tests checked the fake's copy of the fallback. Here is
+how it is tested now:
+- The rules are pure functions on `ContentState` plus a time, in `WorkoutCardButtons.swift`
+  (built into Runner and RestTimerLive):
+  - `phase(at:stale:)` and `buttons(at:stale:)`;
+  - `following(_:)`, the fallback's compare-and-set steps for ±15, Skip and Complete set;
+  - `WorkoutCardFallback.alertChange` and `movedAlert`, what happens to alert 1114.
+
+  `WorkoutCardFallback.follow` only applies them.
+- The views moved to `WorkoutCardViews.swift`, also in both targets, so the app can lay them
+  out. `RestTimerLiveActivity.swift` keeps only the widget's configuration and the ActivityKit
+  context.
+- `WorkoutCardTapQueue` takes its defaults as an argument (the App Group's by default), so a test
+  uses its own.
+- `ios/RunnerTests/RunnerTests.swift` (`@testable import Runner`, RunnerTests on iOS 17.0;
+  Runner stays on 15.0) has 13 cases:
+  - `WorkoutCardRest` against Dart's encoding, and `ending(at:)`;
+  - the tap's JSON round trip;
+  - the queue's cap of 20 and removal by id;
+  - `ContentState(map:)` with Dart's keys and NSNull;
+  - the phase and the buttons, case for case with Dart's `buttonsAt` test;
+  - ±15, from the tap time and capped, with its compare-and-set guards; −15 to zero; Skip onto
+    `skipTarget`; Complete set;
+  - the alert's move and take-down, and its payload;
+  - the layout: every fullest state at all 12 sizes in both appearances ≤ 160 pt; each button
+    ≥ 48 pt; the four in one row; the island's bottom.
+- They ran with `xcodebuild test … CODE_SIGNING_ALLOWED=NO` on the iPhone 17 Pro simulator: 13
+  passed. Nothing was signed or installed on a device.
+- `live_activity_config_test` holds the structure: the views file in both targets, RunnerTests
+  on 17.0 with `@testable import Runner`, the tested rules, the 160 pt and 48 pt constants and
+  the clamp.
+
+**Tests added (Dart).**
+- `live_activity_service_test` (+3): another open workout's adopted card ends before this one
+  starts, and before one is taken over; `endAdopted`, once.
+- `workout_live_activity_test` (+9):
+  - the switch turned off at runtime ends a kept card, and the workout opened with it off has none;
+  - two open workouts: the other's kept card goes first;
+  - a value edited, another row and another exercise in focus (the card and its Complete set's
+    `next` follow);
+  - a level change renames an untouched row;
+  - time away left out moves `clockStart` by the gap;
+  - Erase all data, and `LiveWorkout.end()` as a restore calls it, end a minimised workout's card;
+  - a tap on the card does nothing under Settings or a sheet, and opens the workout once they
+    are gone.
+- `live_activity_buttons_test` (+8):
+  - −15 live, once per tap, and to zero as a Skip on the predicted generation;
+  - a kept +15 taken after the old end in memory, and drained at launch, follows the card;
+  - −15 kept at launch, with time left and to zero, then a Complete set on the Skip's generation
+    logs;
+  - an empty workout with no rest keeps the card's Complete set and logs set 1 at its tap time;
+  - kept Skip then Complete set on an empty workout;
+  - the awaiting-set rule for card taps.
+- `rest_timer_controller_test` (+2): `adjustFromCard` from the tap time (back from overtime,
+  over from the moved end, once per tap, not when tapped after the end); −15 to zero skips onto
+  `generationAfterSkip`, and nothing while paused.
+- `FakeLiveActivities.follow` now works from the tap's time and does −15, as the Swift does.
+
+## P8 (part 4), final verification on the iPhone 17 Pro simulator (iOS 26.5)
+
+**Run on the simulator, with the real ActivityKit.** The card starts with the workout and shows in
+the Dynamic Island (compact: the symbol and the clock; expanded: the status, the exercise, the set
+and the four buttons), on the lock screen and in the notification centre, in dark and light. It
+covers between rests (the workout's name and its clock counting up, Complete set), a rest counting
+down (Complete set, −15, +15, Skip, "Workout 1:34" under the countdown), the rest over ("Rest over",
+"Time for warm-up 2 · 3 × 75 kg", Complete set and Done), the minimised workout (the card stays),
+the lock-screen switch off (no card, ActivityKit has none) and Finish or Discard (the card goes).
+Screenshots are in `docs/devices/la/`. The lock screen's own buttons were pressed on the simulator
+with the phone locked: +15 moved the countdown by 15 s and the app's rest bar agreed on unlock
+("Keep 1:15"); Complete set between rests logged set 1 once and the card counted its rest down;
+Skip took the card back between rests and the app had no rest. Each ran `perform()` in the app's
+process (the system log names `WorkoutCardButtonIntent.perform()`).
+
+**Fixed during verification: the lock screen cut the set's line short.** `Text(timerInterval:)`
+takes all the width it is offered, so the clock's column (at most 132 pt) took it and the line
+beside it read "Time for warm-up 2 · 3 × 7…" on a 402 pt iPhone, losing the weight. The column is
+now at most 112 pt (still room for "1:02:03" and "Workout 1:02:03"), and the set's line shrinks to
+80% before it is cut. Seen fixed on the simulator; RunnerTests' layout cases (13) still pass.
+
+**Not this phase's: the app stops redrawing after the phone is unlocked, on this simulator.** After
+a lock and unlock (and once after a long headless session), the app draws a frame only when it is
+touched, so the rest bar seems to stand still. A build of `merged-p7ab` (before any Live Activity
+code) does exactly the same on the same simulator, and a reboot of the simulator clears it, so it is
+the simulator's display link (it runs headless here), not the card. The owner's iPhone check is in
+manual-steps.md.
+
+**`integration_test/la_flow_test.dart`** walks the in-app half on a simulator in dark and light,
+with the real `LiveActivityChannel`: Settings' Live Activity row (switch, persisted, 48 dp, no
+status line while allowed); one card per workout (ActivityKit's own list, `running`); its words
+between rests and resting; the app's +15 moving it; the card's +15 (once per tap id), −15 and a
+foreign tap handed over as `LiveActivityChannel.deliver` hands them (`tap` through the channel
+buffers); the stale card's Complete set and Done; Complete set logging once and a stale one
+dropped; `openLink` opening the minimised workout once; the switch off and on; Finish and Discard
+ending it. On Android it checks there is no card service. `--dart-define=LA_SHOTS=true` stops for
+the host's screenshots (`LA SHOT <name> app|island|cover`).

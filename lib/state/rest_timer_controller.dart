@@ -62,13 +62,52 @@ class RestSnapshot {
   /// Kept only when false, so a snapshot from before it reads as true.
   final bool completable;
 
-  /// The lock screen's +15 taps this rest has taken, by when they were
-  /// tapped (ms since the epoch, [RestAction.at]): by the app
-  /// ([RestTimerController.plus15FromLockScreen]) or by the lock screen
-  /// itself while the app wasn't there (`restActionFallback`). The same tap
-  /// can arrive twice (from the port, then from the queue), and is taken
-  /// once; two taps are two, whatever the countdown showed.
+  /// The lock screen's +15 taps this rest has taken (and the iOS card's
+  /// −15), by when they were tapped (ms since the epoch, [RestAction.at]):
+  /// by the app ([RestTimerController.plus15FromLockScreen],
+  /// [RestTimerController.adjustFromCard]) or by the lock screen itself
+  /// while the app wasn't there (`restActionFallback`, `keepCardTaps`). The
+  /// same tap can arrive twice (from the port, then from the queue), and is
+  /// taken once; two taps are two, whatever the countdown showed.
   final List<int> taps;
+
+  /// This rest with the lock screen's +15 tapped at [tappedAt] taken at
+  /// [now], while no timer holds it (the app wasn't there): 15 s more, up to
+  /// [RestLimits.max] left, as [RestTimerController.plus15FromLockScreen]
+  /// would add them, and the tap noted in [taps]. Null when it takes
+  /// nothing: not counting down (paused, over), or that tap already taken.
+  RestSnapshot? plus15(DateTime tappedAt, {required DateTime now}) => adjustedBy(15, tappedAt, now: now);
+
+  /// This rest with a lock-screen ±15 ([seconds], 15 or −15) tapped at
+  /// [tappedAt] taken at [now] (see [plus15]): the end moves by [seconds],
+  /// with at most [RestLimits.max] left from [now]. The iOS card's taps are
+  /// worked out at [now] = [tappedAt], as the card moved its own countdown
+  /// (`WorkoutCardFallback`), however late the app takes them. Null when it
+  /// takes nothing: not counting down at [now] (paused, over), or that tap
+  /// already taken. A −15 down to zero (or past it) leaves an end at or
+  /// before [now]: the rest is over, as the app's −15 skips it.
+  RestSnapshot? adjustedBy(int seconds, DateTime tappedAt, {required DateTime now}) {
+    final end = endsAt;
+    final tap = tappedAt.millisecondsSinceEpoch;
+    if (phase != RestPhase.running || pausedLeft != null || end == null || !end.isAfter(now) || taps.contains(tap)) {
+      return null;
+    }
+    final left = end.difference(now) + Duration(seconds: seconds);
+    const most = Duration(seconds: RestLimits.max);
+    final later = now.add(left > most ? most : left);
+    final added = later.difference(end);
+    final noted = [...taps, tap];
+    return RestSnapshot(
+      sessionId: sessionId,
+      phase: RestPhase.running,
+      totalSeconds: math.max(0, totalSeconds + (added.inMilliseconds / 1000).round()),
+      endsAt: later,
+      title: title,
+      next: next,
+      completable: completable,
+      taps: noted.length > maxTaps ? noted.sublist(noted.length - maxTaps) : noted,
+    );
+  }
 
   Map<String, Object?> toJson() => {
         'v': version,
@@ -298,6 +337,11 @@ class RestTimerController extends ChangeNotifier {
   /// generation isn't this one.
   int get generation => _generation;
 
+  /// What [generation] is once [skip] has run: what the iOS card's buttons
+  /// act on after a Skip the card followed by itself while the app wasn't
+  /// there (`WorkoutCard.skipTarget`), so its Complete set then isn't stale.
+  int get generationAfterSkip => _generation + 1;
+
   void _nextGeneration() {
     _generation++;
     _store?.saveRestGeneration(_generation);
@@ -391,7 +435,12 @@ class RestTimerController extends ChangeNotifier {
   void skip() {
     if (_disposed) return;
     _nextGeneration();
-    if (_phase == RestPhase.idle) return;
+    if (_phase == RestPhase.idle) {
+      // Nothing on screen changes, but the iOS card's buttons act on the
+      // new generation from now on.
+      notifyListeners();
+      return;
+    }
     _toIdle();
   }
 
@@ -429,6 +478,52 @@ class RestTimerController extends ChangeNotifier {
     _taps.add(id);
     if (_taps.length > RestSnapshot.maxTaps) _taps.removeAt(0);
     adjust(15);
+    return true;
+  }
+
+  /// The iOS card's +15 or −15 ([seconds]), tapped at [tappedAt] and taken
+  /// now, live or late (the platform kept it while the app wasn't there):
+  /// worked out from when it was tapped, as the card moved its own
+  /// countdown (`WorkoutCardFallback`), so the app ends the rest where the
+  /// card and its rest-over alert do. The end moves by [seconds], with at
+  /// most [RestLimits.max] left from the tap. A rest that has run out since
+  /// the tap but whose moved end is still ahead counts down again; one
+  /// whose moved end has passed too is over from that end. A −15 down to
+  /// zero (or past it) is a skip, as the app's −15 is. Nothing for a rest
+  /// that wasn't counting down when tapped (the card offered no ±15 then),
+  /// or paused. Once per tap ([RestSnapshot.taps]). Returns whether it took
+  /// the tap.
+  bool adjustFromCard(int seconds, DateTime tappedAt) {
+    if (_disposed || _phase == RestPhase.idle || _pausedLeft != null) return false;
+    final end = _endsAt;
+    if (end == null) return false;
+    final now = clock.now();
+    final from = tappedAt.isAfter(now) ? now : tappedAt;
+    if (!from.isBefore(end)) return false;
+    final id = tappedAt.millisecondsSinceEpoch;
+    if (_taps.contains(id)) return false;
+    _taps.add(id);
+    if (_taps.length > RestSnapshot.maxTaps) _taps.removeAt(0);
+    final left = end.difference(from) + Duration(seconds: seconds);
+    if (left <= Duration.zero) {
+      skip();
+      return true;
+    }
+    const most = Duration(seconds: RestLimits.max);
+    final later = from.add(left > most ? most : left);
+    _length = math.max(0, _length + (later.difference(end).inMilliseconds / 1000).round());
+    _endsAt = later;
+    if (later.isAfter(now)) {
+      _phase = RestPhase.running;
+      _endAlert = _countdownAlert();
+      // An overtime that ran past its cap while away stopped the ticker.
+      if (_ticker == null) _startTicker();
+    } else {
+      _phase = RestPhase.overtime;
+      _endAlert = null;
+    }
+    _sync();
+    _notify();
     return true;
   }
 

@@ -46,7 +46,18 @@ void main() {
       }
       final a = tap(RestActionKind.plus15);
       expect(RestAction.fromJson(jsonDecode(jsonEncode(a.toJson()))), a);
+      expect(a.toJson().containsKey('i'), isFalse, reason: "the notifications' taps have no id");
       expect(RestAction.fromJson({'a': 'nap', 'p': target.encode(), 't': 1}), isNull);
+      expect(RestAction.fromJson({'a': 7, 'p': target.encode(), 't': 1}), isNull, reason: 'junk, not a throw');
+    });
+
+    test("the iOS card's taps carry an id, which tells two taps apart and survives the queue", () {
+      final card = RestAction(kind: RestActionKind.complete, target: target, at: at, id: 'tap-1');
+      expect(card.toJson()['i'], 'tap-1');
+      expect(RestAction.fromJson(jsonDecode(jsonEncode(card.toJson()))), card);
+      expect(card, isNot(RestAction(kind: RestActionKind.complete, target: target, at: at, id: 'tap-2')));
+      expect(RestAction.fromJson({...card.toJson(), 'i': ''})!.id, isNull);
+      expect(RestAction.fromJson({...card.toJson(), 'i': 3})!.id, isNull);
     });
 
     test('a button with our payload is an action; a tap on the notification or a stranger is not', () {
@@ -278,7 +289,7 @@ void main() {
             (later, 'Resting · Back Squat', 'Next: Back Squat · Set 2 · 5 × 100 kg'));
         final next = RestActionTarget.decode(os.ongoingPayloads[RestAlertService.ongoingId])!;
         expect((next.generation, next.endsAt), (4, later));
-        expect([for (final (k, _) in os.ongoingActions[RestAlertService.ongoingId]!) k], RestActionKind.values);
+        expect([for (final (k, _) in os.ongoingActions[RestAlertService.ongoingId]!) k], [RestActionKind.complete, RestActionKind.plus15, RestActionKind.skip]);
         final rest = store.loadSnapshot()!;
         expect((rest.endsAt, rest.totalSeconds, rest.phase), (later, 105, RestPhase.running));
         expect(rest.taps, [at.millisecondsSinceEpoch], reason: 'so the replay finds the tap taken and adds nothing');

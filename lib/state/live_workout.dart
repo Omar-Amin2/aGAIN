@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+import '../config/rest_limits.dart';
 import '../models/set_entry.dart';
+import '../services/live_activity_service.dart';
 import '../utils/units.dart';
 import 'active_session_controller.dart';
 import 'history_store.dart';
@@ -12,6 +14,7 @@ import 'rest_timer_controller.dart';
 import 'session_layout_store.dart';
 import 'settings_controller.dart';
 import 'training_profile.dart';
+import 'workout_live_activity.dart';
 
 /// A workout in memory and its rest: the one on screen, or the one kept
 /// minimised.
@@ -58,34 +61,64 @@ class _Held {
 /// opens. While a workout is in memory its rest's "Next: …" follows it
 /// ([RestTimerController.updateNext]), so the lock screen names the set its
 /// Complete set logs.
+///
+/// On iOS the workout in memory also has its lock-screen card, the Live
+/// Activity ([WorkoutLiveActivity], roadmap P8): one per workout, up while
+/// the workout is in memory, gone when it finishes, is discarded or ended.
+/// Its buttons (iOS 17+: Complete set, −15, +15, Skip) land here too, through
+/// the same checks as the notifications' ([_onCardTap]); the taps the app
+/// wasn't there to take are kept by the platform, and moved to
+/// `rest.actionQueue` for the replay at launch, when the buttons start
+/// reaching the app, and whenever it comes back to the front
+/// ([drainCardTaps]).
 class LiveWorkout {
   /// [layouts] are the open workouts' saved tables, so [holds] also sees a
   /// workout the app was closed on. [settings] holds the rest switches the
   /// kept rest follows, and the store the lock screen's taps wait in.
   /// [alerts] brings those taps. [training] is the level whose fresh draft
   /// an untouched row shows (P5a), so a level changed mid-rest renames the
-  /// set the lock screen's Complete set logs.
+  /// set the lock screen's Complete set logs. [liveActivities] is the iOS
+  /// card's service; null elsewhere (Android's lock screen is the rest's
+  /// countdown notification).
   LiveWorkout(
     this._history, {
     SessionLayoutStore? layouts,
     SettingsController? settings,
     TrainingProfile? training,
     RestAlerts? alerts,
+    LiveActivityService? liveActivities,
   })  : _layouts = layouts,
         _settings = settings,
-        _training = training {
+        _training = training,
+        _alerts = alerts,
+        _cards = liveActivities,
+        _card = liveActivities == null ? null : WorkoutLiveActivity(liveActivities, settings: settings) {
     _history.addListener(_onHistory);
     // The unit is in the rest's "Next: …" too, and so are the level's
     // values for a row with nothing to go by.
     settings?.addListener(_followNext);
     training?.addListener(_followNext);
     _actions = alerts?.actions.listen(_onAction);
+    if (liveActivities != null) {
+      _stopCardTaps = liveActivities.handleTaps(_onCardTap);
+      _cardTapsOnResume = AppLifecycleListener(onResume: () => unawaited(drainCardTaps()));
+      // Kept since launch's drain, before the buttons reached the app.
+      unawaited(drainCardTaps());
+    }
   }
 
   final HistoryStore _history;
   final SessionLayoutStore? _layouts;
   final SettingsController? _settings;
   final TrainingProfile? _training;
+  final RestAlerts? _alerts;
+
+  /// The iOS lock-screen card's service (its buttons' taps), and the card of
+  /// the workout in memory; null without one.
+  final LiveActivityService? _cards;
+  final WorkoutLiveActivity? _card;
+  VoidCallback? _stopCardTaps;
+  AppLifecycleListener? _cardTapsOnResume;
   ActiveSessionController? _kept;
   RestTimerController? _rest;
   AppLifecycleListener? _lifecycle;
@@ -95,6 +128,9 @@ class LiveWorkout {
   _Held? _screen;
 
   bool _replaying = false;
+
+  /// More taps were kept while a replay ran: it goes round again.
+  bool _replayAgain = false;
 
   RestStore? get _rests => _settings?.rest;
 
@@ -135,7 +171,9 @@ class LiveWorkout {
   ActiveSessionController? _followed;
 
   void _refollow() {
-    final c = _held?.controller;
+    final held = _held;
+    _card?.follow(held?.controller, held?.rest);
+    final c = held?.controller;
     if (identical(c, _followed)) return;
     _followed?.removeListener(_followNext);
     _followed = c?..addListener(_followNext);
@@ -147,6 +185,9 @@ class LiveWorkout {
   /// on the lock screen and in the alert, with Complete set only while that
   /// set can be logged as it shows ([ActiveSessionController.nextUpLoggable]).
   void _followNext() {
+    // The card hears the workout itself; Settings and the level reach it
+    // here.
+    _card?.refresh();
     final held = _held;
     if (held == null) return;
     final c = held.controller;
@@ -263,6 +304,7 @@ class LiveWorkout {
   }
 
   void _onHistory() {
+    _card?.retain(_history.inProgress.map((s) => s.id));
     final c = _kept;
     if (c == null) return;
     final listed = _history.inProgress.any((s) => s.id == c.session.id);
@@ -303,21 +345,32 @@ class LiveWorkout {
   /// isolate's, when the app wasn't there to take them), in the order they
   /// were made; stale ones are dropped. On screen, says how many sets it
   /// logged.
+  ///
+  /// A tap on the iOS card from before the workout started can't be for it,
+  /// and is dropped.
   Future<void> replayKeptActions() async {
     final held = _held;
     final rests = _rests;
-    if (held == null || rests == null || _replaying) return;
+    if (held == null || rests == null) return;
+    if (_replaying) {
+      _replayAgain = true;
+      return;
+    }
     _replaying = true;
     try {
       // A reopened workout's switched cards read their plans as it opens:
       // a kept Complete set logs what their rows show once those are in.
       await held.controller.plansSettled;
-      final kept = await rests.takeQueuedActions(held.controller.session.id);
       var logged = 0;
-      for (final action in kept) {
-        if (!identical(_held?.controller, held.controller)) break;
-        if (await _apply(held, action, replayed: true)) logged++;
-      }
+      do {
+        _replayAgain = false;
+        final kept = await rests.takeQueuedActions(held.controller.session.id);
+        for (final action in kept) {
+          if (!identical(_held?.controller, held.controller)) break;
+          if (action.id != null && action.at.isBefore(held.controller.startedAt)) continue;
+          if (await _apply(held, action, replayed: true)) logged++;
+        }
+      } while (_replayAgain && identical(_held?.controller, held.controller));
       if (logged > 0) {
         held.notify?.call('Logged ${logged == 1 ? '1 set' : '$logged sets'} from the lock screen.');
       }
@@ -325,19 +378,78 @@ class LiveWorkout {
       debugPrint('Couldn\'t replay the lock-screen taps: $e');
     } finally {
       _replaying = false;
+      _replayAgain = false;
     }
+  }
+
+  /// A tap on the iOS card's buttons while the app runs (iOS 17+), handed
+  /// over by the platform, which waits for the answer before it lets iOS
+  /// suspend the app again. Taken when it is for the workout in memory: it
+  /// goes through the same checks as the notifications' buttons ([_apply]:
+  /// its rest's generation; for Complete set, the set the card named), and
+  /// the answer goes back once the card and the rest-over alert follow.
+  /// Null for any other tap (no workout in memory, or another): the
+  /// platform keeps it and follows it on the lock screen by itself, until
+  /// [drainCardTaps] moves it here.
+  Future<void>? _onCardTap(RestAction tap) {
+    final held = _held;
+    if (held == null || held.controller.session.id != tap.sessionId) return null;
+    return () async {
+      try {
+        await _apply(held, tap, replayed: false);
+      } catch (e) {
+        debugPrint('Couldn\'t take the Live Activity\'s tap: $e');
+      }
+      // The card hears the change in a microtask; then both are on their
+      // way to the phone.
+      await Future<void>.microtask(() {});
+      await Future.wait([?_alerts?.settled, ?_cards?.settled]);
+    }();
+  }
+
+  /// Moves the taps the iOS card's buttons left with the platform (the app
+  /// wasn't there to take them) to the replay's queue ([keepCardTaps]), and
+  /// replays them now if their workout is in memory ([replayKeptActions]);
+  /// one not in memory replays them when it opens. A tap for a workout no
+  /// longer open is dropped. Run when the buttons start reaching the app,
+  /// whenever it comes back to the front, and at launch by `main`
+  /// ([keepCardTaps] there, before anything reads the queue).
+  Future<void> drainCardTaps() async {
+    final cards = _cards;
+    final rests = _rests;
+    if (cards == null || rests == null) return;
+    bool inMemory(String id) => _held?.controller.session.id == id;
+    final kept = await keepCardTaps(cards, rests,
+        isOpen: (id) => inMemory(id) || _history.inProgress.any((s) => s.id == id), inMemory: inMemory);
+    final held = _held;
+    if (held == null || !kept.contains(held.controller.session.id)) return;
+    // The platform followed them on the card by itself: the card goes back
+    // to the workout, as the replay leaves it.
+    cards.shownChanged();
+    await replayKeptActions();
   }
 
   /// Acts on [action] for [held] if it is for its rest as it is now (the
   /// generation it was posted with). A +15 counts once per tap, however
-  /// often it arrives ([RestTimerController.plus15FromLockScreen]). Returns
-  /// whether a set was logged.
+  /// often it arrives ([RestTimerController.plus15FromLockScreen]). The iOS
+  /// card's ±15 (a tap with an id) is worked out from when it was tapped, as
+  /// the card moved its own countdown ([RestTimerController.adjustFromCard]),
+  /// so a tap taken late ends the rest where the card did. Returns whether
+  /// a set was logged.
   Future<bool> _apply(_Held held, RestAction action, {required bool replayed}) async {
     final rest = held.rest;
     if (action.generation != rest.generation) return false;
     switch (action.kind) {
       case RestActionKind.plus15:
-        rest.plus15FromLockScreen(action.at);
+        if (action.id != null) {
+          rest.adjustFromCard(RestLimits.step, action.at);
+        } else {
+          rest.plus15FromLockScreen(action.at);
+        }
+        return false;
+      case RestActionKind.minus15:
+        // Only the card has it.
+        if (action.id != null) rest.adjustFromCard(-RestLimits.step, action.at);
         return false;
       case RestActionKind.skip:
         rest.skip();
@@ -431,7 +543,10 @@ class LiveWorkout {
     _settings?.removeListener(_followNext);
     _training?.removeListener(_followNext);
     unawaited(_actions?.cancel());
+    _stopCardTaps?.call();
+    _cardTapsOnResume?.dispose();
     _screen = null;
     _end();
+    _card?.dispose();
   }
 }

@@ -105,6 +105,13 @@ class RestOngoing {
   factory RestOngoing.workoutDone() =>
       const RestOngoing.note(title: 'All sets done', body: 'Open ${AppInfo.name} to finish the workout.');
 
+  /// The lock screen's Complete set was taken while the app wasn't there to
+  /// log it: it is logged when the app opens (Android's countdown,
+  /// `restActionFallback`; the iOS card says the same,
+  /// `WorkoutCard.savedHeadline`).
+  factory RestOngoing.setSaved() =>
+      const RestOngoing.note(title: 'Set saved', body: 'It\'s logged when you open ${AppInfo.name}, with your next rest.');
+
   /// The countdown of a rest after [exercise] with [next] to come
   /// ("Resting · Bench Press", "Next: Bench Press · Set 3 · 8 × 60 kg"),
   /// worded in this one place for the timer and the background isolate.
@@ -244,6 +251,11 @@ abstract class RestAlerts {
   /// service didn't start, the platform refused); true for "No sound",
   /// which has nothing to play.
   Future<bool> previewSound(RestAlertSound sound);
+
+  /// Completes once every change asked for so far has reached the platform.
+  /// The iOS card's buttons answer only then (`LiveWorkout`): iOS may
+  /// suspend the app again as soon as they have.
+  Future<void> get settled;
 }
 
 /// The few plugin calls the rest alerts make, behind an interface so tests
@@ -824,6 +836,7 @@ class RestAlertService implements RestAlerts {
   }
 
   /// Completes once every wish so far has reached the platform.
+  @override
   Future<void> get settled => _draining ? (_drained ??= Completer<void>()).future : Future<void>.value();
 
   /// Applies what is wanted, one call at a time, until nothing has changed

@@ -21,11 +21,13 @@ import 'package:workout_tracker/state/rest_store.dart';
 import 'package:workout_tracker/state/rest_timer_controller.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
+import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/rest_alert_cards.dart';
 import 'package:workout_tracker/widgets/rest_timer_settings.dart';
 
 import '../support/contrast.dart';
+import '../support/fake_live_activities.dart';
 import '../support/fonts.dart';
 import '../support/harness.dart';
 import '../support/navigation.dart';
@@ -36,8 +38,9 @@ import '../support/navigation.dart';
 /// status line says what the phone allows and asks through the one
 /// permission flow (at most once across this section, the workout's card
 /// and onboarding); "Exact timing" and the lock-screen countdown exist on
-/// Android only; the permissions are read again whenever the app comes
-/// back; and every switch reaches a running rest at once.
+/// Android only, where iOS has the workout's Live Activity (P8) on the same
+/// switch; the permissions are read again whenever the app comes back; and
+/// every switch reaches a running rest at once.
 void main() {
   setUpAll(loadAppFonts);
 
@@ -615,14 +618,92 @@ void main() {
     });
   });
 
-  testWidgets('iOS: no Exact timing and no lock-screen countdown (Android notifications)', (tester) async {
-    final app = await pumpApp(tester);
+  testWidgets("iOS: no Exact timing, and the lock-screen switch is the workout's Live Activity", (tester) async {
+    final phone = FakeLiveActivities();
+    final app = await pumpApp(tester, liveActivities: phone);
     app.alerts.exactApplies = false;
     await openRestSettings(tester);
     await reveal(tester, inSection(find.text('Alert when rest ends')));
     expect(inSection(find.text('Exact timing')), findsNothing);
-    expect(inSection(find.text('Lock-screen countdown')), findsNothing);
+    expect(inSection(find.text('Lock-screen countdown')), findsNothing, reason: "Android's notification");
     expect(find.text(allowedLine), findsOneWidget);
+
+    await reveal(tester, inSection(find.text(liveActivityTitle)));
+    expect(find.text(liveActivityDetail), findsOneWidget);
+    expect(switchTile(tester, liveActivityTitle).value, isTrue);
+    expect(find.textContaining('Live Activities are off'), findsNothing, reason: 'shown: nothing to say');
+
+    await tapSwitch(tester, liveActivityTitle);
+    expect(app.settings.restLockScreen, isFalse);
+    expect(app.prefs.getBool('settings.restLockScreen'), isFalse);
+    await tapSwitch(tester, liveActivityTitle);
+    expect(app.settings.restLockScreen, isTrue);
+
+    // The card shows the workout with the rest timer off too.
+    await tapSwitch(tester, 'Rest timer');
+    expect(switchTile(tester, liveActivityTitle).onChanged, isNotNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets("iOS: Live Activities off in the phone's settings, or none on this iPhone: the row says so",
+      (tester) async {
+    final phone = FakeLiveActivities(allowed: false);
+    await pumpApp(tester, liveActivities: phone);
+    await openRestSettings(tester);
+    const off = 'Live Activities are off for this app in the phone\'s settings, so the lock screen shows none.';
+    await reveal(tester, inSection(find.text(off)));
+    final open = inSection(find.widgetWithText(GlassButton, 'Open settings'));
+    await reveal(tester, open);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(phone.settingsOpened, 1);
+
+    // Turned on there: the line goes when the app comes back.
+    phone.allowed = true;
+    lifecycle(tester, leave);
+    lifecycle(tester, comeBack);
+    await tester.pumpAndSettle();
+    expect(find.text(off), findsNothing);
+
+    // With the switch off there is nothing to say.
+    phone.allowed = false;
+    lifecycle(tester, leave);
+    lifecycle(tester, comeBack);
+    await tester.pumpAndSettle();
+    await tapSwitch(tester, liveActivityTitle);
+    expect(find.text(off), findsNothing);
+    await tapSwitch(tester, liveActivityTitle);
+    expect(find.text(off), findsOneWidget);
+
+    phone.allowed = null;
+    lifecycle(tester, leave);
+    lifecycle(tester, comeBack);
+    await tester.pumpAndSettle();
+    expect(find.text('Live Activities need iOS 16.1 or later.'), findsOneWidget);
+    expect(find.text(off), findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets('iOS: the Live Activity row and its status line at 200% on a 360 × 640 phone, with its tap targets',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpApp(tester, size: const Size(360, 640), liveActivities: FakeLiveActivities(allowed: false));
+    await openRestSettings(tester);
+    for (final f in [
+      inSection(find.text(liveActivityTitle)),
+      inSection(find.text(liveActivityDetail)),
+      inSection(find.textContaining('Live Activities are off')),
+      inSection(find.widgetWithText(GlassButton, 'Open settings')),
+    ]) {
+      await reveal(tester, f);
+      final rect = tester.getRect(f);
+      expect(rect.left, greaterThanOrEqualTo(0), reason: '$f');
+      expect(rect.right, lessThanOrEqualTo(360), reason: '$f');
+      await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    }
+    semantics.dispose();
+    // A RenderFlex overflow would have failed the test by now.
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   group('a running rest follows every switch at once', () {

@@ -22,10 +22,20 @@ void main() {
   final applicationId = RegExp(r'applicationId = "([^"]+)"')
       .firstMatch(read('android/app/build.gradle.kts'))!
       .group(1)!;
-  final bundleId = RegExp(r'PRODUCT_BUNDLE_IDENTIFIER = ([\w.]+);')
-      .allMatches(read('ios/Runner.xcodeproj/project.pbxproj'))
-      .map((m) => m.group(1)!)
-      .firstWhere((id) => !id.endsWith('RunnerTests'));
+  // The iOS bundle id is named once, in AppIdentity.xcconfig; Runner's and
+  // every other target's are made from it (P8 part 4, the Live Activity).
+  final bundleId = RegExp(r'^APP_BUNDLE_ID = ([\w.]+)$', multiLine: true)
+      .firstMatch(read('ios/AppIdentity.xcconfig'))!
+      .group(1)!;
+
+  test("Runner's bundle id is AppIdentity.xcconfig's", () {
+    final runner = RegExp(r'PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);')
+        .allMatches(read('ios/Runner.xcodeproj/project.pbxproj'))
+        .map((m) => m.group(1)!)
+        .toSet();
+    expect(runner, containsAll(['"\$(APP_BUNDLE_ID)"', '"\$(APP_BUNDLE_ID).RunnerTests"']));
+    expect(runner.where((id) => !id.contains(r'$(APP_BUNDLE_ID)')), isEmpty, reason: 'no id written out twice');
+  });
 
   test('Dart options point at the project and both registered apps', () {
     expect(DefaultFirebaseOptions.android.projectId, projectId);
