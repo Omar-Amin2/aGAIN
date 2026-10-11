@@ -887,6 +887,8 @@ class _ExerciseRow extends StatelessWidget {
               exercise: exercise,
               size: 44,
               showCameraBadge: exercise.machinePhotoUrl != null,
+              // The row reads the name.
+              excludeFromSemantics: true,
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(

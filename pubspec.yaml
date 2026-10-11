@@ -73,6 +73,11 @@ dependencies:
   # resolves on Flutter 3.47.6: 1.8.1 needs dbus ^0.8.0, and
   # flutter_local_notifications 22's Linux plugin needs dbus ^0.7.8.
   wakelock_plus: ^1.8.0
+  # Plays a licensed demo pack's MP4 demos (the Flutter team's plugin;
+  # GIF and animated WebP need nothing: `Image` plays them). Nothing ships
+  # a video today: the player is ready for a pack dropped into
+  # assets/demo_pack/ (decisions.md, UX round 1, chunk ux1c).
+  video_player: ^2.11.1
 
 dev_dependencies:
   flutter_test:
@@ -95,6 +100,8 @@ dev_dependencies:
   # Generates the launcher icons from assets/icon/ (see below); run
   # `dart run flutter_launcher_icons` after tool/art/app_icon.py.
   flutter_launcher_icons: ^0.14.4
+  # A fake video platform for the video demo's widget test.
+  video_player_platform_interface: ^6.9.0
 
 # The app icon: a red competition plate loaded on a bar, drawn by
 # tool/art/app_icon.py. `dart run flutter_launcher_icons` writes the Android
@@ -140,6 +147,10 @@ flutter:
     # the beginner path shows its how-to pictures offline. Made by
     # tool/demos/bundle_demos.py from free-exercise-db (public domain).
     - assets/demos/
+    # A licensed exercise demo pack (animations or videos), when one is
+    # added: manifest.json says which file shows each exercise. It ships
+    # empty (docs/plan/manual-steps.md, "Adding a licensed demo pack").
+    - assets/demo_pack/
 
   # Bundled (no runtime download) so the app works fully offline.
   fonts:

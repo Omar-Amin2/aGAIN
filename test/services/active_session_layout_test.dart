@@ -149,6 +149,104 @@ void main() {
     expect(c.focusedExercise!.exercise.id, 'seed-leg-press');
   });
 
+  group('Undo of Remove exercise (UX round 1)', () {
+    test('puts it back exactly: its place, its table, its sets with their ids and log order; '
+        'nothing is deleted until its Undo has gone (UX round 1 review)', () async {
+      final c = await start();
+      final sq = c.exercises.first;
+      final pr = c.exercises[1];
+      expect(await c.logRow(sq, row(1))!.saved, isNull);
+      expect(await c.logRow(pr, row(1))!.saved, isNull);
+      expect(await c.logRow(sq, row(2))!.saved, isNull);
+      c.updateDraft(sq, reps: 3, row: row(3));
+      final stored = [for (final s in await repo.getAllSets()) s.toMap()];
+      final plan = sq.plan.toList();
+
+      final removed = c.takeOutExercise(sq)!;
+      expect(removed.index, 0);
+      expect(removed.loggedSets, 2);
+      await c.idle;
+      expect(order(c), ['seed-leg-press', 'seed-bicep-curl']);
+      expect(await repo.getAllSets(), hasLength(3), reason: 'its sets wait for the Undo to go');
+      expect(c.lastLogged!.entry.exerciseId, 'seed-leg-press');
+      expect(c.totalSets, 1, reason: 'out of the workout meanwhile');
+
+      expect(await c.restoreExercise(removed), isNull);
+      expect(order(c), ['seed-back-squat', 'seed-leg-press', 'seed-bicep-curl'], reason: 'its place');
+      expect(identical(c.exercises.first, sq), isTrue);
+      expect(sq.plan, plan);
+      expect(sq.editOf(row(3)), (reps: 3, weightKg: 100.0), reason: 'a value set on a row stays');
+      expect([for (final s in await repo.getAllSets()) s.toMap()], unorderedEquals(stored),
+          reason: 'every set as it was, never deleted, never written again');
+      expect(c.lastLogged!.entry.id, sq.sets.last.id, reason: 'logged last, as before');
+      expect(await c.restoreExercise(removed), isNull, reason: 'a second Undo changes nothing');
+      expect(order(c), hasLength(3));
+      expect(await c.commitRemoval(removed), isNull, reason: 'put back: nothing to delete');
+      expect(await repo.getAllSets(), hasLength(3));
+    });
+
+    test('its Undo gone, the sets are deleted; a failed delete puts it back by itself', () async {
+      final c = await start();
+      final sq = c.exercises.first;
+      expect(await c.logRow(sq, row(1))!.saved, isNull);
+
+      repo.failDeleteSets = true;
+      final failed = c.takeOutExercise(sq)!;
+      expect(await c.commitRemoval(failed), contains("Couldn't remove Back Squat"));
+      expect(order(c).first, 'seed-back-squat', reason: 'back, as the database has it');
+      expect(await c.restoreExercise(failed), isNull);
+      expect(order(c), hasLength(3), reason: 'not twice');
+
+      repo.failDeleteSets = false;
+      final removed = c.takeOutExercise(sq)!;
+      expect(await c.commitRemoval(removed), isNull);
+      expect(await repo.getAllSets(), isEmpty);
+      expect(await c.commitRemoval(removed), isNull, reason: 'once');
+      expect(await c.restoreExercise(removed), isNull, reason: 'gone for good: Undo does nothing');
+      expect(order(c), ['seed-leg-press', 'seed-bicep-curl']);
+    });
+
+    test('one added again since gives way to it with nothing logged; with sets logged it is refused',
+        () async {
+      final c = await start();
+      final sq = c.exercises.first;
+      expect(await c.logRow(sq, row(1))!.saved, isNull);
+      final removed = c.takeOutExercise(sq)!;
+      c.addExercise(library['seed-back-squat']!);
+      expect(order(c), ['seed-leg-press', 'seed-bicep-curl', 'seed-back-squat']);
+      expect(await c.restoreExercise(removed), isNull);
+      expect(order(c), ['seed-back-squat', 'seed-leg-press', 'seed-bicep-curl'], reason: 'one Back Squat');
+      expect(identical(c.exercises.first, sq), isTrue, reason: 'with its logged set');
+
+      final again = c.takeOutExercise(sq)!;
+      c.addExercise(library['seed-back-squat']!);
+      expect(await c.logRow(c.exercises.last, row(1))!.saved, isNull);
+      expect(await c.restoreExercise(again), 'Back Squat is in the workout again.');
+      expect(order(c), ['seed-leg-press', 'seed-bicep-curl', 'seed-back-squat']);
+    });
+
+    test('the finish saves none of its sets, its Undo still up', () async {
+      final c = await start();
+      final sq = c.exercises.first;
+      final pr = c.exercises[1];
+      expect(await c.logRow(sq, row(1))!.saved, isNull);
+      expect(await c.logRow(pr, row(1))!.saved, isNull);
+      c.takeOutExercise(sq);
+      expect(await c.finish(), isTrue);
+      expect((await repo.getAllSets()).map((s) => s.exerciseId), ['seed-leg-press']);
+    });
+
+    test('the focus comes back with it while it has a row to do', () async {
+      final c = await start();
+      final pr = c.exercises[1];
+      c.focusRow(pr, row(1));
+      final removed = c.takeOutExercise(pr)!;
+      expect(c.focusedExercise!.exercise.id, isNot('seed-leg-press'));
+      await c.restoreExercise(removed);
+      expect(identical(c.focusedExercise, pr), isTrue);
+    });
+  });
+
   test('Add warm-up sets puts the 40 / 60 / 80% ramp at the top, then is spent', () async {
     final c = await start();
     final sq = c.exercises.first;

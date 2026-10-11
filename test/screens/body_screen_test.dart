@@ -23,6 +23,7 @@ import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/adaptive.dart';
 import 'package:workout_tracker/widgets/charts.dart';
 import 'package:workout_tracker/widgets/measurement_sheet.dart';
+import 'package:workout_tracker/widgets/undo_snack.dart';
 
 import '../support/contrast.dart';
 import '../support/fonts.dart';
@@ -398,12 +399,99 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      // Removed in the sheet, the link goes.
+      // Removed in the sheet, the link goes, with the app's Undo (the
+      // merge of main into ux1), which links it again.
       await _tap(tester, _row(m.id));
       await _tap(tester, find.text('Remove photo'));
       await _tap(tester, find.text('Save changes'));
       expect(app.progressPhotos.photoForMeasurement(m.id), isNull);
       expect(open, findsNothing);
+      expect(find.text('Body weight saved. Its photo was unlinked.'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(app.progressPhotos.photoForMeasurement(m.id)!.id, photoId);
+      expect(open, findsOneWidget);
+
+      // Removed again and left: it stays unlinked once the snackbar goes.
+      await _tap(tester, _row(m.id));
+      await _tap(tester, find.text('Remove photo'));
+      await _tap(tester, find.text('Save changes'));
+      await tester.pump(kUndoDuration + const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text('Body weight saved. Its photo was unlinked.'), findsNothing);
+      expect(app.progressPhotos.photoForMeasurement(m.id), isNull);
+
+      // A save that changes nothing about the photo says only that it saved.
+      await _tap(tester, _row(m.id));
+      await _tap(tester, find.text('Save changes'));
+      expect(find.text('Body weight saved'), findsOneWidget);
+      expect(find.text('Undo'), findsNothing);
+    });
+  });
+
+  group("a deleted entry's Undo is the app's one (showUndoSnack, the merge of main into ux1)", () {
+    testWidgets('it says what went for 5 s, then the delete stays', (tester) async {
+      await FakeClock().run(() async {
+        final app = await pumpApp(tester);
+        await _seedWeights(app, [(81, _now.subtract(const Duration(days: 3))), (80, _now)]);
+        await _open(tester);
+        final latest = app.body.latest(MeasurementKind.weight)!;
+        await tester.drag(_row(latest.id), const Offset(-600, 0));
+        await tester.pumpAndSettle();
+        final snack = find.widgetWithText(SnackBar, 'Body weight entry deleted');
+        expect(snack, findsOneWidget);
+        expect(tester.widget<SnackBar>(snack).duration, kUndoDuration);
+        await tester.pump(const Duration(seconds: 4));
+        expect(snack, findsOneWidget, reason: 'still up at 4 s');
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pumpAndSettle();
+        expect(snack, findsNothing);
+        expect(app.body.find(latest.id), isNull, reason: 'deleted for good');
+      });
+    });
+
+    testWidgets('with a screen reader on it stays until dismissed, and is read as it appears', (tester) async {
+      final semantics = tester.ensureSemantics();
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(accessibleNavigation: true);
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      await FakeClock().run(() async {
+        final app = await pumpApp(tester);
+        await _seedWeights(app, [(80, _now)]);
+        await _open(tester);
+        final id = CustomSemanticsAction.getIdentifier(CustomSemanticsAction(label: 'Delete entry'));
+        tester.semantics.performAction(
+            find.semantics.byPredicate((n) => n.getSemanticsData().customSemanticsActionIds?.contains(id) ?? false),
+            SemanticsAction.customAction,
+            args: id);
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 30));
+        await tester.pumpAndSettle();
+        expect(find.text('Body weight entry deleted'), findsOneWidget, reason: 'no time-out for a screen reader');
+        expect(tester.getSemantics(find.text('Body weight entry deleted')), isSemantics(isLiveRegion: true),
+            reason: 'read as it appears');
+        await tester.tap(find.text('Undo'));
+        await tester.pumpAndSettle();
+        expect(app.body.measurements, hasLength(1));
+      });
+      semantics.dispose();
+    });
+
+    testWidgets('a failed Undo says so', (tester) async {
+      await FakeClock().run(() async {
+        final app = await pumpApp(tester);
+        await _seedWeights(app, [(80, _now)]);
+        await _open(tester);
+        final m = app.body.latest(MeasurementKind.weight)!;
+        await tester.drag(_row(m.id), const Offset(-600, 0));
+        await tester.pumpAndSettle();
+        // Put back meanwhile some other way: Undo adds nothing (a second
+        // Undo), so a real failure is simulated by closing the table.
+        await app.db.db.execute('DROP TABLE body_measurements');
+        await tester.tap(find.text('Undo'));
+        await tester.pumpAndSettle();
+        expect(find.text('Couldn\'t put the measurement back. Try again.'), findsOneWidget);
+      });
     });
   });
 

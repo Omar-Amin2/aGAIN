@@ -76,20 +76,28 @@ void _locale(WidgetTester tester, Locale locale) {
 }
 
 /// Taps, counting each, and lets an answer's 250 ms advance finish. The
-/// keyboard must never show.
+/// keyboard must never show on the way, only once a tap [toBuilder] opens
+/// the routine builder: a new routine asks for its name first (UX round 1).
 class _Taps {
   _Taps(this.tester);
   final WidgetTester tester;
   int count = 0;
 
-  Future<void> call(Finder finder, {bool settle = true}) async {
+  Future<void> call(Finder finder, {bool settle = true, bool toBuilder = false}) async {
     await tester.ensureVisible(finder);
     await tester.pumpAndSettle();
     await tester.tap(finder);
     count++;
     await tester.pump(OnboardingQuestionPage.advanceDelay);
     if (settle) await tester.pumpAndSettle();
-    expect(tester.testTextInput.isVisible, isFalse, reason: 'no keyboard, ever');
+    if (toBuilder) {
+      expect(tester.testTextInput.isVisible, isTrue, reason: "the new routine's name");
+      final field = tester.widget<EditableText>(find.descendant(
+          of: find.widgetWithText(TextFormField, 'Routine name'), matching: find.byType(EditableText)));
+      expect(field.focusNode.hasFocus, isTrue);
+    } else {
+      expect(tester.testTextInput.isVisible, isFalse, reason: 'no keyboard, ever');
+    }
   }
 }
 
@@ -216,7 +224,7 @@ void main() {
     final tap = _Taps(tester);
     await tap(find.text('Start training'));
     await tap(find.text("I'm experienced"));
-    await tap(find.text('Build my routine'));
+    await tap(find.text('Build my routine'), toBuilder: true);
     expect(find.byType(RoutineBuilderScreen), findsOneWidget);
     expect(app.alerts.permissionRequests, 0, reason: 'no workout yet, no prompt');
     expect(app.settings.restAlerts, isTrue, reason: 'the switch was on');
@@ -238,7 +246,7 @@ void main() {
     expect(find.text('Start Power Upper'), findsOneWidget);
     await tap(find.text('Back to my own log'));
     expect(find.text('Build my routine'), findsOneWidget);
-    await tap(find.text('Build my routine'));
+    await tap(find.text('Build my routine'), toBuilder: true);
     expect(find.byType(RoutineBuilderScreen), findsOneWidget);
     expect(app.training.level, ExperienceLevel.advanced);
     expect(app.routines.programs, isEmpty);

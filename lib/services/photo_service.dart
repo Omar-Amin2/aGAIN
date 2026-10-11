@@ -39,7 +39,13 @@ class PhotoService {
   Directory get documents => _docsDir;
 
   static Future<PhotoService> init() async =>
-      PhotoService._(await getApplicationDocumentsDirectory());
+      PhotoService._(await getApplicationDocumentsDirectory())..emptyRemoved();
+
+  /// Where a photo taken off an exercise, or replaced, waits for its Undo
+  /// ([setAside]): beside [folder], not in it, so no backup carries it, and
+  /// emptied at launch ([emptyRemoved]), so a photo whose Undo never came
+  /// (the app closed first) is still deleted.
+  static const removedFolder = 'machine_photos_removed';
 
   /// The folder the photos are kept in (a backup copies it whole).
   Directory get directory => Directory(p.join(_docsDir.path, folder));
@@ -110,10 +116,58 @@ class PhotoService {
     if (f != null) await f.delete();
   }
 
+  File _aside(String relativePath) => File(p.join(_docsDir.path, removedFolder, p.basename(relativePath)));
+
+  /// Moves the photo at [relativePath] aside ([removedFolder]) while its
+  /// Undo shows; [putBack] returns it, [forget] deletes it.
+  void setAside(String relativePath) {
+    final f = resolve(relativePath);
+    if (f == null) return;
+    try {
+      final aside = _aside(relativePath)..parent.createSync(recursive: true);
+      f.renameSync(aside.path);
+    } on FileSystemException catch (e) {
+      // It stays where it was; [forget] deletes it there.
+      debugPrint('Machine photos: could not set $relativePath aside: $e');
+    }
+  }
+
+  /// Puts back at [relativePath] a photo [setAside] moved.
+  void putBack(String relativePath) {
+    final aside = _aside(relativePath);
+    final target = File(p.join(_docsDir.path, relativePath));
+    if (!aside.existsSync() || target.existsSync()) return;
+    target.parent.createSync(recursive: true);
+    aside.renameSync(target.path);
+  }
+
+  /// Deletes a photo [setAside] moved (or failed to move): its Undo is gone.
+  Future<void> forget(String relativePath) async {
+    for (final f in [_aside(relativePath), File(p.join(_docsDir.path, relativePath))]) {
+      try {
+        if (f.existsSync()) await f.delete();
+      } on FileSystemException catch (e) {
+        debugPrint('Machine photos: could not delete ${f.path}: $e');
+      }
+    }
+  }
+
+  /// Deletes every photo set aside: their Undo went with the app that
+  /// offered it.
+  void emptyRemoved() {
+    final dir = Directory(p.join(_docsDir.path, removedFolder));
+    try {
+      if (dir.existsSync()) dir.deleteSync(recursive: true);
+    } on FileSystemException catch (e) {
+      debugPrint('Machine photos: could not empty $removedFolder: $e');
+    }
+  }
+
   /// Deletes every stored machine photo ("Erase all data").
   Future<void> deleteAll() async {
     final dir = Directory(p.join(_docsDir.path, folder));
     if (await dir.exists()) await dir.delete(recursive: true);
+    emptyRemoved();
   }
 
   static PhotoFailure _mapError(String code, ImageSource source) {

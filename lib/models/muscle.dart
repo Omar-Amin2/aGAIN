@@ -112,6 +112,18 @@ enum MuscleBucket {
   /// The muscles drawn for this bucket; none for the fallbacks.
   List<Muscle> get members => [for (final m in Muscle.values) if (m.bucket == this) m];
 
+  /// The library's muscle group it is part of ([MuscleGroups]), for its
+  /// plate colour (its row's pictogram on Trends); empty for [other].
+  String get muscleGroup => switch (this) {
+        chest => MuscleGroups.chest,
+        back || lowerBack || trapsNeck => MuscleGroups.back,
+        shoulders => MuscleGroups.shoulders,
+        biceps || triceps || forearms || armsUnspecified => MuscleGroups.arms,
+        quads || hamstrings || glutes || hips || calves || legsUnspecified => MuscleGroups.legs,
+        abs => MuscleGroups.core,
+        other => '',
+      };
+
   /// Where an exercise without muscle data counts (§19.2): its muscle group.
   static MuscleBucket forGroup(String muscleGroup) => switch (muscleGroup) {
         MuscleGroups.chest => chest,

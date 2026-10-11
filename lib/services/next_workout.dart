@@ -39,7 +39,10 @@ class NextWorkout {
   /// exercise, the only ones that can start. [sessions] may be in any order.
   ///
   /// With [activeProgramId] (the program running, `RoutineStore
-  /// .activeProgram`), its days rotate first ([programDay]). Only when none
+  /// .activeProgram`), its days rotate first ([programDay]), counting only
+  /// the workouts finished since [programStartedAt] (its `startedAt`): a
+  /// program just made from routines with history starts on its first day,
+  /// in the order the lifter set. Only when none
   /// of its days has an exercise left do the rules below apply, to the
   /// lifter's own routines (no `program_id`) while one of them has
   /// exercises: an ended program's days wait in the list, so ending a
@@ -60,6 +63,7 @@ class NextWorkout {
     required Iterable<WorkoutSession> sessions,
     required DateTime now,
     String? activeProgramId,
+    DateTime? programStartedAt,
   }) {
     if (routines.isEmpty) return null;
     final lastDone = lastDoneByRoutine(sessions);
@@ -71,6 +75,7 @@ class NextWorkout {
         days: [for (final r in routines) if (r.programId == activeProgramId) r],
         withExercises: withExercises,
         sessions: sessions,
+        since: programStartedAt,
       );
       if (day != null) return pick(day);
     }
@@ -123,10 +128,19 @@ class NextWorkout {
   /// doesn't count. Workouts of other routines don't move the rotation, and
   /// unlike the lifter's own routines a day done recently isn't skipped:
   /// the program says what comes next. Null when no day has exercises.
+  ///
+  /// With [since] (the program's `startedAt`) only workouts finished then or
+  /// later count, so the program's own rotation starts on its first day
+  /// whatever its routines were done before it (UX round 1's verification:
+  /// a program made of routines with history had started after the most
+  /// recently done one, against the order the lifter just set and the
+  /// "Up next: day 1" its start said). Ending a program and starting it
+  /// again keeps its `startedAt`, so it carries on where it was.
   static Routine? programDay({
     required List<Routine> days,
     required Set<String> withExercises,
     required Iterable<WorkoutSession> sessions,
+    DateTime? since,
   }) {
     final order = [...days]..sort((a, b) {
         final c = (a.programDay ?? 0).compareTo(b.programDay ?? 0);
@@ -137,6 +151,7 @@ class NextWorkout {
     WorkoutSession? newest;
     for (final s in sessions) {
       if (!s.isFinished || s.isDeleted || !index.containsKey(s.routineId)) continue;
+      if (since != null && (s.finishedAt ?? s.date).isBefore(since)) continue;
       if (newest == null || s.date.isAfter(newest.date)) newest = s;
     }
     final start = newest == null ? 0 : index[newest.routineId]! + 1;

@@ -152,8 +152,6 @@ class Exercise {
   /// The values [loadCount] can take: the column's CHECK vocabulary.
   static const loadCounts = [1, 2];
 
-  bool get hasDemo => demoImages.isNotEmpty || instructions.isNotEmpty;
-
   bool get hasNotes => (notes?.trim().isNotEmpty ?? false) || isUnilateral;
 
   /// Works several joints. Without metadata, barbell lifts are assumed to.

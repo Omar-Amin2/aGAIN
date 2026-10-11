@@ -17,16 +17,24 @@ import 'adaptive.dart';
 import 'buttons.dart';
 import 'common.dart';
 import 'progress_photo_image.dart';
+import 'undo_snack.dart';
 
 /// What [showMeasurementSheet] did: saved [measurement] (new or corrected),
 /// or, with [deleted], asked for it to be deleted (the caller deletes it,
 /// with Undo: [deleteMeasurementWithUndo]).
 class MeasurementSheetResult {
-  const MeasurementSheetResult.saved(this.measurement) : deleted = false;
-  const MeasurementSheetResult.deleted(this.measurement) : deleted = true;
+  const MeasurementSheetResult.saved(this.measurement, {this.unlinkedPhotoId}) : deleted = false;
+  const MeasurementSheetResult.deleted(this.measurement)
+      : deleted = true,
+        unlinkedPhotoId = null;
 
   final BodyMeasurement measurement;
   final bool deleted;
+
+  /// The progress photo a corrected entry was linked to and no longer is
+  /// (its Remove photo): the save's snackbar offers Undo, which links it
+  /// again ([announceMeasurementSaved]).
+  final String? unlinkedPhotoId;
 }
 
 /// "Log measurement" (logging.md §16.2), or "Edit measurement" for
@@ -50,8 +58,36 @@ Future<MeasurementSheetResult?> showMeasurementSheet(
 String measurementSavedMessage(BodyMeasurement m, {required bool edited}) =>
     '${m.kind.label} ${edited ? 'saved' : 'logged'}';
 
-/// Deletes [m] with an Undo snackbar, which puts it back with its id (so a
-/// photo linked to it is linked again).
+/// After the sheet saved [result]: "Body weight logged", or, when the save
+/// took the entry's progress photo off it, the app's Undo snackbar
+/// ([showUndoSnack], UX round 1: "an undo for removing anything"), whose
+/// Undo links the photo again.
+void announceMeasurementSaved(BuildContext context, MeasurementSheetResult result, {required bool edited}) {
+  final m = result.measurement;
+  final unlinked = result.unlinkedPhotoId;
+  final saved = measurementSavedMessage(m, edited: edited);
+  if (unlinked == null) {
+    showSnack(context, saved);
+    return;
+  }
+  final photos = context.read<ProgressPhotoStore>();
+  showUndoSnack(
+    ScaffoldMessenger.of(context),
+    '$saved. Its photo was unlinked.',
+    undo: () async {
+      // A link made since (another photo picked) wins; a photo deleted
+      // since has nothing to link.
+      if (photos.photoForMeasurement(m.id) != null || photos.find(unlinked) == null) return;
+      await photos.linkMeasurement(m.id, unlinked);
+    },
+    failed: 'Couldn\'t link the photo again. Try again.',
+  );
+}
+
+/// Deletes [m] with the app's Undo snackbar ([showUndoSnack]: one look,
+/// 5 s or until dismissed with a screen reader on), whose Undo puts it back
+/// with its id, so a photo linked to it is linked again ("put it back
+/// exactly").
 Future<void> deleteMeasurementWithUndo(BuildContext context, BodyMeasurement m) async {
   final body = context.read<BodyStore>();
   final messenger = ScaffoldMessenger.of(context);
@@ -64,23 +100,13 @@ Future<void> deleteMeasurementWithUndo(BuildContext context, BodyMeasurement m) 
       ..showSnackBar(const SnackBar(content: Text('Couldn\'t delete the measurement. Try again.')));
     return;
   }
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(
-      content: Text('${m.kind.label} entry deleted'),
-      action: SnackBarAction(
-        label: 'Undo',
-        onPressed: () async {
-          try {
-            await body.restore(m);
-          } catch (e) {
-            debugPrint('Measures: undo failed: $e');
-            messenger.showSnackBar(
-                const SnackBar(content: Text('Couldn\'t put the measurement back.')));
-          }
-        },
-      ),
-    ));
+  if (!messenger.mounted) return;
+  showUndoSnack(
+    messenger,
+    '${m.kind.label} entry deleted',
+    undo: () => body.restore(m),
+    failed: 'Couldn\'t put the measurement back. Try again.',
+  );
 }
 
 /// The sheet's form. Public for the tests; open it with
@@ -210,6 +236,10 @@ class _MeasurementFormState extends State<MeasurementForm> {
     final body = context.read<BodyStore>();
     final photos = context.read<ProgressPhotoStore>();
     final nav = Navigator.of(context);
+    // The photo it was linked to as the sheet saves, for the Undo of its
+    // Remove photo.
+    final linkedBefore = widget.editing == null ? null : photos.photoForMeasurement(widget.editing!.id)?.id;
+    String? unlinked;
     setState(() => _saving = true);
     BodyMeasurement saved;
     try {
@@ -233,12 +263,13 @@ class _MeasurementFormState extends State<MeasurementForm> {
     if (_photoTouched && photos.canSave) {
       try {
         await photos.linkMeasurement(saved.id, _photoId);
+        if (_photoId == null && linkedBefore != null) unlinked = linkedBefore;
       } catch (e) {
         // The measurement is saved; only the photo link is missing.
         debugPrint('Measures: photo link failed: $e');
       }
     }
-    nav.pop(MeasurementSheetResult.saved(saved));
+    nav.pop(MeasurementSheetResult.saved(saved, unlinkedPhotoId: unlinked));
   }
 
   @override

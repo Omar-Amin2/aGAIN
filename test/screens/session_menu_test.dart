@@ -163,7 +163,7 @@ void main() {
       await openMenu(tester, 'Back Squat');
       await tester.tap(find.text('Reorder exercises'));
       await tester.pumpAndSettle();
-      expect(find.text('Drag by the handle.'), findsOneWidget);
+      expect(find.text('Drag by the handle, or hold a line.'), findsOneWidget);
 
       final handle = find.byIcon(Icons.drag_handle_rounded).last;
       await tester.timedDrag(handle, const Offset(0, -120), const Duration(milliseconds: 600));
@@ -212,7 +212,112 @@ void main() {
           reason: 'saved on close');
     });
 
-    testWidgets('Remove exercise asks first when it has sets, then deletes them', (tester) async {
+    testWidgets('a note cleared mid-workout comes back with Undo (UX round 1)', (tester) async {
+      final s = await pumpSession(tester);
+      await s.app.library.setDetails('seed-back-squat', notes: 'Safety pins on 6', isUnilateral: false, weakerSide: null);
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Notes: Safety pins on 6'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '');
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      expect(s.app.library.find('seed-back-squat')!.notes ?? '', isEmpty);
+      expect(find.text('Cleared the note for Back Squat'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(s.app.library.find('seed-back-squat')!.notes, 'Safety pins on 6');
+      expect(find.text('Safety pins on 6'), findsOneWidget, reason: 'the card shows it again');
+    });
+
+    testWidgets('Remove exercise and its Undo with a screen reader on throw nothing (UX round 1, verification)',
+        (tester) async {
+      // Found on the simulator: the cards under the reorder host's
+      // expanded Stack made flushSemantics throw (a null geometry) as a
+      // middle card went.
+      final semantics = tester.ensureSemantics();
+      RoutineExercise item(String id, int order) => RoutineExercise(
+            id: 'item-$order',
+            routineId: 'routine-legs',
+            exerciseId: id,
+            targetSets: 3,
+            targetReps: 10,
+            targetWeight: 20,
+            orderInRoutine: order,
+            restSeconds: 90,
+          );
+      await pumpSession(tester,
+          items: [
+            item('seed-back-squat', 0),
+            item('seed-leg-press', 1),
+            item('fedb-Dumbbell_Lunges', 2),
+          ],
+          size: const Size(402, 874),
+          librarySeed: bundledLibrary);
+      await tester.ensureVisible(find.byTooltip('Options for Leg Press'));
+      await tester.pumpAndSettle();
+      await openMenu(tester, 'Leg Press');
+      await tester.tap(find.text('Remove exercise'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(cards(tester), ['Back Squat', 'Dumbbell Lunges']);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(cards(tester), ['Back Squat', 'Leg Press', 'Dumbbell Lunges']);
+      semantics.dispose();
+    });
+
+    testWidgets('Remove exercise goes at once with Undo, which puts it back with its sets', (tester) async {
+      final s = await pumpSession(tester, items: twoExercises);
+      await tester.tap(find.text('Log set 1'));
+      await tester.pump();
+      s.rest.skip();
+      final logged = await s.app.sessions.getAllSets();
+      expect(logged, hasLength(1));
+      await openMenu(tester, 'Back Squat');
+      await tester.tap(find.text('Remove exercise'));
+      await tester.pumpAndSettle();
+      // No question first (owner feedback, UX round 1): Undo is the way back.
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(cards(tester), ['Leg Press']);
+      expect(find.text('Removed Back Squat and its 1 logged set'), findsOneWidget);
+      // Made real once the Undo goes (UX round 1 review): its set is kept.
+      expect(await s.app.sessions.getAllSets(), hasLength(1));
+
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(cards(tester), ['Back Squat', 'Leg Press'], reason: 'back at its place');
+      final back = await s.app.sessions.getAllSets();
+      expect(back.map((e) => e.toMap()), logged.map((e) => e.toMap()), reason: 'the same set, id and all');
+      final squat = s.controller.exercises.first;
+      expect(squat.sets.single.id, logged.single.id);
+      expect(find.text('Log set 2'), findsOneWidget, reason: 'its table as it was, set 2 next');
+
+      // With nothing logged it goes the same way.
+      await openMenu(tester, 'Leg Press');
+      await tester.tap(find.text('Remove exercise'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(cards(tester), ['Back Squat']);
+      expect(find.text('Removed Leg Press'), findsOneWidget);
+      // The snackbar times out: it stays removed.
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsNothing);
+      expect(cards(tester), ['Back Squat']);
+
+      // Its logged sets go once its Undo has.
+      await openMenu(tester, 'Back Squat');
+      await tester.tap(find.text('Remove exercise'));
+      await tester.pumpAndSettle();
+      expect(await s.app.sessions.getAllSets(), hasLength(1), reason: 'kept while Undo shows');
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(await s.app.sessions.getAllSets(), isEmpty, reason: 'deleted once it went');
+    });
+
+    testWidgets('minimised with the Undo up: the removal is made real, so Home reads the workout '
+        'without it (UX round 1 review)', (tester) async {
       final s = await pumpSession(tester, items: twoExercises);
       await tester.tap(find.text('Log set 1'));
       await tester.pump();
@@ -220,19 +325,13 @@ void main() {
       await openMenu(tester, 'Back Squat');
       await tester.tap(find.text('Remove exercise'));
       await tester.pumpAndSettle();
-      expect(find.text('Remove Back Squat?'), findsOneWidget);
-      expect(find.text('Its 1 logged set will be deleted.'), findsOneWidget);
-      await tester.tap(find.text('Remove'));
+      expect(await s.app.sessions.getAllSets(), hasLength(1));
+      await tester.tap(find.byTooltip('Minimise workout'));
       await tester.pumpAndSettle();
-      expect(cards(tester), ['Leg Press']);
+      expect(find.text('Removed Back Squat and its 1 logged set'), findsNothing);
       expect(await s.app.sessions.getAllSets(), isEmpty);
-
-      // With nothing logged, no question.
-      await openMenu(tester, 'Leg Press');
-      await tester.tap(find.text('Remove exercise'));
-      await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(cards(tester), isEmpty);
+      expect(s.app.history.setsFor(s.controller.session.id), isEmpty, reason: 'as Home reads it');
+      expect(s.controller.exercises.map((e) => e.exercise.name), ['Leg Press']);
     });
 
     testWidgets('Add exercise below puts the picked exercise right after the card', (tester) async {

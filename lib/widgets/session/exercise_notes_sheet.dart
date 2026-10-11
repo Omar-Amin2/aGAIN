@@ -13,7 +13,7 @@ import '../exercise_details_sheet.dart';
 
 /// The exercise's sticky note, edited mid-workout (H12): the card's note
 /// line and its ⋮ menu open it. It saves as the lifter types, as the
-/// details sheet does (LibraryStore), and shows next time too. A one-off
+/// exercise page's How to does (LibraryStore), and shows next time too. A one-off
 /// note for this workout only waits for P7's `workout_sessions.notes`.
 Future<void> showExerciseNotes(BuildContext context, Exercise exercise) => showGlassSheet<void>(
   context,
@@ -28,7 +28,7 @@ class _NotesSheet extends StatefulWidget {
   const _NotesSheet({required this.exerciseId, required this.onDetails});
   final String exerciseId;
 
-  /// Opens the full details sheet (single side, machine photo).
+  /// Opens the exercise's page on How to (single side, machine photo).
   final VoidCallback onDetails;
 
   @override
@@ -47,6 +47,9 @@ class _NotesSheetState extends State<_NotesSheet> {
   /// The notes as last saved (or loaded), trimmed.
   late String _saved;
 
+  /// The notes when the sheet opened: cleared, they come back with Undo.
+  late final String _opened;
+
   /// Saves in order, each on the exercise as stored when its turn comes,
   /// so a save never undoes a single-side change made meanwhile.
   Future<bool> _writes = Future.value(true);
@@ -56,6 +59,7 @@ class _NotesSheetState extends State<_NotesSheet> {
   void initState() {
     super.initState();
     _saved = _library.find(widget.exerciseId)?.notes ?? '';
+    _opened = _saved.trim();
     _text = TextEditingController(text: _saved)..addListener(_changed);
   }
 
@@ -73,6 +77,9 @@ class _NotesSheetState extends State<_NotesSheet> {
     final last = _text.text.trim() != _saved ? _save() : null;
     final name = _library.find(widget.exerciseId)?.name ?? 'this exercise';
     final messenger = _messenger;
+    if (_text.text.trim().isEmpty) {
+      offerClearedNoteUndo(messenger, _library, widget.exerciseId, before: _opened, saved: last ?? _writes);
+    }
     last?.then((ok) {
       if (!ok && messenger != null && messenger.mounted) {
         messenger.showSnackBar(SnackBar(content: Text('Couldn\'t save your notes for $name.')));

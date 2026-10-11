@@ -53,13 +53,20 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  /// The routine picked with "Change", and the newest finished workout
-  /// when it was picked: finishing another one brings the rotation back.
+  /// The routine picked with "Change", the newest finished workout when it
+  /// was picked, and the program running then: finishing another workout,
+  /// or starting (or ending) a program, brings the rotation back. A new
+  /// program then starts on its first day, as its start said (the merge's
+  /// review: a pick from before it had kept Up next on another day).
   String? _pickedId;
   String? _pickedAfter;
+  String? _pickedInProgram;
 
   NextWorkout? _upNext(RoutineStore routines, HistoryStore history, Set<String> withExercises,
       {required bool canChange}) {
+    // Another program running than at the pick: the pick goes for good, so
+    // ending that program doesn't bring it back either.
+    if (_pickedId != null && _pickedInProgram != routines.activeProgram?.id) _pickedId = null;
     final picked = canChange ? routines.find(_pickedId) : null;
     if (picked != null && withExercises.contains(picked.id) &&
         _pickedAfter == history.sessions.firstOrNull?.id) {
@@ -74,6 +81,7 @@ class _HomeScreenState extends State<HomeScreen> {
       sessions: history.sessions,
       now: DateTime.now(),
       activeProgramId: routines.activeProgram?.id,
+      programStartedAt: routines.activeProgram?.startedAt,
     );
   }
 
@@ -95,6 +103,7 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _pickedId = chosen.id;
       _pickedAfter = history.sessions.firstOrNull?.id;
+      _pickedInProgram = routines.activeProgram?.id;
     });
   }
 

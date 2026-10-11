@@ -598,6 +598,36 @@ class RemovedSet {
   bool get wasLogged => entries.isNotEmpty;
 }
 
+/// An exercise taken out of the workout
+/// ([ActiveSessionController.takeOutExercise]), kept so Undo can put it
+/// back exactly. Its sets stay in the database until its Undo has gone
+/// ([ActiveSessionController.commitRemoval]).
+class RemovedExercise {
+  RemovedExercise._({
+    required this.exercise,
+    required this.index,
+    required this.wasFocused,
+    required this.logOrder,
+    required this.focusBefore,
+  });
+
+  /// The exercise, its table and its sets as they were.
+  final SessionExercise exercise;
+
+  /// Its place in the workout.
+  final int index;
+
+  /// It had the set dock: it gets it back if it has a row to do.
+  final bool wasFocused;
+
+  /// When each of its sets was logged among the workout's, by id.
+  final Map<String, int> logOrder;
+  final Map<String, (SessionExercise, SetRowKey)> focusBefore;
+
+  /// Sets logged on it (both sides of a single-side set count once).
+  int get loggedSets => exercise.groups.length;
+}
+
 /// A routine exercise whose rest this workout changed ([session] differs
 /// from [routine], the item's as saved): offered at the finish, ticked,
 /// to save back to the routine (roadmap §3.9).
@@ -2147,11 +2177,29 @@ class ActiveSessionController extends ChangeNotifier {
     _changed(exercises);
   }
 
+  /// Exercises taken out whose Undo may still come ([takeOutExercise]):
+  /// their sets are still in the database, deleted by [commitRemoval] or
+  /// the finish. If the app closes first, the workout comes back with them
+  /// (at the end, as sets its tables don't know of): never lost.
+  final _removals = <RemovedExercise>[];
+
   /// Takes [e] out of the workout (its card's ⋮ menu, H10), with the sets
-  /// it has: they are deleted. The screen confirms first when there are
-  /// any. Shown at once; if the delete fails it comes back, as the
-  /// database has it, and the message says so. Null when it went.
+  /// it has: they are deleted. Shown at once; if the delete fails it comes
+  /// back, as the database has it, and the message says so. Null when it
+  /// went. [takeOutExercise] is the same with an Undo to keep.
   Future<String?> removeExercise(SessionExercise e) async {
+    final removed = takeOutExercise(e);
+    return removed == null ? null : commitRemoval(removed);
+  }
+
+  /// Takes [e] out of the workout at once, in memory: its sets stay in the
+  /// database until [commitRemoval] (its Undo has gone), so Undo
+  /// ([restoreExercise]) puts it back exactly with nothing to write and
+  /// nothing that can fail: its place, its table as it was (rows, types,
+  /// values set, rest, plan), its sets, and the order they were logged in.
+  /// Nothing is re-inserted under an id once deleted (P9's sync: a delete
+  /// is final). Null when it isn't in the workout.
+  RemovedExercise? takeOutExercise(SessionExercise e) {
     final at = exercises.indexOf(e);
     if (at < 0) return null;
     final wasFocused = identical(focusedExercise, e);
@@ -2164,23 +2212,87 @@ class ActiveSessionController extends ChangeNotifier {
     }
     _changed([focusedExercise]);
     _saveLayout();
-    if (e.sets.isEmpty) return null;
+    final logOrder = <String, int>{};
+    final focusBefore = <String, (SessionExercise, SetRowKey)>{};
+    for (final s in e.sets) {
+      if (_logOrder.remove(s.id) case final order?) logOrder[s.id] = order;
+      if (_focusBefore.remove(s.id) case final before?) focusBefore[s.id] = before;
+    }
+    final result = RemovedExercise._(
+      exercise: e,
+      index: at,
+      wasFocused: wasFocused,
+      logOrder: logOrder,
+      focusBefore: focusBefore,
+    );
+    _removals.add(result);
+    return result;
+  }
+
+  /// Makes [removed] real once its Undo has gone (the snackbar timed out,
+  /// was swiped or replaced; the workout minimised): its sets are deleted.
+  /// If that fails it comes back, as the database has it, and the message
+  /// says so. Null when done, or when there was nothing left to do (put
+  /// back, or already deleted).
+  Future<String?> commitRemoval(RemovedExercise removed) async {
+    if (!_removals.remove(removed)) return null;
+    final e = removed.exercise;
     final ids = [for (final s in e.sets) s.id];
+    if (ids.isEmpty) return null;
     try {
       await _track(() => _repo.deleteSets(ids, const []));
-      for (final id in ids) {
-        _logOrder.remove(id);
-        _focusBefore.remove(id);
-      }
       return null;
     } catch (_) {
       if (_disposed || _closed) return 'Couldn\'t remove ${e.exercise.name}.';
-      exercises.insert(math.min(at, exercises.length), e);
-      listRevision++;
-      _changed([e]);
-      _saveLayout();
+      _putBack(removed);
       return 'Couldn\'t remove ${e.exercise.name}. Please try again.';
     }
+  }
+
+  /// Every removal still waiting, made real (the finish: none of their sets
+  /// is saved with the workout; minimising: Home reads the workout as it
+  /// is). One that fails comes back, and is saved.
+  Future<void> commitRemovals() async {
+    for (final r in [..._removals]) {
+      await commitRemoval(r);
+    }
+  }
+
+  /// Puts back an exercise [takeOutExercise] took out (Undo): at its old
+  /// place (the end, if exercises before it have gone since), its table as
+  /// it was, its sets with their log order; nothing to write, as they were
+  /// never deleted. The same exercise added again since, with nothing
+  /// logged on it, gives way to it; with sets logged on it, the Undo is
+  /// refused (two tables of one exercise). Returns an error message, or
+  /// null.
+  Future<String?> restoreExercise(RemovedExercise removed) async {
+    final e = removed.exercise;
+    if (_closed || _disposed) return 'The workout has closed.';
+    if (exercises.contains(e) || !_removals.contains(removed)) return null;
+    final again = exercises.where((x) => x.exercise.id == e.exercise.id).firstOrNull;
+    if (again != null) {
+      if (again.sets.isNotEmpty) return '${e.exercise.name} is in the workout again.';
+      // The focus, if it had it, follows (the getter's fallback).
+      exercises.remove(again);
+      listRevision++;
+    }
+    _removals.remove(removed);
+    _putBack(removed);
+    return null;
+  }
+
+  /// The in-memory part of [restoreExercise], also used when a delete
+  /// fails.
+  void _putBack(RemovedExercise r) {
+    final e = r.exercise;
+    if (exercises.contains(e)) return;
+    exercises.insert(math.min(r.index, exercises.length), e);
+    listRevision++;
+    _logOrder.addAll(r.logOrder);
+    _focusBefore.addAll(r.focusBefore);
+    if (r.wasFocused && _hasPending(e)) _setFocus(e);
+    _changed([e, focusedExercise]);
+    _saveLayout();
   }
 
   /// Moves the exercise at [from] to [to] (indexes in [exercises] after the
@@ -3011,6 +3123,8 @@ class ActiveSessionController extends ChangeNotifier {
     if (_closed) return false;
     // A set still being written decides whether there is anything to save.
     await _settle();
+    // An exercise taken out, its Undo still up: its sets aren't saved.
+    await commitRemovals();
     if (!hasEntries) {
       await _repo.deleteSession(_session.id);
       _closed = true;
@@ -3049,6 +3163,8 @@ class ActiveSessionController extends ChangeNotifier {
   Future<void> discard() async {
     if (_closed) return;
     await _settle();
+    // Their sets go with the workout's.
+    _removals.clear();
     await _repo.deleteSession(_session.id);
     _closed = true;
     _clearLayout();

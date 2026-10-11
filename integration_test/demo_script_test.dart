@@ -182,9 +182,9 @@ void main() {
       expect(find.widgetWithText(Tab, 'Exercises'), findsOneWidget);
       if (_ios) {
         expect(find.byType(FloatingActionButton), findsNothing);
-        expect(find.byTooltip('New routine'), findsOneWidget);
+        expect(find.byTooltip('New routine, program or folder'), findsOneWidget);
       } else {
-        expect(find.widgetWithText(FloatingActionButton, 'New routine'), findsOneWidget);
+        expect(find.widgetWithText(FloatingActionButton, 'New'), findsOneWidget);
       }
       // H15's sections: the demo's "Upper body" folder (Push and Pull),
       // then "My routines" (Leg Day; the demo lifter runs no program), each
@@ -426,14 +426,14 @@ void main() {
       await _back();
     });
 
-    await _step('Add photo: ${_ios ? 'CupertinoActionSheet' : 'SimpleDialog'} chooser (FAB.extended on Android)',
+    await _step('Add photo: ${_ios ? 'glass sheet with its X' : 'SimpleDialog'} chooser (FAB.extended on Android)',
         () async {
       await _drawerItem('Progress photos');
       await _waitFor(find.byType(ProgressPhotosScreen));
       if (_ios) {
         await _tap(find.byTooltip('Add photos'));
-        expect(find.byType(CupertinoActionSheet), findsOneWidget);
-        await _tap(find.text('Cancel'));
+        expect(find.byWidgetPredicate((w) => w is ChooserSheet), findsOneWidget);
+        await _tap(find.byTooltip('Close'));
       } else {
         await _tap(find.widgetWithText(FloatingActionButton, 'Add photos'));
         expect(find.byType(SimpleDialog), findsOneWidget);

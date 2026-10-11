@@ -1009,6 +1009,7 @@ Future<SessionHarness> pumpSession(
   Future<void> Function(AppHarness app)? beforeStart,
   OpenedFiles? openedFiles,
   LibrarySeed librarySeed = LibrarySeed.empty,
+  DemoService? demos,
 }) async {
   final app = await pumpApp(tester,
       prefs: {
@@ -1019,7 +1020,8 @@ Future<SessionHarness> pumpSession(
       seed: seed,
       sessionRepository: sessionRepository,
       openedFiles: openedFiles,
-      librarySeed: librarySeed);
+      librarySeed: librarySeed,
+      demos: demos);
   Routine? run;
   if (!freeform) {
     run = routine ?? testRoutine;

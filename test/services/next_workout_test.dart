@@ -228,6 +228,38 @@ void main() {
           reason: "no own routine to start: its days rotate in the list's order (C follows A)");
     });
 
+    test('only workouts finished since the program started count (UX round 1 verification, option a)', () {
+      // Its days were the lifter's routines, done before it started: day 0
+      // first, in the order set, whatever was done last before.
+      final started = now.subtract(const Duration(days: 1));
+      NextWorkout? since(List<WorkoutSession> sessions) => NextWorkout.resolve(
+            routines: all,
+            withExercises: {for (final r in all) r.id},
+            sessions: sessions,
+            now: now,
+            activeProgramId: 'p',
+            programStartedAt: started,
+          );
+      expect(since([done(a, daysAgo: 4), done(b, daysAgo: 2)])!.routine, a,
+          reason: 'both before the start');
+      expect(inProgram([done(a, daysAgo: 4), done(b, daysAgo: 2)])!.routine, c,
+          reason: 'without a start, everything counts');
+      expect(since([done(b, daysAgo: 2), done(a, daysAgo: 0.5)])!.routine, b, reason: 'A after the start');
+      // Started before the program, finished after it: done in it.
+      final across = WorkoutSession(
+        id: 'across',
+        date: started.subtract(const Duration(minutes: 30)),
+        durationSeconds: 3600,
+        routineId: 'b',
+        finishedAt: started.add(const Duration(minutes: 30)),
+      );
+      expect(since([done(a, daysAgo: 3), across])!.routine, c);
+      expect(
+          NextWorkout.programDay(
+              days: [a, b, c], withExercises: {'a', 'b', 'c'}, sessions: [done(a, daysAgo: 2)], since: started),
+          a);
+    });
+
     test('programDay alone', () {
       expect(
           NextWorkout.programDay(days: [b, a], withExercises: {'a', 'b'}, sessions: [done(b, daysAgo: 1)]),

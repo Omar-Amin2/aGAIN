@@ -78,4 +78,12 @@ class GoalStore extends ChangeNotifier {
     await _repo.delete(id);
     await load();
   }
+
+  /// Puts back a goal [delete] removed (Undo): the same row, id and all.
+  /// Nothing happens when it is back already.
+  Future<void> restore(Goal goal) async {
+    if (_goals.any((g) => g.id == goal.id)) return;
+    await _repo.insert(goal);
+    await load();
+  }
 }

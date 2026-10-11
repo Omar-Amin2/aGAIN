@@ -62,7 +62,7 @@ Future<void> _add(WidgetTester tester, List<String> names) async {
 }
 
 final _list = find.descendant(
-    of: find.byType(ReorderableListView), matching: find.byType(Scrollable)).first;
+    of: find.byKey(RoutineBuilderScreen.listKey), matching: find.byType(Scrollable)).first;
 
 void main() {
   // Real glyph widths: with the test font the cards' tag rows overflow.

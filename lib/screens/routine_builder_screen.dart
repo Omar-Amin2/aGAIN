@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 
@@ -7,6 +8,7 @@ import '../models/exercise.dart';
 import '../models/feature.dart';
 import '../models/routine.dart';
 import '../services/demo_service.dart';
+import '../services/routine_sections.dart' show RoutineNames;
 import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/routine_item_draft.dart';
@@ -23,28 +25,57 @@ import '../widgets/adaptive.dart' show AppIcons;
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/custom_exercise_actions.dart' show ExerciseHolder, ExerciseHolderScope;
+import '../widgets/exercise_reorder.dart';
 import '../widgets/feature_gate.dart';
 import '../widgets/glass.dart';
+import '../widgets/routine_actions.dart';
 import '../widgets/routine_builder/routine_exercise_card.dart';
 import '../widgets/routine_builder/routine_rest.dart';
+import '../widgets/undo_snack.dart';
 import 'exercise_library_screen.dart';
 
 /// Opens the builder on [routine], or on a new routine when null: the
-/// named route [AppRoutes.routineBuilder] with `{'routine': routine}`.
-Future<void> openRoutineBuilder(BuildContext context, {Routine? routine}) =>
-    Navigator.of(context).pushNamed(AppRoutes.routineBuilder, arguments: {'routine': routine});
+/// named route [AppRoutes.routineBuilder] with `{'routine': routine}`. A
+/// new routine is called [name] until the lifter names it ("Day 3" from
+/// the program editor), else "Routine N" ([RoutineNames.suggest]).
+Future<void> openRoutineBuilder(BuildContext context, {Routine? routine, String? name}) =>
+    Navigator.of(context).pushNamed(AppRoutes.routineBuilder,
+        arguments: {'routine': routine, 'name': ?name});
 
 /// Screen 5: name a routine, add exercises, set targets, attach photos.
 ///
+/// The name is the title at the top, plainly editable (a pencil beside it,
+/// Hevy's "Routine title"): a new routine starts as "Routine 3" with the
+/// field focused and the name selected, so the first thing typed names it.
+///
 /// Each exercise is the workout's card without ✓ or PREVIOUS
 /// ([RoutineExerciseCard], hevy-reference H16), with its rest row opening
-/// the per-set rest sheet (roadmap §3.8). The routine's own rest is under
+/// the per-set rest sheet (roadmap §3.8).
+///
+/// "Add exercises" is at the top as well as under the list (owner feedback,
+/// UX round 1): the bar's + is always in reach, however long the routine,
+/// and the Exercises heading has one under the name. Exercises picked from
+/// the top go at the end, as from the bottom (Hevy), and the first of them
+/// scrolls into view. Removing an exercise or a set says so with Undo, which
+/// puts it back where it was. A long press on a card's header, or a drag on
+/// its handle, turns the cards into one line each to move it
+/// ([ExerciseReorderHost]). The routine's own rest is under
 /// the list ([RoutineRestPanel]): "Rest for new exercises" with Apply to
 /// all, or a Beginner's "Rest between sets". There is no "One for all /
 /// Per exercise" mode any more: it overwrote each exercise's rest.
 class RoutineBuilderScreen extends StatefulWidget {
-  const RoutineBuilderScreen({super.key, this.routine});
+  const RoutineBuilderScreen({super.key, this.routine, this.suggestedName});
   final Routine? routine;
+
+  /// The Exercises heading's "Add exercises" (for tests).
+  static const addTopKey = ValueKey('builder-add-top');
+
+  /// The list of cards (for tests).
+  static const listKey = ValueKey('builder-list');
+
+  /// A new routine's name until the lifter changes it; "Routine N" when
+  /// null.
+  final String? suggestedName;
 
   @override
   State<RoutineBuilderScreen> createState() => _RoutineBuilderScreenState();
@@ -55,6 +86,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
 
   final _form = GlobalKey<FormState>();
   final _nameKey = GlobalKey();
+  final _nameFocus = FocusNode();
   final _saveBarKey = GlobalKey();
   final _scroll = ScrollController();
   late final TextEditingController _name;
@@ -80,6 +112,14 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
   /// The exercise whose removed set the snackbar's Undo puts back.
   RoutineItemDraft? _undoFor;
 
+  /// Exercises removed while their Undo shows: kept whole (rows, rest,
+  /// edits) until it closes, then let go.
+  final Set<RoutineItemDraft> _removed = {};
+
+  /// This screen's Undo (a set or an exercise): it goes with the screen,
+  /// as it would put something back into a routine no longer open.
+  final _undo = ScreenUndo();
+
   /// Exercises a Beginner's "Rest between sets" found resting a time of
   /// their own after each set (a starter program's 1:00 on the crunch):
   /// it leaves them, even when it passes through their time on the way
@@ -93,7 +133,13 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     super.initState();
     final training = context.read<TrainingProfile>();
     _unit = context.read<SettingsController>().unit;
-    _name = TextEditingController(text: widget.routine?.name ?? '');
+    final name = widget.routine?.name ??
+        widget.suggestedName ??
+        RoutineNames.suggest(
+            'Routine', [for (final r in context.read<RoutineStore>().routines) r.name]);
+    _name = TextEditingController(text: name);
+    // A new routine's name is selected, so typing replaces it.
+    if (!_isEdit) _name.selection = TextSelection(baseOffset: 0, extentOffset: name.length);
     final items = _isEdit ? context.read<RoutineStore>().itemsFor(widget.routine!.id) : const [];
     for (final i in items) {
       _track(RoutineItemDraft(i));
@@ -108,13 +154,21 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
 
   @override
   void dispose() {
+    // Left some way other than Save, Discard or Delete, which take it away
+    // before they pop.
+    _undo.disposeLater();
     _name.dispose();
+    _nameFocus.dispose();
     _scroll.dispose();
     for (final d in _drafts) {
       d
         ..removeListener(_edited)
         ..dispose();
     }
+    for (final d in _removed) {
+      d.dispose();
+    }
+    _removed.clear();
     super.dispose();
   }
 
@@ -131,31 +185,39 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     }
   }
 
-  /// A snackbar just above the Save button, which sits at the bottom of
-  /// the body where a floating snackbar would cover it. [undo] adds Undo,
-  /// which puts something back into [of]: removing that exercise takes the
-  /// snackbar away, and an Undo for an exercise no longer here does
-  /// nothing.
-  void _notice(String message, {VoidCallback? undo, RoutineItemDraft? of, bool problem = false}) {
+  /// Clear of the Save button, which sits at the bottom of the body where
+  /// a floating snackbar would cover it.
+  EdgeInsets _aboveSave() {
     final bar = _saveBarKey.currentContext?.findRenderObject();
     final saveHeight = bar is RenderBox && bar.hasSize ? bar.size.height : 0.0;
+    return EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, saveHeight + AppSpacing.sm);
+  }
+
+  /// A snackbar just above the Save button. [undo] adds Undo
+  /// ([showUndoSnack]), which puts something back into [of]: removing that
+  /// exercise replaces the snackbar with its own, and an Undo for an
+  /// exercise no longer here does nothing.
+  void _notice(String message, {VoidCallback? undo, RoutineItemDraft? of, bool problem = false}) {
     _problemShown = problem;
     _undoFor = undo == null ? null : of;
-    ScaffoldMessenger.of(context)
+    final messenger = ScaffoldMessenger.of(context);
+    if (undo != null) {
+      _showUndo(messenger, message, () {
+        if (of == null || _drafts.contains(of)) undo();
+      });
+      return;
+    }
+    messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-        margin: EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, saveHeight + AppSpacing.sm),
-        action: undo == null
-            ? null
-            : SnackBarAction(
-                label: 'Undo',
-                onPressed: () {
-                  if (of == null || _drafts.contains(of)) undo();
-                },
-              ),
-      ));
+      ..showSnackBar(SnackBar(content: Text(message), margin: _aboveSave()));
+  }
+
+  /// [message] with Undo above Save, gone with the screen.
+  void _showUndo(ScaffoldMessengerState messenger, String message, VoidCallback undo,
+      {VoidCallback? commit}) {
+    _undo.show(messenger, message, margin: _aboveSave(), undo: () {
+      if (mounted) undo();
+    }, commit: commit);
   }
 
   /// What the routine's rest shows: Settings' time for other exercises
@@ -169,7 +231,10 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     return _restFollowsSettings ? training.restFor(exercise) : _routineRest;
   }
 
-  Future<void> _addExercises() async {
+  /// Picks exercises to add at the end (Hevy's place for them, from the
+  /// top or the bottom). From the top ([reveal]) the first of them scrolls
+  /// into view: the end may be screens away.
+  Future<void> _addExercises({bool reveal = false}) async {
     final picked = await pickExercises(
       context,
       alreadyAdded: _drafts.map((d) => d.exerciseId).toSet(),
@@ -184,6 +249,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     final level = training.effectiveLevel;
     final advancedTargets = training.isOn(Feature.builderAdvanced);
     final history = context.read<HistoryStore>();
+    final first = _drafts.length;
     setState(() {
       _dirty = true;
       for (final e in picked) {
@@ -202,22 +268,58 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
         _track(RoutineItemDraft(item, isNew: true));
       }
     });
+    if (reveal && first < _drafts.length) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (mounted && first < _drafts.length) await _reveal(_drafts[first].cardKey, first);
+    }
   }
 
+  /// Takes [d] out, with Undo: it comes back where it was, rows, rest and
+  /// edits and all (the draft is kept until the snackbar closes).
   void _remove(RoutineItemDraft d) {
+    final at = _drafts.indexOf(d);
+    if (at < 0) return;
+    final ownRest = _ownRest.contains(d);
+    final name = context.read<LibraryStore>().find(d.exerciseId)?.name ?? 'Exercise';
+    final messenger = ScaffoldMessenger.of(context);
     setState(() {
-      _drafts.remove(d);
+      _drafts.removeAt(at);
       _ownRest.remove(d);
       _dirty = true;
     });
-    // Its Undo would put a set back into an exercise that is gone.
-    if (_undoFor == d) {
-      _undoFor = null;
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    }
+    // Its set's Undo would put a set back into an exercise that is gone.
+    if (_undoFor == d) _undoFor = null;
+    _problemShown = false;
     d.removeListener(_edited);
-    // Its card goes with this frame; the draft after it.
-    WidgetsBinding.instance.addPostFrameCallback((_) => d.dispose());
+    _removed.add(d);
+    _showUndo(
+      messenger,
+      'Removed $name',
+      () {
+        if (!_removed.remove(d)) return;
+        setState(() {
+          _drafts.insert(at.clamp(0, _drafts.length), d);
+          if (ownRest) _ownRest.add(d);
+          _dirty = true;
+        });
+        d.addListener(_edited);
+        SemanticsService.sendAnnouncement(View.of(context), '$name is back', Directionality.of(context));
+      },
+      // Its card went with the frame it was removed in; the draft now.
+      commit: () {
+        if (_removed.remove(d)) d.dispose();
+      },
+    );
+  }
+
+  /// Moves the exercise at [from] to [to] (a drag, or a screen reader's or
+  /// keyboard's Move).
+  void _move(int from, int to) {
+    if (from == to || from < 0 || from >= _drafts.length) return;
+    setState(() {
+      _drafts.insert(to.clamp(0, _drafts.length - 1), _drafts.removeAt(from));
+      _dirty = true;
+    });
   }
 
   /// Whether [d] rests a time of its own after each set rather than the
@@ -304,6 +406,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
       await store.save(routine, items);
       demos.prefetch(items.map((i) => library.find(i.exerciseId)).whereType<Exercise>());
       _dirty = false;
+      _undo.dismiss();
       nav.pop();
     } catch (_) {
       if (mounted) _notice('Couldn\'t save the routine.');
@@ -344,22 +447,31 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     }
   }
 
+  /// The pencil beside the name: the field, focused, its name selected.
+  void _editName() {
+    _nameFocus.requestFocus();
+    _name.selection = TextSelection(baseOffset: 0, extentOffset: _name.text.length);
+  }
+
+  /// Delete, with Undo on the screen underneath rather than a confirm
+  /// ([deleteRoutineWithUndo]): its workouts stay, and Undo brings the
+  /// routine back as it was saved (edits not saved here go with it).
   Future<void> _delete() async {
-    final ok = await confirmDialog(
-      context,
-      title: 'Delete routine?',
-      message: 'Past workouts stay in your history.',
-    );
-    if (!ok || !mounted) return;
     final store = context.read<RoutineStore>();
+    final routine = store.find(widget.routine!.id) ?? widget.routine!;
+    final messenger = ScaffoldMessenger.of(context);
     final nav = Navigator.of(context);
-    await store.delete(widget.routine!.id);
     _dirty = false;
+    _undo.dismiss();
+    // It leaves the list at once; the builder closes over it.
+    final deleting = deleteRoutineWithUndo(context, routine, messenger: messenger);
     nav.pop();
+    await deleting;
   }
 
   Future<void> _maybeLeave() async {
     if (!_dirty) {
+      _undo.dismiss();
       Navigator.of(context).pop();
       return;
     }
@@ -371,6 +483,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     );
     if (discard && mounted) {
       _dirty = false;
+      _undo.dismiss();
       Navigator.of(context).pop();
     }
   }
@@ -387,6 +500,88 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     final beginner = !context.feature(Feature.restControls);
     final shownRest = _shownRest(training);
     final bigLifts = training.restCompoundSeconds;
+    final p = context.palette;
+    final header = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextFormField(
+          key: _nameKey,
+          controller: _name,
+          focusNode: _nameFocus,
+          // A new routine asks for its name first.
+          autofocus: !_isEdit,
+          textCapitalization: TextCapitalization.sentences,
+          textInputAction: TextInputAction.done,
+          onChanged: (_) => _edited(),
+          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+          decoration: InputDecoration(
+            labelText: 'Routine name',
+            hintText: 'e.g. Push Day',
+            suffixIcon: IconButton(
+              tooltip: 'Rename routine',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: _editName,
+            ),
+          ),
+          validator: (v) => Validators.required(v, 'Name'),
+        ),
+        SectionLabel(
+          'Exercises (${_drafts.length})',
+          // Add at the top too, under the routine's name (owner feedback):
+          // with none yet, the button under the list is right here anyway.
+          trailing: _drafts.isEmpty
+              ? null
+              // "+ Add" beside "Exercises (3)": the heading says what.
+              : Semantics(
+                  button: true,
+                  label: 'Add exercises',
+                  excludeSemantics: true,
+                  onTap: () => _addExercises(reveal: true),
+                  child: TextButton.icon(
+                    key: RoutineBuilderScreen.addTopKey,
+                    style: TextButton.styleFrom(
+                      foregroundColor: p.accentText,
+                      minimumSize: const Size(48, 48),
+                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                    ),
+                    onPressed: () => _addExercises(reveal: true),
+                    icon: const Icon(Icons.add_rounded, size: 20),
+                    label: const Text('Add', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                  ),
+                ),
+        ),
+        if (_drafts.length > 1)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(AppSpacing.cardInset, 0, AppSpacing.cardInset, AppSpacing.sm),
+            child: Text('Hold a card, or drag its handle, to reorder.',
+                style: TextStyle(color: p.textSecondary, fontSize: 12.5)),
+          ),
+      ],
+    );
+    final footer = Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          GlassButton(
+            label: 'Add exercises',
+            icon: Icons.add_rounded,
+            expand: true,
+            onPressed: _addExercises,
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          RoutineRestPanel(
+            seconds: shownRest,
+            beginner: beginner,
+            exercises: _drafts.length,
+            ownRest: beginner ? _drafts.where((d) => _keepsOwnRest(d, shownRest)).length : 0,
+            bigLiftSeconds: _restFollowsSettings && bigLifts != shownRest ? bigLifts : null,
+            onChanged: (v) => _routineRestChanged(v, beginner: beginner),
+            onApplyAll: beginner ? null : () => _applyToAll(shownRest),
+          ),
+        ],
+      ),
+    );
     return PopScope(
       // Always intercept back; _maybeLeave pops directly when nothing changed.
       canPop: false,
@@ -401,11 +596,17 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
         appBar: AppBar(
           title: Text(_isEdit ? 'Edit routine' : 'New routine'),
           actions: [
+            // Always in reach, however far down the list is scrolled.
+            IconButton(
+              icon: Icon(AppIcons.add),
+              tooltip: 'Add exercises',
+              onPressed: () => _addExercises(reveal: true),
+            ),
             if (_isEdit)
               IconButton(
                 icon: Icon(AppIcons.delete),
                 tooltip: 'Delete routine',
-                color: context.palette.dangerText,
+                color: p.dangerText,
                 onPressed: _delete,
               ),
             const SizedBox(width: AppSpacing.xs),
@@ -416,90 +617,76 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
           child: Column(
             children: [
               Expanded(
-                child: ReorderableListView.builder(
-                  scrollController: _scroll,
-                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                  // Top inset leaves room for the name field's floating label.
-                  padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.xl),
-                  buildDefaultDragHandles: false,
-                  header: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      TextFormField(
-                        key: _nameKey,
-                        controller: _name,
-                        textCapitalization: TextCapitalization.sentences,
-                        onChanged: (_) => _edited(),
-                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-                        decoration: const InputDecoration(
-                          labelText: 'Routine name',
-                          hintText: 'e.g. Push Day',
-                        ),
-                        validator: (v) => Validators.required(v, 'Name'),
+                child: ExerciseReorderHost(
+                  entries: [
+                    for (final d in _drafts)
+                      ReorderEntry(
+                        key: d.key,
+                        // One the library no longer has keeps its place.
+                        exercise: library.find(d.exerciseId) ??
+                            Exercise(id: d.exerciseId, name: 'Exercise', muscleGroup: '', equipmentType: ''),
+                        detail: _setsLabel(d),
                       ),
-                      SectionLabel(
-                        'Exercises (${_drafts.length})',
-                        trailing: _drafts.length > 1
-                            ? Text('Drag to reorder',
-                                style: TextStyle(color: context.palette.textTertiary, fontSize: 12))
-                            : null,
+                  ],
+                  onMove: _move,
+                  onSettled: (i) {
+                    if (i < _drafts.length) _reveal(_drafts[i].cardKey, i);
+                  },
+                  // The name and the rest panel stay built off screen, as
+                  // the cards between them come and go: a check made with the
+                  // name scrolled away still shows on it.
+                  child: CustomScrollView(
+                    key: RoutineBuilderScreen.listKey,
+                    controller: _scroll,
+                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                    slivers: [
+                      SliverPadding(
+                        // Top inset leaves room for the name field's floating label.
+                        padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, 0),
+                        sliver: SliverToBoxAdapter(child: header),
+                      ),
+                      SliverPadding(
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                        sliver: SliverList.builder(
+                          itemCount: _drafts.length,
+                          findChildIndexCallback: (key) {
+                            final i = _drafts.indexWhere((d) => d.key == key);
+                            return i < 0 ? null : i;
+                          },
+                          itemBuilder: (context, i) {
+                            final d = _drafts[i];
+                            final exercise = library.find(d.exerciseId);
+                            return Padding(
+                              key: d.key,
+                              padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                              child: exercise == null
+                                  ? SizedBox.shrink(key: d.cardKey)
+                                  // A screen reader's Move up / Move down, as a
+                                  // reorderable list's item has them.
+                                  : Semantics(
+                                      container: true,
+                                      customSemanticsActions: ReorderActions.of(context, d.key),
+                                      child: RoutineExerciseCard(
+                                        key: d.cardKey,
+                                        draft: d,
+                                        exercise: exercise,
+                                        unit: _unit,
+                                        routineRest: shownRest,
+                                        keepsOwnRest: beginner && _keepsOwnRest(d, shownRest),
+                                        onRemove: () => _remove(d),
+                                        onNotice: _notice,
+                                      ),
+                                    ),
+                            );
+                          },
+                        ),
+                      ),
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.xl),
+                        sliver: SliverToBoxAdapter(child: footer),
                       ),
                     ],
                   ),
-                  footer: Padding(
-                    padding: const EdgeInsets.only(top: AppSpacing.sm),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        GlassButton(
-                          label: 'Add exercises',
-                          icon: Icons.add_rounded,
-                          expand: true,
-                          onPressed: _addExercises,
-                        ),
-                        const SizedBox(height: AppSpacing.lg),
-                        RoutineRestPanel(
-                          seconds: shownRest,
-                          beginner: beginner,
-                          exercises: _drafts.length,
-                          ownRest: beginner
-                              ? _drafts.where((d) => _keepsOwnRest(d, shownRest)).length
-                              : 0,
-                          bigLiftSeconds:
-                              _restFollowsSettings && bigLifts != shownRest ? bigLifts : null,
-                          onChanged: (v) => _routineRestChanged(v, beginner: beginner),
-                          onApplyAll: beginner ? null : () => _applyToAll(shownRest),
-                        ),
-                      ],
-                    ),
-                  ),
-                  itemCount: _drafts.length,
-                  onReorderItem: (from, to) => setState(() {
-                    _drafts.insert(to, _drafts.removeAt(from));
-                    _dirty = true;
-                  }),
-                  itemBuilder: (context, i) {
-                    final d = _drafts[i];
-                    final exercise = library.find(d.exerciseId);
-                    return Padding(
-                      key: d.key,
-                      padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                      child: exercise == null
-                          ? SizedBox.shrink(key: d.cardKey)
-                          : RoutineExerciseCard(
-                              key: d.cardKey,
-                              index: i,
-                              draft: d,
-                              exercise: exercise,
-                              unit: _unit,
-                              routineRest: shownRest,
-                              keepsOwnRest: beginner && _keepsOwnRest(d, shownRest),
-                              onRemove: () => _remove(d),
-                              onNotice: _notice,
-                            ),
-                    );
-                  },
                 ),
               ),
             ],
@@ -519,4 +706,8 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
       ),
     );
   }
+
+  /// "3 sets", or "2 warm-ups · 3 sets": the line's detail while moving.
+  static String _setsLabel(RoutineItemDraft d) =>
+      d.warmupSets == 0 ? plural(d.sets, 'set') : '${plural(d.warmupSets, 'warm-up')} · ${plural(d.sets, 'set')}';
 }

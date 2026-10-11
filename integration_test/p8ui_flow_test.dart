@@ -50,10 +50,13 @@ import 'package:workout_tracker/state/body_store.dart';
 import 'package:workout_tracker/state/progress_photo_store.dart';
 import 'package:workout_tracker/state/rest_store.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
+import 'package:workout_tracker/widgets/exercise_thumb.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
+import 'package:workout_tracker/widgets/glass_sheet.dart';
 import 'package:workout_tracker/widgets/main_drawer.dart';
 import 'package:workout_tracker/widgets/measurement_sheet.dart';
 import 'package:workout_tracker/widgets/muscle_map.dart';
+import 'package:workout_tracker/widgets/muscle_pictogram.dart';
 
 const _shots = bool.fromEnvironment('P8UI_SHOTS');
 
@@ -223,6 +226,20 @@ Future<void> _pass(String mode) async {
     expect(find.text('86.5 cm'), findsWidgets);
     await _shot('${mode}_02_measures_waist');
     await _tap(find.widgetWithText(ChoiceChip, 'Body weight'));
+    // The merge of main into ux1: a swiped entry's Undo is the app's one
+    // (UX round 1's showUndoSnack). Undo puts the weigh-in back.
+    final row = find.byKey(ValueKey(latest.id));
+    await _t.ensureVisible(row);
+    await _settle();
+    await _t.drag(row, const Offset(-500, 0));
+    await _settle();
+    await _waitFor(find.text('Body weight entry deleted'));
+    expect(body.find(latest.id), isNull);
+    expect(find.widgetWithText(SnackBarAction, 'Undo'), findsOneWidget);
+    await _shot('${mode}_02b_measures_delete_undo');
+    await _tapInPlace(find.text('Undo'));
+    await _waitFor(row);
+    expect(body.find(latest.id)!.value, latest.value);
   });
 
   await _step('$mode: the Log measurement sheet, closed unsaved', () async {
@@ -241,7 +258,9 @@ Future<void> _pass(String mode) async {
     FocusManager.instance.primaryFocus?.unfocus();
     await _settle();
     await _shot('${mode}_03_add_sheet');
-    await _back();
+    // Closed by its X (UX round 1's on every sheet).
+    expect(find.byType(SheetCloseButton), findsOneWidget);
+    await _tapInPlace(find.byTooltip('Close'));
     await _waitGone(find.byType(MeasurementForm));
     expect(body.measurements.length, count, reason: 'nothing logged');
     await _back();
@@ -318,6 +337,13 @@ Future<void> _pass(String mode) async {
     await _shot('${mode}_10_detail_summary_chart');
     await _scrollTo(find.text('Personal records'), detail, alignment: 0.05);
     await _shot('${mode}_11_detail_records');
+    // How records are counted: a glass sheet with the X since the merge.
+    await _tapInPlace(find.byTooltip('How records are counted'));
+    await _waitFor(find.text('How records are counted'));
+    expect(find.byType(SheetCloseButton), findsOneWidget);
+    await _shot('${mode}_11b_detail_records_explainer');
+    await _tapInPlace(find.byTooltip('Close'));
+    await _waitGone(find.byType(SheetCloseButton));
     await _scrollTo(find.text('Set records'), detail, alignment: 0.1);
     await _tapInPlace(find.text('Set records'));
     await _scrollTo(find.text('1 rep'), detail, alignment: 0.1);
@@ -331,8 +357,13 @@ Future<void> _pass(String mode) async {
     await _shot('${mode}_14_detail_history');
     await _tapInPlace(find.widgetWithText(Tab, 'How to'));
     await _settle();
-    expect(find.text('Notes'), findsWidgets);
+    expect(find.text('Form tips'), findsOneWidget);
     await _shot('${mode}_15_detail_how_to');
+    // The lifter's notes, under the demo, the tips and Single side: below
+    // the fold on a shorter phone (the iPhone 17 Pro), so scrolled to.
+    await _scrollTo(find.text('Notes'), detail, alignment: 0.3);
+    expect(find.text('Notes'), findsOneWidget);
+    await _shot('${mode}_15b_detail_how_to_notes');
     await _back();
     await _waitGone(detail);
     await _t.enterText(find.byType(TextField).first, '');
@@ -376,6 +407,8 @@ Future<void> _pass(String mode) async {
     await Scrollable.ensureVisible(_t.element(find.text('Calves').last), alignment: 0.8);
     await _settle();
     expect(find.textContaining('range'), findsWidgets, reason: 'each bar\'s status in words');
+    expect(find.descendant(of: trends, matching: find.byType(MusclePictogram)), findsWidgets,
+        reason: 'each muscle led by its pictogram (the merge of main into ux1)');
     await _shot('${mode}_20_trends_sets_per_muscle');
     final card = find.descendant(of: trends, matching: find.text('Body weight'));
     await _t.scrollUntilVisible(card, 300, scrollable: _list(trends), maxScrolls: 80);
@@ -383,6 +416,18 @@ Future<void> _pass(String mode) async {
     await _settle();
     await _shot('${mode}_21_trends_body_weight_card');
     await _tap(find.text('This week').first);
+    // Lifts' Personal records lead with UX round 1's thumbnails.
+    await _tap(find.widgetWithText(Tab, 'Lifts'));
+    // A Beginner's Lifts list "Best sets" instead; both rows lead so.
+    final records = find.descendant(
+        of: trends,
+        matching: find.byWidgetPredicate((w) => w is Text && (w.data == 'Personal records' || w.data == 'Best sets')));
+    await _t.scrollUntilVisible(records, 300, scrollable: _list(trends), maxScrolls: 80);
+    await Scrollable.ensureVisible(_t.element(records), alignment: 0.1);
+    await _settle();
+    expect(find.descendant(of: trends, matching: find.byType(ExerciseThumb)), findsWidgets);
+    await _shot('${mode}_22_trends_records_thumbnails');
+    await _tap(find.widgetWithText(Tab, 'Overview'));
     await _tab('Home');
   });
 }

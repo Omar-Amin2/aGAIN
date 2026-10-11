@@ -1712,3 +1712,239 @@ on Summary with no "Next time", and the thumbnail on How to; the bench's "Next t
 Day from the library, gone while Push Day was minimised after a bench set and back once it
 was finished. Not walked: an assisted or per-dumbbell workout on a phone, Home's and Trends'
 totals, Set records read to the end and back up, and the largest text.
+
+## UX round 1 (chunk ux1a: programs and routines management)
+
+Covered by widget and database tests (`decisions.md`, "UX round 1, chunk
+ux1a-programs-routines"). Not run on a phone or a simulator in this chunk. On the owner's
+iPhone (release build) and a 360 dp Android phone, both themes:
+
+- [ ] **Make a program:** Routines › "+" › New program (the action sheet on iPhone says
+  "Programs rotate on Home; folders just group routines."). The name "My program" is selected
+  with the keyboard up; type a name, pick 3 days a week, Add routines (two you have), New
+  routine (the builder opens on "Day 3", focused), save it, drag the days into order by the
+  handle and by a long press, Start program. The Routines tab shows the program under
+  "Programs" with "Your plan · Up next follows it · 3 days a week"; Home's Up next is day 1,
+  then day 2 after a workout of it, round again after the last.
+- [ ] **Edit days, rename, end, delete:** a program's ⋯ › Edit days: take a day out (Undo in
+  the snackbar puts it back), Save; the day is in My routines. ⋯ › Rename. ⋯ › End program,
+  then Undo in the snackbar. ⋯ › Delete program, once keeping its routines (they are in My
+  routines; Undo) and once deleting them too (History still has their workouts; Undo brings
+  the routines back and History's workouts open them again). Do the same with a starter plan.
+- [ ] **Routines:** a routine's ⋯ › Rename; open a routine and tap the pencil by its name; New
+  routine starts as "Routine N" with the keyboard up. Swipe a routine card left: it goes, with
+  "Deleted …" and Undo; Undo puts it back in its folder and place with its rest times. The ⋯
+  and the builder's Delete do the same, with no question first. Swiping a card doesn't switch
+  to the Exercises page, and a long press still drags it.
+- [ ] **VoiceOver and TalkBack:** the "+" reads "New routine, program or folder"; the
+  snackbar's Undo stays until dismissed while the screen reader is on; the editor's days move
+  with the list's own actions and each Remove names its day.
+
+## UX round 1 (chunk ux1b: builder, sheets, Undo, reordering)
+
+Covered by widget and database tests (`decisions.md`, "UX round 1, chunk
+ux1b-builder-sheets-undo-reorder"). Not run on a phone or a simulator in this chunk. On the
+owner's iPhone (release build) and a 360 dp Android phone, both themes:
+
+- [ ] **Add exercise at the top:** open a routine of 8+ exercises. The bar's "+" and the
+  "+ Add" beside "Exercises (8)" both open the picker without scrolling; what is picked goes at
+  the end and the list scrolls to it. A freeform workout shows "+ Add exercise" above its first
+  card until the first set; a routine's workout doesn't (every card's ⋮ has Add exercise
+  below).
+- [ ] **The X on every sheet:** open a few: a workout card's ⋮, the set-type sheet (tap a set
+  number), the rest sheet, Workout settings, the Duration sheet, an exercise's details, Rename
+  routine, New folder, Delete program, the history workout sheet and its Edit set, a progress
+  photo's note, the rest sound picker. Each has an X at the top right (top left in a
+  right-to-left language), beside the grabber, that closes it; dragging down and tapping above
+  still close it. At the largest text size the X stays 48 dp and the title isn't under it.
+  On the iPhone the "+" menu and Add progress photos are sheets with the X too (review fixes,
+  below).
+- [ ] **Undo for removing:** each says what went, for 5 s, with Undo, which puts it back
+  exactly: a set and an exercise in the builder (rows, warm-ups, rest and edits) and in a
+  workout (an exercise with logged sets comes back with them, at its place, set numbers and
+  log times kept; no question first); a folder (its routines filed back, its place among the
+  folders and its collapse state); a progress photo (with its note; the file is only deleted
+  once the snackbar goes); a goal; a custom exercise (it is hidden at once and deleted once
+  the snackbar goes; kill the app meanwhile and it is still there, hidden); a note emptied in
+  the notes sheet, the details sheet or a progress photo's note; a set in a finished workout
+  (the Undo shows inside the workout's sheet). Deleting a whole workout still asks and goes to
+  Recently deleted, with Undo too.
+- [ ] **Moving exercises:** in the builder, a long press on a card's header (or a drag on its
+  handle) turns the cards into one line each, the pressed one lifted under the finger with a
+  shadow; the others make way with a tick (a light haptic) at each place; near the top and
+  bottom edges the list scrolls by itself; let go and the line eases into place and the cards
+  come back with the moved one in view. In a workout, a long press on a card's header does the
+  same, and the lines end above the set dock. With a 12-exercise routine it should feel smooth:
+  run `integration_test/reorder_perf_test.dart` in profile mode (its header has the command);
+  it now fails over budget (review fixes, below), and `build/integration_response_data.json`
+  ("reorder") has the full summary.
+- [ ] **VoiceOver and TalkBack:** a builder card, or a workout card's ⋮, offers Move up, Move
+  down, Move to the start and Move to the end, and says "Bench Press moved to 3 of 12"; the
+  sheets' X reads "Close"; every Undo snackbar is read as it appears and stays until dismissed.
+  With a hardware keyboard (iPad), Tab to a builder card's handle and press Alt+↓ / Alt+↑.
+
+## UX round 1 (chunk ux1c: exercise thumbnails and demo media)
+
+Covered by widget and service tests (`decisions.md`, "UX round 1, chunk
+ux1c-thumbnails-demo-media"). Not run on a phone or a simulator in this chunk; a debug Android
+APK and an iOS simulator app were built to check the new `video_player` plugin links (on iOS it
+comes in as a Swift package, like the other plugins: nothing in `ios/` changed). On the owner's
+iPhone (release build) and a 360 dp Android phone, both themes:
+
+- [ ] **Thumbnails:** Routines › Exercises: the starter exercises (Back Squat, Goblet Squat…)
+  show their photo, cropped on the lifter, in airplane mode on a fresh install. Online, scroll
+  the library: the other rows start as the muscle pictogram and turn into their photo as each
+  frame downloads, without the list jumping or stuttering. Airplane mode again and scroll on:
+  pictograms, no spinner, no error. The builder's and the workout's cards, the reorder lines (long
+  press a card), Switch exercise, History's workout sheet and Trends › Lifts › Personal records
+  show the same thumbnail. A machine photo you add still wins.
+- [ ] **The pictogram reads:** in both themes and all three palettes the lit muscles (legs in
+  yellow, a back exercise seen from behind) and the equipment (a bar, dumbbells, a cable, a
+  stack) are clear at the library's size and in the reorder lines.
+- [ ] **VoiceOver and TalkBack:** a library row reads its exercise's name once; a builder card's
+  thumbnail reads "Details for Back Squat" and opens the details sheet.
+- [ ] **Music keeps playing** when a demo opens (this matters once a video pack is in; with
+  none, nothing plays a video).
+
+## Adding a licensed demo pack (the white-and-grey 3D exercise animations)
+
+The owner asked for "the white and gray known videos". Those are commercial (Gymvisual sells
+them; ExerciseDB's GIFs come with its paid API plans), so the app ships none: it needs a licence
+that allows the files inside a published app (check redistribution, the number of installs,
+attribution and whether hosting them yourself is allowed). With one, the app plays them with no
+code change:
+
+- [ ] **Buy the licence** and keep the licence text. Prefer MP4 (H.264, no sound, about 480 px
+  square: a few hundred KB each) or animated WebP over GIF (GIFs of the same clip are several
+  times larger). Not WebM: iPhones don't play it.
+- [ ] **Bundle or host.** Either put the files in `assets/demo_pack/` (flat: asset folders don't
+  include subfolders; every file adds to the app's size, so check the total the script prints),
+  or upload them to an `https` host you control and pass `--base-url`: the app downloads each the
+  first time it is needed and keeps it for offline use. A mix works: bundle the starter
+  programs' exercises, host the rest.
+- [ ] **Map the files to exercises** in a CSV, `exercise,file,thumbnail,kind,aspectRatio,focusX,focusY`
+  (only the first two are required): `exercise` is the app's id (`seed-back-squat`,
+  `fedb-Barbell_Curl`, as in `assets/data/exercises.json` and `lib/db/seed_data.dart`) or its
+  name as the app lists it. A `thumbnail` (a still PNG/JPEG) is what lists show; without one an
+  animation's first frame is used, and a video falls back to the exercise's photo. `aspectRatio`
+  is width ÷ height when the clips aren't square; `focus` moves the list's square crop (−1 to 1).
+- [ ] **Write the manifest:** `python3 tool/demos/pack_manifest.py pack.csv --name "<pack name>"
+  --credit "<the attribution the licence asks for>" --licence-file <licence.txt>
+  [--base-url https://…/]`. It writes `assets/demo_pack/manifest.json` and lists names it can't
+  match, missing files and unplayable formats (it exits 1 if there are any). The credit shows
+  under each pack demo; the licence text goes on the drawer's About & licences › View licenses.
+- [ ] **Check:** `flutter test test/services/demo_pack_test.dart` (the shipped manifest must
+  read without a problem), then on a phone open a few mapped exercises' details: the animation
+  plays, a tap pauses it, Reduce Motion holds it on its first frame, and the photos still show
+  for exercises the pack doesn't cover. In a debug run, `Demo pack:` lines in the log name any
+  entry the app skipped and why.
+- [ ] **Removing a pack:** put the empty manifest back (`{"format": 1, "exercises": {}}`) and
+  delete the files; downloaded copies stay in the app's demo folder until the app is removed.
+
+## UX round 1 (review fixes)
+
+Covered by widget, store and controller tests (`decisions.md`, "UX round 1, review fixes"). Not
+run on a phone. On the owner's iPhone (release build) and a 360 dp Android phone:
+
+- [ ] **The iPhone's choosers:** Routines › "+" and Progress photos › "+" rise as sheets with
+  the X (top right), a drag down or a tap above closing them too; each option is one 56 dp row.
+- [ ] **Add exercise at the top of a workout:** a routine's workout has a "+" in the header
+  beside Start rest; it adds at the end and scrolls there. At the largest text size on a small
+  phone it is gone (each card's ⋮ › Add exercise below). A freeform workout keeps its "+ Add
+  exercise" line over the first card after the first set, and nothing in the list jumps.
+- [ ] **Remove photo (an exercise's details):** the photo goes with "Photo removed" and Undo
+  inside the sheet; Undo brings the same photo back. Take a new photo over one: "Photo
+  replaced", and Undo brings the old one back.
+- [ ] **A progress photo deleted, then the app swiped away within 5 s:** relaunch: the photo
+  is gone, and a backup made now doesn't have it. The snackbar says "Photo deleted. Backups made
+  before now still have it."
+- [ ] **Remove exercise mid-workout, then the app swiped away within 5 s:** relaunch and resume:
+  the exercise is back (at the end) with its logged sets. Left alone for 5 s, it stays removed,
+  and the finished workout doesn't have its sets.
+- [ ] **History, a long workout:** open a finished workout with 15+ sets, scroll down, tap a late
+  set, Delete set: the Undo shows at the bottom of the sheet, in view.
+- [ ] **Smooth moving, measured:** run `integration_test/reorder_perf_test.dart` in profile
+  mode on the iPhone (its header has the command). It fails if the 90th-percentile build or
+  raster time reaches 16 ms or more than 2% of frames miss 60 Hz; record the numbers it prints
+  in `decisions.md`.
+- [ ] **P9 merge:** apply the Undo rule in the roadmap's P9 row (an insert drops an unpushed
+  tombstone of the same id; tombstones wait 5 s to be pushed), then on a signed-in phone delete
+  a routine, Undo, sync: the routine is still there on a second phone.
+
+## Merge: main into ux1
+
+UX round 1 (programs, Undo, the X on every sheet, thumbnails, demo media) with P8 part 2 (Measures,
+the exercise page, bodyweight volume, hard sets, the muscle map). What was integrated is in
+`decisions.md`, "Merge: main into ux1", covered by widget tests; these need a phone (the owner's
+iPhone, release build, and a 360 dp Android, both themes):
+
+- [ ] **The exercise page is where the details sheet's items went.** UX round 1's checks above that
+  open "an exercise's details" (the builder card's thumbnail "Details for …", the workout card's
+  thumbnail, the notes sheet's "Single side and machine photo") now open the exercise's page on How
+  to, a screen with Back, not a sheet with the X. On How to: Remove photo shows "Photo removed"
+  with Undo in the app's snackbar (not inside a sheet), and Undo brings the same photo back; leave
+  the page with the snackbar up and Undo still works on the screen underneath; take a new photo
+  over one ("Photo replaced", Undo brings the old one back). Empty the notes and go Back: "Cleared
+  the note for …" with Undo.
+- [ ] **Measures' Undo is the app's one:** swipe an entry away: "Body weight entry deleted" for 5 s
+  (it used to stay until dismissed), Undo puts it back; with VoiceOver / TalkBack on it is read as
+  it appears and stays until dismissed. In light mode the Undo is readable (UX round 1's
+  `actionTextColor`). Edit an entry logged with a photo, Remove photo, Save changes: "Body weight
+  saved. Its photo was unlinked." with Undo, which links it again.
+- [ ] **The X on P8's sheets:** Log measurement (from Measures, Settings' body weight row and
+  Trends' Body weight card), its "Add photo" picker over it (each with its own X), and the
+  exercise page's "How records are counted" (?) (a sheet now, with "Got it").
+- [ ] **Thumbnails on the exercise page:** a custom exercise's Summary leads its name with its
+  thumbnail (the pictogram, or its machine photo); a library exercise with a demo shows no second
+  copy of the demo's frame beside its name, unless it has a machine photo. Trends › Lifts'
+  records and a Beginner's Best sets lead with thumbnails, History's workout sheet too.
+- [ ] **Hard sets per muscle:** each muscle row on Trends › Overview leads with a small figure, the
+  muscle lit in its group's colour (seen from the side the muscle map draws it on); at the largest
+  text the rows stack and the figure stays beside the name. Check it in all three themes, dark and
+  light, at 360 dp.
+- [ ] **Owner: confirm how a new program's first Up next is chosen.** UX round 1's verification left
+  it as a product call; the merge took option (a): Home's Up next for the running program counts only
+  workouts finished since the program started, so a program made of routines with history starts on
+  its first day, in the order set in the editor, as the start snackbar says. Option (b) was to keep
+  counting the routines' earlier workouts (the program starts after the day done most recently) and
+  make the snackbar name that day instead. Either is a small code change (`NextWorkout.programDay`'s
+  `since`, or the editor's snackbar); say (b) to switch.
+- [ ] **A new program starts on its first day:** with routines that have history (the demo's Push
+  Day and Leg Day), make a program of them in an order where the last one done is not first, Start
+  program: the snackbar's "Up next: <day 1>" and Home's Up next ("… · workout 1 of N") agree. Do day
+  1: Up next is day 2. End program, then Undo: it carries on at day 2.
+- [ ] **A licensed demo pack on the exercise page** (with a pack, `manual-steps.md` "Adding a
+  licensed demo pack"): an exercise the pack covers plays its animation or video at the top of
+  Summary and on How to, credited, also one with no dataset photos.
+
+## Merge: main into ux1 (review fixes)
+
+Covered by widget tests (`decisions.md`, "Merge: main into ux1, review fixes"). On the owner's iPhone
+(release build) and a 360 dp Android phone:
+
+- [ ] **A new photo after Remove photo:** on an exercise's How to, Remove photo, then within 5 s take
+  or pick a new one: "Photo removed" goes, and the new photo stays (with VoiceOver / TalkBack on too,
+  where that snackbar doesn't time out). Remove photo, go Back, open the exercise again and add a
+  photo while "Photo removed" still shows: its Undo leaves the new photo in place.
+- [ ] **Delete after clearing a note:** a custom exercise with a note, How to, empty the notes, ⋮ ›
+  Delete: "Deleted …" stays with its Undo (no "Cleared the note" in its place), and Undo brings the
+  exercise back.
+- [ ] **Change, then a new program:** as an Intermediate, Home › Change › pick a routine that isn't
+  the new program's first day, then Routines › New program › Start program: Home's Up next is day 1,
+  as the snackbar says.
+- [ ] **Trends' hard sets:** the Hips row's figure is the front with the hips lit, not the Glutes
+  row's back view.
+- [ ] **With a licensed pack** ("Adding a licensed demo pack"): a custom exercise the pack maps shows
+  "First time? See how it's done" in a workout (with form cues on). On an exercise page with a pack
+  video, open How to: Summary's copy pauses (one plays at a time), and each plays again when its tab
+  is back in view or the screen pushed over the page closes.
+
+**Checked at the merge's final verification, on the iPhone 17 Pro simulator** (`decisions.md`,
+"Merge: main into ux1, verification"; screenshots `docs/devices/merge-ux1/pro17_*`). Every box in
+this merge's two lists stays open, since each also needs the owner's iPhone, a 360 dp Android,
+VoiceOver / TalkBack or a licensed pack. What the simulator showed: Measures' swipe with "Body
+weight entry deleted" and Undo (readable in light), Log measurement with its X, the records
+explainer as a sheet with its X, a custom exercise's header pictogram, How to with its notes, a
+cleared note's Undo after Back, Delete after emptying the notes keeping its own Undo, Trends' Hips
+row from the front, Lifts' record thumbnails, and a new program's Up next on day 1 as its snackbar
+said.

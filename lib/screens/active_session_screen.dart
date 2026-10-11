@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -22,6 +23,7 @@ import '../utils/units.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/custom_exercise_actions.dart' show ExerciseHolder;
+import '../widgets/exercise_reorder.dart';
 import '../widgets/glass.dart';
 import '../widgets/rest_alert_cards.dart';
 import '../widgets/rest_timer_bar.dart';
@@ -60,6 +62,14 @@ class ActiveSessionScreen extends StatefulWidget {
   /// The rest-alert card's empty place after the first set, until the list
   /// scrolls it out of view (for tests).
   static const heldAlertsKey = ValueKey('held-rest-alerts');
+
+  /// A freeform workout's "Add exercise" at the top of the list (for
+  /// tests).
+  static const addTopKey = ValueKey('workout-add-top');
+
+  /// The header's "+" (Add exercise), where the header has room (for
+  /// tests).
+  static const addHeaderKey = ValueKey('workout-add-header');
 
   @override
   State<ActiveSessionScreen> createState() => _ActiveSessionScreenState();
@@ -267,8 +277,9 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   }
 
   /// Picks exercises to add: at the end, or after [after] ("Add exercise
-  /// below" in a card's menu), in the order picked.
-  Future<void> _addExercise({SessionExercise? after}) async {
+  /// below" in a card's menu), in the order picked. From the top of the
+  /// list ([reveal]) the first of them scrolls into view.
+  Future<void> _addExercise({SessionExercise? after, bool reveal = false}) async {
     // `/library` in pick mode, as the workout's: its details sheets offer
     // no Merge or Delete for exercises this workout may hold.
     final picked = await pickExercises(
@@ -277,10 +288,29 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
       holder: ExerciseHolder.workout,
     );
     var at = after;
+    SessionExercise? first;
     for (final e in picked ?? const <Exercise>[]) {
       _c.addExercise(e, after: at);
-      if (at != null) at = _c.exercises.where((x) => x.exercise.id == e.id).firstOrNull ?? at;
+      final added = _c.exercises.where((x) => x.exercise.id == e.id).firstOrNull;
+      first ??= added;
+      if (at != null) at = added ?? at;
     }
+    if (reveal && first != null) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (mounted) _revealCard(first);
+    }
+  }
+
+  /// Scrolls [e]'s card into view, its top near the top of the list.
+  void _revealCard(SessionExercise e) {
+    final card = GlobalObjectKey(e).currentContext;
+    if (card == null || !card.mounted) return;
+    Scrollable.ensureVisible(
+      card,
+      alignment: 0.05,
+      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   /// The header's ⏱ (H7): the rest the focused exercise's next set would
@@ -372,6 +402,9 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
       _kept = true;
     }
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    // An exercise taken out, its Undo gone with the snackbar: its sets go
+    // before Home reads the workout.
+    unawaited(c.commitRemovals());
     Navigator.of(context).pop();
     // So Home shows it, with the sets logged so far (the last one may
     // still be being written).
@@ -468,6 +501,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
               children: [
                 _Header(
                   onMinimise: _closing ? null : _minimise,
+                  onAddExercise: () => _addExercise(reveal: true),
                   onFinish: _finish,
                   onStartRest: _startRest,
                   onDuration: () => showDurationSheet(context, _c),
@@ -479,6 +513,9 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
                     onAddExercise: _addExercise,
                     onSettings: () => showWorkoutSettings(context, _c),
                     onDiscard: _discard,
+                    onReordered: (i) {
+                      if (i < _c.exercises.length) _revealCard(_c.exercises[i]);
+                    },
                   ),
                 ),
               ],
@@ -499,6 +536,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
 class _Header extends StatelessWidget {
   const _Header({
     required this.onMinimise,
+    required this.onAddExercise,
     required this.onFinish,
     required this.onStartRest,
     required this.onDuration,
@@ -507,6 +545,9 @@ class _Header extends StatelessWidget {
 
   /// Back to the tabs, the workout going on; null while it is being saved.
   final VoidCallback? onMinimise;
+
+  /// Picks exercises to add at the end, the first scrolled into view.
+  final VoidCallback onAddExercise;
   final VoidCallback onFinish;
   final VoidCallback onStartRest;
 
@@ -516,11 +557,41 @@ class _Header extends StatelessWidget {
   /// The workout is being saved: Finish shows a spinner and ignores taps.
   final bool finishing;
 
+  /// Whether a header [width] wide has room for the "+" (Add exercise at the
+  /// top, owner feedback, UX round 1) with the title keeping at least its
+  /// duration line whole: every phone at its usual text size (360 dp ones
+  /// with the totals cut short), not a small one at large text, where each
+  /// card's ⋮ › "Add exercise below" is the way in from the top. The "+"
+  /// costs no set row (§7.6), as a line over the list would.
+  static bool hasRoomForAdd(BuildContext context, double width) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final base = DefaultTextStyle.of(context).style;
+    double measure(String text, TextStyle style) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: base.merge(style)),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final w = painter.width;
+      painter.dispose();
+      return w;
+    }
+
+    final finish = measure('Finish', const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)) + 32;
+    // The icon, its gap, the longest time, the gap before the totals.
+    final durationLine = 14 + 4 + measure('0:00:00', const TextStyle(fontSize: 13)) + AppSpacing.sm;
+    final buttons = 3 * GlassIconButton.minTarget + AppSpacing.sm + 2 * AppSpacing.xs;
+    final title = width - 2 * AppSpacing.lg - buttons - finish;
+    return title >= math.max(durationLine, 80);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.watch<ActiveSessionController>();
     final resting = context.select<RestTimerController, bool>((r) => r.isRunning);
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final withAdd = hasRoomForAdd(context, MediaQuery.sizeOf(context).width);
     final row = Padding(
       // 56 dp with its 48 dp buttons (§7.6).
       padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.xs, AppSpacing.lg, AppSpacing.xs),
@@ -541,6 +612,15 @@ class _Header extends StatelessWidget {
               onTap: onDuration,
             ),
           ),
+          if (withAdd) ...[
+            GlassIconButton(
+              key: ActiveSessionScreen.addHeaderKey,
+              icon: Icons.add_rounded,
+              tooltip: 'Add exercise',
+              onPressed: onAddExercise,
+            ),
+            const SizedBox(width: AppSpacing.xs),
+          ],
           // Manual rest; while resting, the panel above the dock runs it.
           GlassIconButton(
             icon: Icons.hourglass_bottom_rounded,
@@ -765,13 +845,18 @@ class _ExerciseList extends StatefulWidget {
     required this.onAddExercise,
     required this.onSettings,
     required this.onDiscard,
+    required this.onReordered,
   });
   final ScrollController scroll;
 
-  /// Picks exercises to add at the end, or after the one given.
-  final void Function({SessionExercise? after}) onAddExercise;
+  /// Picks exercises to add at the end, or after the one given; [reveal]
+  /// scrolls to the first one added.
+  final void Function({SessionExercise? after, bool reveal}) onAddExercise;
   final VoidCallback onSettings;
   final VoidCallback onDiscard;
+
+  /// A card was dragged to [index] (the cards are back).
+  final ValueChanged<int> onReordered;
 
   @override
   State<_ExerciseList> createState() => _ExerciseListState();
@@ -827,9 +912,16 @@ class _ExerciseListState extends State<_ExerciseList> {
     return false;
   }
 
+  /// The moving lines' "1 of 3 sets logged".
+  static String _detail(SessionExercise e) => '${e.groups.length} of ${plural(e.rowCount, 'set')} logged';
+
   @override
   Widget build(BuildContext context) {
     final revision = context.select<ActiveSessionController, int>((c) => c.listRevision);
+    // The moving lines say how far each exercise is: read again as sets
+    // come and go (cheap; the cards are kept).
+    context.select<ActiveSessionController, int>(
+        (c) => c.exercises.fold(0, (n, e) => n + e.groups.length * 1000 + e.rowCount));
     final c = context.read<ActiveSessionController>();
     final logged = context.select<ActiveSessionController, bool>((c) => c.hasEntries);
     if (logged && _alerts == _AlertsSlot.card) _holdAlertsSlot();
@@ -862,6 +954,12 @@ class _ExerciseListState extends State<_ExerciseList> {
           _AlertsSlot.held => SizedBox(key: ActiveSessionScreen.heldAlertsKey, height: _heldHeight),
           _AlertsSlot.gone => const SizedBox.shrink(),
         },
+        // A freeform workout, put together as it goes: "Add exercise" at the
+        // top too (owner feedback, UX round 1), before and after its first
+        // set, so nothing moves. Not a routine's: its line would cost the
+        // first card a set row (§7.6); the header's "+" is its way in.
+        if (c.isFreeform && c.exercises.isNotEmpty)
+          _TopAddExercise(onPressed: () => widget.onAddExercise(reveal: true)),
         if (c.exercises.isEmpty)
           EmptyState(
             icon: Icons.bolt_rounded,
@@ -879,8 +977,43 @@ class _ExerciseListState extends State<_ExerciseList> {
         _ListEndActions(onSettings: widget.onSettings, onDiscard: widget.onDiscard),
       ],
     );
-    // Always there, so the list keeps its element (and its scroll).
-    return NotificationListener<ScrollEndNotification>(onNotification: _onScrollEnd, child: list);
+    // Always there, so the list keeps its element (and its scroll). A long
+    // press on a card's header moves it ([ExerciseReorderHost]).
+    return ExerciseReorderHost(
+      entries: [
+        for (final e in c.exercises) ReorderEntry(key: ObjectKey(e), exercise: e.exercise, detail: _detail(e)),
+      ],
+      onMove: c.moveExercise,
+      onSettled: widget.onReordered,
+      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.lg),
+      child: NotificationListener<ScrollEndNotification>(onNotification: _onScrollEnd, child: list),
+    );
+  }
+}
+
+/// A freeform workout's "+ Add exercise" at the top of the list: a text
+/// button on one 48 dp line.
+class _TopAddExercise extends StatelessWidget {
+  const _TopAddExercise({required this.onPressed});
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Align(
+      alignment: AlignmentDirectional.centerEnd,
+      child: TextButton.icon(
+        key: ActiveSessionScreen.addTopKey,
+        style: TextButton.styleFrom(
+          foregroundColor: p.accentText,
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+        ),
+        onPressed: onPressed,
+        icon: const Icon(Icons.add_rounded, size: 20),
+        label: const Text('Add exercise', style: TextStyle(fontWeight: FontWeight.w700)),
+      ),
+    );
   }
 }
 

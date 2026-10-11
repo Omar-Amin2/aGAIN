@@ -16,6 +16,7 @@ import '../utils/validators.dart';
 import 'buttons.dart';
 import 'common.dart';
 import 'exercise_merge_sheet.dart';
+import 'undo_snack.dart';
 
 /// A screen that keeps exercise ids in memory while it is open: a workout
 /// (its cards) or the routine builder (its unsaved cards). A details sheet
@@ -48,17 +49,22 @@ class ExerciseHolderScope extends InheritedWidget {
 
 enum _Action { edit, merge, hide, show, delete }
 
-/// The details sheet header's ⋮ menu for an exercise the lifter created
-/// (logging.md §13.2, Hevy's exercise header ⋮): Edit… (name, muscle
+/// The exercise page's ⋮ (in its bar since P8) for an exercise the lifter
+/// created (logging.md §13.2, Hevy's exercise header ⋮): Edit… (name, muscle
 /// group, equipment), Merge into…, Hide from library (or Show), and
 /// Delete while nothing uses it. Merge and Delete are left out under a
 /// [holder].
 class CustomExerciseMenu extends StatefulWidget {
-  const CustomExerciseMenu({super.key, required this.exercise, this.holder});
+  const CustomExerciseMenu({super.key, required this.exercise, this.holder, this.onClosingPage});
   final Exercise exercise;
 
-  /// The screen the sheet was opened from, when it holds the exercise.
+  /// The screen the page was opened from, when it holds the exercise.
   final ExerciseHolder? holder;
+
+  /// Called just before Delete or Merge closes the page with a message of
+  /// its own: the page then shows none as it closes (a cleared note's Undo
+  /// would take the place of the Delete's, and so make it real at once).
+  final VoidCallback? onClosingPage;
 
   /// "3 workouts and 1 routine": what [usage] counts, for messages.
   static String describeUsage(ExerciseReferences usage) {
@@ -124,13 +130,21 @@ class _CustomExerciseMenuState extends State<CustomExerciseMenu> {
         hidden ? 'Couldn\'t hide the exercise. Try again.' : 'Couldn\'t show the exercise. Try again.');
   }
 
+  /// Delete, with Undo rather than a question first (owner feedback, UX
+  /// round 1). A row deleted can't come back with its id, so it goes in two
+  /// steps: hidden at once (out of the library and the picker) and deleted
+  /// once the snackbar closes without Undo; Undo shows it again. If the app
+  /// closes first, it stays hidden, never lost. While something uses it,
+  /// it can't be deleted, and Hide is offered instead.
   Future<void> _delete() async {
     final library = context.read<LibraryStore>();
     final nav = Navigator.of(context);
-    final name = _exercise.name;
+    final messenger = ScaffoldMessenger.of(context);
+    final closing = widget.onClosingPage;
+    final exercise = _exercise;
     final ExerciseReferences usage;
     try {
-      usage = await library.usage(_exercise.id);
+      usage = await library.usage(exercise.id);
     } catch (e) {
       await _fail('Couldn\'t delete the exercise. Try again.');
       return;
@@ -140,27 +154,32 @@ class _CustomExerciseMenuState extends State<CustomExerciseMenu> {
       await _offerHide(usage);
       return;
     }
-    final ok = await confirmDialog(
-      context,
-      title: 'Delete $name?',
-      message: 'No workout, routine or goal uses it. This can\'t be undone.',
-    );
-    if (!ok || !mounted) return;
+    final wasHidden = exercise.isArchived;
     setState(() => _busy = true);
     try {
-      await library.deleteCustom(_exercise.id);
-      nav.pop(); // the sheet: its exercise is gone
-    } on ExerciseInUseException catch (e) {
-      // Used since the check (a goal saved meanwhile).
-      if (mounted) {
-        setState(() => _busy = false);
-        await _offerHide(e.usage);
-      }
+      await library.setHidden(exercise.id, true);
     } catch (e) {
       debugPrint('Custom exercise: $e');
       if (mounted) setState(() => _busy = false);
       await _fail('Couldn\'t delete the exercise. Try again.');
+      return;
     }
+    closing?.call();
+    nav.pop(); // the exercise's page: its exercise is going
+    showUndoSnack(
+      messenger,
+      'Deleted ${exercise.name}',
+      undo: () => library.setHidden(exercise.id, wasHidden),
+      failed: 'Couldn\'t bring ${exercise.name} back. Try again.',
+      commit: () async {
+        try {
+          await library.deleteCustom(exercise.id);
+        } on ExerciseInUseException {
+          // Used since (a routine saved meanwhile): it stays hidden, and
+          // what uses it keeps it.
+        }
+      },
+    );
   }
 
   Future<void> _merge() async {
@@ -170,6 +189,7 @@ class _CustomExerciseMenuState extends State<CustomExerciseMenu> {
     final goals = context.read<GoalStore>();
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    final closing = widget.onClosingPage;
     final from = _exercise;
     final into = await showMergeTargetSheet(context, from);
     if (into == null || !mounted) return;
@@ -209,7 +229,8 @@ class _CustomExerciseMenuState extends State<CustomExerciseMenu> {
     }
     // They still hold the merged exercise's id.
     await Future.wait([routines.load(), history.load(), goals.load()]);
-    nav.pop(); // the sheet: its exercise is gone
+    closing?.call();
+    nav.pop(); // the exercise's page: its exercise is gone
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text('Merged ${from.name} into ${into.name}.')));
@@ -282,7 +303,7 @@ class _CustomExerciseMenuState extends State<CustomExerciseMenu> {
   }
 }
 
-/// What the details sheet says under the name of a custom exercise that is
+/// What the exercise's page says under its bar for a custom exercise that is
 /// hidden, or whose Merge and Delete are left out of the menu here.
 class CustomExerciseNote extends StatelessWidget {
   const CustomExerciseNote({super.key, required this.exercise, this.holder});

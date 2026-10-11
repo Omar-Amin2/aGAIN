@@ -3,12 +3,16 @@ import 'package:flutter/material.dart';
 import '../models/exercise.dart';
 import '../screens/exercise_detail_screen.dart';
 
-export '../screens/exercise_detail_screen.dart' show ExerciseDetailTab, openExerciseDetail;
+export '../screens/exercise_detail_screen.dart'
+    show ExerciseDetailTab, offerClearedNoteUndo, openExerciseDetail;
 
 /// An exercise's details, notes and machine photo. Since P8 they are a
 /// screen ([openExerciseDetail], hevy-reference H18), and the sheet that
 /// held them is gone: its single side, notes and machine photo moved to
 /// the screen's How to tab, its ★ and ⋮ to the screen's bar.
+///
+/// A note cleared there, or in the workout's notes sheet, comes back with
+/// Undo ([offerClearedNoteUndo], UX round 1).
 ///
 /// The cards that set an exercise up (a workout's thumbnail and its notes
 /// sheet's "Single side and machine photo", the routine builder's

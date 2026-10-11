@@ -35,7 +35,9 @@ import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
 import '../widgets/measurement_sheet.dart';
 import '../widgets/muscle_map.dart';
+import '../widgets/muscle_pictogram.dart';
 import '../widgets/pro_gate.dart';
+import '../widgets/undo_snack.dart';
 import '../widgets/volume_context.dart';
 import 'body_screen.dart';
 import 'exercise_detail_screen.dart';
@@ -216,7 +218,8 @@ class TrendsData {
     );
   }
 
-  /// The library, by id: what hard sets read muscles from.
+  /// The library, by id: what hard sets read muscles from, and the
+  /// records rows' thumbnails (an exercise no longer in it has none).
   final Map<String, Exercise> exercises;
 
   /// Midnight starting the week under way.
@@ -421,22 +424,33 @@ class _Parts {
       child: (fill) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // "This week" first, as Hevy's chart leads with it.
+          // "This week" first, as Hevy's chart leads with it. At large text
+          // the words go under the number: side by side, "7.7k kg" at 200%
+          // left them no room on a 360 dp phone (found at the merge of main
+          // into ux1).
           MergeSemantics(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Text(_spokenValue(thisWeek), style: AppType.numeral(26, color: p.textPrimary)),
-                const SizedBox(width: AppSpacing.sm),
-                Flexible(
-                  child: Text(
-                    'this week · ${plural(thisWeek.sessions, 'workout')}',
-                    style: context.secondaryText,
+            child: isLargeText(context)
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_spokenValue(thisWeek), style: AppType.numeral(26, color: p.textPrimary)),
+                      Text('this week · ${plural(thisWeek.sessions, 'workout')}', style: context.secondaryText),
+                    ],
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(_spokenValue(thisWeek), style: AppType.numeral(26, color: p.textPrimary)),
+                      const SizedBox(width: AppSpacing.sm),
+                      Flexible(
+                        child: Text(
+                          'this week · ${plural(thisWeek.sessions, 'workout')}',
+                          style: context.secondaryText,
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
           ),
           const SizedBox(height: AppSpacing.md),
           // Filling, the bars grow with the card it is paired with.
@@ -601,6 +615,7 @@ class _Parts {
               ),
             for (final r in data.liftRecords.take(8))
               _PrRow(
+                exercise: data.exercises[r.exerciseId],
                 name: data.names[r.exerciseId] ?? 'Exercise',
                 oneRm: unit.format(r.bestOneRepMax),
                 heaviest: unit.format(r.heaviestWeight),
@@ -625,6 +640,7 @@ class _Parts {
           children: [
             for (final b in data.bestSets.take(8))
               _BestSetRow(
+                exercise: data.exercises[b.exerciseId],
                 name: data.names[b.exerciseId] ?? 'Exercise',
                 best: b.isBodyweight
                     ? plural(b.reps, 'rep')
@@ -1001,6 +1017,7 @@ class _LiftPicker extends StatelessWidget {
 
 class _PrRow extends StatelessWidget {
   const _PrRow({
+    required this.exercise,
     required this.name,
     required this.oneRm,
     required this.heaviest,
@@ -1008,6 +1025,8 @@ class _PrRow extends StatelessWidget {
     required this.selected,
     required this.onTap,
   });
+  /// Its thumbnail; a gone exercise has the medal.
+  final Exercise? exercise;
   final String name;
   final String oneRm;
   final String heaviest;
@@ -1035,7 +1054,7 @@ class _PrRow extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 40),
             child: Row(
               children: [
-                Icon(Icons.emoji_events_rounded, size: 18, color: PlateColors.yellow),
+                _RowThumb(exercise: exercise, icon: Icons.emoji_events_rounded),
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: Column(
@@ -1073,10 +1092,34 @@ class _PrRow extends StatelessWidget {
   }
 }
 
+/// A records row's lead: the exercise's thumbnail (its name is read beside
+/// it), or [icon] in gold for one no longer in the library.
+class _RowThumb extends StatelessWidget {
+  const _RowThumb({required this.exercise, required this.icon});
+  final Exercise? exercise;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final e = exercise;
+    if (e == null) return Icon(icon, size: 18, color: PlateColors.yellow);
+    return ExerciseThumb(exercise: e, size: 36, excludeFromSemantics: true);
+  }
+}
+
 /// One exercise's best set: its name and day, then the set. Tap for the
 /// exercise's detail (H18).
 class _BestSetRow extends StatelessWidget {
-  const _BestSetRow({required this.name, required this.best, required this.date, required this.onTap});
+  const _BestSetRow({
+    required this.exercise,
+    required this.name,
+    required this.best,
+    required this.date,
+    required this.onTap,
+  });
+
+  /// Its thumbnail; a gone exercise has the star.
+  final Exercise? exercise;
   final String name;
 
   /// "100 kg × 5", or "20 reps" for bodyweight.
@@ -1099,7 +1142,7 @@ class _BestSetRow extends StatelessWidget {
               constraints: const BoxConstraints(minHeight: 40),
               child: Row(
                 children: [
-                  Icon(Icons.star_rounded, size: 18, color: PlateColors.yellow),
+                  _RowThumb(exercise: exercise, icon: Icons.star_rounded),
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: Column(
@@ -1158,6 +1201,9 @@ class _HardSetsBody extends StatelessWidget {
 
   /// Hard sets | Weight.
   final Widget toggle;
+
+  /// Each muscle row's pictogram.
+  static const pictogramSize = 32.0;
 
   /// Where [n] hard sets stand against the band, in words.
   static String status(double n) {
@@ -1235,7 +1281,20 @@ class _HardSetsBody extends StatelessWidget {
           ),
         HorizontalBars(
           data: [
-            for (final (b, n) in rows) BarDatum(b.label, n, color: p.accentLarge, note: status(n)),
+            for (final (b, n) in rows)
+              BarDatum(
+                b.label,
+                n,
+                color: p.accentLarge,
+                note: status(n),
+                // UX round 1's pictogram, the muscle lit as the thumbnails
+                // light it (the merge of main into ux1).
+                leading: MusclePictogram.muscles(
+                  view: PictogramView.ofBucket(b),
+                  group: b.muscleGroup,
+                  size: _HardSetsBody.pictogramSize,
+                ),
+              ),
           ],
           valueLabel: formatNumber,
           band: band,
@@ -1307,18 +1366,24 @@ class _GoalCard extends StatelessWidget {
   const _GoalCard({required this.goal});
   final Goal goal;
 
+  /// Delete, with Undo rather than a question first (owner feedback, UX
+  /// round 1): Undo puts the same goal back.
   Future<void> _delete(BuildContext context, String title) async {
-    final ok = await confirmDialog(
-      context,
-      title: 'Delete goal?',
-      message: 'Remove "$title"? Your workouts aren\'t affected.',
-    );
-    if (!ok || !context.mounted) return;
+    final goals = context.read<GoalStore>();
+    final messenger = ScaffoldMessenger.of(context);
+    final goal = this.goal;
     try {
-      await context.read<GoalStore>().delete(goal.id);
+      await goals.delete(goal.id);
     } catch (_) {
       if (context.mounted) showSnack(context, 'Couldn\'t delete the goal. Try again.');
+      return;
     }
+    showUndoSnack(
+      messenger,
+      'Deleted "$title"',
+      undo: () => goals.restore(goal),
+      failed: 'Couldn\'t bring the goal back. Try again.',
+    );
   }
 
   @override

@@ -4,7 +4,6 @@
 // stands in for the camera and library.
 import 'dart:io';
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +13,7 @@ import 'package:path/path.dart' as p;
 import 'package:workout_tracker/screens/progress_photos_screen.dart';
 import 'package:workout_tracker/state/progress_photo_store.dart';
 import 'package:workout_tracker/widgets/adaptive.dart';
+import 'package:workout_tracker/widgets/undo_snack.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
@@ -91,6 +91,12 @@ Finder _tile(DateTime day) =>
 /// Files in the app's progress folder.
 List<FileSystemEntity> _files(AppHarness app) {
   final dir = Directory(p.join(app.documents.path, ProgressPhotoStore.folder));
+  return dir.existsSync() ? dir.listSync() : const [];
+}
+
+/// Images of photos deleted while their Undo shows.
+List<FileSystemEntity> _removedFiles(AppHarness app) {
+  final dir = Directory(p.join(app.documents.path, ProgressPhotoStore.removedFolder));
   return dir.existsSync() ? dir.listSync() : const [];
 }
 
@@ -174,7 +180,7 @@ void main() {
     expect(find.text('No progress photos yet'), findsOneWidget);
   });
 
-  testWidgets('iOS: no floating button; the bar\'s + asks in an action sheet', (tester) async {
+  testWidgets('iOS: no floating button; the bar\'s + asks in a sheet with an X', (tester) async {
     AppPlatform.debugIsIOS = true;
     await _open(tester);
     expect(find.byType(FloatingActionButton), findsNothing);
@@ -182,11 +188,13 @@ void main() {
         reason: 'the empty page offers it beside the small bar icon');
     await tester.tap(find.byTooltip('Add photos'));
     await tester.pumpAndSettle();
-    expect(find.byType(CupertinoActionSheet), findsOneWidget);
-    expect(find.widgetWithText(CupertinoActionSheetAction, 'Take a photo'), findsOneWidget);
-    await tester.tap(find.widgetWithText(CupertinoActionSheetAction, 'Cancel'));
+    final chooser = find.byWidgetPredicate((w) => w is ChooserSheet);
+    expect(chooser, findsOneWidget);
+    expect(find.descendant(of: chooser, matching: find.text('Take a photo')), findsOneWidget);
+    expect(find.descendant(of: chooser, matching: find.text('Choose from library')), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
-    expect(find.byType(CupertinoActionSheet), findsNothing);
+    expect(chooser, findsNothing);
   });
 
   testWidgets('a batch from the library takes one date for every photo', (tester) async {
@@ -271,19 +279,76 @@ void main() {
     expect(find.text('Start of the cut'), findsOneWidget);
     expect(app.progressPhotos.photos.single.note, 'Start of the cut');
 
+    // Delete goes at once, with Undo (owner feedback, UX round 1): no
+    // question, and the file waits aside for the snackbar, in no backup.
     await tester.tap(find.byTooltip('Delete photo'));
     await tester.pumpAndSettle();
-    expect(find.text('Delete photo?'), findsOneWidget);
-    // Backup files and this phone's copies carry it; the dialog says so.
-    expect(find.text(kDeletePhotoMessage), findsOneWidget);
-    expect(kDeletePhotoMessage, contains('safety and weekly copies'));
-    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
-    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
     expect(find.byType(ProgressPhotosScreen), findsOneWidget, reason: 'back on the grid');
     expect(find.text('No progress photos yet'), findsOneWidget);
+    expect(find.text(kPhotoDeletedMessage), findsOneWidget, reason: 'earlier backups still have it');
     expect(app.progressPhotos.photos, isEmpty);
+    expect(_files(app), isEmpty, reason: 'out of the folder a backup carries');
+    expect(_removedFiles(app), hasLength(1), reason: 'kept aside until there is no Undo');
+
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(app.progressPhotos.photos.single.note, 'Start of the cut', reason: 'back as it was');
+    expect(app.progressPhotos.photos.single.takenAt, taken);
+    expect(_tile(taken), findsOneWidget);
+    expect(_files(app), hasLength(1));
+    expect(_removedFiles(app), isEmpty);
+
+    // Deleted again and left: once the snackbar goes, so does the file.
+    await tester.tap(_tile(taken));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Delete photo'));
+    await tester.pumpAndSettle();
+    expect(app.progressPhotos.photos, isEmpty);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(find.text(kPhotoDeletedMessage), findsNothing);
     expect(_files(app), isEmpty);
+    expect(_removedFiles(app), isEmpty);
     semantics.dispose();
+  });
+
+  testWidgets('a note cleared comes back with Undo; left alone, it stays cleared (UX round 1 review)',
+      (tester) async {
+    final (app, picker) = await _open(tester);
+    final taken = DateTime(2026, 9, 14, 12);
+    final photo = (await app.progressPhotos.add(
+      [(await picker.pickImage(source: ImageSource.camera))!.path],
+      takenAt: taken,
+    ))
+        .single;
+    await app.progressPhotos.setNote(photo.id, 'Start of the cut');
+    await tester.pumpAndSettle();
+    await tester.tap(_tile(taken));
+    await tester.pumpAndSettle();
+
+    Future<void> clearNote() async {
+      await tester.tap(find.text('Edit note'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '');
+      await tester.tap(find.text('Save note'));
+      await tester.pumpAndSettle();
+    }
+
+    await clearNote();
+    expect(app.progressPhotos.find(photo.id)!.note, isNull);
+    expect(find.text('Note cleared'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(app.progressPhotos.find(photo.id)!.note, 'Start of the cut');
+    expect(find.text('Start of the cut'), findsOneWidget);
+
+    await clearNote();
+    await tester.pump(kUndoDuration + const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Note cleared'), findsNothing);
+    expect(app.progressPhotos.find(photo.id)!.note, isNull, reason: 'its time out changes nothing');
+    expect(find.text('No note'), findsOneWidget);
   });
 
   testWidgets('a screen reader opens a photo through the tile\'s tap action', (tester) async {
@@ -322,10 +387,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Delete photo'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
-    await tester.pumpAndSettle();
     expect(app.progressPhotos.photos, isEmpty);
-    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull, reason: 'no file to delete is fine');
     semantics.dispose();
   });
 

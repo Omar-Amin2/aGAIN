@@ -172,7 +172,7 @@ void main() {
     expect((await stored(app, 'item-bench'))['target_sets'], 1);
   });
 
-  testWidgets('removing the exercise takes its set\'s Undo away; a late Undo does nothing', (tester) async {
+  testWidgets('removing the exercise replaces its set\'s Undo with its own; a late set Undo does nothing', (tester) async {
     await open(tester, [benchItem(), benchItem().copyWith(id: 'item-curl', exerciseId: 'seed-bicep-curl', orderInRoutine: 1)]);
     await chooseSetType(tester, bench, 'Set 2', 'Remove set');
     expect(find.text('Set 2 of $bench removed'), findsOneWidget);
@@ -182,7 +182,8 @@ void main() {
     await tester.tap(find.descendant(of: builderCard(bench), matching: find.byTooltip('Remove')));
     await tester.pumpAndSettle();
     expect(builderCard(bench), findsNothing);
-    expect(find.text('Undo'), findsNothing, reason: 'its exercise is gone');
+    expect(find.text('Set 2 of $bench removed'), findsNothing, reason: 'its exercise is gone');
+    expect(find.text('Removed $bench'), findsOneWidget, reason: 'the exercise has an Undo of its own');
     undo.onPressed();
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull, reason: 'nothing touches the removed draft');

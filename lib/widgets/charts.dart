@@ -46,7 +46,7 @@ List<double> chartPositions(List<DateTime> dates, {DateTime? from, required Date
 }
 
 class BarDatum {
-  const BarDatum(this.label, this.value, {this.color, this.partial = false, this.note});
+  const BarDatum(this.label, this.value, {this.color, this.partial = false, this.note, this.leading});
   final String label;
   final double value;
 
@@ -59,6 +59,10 @@ class BarDatum {
 
   /// A second, smaller line under [label], e.g. "so far".
   final String? note;
+
+  /// Drawn before [label] in [HorizontalBars] (Trends' hard sets lead each
+  /// muscle with its pictogram); decorative, as the row's label says it.
+  final Widget? leading;
 }
 
 /// Vertical bars with labels underneath.
@@ -230,6 +234,10 @@ class HorizontalBars extends StatelessWidget {
     final stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
     Widget row(BarDatum d) {
       final note = d.note;
+      final leading = d.leading;
+      final lead = leading == null
+          ? const <Widget>[]
+          : [ExcludeSemantics(child: leading), const SizedBox(width: AppSpacing.sm)];
       final value = Text(valueLabel(d.value), textAlign: TextAlign.right, style: AppType.numeral(17));
       final label = Text(d.label, style: TextStyle(color: p.textSecondary, fontSize: 13));
       final status = note == null ? null : Text(note, style: TextStyle(color: p.textTertiary, fontSize: 11.5));
@@ -239,7 +247,7 @@ class HorizontalBars extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(children: [Expanded(child: label), const SizedBox(width: 10), value]),
+                  Row(children: [...lead, Expanded(child: label), const SizedBox(width: 10), value]),
                   track(d),
                   ?status,
                 ],
@@ -249,6 +257,7 @@ class HorizontalBars extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Row(
                 children: [
+                  ...lead,
                   SizedBox(
                     width: labelWidth,
                     child: Column(

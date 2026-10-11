@@ -7,6 +7,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/units.dart';
 import '../buttons.dart';
 import '../common.dart';
+import '../exercise_reorder.dart';
 
 /// What the card's ⋮ sheet offers (H10), in Hevy's order. "Replace
 /// exercise" is the roadmap's "Switch exercise" (§4.9); superset entries
@@ -115,9 +116,13 @@ class _MoreTips extends StatelessWidget {
   }
 }
 
-/// "Reorder exercises" (H10): the workout's exercises by name, each with a
-/// drag handle. Moves apply as they are made; the order is kept with the
-/// workout and offered to the routine at the finish.
+/// "Reorder exercises" (H10): the workout's exercises one line each
+/// ([CompactReorderList]), each dragged by its handle at once or by a long
+/// press anywhere on it, lifted with a shadow, with a tick at each new place
+/// and the list scrolling at its edges; screen readers get Move up / Move
+/// down on every line, and a keyboard Alt+↑ / Alt+↓. Moves apply as they
+/// are made; the order is kept with the workout and offered to the routine
+/// at the finish. A long press on a card's header does the same in place.
 Future<void> showReorderExercises(BuildContext context, ActiveSessionController c) => showGlassSheet<void>(
       context,
       builder: (_) => ChangeNotifierProvider.value(value: c, child: const _ReorderSheet()),
@@ -128,7 +133,6 @@ class _ReorderSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final c = context.watch<ActiveSessionController>();
     final exercises = c.exercises;
     return Column(
@@ -137,41 +141,22 @@ class _ReorderSheet extends StatelessWidget {
       children: [
         Text('Reorder exercises', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 4),
-        Text('Drag by the handle.', style: context.secondaryText),
+        Text('Drag by the handle, or hold a line.', style: context.secondaryText),
         const SizedBox(height: AppSpacing.md),
         Flexible(
-          child: ReorderableListView.builder(
+          child: CompactReorderList(
             shrinkWrap: true,
-            buildDefaultDragHandles: false,
-            itemCount: exercises.length,
-            // The index after the move, as moveExercise takes it.
-            onReorderItem: c.moveExercise,
-            itemBuilder: (context, i) {
-              final e = exercises[i];
-              return Material(
-                key: ObjectKey(e),
-                type: MaterialType.transparency,
-                child: ListTile(
-                  contentPadding: const EdgeInsets.only(left: AppSpacing.sm),
-                  minTileHeight: 56,
-                  title: Text(e.exercise.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(
-                    '${e.groups.length} of ${plural(e.rowCount, 'set')} logged',
-                    style: TextStyle(color: p.textSecondary, fontSize: 12.5),
-                  ),
-                  trailing: ReorderableDragStartListener(
-                    index: i,
-                    child: Semantics(
-                      label: 'Drag to move ${e.exercise.name}',
-                      child: SizedBox.square(
-                        dimension: 48,
-                        child: Icon(Icons.drag_handle_rounded, color: p.textSecondary),
-                      ),
-                    ),
-                  ),
+            interactive: true,
+            entries: [
+              for (final e in exercises)
+                ReorderEntry(
+                  key: ObjectKey(e),
+                  exercise: e.exercise,
+                  detail: '${e.groups.length} of ${plural(e.rowCount, 'set')} logged',
                 ),
-              );
-            },
+            ],
+            // The index after the move, as moveExercise takes it.
+            onMove: c.moveExercise,
           ),
         ),
         const SizedBox(height: AppSpacing.md),

@@ -67,7 +67,7 @@ class _BodyScreenState extends State<BodyScreen> {
     }
     // The chart follows what was just logged.
     setState(() => _kind = result.measurement.kind);
-    showSnack(context, measurementSavedMessage(result.measurement, edited: edited));
+    announceMeasurementSaved(context, result, edited: edited);
   }
 
   @override

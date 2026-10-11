@@ -66,6 +66,23 @@ void main() {
     expect(_statValue(tester, 'kg lifted'), '825');
   });
 
+  testWidgets("at 200% on a 360 dp phone History's week line goes under its name and Trends' week "
+      'total over its words, nothing cut off (found at the merge of main into ux1)', (tester) async {
+    tester.view.physicalSize = const Size(360, 640) * tester.view.devicePixelRatio;
+    addTearDown(tester.view.resetPhysicalSize);
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _pullUps(tester);
+    await _goTo(tester, AppTab.history);
+    final line = find.textContaining('1 workout · 800 kg');
+    expect(line, findsOneWidget);
+    expect(tester.getTopLeft(line).dy, greaterThan(tester.getBottomLeft(find.text('This week').first).dy - 1),
+        reason: 'under the week\'s name');
+    expect(tester.takeException(), isNull);
+    await _goTo(tester, AppTab.trends);
+    expect(tester.takeException(), isNull, reason: "the weekly chart's \"800 kg\" and \"this week\"");
+  });
+
   testWidgets('without a weigh-in a pull-up adds only its added weight', (tester) async {
     final app = await _pullUps(tester);
     await app.body.delete(app.body.latest(MeasurementKind.weight)!.id);

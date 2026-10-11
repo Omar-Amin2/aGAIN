@@ -6,10 +6,12 @@
 // settings that moved here, and the guidelines, large text and contrast.
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
+import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/app_routes.dart';
@@ -29,15 +31,21 @@ import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/exercise_library_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/services/demo_media.dart';
+import 'package:workout_tracker/services/demo_service.dart';
+import 'package:workout_tracker/services/photo_service.dart';
 import 'package:workout_tracker/state/live_workout.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/utils/units.dart';
+import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/custom_exercise_actions.dart';
 import 'package:workout_tracker/widgets/exercise_demo.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/muscle_map.dart';
+import 'package:workout_tracker/widgets/muscle_pictogram.dart';
 import 'package:workout_tracker/widgets/session/exercise_card.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
+import 'package:workout_tracker/widgets/undo_snack.dart';
 
 import '../support/contrast.dart';
 import '../support/fonts.dart';
@@ -336,6 +344,11 @@ void main() {
       await tester.tap(find.byTooltip('How records are counted'));
       await tester.pumpAndSettle();
       expect(find.textContaining('warm-ups and drop sets don\'t'), findsOneWidget);
+      // A glass sheet with UX round 1's X, as the app's other explainers.
+      expect(find.byType(GlassSheet), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('warm-ups and drop sets don\'t'), findsNothing);
     });
 
     testWidgets('Set records: at least r reps, rows 13–15 from the 15-rep set, grey estimates after (§18.3)',
@@ -735,7 +748,7 @@ void main() {
     });
   });
 
-  testWidgets('a deleted custom exercise closes its screen', (tester) async {
+  testWidgets('a deleted custom exercise closes its screen, with Undo (UX round 1)', (tester) async {
     final app = await pumpApp(tester, seed: (db) => db.insert('exercises', {
           'id': 'band', 'name': 'Band Pull Apart', 'muscle_group': 'Shoulders',
           'equipment_type': 'Band', 'is_custom': 1,
@@ -745,10 +758,150 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+    // No question first since the merge with UX round 1: the screen closes,
+    // the exercise is hidden while the app's Undo snackbar shows, and
+    // deleted once it goes.
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(ExerciseDetailScreen), findsNothing);
+    expect(find.text('Deleted Band Pull Apart'), findsOneWidget);
+    expect(app.library.find('band')!.isArchived, isTrue);
+    await tester.pump(kUndoDuration + const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(app.library.find('band'), isNull);
+  });
+
+  testWidgets("deleted after its note was cleared: the Delete's Undo stays, not the note's (merge review)",
+      (tester) async {
+    final app = await pumpApp(tester, seed: (db) => db.insert('exercises', {
+          'id': 'band', 'name': 'Band Pull Apart', 'muscle_group': 'Shoulders',
+          'equipment_type': 'Band', 'is_custom': 1, 'notes': 'Elbows soft',
+        }));
+    await _open(tester, app, 'band', tab: ExerciseDetailTab.howTo);
+    await tester.enterText(_inDetail(find.byType(TextField)), '');
+    await tester.pump(const Duration(seconds: 1));
+    expect(app.library.find('band')!.notes, anyOf(isNull, isEmpty), reason: 'saved as it was typed');
+    await tester.tap(find.byTooltip('More for Band Pull Apart'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await tester.pumpAndSettle();
     expect(find.byType(ExerciseDetailScreen), findsNothing);
-    expect(app.library.find('band'), isNull);
+    // The note's Undo would have taken the Delete's place, and so deleted
+    // the exercise for good at once.
+    expect(find.textContaining('Cleared the note'), findsNothing);
+    expect(find.text('Deleted Band Pull Apart'), findsOneWidget);
+    expect(app.library.find('band')?.isArchived, isTrue, reason: 'hidden, not yet deleted');
+    await tester.tap(find.widgetWithText(SnackBarAction, 'Undo'));
+    await tester.pumpAndSettle();
+    expect(app.library.find('band')!.isArchived, isFalse, reason: 'Undo brings it back');
+  });
+
+  group('UX round 1 on the page (the merge of main into ux1)', () {
+    /// A 1 × 1 two-frame GIF, as a licensed pack's animation.
+    final gif = [
+      ...ascii.encode('GIF89a'), 1, 0, 1, 0, 0x80, 0, 0, 0xFF, 0, 0, 0, 0, 0xFF, //
+      0x21, 0xFF, 0x0B, ...ascii.encode('NETSCAPE2.0'), 3, 1, 0, 0, 0,
+      for (final pixel in [0x44, 0x4C]) ...[
+        0x21, 0xF9, 4, 0, 10, 0, 0, 0, 0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, pixel, 1, 0, //
+      ],
+      0x3B,
+    ];
+
+    Future<void> band(Database db) => db.insert('exercises', {
+          'id': 'band', 'name': 'Band Pull Apart', 'muscle_group': 'Shoulders',
+          'equipment_type': 'Band', 'is_custom': 1,
+        });
+
+    Finder headerThumb() => _inDetail(find.byType(ExerciseThumb));
+
+    testWidgets("no demo: the header leads with the exercise's thumbnail, its pictogram, read once by its name",
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      final app = await pumpApp(tester, seed: band);
+      await _open(tester, app, 'band');
+      expect(_inDetail(find.byType(ExerciseDemo)), findsNothing);
+      expect(headerThumb(), findsOneWidget);
+      expect(tester.getSize(headerThumb()), const Size.square(56));
+      final thumb = tester.widget<ExerciseThumb>(headerThumb());
+      expect(thumb.excludeFromSemantics, isTrue, reason: 'its name is beside it');
+      expect(_inDetail(find.byType(MusclePictogram)), findsOneWidget, reason: 'no picture on the phone');
+      semantics.dispose();
+    });
+
+    testWidgets('a library exercise: the demo leads and the header has no copy of its frame; a machine photo '
+        'shows there', (tester) async {
+      final app = await pumpApp(tester, librarySeed: bundledLibrary);
+      await _open(tester, app, _squat);
+      expect(_inDetail(find.byType(ExerciseDemo)), findsOneWidget);
+      expect(headerThumb(), findsNothing);
+      Navigator.of(tester.element(find.byType(ExerciseDetailScreen))).pop();
+      await tester.pumpAndSettle();
+
+      final relative = p.join(PhotoService.folder, 'rack.jpg');
+      File(p.join(app.documents.path, relative))
+        ..parent.createSync(recursive: true)
+        ..writeAsBytesSync([0xFF, 0xD8, 0xFF]);
+      await app.library.setPhoto(_squat, relative);
+      await _open(tester, app, _squat);
+      expect(headerThumb(), findsOneWidget, reason: 'the lifter\'s own photo is no copy of the demo');
+      expect(
+          resolveThumbnail(app.library.find(_squat)!, photos: tester.element(headerThumb()).read<PhotoService>()),
+          isA<MachinePhotoThumbnail>());
+    });
+
+    testWidgets("a pack's animation for an exercise with no frames plays on Summary and How to (DemoMedia)",
+        (tester) async {
+      final dir = Directory.systemTemp.createTempSync('wt_detail_pack');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      File(p.join(dir.path, 'pack', 'band.gif'))
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(gif);
+      final demos = DemoService.withOptions(dir,
+          pack: DemoPack.parse(jsonEncode({
+            'credit': 'Animations © Studio',
+            'baseUrl': 'https://cdn.example.com/',
+            'exercises': {'band': 'band.gif'},
+          })));
+      final app = await pumpApp(tester, seed: band, demos: demos);
+      expect(app.library.find('band')!.demoImages, isEmpty);
+      await _open(tester, app, 'band');
+      final demo = _inDetail(find.byType(ExerciseDemo));
+      expect(demo, findsOneWidget, reason: 'Summary leads with it');
+      expect(tester.widget<ExerciseDemo>(demo).showSteps, isFalse);
+      expect(find.descendant(of: demo, matching: find.byType(Image)), findsOneWidget, reason: 'the GIF plays');
+      expect(headerThumb(), findsNothing);
+
+      await tester.tap(find.widgetWithText(Tab, 'How to'));
+      await tester.pumpAndSettle();
+      expect(find.text('No how-to for this exercise yet. Your own notes and setup go below.'), findsNothing);
+      expect(_inDetail(find.byType(ExerciseDemo).hitTestable()), findsOneWidget, reason: 'How to plays it too');
+      expect(find.text('Animations © Studio'), findsWidgets, reason: 'credited');
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets("only the tab in view plays its demo: a kept tab's is paused (merge review)", (tester) async {
+      final app = await pumpApp(tester, librarySeed: bundledLibrary);
+      await _open(tester, app, _squat);
+      bool playing(bool summary) => TickerMode.valuesOf(tester.element(find
+          .byWidgetPredicate((w) => w is ExerciseDemo && w.showSteps != summary, skipOffstage: false))).enabled;
+      expect(playing(true), isTrue);
+
+      await _tab(tester, 'How to');
+      expect(find.byWidgetPredicate((w) => w is ExerciseDemo, skipOffstage: false), findsNWidgets(2),
+          reason: 'Summary is kept, with its demo');
+      expect(playing(true), isFalse, reason: 'out of sight');
+      expect(playing(false), isTrue);
+
+      await _tab(tester, 'Summary');
+      expect(playing(true), isTrue);
+      expect(playing(false), isFalse);
+
+      // History, between them: neither plays.
+      await _tab(tester, 'History');
+      expect(playing(true), isFalse);
+      expect(playing(false), isFalse);
+    });
   });
 
   group('accessibility', () {

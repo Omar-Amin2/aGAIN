@@ -103,19 +103,46 @@ class RoutineStore extends ChangeNotifier {
     await load();
   }
 
-  /// Deletes the routine. A program left with no days ends (roadmap §4.11).
-  Future<void> delete(String routineId) async {
-    final programId = find(routineId)?.programId;
-    await _repo.delete(routineId);
-    if (programId != null) {
-      try {
-        await _programRepo.endEmpty();
-      } catch (e) {
-        // The routine is gone either way; the program ends next time.
-        debugPrint('Program $programId not ended: $e');
-      }
+  /// Deletes the routine, and returns what went, for [restore] (Undo). A
+  /// program left with no days ends (roadmap §4.11), in the same
+  /// transaction. The routine leaves the list at once, before anything is
+  /// written: a card swiped away must not be built again. If the delete
+  /// fails, the list is read back and the error rethrown.
+  Future<RemovedRoutines> delete(String routineId) async {
+    _routines = [for (final r in _routines) if (r.id != routineId) r];
+    notifyListeners();
+    try {
+      return await _repo.deleteForUndo([routineId]);
+    } finally {
+      await load();
     }
-    await load();
+  }
+
+  /// Puts back what [delete] or [deleteProgram] took away (Undo): the
+  /// routines with their exercises, rest plans, folder and place in the
+  /// list, their workouts' link to them, and the program
+  /// ([RoutineRepository.restore]).
+  Future<void> restore(RemovedRoutines removed) async {
+    try {
+      await _repo.restore(removed);
+    } finally {
+      await load();
+    }
+  }
+
+  /// Renames routine [id] (its ⋯ › Rename); nothing else about it changes.
+  /// The list changes at once; if saving fails it is read back and the
+  /// error rethrown. A blank name throws an [ArgumentError].
+  Future<void> rename(String id, String name) async {
+    final routine = find(id);
+    if (routine == null) return;
+    _routines = [for (final r in _routines) r.id == id ? r.copyWith(name: name) : r];
+    notifyListeners();
+    try {
+      await _repo.rename(id, name);
+    } finally {
+      await load();
+    }
   }
 
   /// Starts [program] with [days] as its routines (day 0 first), ending the
@@ -130,6 +157,70 @@ class RoutineStore extends ChangeNotifier {
   Future<void> endProgram(String id, {DateTime? at}) async {
     await _programRepo.end(id, at: at);
     await load();
+  }
+
+  /// Runs ended program [id] again (Start again, End program's Undo): the
+  /// one running now ends ([ProgramRepository.resume]).
+  Future<void> resumeProgram(String id, {DateTime? at}) async {
+    try {
+      await _programRepo.resume(id, at: at);
+    } finally {
+      await load();
+    }
+  }
+
+  /// Starts the lifter's own program [name] (the program editor) with
+  /// routines [dayIds] as its days, day 0 first, ending the one running now,
+  /// in one transaction ([ProgramRepository.create]): it then runs as a
+  /// starter program does (Up next rotates through it, its section, End
+  /// program). [daysPerWeek] is what the lifter said, if anything
+  /// ([Program.daysPerWeek]). Returns the program; on a failure nothing
+  /// changed and the error is rethrown.
+  Future<Program> createProgram(String name, List<String> dayIds,
+      {int? daysPerWeek, DateTime? now}) async {
+    final program = Program(
+      id: const Uuid().v4(),
+      templateId: Program.customTemplate(daysPerWeek: daysPerWeek),
+      name: name,
+      startedAt: now ?? DateTime.now(),
+    );
+    await _programRepo.create(program, dayIds);
+    await load();
+    return findProgram(program.id) ?? program;
+  }
+
+  /// Saves the program editor's changes to [program] (its name, and its
+  /// template for the days a week of the lifter's own) and makes routines
+  /// [dayIds] its days in that order; days taken out go back to the
+  /// lifter's own routines ([ProgramRepository.update]).
+  Future<void> updateProgram(Program program, List<String> dayIds) async {
+    try {
+      await _programRepo.update(program, dayIds);
+    } finally {
+      await load();
+    }
+  }
+
+  /// Renames program [id] (its ⋯ › Rename). A blank name throws an
+  /// [ArgumentError].
+  Future<void> renameProgram(String id, String name) async {
+    try {
+      await _programRepo.rename(id, name);
+    } finally {
+      await load();
+    }
+  }
+
+  /// Deletes program [id] (its ⋯ › Delete program) and returns what went,
+  /// for [restore] (Undo). Its days stay as the lifter's own, in "My
+  /// routines" (or the folder they were filed in), unless [withRoutines]:
+  /// then they go too. No workout is deleted either way.
+  Future<RemovedRoutines> deleteProgram(String id, {bool withRoutines = false}) async {
+    try {
+      return await _programRepo.deleteForUndo(id, withRoutines: withRoutines);
+    } finally {
+      await load();
+    }
   }
 
   /// Puts the routines in the order of [ids] (`routines.position`). The

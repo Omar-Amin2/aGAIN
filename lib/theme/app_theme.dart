@@ -467,6 +467,10 @@ ThemeData buildAppTheme(
       behavior: SnackBarBehavior.floating,
       backgroundColor: strong,
       contentTextStyle: TextStyle(color: p.textPrimary),
+      // Undo (UX round 1) on the snackbar's own fill: Material's default,
+      // inversePrimary, is meant for a dark snackbar and all but vanished
+      // on Chalk's light one.
+      actionTextColor: p.accentText,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadii.sm),
         side: BorderSide(color: p.glassBorder),

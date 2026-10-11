@@ -373,7 +373,7 @@ void main() {
     tester.view.physicalSize = const Size(390, 844) * 3;
     await tester.pumpAndSettle();
     final list = tester.state<ScrollableState>(find
-        .descendant(of: find.byType(ReorderableListView), matching: find.byType(Scrollable))
+        .descendant(of: find.byKey(RoutineBuilderScreen.listKey), matching: find.byType(Scrollable))
         .first);
     await tester.ensureVisible(inCard(press, RegExp(r'^Rest .*, change$')));
     await tester.pumpAndSettle();

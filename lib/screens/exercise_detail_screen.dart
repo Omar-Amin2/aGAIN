@@ -47,6 +47,7 @@ import '../widgets/glass.dart';
 import '../widgets/muscle_map.dart';
 import '../widgets/next_time_list.dart';
 import '../widgets/session_tile.dart';
+import '../widgets/undo_snack.dart';
 import '../widgets/volume_context.dart';
 
 /// The exercise detail's tabs (hevy-reference H18).
@@ -91,7 +92,7 @@ Future<void> openExerciseDetail(
 /// Merge, Hide, Delete). It opens from the library and the picker (ⓘ),
 /// Trends' records, and in a workout from the card's name (Summary) or its
 /// thumbnail (How to).
-class ExerciseDetailScreen extends StatelessWidget {
+class ExerciseDetailScreen extends StatefulWidget {
   const ExerciseDetailScreen({
     super.key,
     required this.exerciseId,
@@ -114,8 +115,24 @@ class ExerciseDetailScreen extends StatelessWidget {
   final ExerciseHolder? holder;
 
   @override
+  State<ExerciseDetailScreen> createState() => _ExerciseDetailScreenState();
+}
+
+/// The page closing by its own ⋮ (Delete, Merge), which says so with a
+/// message of its own: its tabs then add none as they go. A cleared
+/// note's Undo, shown as How to closes, would replace the Delete's Undo,
+/// which then deletes the exercise for good (the merge's review).
+class _PageExit {
+  bool byMenu = false;
+}
+
+class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
+  final _exit = _PageExit();
+
+  @override
   Widget build(BuildContext context) {
-    final exercise = context.select<LibraryStore, Exercise?>((l) => l.find(exerciseId));
+    final holder = widget.holder;
+    final exercise = context.select<LibraryStore, Exercise?>((l) => l.find(widget.exerciseId));
     if (exercise == null) {
       // Deleted or merged meanwhile (its menu pops the screen as it goes).
       return GlassScaffold(
@@ -125,13 +142,14 @@ class ExerciseDetailScreen extends StatelessWidget {
     }
     return DefaultTabController(
       length: ExerciseDetailTab.values.length,
-      initialIndex: initialTab.index,
+      initialIndex: widget.initialTab.index,
       child: GlassScaffold(
         appBar: AppBar(
           title: Text(exercise.name),
           actions: [
             FavoriteButton(exercise: exercise),
-            if (exercise.isCustom) CustomExerciseMenu(exercise: exercise, holder: holder),
+            if (exercise.isCustom)
+              CustomExerciseMenu(exercise: exercise, holder: holder, onClosingPage: () => _exit.byMenu = true),
             const SizedBox(width: AppSpacing.xs),
           ],
           bottom: TabBar(
@@ -154,9 +172,9 @@ class ExerciseDetailScreen extends StatelessWidget {
             Expanded(
               child: TabBarView(
                 children: [
-                  _KeepAlive(child: _SummaryTab(exercise: exercise)),
-                  _KeepAlive(child: _HistoryTab(exercise: exercise)),
-                  _KeepAlive(child: _HowToTab(exerciseId: exercise.id)),
+                  _KeepAlive(tab: ExerciseDetailTab.summary, child: _SummaryTab(exercise: exercise)),
+                  _KeepAlive(tab: ExerciseDetailTab.history, child: _HistoryTab(exercise: exercise)),
+                  _KeepAlive(tab: ExerciseDetailTab.howTo, child: _HowToTab(exerciseId: exercise.id, exit: _exit)),
                 ],
               ),
             ),
@@ -168,9 +186,14 @@ class ExerciseDetailScreen extends StatelessWidget {
 }
 
 /// Keeps a tab (its scroll, the chart's choices, the notes being typed)
-/// while another tab shows.
+/// while another tab shows, with its tickers off while none of it is in
+/// view: Summary and How to each have a demo, and a kept tab's would
+/// otherwise go on playing out of sight (a pack's video decoded twice at
+/// once; the merge's review). [ExerciseDemo] pauses with them, and plays
+/// again as the tab slides back in.
 class _KeepAlive extends StatefulWidget {
-  const _KeepAlive({required this.child});
+  const _KeepAlive({required this.tab, required this.child});
+  final ExerciseDetailTab tab;
   final Widget child;
 
   @override
@@ -178,13 +201,43 @@ class _KeepAlive extends StatefulWidget {
 }
 
 class _KeepAliveState extends State<_KeepAlive> with AutomaticKeepAliveClientMixin {
+  /// The tab bar's position: the tab shown, between two while it slides.
+  Animation<double>? _position;
+  bool _inView = true;
+
   @override
   bool get wantKeepAlive => true;
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final position = DefaultTabController.of(context).animation;
+    if (identical(position, _position)) return;
+    _position?.removeListener(_moved);
+    _position = position?..addListener(_moved);
+    _inView = _isInView;
+  }
+
+  @override
+  void dispose() {
+    _position?.removeListener(_moved);
+    super.dispose();
+  }
+
+  bool get _isInView {
+    final at = _position?.value;
+    return at == null || (at - widget.tab.index).abs() < 1;
+  }
+
+  void _moved() {
+    final inView = _isInView;
+    if (inView != _inView) setState(() => _inView = inView);
+  }
+
+  @override
   Widget build(BuildContext context) {
     super.build(context);
-    return widget.child;
+    return TickerMode(enabled: _inView, child: widget.child);
   }
 }
 
@@ -229,15 +282,17 @@ class _SummaryTabState extends State<_SummaryTab> {
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     // Beginners see the simple charts (roadmap §4.3): no estimated maxes.
     final strength = context.feature(Feature.strengthCharts);
+    final demo = hasDemoMedia(context, e);
     return ListView(
       padding: _pagePadding,
       children: [
-        // Hevy's Summary leads with the demo (H18); the steps are on How to.
-        if (e.demoImages.isNotEmpty) ...[
+        // Hevy's Summary leads with the demo (H18): a pack's animation or
+        // video, else the frames; the steps are on How to.
+        if (demo) ...[
           ExerciseDemo(exercise: e, showSteps: false),
           const SizedBox(height: AppSpacing.md),
         ],
-        _Header(exercise: e),
+        _Header(exercise: e, demoAbove: demo),
         if (e.hasMuscleData) ...[
           const SizedBox(height: AppSpacing.md),
           _MusclesPanel(exercise: e),
@@ -355,11 +410,15 @@ class _SummaryTabState extends State<_SummaryTab> {
     ];
   }
 
-  Future<void> _explainRecords(BuildContext context, Exercise e, bool strength) => showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Personal records'),
-          content: Text([
+  /// The (?) beside Personal records: how they are counted, in a glass
+  /// sheet (the app's explainers are sheets, as the suggestion's Why?, with
+  /// UX round 1's close X).
+  Future<void> _explainRecords(BuildContext context, Exercise e, bool strength) => showGlassSheet<void>(
+        context,
+        builder: (ctx) {
+          final p = ctx.palette;
+          final body = TextStyle(color: p.textSecondary, fontSize: 15, height: 1.4);
+          final lines = [
             'Your best of each, and the day you first reached it. Working and failure sets '
                 'count; warm-ups and drop sets don\'t.',
             if (e.tracking.usesWeight)
@@ -372,11 +431,25 @@ class _SummaryTabState extends State<_SummaryTab> {
             if (strength && e.tracking == ExerciseTracking.weightReps)
               'The estimated 1RM is the Epley formula: weight × (1 + reps ÷ 30), from your '
                   'best set.',
-          ].join('\n\n')),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
-          ],
-        ),
+          ];
+          return SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('How records are counted', style: Theme.of(ctx).textTheme.titleLarge),
+                const SizedBox(height: 2),
+                Text(e.name, style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                for (final line in lines) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  Text(line, style: body),
+                ],
+                const SizedBox(height: AppSpacing.lg),
+                PrimaryButton(label: 'Got it', onPressed: () => Navigator.pop(ctx)),
+              ],
+            ),
+          );
+        },
       );
 }
 
@@ -504,15 +577,26 @@ class _NextTimeSectionState extends State<_NextTimeSection> with AutomaticKeepAl
   }
 }
 
-/// The name, then its muscle group, equipment, level and how it is logged.
+/// The name, then its muscle group, equipment, level and how it is logged,
+/// beside the exercise's thumbnail (UX round 1's [ExerciseThumb], as in
+/// every list: its machine photo, its demo's still, or the muscle
+/// pictogram). With the demo right above ([demoAbove]) the thumbnail shows
+/// only when it is the lifter's machine photo, so the page never shows the
+/// same frame twice.
 class _Header extends StatelessWidget {
-  const _Header({required this.exercise});
+  const _Header({required this.exercise, this.demoAbove = false});
   final Exercise exercise;
+  final bool demoAbove;
+
+  /// Whether the header leads with [e]'s thumbnail.
+  static bool showsThumb(BuildContext context, Exercise e, {required bool demoAbove}) =>
+      !demoAbove ||
+      resolveThumbnail(e, photos: Provider.of<PhotoService?>(context, listen: false)) is MachinePhotoThumbnail;
 
   @override
   Widget build(BuildContext context) {
     final e = exercise;
-    return Column(
+    final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(e.name, style: Theme.of(context).textTheme.titleLarge),
@@ -530,6 +614,15 @@ class _Header extends StatelessWidget {
               Text(e.tracking.label, style: context.secondaryText),
           ],
         ),
+      ],
+    );
+    if (!showsThumb(context, e, demoAbove: demoAbove)) return text;
+    return Row(
+      children: [
+        // The name is read beside it.
+        ExerciseThumb(exercise: e, size: 56, excludeFromSemantics: true),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(child: text),
       ],
     );
   }
@@ -948,6 +1041,38 @@ String setSummary(SetEntry s, Exercise e, WeightUnit unit) {
 // How to
 // ---------------------------------------------------------------------------
 
+/// A note emptied in a sheet or screen now closing ([before] had words,
+/// the field none): once its save is done, a snackbar says so with Undo
+/// (owner feedback, UX round 1: "an undo for removing anything"), which
+/// writes [before] back. Nothing when there was no note, or the save failed
+/// (the note is still there; the failure message says so). The How to tab
+/// and the workout's notes sheet use it.
+void offerClearedNoteUndo(
+  ScaffoldMessengerState? messenger,
+  LibraryStore library,
+  String exerciseId, {
+  required String before,
+  required Future<bool> saved,
+}) {
+  if (messenger == null || before.trim().isEmpty) return;
+  final name = library.find(exerciseId)?.name ?? 'this exercise';
+  saved.then((ok) {
+    if (!ok || !messenger.mounted) return;
+    // After the frame the sheet or screen closes in: no snackbar while the
+    // tree is locked.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // The exercise gone meanwhile (merged, deleted): no note to put back.
+      if (!messenger.mounted || library.find(exerciseId) == null) return;
+      showUndoSnack(messenger, 'Cleared the note for $name', undo: () async {
+        final e = library.find(exerciseId);
+        if (e == null) return;
+        await library.setDetails(exerciseId, notes: before, isUnilateral: e.isUnilateral, weakerSide: e.weakerSide);
+      });
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  });
+}
+
 /// One-tap cues appended to the notes.
 const _quickCues = [
   'Start with the weaker side',
@@ -961,8 +1086,12 @@ const _quickCues = [
 /// counts, and a machine photo (camera or library). What the details sheet
 /// held before P8; permission problems are explained, never crash.
 class _HowToTab extends StatefulWidget {
-  const _HowToTab({required this.exerciseId});
+  const _HowToTab({required this.exerciseId, required this.exit});
   final String exerciseId;
+
+  /// How the page is closing: by its ⋮ (Delete, Merge), no cleared note's
+  /// Undo.
+  final _PageExit exit;
 
   @override
   State<_HowToTab> createState() => _HowToTabState();
@@ -982,6 +1111,9 @@ class _HowToTabState extends State<_HowToTab> {
   /// The notes as last saved (or as loaded), trimmed.
   late String _savedNotes;
 
+  /// The notes when the screen opened: cleared, they come back with Undo.
+  late final String _opened;
+
   /// The field's text when the listener last ran, to tell typing from a
   /// cursor move.
   late String _lastText;
@@ -999,6 +1131,13 @@ class _HowToTabState extends State<_HowToTab> {
   bool _volumeFailed = false;
   String? _photoError;
 
+  /// The machine photo's Undo while it shows: a new photo or a Remove
+  /// takes it away first, so it is made real (its old file goes) as the
+  /// details sheet's did. Left up, it would put that old photo back over
+  /// the new one later. Only [ScreenUndo.show] and [ScreenUndo.dismiss]:
+  /// it isn't dismissed with the screen, whose Undo outlives it.
+  final _photoUndo = ScreenUndo();
+
   /// Logged in fewer than 3 workouts: the how-to starts open.
   late final bool _newToIt;
 
@@ -1007,6 +1146,7 @@ class _HowToTabState extends State<_HowToTab> {
     super.initState();
     _library = context.read<LibraryStore>();
     _savedNotes = _library.find(widget.exerciseId)?.notes ?? '';
+    _opened = _savedNotes.trim();
     _lastText = _savedNotes;
     _notes = TextEditingController(text: _savedNotes)..addListener(_notesChanged);
     final history = context.read<HistoryStore>();
@@ -1029,6 +1169,12 @@ class _HowToTabState extends State<_HowToTab> {
     // gone a snackbar can be seen, so a failure (of that save or of one
     // still running) is reported there.
     final last = _notes.text.trim() != _savedNotes ? _saveNotes() : _notesInFlight;
+    // Not when the page's ⋮ closed it with its own message (Delete's Undo):
+    // this one would replace it, and so make the delete real at once.
+    if (_notes.text.trim().isEmpty && !widget.exit.byMenu) {
+      offerClearedNoteUndo(_messenger, _library, widget.exerciseId,
+          before: _opened, saved: last ?? Future.value(true));
+    }
     if (last != null) {
       final name = _library.find(widget.exerciseId)?.name ?? 'this exercise';
       final messenger = _messenger;
@@ -1127,7 +1273,14 @@ class _HowToTabState extends State<_HowToTab> {
     });
     try {
       final path = await photos.pickAndStore(source, widget.exerciseId);
-      if (path != null) await _library.setPhoto(widget.exerciseId, path);
+      if (path != null) {
+        // An earlier Remove's or replace's Undo goes first (the merge's
+        // review: a "Photo removed" Undo left up put the old photo back and
+        // deleted this one).
+        _photoUndo.dismiss();
+        final previous = await _library.replacePhoto(widget.exerciseId, path);
+        if (previous != null) _offerPhotoUndo(previous, path, 'Photo replaced');
+      }
     } on PhotoException catch (e) {
       if (mounted) await _explain(e.failure);
     } catch (_) {
@@ -1137,18 +1290,47 @@ class _HowToTabState extends State<_HowToTab> {
     }
   }
 
+  /// Remove photo, with Undo rather than at once for good (UX round 1):
+  /// the photo goes and its file waits aside ([LibraryStore.replacePhoto])
+  /// until the Undo snackbar closes without Undo.
   Future<void> _removePhoto() async {
     setState(() {
       _busy = true;
       _photoError = null;
     });
     try {
-      await _library.setPhoto(widget.exerciseId, null);
+      _photoUndo.dismiss();
+      final previous = await _library.replacePhoto(widget.exerciseId, null);
+      if (previous != null) _offerPhotoUndo(previous, null, 'Photo removed');
     } catch (_) {
       if (mounted) _photoError = 'Couldn\'t remove the photo. Please try again.';
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// The machine photo taken off or replaced (by [replacedBy], null for
+  /// none) has Undo: [previous] (its old file, aside) comes back with it,
+  /// and goes for good once the snackbar closes without it ("make it real
+  /// later"). The snackbar is the app's one Undo ([showUndoSnack]), on the
+  /// screen; it stays on the screen underneath when this one closes, where
+  /// its Undo still puts the photo back on the exercise, unless the photo
+  /// was changed since ([LibraryStore.restorePhoto]).
+  void _offerPhotoUndo(String previous, String? replacedBy, String message) {
+    final messenger = _messenger;
+    if (!mounted || messenger == null || !messenger.mounted) {
+      unawaited(_library.forgetPhoto(previous));
+      return;
+    }
+    final exerciseId = widget.exerciseId;
+    final library = _library;
+    _photoUndo.show(
+      messenger,
+      message,
+      undo: () => library.restorePhoto(exerciseId, previous, replacedBy: replacedBy),
+      commit: () => library.forgetPhoto(previous),
+      failed: 'Couldn\'t put the photo back. Try again.',
+    );
   }
 
   Future<void> _explain(PhotoFailure f) {
@@ -1192,11 +1374,22 @@ class _HowToTabState extends State<_HowToTab> {
     final photos = context.read<PhotoService>();
     final file = photos.resolve(exercise.machinePhotoUrl);
     final tips = FormCues.tipsFor(exercise.id);
+    // The demo (a pack's animation or video, or the dataset's frames) and
+    // the steps.
+    final hasDemo = hasHowTo(context, exercise);
+    final noPhoto = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(Icons.photo_camera_outlined, size: 40, color: p.textTertiary),
+        const SizedBox(height: 8),
+        Text('No photo yet', style: TextStyle(color: p.textTertiary)),
+      ],
+    );
 
     return ListView(
       padding: _pagePadding,
       children: [
-        if (exercise.hasDemo) ...[
+        if (hasDemo) ...[
           ExerciseDemo(exercise: exercise, instructionsExpanded: _newToIt),
           const SizedBox(height: AppSpacing.md),
         ],
@@ -1204,7 +1397,7 @@ class _HowToTabState extends State<_HowToTab> {
           _FormTips(tips: tips),
           const SizedBox(height: AppSpacing.md),
         ],
-        if (!exercise.hasDemo && tips.isEmpty) ...[
+        if (!hasDemo && tips.isEmpty) ...[
           Text('No how-to for this exercise yet. Your own notes and setup go below.',
               style: context.secondaryText),
           const SizedBox(height: AppSpacing.md),
@@ -1280,15 +1473,15 @@ class _HowToTabState extends State<_HowToTab> {
             child: _busy
                 ? const Center(child: CircularProgressIndicator.adaptive())
                 : file != null
-                    ? Image.file(file, fit: BoxFit.cover, semanticLabel: 'Machine photo for ${exercise.name}')
-                    : Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.photo_camera_outlined, size: 40, color: p.textTertiary),
-                          const SizedBox(height: 8),
-                          Text('No photo yet', style: TextStyle(color: p.textTertiary)),
-                        ],
-                      ),
+                    ? Image.file(
+                        file,
+                        fit: BoxFit.cover,
+                        semanticLabel: 'Machine photo for ${exercise.name}',
+                        // Its file gone meanwhile (set aside by a Remove whose
+                        // Undo is showing): the empty box, not an error.
+                        errorBuilder: (_, _, _) => noPhoto,
+                      )
+                    : noPhoto,
           ),
         ),
         const SizedBox(height: AppSpacing.lg),

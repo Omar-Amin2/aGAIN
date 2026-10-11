@@ -16,6 +16,7 @@ import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/services/stats_service.dart';
 import 'package:workout_tracker/widgets/charts.dart';
 import 'package:workout_tracker/widgets/muscle_map.dart';
+import 'package:workout_tracker/widgets/muscle_pictogram.dart';
 import 'package:workout_tracker/widgets/pro_gate.dart';
 
 import '../support/harness.dart';
@@ -95,6 +96,53 @@ void main() {
     expect(find.text('In range'), findsOneWidget, reason: 'said in words, not by colour');
     semantics.dispose();
   });
+
+  testWidgets("each muscle's row leads with its pictogram, lit as the thumbnails light it, and is read as "
+      'before (the merge of main into ux1)', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await _openTrends(tester);
+    await _showCard(tester);
+    final bars = tester.widget<HorizontalBars>(find.byType(HorizontalBars));
+    for (final d in bars.data) {
+      final bucket = MuscleBucket.values.firstWhere((b) => b.label == d.label);
+      final leading = d.leading;
+      expect(leading, isA<MusclePictogram>(), reason: d.label);
+      final painter = tester
+          .widgetList<CustomPaint>(find.descendant(of: find.byWidget(leading!), matching: find.byType(CustomPaint)))
+          .single
+          .painter! as MusclePictogramPainter;
+      expect(painter.view, PictogramView.ofBucket(bucket), reason: d.label);
+      expect(painter.equipment, EquipmentHint.none);
+      expect(tester.getSize(find.byWidget(leading)), const Size.square(32),
+          reason: 'the smallest size the pictogram is drawn and checked at');
+    }
+    // Decorative: the row is still one sentence.
+    expect(find.semantics.byLabel('Chest: 12 hard sets, in range'), findsOne);
+    semantics.dispose();
+  });
+
+  for (final scale in [1.3, 2.0]) {
+    testWidgets('the rows with their pictograms fit a 360 dp phone at ${(scale * 100).round()}% text', (tester) async {
+      tester.view.physicalSize = const Size(360, 640) * tester.view.devicePixelRatio;
+      addTearDown(tester.view.resetPhysicalSize);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await _openTrends(tester);
+      // Overview's list (the tab bar scrolls sideways at large text).
+      final list = find
+          .byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down)
+          .hitTestable()
+          .first;
+      final calves = find.text('Calves');
+      await tester.scrollUntilVisible(calves, 200, scrollable: list, maxScrolls: 100);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: 'no overflow');
+      final row = find.ancestor(of: calves, matching: find.byType(Row)).first;
+      final pictogram = find.descendant(of: row, matching: find.byType(MusclePictogram));
+      expect(pictogram, findsOneWidget, reason: 'beside the name, stacked or not');
+      expect(tester.getRect(pictogram).right, lessThan(tester.getRect(calves).left));
+    });
+  }
 
   testWidgets('last week and the 4-week average, of the full weeks the lifter has trained in',
       (tester) async {

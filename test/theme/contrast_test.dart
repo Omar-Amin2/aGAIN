@@ -87,6 +87,14 @@ void main() {
         expect(theme.extension<AppPalette>(), same(p));
       });
 
+      test("a snackbar's message and its Undo are at least 4.5:1 on its fill (UX round 1)", () {
+        final snack = buildAppTheme(p).snackBarTheme;
+        final fill = snack.backgroundColor!;
+        expect(contrast(snack.contentTextStyle!.color!, fill), greaterThanOrEqualTo(4.5));
+        final undo = contrast(snack.actionTextColor!, fill);
+        expect(undo, greaterThanOrEqualTo(4.5), reason: 'Undo is ${undo.toStringAsFixed(2)}:1');
+      });
+
       test('CTA labels are at least 4.5:1 on the primary fill', () {
         expect(contrast(p.onPrimary, p.primary), greaterThanOrEqualTo(4.5));
       });

@@ -58,6 +58,33 @@ void main() {
     expect(upNext('Pull'), findsOneWidget);
   });
 
+  testWidgets('a program started after a "Change" starts on its first day, as its start says (merge review)',
+      (tester) async {
+    final app = await pumpApp(tester);
+    final [push, pull, legs] = await savePushPullLegs(app);
+    await logFinished(app, push, ago: const Duration(days: 1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Change'));
+    await tester.pumpAndSettle();
+    // Push again (done yesterday): neither the program's first day nor the
+    // own rotation's next.
+    await tester.tap(find.widgetWithText(RadioListTile<String>, 'Push'));
+    await tester.pumpAndSettle();
+    expect(upNext('Push'), findsOneWidget);
+
+    // Home stays alive under the Routines tab, where a program is started.
+    final program = await app.routines.createProgram('PPL', [pull.id, push.id, legs.id]);
+    await tester.pumpAndSettle();
+    expect(upNext('Pull'), findsOneWidget, reason: 'day 1, not the pick from before it');
+    expect(find.text('PPL · workout 1 of 3'), findsOneWidget);
+
+    // Ended, Up next is the rotation again (after Push), not that pick.
+    await app.routines.endProgram(program.id);
+    await tester.pumpAndSettle();
+    expect(upNext('Legs'), findsOneWidget);
+    expect(upNext('Push'), findsNothing);
+  });
+
   testWidgets('no "Change" with a single routine to offer', (tester) async {
     final app = await pumpApp(tester);
     await savePushPullLegs(app);
