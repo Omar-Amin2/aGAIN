@@ -254,10 +254,18 @@ class _HeaderRow extends StatelessWidget {
       letterSpacing: 0.6,
     );
     Widget cell(String text, {double? width, bool center = true, VoidCallback? onTap}) {
+      // The unit's switch reads as the other labels, with Hevy's ⇄ before
+      // it (hevy-reference §2.3), not as a coloured button on every card.
       Widget label = FittedBox(
         fit: BoxFit.scaleDown,
         alignment: center ? Alignment.center : Alignment.centerLeft,
-        child: Text(text, maxLines: 1, style: onTap == null ? style : style.copyWith(color: p.accentText)),
+        child: onTap == null
+            ? Text(text, maxLines: 1, style: style)
+            : Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.swap_horiz_rounded, size: 13, color: p.textSecondary),
+                const SizedBox(width: 2),
+                Text(text, maxLines: 1, style: style),
+              ]),
       );
       if (onTap != null) {
         // A small shortcut for eyes; the ⋮ menu has the full-size switch.

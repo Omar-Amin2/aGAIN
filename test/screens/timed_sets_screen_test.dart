@@ -55,12 +55,12 @@ void main() {
 
     await tester.tap(find.text('Start 0:45 hold'));
     await tester.pump();
-    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('Done · 0:00'), findsOneWidget);
     await tester.pump(const Duration(seconds: 46));
     expect(haptics, contains('HapticFeedbackType.heavyImpact'), reason: 'at the target');
     expect(find.text('0:46 / 0:45', findRichText: true), findsWidgets, reason: 'on its row and in the dock');
     await tester.pump(const Duration(seconds: 4));
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.textContaining('Done · '));
     await tester.pump();
     final stored = await s.app.sessions.getAllSets();
     expect((stored.single.actualReps, stored.single.durationSeconds), (0, 50));
@@ -159,5 +159,23 @@ void main() {
     await pumpSession(tester);
     final values = tester.widgetList<Text>(find.descendant(of: find.byType(DockStepper), matching: find.byType(Text)));
     expect(values.where((t) => t.style?.decoration == TextDecoration.underline), isEmpty);
+  });
+
+  testWidgets('the dock keeps one height for a lift, a hold and a running hold (§7.6)', (tester) async {
+    final s = await pumpSession(tester,
+        items: [...testRoutineItems, item('my-plank', 1, seconds: 45)], seed: ownExercises);
+    final c = s.controller;
+    double dock() => tester.getSize(find.byType(SetDock)).height;
+    final lift = dock();
+    c.focusRow(c.exercises.last, (setNumber: 1, side: null));
+    await tester.pump();
+    expect(find.text('Start 0:45 hold'), findsOneWidget);
+    expect(dock(), lift, reason: 'a hold');
+    await tester.tap(find.text('Start 0:45 hold'));
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.text('Done · 0:03'), findsOneWidget, reason: 'the time held, on the button too');
+    expect(dock(), lift, reason: 'a running hold');
+    c.cancelHold(c.exercises.last);
+    await tester.pump();
   });
 }

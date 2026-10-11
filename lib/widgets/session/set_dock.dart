@@ -276,7 +276,8 @@ class AddWeightButton extends StatelessWidget {
           borderRadius: br,
           onTap: onPressed,
           child: Container(
-            constraints: BoxConstraints(minHeight: DockStepper.buttonSize.height + 8),
+            // As tall as the stepper beside it (48 dp and its border).
+            constraints: BoxConstraints(minHeight: DockStepper.buttonSize.height + 2),
             decoration: BoxDecoration(
               borderRadius: br,
               border: Border.all(color: p.controlBorder),

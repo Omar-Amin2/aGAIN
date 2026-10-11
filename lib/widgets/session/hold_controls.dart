@@ -96,7 +96,8 @@ class HoldActions extends StatelessWidget {
     return ListenableBuilder(
       listenable: c.holds,
       builder: (context, _) {
-        final running = c.holds.isRunning(item);
+        final run = c.holds.runOf(item);
+        final running = run != null;
         return IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -106,7 +107,6 @@ class HoldActions extends StatelessWidget {
               _SecondaryButton(
                 label: running ? 'Cancel' : 'Log without timer',
                 semanticLabel: running ? 'Cancel the hold of $rowName' : 'Log $rowName without timer',
-                icon: running ? Icons.close_rounded : Icons.check_rounded,
                 onPressed: running
                     ? () {
                         c.cancelHold(item);
@@ -117,7 +117,10 @@ class HoldActions extends StatelessWidget {
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: LogSetButton(
-                  label: running ? 'Done' : 'Start ${formatClock(targetSeconds)} hold',
+                  // The time held, in view when the card has scrolled away.
+                  label: running
+                      ? 'Done · ${formatClock(run.elapsedSeconds(clock.now()))}'
+                      : 'Start ${formatClock(targetSeconds)} hold',
                   exercise: item.exercise.name,
                   icon: running ? Icons.check_rounded : Icons.timer_outlined,
                   onPressed: running ? () => finishHold(context, item) : () => startHold(context, item),
@@ -151,13 +154,11 @@ class _SecondaryButton extends StatelessWidget {
   const _SecondaryButton({
     required this.label,
     required this.semanticLabel,
-    required this.icon,
     required this.onPressed,
   });
 
   final String label;
   final String semanticLabel;
-  final IconData icon;
   final VoidCallback onPressed;
 
   static const width = 96.0;
@@ -185,18 +186,16 @@ class _SecondaryButton extends StatelessWidget {
               borderRadius: br,
               border: Border.all(color: p.controlBorder),
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, size: 18, color: p.textPrimary),
-                Text(
-                  label,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: p.textPrimary, fontSize: 12, fontWeight: FontWeight.w600, height: 1.1),
-                ),
-              ],
+            // Text only, two lines at most: as tall as Log, so the dock
+            // keeps one height before, during and after a hold.
+            child: Center(
+              child: Text(
+                label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: p.textPrimary, fontSize: 13, fontWeight: FontWeight.w600, height: 1.15),
+              ),
             ),
           ),
         ),
