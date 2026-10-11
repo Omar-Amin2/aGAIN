@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' show Database;
 import 'package:workout_tracker/db/repositories/session_repository.dart';
+import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/exercise.dart' show Side;
 import 'package:workout_tracker/models/workout_session.dart';
@@ -134,6 +135,113 @@ void main() {
     await tester.pump();
     expect(find.text('Log set 3'), findsOneWidget);
     s.rest.skip();
+  });
+
+  // A superset (logging.md §15.4): Back Squat then Leg Press, a set of
+  // each, then the leg press rests its own 2:00.
+  const squatA = RoutineExercise(
+      id: 'item-squat', routineId: 'routine-legs', exerciseId: 'seed-back-squat', targetSets: 3, targetReps: 5,
+      targetWeight: 100, orderInRoutine: 0, restSeconds: 90, supersetGroup: 0);
+  const pressA = RoutineExercise(
+      id: 'item-press', routineId: 'routine-legs', exerciseId: 'seed-leg-press', targetSets: 3, targetReps: 10,
+      targetWeight: 160, orderInRoutine: 1, restSeconds: 120, supersetGroup: 0);
+
+  testWidgets("in a superset, Complete set on the round's first member starts no rest: the next member is next; "
+      "on the member that ends the round, that member's own rest runs", (tester) async {
+    final s = await pumpSession(tester, items: const [squatA, pressA]);
+    final c = s.controller;
+    final [squat, press] = c.exercises;
+    await tester.tap(find.text('Log set 1'));
+    await tester.pump();
+    expect(s.rest.isRunning, isFalse, reason: 'straight on to the leg press');
+    await tester.tap(find.text('Log set 1'));
+    await tester.pump();
+    // The round's end: the leg press's own rest, the squat next.
+    expect(s.rest.totalSeconds, 120);
+    lifecycle(tester, leave);
+    expect(s.alerts.ongoing!.body, 'Next: Back Squat · Set 2 · 5 × 100 kg');
+
+    s.alerts.tapOngoing(RestActionKind.complete);
+    await tester.pump();
+    expect(squat.sets.map((e) => e.setNumber), [1, 2]);
+    expect(squat.sets.last.supersetGroup, isNotNull);
+    final written = await stored(s);
+    expect(written.where((e) => e.exerciseId == 'seed-back-squat').map((e) => e.supersetGroup),
+        everyElement(squat.supersetGroup), reason: 'logged in its superset');
+    expect(s.rest.isActive, isFalse, reason: 'no rest before the leg press: the countdown it ended is gone');
+    expect(s.alerts.ongoing, isNull);
+    expect(s.app.settings.rest.loadSnapshot(), isNull, reason: 'the stored rest ended with it');
+    expect(identical(c.focusedExercise, press), isTrue);
+
+    // A rest started by hand before the leg press: Complete set logs it, the
+    // round's end, and the leg press rests its own.
+    lifecycle(tester, comeBack);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Start rest'));
+    await tester.pump();
+    lifecycle(tester, leave);
+    expect(s.alerts.ongoing!.body, 'Next: Leg Press · Set 2 · 10 × 160 kg');
+    s.alerts.tapOngoing(RestActionKind.complete);
+    await tester.pump();
+    expect(press.sets.map((e) => e.setNumber), [1, 2]);
+    expect(s.rest.isRunning, isTrue);
+    expect(s.rest.totalSeconds, 120, reason: "the leg press's own rest");
+    expect(s.alerts.ongoing!.body, 'Next: Back Squat · Set 3 · 5 × 100 kg');
+    expect(identical(c.focusedExercise, squat), isTrue, reason: 'back to the first member');
+    lifecycle(tester, comeBack);
+    s.rest.skip();
+  });
+
+  testWidgets("after a kill, in a superset: a kept Complete set on the round's first member is replayed with no "
+      'rest, and the rest it ended stays ended', (tester) async {
+    final time = FakeClock();
+    await time.run(() async {
+      final now = FakeClock.defaultStart;
+      final ends = now.add(const Duration(seconds: 30));
+      final tapped = now.subtract(const Duration(seconds: 5));
+      final complete = RestAction(
+        kind: RestActionKind.complete,
+        target: RestActionTarget(sessionId: 'open', generation: 7, endsAt: ends),
+        at: tapped,
+      );
+      final app = await pumpApp(tester, prefs: {
+        RestStore.activeKey: jsonEncode(RestSnapshot(
+          sessionId: 'open',
+          phase: RestPhase.running,
+          totalSeconds: 120,
+          endsAt: ends,
+          title: 'Leg Press',
+          next: 'Back Squat · Set 2 · 5 × 100 kg',
+        ).toJson()),
+        RestStore.generationKey: 7,
+        RestStore.actionQueueKey: [jsonEncode(complete.toJson())],
+      }, seed: (db) async {
+        // A freeform superset, from its sets alone: a squat then a leg
+        // press, the round ending on the leg press.
+        final repo = SessionRepository(db);
+        await repo.insertSession(
+            WorkoutSession(id: 'open', date: now.subtract(const Duration(minutes: 10)), durationSeconds: 0));
+        await repo.insertSet(SetEntry(
+            id: 'squat-1', sessionId: 'open', exerciseId: 'seed-back-squat', actualReps: 5, actualWeight: 100,
+            setNumber: 1, supersetGroup: 0, loggedAt: now.subtract(const Duration(minutes: 3))));
+        await repo.insertSet(SetEntry(
+            id: 'press-1', sessionId: 'open', exerciseId: 'seed-leg-press', actualReps: 10, actualWeight: 160,
+            setNumber: 1, supersetGroup: 0, loggedAt: now.subtract(const Duration(minutes: 2))));
+      });
+      final rest = await reopen(tester, app);
+      final c = shown(tester);
+      final [squat, press] = c.exercises;
+      expect(c.supersetOf(squat)?.label, 'Superset A');
+      expect(squat.sets.map((e) => e.setNumber), [1, 2]);
+      expect(squat.sets.last.loggedAt, tapped, reason: 'logged when it was tapped');
+      final stored = await app.sessions.getSetsForSession('open');
+      expect(stored.firstWhere((e) => e.setNumber == 2).supersetGroup, squat.supersetGroup);
+      expect(rest.isActive, isFalse, reason: 'no rest before the next member');
+      expect(app.settings.rest.loadSnapshot(), isNull);
+      expect(app.alerts.ongoing, isNull);
+      expect(identical(c.focusedExercise, press), isTrue, reason: 'the leg press is next');
+      expect(find.text('Logged 1 set from the lock screen.'), findsWidgets);
+    });
   });
 
   testWidgets('+15 counts each tap once, however often it arrives, even two on one countdown; Skip ends the rest',

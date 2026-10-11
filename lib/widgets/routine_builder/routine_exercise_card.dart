@@ -12,6 +12,7 @@ import '../../screens/training_settings_screen.dart' show openTrainingSettings;
 import '../../services/prefill_policy.dart';
 import '../../services/previous_performance.dart' show SetSlot;
 import '../../services/progression_service.dart' show ProgressionService;
+import '../../services/supersets.dart';
 import '../../state/active_session_controller.dart' show ActiveSessionController;
 import '../../state/routine_item_draft.dart';
 import '../../state/training_profile.dart';
@@ -27,6 +28,7 @@ import '../feature_gate.dart';
 import '../glass.dart';
 import '../number_entry.dart';
 import '../rest_plan_strip.dart';
+import '../superset_tag.dart';
 import '../session/set_labels.dart' show capitalized, setTypeColor;
 import '../session/set_table.dart' show SetTable;
 import '../session/set_type_sheet.dart';
@@ -77,6 +79,9 @@ class RoutineExerciseCard extends StatelessWidget {
     this.keepsOwnRest = false,
     required this.onRemove,
     required this.onNotice,
+    this.superset,
+    this.onAddToSuperset,
+    this.onLeaveSuperset,
   });
 
   final RoutineItemDraft draft;
@@ -94,6 +99,52 @@ class RoutineExerciseCard extends StatelessWidget {
   final VoidCallback onRemove;
   final BuilderNotice onNotice;
 
+  /// Its superset (logging.md §15.2): the card's rail and its pill under
+  /// the name; null for none.
+  final SupersetTag? superset;
+
+  /// The ⋮ menu's "Add to superset" ("Add to Superset A" on a member);
+  /// null hides it (no other exercise to pair with).
+  final VoidCallback? onAddToSuperset;
+
+  /// The ⋮ menu's "Remove from superset"; null hides it.
+  final VoidCallback? onLeaveSuperset;
+
+  /// The ⋮ sheet (Hevy's, hevy-reference §2.10): Add to superset, Remove
+  /// from superset, and Remove exercise in red.
+  Future<void> _openMenu(BuildContext context) async {
+    final tag = superset;
+    final choice = await showGlassSheet<VoidCallback>(
+      context,
+      builder: (ctx) {
+        final p = ctx.palette;
+        Widget row(VoidCallback action, IconData icon, String label, {Color? color}) => Material(
+              type: MaterialType.transparency,
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                minTileHeight: 56,
+                leading: Icon(icon, color: color ?? p.textPrimary),
+                title: Text(label, style: TextStyle(color: color ?? p.textPrimary, fontWeight: FontWeight.w600)),
+                onTap: () => Navigator.pop(ctx, action),
+              ),
+            );
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(exercise.name, style: Theme.of(ctx).textTheme.titleLarge),
+            const SizedBox(height: AppSpacing.sm),
+            if (onAddToSuperset case final add?)
+              row(add, Icons.link_rounded, tag == null ? 'Add to superset' : 'Add to ${tag.label}'),
+            if (onLeaveSuperset case final leave?) row(leave, Icons.link_off_rounded, 'Remove from superset'),
+            row(onRemove, Icons.delete_outline_rounded, 'Remove exercise', color: p.dangerText),
+          ],
+        );
+      },
+    );
+    choice?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
     final restControls = context.feature(Feature.restControls);
@@ -104,70 +155,73 @@ class RoutineExerciseCard extends StatelessWidget {
     final training = context.read<TrainingProfile>();
     return ListenableBuilder(
       listenable: draft,
-      builder: (context, _) => GlassPanel(
-        // Solid, as the workout's cards are (§7.1).
-        blur: false,
-        radius: AppRadii.md,
-        padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.md, AppSpacing.md, AppSpacing.sm),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _Header(entry: draft.key, exercise: exercise, onRemove: onRemove),
-            if (exercise.hasNotes)
-              Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.sm),
-                child: ExerciseNotesSummary(
-                  exercise: exercise,
-                  onTap: () => showExerciseDetails(context, exercise),
+      builder: (context, _) => SupersetRail(
+        tag: superset,
+        child: GlassPanel(
+          // Solid, as the workout's cards are (§7.1).
+          blur: false,
+          radius: AppRadii.md,
+          padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.md, AppSpacing.md, AppSpacing.sm),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _Header(entry: draft.key, exercise: exercise, superset: superset, onMenu: () => _openMenu(context)),
+              if (exercise.hasNotes)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.sm),
+                  child: ExerciseNotesSummary(
+                    exercise: exercise,
+                    onTap: () => showExerciseDetails(context, exercise),
+                  ),
+                )
+              else
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                    onPressed: () => showExerciseDetails(context, exercise),
+                    icon: const Icon(Icons.edit_note_rounded, size: 20),
+                    label: const Text('Add notes or single-side setup'),
+                  ),
                 ),
-              )
-            else
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                  onPressed: () => showExerciseDetails(context, exercise),
-                  icon: const Icon(Icons.edit_note_rounded, size: 20),
-                  label: const Text('Add notes or single-side setup'),
+              if (restControls || advanced || hasOwnRule(draft, exercise, training))
+                // Side by side while both fit, the rule at the end.
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (restControls) _RestRow(draft: draft, exercise: exercise, nextFallback: nextFallback),
+                    // An item no rule moves (planned by time, or by a set
+                    // plan) says so instead of offering one.
+                    if ((advanced || hasOwnRule(draft, exercise, training)) &&
+                        !ProgressionService.movesItem(draft.target))
+                      _NoRuleLine(draft: draft, exercise: exercise)
+                    else if (advanced)
+                      _RuleRow(draft: draft, exercise: exercise)
+                    else if (hasOwnRule(draft, exercise, training))
+                      _HiddenRule(draft: draft, exercise: exercise),
+                  ],
                 ),
+              if (!restControls && (keepsOwnRest || draft.hasCustomRest(routineRest)))
+                _HiddenRestLine(draft: draft, exercise: exercise, nextFallback: nextFallback),
+              _TargetTable(
+                draft: draft,
+                exercise: exercise,
+                unit: unit,
+                advanced: advanced,
+                onSetType: (row) => _pickType(context, row),
+                onRemove: (row) => _removeRow(context, row),
+                onWeight: () => _editWeight(context),
+                onReps: () => _editReps(context, advanced: advanced),
+                onRepsMode: () => _pickRepsMode(context),
+                onRangeInfo: () => _explainRange(context),
               ),
-            if (restControls || advanced || hasOwnRule(draft, exercise, training))
-              // Side by side while both fit, the rule at the end.
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (restControls) _RestRow(draft: draft, exercise: exercise, nextFallback: nextFallback),
-                  // An item no rule moves (planned by time, or by a set
-                  // plan) says so instead of offering one.
-                  if ((advanced || hasOwnRule(draft, exercise, training)) &&
-                      !ProgressionService.movesItem(draft.target))
-                    _NoRuleLine(draft: draft, exercise: exercise)
-                  else if (advanced)
-                    _RuleRow(draft: draft, exercise: exercise)
-                  else if (hasOwnRule(draft, exercise, training))
-                    _HiddenRule(draft: draft, exercise: exercise),
-                ],
+              _AddSetButton(
+                exercise: exercise.name,
+                onTap: draft.sets < RoutineItemDraft.maxSets ? draft.addSet : null,
               ),
-            if (!restControls && (keepsOwnRest || draft.hasCustomRest(routineRest)))
-              _HiddenRestLine(draft: draft, exercise: exercise, nextFallback: nextFallback),
-            _TargetTable(
-              draft: draft,
-              exercise: exercise,
-              unit: unit,
-              advanced: advanced,
-              onSetType: (row) => _pickType(context, row),
-              onRemove: (row) => _removeRow(context, row),
-              onWeight: () => _editWeight(context),
-              onReps: () => _editReps(context, advanced: advanced),
-              onRepsMode: () => _pickRepsMode(context),
-              onRangeInfo: () => _explainRange(context),
-            ),
-            _AddSetButton(
-              exercise: exercise.name,
-              onTap: draft.sets < RoutineItemDraft.maxSets ? draft.addSet : null,
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -284,15 +338,18 @@ class RoutineExerciseCard extends StatelessWidget {
 }
 
 /// The drag handle, the thumbnail (the exercise's details), the name with
-/// its muscle and equipment, and Remove. A drag on the handle, or a long
-/// press anywhere on the header, moves the card ([ExerciseReorderHost]).
+/// its muscle, equipment and superset pill, and ⋮ (Add to superset, Remove
+/// from superset, Remove exercise: Hevy's builder, hevy-reference §2.10). A
+/// drag on the handle, or a long press anywhere on the header, moves the
+/// card ([ExerciseReorderHost]).
 class _Header extends StatelessWidget {
-  const _Header({required this.entry, required this.exercise, required this.onRemove});
+  const _Header({required this.entry, required this.exercise, required this.superset, required this.onMenu});
 
   /// The card's place among the screen's [ReorderEntry]s.
   final Key entry;
   final Exercise exercise;
-  final VoidCallback onRemove;
+  final SupersetTag? superset;
+  final VoidCallback onMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -334,6 +391,7 @@ class _Header extends StatelessWidget {
                 runSpacing: 2,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
+                  if (superset case final tag?) SupersetPill(tag: tag),
                   MuscleTag(exercise.muscleGroup),
                   Text(exercise.equipmentType, style: TextStyle(color: p.textTertiary, fontSize: 13)),
                 ],
@@ -342,9 +400,10 @@ class _Header extends StatelessWidget {
           ),
         ),
         IconButton(
-          tooltip: 'Remove',
-          icon: Icon(Icons.close_rounded, color: p.textTertiary),
-          onPressed: onRemove,
+          tooltip: 'Options for ${exercise.name}',
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          icon: Icon(Icons.more_vert_rounded, color: p.textSecondary),
+          onPressed: onMenu,
         ),
       ],
     );

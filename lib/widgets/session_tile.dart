@@ -15,7 +15,9 @@ import '../state/library_store.dart';
 import '../state/live_workout.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
+import '../services/routine_change_set.dart' show RoutineChangeSet;
 import '../services/stats_service.dart';
+import '../services/supersets.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_grouping.dart';
@@ -27,8 +29,10 @@ import 'common.dart';
 import 'effort_picker.dart';
 import 'glass.dart';
 import 'save_as_routine.dart';
+import 'superset_tag.dart';
 import 'undo_snack.dart';
 import 'volume_context.dart';
+import 'workout_notes.dart';
 
 /// An imported workout's own title (the other app's); else the routine's
 /// name now, else the name the workout was done under (a repeated workout,
@@ -116,18 +120,6 @@ Future<void> showSessionDetail(BuildContext context, WorkoutSession session) {
   );
 }
 
-/// Where [session] starts once moved to [day]: the same time of day, so
-/// the move changes only the date (its length is kept by the caller). A
-/// workout can't end in the future, so moved to today at a time still to
-/// come it ends [now] instead.
-DateTime movedSessionStart(WorkoutSession session, DateTime day, {required DateTime now}) {
-  final d = session.date;
-  final start =
-      DateTime(day.year, day.month, day.day, d.hour, d.minute, d.second, d.millisecond);
-  final latest = now.subtract(Duration(seconds: session.durationSeconds));
-  return start.isAfter(latest) ? latest : start;
-}
-
 class _SessionDetail extends StatefulWidget {
   const _SessionDetail({required this.session});
 
@@ -146,10 +138,36 @@ class _SessionDetailState extends State<_SessionDetail> {
   /// screen's snackbar would be under this sheet.
   RemovedHistorySet? _removed;
 
+  /// The notes just cleared from this sheet's notes sheet, whose Undo shows
+  /// here too; the newer of the two Undos is the one shown.
+  String? _clearedNotes;
+
   /// Correct or delete [set]; a delete offers Undo in this sheet.
   Future<void> _edit(SetEntry set, WeightUnit unit) async {
     final removed = await _editSet(context, set, unit);
-    if (removed != null && mounted) setState(() => _removed = removed);
+    if (removed != null && mounted) {
+      setState(() {
+        _removed = removed;
+        _clearedNotes = null;
+      });
+    }
+  }
+
+  /// The workout's notes (H13): written or changed here as on the summary.
+  void _editNotes(WorkoutSession session) {
+    final history = context.read<HistoryStore>();
+    showWorkoutNotesSheet(
+      context,
+      initial: session.notes,
+      save: (text) => saveHistoryNotes(history, session.id, text),
+      onCleared: (previous) {
+        if (!mounted) return;
+        setState(() {
+          _clearedNotes = previous;
+          _removed = null;
+        });
+      },
+    );
   }
 
   Future<void> _undo(RemovedHistorySet removed) async {
@@ -198,9 +216,64 @@ class _SessionDetailState extends State<_SessionDetail> {
     final history = context.watch<HistoryStore>();
     final session = history.find(widget.session.id) ?? widget.session;
     final sets = history.setsFor(session.id);
-    final byExercise = <String, List<SetEntry>>{};
+    // One block per card, in the order they were done: the same exercise
+    // twice is two blocks, each numbered from 1; a superset's blocks
+    // together in a bracket (logging.md §15.5).
+    final cards = RoutineChangeSet.cardsInGroupOrder(sets);
+    final byCard = <CardKey, List<SetEntry>>{for (final card in cards) card: []};
     for (final s in sets) {
-      byExercise.putIfAbsent(s.exerciseId, () => []).add(s);
+      byCard[s.card]!.add(s);
+    }
+    final groupOf = RoutineChangeSet.supersetsByCard(sets);
+    final tags = Supersets.tags([for (final card in cards) groupOf[card]]);
+    Widget block(CardKey card, List<SetEntry> entries) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: AppSpacing.md),
+            _ExerciseHeading(exercise: library.find(card.exerciseId)),
+            const SizedBox(height: 6),
+            for (final s in entries)
+              InkWell(
+                borderRadius: BorderRadius.circular(AppRadii.sm),
+                onTap: () => _edit(s, unit),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 48,
+                        child: Text('Set ${s.setNumber}', style: TextStyle(color: p.textTertiary, fontSize: 13)),
+                      ),
+                      if (s.side != null)
+                        SizedBox(
+                          width: 44,
+                          child: Text(s.side!.label, style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                        ),
+                      Expanded(
+                        child: Text('${s.actualReps} × ${unit.format(s.actualWeight)}'),
+                      ),
+                      if (s.rpe != null)
+                        Text('RPE ${formatNumber(s.rpe!)}', style: TextStyle(color: p.textSecondary, fontSize: 13))
+                      else if (s.effort != null)
+                        Text(s.effort!.label, style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                      const SizedBox(width: 6),
+                      Icon(Icons.edit_outlined, size: 16, color: p.textTertiary),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+    final blocks = <Widget>[];
+    for (var i = 0; i < cards.length; i++) {
+      final tag = tags[i];
+      if (tag == null) {
+        blocks.add(block(cards[i], byCard[cards[i]]!));
+        continue;
+      }
+      final members = [for (var k = i; k < i + tag.members; k++) block(cards[k], byCard[cards[k]]!)];
+      blocks.add(_SupersetBracket(tag: tag, children: members));
+      i += tag.members - 1;
     }
 
     final content = SingleChildScrollView(
@@ -221,50 +294,18 @@ class _SessionDetailState extends State<_SessionDetail> {
           if (_dateError != null) InlineError(_dateError!),
           const SizedBox(height: 2),
           Text('Tap a set to correct it.', style: Theme.of(context).textTheme.bodySmall),
-          if (session.notes?.trim() case final notes? when notes.isNotEmpty) ...[
+          // The lifter's notes, and an import's (the other app's workout and
+          // exercise notes, sets this version can't store): editable on a
+          // finished workout (H13).
+          if (session.isFinished || (session.notes?.trim().isNotEmpty ?? false)) ...[
             const SizedBox(height: AppSpacing.md),
-            _WorkoutNotes(notes),
+            WorkoutNotesTile(
+              notes: session.notes,
+              onEdit: session.isFinished && !session.isDeleted ? () => _editNotes(session) : null,
+            ),
           ],
           const SizedBox(height: AppSpacing.md),
-          for (final entry in byExercise.entries) ...[
-            const SizedBox(height: AppSpacing.md),
-            _ExerciseHeading(exercise: library.find(entry.key)),
-            const SizedBox(height: 6),
-            for (final s in entry.value)
-              InkWell(
-                borderRadius: BorderRadius.circular(AppRadii.sm),
-                onTap: () => _edit(s, unit),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 48,
-                        child: Text('Set ${s.setNumber}',
-                            style: TextStyle(color: p.textTertiary, fontSize: 13)),
-                      ),
-                      if (s.side != null)
-                        SizedBox(
-                          width: 44,
-                          child: Text(s.side!.label,
-                              style: TextStyle(color: p.textSecondary, fontSize: 13)),
-                        ),
-                      Expanded(
-                        child: Text('${s.actualReps} × ${unit.format(s.actualWeight)}'),
-                      ),
-                      if (s.rpe != null)
-                        Text('RPE ${formatNumber(s.rpe!)}',
-                            style: TextStyle(color: p.textSecondary, fontSize: 13))
-                      else if (s.effort != null)
-                        Text(s.effort!.label,
-                            style: TextStyle(color: p.textSecondary, fontSize: 13)),
-                      const SizedBox(width: 6),
-                      Icon(Icons.edit_outlined, size: 16, color: p.textTertiary),
-                    ],
-                  ),
-                ),
-              ),
-          ],
+          ...blocks,
           const SizedBox(height: AppSpacing.xl),
           // Do it again, or keep it as a plan (roadmap P3 item 13). Not
           // again while a workout's screen is up under this sheet (opened
@@ -331,11 +372,11 @@ class _SessionDetailState extends State<_SessionDetail> {
       ),
     );
     final removed = _removed;
+    final cleared = _clearedNotes;
     return UndoBannerSlot(
       // In view at the sheet's bottom edge, however far it is scrolled.
-      banner: removed == null
-          ? null
-          : UndoBanner(
+      banner: removed != null
+          ? UndoBanner(
               key: ObjectKey(removed),
               message: 'Set ${removed.entries.first.setNumber} of '
                   '${library.find(removed.entries.first.exerciseId)?.name ?? 'the exercise'} deleted',
@@ -343,8 +384,56 @@ class _SessionDetailState extends State<_SessionDetail> {
               onDone: () {
                 if (mounted && identical(_removed, removed)) setState(() => _removed = null);
               },
-            ),
+            )
+          : cleared != null
+              ? UndoBanner(
+                  key: ValueKey(('notes', cleared)),
+                  message: 'Workout note cleared',
+                  onUndo: () async {
+                    final error = await saveHistoryNotes(history, session.id, cleared);
+                    if (error != null && mounted) setState(() => _dateError = error);
+                  },
+                  onDone: () {
+                    if (mounted && identical(_clearedNotes, cleared)) setState(() => _clearedNotes = null);
+                  },
+                )
+              : null,
       child: content,
+    );
+  }
+}
+
+/// A superset's blocks in History's workout (logging.md §15.5's bracket):
+/// its pill ("Superset A", "Circuit B") over them and the group's rail down
+/// their start edge, the letter with the colour (hevy-reference §7.5).
+class _SupersetBracket extends StatelessWidget {
+  const _SupersetBracket({required this.tag, required this.children});
+
+  final SupersetTag tag;
+  final List<Widget> children;
+
+  /// The bracket around a superset's blocks (for tests).
+  static const bracketKey = ValueKey('history-superset-bracket');
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.md),
+      child: Container(
+        key: bracketKey,
+        padding: const EdgeInsetsDirectional.only(start: AppSpacing.md),
+        decoration: BoxDecoration(
+          border: BorderDirectional(start: BorderSide(color: p.supersetColor(tag.index), width: SupersetRail.width)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Align(alignment: AlignmentDirectional.centerStart, child: SupersetPill(tag: tag, group: true)),
+            ...children,
+          ],
+        ),
+      ),
     );
   }
 }
@@ -388,43 +477,6 @@ class _DateLine extends StatelessWidget {
       );
     }
     return Row(children: [Expanded(child: line), action!]);
-  }
-}
-
-/// The workout's notes, read-only and selectable: the lifter's, and for an
-/// imported workout the other app's workout and exercise notes and the
-/// sets this version can't store (timed or distance ones).
-class _WorkoutNotes extends StatelessWidget {
-  const _WorkoutNotes(this.notes);
-  final String notes;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: p.glassFill,
-        borderRadius: BorderRadius.circular(AppRadii.sm),
-        border: Border.all(color: p.glassBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.notes_rounded, size: 16, color: p.textSecondary),
-              const SizedBox(width: 6),
-              Text('Notes',
-                  style: TextStyle(
-                      color: p.textSecondary, fontSize: 13, fontWeight: FontWeight.w600)),
-            ],
-          ),
-          const SizedBox(height: 6),
-          SelectableText(notes, style: TextStyle(color: p.textPrimary, fontSize: 14)),
-        ],
-      ),
-    );
   }
 }
 

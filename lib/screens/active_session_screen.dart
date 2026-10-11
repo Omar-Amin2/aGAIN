@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 
 import '../config/rest_limits.dart';
@@ -29,11 +30,13 @@ import '../widgets/rest_alert_cards.dart';
 import '../widgets/rest_timer_bar.dart';
 import '../widgets/session/duration_sheet.dart';
 import '../widgets/session/exercise_card.dart';
+import '../widgets/session/past_workout_finish_sheet.dart';
 import '../widgets/session/pr_toast.dart';
 import '../widgets/session/session_actions.dart';
 import '../widgets/session/set_dock.dart';
 import '../widgets/session/workout_settings_sheet.dart';
 import '../widgets/volume_context.dart';
+import '../widgets/workout_notes.dart';
 import 'exercise_library_screen.dart';
 import 'workout_summary_screen.dart';
 
@@ -70,6 +73,10 @@ class ActiveSessionScreen extends StatefulWidget {
   /// The header's "+" (Add exercise), where the header has room (for
   /// tests).
   static const addHeaderKey = ValueKey('workout-add-header');
+
+  /// "Add workout note", or the note, at the bottom of the list (for
+  /// tests).
+  static const notesKey = ValueKey('workout-notes');
 
   @override
   State<ActiveSessionScreen> createState() => _ActiveSessionScreenState();
@@ -251,8 +258,18 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     }
     final focus = _c.focusedExercise;
     if (identical(focus, _shownFocus)) return;
+    final before = _shownFocus;
     _shownFocus = focus;
     if (focus == null) return;
+    // Smart superset scrolling (hevy-reference §2.8): on to the next
+    // member of the round, or back to the first.
+    final group = focus.supersetGroup;
+    if (group != null && before != null && before.supersetGroup == group && _c.exercises.contains(before)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _revealMember(focus);
+      });
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final card = GlobalObjectKey(focus).currentContext;
@@ -276,24 +293,78 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     });
   }
 
+  /// Brings superset member [e]'s card into view once the round moves to
+  /// it (logging.md §15.4, hevy-reference §2.8): its top a tenth of the way
+  /// down the list, its current row above the dock. Nothing moves when its
+  /// current row is in view already (the card wholly, if the row isn't
+  /// built), so a row tapped on another member never jumps away. No
+  /// animation with reduced motion.
+  void _revealMember(SessionExercise e) {
+    final card = GlobalObjectKey(e).currentContext;
+    final box = card?.findRenderObject();
+    if (card == null || box is! RenderBox || !box.attached || !_scroll.hasClients) return;
+    final viewport = RenderAbstractViewport.maybeOf(box);
+    if (viewport == null) return;
+    final position = _scroll.position;
+    // The dock floats over the list's end: the list's own bottom padding.
+    final visible = position.viewportDimension - MediaQuery.paddingOf(card).bottom;
+    bool inView(double top, double height) => top >= position.pixels && top + height <= position.pixels + visible;
+    final top = viewport.getOffsetToReveal(box, 0).offset;
+    final row = _rowBox(card, e);
+    final rowTop = row == null ? null : viewport.getOffsetToReveal(row, 0).offset;
+    if (row == null ? inView(top, box.size.height) : inView(rowTop!, row.size.height)) return;
+    var target = top - 0.1 * visible;
+    // A long card: its current row in view, above the dock.
+    if (row != null) {
+      final rowBottom = rowTop! + row.size.height;
+      if (rowBottom > target + visible) target = rowBottom + AppSpacing.md - visible;
+    }
+    target = target.clamp(position.minScrollExtent, position.maxScrollExtent);
+    if ((target - position.pixels).abs() < 1) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      position.jumpTo(target);
+    } else {
+      position.animateTo(target, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
+    }
+  }
+
+  /// The render box of [e]'s current row in its [card], if built.
+  RenderBox? _rowBox(BuildContext card, SessionExercise e) {
+    final key = ObjectKey(e.rowToken(_c.currentRowOf(e).setNumber));
+    RenderBox? found;
+    void visit(Element el) {
+      if (found != null) return;
+      if (el.widget.key == key) {
+        final r = el.findRenderObject();
+        if (r is RenderBox && r.attached) found = r;
+        return;
+      }
+      el.visitChildren(visit);
+    }
+
+    (card as Element).visitChildren(visit);
+    return found;
+  }
+
   /// Picks exercises to add: at the end, or after [after] ("Add exercise
   /// below" in a card's menu), in the order picked. From the top of the
   /// list ([reveal]) the first of them scrolls into view.
   Future<void> _addExercise({SessionExercise? after, bool reveal = false}) async {
     // `/library` in pick mode, as the workout's: its details sheets offer
     // no Merge or Delete for exercises this workout may hold.
+    // Those in the workout say "Added", and can be added again: the same
+    // exercise twice (P7) is a card of its own.
     final picked = await pickExercises(
       context,
-      alreadyAdded: _c.exercises.map((e) => e.exercise.id).toSet(),
+      added: _c.exercises.map((e) => e.exercise.id).toSet(),
       holder: ExerciseHolder.workout,
     );
     var at = after;
     SessionExercise? first;
     for (final e in picked ?? const <Exercise>[]) {
-      _c.addExercise(e, after: at);
-      final added = _c.exercises.where((x) => x.exercise.id == e.id).firstOrNull;
+      final added = _c.addExercise(e, after: at);
       first ??= added;
-      if (at != null) at = added ?? at;
+      if (at != null) at = added;
     }
     if (reveal && first != null) {
       await WidgetsBinding.instance.endOfFrame;
@@ -349,10 +420,24 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     final missed = _c.plannedSetsNotLogged;
     final totals =
         '${plural(_c.totalSets, 'set')}, ${formatCompact(unit.fromKg(_c.totalVolume))} ${unit.label} lifted in total.';
+    final message = missed == 0 ? totals : '${plural(missed, 'planned set')} not logged.\n$totals';
+    // A past workout (H19) was typed in after the fact: it asks how long
+    // it took, offering what its sets and rests suggest.
+    if (_c.loggedFor != null) {
+      final length = await showPastWorkoutFinishSheet(
+        context,
+        message: message,
+        estimate: _c.estimatedLength,
+        max: ActiveSessionController.maxLength,
+      );
+      if (length == null || !mounted) return;
+      await _close(save: true, length: length);
+      return;
+    }
     final ok = await confirmDialog(
       context,
       title: 'Finish workout?',
-      message: missed == 0 ? totals : '${plural(missed, 'planned set')} not logged.\n$totals',
+      message: message,
       confirmLabel: 'Finish',
       destructive: false,
     );
@@ -419,7 +504,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   /// Saves (or discards) the workout and leaves: to the summary when it was
   /// saved, back where it was started from otherwise. If the write fails
   /// the screen stays, with Finish working again, so nothing is stuck.
-  Future<void> _close({required bool save}) async {
+  Future<void> _close({required bool save, Duration? length}) async {
     if (_closing || !mounted) return;
     setState(() => _closing = true);
     final history = context.read<HistoryStore>();
@@ -430,7 +515,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     final bool saved;
     try {
       if (save) {
-        saved = await _c.finish();
+        saved = await _c.finish(lengthSeconds: length?.inSeconds);
       } else {
         await _c.discard();
         saved = false;
@@ -533,6 +618,14 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   }
 }
 
+/// What the workout's header calls it: its title, or for a past workout
+/// from History's calendar (H19) the day it is logged for, "Workout on
+/// Oct 3", so it reads as that day's while it is put together.
+String _workoutTitle(ActiveSessionController c) {
+  final day = c.loggedFor;
+  return day == null ? c.title : 'Workout on ${DateFormat.MMMd().format(day)}';
+}
+
 class _Header extends StatelessWidget {
   const _Header({
     required this.onMinimise,
@@ -608,7 +701,7 @@ class _Header extends StatelessWidget {
               paused: c.isPaused,
               seconds: () => c.activeSeconds,
               totals: '${plural(c.totalSets, 'set')}, ${formatCompact(unit.fromKg(c.totalVolume))} ${unit.label}',
-              title: c.title,
+              title: _workoutTitle(c),
               onTap: onDuration,
             ),
           ),
@@ -962,9 +1055,13 @@ class _ExerciseListState extends State<_ExerciseList> {
           _TopAddExercise(onPressed: () => widget.onAddExercise(reveal: true)),
         if (c.exercises.isEmpty)
           EmptyState(
-            icon: Icons.bolt_rounded,
-            title: 'Freeform workout',
-            message: 'Add the exercises you\'re doing as you go.',
+            icon: c.loggedFor == null ? Icons.bolt_rounded : Icons.event_available_rounded,
+            title: c.loggedFor == null ? 'Freeform workout' : 'Past workout',
+            message: switch (c.loggedFor) {
+              null => 'Add the exercises you\'re doing as you go.',
+              final day => 'Add the exercises you did. It\'s saved on '
+                  '${DateFormat.MMMMEEEEd().format(day)} when you finish.',
+            },
             actionLabel: 'Add exercise',
             onAction: widget.onAddExercise,
           )
@@ -973,6 +1070,10 @@ class _ExerciseListState extends State<_ExerciseList> {
           AdaptiveColumns(minItemWidth: 420, maxColumns: 2, runSpacing: 0, children: _cards),
           _AddExerciseButton(onPressed: widget.onAddExercise),
         ],
+        // The workout's own note (H12), under the exercises, out of the way
+        // of the logging.
+        const SizedBox(height: AppSpacing.md),
+        const _WorkoutNote(),
         const SizedBox(height: AppSpacing.md),
         _ListEndActions(onSettings: widget.onSettings, onDiscard: widget.onDiscard),
       ],
@@ -981,9 +1082,15 @@ class _ExerciseListState extends State<_ExerciseList> {
     // press on a card's header moves it ([ExerciseReorderHost]).
     return ExerciseReorderHost(
       entries: [
-        for (final e in c.exercises) ReorderEntry(key: ObjectKey(e), exercise: e.exercise, detail: _detail(e)),
+        for (final e in c.exercises)
+          ReorderEntry(key: ObjectKey(e), exercise: e.exercise, detail: _detail(e), superset: c.supersetOf(e)),
       ],
-      onMove: c.moveExercise,
+      onMove: (from, to) {
+        // A member moved away from the others leaves its superset: said,
+        // with Undo.
+        final left = c.moveExercise(from, to);
+        if (left != null) offerSupersetUndo(ScaffoldMessenger.of(context), c, left);
+      },
       onSettled: widget.onReordered,
       padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.lg),
       child: NotificationListener<ScrollEndNotification>(onNotification: _onScrollEnd, child: list),
@@ -1013,6 +1120,25 @@ class _TopAddExercise extends StatelessWidget {
         icon: const Icon(Icons.add_rounded, size: 20),
         label: const Text('Add exercise', style: TextStyle(fontWeight: FontWeight.w700)),
       ),
+    );
+  }
+}
+
+/// "Add workout note" at the bottom of the list (H12), or the note with
+/// Edit once there is one: for this workout only, saved with it
+/// ([ActiveSessionController.setNotes]).
+class _WorkoutNote extends StatelessWidget {
+  const _WorkoutNote();
+
+  @override
+  Widget build(BuildContext context) {
+    final notes = context.select<ActiveSessionController, String?>((c) => c.notes);
+    final c = context.read<ActiveSessionController>();
+    return WorkoutNotesTile(
+      key: ActiveSessionScreen.notesKey,
+      notes: notes,
+      maxLines: 4,
+      onEdit: () => showWorkoutNotesSheet(context, initial: c.notes, save: c.setNotes),
     );
   }
 }

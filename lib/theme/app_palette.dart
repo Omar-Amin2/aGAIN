@@ -184,6 +184,23 @@ class AppPalette extends ThemeExtension<AppPalette> {
   Color get warningText =>
       brightness == Brightness.dark ? PlateColors.yellow : AppPalettes._goldText;
 
+  /// The colour of a workout's or a routine's [index]-th superset (A, B,
+  /// C…, `SupersetTag.index`): its pill, the 3 dp rail on its cards and its
+  /// line in the superset sheet (hevy-reference §2.11, H10). Never alone:
+  /// the group's letter always goes with it (§7.5). Light shades on the dark
+  /// palettes, dark ones on chalk, each at least 3:1 on every surface as a
+  /// rail and 4.5:1 under its pill's text ([onSuperset];
+  /// `test/theme/contrast_test.dart`). Six, then round again: the letter
+  /// tells two groups of one colour apart.
+  Color supersetColor(int index) {
+    final shades = brightness == Brightness.dark ? AppPalettes._supersetDark : AppPalettes._supersetChalk;
+    return shades[index % shades.length];
+  }
+
+  /// A superset pill's text on its [supersetColor]: ink on the dark
+  /// palettes' light shades, white on chalk's dark ones.
+  Color get onSuperset => brightness == Brightness.dark ? AppPalettes._ink : Colors.white;
+
   @override
   AppPalette copyWith() => this;
 
@@ -322,6 +339,27 @@ class AppPalettes {
 
   /// The 15 kg yellow is a fill on chalk (1.6:1 as text); this is its text.
   static const _goldText = Color(0xFF7A5C00);
+
+  /// Superset colours ([AppPalette.supersetColor]): purple (Hevy's first),
+  /// teal, orange, pink, blue and lime, light for the dark palettes…
+  static const _supersetDark = [
+    Color(0xFFC5A8FF),
+    Color(0xFF5FD8CB),
+    Color(0xFFFFB86B),
+    Color(0xFFFF8FC4),
+    Color(0xFF9CC9FF),
+    Color(0xFFD7E36A),
+  ];
+
+  /// …and dark for chalk.
+  static const _supersetChalk = [
+    Color(0xFF6B3FC0),
+    Color(0xFF00756A),
+    Color(0xFF9A4A00),
+    Color(0xFFB0245E),
+    Color(0xFF1F5BBF),
+    Color(0xFF5C6B00),
+  ];
 
   /// [PlateColors.blue] as text: lightened for the dark palettes (5:1 on a
   /// done row's tint), darkened for chalk (5.1:1 there).

@@ -58,12 +58,18 @@ typedef _Opened = ({Future<void> closed});
 /// opening does nothing.
 ///
 /// With [repeat] (History's "Repeat workout") it is a freeform workout of
-/// that workout's exercises, under its name: each exercise's table repeats
-/// that workout's sets, and its PREVIOUS column and prefill come from them.
-Future<void> startWorkout(BuildContext context, {Routine? routine, WorkoutSession? repeat}) {
+/// that workout's cards, under its name (the same exercise twice is two
+/// cards again, a superset a superset again): each card's table repeats
+/// that workout's sets of it, and its PREVIOUS column and prefill come from
+/// them.
+///
+/// With [loggedFor] (History's calendar, "Log a past workout", H19) it is
+/// a freeform workout saved on that past day when it is finished
+/// (`ActiveSessionController.loggedFor`).
+Future<void> startWorkout(BuildContext context, {Routine? routine, WorkoutSession? repeat, DateTime? loggedFor}) {
   assert(routine == null || repeat == null, 'Start a routine or repeat a workout, not both');
   final nav = Navigator.of(context);
-  return _openOnce(nav, () => _start(context, nav, routine: routine, repeat: repeat));
+  return _openOnce(nav, () => _start(context, nav, routine: routine, repeat: repeat, loggedFor: loggedFor));
 }
 
 /// [startWorkout]'s work: the pushed screen, or null when the workout
@@ -73,6 +79,7 @@ Future<_Opened?> _start(
   NavigatorState nav, {
   Routine? routine,
   WorkoutSession? repeat,
+  DateTime? loggedFor,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
   final library = context.read<LibraryStore>();
@@ -82,7 +89,11 @@ Future<_Opened?> _start(
   final routines = context.read<RoutineStore>();
   final items = routine == null ? const <RoutineExercise>[] : routines.itemsFor(routine.id);
   final repeated = repeat == null ? const <SetEntry>[] : context.read<HistoryStore>().setsFor(repeat.id);
-  final freeExercises = RoutineChangeSet.exercisesInOrder(repeated);
+  // One per card, in the order they were done: an exercise on two cards is
+  // there twice; a superset's cards together, in their superset again.
+  final cards = RoutineChangeSet.cardsInGroupOrder(repeated);
+  final supersets = RoutineChangeSet.supersetsByCard(repeated);
+  final freeExercises = [for (final c in cards) c.exerciseId];
 
   final lookup = _previousLookup(repo, routine?.id);
   final lookupRecords = _recordsLookup(repo);
@@ -104,6 +115,7 @@ Future<_Opened?> _start(
       routine: routine,
       items: items,
       freeExercises: freeExercises,
+      freeGroups: [for (final c in cards) supersets[c]],
       title: repeat == null ? null : routines.find(repeat.routineId)?.name ?? repeat.name,
       library: library.byId,
       previous: await previous,
@@ -121,6 +133,7 @@ Future<_Opened?> _start(
       progression: progression,
       layouts: settings.sessionLayouts,
       rests: settings.rest,
+      loggedFor: loggedFor,
     );
     await card;
     return (

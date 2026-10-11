@@ -66,19 +66,18 @@ abstract final class NextTime {
   /// order: the [items] whose [plans] (`SessionPlanner.load` after the
   /// save) read that workout as their newest. An item not done in it
   /// (skipped, or switched for another exercise before its first set) has
-  /// nothing new to say and isn't listed; nor is a second copy of an
-  /// exercise (its sets are the first copy's).
+  /// nothing new to say and isn't listed. A routine with an exercise twice
+  /// lists each copy done today: each is planned on its own card (P7,
+  /// `SessionPlanner.plan`).
   static List<NextTimeEntry> entries({
     required List<RoutineExercise> items,
     required Map<String, ExercisePlan> plans,
     required String sessionId,
   }) {
     final ordered = [...items]..sort((a, b) => a.orderInRoutine.compareTo(b.orderInRoutine));
-    final seen = <String>{};
     return [
       for (final item in ordered)
-        if (plans[item.id] case final plan?
-            when plan.suggestion.basis.firstOrNull?.sessionId == sessionId && seen.add(item.exerciseId))
+        if (plans[item.id] case final plan? when plan.suggestion.basis.firstOrNull?.sessionId == sessionId)
           NextTimeEntry(item: item, suggestion: plan.suggestion),
     ];
   }

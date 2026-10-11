@@ -95,6 +95,23 @@ void main() {
         expect(undo, greaterThanOrEqualTo(4.5), reason: 'Undo is ${undo.toStringAsFixed(2)}:1');
       });
 
+      test("a superset's colours (P7, hevy-reference §7.5): the rail 3:1 on every surface and the sheet, "
+          'its pill text 4.5:1, and the first six groups each their own', () {
+        final card = surfaces(p)['card']!;
+        final sheet = Color.alphaBlend(card.withValues(alpha: 0.92), Color.alphaBlend(Colors.black54, p.base));
+        final shades = [for (var i = 0; i < 6; i++) p.supersetColor(i)];
+        expect(shades.toSet(), hasLength(6));
+        expect(p.supersetColor(6), shades.first, reason: 'then round again; the letter tells them apart');
+        for (final (i, color) in shades.indexed) {
+          for (final s in {...surfaces(p), 'sheet': sheet}.entries) {
+            final rail = contrast(color, s.value);
+            expect(rail, greaterThanOrEqualTo(3), reason: 'group $i on ${s.key}: ${rail.toStringAsFixed(2)}:1');
+          }
+          final label = contrast(p.onSuperset, color);
+          expect(label, greaterThanOrEqualTo(4.5), reason: 'group $i pill: ${label.toStringAsFixed(2)}:1');
+        }
+      });
+
       test('CTA labels are at least 4.5:1 on the primary fill', () {
         expect(contrast(p.onPrimary, p.primary), greaterThanOrEqualTo(4.5));
       });

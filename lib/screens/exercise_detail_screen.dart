@@ -510,13 +510,14 @@ class _NextTimeSectionState extends State<_NextTimeSection> with AutomaticKeepAl
       for (final s in history.inProgress) ?s.routineId,
       ?context.read<LiveWorkout?>()?.keptRoutineId,
     };
-    // The first item of each routine with the exercise (a second copy's
-    // sets are the first's).
+    // Every item of the exercise in each routine: a routine with it twice
+    // plans each copy on its own card (SessionPlanner.plan counts them).
     final items = <(Routine, RoutineExercise)>[
       for (final r in routines.routines)
         if (!underWay.contains(r.id))
-          if (routines.itemsFor(r.id).where((i) => i.exerciseId == e.id).firstOrNull case final item?)
-            (r, item),
+          for (final item in [...routines.itemsFor(r.id)]
+            ..sort((a, b) => a.orderInRoutine.compareTo(b.orderInRoutine)))
+            if (item.exerciseId == e.id) (r, item),
     ];
     final key = Object.hash(
       identityHashCode(history.sessions),
@@ -542,7 +543,17 @@ class _NextTimeSectionState extends State<_NextTimeSection> with AutomaticKeepAl
       builder: (context, snapshot) {
         final entries = snapshot.data ?? const [];
         if (entries.isEmpty) return const SizedBox.shrink();
-        final routineOf = {for (final (r, e) in entries) e.item.id: r.name};
+        // A routine with the exercise twice names each copy: "Push (2 of 2)".
+        final copies = <String, int>{};
+        for (final (r, _) in items) {
+          copies.update(r.id, (n) => n + 1, ifAbsent: () => 1);
+        }
+        final routineOf = <String, String>{};
+        final seen = <String, int>{};
+        for (final (r, i) in items) {
+          final n = seen.update(r.id, (k) => k + 1, ifAbsent: () => 1);
+          routineOf[i.id] = copies[r.id]! > 1 ? '${r.name} ($n of ${copies[r.id]})' : r.name;
+        }
         return Padding(
           padding: const EdgeInsets.only(top: AppSpacing.sm),
           child: NextTimeList(
@@ -959,10 +970,16 @@ class _SessionCard extends StatelessWidget {
     final p = context.palette;
     final session = entry.session;
     // A working set's number counts working sets only, as the workout's
-    // table numbers them; both sides of a single-side set share one.
-    final ordinal = <int, int>{};
-    for (final s in entry.sets) {
-      if (s.setType.countsTowardTarget) ordinal.putIfAbsent(s.setNumber, () => ordinal.length + 1);
+    // table numbers them; both sides of a single-side set share one. The
+    // exercise done on two cards (P7) counts on from the first card's.
+    final sets = [...entry.sets]
+      ..sort((a, b) {
+        final byCard = a.occurrence.compareTo(b.occurrence);
+        return byCard != 0 ? byCard : a.setNumber.compareTo(b.setNumber);
+      });
+    final ordinal = <(int, int), int>{};
+    for (final s in sets) {
+      if (s.setType.countsTowardTarget) ordinal.putIfAbsent((s.occurrence, s.setNumber), () => ordinal.length + 1);
     }
     return MergeSemantics(
       child: Semantics(
@@ -979,7 +996,7 @@ class _SessionCard extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
               Text(DateFormat('EEE, MMM d, y · h:mm a').format(session.date), style: context.secondaryText),
               const SizedBox(height: AppSpacing.sm),
-              for (final s in entry.sets)
+              for (final s in sets)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 2),
                   child: Row(
@@ -987,7 +1004,7 @@ class _SessionCard extends StatelessWidget {
                       SizedBox(
                         width: 32,
                         child: Text(
-                          s.setType.badge ?? '${ordinal[s.setNumber] ?? s.setNumber}',
+                          s.setType.badge ?? '${ordinal[(s.occurrence, s.setNumber)] ?? s.setNumber}',
                           style: TextStyle(color: p.textTertiary, fontWeight: FontWeight.w700),
                         ),
                       ),

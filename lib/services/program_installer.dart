@@ -96,7 +96,10 @@ class InstalledProgram {
 ///
 /// - an exercise the library doesn't have is skipped (`debugPrint`), and a
 ///   day left empty isn't created;
-/// - no exercise appears twice in a day: the session can't hold it twice;
+/// - no exercise appears twice in a day: a starter template plans each
+///   lift once a day, so a second copy is a template's mistake. Kept
+///   strict on purpose although a workout can hold the same exercise twice
+///   since P7 (each copy its own card): the lifter's own routines can;
 /// - main lifts first: a barbell compound never comes after accessory work
 ///   (anything that isn't `Exercise.isBigLift`); it moves up just before
 ///   the first accessory, everything else keeps the template's order;

@@ -175,10 +175,13 @@ class ExerciseRepository {
 
   /// Merges the custom exercise [fromId] into [intoId] (any exercise) in
   /// one transaction (logging.md §13.1):
-  /// - its sets move; in a workout that has both, they are numbered after
-  ///   [intoId]'s so numbers don't collide;
-  /// - its routine items move, except in a routine that has both, where
-  ///   it is dropped and the order closed up;
+  /// - its sets move; in a workout that has both, each card keeps its sets
+  ///   and their numbers, the cards of the two numbered again in the order
+  ///   they were done (`set_entries.occurrence`: the same exercise twice is
+  ///   two cards, P7), so none is folded into another;
+  /// - its routine items move, in a routine that has both too: the item is
+  ///   a second copy of [intoId] where it was, with its targets, rest and
+  ///   superset (a routine can plan an exercise twice, P7);
   /// - its goals and import aliases move, and the name an import created
   ///   it under becomes an alias, so importing that file again matches;
   /// - its notes and photo go to [intoId] when that has none;
@@ -210,38 +213,30 @@ class ExerciseRepository {
             [fromId, fromId]))!;
         if (inWorkout > 0) throw const ExerciseInWorkoutException();
 
-        // Sets: numbered after the other exercise's in workouts with both.
+        // Sets: in a workout with both, the two exercises' cards become
+        // cards of one, numbered 0, 1, 2… in the order they were done.
         final shared = await txn.rawQuery(
-            'SELECT session_id, MAX(set_number) AS last FROM set_entries WHERE exercise_id = ? '
-            'AND session_id IN (SELECT session_id FROM set_entries WHERE exercise_id = ?) '
-            'GROUP BY session_id',
+            'SELECT DISTINCT session_id FROM set_entries WHERE exercise_id = ? '
+            'AND session_id IN (SELECT session_id FROM set_entries WHERE exercise_id = ?)',
             [intoId, fromId]);
         for (final r in shared) {
-          await txn.rawUpdate(
-              'UPDATE set_entries SET set_number = set_number + ? '
-              'WHERE session_id = ? AND exercise_id = ?',
-              [r['last'], r['session_id'], fromId]);
+          final rows = await txn.query('set_entries',
+              columns: ['id', 'exercise_id', 'occurrence', 'logged_at'],
+              where: 'session_id = ? AND exercise_id IN (?, ?)',
+              whereArgs: [r['session_id'], intoId, fromId],
+              orderBy: 'rowid');
+          final cards = _cardsInOrder(rows);
+          for (final row in rows) {
+            final card = cards[(row['exercise_id'] as String, (row['occurrence'] as int?) ?? 0)]!;
+            if (card == ((row['occurrence'] as int?) ?? 0) && row['exercise_id'] == intoId) continue;
+            await txn.update('set_entries', {'occurrence': card}, where: 'id = ?', whereArgs: [row['id']]);
+          }
         }
         final sets = await txn.update('set_entries', {'exercise_id': intoId},
             where: 'exercise_id = ?', whereArgs: [fromId]);
 
-        // Routine items: one per routine.
-        final both = await txn.rawQuery(
-            'SELECT DISTINCT routine_id FROM routine_exercises WHERE exercise_id = ? '
-            'AND routine_id IN (SELECT routine_id FROM routine_exercises WHERE exercise_id = ?)',
-            [fromId, intoId]);
-        for (final r in both) {
-          final routineId = r['routine_id'] as String;
-          await txn.delete('routine_exercises',
-              where: 'routine_id = ? AND exercise_id = ?', whereArgs: [routineId, fromId]);
-          final items = await txn.query('routine_exercises',
-              columns: ['id'], where: 'routine_id = ?', whereArgs: [routineId],
-              orderBy: 'order_in_routine, rowid');
-          for (final (i, item) in items.indexed) {
-            await txn.update('routine_exercises', {'order_in_routine': i},
-                where: 'id = ?', whereArgs: [item['id']]);
-          }
-        }
+        // Routine items: each keeps its place, a second copy of the other
+        // exercise where a routine has both (its card follows routine order).
         final routineItems = await txn.update('routine_exercises', {'exercise_id': intoId},
             where: 'exercise_id = ?', whereArgs: [fromId]);
 
@@ -282,6 +277,30 @@ class ExerciseRepository {
           photoToDelete: carryPhoto ? null : from.machinePhotoUrl,
         );
       });
+
+  /// The card each (exercise, occurrence) of [rows] (one workout's sets of
+  /// the two exercises a merge makes one, in the order they were written)
+  /// becomes: 0, 1, 2… in the order the cards were done, by their first
+  /// set's log time (write order where one has none), as History lists a
+  /// workout's cards (`RoutineChangeSet.cardsInOrder`).
+  static Map<(String, int), int> _cardsInOrder(List<Map<String, Object?>> rows) {
+    final first = <(String, int), int?>{};
+    final seen = <(String, int), int>{};
+    for (final row in rows) {
+      final card = (row['exercise_id'] as String, (row['occurrence'] as int?) ?? 0);
+      seen.putIfAbsent(card, () => seen.length);
+      final at = row['logged_at'] as int?;
+      final was = first[card];
+      if (!first.containsKey(card) || (at != null && (was == null || at < was))) first[card] = at;
+    }
+    final order = seen.keys.toList()
+      ..sort((a, b) {
+        final (ta, tb) = (first[a], first[b]);
+        if (ta != null && tb != null && ta != tb) return ta.compareTo(tb);
+        return seen[a]!.compareTo(seen[b]!);
+      });
+    return {for (final (i, card) in order.indexed) card: i};
+  }
 
   /// A JSON list of ids (`import_batches.created_exercise_ids`); anything
   /// unreadable is an empty list.

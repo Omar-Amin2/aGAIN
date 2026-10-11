@@ -5,6 +5,7 @@ import 'package:workout_tracker/models/set_type.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/widgets/session/exercise_card.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
 
 import '../support/fonts.dart';
@@ -106,7 +107,7 @@ void main() {
     expect(find.byType(TextField), findsNothing, reason: 'the sheet closed');
   });
 
-  testWidgets('an imported workout with an exercise on two cards repeats both blocks',
+  testWidgets('an exercise on two cards (an import\'s, or the same exercise twice) repeats as two cards',
       (tester) async {
     // Hevy and Strong number each card from 1 (`SetEntry.occurrence`).
     final app = await pumpApp(tester);
@@ -129,11 +130,13 @@ void main() {
     await tester.pumpAndSettle();
 
     final c = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
-    final bench = c.exercises.single;
-    expect(bench.plan, hasLength(6), reason: 'both cards, one after the other');
-    expect([for (final s in bench.previous!.sets) (s.setNumber, s.actualWeight, s.actualReps)], [
-      (1, 100.0, 5), (2, 100.0, 5), (3, 100.0, 5), (4, 60.0, 10), (5, 60.0, 10), (6, 60.0, 10),
-    ]);
+    expect([for (final e in c.exercises) (e.exercise.id, e.occurrence, e.plan.length)],
+        [('seed-bench-press', 0, 3), ('seed-bench-press', 1, 3)], reason: 'each card its own, P7');
+    for (final (i, (kg, reps)) in [(100.0, 5), (60.0, 10)].indexed) {
+      expect([for (final s in c.exercises[i].previous!.sets) (s.setNumber, s.actualWeight, s.actualReps)],
+          [for (var n = 1; n <= 3; n++) (n, kg, reps)]);
+    }
+    expect(find.byType(SessionExerciseCard), findsNWidgets(2), reason: 'two cards on screen');
   });
 
   testWidgets('only finished workouts offer them', (tester) async {

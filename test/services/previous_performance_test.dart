@@ -255,29 +255,58 @@ void main() {
     expect(PreviousPerformance.empty.forExercise(_bench), isNull);
   });
 
-  test("an imported exercise's second card follows its first: PREVIOUS lines up both", () {
-    // Strong and Hevy number each card from 1 (SetEntry.occurrence).
-    SetEntry s(int card, int n, double kg, {SetType type = SetType.normal}) => SetEntry(
-      id: 'c$card-$n',
-      sessionId: 'hevy',
-      exerciseId: _bench,
-      actualReps: 5,
-      actualWeight: kg,
-      setNumber: n,
-      setType: type,
-      occurrence: card,
-    );
-    final last = PreviousPerformance(
+  test("an exercise's second card lines up with last time's second card (P7: cards by occurrence)", () {
+    // Each card numbers its sets from 1 (SetEntry.occurrence): an import's
+    // two cards, or the same exercise twice here.
+    SetEntry s(int card, int n, double kg, {SetType type = SetType.normal, String session = 'hevy'}) =>
+        SetEntry(
+          id: '$session-c$card-$n',
+          sessionId: session,
+          exerciseId: _bench,
+          actualReps: 5,
+          actualWeight: kg,
+          setNumber: n,
+          setType: type,
+          occurrence: card,
+        );
+    final performance = PreviousPerformance(
       global: {
-        _bench: [s(0, 1, 40, type: SetType.warmup), s(0, 2, 100), s(0, 3, 100), s(1, 1, 60), s(1, 2, 60)],
+        _bench: [
+          s(0, 1, 40, type: SetType.warmup), s(0, 2, 100), s(0, 3, 100), s(1, 1, 60), s(1, 2, 60),
+          // An older workout with three cards.
+          s(0, 1, 90, session: 'older'), s(1, 1, 50, session: 'older'), s(2, 1, 30, session: 'older'),
+        ],
       },
-    ).forExercise(_bench)!;
-    expect(last.sets.map((e) => (e.setNumber, e.actualWeight)),
-        [(1, 40.0), (2, 100.0), (3, 100.0), (4, 60.0), (5, 60.0)]);
-    expect(last.structure, [SetType.warmup, ...List.filled(4, SetType.normal)]);
-    expect(last.slot(SetClass.work, 3)!.actualWeight, 60, reason: 'the second card');
-    // A workout with one card per exercise is left as it is.
+    );
+    final first = performance.forExercise(_bench)!;
+    expect(first.sets.map((e) => (e.setNumber, e.actualWeight)), [(1, 40.0), (2, 100.0), (3, 100.0)]);
+    expect(first.structure, [SetType.warmup, SetType.normal, SetType.normal]);
+    final second = performance.forExercise(_bench, occurrence: 1)!;
+    expect(second.sets.map((e) => (e.setNumber, e.actualWeight)), [(1, 60.0), (2, 60.0)]);
+    expect(second.sessionId, 'hevy');
+    final third = performance.forExercise(_bench, occurrence: 2)!;
+    expect((third.sessionId, third.sets.single.actualWeight), ('older', 30.0),
+        reason: 'the newest workout that had a third card');
+    expect(performance.forExercise(_bench, occurrence: 3), isNull);
+
+    // Progression still reads one table of every card, when a routine has
+    // the exercise once (SessionPlanner.plan).
+    final all = [s(0, 1, 100), s(0, 2, 100), s(1, 1, 60)];
+    expect(numberedAsOneCard(all).map((e) => e.setNumber), [1, 2, 3]);
     final plain = [s(0, 1, 100), s(0, 2, 100)];
     expect(numberedAsOneCard(plain), plain);
+  });
+
+  test('a card goes routine first: the routine\'s workout with that card, else the newest anywhere', () {
+    SetEntry s(String session, int card, double kg) => SetEntry(
+        id: '$session-$card', sessionId: session, exerciseId: _bench, actualReps: 5, actualWeight: kg,
+        setNumber: 1, occurrence: card);
+    final p = PreviousPerformance(
+      routine: {_bench: [s('push', 0, 100)]},
+      global: {_bench: [s('free', 0, 80), s('free', 1, 50), s('push', 0, 100)]},
+    );
+    expect((p.forExercise(_bench)!.sessionId, p.forExercise(_bench)!.fromRoutine), ('push', true));
+    final second = p.forExercise(_bench, occurrence: 1)!;
+    expect((second.sessionId, second.fromRoutine), ('free', false), reason: 'the routine\'s had no second card');
   });
 }

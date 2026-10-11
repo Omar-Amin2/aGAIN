@@ -113,6 +113,26 @@ class RoutineExercise {
   /// "10", or "8–12" for a range.
   String get targetRepsLabel => hasRange ? '$targetReps–$targetRepsMax' : '$targetReps';
 
+  /// Which card of its exercise each of [items] is in a workout, by item
+  /// id (`SetEntry.occurrence`): the items in routine order
+  /// ([orderInRoutine], then list order), counted per routine and exercise
+  /// from 0. A routine with Bench Press twice has its first Bench item on
+  /// card 0 and the second on card 1, so each item's sets, "last time" and
+  /// change set stay its own. Items of several routines (the exercise
+  /// page's "Next time") are counted each in its own routine.
+  static Map<String, int> occurrences(Iterable<RoutineExercise> items) {
+    final ordered = [...items.indexed]
+      ..sort((a, b) {
+        final byOrder = a.$2.orderInRoutine.compareTo(b.$2.orderInRoutine);
+        return byOrder != 0 ? byOrder : a.$1.compareTo(b.$1);
+      });
+    final seen = <(String, String), int>{};
+    return {
+      for (final (_, item) in ordered)
+        item.id: seen.update((item.routineId, item.exerciseId), (n) => n + 1, ifAbsent: () => 0),
+    };
+  }
+
   /// [items] (in routine order) with their superset groups: [groups] holds
   /// each item's group as its source had it (a file's superset key, a
   /// workout's `SetEntry.supersetGroup`), or null. A superset needs 2 or

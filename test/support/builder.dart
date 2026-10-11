@@ -24,6 +24,19 @@ Future<void> tapInCard(WidgetTester tester, String exercise, Pattern label) asyn
   await tester.pumpAndSettle();
 }
 
+/// Removes [exercise] from the routine as Hevy's builder does: its card's
+/// ⋮, then "Remove exercise" (P7 put Add to superset in that menu, in the
+/// place of the card's X).
+Future<void> removeFromBuilder(WidgetTester tester, String exercise) async {
+  final options = find.descendant(of: builderCard(exercise), matching: find.byTooltip('Options for $exercise'));
+  await tester.ensureVisible(options);
+  await tester.pumpAndSettle();
+  await tester.tap(options);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Remove exercise'));
+  await tester.pumpAndSettle();
+}
+
 /// Types [value] into the open number dialog and sets it.
 Future<void> enterNumber(WidgetTester tester, String value) async {
   await tester.enterText(

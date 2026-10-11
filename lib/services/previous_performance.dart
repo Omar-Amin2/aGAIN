@@ -55,13 +55,13 @@ SetEntry? entryAt(Iterable<SetEntry> sets, SetClass setClass, int ordinal, {Side
 }
 
 /// [sets] (of one or more workouts) with each exercise's cards numbered as
-/// one table. An imported workout can have an exercise twice (Strong's and
-/// Hevy's cards, [SetEntry.occurrence]), each card numbered from 1, while a
-/// workout here has one card per exercise and tells its sets apart by
-/// number. So each later card's sets follow the earlier cards' (as a custom
-/// exercise's merge numbers them, `ExerciseRepository.mergeCustom`), and
-/// none hides another's: Repeat workout, PREVIOUS and Save as routine keep
-/// both blocks. The order of [sets] is kept.
+/// one table: each later card's sets follow the earlier cards', so none
+/// hides another's. A workout can have an exercise on two cards
+/// (Strong's and Hevy's imports, and the same exercise twice here, P7,
+/// [SetEntry.occurrence]), each numbered from 1. Progression reads a
+/// routine item's history through it when the routine has the exercise
+/// once (`SessionPlanner.plan`): every working set of that exercise counts.
+/// The order of [sets] is kept.
 List<SetEntry> numberedAsOneCard(Iterable<SetEntry> sets) {
   final list = sets.toList();
   if (list.every((s) => s.occurrence == 0)) return list;
@@ -80,12 +80,11 @@ List<SetEntry> numberedAsOneCard(Iterable<SetEntry> sets) {
   ];
 }
 
-/// One exercise's sets in the workout it was last done in, its cards (if
-/// an import had it twice) numbered as one ([numberedAsOneCard]).
+/// One card's sets in the workout it was last done in: an exercise's
+/// first card, or its second (the same exercise twice, [SetEntry.occurrence]).
 class PreviousSession {
   PreviousSession({required this.sessionId, required List<SetEntry> sets, this.fromRoutine = false})
-    : sets = List.unmodifiable(
-          numberedAsOneCard(sets)..sort((a, b) => a.setNumber.compareTo(b.setNumber)));
+    : sets = List.unmodifiable([...sets]..sort((a, b) => a.setNumber.compareTo(b.setNumber)));
 
   final String sessionId;
 
@@ -122,10 +121,13 @@ class PreviousSession {
   }
 }
 
-/// "Last time" for the exercises of a workout: per exercise, the newest
-/// finished, non-deleted workout of the routine being started, or failing
-/// that the newest anywhere (routine first, then global). Workouts in
-/// progress never count, so a resumed workout is never its own "last time".
+/// "Last time" for the exercises of a workout, card by card: per exercise
+/// and card ([SetEntry.occurrence]), the newest finished, non-deleted
+/// workout of the routine being started that had that card, or failing
+/// that the newest anywhere (routine first, then global). So a workout's
+/// second Bench Press card lines up with the second Bench Press card of
+/// last time, never with the first. Workouts in progress never count, so a
+/// resumed workout is never its own "last time".
 ///
 /// Built from `SessionRepository.recentSetsFor` ([load]), or from its
 /// results directly ([PreviousPerformance.new]).
@@ -137,19 +139,22 @@ class PreviousPerformance {
     Map<String, List<SetEntry>> routine = const {},
     Map<String, List<SetEntry>> global = const {},
   }) {
-    final sessions = <String, PreviousSession>{};
+    final sessions = <CardKey, PreviousSession>{};
     final last = <String, SetEntry>{};
     for (final id in {...routine.keys, ...global.keys}) {
-      final scoped = _newestWorkout(routine[id]);
-      final any = _newestWorkout(global[id]);
-      if (scoped != null) {
-        sessions[id] = PreviousSession(
-          sessionId: scoped.first.sessionId,
-          sets: scoped,
-          fromRoutine: true,
-        );
-      } else if (any != null) {
-        sessions[id] = PreviousSession(sessionId: any.first.sessionId, sets: any);
+      for (final (list, fromRoutine) in [(routine[id], true), (global[id], false)]) {
+        for (final workout in _byWorkout(list)) {
+          final cards = <int, List<SetEntry>>{};
+          for (final s in workout) {
+            cards.putIfAbsent(s.occurrence, () => []).add(s);
+          }
+          for (final MapEntry(key: occurrence, value: sets) in cards.entries) {
+            sessions.putIfAbsent(
+              (exerciseId: id, occurrence: occurrence),
+              () => PreviousSession(sessionId: sets.first.sessionId, sets: sets, fromRoutine: fromRoutine),
+            );
+          }
+        }
       }
       final latest = _lastWorkingSet(global[id]) ?? _lastWorkingSet(routine[id]);
       if (latest != null) last[id] = latest;
@@ -161,7 +166,7 @@ class PreviousPerformance {
 
   static const empty = PreviousPerformance._({}, {});
 
-  final Map<String, PreviousSession> _sessions;
+  final Map<CardKey, PreviousSession> _sessions;
   final Map<String, SetEntry> _last;
 
   /// Reads "last time" for [exerciseIds]: the newest workout of [routineId]
@@ -181,29 +186,29 @@ class PreviousPerformance {
     return PreviousPerformance(routine: routine, global: global);
   }
 
-  /// The workout [exerciseId] was last done in, routine first; null when it
-  /// has never been done.
-  PreviousSession? forExercise(String exerciseId) => _sessions[exerciseId];
+  /// Card [occurrence] of [exerciseId] (its first by default) as it was
+  /// last done, routine first; null when that card has never been done.
+  PreviousSession? forExercise(String exerciseId, {int occurrence = 0}) =>
+      _sessions[(exerciseId: exerciseId, occurrence: occurrence)];
 
   /// The newest working set of [exerciseId] in any workout (or, when it has
   /// only ever had warm-ups and drops, its newest set): prefill's "last value
   /// anywhere".
   SetEntry? lastAnywhere(String exerciseId) => _last[exerciseId];
 
-  Set<String> get exerciseIds => {..._sessions.keys, ..._last.keys};
+  Set<String> get exerciseIds => {for (final k in _sessions.keys) k.exerciseId, ..._last.keys};
 
   /// This, with [other]'s exercises added or replaced.
   PreviousPerformance merge(PreviousPerformance other) =>
       PreviousPerformance._({..._sessions, ...other._sessions}, {..._last, ...other._last});
 
-  /// The sets of the first (newest) workout in a `recentSetsFor` list.
-  static List<SetEntry>? _newestWorkout(List<SetEntry>? newestFirst) {
-    if (newestFirst == null || newestFirst.isEmpty) return null;
-    final id = newestFirst.first.sessionId;
-    return [
-      for (final s in newestFirst)
-        if (s.sessionId == id) s,
-    ];
+  /// A `recentSetsFor` list by workout, newest first, each in logged order.
+  static Iterable<List<SetEntry>> _byWorkout(List<SetEntry>? newestFirst) {
+    final bySession = <String, List<SetEntry>>{};
+    for (final s in newestFirst ?? const <SetEntry>[]) {
+      bySession.putIfAbsent(s.sessionId, () => []).add(s);
+    }
+    return bySession.values;
   }
 
   /// The last logged working set of the newest workout that has one, else

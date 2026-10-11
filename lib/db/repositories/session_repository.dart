@@ -87,15 +87,59 @@ class SessionRepository {
   /// Marks a session finished after [seconds] of working out. A finished
   /// workout is never paused: an open pause is cleared, and [pausedSeconds]
   /// (the paused time, that pause included) is saved when given.
-  Future<void> finishSession(String sessionId, int seconds, DateTime finishedAt, {int? pausedSeconds}) async {
+  ///
+  /// In the same transaction, so a workout is never left half saved:
+  /// - [start] moves it there (a past workout logged from History's
+  ///   calendar, H19), ending at `start + seconds`, its sets' `logged_at`
+  ///   and its `last_active_at` shifted with it, as [updateTiming] moves a
+  ///   finished one;
+  /// - [occurrences] (set id → card) puts sets on another card of their
+  ///   exercise (`set_entries.occurrence`: the finish closes the gaps a
+  ///   card taken out of the workout left).
+  Future<void> finishSession(String sessionId, int seconds, DateTime finishedAt,
+      {int? pausedSeconds, DateTime? start, Map<String, int> occurrences = const {}}) async {
     Schema.checkRow(sessions, {'duration_seconds': seconds});
     final ms = finishedAt.millisecondsSinceEpoch;
-    await _db.rawUpdate(
-      'UPDATE $sessions SET duration_seconds = ?, finished_at = ?, paused_at = NULL, '
-      'paused_seconds = COALESCE(?, paused_seconds), '
-      'last_active_at = MAX(COALESCE(last_active_at, 0), ?) WHERE id = ?',
-      [seconds, ms, pausedSeconds, ms, sessionId],
-    );
+    if (start == null && occurrences.isEmpty) {
+      await _db.rawUpdate(
+        'UPDATE $sessions SET duration_seconds = ?, finished_at = ?, paused_at = NULL, '
+        'paused_seconds = COALESCE(?, paused_seconds), '
+        'last_active_at = MAX(COALESCE(last_active_at, 0), ?) WHERE id = ?',
+        [seconds, ms, pausedSeconds, ms, sessionId],
+      );
+      return;
+    }
+    await _db.transaction((txn) async {
+      for (final MapEntry(key: id, value: occurrence) in occurrences.entries) {
+        await txn.update(sets, {'occurrence': occurrence},
+            where: 'id = ? AND session_id = ?', whereArgs: [id, sessionId]);
+      }
+      if (start == null) {
+        await txn.rawUpdate(
+          'UPDATE $sessions SET duration_seconds = ?, finished_at = ?, paused_at = NULL, '
+          'paused_seconds = COALESCE(?, paused_seconds), '
+          'last_active_at = MAX(COALESCE(last_active_at, 0), ?) WHERE id = ?',
+          [seconds, ms, pausedSeconds, ms, sessionId],
+        );
+        return;
+      }
+      final rows = await txn.query(sessions, columns: ['date'], where: 'id = ?', whereArgs: [sessionId]);
+      if (rows.isEmpty) return;
+      final to = start.millisecondsSinceEpoch;
+      final shift = to - (rows.single['date']! as int);
+      await txn.rawUpdate(
+        'UPDATE $sessions SET date = ?, duration_seconds = ?, finished_at = ?, paused_at = NULL, '
+        'paused_seconds = COALESCE(?, paused_seconds), '
+        'last_active_at = MAX(COALESCE(last_active_at, 0), ?) + ? WHERE id = ?',
+        [to, seconds, to + seconds * Duration.millisecondsPerSecond, pausedSeconds, ms, shift, sessionId],
+      );
+      if (shift != 0) {
+        await txn.rawUpdate(
+            'UPDATE $sets SET logged_at = logged_at + ? '
+            'WHERE session_id = ? AND logged_at IS NOT NULL',
+            [shift, sessionId]);
+      }
+    });
   }
 
   /// Saves a workout's pause state: the open pause ([pausedAt], null while
@@ -177,6 +221,22 @@ class SessionRepository {
             [shift, id]);
       }
     });
+  }
+
+  /// Saves a workout's notes (H12, H13: the lifter's own, for this one
+  /// workout), or clears them with null. Notes are trimmed, and blank ones
+  /// are stored as none.
+  Future<void> updateNotes(String id, String? notes) => _db.update(
+        sessions,
+        {'notes': cleanNotes(notes)},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+
+  /// [notes] as stored: trimmed, null when blank.
+  static String? cleanNotes(String? notes) {
+    final text = notes?.trim();
+    return text == null || text.isEmpty ? null : text;
   }
 
   /// Deletes a session for good; its sets cascade. History moves finished
@@ -266,6 +326,19 @@ class SessionRepository {
           where: 'id = ?',
           whereArgs: [s.id],
         );
+      }
+    });
+  }
+
+  /// Sets each entry of [groups] (by id) in its superset: the group id,
+  /// or null for none (`superset_group`, logging.md §15.1), in one
+  /// transaction. The workout writes it when a card joins or leaves a
+  /// superset, and at the finish numbers its groups 0, 1, 2… in card order.
+  Future<void> updateSupersetGroups(Map<String, int?> groups) {
+    if (groups.isEmpty) return Future.value();
+    return _db.transaction((txn) async {
+      for (final MapEntry(key: id, value: group) in groups.entries) {
+        await txn.update(sets, {'superset_group': group}, where: 'id = ?', whereArgs: [id]);
       }
     });
   }

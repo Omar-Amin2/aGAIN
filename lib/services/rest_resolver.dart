@@ -26,6 +26,13 @@ enum RestSource {
   /// hevy-reference H8). Logging the drop set then rests (rule 4).
   dropNext,
 
+  /// Another member of the set's superset is still to do in this round:
+  /// it comes straight after, and the round's rest waits for the round's
+  /// end (logging.md §15.4, design/rest.md §15's `supersetNext`). At the
+  /// end of the round the member logged last rests its own time, by the
+  /// rules below.
+  supersetNext,
+
   /// A per-set value from the plan: the rest after working set k (rule 7).
   setOverride,
 
@@ -109,6 +116,11 @@ class RestSettings {
 /// 3. the set finished the workout: none;
 /// H8. the next pre-allocated row is a drop set: none, they are done back
 ///    to back (Hevy). Logging the drop set then gets rule 4;
+/// S. another member of the set's superset is still to do in this round
+///    ([supersetNext]): none, it comes straight after. At the round's end
+///    the set logged rests its own time, by the rules below (logging.md
+///    §15.4); warm-ups and drop sets never move a round on, so the
+///    controller never asks this for them;
 /// 4. a drop set: the rest after its parent working set k (rules 6 to 8
 ///    with that k), started again;
 /// 5. a warm-up: the warm-up rest, at most the exercise's own rest;
@@ -128,6 +140,11 @@ class RestSettings {
 /// back to the routine's. [workingIndex] is k, the working sets done once
 /// this set is logged, and [targetSets] is n (null without a target). A
 /// failure set is a working set like any other.
+///
+/// [supersetNext] is the controller's: the set completes a working set (a
+/// single-side one once both sides are in) of a superset member, and
+/// another member of its group has fewer sets done this round and work
+/// left (`ActiveSessionController`'s rotation).
 RestDecision resolveRest({
   required RestPlan plan,
   required SetType type,
@@ -138,11 +155,13 @@ RestDecision resolveRest({
   required RestSettings settings,
   required Exercise exercise,
   bool nextIsDrop = false,
+  bool supersetNext = false,
 }) {
   if (firstSideOnly) return const RestDecision.none(RestSource.firstSide);
   if (!settings.timersEnabled) return const RestDecision.none(RestSource.timersOff);
   if (workoutDone) return const RestDecision.none(RestSource.workoutComplete);
   if (nextIsDrop) return const RestDecision.none(RestSource.dropNext);
+  if (supersetNext) return const RestDecision.none(RestSource.supersetNext);
 
   RestDecision afterWorking(int k) {
     final n = targetSets;

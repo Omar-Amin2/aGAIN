@@ -23,6 +23,7 @@ void main() {
     bool done = false,
     bool firstSide = false,
     bool nextIsDrop = false,
+    bool supersetNext = false,
     RestSettings settings = settings,
     Exercise exercise = bench,
   }) =>
@@ -36,6 +37,7 @@ void main() {
         settings: settings,
         exercise: exercise,
         nextIsDrop: nextIsDrop,
+        supersetNext: supersetNext,
       );
 
   const none = 0;
@@ -48,6 +50,12 @@ void main() {
       ('3: the set finished the workout', () => resolve(k: 4, done: true, nextIsDrop: true), none,
           RestSource.workoutComplete),
       ('H8: a drop set is next', () => resolve(k: 3, nextIsDrop: true), none, RestSource.dropNext),
+      ('S: another member of the superset is next in the round', () => resolve(k: 2, supersetNext: true), none,
+          RestSource.supersetNext),
+      ('S: after the last working set too: the next member before the rest', () =>
+          resolve(k: 4, supersetNext: true), none, RestSource.supersetNext),
+      ('S: a freeform member, no target', () => resolve(n: null, k: 5, supersetNext: true), none,
+          RestSource.supersetNext),
       ('4: a drop set rests as its parent set k, again', () => resolve(type: SetType.drop, k: 3), 180,
           RestSource.setOverride),
       ('4: a drop set after the last working set rests as → Next', () => resolve(type: SetType.drop, k: 4), 150,
@@ -139,6 +147,22 @@ void main() {
     expect(resolve(type: SetType.drop, k: 3), const RestDecision(180, RestSource.setOverride, setIndex: 3));
     // Two drops in a row: no rest between them either.
     expect(resolve(type: SetType.drop, k: 3, nextIsDrop: true).source, RestSource.dropNext);
+  });
+
+  test('supersets (logging.md §15.4): the rules before it win; at the round\'s end the set rests its own', () {
+    // A single-side member's first side, timers off, the workout's last set
+    // and a drop set next all come first.
+    expect(resolve(firstSide: true, supersetNext: true).source, RestSource.firstSide);
+    expect(resolve(settings: const RestSettings(timersEnabled: false), supersetNext: true).source,
+        RestSource.timersOff);
+    expect(resolve(k: 4, done: true, supersetNext: true).source, RestSource.workoutComplete);
+    expect(resolve(k: 3, nextIsDrop: true, supersetNext: true).source, RestSource.dropNext);
+    // The round's end: no other member left to do, the member's own rest,
+    // per set, → Next and Off as ever.
+    expect(resolve(k: 3), const RestDecision(180, RestSource.setOverride, setIndex: 3));
+    expect(resolve(k: 4), const RestDecision(150, RestSource.beforeNext, setIndex: 4));
+    expect(resolve(k: 2, plan: benchPlan.withSet(1, 0)).source, RestSource.off);
+    expect(resolve(k: 2, supersetNext: true).setIndex, isNull, reason: 'no rest, so no set it is after');
   });
 
   test('results come out within the limits', () {

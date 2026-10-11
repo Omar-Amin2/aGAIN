@@ -15,8 +15,11 @@ import 'stats_service.dart';
 ///   score = round(100 × Σ target_i · r_i / Σ target_i)
 ///
 /// done_i is the working sets done ([SetType.countsTowardTarget], a
-/// single-side set once both sides are logged), on the item's exercise or
-/// on one switched in for it ("Replace exercise", roadmap §4.9). Exercises
+/// single-side set once both sides are logged) on the item's card (its
+/// exercise and which card of it, [SessionPlan.itemCards]: the card the
+/// workout kept for it, else its place in routine order, so a routine with
+/// Bench Press twice scores each Bench item on its own card), or on
+/// one switched in for it ("Replace exercise", roadmap §4.9). Exercises
 /// added mid-workout count toward the totals, not the score. Freeform
 /// workouts have none.
 class WorkoutScore {
@@ -34,23 +37,25 @@ class WorkoutScore {
   /// The score of [sets] against [items]; null when nothing was planned
   /// (a freeform workout, or a routine with no exercises left). With the
   /// workout's tables ([plan]), the sets of an exercise switched in for an
-  /// item count for that item ([SessionPlan.exercisesFor]).
+  /// item count for that item ([SessionPlan.cardsFor]).
   static WorkoutScore? of(List<RoutineExercise> items, Iterable<SetEntry> sets, {SessionPlan? plan}) {
     final done = doneWorkingSets(sets);
+    // Each item's own card: the one the workout kept for it, else its
+    // place in routine order (SessionPlan.itemCards).
+    final own = SessionPlan.itemCards(items, plan);
     var planned = 0;
     var weighted = 0.0;
     var counted = 0;
-    // The same exercise twice in a routine: its sets fill the first item's
-    // target, then the next.
+    // A card's sets count once, for the first item that has it.
     final left = Map.of(done);
     for (final item in items) {
       final target = item.targetSets;
       if (target <= 0) continue;
       var used = 0;
-      for (final id in {item.exerciseId, ...?plan?.exercisesFor(item.id)}) {
-        final d = left[id] ?? 0;
+      for (final card in {?own[item.id], ...?plan?.cardsFor(item.id)}) {
+        final d = left[card] ?? 0;
         final take = d < target - used ? d : target - used;
-        left[id] = d - take;
+        left[card] = d - take;
         used += take;
       }
       final r = used / target; // = min(done_i / target_i, 1)
@@ -62,17 +67,18 @@ class WorkoutScore {
     return WorkoutScore(score: (100 * weighted / planned).round(), planned: planned, done: counted);
   }
 
-  /// Working sets done per exercise: a set counts once ([SetType.countsTowardTarget]),
-  /// and a single-side set only once both its sides are logged.
-  static Map<String, int> doneWorkingSets(Iterable<SetEntry> sets) {
-    final groups = <(String, int), List<SetEntry>>{};
+  /// Working sets done per card ([CardKey]): a set counts once
+  /// ([SetType.countsTowardTarget]), and a single-side set only once both
+  /// its sides are logged. Each card numbers its sets from 1.
+  static Map<CardKey, int> doneWorkingSets(Iterable<SetEntry> sets) {
+    final groups = <(CardKey, int), List<SetEntry>>{};
     for (final s in sets) {
-      groups.putIfAbsent((s.exerciseId, s.setNumber), () => []).add(s);
+      groups.putIfAbsent((s.card, s.setNumber), () => []).add(s);
     }
-    final done = <String, int>{};
-    for (final MapEntry(key: (exerciseId, _), value: g) in groups.entries) {
+    final done = <CardKey, int>{};
+    for (final MapEntry(key: (card, _), value: g) in groups.entries) {
       if (!g.first.setType.countsTowardTarget || !isDone(g)) continue;
-      done[exerciseId] = (done[exerciseId] ?? 0) + 1;
+      done[card] = (done[card] ?? 0) + 1;
     }
     return done;
   }

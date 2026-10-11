@@ -28,9 +28,17 @@ class SessionRestPlan {
   final Map<String, RestPlan> plans;
 
   /// A routine exercise goes by its item (the same exercise can be in a
-  /// routine twice), any other by its exercise.
-  static String keyFor({String? itemId, required String exerciseId}) =>
-      itemId != null ? 'item:$itemId' : 'exercise:$exerciseId';
+  /// routine twice), any other by its card: `exercise:<id>#<occurrence>`
+  /// (the same exercise can be added twice, P7).
+  static String keyFor({String? itemId, required String exerciseId, int occurrence = 0}) =>
+      itemId != null ? 'item:$itemId' : 'exercise:$exerciseId#$occurrence';
+
+  /// The plan kept for a card: [keyFor]'s, or for a first card the key a
+  /// build before P7 part 3 wrote (`exercise:<id>`), so a workout left open
+  /// across the update keeps its rest edits.
+  RestPlan? planFor({String? itemId, required String exerciseId, int occurrence = 0}) =>
+      plans[keyFor(itemId: itemId, exerciseId: exerciseId, occurrence: occurrence)] ??
+      (itemId == null && occurrence == 0 ? plans['exercise:$exerciseId'] : null);
 
   bool get isEmpty => warmupSeconds == null && plans.isEmpty;
 

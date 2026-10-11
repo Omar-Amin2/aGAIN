@@ -12,6 +12,7 @@ import '../../models/exercise.dart';
 import '../../models/experience_level.dart';
 import '../../models/feature.dart';
 import '../../services/rest_resolver.dart';
+import '../../services/supersets.dart';
 import '../../state/active_session_controller.dart';
 import '../../state/library_store.dart';
 import '../../state/settings_controller.dart';
@@ -28,6 +29,7 @@ import '../feature_gate.dart';
 import '../glass.dart';
 import '../rest_plan_strip.dart';
 import '../suggestion_chip.dart';
+import '../superset_tag.dart';
 import '../swap_sheet.dart';
 import 'exercise_menu.dart';
 import 'exercise_notes_sheet.dart';
@@ -142,6 +144,13 @@ class SessionExerciseCard extends StatelessWidget {
       hasNotes: exercise.notes?.trim().isNotEmpty ?? false,
       tips: tips == null ? null : [tips.$1, ...tips.$2],
       hasDemo: hasHowTo(context, exercise),
+      supersetLabel: c.supersetCandidates(item).isEmpty
+          ? null
+          : switch (c.supersetOf(item)) {
+              null => 'Add to superset',
+              final tag => 'Add to ${tag.label}',
+            },
+      canLeaveSuperset: c.supersetOf(item) != null,
     );
     if (!context.mounted) return;
     switch (choice) {
@@ -151,6 +160,10 @@ class SessionExerciseCard extends StatelessWidget {
         await showReorderExercises(context, c);
       case ExerciseMenuChoice.replace:
         await _replace(context, exercise);
+      case ExerciseMenuChoice.superset:
+        await addToSuperset(context, item);
+      case ExerciseMenuChoice.leaveSuperset:
+        leaveSupersetWithUndo(context, item);
       case ExerciseMenuChoice.addWarmups:
         c.addWarmups(item, exercise: exercise);
       case ExerciseMenuChoice.notes:
@@ -271,71 +284,80 @@ class SessionExerciseCard extends StatelessWidget {
     // A demo (a pack's too) or steps, as the page's How to goes by.
     final banner = cues && switchedTo == null && firstTime && hasHowTo(context, exercise);
 
+    // In a superset: its group's rail down the card's edge and its pill
+    // under the name (hevy-reference §2.3, H10), the letter on both.
+    final superset = c.supersetOf(item);
+    final coach = _coach(context, c, exercise, unit);
+    final rest = _RestRow(
+      item: item,
+      exercise: exercise,
+      subtitle: switchedTo != null
+          // Closed by "Replace exercise": what took over.
+          ? 'Switched to ${library.find(switchedTo)?.name ?? 'another exercise'}'
+          : t == null
+              ? item.exercise.muscleGroup
+              // A range as the plan page and the builder show it.
+              : '${item.plannedSets ?? t.targetSets} × ${t.targetRepsLabel} · ${unit.format(t.targetWeight)}',
+      coach: coach,
+      switched: switchedTo != null,
+    );
+
     // Solid, not frosted (P2's `GlassPanel(blur: false)`, hevy-reference
     // §7.1): the set table reads on a fixed shade ([AppPalette.cardSurface]),
     // and only the chrome above and below it is glass.
-    return GlassPanel(
-      blur: false,
-      radius: AppRadii.md,
-      padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.md, AppSpacing.md, AppSpacing.sm),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _CardHeader(
-            item: item,
-            onDetails: () => showExerciseDetails(context, item.exercise),
-            rest: _RestRow(
+    return SupersetRail(
+      tag: superset,
+      child: GlassPanel(
+        blur: false,
+        radius: AppRadii.md,
+        padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.md, AppSpacing.md, AppSpacing.sm),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _CardHeader(
               item: item,
-              exercise: exercise,
-              subtitle: switchedTo != null
-                  // Closed by "Replace exercise": what took over.
-                  ? 'Switched to ${library.find(switchedTo)?.name ?? 'another exercise'}'
-                  : t == null
-                      ? item.exercise.muscleGroup
-                      // A range as the plan page and the builder show it.
-                      : '${item.plannedSets ?? t.targetSets} × ${t.targetRepsLabel} · ${unit.format(t.targetWeight)}',
-              coach: _coach(context, c, exercise, unit),
-              switched: switchedTo != null,
+              onDetails: () => showExerciseDetails(context, item.exercise),
+              rest: superset == null ? rest : _SupersetLine(tag: superset, crowded: coach != null, child: rest),
+              onMenu: () => _openMenu(context, exercise),
             ),
-            onMenu: () => _openMenu(context, exercise),
-          ),
-          // The sticky note on one line, edited in place (H12); with
-          // none, the ⋮ menu adds one.
-          if (exercise.hasNotes) _NoteLine(exercise: exercise, onTap: () => showExerciseNotes(context, exercise)),
-          // Beginners' form cue (`Feature.formCues`): one line, the rest
-          // under "More tips" in the ⋮ sheet; and on an exercise never
-          // done, the way to its demo. Never opened for them.
-          // Not on a card another exercise took over from: it is done.
-          if (cue != null) _FormCue(cue: cue.$1),
-          if (banner) _FirstTimeBanner(exercise: exercise, onTap: () => showExerciseDetails(context, item.exercise)),
-          SetTable(
-            // Right under the cue, whose line spacing parts them.
-            headerTopPadding: cue != null && !banner ? 0 : SetTable.defaultHeaderTopPadding,
-            rows: rows,
-            unit: unit,
-            effortScale: scale,
-            onSelect: (row) => c.focusRow(item, row, exercise: exercise),
-            onLog: (row) => logSet(context, item, row: row),
-            onEdit: (row, field) => editRowValue(context, item, row, field, unit),
-            onSetType: (n) => _pickType(context, n),
-            onRemove: (n) => removeSetWithUndo(context, item, n),
-            onCopyPrevious: (row) {
-              final prev = row.previous;
-              if (prev != null) c.copyToRow(item, row.key, prev, exercise: exercise);
-            },
-            bestFor: (row) => _bestFor(context, row, unit),
-          ),
-          _AddSetRow(
-            addSet: _AddSetButton(
-              exercise: item.exercise.name,
-              onTap: () => c.addSet(item, exercise: exercise),
+            // The sticky note on one line, edited in place (H12); with
+            // none, the ⋮ menu adds one.
+            if (exercise.hasNotes) _NoteLine(exercise: exercise, onTap: () => showExerciseNotes(context, exercise)),
+            // Beginners' form cue (`Feature.formCues`): one line, the rest
+            // under "More tips" in the ⋮ sheet; and on an exercise never
+            // done, the way to its demo. Never opened for them.
+            // Not on a card another exercise took over from: it is done.
+            if (cue != null) _FormCue(cue: cue.$1),
+            if (banner) _FirstTimeBanner(exercise: exercise, onTap: () => showExerciseDetails(context, item.exercise)),
+            SetTable(
+              // Right under the cue, whose line spacing parts them.
+              headerTopPadding: cue != null && !banner ? 0 : SetTable.defaultHeaderTopPadding,
+              rows: rows,
+              unit: unit,
+              effortScale: scale,
+              onSelect: (row) => c.focusRow(item, row, exercise: exercise),
+              onLog: (row) => logSet(context, item, row: row),
+              onEdit: (row, field) => editRowValue(context, item, row, field, unit),
+              onSetType: (n) => _pickType(context, n),
+              onRemove: (n) => removeSetWithUndo(context, item, n),
+              onCopyPrevious: (row) {
+                final prev = row.previous;
+                if (prev != null) c.copyToRow(item, row.key, prev, exercise: exercise);
+              },
+              bestFor: (row) => _bestFor(context, row, unit),
             ),
-            plates: barbell
-                ? plateSummary(c.rowValues(item, current, exercise: exercise).weightKg, unit)
-                : null,
-          ),
-          if (barbell) _PlatesDrawing(item: item, current: current, exercise: exercise),
-        ],
+            _AddSetRow(
+              addSet: _AddSetButton(
+                exercise: item.exercise.name,
+                onTap: () => c.addSet(item, exercise: exercise),
+              ),
+              plates: barbell
+                  ? plateSummary(c.rowValues(item, current, exercise: exercise).weightKg, unit)
+                  : null,
+            ),
+            if (barbell) _PlatesDrawing(item: item, current: current, exercise: exercise),
+          ],
+        ),
       ),
     );
   }
@@ -439,6 +461,39 @@ class _CardHeader extends StatelessWidget {
   }
 }
 
+/// The header's second line of a superset's card: its pill ("Superset A",
+/// hevy-reference §2.3: under the name), then the rest row in the room
+/// left. No line of its own, which would cost a set row on every card of
+/// the group (§7.6): the pill is the letter alone ("A") where the whole
+/// word would crowd the rest row ([crowded]: a suggestion chip shares the
+/// line too). A screen reader hears the group's name either way.
+class _SupersetLine extends StatelessWidget {
+  const _SupersetLine({required this.tag, required this.crowded, required this.child});
+
+  final SupersetTag tag;
+  final bool crowded;
+  final Widget child;
+
+  /// What the rest row keeps beside the whole pill: its control and a
+  /// little of the target, or with a chip its narrower forms.
+  static const _restRoom = 110.0;
+  static const _restRoomWithChip = 190.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, constraints) {
+        final room = crowded ? _restRoomWithChip : _restRoom;
+        final full = SupersetPill.widthOf(context, tag);
+        final short = constraints.maxWidth - full - AppSpacing.sm < room;
+        return Row(
+          children: [
+            SupersetPill(tag: tag, short: short),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(child: child),
+          ],
+        );
+      });
+}
+
 /// How wide [text] is on one line in [style], at the screen's text scale.
 double _textWidth(BuildContext context, String text, TextStyle style) {
   final painter = TextPainter(
@@ -506,7 +561,9 @@ class _NoteLine extends StatelessWidget {
 /// The card's rest row (hevy-reference H9), Hevy's "⏱ Rest Timer: 1min
 /// 30s" as an accent text button: "Rest 2:00", "Rest 2:00 · 2 custom",
 /// "Rest off", or "Rest 3:00 · next set" when the next set rests a value
-/// of its own ([ActiveSessionController.previewRest], the resolver the bar
+/// of its own, or "Rest 2:00 · after round" on a superset's member whose
+/// next set goes straight on to the next member
+/// ([ActiveSessionController.previewRest], the resolver the bar
 /// and the header's ⏱ use, so the screen shows one value). A tap opens the
 /// rest sheet ([showSessionRestSheet]).
 ///
@@ -564,6 +621,9 @@ class _RestRow extends StatelessWidget {
   static String label(ActiveSessionController c, SessionExercise item, Exercise exercise, {bool short = false}) {
     final base = restSummary(item.rest, item.workingRows(), short: short);
     final next = c.previewRest(item, exercise: exercise);
+    // A superset's member mid-round: no rest after its set, the next member
+    // comes straight after; its rest is for a round that ends on it.
+    if (next.source == RestSource.supersetNext) return short ? base : '$base · after round';
     final own = switch (next.source) {
       RestSource.setOverride || RestSource.beforeNext || RestSource.warmup => next.seconds,
       // An Off of its own, the rest after each set being on.

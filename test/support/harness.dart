@@ -412,10 +412,14 @@ class FlakySessionRepository extends SessionRepository {
   }
 
   @override
-  Future<void> finishSession(String sessionId, int seconds, DateTime finishedAt, {int? pausedSeconds}) async {
+  Future<void> finishSession(String sessionId, int seconds, DateTime finishedAt,
+      {int? pausedSeconds, DateTime? start, Map<String, int> occurrences = const {}}) async {
     await finishGate?.future;
     if (failFinish) throw StateError('finish failed (test)');
-    return super.finishSession(sessionId, seconds, finishedAt, pausedSeconds: pausedSeconds);
+    // A past workout is moved to its day as it is finished.
+    if (failTiming && start != null) throw StateError('timing update failed (test)');
+    return super.finishSession(sessionId, seconds, finishedAt,
+        pausedSeconds: pausedSeconds, start: start, occurrences: occurrences);
   }
 
   @override
@@ -442,13 +446,23 @@ class FlakySessionRepository extends SessionRepository {
     return super.deleteSession(sessionId);
   }
 
-  /// Makes moving a workout (a new date or length) fail.
+  /// Makes moving a workout (a new date or length, or a past workout to
+  /// its day as it is finished) fail.
   bool failTiming = false;
 
   @override
   Future<void> updateTiming(String id, {DateTime? start, int? durationSeconds}) async {
     if (failTiming) throw StateError('timing update failed (test)');
     return super.updateTiming(id, start: start, durationSeconds: durationSeconds);
+  }
+
+  /// Makes saving a workout's notes fail.
+  bool failNotes = false;
+
+  @override
+  Future<void> updateNotes(String id, String? notes) async {
+    if (failNotes) throw StateError('notes update failed (test)');
+    return super.updateNotes(id, notes);
   }
 }
 
@@ -1048,11 +1062,13 @@ Future<void> leaveSummary(WidgetTester tester) async {
 
 /// Scrolls to the end of the workout's list and taps "Discard workout"
 /// (H11), then the dialog's Discard when [confirm] (a workout with sets
-/// asks first).
+/// asks first). A snackbar still up (a failed discard's) goes first: the
+/// end of the list sits right above the dock, where snackbars show.
 Future<void> discardFromList(WidgetTester tester, {bool confirm = true}) async {
   final button = find.text('Discard workout');
   await tester.scrollUntilVisible(button, 300, scrollable: find.byType(Scrollable).first);
   await tester.ensureVisible(button);
+  ScaffoldMessenger.maybeOf(tester.element(button))?.removeCurrentSnackBar();
   await tester.pumpAndSettle();
   await tester.tap(button);
   await tester.pumpAndSettle();

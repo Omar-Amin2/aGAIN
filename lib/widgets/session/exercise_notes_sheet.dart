@@ -14,7 +14,8 @@ import '../exercise_details_sheet.dart';
 /// The exercise's sticky note, edited mid-workout (H12): the card's note
 /// line and its ⋮ menu open it. It saves as the lifter types, as the
 /// exercise page's How to does (LibraryStore), and shows next time too. A one-off
-/// note for this workout only waits for P7's `workout_sessions.notes`.
+/// note for this workout only is the workout's own ("Add workout note" at
+/// the bottom of the list, `showWorkoutNotesSheet`).
 Future<void> showExerciseNotes(BuildContext context, Exercise exercise) => showGlassSheet<void>(
   context,
   builder: (_) => _NotesSheet(

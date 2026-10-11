@@ -43,6 +43,7 @@ import '../widgets/session/pr_chip.dart';
 import '../widgets/session/pr_toast.dart';
 import '../widgets/session_tile.dart';
 import '../widgets/volume_context.dart';
+import '../widgets/workout_notes.dart';
 
 /// The workout summary (roadmap P3 item 7, Lab 2's result screen): it takes
 /// the finished workout's place, so Back and Done both go Home.
@@ -57,7 +58,8 @@ import '../widgets/volume_context.dart';
 /// (routines only, and not for Advanced lifters, whose deloads and planned
 /// light days a completion score would misjudge: `LevelDefaults.summaryScore`,
 /// roadmap §4.3), duration · sets · volume against the last time, the
-/// records (one per exercise), "Next time" (each lift's next suggestion,
+/// workout's notes ("Add workout note", H13), the records (one per
+/// exercise), "Next time" (each lift's next suggestion,
 /// worked out once the workout is saved, §4.7) with, when progression
 /// applies itself, the routine targets it moved and Undo (§4.4), the
 /// one-time question about suggestions on the lifter's own routines, then
@@ -405,6 +407,8 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                     const SizedBox(height: AppSpacing.md),
                   ],
                   _Stats(summary: summary),
+                  const SizedBox(height: AppSpacing.md),
+                  _SummaryNotes(sessionId: summary.session.id),
                   if (summary.records.isNotEmpty) ...[
                     const SizedBox(height: AppSpacing.xl),
                     _Records(records: summary.records),
@@ -457,6 +461,30 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
         ),
         child: PrimaryButton(label: 'Done', icon: Icons.check_rounded, onPressed: _done),
       ),
+    );
+  }
+}
+
+/// The workout's notes (H13: Hevy's save page has them), written in the
+/// workout or here, as History has them now: "Add workout note" while
+/// there are none.
+class _SummaryNotes extends StatelessWidget {
+  const _SummaryNotes({required this.sessionId});
+  final String sessionId;
+
+  @override
+  Widget build(BuildContext context) {
+    final notes = context.select<HistoryStore, String?>((h) => h.sessionById(sessionId)?.notes);
+    return WorkoutNotesTile(
+      notes: notes,
+      onEdit: () {
+        final history = context.read<HistoryStore>();
+        showWorkoutNotesSheet(
+          context,
+          initial: history.sessionById(sessionId)?.notes,
+          save: (text) => saveHistoryNotes(history, sessionId, text),
+        );
+      },
     );
   }
 }
@@ -851,6 +879,17 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
     return '$ex: rest ${plan(to)} (was ${plan(from)})';
   }
 
+  /// "Supersets: Bench Press + Seated Cable Row (was none)", or "No
+  /// supersets (was Bench Press + Seated Cable Row)"; groups of three or
+  /// more are circuits, each listed as its exercises.
+  String _describeSupersets(RoutineChange c, String Function(String) name) {
+    String list(List<List<String>> groups) => groups.map((g) => g.map(name).join(' + ')).join('; ');
+    final to = c.toSupersets ?? const [];
+    final from = c.fromSupersets ?? const [];
+    final now = to.isEmpty ? 'No supersets' : 'Supersets: ${list(to)}';
+    return '$now (was ${from.isEmpty ? 'none' : list(from)})';
+  }
+
   /// "Back Squat: 4 sets (was 3)". Words, not an arrow: the app's font
   /// has no arrow glyph, and a screen reader reads it as written.
   String _describe(RoutineChange c, String Function(String) name, WeightUnit unit) {
@@ -868,6 +907,7 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
         '$ex: ${load(c.toReps!, c.toWeightKg!)} (was ${load(c.fromReps!, c.fromWeightKg!)})',
       RoutineChangeKind.rest => _describeRest(ex, c, rest),
       RoutineChangeKind.order => 'Exercise order: ${c.order!.map(name).join(', ')}',
+      RoutineChangeKind.superset => _describeSupersets(c, name),
       // A hold or a run planned by its time and distance (schema v6, once
       // the workout logs time): "5 km in 25:30", in the lifter's unit.
       RoutineChangeKind.replace => 'Replace $ex with ${name(c.replacedBy!)}: '
