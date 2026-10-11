@@ -52,9 +52,11 @@ import 'workout_summary_screen.dart';
 /// a banner sits above the dock, so no row moves when it comes or goes.
 ///
 /// The header's chevron (and the system Back) minimises the workout to the
-/// tabs while it goes on (H11): it is kept in [LiveWorkout], rest and all,
-/// and Home's banner opens it again. Discard sits at the bottom of the
-/// list, away from the thumb's path while logging.
+/// tabs while it goes on (H11), with nothing logged yet too (owner
+/// feedback, UX round 2): it is kept in [LiveWorkout], rest and all, and
+/// the workout-in-progress bar above the tab bar opens it again. Discard
+/// sits at the bottom of the list, away from the thumb's path while
+/// logging.
 ///
 /// While it is mounted the screen stays on, unless Settings' "Keep screen
 /// awake" is off (H22).
@@ -66,13 +68,17 @@ class ActiveSessionScreen extends StatefulWidget {
   /// scrolls it out of view (for tests).
   static const heldAlertsKey = ValueKey('held-rest-alerts');
 
-  /// A freeform workout's "Add exercise" at the top of the list (for
-  /// tests).
-  static const addTopKey = ValueKey('workout-add-top');
-
-  /// The header's "+" (Add exercise), where the header has room (for
-  /// tests).
+  /// The header's "+" (Add exercise), where the header has room: the
+  /// workout's one way to add then (for tests).
   static const addHeaderKey = ValueKey('workout-add-header');
+
+  /// "Add exercise" at the end of a routine's list, only where the header
+  /// has no room for its "+" (for tests).
+  static const addEndKey = ValueKey('workout-add-end');
+
+  /// "Add exercise" above a freeform workout's first card, only where the
+  /// header has no room for its "+" (for tests).
+  static const addTopKey = ValueKey('workout-add-top');
 
   /// "Add workout note", or the note, at the bottom of the list (for
   /// tests).
@@ -168,10 +174,10 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     WidgetsBinding.instance.addObserver(this);
     // The lock screen's rest buttons act on this workout now, and the taps
     // kept while the app was closed are replayed after the first frame.
-    final replayed = _live?.attach(_c, _rest, notify: (message) {
+    final replayed = _live?.attach(_c, _rest, screen: this, notify: (message) {
       if (mounted) showSnack(context, message);
     });
-    // A workout reopened from Home: the time since it was left isn't
+    // A workout reopened from the bar: the time since it was left isn't
     // workout time. Once the replay is over, so a set completed on the lock
     // screen meanwhile counts as activity.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -184,7 +190,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _live?.detach(_c);
+    _live?.detach(_c, screen: this);
     _settings.removeListener(_onSettingsChanged);
     _c.removeListener(_onSessionChanged);
     _awake?.release(this);
@@ -462,15 +468,13 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   }
 
   /// The header's chevron and the system Back (H11): back to the tabs
-  /// while the workout goes on. Home's banner opens it again, as it was
-  /// left. A workout with nothing logged has nothing to come back to, so it
-  /// is discarded silently, as roadmap P3 item 8 has it.
+  /// while the workout goes on. The workout-in-progress bar on every tab
+  /// opens it again, as it was left. A workout with nothing logged yet is
+  /// kept as well (owner feedback, UX round 2, over roadmap P3 item 8's
+  /// silent discard): minimising never ends a workout; Discard and Finish
+  /// do.
   Future<void> _minimise() async {
     if (_closing || _minimised) return;
-    if (!_c.hasEntries) {
-      await _close(save: false);
-      return;
-    }
     final history = context.read<HistoryStore>();
     final c = _c;
     final sessionId = c.session.id;
@@ -478,9 +482,9 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     // only past the usual 30 minutes.
     c.touch();
     _minimised = true;
-    // Kept before the screen goes, so a Resume tapped during the closing
-    // animation already finds it. Without a keeper (a test without the
-    // app) it is rebuilt from the database, as after a restart.
+    // Kept before the screen goes (the bar shows it once the screen is
+    // gone). Without a keeper (a test without the app) it is rebuilt from
+    // the database, as after a restart.
     final live = _live;
     if (live != null) {
       live.keep(c, _rest);
@@ -488,10 +492,13 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     }
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     // An exercise taken out, its Undo gone with the snackbar: its sets go
-    // before Home reads the workout.
+    // before History reads the workout.
     unawaited(c.commitRemovals());
-    Navigator.of(context).pop();
-    // So Home shows it, with the sets logged so far (the last one may
+    // Back to the tabs, where the workout-in-progress bar is: also from a
+    // workout started on a screen over them (an exercise page's History ›
+    // Repeat workout), which has no bar.
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    // So History has it, with the sets logged so far (the last one may
     // still be being written).
     try {
       await c.idle;
@@ -618,13 +625,16 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   }
 }
 
-/// What the workout's header calls it: its title, or for a past workout
-/// from History's calendar (H19) the day it is logged for, "Workout on
-/// Oct 3", so it reads as that day's while it is put together.
-String _workoutTitle(ActiveSessionController c) {
-  final day = c.loggedFor;
-  return day == null ? c.title : 'Workout on ${DateFormat.MMMd().format(day)}';
-}
+/// What the workout's header (and the workout-in-progress bar) calls it:
+/// its title, or for a past workout from History's calendar (H19) the day
+/// it is logged for, "Workout on Oct 3", so it reads as that day's while
+/// it is put together.
+String workoutTitle(ActiveSessionController c) => workoutTitleFor(c.title, loggedFor: c.loggedFor);
+
+/// [workoutTitle] for a workout not in memory: [title], or "Workout on
+/// Oct 3" for one [loggedFor] a past day (its saved tables say so).
+String workoutTitleFor(String title, {DateTime? loggedFor}) =>
+    loggedFor == null ? title : 'Workout on ${DateFormat.MMMd().format(loggedFor)}';
 
 class _Header extends StatelessWidget {
   const _Header({
@@ -653,9 +663,11 @@ class _Header extends StatelessWidget {
   /// Whether a header [width] wide has room for the "+" (Add exercise at the
   /// top, owner feedback, UX round 1) with the title keeping at least its
   /// duration line whole: every phone at its usual text size (360 dp ones
-  /// with the totals cut short), not a small one at large text, where each
-  /// card's ⋮ › "Add exercise below" is the way in from the top. The "+"
-  /// costs no set row (§7.6), as a line over the list would.
+  /// with the totals cut short), not a small one at large text, where
+  /// "Add exercise" is above a freeform workout's first card or at the end
+  /// of a routine's list instead (and each card's ⋮ › "Add exercise below"
+  /// adds after it). Either way the workout has one Add (UX round 2). The
+  /// "+" costs no set row (§7.6), as a line over a routine's list would.
   static bool hasRoomForAdd(BuildContext context, double width) {
     final scaler = MediaQuery.textScalerOf(context);
     final base = DefaultTextStyle.of(context).style;
@@ -701,7 +713,7 @@ class _Header extends StatelessWidget {
               paused: c.isPaused,
               seconds: () => c.activeSeconds,
               totals: '${plural(c.totalSets, 'set')}, ${formatCompact(unit.fromKg(c.totalVolume))} ${unit.label}',
-              title: _workoutTitle(c),
+              title: workoutTitle(c),
               onTap: onDuration,
             ),
           ),
@@ -1035,6 +1047,7 @@ class _ExerciseListState extends State<_ExerciseList> {
           ),
       ];
     }
+    final roomInHeader = _Header.hasRoomForAdd(context, MediaQuery.sizeOf(context).width);
     final list = ListView(
       controller: widget.scroll,
       // The dock floats over the end of the list; MediaQuery's bottom
@@ -1047,11 +1060,12 @@ class _ExerciseListState extends State<_ExerciseList> {
           _AlertsSlot.held => SizedBox(key: ActiveSessionScreen.heldAlertsKey, height: _heldHeight),
           _AlertsSlot.gone => const SizedBox.shrink(),
         },
-        // A freeform workout, put together as it goes: "Add exercise" at the
-        // top too (owner feedback, UX round 1), before and after its first
-        // set, so nothing moves. Not a routine's: its line would cost the
-        // first card a set row (§7.6); the header's "+" is its way in.
-        if (c.isFreeform && c.exercises.isNotEmpty)
+        // Where the header has no room for its "+" (a small phone at large
+        // text), a freeform workout's one Add is above its first card: put
+        // together as it goes, it is added to while seeing the top (owner
+        // feedback, UX round 1). A routine's is at the end of the list
+        // (H11): a line above would cost its first card a set row (§7.6).
+        if (!roomInHeader && c.isFreeform && c.exercises.isNotEmpty)
           _TopAddExercise(onPressed: () => widget.onAddExercise(reveal: true)),
         if (c.exercises.isEmpty)
           EmptyState(
@@ -1068,7 +1082,11 @@ class _ExerciseListState extends State<_ExerciseList> {
         else ...[
           // Two exercise cards side by side on tablets.
           AdaptiveColumns(minItemWidth: 420, maxColumns: 2, runSpacing: 0, children: _cards),
-          _AddExerciseButton(onPressed: widget.onAddExercise),
+          // One way to add (owner feedback, UX round 2): the header's "+",
+          // in reach however far the list is scrolled; this button only
+          // where the header has no room for it, so the end of a routine's
+          // list is its home there (a freeform workout's is the top).
+          if (!roomInHeader && !c.isFreeform) _AddExerciseButton(onPressed: widget.onAddExercise),
         ],
         // The workout's own note (H12), under the exercises, out of the way
         // of the logging.
@@ -1098,8 +1116,8 @@ class _ExerciseListState extends State<_ExerciseList> {
   }
 }
 
-/// A freeform workout's "+ Add exercise" at the top of the list: a text
-/// button on one 48 dp line.
+/// A freeform workout's "+ Add exercise" above its first card, where the
+/// header has no room for its "+": a text button on one 48 dp line.
 class _TopAddExercise extends StatelessWidget {
   const _TopAddExercise({required this.onPressed});
   final VoidCallback onPressed;
@@ -1152,7 +1170,8 @@ enum _AlertsSlot {
   gone,
 }
 
-/// Hevy's accent "+ Add exercise" at the end of the list (H11).
+/// Hevy's accent "+ Add exercise" at the end of a routine's list (H11),
+/// where the header has no room for its "+".
 class _AddExerciseButton extends StatelessWidget {
   const _AddExerciseButton({required this.onPressed});
   final VoidCallback onPressed;
@@ -1161,6 +1180,7 @@ class _AddExerciseButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return GlassButton(
+      key: ActiveSessionScreen.addEndKey,
       label: 'Add exercise',
       icon: Icons.add_rounded,
       color: p.accentText,
@@ -1170,7 +1190,7 @@ class _AddExerciseButton extends StatelessWidget {
   }
 }
 
-/// [Workout settings] and [Discard workout] under Add exercise (H11):
+/// [Workout settings] and [Discard workout] at the end of the list (H11):
 /// Discard is here, never in the header, so a tap while logging can't
 /// reach it. Side by side when both labels fit whole, stacked otherwise (a
 /// 360 dp phone, large text), so neither is cut.

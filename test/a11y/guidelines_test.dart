@@ -3,6 +3,7 @@
 // check: glass blurs make it meaningless; `test/theme/contrast_test.dart`
 // checks the tokens instead.
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -58,21 +59,28 @@ Finder get exerciseList => find
     .first;
 
 /// Checks [guidelines] on what is on screen, then scrolls the screen's
-/// list a page at a time and checks again, to the end.
+/// list a page at a time and checks again, to the end. It scrolls the list
+/// itself rather than dragging its middle, which on a small phone at large
+/// text can be under the floating button and the workout bar.
 Future<void> expectGuidelinesWhileScrolling(
   WidgetTester tester,
   Finder screen,
   List<AccessibilityGuideline> guidelines, {
   Finder? scrollable,
 }) async {
-  final list = scrollable ?? find.descendant(of: screen, matching: find.byType(Scrollable)).first;
+  // Found once: a finder that goes through the list's first sliver (the
+  // Routines page's) finds nothing once that sliver has scrolled away.
+  final element = (scrollable ?? find.descendant(of: screen, matching: find.byType(Scrollable)).first)
+      .evaluate()
+      .first;
+  final list = find.byElementPredicate((e) => identical(e, element), description: 'the list');
   for (var page = 0; page < 14; page++) {
     for (final g in guidelines) {
       await expectLater(tester, meetsGuideline(g), reason: 'page $page: ${g.description}');
     }
     final position = tester.state<ScrollableState>(list).position;
     if (position.pixels >= position.maxScrollExtent) return;
-    await tester.drag(list, const Offset(0, -400));
+    position.jumpTo(math.min(position.pixels + 400, position.maxScrollExtent));
     await tester.pumpAndSettle();
   }
   fail('the list never reached its end');

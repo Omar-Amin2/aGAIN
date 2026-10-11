@@ -8,7 +8,6 @@ import 'package:provider/provider.dart';
 
 import '../db/repositories/profile_repository.dart';
 import '../models/body_measurement.dart';
-import '../models/experience_level.dart';
 import '../models/user_profile.dart';
 import '../services/prefill_policy.dart';
 import '../state/body_store.dart';
@@ -205,33 +204,9 @@ class _SettingsBody extends StatelessWidget {
                       ),
                       const SizedBox(height: AppSpacing.lg),
                       const WeekStartSetting(),
-                      const SizedBox(height: AppSpacing.lg),
-                      const Text(
-                        'Rate each set',
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 2),
-                      const Text(
-                        'RPE 6–10, reps in reserve, or Easy / Good / Hard.',
-                        style: TextStyle(fontSize: 13),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      GlassSegmented<EffortScale>(
-                        values: const [
-                          EffortScale.rpe,
-                          EffortScale.rir,
-                          EffortScale.simple,
-                          EffortScale.off,
-                        ],
-                        selected: settings.effortScale,
-                        labelOf: (s) => switch (s) {
-                          EffortScale.rpe => 'RPE',
-                          EffortScale.rir => 'RIR',
-                          EffortScale.simple => 'Feel',
-                          EffortScale.off => 'Off',
-                        },
-                        onChanged: settings.setEffortScale,
-                      ),
+                      // "Rate each set" is in Training (above), with its
+                      // level default, its reset and its count: one place
+                      // for it in Settings (owner feedback, UX round 2).
                       const SizedBox(height: AppSpacing.lg),
                       const Text(
                         'Pre-fill sets from',

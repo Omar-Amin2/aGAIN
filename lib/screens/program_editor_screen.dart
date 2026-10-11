@@ -22,10 +22,14 @@ import '../widgets/program_sheets.dart';
 import '../widgets/undo_snack.dart';
 import 'routine_builder_screen.dart';
 
+/// What a button that opens the editor on a new program says (owner
+/// feedback, UX round 2: one name for one action).
+const kCreateProgramLabel = 'Create a program';
+
 /// Opens the program editor: a new program of the lifter's own when
-/// [program] is null (the Routines tab's + › New program, its Programs
-/// heading), else [program]'s ⋯ › Edit days. The named route
-/// [AppRoutes.programEditor] with `{'program': program}`.
+/// [program] is null (the Routines tab's Create › Program, or its empty
+/// Programs' "Create a program"), else [program]'s ⋯ › Edit days. The
+/// named route [AppRoutes.programEditor] with `{'program': program}`.
 Future<void> openProgramEditor(BuildContext context, {Program? program}) =>
     Navigator.of(context).pushNamed(AppRoutes.programEditor, arguments: {'program': program});
 
@@ -232,7 +236,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
     }
   }
 
-  /// "Or start a ready-made plan": the starter plans; one started closes
+  /// "Or browse starter plans": the starter plans; one started closes
   /// the editor, as it is the program now.
   Future<void> _starterPlan() async {
     final nav = Navigator.of(context);
@@ -331,7 +335,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
                 Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: AdaptiveTextButton(
-                    label: 'Or start a ready-made plan',
+                    label: 'Or browse starter plans',
                     onPressed: _starterPlan,
                   ),
                 ),

@@ -52,6 +52,11 @@ Future<void> _openOnce(NavigatorState nav, Future<_Opened?> Function() open) asy
 /// (A record, so `await` on the opening doesn't wait for the closing.)
 typedef _Opened = ({Future<void> closed});
 
+/// What a button that starts a freeform workout ([startWorkout] with no
+/// routine) says, wherever it is: Home, Trends' empty states, the first
+/// run (owner feedback, UX round 2: one name for one action).
+const kStartFreeformLabel = 'Start freeform workout';
+
 /// Starts a session against [routine] (or freeform when null) and opens the
 /// active-session screen, full screen over the tabs and handed its
 /// controller (not a named route). A second call while one is still
@@ -242,8 +247,12 @@ Future<void> resumeWorkout(BuildContext context, WorkoutSession session) {
 }
 
 Future<_Opened?> _resume(BuildContext context, NavigatorState nav, WorkoutSession session) async {
+  final live = context.read<LiveWorkout>();
+  // Its screen is still up (closing after a minimise): a second one on the
+  // same workout would share its cards, and only one screen is followed.
+  if (live.onScreenId == session.id) return null;
   // Minimised in this run: it is still in memory, rest and all.
-  final kept = context.read<LiveWorkout>().minimised(session.id);
+  final kept = live.minimised(session.id);
   if (kept != null) {
     return (
       closed: nav.push<void>(adaptiveFullscreenRoute<void>(

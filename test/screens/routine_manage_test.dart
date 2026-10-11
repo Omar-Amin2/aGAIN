@@ -14,6 +14,7 @@ import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/undo_snack.dart';
 
 import '../support/harness.dart';
+import '../support/routines_tab.dart';
 import '../support/workouts.dart';
 
 Future<void> openRoutinesTab(WidgetTester tester) async {
@@ -99,8 +100,7 @@ void main() {
       const [],
     );
     await openRoutinesTab(tester);
-    await tester.tap(find.text('New routine'));
-    await tester.pumpAndSettle();
+    await createFromRoutines(tester, 'Routine');
     expect(find.byType(RoutineBuilderScreen), findsOneWidget);
     var field = nameField(tester);
     expect(field.controller.text, 'Routine 2', reason: 'Routine 1 is taken');
@@ -214,7 +214,9 @@ void main() {
     await tester.tap(find.text('Undo'));
     await tester.pumpAndSettle();
     expect(app.routines.activeProgram?.id, program.id);
-    expect(find.text('Push only · 1'), findsOneWidget);
+    // Its section is back, at the top of the list (Programs leads again,
+    // UX round 2), above where the menu's tap scrolled to.
+    expect(find.text('Push only · 1', skipOffstage: false), findsOneWidget);
   });
 
   testWidgets('Undo stays up for a screen reader, and a failed Undo says so', (tester) async {

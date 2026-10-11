@@ -16,10 +16,14 @@ import 'training_profile.dart';
 /// A workout in memory and its rest: the one on screen, or the one kept
 /// minimised.
 class _Held {
-  _Held(this.controller, this.rest, {this.notify});
+  _Held(this.controller, this.rest, {this.notify, this.screen});
 
   final ActiveSessionController controller;
   final RestTimerController rest;
+
+  /// The workout screen that attached it ([LiveWorkout.attach]), if given:
+  /// only that screen detaches it.
+  final Object? screen;
 
   /// Tells the lifter something on the workout screen (a snackbar); null
   /// for a minimised workout.
@@ -28,14 +32,20 @@ class _Held {
 
 /// The workout minimised in this run of the app (H11's chevron-down): its
 /// screen is closed, but the workout goes on. Its controller and its rest
-/// timer are kept here, so reopening it from Home finds it as it was left:
-/// the rest still counting down, values set on rows not logged yet, the
-/// focus. Its sets are in the database either way, so a workout the app
-/// was closed on is rebuilt from there instead (`resumeWorkout`).
+/// timer are kept here, so reopening it from the workout-in-progress bar
+/// on the tabs (`WorkoutInProgressBar`, UX round 2) finds it as it was
+/// left: the rest still counting down, values set on rows not logged yet,
+/// the focus. A workout with nothing logged yet is kept too. Its sets are
+/// in the database either way, so a workout the app was closed on is
+/// rebuilt from there instead (`resumeWorkout`).
 ///
 /// One workout at a time: opening another ends the one kept. A kept
-/// workout discarded from Home (it leaves [HistoryStore.inProgress]) is
+/// workout discarded elsewhere (it leaves [HistoryStore.inProgress]) is
 /// ended too, so its rest doesn't go off for a workout that is gone.
+///
+/// The bar follows it through [changes]: a workout kept, opened again or
+/// ended, the workout screen up or gone, and a discard from the bar whose
+/// Undo is still up ([discarding]).
 ///
 /// While it keeps a workout it forwards to the kept rest what the workout
 /// screen forwards while it is up:
@@ -94,6 +104,34 @@ class LiveWorkout {
   /// The workout screen's workout, while it is up ([attach]).
   _Held? _screen;
 
+  /// Ticks whenever what the workout-in-progress bar shows may have
+  /// changed: a workout kept ([keep]), opened again ([open]) or ended, the
+  /// workout screen up ([attach]) or gone ([detach]), [discarding] changed.
+  /// It may tick while a frame is being built (a screen opening), so a
+  /// listener rebuilds after the frame.
+  Listenable get changes => _changes;
+  final _changes = ValueNotifier<int>(0);
+  void _changed() => _changes.value++;
+
+  /// The workout minimised and kept here, if any, and its rest.
+  ActiveSessionController? get kept => _kept;
+  RestTimerController? get keptRest => _rest;
+
+  /// The workout on the workout screen, while it is up.
+  String? get onScreenId => _screen?.controller.session.id;
+
+  /// Open workouts discarded from the workout-in-progress bar whose Undo is
+  /// still up: out of sight until the discard is made real (they are
+  /// deleted then) or undone.
+  Set<String> get discarding => Set.unmodifiable(_discarding);
+  final _discarding = <String>{};
+
+  /// Hides open workout [sessionId] from the bar while its discard can be
+  /// undone ([on]), or shows it again.
+  void setDiscarding(String sessionId, {required bool on}) {
+    if (on ? _discarding.add(sessionId) : _discarding.remove(sessionId)) _changed();
+  }
+
   bool _replaying = false;
 
   RestStore? get _rests => _settings?.rest;
@@ -113,21 +151,33 @@ class LiveWorkout {
   /// closed are replayed once the first frame is up. [notify] tells the
   /// lifter what was replayed. Completes when the replay is over: the
   /// screen leaves out the time away only then, so a set completed on the
-  /// lock screen meanwhile counts as activity.
-  Future<void> attach(ActiveSessionController c, RestTimerController rest, {void Function(String message)? notify}) {
-    _screen = _Held(c, rest, notify: notify);
+  /// lock screen meanwhile counts as activity. [screen] is the screen
+  /// attaching, so only it detaches ([detach]).
+  Future<void> attach(
+    ActiveSessionController c,
+    RestTimerController rest, {
+    void Function(String message)? notify,
+    Object? screen,
+  }) {
+    _screen = _Held(c, rest, notify: notify, screen: screen);
     _refollow();
+    _changed();
     final replayed = Completer<void>();
     WidgetsBinding.instance.addPostFrameCallback((_) => replayed.complete(replayKeptActions()));
     return replayed.future;
   }
 
   /// The workout screen on [c] closed (finished, discarded or minimised:
-  /// [keep] has it then).
-  void detach(ActiveSessionController c) {
-    if (!identical(_screen?.controller, c)) return;
+  /// [keep] has it then). With [screen], only if that screen is the one
+  /// attached: a screen on its way out never detaches one opened since on
+  /// the same workout.
+  void detach(ActiveSessionController c, {Object? screen}) {
+    final held = _screen;
+    if (held == null || !identical(held.controller, c)) return;
+    if (screen != null && held.screen != null && !identical(held.screen, screen)) return;
     _screen = null;
     _refollow();
+    _changed();
   }
 
   /// The workout whose next set its rest follows ([_followNext]): the one
@@ -201,7 +251,7 @@ class LiveWorkout {
   /// Ends the kept workout without touching its sets: "Erase all data" and
   /// a replacing restore call it before they change the database, so no
   /// controller writes to a workout that is gone and its rest alert is
-  /// cancelled. A workout still in the database can be resumed from Home
+  /// cancelled. A workout still in the database can be resumed from the bar
   /// as after a relaunch.
   void end() => _end();
 
@@ -219,6 +269,7 @@ class LiveWorkout {
     _rest = null;
     _listed = false;
     _refollow();
+    _changed();
     return rest;
   }
 
@@ -239,6 +290,7 @@ class LiveWorkout {
       _listening = true;
     }
     _onHistory();
+    _changed();
   }
 
   /// Whether [_onSettings] is listening (from [keep] until the workout is
@@ -269,7 +321,7 @@ class LiveWorkout {
     if (listed) {
       _listed = true;
     } else if (_listed) {
-      // Discarded from Home.
+      // Discarded elsewhere (the bar, a restore).
       _end();
     }
   }
@@ -283,6 +335,7 @@ class LiveWorkout {
     _listed = false;
     _refollow();
     kept?.dispose();
+    if (kept != null) _changed();
   }
 
   /// A lock-screen tap reached the app.
@@ -293,7 +346,7 @@ class LiveWorkout {
       return;
     }
     // Its workout isn't in memory (the app was closed since it was left):
-    // kept for when it opens from Home. One no longer open is gone.
+    // kept for when it opens from the bar. One no longer open is gone.
     if (_history.inProgress.any((s) => s.id == action.sessionId)) {
       unawaited(_rests?.queueAction(action).catchError((Object e) => debugPrint('Couldn\'t keep the tap: $e')));
     }
@@ -393,7 +446,7 @@ class LiveWorkout {
       await _logOne(c, held.rest, focus, row: other, unit: unit, at: at);
     }
     if (c.workoutComplete) held.rest.showWorkoutDone();
-    // Minimised: Home's banner shows the sets logged so far.
+    // Minimised: History has the sets logged so far.
     if (!identical(_screen?.controller, c) && identical(_kept, c)) {
       try {
         await c.idle;
@@ -433,5 +486,6 @@ class LiveWorkout {
     unawaited(_actions?.cancel());
     _screen = null;
     _end();
+    _changes.dispose();
   }
 }

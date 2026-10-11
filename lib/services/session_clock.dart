@@ -56,9 +56,14 @@ class SessionClock {
   int pausedSecondsAt(DateTime now) => pausedSeconds + openPauseSeconds(now);
 
   /// Working-out time at [now]; never negative, even if the clock moved
-  /// back.
-  int activeSeconds(DateTime now) =>
-      math.max(0, now.difference(start).inSeconds - pausedSecondsAt(now));
+  /// back. While paused it is the time when the pause began: counted to
+  /// that moment, not as two whole-second differences taken at [now], so a
+  /// stopped clock never reads a second less as the seconds turn.
+  int activeSeconds(DateTime now) {
+    final at = pausedAt;
+    final to = at != null && now.isAfter(at) ? at : now;
+    return math.max(0, to.difference(start).inSeconds - pausedSeconds);
+  }
 
   /// Pauses at [now]. False when already paused.
   bool pause(DateTime now) {

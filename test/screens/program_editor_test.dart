@@ -1,6 +1,7 @@
 // UX round 1 (owner feedback: "i am not able to create my own program ...
-// i am not able to delete programs i added"): New program from the Routines
-// tab's "+" (and its Programs heading), named, with days a week and days
+// i am not able to delete programs i added"): a new program from the
+// Routines tab's "+" (Create › Program since UX round 2, or the empty
+// Programs' "Create a program"), named, with days a week and days
 // that are routines (picked or made new), dragged into order; it then runs
 // as a starter program does (its section, Up next on Home, End program).
 // A program's ⋯: Rename, Edit days, End program (with Undo), Start again,
@@ -21,6 +22,7 @@ import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/program_sheets.dart';
 
 import '../support/harness.dart';
+import '../support/routines_tab.dart';
 import '../support/workouts.dart';
 
 Future<void> openTab(WidgetTester tester, String tab) async {
@@ -91,12 +93,7 @@ void main() {
     await savePushPullLegs(app);
     await openTab(tester, 'Routines');
 
-    await tester.tap(find.byType(FloatingActionButton));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(of: find.byType(SimpleDialog), matching: find.text('New program')),
-    );
-    await tester.pumpAndSettle();
+    await createFromRoutines(tester, 'Program');
     expect(find.widgetWithText(AppBar, 'New program'), findsOneWidget);
     // Named "My program", focused with the name selected: typing names it.
     final field = nameField(tester, 'Program name');
@@ -172,10 +169,7 @@ void main() {
     await logFinished(app, app.routines.find('legs'), ago: const Duration(days: 2));
     await logFinished(app, app.routines.find('pull'), ago: const Duration(days: 1));
     await openTab(tester, 'Routines');
-    await tester.tap(find.byType(FloatingActionButton));
-    await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: find.byType(SimpleDialog), matching: find.text('New program')));
-    await tester.pumpAndSettle();
+    await createFromRoutines(tester, 'Program');
     await tester.enterText(find.widgetWithText(TextField, 'Program name'), 'PPL');
     await tap(tester, find.text('Add routines'));
     for (final name in ['Push', 'Pull', 'Legs']) {
@@ -208,18 +202,17 @@ void main() {
     expect(upNext('Push'), findsOneWidget);
   });
 
-  testWidgets('the Programs heading and the tab ⋯ make one too; with none it says what one is', (
+  testWidgets('with none, Programs says what one is and its "Create a program" makes one; so does '
+      'Create › Program (UX round 2: one heading, no button of its own)', (
     tester,
   ) async {
     final app = await pumpApp(tester);
     await savePushPullLegs(app);
     await openTab(tester, 'Routines');
-    expect(find.text('Programs'), findsOneWidget);
-    expect(
-      find.text('None yet. Programs rotate on Home; folders just group routines.'),
-      findsOneWidget,
-    );
-    await tap(tester, find.text('New program'));
+    expect(find.text('Programs', skipOffstage: false), findsOneWidget);
+    expect(find.text(emptyProgramsLine, skipOffstage: false), findsOneWidget);
+    expect(find.text('New program', skipOffstage: false), findsNothing, reason: "the heading's button went");
+    await tap(tester, find.widgetWithText(OutlinedButton, kCreateProgramLabel));
     expect(find.byType(ProgramEditorScreen), findsOneWidget);
     expect(find.textContaining('Folders just group routines.'), findsOneWidget);
     // Nothing changed: back closes it at once.
@@ -227,10 +220,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ProgramEditorScreen), findsNothing);
 
-    await tester.tap(find.byTooltip('Routines menu'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('New program').last);
-    await tester.pumpAndSettle();
+    await createFromRoutines(tester, 'Program');
     expect(find.byType(ProgramEditorScreen), findsOneWidget);
     // Start waits for a day.
     expect(find.text('Add at least one day.'), findsNothing);
@@ -344,8 +334,8 @@ void main() {
     expect(app.routines.routinesIn(app.routines.activeProgram!.id).map((r) => r.name), ['Push', 'Pull']);
   });
 
-  testWidgets('with only programs, the Routines heading still shows, with New routine '
-      '(UX round 1 review)', (tester) async {
+  testWidgets('with only programs, the Routines heading still shows, with Create a routine '
+      '(UX round 1 review; UX round 2 names it)', (tester) async {
     final app = await pumpApp(tester, librarySeed: bundledLibrary, size: const Size(390, 1600));
     await ProgramInstaller(
       routines: app.routines,
@@ -354,8 +344,8 @@ void main() {
     await openTab(tester, 'Routines');
     expect(find.text('Programs'), findsOneWidget);
     expect(find.text('Routines').hitTestable(), findsWidgets);
-    expect(find.text('None of your own yet. Routines you make, and folders, go here.'), findsOneWidget);
-    await tap(tester, find.text('New routine'));
+    expect(find.text(emptyRoutinesLine), findsOneWidget);
+    await tap(tester, find.widgetWithText(OutlinedButton, kCreateRoutineLabel));
     expect(find.byType(RoutineBuilderScreen), findsOneWidget);
   });
 
@@ -473,7 +463,7 @@ void main() {
   testWidgets('discarding a new program keeps the routine made in it, and says so', (tester) async {
     final app = await pumpApp(tester, size: const Size(390, 1100));
     await openTab(tester, 'Routines');
-    await tap(tester, find.text('Make a program'));
+    await tap(tester, find.widgetWithText(OutlinedButton, kCreateProgramLabel));
     await tap(tester, find.widgetWithText(OutlinedButton, 'New routine'));
     expect(nameField(tester, 'Routine name').controller.text, 'Day 1');
     await tap(tester, find.text('Add exercises'));
@@ -522,18 +512,20 @@ void main() {
     expect(app.routines.programs, hasLength(1));
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testWidgets('iOS at 200% text: the + action sheet, the editor and the program ⋯', (tester) async {
+  testWidgets('iOS at 200% text: the + sheet (Create), the editor and the program ⋯', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final app = await pumpApp(tester, size: const Size(360, 640));
     await ppl(app);
     await openTab(tester, 'Routines');
-    await tester.tap(find.byTooltip('New routine, program or folder'));
+    await tester.tap(find.byTooltip('Create a routine, program or folder'));
     await tester.pumpAndSettle();
     expect(find.byWidgetPredicate((w) => w is ChooserSheet), findsOneWidget);
     expect(find.byTooltip('Close'), findsOneWidget, reason: 'the X every bottom sheet has');
     expect(tester.takeException(), isNull);
-    await tester.tap(find.text('New program'));
+    await tester.ensureVisible(find.text('Program'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Program'));
     await tester.pumpAndSettle();
     expect(find.byType(ProgramEditorScreen), findsOneWidget);
     expect(tester.takeException(), isNull);

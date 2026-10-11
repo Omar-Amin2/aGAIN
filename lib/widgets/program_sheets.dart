@@ -22,8 +22,13 @@ import 'common.dart';
 import 'rename_sheet.dart';
 import 'undo_snack.dart';
 
-/// Home's "See plans" and the Routines tab's "Starter plans" (Hevy's
-/// Explore › Programs, free): the plan picker (`'/programs'`) for the
+/// What a button that opens the starter plans ([choosePlan]) says,
+/// wherever it is: Home, the Routines page's Programs, the program editor
+/// and the first run (owner feedback, UX round 2: one name for one action).
+const kBrowseStarterPlansLabel = 'Browse starter plans';
+
+/// "Browse starter plans" and Create › Starter plan (Hevy's Explore ›
+/// Programs, free): the plan picker (`'/programs'`) for the
 /// lifter's level, days and equipment, recommended plans first; then the
 /// picked plan's preview, and on "Start plan" its installation
 /// ([startPlan]). Returns the program started, or null.

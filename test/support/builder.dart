@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/widgets/rest_plan_strip.dart';
 import 'package:workout_tracker/widgets/routine_builder/routine_exercise_card.dart';
 
@@ -34,6 +35,14 @@ Future<void> removeFromBuilder(WidgetTester tester, String exercise) async {
   await tester.tap(options);
   await tester.pumpAndSettle();
   await tester.tap(find.text('Remove exercise'));
+  await tester.pumpAndSettle();
+}
+
+/// The builder's one way to add exercises (owner feedback, UX round 2):
+/// the bar's "+", in reach however far the list is scrolled. Opens the
+/// picker.
+Future<void> tapBuilderAdd(WidgetTester tester) async {
+  await tester.tap(find.byKey(RoutineBuilderScreen.addKey));
   await tester.pumpAndSettle();
 }
 

@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../services/upsell_policy.dart';
-import '../state/history_store.dart';
 import '../state/live_workout.dart';
 import '../state/pro_controller.dart';
 import '../theme/layout.dart';
@@ -12,6 +11,7 @@ import '../widgets/adaptive.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
 import '../widgets/main_drawer.dart';
+import '../widgets/workout_bar.dart';
 import 'history_screen.dart';
 import 'home_screen.dart';
 import 'routines_screen.dart';
@@ -33,6 +33,14 @@ enum AppTab {
 /// [NavigationRail] from 600 dp. The [MainDrawer] (end drawer) holds the
 /// places that aren't tabs; the Routines tab gets a floating "New …"
 /// button on Android.
+///
+/// A workout open but not on screen (minimised, or left open when the app
+/// was closed) has the workout-in-progress bar ([WorkoutInProgressBar],
+/// UX round 2) docked above the tab bar on every tab, alone at the bottom
+/// beside the rail. It is part of the bottom bar, so the tab pages' list
+/// ends (`navClearance`), the floating button and snackbars all keep
+/// clear of it. It is the one way back into the workout and to discard
+/// it: Home's and History's banners, and History's badge, went with it.
 ///
 /// When the app comes back from the background to the tabs, Pro asks the
 /// store again (a renewal or refund made elsewhere) and lets it show a
@@ -103,13 +111,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     await pro.showStoreMessages(place: AppTab.values[_index].upsellPlace);
   }
 
-  // Cupertino glyphs on iOS, Material elsewhere. History carries a badge
-  // while a workout is unfinished.
-  static List<NavItem> _items({required bool unfinished}) => [
+  // Cupertino glyphs on iOS, Material elsewhere. No badge on History for
+  // an unfinished workout: the workout bar above the tabs says so on every
+  // tab (UX round 2).
+  static List<NavItem> _items() => [
         NavItem(AppIcons.home, AppIcons.homeSelected, 'Home'),
         NavItem(AppIcons.routines, AppIcons.routinesSelected, 'Routines'),
-        NavItem(AppIcons.history, AppIcons.historySelected, 'History',
-            badge: unfinished ? 'unfinished workout' : null),
+        NavItem(AppIcons.history, AppIcons.historySelected, 'History'),
         NavItem(AppIcons.trends, AppIcons.trendsSelected, 'Trends'),
       ];
 
@@ -125,8 +133,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final rail = context.useNavRail;
-    final unfinished = context.select<HistoryStore, bool>((h) => h.inProgress.isNotEmpty);
-    final items = _items(unfinished: unfinished);
+    final items = _items();
     return GlassScaffold(
       endDrawer: MainDrawer(onOpenExercises: _openExercises),
       floatingActionButton: _index == AppTab.routines.index && RoutinesFab.shown
@@ -149,9 +156,18 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
           const TrendsScreen(),
         ],
       ),
+      // The workout bar sits in the bottom bar's slot, so the body's bottom
+      // padding counts it; beside the rail it is the slot's only content
+      // (nothing while no workout is open).
       navigationBar: rail
-          ? null
-          : GlassNavBar(items: items, index: _index, onChanged: _select),
+          ? const WorkoutInProgressBar(alone: true)
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const WorkoutInProgressBar(),
+                GlassNavBar(items: items, index: _index, onChanged: _select),
+              ],
+            ),
     );
   }
 }

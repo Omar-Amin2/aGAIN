@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
+import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/state/active_session_controller.dart';
@@ -33,8 +34,8 @@ void main() {
   testWidgets('the workout\'s picker marks Back Squat "Added" and adds it again as a second card',
       (tester) async {
     final s = await pumpSession(tester);
-    await tester.scrollUntilVisible(find.text('Add exercise').last, 300, scrollable: find.byType(Scrollable).first);
-    await tester.tap(find.text('Add exercise').last);
+    // The header's "+", the workout's one Add (UX round 2).
+    await tester.tap(find.byKey(ActiveSessionScreen.addHeaderKey));
     await tester.pumpAndSettle();
     await search(tester, 'Back Squat');
     expect(find.descendant(of: row('Back Squat'), matching: find.text('Added')), findsOneWidget);

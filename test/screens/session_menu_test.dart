@@ -13,6 +13,7 @@ import 'package:workout_tracker/widgets/session/exercise_card.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
+import '../support/workout_bar.dart';
 
 /// Minimising the workout and the end of its list (H11), the card's ⋮ menu
 /// (H10), and its note edited in place (H12), on the real screen.
@@ -62,13 +63,12 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(ActiveSessionScreen), findsNothing);
         expect(find.byType(MainShell), findsOneWidget);
-        expect(find.text('Unfinished workout'), findsOneWidget, reason: "Home's banner");
-        expect(find.textContaining('1 set saved'), findsOneWidget);
+        expect(workoutBar, findsOneWidget, reason: 'the workout bar, above the tab bar');
+        expect(workoutBarText(tester), contains('1 set saved'));
         expect(s.alerts.pending, isNotNull, reason: 'the rest goes on, and its alert');
 
         await tester.pump(const Duration(seconds: 10));
-        await tester.tap(find.text('Resume'));
-        await tester.pumpAndSettle();
+        await resumeFromBar(tester);
         final screen = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen));
         expect(screen.controller, same(c), reason: 'the same workout, not rebuilt');
         expect(find.byKey(RestTimerBar.runningKey), findsOneWidget, reason: 'its rest kept counting');
@@ -99,8 +99,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(ActiveSessionScreen), findsNothing);
 
-      await tester.tap(find.text('Resume'));
-      await tester.pumpAndSettle();
+      await resumeFromBar(tester);
       final back = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
       expect(back, isNot(same(c)), reason: 'rebuilt from the database');
       expect(cards(tester), ['Leg Press', 'Back Squat', 'Dumbbell Bicep Curl'],
@@ -120,17 +119,14 @@ void main() {
       expect((await s.app.sessions.getSession(s.controller.session.id))!.isFinished, isFalse);
     });
 
-    testWidgets('a minimised workout discarded from Home is ended, its rest alert with it', (tester) async {
+    testWidgets("a minimised workout discarded from the bar is ended, its rest alert with it", (tester) async {
       final s = await pumpSession(tester);
       await tester.tap(find.text('Log set 1'));
       await tester.pump();
       await tester.tap(find.byTooltip('Minimise workout'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Discard'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Discard').last);
-      await tester.pumpAndSettle();
-      expect(find.text('Unfinished workout'), findsNothing);
+      await discardFromBar(tester);
+      expect(workoutBar, findsNothing);
       expect(s.alerts.calls.last, 'cancel');
       expect(await s.app.sessions.getSessions(), isEmpty);
     });

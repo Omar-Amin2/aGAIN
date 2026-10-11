@@ -81,7 +81,9 @@ class _ProgramPickerScreenState extends State<ProgramPickerScreen> {
         if (!recommended.contains(t)) t,
     ];
     return GlassScaffold(
-      appBar: AppBar(title: const Text('Plans')),
+      // "Starter plans", as every way here says (Pro's "Plans" are its
+      // prices: one word for two things, UX round 2).
+      appBar: AppBar(title: const Text('Starter plans')),
       // Eight plans at most: built whole.
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(

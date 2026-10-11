@@ -251,16 +251,19 @@ Future<void> _pick(String name, {bool added = false, String? shot}) async {
   await _tapInPlace(find.text('Add 1 exercise'));
 }
 
-/// The workout's Add exercise: the header's "+" where it has room, else the
-/// one at the end of the list.
+/// The workout's one Add exercise (UX round 2): the header's "+" where it
+/// has room, else the one above a freeform workout's first card, or at the
+/// end of a routine's list.
 Future<void> _addExercise() async {
   final header = find.byKey(ActiveSessionScreen.addHeaderKey);
   if (header.evaluate().isNotEmpty) {
     await _tapInPlace(header);
-  } else {
-    await _t.scrollUntilVisible(find.text('Add exercise').last, 300, scrollable: _sessionList);
-    await _tap(find.text('Add exercise').last);
+    return;
   }
+  final freeform = find.byKey(ActiveSessionScreen.addTopKey, skipOffstage: false).evaluate().isNotEmpty;
+  final add = find.byKey(freeform ? ActiveSessionScreen.addTopKey : ActiveSessionScreen.addEndKey);
+  await _t.scrollUntilVisible(add, freeform ? -300 : 300, scrollable: _sessionList);
+  await _tap(add);
 }
 
 /// Ends a running rest, as Skip does.
@@ -526,12 +529,7 @@ Future<void> _pass(String mode) async {
     '$mode: the past workout: a set, no rest, the length asked, saved on its day',
     () async {
       final c = _session;
-      final top = find.byKey(ActiveSessionScreen.addTopKey);
-      if (top.evaluate().isNotEmpty) {
-        await _tapInPlace(top);
-      } else {
-        await _addExercise();
-      }
+      await _addExercise();
       await _pick(_squat);
       await _waitFor(_sessionCards(_squat));
       await _settle();

@@ -20,6 +20,7 @@ import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 
 import '../support/harness.dart';
+import '../support/routines_tab.dart';
 import '../support/opened_files.dart';
 import '../support/workouts.dart';
 
@@ -75,13 +76,6 @@ Future<List<(String, String?)>> saved(AppHarness app) async {
 List<String> folderOf(AppHarness app, String? folder) =>
     [for (final r in app.routines.routines) if (r.folder == folder && r.programId == null) r.name];
 
-Future<void> openTabMenu(WidgetTester tester, String item) async {
-  await tester.tap(find.byTooltip('Routines menu'));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(item));
-  await tester.pumpAndSettle();
-}
-
 Future<void> folderMenu(WidgetTester tester, String folder, String item) async {
   await tap(tester, find.byTooltip('$folder options'));
   await tester.tap(find.text(item));
@@ -116,7 +110,7 @@ void main() {
     await fill(app);
     await openRoutinesTab(tester);
 
-    await openTabMenu(tester, 'New folder');
+    await createFromRoutines(tester, 'Folder');
     expect(find.text('Make folder'), findsOneWidget);
     // Program days aren't offered; the lifter's own routines are, with
     // where each is now.
@@ -141,7 +135,7 @@ void main() {
     final app = await pumpApp(tester, size: tallPhone);
     await fill(app);
     await openRoutinesTab(tester);
-    await openTabMenu(tester, 'New folder');
+    await createFromRoutines(tester, 'Folder');
     final field = find.widgetWithText(TextField, 'Folder name');
     await tester.enterText(field, 'summer');
     await tester.pump();
@@ -161,7 +155,7 @@ void main() {
     final app = await pumpApp(tester, size: tallPhone);
     await fill(app);
     await openRoutinesTab(tester);
-    await openTabMenu(tester, 'New folder');
+    await createFromRoutines(tester, 'Folder');
     await tester.enterText(find.widgetWithText(TextField, 'Folder name'), 'Arms day');
     await tester.pump();
     await tap(tester, find.text('Make folder'));
@@ -237,13 +231,13 @@ void main() {
     expect(app.routineSections.toJson(), box, reason: 'kept and collapsed as before');
   });
 
-  testWidgets("a folder's ⋯ › Add routine › New routine files the routine the builder saves",
+  testWidgets("a folder's ⋯ › Add a routine › Create a routine files the routine the builder saves",
       (tester) async {
     final app = await pumpApp(tester, size: tallPhone);
     await fill(app);
     await openRoutinesTab(tester);
-    await folderMenu(tester, 'Summer', 'Add routine');
-    await tap(tester, find.widgetWithText(OutlinedButton, 'New routine'));
+    await folderMenu(tester, 'Summer', 'Add a routine');
+    await tap(tester, find.widgetWithText(OutlinedButton, kCreateRoutineLabel));
     expect(find.byType(RoutineBuilderScreen), findsOneWidget);
     // As the builder's Save does: the store saves, then the builder closes.
     await app.routines.save(Routine(id: 'shoulders', name: 'Shoulders', createdAt: DateTime(2026)), [
@@ -257,8 +251,8 @@ void main() {
     expect(folderOf(app, 'Summer'), ['Arms', 'Shoulders'], reason: 'at the end of the folder');
 
     // Closed without saving: nothing moves.
-    await folderMenu(tester, 'Summer', 'Add routine');
-    await tap(tester, find.widgetWithText(OutlinedButton, 'New routine'));
+    await folderMenu(tester, 'Summer', 'Add a routine');
+    await tap(tester, find.widgetWithText(OutlinedButton, kCreateRoutineLabel));
     tester.state<NavigatorState>(find.byType(Navigator).first).pop();
     await tester.pumpAndSettle();
     expect(folderOf(app, null), ['Push', 'Pull', 'Legs']);
@@ -458,12 +452,14 @@ void main() {
     });
   });
 
-  testWidgets("the header's folder icon opens New folder (Hevy's, on its Routines heading)",
-      (tester) async {
+  testWidgets("Create › Folder opens New folder; the header's folder icon and the tab's ⋯ went into "
+      'Create (UX round 2)', (tester) async {
     final app = await pumpApp(tester, size: tallPhone);
     await fill(app);
     await openRoutinesTab(tester);
-    await tap(tester, find.descendant(of: find.byType(ScreenHeader), matching: find.byTooltip('New folder')));
+    expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byTooltip('New folder')), findsNothing);
+    expect(find.byTooltip('Routines menu'), findsNothing);
+    await createFromRoutines(tester, 'Folder');
     expect(find.text('Make folder'), findsOneWidget);
     await tester.enterText(find.widgetWithText(TextField, 'Folder name'), 'Winter');
     await tester.pump();
@@ -528,7 +524,7 @@ void main() {
     expect(folderOf(app, null), ['Pull']);
   });
 
-  testWidgets("Add routine › New routine files only the builder's routine, not a shared one added "
+  testWidgets("Add a routine › Create a routine files only the builder's routine, not a shared one added "
       'over it', (tester) async {
     final files = FakeOpenedFiles();
     final app = await pumpApp(tester, size: tallPhone, openedFiles: files);
@@ -545,8 +541,8 @@ void main() {
       expect(find.byType(RoutineBuilderScreen), findsOneWidget, reason: 'back on the builder');
     }
 
-    await folderMenu(tester, 'Summer', 'Add routine');
-    await tap(tester, find.widgetWithText(OutlinedButton, 'New routine'));
+    await folderMenu(tester, 'Summer', 'Add a routine');
+    await tap(tester, find.widgetWithText(OutlinedButton, kCreateRoutineLabel));
     await addSharedOverBuilder();
     // Left without saving: nothing is filed.
     tester.state<NavigatorState>(find.byType(Navigator).first).pop();
@@ -555,8 +551,8 @@ void main() {
     expect(folderOf(app, null), contains('Back Day'));
 
     // Saved after a shared one was added: only the saved one is filed.
-    await folderMenu(tester, 'Summer', 'Add routine');
-    await tap(tester, find.widgetWithText(OutlinedButton, 'New routine'));
+    await folderMenu(tester, 'Summer', 'Add a routine');
+    await tap(tester, find.widgetWithText(OutlinedButton, kCreateRoutineLabel));
     await addSharedOverBuilder();
     await app.routines.save(Routine(id: 'shoulders', name: 'Shoulders', createdAt: DateTime(2026)), [
       const RoutineExercise(id: 'sh-1', routineId: 'shoulders', exerciseId: 'seed-bench-press',
@@ -670,7 +666,7 @@ void main() {
     ];
     final message = SharedRoutine.encodeFolderText('Summer', routines, WeightUnit.kg);
     await openRoutinesTab(tester);
-    await tap(tester, find.text('Add a shared routine').last);
+    await createFromRoutines(tester, 'Shared routine');
     await tester.enterText(find.widgetWithText(TextField, 'Shared routine'), message);
     await tester.pumpAndSettle();
     expect(find.text('2 routines'), findsOneWidget);
@@ -688,7 +684,7 @@ void main() {
     expect(find.text('Summer · 2'), findsOneWidget);
 
     // Again, on a phone with "summer" already, the switch off: My routines.
-    await tap(tester, find.text('Add a shared routine').last);
+    await createFromRoutines(tester, 'Shared routine');
     await tester.enterText(find.widgetWithText(TextField, 'Shared routine'), message);
     await tester.pumpAndSettle();
     expect(find.text('Put them in Summer'), findsOneWidget);
@@ -706,7 +702,7 @@ void main() {
     await fill(app);
     await app.routineSections.keepFolder('A folder with a long name of forty char');
     await openRoutinesTab(tester);
-    await openTabMenu(tester, 'New folder');
+    await createFromRoutines(tester, 'Folder');
     await tester.scrollUntilVisible(find.text('Make folder'), 200,
         scrollable: find.descendant(of: find.byType(BottomSheet), matching: find.byType(Scrollable)).first);
     await tester.pumpAndSettle();
@@ -718,7 +714,7 @@ void main() {
     await tap(tester, find.text('Add a routine', skipOffstage: false));
     expect(find.text('Add to A folder with a long name of forty char'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    Navigator.of(tester.element(find.widgetWithText(OutlinedButton, 'New routine'))).pop();
+    Navigator.of(tester.element(find.widgetWithText(OutlinedButton, kCreateRoutineLabel))).pop();
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Push'), 200, scrollable: list);
     await tester.pumpAndSettle();

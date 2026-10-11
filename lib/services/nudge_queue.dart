@@ -62,6 +62,12 @@ class NudgeQueue {
   /// `<nudge>@<screen>` of the nudge shown on [kLastShownDay].
   static const kLastShown = 'nudge.lastShown';
 
+  /// Whether the workout-in-progress bar has shown its first-time line,
+  /// "Your workout keeps going. Tap to return." (UX round 2): once per
+  /// phone, the first time a workout is minimised. Not a card, so outside
+  /// the caps: it says what the minimise just did.
+  static const kWorkoutBarHint = 'nudge.workoutBarHint';
+
   final SharedPreferences _prefs;
   final DateTime Function() _now;
 
@@ -118,6 +124,10 @@ class NudgeQueue {
     if (!asked.contains(nudge.name)) return;
     await _prefs.setStringList(kRequested, [for (final n in asked) if (n != nudge.name) n]);
   }
+
+  /// Whether the workout bar's first-time line has shown ([kWorkoutBarHint]).
+  bool get workoutBarHintShown => _prefs.getBool(kWorkoutBarHint) ?? false;
+  Future<void> markWorkoutBarHintShown() => _prefs.setBool(kWorkoutBarHint, true);
 
   /// Whether one of the app's nudges has shown on [now]'s day; Pro's tile
   /// then waits for tomorrow ([UpsellPolicy.mayShowUnsolicited]).

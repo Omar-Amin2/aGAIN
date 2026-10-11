@@ -14,7 +14,6 @@ import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass_nav_bar.dart';
 import '../widgets/history_calendar.dart';
-import '../widgets/resume_banner.dart';
 import '../widgets/session_tile.dart';
 import '../widgets/volume_context.dart';
 import 'main_shell.dart';
@@ -42,8 +41,8 @@ enum HistoryView {
 }
 
 /// Screen 8: past sessions grouped by day / week / month, or on a calendar
-/// with the week streak, under any unfinished workout (the tab is badged
-/// while there is one).
+/// with the week streak. An unfinished workout is the workout bar's, above
+/// the tab bar (UX round 2).
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
 
@@ -83,12 +82,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
               ),
           ],
         ),
-        // What the tab's badge points at.
-        for (final open in history.inProgress)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.md),
-            child: ResumeBanner(session: open),
-          ),
         if (history.sessions.isEmpty) ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
@@ -98,7 +91,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               message: hasRoutines
                   ? 'Finish a workout and it\'ll appear here, grouped by day, week or month.'
                   : 'Create your first routine, then log a workout — it\'ll appear here.',
-              actionLabel: hasRoutines ? 'Go to routines' : 'Create a routine',
+              actionLabel: hasRoutines ? 'Go to routines' : kCreateRoutineLabel,
               onAction: () => hasRoutines
                   ? MainShell.goTo(context, AppTab.routines)
                   : openRoutineBuilder(context),

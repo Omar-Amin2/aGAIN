@@ -856,7 +856,7 @@ class TrainingSettingsEntry extends StatelessWidget {
       onTap: () => openTrainingSettings(context),
       child: Semantics(
         label: 'Training, $value',
-        hint: 'Your level and what it shows',
+        hint: 'Your level, how you rate each set and what it shows',
         excludeSemantics: true,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),

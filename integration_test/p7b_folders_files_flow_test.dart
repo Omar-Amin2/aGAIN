@@ -50,6 +50,7 @@ import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/import/workout_import_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/onboarding/plan_preview_page.dart';
+import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
 import 'package:workout_tracker/services/backup/backup_service.dart';
 import 'package:workout_tracker/services/install_marker.dart';
@@ -61,9 +62,10 @@ import 'package:workout_tracker/state/rest_store.dart';
 import 'package:workout_tracker/state/routine_sections_store.dart';
 import 'package:workout_tracker/state/routine_store.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
+import 'package:workout_tracker/widgets/adaptive.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/main_drawer.dart';
-import 'package:workout_tracker/widgets/resume_banner.dart';
+import 'package:workout_tracker/widgets/workout_bar.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
 
 const _shots = bool.fromEnvironment('P7B_SHOTS');
@@ -222,17 +224,18 @@ Future<void> _pass(String mode) async {
     await _toTop();
     await _waitFor(find.text('$_upper · 2'));
     expect(find.text('${RoutineSection.mineTitle} · 1'), findsOneWidget);
-    expect(find.byTooltip('New folder'), findsOneWidget, reason: 'the header\'s folder icon');
-    expect(
-        _t.getSize(find.ancestor(of: find.byTooltip('New folder'), matching: find.byType(IconButton)))
-            .height,
-        greaterThanOrEqualTo(48));
+    // UX round 2: the header's folder icon went into the page's Create.
+    expect(find.byTooltip('New folder'), findsNothing);
     await _shot('${mode}_01_routines_folders');
   });
 
-  await _step('$mode: New folder refuses a name in another case, then makes an empty one',
+  await _step('$mode: Create › Folder refuses a name in another case, then makes an empty one',
       () async {
-    await _tapInPlace(find.byTooltip('New folder'));
+    final create = find.byType(FloatingActionButton).evaluate().isNotEmpty
+        ? find.byType(FloatingActionButton)
+        : find.byTooltip('Create a routine, program or folder');
+    await _tapInPlace(create);
+    await _tapInPlace(find.descendant(of: find.byWidgetPredicate((w) => w is ChooserSheet), matching: find.text('Folder')));
     await _waitFor(find.textContaining('Group routines the way you train: a block, a split, a gym.'));
     final field = find.widgetWithText(TextField, 'Folder name');
     await _t.enterText(field, _upper.toUpperCase());
@@ -256,10 +259,10 @@ Future<void> _pass(String mode) async {
     await _shot('${mode}_04_empty_folder_tile');
   });
 
-  await _step('$mode: the dashed tile opens Add routine; Leg Day moves in', () async {
+  await _step('$mode: the dashed tile opens Add a routine; Leg Day moves in', () async {
     await _tapInPlace(find.bySemanticsLabel('Add a routine to $winter'));
     await _waitFor(find.text('Add to $winter'));
-    expect(find.descendant(of: find.byType(BottomSheet), matching: find.text('New routine')), findsOneWidget);
+    expect(find.descendant(of: find.byType(BottomSheet), matching: find.text(kCreateRoutineLabel)), findsOneWidget);
     expect(find.text('Or move routines here'), findsOneWidget);
     await _tapInPlace(find.widgetWithText(CheckboxListTile, _legs));
     await _shot('${mode}_05_add_to_folder_sheet');
@@ -276,7 +279,7 @@ Future<void> _pass(String mode) async {
   await _step('$mode: a folder\'s ⋯ and Reorder folders', () async {
     await _toTop();
     await _tap(find.byTooltip('$_upper options'));
-    for (final item in ['Share', 'Reorder folders', 'Rename', 'Add routine', 'Delete folder']) {
+    for (final item in ['Share', 'Reorder folders', 'Rename', 'Add a routine', 'Delete folder']) {
       expect(find.text(item), findsWidgets, reason: item);
     }
     await _shot('${mode}_07_folder_menu');
@@ -325,7 +328,10 @@ Future<void> _pass(String mode) async {
   await _step('$mode: long-press drag Leg Day onto the collapsed Upper body', () async {
     await _toTop();
     // Collapsed, Upper body's header sits just above Winter block's card.
-    await _tap(find.text('$_upper · 2'));
+    // Tapped where it is: `ensureVisible` would scroll it to the list's top
+    // edge (UX round 2 put the routines first, so the list scrolls that
+    // far), and a drag onto it there would scroll the list under the finger.
+    await _tapInPlace(find.text('$_upper · 2'));
     await _waitGone(_routineCard('Push Day'));
     final from = _t.getCenter(find.descendant(of: _routineCard(_legs), matching: find.text(_legs)));
     final to = _t.getCenter(find.text('$_upper · 2'));
@@ -371,8 +377,7 @@ Future<void> _pass(String mode) async {
       final shared = SharedRoutine.of(push, _routines.itemsFor(push.id), library, folder: 'Summer');
       final name = 'Push_from_Sam_$mode${SharedRoutine.extension}';
       await _openFromAnotherApp(name, shared.encodeFile());
-      // (The tab has its own "Add a shared routine" link: the sheet is told
-      // by its folder switch.)
+      // (The sheet is told by its folder switch.)
       await _waitFor(find.text('Put it in Summer'), timeout: const Duration(seconds: 30));
       expect(find.text('Add a shared routine'), findsWidgets);
       expect(find.text('Push Day'), findsWidgets);
@@ -393,7 +398,7 @@ Future<void> _pass(String mode) async {
       await _tap(find.descendant(of: _routineCard('Push Day'), matching: find.text('Start workout')));
       await _waitFor(find.byType(ActiveSessionScreen));
       await _settle(const Duration(seconds: 1));
-      // A set logged, so Minimise keeps the workout (an empty one closes).
+      // A set logged first (Minimise keeps an empty workout too, UX round 2).
       await _t.tap(find.byType(LogSetButton));
       await _settle(const Duration(milliseconds: 900));
       await _openFromAnotherApp('old_phone_$mode.wtbackup', bytes);
@@ -411,8 +416,8 @@ Future<void> _pass(String mode) async {
       }
       // The workout discarded.
       await _tab('Home');
-      await _waitFor(find.byType(ResumeBanner));
-      await _tap(find.descendant(of: find.byType(ResumeBanner), matching: find.text('Resume')));
+      await _waitFor(find.byKey(WorkoutInProgressBar.barKey));
+      await _tap(find.byKey(WorkoutInProgressBar.barKey));
       await _waitFor(find.byType(ActiveSessionScreen));
       final list = find
           .descendant(of: find.byType(ActiveSessionScreen), matching: find.byType(Scrollable))

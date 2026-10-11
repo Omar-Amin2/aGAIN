@@ -38,6 +38,11 @@ import '../widgets/superset_tag.dart';
 import '../widgets/undo_snack.dart';
 import 'exercise_library_screen.dart';
 
+/// What a button that opens the builder on a new routine says, wherever
+/// it is: Home, History's and the Routines page's empty states, the first
+/// run (owner feedback, UX round 2: one name for one action).
+const kCreateRoutineLabel = 'Create a routine';
+
 /// Opens the builder on [routine], or on a new routine when null: the
 /// named route [AppRoutes.routineBuilder] with `{'routine': routine}`. A
 /// new routine is called [name] until the lifter names it ("Day 3" from
@@ -56,11 +61,11 @@ Future<void> openRoutineBuilder(BuildContext context, {Routine? routine, String?
 /// ([RoutineExerciseCard], hevy-reference H16), with its rest row opening
 /// the per-set rest sheet (roadmap §3.8).
 ///
-/// "Add exercises" is at the top as well as under the list (owner feedback,
-/// UX round 1): the bar's + is always in reach, however long the routine,
-/// and the Exercises heading has one under the name. Exercises picked from
-/// the top go at the end, as from the bottom (Hevy), and the first of them
-/// scrolls into view. Removing an exercise or a set says so with Undo, which
+/// "Add exercises" is the bar's +, at the top (owner feedback, UX round 1)
+/// and always in reach however long the routine: the one way to add (UX
+/// round 2, one home per action). A routine with none has the button under
+/// its name as well, its empty state's. Exercises picked go at the end
+/// (Hevy's place for them), and the first of them scrolls into view. Removing an exercise or a set says so with Undo, which
 /// puts it back where it was. A long press on a card's header, or a drag on
 /// its handle, turns the cards into one line each to move it
 /// ([ExerciseReorderHost]). The routine's own rest is under
@@ -71,8 +76,13 @@ class RoutineBuilderScreen extends StatefulWidget {
   const RoutineBuilderScreen({super.key, this.routine, this.suggestedName});
   final Routine? routine;
 
-  /// The Exercises heading's "Add exercises" (for tests).
-  static const addTopKey = ValueKey('builder-add-top');
+  /// The bar's "+" (Add exercises), the builder's one way to add (for
+  /// tests).
+  static const addKey = ValueKey('builder-add');
+
+  /// "Add exercises" under the name while the routine has none: the empty
+  /// routine's own button, gone once it has an exercise (for tests).
+  static const addEmptyKey = ValueKey('builder-add-empty');
 
   /// The list of cards (for tests).
   static const listKey = ValueKey('builder-list');
@@ -235,9 +245,9 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     return _restFollowsSettings ? training.restFor(exercise) : _routineRest;
   }
 
-  /// Picks exercises to add at the end (Hevy's place for them, from the
-  /// top or the bottom). From the top ([reveal]) the first of them scrolls
-  /// into view: the end may be screens away.
+  /// Picks exercises to add at the end (Hevy's place for them). From the
+  /// bar's + ([reveal]) the first of them scrolls into view: the end may be
+  /// screens away.
   Future<void> _addExercises({bool reveal = false}) async {
     // Those in the routine say "Added", and can be added again: a routine
     // can plan the same exercise twice (P7), each its own card.
@@ -665,31 +675,10 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
           ),
           validator: (v) => Validators.required(v, 'Name'),
         ),
-        SectionLabel(
-          'Exercises (${_drafts.length})',
-          // Add at the top too, under the routine's name (owner feedback):
-          // with none yet, the button under the list is right here anyway.
-          trailing: _drafts.isEmpty
-              ? null
-              // "+ Add" beside "Exercises (3)": the heading says what.
-              : Semantics(
-                  button: true,
-                  label: 'Add exercises',
-                  excludeSemantics: true,
-                  onTap: () => _addExercises(reveal: true),
-                  child: TextButton.icon(
-                    key: RoutineBuilderScreen.addTopKey,
-                    style: TextButton.styleFrom(
-                      foregroundColor: p.accentText,
-                      minimumSize: const Size(48, 48),
-                      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-                    ),
-                    onPressed: () => _addExercises(reveal: true),
-                    icon: const Icon(Icons.add_rounded, size: 20),
-                    label: const Text('Add', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                  ),
-                ),
-        ),
+        // No Add of its own (owner feedback, UX round 2: one way to do each
+        // thing): the bar's "+" is always in reach, at the top as the owner
+        // asked in round 1, however far the list is scrolled.
+        SectionLabel('Exercises (${_drafts.length})'),
         if (_drafts.length > 1)
           Padding(
             padding: const EdgeInsets.fromLTRB(AppSpacing.cardInset, 0, AppSpacing.cardInset, AppSpacing.sm),
@@ -703,13 +692,18 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          GlassButton(
-            label: 'Add exercises',
-            icon: Icons.add_rounded,
-            expand: true,
-            onPressed: _addExercises,
-          ),
-          const SizedBox(height: AppSpacing.lg),
+          // A routine with no exercises yet: its one button, right under
+          // the name. Once it has one, the bar's "+" adds the rest.
+          if (_drafts.isEmpty) ...[
+            GlassButton(
+              key: RoutineBuilderScreen.addEmptyKey,
+              label: 'Add exercises',
+              icon: Icons.add_rounded,
+              expand: true,
+              onPressed: _addExercises,
+            ),
+            const SizedBox(height: AppSpacing.lg),
+          ],
           RoutineRestPanel(
             seconds: shownRest,
             beginner: beginner,
@@ -736,8 +730,10 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
         appBar: AppBar(
           title: Text(_isEdit ? 'Edit routine' : 'New routine'),
           actions: [
-            // Always in reach, however far down the list is scrolled.
+            // Always in reach, however far down the list is scrolled: the
+            // one way to add once the routine has an exercise.
             IconButton(
+              key: RoutineBuilderScreen.addKey,
               icon: Icon(AppIcons.add),
               tooltip: 'Add exercises',
               onPressed: () => _addExercises(reveal: true),

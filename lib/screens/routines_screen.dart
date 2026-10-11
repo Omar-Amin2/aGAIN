@@ -34,7 +34,9 @@ import 'workout_launcher.dart';
 
 /// The Routines tab's two pages.
 enum RoutinesSection {
-  routines('Routines', 'New', 'New routine, program or folder'),
+  // "routine, program or folder" covers all five rows of Create: a starter
+  // plan is a program, a shared routine a routine.
+  routines('Routines', 'Create', 'Create a routine, program or folder'),
   exercises('Exercises', 'New exercise', 'New exercise');
 
   const RoutinesSection(this.label, this.newLabel, this.newTooltip);
@@ -47,20 +49,50 @@ enum RoutinesSection {
   final String newTooltip;
 }
 
-enum _Create { routine, program, folder }
+enum _Create { routine, program, starterPlan, folder, shared }
 
-/// The Routines page's "+" (owner feedback, UX round 1: it only made
-/// routines): New routine, New program or New folder, with the line that
-/// tells a program from a folder.
+/// The Routines page's one way to make anything (owner feedback, UX round
+/// 2: "the 3 dots and the plus and the new program and new routine yellow
+/// text buttons all do the same thing right? it makes me feel confused"):
+/// the header's "+" on iOS, the floating Create on Android, both opening
+/// this sheet. Each row says what it makes, so a program no longer reads
+/// as a folder: Routine, Program, Starter plan, Folder and Shared routine.
 Future<void> showCreateMenu(BuildContext context) async {
   final pick = await showAdaptiveChooser<_Create>(
     context,
     title: 'Create',
-    message: 'Programs rotate on Home; folders just group routines.',
+    sheet: true,
     options: [
-      ChooserOption(value: _Create.routine, label: 'New routine', icon: AppIcons.newRoutine),
-      ChooserOption(value: _Create.program, label: 'New program', icon: AppIcons.program),
-      ChooserOption(value: _Create.folder, label: 'New folder', icon: AppIcons.newFolder),
+      ChooserOption(
+        value: _Create.routine,
+        label: 'Routine',
+        detail: 'One workout you can start any time',
+        icon: AppIcons.newRoutine,
+      ),
+      ChooserOption(
+        value: _Create.program,
+        label: 'Program',
+        detail: 'Routines that take turns on Home, in order',
+        icon: AppIcons.program,
+      ),
+      ChooserOption(
+        value: _Create.starterPlan,
+        label: 'Starter plan',
+        detail: 'A ready-made program to begin with',
+        icon: AppIcons.starterPlan,
+      ),
+      ChooserOption(
+        value: _Create.folder,
+        label: 'Folder',
+        detail: 'Only groups routines',
+        icon: AppIcons.newFolder,
+      ),
+      ChooserOption(
+        value: _Create.shared,
+        label: 'Shared routine',
+        detail: 'One someone sent you',
+        icon: AppIcons.sharedRoutine,
+      ),
     ],
   );
   if (pick == null || !context.mounted) return;
@@ -69,8 +101,12 @@ Future<void> showCreateMenu(BuildContext context) async {
       await openRoutineBuilder(context);
     case _Create.program:
       await openProgramEditor(context);
+    case _Create.starterPlan:
+      await choosePlan(context);
     case _Create.folder:
       await showNewFolderSheet(context);
+    case _Create.shared:
+      await showAddSharedRoutine(context);
   }
 }
 
@@ -85,8 +121,8 @@ class RoutinesTabController {
 
   void show(RoutinesSection s) => section.value = s;
 
-  /// "New" asks what to make ([showCreateMenu]); "New exercise" opens the
-  /// new-exercise sheet.
+  /// "Create" asks what to make ([showCreateMenu]); "New exercise" opens
+  /// the new-exercise sheet.
   void createNew(BuildContext context) {
     switch (section.value) {
       case RoutinesSection.routines:
@@ -99,10 +135,10 @@ class RoutinesTabController {
   void dispose() => section.dispose();
 }
 
-/// The floating "New routine" / "New exercise" button, on the shell while
-/// the Routines tab shows. Android only: iOS has the same action as a "+"
-/// in the tab's header. Hidden while the keyboard is up, so it can't cover
-/// search results.
+/// The floating "Create" / "New exercise" button, on the shell while the
+/// Routines tab shows. Android only: iOS has the same action as the one
+/// "+" in the tab's header. Hidden while the keyboard is up, so it can't
+/// cover search results.
 class RoutinesFab extends StatelessWidget {
   const RoutinesFab({super.key, required this.controller});
 
@@ -133,14 +169,23 @@ class RoutinesFab extends StatelessWidget {
 /// manages the lifter's routines, in Hevy's collapsible sections (H15):
 /// the program running, ended programs, the lifter's folders, then "My
 /// routines". Exercises is the library, which used to hide behind an
-/// unlabelled book icon. The header has Hevy's New folder icon (on the
-/// Routines page) and a ⋯ with the starter plans (Hevy's Explore ›
-/// Programs).
+/// unlabelled book icon. Each page has one way to make something (owner
+/// feedback, UX round 2): the header's "+" on iOS, the floating button on
+/// Android; on Routines it is Create ([showCreateMenu]), which holds the
+/// new folder, the starter plans (Hevy's Explore › Programs) and a shared
+/// routine too.
 class RoutinesScreen extends StatefulWidget {
   const RoutinesScreen({super.key, this.controller});
 
   /// Shared with the shell; the screen makes its own when it has none.
   final RoutinesTabController? controller;
+
+  /// The Routines page's list (for tests).
+  static const listKey = ValueKey('routines-list');
+
+  /// The Programs and Routines headings (for tests).
+  static const programsHeadingKey = ValueKey('routines-programs-heading');
+  static const routinesHeadingKey = ValueKey('routines-routines-heading');
 
   @override
   State<RoutinesScreen> createState() => _RoutinesScreenState();
@@ -176,10 +221,7 @@ class _RoutinesScreenState extends State<RoutinesScreen> {
                 title: 'Routines',
                 subtitle: count == 0 ? null : plural(count, 'saved routine'),
                 actions: [
-                  // Hevy's folder icon on its Routines heading (§3.1); also
-                  // in the ⋯.
-                  if (section == RoutinesSection.routines) const _NewFolderButton(),
-                  const _RoutinesMenu(),
+                  // The page's one "+" (Android's is the floating button).
                   if (!RoutinesFab.shown)
                     GlassIconButton(
                       icon: AppIcons.add,
@@ -496,37 +538,6 @@ class _RoutineListState extends State<_RoutineList> {
         valueListenable: sectionsStore.listenable(),
         builder: (context, _, _) {
           final kept = sectionsStore.keptFolders;
-          if (routines.isEmpty && kept.isEmpty) {
-            _sections = const [];
-            return ListView(
-              padding: EdgeInsets.fromLTRB(side, AppSpacing.md, side, bottomPadding),
-              children: [
-                EmptyState(
-                  icon: Icons.list_alt_rounded,
-                  title: 'No routines yet',
-                  message: 'A routine is a saved list of exercises with your target sets, '
-                      'reps and weight. Create one to start logging. '
-                      'Programs rotate on Home; folders just group routines.',
-                  actionLabel: 'Create your first routine',
-                  onAction: () => openRoutineBuilder(context),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Center(
-                  child: AdaptiveTextButton(
-                    label: 'Make a program',
-                    onPressed: () => openProgramEditor(context),
-                  ),
-                ),
-                Center(
-                  child: AdaptiveTextButton(
-                    label: 'Browse starter plans',
-                    onPressed: () => choosePlan(context),
-                  ),
-                ),
-                const _AddSharedRoutine(),
-              ],
-            );
-          }
           final sections = RoutineSection.group(routines, store.programs,
               folders: kept, folderOrder: sectionsStore.folderOrder);
           _sections = sections;
@@ -535,20 +546,7 @@ class _RoutineListState extends State<_RoutineList> {
                 sliver: sliver,
               );
           final folders = sections.where((s) => s.kind == RoutineSectionKind.folder).length;
-          final programs = sections.where((s) => s.kind == RoutineSectionKind.program).length;
-          // Programs and the lifter's routines apart, each heading with
-          // its own "New …" (owner feedback: a program rotates on Home, a
-          // folder only groups).
-          final slivers = <Widget>[
-            sides(
-              top: AppSpacing.sm,
-              SliverToBoxAdapter(child: _GroupHeading.programs(empty: programs == 0)),
-            ),
-          ];
-          for (final (i, section) in sections.indexed) {
-            if (i == programs) {
-              slivers.add(sides(const SliverToBoxAdapter(child: _GroupHeading.routines())));
-            }
+          Widget sectionSliver(RoutineSection section) {
             final collapsed =
                 sectionsStore.isCollapsed(section.key, byDefault: section.collapsedByDefault);
             final header = SliverToBoxAdapter(
@@ -609,18 +607,50 @@ class _RoutineListState extends State<_RoutineList> {
                           );
                         },
                       );
-            slivers.add(sides(
+            return sides(
               SliverMainAxisGroup(
                 key: _groups.putIfAbsent(section.key, GlobalKey.new),
                 slivers: [header, ?body],
               ),
-            ));
+            );
           }
-          // Only programs (a starter plan just installed): the heading still
-          // shows, with its one-tap New routine.
-          if (programs == sections.length) {
-            slivers.add(sides(const SliverToBoxAdapter(child: _GroupHeading.routines(empty: true))));
+
+          // Programs and the lifter's routines apart, each under its
+          // heading (owner feedback, UX round 1: a program rotates on Home,
+          // a folder only groups). A group with nothing in it says what
+          // goes there with its one button, and comes after a group with
+          // something (UX round 2), so a lifter who never makes a program
+          // sees their routines first; with neither, Routines leads.
+          final programSections = [
+            for (final s in sections)
+              if (s.kind == RoutineSectionKind.program) s,
+          ];
+          final ownSections = [
+            for (final s in sections)
+              if (s.kind != RoutineSectionKind.program) s,
+          ];
+          List<Widget> group({required bool programs, required bool first}) {
+            final members = programs ? programSections : ownSections;
+            return [
+              sides(
+                top: first ? AppSpacing.sm : 0,
+                SliverToBoxAdapter(
+                  child: _GroupHeading(
+                    key: programs ? RoutinesScreen.programsHeadingKey : RoutinesScreen.routinesHeadingKey,
+                    programs: programs,
+                    empty: members.isEmpty,
+                  ),
+                ),
+              ),
+              for (final section in members) sectionSliver(section),
+            ];
           }
+
+          final programsFirst = programSections.isNotEmpty;
+          final slivers = [
+            ...group(programs: programsFirst, first: true),
+            ...group(programs: !programsFirst, first: false),
+          ];
           return Listener(
             onPointerDown: _onDown,
             onPointerMove: _onMove,
@@ -629,9 +659,10 @@ class _RoutineListState extends State<_RoutineList> {
             child: NotificationListener<ScrollUpdateNotification>(
               onNotification: _onScroll,
               child: CustomScrollView(
+                key: RoutinesScreen.listKey,
                 slivers: [
                   ...slivers,
-                  sides(const SliverToBoxAdapter(child: _AddSharedRoutine()), bottom: bottomPadding),
+                  SliverToBoxAdapter(child: SizedBox(height: bottomPadding)),
                 ],
               ),
             ),
@@ -643,61 +674,82 @@ class _RoutineListState extends State<_RoutineList> {
 }
 
 /// A heading over a group of sections (owner feedback, UX round 1): the
-/// programs, each a rotation Up next follows, then the lifter's routines
-/// in folders and "My routines", each heading with its own "New …". With
-/// no program yet, the programs' heading says what one is (but at large
-/// text, where the routines come first).
+/// programs, each a rotation Up next follows, or the lifter's routines in
+/// folders and "My routines". No button of its own (UX round 2: the page's
+/// "+" makes everything); a group with nothing in it says what goes there
+/// and carries its one way in ([_EmptyGroup]), gone once it has something.
 class _GroupHeading extends StatelessWidget {
-  const _GroupHeading.programs({required bool empty})
-      : _programs = true,
-        _empty = empty;
+  const _GroupHeading({super.key, required this.programs, required this.empty});
 
-  const _GroupHeading.routines({bool empty = false})
-      : _programs = false,
-        _empty = empty;
-
-  final bool _programs;
-  final bool _empty;
+  final bool programs;
+  final bool empty;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final title = Semantics(
-      header: true,
-      child: Text(_programs ? 'Programs' : 'Routines',
-          style: TextStyle(color: p.textSecondary, fontSize: 15, fontWeight: FontWeight.w700)),
-    );
-    final label = _programs ? 'New program' : 'New routine';
-    void create() => _programs ? openProgramEditor(context) : openRoutineBuilder(context);
-    // At large text a "+" keeps the heading one line (a text button would
-    // take a second), and the line under it goes (the "+" menu and the
-    // program and folder sheets say the same): at 200% they pushed the
-    // routines a screen down.
-    final large = isLargeText(context);
-    final action = large
-        ? IconButton(
-            tooltip: label,
-            icon: Icon(AppIcons.add, color: p.accentText),
-            onPressed: create,
-          )
-        : AdaptiveTextButton(label: label, onPressed: create);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.xs),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(children: [Expanded(child: title), action]),
-          if (_empty && !large)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: Text(
-                _programs
-                    ? 'None yet. Programs rotate on Home; folders just group routines.'
-                    : 'None of your own yet. Routines you make, and folders, go here.',
-                style: TextStyle(color: p.textSecondary, fontSize: 13),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Semantics(
+                header: true,
+                child: Text(programs ? 'Programs' : 'Routines',
+                    style: TextStyle(color: p.textSecondary, fontSize: 15, fontWeight: FontWeight.w700)),
               ),
             ),
+          ),
+          if (empty) _EmptyGroup(programs: programs),
         ],
+      ),
+    );
+  }
+}
+
+/// An empty group: one line on what goes there, and its button (for
+/// programs two: make one, or start a ready-made one). Each label says what
+/// it makes, and wraps at large text rather than being cut.
+class _EmptyGroup extends StatelessWidget {
+  const _EmptyGroup({required this.programs});
+
+  final bool programs;
+
+  /// The empty groups' lines (for tests).
+  static const programsLine = 'None yet. A program is routines that take turns on Home, in order.';
+  static const routinesLine = 'None yet. A routine is one workout you can start any time.';
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    Widget button(String label, IconData icon, VoidCallback onPressed) => OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(48),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+          ),
+          onPressed: onPressed,
+          icon: Icon(icon),
+          label: Text(label, textAlign: TextAlign.center),
+        );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: GlassPanel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(programs ? programsLine : routinesLine, style: TextStyle(color: p.textSecondary)),
+            const SizedBox(height: AppSpacing.md),
+            if (programs) ...[
+              button(kCreateProgramLabel, AppIcons.program, () => openProgramEditor(context)),
+              const SizedBox(height: AppSpacing.sm),
+              button(kBrowseStarterPlansLabel, AppIcons.starterPlan, () => choosePlan(context)),
+            ] else
+              button(kCreateRoutineLabel, AppIcons.add, () => openRoutineBuilder(context)),
+          ],
+        ),
       ),
     );
   }
@@ -915,7 +967,7 @@ enum _SectionAction { details, rename, edit, end, again, delete }
 /// (the plan running, when an ended one ended), and its ⋯: for a program,
 /// Program details, Rename, Edit days, End program while it runs (Start
 /// again once ended) and Delete program; for a folder, Share, Reorder
-/// folders, Rename, Add routine and Delete. A tap on the title collapses or
+/// folders, Rename, Add a routine and Delete. A tap on the title collapses or
 /// opens the section. While a dragged routine would be filed here, it
 /// lights up.
 class _SectionHeader extends StatelessWidget {
@@ -1031,7 +1083,7 @@ enum _FolderAction { share, reorder, rename, add, delete }
 
 /// A folder section's ⋯ (Hevy's folder ⋯): Share (its routines with
 /// exercises), Reorder folders (with another folder to order it among),
-/// Rename, Add routine, Delete (its routines move to "My routines").
+/// Rename, Add a routine, Delete (its routines move to "My routines").
 class _FolderMenu extends StatelessWidget {
   const _FolderMenu({required this.folder, required this.shareable, required this.folders});
 
@@ -1066,7 +1118,8 @@ class _FolderMenu extends StatelessWidget {
         if (folders > 1)
           const PopupMenuItem(value: _FolderAction.reorder, child: Text('Reorder folders')),
         const PopupMenuItem(value: _FolderAction.rename, child: Text('Rename')),
-        const PopupMenuItem(value: _FolderAction.add, child: Text('Add routine')),
+        // As the empty folder's own button says it.
+        const PopupMenuItem(value: _FolderAction.add, child: Text('Add a routine')),
         PopupMenuItem(
           value: _FolderAction.delete,
           child: Text('Delete folder', style: TextStyle(color: p.dangerText)),
@@ -1122,68 +1175,6 @@ class _ProgramMenu extends StatelessWidget {
       ],
     );
   }
-}
-
-/// The Routines page's "New folder" beside the header's ⋯ (Hevy's folder
-/// icon on its Routines heading).
-class _NewFolderButton extends StatelessWidget {
-  const _NewFolderButton();
-
-  @override
-  Widget build(BuildContext context) => IconButton(
-        tooltip: 'New folder',
-        icon: Icon(AppIcons.newFolder, color: context.palette.textSecondary),
-        onPressed: () => showNewFolderSheet(context),
-      );
-}
-
-enum _TabAction { program, folder, plans, shared }
-
-/// The Routines tab's ⋯: a new program (also the "+" and the Programs
-/// heading), a new folder (also the header's folder icon), the starter
-/// plans (Hevy's Explore › Programs) and adding a shared routine.
-class _RoutinesMenu extends StatelessWidget {
-  const _RoutinesMenu();
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return PopupMenuButton<_TabAction>(
-      tooltip: 'Routines menu',
-      icon: Icon(AppIcons.more, color: p.textSecondary),
-      color: Color.alphaBlend(p.glassFillStrong, p.base),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadii.sm),
-        side: BorderSide(color: p.glassBorder),
-      ),
-      onSelected: (a) => switch (a) {
-        _TabAction.program => openProgramEditor(context),
-        _TabAction.folder => showNewFolderSheet(context),
-        _TabAction.plans => choosePlan(context),
-        _TabAction.shared => showAddSharedRoutine(context),
-      },
-      itemBuilder: (_) => const [
-        PopupMenuItem(value: _TabAction.program, child: Text('New program')),
-        PopupMenuItem(value: _TabAction.folder, child: Text('New folder')),
-        PopupMenuItem(value: _TabAction.plans, child: Text('Starter plans')),
-        PopupMenuItem(value: _TabAction.shared, child: Text('Add a shared routine')),
-      ],
-    );
-  }
-}
-
-/// "Add a shared routine" under the list (also in Settings › Data): a
-/// routine someone sent as a message or a `.wtroutine` file.
-class _AddSharedRoutine extends StatelessWidget {
-  const _AddSharedRoutine();
-
-  @override
-  Widget build(BuildContext context) => Center(
-        child: AdaptiveTextButton(
-          label: 'Add a shared routine',
-          onPressed: () => showAddSharedRoutine(context),
-        ),
-      );
 }
 
 enum _RoutineAction { edit, rename, duplicate, share, move, delete }

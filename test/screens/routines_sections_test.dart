@@ -21,6 +21,7 @@ import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/program_sheets.dart';
 
 import '../support/harness.dart';
+import '../support/routines_tab.dart';
 import '../support/workouts.dart';
 
 Future<void> openRoutinesTab(WidgetTester tester) async {
@@ -220,16 +221,14 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets("the tab's ⋯ opens the starter plans, and Start plan joins one to the routines",
+  testWidgets("Create › Starter plan opens the starter plans, and Start plan joins one to the routines",
       (tester) async {
     final app = await pumpApp(tester, librarySeed: bundledLibrary);
     await savePushPullLegs(app);
     await openRoutinesTab(tester);
-    await tester.tap(find.byTooltip('Routines menu'));
-    await tester.pumpAndSettle();
-    expect(find.text('Add a shared routine'), findsWidgets);
-    await tester.tap(find.text('Starter plans'));
-    await tester.pumpAndSettle();
+    // The tab's ⋯ went into Create (UX round 2).
+    expect(find.byTooltip('Routines menu'), findsNothing);
+    await createFromRoutines(tester, 'Starter plan');
 
     expect(find.byType(ProgramPickerScreen), findsOneWidget);
     // Intermediate (no level), 3 days a week, a gym: Push Pull Legs first.
@@ -254,10 +253,7 @@ void main() {
     final first = await fill(app);
     await openRoutinesTab(tester);
 
-    await tester.tap(find.byTooltip('Routines menu'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Starter plans'));
-    await tester.pumpAndSettle();
+    await createFromRoutines(tester, 'Starter plan');
     await tester.tap(find.text('Starter Full Body'));
     await tester.pumpAndSettle();
     expect(find.text("It's your plan now."), findsOneWidget);
@@ -266,10 +262,7 @@ void main() {
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Routines menu'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Starter plans'));
-    await tester.pumpAndSettle();
+    await createFromRoutines(tester, 'Starter plan');
     await tester.tap(find.text('Show all 8 plans'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Dumbbell Basics'), 200,
@@ -327,7 +320,11 @@ void main() {
       await tester.drag(list, const Offset(0, -500));
       await tester.pumpAndSettle();
     }
-    await tester.tap(find.byTooltip('Routines menu'));
+    // Create, with its five rows and their lines, at 200%.
+    await tester.tap(createButton);
+    await tester.pumpAndSettle();
+    expect(createSheet, findsOneWidget);
+    await tester.drag(createSheet, const Offset(0, -400));
     await tester.pumpAndSettle();
     // A RenderFlex overflow would have failed the test by now.
     expect(tester.takeException(), isNull);

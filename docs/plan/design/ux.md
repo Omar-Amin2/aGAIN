@@ -174,7 +174,9 @@ On light, chart bars that use yellow get a 1 px darker stroke, because yellow fi
   | History | `calendar` | `calendar_month_*` |
   | Trends | `chart_bar_alt_fill` | `insights_*` |
 
-- A `Badge` on History when `history.inProgress.isNotEmpty`.
+- No `Badge` on History (UX round 2; it was a dot while `history.inProgress.isNotEmpty`). The
+  workout-in-progress bar above the tab bar shows an unfinished workout on every tab, so a dot on
+  History would point at nothing there (lecture concept skipped, decisions.md).
 
 **2. Secondary destinations: `endDrawer: MainDrawer()`** on the shell Scaffold.
 - Opened from the Home avatar and from the rail's trailing avatar.
@@ -610,7 +612,7 @@ Most of these fix themselves through the standard-widget migration; Material but
 | 8d | NavigationRail (partial) | `AppNavRail` from 600 dp, trailing avatar | Medium widths get the phone bar; no Settings on tablets |
 | 8e | NavigationDrawer (no) | Skipped: `Drawer` + `ListTile` (Lecture 5) instead | n/a |
 | 8f | SearchBar (no) | Library search | n/a |
-| 8g | Badge (no) | History destination when a workout is unfinished | n/a |
+| 8g | Badge (no) | Skipped (UX round 2): the workout-in-progress bar says a workout is unfinished on every tab | n/a |
 | 8h | MenuAnchor (no) | Skipped: `PopupMenuButton` already correct | n/a |
 | 8i | DropdownMenu (no) | Goal exercise picker with `enableFilter` | 866-item unsearchable dropdown |
 | 8j | CarouselView (no) | Home "Your routines" | No way to start another routine from Home |
@@ -773,7 +775,7 @@ UPDATE routines SET position = (SELECT COUNT(*) FROM routines r2
 4. `test/nav/navigation_test.dart`:
    - a semantics tap on 'Trends' selects index 3 for both bar and rail;
    - rail shows at 600 dp, bar at 599;
-   - Badge visible with an in-progress session;
+   - the workout-in-progress bar (no Badge, UX round 2) with an in-progress session;
    - endDrawer opens from the avatar and edge drag is disabled.
 5. `test/nav/routes_test.dart`:
    - `pushNamed('/routine-builder', arguments: {'routine': r})` shows "Edit routine" with the name filled;

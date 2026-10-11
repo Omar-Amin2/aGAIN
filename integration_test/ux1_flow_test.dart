@@ -1,8 +1,8 @@
 // UX round 1 (the owner's feedback) walked through the real app on a
 // simulator or phone, in dark and then light mode: the Routines tab's "+"
-// (its chooser closed by its X, then New program); a program of the
+// (its Create sheet closed by its X, then Program); a program of the
 // lifter's own with 3 days (two routines they have, one made new in the
-// builder from its top "+"), renamed from its ⋯; Home's Up next following
+// builder from its bar's "+"), renamed from its ⋯; Home's Up next following
 // it; Delete program with Undo; in the builder a set and an exercise removed
 // with Undo, the set-type sheet closed by its X, and a long-press reorder; a
 // routine renamed and deleted from its ⋯ with Undo, then by a swipe; the
@@ -44,6 +44,7 @@ import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/program_editor_screen.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
+import 'package:workout_tracker/screens/routines_screen.dart';
 import 'package:workout_tracker/services/install_marker.dart';
 import 'package:workout_tracker/services/routine_sections.dart';
 import 'package:workout_tracker/state/active_session_controller.dart';
@@ -299,18 +300,24 @@ Future<void> _pass(String mode) async {
   await _step('$mode: the Routines tab, its Programs heading', () async {
     await _tab('Routines');
     await _toTop();
-    await _waitFor(find.text('Programs'));
+    // With no program its empty group comes after the lifter's routines
+    // (UX round 2), below the fold on a phone: scrolled to.
+    await _waitFor(find.byKey(RoutinesScreen.routinesHeadingKey, skipOffstage: false));
+    await _t.scrollUntilVisible(find.byKey(RoutinesScreen.programsHeadingKey), 200, scrollable: _routinesList);
+    await _settle();
+    expect(find.text('Programs'), findsOneWidget);
     expect(_routines.programs, isEmpty);
     await _shot('${mode}_01_routines_tab');
+    await _toTop();
   });
 
-  await _step('$mode: the "+" chooser has an X that closes it', () async {
-    await _tapInPlace(find.byTooltip('New routine, program or folder'));
+  await _step('$mode: the "+" chooser (Create, UX round 2) has an X that closes it', () async {
+    await _tapInPlace(find.byTooltip('Create a routine, program or folder'));
     final chooser = find.byWidgetPredicate((w) => w is ChooserSheet);
     await _waitFor(chooser);
-    expect(find.descendant(of: chooser, matching: find.text('New program')), findsOneWidget);
-    expect(find.descendant(of: chooser, matching: find.text('New routine')), findsOneWidget);
-    expect(find.descendant(of: chooser, matching: find.text('New folder')), findsOneWidget);
+    for (final row in ['Routine', 'Program', 'Starter plan', 'Folder', 'Shared routine']) {
+      expect(find.descendant(of: chooser, matching: find.text(row)), findsOneWidget, reason: row);
+    }
     expect(_close, findsOneWidget);
     expect(_t.getSize(_close).height, greaterThanOrEqualTo(48));
     await _shot('${mode}_02_create_chooser_x');
@@ -320,11 +327,11 @@ Future<void> _pass(String mode) async {
 
   late String armsId;
   await _step('$mode: New program: named, 3 days a week, two routines picked', () async {
-    await _tapInPlace(find.byTooltip('New routine, program or folder'));
+    await _tapInPlace(find.byTooltip('Create a routine, program or folder'));
     await _tapInPlace(
       find.descendant(
         of: find.byWidgetPredicate((w) => w is ChooserSheet),
-        matching: find.text('New program'),
+        matching: find.text('Program'),
       ),
     );
     await _waitFor(_editor);
@@ -350,7 +357,7 @@ Future<void> _pass(String mode) async {
     await _waitFor(find.descendant(of: _editor, matching: find.text('Days (2)')));
   });
 
-  await _step('$mode: a new routine as day 3, from the builder\'s top "+"', () async {
+  await _step('$mode: a new routine as day 3, from the builder\'s "+" (its one Add)', () async {
     // Under the days: the editor's list builds it once scrolled to.
     final newRoutine = find.descendant(of: _editor, matching: find.text('New routine'));
     await _t.scrollUntilVisible(
@@ -372,18 +379,13 @@ Future<void> _pass(String mode) async {
     await _t.enterText(name, _arms);
     FocusManager.instance.primaryFocus?.unfocus();
     await _settle();
-    // The bar's "+", always in reach.
-    await _tapInPlace(find.byTooltip('Add exercises'));
+    // The bar's "+", always in reach: the builder's one Add (UX round 2).
+    final top = find.byKey(RoutineBuilderScreen.addKey);
+    await _tapInPlace(top);
     await _pick(_curl);
     await _waitFor(_builderCard(_curl));
-    // Now the heading's "+ Add" beside "Exercises (1)", at the top.
-    final top = find.byKey(RoutineBuilderScreen.addTopKey);
-    await _waitFor(top);
-    expect(
-      _t.getTopLeft(top).dy,
-      lessThan(_t.getTopLeft(_builderCard(_curl)).dy),
-      reason: 'above the list',
-    );
+    expect(find.byKey(RoutineBuilderScreen.addEmptyKey), findsNothing,
+        reason: "the empty routine's own button goes once it has one");
     await _builderToTop();
     await _tapInPlace(top);
     await _pick(_pushdown);

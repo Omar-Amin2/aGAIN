@@ -102,7 +102,7 @@ void main() {
       await _tap(tester, find.text('Start training'));
       await _tap(tester, find.text("I'm experienced"));
       expect(find.byType(PlanPreviewPage), findsOneWidget);
-      for (final offer in ['Start empty workout', 'Build my routine', 'Pick a program', kImportLabel]) {
+      for (final offer in ['Start freeform workout', 'Create a routine', 'Browse starter plans', kImportLabel]) {
         expect(find.text(offer), findsOneWidget, reason: offer);
       }
 
