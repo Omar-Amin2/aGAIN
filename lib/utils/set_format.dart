@@ -1,0 +1,104 @@
+import '../models/exercise.dart';
+import '../models/exercise_tracking.dart';
+import '../models/set_entry.dart';
+import 'units.dart';
+
+/// Two weights this close are the same weight (`PrService.epsilonKg`).
+const _epsilonKg = 0.01;
+
+/// A stopwatch reading: "0:45", "24:13", "1:05:12". A hold's or a run's
+/// time in the set table, and the workout's own clock.
+String formatClock(int seconds) {
+  final h = seconds ~/ 3600;
+  final m = (seconds % 3600) ~/ 60;
+  final s = (seconds % 60).toString().padLeft(2, '0');
+  return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$s' : '$m:$s';
+}
+
+/// The distance unit that goes with [unit] (logging.md §14.5): km with kg,
+/// mi with lb.
+String distanceUnitLabel(WeightUnit unit) => unit == WeightUnit.lb ? 'mi' : 'km';
+
+/// [meters] in [distanceUnitLabel]'s unit.
+double distanceIn(double meters, WeightUnit unit) =>
+    unit == WeightUnit.lb ? meters / metersPerMile : meters / 1000;
+
+/// A distance typed in [distanceUnitLabel]'s unit, in meters.
+double metersFrom(double value, WeightUnit unit) =>
+    unit == WeightUnit.lb ? value * metersPerMile : value * 1000;
+
+/// A distance as the set table's KM column shows it, without the unit:
+/// "5", "5.25", "0.8".
+String formatDistanceValue(double meters, WeightUnit unit) => formatPlateWeight(distanceIn(meters, unit));
+
+/// A run's pace, "5:06 /km" (or "/mi"); null without both a time and a
+/// distance.
+String? formatPace(int seconds, double meters, WeightUnit unit) {
+  if (seconds <= 0 || meters <= 0) return null;
+  final per = (seconds / distanceIn(meters, unit)).round();
+  return '${formatClock(per)} /${distanceUnitLabel(unit)}';
+}
+
+/// One set as its exercise is logged: "100 kg × 5", "12 reps", "+10 kg ×
+/// 8" (added to the body), "−20 kg × 8" (assistance), "1:30" (a hold),
+/// "5.25 km · 25:00" (a run). A set logged before its exercise's tracking
+/// changed shows what it holds (logging.md §14.6).
+String setSummary(SetEntry s, Exercise e, WeightUnit unit) {
+  final w = s.actualWeight;
+  final weighted = w > _epsilonKg;
+  final time = s.durationSeconds;
+  final distance = s.distanceM;
+  final reps = s.actualReps > 0
+      ? switch (e.tracking) {
+          ExerciseTracking.weightReps => '${unit.format(w)} × ${s.actualReps}',
+          ExerciseTracking.assisted =>
+            weighted ? '−${unit.format(w)} × ${s.actualReps}' : plural(s.actualReps, 'rep'),
+          ExerciseTracking.bodyweight || ExerciseTracking.duration || ExerciseTracking.cardio =>
+            weighted ? '+${unit.format(w)} × ${s.actualReps}' : plural(s.actualReps, 'rep'),
+        }
+      : null;
+  return [
+    ?reps,
+    if (distance != null && distance > 0) formatDistance(distance, unit),
+    if (time != null && time > 0) formatDuration(time),
+    if (reps == null && weighted && e.tracking.usesWeight) '+${unit.format(w)}',
+  ].join(' · ');
+}
+
+/// [setSummary] as a screen reader says it: "100 kilograms for 5 reps",
+/// "12 reps", "held 1 minute 30 seconds", "5.25 kilometers in 25 minutes".
+String spokenSetSummary(SetEntry s, Exercise e, WeightUnit unit) {
+  final w = s.actualWeight;
+  final weighted = w > _epsilonKg;
+  final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
+  final load = '${unit.format(w, withUnit: false)} $unitName';
+  final time = s.durationSeconds;
+  final distance = s.distanceM;
+  final reps = s.actualReps > 0
+      ? switch (e.tracking) {
+          ExerciseTracking.weightReps => '$load for ${plural(s.actualReps, 'rep')}',
+          ExerciseTracking.assisted =>
+            weighted ? '${plural(s.actualReps, 'rep')}, $load of assistance' : plural(s.actualReps, 'rep'),
+          _ => weighted ? '${plural(s.actualReps, 'rep')} with $load added' : plural(s.actualReps, 'rep'),
+        }
+      : null;
+  return [
+    ?reps,
+    if (distance != null && distance > 0)
+      '${formatDistanceValue(distance, unit)} ${unit == WeightUnit.lb ? 'miles' : 'kilometers'}',
+    if (time != null && time > 0) '${reps == null && distance == null ? 'held ' : ''}${spokenTime(time)}',
+    if (reps == null && weighted && e.tracking.usesWeight) 'with $load added',
+  ].join(', ');
+}
+
+/// "1 minute 30 seconds", "45 seconds", "1 hour 2 minutes".
+String spokenTime(int seconds) {
+  final h = seconds ~/ 3600;
+  final m = (seconds % 3600) ~/ 60;
+  final s = seconds % 60;
+  return [
+    if (h > 0) plural(h, 'hour'),
+    if (m > 0) plural(m, 'minute'),
+    if (s > 0 || seconds == 0) plural(s, 'second'),
+  ].join(' ');
+}

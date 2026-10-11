@@ -113,7 +113,8 @@ void main() {
   // off): offered for a crunch's "3 × 12" it would be done as reps, so it
   // stays out of the list until the workout logs time.
   testWidgets("a hold isn't offered for a reps exercise while the workout logs reps only", (tester) async {
-    addTearDown(() => TimedSets.enabled = false);
+    TimedSets.enabled = false;
+    addTearDown(() => TimedSets.enabled = true);
     const crunch = RoutineExercise(
       id: 'item-crunch',
       routineId: 'routine-legs',

@@ -86,20 +86,24 @@ class _EffortPickerState extends State<EffortPicker> {
     final rpe = widget.rpe;
     switch (widget.scale) {
       case EffortScale.rpe:
+        // With ½ on, the chips read what they will rate (6½ to 9½) and 10
+        // goes: RPE stops at 10, there is no 10½ (owner, 12 Oct).
         return [
           for (final v in const [6, 7, 8, 9, 10])
-            _chip(
-              label: rpe != null && rpe == v + 0.5 ? '$v½' : '$v',
-              semantic: 'RPE for ${widget.setName}: ${rpe != null && rpe == v + 0.5 ? '$v.5' : '$v'}',
-              selected: rpe != null && (rpe == v || rpe == v + 0.5),
-              // 10½ doesn't exist.
-              enabled: !(_half && v == 10),
-              onTap: () {
-                final value = _half ? v + 0.5 : v.toDouble();
-                final selected = rpe != null && (rpe == v || rpe == v + 0.5);
-                _pick(selected && (!_half || rpe == value) ? null : value, null);
-              },
-            ),
+            if (_half && v == 10)
+              const Expanded(child: SizedBox(height: 48))
+            else
+              _chip(
+                label: _half || (rpe != null && rpe == v + 0.5) ? '$v½' : '$v',
+                semantic: 'RPE for ${widget.setName}: '
+                    '${_half || (rpe != null && rpe == v + 0.5) ? '$v.5' : '$v'}',
+                selected: _half ? rpe == v + 0.5 : rpe != null && (rpe == v || rpe == v + 0.5),
+                onTap: () {
+                  // The selected chip clears the rating.
+                  final selected = _half ? rpe == v + 0.5 : rpe != null && (rpe == v || rpe == v + 0.5);
+                  _pick(selected ? null : (_half ? v + 0.5 : v.toDouble()), null);
+                },
+              ),
           _chip(
             label: '½',
             semantic: 'Half a point higher',
@@ -159,7 +163,7 @@ class _EffortPickerState extends State<EffortPicker> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    return Row(
+    final row = Row(
       children: [
         ..._chips(context),
         if (widget.onInfo != null)
@@ -175,6 +179,9 @@ class _EffortPickerState extends State<EffortPicker> {
           ),
       ],
     );
+    // Nothing to rate yet: the chips read as off, not as buttons that do
+    // nothing (owner, 12 Oct). The ⓘ stays as it is.
+    return widget.enabled ? row : Opacity(opacity: 0.5, child: row);
   }
 }
 
@@ -229,7 +236,10 @@ class _EffortChip extends StatelessWidget {
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(AppRadii.pill),
-                color: selected ? p.accent.withValues(alpha: 0.25) : Colors.transparent,
+                // ½ when on is filled, so it reads as switched on.
+                color: selected
+                    ? (toggle ? p.accent : p.accent.withValues(alpha: 0.25))
+                    : Colors.transparent,
                 border: Border.all(
                   color: selected
                       ? p.selectionEdge
@@ -248,9 +258,11 @@ class _EffortChip extends StatelessWidget {
                     fontSize: 14,
                     color: !enabled
                         ? p.textDisabled
-                        : selected
-                            ? p.textPrimary
-                            : p.textSecondary,
+                        : selected && toggle
+                            ? p.onAccent
+                            : selected
+                                ? p.textPrimary
+                                : p.textSecondary,
                   ),
                 ),
               ),

@@ -16,7 +16,6 @@ import '../models/feature.dart';
 import '../models/muscle.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
-import '../models/set_entry.dart';
 import '../services/next_time.dart';
 import '../services/photo_service.dart';
 import '../services/pr_service.dart';
@@ -34,6 +33,7 @@ import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
+import '../utils/set_format.dart';
 import '../utils/units.dart';
 import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
@@ -1027,31 +1027,6 @@ class _SessionCard extends StatelessWidget {
       ),
     );
   }
-}
-
-/// One set as its exercise is logged: "100 kg × 5", "12 reps", "+10 kg ×
-/// 8" (added to the body), "−20 kg × 8" (assistance), "1:30" (a hold),
-/// "5.25 km · 25:00" (a run).
-String setSummary(SetEntry s, Exercise e, WeightUnit unit) {
-  final w = s.actualWeight;
-  final weighted = w > PrService.epsilonKg;
-  final time = s.durationSeconds;
-  final distance = s.distanceM;
-  final reps = s.actualReps > 0
-      ? switch (e.tracking) {
-          ExerciseTracking.weightReps => '${unit.format(w)} × ${s.actualReps}',
-          ExerciseTracking.assisted =>
-            weighted ? '−${unit.format(w)} × ${s.actualReps}' : plural(s.actualReps, 'rep'),
-          ExerciseTracking.bodyweight || ExerciseTracking.duration || ExerciseTracking.cardio =>
-            weighted ? '+${unit.format(w)} × ${s.actualReps}' : plural(s.actualReps, 'rep'),
-        }
-      : null;
-  return [
-    ?reps,
-    if (distance != null && distance > 0) formatDistance(distance, unit),
-    if (time != null && time > 0) formatDuration(time),
-    if (reps == null && weighted && e.tracking.usesWeight) '+${unit.format(w)}',
-  ].join(' · ');
 }
 
 // ---------------------------------------------------------------------------

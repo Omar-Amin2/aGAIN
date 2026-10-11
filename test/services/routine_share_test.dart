@@ -271,7 +271,7 @@ void main() {
   group('schema v6 items (version 2)', () {
     // As once the tracking UI lands; the last test checks this build.
     setUp(() => TimedSets.enabled = true);
-    tearDown(() => TimedSets.enabled = false);
+    tearDown(() => TimedSets.enabled = true);
 
     /// A custom hold (logged by time) the recipient doesn't have.
     const wallSit = Exercise(

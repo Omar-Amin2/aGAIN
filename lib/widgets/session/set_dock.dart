@@ -1,19 +1,24 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../models/exercise_tracking.dart';
 import '../../models/set_entry.dart';
+import '../../services/prefill_policy.dart';
 import '../../state/active_session_controller.dart';
 import '../../state/library_store.dart';
 import '../../state/settings_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/layout.dart';
+import '../../utils/set_format.dart';
 import '../../utils/units.dart';
 import '../glass.dart';
 import 'effort_row.dart';
+import 'hold_controls.dart';
 import 'session_actions.dart';
 import 'set_labels.dart';
 import 'set_table.dart';
@@ -57,13 +62,23 @@ class DockSurface extends StatelessWidget {
   }
 }
 
-/// The set dock (H1): the current row's weight and reps as steppers, and
-/// "Log set 3" below them, with the effort row for the set just logged on
-/// top. It replaces Hevy's keypad and keeps our two-tap ±step. It stays in
+/// The set dock (H1): the current row's values as steppers, and "Log set
+/// 3" below them, with the effort row for the set just logged on top. It
+/// keeps our two-tap ±step; a tap on a value opens the keypad. It stays in
 /// place whatever is logged: rows are pre-allocated in the table above, and
 /// the effort row is there from the start.
+///
+/// The steppers follow the exercise's tracking (logging.md §14.2): weight
+/// and reps; reps with "+ Add weight" for bodyweight work; the assistance
+/// ("−20") and reps; a time (±5 s) for a hold, whose Log row becomes
+/// "Start 0:45 hold" ([HoldActions]); a distance and a time, with the pace,
+/// for a run.
 class SetDock extends StatelessWidget {
   const SetDock({super.key});
+
+  /// A run's time step: a minute. A hold's: 5 s.
+  static const cardioTimeStep = 60;
+  static const holdTimeStep = 5;
 
   @override
   Widget build(BuildContext context) {
@@ -71,7 +86,9 @@ class SetDock extends StatelessWidget {
     final e = c.focusedExercise;
     if (e == null) return const SizedBox.shrink();
     final ex = context.watch<LibraryStore>().find(e.exercise.id) ?? e.exercise;
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final settingsUnit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final unit = ex.unitOverride ?? settingsUnit;
+    final tracking = ex.tracking;
     final row = c.currentRowOf(e, exercise: ex);
     final values = c.rowValues(e, row, exercise: ex);
     final name = rowName(e, row);
@@ -82,7 +99,7 @@ class SetDock extends StatelessWidget {
       type: e.typeOf(row.setNumber),
       name: name,
       spokenName: rowName(e, row, spoken: true),
-      values: (reps: values.reps, weightKg: values.weightKg),
+      values: (reps: values.reps, weightKg: values.weightKg, seconds: values.seconds, metres: values.metres),
       isCurrent: true,
     );
 
@@ -93,13 +110,110 @@ class SetDock extends StatelessWidget {
     }
 
     // Read at the tap, so two taps before a rebuild step twice.
-    double weightNow() => c.draftOf(e, exercise: ex).weightKg;
-    int repsNow() => c.draftOf(e, exercise: ex).reps;
+    DraftSeed now() => c.draftOf(e, exercise: ex);
 
     final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
     String spoken(double kg) => '${unit.format(kg, withUnit: false)} $unitName';
     final w = values.weightKg;
     final r = values.reps;
+
+    Widget weightStepper() {
+      final (label, sign) = switch (tracking) {
+        ExerciseTracking.assisted => ('Assistance', w > 0 ? '−' : ''),
+        ExerciseTracking.weightReps => ('Weight', ''),
+        _ => ('Added', w > 0 ? '+' : ''),
+      };
+      return DockStepper(
+        label: '$label (${unit.label})',
+        unitLabel: tracking == ExerciseTracking.weightReps ? unit.label : '${label.toLowerCase()} ${unit.label}',
+        value: '$sign${unit.format(w, withUnit: false)}',
+        semanticLabel: label,
+        semanticValue: spoken(w),
+        increasedValue: spoken(heavier(w)),
+        decreasedValue: w > 0 ? spoken(lighter(w)) : null,
+        onTapValue: () => editRowValue(context, e, data, SetField.weight),
+        onMinus: w > 0 ? () => c.updateDraft(e, weight: lighter(now().weightKg), exercise: ex) : null,
+        onPlus: () => c.updateDraft(e, weight: heavier(now().weightKg), exercise: ex),
+      );
+    }
+
+    Widget repsStepper() => DockStepper(
+          label: 'Reps',
+          unitLabel: 'reps',
+          value: '$r',
+          semanticLabel: 'Reps',
+          semanticValue: '$r',
+          increasedValue: '${r + 1}',
+          decreasedValue: r > 1 ? '${r - 1}' : null,
+          onTapValue: () => editRowValue(context, e, data, SetField.reps),
+          onMinus: r > 1
+              ? () {
+                  final reps = now().reps;
+                  if (reps > 1) c.updateDraft(e, reps: reps - 1, exercise: ex);
+                }
+              : null,
+          onPlus: () => c.updateDraft(e, reps: now().reps + 1, exercise: ex),
+        );
+
+    Widget timeStepper() {
+      final step = tracking == ExerciseTracking.cardio ? cardioTimeStep : holdTimeStep;
+      final t = values.seconds;
+      final pace = formatPace(t, values.metres, unit);
+      return DockStepper(
+        label: 'Time',
+        unitLabel: pace ?? 'time',
+        value: formatClock(t),
+        semanticLabel: 'Time',
+        semanticValue: '${spokenTime(t)}${pace == null ? '' : ', pace ${pace.replaceAll(' /', ' per ')}'}',
+        increasedValue: spokenTime(t + step),
+        decreasedValue: t > step ? spokenTime(t - step) : null,
+        onTapValue: () => editRowValue(context, e, data, SetField.time),
+        onMinus: t > step
+            ? () {
+                final secs = now().seconds;
+                if (secs > step) c.updateDraft(e, seconds: secs - step, exercise: ex);
+              }
+            : null,
+        onPlus: () => c.updateDraft(e, seconds: now().seconds + step, exercise: ex),
+      );
+    }
+
+    Widget distanceStepper() {
+      final m = values.metres;
+      final d = distanceIn(m, unit);
+      final du = distanceUnitLabel(unit);
+      double moved(double metres, int by) => metersFrom(math.max(0, ((distanceIn(metres, unit) + by * 0.1) * 10).round() / 10), unit);
+      String say(double metres) => '${formatDistanceValue(metres, unit)} ${unit == WeightUnit.lb ? 'miles' : 'kilometers'}';
+      return DockStepper(
+        label: 'Distance ($du)',
+        unitLabel: du,
+        value: formatDistanceValue(m, unit),
+        semanticLabel: 'Distance',
+        semanticValue: say(m),
+        increasedValue: say(moved(m, 1)),
+        decreasedValue: d > 0 ? say(moved(m, -1)) : null,
+        onTapValue: () => editRowValue(context, e, data, SetField.distance),
+        onMinus: d > 0 ? () => c.updateDraft(e, metres: moved(now().metres, -1), exercise: ex) : null,
+        onPlus: () => c.updateDraft(e, metres: moved(now().metres, 1), exercise: ex),
+      );
+    }
+
+    // "+ Add weight" on a bodyweight set or a hold, until it is opened or
+    // a row has a weight (logging.md §14.2).
+    final weightShown = !tracking.weightIsOptional || e.addedWeightShown || w > 0;
+    Widget optionalWeight() => weightShown
+        ? weightStepper()
+        : AddWeightButton(
+            onPressed: () => c.showAddedWeight(e),
+          );
+
+    final (Widget first, Widget second) = switch (tracking) {
+      ExerciseTracking.weightReps => (weightStepper(), repsStepper()),
+      ExerciseTracking.bodyweight => (repsStepper(), optionalWeight()),
+      ExerciseTracking.assisted => (weightStepper(), repsStepper()),
+      ExerciseTracking.duration => (timeStepper(), optionalWeight()),
+      ExerciseTracking.cardio => (distanceStepper(), timeStepper()),
+    };
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -109,66 +223,82 @@ class SetDock extends StatelessWidget {
         const SizedBox(height: AppSpacing.xs),
         Row(
           children: [
-            Expanded(
-              child: DockStepper(
-                label: 'Weight (${unit.label})',
-                unitLabel: unit.label,
-                value: unit.format(w, withUnit: false),
-                semanticLabel: 'Weight',
-                semanticValue: spoken(w),
-                increasedValue: spoken(heavier(w)),
-                decreasedValue: w > 0 ? spoken(lighter(w)) : null,
-                onTapValue: () => editRowValue(context, e, data, SetField.weight, unit),
-                onMinus:
-                    w > 0 ? () => c.updateDraft(e, weight: lighter(weightNow()), exercise: ex) : null,
-                onPlus: () => c.updateDraft(e, weight: heavier(weightNow()), exercise: ex),
-              ),
-            ),
+            Expanded(child: first),
             const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: DockStepper(
-                label: 'Reps',
-                unitLabel: 'reps',
-                value: '$r',
-                semanticLabel: 'Reps',
-                semanticValue: '$r',
-                increasedValue: '${r + 1}',
-                decreasedValue: r > 1 ? '${r - 1}' : null,
-                onTapValue: () => editRowValue(context, e, data, SetField.reps, unit),
-                onMinus: r > 1
-                    ? () {
-                        final now = repsNow();
-                        if (now > 1) c.updateDraft(e, reps: now - 1, exercise: ex);
-                      }
-                    : null,
-                onPlus: () => c.updateDraft(e, reps: repsNow() + 1, exercise: ex),
-              ),
-            ),
+            Expanded(child: second),
           ],
         ),
         const SizedBox(height: 6),
         // Undo keeps its place before the first log too (disabled), so Log
         // never moves or changes width.
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const _UndoSlot(),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: LogSetButton(
-                  label: 'Log $name',
-                  exercise: e.exercise.name,
-                  onPressed: () => logSet(context, e),
+        if (tracking == ExerciseTracking.duration)
+          HoldActions(item: e, rowName: name, targetSeconds: values.seconds, undo: const _UndoSlot())
+        else
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _UndoSlot(),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: LogSetButton(
+                    label: 'Log $name',
+                    exercise: e.exercise.name,
+                    onPressed: () => logSet(context, e),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
       ],
     );
   }
+}
 
+/// "+ Add weight" where a bodyweight set's or a hold's weight stepper
+/// goes (logging.md §14.2): most sets have none, so it starts folded.
+class AddWeightButton extends StatelessWidget {
+  const AddWeightButton({super.key, required this.onPressed});
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final br = BorderRadius.circular(AppRadii.sm);
+    return Semantics(
+      button: true,
+      label: 'Add weight',
+      excludeSemantics: true,
+      onTap: onPressed,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: br,
+          onTap: onPressed,
+          child: Container(
+            constraints: BoxConstraints(minHeight: DockStepper.buttonSize.height + 8),
+            decoration: BoxDecoration(
+              borderRadius: br,
+              border: Border.all(color: p.controlBorder),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.add_rounded, color: p.accentText, size: 20),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text('Add weight',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: p.accentText, fontWeight: FontWeight.w600)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// The dock's Undo for the set just logged ([ActiveSessionController
@@ -280,11 +410,15 @@ class LogSetButton extends StatelessWidget {
     required this.label,
     required this.exercise,
     required this.onPressed,
+    this.icon = Icons.check_rounded,
   });
 
   final String label;
   final String exercise;
   final VoidCallback onPressed;
+
+  /// Before the label: ✓, or a timer for "Start 0:45 hold".
+  final IconData icon;
 
   /// Its least height, the lower lip included: within the §7.6 dock budget
   /// and above the 48 dp target.
@@ -323,7 +457,7 @@ class LogSetButton extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.check_rounded, color: p.onPrimary, size: 22),
+                  Icon(icon, color: p.onPrimary, size: 22),
                   const SizedBox(width: 8),
                   Flexible(
                     child: Column(
@@ -454,11 +588,7 @@ class DockStepper extends StatelessWidget {
                         child: Text(
                           value,
                           maxLines: 1,
-                          style: AppType.numeral(28, color: p.textPrimary).copyWith(
-                            decoration: onTapValue != null ? TextDecoration.underline : null,
-                            decorationColor: p.textTertiary,
-                            decorationStyle: TextDecorationStyle.dotted,
-                          ),
+                          style: AppType.numeral(28, color: p.textPrimary),
                         ),
                       ),
                       Text(unitLabel,

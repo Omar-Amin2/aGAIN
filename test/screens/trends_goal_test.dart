@@ -238,7 +238,9 @@ void main() {
 
   testWidgets('a goal\'s menu edits it in place, and deletes it with Undo', (tester) async {
     final app = await pumpApp(tester);
-    await logExercises(app, ['seed-back-squat'], ago: const Duration(days: 1));
+    // Done now, not yesterday: yesterday is last week on the first day of a
+    // week (this failed on Sundays).
+    await logExercises(app, ['seed-back-squat'], ago: Duration.zero);
     await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 4);
     await _openGoals(tester);
     expect(find.text('Workouts this week'), findsOneWidget);

@@ -201,6 +201,10 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// palettes' light shades, white on chalk's dark ones.
   Color get onSuperset => brightness == Brightness.dark ? AppPalettes._ink : Colors.white;
 
+  /// Text on a solid [accent] fill (a toggle that is on): ink, as the
+  /// plates' yellow and green are light in every palette.
+  Color get onAccent => AppPalettes._ink;
+
   @override
   AppPalette copyWith() => this;
 

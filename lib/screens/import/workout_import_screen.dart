@@ -259,7 +259,10 @@ class _BatchTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('From $source · ${plural(summary.workouts, 'workout')}',
+                Text(
+                    summary.workouts == 0 && summary.batch.updateLog != null
+                        ? 'From $source · ${plural(summary.batch.updateLog!.addedSetIds.length, 'set')} added'
+                        : 'From $source · ${plural(summary.workouts, 'workout')}',
                     style: const TextStyle(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 2),
                 Text(
@@ -292,8 +295,9 @@ Future<void> _confirmUndo(BuildContext context, String batchId, String source) a
   final ok = await confirmDialog(
     context,
     title: 'Undo this import?',
-    message: 'This removes the workouts it added from $source, and the exercises and routines '
-        'it created that nothing else uses. Workouts you logged here stay.',
+    message: 'This removes the workouts it added from $source, the sets it added to workouts '
+        'imported before, and the exercises and routines it created that nothing else uses. '
+        'Workouts you logged here stay.',
     confirmLabel: 'Undo import',
   );
   if (!ok) return;
@@ -301,7 +305,10 @@ Future<void> _confirmUndo(BuildContext context, String batchId, String source) a
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
-        content: Text('Import undone: ${plural(result.workouts, 'workout')} removed.')));
+        content: Text(result.workouts == 0 && result.setsRemoved > 0
+            ? 'Import undone: ${plural(result.setsRemoved, 'set')} taken out of '
+                '${plural(result.workoutsReverted, 'workout')}.'
+            : 'Import undone: ${plural(result.workouts, 'workout')} removed.')));
 }
 
 class _BusyView extends StatelessWidget {
@@ -364,16 +371,22 @@ class _ReviewView extends StatelessWidget {
               if (preview.duplicates > 0 && fresh.isNotEmpty)
                 Text('${plural(preview.duplicates, 'workout')} already here will be left alone.',
                     style: _secondary(context, 13)),
+              if (preview.updates.isNotEmpty)
+                Text(
+                    '${plural(preview.updates.length, 'workout')} already here will get '
+                    '${plural(preview.updateSets, 'timed or distance set')} an earlier version '
+                    'kept in the notes.',
+                    style: _secondary(context, 13)),
               if (preview.setsKeptInNotes > 0)
                 Text(
-                    '${plural(preview.setsKeptInNotes, 'timed or distance set')} will be kept '
-                    'in the workouts\' notes: this app logs reps and weight.',
+                    '${plural(preview.setsKeptInNotes, 'set')} with only a weight (no reps, time or '
+                    'distance) will be kept in the workouts\' notes.',
                     style: _secondary(context, 13)),
               if (preview.workoutsWithoutSets > 0)
                 Text(
-                    '${plural(preview.workoutsWithoutSets, 'workout')} with only timed or distance '
-                    'sets (${plural(preview.setsInWorkoutsWithoutSets, 'set')}) can\'t be imported '
-                    'yet: a later version adds timed and cardio exercises.',
+                    '${plural(preview.workoutsWithoutSets, 'workout')} with only weights logged '
+                    '(${plural(preview.setsInWorkoutsWithoutSets, 'set')}) can\'t be imported: a set '
+                    'needs reps, a time or a distance.',
                     style: _secondary(context, 13)),
               if (parsed.skipped.total > 0)
                 Text(
@@ -602,10 +615,18 @@ class _ImportBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.watch<ImportController>();
     final fresh = c.preview?.importable ?? 0;
+    final adds = c.preview?.updateSets ?? 0;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
           AppSpacing.gutter, AppSpacing.sm, AppSpacing.gutter, AppSpacing.md),
-      child: fresh == 0
+      child: fresh == 0 && adds > 0
+          // Only sets for workouts already here (a re-import).
+          ? PrimaryButton(
+              label: 'Add ${plural(adds, 'set')}',
+              icon: Icons.download_rounded,
+              onPressed: c.startImport,
+            )
+          : fresh == 0
           ? GlassButton(
               label: 'Choose another file',
               icon: Icons.file_open_outlined,
@@ -682,8 +703,12 @@ class _DoneView extends StatelessWidget {
     // Not left out: written into the notes, which History shows.
     final keptInNotes = r.setsKeptInNotes == 0
         ? null
-        : '${plural(r.setsKeptInNotes, 'timed or distance set')} kept in the workout\'s notes '
+        : '${plural(r.setsKeptInNotes, 'weight-only set')} kept in the workout\'s notes '
             '(open the workout in History to see them).';
+    final added = r.workoutsUpdated == 0
+        ? null
+        : '${plural(r.setsAdded + r.setsFilled, 'timed or distance set')} added to '
+            '${plural(r.workoutsUpdated, 'workout')} already here.';
     final skipped = <String>[
       if (r.duplicates > 0) '${plural(r.duplicates, 'workout')} already on this phone',
       if (r.parseSkips.notSets > 0) '${plural(r.parseSkips.notSets, 'row')} of rest timers or notes',
@@ -692,17 +717,19 @@ class _DoneView extends StatelessWidget {
         '${plural(r.parseSkips.badDates, 'row')} with a date that couldn\'t be read '
             '("${r.parseSkips.firstBadDate}")',
       if (r.workoutsWithoutSets > 0)
-        '${plural(r.workoutsWithoutSets, 'workout')} with only timed or distance sets '
-            '(${plural(r.setsInWorkoutsWithoutSets, 'set')}), which this version can\'t store yet',
+        '${plural(r.workoutsWithoutSets, 'workout')} with only weights logged '
+            '(${plural(r.setsInWorkoutsWithoutSets, 'set')}): a set needs reps, a time or a distance',
       if (r.setsOutOfRange > 0)
-        '${plural(r.setsOutOfRange, 'set')} over 999 reps or 2000 kg (likely typos)',
+        '${plural(r.setsOutOfRange, 'set')} over 999 reps, 2000 kg, a day or 1,000 km (likely typos)',
       if (r.rpeDropped > 0) '${plural(r.rpeDropped, 'RPE')} outside 1–10, left out',
     ];
     final title = c.undone
         ? 'Import undone'
-        : r.workouts == 0
-            ? 'Nothing new to import'
-            : 'Imported ${plural(r.workouts, 'workout')}';
+        : r.workouts == 0 && r.workoutsUpdated > 0
+            ? 'Updated ${plural(r.workoutsUpdated, 'workout')}'
+            : r.workouts == 0
+                ? 'Nothing new to import'
+                : 'Imported ${plural(r.workouts, 'workout')}';
     return ListView(
       padding: const EdgeInsets.fromLTRB(AppSpacing.gutter, 0, AppSpacing.gutter, AppSpacing.xl),
       children: [
@@ -725,6 +752,10 @@ class _DoneView extends StatelessWidget {
               if (r.routinesLinked > 0 && !c.undone)
                 Text('Workouts filed under ${plural(r.routinesLinked, 'routine')} you already had.',
                     style: _secondary(context, 13)),
+              if (added != null && !c.undone) ...[
+                const SizedBox(height: AppSpacing.xs),
+                Text(added, style: _secondary(context, 13)),
+              ],
               if (keptInNotes != null && !c.undone && r.workouts > 0) ...[
                 const SizedBox(height: AppSpacing.xs),
                 Text(keptInNotes, style: _secondary(context, 13)),

@@ -77,7 +77,7 @@ void main() {
     expect(find.text('Barbell Bench Press'), findsNWidgets(2), reason: 'one heading per card');
     expect(find.text('Set 1'), findsNWidgets(2));
     expect(find.text('Set 2'), findsOneWidget);
-    expect(find.text('12 × 60 kg'), findsOneWidget);
+    expect(find.text('60 kg × 12'), findsOneWidget);
   });
 
   testWidgets('the builder\'s picker marks an exercise "Added" and the routine saves it twice', (tester) async {

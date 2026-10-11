@@ -186,6 +186,7 @@ class TrendsData {
     final prs = StatsService.personalRecords(
       sessions: history.sessions,
       setsBySession: history.setsBySession,
+      isAssisted: (id) => library.find(id)?.tracking == ExerciseTracking.assisted,
     );
     // The lifts an estimated 1RM means something for (logging.md §17.5):
     // weight × reps with a weight. A pull-up done at body weight would chart

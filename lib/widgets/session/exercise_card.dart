@@ -9,8 +9,11 @@ import 'package:provider/provider.dart';
 import '../../config/rest_limits.dart';
 import '../../data/form_cues.dart';
 import '../../models/exercise.dart';
+import '../../models/exercise_tracking.dart';
 import '../../models/experience_level.dart';
 import '../../models/feature.dart';
+import '../../models/routine_exercise.dart';
+import '../../services/pr_service.dart';
 import '../../services/rest_resolver.dart';
 import '../../services/supersets.dart';
 import '../../state/active_session_controller.dart';
@@ -19,6 +22,7 @@ import '../../state/settings_controller.dart';
 import '../../state/training_profile.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/set_format.dart';
 import '../../utils/units.dart';
 import '../barbell.dart';
 import '../common.dart';
@@ -33,6 +37,7 @@ import '../superset_tag.dart';
 import '../swap_sheet.dart';
 import 'exercise_menu.dart';
 import 'exercise_notes_sheet.dart';
+import 'hold_controls.dart';
 import 'rest_sheet.dart';
 import 'session_actions.dart';
 import 'set_labels.dart';
@@ -71,10 +76,15 @@ class SessionExerciseCard extends StatelessWidget {
     final t = item.target;
     final RowValues values;
     if (entry != null) {
-      values = (reps: entry.actualReps, weightKg: entry.actualWeight);
+      values = (
+        reps: entry.actualReps,
+        weightKg: entry.actualWeight,
+        seconds: entry.durationSeconds ?? 0,
+        metres: entry.distanceM ?? 0,
+      );
     } else {
       final seed = c.rowValues(item, k, exercise: ex);
-      values = (reps: seed.reps, weightKg: seed.weightKg);
+      values = (reps: seed.reps, weightKg: seed.weightKg, seconds: seed.seconds, metres: seed.metres);
     }
     return SetRowData(
       key: k,
@@ -135,6 +145,7 @@ class SessionExerciseCard extends StatelessWidget {
   /// opens on "More tips" ([_FormCue]).
   Future<void> _openMenu(BuildContext context, Exercise exercise) async {
     final c = context.read<ActiveSessionController>();
+    final settingsUnit = context.read<SettingsController>().unit;
     final tips = context.featureNow(Feature.formCues) && item.switchedTo == null ? _FormCue.tipsFor(exercise) : null;
     final choice = await showExerciseMenu(
       context,
@@ -151,6 +162,9 @@ class SessionExerciseCard extends StatelessWidget {
               final tag => 'Add to ${tag.label}',
             },
       canLeaveSuperset: c.supersetOf(item) != null,
+      switchUnitTo: exercise.tracking.usesWeight
+          ? ((exercise.unitOverride ?? settingsUnit) == WeightUnit.kg ? WeightUnit.lb : WeightUnit.kg)
+          : null,
     );
     if (!context.mounted) return;
     switch (choice) {
@@ -168,6 +182,8 @@ class SessionExerciseCard extends StatelessWidget {
         c.addWarmups(item, exercise: exercise);
       case ExerciseMenuChoice.notes:
         await showExerciseNotes(context, exercise);
+      case ExerciseMenuChoice.unit:
+        await toggleExerciseUnit(context, exercise, settingsUnit);
       case ExerciseMenuChoice.addBelow:
         onAddBelow?.call();
       case ExerciseMenuChoice.remove:
@@ -262,15 +278,44 @@ class SessionExerciseCard extends StatelessWidget {
     );
   }
 
+  /// Whether a bodyweight exercise's or a hold's optional weight has its
+  /// column: once the lifter opened it, or any row (or last time) has one.
+  static bool showsWeight(SessionExercise item, List<SetRowData> rows, Exercise ex) =>
+      !ex.tracking.weightIsOptional ||
+      item.addedWeightShown ||
+      rows.any((r) => r.values.weightKg > PrService.epsilonKg || (r.previous?.actualWeight ?? 0) > PrService.epsilonKg);
+
+  /// "3 × 8 · 60 kg", "3 × 12", "3 × 0:45", "1 × 5 km · 30:00": the
+  /// routine's target as the card's second line shows it.
+  static String targetLine(SessionExercise item, RoutineExercise t, Exercise ex, WeightUnit unit) {
+    final sets = item.plannedSets ?? t.targetSets;
+    final weighted = t.targetWeight > PrService.epsilonKg;
+    if (!ex.tracking.usesReps || t.targetReps == 0) {
+      return '$sets × ${[
+        if ((t.targetDistanceM ?? 0) > 0) formatDistance(t.targetDistanceM!, unit),
+        if ((t.targetDurationSeconds ?? 0) > 0) formatClock(t.targetDurationSeconds!),
+        if (weighted && ex.tracking.usesWeight) '+${unit.format(t.targetWeight)}',
+      ].join(' · ')}';
+    }
+    return switch (ex.tracking) {
+      ExerciseTracking.weightReps => '$sets × ${t.targetRepsLabel} · ${unit.format(t.targetWeight)}',
+      ExerciseTracking.assisted when weighted => '$sets × ${t.targetRepsLabel} · −${unit.format(t.targetWeight)}',
+      _ when weighted => '$sets × ${t.targetRepsLabel} · +${unit.format(t.targetWeight)}',
+      _ => '$sets × ${t.targetRepsLabel}',
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.read<ActiveSessionController>();
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final settingsUnit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final scale = context.select<SettingsController, EffortScale>((s) => s.effortScale);
     final cues = context.feature(Feature.formCues);
     // The live exercise, so notes and single-side edits mid-workout show at
     // once.
     final exercise = context.watch<LibraryStore>().find(item.exercise.id) ?? item.exercise;
+    // The exercise's own unit (its KG header), else Settings'.
+    final unit = exercise.unitOverride ?? settingsUnit;
     final rows = _rows(c, exercise);
     final t = item.target;
     final library = context.read<LibraryStore>();
@@ -297,7 +342,7 @@ class SessionExerciseCard extends StatelessWidget {
           : t == null
               ? item.exercise.muscleGroup
               // A range as the plan page and the builder show it.
-              : '${item.plannedSets ?? t.targetSets} × ${t.targetRepsLabel} · ${unit.format(t.targetWeight)}',
+              : targetLine(item, t, exercise, unit),
       coach: coach,
       switched: switchedTo != null,
     );
@@ -334,10 +379,14 @@ class SessionExerciseCard extends StatelessWidget {
               headerTopPadding: cue != null && !banner ? 0 : SetTable.defaultHeaderTopPadding,
               rows: rows,
               unit: unit,
+              tracking: exercise.tracking,
+              showWeight: showsWeight(item, rows, exercise),
+              onUnitTap: exercise.tracking.usesWeight ? () => toggleExerciseUnit(context, exercise, settingsUnit) : null,
+              liveTime: (row) => c.holds.isRunning(item, row.key) ? HoldClock(item: item) : null,
               effortScale: scale,
               onSelect: (row) => c.focusRow(item, row, exercise: exercise),
               onLog: (row) => logSet(context, item, row: row),
-              onEdit: (row, field) => editRowValue(context, item, row, field, unit),
+              onEdit: (row, field) => editRowValue(context, item, row, field),
               onSetType: (n) => _pickType(context, n),
               onRemove: (n) => removeSetWithUndo(context, item, n),
               onCopyPrevious: (row) {

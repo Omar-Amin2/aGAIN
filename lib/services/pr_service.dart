@@ -22,8 +22,15 @@ enum PrKind {
   /// Most weight × reps in one set.
   setVolume,
 
-  /// Most reps in a set with no added weight: bodyweight work.
+  /// Most reps in a set with no added weight: bodyweight work, and any
+  /// assisted set (less assistance isn't counted, hevy-reference §2.14).
   reps,
+
+  /// The longest distance in one set: a run (logging.md §14.7).
+  distance,
+
+  /// The longest time in one set: a hold, or a run.
+  duration,
 
   /// Heaviest weight for at least r reps, r = 1–20 (the rep-max or "Set
   /// records" table).
@@ -41,7 +48,8 @@ class PrHit {
 
   final PrKind kind;
 
-  /// The new best: kilograms, or reps for [PrKind.reps].
+  /// The new best: kilograms, reps for [PrKind.reps], meters for
+  /// [PrKind.distance], seconds for [PrKind.duration].
   final double value;
 
   /// The best before this set, in the same unit. Every kind needs one: a
@@ -109,11 +117,15 @@ class PrRecords {
 
   final Map<Side?, _Bests> _bySide = {};
 
-  /// Whether [s] can hold or break a record.
-  static bool counts(SetEntry s) => s.setType.countsForPr && s.actualReps > 0 && s.actualWeight >= 0;
+  /// Whether [s] can hold or break a record: reps, or a time or a distance
+  /// (a hold, a run).
+  static bool counts(SetEntry s) => s.setType.countsForPr && s.hasMetric && s.actualWeight >= 0;
+
+  /// Whether [s] is timed rather than counted (no reps).
+  static bool _timed(SetEntry s) => s.actualReps <= 0;
 
   /// Sets recorded so far.
-  int get length => _bySide.values.fold(0, (n, b) => n + b.count);
+  int get length => _bySide.values.fold(0, (n, b) => n + b.count + b.timedCount);
   bool get isEmpty => length == 0;
 
   /// A copy, so today's sets can be replayed on top of a frozen baseline.
@@ -123,7 +135,18 @@ class PrRecords {
   /// ignored).
   void add(SetEntry s, DateTime date) {
     if (!counts(s)) return;
+    if (_timed(s)) {
+      addTimed(s.side, seconds: s.durationSeconds ?? 0, metres: s.distanceM ?? 0);
+      return;
+    }
     addSet(s.side, (weightKg: s.actualWeight, reps: s.actualReps, date: date));
+  }
+
+  /// Adds [count] timed sets on [side] whose best are [seconds] and
+  /// [metres] (history read grouped, `SessionRepository.setBestsFor`).
+  void addTimed(Side? side, {int seconds = 0, double metres = 0, int count = 1}) {
+    if ((seconds <= 0 && metres <= 0) || count <= 0) return;
+    _bySide.putIfAbsent(side, _Bests.new).addTimed(seconds, metres, count: count);
   }
 
   /// Adds [count] sets of [set] on [side]: history read grouped by load
@@ -148,15 +171,32 @@ class PrRecords {
   /// The records [s] would break, without adding it. None for a set that
   /// doesn't count, or when nothing on its side came before it (a
   /// baseline).
-  List<PrHit> evaluate(SetEntry s) {
+  ///
+  /// A timed set (a hold, a run) is measured by its time and distance
+  /// against timed sets only. An [assisted] set's record is its reps,
+  /// whatever the assistance (hevy-reference §2.14).
+  List<PrHit> evaluate(SetEntry s, {bool assisted = false}) {
     if (!counts(s)) return const [];
     final b = _against(s.side);
+    if (_timed(s)) {
+      if (b.timedCount == 0) return const [];
+      final metres = s.distanceM ?? 0;
+      final seconds = s.durationSeconds ?? 0;
+      return [
+        if (metres > 0 && b.metres > 0 && metres > b.metres + 0.5)
+          PrHit(PrKind.distance, value: metres, previous: b.metres),
+        if (seconds > 0 && b.seconds > 0 && seconds > b.seconds)
+          PrHit(PrKind.duration, value: seconds.toDouble(), previous: b.seconds.toDouble()),
+      ];
+    }
     if (b.count == 0) return const [];
     const eps = PrService.epsilonKg;
     final w = s.actualWeight;
     final r = s.actualReps;
-    // No added weight: bodyweight work, where reps are the record.
-    if (w <= eps) {
+    // No added weight: bodyweight work, where reps are the record; and an
+    // assisted set, whose weight is the help it had.
+    if (w <= eps || assisted) {
+      if (b.maxReps == 0) return const [];
       final most = b.maxReps;
       return r > most ? [PrHit(PrKind.reps, value: r.toDouble(), previous: most.toDouble())] : const [];
     }
@@ -190,11 +230,17 @@ class PrRecords {
   }
 
   /// [evaluate]s [s], then [add]s it.
-  List<PrHit> record(SetEntry s, DateTime date) {
-    final hits = evaluate(s);
+  List<PrHit> record(SetEntry s, DateTime date, {bool assisted = false}) {
+    final hits = evaluate(s, assisted: assisted);
     add(s, date);
     return hits;
   }
+
+  /// The longest time held or run on [side]; 0 when none.
+  int longestSeconds({Side? side}) => _against(side).seconds;
+
+  /// The longest distance on [side], in meters; 0 when none.
+  double longestMetres({Side? side}) => _against(side).metres;
 
   /// The heaviest set of at least [minReps] reps (its rep max), on [side]
   /// as [evaluate] counts sides: more reps break a tie, then the earlier
@@ -218,11 +264,26 @@ class _Bests {
   _Bests.merged(Iterable<_Bests> parts) {
     for (final p in parts) {
       count += p.count;
+      timedCount += p.timedCount;
+      seconds = math.max(seconds, p.seconds);
+      metres = math.max(metres, p.metres);
       p.heaviestAt.forEach((_, s) => _keep(s));
     }
   }
 
+  /// Sets with reps.
   int count = 0;
+
+  /// Timed sets (no reps), and their longest time and distance.
+  int timedCount = 0;
+  int seconds = 0;
+  double metres = 0;
+
+  void addTimed(int seconds, double metres, {int count = 1}) {
+    timedCount += count;
+    this.seconds = math.max(this.seconds, seconds);
+    this.metres = math.max(this.metres, metres);
+  }
 
   /// The heaviest set at each exact rep count; the earlier one on a tie.
   final Map<int, PrSet> heaviestAt = {};
@@ -340,7 +401,11 @@ class PrBaseline {
     for (final MapEntry(key: id, value: bests) in rows.entries) {
       final records = byExercise[id] = PrRecords();
       for (final b in bests) {
-        records.addSet(b.side, (weightKg: b.weightKg, reps: b.reps, date: b.firstDone), count: b.count);
+        if (b.reps <= 0) {
+          records.addTimed(b.side, seconds: b.maxSeconds ?? 0, metres: b.maxMetres ?? 0, count: b.count);
+        } else {
+          records.addSet(b.side, (weightKg: b.weightKg, reps: b.reps, date: b.firstDone), count: b.count);
+        }
       }
     }
     return PrBaseline(byExercise);

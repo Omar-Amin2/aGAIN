@@ -65,7 +65,13 @@ typedef TodayLookup = SetEntry? Function(SetClass setClass, int ordinal, Side? s
 
 /// The values a set row starts with.
 class DraftSeed {
-  const DraftSeed({required this.reps, required this.weightKg, required this.source});
+  const DraftSeed({
+    required this.reps,
+    required this.weightKg,
+    required this.source,
+    this.seconds = 0,
+    this.metres = 0,
+  });
 
   final int reps;
 
@@ -73,18 +79,27 @@ class DraftSeed {
   final double weightKg;
   final PrefillSource source;
 
+  /// A hold's or a run's time (logging.md §14); 0 when the row has none.
+  final int seconds;
+
+  /// A run's distance in meters; 0 when the row has none.
+  final double metres;
+
   @override
   bool operator ==(Object other) =>
       other is DraftSeed &&
       other.reps == reps &&
       other.weightKg == weightKg &&
-      other.source == source;
+      other.source == source &&
+      other.seconds == seconds &&
+      other.metres == metres;
 
   @override
-  int get hashCode => Object.hash(reps, weightKg, source);
+  int get hashCode => Object.hash(reps, weightKg, source, seconds, metres);
 
   @override
-  String toString() => 'DraftSeed($reps × $weightKg kg, ${source.name})';
+  String toString() => 'DraftSeed($reps × $weightKg kg'
+      '${seconds > 0 ? ', $seconds s' : ''}${metres > 0 ? ', $metres m' : ''}, ${source.name})';
 }
 
 /// Decides what a set is pre-filled with, so an unchanged set is one tap.
@@ -168,6 +183,8 @@ class PrefillPolicy {
       return DraftSeed(
         reps: edited.reps,
         weightKg: edited.weightKg,
+        seconds: edited.seconds,
+        metres: edited.metres,
         source: PrefillSource.userEdit,
       );
     }
@@ -213,6 +230,8 @@ class PrefillPolicy {
       return DraftSeed(
         reps: prev.actualReps,
         weightKg: snap(prev.actualWeight + delta, unit),
+        seconds: prev.durationSeconds ?? 0,
+        metres: prev.distanceM ?? 0,
         source: PrefillSource.previousPlusDelta,
       );
     }
@@ -247,13 +266,13 @@ class PrefillPolicy {
   }) {
     final count = math.max(plannedWarmups, slot.ordinal);
     final loggedWork = todayAt(SetClass.work, 1, slot.side);
-    final double workKg;
+    final DraftSeed workSeed;
     if (loggedWork != null) {
-      workKg = loggedWork.actualWeight;
+      workSeed = _copy(loggedWork, PrefillSource.today);
     } else {
       // The first working set, which comes after the warm-ups.
       final work = SetSlot(setNumber: count + 1, type: SetType.normal, ordinal: 1, side: slot.side);
-      workKg = seedFor(
+      workSeed = seedFor(
         slot: work,
         previous: previous,
         lastAnywhere: lastAnywhere,
@@ -261,13 +280,18 @@ class PrefillPolicy {
         unit: unit,
         prefillFrom: prefillFrom,
         fallback: fallback,
-      ).weightKg;
+      );
     }
+    final workKg = workSeed.weightKg;
     final share = warmupRamp(count)[slot.ordinal - 1];
     final floor = workKg >= floorKg ? floorKg : 0.0;
+    // A hold or a run warms up at the working set's time and distance: the
+    // ramp is a weight's.
     return DraftSeed(
       reps: warmupReps(share),
       weightKg: math.max(floor, snap(workKg * share, unit)),
+      seconds: workSeed.seconds,
+      metres: workSeed.metres,
       source: PrefillSource.warmupRamp,
     );
   }
@@ -285,11 +309,21 @@ class PrefillPolicy {
     return sameSide.isNotEmpty ? sameSide.last : earlier.last;
   }
 
-  static DraftSeed _copy(SetEntry e, PrefillSource source) =>
-      DraftSeed(reps: e.actualReps, weightKg: e.actualWeight, source: source);
+  static DraftSeed _copy(SetEntry e, PrefillSource source) => DraftSeed(
+        reps: e.actualReps,
+        weightKg: e.actualWeight,
+        seconds: e.durationSeconds ?? 0,
+        metres: e.distanceM ?? 0,
+        source: source,
+      );
 
-  static DraftSeed _target(RoutineExercise t) =>
-      DraftSeed(reps: t.targetReps, weightKg: t.targetWeight, source: PrefillSource.target);
+  static DraftSeed _target(RoutineExercise t) => DraftSeed(
+        reps: t.targetReps,
+        weightKg: t.targetWeight,
+        seconds: t.targetDurationSeconds ?? 0,
+        metres: t.targetDistanceM ?? 0,
+        source: PrefillSource.target,
+      );
 
   static DraftSeed _fallback(SetEntry? lastAnywhere, DraftSeed? fallback) => lastAnywhere != null
       ? _copy(lastAnywhere, PrefillSource.lastAnywhere)
@@ -302,6 +336,8 @@ class PrefillPolicy {
           : DraftSeed(
               reps: fallback.reps,
               weightKg: fallback.weightKg,
+              seconds: fallback.seconds,
+              metres: fallback.metres,
               source: PrefillSource.defaults,
             );
 }

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../db/repositories/exercise_repository.dart';
 import '../models/exercise.dart';
+import '../models/exercise_tracking.dart';
 import '../models/muscle.dart';
 import '../state/goal_store.dart';
 import '../state/history_store.dart';
@@ -359,8 +360,42 @@ class MainMuscleField extends StatelessWidget {
   }
 }
 
-/// Edits a custom exercise's name, muscle group, equipment and main muscle
-/// ([LibraryStore.updateCustom]). Another custom exercise's name is
+/// The custom exercise form's "Logged as" (hevy-reference §3.5, logging.md
+/// §14): weight and reps, bodyweight reps, assisted reps, a time (a hold) or
+/// a distance and time (a run). It picks the workout's columns for it.
+/// [changing] is the edit form's: sets already logged keep how they were
+/// logged (§14.6).
+class TrackingField extends StatelessWidget {
+  const TrackingField({super.key, required this.value, required this.onChanged, this.changing = false});
+
+  final ExerciseTracking value;
+  final ValueChanged<ExerciseTracking> onChanged;
+  final bool changing;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return DropdownButtonFormField<ExerciseTracking>(
+      initialValue: value,
+      isExpanded: true,
+      dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
+      decoration: InputDecoration(
+        labelText: 'Logged as',
+        helperText: changing ? 'Sets you already logged stay as they were.' : null,
+        helperMaxLines: 2,
+      ),
+      items: [
+        for (final t in ExerciseTracking.values) DropdownMenuItem(value: t, child: Text(t.label)),
+      ],
+      onChanged: (t) {
+        if (t != null) onChanged(t);
+      },
+    );
+  }
+}
+
+/// Edits a custom exercise's name, muscle group, equipment, how it is
+/// logged and its main muscle ([LibraryStore.updateCustom]). Another custom exercise's name is
 /// refused; a library exercise's name is allowed after a warning, since
 /// the two would look alike in the picker.
 class EditCustomExerciseForm extends StatefulWidget {
@@ -381,6 +416,7 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
   /// saved only when the lifter changes it.
   late final Muscle? _mainBefore = widget.exercise.primaryMuscleList.firstOrNull;
   late Muscle? _main = _mainBefore;
+  late ExerciseTracking _tracking = widget.exercise.tracking;
   bool _saving = false;
   String? _error;
 
@@ -434,7 +470,8 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
           muscleGroup: _group,
           equipmentType: _equipment,
           mainMuscle: mainChanged ? _main : null,
-          clearMainMuscle: mainChanged && _main == null);
+          clearMainMuscle: mainChanged && _main == null,
+          tracking: _tracking);
       nav.pop();
     } on DuplicateExerciseNameException catch (e) {
       if (mounted) {
@@ -498,6 +535,8 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
               items: [for (final e in equipment) DropdownMenuItem(value: e, child: Text(e))],
               onChanged: (v) => setState(() => _equipment = v!),
             ),
+            const SizedBox(height: AppSpacing.md),
+            TrackingField(value: _tracking, changing: true, onChanged: (t) => setState(() => _tracking = t)),
             const SizedBox(height: AppSpacing.md),
             MainMuscleField(value: _main, onChanged: (m) => setState(() => _main = m)),
             if (_error != null) ...[

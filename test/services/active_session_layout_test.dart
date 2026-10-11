@@ -175,7 +175,7 @@ void main() {
       expect(order(c), ['seed-back-squat', 'seed-leg-press', 'seed-bicep-curl'], reason: 'its place');
       expect(identical(c.exercises.first, sq), isTrue);
       expect(sq.plan, plan);
-      expect(sq.editOf(row(3)), (reps: 3, weightKg: 100.0), reason: 'a value set on a row stays');
+      expect(sq.editOf(row(3)), (reps: 3, weightKg: 100.0, seconds: 0, metres: 0.0), reason: 'a value set on a row stays');
       expect([for (final s in await repo.getAllSets()) s.toMap()], unorderedEquals(stored),
           reason: 'every set as it was, never deleted, never written again');
       expect(c.lastLogged!.entry.id, sq.sets.last.id, reason: 'logged last, as before');
@@ -257,7 +257,7 @@ void main() {
     expect([for (var n = 1; n <= 3; n++) c.rowValues(sq, row(n)).weightKg], [40.0, 60.0, 80.0]);
     expect(c.rowValues(sq, row(1)).source, PrefillSource.warmupRamp);
     expect(c.currentRowOf(sq), row(1), reason: 'the first warm-up is up');
-    expect(sq.editOf(row(5)), (reps: 4, weightKg: 100.0), reason: 'values set on a row move with it');
+    expect(sq.editOf(row(5)), (reps: 4, weightKg: 100.0, seconds: 0, metres: 0.0), reason: 'values set on a row move with it');
     expect(c.canAddWarmups(sq), isFalse);
 
     // Not once sets are logged: the ramp comes first.

@@ -6,10 +6,12 @@ import 'package:provider/provider.dart';
 
 import '../db/repositories/session_repository.dart';
 import '../models/exercise.dart';
+import '../models/exercise_tracking.dart';
 import '../models/experience_level.dart';
 import '../models/set_entry.dart';
 import '../models/workout_session.dart';
 import '../screens/workout_launcher.dart';
+import '../state/active_session_controller.dart' show ActiveSessionController;
 import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/live_workout.dart';
@@ -21,6 +23,7 @@ import '../services/supersets.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_grouping.dart';
+import '../utils/set_format.dart';
 import '../utils/units.dart';
 import '../utils/validators.dart';
 import 'adaptive.dart';
@@ -143,8 +146,8 @@ class _SessionDetailState extends State<_SessionDetail> {
   String? _clearedNotes;
 
   /// Correct or delete [set]; a delete offers Undo in this sheet.
-  Future<void> _edit(SetEntry set, WeightUnit unit) async {
-    final removed = await _editSet(context, set, unit);
+  Future<void> _edit(SetEntry set, WeightUnit unit, Exercise? exercise) async {
+    final removed = await _editSet(context, set, unit, exercise);
     if (removed != null && mounted) {
       setState(() {
         _removed = removed;
@@ -226,16 +229,21 @@ class _SessionDetailState extends State<_SessionDetail> {
     }
     final groupOf = RoutineChangeSet.supersetsByCard(sets);
     final tags = Supersets.tags([for (final card in cards) groupOf[card]]);
-    Widget block(CardKey card, List<SetEntry> entries) => Column(
+    Widget block(CardKey card, List<SetEntry> entries) {
+      final exercise = library.find(card.exerciseId);
+      // The exercise's own unit (its KG header in the workout), else
+      // Settings'.
+      final shownIn = exercise?.unitOverride ?? unit;
+      return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SizedBox(height: AppSpacing.md),
-            _ExerciseHeading(exercise: library.find(card.exerciseId)),
+            _ExerciseHeading(exercise: exercise),
             const SizedBox(height: 6),
             for (final s in entries)
               InkWell(
                 borderRadius: BorderRadius.circular(AppRadii.sm),
-                onTap: () => _edit(s, unit),
+                onTap: () => _edit(s, shownIn, exercise),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Row(
@@ -250,7 +258,10 @@ class _SessionDetailState extends State<_SessionDetail> {
                           child: Text(s.side!.label, style: TextStyle(color: p.textSecondary, fontSize: 13)),
                         ),
                       Expanded(
-                        child: Text('${s.actualReps} × ${unit.format(s.actualWeight)}'),
+                        // "100 kg × 5", "12 reps", "0:45", "5 km · 25:00".
+                        child: Text(exercise == null
+                            ? '${s.actualReps} × ${shownIn.format(s.actualWeight)}'
+                            : setSummary(s, exercise, shownIn)),
                       ),
                       if (s.rpe != null)
                         Text('RPE ${formatNumber(s.rpe!)}', style: TextStyle(color: p.textSecondary, fontSize: 13))
@@ -264,6 +275,7 @@ class _SessionDetailState extends State<_SessionDetail> {
               ),
           ],
         );
+    }
     final blocks = <Widget>[];
     for (var i = 0; i < cards.length; i++) {
       final tag = tags[i];
@@ -482,17 +494,21 @@ class _DateLine extends StatelessWidget {
 
 /// Correct or delete a set in a finished workout. Completes with the set
 /// deleted, when it was (and its workout stays).
-Future<RemovedHistorySet?> _editSet(BuildContext context, SetEntry set, WeightUnit unit) {
+Future<RemovedHistorySet?> _editSet(BuildContext context, SetEntry set, WeightUnit unit, Exercise? exercise) {
   return showGlassSheet<RemovedHistorySet>(
     context,
-    builder: (_) => _EditSetForm(set: set, unit: unit),
+    builder: (_) => _EditSetForm(set: set, unit: unit, exercise: exercise),
   );
 }
 
+/// A set's fields in History (H13), as it was logged: reps and weight, a
+/// time (a hold), a distance and a time (a run). A set logged before its
+/// exercise's tracking changed shows what it holds (logging.md §14.6).
 class _EditSetForm extends StatefulWidget {
-  const _EditSetForm({required this.set, required this.unit});
+  const _EditSetForm({required this.set, required this.unit, this.exercise});
   final SetEntry set;
   final WeightUnit unit;
+  final Exercise? exercise;
 
   @override
   State<_EditSetForm> createState() => _EditSetFormState();
@@ -503,27 +519,80 @@ class _EditSetFormState extends State<_EditSetForm> {
   late final _reps = TextEditingController(text: '${widget.set.actualReps}');
   late final _weight =
       TextEditingController(text: formatNumber(widget.unit.fromKg(widget.set.actualWeight)));
+  late final _time = TextEditingController(
+      text: (widget.set.durationSeconds ?? 0) > 0 ? formatClock(widget.set.durationSeconds!) : '');
+  late final _distance = TextEditingController(
+      text: (widget.set.distanceM ?? 0) > 0 ? formatDistanceValue(widget.set.distanceM!, widget.unit) : '');
   late double? _rpe = widget.set.rpe;
   late Effort? _effort = widget.set.effort;
+
+  /// How this set was logged: by reps, or by its time and distance.
+  ExerciseTracking get _tracking {
+    final own = widget.exercise?.tracking ?? ExerciseTracking.weightReps;
+    final s = widget.set;
+    if (s.actualReps > 0) return own.usesReps ? own : ExerciseTracking.weightReps;
+    if ((s.distanceM ?? 0) > 0) return ExerciseTracking.cardio;
+    return own.usesReps ? ExerciseTracking.duration : own;
+  }
 
   @override
   void dispose() {
     _reps.dispose();
     _weight.dispose();
+    _time.dispose();
+    _distance.dispose();
     super.dispose();
+  }
+
+  /// "45", "1:30" or "1:02:03" as seconds; null when it isn't a time.
+  static int? _parseTime(String text) {
+    final parts = text.trim().split(':');
+    if (parts.isEmpty || parts.length > 3 || parts.any((p) => int.tryParse(p) == null)) return null;
+    return parts.fold<int>(0, (total, p) => total * 60 + int.parse(p));
   }
 
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     final history = context.read<HistoryStore>();
     final nav = Navigator.of(context);
+    final t = _tracking;
+    final seconds = t.usesDuration ? _parseTime(_time.text) : null;
+    final km = t.usesDistance ? Validators.parseDouble(_distance.text) : null;
     await history.updateSet(widget.set.copyWith(
-      actualReps: int.parse(_reps.text.trim()),
-      actualWeight: widget.unit.toKg(Validators.parseDouble(_weight.text)!),
+      actualReps: t.usesReps ? int.parse(_reps.text.trim()) : 0,
+      actualWeight: t.usesWeight && _weight.text.trim().isNotEmpty
+          ? widget.unit.toKg(Validators.parseDouble(_weight.text)!)
+          : 0,
+      durationSeconds: () => seconds != null && seconds > 0 ? seconds : null,
+      distanceM: () => km != null && km > 0 ? metersFrom(km, widget.unit) : null,
       rpe: () => _rpe,
       effort: () => _effort,
     ));
     nav.pop();
+  }
+
+  String? _checkTime(String? v) {
+    final text = v?.trim() ?? '';
+    if (text.isEmpty) {
+      return _tracking == ExerciseTracking.cardio && _distance.text.trim().isNotEmpty ? null : 'Enter a time';
+    }
+    final s = _parseTime(text);
+    if (s == null) return 'Like 45, 1:30 or 1:02:03';
+    if (s < 1) return 'At least 1 second';
+    final max = _tracking == ExerciseTracking.cardio
+        ? ExerciseTracking.maxDurationSeconds
+        : ActiveSessionController.maxHoldSeconds;
+    if (s > max) return 'Too long';
+    return null;
+  }
+
+  String? _checkDistance(String? v) {
+    final text = v?.trim() ?? '';
+    if (text.isEmpty) return _time.text.trim().isNotEmpty ? null : 'Enter a distance or a time';
+    final d = Validators.parseDouble(text);
+    if (d == null || d < 0) return 'Enter a number';
+    if (metersFrom(d, widget.unit) > ExerciseTracking.maxDistanceM) return 'Too far';
+    return null;
   }
 
   /// Delete, with Undo rather than a question first (owner feedback, UX
@@ -555,6 +624,7 @@ class _EditSetFormState extends State<_EditSetForm> {
     final scale = context.select<SettingsController, EffortScale>((s) => s.effortScale);
     final digits = [FilteringTextInputFormatter.allow(RegExp(r'[0-9]'))];
     final decimal = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))];
+    final tracking = _tracking;
     return SingleChildScrollView(
       child: Form(
         key: _form,
@@ -570,25 +640,57 @@ class _EditSetFormState extends State<_EditSetForm> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: TextFormField(
-                    controller: _reps,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: digits,
-                    decoration: const InputDecoration(labelText: 'Reps'),
-                    validator: (v) => Validators.positiveInt(v),
+                if (tracking.usesDistance) ...[
+                  Expanded(
+                    child: TextFormField(
+                      controller: _distance,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: decimal,
+                      decoration: InputDecoration(labelText: 'Distance (${distanceUnitLabel(widget.unit)})'),
+                      validator: _checkDistance,
+                    ),
                   ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: TextFormField(
-                    controller: _weight,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    inputFormatters: decimal,
-                    decoration: InputDecoration(labelText: 'Weight (${widget.unit.label})'),
-                    validator: Validators.nonNegativeDouble,
+                  const SizedBox(width: AppSpacing.md),
+                ],
+                if (tracking.usesDuration)
+                  Expanded(
+                    child: TextFormField(
+                      controller: _time,
+                      keyboardType: TextInputType.datetime,
+                      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9:]'))],
+                      decoration: const InputDecoration(labelText: 'Time', hintText: '1:30'),
+                      validator: _checkTime,
+                    ),
                   ),
-                ),
+                if (tracking.usesReps)
+                  Expanded(
+                    child: TextFormField(
+                      controller: _reps,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: digits,
+                      decoration: const InputDecoration(labelText: 'Reps'),
+                      validator: (v) => Validators.positiveInt(v),
+                    ),
+                  ),
+                if (tracking.usesWeight) ...[
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _weight,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: decimal,
+                      decoration: InputDecoration(
+                          labelText: '${switch (tracking) {
+                        ExerciseTracking.assisted => 'Assistance',
+                        ExerciseTracking.weightReps => 'Weight',
+                        _ => 'Added weight',
+                      }} (${widget.unit.label})'),
+                      validator: tracking.weightIsOptional
+                          ? (v) => (v?.trim().isEmpty ?? true) ? null : Validators.nonNegativeDouble(v)
+                          : Validators.nonNegativeDouble,
+                    ),
+                  ),
+                ],
               ],
             ),
             // The workout's effort picker, in the scale chosen in Settings.

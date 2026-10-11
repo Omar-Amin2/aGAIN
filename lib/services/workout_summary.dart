@@ -165,6 +165,7 @@ class WorkoutSummary {
     required Map<String, List<SetEntry>> setsBySession,
     SessionPlan? plan,
     VolumeRules rules = VolumeRules.plain,
+    bool Function(String exerciseId)? isAssisted,
   }) {
     bool counts(WorkoutSession s) => s.isFinished && !s.isDeleted && s.id != session.id;
     final before = [
@@ -190,7 +191,7 @@ class WorkoutSummary {
           : StatsService.totalVolume(setsBySession[lastOfRoutine.id] ?? const [],
               rules: rules, on: lastOfRoutine.date),
       workoutNumber: before.length + (session.isFinished && !session.isDeleted ? 1 : 0),
-      records: recordsOf(session, sets, before, setsBySession),
+      records: recordsOf(session, sets, before, setsBySession, isAssisted: isAssisted),
     );
   }
 
@@ -201,8 +202,9 @@ class WorkoutSummary {
     WorkoutSession session,
     List<SetEntry> sets,
     List<WorkoutSession> before,
-    Map<String, List<SetEntry>> setsBySession,
-  ) {
+    Map<String, List<SetEntry>> setsBySession, {
+    bool Function(String exerciseId)? isAssisted,
+  }) {
     final ids = {for (final s in sets) s.exerciseId};
     final baseline = PrBaseline.fromHistory(
       sessions: before,
@@ -222,7 +224,7 @@ class WorkoutSummary {
     for (final s in ordered) {
       final book = books.putIfAbsent(
           s.exerciseId, () => baseline.forExercise(s.exerciseId)?.copy() ?? PrRecords());
-      for (final hit in book.record(s, at(s))) {
+      for (final hit in book.record(s, at(s), assisted: isAssisted?.call(s.exerciseId) ?? false)) {
         if (!hit.kind.headline) continue;
         final kinds = best.putIfAbsent(s.exerciseId, () {
           order.add(s.exerciseId);

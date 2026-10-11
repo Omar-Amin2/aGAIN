@@ -172,7 +172,7 @@ void main() {
 
     c.updateDraft(curl, weight: 14);
     c.focusRow(squat, row(1));
-    expect(curl.editOf(row(2)), (reps: 10, weightKg: 14.0), reason: 'kept on the row');
+    expect(curl.editOf(row(2)), (reps: 10, weightKg: 14.0, seconds: 0, metres: 0.0), reason: 'kept on the row');
     expect(c.rowValues(curl, row(2)).source, PrefillSource.userEdit);
     await logRow(c, curl, 2);
     expect(curl.entryFor(row(2))!.actualWeight, 14);
@@ -282,7 +282,7 @@ void main() {
 
       expect(await c.restoreSet(removed), isNull);
       expect(squat.isLogged(row(2)), isFalse);
-      expect(squat.editOf(row(2)), (reps: 7, weightKg: 100.0));
+      expect(squat.editOf(row(2)), (reps: 7, weightKg: 100.0, seconds: 0, metres: 0.0));
       expect(await stored(), [(1, 'seed-back-squat'), (3, 'seed-back-squat')]);
     });
 
@@ -497,7 +497,7 @@ void main() {
     final squat = c.exercises.single;
     c.updateDraft(squat, reps: 3, row: row(2));
     expect(c.currentRowOf(squat), row(1));
-    expect(squat.editOf(row(2)), (reps: 3, weightKg: 100.0));
+    expect(squat.editOf(row(2)), (reps: 3, weightKg: 100.0, seconds: 0, metres: 0.0));
     expect(squat.editOf(row(1)), isNull);
     await logRow(c, squat, 1);
     c.updateDraft(squat, weight: 90, row: row(1));

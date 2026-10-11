@@ -528,6 +528,8 @@ void main() {
           );
 
       test('while timed sets are off, is planned by reps, as before v6', () {
+        TimedSets.enabled = false;
+        addTearDown(() => TimedSets.enabled = true);
         expect(saved().map((i) => (i.exerciseId, i.targetReps, i.targetDurationSeconds)),
             [('plank', 1, null), ('run', 1, null), ('squat', 5, null)],
             reason: 'the builder and the workout screen take reps only');
@@ -535,7 +537,7 @@ void main() {
 
       test('with them on, is planned by its time and distance', () {
         TimedSets.enabled = true;
-        addTearDown(() => TimedSets.enabled = false);
+        addTearDown(() => TimedSets.enabled = true);
         expect(
             saved().map((i) => (i.exerciseId, i.targetSets, i.warmupSets, i.targetReps,
                 i.targetDurationSeconds, i.targetDistanceM)),

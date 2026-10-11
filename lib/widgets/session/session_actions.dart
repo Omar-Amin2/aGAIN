@@ -4,20 +4,21 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/rest_limits.dart';
+import '../../models/exercise.dart';
 import '../../models/set_type.dart';
 import '../../services/pr_service.dart';
 import '../../services/rest_resolver.dart';
 import '../../state/active_session_controller.dart';
+import '../../state/library_store.dart';
 import '../../state/log_with_rest.dart';
 import '../../state/rest_timer_controller.dart';
 import '../../state/settings_controller.dart';
 import '../../utils/units.dart';
-import '../../utils/validators.dart';
 import '../common.dart';
-import '../number_entry.dart';
 import '../superset_tag.dart';
 import '../undo_snack.dart';
 import 'pr_toast.dart';
+import 'set_keypad.dart';
 import 'set_labels.dart';
 import 'set_table.dart';
 
@@ -259,51 +260,27 @@ void _say(ScaffoldMessengerState messenger, String message) {
 }
 
 /// Types a value into [row]: the current row's draft, or a correction to a
-/// logged set.
+/// logged set, on the workout's keypad ([showSetKeypad]).
 Future<void> editRowValue(
   BuildContext context,
   SessionExercise item,
   SetRowData row,
   SetField field,
-  WeightUnit unit,
-) async {
-  final c = context.read<ActiveSessionController>();
-  final entry = row.entry;
-  final String? error;
-  if (field == SetField.weight) {
-    final initial = unit.fromKg(row.values.weightKg);
-    final value = await showNumberEntry(
-      context,
-      title: entry == null ? 'Weight' : 'Weight, ${row.name}',
-      initial: initial,
-      kind: NumberKind.decimal,
-      min: 0,
-      max: Validators.maxWeight,
-      suffix: unit.label,
-    );
-    // The untouched value comes back as is; converting it would drift in lb.
-    if (value == null || value == initial) return;
-    final kg = unit.toKg(value.toDouble());
-    if (entry == null) {
-      c.updateDraft(item, weight: kg, row: row.key);
-      return;
-    }
-    error = await c.correctSet(item, entry.id, weightKg: kg);
-  } else {
-    final value = await showNumberEntry(
-      context,
-      title: entry == null ? 'Reps' : 'Reps, ${row.name}',
-      initial: row.values.reps,
-      kind: NumberKind.integer,
-      min: 1,
-      max: Validators.maxCount,
-    );
-    if (value == null || value == row.values.reps) return;
-    if (entry == null) {
-      c.updateDraft(item, reps: value.toInt(), row: row.key);
-      return;
-    }
-    error = await c.correctSet(item, entry.id, reps: value.toInt());
+) =>
+    showSetKeypad(context, item: item, row: row.key, field: field);
+
+/// This exercise's weights in the other unit (the KG header, the ⋮ menu;
+/// hevy-reference §2.3): its own unit, or back to Settings' ([settings])
+/// when that is the one picked. Weights stay stored in kg.
+Future<void> toggleExerciseUnit(BuildContext context, Exercise exercise, WeightUnit settings) async {
+  final now = exercise.unitOverride ?? settings;
+  final next = now == WeightUnit.kg ? WeightUnit.lb : WeightUnit.kg;
+  HapticFeedback.selectionClick();
+  try {
+    await context.read<LibraryStore>().setUnitOverride(exercise.id, next == settings ? null : next);
+  } catch (_) {
+    if (context.mounted) showSnack(context, 'Couldn\'t change the unit. Please try again.');
+    return;
   }
-  if (error != null && context.mounted) showSnack(context, error);
+  if (context.mounted) _announce(context, '${exercise.name} in ${next == WeightUnit.kg ? 'kilograms' : 'pounds'}');
 }

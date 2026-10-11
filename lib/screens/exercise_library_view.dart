@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/exercise.dart';
+import '../models/exercise_tracking.dart';
 import '../models/experience_level.dart';
 import '../models/muscle.dart';
 import '../models/routine.dart';
@@ -1010,8 +1011,16 @@ class _NewExerciseFormState extends State<_NewExerciseForm> {
       ? widget.initialEquipment!
       : EquipmentTypes.all.first;
   Muscle? _main;
+  late ExerciseTracking _tracking = _guessTracking(_equipment);
+
+  /// The equipment's usual way to log it, until the lifter picks one.
+  bool _trackingPicked = false;
   bool _saving = false;
   String? _error;
+
+  /// Bodyweight equipment logs reps of the body; the rest weight × reps.
+  static ExerciseTracking _guessTracking(String equipment) =>
+      equipment == 'Bodyweight' ? ExerciseTracking.bodyweight : ExerciseTracking.weightReps;
 
   @override
   void dispose() {
@@ -1032,6 +1041,7 @@ class _NewExerciseFormState extends State<_NewExerciseForm> {
         name: _name.text,
         muscleGroup: _group,
         equipmentType: _equipment,
+        tracking: _tracking,
         mainMuscle: _main,
       );
       nav.pop(e);
@@ -1081,7 +1091,19 @@ class _NewExerciseFormState extends State<_NewExerciseForm> {
               items: [
                 for (final e in EquipmentTypes.all) DropdownMenuItem(value: e, child: Text(e)),
               ],
-              onChanged: (v) => setState(() => _equipment = v!),
+              onChanged: (v) => setState(() {
+                _equipment = v!;
+                if (!_trackingPicked) _tracking = _guessTracking(v);
+              }),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TrackingField(
+              key: ValueKey(_tracking),
+              value: _tracking,
+              onChanged: (t) => setState(() {
+                _tracking = t;
+                _trackingPicked = true;
+              }),
             ),
             const SizedBox(height: AppSpacing.md),
             MainMuscleField(value: _main, onChanged: (m) => setState(() => _main = m)),

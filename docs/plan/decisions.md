@@ -12289,3 +12289,60 @@ minimised on the device (widget tests cover them; manual-steps.md, "UX round 2")
 - **Add exercise at both ends.** UX round 2's "one home per action" removed the button at the end of the workout's list and under the routine builder's last card, keeping only the top "+". The owner's round 1 ask was "not only at the bottom", i.e. both. Both screens now have the top "+" and, under the last card, a button with the same name ("Add exercise" in the workout, "Add exercises" in the builder). The rule from round 2 still holds for what confused the owner: different controls with different names doing the same thing on one screen. The builder's bottom button scrolls the first exercise picked into view, as the "+" does.
 - **"Exercises" everywhere.** The drawer row and the library screen's title said "Exercise library" while the Routines tab's page says "Exercises"; both now say "Exercises".
 - Kept as is (owner agreed): the workout-in-progress bar stays hidden on Settings, which is pushed over the tabs; Back returns to the bar.
+
+## p8b: timed and cardio sets, the hold timer, the keypad, an exercise's own unit (owner lifted the hold, 12 Oct)
+
+- **`TimedSets` is on** (`lib/config/timed_sets.dart`), in the same change that makes the workout, History, the
+  set editor and the builder take time and distance, as P8 data's review asked. Tests that wrote the off path
+  set it off themselves and put it back on in their tearDown.
+- **Rows carry a time and a distance.** `DraftSeed` and `RowValues` gained `seconds` and `metres`; the prefill
+  rules copy them from last time, today's set before, the target and the level's fallback (a hold's 30 s, a
+  run's 10 minutes, `TimedSets.defaultHoldSeconds` / `defaultCardioSeconds`). `ActiveSessionController
+  .fitTracking` keeps only what an exercise's tracking logs (§14.6: last time may have been logged another way).
+- **Validation by tracking** (§14.4) in `logRefusal` and `correctSet`: reps 1–999 at 0–2,000 kg; a hold 1 s to
+  3 h; a run a distance or a time, at most 1,000 km and 24 h.
+- **The set table's columns follow the tracking** (hevy-reference §2.4, `SetTable.columnsFor`): KG · REPS;
+  REPS alone, with +KG once a row (or last time) has added weight or "Add weight" was opened; −KG · REPS for
+  assisted; TIME (+KG) for a hold; KM · TIME with the pace under the time for a run (mi with lb, §14.5). The
+  PREVIOUS column formats the same way. The column widths are the existing two, so the §7.6 budget holds.
+- **The dock by tracking** (§14.2): Weight · Reps; Reps · "Add weight"; Assistance · Reps; Time (±5 s) · "Add
+  weight" with **Start 0:45 hold / Log without timer** in place of Log, Cancel / **Done** while it runs;
+  Distance (±0.1) · Time (±1 min, the pace as its unit line) for a run.
+- **The hold timer** (`lib/state/hold_timer.dart`): one per card, on the wall clock less the workout's pauses
+  (it pauses and resumes with Pause, and a start while paused resumes the workout as a log does). The row's
+  TIME cell counts "0:23 / 0:45" on its card while the lifter logs another exercise (§14.6); reaching the
+  target fires the heavy haptic once and a screen-reader announcement, and it carries on until Done, which
+  logs the time held (at least 1 s) and starts the rest like any log. Logging the row another way, removing a
+  set or the exercise, finishing or discarding drops it.
+- **The keypad** (`lib/widgets/session/set_keypad.dart`) replaces the number dialog in the workout (the builder
+  keeps the dialog, now with a time kind): digits, ".", ⌫, −/+ the field's step, Next (weight → reps → the next
+  row, made current), Hide, the plates of a barbell weight above the keys, and an RPE key on a logged set (the
+  effort picker; a pending set is rated after it is logged, as B3 decided). A time fills from the right ("130"
+  is 1:30). The first key replaces the value; a value out of range stays with a message. It is a modal sheet
+  without the glass sheet's X (its own Hide key), the one exception `glass_sheet_test` allows.
+- **An exercise's own unit** (hevy-reference §2.3, `unit_override`): the KG header's tap and, full size for a
+  screen reader, the ⋮ menu's "Use lb for this exercise". The card, the dock, the keypad, the rest bar's next
+  set and History's rows show that exercise in it; prefill snaps to its step (`unitFor`). Weights stay kg. The
+  header tap has no padding: an 8 dp taller header cost a set row on a 360 × 640 phone.
+- **Records by tracking** (hevy-reference §2.14): a hold's longest time and a run's longest distance and time
+  are headline records (`PrKind.duration`, `PrKind.distance`), measured against timed sets only; assisted sets
+  are measured by reps alone in the workout, the summary and Trends. `setBestsFor` reads the longest time and
+  distance with the grouped bests. Trends' load lists (e1RM, best sets) leave timed sets out.
+- **History** shows each set as it was logged (`setSummary`, moved to `lib/utils/set_format.dart`: "100 kg × 5",
+  "12 reps", "0:45", "5 km · 25:00") and its editor has Time and Distance fields for those sets. **Custom
+  exercises** get "Logged as" when created (Bodyweight equipment suggests bodyweight reps) and edited (sets
+  already logged stay as they were).
+- **The builder** plans a hold or a run by its time (and distance): SET · +KG · TIME or SET · KM · TIME, a new
+  item of one aims at last time's time, else 30 s (3 sets) or 10 minutes (1 set) (`TrainingDefaults.newItem`).
+- **Import, as P8 data's review asked:** p8a2's copy is back (updates line, "Add N sets", "Updated N workouts",
+  weight-only wording, "a day or 1,000 km"). **A run that only updates older workouts keeps its batch and gets
+  its own Undo.** v6 is on the owner's phone, so instead of a column (a migration of its own) the undo record
+  (`ImportUpdateLog`: added set ids, the time/distance it filled, each workout's notes before) is one more
+  entry in the batch's `learned_aliases` JSON list, a map with `kind: update_log` that the alias reader skips.
+  Undo takes those changes back before the batch's workouts, so the exercises it created go when nothing uses
+  them. `handOverCreated` is gone with the batch it dissolved.
+- **Owner's UI notes (12 Oct), done here:** no dotted underline under the dock's values (a tap still opens the
+  keypad); "½" fills while it is on, the chips read 6½–9½ and 10 goes (there is no 10½), and the effort row
+  is faded until there is a set to rate (it was disabled but looked live, so ½ seemed to do nothing).
+- **Fixed on the way:** `trends_goal_test` logged its workout "a day ago", last week on a Sunday.
+- **Not done here:** per-set plans, 5/3/1 and GZCLP, Health export (p8d next); a pending set's RPE.

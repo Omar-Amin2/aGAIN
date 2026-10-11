@@ -53,7 +53,7 @@ void main() {
     db = (await openTestDatabase(library: _library)).db;
     importer = ImportService(db, runInBackground: runInPlace);
   });
-  tearDown(() => TimedSets.enabled = false);
+  tearDown(() => TimedSets.enabled = true);
 
   Future<List<Exercise>> library() => ExerciseRepository(db).getAll();
 
@@ -363,8 +363,10 @@ void main() {
       final report = await importer.run(ImportPlan(preview: again, choices: const {}));
       expect((report.workouts, report.workoutsUpdated, report.setsAdded, report.setsFilled),
           (0, 2, 2, 0));
-      expect(report.batchId, isNull, reason: 'no workouts of its own');
-      expect((await importer.batches()).map((b) => b.batch.id), [first.batchId]);
+      expect(report.batchId, isNotNull, reason: 'kept with what it changed, so it has its own Undo (p8b)');
+      expect((await importer.batches()).map((b) => b.batch.id).toSet(), {first.batchId, report.batchId});
+      final log = (await importer.batches()).firstWhere((b) => b.batch.id == report.batchId).batch.updateLog!;
+      expect((log.addedSetIds.length, log.notesBefore.length), (2, 2));
 
       final push = await sessionNamed('Push Day');
       expect(push['notes'], 'Bench Press (Barbell): Set 1: Felt good, easy');
@@ -390,7 +392,14 @@ void main() {
       expect((await count('set_entries'), await count('exercises')), before);
       expect(before.$1, 10, reason: 'as a v6 import of the file has them');
 
-      // Undo of the first import takes the added sets with its workouts.
+      // Its Undo takes the added sets out and puts the notes back.
+      final undone = await importer.undo(report.batchId!);
+      expect((undone.workouts, undone.setsRemoved, undone.workoutsReverted), (0, 2, 2));
+      expect(await count('set_entries'), 8, reason: 'as v5 left them');
+      expect((await sessionNamed('Push Day'))['notes'], contains('Sets without reps, kept as a note:\nPlank: 1:00'));
+      expect((await importer.batches()).map((b) => b.batch.id), [first.batchId]);
+
+      // Undo of the first import takes its workouts.
       await importer.undo(first.batchId!);
       expect((await count('workout_sessions'), await count('set_entries')), (0, 0));
     });
@@ -482,19 +491,21 @@ void main() {
       await db.delete('exercises', where: 'id = ?', whereArgs: [created.id]);
 
       final report = await importAll(csv.codeUnits);
-      expect((report.setsAdded, report.exercisesCreated, report.batchId), (1, 1, null));
+      expect((report.setsAdded, report.exercisesCreated), (1, 1));
       final hold = (await library()).singleWhere((e) => e.name == 'Zorblax Hold');
       expect(hold.tracking, ExerciseTracking.duration);
-      final batch = (await importer.batches()).single.batch;
-      expect(batch.id, first.batchId);
-      expect(batch.createdExerciseIds, contains(hold.id));
+      final batch = (await importer.batches()).firstWhere((b) => b.batch.id == report.batchId).batch;
+      expect(batch.createdExerciseIds, contains(hold.id), reason: "the re-import's own");
 
-      await importer.undo(first.batchId!);
+      await importer.undo(report.batchId!);
       expect((await library()).where((e) => e.name == 'Zorblax Hold'), isEmpty,
-          reason: "the first import's Undo takes it back with the workout");
+          reason: 'its Undo takes the set out, then the exercise nothing uses');
+      expect(await count('set_entries'), 1, reason: "workout A keeps its squat");
+      await importer.undo(first.batchId!);
+      expect(await count('workout_sessions'), 0);
     });
 
-    test('with new workouts too, an exercise only the older workout uses goes to its import',
+    test('with new workouts too, its Undo takes the new workout and the set added to the older one',
         () async {
       const header = 'Date,Workout Name,Duration,Exercise Name,Set Order,Weight,Reps,Distance,'
           'Seconds,Notes,Workout Notes,RPE\n';
@@ -510,14 +521,14 @@ void main() {
       expect((newer.workouts, newer.setsAdded), (1, 1));
       final created = (await library()).singleWhere((e) => e.name == 'Zorblax Hold');
       final batches = {for (final b in await importer.batches()) b.batch.id: b.batch};
-      expect(batches[first.batchId]!.createdExerciseIds, contains(created.id));
-      expect(batches[newer.batchId]!.createdExerciseIds, isNot(contains(created.id)));
+      expect(batches[newer.batchId]!.createdExerciseIds, contains(created.id));
 
-      await importer.undo(newer.batchId!);
-      expect((await library()).where((e) => e.id == created.id), hasLength(1),
-          reason: 'workout A still has its hold');
+      final undone = await importer.undo(newer.batchId!);
+      expect((undone.workouts, undone.setsRemoved), (1, 1));
+      expect((await library()).where((e) => e.id == created.id), isEmpty, reason: 'nothing uses it now');
+      expect((await sessionNamed('A'))['notes'], contains('Zorblax Hold: 1:00'), reason: 'the note is back');
       await importer.undo(first.batchId!);
-      expect((await library()).where((e) => e.id == created.id), isEmpty);
+      expect(await count('workout_sessions'), 0);
     });
   });
 

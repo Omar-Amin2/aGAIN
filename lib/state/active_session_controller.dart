@@ -31,14 +31,17 @@ import '../services/supersets.dart';
 import '../state/session_layout_store.dart';
 import '../utils/date_grouping.dart' show movedSessionStart;
 import '../utils/units.dart';
+import 'hold_timer.dart';
 import 'rest_store.dart';
 
 /// A row of the set table: one set, or one side of a single-side set
 /// (both sides share the set number).
 typedef SetRowKey = ({int setNumber, Side? side});
 
-/// Reps and weight (kg) the lifter set on a row before logging it.
-typedef RowValues = ({int reps, double weightKg});
+/// What the lifter set on a row before logging it: reps and weight (kg),
+/// and for a hold or a run its time (s) and distance (m), 0 when the row's
+/// tracking has none (logging.md §14).
+typedef RowValues = ({int reps, double weightKg, int seconds, double metres});
 
 /// One exercise card in the active session. Its set table is pre-allocated
 /// from [plan]; each row not yet logged shows the values it would log, so
@@ -178,6 +181,11 @@ class SessionExercise {
   /// otherwise) and a first workout's calibration. Null for an exercise
   /// with none: rule none, a freeform workout, or added mid-workout.
   ExercisePlan? progression;
+
+  /// Whether the lifter opened "+ Add weight" on this card of a bodyweight
+  /// exercise or a hold (logging.md §14.2): the weight column and stepper
+  /// show from then on, as they do once any row has a weight.
+  bool addedWeightShown = false;
 
   /// The current row's values: what the set dock shows and Log logs.
   int draftReps;
@@ -824,6 +832,14 @@ class ActiveSessionController extends ChangeNotifier {
 
   /// The unit drafts are snapped to when prefill moves a weight.
   WeightUnit unit = WeightUnit.kg;
+
+  /// The unit [ex]'s weights are entered in: its own (the KG header's
+  /// toggle, `unit_override`), else [unit].
+  WeightUnit unitFor(Exercise ex) => ex.unitOverride ?? unit;
+
+  /// The holds of duration exercises (logging.md §14.2): one per card,
+  /// paused with the workout.
+  final HoldTimer<SessionExercise, SetRowKey> holds = HoldTimer();
   PrefillFrom _prefillFrom = PrefillFrom.lastTime;
 
   /// Where the tables are kept while the workout is open (order, rows,
@@ -1576,7 +1592,8 @@ class ActiveSessionController extends ChangeNotifier {
       {ExercisePlan? plan, bool withEdit = true, int? since}) {
     final edit = withEdit ? e._edits[row] : null;
     final from = since ?? e._toggledAt;
-    return SessionPlanner.seedFor(
+    final unit = unitFor(ex);
+    return fitTracking(SessionPlanner.seedFor(
       slot: e.slotFor(row.setNumber, side: row.side),
       today: e.sets,
       todayAt: from == null
@@ -1593,11 +1610,38 @@ class ActiveSessionController extends ChangeNotifier {
       prefillFrom: _prefillFrom,
       edited: edit == null
           ? null
-          : DraftSeed(reps: edit.reps, weightKg: edit.weightKg, source: PrefillSource.userEdit),
+          : DraftSeed(
+              reps: edit.reps,
+              weightKg: edit.weightKg,
+              seconds: edit.seconds,
+              metres: edit.metres,
+              source: PrefillSource.userEdit),
       floorKg: emptyBarKg(ex, unit),
       fallback: _freshDraft?.call(ex, unit),
       plan: plan,
-    );
+    ), ex.tracking);
+  }
+
+  /// [seed] with only what [tracking] logs (logging.md §14.1): no reps for
+  /// a hold or a run, no weight for a run, no time or distance for reps
+  /// (last time may have been logged another way, before the exercise's
+  /// tracking changed, §14.6). A hold with no time to go by aims at
+  /// [TimedSets.defaultHoldSeconds], a run with neither a time nor a
+  /// distance at [TimedSets.defaultCardioSeconds], so either logs as it
+  /// shows.
+  static DraftSeed fitTracking(DraftSeed seed, ExerciseTracking tracking) {
+    final reps = tracking.usesReps ? seed.reps : 0;
+    final weight = tracking.usesWeight ? seed.weightKg : 0.0;
+    final metres = tracking.usesDistance ? seed.metres : 0.0;
+    var seconds = tracking.usesDuration ? seed.seconds : 0;
+    if (tracking == ExerciseTracking.duration && seconds <= 0) seconds = TimedSets.defaultHoldSeconds;
+    if (tracking == ExerciseTracking.cardio && seconds <= 0 && metres <= 0) {
+      seconds = TimedSets.defaultCardioSeconds;
+    }
+    if (reps == seed.reps && weight == seed.weightKg && seconds == seed.seconds && metres == seed.metres) {
+      return seed;
+    }
+    return DraftSeed(reps: reps, weightKg: weight, seconds: seconds, metres: metres, source: seed.source);
   }
 
   /// Fills in [e]'s draft for its current row (the lifter's values for it,
@@ -1739,8 +1783,10 @@ class ActiveSessionController extends ChangeNotifier {
         final byTime = at(a).compareTo(at(b));
         return byTime != 0 ? byTime : (_logOrder[a.id] ?? -1).compareTo(_logOrder[b.id] ?? -1);
       });
+    // Assisted reps are measured by reps alone (less help isn't a record).
+    final assisted = exerciseOf(e).tracking == ExerciseTracking.assisted;
     for (final s in ordered) {
-      final hits = book.record(s, at(s));
+      final hits = book.record(s, at(s), assisted: assisted);
       final x = cardOf[s.id]!;
       if (hits.isEmpty || !x.recordsReady) continue;
       x.prHits[s.id] = hits;
@@ -2310,7 +2356,26 @@ class ActiveSessionController extends ChangeNotifier {
     final name = f.nameOf(row.setNumber);
     final side = row.side == null ? '' : ', ${row.side!.label.toLowerCase()}';
     return '${withExercise ? '${f.exercise.name} · ' : ''}${name[0].toUpperCase()}${name.substring(1)}$side · '
-        '${values.reps} × ${unit.format(values.weightKg)}';
+        '${draftLabel(values, ex.tracking, ex.unitOverride ?? unit)}';
+  }
+
+  /// A row's values as the rest bar and the lock screen name them: "8 × 60
+  /// kg", "12 reps", "+10 kg × 8", "−20 kg × 8", "0:45", "5 km · 25:00".
+  static String draftLabel(DraftSeed v, ExerciseTracking tracking, WeightUnit unit) {
+    final weighted = v.weightKg > PrService.epsilonKg;
+    return switch (tracking) {
+      ExerciseTracking.weightReps => '${v.reps} × ${unit.format(v.weightKg)}',
+      ExerciseTracking.bodyweight =>
+        weighted ? '+${unit.format(v.weightKg)} × ${v.reps}' : '${v.reps} rep${v.reps == 1 ? '' : 's'}',
+      ExerciseTracking.assisted =>
+        weighted ? '−${unit.format(v.weightKg)} × ${v.reps}' : '${v.reps} rep${v.reps == 1 ? '' : 's'}',
+      ExerciseTracking.duration =>
+        weighted ? '${formatDuration(v.seconds)} · +${unit.format(v.weightKg)}' : formatDuration(v.seconds),
+      ExerciseTracking.cardio => [
+          if (v.metres > 0) formatDistance(v.metres, unit),
+          if (v.seconds > 0) formatDuration(v.seconds),
+        ].join(' · '),
+    };
   }
 
   /// Whether the set [nextUpLabel] names would log with the values it
@@ -2323,17 +2388,36 @@ class ActiveSessionController extends ChangeNotifier {
     final f = focusedExercise;
     if (f == null || workoutComplete) return false;
     final ex = exerciseOf(f);
-    return logRefusal(rowValues(f, currentRowOf(f, exercise: ex), exercise: ex)) == null;
+    return logRefusal(rowValues(f, currentRowOf(f, exercise: ex), exercise: ex), tracking: ex.tracking) == null;
   }
 
-  /// Why a set with [values] can't be logged, or null when it can: every
-  /// set needs a rep (v6's CHECK also takes a time or a distance, which the
-  /// workout doesn't log yet) and no negative weight.
-  static String? logRefusal(DraftSeed values) => values.reps <= 0
-      ? 'Reps must be at least 1.'
-      : values.weightKg < 0
-          ? 'Weight can\'t be negative.'
-          : null;
+  /// The most reps, kilograms and hold seconds a set logs (logging.md
+  /// §14.4); more is taken for a typo.
+  static const maxReps = 999;
+  static const maxWeightKg = 2000.0;
+  static const maxHoldSeconds = 10800;
+
+  /// Why a set with [values] can't be logged as [tracking] logs it, or null
+  /// when it can (logging.md §14.4): reps 1–[maxReps] and a weight of
+  /// 0–[maxWeightKg] for reps; a hold of 1 s to [maxHoldSeconds]; a run
+  /// needs a distance or a time, at most 1,000 km and a day.
+  static String? logRefusal(DraftSeed values, {ExerciseTracking tracking = ExerciseTracking.weightReps}) {
+    if (values.weightKg < 0) return 'Weight can\'t be negative.';
+    if (values.weightKg > maxWeightKg) return 'Weight can\'t be more than 2,000 kg.';
+    switch (tracking) {
+      case ExerciseTracking.weightReps || ExerciseTracking.bodyweight || ExerciseTracking.assisted:
+        if (values.reps <= 0) return 'Reps must be at least 1.';
+        if (values.reps > maxReps) return 'At most $maxReps reps.';
+      case ExerciseTracking.duration:
+        if (values.seconds <= 0) return 'Time must be at least 1 second.';
+        if (values.seconds > maxHoldSeconds) return 'A hold can be 3 hours at most.';
+      case ExerciseTracking.cardio:
+        if (values.seconds <= 0 && values.metres <= 0) return 'Enter a distance or a time.';
+        if (values.metres > ExerciseTracking.maxDistanceM) return 'A distance can be 1,000 km at most.';
+        if (values.seconds > ExerciseTracking.maxDurationSeconds) return 'A time can be 24 hours at most.';
+    }
+    return null;
+  }
 
   /// The rest after each set of [e], for this workout (the sheet's "Every
   /// set", box 1). Per-set values stay.
@@ -2489,6 +2573,7 @@ class ActiveSessionController extends ChangeNotifier {
   RemovedExercise? takeOutExercise(SessionExercise e) {
     final at = exercises.indexOf(e);
     if (at < 0) return null;
+    holds.cancel(e);
     final wasFocused = identical(focusedExercise, e);
     final partners = [
       for (final x in membersOf(e))
@@ -2900,16 +2985,23 @@ class ActiveSessionController extends ChangeNotifier {
     SessionExercise e, {
     int? reps,
     double? weight,
+    int? seconds,
+    double? metres,
     Exercise? exercise,
     SetRowKey? row,
   }) {
     final current = currentRowOf(e, exercise: exercise);
+    RowValues values(DraftSeed shown) => (
+          reps: reps ?? shown.reps,
+          weightKg: weight ?? shown.weightKg,
+          seconds: seconds ?? shown.seconds,
+          metres: metres ?? shown.metres,
+        );
     if (row != null && row != current) {
       // A value typed for a row that is no longer current (the dialog was
       // open while the focus moved): it still goes to that row.
       if (e.isLogged(row)) return;
-      final shown = rowValues(e, row, exercise: exercise);
-      e._edits[row] = (reps: reps ?? shown.reps, weightKg: weight ?? shown.weightKg);
+      e._edits[row] = values(rowValues(e, row, exercise: exercise));
       _editedByHand(e, row);
       _changed([e]);
       return;
@@ -2919,8 +3011,7 @@ class ActiveSessionController extends ChangeNotifier {
     // isn't current: an untouched row's fallback seed is read live (the
     // level's, which can change mid-workout), so the draft filled in at the
     // last reseed may be behind what the dock shows.
-    final shown = rowValues(e, current, exercise: exercise);
-    final next = (reps: reps ?? shown.reps, weightKg: weight ?? shown.weightKg);
+    final next = values(rowValues(e, current, exercise: exercise));
     e._edits[current] = next;
     _editedByHand(e, current);
     e
@@ -2934,7 +3025,12 @@ class ActiveSessionController extends ChangeNotifier {
   /// makes it current.
   void copyToRow(SessionExercise e, SetRowKey row, SetEntry entry, {Exercise? exercise}) {
     if (e.isLogged(row)) return;
-    e._edits[row] = (reps: entry.actualReps, weightKg: entry.actualWeight);
+    e._edits[row] = (
+      reps: entry.actualReps,
+      weightKg: entry.actualWeight,
+      seconds: entry.durationSeconds ?? 0,
+      metres: entry.distanceM ?? 0,
+    );
     _editedByHand(e, row);
     focusRow(e, row, exercise: exercise);
   }
@@ -2979,11 +3075,60 @@ class ActiveSessionController extends ChangeNotifier {
   LogOutcome? logRow(SessionExercise e, SetRowKey row, {Exercise? exercise}) =>
       _log(e, row, exercise ?? exerciseOf(e));
 
+  /// "Start 0:45 hold" (logging.md §14.2): times [e]'s current row against
+  /// the time it shows. Starting a hold while paused resumes the workout,
+  /// as logging does. Returns the row, or null when [e] has no row to do.
+  SetRowKey? startHold(SessionExercise e, {Exercise? exercise}) {
+    final ex = exercise ?? exerciseOf(e);
+    if (!_hasPending(e, ex)) return null;
+    final row = currentRowOf(e, exercise: ex);
+    final now = clock.now();
+    if (_timing.resume(now)) {
+      holds.resume(now);
+      _saveClock();
+    }
+    _timing.touch(now);
+    _undoableId = null;
+    holds.start(e, row, rowValues(e, row, exercise: ex).seconds);
+    _changed([e]);
+    return row;
+  }
+
+  /// Done on [e]'s running hold: the time held becomes its row's time,
+  /// for the caller to log (`logSet` with the row returned, which starts
+  /// the rest). Null when no hold runs on [e], or its row was logged
+  /// meanwhile.
+  SetRowKey? stopHold(SessionExercise e, {Exercise? exercise}) {
+    final run = holds.runOf(e);
+    if (run == null) return null;
+    final held = holds.stop(e)!;
+    if (e.isLogged(run.row)) return null;
+    updateDraft(e, seconds: held, exercise: exercise, row: run.row);
+    return run.row;
+  }
+
+  /// "+ Add weight" on a bodyweight set or a hold: its weight column and
+  /// stepper show on this card from now on.
+  void showAddedWeight(SessionExercise e) {
+    if (e.addedWeightShown) return;
+    e.addedWeightShown = true;
+    _changed([e]);
+  }
+
+  /// Drops [e]'s running hold without logging it.
+  void cancelHold(SessionExercise e) {
+    holds.cancel(e);
+    _changed([e]);
+  }
+
   LogOutcome? _log(SessionExercise e, SetRowKey row, Exercise ex) {
     if (_inFlight.contains(e) || _undoing.contains(e) || e.isLogged(row)) return null;
     final values = rowValues(e, row, exercise: ex);
-    final error = logRefusal(values);
+    final tracking = ex.tracking;
+    final error = logRefusal(values, tracking: tracking);
     if (error != null) return LogOutcome._(error: error, saved: Future.value(error));
+    // A hold running on this row is done: the set logs what it shows.
+    if (holds.isRunning(e, row)) holds.cancel(e);
     // Before the set goes in, so it is exactly what [previewRest] showed.
     final (:decision, :rotation) = _decideWith(e, row, ex);
 
@@ -2992,13 +3137,16 @@ class ActiveSessionController extends ChangeNotifier {
     final now = clock.now();
     // Logging while paused resumes the workout: the lifter is clearly back.
     final resumed = _timing.resume(now);
+    if (resumed) holds.resume(now);
     _timing.touch(now);
     final entry = SetEntry(
       id: _uuid.v4(),
       sessionId: _session.id,
       exerciseId: e.exercise.id,
-      actualReps: values.reps,
-      actualWeight: values.weightKg,
+      actualReps: tracking.usesReps ? values.reps : 0,
+      actualWeight: tracking.usesWeight ? values.weightKg : 0,
+      durationSeconds: tracking.usesDuration && values.seconds > 0 ? values.seconds : null,
+      distanceM: tracking.usesDistance && values.metres > 0 ? values.metres : null,
       setNumber: row.setNumber,
       side: row.side,
       setType: slot.type,
@@ -3189,9 +3337,19 @@ class ActiveSessionController extends ChangeNotifier {
     _recomputePrs(e);
     // Its values stay on the row, unless the row would show them anyway.
     final shown = rowValues(e, row);
-    final keep = shown.reps != entry.actualReps || (shown.weightKg - entry.actualWeight).abs() > 1e-9;
+    final keep = shown.reps != entry.actualReps ||
+        (shown.weightKg - entry.actualWeight).abs() > 1e-9 ||
+        shown.seconds != (entry.durationSeconds ?? 0) ||
+        (shown.metres - (entry.distanceM ?? 0)).abs() > 1e-9;
     final editBefore = e._edits[row];
-    if (keep) e._edits[row] = (reps: entry.actualReps, weightKg: entry.actualWeight);
+    if (keep) {
+      e._edits[row] = (
+        reps: entry.actualReps,
+        weightKg: entry.actualWeight,
+        seconds: entry.durationSeconds ?? 0,
+        metres: entry.distanceM ?? 0,
+      );
+    }
 
     final focusedBefore = focusedExercise;
     final (backTo, backRow) = _focusBefore.remove(entry.id) ?? (e, row);
@@ -3300,14 +3458,39 @@ class ActiveSessionController extends ChangeNotifier {
     if (i >= 0) e.sets[i] = change(e.sets[i]);
   }
 
-  /// Corrects a logged entry's reps and/or weight (kg). Shown at once; put
-  /// back if the write fails. Returns an error message, or null.
-  Future<String?> correctSet(SessionExercise e, String entryId, {int? reps, double? weightKg}) async {
-    if (reps != null && reps <= 0) return 'Reps must be at least 1.';
-    if (weightKg != null && weightKg < 0) return 'Weight can\'t be negative.';
+  /// Corrects a logged entry's reps, weight (kg), time (s) and/or distance
+  /// (m), checked as its exercise logs them ([logRefusal]). Shown at once;
+  /// put back if the write fails. Returns an error message, or null.
+  Future<String?> correctSet(SessionExercise e, String entryId,
+      {int? reps, double? weightKg, int? seconds, double? metres}) async {
     final before = e.sets.where((s) => s.id == entryId).firstOrNull;
     if (before == null) return null;
-    _replace(e, entryId, (s) => s.copyWith(actualReps: reps, actualWeight: weightKg));
+    final ex = exerciseOf(e);
+    final checked = DraftSeed(
+      reps: reps ?? before.actualReps,
+      weightKg: weightKg ?? before.actualWeight,
+      seconds: seconds ?? before.durationSeconds ?? 0,
+      metres: metres ?? before.distanceM ?? 0,
+      source: PrefillSource.userEdit,
+    );
+    // A set logged before its exercise's tracking changed is checked by
+    // what it holds.
+    final tracking = before.actualReps > 0 && !ex.tracking.usesReps
+        ? ExerciseTracking.weightReps
+        : before.actualReps == 0 && ex.tracking.usesReps
+            ? ((before.distanceM ?? 0) > 0 ? ExerciseTracking.cardio : ExerciseTracking.duration)
+            : ex.tracking;
+    final error = logRefusal(checked, tracking: tracking);
+    if (error != null) return error;
+    _replace(
+        e,
+        entryId,
+        (s) => s.copyWith(
+              actualReps: reps,
+              actualWeight: weightKg,
+              durationSeconds: seconds == null ? null : () => seconds > 0 ? seconds : null,
+              distanceM: metres == null ? null : () => metres > 0 ? metres : null,
+            ));
     _recomputePrs(e);
     _reseed(e);
     _changed([e]);
@@ -3318,8 +3501,15 @@ class ActiveSessionController extends ChangeNotifier {
       });
       return null;
     } catch (_) {
-      _replace(e, entryId,
-          (s) => s.copyWith(actualReps: before.actualReps, actualWeight: before.actualWeight));
+      _replace(
+          e,
+          entryId,
+          (s) => s.copyWith(
+                actualReps: before.actualReps,
+                actualWeight: before.actualWeight,
+                durationSeconds: () => before.durationSeconds,
+                distanceM: () => before.distanceM,
+              ));
       _recomputePrs(e);
       _reseed(e);
       _changed([e]);
@@ -3377,6 +3567,8 @@ class ActiveSessionController extends ChangeNotifier {
   /// 1..n. Pass the result to [restoreSet] to undo. Null when there is no
   /// such row.
   RemovedSet? removeSet(SessionExercise e, int setNumber) {
+    // The rows move up: a hold on this card is dropped rather than moved.
+    holds.cancel(e);
     if (setNumber < 1 || setNumber > e.rowCount) return null;
     e.rowToken(setNumber);
     final removed = [for (final s in e.sets) if (s.setNumber == setNumber) s];
@@ -3611,7 +3803,9 @@ class ActiveSessionController extends ChangeNotifier {
   /// Pauses the workout: its clock stops until [resumeFromPause], or until
   /// the next set is logged. Does nothing when already paused or closed.
   void pause() {
-    if (_closed || !_timing.pause(clock.now())) return;
+    final now = clock.now();
+    if (_closed || !_timing.pause(now)) return;
+    holds.pause(now);
     _saveClock();
     _changed(const []);
   }
@@ -3619,7 +3813,9 @@ class ActiveSessionController extends ChangeNotifier {
   /// Ends the pause: the paused time stays out of the workout's length.
   /// Does nothing when not paused.
   void resumeFromPause() {
-    if (_closed || !_timing.resume(clock.now())) return;
+    final now = clock.now();
+    if (_closed || !_timing.resume(now)) return;
+    holds.resume(now);
     _saveClock();
     _changed(const []);
   }
@@ -3716,6 +3912,7 @@ class ActiveSessionController extends ChangeNotifier {
   /// read it as that. A routine item's card keeps the item's.
   Future<bool> finish({int? lengthSeconds}) async {
     if (_closed) return false;
+    holds.cancelAll();
     // A set still being written decides whether there is anything to save.
     await _settle();
     // An exercise taken out, its Undo still up: its sets aren't saved.
@@ -3823,6 +4020,7 @@ class ActiveSessionController extends ChangeNotifier {
   /// Deletes the workout and its sets. Throws if the write fails.
   Future<void> discard() async {
     if (_closed) return;
+    holds.cancelAll();
     await _settle();
     // Their sets go with the workout's.
     _removals.clear();
@@ -3844,6 +4042,7 @@ class ActiveSessionController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    holds.dispose();
     super.dispose();
   }
 }

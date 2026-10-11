@@ -69,7 +69,10 @@ void main() {
     await helper.db.insert('routines', routine.toMap());
   });
 
-  tearDown(() => TimedSets.enabled = false);
+  // These tests were written with timed sets off, as v6 shipped before
+  // p8b; those about time turn it on.
+  setUp(() => TimedSets.enabled = false);
+  tearDown(() => TimedSets.enabled = true);
 
   DraftSeed fresh(Exercise e, WeightUnit unit) =>
       TrainingDefaults.freeformDraft(level: ExperienceLevel.beginner, exercise: e, unit: unit);
@@ -182,10 +185,11 @@ void main() {
         layouts: SessionLayoutStore(prefs),
       );
       final plank = c.exercises.single;
-      expect(c.nextUpLoggable, isFalse, reason: 'a hold planned by time: 0 reps, not loggable yet');
+      expect(c.nextUpLabel(WeightUnit.kg), 'Plank · Set 1 · 0:45');
+      expect(c.nextUpLoggable, isTrue, reason: 'a hold planned by time logs its time (any TimedSets: p8b)');
       expect(c.switchExercise(plank, library['fedb-Crunches']!), isNull);
       final crunches = c.exercises.single;
-      expect(c.nextUpLabel(WeightUnit.kg), 'Crunches · Set 1 · 10 × 0 kg');
+      expect(c.nextUpLabel(WeightUnit.kg), 'Crunches · Set 1 · 10 reps', reason: 'bodyweight reps, as the table shows them');
       expect(c.nextUpLoggable, isTrue, reason: 'Complete set is offered on the lock screen again');
       final outcome = c.logNext(crunches)!;
       expect(await outcome.saved, isNull);

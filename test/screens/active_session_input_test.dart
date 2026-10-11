@@ -3,26 +3,32 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
+import 'package:workout_tracker/widgets/session/set_keypad.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
-import '../support/typing.dart';
 
 void main() {
   // Real glyph widths, for the layout check at the end.
   setUpAll(loadAppFonts);
 
-  testWidgets('weight dialog: typing 60 gives 60', (tester) async {
+  /// A key of the workout's keypad.
+  Finder key(String label) => find.descendant(of: find.byType(SetKeypad), matching: find.text(label));
+
+  testWidgets('keypad: typing 60 replaces the weight, Hide keeps it', (tester) async {
     final s = await pumpSession(tester); // Back Squat 3 × 5 at 100 kg
     await tester.tap(find.bySemanticsLabel('Weight'));
     await tester.pumpAndSettle();
-    expect(find.text('Weight'), findsOneWidget);
-    expect(fieldValue(tester).text, '100');
+    expect(find.byType(SetKeypad), findsOneWidget);
+    expect(find.bySemanticsLabel('Weight (kg)'), findsOneWidget, reason: 'the field being typed into');
 
-    await typeKeys(tester, '60');
-    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.tap(key('6'));
+    await tester.tap(key('0'));
+    await tester.pump();
+    expect(key('60▏'), findsOneWidget, reason: 'the first key replaces 100, never 1006');
+    await tester.tap(find.bySemanticsLabel('Hide keypad'));
     await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(SetKeypad), findsNothing);
     expect(s.controller.exercises.single.draftWeight, 60);
     expect(find.text('60'), findsNWidgets(2), reason: 'the dock and the current row');
 
@@ -32,26 +38,45 @@ void main() {
     expect(stored.single.actualWeight, 60);
   });
 
-  testWidgets('reps are tappable too', (tester) async {
+  testWidgets('keypad: Next goes from the weight to the reps, then to the next set', (tester) async {
     final s = await pumpSession(tester);
-    await tester.tap(find.bySemanticsLabel('Reps'));
+    final squat = s.controller.exercises.single;
+    await tester.tap(find.bySemanticsLabel('Weight'));
     await tester.pumpAndSettle();
-    expect(find.text('Reps'), findsWidgets);
-    expect(fieldValue(tester).selection.textInside(fieldValue(tester).text), '5');
-
-    await typeKeys(tester, '8');
-    await tester.tap(find.text('Set'));
+    await tester.tap(key('Next'));
     await tester.pumpAndSettle();
-    expect(s.controller.exercises.single.draftReps, 8);
+    await tester.tap(key('8'));
+    await tester.tap(key('Next'));
+    await tester.pumpAndSettle();
+    expect(squat.editOf((setNumber: 1, side: null))?.reps, 8, reason: 'set 1 keeps its 8 reps');
+    expect(s.controller.currentRowOf(squat).setNumber, 2, reason: 'Next moved on to set 2');
+    await tester.tap(find.bySemanticsLabel('Plus 2.5 kg'));
+    await tester.pumpAndSettle();
+    expect(s.controller.rowValues(squat, (setNumber: 2, side: null)).weightKg, 102.5, reason: '± steps the field');
+    await tester.tap(find.bySemanticsLabel('Hide keypad'));
+    await tester.pumpAndSettle();
+    expect(squat.draftReps, 5, reason: "set 2's own reps");
   });
 
-  testWidgets('confirming an unchanged weight in lb does not drift', (tester) async {
+  testWidgets('keypad: an untouched weight in lb does not drift', (tester) async {
     final s = await pumpSession(tester, prefs: {'settings.unit': 'lb'});
     await tester.tap(find.bySemanticsLabel('Weight'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Set'));
+    await tester.tap(find.bySemanticsLabel('Hide keypad'));
     await tester.pumpAndSettle();
     expect(s.controller.exercises.single.draftWeight, 100, reason: 'still exactly 100 kg');
+  });
+
+  testWidgets('keypad: 0 reps is refused with a message and the value stays', (tester) async {
+    final s = await pumpSession(tester);
+    await tester.tap(find.bySemanticsLabel('Reps'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('0'));
+    await tester.tap(key('Next'));
+    await tester.pumpAndSettle();
+    expect(find.text('At least 1 rep'), findsOneWidget);
+    expect(find.byType(SetKeypad), findsOneWidget, reason: 'it stays open to retype');
+    expect(s.controller.exercises.single.draftReps, 5);
   });
 
   testWidgets('stepper, timer and rest-chip targets are at least 48 dp', (tester) async {
@@ -176,7 +201,7 @@ void main() {
 
     tester.semantics.tap(reps);
     await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsOneWidget, reason: 'double tap opens the dialog');
+    expect(find.byType(SetKeypad), findsOneWidget, reason: 'double tap opens the keypad');
     semantics.dispose();
   });
 
