@@ -12283,3 +12283,9 @@ minimised on the device (widget tests cover them; manual-steps.md, "UX round 2")
 
 - Both branches started from merged-p7ab. Conflicts: `lib/state/live_workout.dart` (dispose: the Live Activity's card helper and the workout-in-progress bar's change notifier are both disposed), `test/support/harness.dart` (the card's kept button taps are wired before the prune, as in `main.dart`, and the prune keeps both a workout the lock screen waits for and one with exercises put together), and both docs (the la sections first, then UX round 2's).
 - The workout-in-progress bar and the Live Activity follow the same `LiveWorkout` (kept / on screen), so a minimised empty workout (now kept) also keeps its lock-screen card.
+
+## After UX round 2: Add at both ends, and "Exercises" (owner, 12 Oct)
+
+- **Add exercise at both ends.** UX round 2's "one home per action" removed the button at the end of the workout's list and under the routine builder's last card, keeping only the top "+". The owner's round 1 ask was "not only at the bottom", i.e. both. Both screens now have the top "+" and, under the last card, a button with the same name ("Add exercise" in the workout, "Add exercises" in the builder). The rule from round 2 still holds for what confused the owner: different controls with different names doing the same thing on one screen. The builder's bottom button scrolls the first exercise picked into view, as the "+" does.
+- **"Exercises" everywhere.** The drawer row and the library screen's title said "Exercise library" while the Routines tab's page says "Exercises"; both now say "Exercises".
+- Kept as is (owner agreed): the workout-in-progress bar stays hidden on Settings, which is pushed over the tabs; Back returns to the bar.

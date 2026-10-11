@@ -72,8 +72,8 @@ class ActiveSessionScreen extends StatefulWidget {
   /// workout's one way to add then (for tests).
   static const addHeaderKey = ValueKey('workout-add-header');
 
-  /// "Add exercise" at the end of a routine's list, only where the header
-  /// has no room for its "+" (for tests).
+  /// "Add exercise" at the end of the list, beside the header's "+" (for
+  /// tests).
   static const addEndKey = ValueKey('workout-add-end');
 
   /// "Add exercise" above a freeform workout's first card, only where the
@@ -1082,11 +1082,10 @@ class _ExerciseListState extends State<_ExerciseList> {
         else ...[
           // Two exercise cards side by side on tablets.
           AdaptiveColumns(minItemWidth: 420, maxColumns: 2, runSpacing: 0, children: _cards),
-          // One way to add (owner feedback, UX round 2): the header's "+",
-          // in reach however far the list is scrolled; this button only
-          // where the header has no room for it, so the end of a routine's
-          // list is its home there (a freeform workout's is the top).
-          if (!roomInHeader && !c.isFreeform) _AddExerciseButton(onPressed: widget.onAddExercise),
+          // Add at both ends (owner, after UX round 2): the header's "+"
+          // for the top, and this button where the thumb is after the last
+          // exercise (H11), the same name for the same action.
+          _AddExerciseButton(onPressed: widget.onAddExercise),
         ],
         // The workout's own note (H12), under the exercises, out of the way
         // of the logging.
@@ -1170,8 +1169,8 @@ enum _AlertsSlot {
   gone,
 }
 
-/// Hevy's accent "+ Add exercise" at the end of a routine's list (H11),
-/// where the header has no room for its "+".
+/// Hevy's accent "+ Add exercise" at the end of the list (H11), with the
+/// header's "+" at the top (owner feedback: both ends).
 class _AddExerciseButton extends StatelessWidget {
   const _AddExerciseButton({required this.onPressed});
   final VoidCallback onPressed;

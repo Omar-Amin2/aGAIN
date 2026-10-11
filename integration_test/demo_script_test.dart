@@ -159,7 +159,7 @@ void main() {
 
     await _step('Open drawer: Drawer + ListTile, CircleAvatar header', () async {
       await _openDrawer();
-      for (final t in ['Progress photos', 'Exercise library', 'Settings', 'About & licences']) {
+      for (final t in ['Progress photos', 'Exercises', 'Settings', 'About & licences']) {
         expect(find.widgetWithText(ListTile, t), findsOneWidget);
       }
       await _back();

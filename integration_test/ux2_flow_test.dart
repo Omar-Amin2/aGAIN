@@ -449,25 +449,26 @@ Future<void> _pass(String mode) async {
     await _toTop();
   });
 
-  await _step('$mode: the builder: the bar\'s "+" is its one Add', () async {
+  await _step('$mode: the builder: the bar\'s "+" and the same Add under the list', () async {
     await _tap(find.descendant(of: _routineCard(_push), matching: find.text(_push)));
     await _waitFor(find.byType(RoutineBuilderScreen));
     await _settle();
     expect(find.text('Edit routine'), findsOneWidget);
     expect(find.byKey(RoutineBuilderScreen.addKey), findsOneWidget);
     expect(find.byKey(RoutineBuilderScreen.addEmptyKey, skipOffstage: false), findsNothing);
-    // Nothing beside "Exercises (n)" any more, nor under the list.
+    // Nothing beside "Exercises (n)"; under the last card, "Add exercises"
+    // (owner: both ends, one name).
     final builder = find.byType(RoutineBuilderScreen);
-    Finder addText() => find.descendant(of: builder, matching: find.text('Add exercises', skipOffstage: false));
     expect(find.descendant(of: builder, matching: find.textContaining('Exercises (')), findsOneWidget);
-    expect(addText(), findsNothing);
     await _shot('${mode}_10_builder_one_add');
     final list = find.descendant(of: find.byKey(RoutineBuilderScreen.listKey), matching: find.byType(Scrollable)).first;
-    for (var i = 0; i < 4; i++) {
+    final end = find.byKey(RoutineBuilderScreen.addEndKey);
+    for (var i = 0; i < 6 && end.hitTestable().evaluate().isEmpty; i++) {
       await _t.drag(list, const Offset(0, -1500));
       await _settle(const Duration(milliseconds: 300));
-      expect(addText(), findsNothing, reason: 'nothing under the list');
     }
+    expect(end.hitTestable(), findsOneWidget, reason: 'under the last card');
+    expect(find.descendant(of: end, matching: find.text('Add exercises')), findsOneWidget);
     expect(find.byKey(RoutineBuilderScreen.addKey), findsOneWidget, reason: 'in reach from the end');
     await _shot('${mode}_10b_builder_list_end');
     await _back();
@@ -516,7 +517,7 @@ Future<void> _pass(String mode) async {
   // ---------------------------------------------------------------- ux2-b
 
   late String pushId;
-  await _step('$mode: a workout from Routines: the header\'s "+" is its one Add', () async {
+  await _step('$mode: a workout from Routines: the header\'s "+" and the list end\'s Add', () async {
     await _tab('Routines');
     await _toTop();
     await _tap(find.descendant(of: _routineCard(_push), matching: find.text('Start workout')));
@@ -524,10 +525,17 @@ Future<void> _pass(String mode) async {
     await _settle(const Duration(seconds: 1));
     pushId = _c.session.id;
     expect(find.byKey(ActiveSessionScreen.addHeaderKey), findsOneWidget);
-    expect(find.byKey(ActiveSessionScreen.addEndKey, skipOffstage: false), findsNothing);
     expect(find.byKey(ActiveSessionScreen.addTopKey, skipOffstage: false), findsNothing);
     expect(_c.hasEntries, isFalse);
     await _shot('${mode}_14_workout_header_add');
+    // Add at both ends (owner): the same "Add exercise" under the last card.
+    final scroll = find.descendant(of: find.byType(ActiveSessionScreen), matching: find.byType(Scrollable)).first;
+    final end = find.byKey(ActiveSessionScreen.addEndKey);
+    await _t.scrollUntilVisible(end, 500, scrollable: scroll);
+    await _settle();
+    expect(end.hitTestable(), findsOneWidget, reason: 'under the last card');
+    _t.state<ScrollableState>(scroll).position.jumpTo(0);
+    await _settle();
   });
 
   await _step('$mode: the chevron with nothing logged keeps it: the bar on Routines', () async {
@@ -665,7 +673,7 @@ Future<void> _pass(String mode) async {
     await _settle();
   });
 
-  await _step('$mode: a freeform workout: one Add, minimised, discarded from the bar for good', () async {
+  await _step('$mode: a freeform workout: the + and the list end\'s Add, minimised, discarded from the bar for good', () async {
     await _tab('Home');
     final home = find.descendant(of: find.byType(HomeScreen), matching: find.byType(Scrollable)).first;
     await _t.scrollUntilVisible(find.text(kStartFreeformLabel), 200, scrollable: home);
@@ -678,9 +686,9 @@ Future<void> _pass(String mode) async {
     await _settle(const Duration(seconds: 1));
     final id = _c.session.id;
     expect(_c.isFreeform, isTrue);
-    // No line above its first card, no button at the end: the header's "+".
+    // No line above its first card; the header's "+" and the list end's.
     expect(find.byKey(ActiveSessionScreen.addTopKey, skipOffstage: false), findsNothing);
-    expect(find.byKey(ActiveSessionScreen.addEndKey, skipOffstage: false), findsNothing);
+    expect(find.byKey(ActiveSessionScreen.addEndKey, skipOffstage: false), findsOneWidget);
     expect(find.byKey(ActiveSessionScreen.addHeaderKey), findsOneWidget);
     await _shot('${mode}_27_freeform_one_add');
     await _minimise();

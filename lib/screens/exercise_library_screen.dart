@@ -127,7 +127,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
   Widget _screen(BuildContext context) {
     return GlassScaffold(
       appBar: AppBar(
-        title: Text(widget.pickMode ? widget.title ?? 'Add exercises' : 'Exercise library'),
+        title: Text(widget.pickMode ? widget.title ?? 'Add exercises' : 'Exercises'),
         actions: [
           IconButton(
             icon: Icon(AppIcons.add),

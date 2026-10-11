@@ -169,7 +169,7 @@ void main() {
       final drawer = find.byType(Drawer);
       expect(find.descendant(of: drawer, matching: find.byType(CircleAvatar)), findsWidgets);
       expect(find.descendant(of: drawer, matching: find.text(testLifterName)), findsOneWidget);
-      for (final item in ['Exercise library', 'RPE guide', 'Settings', 'About & licences']) {
+      for (final item in ['Exercises', 'RPE guide', 'Settings', 'About & licences']) {
         expect(find.descendant(of: drawer, matching: find.widgetWithText(ListTile, item)),
             findsOneWidget, reason: item);
       }
@@ -213,10 +213,10 @@ void main() {
       expect(shownTab(tester), 0);
     });
 
-    testWidgets('Exercise library shows the Routines tab on its Exercises page', (tester) async {
+    testWidgets('Exercises shows the Routines tab on its Exercises page', (tester) async {
       await pumpApp(tester);
       await openDrawer(tester);
-      await tester.tap(find.text('Exercise library'));
+      await tester.tap(find.descendant(of: find.byType(Drawer), matching: find.text('Exercises')));
       await tester.pumpAndSettle();
       expect(find.byType(MainDrawer), findsNothing);
       expect(shownTab(tester), AppTab.routines.index);

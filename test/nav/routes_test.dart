@@ -162,7 +162,7 @@ void main() {
       await pumpApp(tester);
       unawaited(navigator(tester).pushNamed(AppRoutes.library));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(AppBar, 'Exercise library'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Exercises'), findsOneWidget);
       expect(find.text('Select exercises'), findsNothing);
     });
   });
