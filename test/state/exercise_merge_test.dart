@@ -95,21 +95,27 @@ void main() {
     final result = await library.mergeCustom('mine', 'seed-bench-press');
 
     expect(result.sets, 7, reason: '3 in the shared workout, 3 alone, 1 in Recently deleted');
-    // Numbered after the other exercise's in the workout that had both;
-    // the left and right of one set stay a pair.
-    expect(await setsOf('both', 'seed-bench-press'),
-        ['b1#1', 'b2#2', 'm1l#3', 'm1r#3', 'm2#4']);
+    // In the workout that had both: two cards of the one exercise (P7, the
+    // same exercise twice), each with its own sets and numbers, in the
+    // order they were done; the left and right of one set stay a pair.
+    final both = await db.query('set_entries',
+        where: "session_id = 'both'", orderBy: 'occurrence, set_number, side');
+    expect([for (final r in both) '${r['id']}#${r['set_number']}@${r['occurrence']}'],
+        ['b1#1@0', 'b2#2@0', 'm1l#1@1', 'm1r#1@1', 'm2#2@1']);
+    expect(both.map((r) => r['exercise_id']), everyElement('seed-bench-press'));
     expect(await setsOf('alone', 'seed-bench-press'), ['a1#1', 'a2#2', 'a3#3']);
     expect(await setsOf('binned', 'seed-bench-press'), ['d1#1']);
     expect(await db.query('set_entries', where: "exercise_id = 'mine'"), isEmpty);
 
-    // One slot per routine: dropped where both were, the order closed up.
+    // Where a routine had both, it keeps both items, now two copies of the
+    // one exercise in their places (a routine can plan it twice, P7).
     final push = await db.query('routine_exercises',
         where: "routine_id = 'push'", orderBy: 'order_in_routine');
-    expect([for (final r in push) '${r['id']}@${r['order_in_routine']}'], ['p0@0', 'p2@1']);
+    expect([for (final r in push) '${r['id']}@${r['order_in_routine']}:${r['exercise_id']}'],
+        ['p0@0:seed-bench-press', 'p1@1:seed-bench-press', 'p2@2:seed-overhead-press']);
     final chest = await db.query('routine_exercises', where: "routine_id = 'chest'");
     expect(chest.single['exercise_id'], 'seed-bench-press');
-    expect(result.routineItems, 1);
+    expect(result.routineItems, 2);
 
     expect((await db.query('goals')).single['target_exercise_id'], 'seed-bench-press');
     expect(result.goals, 1);
@@ -129,6 +135,25 @@ void main() {
     expect(library.find('mine'), isNull);
     expect(await db.query('exercises', where: "id = 'mine'"), isEmpty);
     expect(await db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
+  });
+
+  test("in a workout with both, the cards go in the order they were done, each numbered from 1", () async {
+    await seed();
+    // The duplicate was done first there, a second Bench card after.
+    Future<void> logged(String id, int minute) =>
+        db.update('set_entries', {'logged_at': DateTime(2026, 10, 1, 18, minute).millisecondsSinceEpoch},
+            where: 'id = ?', whereArgs: [id]);
+    await db.insert('set_entries', {
+      'id': 'b3', 'session_id': 'both', 'exercise_id': 'seed-bench-press', 'actual_reps': 8,
+      'actual_weight': 60, 'set_number': 1, 'occurrence': 1,
+    });
+    for (final (id, minute) in [('m1l', 0), ('m1r', 1), ('m2', 3), ('b1', 10), ('b2', 12), ('b3', 20)]) {
+      await logged(id, minute);
+    }
+    await library.mergeCustom('mine', 'seed-bench-press');
+    final rows = await db.query('set_entries', where: "session_id = 'both'", orderBy: 'occurrence, set_number');
+    expect([for (final r in rows) '${r['id']}@${r['occurrence']}'],
+        ['m1l@0', 'm1r@0', 'm2@0', 'b1@1', 'b2@1', 'b3@2']);
   });
 
   test('the duplicate\'s notes and photo give way to the kept exercise\'s own', () async {

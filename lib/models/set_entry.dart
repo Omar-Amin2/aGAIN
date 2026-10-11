@@ -2,6 +2,12 @@ import 'exercise.dart';
 import 'experience_level.dart';
 import 'set_type.dart';
 
+/// One exercise card of a workout: its exercise and which card of that
+/// exercise it is ([SetEntry.occurrence], 0 for the first). The same
+/// exercise can be in a workout twice (P7), so a card, its sets, its table
+/// and its "last time" go by both.
+typedef CardKey = ({String exerciseId, int occurrence});
+
 class SetEntry {
   const SetEntry({
     required this.id,
@@ -48,9 +54,13 @@ class SetEntry {
   /// when missing; sets from before v4 have their session's start.
   final DateTime? loggedAt;
 
-  /// Which card of this exercise in the session: 0 for the first. Always 0
-  /// until an exercise can appear twice in one workout.
+  /// Which card of this exercise in the session: 0 for the first, 1 for the
+  /// second (the same exercise twice, P7). Each card numbers its sets from
+  /// 1.
   final int occurrence;
+
+  /// The card it was logged on ([CardKey]).
+  CardKey get card => (exerciseId: exerciseId, occurrence: occurrence);
 
   /// The superset it was logged in (0, 1, 2… within its workout); null
   /// for a straight set.

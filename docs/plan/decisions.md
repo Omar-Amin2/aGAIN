@@ -10857,3 +10857,468 @@ each looked over: no clipping, overflow or unreadable text.
 `onboarding_flow_test`, `rest_flow_test`, `p7_rest_flow_test`, `session_perf_test`; and every
 manual-steps.md check that needs a 360 dp Android, VoiceOver / TalkBack, the largest text or a
 licensed demo pack. The iPhone 17 Pro was shut down afterwards.
+
+## P7 (rest, part 3), chunk p7a-occurrence-cards-and-notes: the same exercise twice, workout notes, a past workout
+
+The first chunk of P7's last part (roadmap §2's P7 row: "the same exercise twice in a session
+(cards keyed by occurrence)"; hevy-reference §2.10–2.11, H12, H13, H19). No schema change: v6's
+`set_entries.occurrence` (since v4) and `workout_sessions.notes` (since v5) carry it all.
+Supersets and their rest are the next chunks'.
+
+**A card is (exercise, occurrence).**
+- `CardKey` (`set_entry.dart`, `({String exerciseId, int occurrence})`) with `SetEntry.card`,
+  `SessionExercise.occurrence` / `card` and `PlannedExercise.occurrence` / `card`. Every set is
+  logged with its card's occurrence; each card numbers its sets from 1, as imports already did.
+- **Which card:** a routine item's is its place among the routine's items of that exercise, in
+  routine order (`RoutineExercise.occurrences`, counted per routine and exercise: the exercise
+  page plans the items of every routine at once, which a first version miscounted and its test
+  caught). A card added takes the first occurrence its exercise has free, counting the cards
+  taken out whose Undo is still up, so Undo always puts a card back on its own sets; one switched
+  in by Replace exercise the same. **Not renumbered at the finish:** the occurrence is the item's
+  card, so two Bench cards dragged past each other keep their own histories. Known limit,
+  accepted: saving an order change that swaps two copies of one exercise in the routine swaps
+  which card's history each copy reads next time (the occurrence follows routine order).
+- **Resume:** sets find their card by `CardKey`, so two cards come back as two, with or without
+  the kept tables. Each routine item keeps the card the tables kept for it
+  (`_itemOccurrences`); the others take the first free in routine order. A routine workout's
+  tables are now kept from its start (and a past workout's, below): without them, an item added
+  to the routine in the builder while the workout was open would have taken the first item's
+  sets. Tables from before this build have no `occ`; two items of one exercise there both read
+  as card 0 and are told apart by routine order.
+- **Kept keys:** the layout's `occ` is written only for a second card, so a layout without one
+  reads as before; the rest edits go by `exercise:<id>#<occ>` (the brief's key), and a first
+  card still reads the `exercise:<id>` a build before this one wrote (`SessionRestPlan.planFor`:
+  a workout left open across the update keeps its rest edits).
+- **Pickers:** `alreadyAdded` keeps its meaning (shown, "Added", not pickable: Replace exercise,
+  which stays strict, never to an exercise in the workout). The workout's and the builder's Add
+  exercise pass the new `added` instead: those rows get an "Added" pill (a tick and the word,
+  `accentText`, never colour alone) and keep their checkbox, as Hevy's picker does.
+  `ActiveSessionController.addExercise` adds an exercise already in the workout as a new card and
+  returns it (the screen used to look the card up by exercise id).
+- **PREVIOUS and prefill, card by card:** card k reads the newest workout (the routine's first,
+  then anywhere) that had card k of the exercise (`PreviousPerformance.forExercise(id,
+  occurrence:)`). No fallback to the first card: a second card's numbers are not the first's
+  (a back-off is not the top set); without its own last time it prefills from the last value
+  anywhere, then the level's defaults. **Changed on purpose:** an imported workout's two cards no
+  longer read as one table for PREVIOUS (`previous_performance_test`).
+- **Progression** reads each item's own card when the routine has its exercise more than once
+  (`SessionPlanner.plan`): the back-off item progresses on the back-off sets. With the exercise
+  once it reads every card of it as one table, as before (`numberedAsOneCard`, kept for this),
+  so an import's second card still counts as more sets. "Next time" lists each copy done today
+  (it skipped a second copy, whose sets were the first's).
+- **Records are the exercise's:** `_recomputePrs` replays every card of the exercise in log
+  order, so a second card's set no heavier than the first card's is no record; a card added next
+  to one whose records are known takes them at once instead of reading them again.
+- **Score and change set by card:** `WorkoutScore.doneWorkingSets` counts per card (two cards'
+  set 1s are two sets) and each item scores on its own card; `RoutineChangeSet.compute` matches
+  each item to its card (and those switched in for it), so a set added on the second Bench card
+  changes only the second item. A card the routine has no item for (a second card of an exercise
+  the routine has once) is offered as an addition (`added:<id>#<occ>`), and `apply` skips one
+  whose card the routine has an item for by now. The order change gives every item its place
+  (only the first copy had one).
+- **Save as routine** makes one item per card (it made one item with both cards' sets), as the
+  importer's routines from titles do, so the routine's workout has both cards again; **Repeat
+  workout** starts one card per card (`RoutineChangeSet.cardsInOrder`). Both changed on purpose
+  (`routine_change_set_test`, `session_detail_actions_test`, `active_session_finish_test`).
+- **Undo of Remove exercise** with the same exercise added again since: the card comes back
+  beside it (it used to give way, or be refused with sets logged). The re-added card took the
+  next occurrence, so each keeps its sets (`active_session_layout_test` rewritten).
+- History: a set deleted renumbers its own card only (`HistoryStore.deleteSet`); the workout's
+  sheet shows one block per card, in the order they were done; the exercise page's History
+  numbers a second card's sets on from the first's.
+- **ProgramInstaller stays strict** (no exercise twice in a starter day): a template planning a
+  lift twice is a template's mistake, and the lifter's own routines can now.
+
+**Workout notes (H12, H13).**
+- `SessionRepository.updateNotes` (trimmed, blank stored as none: `cleanNotes`),
+  `HistoryStore.updateNotes`, and the controller's `notes` / `setNotes` (shown at once; a failed
+  write puts back what was there, unless a newer note has taken its place). They are in the
+  workout's row, so a resume, the finish, a backup and its restore, and our CSV export (its
+  `workout_notes`) carry them with nothing more.
+- `lib/widgets/workout_notes.dart`: `showWorkoutNotesSheet` (one field through `showGlassSheet`,
+  so it has the X; Done saves and closes, a failure stays in the sheet with its reason; the X, a
+  drag or the dimmed screen save what was typed too, a failure told in a snackbar; notes cleared
+  come back with Undo through `showUndoSnack`, or the caller's own banner) and
+  `WorkoutNotesTile` ("Add workout note", or the notes under "Notes" with Edit).
+- **Where:** at the bottom of the workout's list, under Add exercise and above Workout settings
+  and Discard (H11's end of the list: no set row lost, §7.6's budget unchanged); on the summary
+  under duration · sets · volume (H13's save page has it); in History's workout, editable on a
+  finished one, selectable, a cleared note's Undo in the sheet's `UndoBannerSlot` (a snackbar
+  would sit under the sheet). The read-only `_WorkoutNotes` it replaces showed an import's notes;
+  those show the same way, now with Edit.
+- The exercise's sticky note stays the card's, and the notes sheet says the workout's note is
+  "Only for this workout".
+
+**"Log a past workout" (H19).**
+- An empty past day of History's calendar is a button ("Friday, October 3, no workout", hint
+  "log a past workout") opening a sheet with the day and "Log a past workout"; today and the
+  days to come stay out of the semantics tree as before. Judgement call: thirty past days now
+  read as buttons to a screen reader, the price of reaching the feature there (a date picker
+  button above the calendar was the alternative; Hevy's pattern is the day).
+- `startWorkout(loggedFor:)` starts a freeform workout with `ActiveSessionController.loggedFor`
+  (a date). It is done now like any other ("Workout on Oct 3" in the header; while it is empty,
+  "Past workout" and "It's saved on Friday, October 3 when you finish"), its day kept with its tables
+  (`SessionPlan.loggedFor`, `for: y-m-d`), so a workout reopened after the app was closed still
+  goes there. **Dated at finish:** `finish` saves it, then `updateTiming` moves it to that day at
+  the time of day it was started (`movedSessionStart`, History's Change date, moved to
+  `utils/date_grouping.dart` for the controller), its sets with it. If the move fails, `finish`
+  throws and the workout stays open, so Finish again saves it on its day (finishing twice is
+  safe). Its length is the time spent logging it; Duration's "Started at" sets another, as for
+  any workout.
+
+**Tests changed on purpose (none deleted):** `active_session_finish_test` (an id twice in
+`freeExercises` is two cards), `active_session_layout_test` (Undo beside a re-added card),
+`previous_performance_test` (card by card, with an older workout's third card),
+`routine_change_set_test` (Save as routine: two items; the same exercise twice renamed for
+cards), `working_set_rules_test` (`doneWorkingSets` by card), `session_detail_actions_test`
+(Repeat: two cards), `next_time_test` (renamed), `workout_in_shell_test` (an open routine
+workout's exercises are held until it is finished: its tables are kept from the start),
+`history_change_date_test` (`movedSessionStart`'s new import). The harness: `discardFromList`
+removes a snackbar still up before tapping (the note row put the end of the list under it),
+`FlakySessionRepository.failNotes`.
+
+**Tests added (33).**
+- `test/services/same_exercise_twice_test.dart` (13): two Bench cards logged, kept (rest edit
+  `exercise:<id>#1`), resumed with and without the tables, logged on after the resume, finished,
+  exported in full and re-imported on another phone as two cards; PREVIOUS and prefill per card
+  (Repeat, a routine with Bench twice, a third card with none); records across cards; Remove
+  exercise's Undo beside a re-added card; an item keeping its card when the routine gained the
+  exercise meanwhile; a set added on the second card changing only the second item (with and
+  without the tables) and the score; each item scored on its own card; a second card offered as
+  an addition, and skipped once the routine has it; Save as routine with two items; progression
+  on each item's own card; the kept keys and the legacy rest key; History's delete within a
+  card; `RoutineExercise.occurrences` (routine order, per routine).
+- `test/services/workout_notes_test.dart` (4): saved trimmed and back after a resume, blank
+  clears; a failed write puts the notes back and a newer one isn't undone; through the finish,
+  History's edit, a backup and its restore, and the CSV export; History's failed write.
+- `test/services/past_workout_test.dart` (4): saved on its day at the time it started, its sets
+  with it; kept with the tables through a resume; a failed move keeps it open and Finish again
+  works; a workout done now has no day, and an impossible day reads as none.
+- `test/screens/workout_notes_screen_test.dart` (4): Add workout note at the list's bottom,
+  kept through a minimise and a resume, on the summary and changed there (closed by the X); in
+  History's workout, Add, Edit, and a cleared note's Undo in the sheet; a failed save staying in
+  the sheet; 200% text on a 360 dp phone with the tap-target, label and contrast guidelines.
+- `test/screens/same_exercise_twice_screen_test.dart` (4): the workout's picker's "Added" and a
+  second card logging on occurrence 1; History's workout with two blocks; the builder's picker
+  and a routine saved with the exercise twice; Replace exercise's picker still refusing one in
+  the workout.
+- `test/screens/past_workout_screen_test.dart` (2): the calendar's empty past day to a saved
+  past workout (header, empty state, the summary's date); 48 dp labelled days at 360 dp and 130%.
+- `test/services/previous_performance_test.dart` (+1: a card goes routine first, else the newest
+  anywhere) and `test/services/next_time_test.dart` (+1: a second copy done today is listed).
+
+**Lecture concepts used here** (best fit only): a record typedef as a map key (`CardKey`),
+`Semantics` with `onTapHint` on a grid cell, a `TextField` in a modal sheet saved in `dispose`,
+`showUndoSnack` / `UndoBanner`.
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 3076 passed, 0 failed (3043 at the
+start of the chunk and the 33 above). `DemoSeeder` (`demo_seeder_test`), `test/layout_test.dart`
+and `session_layout_test`'s §7.6 budget pass. Not run: the integration tests and device builds
+(manual-steps.md, "P7 (rest, part 3, chunk p7a)").
+
+## P7 (rest, part 3), chunk p7b-supersets: supersets and circuits, their rest, Smart Superset Scrolling
+
+The second chunk of P7's last part (roadmap §2's P7 row "Supersets and circuits", §3.18's "Superset
+rest rules: P7"; logging.md §15; hevy-reference §2.8, §2.10–2.11, H10, §7.5, §7.6; design/rest.md
+§15's `supersetNext`). No schema change: v5's `routine_exercises.superset_group` and
+`set_entries.superset_group` carry it all.
+
+**One rule, one place (`lib/services/supersets.dart`).** A superset is two or more cards next to each
+other with one group id; a group of three or more is a "Circuit" (§15.2). `Supersets` works on the list
+of each card's group id, so the workout and the builder share it: `normalize` (a card alone has none, a
+group parted in two is two), `compact` (0, 1, 2… in list order), `tags` (`SupersetTag`: the group's letter
+A, B… by its place, its size, the card's place in it, "Superset A, 1 of 2" spoken), and what a change does
+to the whole list (`SupersetLayout`): `move`, `pair`, `leave`, plus `inGroupOrder` for a finished
+workout's cards. Ids are only names: what a lifter sees is the letter, which follows the group's place.
+
+**Making and unmaking one (hevy-reference §2.10–2.11).**
+- The workout card's ⋮ has "Add to superset" (on a member: "Add to Superset A", when a card in none is
+  left) and "Remove from superset", after Replace exercise, as Hevy orders them. The builder card's ⋮
+  (new) has the same two and Remove exercise. "Superset Back Squat with…" (`showSupersetSheet`, through
+  `showGlassSheet`, so it has the X) lists the other exercises in order, those in a group with its rail
+  and pill. **Pairing** (`Supersets.pair`): two straight cards make a group and the picked one moves
+  right after the first (logging.md §15.3); picking a member joins its group at its end (Hevy's
+  circuits: "tap any existing member"); a member brings a straight card to its group's end. Two
+  groups are never merged (not offered; refused with a reason if asked). A closed card (one that handed
+  its sets on to another exercise) is neither offered nor can offer.
+- **Remove from superset** (`Supersets.leave`): from the middle of a group the card goes just after it,
+  so the others stay together; a group left with one card is none (§15.5). With Undo (`showUndoSnack` in
+  the workout; the builder's `ScreenUndo` above Save; an `UndoBanner` in the Reorder sheet, whose barrier
+  covers snackbars). Undo puts the order and the groups back exactly, and is refused ("The workout has
+  changed since…") once the cards or their order changed after it, rather than guessing.
+- **Moves keep a group whole** (`Supersets.move`, the brief's "members must stay contiguous while
+  dragging"): a member moved within its group stays in it; one moved away from every other member
+  leaves it ("Dragging a card out of a run unlinks it", §15.2), said with the same Undo; a card dropped
+  between two members goes past their group, the way it was going (down: after it, up: before it),
+  never into it: joining is the menu's job. The same for a drag (`ExerciseReorderHost`), the Reorder
+  sheet, a screen reader's Move and Alt+↑/↓. The moving lines (`ReorderEntry.superset`) carry the rail
+  and the letter, so the group is seen while a card moves.
+- Remove exercise from a 2-card group leaves none; its Undo puts the group back with it
+  (`RemovedExercise.partners`). Add exercise below a member goes below its group. Replace exercise
+  keeps the card's place in its group (in place, or the card that takes over after sets, right below
+  the closed one, in the group, so the rounds go on with it). Undo of a removed card never lands it in
+  the middle of a group made since.
+
+**How it looks (§7.5: never colour alone).** A filled pill under the name, "Superset A" / "Circuit B",
+on the group's colour, and a 3 dp rail down the card's start edge (`SupersetPill`, `SupersetRail`); the
+letter is on both the pill and the moving line. In the workout the pill sits at the start of the
+header's second line, before the rest row, which already gives way in stages (its target first): **no
+line of its own**, so the §7.6 budget holds (5 rows idle, 4 resting at 360 × 640, tested with a 8-set
+superset card). Where the word would crowd the rest row (a narrow phone, large text, or a suggestion
+chip on that line) the pill is the letter alone, its semantics still "Superset A, 1 of 2". The builder
+has room: the pill goes before the muscle tag. Colours (`AppPalette.supersetColor`): purple (Hevy's
+first), teal, orange, pink, blue, lime; light shades on the dark palettes with ink text, dark shades on
+chalk with white text (`onSuperset`); each at least 3:1 as a rail on every surface and the sheet and
+4.5:1 under its pill's text, for all six presets (`contrast_test`). Six, then round again: the letter
+tells two of one colour apart. The pill is a solid fill, not a tint: a tinted pill with coloured text
+reached only 3.5–4.4:1 (computed for every preset before choosing).
+
+**The round and its rest (logging.md §15.4; resolver rule "S", `RestSource.supersetNext`).**
+- After a set that is a step of the round (`SetType.rotatesSuperset`, the working sets, logging.md
+  §7.1's column; a single-side set once both sides are in), the next member is the first after it,
+  cyclic, with work left and fewer working sets done than this card now has. If there is one: **no
+  rest** (`supersetNext`, after rules 1–3 and H8, so a first side, timers off, the workout's last set and
+  a drop set next still win) and the focus goes to it. If none, the round has ended: **the member logged
+  last rests its own time** by the usual rules (its per-set value, its "→ Next" past its target, Off),
+  and the focus goes to the first member with work left, else on as before. So Hevy's "set 0 on A and 90
+  s on B" needs no setting, and Strong's timer that stops when the second exercise is checked can't
+  happen. Unequal targets: once B is done, A rests its own after each set. Freeform groups have no
+  targets, so their rounds go on (a new set each round). Logging out of order is allowed: the round is
+  worked out again after every set.
+- **Warm-ups never rotate:** the warm-up rest on their own card. **Drop sets** (judgement call): the
+  brief's "drops never rotate" read as "a drop set is never a step of its own". H8 holds the parent
+  working set's step (a drop row next: no rest, same card); the drop set, once no other drop follows it,
+  completes that step, so the round goes on to the next member with no rest, its count unchanged.
+  Rotating literally never after a drop would have rested the bench, then moved on, then rested again
+  at the round's end: two rests a round.
+- `previewRest` runs the same rotation, so the card's chip, the header's ⏱ and the rest bar say the
+  same thing. The chip of a member whose next set goes straight on reads "Rest 2:00 · after round"
+  (its rest is for a round that ends on it); it keeps the time alone where the line is short.
+- **Judgement call: no "Rest after round" stepper** (logging.md §15.2's builder idea, which wrote one
+  value to every member). The chunk's rule is each member's own rest at the round's end, as Hevy keeps
+  it per exercise; one shared value would overwrite each member's per-set plan (P4's, never cleared by a
+  routine-level control). The rest row of each card stays the one control.
+- **Smart Superset Scrolling (§2.8):** when the focus moves to another member of the same group, its
+  card comes into view (top a tenth of the way down, its current row above the dock); nothing moves when
+  its current row is in view already (so a row tapped on the other member never jumps away); no
+  animation with reduced motion (`jumpTo`).
+
+**Kept and saved.**
+- Every set is logged with its card's group (`set_entries.superset_group`); when a card's group changes
+  its sets already logged are rewritten (`SessionRepository.updateSupersetGroups`, one transaction, after
+  the writes under way). The tables keep each card's group as `ss` (only when set; a value a newer build
+  wrote differently is read as none, the card kept). **Resume:** the tables first; without them a card
+  with sets is in the group of its newest set, one without in its routine item's (§15.5's "routine items,
+  then the sets"), and each group's cards are put back together; only valid groups stay.
+- **The finish** numbers the groups 0, 1, 2… in card order on every set (`Supersets.compact`; every set
+  is rewritten if a mid-workout write failed): what History, the CSV export (`superset_group`), Repeat and
+  "Save as routine" read.
+- **Repeat workout** starts the cards with their groups (`start(freeGroups:)`), and **Save as routine**
+  saves them (`RoutineExercise.withSupersets`, as before), both in group order
+  (`RoutineChangeSet.cardsInGroupOrder`): a superset's cards together at its first card's place, even
+  when another exercise's set came between their first sets. **History's workout** draws a superset's
+  blocks in a bracket (its pill over them, the rail down their side), in the same order.
+- **The builder** saves through `RoutineExercise.withSupersets` (0, 1, 2… in routine order, members
+  together); a group of one is saved as none.
+- **The change set** gains `RoutineChangeKind.superset` (logging.md §10.2's `superset`), one for the
+  routine like `order`: offered (ticked, "Changed in this workout") when the groups of the items done
+  today differ from the routine's, compared over those items only, so an exercise left out of today's
+  workout keeps its place in its superset. "Supersets: Back Squat + Leg Press (was none)" / "No
+  supersets (was …)". Applying it groups the items and brings each group's members together at its
+  first member's place, in the workout's order, even when the order change isn't ticked (its members
+  have to sit together); applying anything else leaves only whole groups (an order saved without the
+  superset change never parts a group). Without a superset change and with the routine's groups whole,
+  `apply` returns the items exactly as before.
+
+**Changed on purpose (tests updated, none deleted).**
+- The builder card's X became its ⋮ (Add to superset, Remove from superset, Remove exercise in red):
+  the header had no room for both (a 360 dp card left the name about 100 dp), and Hevy's builder and our
+  workout card both remove through the ⋮. `test/support/builder.dart`'s new `removeFromBuilder`
+  replaces the X's tap in `routine_builder_undo_test`, `routine_builder_card_test` and
+  `routine_builder_roundtrip_test`, and `integration_test/ux1_flow_test.dart` taps the ⋮ (not run here).
+- `routine_builder_roundtrip_test`: the press left alone after the bench is removed is saved with no
+  superset (`superset_group` NULL), a superset of one being none.
+
+**Tests added (55).**
+- `test/services/supersets_test.dart` (17): normalize, compact, letters and names; move within, out of,
+  into the middle (both ways) and across groups; pair (new, circuit, a member's, never merged); leave
+  (middle, end, a group of two); group order; the builder's contiguous ids after a reorder (§15.6).
+- `test/services/superset_session_test.dart` (19): §15.6's A then B then rest (three rounds, the sets'
+  `superset_group`), unequal targets, a single-side member, warm-ups don't rotate, a drop set, out of
+  order, a freeform circuit's rounds going on; pairing and circuits, Remove from superset with Undo and
+  its refusal, a drag away with Undo and a drop past a group, Remove exercise's Undo, Add exercise below
+  and Replace exercise; a freeform group through a resume with and without the tables, a card taken
+  out staying out from its sets, the finish's numbering with Save as routine and Repeat, the tables'
+  `ss`; the change set's superset change (a circuit, without the order change, taken apart, an exercise
+  left out).
+- `test/screens/superset_screen_test.dart` (9): the ⋮ and the sheet (title, pills, rails, letters,
+  announcement, chips "after round", tap-target and label guidelines), Log going round with no rest and
+  the round's rest, a circuit, Remove from superset with Undo; Smart Superset Scrolling with reduced
+  motion; a member moved away with a screen reader's Move, with Undo; the §7.6 budget at 360 × 640 with
+  real insets (5 idle, 4 resting); 200% text at 360 dp (the letter pill, the guidelines incl. contrast);
+  the builder's ⋮, a move into the group going past it, Remove from superset with Undo, the save's ids;
+  History's bracket and Repeat; the summary's superset change and Update; the kept tables.
+- `test/services/rest_resolver_test.dart` (+4): rule S's rows (k < n, k ≥ n, no target) and the rules
+  that beat it, with the round's end resting the member's own.
+- `test/theme/contrast_test.dart` (+6, one per preset): the six colours as rails (3:1 on every surface
+  and the sheet) and under their pill's text (4.5:1).
+
+**Lecture concepts used here** (best fit only): `Scrollable`/`ScrollPosition` with
+`RenderAbstractViewport.getOffsetToReveal`, `MediaQuery.disableAnimationsOf`, `LayoutBuilder` with a
+measured `TextPainter`, `PositionedDirectional` / `BorderDirectional`, `SemanticsService` announcements,
+sqflite transactions, a pure service tested on its own.
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 3131 passed, 0 failed (3076 at the start of
+the chunk and the 55 above). `DemoSeeder`, `test/layout_test.dart` and `session_layout_test`'s §7.6 budget pass. The
+workout (both themes, scrolled to a circuit), the superset sheet, the builder and its ⋮, and History's
+bracket were rendered at 360 × 740 with the app's fonts and looked over (a temporary capture test,
+removed). Not run: the integration tests (one updated) and device builds (manual-steps.md, "P7 (rest,
+part 3, chunk p7b)").
+
+## P7 (rest, part 3), review fixes: two adversarial reviews of p7a and p7b
+
+Sixteen findings (one a duplicate) against everything since `merged-ux1`; each was checked in the code
+first. All were real; all are fixed. No schema change.
+
+**Reorder (`exercise_reorder.dart`).**
+- **Where a card went, said and shown** (two findings, one fix): `Supersets.move` can put a card past a
+  group instead of the place asked for, so `ExerciseReorderHost.moveBy` now looks the card up by its key
+  once the cards are rebuilt (a frame later) and announces "… moved to N of M" and calls `onSettled`
+  with that place; after a drag, `CompactReorderList` does the same with the dropped entry's key. No
+  API change: the screens' `onMove` stays a `void` callback.
+- **Members stay together while dragging** (the brief's rule, which only held after the drop): while a
+  line is lifted, every other superset is one item of the `SliverReorderableList` (`blocksFor`, its
+  lines in a column, as tall as they are), so the gap never opens inside a group and the drop lands
+  where `Supersets.move` keeps it (no jump once the cards come back). The lifted card's own group stays
+  line by line: a member moves within it, or leaves it. Known limit, accepted: an item taller than the
+  line makes way once the line has passed it going down, but halfway into it going up (the list's own
+  rule for varied extents; writing our own reorder list was out of proportion). The ticks mirror that
+  rule (`_insertAt`, the list's algorithm on our geometry), so a tick comes with each gap.
+- The Reorder exercises sheet's lines start their drag the way a card does (a long press, or the
+  handle's drag, then a handoff on the next frame), so the list can be laid out for the lifted line
+  first; the old `_Delayed` recognizer is gone.
+
+**Supersets.**
+- **The change set's group ids** (`RoutineChangeSet._withSupersets`): the workout's ids and the
+  routine's were one namespace, so a group made in the workout with the id of a routine superset left
+  out of it merged the two into one circuit. Each workout group is now given the routine id of the
+  group with the same members among the items done today (so a member left out of the workout stays
+  in its superset, now in its place there rather than at the group's end), else an id the routine
+  doesn't use (`_routineGroupIds`).
+- **A1, A2** (logging.md §15.2's labels): a card's pill is "Superset A1" / "Circuit B3", "A1" where the
+  line is short, and the moving lines read it too (`SupersetTag.code`, `cardLabel`); History's bracket
+  keeps the group's "Superset A" (`SupersetPill.group`). Screen readers keep "Superset A, 1 of 2".
+- **Skipped, with reasons:** §15.3's group header "Superset A · rest 2:00 after each round" (a row per
+  group costs a set row in §7.6's 360 × 640 budget, and the round has no one rest: each member rests
+  its own at the round's end, which its chip already says, "· after round"); §15.2's chain-link toggle
+  between cards (Hevy's ⋮ "Add to superset", the owner's reference, makes and joins groups; a 48 dp
+  toggle between every two builder cards would cost a row each, and a drop between members goes past
+  their group, so the toggle would be a second, conflicting way in).
+- **The superset sheet's rows** had a button's role and no tap action for a screen reader
+  (`excludeSemantics` dropped the InkWell's): the row's `Semantics` has its own `onTap` now.
+
+**The same exercise twice.**
+- **Gaps closed at the finish:** a card that is no routine item's (added, freeform) took the first
+  occurrence free while a removed card's Undo was up, and kept it, so a workout could be saved with only
+  card 1 of an exercise (read as an addition by the change set, and missed by PREVIOUS and Repeat).
+  `finish` now puts each such card on the first card of its exercise that no item's card has, those
+  with sets first, keeping their order (`_closedGaps`), rewriting its sets in the finish's own write; a
+  routine item's card (and one standing in for an item) keeps the item's. Mid-workout cards are never renumbered (their
+  PREVIOUS and rest edits stay put).
+- **An item's own card is the one the workout kept for it** (`SessionPlan.itemCards`), in the change
+  set and the score, else routine order: an item added in the builder while the workout was open (a
+  copy of the exercise before it) no longer takes the first item's sets; it is skipped, or credited
+  none, as an item not in the workout.
+- **The exercise page's "Next time"** plans every copy of the exercise in each routine (it passed the
+  first only, which read every card's sets as one): "Leg Day (1 of 2)", "Leg Day (2 of 2)".
+- **Exercise merge** (logging.md §13.1, changed on purpose): where a routine has both exercises it
+  keeps both items, two copies of the kept one, each with its targets, rest and superset (it dropped
+  the merged one); in a workout with both, the two exercises' cards become cards of one, numbered 0,
+  1, 2… in the order they were done, each keeping its sets and set numbers (it folded them into one
+  card numbered 4, 5…). `exercise_merge_test` updated.
+
+**A past workout (H19).**
+- **One write:** `SessionRepository.finishSession` takes the move (`start`, shifting the sets'
+  `logged_at` and `last_active_at` as `updateTiming` does) and the cards' new occurrences, in one
+  transaction; a failed move no longer leaves the workout finished today in the database.
+- **Reachable for any past day:** "Log a past workout" under History's empty state (nothing logged yet:
+  a lifter switching from a paper log) and above the calendar's months (a day before the first one), a
+  date picker from 2000 to yesterday (`pickPastWorkoutDay`); the calendar's empty days keep offering it
+  for their own day.
+- **Typed in after the fact:** no rest runs after its sets (`_restSettingsNow`'s timers off for it: no
+  countdown, alert or lock-screen timer; the header's ⏱ still starts one by hand), and Finish asks how
+  long it took (`showPastWorkoutFinishSheet`, through `showGlassSheet`: a minutes field with 5-minute
+  steps, not a wheel, §7.5), offering `estimatedLength` (40 s a set plus its card's rest after each but
+  the last, rounded to 5 minutes); `finish(lengthSeconds:)` saves that, not the minutes spent typing.
+
+**Tests changed on purpose (none deleted):** `exercise_merge_test` (two items, two cards),
+`past_workout_test` (a failed move leaves the row unfinished), `past_workout_screen_test` (the sheet's
+"Log a past workout" is the last of two; the finish asks the length), `superset_screen_test`'s builder
+test (+ the announcement). The harness's `FlakySessionRepository.finishSession` takes the new arguments
+and `failTiming` fails a finish that moves the workout.
+
+**Tests added (22).** `superset_screen_test` (+7): a card dragged over a superset (no gap inside it, one
+tick, dropped past it), the Reorder sheet's handle drag over one, a member dragged within its group, a
+screen reader's Move into a group's middle (announced where it went, its card brought into view), the
+sheet's rows pressed through semantics, Smart Superset Scrolling animated and left alone when the row is
+in view. `lock_screen_actions_test` (+2): Complete set mid-round (no rest, the stored rest ended, focus
+on the next member) and at the round's end (that member's own rest), and a replayed one after a kill.
+`past_workout_test` (+2): no rest and the length said; a workout done now keeps both.
+`past_workout_screen_test` (+3): the finish question at 200 % on 360 dp and its X, the empty state's
+date picker, the calendar's for a day before its first month. `same_exercise_twice_test` (+4): the gaps
+closed (a card added during an Undo, the second of two, free cards dragged past each other) and an item
+keeping its card at the finish. `superset_session_test` (+2): the id collision, and a kept circuit's
+member left out. `exercise_merge_test` (+1): cards in the order done. `exercise_detail_screen_test`
+(+1): two copies.
+
+**Lecture concepts used here** (best fit only): `SliverReorderableList` with `itemExtentBuilder`,
+`MultiDragGestureRecognizer`s handing a pointer over, `SchedulerBinding` post-frame callbacks,
+`showDatePicker`, sqflite transactions.
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 3153 passed, 0 failed (3131 before the fixes
+and the 22 above). `DemoSeeder`, `test/layout_test.dart` and `session_layout_test`'s §7.6 budget pass.
+Not run: the integration tests and device builds (manual-steps.md, "P7 (rest, part 3): review fixes").
+
+## P7 (rest, part 3), verification (final verifier, iPhone 17 Pro Max simulator)
+
+**Checked** on the uncommitted p7a + p7b + review-fix tree. `flutter analyze`: no issues.
+`flutter test`: 3153 passed, 0 failed. `flutter build apk --debug` and `flutter build ios
+--simulator --debug --no-codesign` succeed (Flutter 3.47.6, Xcode 27.0).
+
+**On the iPhone 17 Pro Max simulator (iOS 26.5, 440 × 956 dp)**, the new
+`integration_test/p7ab_flow_test.dart` (`DEMO_DATA=true`, `P7AB_SHOTS=true` holding for each
+screenshot through an ack file in `Documents/p7ab_shots`, as P7 part 2's; the host sets the
+simulator's appearance on "P7AB MODE …"), 17 steps in dark and then light, all passing on a fresh
+install: Push Day's Overhead Press ⋮ › Add to superset ("Superset Overhead Press with…", its X),
+Tricep Pushdown picked: "A1" / "A2" pills and the rails; a round: Overhead Press's set 1 ticked on
+its row gives no rest, the focus on the pushdown and its set 1 brought into view above the dock
+(from y 970 to 347, Smart Superset Scrolling), the dock's Log on the pushdown rests its own 1:30
+and puts the focus back on the press; Remove from superset with Undo ("Tricep Pushdown left
+Superset A.", the group back exactly); Add exercise from the header "+": Barbell Bench Press
+"Added" with its checkbox, a second Bench card (occurrence 1) logged on its own set 1 beside a set
+on the first card (occurrence 0); "Add workout note" at the end of the list, typed, Done, shown with
+Edit; the workout discarded; History › Calendar: the newest empty past day (Oct 9, then Oct 7)
+read by its label, its sheet, "Log a past workout": "Workout on Oct 9", the "Past workout" empty
+state, Back Squat added from the top "+ Add exercise", a set logged with no rest, Finish asks
+"How long did it take?" (a minutes field with − / +), the summary dated Friday, Oct 9, the day
+filled in on the calendar; the builder (Pull Day ⋮ › Edit): Lat Pulldown ⋮ › Add to superset,
+the curl picked moves up next to it ("Superset A1" / "A2"), Remove from superset with the
+builder's Undo above Save, saved (`superset_group` 0, 0 on the two, none on the rest), and Pull
+Day's workout starts with them as Superset A; Pull Day's items saved back as they were. 44
+screenshots in `docs/devices/p7ab/` (`promax_dark_*`, `promax_light_*`), each looked over: no
+clipping, overflow or unreadable text. The Pro Max was shut down afterwards.
+
+**Fixed here:** nothing in the app. The flow test itself: the demo's days follow the day it was
+seeded, so the past day is the newest empty one in History (an install left from an earlier run
+had its workouts a day earlier), and the finders reach built cards scrolled off screen.
+
+**Seen, not changed (product calls):**
+- A past workout's PREVIOUS and prefill read the newest workout of the exercise, even one after
+  the day being logged (logging Oct 7 after Oct 9 prefilled from Oct 9's one set). Reading the last
+  workout before that day would match what the lifter had then.
+- A past workout's card still says "Rest 2:00" though no rest runs for it (as with timers off).
+- Its summary counts records as of its day (sets replayed in log order): 117.5 × 5 on Oct 7 is "New
+  best e1RM", the same on Oct 9 (after Oct 8's equal set) is not. Consistent, worth knowing.
+
+**Not run:** the other integration tests; reduced motion, VoiceOver, a 360 dp Android, large text
+and a circuit on the device (widget tests cover them; manual-steps.md, "P7 (rest, part 3…)").

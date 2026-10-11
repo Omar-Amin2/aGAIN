@@ -61,6 +61,12 @@ enum SetType {
   /// before it; a warm-up isn't hard.
   bool get countsAsHardSet => countsTowardTarget;
 
+  /// Moves a superset on to its next member (logging.md §7.1, §15.4): a
+  /// working set is one step of the round. A warm-up never does, and a
+  /// drop set continues the set before it, on the same card: the round
+  /// goes on once it is done.
+  bool get rotatesSuperset => countsTowardTarget;
+
   /// Which sets this one lines up with from one workout to the next, for
   /// "last time" and prefill. A failure set is a working set taken to
   /// failure, so it shares the working sets' numbering.

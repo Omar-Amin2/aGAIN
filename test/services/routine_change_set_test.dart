@@ -250,7 +250,7 @@ void main() {
     expect(after.map((i) => (i.id, i.targetSets)), [('item-bench', 4)]);
   });
 
-  test('the same exercise twice: its sets are the first copy\'s, and the second is left as it is', () {
+  test('the same exercise twice: each copy goes by its own card; sets of the first card fill only the first', () {
     final c = compute([
       item('squat'),
       RoutineExercise(
@@ -496,7 +496,7 @@ void main() {
           [('row', 0), ('curl', 0), ('squat', null), ('press', null)]);
     });
 
-    test('an exercise an import has on two cards is one item with both cards\' sets', () {
+    test('an exercise on two cards (an import\'s, or the same exercise twice) is two items', () {
       SetEntry card(int occurrence, int n, double kg, int minute) =>
           set('bench', n, kg: kg, minute: minute).copyWith(occurrence: occurrence);
       final items = RoutineFromSession.items(
@@ -504,7 +504,9 @@ void main() {
         sets: [for (var i = 1; i <= 3; i++) ...[card(0, i, 100, i), card(1, i, 60, 20 + i)]],
         restFor: (_) => 90,
       );
-      expect(items.single.targetSets, 6, reason: 'not 3: each card is numbered from 1');
+      expect([for (final i in items) (i.exerciseId, i.targetSets, i.targetWeight)],
+          [('bench', 3, 100.0), ('bench', 3, 60.0)],
+          reason: 'each card its own item, so the routine\'s workout has both cards again');
     });
 
     group('a day of holds and runs (schema v6)', () {

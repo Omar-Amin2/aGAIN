@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/utils/date_grouping.dart' show movedSessionStart;
 import 'package:workout_tracker/widgets/session_tile.dart';
 
 import '../support/harness.dart';

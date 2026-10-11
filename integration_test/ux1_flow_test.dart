@@ -511,8 +511,9 @@ Future<void> _pass(String mode) async {
   });
 
   await _step('$mode: the builder: an exercise removed with Undo', () async {
-    final remove = find.descendant(of: _builderCard(_pushdown), matching: find.byTooltip('Remove'));
-    await _tap(remove);
+    // Its ⋮, then Remove exercise (P7 put Add to superset in that menu).
+    await _tap(find.descendant(of: _builderCard(_pushdown), matching: find.byTooltip('Options for $_pushdown')));
+    await _tapInPlace(find.text('Remove exercise'));
     await _waitFor(find.text('Removed $_pushdown'));
     expect(_builderCard(_pushdown), findsNothing);
     await _shot('${mode}_15_builder_exercise_removed_undo', quick: true);

@@ -179,7 +179,7 @@ void main() {
     // The snackbar's action, kept to tap after the exercise is gone.
     final undo = tester.widget<SnackBarAction>(find.byType(SnackBarAction));
 
-    await tester.tap(find.descendant(of: builderCard(bench), matching: find.byTooltip('Remove')));
+    await removeFromBuilder(tester, bench);
     await tester.pumpAndSettle();
     expect(builderCard(bench), findsNothing);
     expect(find.text('Set 2 of $bench removed'), findsNothing, reason: 'its exercise is gone');

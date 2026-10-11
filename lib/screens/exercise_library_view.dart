@@ -55,6 +55,7 @@ class ExerciseLibraryView extends StatefulWidget {
     super.key,
     this.pickMode = false,
     this.alreadyAdded = const {},
+    this.added = const {},
     this.selected = const {},
     this.onToggle,
     this.onCreated,
@@ -63,8 +64,13 @@ class ExerciseLibraryView extends StatefulWidget {
 
   final bool pickMode;
 
-  /// Exercises already in the routine or workout: shown, but not pickable.
+  /// Exercises that can't be picked (one already in the workout, for
+  /// "Replace exercise"): shown, marked "Added", without a checkbox.
   final Set<String> alreadyAdded;
+
+  /// Exercises already in the routine or workout that can be picked again
+  /// (the same exercise twice, P7): marked "Added", with their checkbox.
+  final Set<String> added;
 
   /// Ids of the exercises picked so far.
   final Set<String> selected;
@@ -544,6 +550,7 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
         exercise: e,
         pickMode: widget.pickMode,
         added: added,
+        inUse: widget.pickMode && !added && widget.added.contains(e.id),
         selected: widget.selected.contains(e.id),
         onTap: widget.pickMode
             ? (added ? null : () => widget.onToggle?.call(e))
@@ -824,6 +831,7 @@ class _ExerciseRow extends StatelessWidget {
     required this.exercise,
     required this.pickMode,
     required this.added,
+    this.inUse = false,
     required this.selected,
     required this.onTap,
     required this.onInfo,
@@ -831,7 +839,13 @@ class _ExerciseRow extends StatelessWidget {
 
   final Exercise exercise;
   final bool pickMode;
+
+  /// Can't be picked ([ExerciseLibraryView.alreadyAdded]).
   final bool added;
+
+  /// In the routine or workout already, and can be picked again
+  /// ([ExerciseLibraryView.added]): an "Added" badge beside its tags.
+  final bool inUse;
   final bool selected;
   final VoidCallback? onTap;
 
@@ -909,12 +923,43 @@ class _ExerciseRow extends StatelessWidget {
                       Text(exercise.equipmentType,
                           style: TextStyle(color: p.textSecondary, fontSize: 13)),
                       if (exercise.isCustom) const _CustomBadge(),
+                      if (inUse) const _AddedBadge(),
                     ],
                   ),
                 ],
               ),
             ),
             trailing,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Marks an exercise the routine or workout has already, which a tap adds
+/// again (the same exercise twice, P7): Hevy's picker keeps such an
+/// exercise pickable too. A tick and a word, never colour alone.
+class _AddedBadge extends StatelessWidget {
+  const _AddedBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: p.glassFillStrong,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+        border: Border.all(color: p.glassBorder),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.check_rounded, size: 12, color: p.accentText),
+            const SizedBox(width: 3),
+            Text('Added', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: p.accentText)),
           ],
         ),
       ),

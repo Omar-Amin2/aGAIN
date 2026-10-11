@@ -206,23 +206,21 @@ void main() {
       expect(order(c), ['seed-leg-press', 'seed-bicep-curl']);
     });
 
-    test('one added again since gives way to it with nothing logged; with sets logged it is refused',
+    test('one added again since stays beside it: the same exercise twice, each on its own card (P7)',
         () async {
       final c = await start();
       final sq = c.exercises.first;
       expect(await c.logRow(sq, row(1))!.saved, isNull);
       final removed = c.takeOutExercise(sq)!;
-      c.addExercise(library['seed-back-squat']!);
+      final added = c.addExercise(library['seed-back-squat']!);
+      expect(added.occurrence, 1, reason: 'the card taken out keeps its own while its Undo is up');
       expect(order(c), ['seed-leg-press', 'seed-bicep-curl', 'seed-back-squat']);
+      expect(await c.logRow(added, row(1))!.saved, isNull);
       expect(await c.restoreExercise(removed), isNull);
-      expect(order(c), ['seed-back-squat', 'seed-leg-press', 'seed-bicep-curl'], reason: 'one Back Squat');
+      expect(order(c), ['seed-back-squat', 'seed-leg-press', 'seed-bicep-curl', 'seed-back-squat']);
       expect(identical(c.exercises.first, sq), isTrue, reason: 'with its logged set');
-
-      final again = c.takeOutExercise(sq)!;
-      c.addExercise(library['seed-back-squat']!);
-      expect(await c.logRow(c.exercises.last, row(1))!.saved, isNull);
-      expect(await c.restoreExercise(again), 'Back Squat is in the workout again.');
-      expect(order(c), ['seed-leg-press', 'seed-bicep-curl', 'seed-back-squat']);
+      expect([for (final e in c.exercises) if (e.exercise.id == 'seed-back-squat') (e.occurrence, e.sets.length)],
+          [(0, 1), (1, 1)]);
     });
 
     test('the finish saves none of its sets, its Undo still up', () async {

@@ -5,22 +5,69 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../models/workout_session.dart';
+import '../screens/workout_launcher.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/layout.dart';
 import '../utils/date_grouping.dart';
 import '../utils/units.dart';
 import 'adaptive.dart';
+import 'buttons.dart';
 import 'common.dart';
 import 'glass.dart';
 import 'session_tile.dart';
 
+/// "Log a past workout" for a day the lifter picks (H19): any day before
+/// today, back to 2000 as History's "Change date" allows. The calendar's
+/// empty past days offer it for their own day; this is for the days it
+/// doesn't show: before its first month, or with nothing logged yet (a
+/// lifter switching from a paper log). The workout is freeform and saved
+/// on that day when it is finished, as from a day of the calendar.
+Future<void> pickPastWorkoutDay(BuildContext context) async {
+  final now = clock.now();
+  final yesterday = DateTime(now.year, now.month, now.day - 1);
+  // The navigator outlives the picker.
+  final host = Navigator.of(context).context;
+  final day = await showDatePicker(
+    context: context,
+    initialDate: yesterday,
+    firstDate: DateTime(2000),
+    lastDate: yesterday,
+    currentDate: now,
+    helpText: 'Log a past workout',
+  );
+  if (day == null || !host.mounted) return;
+  await startWorkout(host, loggedFor: day);
+}
+
+/// "Log a past workout" as a text button ([pickPastWorkoutDay]): above the
+/// calendar's months, and under History's empty state.
+class PastWorkoutButton extends StatelessWidget {
+  const PastWorkoutButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton.icon(
+      style: TextButton.styleFrom(
+        foregroundColor: context.palette.accentText,
+        minimumSize: const Size(48, 48),
+      ),
+      onPressed: () => pickPastWorkoutDay(context),
+      icon: const Icon(Icons.edit_calendar_rounded, size: 20),
+      label: const Text('Log a past workout'),
+    );
+  }
+}
+
 /// History's Calendar view (Hevy H19): the week streak and the days since
 /// the last workout, then a month grid per month, newest first, back to
 /// the first workout. Workout days are filled circles that open the
-/// workout (or, with several, a list of them); today is outlined. Weeks
-/// start on [firstWeekday], as History's Week view does (Settings' "Week
-/// starts on").
+/// workout (or, with several, a list of them); today is outlined. A past
+/// day without a workout offers "Log a past workout": a freeform workout
+/// saved on that day when it is finished (H19); [PastWorkoutButton] above
+/// the months offers it for any past day. Weeks start on
+/// [firstWeekday], as History's Week view does (Settings' "Week starts
+/// on").
 class HistoryCalendar extends StatefulWidget {
   const HistoryCalendar({super.key, required this.sessions, this.firstWeekday = DateTime.monday});
 
@@ -101,7 +148,8 @@ class _HistoryCalendarState extends State<HistoryCalendar> {
             ),
           ],
         ),
-        const SizedBox(height: AppSpacing.md),
+        // A day before the first month shown, too.
+        const Align(alignment: AlignmentDirectional.centerEnd, child: PastWorkoutButton()),
         AdaptiveColumns(
           // Seven 48 dp days.
           minItemWidth: 7 * 48,
@@ -239,6 +287,35 @@ class _Day extends StatelessWidget {
   final List<WorkoutSession> sessions;
   final DateTime today;
 
+  /// "Log a past workout" for this day (H19): a sheet naming the day, and
+  /// its button starts a freeform workout that is saved on it.
+  void _offerPastWorkout(BuildContext context) {
+    // The navigator outlives the sheet.
+    final host = Navigator.of(context).context;
+    showGlassSheet<void>(
+      context,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(DateFormat.MMMMEEEEd().format(day), style: Theme.of(ctx).textTheme.titleLarge),
+          const SizedBox(height: 4),
+          Text('No workout logged on this day. Log one you did then: it\'s saved on this day when you finish.',
+              style: ctx.secondaryText),
+          const SizedBox(height: AppSpacing.lg),
+          PrimaryButton(
+            label: 'Log a past workout',
+            icon: Icons.edit_calendar_rounded,
+            onPressed: () {
+              Navigator.pop(ctx);
+              startWorkout(host, loggedFor: day);
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
   void _open(BuildContext context) {
     if (sessions.length == 1) {
       showSessionDetail(context, sessions.single);
@@ -266,23 +343,34 @@ class _Day extends StatelessWidget {
     final ring = isToday ? Border.all(color: p.selectionEdge, width: 2) : null;
 
     if (sessions.isEmpty) {
-      // Not a target: nothing to open. A screen reader hears the month's
-      // count and each workout day instead of thirty plain numbers.
-      return ExcludeSemantics(
-        child: Center(
-          child: Container(
-            width: 40,
-            height: 40,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(shape: BoxShape.circle, border: ring),
-            child: DefaultTextStyle.merge(
-              style: TextStyle(
-                color: day.isAfter(today) ? p.textTertiary : p.textSecondary,
-                fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
-              ),
-              child: number,
+      final plain = Center(
+        child: Container(
+          width: 40,
+          height: 40,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(shape: BoxShape.circle, border: ring),
+          child: DefaultTextStyle.merge(
+            style: TextStyle(
+              color: day.isAfter(today) ? p.textTertiary : p.textSecondary,
+              fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
             ),
+            child: number,
           ),
+        ),
+      );
+      // Today and the days to come: nothing to open (a workout today is
+      // started as usual), and a screen reader skips them.
+      if (!day.isBefore(today)) return ExcludeSemantics(child: plain);
+      // A past day without a workout: one can be logged on it (H19).
+      return Semantics(
+        button: true,
+        label: '${DateFormat.MMMMEEEEd().format(day)}, no workout',
+        onTapHint: 'log a past workout',
+        onTap: () => _offerPastWorkout(context),
+        excludeSemantics: true,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkResponse(onTap: () => _offerPastWorkout(context), radius: 24, child: plain),
         ),
       );
     }

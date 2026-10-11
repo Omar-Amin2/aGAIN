@@ -27,7 +27,9 @@ import '../services/routine_change_set.dart';
 import '../services/session_clock.dart';
 import '../services/session_planner.dart';
 import '../services/stats/volume_rules.dart';
+import '../services/supersets.dart';
 import '../state/session_layout_store.dart';
+import '../utils/date_grouping.dart' show movedSessionStart;
 import '../utils/units.dart';
 import 'rest_store.dart';
 
@@ -44,6 +46,7 @@ typedef RowValues = ({int reps, double weightKg});
 class SessionExercise {
   SessionExercise({
     required this.exercise,
+    int occurrence = 0,
     this.target,
     RoutineExercise? routineItem,
     this.replaces,
@@ -58,7 +61,9 @@ class SessionExercise {
     this.recordsReady = true,
     this.previousReady = true,
     this.progression,
-  })  : routineItem = routineItem ?? target,
+    this.supersetGroup,
+  })  : _occurrence = occurrence,
+        routineItem = routineItem ?? target,
         rest = rest ?? RestPlan(defaultSeconds: restSeconds),
         plan = plan ?? _planFor(target, previous) {
     _planIsFallback = plan == null && target == null && (previous?.structure.isEmpty ?? true);
@@ -68,6 +73,29 @@ class SessionExercise {
   static const fallbackSets = 3;
 
   final Exercise exercise;
+
+  /// Which card of [exercise] this is in the workout: 0 for the first, 1
+  /// for the same exercise again (P7, `SetEntry.occurrence`). Its sets are
+  /// logged with it, and its "last time" ([previous]) is the same card of
+  /// the last workout. A routine item's card is the item's place among the
+  /// routine's items of that exercise ([RoutineExercise.occurrences]); one
+  /// added takes the first its exercise has free. Changed only by the
+  /// finish, which closes the gaps a card taken out left
+  /// ([ActiveSessionController.finish]).
+  int get occurrence => _occurrence;
+  int _occurrence;
+
+  /// Its card ([CardKey]): what its sets, its kept table and its rest edits
+  /// go by.
+  CardKey get card => (exerciseId: exercise.id, occurrence: occurrence);
+
+  /// The superset (or circuit) it is in, by the workout's own group id;
+  /// null for a straight exercise (logging.md §15, P7). Members are next to
+  /// each other in the workout, two or more of them
+  /// ([ActiveSessionController.supersetOf]); a routine item's starts as the
+  /// item's. Each set is logged with it (`SetEntry.supersetGroup`), and the
+  /// sets already logged follow when it changes.
+  int? supersetGroup;
 
   /// This workout's rest plan for the exercise (roadmap §3.9's session
   /// plan): the routine item's ([routineRest]) with this workout's edits,
@@ -122,7 +150,8 @@ class SessionExercise {
   /// replace when they arrive.
   bool _planIsFallback = false;
 
-  /// The workout this exercise was last done in (the routine's first).
+  /// This card as it was last done (the routine's workout first): the same
+  /// card of [exercise] ([occurrence]) in the newest workout that had it.
   PreviousSession? previous;
 
   /// The newest working set of this exercise anywhere.
@@ -609,10 +638,16 @@ class RemovedExercise {
     required this.wasFocused,
     required this.logOrder,
     required this.focusBefore,
+    required this.partners,
   });
 
   /// The exercise, its table and its sets as they were.
   final SessionExercise exercise;
+
+  /// The other cards of its superset when it was taken out (the group is
+  /// none once one card is left, logging.md §15.5): Undo puts the group
+  /// back.
+  final List<SessionExercise> partners;
 
   /// Its place in the workout.
   final int index;
@@ -626,6 +661,41 @@ class RemovedExercise {
 
   /// Sets logged on it (both sides of a single-side set count once).
   int get loggedSets => exercise.groups.length;
+}
+
+/// A card taken out of its superset ([ActiveSessionController.leaveSuperset],
+/// or dragged away from the others), kept so Undo can put the order and the
+/// groups back as they were ([ActiveSessionController.restoreSupersets]).
+class SupersetChange {
+  SupersetChange._({
+    required this.exercise,
+    required this.tag,
+    required List<SessionExercise> order,
+    required List<int?> groups,
+  })  : _order = order,
+        _groups = groups;
+
+  /// The card that left.
+  final SessionExercise exercise;
+
+  /// Its superset before ("Bench Press left Superset A").
+  final SupersetTag tag;
+
+  /// The cards and their groups before, and after the change: Undo is
+  /// refused once anything moved since.
+  final List<SessionExercise> _order;
+  final List<int?> _groups;
+  List<SessionExercise> _afterOrder = const [];
+  List<int?> _afterGroups = const [];
+
+  /// "Bench Press left Superset A."
+  String get message => '${exercise.exercise.name} left ${tag.label}.';
+
+  SupersetChange _done(ActiveSessionController c) {
+    _afterOrder = [...c.exercises];
+    _afterGroups = c._groups;
+    return this;
+  }
 }
 
 /// A routine exercise whose rest this workout changed ([session] differs
@@ -676,8 +746,9 @@ class SuggestionState {
 /// [SessionExercise.currentRow]): the set dock edits and logs it. Logging
 /// any row moves the focus to the next row still to do.
 class ActiveSessionController extends ChangeNotifier {
-  ActiveSessionController._(this._repo, this._session, this.title, this.exercises)
-      : _timing = SessionClock.of(_session);
+  ActiveSessionController._(this._repo, this._session, this.title, this.exercises, {this.loggedFor})
+      : _timing = SessionClock.of(_session),
+        _notes = _session.notes;
 
   static const _uuid = Uuid();
 
@@ -689,12 +760,52 @@ class ActiveSessionController extends ChangeNotifier {
   final String title;
   final List<SessionExercise> exercises;
 
-  /// The workout as it is now, its clock included.
+  /// The past day this workout is logged for (History's calendar, "Log a
+  /// past workout", H19), as a date; null for a workout done now. It is
+  /// done now like any other, and [finish] moves it to that day, at the
+  /// time of day it was started (`movedSessionStart`, History's "Change
+  /// date"), its sets with it. Kept with the tables, so a workout reopened
+  /// after the app was closed still goes to that day.
+  ///
+  /// It is typed in after the fact, so no rest runs after its sets (as with
+  /// the rest timers off: no countdown, alert or lock-screen timer), and it
+  /// is saved as long as the lifter says it took ([finish]'s
+  /// `lengthSeconds`, offered at [estimatedLength]), not the minutes spent
+  /// typing it in.
+  final DateTime? loggedFor;
+
+  /// A past workout's length as its sets suggest ([loggedFor]): about
+  /// [_secondsPerSet] a set plus its card's rest after each set but the
+  /// last, rounded to 5 minutes, between 5 minutes and [maxLength]. What
+  /// the finish offers, for the lifter to change.
+  Duration get estimatedLength {
+    var seconds = 0;
+    var lastRest = 0;
+    for (final e in exercises) {
+      final n = e.groups.length;
+      if (n == 0) continue;
+      seconds += n * (_secondsPerSet + e.restSeconds);
+      lastRest = e.restSeconds;
+    }
+    seconds -= lastRest;
+    final minutes = ((seconds / 60) / 5).round() * 5;
+    return Duration(minutes: minutes.clamp(5, maxLength.inMinutes));
+  }
+
+  /// A set's own time, in [estimatedLength].
+  static const _secondsPerSet = 40;
+
+  /// The workout's own notes (H12: "Add workout note" at the bottom of the
+  /// list); null without one.
+  String? _notes;
+
+  /// The workout as it is now, its clock and notes included.
   WorkoutSession get session => _session.copyWith(
         date: _timing.start,
         pausedAt: () => _timing.pausedAt,
         pausedSeconds: _timing.pausedSeconds,
         lastActiveAt: () => _timing.lastActiveAt,
+        notes: () => _notes,
       );
 
   /// The exercise as currently edited (single side and weaker side can
@@ -841,10 +952,11 @@ class ActiveSessionController extends ChangeNotifier {
   /// can't show. A row the progression plan added counts once a set is
   /// logged on it: until then it is the plan's, not the lifter's change
   /// (and a workout reopened adds it again from the plan).
-  SessionPlan get finalPlan => SessionPlan([
+  SessionPlan get finalPlan => SessionPlan(loggedFor: loggedFor, [
         for (final e in exercises)
           PlannedExercise(
             exerciseId: e.exercise.id,
+            occurrence: e.occurrence,
             itemId: e.itemId,
             replaces: e.replaces,
             rows: [
@@ -854,6 +966,7 @@ class ActiveSessionController extends ChangeNotifier {
             restSeconds: e.restSeconds,
             rest: e.rest,
             choice: _choiceOf(e),
+            supersetGroup: e.supersetGroup,
           ),
       ]);
 
@@ -886,21 +999,25 @@ class ActiveSessionController extends ChangeNotifier {
     RoutineExercise item,
     PreviousPerformance previous,
     PrBaseline records,
-    Map<String, ExercisePlan> plans,
-  ) =>
+    Map<String, ExercisePlan> plans, {
+    required int occurrence,
+  }) =>
       SessionExercise(
         exercise: e,
+        occurrence: occurrence,
         target: item,
         draftReps: item.targetReps,
         draftWeight: item.targetWeight,
         restSeconds: item.restSeconds,
         rest: item.rest,
-        previous: previous.forExercise(e.id),
+        previous: previous.forExercise(e.id, occurrence: occurrence),
         lastAnywhere: previous.lastAnywhere(e.id),
         records: records.forExercise(e.id),
         recordsReady: records.available,
         // A plan made for another item (a stale map) isn't this one's.
         progression: plans[item.id]?.item.exerciseId == e.id ? plans[item.id] : null,
+        // The routine's superset, kept whole by [_settleGroups].
+        supersetGroup: item.supersetGroup,
       );
 
   /// Starts a workout of [routine] ([items]), or a freeform one. Drafts are
@@ -909,10 +1026,19 @@ class ActiveSessionController extends ChangeNotifier {
   /// measured for personal records against [records] (and, for exercises
   /// added later, [lookupRecords]); [PrBaseline.unavailable] measures none.
   ///
-  /// [freeExercises] start on the table with no target, after [items]:
-  /// each repeats its sets in [previous] ("Repeat workout", where
+  /// [freeExercises] start on the table with no target, after [items], one
+  /// card each (an id twice is the same exercise twice, two cards): each
+  /// repeats its card's sets in [previous] ("Repeat workout", where
   /// [previous] is the workout repeated). [title] names a workout that has
   /// no [routine] (stored as the session's name).
+  ///
+  /// [loggedFor] is the past day a workout from History's calendar is
+  /// logged for ([ActiveSessionController.loggedFor]).
+  ///
+  /// [freeGroups] are [freeExercises]' supersets, place by place (the
+  /// repeated workout's, `SetEntry.supersetGroup`); the routine's come with
+  /// its [items]. Either way a group is kept only where its members are
+  /// next to each other, two or more ([Supersets.normalize]).
   ///
   /// [freshDraft] is what an exercise with no target and no history starts
   /// at (the lifter's level's; see [PrefillPolicy.seedFor]'s last rule).
@@ -926,6 +1052,7 @@ class ActiveSessionController extends ChangeNotifier {
     Routine? routine,
     List<RoutineExercise> items = const [],
     List<String> freeExercises = const [],
+    List<int?> freeGroups = const [],
     String? title,
     required Map<String, Exercise> library,
     PreviousPerformance previous = PreviousPerformance.empty,
@@ -943,7 +1070,9 @@ class ActiveSessionController extends ChangeNotifier {
     ProgressionSettings? progression,
     SessionLayoutStore? layouts,
     RestStore? rests,
+    DateTime? loggedFor,
   }) async {
+    assert(freeGroups.isEmpty || freeGroups.length == freeExercises.length);
     final session = WorkoutSession(
       id: _uuid.v4(),
       date: clock.now(),
@@ -953,27 +1082,36 @@ class ActiveSessionController extends ChangeNotifier {
     );
     await repo.insertSession(session);
 
+    final occurrences = RoutineExercise.occurrences(items);
     final exercises = <SessionExercise>[
       for (final item in items)
         if (library[item.exerciseId] != null)
-          _fromItem(library[item.exerciseId]!, item, previous, records, plans),
+          _fromItem(library[item.exerciseId]!, item, previous, records, plans,
+              occurrence: occurrences[item.id] ?? 0),
     ];
-    for (final id in freeExercises) {
+    // The repeated workout's groups, under ids the routine's don't use.
+    final shift = Supersets.freeId([for (final e in exercises) e.supersetGroup]);
+    for (final (i, id) in freeExercises.indexed) {
       final e = library[id];
-      if (e == null || exercises.any((x) => x.exercise.id == id)) continue;
+      if (e == null) continue;
+      final occurrence = _freeOccurrence(exercises, id);
+      final group = i < freeGroups.length ? freeGroups[i] : null;
       exercises.add(SessionExercise(
         exercise: e,
+        occurrence: occurrence,
         draftReps: PrefillPolicy.defaultReps,
         draftWeight: PrefillPolicy.defaultWeightKg,
         restSeconds: restFor(e),
-        previous: previous.forExercise(id),
+        previous: previous.forExercise(id, occurrence: occurrence),
         lastAnywhere: previous.lastAnywhere(id),
         records: records.forExercise(id),
         recordsReady: records.available,
+        supersetGroup: group == null ? null : group + shift,
       ));
     }
+    final day = loggedFor == null ? null : DateTime(loggedFor.year, loggedFor.month, loggedFor.day);
     final c = ActiveSessionController._(
-        repo, session, routine?.name ?? title ?? 'Freeform workout', exercises)
+        repo, session, routine?.name ?? title ?? 'Freeform workout', exercises, loggedFor: day)
       .._configure(
         lookup: lookupPrevious,
         lookupRecords: lookupRecords,
@@ -988,12 +1126,18 @@ class ActiveSessionController extends ChangeNotifier {
         layouts: layouts,
         rests: rests,
       );
+    // Supersets whose members are together, nothing logged to rewrite.
+    c._settleGroups(write: false);
     // An applied plan's extra sets (reps mode's "one more set").
     for (final e in exercises) {
       e._fitPlanRows();
     }
     exercises.forEach(c._reseed);
     c._focused = c._firstWithPendingRow() ?? exercises.firstOrNull;
+    // Kept from the start: each routine item's card (its occurrence), so
+    // its sets stay its own if the routine is edited while the workout is
+    // open; and the past day it is logged for.
+    if (items.isNotEmpty || day != null) c._saveLayout();
     return c;
   }
 
@@ -1019,6 +1163,16 @@ class ActiveSessionController extends ChangeNotifier {
   /// An exercise switched in for an item ([switchExercise]) comes back from
   /// [layout] as it was: in the item's card, or below it with the sets
   /// that were left, its plan from [lookupPlans].
+  ///
+  /// Sets find their card by exercise and occurrence ([SetEntry.card]), so
+  /// the same exercise twice comes back as two cards; each routine item
+  /// keeps the card [layout] had it on ([_itemOccurrences]). [layout]'s
+  /// past day ([SessionPlan.loggedFor]) is the workout's [loggedFor].
+  ///
+  /// Supersets come back from [layout] (`ss`); without it, a card with
+  /// sets is in the group its newest set was logged in, one without in its
+  /// routine item's (logging.md §15.5), and each group's cards are put back
+  /// together. Only groups of two or more next to each other are kept.
   static ActiveSessionController resume({
     required SessionRepository repo,
     required WorkoutSession session,
@@ -1044,10 +1198,12 @@ class ActiveSessionController extends ChangeNotifier {
     SessionRestPlan? restPlan,
     RestStore? rests,
   }) {
+    final occurrences = _itemOccurrences(items, layout);
     var exercises = <SessionExercise>[
       for (final item in items)
         if (library[item.exerciseId] != null)
-          _fromItem(library[item.exerciseId]!, item, previous, records, plans),
+          _fromItem(library[item.exerciseId]!, item, previous, records, plans,
+              occurrence: occurrences[item.id] ?? 0),
     ];
     // The switches the tables were left with, before the sets find their
     // cards: an item's card showing another exercise, and an exercise that
@@ -1055,10 +1211,11 @@ class ActiveSessionController extends ChangeNotifier {
     final switched = <SessionExercise>[];
     for (final p in layout?.exercises ?? const <PlannedExercise>[]) {
       final to = library[p.exerciseId];
-      if (to == null || exercises.any((e) => e.exercise.id == to.id)) continue;
+      if (to == null || exercises.any((e) => e.card == p.card)) continue;
       SessionExercise switchedCard(RoutineExercise item, {required RestPlan rest, String? replaces, int? sets}) =>
           SessionExercise(
             exercise: to,
+            occurrence: p.occurrence,
             target: switchedTarget(item, to,
                 sets: sets,
                 warmups: sets == null ? null : 0,
@@ -1071,7 +1228,7 @@ class ActiveSessionController extends ChangeNotifier {
             draftWeight: item.targetWeight,
             restSeconds: rest.defaultSeconds,
             rest: rest,
-            previous: previous.forExercise(to.id),
+            previous: previous.forExercise(to.id, occurrence: p.occurrence),
             lastAnywhere: previous.lastAnywhere(to.id),
             records: records.forExercise(to.id),
             recordsReady: records.available,
@@ -1092,16 +1249,17 @@ class ActiveSessionController extends ChangeNotifier {
     }
     final sorted = [...sets]..sort((a, b) => a.setNumber.compareTo(b.setNumber));
     for (final s in sorted) {
-      var ex = exercises.where((x) => x.exercise.id == s.exerciseId).firstOrNull;
+      var ex = exercises.where((x) => x.card == s.card).firstOrNull;
       if (ex == null) {
         final e = library[s.exerciseId];
         if (e == null) continue;
         ex = SessionExercise(
           exercise: e,
+          occurrence: s.occurrence,
           draftReps: s.actualReps,
           draftWeight: s.actualWeight,
           restSeconds: restFor(e),
-          previous: previous.forExercise(e.id),
+          previous: previous.forExercise(e.id, occurrence: s.occurrence),
           lastAnywhere: previous.lastAnywhere(e.id),
           records: records.forExercise(e.id),
           recordsReady: records.available,
@@ -1110,16 +1268,30 @@ class ActiveSessionController extends ChangeNotifier {
       }
       ex.sets.add(s);
     }
-    if (layout != null) {
-      exercises = _laidOut(exercises, layout, (id) {
+    // A card with sets is in the superset its newest set was logged in (the
+    // sets follow every change, [_writeGroups]); one without keeps its
+    // routine item's. The tables, when kept, have the last word.
+    for (final e in exercises) {
+      if (e.sets.isEmpty) continue;
+      final newest = e.sets.reduce((a, b) => (b.loggedAt ?? session.date).isBefore(a.loggedAt ?? session.date) ? a : b);
+      e.supersetGroup = newest.supersetGroup;
+    }
+    if (layout == null) {
+      // Without the tables, a superset's cards together again (the sets'
+      // order alone may part them).
+      exercises = Supersets.inGroupOrder(exercises, (e) => e.supersetGroup);
+    } else {
+      exercises = _laidOut(exercises, layout, (p) {
+        final id = p.exerciseId;
         final e = library[id];
         if (e == null) return null;
         return SessionExercise(
           exercise: e,
+          occurrence: p.occurrence,
           draftReps: PrefillPolicy.defaultReps,
           draftWeight: PrefillPolicy.defaultWeightKg,
           restSeconds: restFor(e),
-          previous: previous.forExercise(id),
+          previous: previous.forExercise(id, occurrence: p.occurrence),
           lastAnywhere: previous.lastAnywhere(id),
           records: records.forExercise(id),
           recordsReady: records.available,
@@ -1127,7 +1299,8 @@ class ActiveSessionController extends ChangeNotifier {
       });
     }
     final c = ActiveSessionController._(
-        repo, session, routine?.name ?? session.name ?? 'Freeform workout', exercises)
+        repo, session, routine?.name ?? session.name ?? 'Freeform workout', exercises,
+        loggedFor: layout?.loggedFor)
       .._configure(
         lookup: lookupPrevious,
         lookupRecords: lookupRecords,
@@ -1144,6 +1317,8 @@ class ActiveSessionController extends ChangeNotifier {
       );
     // The rest edits it was left with.
     if (restPlan != null) c._restoreRests(restPlan);
+    // Supersets whose members are together; the finish rewrites the sets.
+    c._settleGroups(write: false);
     // A card that handed its sets left to another says so.
     for (final itemId in {for (final e in exercises) ?e.replaces}) {
       final chain = [
@@ -1253,12 +1428,12 @@ class ActiveSessionController extends ChangeNotifier {
   /// logged yet) is made with [make]. Routine exercises [layout] doesn't
   /// have were removed during the workout and stay out, unless they have
   /// sets. A card goes by its item ([SessionExercise.itemId]), one that
-  /// took over an item by that item and its exercise, any other by its
-  /// exercise.
+  /// took over an item by that item and its card, any other by its card
+  /// (its exercise and occurrence: the same exercise twice is two).
   static List<SessionExercise> _laidOut(
     List<SessionExercise> exercises,
     SessionPlan layout,
-    SessionExercise? Function(String exerciseId) make,
+    SessionExercise? Function(PlannedExercise p) make,
   ) {
     final left = [...exercises];
     final out = <SessionExercise>[];
@@ -1266,12 +1441,12 @@ class ActiveSessionController extends ChangeNotifier {
       final itemId = p.itemId;
       final replaces = p.replaces;
       final found = (replaces != null
-              ? left.where((e) => e.replaces == replaces && e.exercise.id == p.exerciseId)
+              ? left.where((e) => e.replaces == replaces && e.card == p.card)
               : itemId == null
-                  ? left.where((e) => e.target == null && e.exercise.id == p.exerciseId)
+                  ? left.where((e) => e.target == null && e.card == p.card)
                   : left.where((e) => e.itemId == itemId))
           .firstOrNull;
-      final e = found ?? (itemId == null && replaces == null ? make(p.exerciseId) : null);
+      final e = found ?? (itemId == null && replaces == null ? make(p) : null);
       if (e == null) continue;
       left.remove(e);
       e
@@ -1279,13 +1454,70 @@ class ActiveSessionController extends ChangeNotifier {
         ..plan.addAll(p.rows)
         .._planIsFallback = false
         ..rest = e.rest.withSet(1, p.restSeconds)
-        .._keptChoice = p.choice;
+        .._keptChoice = p.choice
+        ..supersetGroup = p.supersetGroup;
       out.add(e);
     }
     // Sets the tables don't know of (the tables were saved before them).
     out.addAll(left.where((e) => e.sets.isNotEmpty));
     return out;
   }
+
+  /// Which card each routine item of a reopened workout is on, by item id:
+  /// the one [layout] kept for it (so an item keeps its card, and its sets,
+  /// when the routine was edited meanwhile), then, for the others in
+  /// routine order, the first its exercise has free among [layout]'s cards.
+  /// Without [layout], routine order ([RoutineExercise.occurrences]). Two
+  /// items of one exercise in a layout from before P7 part 3 (no card kept,
+  /// both read as the first) are told apart by routine order.
+  static Map<String, int> _itemOccurrences(List<RoutineExercise> items, SessionPlan? layout) {
+    if (layout == null) return RoutineExercise.occurrences(items);
+    final byId = {for (final i in items) i.id: i};
+    final out = <String, int>{};
+    final used = <CardKey>{};
+    for (final p in layout.exercises) {
+      final item = byId[p.itemId];
+      if (item == null || item.exerciseId != p.exerciseId || out.containsKey(item.id)) continue;
+      if (used.add(p.card)) out[item.id] = p.occurrence;
+    }
+    // Cards of exercises added, or switched in.
+    for (final p in layout.exercises) {
+      if (byId[p.itemId]?.exerciseId != p.exerciseId) used.add(p.card);
+    }
+    final ordered = [...items.indexed]
+      ..sort((a, b) {
+        final byOrder = a.$2.orderInRoutine.compareTo(b.$2.orderInRoutine);
+        return byOrder != 0 ? byOrder : a.$1.compareTo(b.$1);
+      });
+    for (final (_, item) in ordered) {
+      if (out.containsKey(item.id)) continue;
+      var k = 0;
+      while (!used.add((exerciseId: item.exerciseId, occurrence: k))) {
+        k++;
+      }
+      out[item.id] = k;
+    }
+    return out;
+  }
+
+  /// The first card of [exerciseId] that none of [cards] is on.
+  static int _freeOccurrence(Iterable<SessionExercise> cards, String exerciseId) {
+    final used = {
+      for (final c in cards)
+        if (c.exercise.id == exerciseId) c.occurrence,
+    };
+    var k = 0;
+    while (used.contains(k)) {
+      k++;
+    }
+    return k;
+  }
+
+  /// The card an exercise added now gets: the first of [exerciseId] that no
+  /// card has, those taken out with their Undo still up included (Undo
+  /// puts them back on their own card).
+  int _nextOccurrence(String exerciseId) =>
+      _freeOccurrence([...exercises, for (final r in _removals) r.exercise], exerciseId);
 
   /// Keeps the tables as they stand now ([finalPlan]), so a workout
   /// reopened comes back as it was left. Run after every change to the
@@ -1408,22 +1640,34 @@ class ActiveSessionController extends ChangeNotifier {
 
   /// Adds [e] with drafts from what is known now, then fills in its "last
   /// time" once [lookupPrevious] (see [start]) has read it. It goes at the
-  /// end, or right after [after] ("Add exercise below", H11). It gets the
-  /// focus when nothing else has a row to do.
-  void addExercise(Exercise e, {SessionExercise? after}) {
-    if (exercises.any((x) => x.exercise.id == e.id)) return;
-    final lookupRecords = _lookupRecords;
+  /// end, or right after [after] ("Add exercise below", H11), after [after]'s
+  /// superset when it is in one (a group stays together). It gets the focus
+  /// when nothing else has a row to do. Returns its card.
+  ///
+  /// An exercise already in the workout is added again (P7, Hevy's "the
+  /// same exercise twice"): the new card is its own, on the first
+  /// occurrence its exercise has free ([SessionExercise.occurrence]), with
+  /// that card's "last time"; its records are the exercise's, so a card
+  /// already in the workout lends them at once.
+  SessionExercise addExercise(Exercise e, {SessionExercise? after}) {
+    final sibling = exercises.where((x) => x.exercise.id == e.id && x.recordsReady).firstOrNull;
+    final lookupRecords = sibling == null ? _lookupRecords : null;
     final added = SessionExercise(
       exercise: e,
+      occurrence: _nextOccurrence(e.id),
       draftReps: PrefillPolicy.defaultReps,
       draftWeight: PrefillPolicy.defaultWeightKg,
       restSeconds: _restFor(e),
+      records: sibling?.records,
       // With nothing to read them from, it has none.
-      recordsReady: lookupRecords == null,
+      recordsReady: sibling != null || lookupRecords == null,
       previousReady: _lookup == null,
     );
     final focused = focusedExercise;
-    final at = after == null ? -1 : exercises.indexOf(after);
+    var at = after == null ? -1 : exercises.indexOf(after);
+    // Below a superset's member: below its group, which stays together.
+    final group = at < 0 ? null : after!.supersetGroup;
+    if (group != null) at = Supersets.runOf(_groups, group)?.end ?? at;
     if (at < 0) {
       exercises.add(added);
     } else {
@@ -1437,6 +1681,7 @@ class ActiveSessionController extends ChangeNotifier {
     final lookup = _lookup;
     if (lookup != null) unawaited(_fillPrevious(added, lookup));
     if (lookupRecords != null) unawaited(_fillRecords(added, lookupRecords));
+    return added;
   }
 
   /// Gives [e] its personal records once [lookup] has read them, and
@@ -1465,26 +1710,41 @@ class ActiveSessionController extends ChangeNotifier {
   /// to [e]'s sets, so editing, retyping or deleting a set moves or clears
   /// its medal. Nothing is a record while its records are unknown
   /// ([SessionExercise.recordsReady]).
+  ///
+  /// Records are the exercise's, not a card's: with the same exercise on
+  /// two cards (P7) every card of it is measured again, in the order their
+  /// sets were logged, so a second card's set equal to the first card's is
+  /// no record. Those other cards are marked changed.
   void _recomputePrs(SessionExercise e) {
-    if (!e.recordsReady) {
-      e.prHits.clear();
-      e.prEntryIds.clear();
-      return;
+    final cards = [
+      for (final x in exercises)
+        if (x.exercise.id == e.exercise.id) x,
+    ];
+    if (!cards.contains(e)) cards.add(e);
+    for (final x in cards) {
+      x.prHits.clear();
+      x.prEntryIds.clear();
+      if (!identical(x, e)) x.revision++;
     }
-    final book = e.records?.copy() ?? PrRecords();
+    final known = cards.where((x) => x.recordsReady).firstOrNull;
+    if (known == null) return;
+    final book = known.records?.copy() ?? PrRecords();
     DateTime at(SetEntry s) => s.loggedAt ?? _timing.start;
-    final ordered = [...e.sets]
+    final cardOf = <String, SessionExercise>{
+      for (final x in cards)
+        for (final s in x.sets) s.id: x,
+    };
+    final ordered = [for (final x in cards) ...x.sets]
       ..sort((a, b) {
         final byTime = at(a).compareTo(at(b));
         return byTime != 0 ? byTime : (_logOrder[a.id] ?? -1).compareTo(_logOrder[b.id] ?? -1);
       });
-    e.prHits.clear();
-    e.prEntryIds.clear();
     for (final s in ordered) {
       final hits = book.record(s, at(s));
-      if (hits.isEmpty) continue;
-      e.prHits[s.id] = hits;
-      if (PrService.headline(hits) != null) e.prEntryIds.add(s.id);
+      final x = cardOf[s.id]!;
+      if (hits.isEmpty || !x.recordsReady) continue;
+      x.prHits[s.id] = hits;
+      if (PrService.headline(hits) != null) x.prEntryIds.add(s.id);
     }
   }
 
@@ -1512,7 +1772,7 @@ class ActiveSessionController extends ChangeNotifier {
     }
     if (_disposed || !exercises.contains(e)) return;
     e
-      ..previous = found.forExercise(e.exercise.id)
+      ..previous = found.forExercise(e.exercise.id, occurrence: e.occurrence)
       ..lastAnywhere = found.lastAnywhere(e.exercise.id)
       ..previousReady = true;
     // Last time's sets, warm-ups and all, in place of the stand-in rows,
@@ -1712,7 +1972,10 @@ class ActiveSessionController extends ChangeNotifier {
           for (var n = 1; n <= e.plan.length; n++)
             if (!e._isPendingPlanRow(n)) e.plan[n - 1],
         ],
-      ).._planIsFallback = e._planIsFallback;
+      )
+        .._planIsFallback = e._planIsFallback
+        // Its place in a superset too.
+        ..supersetGroup = e.supersetGroup;
       exercises[exercises.indexOf(e)] = x;
     } else {
       final empty = _emptyRows(e);
@@ -1729,7 +1992,9 @@ class ActiveSessionController extends ChangeNotifier {
         routineItem: item,
         replaces: e.replaces ?? item?.id,
         plan: List.filled(left, SetType.normal, growable: true),
-      );
+      )
+        // Right below [e], in its superset: the rounds go on with it.
+        ..supersetGroup = e.supersetGroup;
       exercises.insert(exercises.indexOf(e) + 1, x);
     }
     listRevision++;
@@ -1757,6 +2022,9 @@ class ActiveSessionController extends ChangeNotifier {
   }) =>
       SessionExercise(
         exercise: to,
+        // Its own card of [to]: none is in the workout, but one taken out
+        // with its Undo up keeps its card.
+        occurrence: _nextOccurrence(to.id),
         target: target,
         routineItem: routineItem,
         replaces: replaces,
@@ -1924,10 +2192,13 @@ class ActiveSessionController extends ChangeNotifier {
           restFor: (e) => e == null ? RestLimits.fallback : _restFor(e),
         );
     final warmup = _warmupEdit;
-    if (warmup == null) return s;
+    // A past workout is typed in after the fact: no rest between its sets
+    // ([loggedFor]).
+    final timers = s.timersEnabled && loggedFor == null;
+    if (warmup == null && timers == s.timersEnabled) return s;
     return RestSettings(
-      timersEnabled: s.timersEnabled,
-      warmupSeconds: warmup,
+      timersEnabled: timers,
+      warmupSeconds: warmup ?? s.warmupSeconds,
       beforeNextSeconds: s.beforeNextSeconds,
       restFor: s.restFor,
     );
@@ -1980,14 +2251,29 @@ class ActiveSessionController extends ChangeNotifier {
     return _decide(e, currentRowOf(e, exercise: ex), ex, wholeSet: true);
   }
 
-  RestDecision _decide(SessionExercise e, SetRowKey row, Exercise ex, {bool wholeSet = false}) {
+  RestDecision _decide(SessionExercise e, SetRowKey row, Exercise ex, {bool wholeSet = false}) =>
+      _decideWith(e, row, ex, wholeSet: wholeSet).decision;
+
+  /// [_decide], with where [e]'s superset goes after the set ([_rotation]):
+  /// no rest while another member is still to do in the round
+  /// ([RestSource.supersetNext]); at the round's end the set's own rest.
+  ({RestDecision decision, ({bool rotates, SessionExercise? next}) rotation}) _decideWith(
+    SessionExercise e,
+    SetRowKey row,
+    Exercise ex, {
+    bool wholeSet = false,
+  }) {
     final setNumber = row.setNumber;
     final type = e.typeOf(setNumber);
     final otherSideLogged = e.sets.any((s) => s.setNumber == setNumber);
     final completesSet = wholeSet || row.side == null || otherSideLogged;
     final k = e.completedSets + (type.countsTowardTarget && completesSet ? 1 : 0);
     final next = setNumber + 1;
-    return resolveRest(
+    // A drop set planned right after: done straight after (H8).
+    final nextIsDrop =
+        next <= e.rowCount && e.typeOf(next) == SetType.drop && !e.sets.any((s) => s.setNumber == next);
+    final rotation = _rotation(e, row, completesSet: completesSet, nextIsDrop: nextIsDrop);
+    final decision = resolveRest(
       plan: e.rest,
       type: type,
       workingIndex: k,
@@ -1996,11 +2282,10 @@ class ActiveSessionController extends ChangeNotifier {
       firstSideOnly: !completesSet,
       settings: _restSettingsNow,
       exercise: ex,
-      // A drop set planned right after: done straight after (H8).
-      nextIsDrop: next <= e.rowCount &&
-          e.typeOf(next) == SetType.drop &&
-          !e.sets.any((s) => s.setNumber == next),
+      nextIsDrop: nextIsDrop,
+      supersetNext: rotation.next != null,
     );
+    return (decision: decision, rotation: rotation);
   }
 
   /// Whether turning set [setNumber] of [e] into [type] skips the rest
@@ -2109,6 +2394,7 @@ class ActiveSessionController extends ChangeNotifier {
             RestSource.timersOff ||
             RestSource.workoutComplete ||
             RestSource.dropNext ||
+            RestSource.supersetNext ||
             RestSource.off:
         return null;
     }
@@ -2137,14 +2423,15 @@ class ActiveSessionController extends ChangeNotifier {
         plans: {
           for (final e in exercises)
             if (e.rest != _baseRest(e))
-              SessionRestPlan.keyFor(itemId: e.itemId, exerciseId: e.exercise.id): e.rest,
+              SessionRestPlan.keyFor(itemId: e.itemId, exerciseId: e.exercise.id, occurrence: e.occurrence):
+                  e.rest,
         },
       );
 
   void _restoreRests(SessionRestPlan saved) {
     _warmupEdit = saved.warmupSeconds;
     for (final e in exercises) {
-      final plan = saved.plans[SessionRestPlan.keyFor(itemId: e.itemId, exerciseId: e.exercise.id)];
+      final plan = saved.planFor(itemId: e.itemId, exerciseId: e.exercise.id, occurrence: e.occurrence);
       if (plan != null) e.rest = plan;
     }
   }
@@ -2203,6 +2490,10 @@ class ActiveSessionController extends ChangeNotifier {
     final at = exercises.indexOf(e);
     if (at < 0) return null;
     final wasFocused = identical(focusedExercise, e);
+    final partners = [
+      for (final x in membersOf(e))
+        if (!identical(x, e)) x,
+    ];
     exercises.removeAt(at);
     listRevision++;
     if (wasFocused) {
@@ -2210,7 +2501,9 @@ class ActiveSessionController extends ChangeNotifier {
       final next = focusedExercise;
       if (next != null) _setFocus(next);
     }
-    _changed([focusedExercise]);
+    // A superset left with one card is none (logging.md §15.5).
+    _settleGroups();
+    _changed([focusedExercise, ...partners]);
     _saveLayout();
     final logOrder = <String, int>{};
     final focusBefore = <String, (SessionExercise, SetRowKey)>{};
@@ -2224,8 +2517,15 @@ class ActiveSessionController extends ChangeNotifier {
       wasFocused: wasFocused,
       logOrder: logOrder,
       focusBefore: focusBefore,
+      partners: partners,
     );
     _removals.add(result);
+    // Another card of the exercise is measured without its sets.
+    final sibling = exercises.where((x) => x.exercise.id == e.exercise.id).firstOrNull;
+    if (sibling != null) {
+      _recomputePrs(sibling);
+      _changed([sibling]);
+    }
     return result;
   }
 
@@ -2261,21 +2561,16 @@ class ActiveSessionController extends ChangeNotifier {
   /// Puts back an exercise [takeOutExercise] took out (Undo): at its old
   /// place (the end, if exercises before it have gone since), its table as
   /// it was, its sets with their log order; nothing to write, as they were
-  /// never deleted. The same exercise added again since, with nothing
-  /// logged on it, gives way to it; with sets logged on it, the Undo is
-  /// refused (two tables of one exercise). Returns an error message, or
-  /// null.
+  /// never deleted. The same exercise added again since stays: the same
+  /// exercise can be in a workout twice (P7), and the card added took
+  /// another occurrence ([addExercise]), so each keeps its own sets.
+  /// Returns an error message, or null.
   Future<String?> restoreExercise(RemovedExercise removed) async {
     final e = removed.exercise;
     if (_closed || _disposed) return 'The workout has closed.';
     if (exercises.contains(e) || !_removals.contains(removed)) return null;
-    final again = exercises.where((x) => x.exercise.id == e.exercise.id).firstOrNull;
-    if (again != null) {
-      if (again.sets.isNotEmpty) return '${e.exercise.name} is in the workout again.';
-      // The focus, if it had it, follows (the getter's fallback).
-      exercises.remove(again);
-      listRevision++;
-    }
+    // Never two cards on one card's sets.
+    if (exercises.any((x) => x.card == e.card)) return '${e.exercise.name} is in the workout again.';
     _removals.remove(removed);
     _putBack(removed);
     return null;
@@ -2286,28 +2581,266 @@ class ActiveSessionController extends ChangeNotifier {
   void _putBack(RemovedExercise r) {
     final e = r.exercise;
     if (exercises.contains(e)) return;
-    exercises.insert(math.min(r.index, exercises.length), e);
+    var at = math.min(r.index, exercises.length);
+    // Never into the middle of a superset made since: after it.
+    final left = at > 0 ? exercises[at - 1].supersetGroup : null;
+    if (left != null && at < exercises.length && exercises[at].supersetGroup == left && e.supersetGroup != left) {
+      at = Supersets.runOf(_groups, left)!.end + 1;
+    }
+    exercises.insert(at, e);
+    // Its superset again, with the cards it had that are still in none.
+    final g = e.supersetGroup;
+    final regrouped = <SessionExercise>[];
+    if (g != null) {
+      for (final x in r.partners) {
+        if (exercises.contains(x) && x.supersetGroup == null) {
+          x.supersetGroup = g;
+          regrouped.add(x);
+        }
+      }
+    }
+    _settleGroups();
+    _writeGroups(regrouped);
+    _changed(regrouped);
     listRevision++;
     _logOrder.addAll(r.logOrder);
     _focusBefore.addAll(r.focusBefore);
     if (r.wasFocused && _hasPending(e)) _setFocus(e);
+    // Its sets count again for the exercise's other cards' records.
+    _recomputePrs(e);
     _changed([e, focusedExercise]);
     _saveLayout();
   }
 
   /// Moves the exercise at [from] to [to] (indexes in [exercises] after the
-  /// move): the Reorder sheet (H10). The new order is kept with the
-  /// workout and offered to the routine at the finish.
-  void moveExercise(int from, int to) {
-    if (from < 0 || from >= exercises.length) return;
+  /// move): a drag, the Reorder sheet (H10), a screen reader's Move. The
+  /// new order is kept with the workout and offered to the routine at the
+  /// finish.
+  ///
+  /// Supersets stay together ([Supersets.move]): a member moved away from
+  /// the others leaves its group (logging.md §15.2), and a card dropped
+  /// between two members goes past their group. Returns what Undo puts
+  /// back when the card left its superset, else null.
+  SupersetChange? moveExercise(int from, int to) {
+    if (from < 0 || from >= exercises.length) return null;
     final target = to.clamp(0, exercises.length - 1);
-    if (from == target) return;
-    final e = exercises.removeAt(from);
-    exercises.insert(target, e);
+    if (from == target) return null;
+    final e = exercises[from];
+    final change = _changeOf(e);
+    _apply(Supersets.move(_groups, from, target));
+    return change != null && e.supersetGroup == null ? change._done(this) : null;
+  }
+
+  // ---- Supersets and circuits (logging.md §15, hevy-reference §2.10–2.11) --
+
+  /// Each card's group, in workout order.
+  List<int?> get _groups => [for (final e in exercises) e.supersetGroup];
+
+  /// [e]'s superset as the workout shows it (its group's letter in workout
+  /// order, how many cards it has and which of them [e] is: "Superset A",
+  /// "Circuit B"); null when [e] is in none.
+  SupersetTag? supersetOf(SessionExercise e) {
+    if (e.supersetGroup == null) return null;
+    final i = exercises.indexOf(e);
+    return i < 0 ? null : Supersets.tags(_groups)[i];
+  }
+
+  /// The cards of [e]'s superset, in workout order ([e] among them); empty
+  /// when it is in none.
+  List<SessionExercise> membersOf(SessionExercise e) {
+    final g = e.supersetGroup;
+    if (g == null || !exercises.contains(e)) return const [];
+    return [
+      for (final x in exercises)
+        if (x.supersetGroup == g) x,
+    ];
+  }
+
+  /// What "Add to superset" offers [e] (hevy-reference §2.11's "Superset
+  /// Bench Press with…"): every other card, those in a superset too (picking
+  /// one makes [e] join it: a circuit), but a card that handed its sets on
+  /// to another exercise. A member of a superset is offered the cards in
+  /// none, to bring into its group. In workout order.
+  List<SessionExercise> supersetCandidates(SessionExercise e) {
+    if (!exercises.contains(e) || e.switchedTo != null) return const [];
+    return [
+      for (final x in exercises)
+        if (!identical(x, e) && x.switchedTo == null && (e.supersetGroup == null || x.supersetGroup == null)) x,
+    ];
+  }
+
+  /// "Superset [source] with [target]": the two become one group, the one
+  /// joining moved next to the other ([Supersets.pair]): [target] right
+  /// after [source], or [source] to the end of [target]'s group when
+  /// [target] is in one (a circuit), or [target] to the end of [source]'s.
+  /// Sets already logged on them follow. Returns null once done, or what
+  /// to tell the lifter.
+  String? pairSuperset(SessionExercise source, SessionExercise target) {
+    if (_closed) return null;
+    final s = exercises.indexOf(source);
+    final t = exercises.indexOf(target);
+    if (s < 0 || t < 0 || s == t) return null;
+    final gs = source.supersetGroup;
+    final gt = target.supersetGroup;
+    if (gs != null && gt != null) {
+      return gs == gt ? null : '${target.exercise.name} is in another superset. Remove it from that one first.';
+    }
+    _apply(Supersets.pair(_groups, s, t, newGroup: _freeGroupId()));
+    return null;
+  }
+
+  /// "Remove from superset": [e] leaves its group, and goes just after it
+  /// when it was in the middle, so the others stay together; a group left
+  /// with one card is none (logging.md §15.5). The sets logged on them
+  /// follow. Returns what Undo puts back ([restoreSupersets]), or null when
+  /// [e] was in none.
+  SupersetChange? leaveSuperset(SessionExercise e) {
+    final i = exercises.indexOf(e);
+    final change = _changeOf(e);
+    if (i < 0 || change == null) return null;
+    _apply(Supersets.leave(_groups, i));
+    return change._done(this);
+  }
+
+  /// Undo of [leaveSuperset], or of a move that took a card out of its
+  /// superset: the order and the groups as they were. Refused once the
+  /// workout's cards or their order have changed since (the snackbar's
+  /// Undo is for the change just made). Returns an error message, or null.
+  String? restoreSupersets(SupersetChange change) {
+    if (_closed || _disposed) return 'The workout has closed.';
+    final now = [...exercises];
+    if (!listEquals(now, change._afterOrder) || !listEquals(_groups, change._afterGroups)) {
+      return 'The workout has changed since. Use Add to superset instead.';
+    }
+    _apply(SupersetLayout(
+      [for (final e in change._order) now.indexOf(e)],
+      Supersets.normalize(change._groups),
+    ));
+    return null;
+  }
+
+  /// The state [e]'s superset change starts from, or null when [e] is in
+  /// none.
+  SupersetChange? _changeOf(SessionExercise e) {
+    final tag = supersetOf(e);
+    if (tag == null) return null;
+    return SupersetChange._(exercise: e, tag: tag, order: [...exercises], groups: _groups);
+  }
+
+  /// A group id no card has, those taken out with their Undo up included.
+  int _freeGroupId() => Supersets.freeId([..._groups, for (final r in _removals) r.exercise.supersetGroup]);
+
+  /// The cards in [layout]'s order with its groups: every card whose
+  /// superset changed is told, the sets logged on it follow
+  /// ([_writeGroups]), and the tables are kept.
+  void _apply(SupersetLayout layout) {
+    final before = {for (final e in exercises) e: e.supersetGroup};
+    final moved = !layout.order.indexed.every((x) => x.$1 == x.$2);
+    final next = layout.apply(exercises);
+    exercises
+      ..clear()
+      ..addAll(next);
+    for (final (i, e) in exercises.indexed) {
+      e.supersetGroup = layout.groups[i];
+    }
+    final regrouped = [
+      for (final e in exercises)
+        if (before[e] != e.supersetGroup) e,
+    ];
+    if (!moved && regrouped.isEmpty) return;
     listRevision++;
-    _changed(const []);
+    _writeGroups(regrouped);
+    // A group's letter follows its place: every card of a group may read
+    // another one now.
+    _changed([
+      for (final e in exercises)
+        if (before[e] != null || e.supersetGroup != null) e,
+    ]);
     _saveLayout();
   }
+
+  /// Keeps the rule: a group is two or more cards next to each other
+  /// ([Supersets.normalize]). Cards that lost theirs are told and, with
+  /// [write], their sets follow.
+  void _settleGroups({bool write = true}) {
+    final normal = Supersets.normalize(_groups);
+    final changed = <SessionExercise>[];
+    for (final (i, e) in exercises.indexed) {
+      if (e.supersetGroup == normal[i]) continue;
+      e.supersetGroup = normal[i];
+      changed.add(e);
+    }
+    if (changed.isEmpty || !write) return;
+    _writeGroups(changed);
+    _changed([
+      for (final e in exercises)
+        if (e.supersetGroup != null) e,
+      ...changed,
+    ]);
+  }
+
+  /// A write of the sets' groups failed: the finish writes every set's.
+  bool _groupsUnsure = false;
+
+  /// The sets logged on [cards] take their card's superset
+  /// (`set_entries.superset_group`, logging.md §15.1), so a workout
+  /// reopened without its tables, History, the export and "Save as
+  /// routine" see the groups as they are now. After the writes under way.
+  void _writeGroups(Iterable<SessionExercise> cards) {
+    final byId = <String, int?>{};
+    for (final e in cards) {
+      for (var i = 0; i < e.sets.length; i++) {
+        final s = e.sets[i];
+        if (s.supersetGroup == e.supersetGroup) continue;
+        e.sets[i] = s.copyWith(supersetGroup: () => e.supersetGroup);
+        byId[s.id] = e.supersetGroup;
+      }
+    }
+    if (byId.isEmpty) return;
+    unawaited(_track(() => _repo.updateSupersetGroups(byId)).catchError((Object err) {
+      _groupsUnsure = true;
+      debugPrint('Couldn\'t write the sets\' supersets: $err');
+    }));
+  }
+
+  /// Whether [x] still has a set to do in a round: a card with a target
+  /// until its working sets are done, one without (freeform, added) always
+  /// (its rounds go on as long as the lifter does, logging.md §15.4), but
+  /// never a card that handed its sets on ("Replace exercise").
+  bool _hasRoundWork(SessionExercise x) =>
+      x.switchedTo == null && (x.target == null || !_targetDone(x));
+
+  /// Where a superset goes after [e]'s set on [row] (logging.md §15.4):
+  /// whether the set is a step of the round ([SetType.rotatesSuperset], a
+  /// single-side one once both sides are in; a drop set ends its parent's
+  /// step once no other drop follows it), and if so the member that comes
+  /// next: the first after [e], cyclic, with work left and fewer working
+  /// sets done than [e] will have. None is the round's end.
+  ({bool rotates, SessionExercise? next}) _rotation(
+    SessionExercise e,
+    SetRowKey row, {
+    required bool completesSet,
+    required bool nextIsDrop,
+  }) {
+    const none = (rotates: false, next: null);
+    final g = e.supersetGroup;
+    final type = e.typeOf(row.setNumber);
+    if (g == null || !completesSet || nextIsDrop) return none;
+    if (!type.rotatesSuperset && type != SetType.drop) return none;
+    final members = membersOf(e);
+    final at = members.indexOf(e);
+    if (members.length < 2 || at < 0) return none;
+    final round = e.completedSets + (type.countsTowardTarget ? 1 : 0);
+    for (var i = 1; i < members.length; i++) {
+      final x = members[(at + i) % members.length];
+      if (_hasRoundWork(x) && x.completedSets < round) return (rotates: true, next: x);
+    }
+    return (rotates: true, next: null);
+  }
+
+  /// The member a new round of [e]'s superset starts on: the first with
+  /// work left; null when none has.
+  SessionExercise? _roundStart(SessionExercise e) => membersOf(e).where(_hasRoundWork).firstOrNull;
 
   /// Warm-ups the menu's "Add warm-up sets" brings an exercise to: the
   /// free 40 / 60 / 80% ramp (hevy-reference H10).
@@ -2452,7 +2985,7 @@ class ActiveSessionController extends ChangeNotifier {
     final error = logRefusal(values);
     if (error != null) return LogOutcome._(error: error, saved: Future.value(error));
     // Before the set goes in, so it is exactly what [previewRest] showed.
-    final decision = _decide(e, row, ex);
+    final (:decision, :rotation) = _decideWith(e, row, ex);
 
     final slot = e.slotFor(row.setNumber, side: row.side);
     final firstSide = row.side != null && !e.sets.any((s) => s.setNumber == row.setNumber);
@@ -2470,6 +3003,8 @@ class ActiveSessionController extends ChangeNotifier {
       side: row.side,
       setType: slot.type,
       loggedAt: now,
+      occurrence: e.occurrence,
+      supersetGroup: e.supersetGroup,
     );
     final wasFocused = focusedExercise;
     if (wasFocused != null) _focusBefore[entry.id] = (wasFocused, currentRowOf(wasFocused));
@@ -2481,6 +3016,12 @@ class ActiveSessionController extends ChangeNotifier {
     final edit = e._edits.remove(row);
     _inFlight.add(e);
     _advanceFrom(e, row, ex);
+    // A superset's round (logging.md §15.4): on to the next member, or at
+    // the round's end back to the first with work left.
+    if (rotation.rotates) {
+      final to = rotation.next ?? _roundStart(e);
+      if (to != null) _setFocus(to);
+    }
     _reseed(e, ex);
     final focusNow = focusedExercise;
     if (focusNow != null && !identical(focusNow, e)) _reseed(focusNow);
@@ -2981,6 +3522,37 @@ class ActiveSessionController extends ChangeNotifier {
         for (final s in entries) ?e.sets.where((x) => x.id == s.id).firstOrNull,
       ];
 
+  // ---- Notes (H12, H13) ---------------------------------------------------
+
+  /// The workout's own notes, for this one workout ("Add workout note" at
+  /// the bottom of the list); null without any. An exercise's sticky note is
+  /// the exercise's, not this.
+  String? get notes => _notes;
+
+  /// Saves [text] as the workout's notes (trimmed; blank clears them).
+  /// Shown at once; if the write fails the notes go back to what they were
+  /// and the message says so. A workout reopened later has them: they are
+  /// in its row. Returns an error message, or null.
+  Future<String?> setNotes(String? text) async {
+    if (_closed) return null;
+    final notes = SessionRepository.cleanNotes(text);
+    if (notes == _notes) return null;
+    final before = _notes;
+    _notes = notes;
+    _changed(const []);
+    try {
+      await _track(() => _repo.updateNotes(_session.id, notes));
+      return null;
+    } catch (_) {
+      // Unless newer notes have taken their place meanwhile.
+      if (_notes == notes && !_disposed) {
+        _notes = before;
+        _changed(const []);
+      }
+      return 'Couldn\'t save the note. Please try again.';
+    }
+  }
+
   // ---- The clock (honest duration, P3 item 6) ------------------------------
 
   /// Whether the lifter has paused the workout.
@@ -3119,7 +3691,21 @@ class ActiveSessionController extends ChangeNotifier {
   /// Rows logged out of order leave gaps where a row was never logged;
   /// once saved, the sets are numbered 1..n again (if that write fails the
   /// gaps stay, which only shows in History's numbering).
-  Future<bool> finish() async {
+  ///
+  /// A past workout ([loggedFor]) is moved to its day as it is saved, at
+  /// the time of day it was started, its sets with it (as History's "Change
+  /// date" does), in the same write: if it fails, nothing is saved, this
+  /// throws and the workout stays open, so Finish can be tried again. Its
+  /// length is [lengthSeconds] when given (how long the lifter says it
+  /// took, [estimatedLength] offered), else the time spent logging it.
+  ///
+  /// Cards that aren't a routine item's (added, freeform) are put on the
+  /// first cards their exercise has free, in workout order, in that write
+  /// too ([SessionExercise.occurrence]): one added while a card taken out
+  /// still had its Undo, or the second of two once the first was removed,
+  /// is saved as the card it now is, so PREVIOUS, Repeat and the change set
+  /// read it as that. A routine item's card keeps the item's.
+  Future<bool> finish({int? lengthSeconds}) async {
     if (_closed) return false;
     // A set still being written decides whether there is anything to save.
     await _settle();
@@ -3134,8 +3720,28 @@ class ActiveSessionController extends ChangeNotifier {
     }
     final now = clock.now();
     final paused = _timing.pausedSecondsAt(now);
-    final active = _timing.activeSeconds(now);
-    await _repo.finishSession(_session.id, active, now, pausedSeconds: paused);
+    final day = loggedFor;
+    final active = day != null && lengthSeconds != null
+        ? lengthSeconds.clamp(0, maxLength.inSeconds)
+        : _timing.activeSeconds(now);
+    final cards = _closedGaps();
+    await _repo.finishSession(
+      _session.id,
+      active,
+      now,
+      pausedSeconds: paused,
+      start: day == null ? null : movedSessionStart(session.copyWith(durationSeconds: active), day, now: now),
+      occurrences: {
+        for (final MapEntry(key: e, value: occurrence) in cards.entries)
+          for (final s in e.sets) s.id: occurrence,
+      },
+    );
+    for (final MapEntry(key: e, value: occurrence) in cards.entries) {
+      e._occurrence = occurrence;
+      for (var i = 0; i < e.sets.length; i++) {
+        e.sets[i] = e.sets[i].copyWith(occurrence: occurrence);
+      }
+    }
     _timing.finish(now);
     _closed = true;
     _clearLayout();
@@ -3156,7 +3762,53 @@ class ActiveSessionController extends ChangeNotifier {
         debugPrint('Couldn\'t renumber the saved sets: $err');
       }
     }
+    // The supersets as they ended, numbered 0, 1, 2… in card order
+    // (`set_entries.superset_group` within its workout, logging.md §15.1):
+    // what History's bracket, the export, Repeat and "Save as routine" read.
+    final groups = Supersets.compact(_groups);
+    final regrouped = <String, int?>{
+      for (final (i, e) in exercises.indexed)
+        for (final s in e.sets)
+          if (_groupsUnsure || s.supersetGroup != groups[i]) s.id: groups[i],
+    };
+    if (regrouped.isNotEmpty) {
+      try {
+        await _repo.updateSupersetGroups(regrouped);
+      } catch (err) {
+        debugPrint('Couldn\'t write the saved sets\' supersets: $err');
+      }
+    }
     return true;
+  }
+
+  /// The cards [finish] moves, and the card each goes to: those that
+  /// aren't a routine item's (no target, not standing in for one) close up
+  /// onto the first cards of their exercise that no routine item's card
+  /// has, those with sets to save first, each keeping its order (two
+  /// dragged past each other keep their cards). Only those that move.
+  Map<SessionExercise, int> _closedGaps() {
+    bool free(SessionExercise e) => e.target == null && e.replaces == null;
+    final used = <CardKey>{
+      for (final e in exercises)
+        if (!free(e)) e.card,
+    };
+    final out = <SessionExercise, int>{};
+    int empty(SessionExercise e) => e.sets.isEmpty ? 1 : 0;
+    final byOccurrence = [
+      for (final e in exercises)
+        if (free(e)) e,
+    ]..sort((a, b) {
+        final bySets = empty(a).compareTo(empty(b));
+        return bySets != 0 ? bySets : a.occurrence.compareTo(b.occurrence);
+      });
+    for (final e in byOccurrence) {
+      var k = 0;
+      while (!used.add((exerciseId: e.exercise.id, occurrence: k))) {
+        k++;
+      }
+      if (k != e.occurrence) out[e] = k;
+    }
+    return out;
   }
 
   /// Deletes the workout and its sets. Throws if the write fails.

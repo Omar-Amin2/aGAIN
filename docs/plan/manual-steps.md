@@ -1948,3 +1948,61 @@ explainer as a sheet with its X, a custom exercise's header pictogram, How to wi
 cleared note's Undo after Back, Delete after emptying the notes keeping its own Undo, Trends' Hips
 row from the front, Lifts' record thumbnails, and a new program's Up next on day 1 as its snackbar
 said.
+
+## P7 (rest, part 3, chunk p7a): the same exercise twice, workout notes, a past workout
+
+Covered by widget tests (`decisions.md`, "P7 (rest, part 3), chunk p7a-occurrence-cards-and-notes").
+On the owner's iPhone (release build) and a 360 dp Android phone:
+
+- [ ] **Bench twice:** in a workout, Add exercise shows Bench Press "Added"; pick it again: a second
+  Bench card, logged on its own (set 1 again). Minimise, force-quit, reopen from Home: both cards
+  with their sets. Finish, then History's workout shows two Bench blocks; Settings › Data › Export workouts
+  (CSV), the full format, and import that file on a second phone: two cards again.
+- [ ] **A routine with Bench twice** (the builder's picker allows it): its second card's PREVIOUS is
+  last time's second card; add a set to it only, Finish: the summary offers a change to the second
+  Bench item only.
+- [ ] **Workout note:** "Add workout note" at the bottom of the list, typed with the keyboard up
+  (the dock steps aside), Done; on the summary, Edit, then close with the X: kept. In History's
+  workout, clear it: "Workout note cleared" with Undo in the sheet.
+- [ ] **Log a past workout:** History › Calendar, tap an empty day last week, Log a past workout,
+  add an exercise, log a set, Finish: the summary and the calendar put it on that day. With
+  VoiceOver / TalkBack on, a past empty day reads "<day>, no workout" and its hint.
+
+## P7 (rest, part 3, chunk p7b): supersets and circuits
+
+Covered by widget tests (`decisions.md`, "P7 (rest, part 3), chunk p7b-supersets"). On the owner's
+iPhone (release build) and a 360 dp Android phone:
+
+- [ ] **Make one in a workout:** a card's ⋮ › Add to superset › "Superset Bench Press with…", pick
+  Row: Row moves under Bench, both say "Superset A" with a purple rail. Log Bench: no rest, the list
+  scrolls to Row and the dock is on it; log Row: Row's own rest runs; then back to Bench. With Reduce
+  Motion on (iOS) / Remove animations (Android), the list jumps instead of scrolling.
+- [ ] **A circuit:** a third card's ⋮ › Add to superset, tap Bench: "Circuit A" on all three. ⋮ ›
+  Remove from superset on the middle one: it goes below the other two, with Undo; Undo puts it back.
+  Hold a member's header and drag it away from the others: "… left Circuit A." with Undo.
+- [ ] **The lock screen:** with a superset, Complete set from the lock screen on the first member: no
+  countdown follows (the second member is next); on the second: its rest counts down.
+- [ ] **Kept:** minimise, force-quit, reopen from Home: the superset is there; Finish, then History's
+  workout shows the two in a bracket; Repeat workout starts them as a superset again; Save as routine
+  keeps them. A routine workout where a superset was made: the summary offers "Supersets: …" ticked.
+- [ ] **The builder:** a card's ⋮ › Add to superset, Save, reopen: still a superset; ⋮ › Remove
+  exercise (it took the X's place) with Undo.
+- [ ] **VoiceOver / TalkBack:** a card's pill reads "Superset A, 1 of 2"; Move up / Move down on a
+  member out of its group announces the move and offers Undo.
+
+## P7 (rest, part 3): review fixes
+
+Covered by widget tests (`decisions.md`, "P7 (rest, part 3), review fixes"). On the owner's iPhone
+(release build) and a 360 dp Android phone:
+
+- [ ] **Drag over a superset:** hold a straight card above a superset and drag it down: the two
+  members' lines stay together and make way as one once it has passed them; drop: it lands after
+  them, no jump. Hold one member and drag it within the group: it stays in it.
+- [ ] **TalkBack / VoiceOver:** Move down on that card: "… moved to 3 of 3" and its card scrolls into
+  view. In "Superset … with…", a row reads as a button and double-tap picks it.
+- [ ] **A1, A2:** the members' pills read "Superset A1" and "Superset A2" ("A1" alone on a narrow
+  line or at large text); History's bracket says "Superset A".
+- [ ] **Log a past workout:** with History empty, "Log a past workout" under the empty state, pick
+  a day; with workouts, the same button above the calendar reaches a day before its first month.
+  Logging its sets starts no rest timer (and nothing on the lock screen); Finish asks "How long did
+  it take?" with a value from the sets, change it, Finish: the summary's Duration is that.

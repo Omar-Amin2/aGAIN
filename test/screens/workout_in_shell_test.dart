@@ -113,12 +113,18 @@ void main() {
     expect(find.textContaining('after your workout'), findsWidgets);
 
     // Once it ends, the library offers them again. (The exercise detail
-    // covers the tabs.)
+    // covers the tabs.) Dropped from memory only, it is still an open
+    // workout whose tables list Band Pull Apart (a routine's workout keeps
+    // them from its start since P7 part 3, so each item keeps its card):
+    // held until it is finished.
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
     Navigator.of(tester.element(find.byType(MainShell, skipOffstage: false))).popUntil((r) => r.isFirst);
     await tester.pumpAndSettle();
     live(tester).end();
+    expect(live(tester).holds('band'), isTrue, reason: 'the app was closed on it, as far as it knows');
+    await s.app.sessions.finishSession(s.controller.session.id, 600, DateTime.now());
+    await s.app.history.load();
     expect(live(tester).holds('band'), isFalse);
     await tester.tap(find.text('Band Pull Apart').last);
     await tester.pumpAndSettle();

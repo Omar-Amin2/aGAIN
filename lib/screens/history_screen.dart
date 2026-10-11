@@ -89,7 +89,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
             padding: const EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.md),
             child: ResumeBanner(session: open),
           ),
-        if (history.sessions.isEmpty)
+        if (history.sessions.isEmpty) ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
             child: EmptyState(
@@ -103,8 +103,14 @@ class _HistoryScreenState extends State<HistoryScreen> {
                   ? MainShell.goTo(context, AppTab.routines)
                   : openRoutineBuilder(context),
             ),
-          )
-        else ...[
+          ),
+          // Workouts done before the app (a paper log): H19's "Log a past
+          // workout", which the calendar offers too once one is logged.
+          const Padding(
+            padding: EdgeInsets.only(top: AppSpacing.sm),
+            child: Center(child: PastWorkoutButton()),
+          ),
+        ] else ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
             child: GlassSegmented<HistoryView>(

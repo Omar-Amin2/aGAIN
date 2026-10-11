@@ -153,6 +153,13 @@ abstract final class SessionPlanner {
   /// With [ProgressionSettings.autoApply] every plan starts applied, and a
   /// first workout of a weighted exercise calibrates
   /// ([ProgressionSettings.calibrates]).
+  ///
+  /// An item goes by its own card's history when the routine has its
+  /// exercise more than once (the same exercise twice, P7): the second
+  /// Bench Press item progresses on the second Bench Press card's sets
+  /// ([RoutineExercise.occurrences], `SetEntry.occurrence`). With the
+  /// exercise once, every card of it counts, as an imported workout's two
+  /// cards did before ([numberedAsOneCard]).
   static Map<String, ExercisePlan> plan({
     required Iterable<RoutineExercise> items,
     required Map<String, Exercise> library,
@@ -161,13 +168,23 @@ abstract final class SessionPlanner {
     required DateTime now,
   }) {
     final plans = <String, ExercisePlan>{};
+    final occurrences = RoutineExercise.occurrences(items);
+    // Per routine: the exercise page plans the items of every routine.
+    final copies = <(String, String), int>{};
+    for (final item in items) {
+      copies.update((item.routineId, item.exerciseId), (n) => n + 1, ifAbsent: () => 1);
+    }
     for (final item in items) {
       final exercise = library[item.exerciseId];
       if (exercise == null) continue;
+      final all = history[item.exerciseId] ?? const <SetEntry>[];
+      final card = occurrences[item.id] ?? 0;
       final suggestion = ProgressionService.suggest(
         item: item,
         exercise: exercise,
-        history: history[item.exerciseId] ?? const [],
+        history: (copies[(item.routineId, item.exerciseId)] ?? 1) > 1
+            ? [for (final s in all) if (s.occurrence == card) s]
+            : all,
         settings: settings,
         now: now,
       );
@@ -293,8 +310,8 @@ abstract final class SessionPlanner {
       PreviousSession? previous, ProgressionSuggestion s, String exerciseId, double weightKg) {
     final kept = [
       for (final e in previous?.sets ?? const <SetEntry>[])
-        // Already numbered as one card; occurrence 0 keeps it so.
-        if (e.setType.setClass != SetClass.work) e.copyWith(occurrence: 0),
+        // One card's sets: its warm-ups and drops, then the plan's sets.
+        if (e.setType.setClass != SetClass.work) e,
     ];
     final after = kept.fold<int>(0, (n, e) => math.max(n, e.setNumber));
     return PreviousSession(

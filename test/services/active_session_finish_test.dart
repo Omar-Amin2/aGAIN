@@ -141,10 +141,16 @@ void main() {
     expect(c.title, 'Legs');
     expect(c.isFreeform, isTrue);
     expect((await repo.getSession(c.session.id))!.name, 'Legs');
-    expect(c.exercises.single.plan, [SetType.warmup, SetType.normal, SetType.drop]);
-    expect(c.exercises.single.target, isNull);
+    // An id twice is the same exercise twice (P7): two cards, the second
+    // with no last time of its own (the past workout had one card).
+    expect([for (final e in c.exercises) e.occurrence], [0, 1]);
+    final squat = c.exercises.first;
+    expect(squat.plan, [SetType.warmup, SetType.normal, SetType.drop]);
+    expect(squat.target, isNull);
+    expect(c.exercises.last.previous, isNull);
+    expect(c.exercises.last.plan, List.filled(SessionExercise.fallbackSets, SetType.normal));
     expect(c.plannedSetsNotLogged, 0, reason: 'nothing planned by a routine');
-    final first = c.draftOf(c.exercises.single);
+    final first = c.draftOf(squat);
     expect((first.reps, first.weightKg), (5, 60.0));
   });
 

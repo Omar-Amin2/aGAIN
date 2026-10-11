@@ -11,7 +11,10 @@ import 'exercise_library_view.dart';
 
 /// Opens the library to pick exercises (the named route [AppRoutes.library]
 /// in pick mode) and completes with the ones picked, or null if the lifter
-/// backed out. [alreadyAdded] are shown but can't be picked again.
+/// backed out. [alreadyAdded] are shown but can't be picked ("Replace
+/// exercise": never one already in the workout). [added] are marked
+/// "Added" and can be picked again (the workout's and the builder's Add
+/// exercise: the same exercise twice, P7).
 /// [holder] is the screen picking (the routine builder or a workout), which
 /// keeps exercise ids: a details sheet opened from the picker leaves out
 /// Merge and Delete.
@@ -22,6 +25,7 @@ import 'exercise_library_view.dart';
 Future<List<Exercise>?> pickExercises(
   BuildContext context, {
   Set<String> alreadyAdded = const {},
+  Set<String> added = const {},
   ExerciseHolder holder = ExerciseHolder.workout,
   bool single = false,
   String? title,
@@ -34,6 +38,7 @@ Future<List<Exercise>?> pickExercises(
     arguments: {
       'pickMode': true,
       'alreadyAdded': alreadyAdded,
+      'added': added,
       'holder': holder,
       if (single) 'single': true,
       'title': ?title,
@@ -53,6 +58,7 @@ class ExerciseLibraryScreen extends StatefulWidget {
     super.key,
     this.pickMode = false,
     this.alreadyAdded = const {},
+    this.added = const {},
     this.holder,
     this.single = false,
     this.title,
@@ -61,6 +67,10 @@ class ExerciseLibraryScreen extends StatefulWidget {
 
   final bool pickMode;
   final Set<String> alreadyAdded;
+
+  /// In [pickMode], exercises already in the routine or workout that can
+  /// be added again: marked "Added".
+  final Set<String> added;
 
   /// In [pickMode], one exercise at a time ([pickExercises]' `single`).
   final bool single;
@@ -131,6 +141,7 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
         key: _view,
         pickMode: widget.pickMode,
         alreadyAdded: widget.alreadyAdded,
+        added: widget.added,
         selected: {for (final e in _selected) e.id},
         onToggle: _toggle,
         // A new exercise in pick mode is picked, ready to add.

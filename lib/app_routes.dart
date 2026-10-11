@@ -31,7 +31,7 @@ import 'widgets/adaptive.dart';
 /// | [programs] | `{'level': ExperienceLevel?, 'days': int?, 'equipment': EquipmentAccess?}` | `ProgramTemplate?` |
 /// | [settings] | none | |
 /// | [trainingSettings] | `{'focus': Feature?}` (the switch to scroll to and mark) | |
-/// | [library] | `{'pickMode': bool, 'alreadyAdded': Set<String>, 'holder': ExerciseHolder, 'single': bool?, 'title': String?, 'action': String?}` | `List<Exercise>` in pick mode |
+/// | [library] | `{'pickMode': bool, 'alreadyAdded': Set<String>, 'added': Set<String>, 'holder': ExerciseHolder, 'single': bool?, 'title': String?, 'action': String?}` | `List<Exercise>` in pick mode |
 /// | [exerciseDetail] | `{'exerciseId': String, 'tab': ExerciseDetailTab?, 'holder': ExerciseHolder?}` | |
 /// | [routineBuilder] | `{'routine': Routine?, 'name': String?}` (no routine for a new one, which is called `name` until named) | |
 /// | [programEditor] | `{'program': Program?}` (none for a new one) | |
@@ -89,6 +89,7 @@ abstract final class AppRoutes {
       return ExerciseLibraryScreen(
         pickMode: args['pickMode'] as bool? ?? false,
         alreadyAdded: {...?(args['alreadyAdded'] as Iterable<Object?>?)?.cast<String>()},
+        added: {...?(args['added'] as Iterable<Object?>?)?.cast<String>()},
         holder: args['holder'] as ExerciseHolder?,
         single: args['single'] as bool? ?? false,
         title: args['title'] as String?,

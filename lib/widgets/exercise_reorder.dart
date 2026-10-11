@@ -8,19 +8,25 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import '../models/exercise.dart';
+import '../services/supersets.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import 'common.dart' show ExerciseThumb;
+import 'superset_tag.dart';
 
 /// One exercise as the compact reorder list shows it: a line with its
-/// thumbnail, name and [detail] ("3 sets", "1 of 3 sets logged").
+/// thumbnail, name and [detail] ("3 sets", "1 of 3 sets logged"), and its
+/// superset's rail and letter when it is in one, so a group is seen
+/// together while a card moves (a member moved away from the others leaves
+/// it, `Supersets.move`).
 class ReorderEntry {
-  const ReorderEntry({required this.key, required this.exercise, required this.detail});
+  const ReorderEntry({required this.key, required this.exercise, required this.detail, this.superset});
 
   /// The exercise's card's identity, stable while it moves.
   final Key key;
   final Exercise exercise;
   final String detail;
+  final SupersetTag? superset;
 }
 
 /// Moving exercises Hevy's way (owner feedback, UX round 1: "the moving of
@@ -80,8 +86,10 @@ class ExerciseReorderHostState extends State<ExerciseReorderHost> with SingleTic
   /// card reports its pointer; the lines take over from where it is.
   final Map<int, Offset> _fingers = {};
 
-  /// The lines show (a drag is starting, under way or settling).
+  /// The lines show (a drag is starting, under way or settling), for the
+  /// card [_lifted].
   bool _lines = false;
+  Key? _lifted;
   ScrollController? _linesScroll;
   EdgeInsets? _linesPadding;
 
@@ -130,6 +138,7 @@ class ExerciseReorderHostState extends State<ExerciseReorderHost> with SingleTic
     _back.value = 0;
     setState(() {
       _lines = true;
+      _lifted = key;
       _linesPadding = pad.copyWith(top: pad.top + top, bottom: pad.bottom + bottom);
       _linesScroll = ScrollController(initialScrollOffset: math.max(0.0, want));
     });
@@ -155,7 +164,10 @@ class ExerciseReorderHostState extends State<ExerciseReorderHost> with SingleTic
   }
 
   /// [key]'s exercise moves by [by] places (−1 up, 1 down), or to the start
-  /// or the end: a screen reader's action or a key. Says where it went.
+  /// or the end: a screen reader's action or a key. Says where it went: the
+  /// place it is at once moved, which a superset can make another than the
+  /// one asked for (a card isn't put between two members: it goes past
+  /// their group, `Supersets.move`).
   void moveBy(Key key, int by) {
     final from = _indexOf(key);
     if (from < 0) return;
@@ -164,15 +176,21 @@ class ExerciseReorderHostState extends State<ExerciseReorderHost> with SingleTic
     final name = widget.entries[from].exercise.name;
     widget.onMove(from, to);
     HapticFeedback.selectionClick();
-    // Its card in view where it went, as after a drag.
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (mounted) widget.onSettled?.call(to);
-    });
-    final view = View.maybeOf(context);
-    if (view != null) {
-      SemanticsService.sendAnnouncement(
-          view, '$name moved to ${to + 1} of ${widget.entries.length}', Directionality.of(context));
-    }
+    // Once the cards are rebuilt in their new order: its card in view where
+    // it went, as after a drag, and where that is said.
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted) return;
+        final landed = _indexOf(key);
+        if (landed < 0) return;
+        widget.onSettled?.call(landed);
+        final view = View.maybeOf(context);
+        if (view != null) {
+          SemanticsService.sendAnnouncement(
+              view, '$name moved to ${landed + 1} of ${widget.entries.length}', Directionality.of(context));
+        }
+      })
+      ..ensureVisualUpdate();
   }
 
   void _settled(int index) {
@@ -180,6 +198,7 @@ class ExerciseReorderHostState extends State<ExerciseReorderHost> with SingleTic
     final scroll = _linesScroll;
     setState(() {
       _lines = false;
+      _lifted = null;
       _linesScroll = null;
       _linesPadding = null;
     });
@@ -238,6 +257,7 @@ class ExerciseReorderHostState extends State<ExerciseReorderHost> with SingleTic
                   child: CompactReorderList(
                     key: _list,
                     entries: widget.entries,
+                    lifted: _lifted,
                     onMove: widget.onMove,
                     controller: _linesScroll,
                     padding: _linesPadding ?? widget.padding,
@@ -434,11 +454,21 @@ class _ReorderHandleState extends State<ReorderHandle> with AutomaticKeepAliveCl
 /// drop eases the line into its place. Screen readers get the list's Move
 /// actions on every line.
 ///
-/// Inside an [ExerciseReorderHost] it shows only while a card is dragged,
-/// and the drag comes from the card ([handoff]). With [interactive] (the
-/// workout's Reorder exercises sheet) each line's handle drags it at once
-/// and a long press anywhere on it does too, and Alt+↑ / Alt+↓ move the
-/// focused line.
+/// A superset stays together while a line moves (logging.md §15.2, the
+/// brief's "members stay contiguous while dragging"): another group's
+/// lines make way as one item, so the gap the lifted line opens is before
+/// or after the group, never inside it, and it drops where `Supersets.move`
+/// keeps it. Being taller than the line, the group makes way once the line
+/// has passed it going down, and once it is halfway into it going up
+/// ([SliverReorderableList]'s rule; the ticks follow it). Its own group's
+/// lines move one by one: a member moved within its group stays in it, and
+/// one moved away from the others leaves it.
+///
+/// Inside an [ExerciseReorderHost] it shows only while a card is dragged
+/// ([lifted]), and the drag comes from the card ([handoff]). With
+/// [interactive] (the workout's Reorder exercises sheet) each line's handle
+/// drags it at once and a long press anywhere on it does too, and Alt+↑ /
+/// Alt+↓ move the focused line.
 class CompactReorderList extends StatefulWidget {
   const CompactReorderList({
     super.key,
@@ -448,6 +478,7 @@ class CompactReorderList extends StatefulWidget {
     this.padding = EdgeInsets.zero,
     this.shrinkWrap = false,
     this.interactive = false,
+    this.lifted,
     this.onSettled,
   });
 
@@ -460,7 +491,13 @@ class CompactReorderList extends StatefulWidget {
   final bool shrinkWrap;
   final bool interactive;
 
-  /// A drag ended and its line is in place: the index it landed at.
+  /// The entry ([ReorderEntry.key]) about to be dragged when the list is
+  /// built for it ([ExerciseReorderHost]): the others are laid out for its
+  /// drag from the first frame.
+  final Key? lifted;
+
+  /// A drag ended and its line is in place: the index it landed at (where
+  /// the exercise is once the move is made).
   final ValueChanged<int>? onSettled;
 
   /// The gap under each line.
@@ -470,6 +507,28 @@ class CompactReorderList extends StatefulWidget {
   /// text, so the name keeps to one line.
   static double extentFor(TextScaler scaler) =>
       math.max(56.0, (scaler.scale(15) * 1.4 + 24).ceilToDouble()) + gap;
+
+  /// The list's items while [lifted] moves, as runs of [entries] (first
+  /// and last index): each line on its own, but another superset's
+  /// members together, one item. Every line on its own with none lifted.
+  static List<({int start, int end})> blocksFor(List<ReorderEntry> entries, Key? lifted) {
+    final at = lifted == null ? -1 : entries.indexWhere((e) => e.key == lifted);
+    final own = at < 0 ? null : entries[at].superset?.index;
+    final out = <({int start, int end})>[];
+    var i = 0;
+    while (i < entries.length) {
+      final g = entries[i].superset?.index;
+      var end = i;
+      if (at >= 0 && g != null && g != own) {
+        while (end + 1 < entries.length && entries[end + 1].superset?.index == g) {
+          end++;
+        }
+      }
+      out.add((start: i, end: end));
+      i = end + 1;
+    }
+    return out;
+  }
 
   @override
   State<CompactReorderList> createState() => CompactReorderListState();
@@ -481,13 +540,33 @@ class CompactReorderListState extends State<CompactReorderList> {
   ScrollController? _own;
   ScrollController get _scroll => widget.controller ?? (_own ??= ScrollController());
 
-  /// The drag under way: the line it started at, where the finger holds it,
-  /// the place it would drop at now, and the place it was dropped at.
+  /// The entry being dragged, from the moment its drag is asked for until
+  /// it has settled: the list is laid out for it
+  /// ([CompactReorderList.blocksFor]).
+  late Key? _lifting = widget.lifted;
+
+  /// The runs the list is built of now.
+  List<({int start, int end})> _blocks = const [];
+
+  /// The drag under way: the item it started at, where the finger holds
+  /// it, the item it would go before now ([SliverReorderableList]'s own
+  /// terms, the lifted one still counted), and the exercise it moves (its
+  /// entry's key, and its index when the drag began).
   int? _from;
   double _grab = 0;
   double _finger = 0;
-  int _slot = 0;
-  int _landed = 0;
+  int _insert = 0;
+  Key? _dragged;
+  int _draggedAt = 0;
+
+  /// Where each pointer down on the list is now (the sheet's lines hand
+  /// their drag over from there).
+  final Map<int, Offset> _fingers = {};
+
+  /// The sheet's lines ([CompactReorderList.interactive]): a drag on a
+  /// handle, and a long press on a line.
+  late final _handleDrag = ImmediateMultiDragGestureRecognizer(debugOwner: this);
+  late final _pressDrag = DelayedMultiDragGestureRecognizer(debugOwner: this);
 
   double get _extent => CompactReorderList.extentFor(MediaQuery.textScalerOf(context));
 
@@ -495,18 +574,21 @@ class CompactReorderListState extends State<CompactReorderList> {
   void dispose() {
     _scroll.removeListener(_check);
     _own?.dispose();
+    _handleDrag.dispose();
+    _pressDrag.dispose();
     super.dispose();
   }
 
   /// Takes over a pointer that went down elsewhere (a card's long press or
-  /// handle) and is still down: the drag of line [index] starts at once.
-  /// [event] is a down event for that pointer where it is now. False when
-  /// that line isn't built.
+  /// handle, or a line of the sheet) and is still down: the drag of the
+  /// exercise at [index] starts at once. [event] is a down event for that
+  /// pointer where it is now. False when its line isn't built.
   bool handoff(int index, PointerDownEvent event) {
     final list = _listKey.currentState;
-    if (list == null) return false;
+    final item = _blocks.indexWhere((b) => b.start == index && b.end == index);
+    if (list == null || item < 0) return false;
     try {
-      list.startItemDragReorder(index: index, event: event, recognizer: _Immediate(this, index));
+      list.startItemDragReorder(index: item, event: event, recognizer: _Immediate(this, item));
     } catch (e) {
       debugPrint('Reorder: $e');
       return false;
@@ -517,12 +599,42 @@ class CompactReorderListState extends State<CompactReorderList> {
     return true;
   }
 
-  void _startOwn(int index, PointerDownEvent event, {required bool delayed}) {
-    _listKey.currentState?.startItemDragReorder(
-      index: index,
-      event: event,
-      recognizer: delayed ? _Delayed(this, index) : _Immediate(this, index),
-    );
+  /// A line of the sheet is pressed long, or dragged by its handle: the
+  /// list is laid out for its drag, which takes the pointer over from the
+  /// next frame ([handoff]), as a card's does.
+  void _lift(Key key, PointerDownEvent down) {
+    if (_from != null || _lifting != null) return;
+    setState(() => _lifting = key);
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final index = widget.entries.indexWhere((e) => e.key == key);
+      final now = _fingers[down.pointer];
+      final handed = index >= 0 &&
+          now != null &&
+          handoff(
+            index,
+            PointerDownEvent(
+              pointer: down.pointer,
+              position: now,
+              kind: down.kind,
+              device: down.device,
+              buttons: down.buttons,
+              timeStamp: down.timeStamp,
+            ),
+          );
+      if (!handed && _from == null) setState(() => _lifting = null);
+    });
+  }
+
+  void _startOwn(Key key, PointerDownEvent down, {required bool delayed}) {
+    final recognizer = delayed ? _pressDrag : _handleDrag;
+    recognizer
+      ..onStart = (_) {
+        _lift(key, down);
+        // The list's own drag takes the pointer from here.
+        return null;
+      }
+      ..addPointer(down);
   }
 
   /// The global y where the first line's top is now.
@@ -533,61 +645,133 @@ class CompactReorderListState extends State<CompactReorderList> {
     return top + widget.padding.top - offset;
   }
 
-  Drag _began(int index, Offset at, Drag drag) {
-    _from = index;
-    _slot = index;
-    _landed = index;
+  int _size(({int start, int end}) b) => b.end - b.start + 1;
+
+  Drag _began(int item, Offset at, Drag drag) {
+    _from = item;
+    _insert = item;
+    _draggedAt = _blocks[item].start;
+    _dragged = widget.entries[_draggedAt].key;
     _finger = at.dy;
-    _grab = at.dy - (_contentTop() + index * _extent);
+    _grab = at.dy - (_contentTop() + _blocks[item].start * _extent);
     HapticFeedback.mediumImpact();
     _scroll.addListener(_check);
     return _TrackedDrag(drag, this);
   }
 
-  void _moved(Offset at) {
+  void _followed(Offset at) {
     _finger = at.dy;
     _check();
   }
 
   /// A tick each time the lifted line reaches a new place, as the others
-  /// make way for it (by the same halfway rule).
+  /// make way for it: the list's own rule, worked out the way
+  /// [SliverReorderableList] does (a superset, one item as tall as its
+  /// lines, makes way once the line has passed it), so the tick comes with
+  /// the gap.
   void _check() {
-    if (_from == null || !mounted) return;
-    final n = widget.entries.length;
-    final slot = ((_finger - _grab - _contentTop()) / _extent).round().clamp(0, n - 1);
-    if (slot == _slot) return;
-    _slot = slot;
-    HapticFeedback.selectionClick();
+    final from = _from;
+    if (from == null || !mounted) return;
+    int place(int insert) => insert > from ? insert - 1 : insert;
+    final insert = _insertAt(_finger - _grab - _contentTop(), from);
+    final moved = place(insert) != place(_insert);
+    _insert = insert;
+    if (moved) HapticFeedback.selectionClick();
+  }
+
+  /// The item the lifted line (item [from], its top at [proxyStart] from
+  /// the first line's) goes before, as [SliverReorderableList] finds it:
+  /// each item where it sits now (those between the line's place and the
+  /// gap shifted by the line's height), the gap before the first item whose
+  /// first half the line's top is in, or after the one whose second half
+  /// its bottom is in.
+  int _insertAt(double proxyStart, int from) {
+    final extent = _extent;
+    final proxyEnd = proxyStart + extent;
+    final gap = _insert;
+    var insert = gap;
+    var top = 0.0;
+    for (var b = 0; b < _blocks.length; b++) {
+      final height = _size(_blocks[b]) * extent;
+      var start = top;
+      top += height;
+      if (gap < from && b < from && b >= gap) {
+        start += extent;
+      } else if (gap > from && b > from && b < gap) {
+        start -= extent;
+      }
+      final end = start + height;
+      final middle = start + height / 2;
+      if (b == from) {
+        if (middle <= proxyEnd && proxyEnd <= end) insert = from;
+      } else if (start <= proxyStart && proxyStart <= middle) {
+        return b;
+      } else if (middle <= proxyEnd && proxyEnd <= end) {
+        return b + 1;
+      } else if (end < proxyStart && insert < b + 1) {
+        insert = b + 1;
+      } else if (proxyEnd < start && insert > b) {
+        insert = b;
+      }
+    }
+    return insert;
   }
 
   void _released() => HapticFeedback.lightImpact();
 
+  /// The drop: item [from] at item place [to] (once moved), as the
+  /// exercises' indexes.
   void _reordered(int from, int to) {
-    _landed = to;
-    widget.onMove(from, to);
+    final rest = [..._blocks]..removeAt(from);
+    final at = rest.take(to).fold(0, (n, b) => n + _size(b));
+    widget.onMove(_blocks[from].start, at);
   }
 
   /// The lifted line is gone (dropped and settled, or cancelled): the drag
-  /// is over.
+  /// is over. Once the move is made, where its exercise is.
   void _proxyGone() {
     if (_from == null) return;
+    final (lifted, began) = (_dragged, _draggedAt);
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (_from == null) return;
       _from = null;
       _scroll.removeListener(_check);
-      widget.onSettled?.call(_landed);
+      final landed = widget.entries.indexWhere((e) => e.key == lifted);
+      if (mounted) setState(() => _lifting = null);
+      widget.onSettled?.call(landed < 0 ? began : landed);
     });
   }
 
-  Widget _proxy(Widget child, int index, Animation<double> animation) =>
-      _LiftedLine(animation: animation, onGone: _proxyGone, entry: widget.entries[index]);
+  Widget _proxy(Widget child, int item, Animation<double> animation) => _LiftedLine(
+      animation: animation,
+      onGone: _proxyGone,
+      entry: widget.entries.where((e) => e.key == _dragged).firstOrNull ?? widget.entries[_blocks[item].start]);
 
   @override
   Widget build(BuildContext context) {
     final extent = _extent;
+    final entries = widget.entries;
+    final blocks = _blocks = CompactReorderList.blocksFor(entries, _lifting);
+    Widget line(int i, {bool alone = true}) {
+      final e = entries[i];
+      final own = alone && widget.interactive;
+      return _Line(
+        key: e.key,
+        entry: e,
+        onHandle: own ? (down) => _startOwn(e.key, down, delayed: false) : null,
+        onPress: own ? (down) => _startOwn(e.key, down, delayed: true) : null,
+        onMove: own ? (by) => _keyMove(i, by) : null,
+      );
+    }
+
     // No drag boundary: the list scrolls by itself only while the lifted
     // line reaches past its edge.
-    return CustomScrollView(
+    return Listener(
+      onPointerDown: (e) => _fingers[e.pointer] = e.position,
+      onPointerMove: (e) => _fingers[e.pointer] = e.position,
+      onPointerUp: (e) => _fingers.remove(e.pointer),
+      onPointerCancel: (e) => _fingers.remove(e.pointer),
+      child: CustomScrollView(
         key: _viewKey,
         controller: _scroll,
         shrinkWrap: widget.shrinkWrap,
@@ -596,23 +780,26 @@ class CompactReorderListState extends State<CompactReorderList> {
             padding: widget.padding,
             sliver: SliverReorderableList(
               key: _listKey,
-              itemCount: widget.entries.length,
-              itemExtent: extent,
+              itemCount: blocks.length,
+              itemExtentBuilder: (i, _) => i < blocks.length ? _size(blocks[i]) * extent : null,
               onReorderItem: _reordered,
               proxyDecorator: _proxy,
-              itemBuilder: (context, i) {
-                final e = widget.entries[i];
-                return _Line(
-                  key: e.key,
-                  entry: e,
-                  onHandle: widget.interactive ? (down) => _startOwn(i, down, delayed: false) : null,
-                  onPress: widget.interactive ? (down) => _startOwn(i, down, delayed: true) : null,
-                  onMove: widget.interactive ? (by) => _keyMove(i, by) : null,
+              itemBuilder: (context, b) {
+                final block = blocks[b];
+                if (block.start == block.end) return line(block.start);
+                // Another superset, while a line moves: its lines as one.
+                return Column(
+                  key: ValueKey(('superset', entries[block.start].key)),
+                  children: [
+                    for (var i = block.start; i <= block.end; i++)
+                      SizedBox(height: extent, child: line(i, alone: false)),
+                  ],
                 );
               },
             ),
           ),
         ],
+      ),
     );
   }
 
@@ -682,47 +869,56 @@ class _LineBody extends StatelessWidget {
     if (handle != null) {
       handleIcon = Listener(onPointerDown: handle, behavior: HitTestBehavior.opaque, child: handleIcon);
     }
+    final superset = entry.superset;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: p.cardSurface,
         borderRadius: BorderRadius.circular(AppRadii.md),
         border: Border.all(color: lifted ? p.accent.withValues(alpha: 0.6) : p.glassBorder),
       ),
-      child: Row(
-        children: [
-          const SizedBox(width: AppSpacing.md),
-          ExerciseThumb(exercise: entry.exercise, size: 32, excludeFromSemantics: true),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Semantics(
-              label: '${entry.exercise.name}, ${entry.detail}',
-              excludeSemantics: true,
-              child: Text(
-                entry.exercise.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+      child: SupersetRail(
+        tag: superset,
+        inset: 8,
+        child: Row(
+          children: [
+            const SizedBox(width: AppSpacing.md),
+            ExerciseThumb(exercise: entry.exercise, size: 32, excludeFromSemantics: true),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Semantics(
+                label: [entry.exercise.name, ?superset?.spoken, entry.detail].join(', '),
+                excludeSemantics: true,
+                child: Text(
+                  entry.exercise.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          // As wide as it needs, up to a third of the screen: the name has
-          // the rest.
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width / 3),
-            child: ExcludeSemantics(
-              child: Text(
-                entry.detail,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.end,
-                style: TextStyle(color: p.textSecondary, fontSize: 12.5),
+            const SizedBox(width: AppSpacing.sm),
+            if (superset != null) ...[
+              ExcludeSemantics(child: SupersetPill(tag: superset, short: true)),
+              const SizedBox(width: AppSpacing.sm),
+            ],
+            // As wide as it needs, up to a third of the screen: the name has
+            // the rest.
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width / 3),
+              child: ExcludeSemantics(
+                child: Text(
+                  entry.detail,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: TextStyle(color: p.textSecondary, fontSize: 12.5),
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          ExcludeSemantics(child: handleIcon),
-        ],
+            const SizedBox(width: AppSpacing.xs),
+            ExcludeSemantics(child: handleIcon),
+          ],
+        ),
       ),
     );
   }
@@ -784,7 +980,7 @@ class _TrackedDrag extends Drag {
   @override
   void update(DragUpdateDetails details) {
     _inner.update(details);
-    _owner._moved(details.globalPosition);
+    _owner._followed(details.globalPosition);
   }
 
   @override
@@ -823,13 +1019,6 @@ mixin _Tracks on MultiDragGestureRecognizer {
 
 class _Immediate extends ImmediateMultiDragGestureRecognizer with _Tracks {
   _Immediate(CompactReorderListState owner, int index) : super(debugOwner: owner) {
-    _owner = owner;
-    _index = index;
-  }
-}
-
-class _Delayed extends DelayedMultiDragGestureRecognizer with _Tracks {
-  _Delayed(CompactReorderListState owner, int index) : super(debugOwner: owner) {
     _owner = owner;
     _index = index;
   }

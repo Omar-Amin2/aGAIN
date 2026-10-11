@@ -99,6 +99,7 @@ class RoutineItemDraft extends ChangeNotifier {
         _rule = item.progression,
         _targetRpe = item.targetRpe,
         _rest = item.rest,
+        _supersetGroup = item.supersetGroup,
         _warmups = [for (var i = 0; i < item.warmupSets; i++) Object()],
         _work = [for (var i = 0; i < item.targetSets; i++) Object()];
 
@@ -111,8 +112,8 @@ class RoutineItemDraft extends ChangeNotifier {
   /// On the card, so save can scroll to it.
   final GlobalKey cardKey = GlobalKey();
 
-  /// What the card started from: the saved item, whose other columns (the
-  /// superset) saving keeps, or a new item's targets.
+  /// What the card started from: the saved item, whose other columns
+  /// saving keeps, or a new item's targets.
   final RoutineExercise base;
 
   /// Added since the builder opened: saved under a new id.
@@ -128,6 +129,7 @@ class RoutineItemDraft extends ChangeNotifier {
   RestPlan _rest;
   ProgressionRule? _rule;
   double? _targetRpe;
+  int? _supersetGroup;
 
   // One identity per row, so a swiped row is the one that goes.
   List<Object> _warmups;
@@ -174,6 +176,17 @@ class RoutineItemDraft extends ChangeNotifier {
   /// The lowest and highest target RPE (the column's CHECK).
   static const minTargetRpe = 5.0;
   static const maxTargetRpe = 10.0;
+
+  /// The superset it is in, by the builder's own group id (equal ids next
+  /// to each other are one group, logging.md §15.2); null for none. Saved
+  /// renumbered 0, 1, 2… (`RoutineExercise.withSupersets`).
+  int? get supersetGroup => _supersetGroup;
+
+  void setSupersetGroup(int? group) {
+    if (group == _supersetGroup) return;
+    _supersetGroup = group;
+    notifyListeners();
+  }
 
   /// Auto (null) or one of the rules.
   void setRule(ProgressionRule? rule) {
@@ -325,6 +338,7 @@ class RoutineItemDraft extends ChangeNotifier {
       warmupSets: warmupSets,
       progression: () => _rule,
       targetRpe: () => _targetRpe,
+      supersetGroup: () => _supersetGroup,
     );
   }
 

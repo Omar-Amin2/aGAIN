@@ -8,17 +8,22 @@ import '../../utils/units.dart';
 import '../buttons.dart';
 import '../common.dart';
 import '../exercise_reorder.dart';
+import '../undo_snack.dart';
 
 /// What the card's ⋮ sheet offers (H10), in Hevy's order. "Replace
-/// exercise" is the roadmap's "Switch exercise" (§4.9); superset entries
-/// come with P7. [howTo] is "More tips"' "See how it's done".
-enum ExerciseMenuChoice { howTo, reorder, replace, addWarmups, notes, addBelow, remove }
+/// exercise" is the roadmap's "Switch exercise" (§4.9); [superset] is "Add
+/// to superset" and [leaveSuperset] "Remove from superset" (hevy-reference
+/// §2.10, P7). [howTo] is "More tips"' "See how it's done".
+enum ExerciseMenuChoice { howTo, reorder, replace, superset, leaveSuperset, addWarmups, notes, addBelow, remove }
 
 /// The card's ⋮ sheet for [item]: Reorder exercises, Replace exercise (at
 /// any time, roadmap §4.9, but on a card that already handed its sets to
-/// another exercise: that one is the one to replace), Add warm-up sets
-/// (when it can take them), Exercise notes, Add exercise below, and Remove
-/// exercise in red. Rows are 56 dp list tiles. Returns the choice, or null.
+/// another exercise: that one is the one to replace), [supersetLabel] ("Add
+/// to superset", or "Add to Superset A" on a member, when there is one to
+/// add; null hides it), Remove from superset ([canLeaveSuperset]), Add
+/// warm-up sets (when it can take them), Exercise notes, Add exercise
+/// below, and Remove exercise in red. Rows are 56 dp list tiles. Returns
+/// the choice, or null.
 ///
 /// With [tips] (a Beginner's form cues, `Feature.formCues`, roadmap §4.3)
 /// it opens on "More tips", an [ExpansionTile] that never opens by itself:
@@ -32,6 +37,8 @@ Future<ExerciseMenuChoice?> showExerciseMenu(
   required bool hasNotes,
   List<String>? tips,
   bool hasDemo = false,
+  String? supersetLabel,
+  bool canLeaveSuperset = false,
 }) =>
     showGlassSheet<ExerciseMenuChoice>(
       context,
@@ -59,6 +66,9 @@ Future<ExerciseMenuChoice?> showExerciseMenu(
               if (canReorder) row(ExerciseMenuChoice.reorder, Icons.swap_vert_rounded, 'Reorder exercises'),
               if (item.switchedTo == null)
                 row(ExerciseMenuChoice.replace, Icons.swap_horiz_rounded, 'Replace exercise'),
+              if (supersetLabel != null) row(ExerciseMenuChoice.superset, Icons.link_rounded, supersetLabel),
+              if (canLeaveSuperset)
+                row(ExerciseMenuChoice.leaveSuperset, Icons.link_off_rounded, 'Remove from superset'),
               if (canAddWarmups)
                 row(ExerciseMenuChoice.addWarmups, Icons.whatshot_outlined, 'Add warm-up sets'),
               row(ExerciseMenuChoice.notes, Icons.sticky_note_2_outlined, hasNotes ? 'Exercise notes' : 'Add a note'),
@@ -123,45 +133,79 @@ class _MoreTips extends StatelessWidget {
 /// down on every line, and a keyboard Alt+↑ / Alt+↓. Moves apply as they
 /// are made; the order is kept with the workout and offered to the routine
 /// at the finish. A long press on a card's header does the same in place.
+///
+/// A superset's lines carry its rail and letter; a member moved away from
+/// the others leaves its group, said in the sheet with Undo (an
+/// [UndoBanner]: the sheet's barrier covers the screen's snackbars).
 Future<void> showReorderExercises(BuildContext context, ActiveSessionController c) => showGlassSheet<void>(
       context,
       builder: (_) => ChangeNotifierProvider.value(value: c, child: const _ReorderSheet()),
     );
 
-class _ReorderSheet extends StatelessWidget {
+class _ReorderSheet extends StatefulWidget {
   const _ReorderSheet();
+
+  @override
+  State<_ReorderSheet> createState() => _ReorderSheetState();
+}
+
+class _ReorderSheetState extends State<_ReorderSheet> {
+  /// A card the last move took out of its superset, whose Undo shows here.
+  SupersetChange? _left;
+
+  void _move(ActiveSessionController c, int from, int to) {
+    final change = c.moveExercise(from, to);
+    if (change != null) setState(() => _left = change);
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.watch<ActiveSessionController>();
     final exercises = c.exercises;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('Reorder exercises', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 4),
-        Text('Drag by the handle, or hold a line.', style: context.secondaryText),
-        const SizedBox(height: AppSpacing.md),
-        Flexible(
-          child: CompactReorderList(
-            shrinkWrap: true,
-            interactive: true,
-            entries: [
-              for (final e in exercises)
-                ReorderEntry(
-                  key: ObjectKey(e),
-                  exercise: e.exercise,
-                  detail: '${e.groups.length} of ${plural(e.rowCount, 'set')} logged',
-                ),
-            ],
-            // The index after the move, as moveExercise takes it.
-            onMove: c.moveExercise,
+    final left = _left;
+    return UndoBannerSlot(
+      banner: left == null
+          ? null
+          : UndoBanner(
+              key: ObjectKey(left),
+              message: left.message,
+              onUndo: () {
+                final error = c.restoreSupersets(left);
+                if (error != null) showSnack(context, error);
+              },
+              onDone: () {
+                if (mounted && identical(_left, left)) setState(() => _left = null);
+              },
+            ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Reorder exercises', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 4),
+          Text('Drag by the handle, or hold a line.', style: context.secondaryText),
+          const SizedBox(height: AppSpacing.md),
+          Flexible(
+            child: CompactReorderList(
+              shrinkWrap: true,
+              interactive: true,
+              entries: [
+                for (final e in exercises)
+                  ReorderEntry(
+                    key: ObjectKey(e),
+                    exercise: e.exercise,
+                    detail: '${e.groups.length} of ${plural(e.rowCount, 'set')} logged',
+                    superset: c.supersetOf(e),
+                  ),
+              ],
+              // The index after the move, as moveExercise takes it.
+              onMove: (from, to) => _move(c, from, to),
+            ),
           ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        PrimaryButton(label: 'Done', onPressed: () => Navigator.pop(context)),
-      ],
+          const SizedBox(height: AppSpacing.md),
+          PrimaryButton(label: 'Done', onPressed: () => Navigator.pop(context)),
+        ],
+      ),
     );
   }
 }

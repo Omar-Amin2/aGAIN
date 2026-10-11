@@ -16,7 +16,6 @@ import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_plan.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
-import 'package:workout_tracker/widgets/glass.dart';
 
 import '../support/builder.dart';
 import '../support/fonts.dart';
@@ -180,19 +179,16 @@ void main() {
     });
   });
 
-  testWidgets('a removed exercise is deleted and the one kept keeps its id and columns',
-      (tester) async {
+  testWidgets('a removed exercise is deleted and the one kept keeps its id and columns, '
+      'out of the superset it was left alone in (P7)', (tester) async {
     final app = await _openPush(tester);
     final before = await _rows(app);
-    await tester.tap(find.descendant(
-        of: find.ancestor(of: find.text('Barbell Bench Press'), matching: find.byType(GlassPanel))
-            .first,
-        matching: find.byTooltip('Remove')));
-    await tester.pumpAndSettle();
+    await removeFromBuilder(tester, 'Barbell Bench Press');
 
     await _save(tester);
     expect((await _rows(app))['routine_exercises'], {
-      'item-press': {...before['routine_exercises']!['item-press']!, 'order_in_routine': 0},
+      // A superset left with one card is none (logging.md §15.5).
+      'item-press': {...before['routine_exercises']!['item-press']!, 'order_in_routine': 0, 'superset_group': null},
     });
   });
 

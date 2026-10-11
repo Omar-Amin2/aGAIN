@@ -246,6 +246,16 @@ class HistoryStore extends ChangeNotifier {
     await applyFinished(id);
   }
 
+  /// Saves the notes of workout [id] (History's workout and the summary,
+  /// H13), or clears them with null (or blank). Throws if the write fails.
+  Future<void> updateNotes(String id, String? notes) async {
+    final text = SessionRepository.cleanNotes(notes);
+    await _repo.updateNotes(id, text);
+    final s = sessionById(id) ?? _deletedById(id);
+    if (s == null) return;
+    applyEdit(id, session: s.copyWith(notes: () => text));
+  }
+
   /// Fixes a set in a finished workout.
   Future<void> updateSet(SetEntry e) async {
     await _repo.updateSet(e);
@@ -255,9 +265,11 @@ class HistoryStore extends ChangeNotifier {
   /// Removes a whole set (both sides for single-side sets) from a finished
   /// workout. Deleting its last set moves the whole workout, that set
   /// included, to Recently deleted instead, so a restore brings it back as
-  /// it was. Returns what went, for Undo ([restoreSet]).
+  /// it was. The later sets of its card ([SetEntry.card]: the same exercise
+  /// twice is two cards, each numbered from 1) move up. Returns what went,
+  /// for Undo ([restoreSet]).
   Future<RemovedHistorySet> deleteSet(SetEntry e) async {
-    final all = setsFor(e.sessionId).where((s) => s.exerciseId == e.exerciseId).toList();
+    final all = setsFor(e.sessionId).where((s) => s.card == e.card).toList();
     final removed = all.where((s) => s.setNumber == e.setNumber).toList();
     if (setsFor(e.sessionId).length == removed.length) {
       await _repo.softDeleteSession(e.sessionId);
@@ -309,7 +321,7 @@ class RemovedHistorySet {
   /// Its entries (both sides of a single-side set), as they were.
   final List<SetEntry> entries;
 
-  /// The exercise's later sets, with the numbers they had before.
+  /// The card's later sets, with the numbers they had before.
   final List<SetEntry> later;
 
   /// It was the workout's last set: the workout went to Recently deleted.

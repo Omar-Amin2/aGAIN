@@ -15,6 +15,7 @@ import '../../utils/units.dart';
 import '../../utils/validators.dart';
 import '../common.dart';
 import '../number_entry.dart';
+import '../superset_tag.dart';
 import '../undo_snack.dart';
 import 'pr_toast.dart';
 import 'set_labels.dart';
@@ -177,6 +178,74 @@ void removeExerciseWithUndo(BuildContext context, SessionExercise item) {
     },
     commit: () async {
       final error = await c.commitRemoval(removed);
+      if (error != null) _say(messenger, error);
+    },
+  );
+}
+
+/// "1 of 3 sets logged", or "3 sets" before the first: a card as the
+/// superset sheet and the moving lines describe it.
+String setsDetail(SessionExercise e) =>
+    e.groups.isEmpty ? plural(e.rowCount, 'set') : '${e.groups.length} of ${plural(e.rowCount, 'set')} logged';
+
+/// The ⋮ menu's "Add to superset" (hevy-reference §2.11, logging.md §15.3):
+/// "Superset Bench Press with…" lists the other exercises, those in a
+/// superset with its pill (picking one makes a circuit); on a member, "Add
+/// to Superset A" lists those in none. The pick and [item] become one group,
+/// the one joining moved next to the other
+/// ([ActiveSessionController.pairSuperset]), which a screen reader is told.
+Future<void> addToSuperset(BuildContext context, SessionExercise item) async {
+  final c = context.read<ActiveSessionController>();
+  final candidates = c.supersetCandidates(item);
+  if (candidates.isEmpty) return;
+  final own = c.supersetOf(item);
+  final others = [
+    for (final x in c.membersOf(item))
+      if (!identical(x, item)) x.exercise.name,
+  ];
+  final picked = await showSupersetSheet(
+    context,
+    title: own == null ? 'Superset ${item.exercise.name} with…' : 'Add to ${own.label}',
+    message: own != null
+        ? 'Done in turn with ${[item.exercise.name, ...others].join(' and ')}, a set of each, then rest.'
+        : candidates.any((x) => x.supersetGroup != null)
+            ? 'Done in turn, a set of each, then rest. Pick one in a superset to make a circuit.'
+            : 'Done in turn, a set of each, then rest.',
+    options: [
+      for (final x in candidates) SupersetOption(exercise: x.exercise, detail: setsDetail(x), tag: c.supersetOf(x)),
+    ],
+  );
+  if (picked == null || !context.mounted) return;
+  final error = c.pairSuperset(item, candidates[picked]);
+  if (error != null) {
+    showSnack(context, error);
+    return;
+  }
+  HapticFeedback.selectionClick();
+  final tag = c.supersetOf(item);
+  if (tag == null) return;
+  _announce(context, '${c.membersOf(item).map((x) => x.exercise.name).join(' and ')} are ${tag.label}');
+}
+
+/// The ⋮ menu's "Remove from superset": [item] leaves its group at once
+/// ([ActiveSessionController.leaveSuperset]), with Undo.
+void leaveSupersetWithUndo(BuildContext context, SessionExercise item) {
+  final c = context.read<ActiveSessionController>();
+  final change = c.leaveSuperset(item);
+  if (change == null) return;
+  HapticFeedback.selectionClick();
+  offerSupersetUndo(ScaffoldMessenger.of(context), c, change);
+}
+
+/// "Bench Press left Superset A." with Undo, which puts the order and the
+/// groups back ([ActiveSessionController.restoreSupersets]): after Remove
+/// from superset, or a card dragged away from its group.
+void offerSupersetUndo(ScaffoldMessengerState messenger, ActiveSessionController c, SupersetChange change) {
+  showUndoSnack(
+    messenger,
+    change.message,
+    undo: () {
+      final error = c.restoreSupersets(change);
       if (error != null) _say(messenger, error);
     },
   );

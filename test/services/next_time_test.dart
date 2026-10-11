@@ -84,7 +84,7 @@ class _CountingRoutines extends RoutineRepository {
 
 void main() {
   group('entries', () {
-    test("the lifts done in this workout, in routine order; not one skipped, nor a second copy", () {
+    test("the lifts done in this workout, in routine order; not one skipped, nor a second copy not done", () {
       final press = _item(_legPress, 1);
       final bench = _item(_bench, 0, reps: 5, max: null, kg: 60);
       final curl = _item(_curl, 2, kg: 10);
@@ -103,6 +103,31 @@ void main() {
         (ProgressionAction.increase, 45.0),
       ]);
       expect(NextTime.entries(items: items, plans: plans, sessionId: 'another'), isEmpty);
+    });
+
+    test('a second copy done today on its own card is listed too, planned on that card (P7)', () {
+      final press = _item(_legPress, 0);
+      final twice = _item(_legPress, 1, id: 'item-press-2', kg: 20);
+      final items = [press, twice];
+      final plans = _plans(items, {
+        _legPress.id: [
+          ..._done(_legPress, 'today', 40, [12, 12, 12]),
+          for (var i = 0; i < 3; i++)
+            SetEntry(
+              id: 'today-second-$i',
+              sessionId: 'today',
+              exerciseId: _legPress.id,
+              actualReps: 12,
+              actualWeight: 20,
+              setNumber: i + 1,
+              occurrence: 1,
+              loggedAt: _now.add(Duration(minutes: 10 + i)),
+            ),
+        ],
+      });
+      final entries = NextTime.entries(items: items, plans: plans, sessionId: 'today');
+      expect(entries.map((e) => e.item.id), [press.id, twice.id]);
+      expect([for (final e in entries) e.suggestion.weightKg], [45.0, 25.0], reason: 'each from its own card');
     });
   });
 

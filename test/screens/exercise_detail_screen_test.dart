@@ -445,6 +445,44 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('a routine with the exercise twice: each copy goes by its own card, named by its place',
+        (tester) async {
+      final app = await pumpApp(tester, prefs: {'training.level': 'intermediate'});
+      await app.routines.save(legs, [
+        squatItem(rule: ProgressionRule.linear),
+        RoutineExercise(
+          id: 'i-squat-back-off',
+          routineId: legs.id,
+          exerciseId: _squat,
+          targetSets: 3,
+          targetReps: 10,
+          targetWeight: 60,
+          orderInRoutine: 1,
+          progression: ProgressionRule.linear,
+        ),
+      ]);
+      // Last time: 3 × 5 at 100 kg, then the back-off's 3 × 10 at 60 kg on
+      // the second card.
+      const id = 'twice';
+      final start = _start(3);
+      await app.sessions.insertSession(WorkoutSession(id: id, date: start, durationSeconds: 0, routineId: legs.id));
+      for (var i = 0; i < 3; i++) {
+        await app.sessions.insertSet(SetEntry(
+            id: '$id-a$i', sessionId: id, exerciseId: _squat, actualReps: 5, actualWeight: 100, setNumber: i + 1));
+        await app.sessions.insertSet(SetEntry(
+            id: '$id-b$i', sessionId: id, exerciseId: _squat, actualReps: 10, actualWeight: 60,
+            setNumber: i + 1, occurrence: 1));
+      }
+      await app.sessions.finishSession(id, 3600, start.add(const Duration(hours: 1)));
+      await app.history.load();
+      await _open(tester, app, _squat);
+      await scrollTo(tester, _inDetail(find.text('Leg Day (2 of 2)')));
+      expect(_inDetail(find.text('Leg Day (1 of 2)')), findsOneWidget);
+      expect(_inDetail(find.text('105 kg × 5 · +5 kg')), findsOneWidget);
+      expect(_inDetail(find.text('65 kg × 10 · +5 kg')), findsOneWidget,
+          reason: "the back-off on its own card's sets, as the workout and the summary plan it");
+    });
+
     testWidgets("an Intermediate's own routine: nothing until they opt in, then reps first", (tester) async {
       final app = await pumpApp(tester, prefs: {'training.level': 'intermediate'});
       await app.routines.save(legs, [squatItem()]);

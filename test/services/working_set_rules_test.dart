@@ -53,7 +53,8 @@ void main() {
     ];
 
     // P5b: the score's sets done and what progression reads.
-    expect(WorkoutScore.doneWorkingSets(sets), {'bench': 2});
+    expect(WorkoutScore.doneWorkingSets(sets), {(exerciseId: 'bench', occurrence: 0): 2},
+        reason: 'by card (P7: the same exercise twice is two)');
     final read = ProgressionService.sessionsFrom(sets.reversed).single;
     expect([for (final g in read.groups) g.setNumber], [2, 3]);
 

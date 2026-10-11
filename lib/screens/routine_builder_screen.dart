@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:provider/provider.dart';
@@ -7,8 +8,10 @@ import '../app_routes.dart';
 import '../models/exercise.dart';
 import '../models/feature.dart';
 import '../models/routine.dart';
+import '../models/routine_exercise.dart';
 import '../services/demo_service.dart';
 import '../services/routine_sections.dart' show RoutineNames;
+import '../services/supersets.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/routine_item_draft.dart';
@@ -31,6 +34,7 @@ import '../widgets/glass.dart';
 import '../widgets/routine_actions.dart';
 import '../widgets/routine_builder/routine_exercise_card.dart';
 import '../widgets/routine_builder/routine_rest.dart';
+import '../widgets/superset_tag.dart';
 import '../widgets/undo_snack.dart';
 import 'exercise_library_screen.dart';
 
@@ -235,9 +239,11 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
   /// top or the bottom). From the top ([reveal]) the first of them scrolls
   /// into view: the end may be screens away.
   Future<void> _addExercises({bool reveal = false}) async {
+    // Those in the routine say "Added", and can be added again: a routine
+    // can plan the same exercise twice (P7), each its own card.
     final picked = await pickExercises(
       context,
-      alreadyAdded: _drafts.map((d) => d.exerciseId).toSet(),
+      added: _drafts.map((d) => d.exerciseId).toSet(),
       holder: ExerciseHolder.routineBuilder,
     );
     if (picked == null || picked.isEmpty || !mounted) return;
@@ -275,17 +281,25 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
   }
 
   /// Takes [d] out, with Undo: it comes back where it was, rows, rest and
-  /// edits and all (the draft is kept until the snackbar closes).
+  /// edits and all (the draft is kept until the snackbar closes), in its
+  /// superset again (a superset left with one card is none, logging.md
+  /// §15.5).
   void _remove(RoutineItemDraft d) {
     final at = _drafts.indexOf(d);
     if (at < 0) return;
     final ownRest = _ownRest.contains(d);
-    final name = context.read<LibraryStore>().find(d.exerciseId)?.name ?? 'Exercise';
+    final name = _nameOf(d);
     final messenger = ScaffoldMessenger.of(context);
+    final group = d.supersetGroup;
+    final partners = [
+      for (final x in _drafts)
+        if (!identical(x, d) && group != null && x.supersetGroup == group) x,
+    ];
     setState(() {
       _drafts.removeAt(at);
       _ownRest.remove(d);
       _dirty = true;
+      _settleGroups();
     });
     // Its set's Undo would put a set back into an exercise that is gone.
     if (_undoFor == d) _undoFor = null;
@@ -298,7 +312,18 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
       () {
         if (!_removed.remove(d)) return;
         setState(() {
-          _drafts.insert(at.clamp(0, _drafts.length), d);
+          var back = at.clamp(0, _drafts.length);
+          // Never into the middle of a superset made since: after it.
+          final left = back > 0 ? _drafts[back - 1].supersetGroup : null;
+          if (left != null && back < _drafts.length && _drafts[back].supersetGroup == left && group != left) {
+            back = Supersets.runOf(_groups, left)!.end + 1;
+          }
+          _drafts.insert(back, d);
+          // Its superset again, with the cards it had that are in none now.
+          for (final x in partners) {
+            if (_drafts.contains(x) && x.supersetGroup == null) x.setSupersetGroup(group);
+          }
+          _settleGroups();
           if (ownRest) _ownRest.add(d);
           _dirty = true;
         });
@@ -313,13 +338,126 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
   }
 
   /// Moves the exercise at [from] to [to] (a drag, or a screen reader's or
-  /// keyboard's Move).
+  /// keyboard's Move), supersets kept together ([Supersets.move]): a member
+  /// moved away from the others leaves its group, with Undo, and a card
+  /// dropped between two members goes past their group.
   void _move(int from, int to) {
     if (from == to || from < 0 || from >= _drafts.length) return;
+    final d = _drafts[from];
+    final tag = Supersets.tags(_groups)[from];
+    final before = _snapshot;
+    _applyLayout(Supersets.move(_groups, from, to.clamp(0, _drafts.length - 1)));
+    if (tag != null && d.supersetGroup == null) _offerGroupsUndo('${_nameOf(d)} left ${tag.label}.', before);
+  }
+
+  // ---- Supersets and circuits (logging.md §15.2, hevy-reference §2.11) -----
+
+  /// Each card's superset group, in list order.
+  List<int?> get _groups => [for (final d in _drafts) d.supersetGroup];
+
+  /// The cards and their groups as they are, for an Undo.
+  ({List<RoutineItemDraft> order, List<int?> groups}) get _snapshot => (order: [..._drafts], groups: _groups);
+
+  String _nameOf(RoutineItemDraft d) => context.read<LibraryStore>().find(d.exerciseId)?.name ?? 'Exercise';
+
+  /// The cards in [layout]'s order with its groups.
+  void _applyLayout(SupersetLayout layout) {
+    if (layout.sameAs(_groups)) return;
     setState(() {
-      _drafts.insert(to.clamp(0, _drafts.length - 1), _drafts.removeAt(from));
+      final next = layout.apply(_drafts);
+      _drafts
+        ..clear()
+        ..addAll(next);
+      for (final (i, d) in _drafts.indexed) {
+        d.setSupersetGroup(layout.groups[i]);
+      }
       _dirty = true;
     });
+  }
+
+  /// A superset is two or more cards next to each other: one left alone is
+  /// in none. Inside a setState.
+  void _settleGroups() {
+    final normal = Supersets.normalize(_groups);
+    for (final (i, d) in _drafts.indexed) {
+      d.setSupersetGroup(normal[i]);
+    }
+  }
+
+  /// [message] with Undo above Save, putting back the order and groups of
+  /// [before], unless the cards changed since.
+  void _offerGroupsUndo(String message, ({List<RoutineItemDraft> order, List<int?> groups}) before) {
+    final after = _snapshot;
+    _undoFor = null;
+    _showUndo(ScaffoldMessenger.of(context), message, () {
+      if (!listEquals(_drafts, after.order) || !listEquals(_groups, after.groups)) {
+        _notice('The routine has changed since. Use Add to superset instead.');
+        return;
+      }
+      _applyLayout(SupersetLayout([for (final d in before.order) _drafts.indexOf(d)], before.groups));
+    });
+  }
+
+  /// The ⋮ menu's "Add to superset" (Hevy's "Superset Bench Press with…"):
+  /// the other exercises, those in a superset with its pill (picking one
+  /// makes a circuit); on a member, "Add to Superset A" offers those in none.
+  /// The pick and [d] become one group, the one joining moved next to the
+  /// other ([Supersets.pair]).
+  Future<void> _addToSuperset(RoutineItemDraft d) async {
+    final library = context.read<LibraryStore>();
+    final tags = Supersets.tags(_groups);
+    final at = _drafts.indexOf(d);
+    if (at < 0) return;
+    final own = tags[at];
+    final candidates = [
+      for (final (k, x) in _drafts.indexed)
+        if (k != at && (own == null || tags[k] == null)) (draft: x, tag: tags[k]),
+    ];
+    if (candidates.isEmpty) return;
+    final name = _nameOf(d);
+    final picked = await showSupersetSheet(
+      context,
+      title: own == null ? 'Superset $name with…' : 'Add to ${own.label}',
+      message: own != null
+          ? 'Done in turn, a set of each, then rest.'
+          : candidates.any((c) => c.tag != null)
+              ? 'Done in turn, a set of each, then rest. Pick one in a superset to make a circuit.'
+              : 'Done in turn, a set of each, then rest.',
+      options: [
+        for (final c in candidates)
+          SupersetOption(
+            exercise: library.find(c.draft.exerciseId) ??
+                Exercise(id: c.draft.exerciseId, name: 'Exercise', muscleGroup: '', equipmentType: ''),
+            detail: _setsLabel(c.draft),
+            tag: c.tag,
+          ),
+      ],
+    );
+    if (picked == null || !mounted) return;
+    final s = _drafts.indexOf(d);
+    final t = _drafts.indexOf(candidates[picked].draft);
+    if (s < 0 || t < 0) return;
+    final taken = [..._groups, for (final r in _removed) r.supersetGroup];
+    _applyLayout(Supersets.pair(_groups, s, t, newGroup: Supersets.freeId(taken)));
+    final tag = Supersets.tags(_groups)[_drafts.indexOf(d)];
+    if (tag == null) return;
+    final members = [
+      for (final x in _drafts)
+        if (x.supersetGroup == d.supersetGroup) _nameOf(x),
+    ];
+    SemanticsService.sendAnnouncement(
+        View.of(context), '${members.join(' and ')} are ${tag.label}', Directionality.of(context));
+  }
+
+  /// The ⋮ menu's "Remove from superset": [d] leaves its group (from the
+  /// middle, to just after it), with Undo.
+  void _leaveSuperset(RoutineItemDraft d) {
+    final at = _drafts.indexOf(d);
+    final tag = at < 0 ? null : Supersets.tags(_groups)[at];
+    if (tag == null) return;
+    final before = _snapshot;
+    _applyLayout(Supersets.leave(_groups, at));
+    _offerGroupsUndo('${_nameOf(d)} left ${tag.label}.', before);
   }
 
   /// Whether [d] rests a time of its own after each set rather than the
@@ -399,10 +537,11 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
       final routine = widget.routine?.copyWith(name: name) ??
           Routine(id: _uuid.v4(), name: name, createdAt: DateTime.now());
       // Kept items keep their ids, so the repository updates them in place.
-      final items = [
+      // Supersets numbered 0, 1, 2… in routine order, members together.
+      final items = RoutineExercise.withSupersets([
         for (var i = 0; i < _drafts.length; i++)
-          _drafts[i].toItem(routineId: routine.id, order: i, newId: _uuid.v4),
-      ];
+          _drafts[i].toItem(routineId: routine.id, order: i, newId: _uuid.v4).copyWith(supersetGroup: () => null),
+      ], _groups);
       await store.save(routine, items);
       demos.prefetch(items.map((i) => library.find(i.exerciseId)).whereType<Exercise>());
       _dirty = false;
@@ -501,6 +640,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     final shownRest = _shownRest(training);
     final bigLifts = training.restCompoundSeconds;
     final p = context.palette;
+    final tags = Supersets.tags(_groups);
     final header = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -626,6 +766,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                         exercise: library.find(d.exerciseId) ??
                             Exercise(id: d.exerciseId, name: 'Exercise', muscleGroup: '', equipmentType: ''),
                         detail: _setsLabel(d),
+                        superset: tags[_drafts.indexOf(d)],
                       ),
                   ],
                   onMove: _move,
@@ -675,6 +816,12 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                                         keepsOwnRest: beginner && _keepsOwnRest(d, shownRest),
                                         onRemove: () => _remove(d),
                                         onNotice: _notice,
+                                        superset: tags[i],
+                                        onAddToSuperset: _drafts.length > 1 &&
+                                                (tags[i] == null || tags.any((t) => t == null))
+                                            ? () => _addToSuperset(d)
+                                            : null,
+                                        onLeaveSuperset: tags[i] == null ? null : () => _leaveSuperset(d),
                                       ),
                                     ),
                             );

@@ -119,7 +119,7 @@ void main() {
       final second = seedExercises[1].name;
       await chooseSetType(tester, second, 'Set 1', 'Warm-up');
       await setReps(tester, second, '7', row: 1);
-      await tester.tap(find.descendant(of: builderCard(second), matching: find.byTooltip('Remove')));
+      await removeFromBuilder(tester, second);
       await tester.pumpAndSettle();
       expect(builderCard(second), findsNothing);
       expect(find.text('Removed $second'), findsOneWidget);
@@ -144,7 +144,7 @@ void main() {
     testWidgets('left alone, the removal stays; and the Undo goes with the builder', (tester) async {
       final app = await _open(tester, all.take(3).toList(), size: const Size(390, 1400));
       final first = seedExercises.first.name;
-      await tester.tap(find.descendant(of: builderCard(first), matching: find.byTooltip('Remove')));
+      await removeFromBuilder(tester, first);
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 6));
       await tester.pumpAndSettle();
@@ -152,7 +152,7 @@ void main() {
       expect(builderCard(first), findsNothing);
 
       final second = seedExercises[1].name;
-      await tester.tap(find.descendant(of: builderCard(second), matching: find.byTooltip('Remove')));
+      await removeFromBuilder(tester, second);
       await tester.pumpAndSettle();
       expect(find.text('Removed $second'), findsOneWidget);
       await _save(tester);
@@ -167,9 +167,8 @@ void main() {
       final app = await _open(tester, all.take(3).toList(), size: const Size(390, 1400));
       final first = seedExercises.first.name;
       final second = seedExercises[1].name;
-      await tester.tap(find.descendant(of: builderCard(first), matching: find.byTooltip('Remove')));
-      await tester.pump();
-      await tester.tap(find.descendant(of: builderCard(second), matching: find.byTooltip('Remove')));
+      await removeFromBuilder(tester, first);
+      await removeFromBuilder(tester, second);
       // The first one's snackbar finishes closing while the second shows.
       await tester.pumpAndSettle();
       expect(find.text('Removed $second'), findsOneWidget);
@@ -187,7 +186,7 @@ void main() {
       addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
       final app = await _open(tester, all.take(3).toList(), size: const Size(390, 1400));
       final first = seedExercises.first.name;
-      await tester.tap(find.descendant(of: builderCard(first), matching: find.byTooltip('Remove')));
+      await removeFromBuilder(tester, first);
       await tester.pumpAndSettle();
       expect(find.text('Removed $first'), findsOneWidget);
       await _save(tester);
