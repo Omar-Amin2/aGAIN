@@ -41,6 +41,9 @@ abstract final class AppIcons {
   // Drawer destinations.
   static IconData get photos =>
       _ios ? CupertinoIcons.photo_on_rectangle : Icons.photo_library_outlined;
+  static IconData get measures => _ios ? CupertinoIcons.gauge : Icons.monitor_weight_outlined;
+  static IconData get compare =>
+      _ios ? CupertinoIcons.square_split_2x1 : Icons.compare_outlined;
   static IconData get library => _ios ? CupertinoIcons.book : Icons.menu_book_outlined;
   static IconData get settings => _ios ? CupertinoIcons.settings : Icons.settings_outlined;
   static IconData get effortGuide => _ios ? CupertinoIcons.speedometer : Icons.speed_rounded;

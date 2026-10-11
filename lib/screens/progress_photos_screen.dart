@@ -15,27 +15,131 @@ import '../widgets/adaptive.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
+import '../widgets/progress_photo_image.dart';
 import '../widgets/undo_snack.dart';
+import 'progress_photo_compare_screen.dart';
 
 /// Progress photos (the named route `/progress-photos`, from the drawer): a
 /// grid of the lifter's photos, newest first, that follows the Hive box.
 /// Photos come from the front camera or, up to ten at once, from the
 /// library with one date for the batch. They are copied into the app and
 /// never added to the phone's gallery.
-class ProgressPhotosScreen extends StatelessWidget {
+///
+/// Compare (H21): the bar's compare button turns the grid into a pick of
+/// two, and "Compare" shows them side by side or as a before/after slider,
+/// each with its date and the nearest weigh-in
+/// ([ProgressPhotoCompareScreen]).
+class ProgressPhotosScreen extends StatefulWidget {
   const ProgressPhotosScreen({super.key});
+
+  @override
+  State<ProgressPhotosScreen> createState() => _ProgressPhotosScreenState();
+}
+
+class _ProgressPhotosScreenState extends State<ProgressPhotosScreen> {
+  /// The photos picked to compare, in the order picked; null when the grid
+  /// isn't picking.
+  List<String>? _picked;
+
+  bool get _picking => _picked != null;
+
+  void _startPicking() => setState(() => _picked = []);
+
+  void _stopPicking() => setState(() => _picked = null);
+
+  /// Picks or unpicks [id]. A third pick replaces the first, so two stay
+  /// picked.
+  void _toggle(String id) {
+    final picked = [...?_picked];
+    if (!picked.remove(id)) {
+      picked.add(id);
+      if (picked.length > 2) picked.removeAt(0);
+    }
+    setState(() => _picked = picked);
+  }
+
+  Future<void> _compare(List<String> picked) async {
+    await openPhotoCompare(context, picked[0], picked[1]);
+    if (mounted) _stopPicking();
+  }
 
   @override
   Widget build(BuildContext context) {
     final store = context.read<ProgressPhotoStore>();
+    return ValueListenableBuilder(
+      valueListenable: store.listenable(),
+      builder: (context, _, _) {
+        final photos = store.photos;
+        // A photo deleted while picking (from another screen) drops out.
+        final picked = _picked?.where((id) => store.find(id) != null).toList();
+        return PopScope(
+          // Back leaves the pick first, then the screen.
+          canPop: !_picking,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) _stopPicking();
+          },
+          child: picked == null ? _grid(context, store, photos) : _pick(context, store, photos, picked),
+        );
+      },
+    );
+  }
+
+  Widget _grid(BuildContext context, ProgressPhotoStore store, List<ProgressPhoto> photos) {
     final ios = AppPlatform.isIOS;
     // Adding is offered only when a photo would still be listed tomorrow.
     final canAdd = store.canSave;
+    final Widget body;
+    if (!canAdd) {
+      // The box couldn't be opened: what's on file can't be listed
+      // either, so say so rather than show an empty page.
+      body = ListView(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        children: const [
+          EmptyState(
+            icon: Icons.sd_card_alert_outlined,
+            title: 'Photos can\'t be opened right now',
+            message: 'The app couldn\'t read its list of progress photos, so adding '
+                'is off until it can: a photo added now would be lost. Your photos '
+                'are still on the phone. Close the app fully and open it again.',
+          ),
+        ],
+      );
+    } else if (photos.isEmpty) {
+      body = ListView(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        children: [
+          // Android's floating button is the one way to add; iOS's bar
+          // icon is small, so the empty page offers the action too.
+          EmptyState(
+            icon: AppIcons.camera,
+            title: 'No progress photos yet',
+            message: 'Take one every few weeks, in the same spot and light: '
+                'changes the mirror hides show up side by side. They stay in '
+                'the app, not in your photo gallery.',
+            actionLabel: ios ? 'Add photos' : null,
+            onAction: ios ? () => addProgressPhotos(context) : null,
+          ),
+        ],
+      );
+    } else {
+      body = _PhotoGrid(
+        photos: photos,
+        store: store,
+        header: '${plural(photos.length, 'photo')} · kept in the app, not in your gallery',
+        onTap: (photo) => openProgressPhoto(context, photo.id),
+      );
+    }
     return GlassScaffold(
       appBar: AppBar(
         title: const Text('Progress photos'),
         // iOS puts the add action in the bar; Android has the button below.
         actions: [
+          if (canAdd && photos.length >= 2)
+            IconButton(
+              icon: Icon(AppIcons.compare),
+              tooltip: 'Compare photos',
+              onPressed: _startPicking,
+            ),
           if (ios && canAdd)
             IconButton(
               icon: Icon(AppIcons.add),
@@ -54,56 +158,63 @@ class ProgressPhotosScreen extends StatelessWidget {
                 label: const Text('Add photos'),
               ),
             ),
-      body: ValueListenableBuilder(
-        valueListenable: store.listenable(),
-        builder: (context, _, _) {
-          final photos = store.photos;
-          if (!canAdd) {
-            // The box couldn't be opened: what's on file can't be listed
-            // either, so say so rather than show an empty page.
-            return ListView(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              children: const [
-                EmptyState(
-                  icon: Icons.sd_card_alert_outlined,
-                  title: 'Photos can\'t be opened right now',
-                  message: 'The app couldn\'t read its list of progress photos, so adding '
-                      'is off until it can: a photo added now would be lost. Your photos '
-                      'are still on the phone. Close the app fully and open it again.',
-                ),
-              ],
-            );
-          }
-          if (photos.isEmpty) {
-            return ListView(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              children: [
-                // Android's floating button is the one way to add; iOS's bar
-                // icon is small, so the empty page offers the action too.
-                EmptyState(
-                  icon: AppIcons.camera,
-                  title: 'No progress photos yet',
-                  message: 'Take one every few weeks, in the same spot and light: '
-                      'changes the mirror hides show up side by side. They stay in '
-                      'the app, not in your photo gallery.',
-                  actionLabel: ios ? 'Add photos' : null,
-                  onAction: ios ? () => addProgressPhotos(context) : null,
-                ),
-              ],
-            );
-          }
-          return _PhotoGrid(photos: photos, store: store);
-        },
+      body: body,
+    );
+  }
+
+  /// The grid as a pick of two, with Compare at the bottom (Hevy's pick
+  /// mode: a sticky button that says what it does).
+  Widget _pick(
+      BuildContext context, ProgressPhotoStore store, List<ProgressPhoto> photos, List<String> picked) {
+    final title = switch (picked.length) {
+      0 => 'Pick 2 photos',
+      1 => 'Pick 1 more',
+      _ => '2 photos picked',
+    };
+    return GlassScaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.close_rounded),
+          tooltip: 'Stop comparing',
+          onPressed: _stopPicking,
+        ),
+        title: Text(title),
+      ),
+      bottom: Padding(
+        padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.lg),
+        child: PrimaryButton(
+          label: 'Compare',
+          icon: AppIcons.compare,
+          onPressed: picked.length == 2 ? () => _compare(picked) : null,
+        ),
+      ),
+      body: _PhotoGrid(
+        photos: photos,
+        store: store,
+        header: 'Pick two to see them side by side, each with its nearest weigh-in.',
+        picked: picked,
+        onTap: (photo) => _toggle(photo.id),
       ),
     );
   }
 }
 
 class _PhotoGrid extends StatelessWidget {
-  const _PhotoGrid({required this.photos, required this.store});
+  const _PhotoGrid({
+    required this.photos,
+    required this.store,
+    required this.header,
+    required this.onTap,
+    this.picked,
+  });
 
   final List<ProgressPhoto> photos;
   final ProgressPhotoStore store;
+  final String header;
+  final ValueChanged<ProgressPhoto> onTap;
+
+  /// While picking two to compare: the ones picked.
+  final List<String>? picked;
 
   @override
   Widget build(BuildContext context) {
@@ -123,15 +234,14 @@ class _PhotoGrid extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(
                 AppSpacing.cardInset + AppSpacing.xs, AppSpacing.md, AppSpacing.lg, AppSpacing.sm),
-            child: Text(
-              '${plural(photos.length, 'photo')} · kept in the app, not in your gallery',
-              style: context.secondaryText,
-            ),
+            child: Text(header, style: context.secondaryText),
           ),
           Expanded(
             child: GridView.builder(
-              // Clear of the add button at the end.
-              padding: const EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, 96),
+              // Clear of the add button at the end; the pick's button sits
+              // under the grid instead.
+              padding: EdgeInsets.fromLTRB(
+                  AppSpacing.lg, 0, AppSpacing.lg, picked == null ? 96 : AppSpacing.lg),
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: columns,
                 mainAxisSpacing: spacing,
@@ -143,6 +253,9 @@ class _PhotoGrid extends StatelessWidget {
                 photo: photos[i],
                 store: store,
                 cacheWidth: cacheWidth,
+                picking: picked != null,
+                picked: picked?.contains(photos[i].id) ?? false,
+                onTap: () => onTap(photos[i]),
               ),
             ),
           ),
@@ -156,92 +269,74 @@ class _PhotoGrid extends StatelessWidget {
 String _date(DateTime d) => DateFormat.yMMMd().format(d);
 
 class _PhotoTile extends StatelessWidget {
-  const _PhotoTile({required this.photo, required this.store, required this.cacheWidth});
+  const _PhotoTile({
+    required this.photo,
+    required this.store,
+    required this.cacheWidth,
+    required this.onTap,
+    this.picking = false,
+    this.picked = false,
+  });
 
   final ProgressPhoto photo;
   final ProgressPhotoStore store;
   final int cacheWidth;
+  final VoidCallback onTap;
+
+  /// Whether the grid is picking two to compare, and this one is picked.
+  final bool picking;
+  final bool picked;
 
   @override
   Widget build(BuildContext context) {
-    final file = store.fileOf(photo);
+    final p = context.palette;
+    final missing = store.fileOf(photo) == null;
     final note = photo.note;
     return Semantics(
       button: true,
       image: true,
+      selected: picking ? picked : null,
       label: 'Progress photo, ${_date(photo.takenAt)}${note == null ? '' : ', $note'}'
-          '${file == null ? ', file missing' : ''}',
+          '${missing ? ', file missing' : ''}',
       // The label replaces the InkWell's node, so the tap is given here too:
       // without it a screen reader hears a button it can't activate.
-      onTap: () => _openPhoto(context, photo.id),
+      onTap: onTap,
       excludeSemantics: true,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(AppRadii.md),
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (file == null)
-              const _MissingFile()
-            else
-              Image.file(
-                file,
-                cacheWidth: cacheWidth,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const _MissingFile(),
-              ),
+            ProgressPhotoImage(photo: photo, cacheWidth: cacheWidth),
             // The date on every photo, over a shade that keeps it legible.
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: DecoratedBox(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0x00000000), Color(0xB3000000)],
-                  ),
+            PhotoDateCaption(_date(photo.takenAt)),
+            if (picked) ...[
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(AppRadii.md),
+                  border: Border.all(color: p.selectionEdge, width: 3),
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 18, 8, 6),
-                  child: Text(
-                    _date(photo.takenAt),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+              Positioned(
+                top: AppSpacing.xs,
+                right: AppSpacing.xs,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(color: p.selectionEdge, shape: BoxShape.circle),
+                  child: Padding(
+                    padding: const EdgeInsets.all(2),
+                    child: Icon(Icons.check_rounded, size: 18, color: p.base),
                   ),
                 ),
               ),
-            ),
+            ],
             Positioned.fill(
               child: Material(
                 type: MaterialType.transparency,
-                child: InkWell(onTap: () => _openPhoto(context, photo.id)),
+                child: InkWell(onTap: onTap),
               ),
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _MissingFile extends StatelessWidget {
-  const _MissingFile();
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return ColoredBox(
-      color: p.glassFillStrong,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.broken_image_outlined, color: p.textSecondary),
-          const SizedBox(height: AppSpacing.xs),
-          Text('File missing', style: TextStyle(color: p.textSecondary, fontSize: 12)),
-        ],
       ),
     );
   }
@@ -360,11 +455,14 @@ Future<void> _explain(BuildContext context, PhotoFailure failure) {
 /// What Delete photo says, with Undo: earlier backups still have it.
 const kPhotoDeletedMessage = 'Photo deleted. Backups made before now still have it.';
 
-void _openPhoto(BuildContext context, String id) => Navigator.of(context).push(
+/// Opens progress photo [id] full size, with its note, its weigh-in and
+/// Delete (from the grid, and from a measurement it was logged with).
+Future<void> openProgressPhoto(BuildContext context, String id) => Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => _PhotoViewer(id: id)),
     );
 
-/// One photo, full size and zoomable, with its note and Delete.
+/// One photo, full size and zoomable, with its note, the weigh-in nearest
+/// to it and Delete.
 class _PhotoViewer extends StatelessWidget {
   const _PhotoViewer({required this.id});
 
@@ -430,7 +528,7 @@ class _PhotoViewer extends StatelessWidget {
                   child: file == null
                       ? const ClipRRect(
                           borderRadius: BorderRadius.all(Radius.circular(AppRadii.md)),
-                          child: _MissingFile(),
+                          child: MissingPhoto(),
                         )
                       : InteractiveViewer(
                           maxScale: 4,
@@ -439,11 +537,16 @@ class _PhotoViewer extends StatelessWidget {
                               file,
                               fit: BoxFit.contain,
                               semanticLabel: 'Progress photo, $date',
-                              errorBuilder: (_, _, _) => const _MissingFile(),
+                              errorBuilder: (_, _, _) => const MissingPhoto(),
                             ),
                           ),
                         ),
                 ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg + AppSpacing.xs, 0, AppSpacing.md, AppSpacing.xs),
+                child: PhotoWeighInLine(photo: photo),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(

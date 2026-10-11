@@ -138,16 +138,20 @@ void main() {
     ..writeAsBytesSync(bytes);
 
   Future<void> pumpDemo(WidgetTester tester, DemoService demos,
-      {Exercise exercise = _squat, bool reduceMotion = false}) async {
+      {Exercise exercise = _squat, bool reduceMotion = false, bool inView = true}) async {
     await tester.pumpWidget(
-      MaterialApp(
-        theme: buildAppTheme(AppPalettes.competition),
-        home: MediaQuery(
-          data: MediaQueryData(disableAnimations: reduceMotion, size: const Size(360, 800)),
-          child: Scaffold(
-            body: Provider.value(
-              value: demos,
-              child: SingleChildScrollView(child: ExerciseDemo(exercise: exercise)),
+      // Out of view as a tab not shown, or a route covered, is.
+      TickerMode(
+        enabled: inView,
+        child: MaterialApp(
+          theme: buildAppTheme(AppPalettes.competition),
+          home: MediaQuery(
+            data: MediaQueryData(disableAnimations: reduceMotion, size: const Size(360, 800)),
+            child: Scaffold(
+              body: Provider.value(
+                value: demos,
+                child: SingleChildScrollView(child: ExerciseDemo(exercise: exercise)),
+              ),
             ),
           ),
         ),
@@ -293,6 +297,47 @@ void main() {
       await tester.pump();
     }
     expect(platform.calls, contains('dispose'), reason: 'the player goes with the sheet');
+  });
+
+  testWidgets('out of view (a kept tab, a covered route) the video pauses, and plays again in view '
+      '(the merge\'s review)', (tester) async {
+    final platform = _FakeVideoPlatform();
+    VideoPlayerPlatform.instance = platform;
+    cache('pack/squat.mp4', [0, 0, 0, 0x18, ...ascii.encode('ftypmp42')]);
+    final demos = DemoService.withOptions(dir, pack: _pack({'fedb-Squat': 'squat.mp4'}));
+    final semantics = tester.ensureSemantics();
+    await pumpDemo(tester, demos, inView: false);
+    await tester.pump();
+    await tester.pump();
+    expect(platform.calls, contains('volume 0.0'), reason: 'opened');
+    expect(platform.calls, isNot(contains('play')), reason: 'out of view it waits');
+
+    await pumpDemo(tester, demos);
+    await tester.pump();
+    expect(platform.calls.last, 'play');
+    await pumpDemo(tester, demos, inView: false);
+    await tester.pump();
+    expect(platform.calls.last, 'pause');
+    expect(find.bySemanticsLabel(RegExp('^Pause demo')), findsOneWidget, reason: 'not paused by the lifter');
+
+    // Paused by a tap, it stays paused back in view.
+    await pumpDemo(tester, demos);
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel(RegExp('^Pause demo')));
+    await tester.pump();
+    final plays = platform.calls.where((c) => c == 'play').length;
+    await pumpDemo(tester, demos, inView: false);
+    await tester.pump();
+    await pumpDemo(tester, demos);
+    await tester.pump();
+    expect(platform.calls.where((c) => c == 'play'), hasLength(plays));
+    expect(find.bySemanticsLabel(RegExp('^Play demo')), findsOneWidget);
+    semantics.dispose();
+    await tester.pumpWidget(const SizedBox());
+    for (var i = 0; i < 20 && !platform.calls.contains('dispose'); i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+      await tester.pump();
+    }
   });
 
   testWidgets('with Reduce Motion the video waits; a file that won\'t play says so', (tester) async {

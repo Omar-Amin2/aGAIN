@@ -103,24 +103,29 @@ class ExerciseRepository {
       );
 
   /// Changes the name, muscle group and equipment of an exercise the
-  /// lifter created, and its [tracking] and [bodyweightFactor] when given.
-  /// Library rows belong to the asset, so they are left alone. A blank name
-  /// throws, as in [insert].
+  /// lifter created, and its [tracking], [bodyweightFactor] and
+  /// [primaryMuscles] (free-exercise-db names; empty clears them) when
+  /// given. Library rows belong to the asset, so they are left alone. A
+  /// blank name throws, as in [insert].
   Future<void> updateCustom(String exerciseId,
       {required String name,
       required String muscleGroup,
       required String equipmentType,
       ExerciseTracking? tracking,
-      double? bodyweightFactor}) async {
+      double? bodyweightFactor,
+      List<String>? primaryMuscles}) async {
     if (bodyweightFactor != null && (bodyweightFactor < 0 || bodyweightFactor > 1)) {
       throw ArgumentError.value(bodyweightFactor, 'bodyweightFactor', 'must be from 0 to 1');
     }
-    final row = {
+    final row = <String, Object?>{
       'name': name,
       'muscle_group': muscleGroup,
       'equipment_type': equipmentType,
       'tracking': ?tracking?.dbName,
       'bodyweight_factor': ?bodyweightFactor,
+      // As `Exercise.toMap` stores them: NULL for none.
+      if (primaryMuscles != null)
+        'primary_muscles': primaryMuscles.isEmpty ? null : jsonEncode(primaryMuscles),
     };
     Schema.checkRow(table, row);
     await _db.update(table, row, where: 'id = ? AND is_custom = 1', whereArgs: [exerciseId]);

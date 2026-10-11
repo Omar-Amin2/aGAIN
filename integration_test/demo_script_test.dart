@@ -20,6 +20,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workout_tracker/main.dart' as app;
 import 'package:workout_tracker/screens/active_session_screen.dart';
+import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/exercise_library_screen.dart';
 import 'package:workout_tracker/screens/history_screen.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
@@ -232,20 +233,27 @@ void main() {
       expect(star, findsOneWidget);
     });
 
+    // Since P8 part 2 the details are the exercise's page (hevy-reference
+    // H18), pushed over the library: the how-to's ExpansionTile is on its
+    // How to tab, the star in its bar, and the row's star is behind it.
     await _step('Exercise details: ExpansionTile how-to; the star syncs (ValueListenableBuilder)',
         () async {
       await _tap(find.text('Romanian Deadlift'));
-      await _waitFor(find.byType(ExpansionTile, skipOffstage: false));
-      final add = find.byTooltip('Add Romanian Deadlift to favorites');
-      final remove = find.byTooltip('Remove Romanian Deadlift from favorites');
-      expect(add, findsNWidgets(2), reason: 'the sheet\'s star and the row\'s behind it');
-      await _t.tap(add.last);
+      await _waitFor(find.byType(ExerciseDetailScreen));
+      await _tap(find.widgetWithText(Tab, 'How to'));
+      await _waitFor(find.byType(ExpansionTile));
+      Finder onPage(Finder f) => find.descendant(of: find.byType(ExerciseDetailScreen), matching: f);
+      final add = find.byTooltip('Add Romanian Deadlift to favorites', skipOffstage: false);
+      final remove = find.byTooltip('Remove Romanian Deadlift from favorites', skipOffstage: false);
+      expect(add, findsNWidgets(2), reason: 'the page\'s star and the row\'s behind it');
+      await _t.tap(onPage(find.byTooltip('Add Romanian Deadlift to favorites')));
       await _settle();
-      expect(remove, findsNWidgets(2), reason: 'one tap in the sheet, both follow');
-      await _t.tap(remove.last);
+      expect(remove, findsNWidgets(2), reason: 'one tap on the page, both follow');
+      await _t.tap(onPage(find.byTooltip('Remove Romanian Deadlift from favorites')));
       await _settle();
       expect(add, findsNWidgets(2));
       await _back();
+      expect(find.byType(ExerciseDetailScreen), findsNothing);
     });
 
     await _step('Sort: RadioListTile.adaptive', () async {

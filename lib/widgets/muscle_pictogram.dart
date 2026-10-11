@@ -4,11 +4,14 @@ import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 
 import '../models/exercise.dart';
+import '../models/muscle.dart';
 import '../theme/app_palette.dart';
+import 'figure_shapes.dart';
 
 /// The parts of the pictogram lifter: the same shapes as the Browse by
 /// muscle art (`tool/art/muscle_art.py`, 100 × 100 units), so a thumbnail
-/// and the grid draw one figure.
+/// and the grid draw one figure. They are [FigureShape]s, as the muscle
+/// map's front and back are ([MusclePictogramPainter.shapesOf]).
 enum PictogramPart {
   head,
   delts,
@@ -37,48 +40,79 @@ class PictogramView {
   final bool back;
   final Set<PictogramPart> parts;
 
+  /// Each of the 17 muscles (P8's [Muscle], the muscle map's), on the side
+  /// it is lit from. The map draws each on that side too (tested).
   static const _front = {
-    'abdominals': {PictogramPart.abs},
-    'adductors': {PictogramPart.hips},
-    'biceps': {PictogramPart.upperArms},
-    'chest': {PictogramPart.pecs},
-    'forearms': {PictogramPart.forearms},
-    'quadriceps': {PictogramPart.thighs},
-    'shoulders': {PictogramPart.delts},
+    Muscle.abdominals: {PictogramPart.abs},
+    Muscle.adductors: {PictogramPart.hips},
+    Muscle.biceps: {PictogramPart.upperArms},
+    Muscle.chest: {PictogramPart.pecs},
+    Muscle.forearms: {PictogramPart.forearms},
+    Muscle.quadriceps: {PictogramPart.thighs},
+    Muscle.shoulders: {PictogramPart.delts},
   };
   static const _back = {
-    'abductors': {PictogramPart.glutes},
-    'calves': {PictogramPart.calves},
-    'glutes': {PictogramPart.glutes},
-    'hamstrings': {PictogramPart.thighs},
-    'lats': {PictogramPart.lats},
-    'lower back': {PictogramPart.lowerBack},
-    'middle back': {PictogramPart.traps, PictogramPart.lats},
-    'neck': {PictogramPart.traps},
-    'traps': {PictogramPart.traps},
-    'triceps': {PictogramPart.upperArms},
+    Muscle.abductors: {PictogramPart.glutes},
+    Muscle.calves: {PictogramPart.calves},
+    Muscle.glutes: {PictogramPart.glutes},
+    Muscle.hamstrings: {PictogramPart.thighs},
+    Muscle.lats: {PictogramPart.lats},
+    Muscle.lowerBack: {PictogramPart.lowerBack},
+    Muscle.middleBack: {PictogramPart.traps, PictogramPart.lats},
+    Muscle.neck: {PictogramPart.traps},
+    Muscle.traps: {PictogramPart.traps},
+    Muscle.triceps: {PictogramPart.upperArms},
   };
 
-  /// [e]'s primary muscles (free-exercise-db names) on the side that shows
-  /// the first of them; without any (a custom exercise), its muscle group.
-  factory PictogramView.of(Exercise e) {
-    final muscles = [for (final m in e.primaryMuscles) m.toLowerCase()]
-        .where((m) => _front.containsKey(m) || _back.containsKey(m))
-        .toList();
-    if (muscles.isNotEmpty) {
-      final back = !_front.containsKey(muscles.first);
-      final side = back ? _back : _front;
-      return PictogramView(back: back, parts: {for (final m in muscles) ...?side[m]});
-    }
-    return switch (e.muscleGroup) {
+  /// Whether [m] is lit from behind.
+  static bool fromBehind(Muscle m) => _back.containsKey(m);
+
+  /// [muscles] on the side that shows the first of them; null for none.
+  static PictogramView? ofMuscles(List<Muscle> muscles) {
+    if (muscles.isEmpty) return null;
+    final back = fromBehind(muscles.first);
+    final side = back ? _back : _front;
+    return PictogramView(back: back, parts: {for (final m in muscles) ...?side[m]});
+  }
+
+  /// [e]'s primary muscles (free-exercise-db names, read as the muscle map
+  /// and hard sets read them: [ExerciseMuscles.primaryMuscleList]) on the
+  /// side that shows the first of them; without any (a custom exercise), its
+  /// muscle group.
+  factory PictogramView.of(Exercise e) => ofMuscles(e.primaryMuscleList) ?? PictogramView.ofGroup(e.muscleGroup);
+
+  /// A hard-sets bucket's muscles (Trends' sets per muscle); a coarse
+  /// bucket's group, and nothing lit for Other. Each of the 14 muscle
+  /// buckets has its own view (tested).
+  ///
+  /// Hips (abductors and adductors) is the front's hips: its first muscle,
+  /// the abductors, is lit from behind as the glutes, which made its row's
+  /// figure the Glutes row's (the merge's review). The map draws both of
+  /// its muscles on the front too.
+  factory PictogramView.ofBucket(MuscleBucket bucket) => switch (bucket) {
+        MuscleBucket.hips => const PictogramView(back: false, parts: {PictogramPart.hips}),
+        _ => ofMuscles(bucket.members) ??
+            switch (bucket) {
+              MuscleBucket.legsUnspecified => PictogramView.ofGroup(MuscleGroups.legs),
+              MuscleBucket.armsUnspecified => PictogramView.ofGroup(MuscleGroups.arms),
+              _ => const PictogramView(back: false, parts: {}),
+            },
+      };
+
+  /// A muscle group's parts, for an exercise without muscles listed.
+  factory PictogramView.ofGroup(String group) {
+    return switch (group) {
       MuscleGroups.chest => const PictogramView(back: false, parts: {PictogramPart.pecs}),
       MuscleGroups.back => const PictogramView(
-          back: true, parts: {PictogramPart.traps, PictogramPart.lats, PictogramPart.lowerBack}),
+        back: true,
+        parts: {PictogramPart.traps, PictogramPart.lats, PictogramPart.lowerBack},
+      ),
       MuscleGroups.legs => const PictogramView(
-          back: false, parts: {PictogramPart.hips, PictogramPart.thighs, PictogramPart.calves}),
+        back: false,
+        parts: {PictogramPart.hips, PictogramPart.thighs, PictogramPart.calves},
+      ),
       MuscleGroups.shoulders => const PictogramView(back: false, parts: {PictogramPart.delts}),
-      MuscleGroups.arms =>
-        const PictogramView(back: false, parts: {PictogramPart.upperArms, PictogramPart.forearms}),
+      MuscleGroups.arms => const PictogramView(back: false, parts: {PictogramPart.upperArms, PictogramPart.forearms}),
       MuscleGroups.core => const PictogramView(back: false, parts: {PictogramPart.abs}),
       _ => const PictogramView(back: false, parts: {}),
     };
@@ -107,8 +141,7 @@ class PictogramView {
   };
 
   @override
-  bool operator ==(Object other) =>
-      other is PictogramView && other.back == back && setEquals(other.parts, parts);
+  bool operator ==(Object other) => other is PictogramView && other.back == back && setEquals(other.parts, parts);
 
   @override
   int get hashCode => Object.hash(back, Object.hashAllUnordered(parts));
@@ -132,25 +165,25 @@ enum EquipmentHint {
   /// The hint for an [Exercise.equipmentType] ([EquipmentTypes]); none for
   /// bodyweight and anything else.
   static EquipmentHint of(String equipmentType) => switch (equipmentType) {
-        'Barbell' => barbell,
-        'EZ bar' => ezBar,
-        'Dumbbell' => dumbbell,
-        'Kettlebell' => kettlebell,
-        'Cable' => cable,
-        'Machine' => machine,
-        'Band' => band,
-        'Medicine ball' => medicineBall,
-        'Exercise ball' => exerciseBall,
-        'Foam roller' => foamRoller,
-        _ => none,
-      };
+    'Barbell' => barbell,
+    'EZ bar' => ezBar,
+    'Dumbbell' => dumbbell,
+    'Kettlebell' => kettlebell,
+    'Cable' => cable,
+    'Machine' => machine,
+    'Band' => band,
+    'Medicine ball' => medicineBall,
+    'Exercise ball' => exerciseBall,
+    'Foam roller' => foamRoller,
+    _ => none,
+  };
 
   /// Stands behind the figure (a tower, a stack, a ball, a roller) rather
   /// than in its hands.
   bool get behind => switch (this) {
-        cable || machine || exerciseBall || foamRoller => true,
-        _ => false,
-      };
+    cable || machine || exerciseBall || foamRoller => true,
+    _ => false,
+  };
 }
 
 /// An exercise's thumbnail when it has no picture: a small lifter with the
@@ -159,21 +192,31 @@ enum EquipmentHint {
 /// contrast holds on any surface. Decorative: the thumbnail names the
 /// exercise to a screen reader.
 class MusclePictogram extends StatelessWidget {
-  const MusclePictogram({super.key, required this.exercise, this.size = 48});
+  const MusclePictogram({super.key, required Exercise this.exercise, this.size = 48}) : _view = null, _group = null;
 
-  final Exercise exercise;
+  /// The lifter with [view]'s muscles lit in [group]'s colour and no
+  /// equipment: a muscle's own pictogram, as Trends' hard sets per muscle
+  /// lead each row with (the merge of main into ux1).
+  const MusclePictogram.muscles({super.key, required PictogramView view, required String group, this.size = 48})
+    : exercise = null,
+      _view = view,
+      _group = group;
+
+  /// The exercise drawn, with its equipment; null for [MusclePictogram.muscles].
+  final Exercise? exercise;
   final double size;
+  final PictogramView? _view;
+  final String? _group;
 
   /// The tile it is drawn on: the theme's base on the dark palettes (a well
   /// the colours read on), near-white strong glass on chalk.
-  static Color tileOf(AppPalette p) => p.brightness == Brightness.dark
-      ? p.base
-      : Color.alphaBlend(p.glassFillStrong, p.base);
+  static Color tileOf(AppPalette p) =>
+      p.brightness == Brightness.dark ? p.base : Color.alphaBlend(p.glassFillStrong, p.base);
 
   /// The figure, faint, so the highlight is what reads. Opaque (blended on
   /// the tile), so where two of its shapes overlap it doesn't darken.
-  static Color bodyOf(AppPalette p) => Color.alphaBlend(
-      p.textPrimary.withValues(alpha: p.brightness == Brightness.dark ? 0.2 : 0.16), tileOf(p));
+  static Color bodyOf(AppPalette p) =>
+      Color.alphaBlend(p.textPrimary.withValues(alpha: p.brightness == Brightness.dark ? 0.2 : 0.16), tileOf(p));
 
   /// The equipment: tertiary ink, opaque on the tile too.
   static Color equipmentOf(AppPalette p) => Color.alphaBlend(p.textTertiary, tileOf(p));
@@ -208,14 +251,15 @@ class MusclePictogram extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final e = exercise;
     return SizedBox.square(
       dimension: size,
       child: CustomPaint(
         painter: MusclePictogramPainter(
-          view: PictogramView.of(exercise),
-          equipment: EquipmentHint.of(exercise.equipmentType),
+          view: _view ?? PictogramView.of(e!),
+          equipment: e == null ? EquipmentHint.none : EquipmentHint.of(e.equipmentType),
           body: bodyOf(p),
-          highlight: highlightOf(p, exercise.muscleGroup),
+          highlight: highlightOf(p, _group ?? e!.muscleGroup),
           ink: equipmentOf(p),
           tile: tileOf(p),
         ),
@@ -288,74 +332,45 @@ class MusclePictogramPainter extends CustomPainter {
 
   static double _x(double x, bool mirrored) => mirrored ? 100 - x : x;
 
+  /// [part]'s shapes, in the pictogram's 100 × 100 units: the shared
+  /// [FigureShape]s the muscle map is drawn with too.
+  static List<FigureShape> shapesOf(PictogramPart part) => switch (part) {
+    PictogramPart.head => const [FigureOval(50, 10.5, 7, 7, mirrored: false)],
+    PictogramPart.delts => const [FigureOval(34.6, 27.2, 6.2, 5.8)],
+    PictogramPart.upperArms => const [FigureLimb(30.2, 34.5, 27.6, 46.5, 7.4)],
+    PictogramPart.forearms => const [FigureLimb(26.9, 51.2, 24.6, 62.8, 6.2)],
+    PictogramPart.hands => const [FigureOval(23.9, 67.6, 3.2, 3.2)],
+    PictogramPart.thighs => const [FigureLimb(44.8, 68.6, 43.6, 80.6, 9.6)],
+    PictogramPart.calves => const [FigureLimb(43.4, 85.6, 42.9, 94.2, 7)],
+    PictogramPart.feet => const [FigureOval(41.6, 97.4, 4.2, 1.9)],
+    PictogramPart.pecs => const [FigureBox(38.6, 21.4, 49.3, 33.8, 3.6)],
+    PictogramPart.abs => const [
+      FigureBox(40.8, 35.4, 49.3, 41.6, 1.8),
+      FigureBox(40.8, 43.0, 49.3, 49.2, 1.8),
+      FigureBox(40.8, 50.6, 49.3, 56.8, 1.8),
+    ],
+    PictogramPart.hips => const [
+      FigurePoly([(40.6, 58.4), (59.4, 58.4), (57.2, 64.6), (42.8, 64.6)], mirrored: false),
+    ],
+    PictogramPart.traps => const [
+      FigurePoly([(44.2, 18.6), (55.8, 18.6), (61.2, 23.8), (50, 33.6), (38.8, 23.8)], mirrored: false),
+    ],
+    PictogramPart.lats => const [
+      FigurePoly([(38.6, 27.8), (48.4, 37.8), (48.4, 47), (41.2, 44.2), (38.4, 34.4)]),
+    ],
+    PictogramPart.lowerBack => const [FigureBox(42.8, 49.6, 57.2, 56.6, 2.2, mirrored: false)],
+    PictogramPart.glutes => const [FigureBox(40.6, 58.4, 49.6, 65.6, 3)],
+  };
+
   void _part(Canvas canvas, PictogramPart part, Color c) {
-    final fill = _fill(c);
-    void ellipse(double cx, double cy, double rx, double ry) => _both((m) => canvas.drawOval(
-        Rect.fromCenter(center: Offset(_x(cx, m), cy), width: rx * 2, height: ry * 2), fill));
-    void line(double x1, double y1, double x2, double y2, double width) => _both((m) =>
-        canvas.drawLine(Offset(_x(x1, m), y1), Offset(_x(x2, m), y2), _stroke(c, width)));
-    void rect(double x, double y, double rw, double rh, double r) => _both((m) => canvas.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromLTWH(m ? 100 - x - rw : x, y, rw, rh), Radius.circular(r)),
-        fill));
-    void polygon(List<Offset> points, {bool mirror = false}) {
-      void draw(bool m) {
-        final path = Path()..addPolygon([for (final o in points) Offset(_x(o.dx, m), o.dy)], true);
-        canvas
-          ..drawPath(path, fill)
-          // A round join softens the corners, like the other shapes.
-          ..drawPath(path, _stroke(c, 1.6));
-      }
-
-      mirror ? _both(draw) : draw(false);
-    }
-
-    switch (part) {
-      case PictogramPart.head:
-        canvas.drawOval(Rect.fromCenter(center: const Offset(50, 10.5), width: 14, height: 14), fill);
-      case PictogramPart.delts:
-        ellipse(34.6, 27.2, 6.2, 5.8);
-      case PictogramPart.upperArms:
-        line(30.2, 34.5, 27.6, 46.5, 7.4);
-      case PictogramPart.forearms:
-        line(26.9, 51.2, 24.6, 62.8, 6.2);
-      case PictogramPart.hands:
-        ellipse(23.9, 67.6, 3.2, 3.2);
-      case PictogramPart.thighs:
-        line(44.8, 68.6, 43.6, 80.6, 9.6);
-      case PictogramPart.calves:
-        line(43.4, 85.6, 42.9, 94.2, 7);
-      case PictogramPart.feet:
-        ellipse(41.6, 97.4, 4.2, 1.9);
-      case PictogramPart.pecs:
-        rect(38.6, 21.4, 10.7, 12.4, 3.6);
-      case PictogramPart.abs:
-        for (final y in const [35.4, 43.0, 50.6]) {
-          rect(40.8, y, 8.5, 6.2, 1.8);
+    for (final shape in shapesOf(part)) {
+      shape.paint(canvas, FigureFrame.units, c);
+      // A round join softens a polygon's corners, like the other shapes.
+      if (shape is FigurePoly) {
+        for (final path in shape.paths(FigureFrame.units)) {
+          canvas.drawPath(path, _stroke(c, 1.6));
         }
-      case PictogramPart.hips:
-        polygon(const [Offset(40.6, 58.4), Offset(59.4, 58.4), Offset(57.2, 64.6), Offset(42.8, 64.6)]);
-      case PictogramPart.traps:
-        polygon(const [
-          Offset(44.2, 18.6),
-          Offset(55.8, 18.6),
-          Offset(61.2, 23.8),
-          Offset(50, 33.6),
-          Offset(38.8, 23.8),
-        ]);
-      case PictogramPart.lats:
-        polygon(const [
-          Offset(38.6, 27.8),
-          Offset(48.4, 37.8),
-          Offset(48.4, 47),
-          Offset(41.2, 44.2),
-          Offset(38.4, 34.4),
-        ], mirror: true);
-      case PictogramPart.lowerBack:
-        canvas.drawRRect(
-            RRect.fromRectAndRadius(const Rect.fromLTWH(42.8, 49.6, 14.4, 7), const Radius.circular(2.2)),
-            fill);
-      case PictogramPart.glutes:
-        rect(40.6, 58.4, 9, 7.2, 3);
+      }
     }
   }
 
@@ -365,13 +380,13 @@ class MusclePictogramPainter extends CustomPainter {
   void _equipment(Canvas canvas, double Function(double) w) {
     final fill = _fill(ink);
     void plates() => _both((m) {
-          for (final (x, top, pw, ph) in const [(8.0, 59.0, 4.4, 17.2), (12.8, 62.0, 2.8, 11.2)]) {
-            canvas.drawRRect(
-                RRect.fromRectAndRadius(
-                    Rect.fromLTWH(m ? 100 - x - pw : x, top, pw, ph), const Radius.circular(1.2)),
-                fill);
-          }
-        });
+      for (final (x, top, pw, ph) in const [(8.0, 59.0, 4.4, 17.2), (12.8, 62.0, 2.8, 11.2)]) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(Rect.fromLTWH(m ? 100 - x - pw : x, top, pw, ph), const Radius.circular(1.2)),
+          fill,
+        );
+      }
+    });
     switch (equipment) {
       case EquipmentHint.none:
         return;
@@ -399,9 +414,9 @@ class MusclePictogramPainter extends CustomPainter {
           canvas.drawLine(Offset(cx - 6, _handY), Offset(cx + 6, _handY), _stroke(ink, w(2.2)));
           for (final dx in const [-9.0, 5.4]) {
             canvas.drawRRect(
-                RRect.fromRectAndRadius(
-                    Rect.fromLTWH(cx + dx, _handY - 5.4, 3.6, 10.8), const Radius.circular(1)),
-                fill);
+              RRect.fromRectAndRadius(Rect.fromLTWH(cx + dx, _handY - 5.4, 3.6, 10.8), const Radius.circular(1)),
+              fill,
+            );
           }
         });
       case EquipmentHint.kettlebell:
@@ -425,9 +440,9 @@ class MusclePictogramPainter extends CustomPainter {
           ..drawLine(const Offset(95, 50), const Offset(95, 99), s);
         for (var i = 0; i < 6; i++) {
           canvas.drawRRect(
-              RRect.fromRectAndRadius(
-                  Rect.fromLTWH(83.6, 72.4 + i * 4.6, 12.8, 3.6), const Radius.circular(0.8)),
-              fill);
+            RRect.fromRectAndRadius(Rect.fromLTWH(83.6, 72.4 + i * 4.6, 12.8, 3.6), const Radius.circular(0.8)),
+            fill,
+          );
         }
       case EquipmentHint.band:
         final band = Path()
@@ -437,14 +452,20 @@ class MusclePictogramPainter extends CustomPainter {
       case EquipmentHint.medicineBall:
         canvas
           ..drawCircle(const Offset(84, 89.4), 8.6, fill)
-          ..drawArc(Rect.fromCircle(center: const Offset(84, 89.4), radius: 5.2), math.pi * 1.1,
-              math.pi * 0.8, false, _stroke(tile, w(1.2)));
+          ..drawArc(
+            Rect.fromCircle(center: const Offset(84, 89.4), radius: 5.2),
+            math.pi * 1.1,
+            math.pi * 0.8,
+            false,
+            _stroke(tile, w(1.2)),
+          );
       case EquipmentHint.exerciseBall:
         canvas.drawCircle(const Offset(80, 84.6), 14.2, _stroke(ink, w(2.2)));
       case EquipmentHint.foamRoller:
         canvas.drawRRect(
-            RRect.fromRectAndRadius(const Rect.fromLTWH(27, 92.4, 46, 7), const Radius.circular(3.5)),
-            _stroke(ink, w(1.6)));
+          RRect.fromRectAndRadius(const Rect.fromLTWH(27, 92.4, 46, 7), const Radius.circular(3.5)),
+          _stroke(ink, w(1.6)),
+        );
     }
   }
 

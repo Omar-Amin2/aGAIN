@@ -145,18 +145,67 @@ void main() {
     expect(find.text('PPL · 3'), findsOneWidget);
     expect(find.text('Your plan · Up next follows it · 3\u00A0days\u00A0a\u00A0week'), findsOneWidget);
 
-    // Home's Up next goes through it, round and round.
+    // Home's Up next goes through it, round and round: workouts done since
+    // it started (the merge of main into ux1 counts only those; these were
+    // backdated before it, from 2 days to 2 hours ago). A minute apart,
+    // after the start (a negative `ago`), so their order never rests on the
+    // clock moving between two logs (the merge's review).
     await openTab(tester, 'Home');
     expect(upNext('Legs B'), findsOneWidget);
     expect(find.text('PPL · workout 1 of 3'), findsOneWidget);
-    await logFinished(app, days[0], ago: const Duration(days: 2));
+    await logFinished(app, days[0], ago: -const Duration(minutes: 1));
     await tester.pumpAndSettle();
     expect(upNext('Push'), findsOneWidget);
     expect(find.text('PPL · workout 2 of 3'), findsOneWidget);
-    await logFinished(app, days[1], ago: const Duration(days: 1));
-    await logFinished(app, days[2], ago: const Duration(hours: 2));
+    await logFinished(app, days[1], ago: -const Duration(minutes: 2));
+    await logFinished(app, days[2], ago: -const Duration(minutes: 3));
     await tester.pumpAndSettle();
     expect(upNext('Legs B'), findsOneWidget, reason: 'round again');
+  });
+
+  testWidgets('a program made of routines with history starts on its first day, as its start says '
+      '(UX round 1 verification, option a)', (tester) async {
+    final app = await pumpApp(tester, size: const Size(390, 1100));
+    await savePushPullLegs(app);
+    // Done before the program: Pull most recently, then Legs. Counted, they
+    // would have made Up next the day after Pull.
+    await logFinished(app, app.routines.find('legs'), ago: const Duration(days: 2));
+    await logFinished(app, app.routines.find('pull'), ago: const Duration(days: 1));
+    await openTab(tester, 'Routines');
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byType(SimpleDialog), matching: find.text('New program')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, 'Program name'), 'PPL');
+    await tap(tester, find.text('Add routines'));
+    for (final name in ['Push', 'Pull', 'Legs']) {
+      await tester.tap(find.widgetWithText(CheckboxListTile, name));
+    }
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add 3 days'));
+    await tester.pumpAndSettle();
+    // Pull dragged first: the order the lifter set leads.
+    await dragDay(tester, 'Pull', -tester.getSize(dayTile('Pull')).height * 1.5);
+    await tap(tester, find.text('Start program'));
+    final program = app.routines.activeProgram!;
+    expect(app.routines.routinesIn(program.id).map((r) => r.name), ['Pull', 'Push', 'Legs']);
+    expect(find.text('PPL is your plan. Up next: Pull.'), findsOneWidget);
+
+    await openTab(tester, 'Home');
+    expect(upNext('Pull'), findsOneWidget, reason: 'day 1, though Pull was done yesterday');
+    expect(find.text('PPL · workout 1 of 3'), findsOneWidget);
+
+    // A workout of a day after the start moves it on.
+    await logFinished(app, app.routines.find('pull'), ago: Duration.zero);
+    await tester.pumpAndSettle();
+    expect(upNext('Push'), findsOneWidget);
+
+    // Ended and resumed (End program's Undo) it keeps its start, so it
+    // carries on where it was.
+    await app.routines.endProgram(program.id);
+    await app.routines.resumeProgram(program.id);
+    await tester.pumpAndSettle();
+    expect(upNext('Push'), findsOneWidget);
   });
 
   testWidgets('the Programs heading and the tab ⋯ make one too; with none it says what one is', (

@@ -27,6 +27,7 @@ import 'package:workout_tracker/app.dart';
 import 'package:workout_tracker/cloud/cloud_bootstrap.dart';
 import 'package:workout_tracker/db/database_helper.dart';
 import 'package:workout_tracker/db/library_seed.dart';
+import 'package:workout_tracker/db/repositories/body_measurement_repository.dart';
 import 'package:workout_tracker/db/repositories/exercise_repository.dart';
 import 'package:workout_tracker/db/repositories/goal_repository.dart';
 import 'package:workout_tracker/db/repositories/profile_repository.dart';
@@ -66,6 +67,7 @@ import 'package:workout_tracker/services/upsell_policy.dart';
 import 'package:workout_tracker/state/account_controller.dart';
 import 'package:workout_tracker/state/account_links.dart';
 import 'package:workout_tracker/state/active_session_controller.dart';
+import 'package:workout_tracker/state/body_store.dart';
 import 'package:workout_tracker/state/favorites_store.dart';
 import 'package:workout_tracker/state/goal_store.dart';
 import 'package:workout_tracker/state/history_store.dart';
@@ -628,6 +630,7 @@ class AppHarness {
     required this.routines,
     required this.history,
     required this.goals,
+    required this.body,
     required this.cloud,
     required this.auth,
     required this.account,
@@ -657,6 +660,9 @@ class AppHarness {
   final RoutineStore routines;
   final HistoryStore history;
   final GoalStore goals;
+
+  /// Weigh-ins and tape measurements (Measures).
+  final BodyStore body;
 
   /// Always unavailable: see [UnavailableCloud].
   final CloudBootstrap cloud;
@@ -794,6 +800,7 @@ Future<AppHarness> pumpApp(
   final routines = RoutineStore(RoutineRepository(db), programs: programRepository?.call(db));
   final history = HistoryStore(sessionRepo, awaitingSet: await settings.rest.workoutsAwaitingSet());
   final goals = GoalStore(goalRepository?.call(db) ?? GoalRepository(db));
+  final body = BodyStore(BodyMeasurementRepository(db));
   // Read when called, so they follow a FakeClock the test runs under.
   DateTime now() => clock.now();
   final cloud = UnavailableCloud();
@@ -820,7 +827,7 @@ Future<AppHarness> pumpApp(
     pro.dispose();
     auth.dispose();
   });
-  await Future.wait([library.load(), routines.load(), history.load(), goals.load()]);
+  await Future.wait([library.load(), routines.load(), history.load(), goals.load(), body.load()]);
   final favorites = await openTestFavorites();
   final progressPhotos = await openTestProgressPhotos(documents, canSave: photoBoxOpens);
   final routineSections = await openTestRoutineSections();
@@ -878,6 +885,7 @@ Future<AppHarness> pumpApp(
       routines: routines,
       history: history,
       goals: goals,
+      body: body,
       pro: pro,
       account: account,
       csvExport: csvExport,
@@ -908,6 +916,7 @@ Future<AppHarness> pumpApp(
     routines: routines,
     history: history,
     goals: goals,
+    body: body,
     cloud: cloud,
     auth: auth,
     account: account,
@@ -1000,6 +1009,7 @@ Future<SessionHarness> pumpSession(
   Future<void> Function(AppHarness app)? beforeStart,
   OpenedFiles? openedFiles,
   LibrarySeed librarySeed = LibrarySeed.empty,
+  DemoService? demos,
 }) async {
   final app = await pumpApp(tester,
       prefs: {
@@ -1010,7 +1020,8 @@ Future<SessionHarness> pumpSession(
       seed: seed,
       sessionRepository: sessionRepository,
       openedFiles: openedFiles,
-      librarySeed: librarySeed);
+      librarySeed: librarySeed,
+      demos: demos);
   Routine? run;
   if (!freeform) {
     run = routine ?? testRoutine;

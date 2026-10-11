@@ -5,14 +5,23 @@
 // a weight is set by hand; an Intermediate's suggestion waits for Use; the
 // "Why?" sheet says why; "Switch exercise" after sets keeps the logged
 // sets (§4.9).
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/screens/active_session_screen.dart';
+import 'package:workout_tracker/screens/exercise_detail_screen.dart';
+import 'package:workout_tracker/services/demo_media.dart';
+import 'package:workout_tracker/services/demo_service.dart';
 import 'package:workout_tracker/services/prefill_policy.dart';
 import 'package:workout_tracker/state/active_session_controller.dart';
+import 'package:workout_tracker/widgets/exercise_demo.dart';
 import 'package:workout_tracker/widgets/session/effort_row.dart';
 
 import '../support/fonts.dart';
@@ -85,6 +94,24 @@ List<(int, double)> _rows(ActiveSessionController c, SessionExercise e) => [
     ];
 
 Finder _effort(String label) => find.descendant(of: find.byType(EffortRow), matching: find.text(label));
+
+/// Leg Press's page is open on How to (its notes and setup), over the
+/// workout (the card and the dock still there, offstage).
+void _expectHowTo(WidgetTester tester) {
+  final screen = find.byType(ExerciseDetailScreen);
+  expect(screen, findsOneWidget, reason: 'its details, over the workout');
+  expect(DefaultTabController.of(tester.element(find.descendant(of: screen, matching: find.byType(TabBar)))).index,
+      ExerciseDetailTab.howTo.index);
+  expect(find.descendant(of: screen, matching: find.text('Leg Press')), findsWidgets);
+  expect(find.byType(ActiveSessionScreen, skipOffstage: false), findsOneWidget);
+  expect(
+      find.descendant(
+          of: find.byType(ActiveSessionScreen, skipOffstage: false),
+          matching: find.text('Leg Press', skipOffstage: false),
+          skipOffstage: false),
+      findsNWidgets(2),
+      reason: 'the card and the dock, under it');
+}
 
 void main() {
   setUpAll(loadAppFonts);
@@ -278,15 +305,60 @@ void main() {
         await tester.tap(find.text("See how it's done"));
         await tester.pumpAndSettle();
         expect(find.text('More tips'), findsNothing, reason: 'the sheet closed');
-        expect(find.text('Leg Press'), findsNWidgets(3), reason: 'its details, over the workout');
+        // Its details: since P8 the exercise's page on How to (H18), pushed
+        // over the workout, which stays under it.
+        _expectHowTo(tester);
         // System back closes the details.
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
+        expect(find.byType(ExerciseDetailScreen), findsNothing);
         expect(find.text('Leg Press'), findsNWidgets(2));
 
         await tester.tap(find.text('First time? See how it\'s done'));
         await tester.pumpAndSettle();
-        expect(find.text('Leg Press'), findsNWidgets(3), reason: 'its details, over the workout');
+        _expectHowTo(tester);
+      });
+
+      testWidgets('"First time?" for an exercise only a licensed pack demos, as its page plays it (merge review)',
+          (tester) async {
+        final dir = Directory.systemTemp.createTempSync('wt_session_pack');
+        addTearDown(() => dir.deleteSync(recursive: true));
+        // A 1 × 1 two-frame GIF: the pack's animation, on the phone.
+        File(p.join(dir.path, 'pack', 'band.gif'))
+          ..createSync(recursive: true)
+          ..writeAsBytesSync([
+            ...ascii.encode('GIF89a'), 1, 0, 1, 0, 0x80, 0, 0, 0xFF, 0, 0, 0, 0, 0xFF, //
+            0x21, 0xFF, 0x0B, ...ascii.encode('NETSCAPE2.0'), 3, 1, 0, 0, 0,
+            for (final pixel in [0x44, 0x4C]) ...[
+              0x21, 0xF9, 4, 0, 10, 0, 0, 0, 0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, pixel, 1, 0, //
+            ],
+            0x3B,
+          ]);
+        final demos = DemoService.withOptions(dir,
+            pack: DemoPack.parse(jsonEncode({
+              'baseUrl': 'https://cdn.example.com/',
+              'exercises': {'band': 'band.gif'},
+            })));
+        await pumpSession(tester,
+            size: _wide,
+            prefs: _beginner,
+            demos: demos,
+            // Made by the lifter: no dataset photos, no steps.
+            seed: (db) => db.insert('exercises', {
+                  'id': 'band', 'name': 'Band Pull Apart', 'muscle_group': 'Shoulders',
+                  'equipment_type': 'Band', 'is_custom': 1,
+                }),
+            items: [_legPress.copyWith(id: 'item-band', exerciseId: 'band')]);
+        await tester.pumpAndSettle();
+        expect(find.text("First time? See how it's done"), findsOneWidget);
+        await tester.tap(find.text("First time? See how it's done"));
+        await tester.pumpAndSettle();
+        final screen = find.byType(ExerciseDetailScreen);
+        expect(DefaultTabController.of(tester.element(find.descendant(of: screen, matching: find.byType(TabBar)))).index,
+            ExerciseDetailTab.howTo.index);
+        expect(find.descendant(of: screen, matching: find.byType(ExerciseDemo).hitTestable()), findsOneWidget,
+            reason: 'the pack\'s demo it was offered');
+        await tester.pumpWidget(const SizedBox());
       });
 
       testWidgets('done before: no "First time?"; an exercise with no cues of its own uses its first instruction',

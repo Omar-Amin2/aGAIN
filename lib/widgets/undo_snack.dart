@@ -126,7 +126,9 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> _showUndoSnack(
 /// into that screen (an exercise into the routine being edited, a day into
 /// the program): they go with the screen, as nothing is left for them to
 /// put back into. The routine builder and the program editor use it; a
-/// screen p8ui adds can too.
+/// screen p8ui adds can too. The exercise page's How to uses only [show]
+/// and [dismiss], to take its machine photo's Undo away before the next
+/// photo change (that Undo outlives the page, so no [disposeLater]).
 ///
 /// - [show] is [showUndoSnack], remembering which snackbar is this
 ///   screen's (only the newest: an older one closing never clears it);

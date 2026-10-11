@@ -29,9 +29,12 @@ Future<AppHarness> pumpAt(WidgetTester tester, String? level, {Map<String, Objec
     pumpApp(tester, librarySeed: bundledLibrary, prefs: {'training.level': ?level, ...prefs});
 
 /// Enrolls the lifter in [template] as the plan page does.
-Future<InstalledProgram> install(AppHarness app, ProgramTemplate template) =>
+/// Installs [template], started [ago] (now by default). Up next counts a
+/// program's days from its start (the merge of main into ux1), so a test
+/// that logs its days in the past starts it before them.
+Future<InstalledProgram> install(AppHarness app, ProgramTemplate template, {Duration ago = Duration.zero}) =>
     ProgramInstaller(routines: app.routines, findExercise: app.library.find)
-        .install(template, WeightUnit.kg);
+        .install(template, WeightUnit.kg, now: DateTime.now().subtract(ago));
 
 Future<void> reveal(WidgetTester tester, Finder f) async {
   await Scrollable.ensureVisible(tester.element(f.first), alignment: 0.5);
@@ -43,7 +46,7 @@ void main() {
     testWidgets('day by day, cyclic, with the program and the time it takes', (tester) async {
       final app = await pumpAt(tester, 'beginner');
       await savePushPullLegs(app);
-      final plan = await install(app, StarterPrograms.starterFullBody);
+      final plan = await install(app, StarterPrograms.starterFullBody, ago: const Duration(days: 3));
       await tester.pumpAndSettle();
 
       expect(upNext('Full Body A'), findsOneWidget);
@@ -73,7 +76,7 @@ void main() {
         (tester) async {
       final app = await pumpAt(tester, null);
       await savePushPullLegs(app);
-      final plan = await install(app, StarterPrograms.upperLower);
+      final plan = await install(app, StarterPrograms.upperLower, ago: const Duration(days: 3));
       await logFinished(app, plan.days[0], ago: const Duration(days: 1));
       await app.routines.delete(plan.days[1].id);
       await tester.pumpAndSettle();

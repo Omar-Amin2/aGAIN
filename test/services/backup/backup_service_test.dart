@@ -203,6 +203,8 @@ const _portable = <String, Object>{
   // P7: the rest-over sound and vibration.
   'settings.restSound': 'round_bell',
   'settings.restVibrate': false,
+  // P8: whether body weight counts in volume.
+  'settings.bodyweightInVolume': false,
   'training.level': 'beginner',
   'training.onboardedAt': 1,
   'training.restCompoundSeconds': 150,

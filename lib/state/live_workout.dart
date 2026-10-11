@@ -173,6 +173,11 @@ class LiveWorkout {
   /// its screen open (no store messages, roadmap §5.3).
   bool get keeping => _kept != null;
 
+  /// The routine of the workout kept here, if it is one's: its next workout
+  /// is the one under way, so the exercise page lists no "Next time" for it,
+  /// also before [HistoryStore.inProgress] has read the workout back.
+  String? get keptRoutineId => _kept?.session.routineId;
+
   /// Whether the workout screen is up ([attach]): a backup opened from
   /// another app waits until it closes, since a restore replaces workouts.
   bool get onScreen => _screen != null;

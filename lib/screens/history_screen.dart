@@ -16,6 +16,7 @@ import '../widgets/glass_nav_bar.dart';
 import '../widgets/history_calendar.dart';
 import '../widgets/resume_banner.dart';
 import '../widgets/session_tile.dart';
+import '../widgets/volume_context.dart';
 import 'main_shell.dart';
 import 'recently_deleted_screen.dart';
 import 'routine_builder_screen.dart';
@@ -55,10 +56,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final history = context.watch<HistoryStore>();
     final hasRoutines = context.watch<RoutineStore>().routines.isNotEmpty;
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final rules = context.watchVolumeRules();
     final weekStart = context.select<SettingsController, int>((s) => s.weekStart);
     final period = _view.period;
     final groups = period == null
@@ -133,18 +134,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(
                           AppSpacing.cardInset, AppSpacing.xl, AppSpacing.cardInset, AppSpacing.sm),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(g.label,
-                                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                          ),
-                          Text(
-                            '${g.sessions.length} workout${g.sessions.length == 1 ? '' : 's'} · '
-                            '${formatCompact(unit.fromKg(g.sessions.fold(0.0, (v, s) => v + StatsService.totalVolume(history.setsFor(s.id)))))} ${unit.label}',
-                            style: TextStyle(color: p.textTertiary, fontSize: 12.5),
-                          ),
-                        ],
+                      child: _WeekHeading(
+                        label: g.label,
+                        totals: '${g.sessions.length} workout${g.sessions.length == 1 ? '' : 's'} · '
+                            '${formatCompact(unit.fromKg(g.sessions.fold(0.0, (v, s) => v + StatsService.totalVolume(history.setsFor(s.id), rules: rules, on: s.date))))} ${unit.label}',
                       ),
                     ),
                     AdaptiveColumns(
@@ -169,3 +162,24 @@ class _HistoryScreenState extends State<HistoryScreen> {
 /// column would then make its days narrower than 48 dp.
 double _calendarGutter(double width) =>
     (width - 2 * AppSpacing.lg) / 7 >= 48 ? AppSpacing.lg : AppSpacing.sm;
+
+/// A week's (or month's) heading: its name, then its workouts and volume on
+/// the same line, or under it at large text, where the two no longer fit
+/// side by side on a phone (found at 200% on a 360 dp phone at the merge of
+/// main into ux1).
+class _WeekHeading extends StatelessWidget {
+  const _WeekHeading({required this.label, required this.totals});
+  final String label;
+  final String totals;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final name = Text(label, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700));
+    final line = Text(totals, style: TextStyle(color: p.textTertiary, fontSize: 12.5));
+    if (isLargeText(context)) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [name, line]);
+    }
+    return Row(children: [Expanded(child: name), line]);
+  }
+}

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:workout_tracker/models/body_measurement.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/screens/backup_screen.dart';
@@ -132,6 +133,7 @@ void main() {
       // P2's Mode is a setting (`settings.`), so it travels in the file.
       final app = await pumpApp(tester,
           seed: _seedWorkout, prefs: {SettingsController.themeModeKey: 'light'});
+      await app.body.add(kind: MeasurementKind.weight, value: 82.4, measuredAt: _start);
       final backup = (await tester.runAsync(app.backup.createBackup))!;
       final bytes = (await tester.runAsync(backup.file.readAsBytes))!;
       await app.settings.setThemeMode(ThemeMode.system);
@@ -143,6 +145,8 @@ void main() {
       ]);
       await app.history.load();
       expect(app.history.sessions, isEmpty);
+      await app.db.db.delete('body_measurements');
+      await app.body.load();
 
       app.picker.next = PickedDocument(name: 'my backup.wtbackup', bytes: bytes);
       await _openBackup(tester);
@@ -169,6 +173,8 @@ void main() {
       expect(app.settings.themeMode, ThemeMode.light, reason: "the backup's Mode");
       expect(app.history.sessions.map((s) => s.id), ['s']);
       expect(app.routines.routines.map((r) => r.name), ['Push']);
+      expect(app.body.latest(MeasurementKind.weight)?.value, 82.4,
+          reason: 'Measures reads the restored rows');
       final copies = (await tester.runAsync(app.backup.safetyCopies))!;
       expect(copies, hasLength(1), reason: 'what was here before is kept');
 

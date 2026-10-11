@@ -13,7 +13,7 @@ import '../exercise_details_sheet.dart';
 
 /// The exercise's sticky note, edited mid-workout (H12): the card's note
 /// line and its ⋮ menu open it. It saves as the lifter types, as the
-/// details sheet does (LibraryStore), and shows next time too. A one-off
+/// exercise page's How to does (LibraryStore), and shows next time too. A one-off
 /// note for this workout only waits for P7's `workout_sessions.notes`.
 Future<void> showExerciseNotes(BuildContext context, Exercise exercise) => showGlassSheet<void>(
   context,
@@ -28,7 +28,7 @@ class _NotesSheet extends StatefulWidget {
   const _NotesSheet({required this.exerciseId, required this.onDetails});
   final String exerciseId;
 
-  /// Opens the full details sheet (single side, machine photo).
+  /// Opens the exercise's page on How to (single side, machine photo).
   final VoidCallback onDetails;
 
   @override

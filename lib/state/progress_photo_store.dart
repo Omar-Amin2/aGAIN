@@ -117,20 +117,43 @@ class ProgressPhotoStore {
     return added;
   }
 
-  /// Sets [id]'s note; blank clears it.
+  /// Sets [id]'s note; blank clears it. Its links stay.
   Future<void> setNote(String id, String? note) async {
     final photo = find(id);
     if (photo == null) return;
     final text = note?.trim();
-    await _box.put(
-      id,
-      ProgressPhoto(
-        id: id,
-        imagePath: photo.imagePath,
-        takenAt: photo.takenAt,
-        note: text == null || text.isEmpty ? null : text,
-      ).toMap(),
-    );
+    await _box.put(id, photo.copyWith(note: () => text == null || text.isEmpty ? null : text).toMap());
+  }
+
+  /// The photo the measurement [measurementId] was logged with (H21), or
+  /// null. A measurement has at most one ([linkMeasurement] keeps it so).
+  ProgressPhoto? photoForMeasurement(String measurementId) {
+    for (final photo in photos) {
+      if (photo.measurementIds.contains(measurementId)) return photo;
+    }
+    return null;
+  }
+
+  /// Links the measurement [measurementId] to the photo [photoId], or to no
+  /// photo when it is null, taking it off any other photo first. A photo
+  /// may hold several measurements (a weigh-in and a waist the same
+  /// morning). Throws when ![canSave].
+  Future<void> linkMeasurement(String measurementId, String? photoId) async {
+    if (!canSave) throw StateError('Progress photos can\'t be saved this launch');
+    final changes = <String, Map<String, Object?>>{};
+    for (final photo in photos) {
+      final has = photo.measurementIds.contains(measurementId);
+      final wants = photo.id == photoId;
+      if (has == wants) continue;
+      changes[photo.id] = photo
+          .copyWith(
+            measurementIds: wants
+                ? [...photo.measurementIds, measurementId]
+                : [for (final id in photo.measurementIds) if (id != measurementId) id],
+          )
+          .toMap();
+    }
+    if (changes.isNotEmpty) await _box.putAll(changes);
   }
 
   /// Deletes [id]'s image (if it is still there) and its record.
@@ -164,7 +187,10 @@ class ProgressPhotoStore {
     return photo;
   }
 
-  /// Puts back a photo [remove] took out: its image first, then its record.
+  /// Puts back a photo [remove] took out: its image first, then its record,
+  /// with its note, date and the measurements logged with it (H21). A
+  /// measurement linked to another photo meanwhile stays there: a
+  /// measurement has at most one photo ([linkMeasurement]).
   Future<void> restore(ProgressPhoto photo) async {
     final aside = _removedFile(photo);
     final target = File(p.join(_root.path, photo.imagePath));
@@ -172,7 +198,17 @@ class ProgressPhotoStore {
       target.parent.createSync(recursive: true);
       aside.renameSync(target.path);
     }
-    await _box.put(photo.id, photo.toMap());
+    final linkedElsewhere = {
+      for (final other in photos)
+        if (other.id != photo.id) ...other.measurementIds,
+    };
+    final back = linkedElsewhere.isEmpty || !photo.measurementIds.any(linkedElsewhere.contains)
+        ? photo
+        : photo.copyWith(measurementIds: [
+            for (final id in photo.measurementIds)
+              if (!linkedElsewhere.contains(id)) id,
+          ]);
+    await _box.put(photo.id, back.toMap());
   }
 
   /// Deletes the image of a photo [remove] took out, unless it was put

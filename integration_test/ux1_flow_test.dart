@@ -404,6 +404,8 @@ Future<void> _pass(String mode) async {
   await _step('$mode: Start program: its section on the tab', () async {
     await _tap(find.text('Start program'));
     await _waitGone(_editor);
+    // What Home's Up next then shows (its step below).
+    expect(find.text('$_plan is your plan. Up next: $_push.'), findsOneWidget);
     final program = _routines.activeProgram!;
     expect((program.name, program.isCustom, program.daysPerWeek), (_plan, true, 3));
     expect(_routines.routinesIn(program.id).map((r) => r.name), [_push, _legs, _arms]);
@@ -426,21 +428,23 @@ Future<void> _pass(String mode) async {
     expect(_routines.activeProgram!.name, _block);
   });
 
-  await _step('$mode: Home\'s Up next follows the program', () async {
+  await _step('$mode: Home\'s Up next follows the program, from its first day', () async {
     await _tab('Home');
+    // Day 1, as Start program said, though the demo's Push Day, Leg Day
+    // and the new day have workouts from before it (the merge of main into
+    // ux1: a program counts only what is done since it started).
     final label = find.descendant(
       of: find.byType(HomeScreen),
-      matching: find.textContaining(RegExp('^$_block · workout [1-3] of 3\$')),
+      matching: find.text('$_block · workout 1 of 3'),
     );
     await _waitFor(label);
     final upNext = find.descendant(
       of: find.byType(HomeScreen),
       matching: find.byWidgetPredicate(
-        (w) =>
-            w is Text && [_push, _legs, _arms].contains(w.data) && (w.style?.fontSize ?? 0) >= 40,
+        (w) => w is Text && w.data == _push && (w.style?.fontSize ?? 0) >= 40,
       ),
     );
-    expect(upNext, findsOneWidget, reason: 'one of its days');
+    expect(upNext, findsOneWidget, reason: 'its first day');
     await _shot('${mode}_09_home_up_next');
   });
 

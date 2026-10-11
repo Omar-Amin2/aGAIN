@@ -79,11 +79,7 @@ String relativeDay(DateTime d, {DateTime? now}) {
 String lastDoneLabel(DateTime? d, {DateTime? now}) {
   if (d == null) return 'Not done yet';
   final n = now ?? DateTime.now();
-  // Calendar days, counted in UTC so a daylight-saving change can't make a
-  // day 23 hours long.
-  final diff =
-      DateTime.utc(n.year, n.month, n.day).difference(DateTime.utc(d.year, d.month, d.day)).inDays;
-  final when = switch (diff) {
+  final when = switch (calendarDaysBetween(d, n)) {
     <= 0 => 'today',
     1 => 'yesterday',
     < 7 => DateFormat.E().format(d),
@@ -94,7 +90,7 @@ String lastDoneLabel(DateTime? d, {DateTime? now}) {
 
 /// Calendar days from [from] to [to] (both as dates), counted in UTC so a
 /// daylight-saving change can't make a day 23 hours long.
-int _daysBetween(DateTime from, DateTime to) =>
+int calendarDaysBetween(DateTime from, DateTime to) =>
     DateTime.utc(to.year, to.month, to.day).difference(DateTime.utc(from.year, from.month, from.day)).inDays;
 
 /// Weeks in a row (starting on [firstWeekday], as History's weeks) with at
@@ -123,6 +119,6 @@ int? restDays(Iterable<DateTime> dates, {required DateTime now}) {
     if (last == null || d.isAfter(last)) last = d;
   }
   if (last == null) return null;
-  final days = _daysBetween(last, now);
+  final days = calendarDaysBetween(last, now);
   return days < 0 ? 0 : days;
 }

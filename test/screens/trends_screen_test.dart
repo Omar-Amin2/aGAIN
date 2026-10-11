@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
+import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/services/stats_service.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
@@ -149,8 +152,13 @@ void main() {
     expect(find.semantics.byLabel(RegExp(r'^Estimated one-rep max for Lat Pulldown')), findsOne);
     expect(find.textContaining('first logged'), findsOneWidget, reason: 'one workout of it');
 
-    // A record row charts its lift too, and says it is the one shown.
+    // A record row opens its lift's records and history (H18); back here,
+    // it is the lift charted, and says so.
     await tester.tap(find.text('Back Squat').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(ExerciseDetailScreen), findsOneWidget);
+    expect(find.descendant(of: find.byType(AppBar), matching: find.text('Back Squat')), findsOneWidget);
+    Navigator.of(tester.element(find.byType(ExerciseDetailScreen))).pop();
     await tester.pumpAndSettle();
     expect(find.semantics.byLabel(RegExp(r'^Estimated one-rep max for Back Squat over 6 workouts')),
         findsOne);
@@ -159,6 +167,48 @@ void main() {
       isSemantics(isSelected: true, isButton: true),
     );
     semantics.dispose();
+  });
+
+  // logging.md §17.5: the 1RM chip row hides exercises with no e1RM data.
+  testWidgets('bodyweight work at 0 kg is neither in the lift picker nor in the records', (tester) async {
+    final app = await pumpApp(tester, seed: (db) => db.insert('exercises', {
+          'id': 'pullup', 'name': 'Pull-up', 'muscle_group': 'Back', 'equipment_type': 'Bodyweight',
+          'is_custom': 1, 'tracking': 'bodyweight', 'bodyweight_factor': 1.0,
+        }));
+    Future<void> pullUps({required int daysAgo, double added = 0}) async {
+      final id = 'pull-$daysAgo';
+      final start = DateTime.now().subtract(Duration(days: daysAgo, hours: 1));
+      await app.sessions.insertSession(WorkoutSession(id: id, date: start, durationSeconds: 0));
+      await app.sessions.insertSet(SetEntry(
+          id: '$id-1', sessionId: id, exerciseId: 'pullup', actualReps: 10, actualWeight: added, setNumber: 1));
+      await app.sessions.finishSession(id, 3600, start.add(const Duration(hours: 1)));
+      await app.history.load();
+    }
+
+    await pullUps(daysAgo: 3);
+    await pullUps(daysAgo: 1);
+    MainShell.goTo(
+        tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
+        AppTab.trends);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Tab, 'Lifts'));
+    await tester.pumpAndSettle();
+    expect(find.text('No weighted lifts yet'), findsOneWidget, reason: 'no empty chart');
+    expect(find.byType(DropdownMenu<String>), findsNothing);
+    expect(find.text('0 kg'), findsNothing);
+
+    await logExercises(app, ['seed-back-squat'], ago: const Duration(days: 2));
+    // A weighted pull-up has an e1RM of its added weight only: left out too.
+    await pullUps(daysAgo: 0, added: 10);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownMenu<String>));
+    await tester.pumpAndSettle();
+    expect(find.byType(MenuItemButton), findsOneWidget);
+    expect(find.widgetWithText(MenuItemButton, 'Back Squat'), findsOneWidget);
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+    expect(find.text('Pull-up'), findsNothing, reason: 'not in Personal records either');
+    expect(find.textContaining('est. 1RM'), findsOneWidget, reason: 'the squat\'s row');
   });
 
   testWidgets('with no workouts every tab says what fills it', (tester) async {
@@ -184,7 +234,7 @@ void main() {
       // The titles start on one line and the cards end on one: IntrinsicHeight
       // stretches the shorter card, so no gap opens under it.
       expect(tester.getTopLeft(find.text('Weight lifted per week')).dy,
-          tester.getTopLeft(find.text('Weight lifted by muscle group')).dy);
+          tester.getTopLeft(find.text('Hard sets per muscle')).dy);
       final weekly = _panelOf(find.byType(SimpleBarChart));
       final muscles = _panelOf(find.byType(HorizontalBars));
       expect(tester.getBottomLeft(weekly).dy, tester.getBottomLeft(muscles).dy);
@@ -212,7 +262,8 @@ void main() {
     visit(tester.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!);
     int at(String start) => labels.indexWhere((l) => l.startsWith(start));
     expect(at('Weight lifted per week'), lessThan(at('Weight lifted per week, last 8 weeks')));
-    expect(at('Weight lifted per week, last 8 weeks'), lessThan(at('Weight lifted by muscle group')));
+    expect(at('Weight lifted per week, last 8 weeks'), lessThan(at('Hard sets per muscle')));
+    expect(at('Hard sets per muscle'), lessThan(at('Muscle map of hard sets')));
     expect(at('Estimated 1RM progression'), lessThan(at('Estimated one-rep max for')));
     expect(at('Estimated one-rep max for'), lessThan(at('Goals')));
     semantics.dispose();

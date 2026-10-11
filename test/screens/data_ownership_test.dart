@@ -362,6 +362,8 @@ void main() {
             await _seedWorkout(db, custom: true);
             await db.insert('routines', {'id': 'r', 'name': 'Legs', 'created_at': 1});
             await db.insert('goals', {'id': 'g', 'type': 'weeklySessionCount', 'target_value': 3});
+            await db.insert('body_measurements',
+                {'id': 'b', 'measured_at': 1, 'kind': 'weight', 'value': 80});
           },
           prefs: {
             'settings.unit': 'lb',
@@ -372,6 +374,7 @@ void main() {
       final photos = Directory(p.join(app.photoDir.path, PhotoService.folder))..createSync();
       File(p.join(photos.path, 'meadows.jpg')).writeAsStringSync('jpeg');
       expect(app.history.sessions, hasLength(1));
+      expect(app.body.measurements, hasLength(1));
 
       await _openSettings(tester);
       await _tapRow(tester, 'Erase all data on this phone');
@@ -393,9 +396,10 @@ void main() {
       expect(app.history.recentlyDeleted, isEmpty);
       expect(app.routines.routines, isEmpty);
       expect(app.goals.goals, isEmpty);
+      expect(app.body.isEmpty, isTrue, reason: 'Measures reads the emptied table again');
       expect(app.library.find('meadows'), isNull);
       expect(app.library.all, hasLength(10), reason: 'the core seeds, as on a fresh install');
-      for (final table in ['workout_sessions', 'set_entries', 'routines', 'goals', 'users']) {
+      for (final table in ['workout_sessions', 'set_entries', 'routines', 'goals', 'users', 'body_measurements']) {
         expect(await app.db.db.query(table), isEmpty, reason: table);
       }
       // Only what the account and Pro own is kept (AppStorage.keptPreferences).

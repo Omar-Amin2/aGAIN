@@ -200,7 +200,11 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
       if (program == null) {
         await store.createProgram(name, days, daysPerWeek: _daysPerWeek);
         _undo.dismiss();
-        final first = store.find(days.first)?.name;
+        // Home's Up next: the first day that has exercises to start
+        // (`NextWorkout.programDay`).
+        final first = store
+            .find(days.firstWhere((id) => store.itemsFor(id).isNotEmpty, orElse: () => days.first))
+            ?.name;
         _say(messenger, '$name is your plan.${first == null ? '' : ' Up next: $first.'}');
       } else {
         await store.updateProgram(

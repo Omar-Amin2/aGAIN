@@ -64,6 +64,7 @@ class SettingsController extends ChangeNotifier {
     _effortScale = _training.effortScale;
     _effortPicked = _training.effortScalePicked;
     _platesExpanded = _prefs.getBool(_kPlatesExpanded) ?? false;
+    _bodyweightInVolume = _prefs.getBool(bodyweightInVolumeKey) ?? true;
   }
 
   /// Reads the preferences again, e.g. after "Erase all data" cleared them.
@@ -82,6 +83,10 @@ class SettingsController extends ChangeNotifier {
   static const _kCompactRestBar = 'settings.compactRestBar';
   static const _kWeekStart = 'settings.weekStart';
   static const _kPrefillFrom = 'settings.prefillFrom';
+
+  /// Whether bodyweight work counts the lifter's body weight in volume
+  /// (logging.md §17.1, §20.3). Under `settings.`, so a backup carries it.
+  static const bodyweightInVolumeKey = 'settings.bodyweightInVolume';
 
   /// The plates drawing's last state. Under `session.`, not `settings.`, so
   /// a backup file leaves it out: it is how the workout screen was last
@@ -119,6 +124,20 @@ class SettingsController extends ChangeNotifier {
   late EffortScale _effortScale;
   late bool _effortPicked;
   late bool _platesExpanded;
+  late bool _bodyweightInVolume;
+
+  /// Whether a pull-up, a dip or a push-up adds the share of the body
+  /// weight it lifts to volume (`VolumeRules.countBodyweight`, logging.md
+  /// §17.1). On by default; Settings' Body profile switches it. Off, only
+  /// added weight counts, as before v6.
+  bool get bodyweightInVolume => _bodyweightInVolume;
+
+  Future<void> setBodyweightInVolume(bool on) async {
+    if (on == _bodyweightInVolume) return;
+    _bodyweightInVolume = on;
+    notifyListeners();
+    await _prefs.setBool(bodyweightInVolumeKey, on);
+  }
 
   /// The [DateTime.weekday] weeks start on: one of [WeekStart.options].
   int get weekStart => _weekStart;

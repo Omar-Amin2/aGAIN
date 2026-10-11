@@ -1,0 +1,1698 @@
+import 'dart:async';
+
+import 'package:clock/clock.dart';
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+
+import '../app_routes.dart';
+import '../config/app_info.dart';
+import '../db/repositories/session_repository.dart';
+import '../data/form_cues.dart';
+import '../models/exercise.dart';
+import '../models/exercise_tracking.dart';
+import '../models/feature.dart';
+import '../models/muscle.dart';
+import '../models/routine.dart';
+import '../models/routine_exercise.dart';
+import '../models/set_entry.dart';
+import '../services/next_time.dart';
+import '../services/photo_service.dart';
+import '../services/pr_service.dart';
+import '../services/progression_service.dart' show ProgressionSettings;
+import '../services/session_planner.dart';
+import '../services/stats/exercise_stats.dart';
+import '../services/stats/volume_rules.dart';
+import '../services/stats_service.dart' show RepMaxRow;
+import '../state/active_session_controller.dart';
+import '../state/history_store.dart';
+import '../state/library_store.dart';
+import '../state/live_workout.dart';
+import '../state/routine_store.dart';
+import '../state/settings_controller.dart';
+import '../state/training_profile.dart';
+import '../theme/app_palette.dart';
+import '../theme/app_theme.dart';
+import '../utils/units.dart';
+import '../widgets/barbell.dart';
+import '../widgets/buttons.dart';
+import '../widgets/charts.dart';
+import '../widgets/common.dart';
+import '../widgets/custom_exercise_actions.dart';
+import '../widgets/exercise_demo.dart';
+import '../widgets/favorite_button.dart';
+import '../widgets/feature_gate.dart';
+import '../widgets/glass.dart';
+import '../widgets/muscle_map.dart';
+import '../widgets/next_time_list.dart';
+import '../widgets/session_tile.dart';
+import '../widgets/undo_snack.dart';
+import '../widgets/volume_context.dart';
+
+/// The exercise detail's tabs (hevy-reference H18).
+enum ExerciseDetailTab {
+  summary('Summary'),
+  history('History'),
+  howTo('How to');
+
+  const ExerciseDetailTab(this.label);
+  final String label;
+}
+
+/// Opens [exercise]'s detail ([AppRoutes.exerciseDetail]) on [tab].
+///
+/// Opened from a workout, the routine builder, or while a minimised
+/// workout holds the exercise, its menu leaves out Merge and Delete
+/// (logging.md §13.2): those screens keep its id until they are done.
+Future<void> openExerciseDetail(
+  BuildContext context,
+  Exercise exercise, {
+  ExerciseDetailTab tab = ExerciseDetailTab.summary,
+}) {
+  final inWorkout = context.read<ActiveSessionController?>() != null ||
+      (context.read<LiveWorkout?>()?.holds(exercise.id) ?? false);
+  final holder = inWorkout ? ExerciseHolder.workout : ExerciseHolderScope.of(context);
+  return Navigator.of(context).pushNamed(
+    AppRoutes.exerciseDetail,
+    arguments: {'exerciseId': exercise.id, 'tab': tab, 'holder': ?holder},
+  );
+}
+
+/// Everything about one exercise, as Hevy's exercise page (H18, logging.md
+/// §18): **Summary** (the demo frames, its muscles, a chart of a metric
+/// over 3M / 1Y / All, its personal records and the rep-max "Set records"
+/// to 20 reps),
+/// **History** (each workout with it and its sets) and **How to** (the demo
+/// frames, the steps and form tips, then the lifter's own setup: single
+/// side, notes, how its volume counts and a machine photo, which the
+/// details sheet held before). Every range and record is free.
+///
+/// The bar holds the ★ and, for an exercise the lifter made, its ⋮ (Edit,
+/// Merge, Hide, Delete). It opens from the library and the picker (ⓘ),
+/// Trends' records, and in a workout from the card's name (Summary) or its
+/// thumbnail (How to).
+class ExerciseDetailScreen extends StatefulWidget {
+  const ExerciseDetailScreen({
+    super.key,
+    required this.exerciseId,
+    this.initialTab = ExerciseDetailTab.summary,
+    this.holder,
+  });
+
+  /// The route's arguments: `{'exerciseId': String, 'tab':
+  /// ExerciseDetailTab?, 'holder': ExerciseHolder?}`.
+  factory ExerciseDetailScreen.fromArguments(Map<Object?, Object?> args) => ExerciseDetailScreen(
+        exerciseId: args['exerciseId'] as String,
+        initialTab: args['tab'] as ExerciseDetailTab? ?? ExerciseDetailTab.summary,
+        holder: args['holder'] as ExerciseHolder?,
+      );
+
+  final String exerciseId;
+  final ExerciseDetailTab initialTab;
+
+  /// The screen it was opened from, when that screen holds the exercise.
+  final ExerciseHolder? holder;
+
+  @override
+  State<ExerciseDetailScreen> createState() => _ExerciseDetailScreenState();
+}
+
+/// The page closing by its own ⋮ (Delete, Merge), which says so with a
+/// message of its own: its tabs then add none as they go. A cleared
+/// note's Undo, shown as How to closes, would replace the Delete's Undo,
+/// which then deletes the exercise for good (the merge's review).
+class _PageExit {
+  bool byMenu = false;
+}
+
+class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
+  final _exit = _PageExit();
+
+  @override
+  Widget build(BuildContext context) {
+    final holder = widget.holder;
+    final exercise = context.select<LibraryStore, Exercise?>((l) => l.find(widget.exerciseId));
+    if (exercise == null) {
+      // Deleted or merged meanwhile (its menu pops the screen as it goes).
+      return GlassScaffold(
+        appBar: AppBar(title: const Text('Exercise')),
+        body: const Center(child: Text('This exercise is no longer in your library.')),
+      );
+    }
+    return DefaultTabController(
+      length: ExerciseDetailTab.values.length,
+      initialIndex: widget.initialTab.index,
+      child: GlassScaffold(
+        appBar: AppBar(
+          title: Text(exercise.name),
+          actions: [
+            FavoriteButton(exercise: exercise),
+            if (exercise.isCustom)
+              CustomExerciseMenu(exercise: exercise, holder: holder, onClosingPage: () => _exit.byMenu = true),
+            const SizedBox(width: AppSpacing.xs),
+          ],
+          bottom: TabBar(
+            // Large text would clip three fixed tabs on a phone ("Summ…").
+            isScrollable: isLargeText(context),
+            tabAlignment: isLargeText(context) ? TabAlignment.start : null,
+            tabs: [for (final t in ExerciseDetailTab.values) Tab(text: t.label, height: 48)],
+          ),
+        ),
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // What the ⋮ can't do here (or that it is hidden), on every tab
+            // as the ⋮ is.
+            if (exercise.isCustom)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                child: CustomExerciseNote(exercise: exercise, holder: holder),
+              ),
+            Expanded(
+              child: TabBarView(
+                children: [
+                  _KeepAlive(tab: ExerciseDetailTab.summary, child: _SummaryTab(exercise: exercise)),
+                  _KeepAlive(tab: ExerciseDetailTab.history, child: _HistoryTab(exercise: exercise)),
+                  _KeepAlive(tab: ExerciseDetailTab.howTo, child: _HowToTab(exerciseId: exercise.id, exit: _exit)),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Keeps a tab (its scroll, the chart's choices, the notes being typed)
+/// while another tab shows, with its tickers off while none of it is in
+/// view: Summary and How to each have a demo, and a kept tab's would
+/// otherwise go on playing out of sight (a pack's video decoded twice at
+/// once; the merge's review). [ExerciseDemo] pauses with them, and plays
+/// again as the tab slides back in.
+class _KeepAlive extends StatefulWidget {
+  const _KeepAlive({required this.tab, required this.child});
+  final ExerciseDetailTab tab;
+  final Widget child;
+
+  @override
+  State<_KeepAlive> createState() => _KeepAliveState();
+}
+
+class _KeepAliveState extends State<_KeepAlive> with AutomaticKeepAliveClientMixin {
+  /// The tab bar's position: the tab shown, between two while it slides.
+  Animation<double>? _position;
+  bool _inView = true;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final position = DefaultTabController.of(context).animation;
+    if (identical(position, _position)) return;
+    _position?.removeListener(_moved);
+    _position = position?..addListener(_moved);
+    _inView = _isInView;
+  }
+
+  @override
+  void dispose() {
+    _position?.removeListener(_moved);
+    super.dispose();
+  }
+
+  bool get _isInView {
+    final at = _position?.value;
+    return at == null || (at - widget.tab.index).abs() < 1;
+  }
+
+  void _moved() {
+    final inView = _isInView;
+    if (inView != _inView) setState(() => _inView = inView);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return TickerMode(enabled: _inView, child: widget.child);
+  }
+}
+
+/// [exercise]'s history as the screen reads it: finished workouts, volume
+/// by the app's rules (body weight on the day, per-dumbbell weights twice).
+ExerciseStats _statsOf(BuildContext context, Exercise exercise) {
+  final history = context.watch<HistoryStore>();
+  return ExerciseStats.of(
+    exercise: exercise,
+    sessions: history.sessions,
+    setsBySession: history.setsBySession,
+    rules: context.watchVolumeRules(),
+  );
+}
+
+/// "Oct 1"; with the year when it isn't this year's.
+String _short(DateTime d) =>
+    d.year == clock.now().year ? DateFormat.MMMd().format(d) : DateFormat.yMMMd().format(d);
+
+const _pagePadding = EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.xxl);
+
+// ---------------------------------------------------------------------------
+// Summary
+// ---------------------------------------------------------------------------
+
+class _SummaryTab extends StatefulWidget {
+  const _SummaryTab({required this.exercise});
+  final Exercise exercise;
+
+  @override
+  State<_SummaryTab> createState() => _SummaryTabState();
+}
+
+class _SummaryTabState extends State<_SummaryTab> {
+  ExerciseMetric? _metric;
+  ChartRange? _range;
+
+  @override
+  Widget build(BuildContext context) {
+    final e = widget.exercise;
+    final stats = _statsOf(context, e);
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    // Beginners see the simple charts (roadmap §4.3): no estimated maxes.
+    final strength = context.feature(Feature.strengthCharts);
+    final demo = hasDemoMedia(context, e);
+    return ListView(
+      padding: _pagePadding,
+      children: [
+        // Hevy's Summary leads with the demo (H18): a pack's animation or
+        // video, else the frames; the steps are on How to.
+        if (demo) ...[
+          ExerciseDemo(exercise: e, showSteps: false),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        _Header(exercise: e, demoAbove: demo),
+        if (e.hasMuscleData) ...[
+          const SizedBox(height: AppSpacing.md),
+          _MusclesPanel(exercise: e),
+        ],
+        if (stats.isEmpty) ...[
+          const SizedBox(height: AppSpacing.md),
+          EmptyState(
+            icon: Icons.show_chart_rounded,
+            title: 'No sets of it yet',
+            message: 'Log ${e.name} in a workout and its chart, records and set records show here.',
+          ),
+        ] else ...[
+          const SizedBox(height: AppSpacing.md),
+          _chart(context, stats, unit, strength),
+          ..._records(context, stats, unit, strength),
+          // P5b's suggestion for each routine with it (the merge of main
+          // into p8ui): what its next workout there starts with, and why.
+          _NextTimeSection(exercise: e),
+          if (stats.repMaxes.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.md),
+            _SetRecords(
+              rows: [for (final r in stats.repMaxes) if (strength || !r.isEstimate) r],
+              unit: unit,
+              bodyweight: e.tracking.weightIsOptional,
+            ),
+          ],
+        ],
+      ],
+    );
+  }
+
+  Widget _chart(BuildContext context, ExerciseStats stats, WeightUnit unit, bool strength) {
+    final metrics = [
+      for (final m in stats.metrics)
+        if (strength || m != ExerciseMetric.e1rm) m,
+    ];
+    if (metrics.isEmpty) return const SizedBox.shrink();
+    final metric = metrics.contains(_metric) ? _metric! : metrics.first;
+    final now = clock.now();
+    // Hevy's 3 months, unless nothing was done in them.
+    final range = _range ??
+        (ChartRange.threeMonths.includes(stats.sessions.first.session.date, now)
+            ? ChartRange.threeMonths
+            : ChartRange.all);
+    final points = [
+      for (final pt in stats.series(metric))
+        if (range.includes(pt.date, now)) pt,
+    ];
+    return _ChartCard(
+      tracking: stats.exercise.tracking,
+      metric: metric,
+      metrics: metrics,
+      points: points,
+      range: range,
+      unit: unit,
+      onMetric: (m) => setState(() => _metric = m),
+      onRange: (r) => setState(() => _range = r),
+    );
+  }
+
+  List<Widget> _records(BuildContext context, ExerciseStats stats, WeightUnit unit, bool strength) {
+    final p = context.palette;
+    final tracking = stats.exercise.tracking;
+    final records = [
+      for (final r in stats.records)
+        if (strength || r.metric != ExerciseMetric.e1rm) r,
+    ];
+    if (records.isEmpty) return const [];
+    return [
+      SectionLabel(
+        'Personal records',
+        trailing: IconButton(
+          tooltip: 'How records are counted',
+          icon: Icon(Icons.help_outline_rounded, color: p.textSecondary),
+          onPressed: () => _explainRecords(context, stats.exercise, strength),
+        ),
+      ),
+      GlassPanel(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        child: Column(
+          children: [
+            for (final r in records)
+              MergeSemantics(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 8),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 40),
+                    child: Row(
+                      children: [
+                        // Hevy's medal, gold as the 15 kg plate.
+                        ExcludeSemantics(
+                          child: Icon(Icons.emoji_events_rounded, size: 20, color: p.recordText),
+                        ),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(r.metric.recordLabel(tracking),
+                                  style: const TextStyle(fontWeight: FontWeight.w600)),
+                              Text(_short(r.date), style: TextStyle(color: p.textTertiary, fontSize: 12)),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Text(r.metric.format(r.value, unit), style: AppType.numeral(20)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  /// The (?) beside Personal records: how they are counted, in a glass
+  /// sheet (the app's explainers are sheets, as the suggestion's Why?, with
+  /// UX round 1's close X).
+  Future<void> _explainRecords(BuildContext context, Exercise e, bool strength) => showGlassSheet<void>(
+        context,
+        builder: (ctx) {
+          final p = ctx.palette;
+          final body = TextStyle(color: p.textSecondary, fontSize: 15, height: 1.4);
+          final lines = [
+            'Your best of each, and the day you first reached it. Working and failure sets '
+                'count; warm-ups and drop sets don\'t.',
+            if (e.tracking.usesWeight)
+              'Weights are as you logged them: per dumbbell, and for bodyweight work the '
+                  'weight you added.',
+            if (e.tracking.countsForVolume)
+              'Session volume is reps × weight over the workout\'s sets, counting your body '
+                  'weight on the day where it is the load, and both dumbbells when the weight '
+                  'is per dumbbell.',
+            if (strength && e.tracking == ExerciseTracking.weightReps)
+              'The estimated 1RM is the Epley formula: weight × (1 + reps ÷ 30), from your '
+                  'best set.',
+          ];
+          return SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('How records are counted', style: Theme.of(ctx).textTheme.titleLarge),
+                const SizedBox(height: 2),
+                Text(e.name, style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                for (final line in lines) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  Text(line, style: body),
+                ],
+                const SizedBox(height: AppSpacing.lg),
+                PrimaryButton(label: 'Got it', onPressed: () => Navigator.pop(ctx)),
+              ],
+            ),
+          );
+        },
+      );
+}
+
+/// "Next time" for [exercise] in each routine that has it (P5b's progression,
+/// roadmap §4.7): what the routine's next workout suggests and why, in the
+/// workout card's and the summary's words, by `SessionPlanner.load`, the read
+/// a workout starts with. Only suggestions read from history are listed (a
+/// first time says nothing new here), so an item whose rule is none, an
+/// Intermediate's own routine before they opt in, or an item planned by
+/// time list nothing, and the section is left out. Over a workout (the
+/// card's name, the picker) it is left out too: there the next workout is
+/// the one under way, whose card already shows its suggestion. So is a
+/// routine with a workout under way elsewhere (minimised, or left open when
+/// the app was closed): its next workout is that one.
+///
+/// Kept alive in the Summary's list, so scrolling it out of view and back
+/// doesn't read the history again or make the page jump as it reappears.
+class _NextTimeSection extends StatefulWidget {
+  const _NextTimeSection({required this.exercise});
+  final Exercise exercise;
+
+  @override
+  State<_NextTimeSection> createState() => _NextTimeSectionState();
+}
+
+class _NextTimeSectionState extends State<_NextTimeSection> with AutomaticKeepAliveClientMixin {
+  /// What the entries were read for: the history, the routines' items, the
+  /// exercise's progression inputs and the settings. A change reads them
+  /// again.
+  int? _readFor;
+  Future<List<(Routine, NextTimeEntry)>>? _entries;
+
+  /// Opened over the workout screen.
+  late final bool _overWorkout;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    _overWorkout = context.read<LiveWorkout?>()?.onScreen ?? false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    if (_overWorkout) return const SizedBox.shrink();
+    final e = widget.exercise;
+    final history = context.watch<HistoryStore>();
+    final routines = context.watch<RoutineStore>();
+    final training = context.watch<TrainingProfile>();
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final settings = training.progressionSettings(unit);
+    // Routines with a workout under way: minimised (kept, as soon as it
+    // is), or left open when the app was closed.
+    final underWay = {
+      for (final s in history.inProgress) ?s.routineId,
+      ?context.read<LiveWorkout?>()?.keptRoutineId,
+    };
+    // The first item of each routine with the exercise (a second copy's
+    // sets are the first's).
+    final items = <(Routine, RoutineExercise)>[
+      for (final r in routines.routines)
+        if (!underWay.contains(r.id))
+          if (routines.itemsFor(r.id).where((i) => i.exerciseId == e.id).firstOrNull case final item?)
+            (r, item),
+    ];
+    final key = Object.hash(
+      identityHashCode(history.sessions),
+      identityHashCode(history.setsBySession),
+      Object.hashAll([
+        for (final (r, i) in items)
+          Object.hash(r.name, i.id, i.targetSets, i.targetReps, i.targetRepsMax, i.targetWeight, i.progression,
+              i.targetRpe, i.targetDurationSeconds, i.setPlan),
+      ]),
+      // What the suggestion reads off the exercise: its step comes from the
+      // equipment (and for a barbell whether it is lower body), its own
+      // step, and how it is tracked. Edit… on this page changes them.
+      Object.hash(e.equipmentType, e.stepEquipment, e.isLowerBody, e.weightStepKg, e.tracking),
+      Object.hash(settings.level, settings.unit, settings.suggestOwnRoutines, settings.autoApply,
+          settings.effortScale, settings.steps),
+    );
+    if (key != _readFor) {
+      _readFor = key;
+      _entries = items.isEmpty ? Future.value(const []) : _load(items, settings);
+    }
+    return FutureBuilder<List<(Routine, NextTimeEntry)>>(
+      future: _entries,
+      builder: (context, snapshot) {
+        final entries = snapshot.data ?? const [];
+        if (entries.isEmpty) return const SizedBox.shrink();
+        final routineOf = {for (final (r, e) in entries) e.item.id: r.name};
+        return Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.sm),
+          child: NextTimeList(
+            entries: [for (final (_, e) in entries) e],
+            titleOf: (e) => routineOf[e.item.id] ?? widget.exercise.name,
+            today: false,
+          ),
+        );
+      },
+    );
+  }
+
+  Future<List<(Routine, NextTimeEntry)>> _load(
+      List<(Routine, RoutineExercise)> items, ProgressionSettings settings) async {
+    try {
+      final plans = await SessionPlanner.load(
+        context.read<SessionRepository>(),
+        items: [for (final (_, i) in items) i],
+        library: context.read<LibraryStore>().byId,
+        settings: settings,
+      );
+      return [
+        for (final (r, i) in items)
+          if (plans[i.id] case final plan? when plan.suggestion.basis.isNotEmpty)
+            (r, NextTimeEntry(item: i, suggestion: plan.suggestion)),
+      ];
+    } catch (e) {
+      // The page works without it, as a workout starts without suggestions.
+      debugPrint('Exercise detail: next time not read: $e');
+      return const [];
+    }
+  }
+}
+
+/// The name, then its muscle group, equipment, level and how it is logged,
+/// beside the exercise's thumbnail (UX round 1's [ExerciseThumb], as in
+/// every list: its machine photo, its demo's still, or the muscle
+/// pictogram). With the demo right above ([demoAbove]) the thumbnail shows
+/// only when it is the lifter's machine photo, so the page never shows the
+/// same frame twice.
+class _Header extends StatelessWidget {
+  const _Header({required this.exercise, this.demoAbove = false});
+  final Exercise exercise;
+  final bool demoAbove;
+
+  /// Whether the header leads with [e]'s thumbnail.
+  static bool showsThumb(BuildContext context, Exercise e, {required bool demoAbove}) =>
+      !demoAbove ||
+      resolveThumbnail(e, photos: Provider.of<PhotoService?>(context, listen: false)) is MachinePhotoThumbnail;
+
+  @override
+  Widget build(BuildContext context) {
+    final e = exercise;
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(e.name, style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: AppSpacing.xs),
+        Wrap(
+          spacing: 10,
+          runSpacing: 2,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            MuscleTag(e.muscleGroup),
+            Text(e.equipmentType, style: context.secondaryText),
+            if (e.level case final level?)
+              Text(level[0].toUpperCase() + level.substring(1), style: context.secondaryText),
+            if (e.tracking != ExerciseTracking.weightReps)
+              Text(e.tracking.label, style: context.secondaryText),
+          ],
+        ),
+      ],
+    );
+    if (!showsThumb(context, e, demoAbove: demoAbove)) return text;
+    return Row(
+      children: [
+        // The name is read beside it.
+        ExerciseThumb(exercise: e, size: 56, excludeFromSemantics: true),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(child: text),
+      ],
+    );
+  }
+}
+
+/// The muscles it works on the front and back figures: the primary ones
+/// solid, the others striped, and both named in words.
+class _MusclesPanel extends StatelessWidget {
+  const _MusclesPanel({required this.exercise});
+  final Exercise exercise;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final primary = exercise.primaryMuscleList;
+    final secondary = exercise.secondaryMuscleList;
+    String names(List<Muscle> list) => list.map((m) => m.label).join(', ');
+    final lines = [
+      if (primary.isNotEmpty) 'Primary: ${names(primary)}',
+      if (secondary.isNotEmpty) 'Secondary: ${names(secondary)}',
+    ];
+    return GlassPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MuscleMap(
+            shades: shadesForExercise(primary, secondary),
+            height: 170,
+            semanticLabel: 'Muscles worked. ${lines.join('. ')}.',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          // The map's label already reads them.
+          ExcludeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final l in lines)
+                  Text(l, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600)),
+                const SizedBox(height: AppSpacing.sm),
+                MuscleMapLegend(items: [
+                  if (primary.isNotEmpty) (MuscleShade.full, 'Primary'),
+                  if (secondary.isNotEmpty) (MuscleShade.light, 'Secondary'),
+                ]),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Hevy's summary chart: the latest value in range and its day (in the
+/// accent), the change over the range, the line, the metric chips and 3M /
+/// 1Y / All.
+class _ChartCard extends StatelessWidget {
+  const _ChartCard({
+    required this.tracking,
+    required this.metric,
+    required this.metrics,
+    required this.points,
+    required this.range,
+    required this.unit,
+    required this.onMetric,
+    required this.onRange,
+  });
+
+  final ExerciseTracking tracking;
+  final ExerciseMetric metric;
+  final List<ExerciseMetric> metrics;
+
+  /// The metric's values in range, oldest first.
+  final List<MetricPoint> points;
+  final ChartRange range;
+  final WeightUnit unit;
+  final ValueChanged<ExerciseMetric> onMetric;
+  final ValueChanged<ChartRange> onRange;
+
+  /// The chart's numbers in the lifter's unit: what is drawn.
+  double _display(double v) => switch (metric.kind) {
+        MetricKind.weight => unit.fromKg(v),
+        MetricKind.distance => unit == WeightUnit.lb ? v / metersPerMile : v / 1000,
+        _ => v,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final now = clock.now();
+    final label = metric.chipLabel(tracking);
+    final latest = points.lastOrNull;
+    return GlassPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(label, style: TextStyle(color: p.textSecondary, fontWeight: FontWeight.w600)),
+          const SizedBox(height: AppSpacing.xs),
+          if (latest == null)
+            SizedBox(
+              height: SparkLine.minHeight,
+              child: Center(
+                child: Text('No workouts with it in ${range.spoken}.',
+                    textAlign: TextAlign.center, style: context.secondaryText),
+              ),
+            )
+          else ...[
+            MergeSemantics(
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.end,
+                spacing: AppSpacing.sm,
+                children: [
+                  Text(metric.format(latest.value, unit), style: AppType.numeral(32, color: p.textPrimary)),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(_short(latest.date),
+                        style: TextStyle(color: p.accentText, fontWeight: FontWeight.w700)),
+                  ),
+                ],
+              ),
+            ),
+            Text(_changeLine(), style: context.secondaryText),
+            const SizedBox(height: AppSpacing.md),
+            SparkLine(
+              values: [for (final pt in points) _display(pt.value)],
+              positions: chartPositions([for (final pt in points) pt.date], from: range.start(now), now: now),
+              semanticLabel: _spoken(label),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            ExcludeSemantics(
+              child: Row(
+                children: [
+                  Text(_short(range.start(now) ?? points.first.date),
+                      style: Theme.of(context).textTheme.bodySmall),
+                  const Spacer(),
+                  Text(_short(now), style: Theme.of(context).textTheme.bodySmall),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          if (metrics.length > 1)
+            Semantics(
+              container: true,
+              label: 'Chart',
+              explicitChildNodes: true,
+              child: Wrap(
+                spacing: AppSpacing.sm,
+                children: [
+                  for (final m in metrics)
+                    GlassChip(label: m.chipLabel(tracking), selected: m == metric, onTap: () => onMetric(m)),
+                ],
+              ),
+            ),
+          const SizedBox(height: AppSpacing.sm),
+          GlassSegmented<ChartRange>(
+            values: ChartRange.values,
+            selected: range,
+            labelOf: (r) => r.label,
+            onChanged: onRange,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// "+12.5 kg since Aug 10", or how many workouts the range holds.
+  String _changeLine() {
+    if (points.length == 1) return 'One workout in ${range.spoken}';
+    final change = points.last.value - points.first.value;
+    if (metric.format(change.abs(), unit) == metric.format(0, unit)) {
+      return 'No change since ${_short(points.first.date)}';
+    }
+    final sign = change < 0 ? '−' : '+';
+    return '$sign${metric.format(change.abs(), unit)} since ${_short(points.first.date)}';
+  }
+
+  /// "Heaviest weight over the last 3 months, 6 workouts: from 80 kg on
+  /// Aug 10 to 100 kg on Oct 7, best 100 kg".
+  String _spoken(String label) {
+    final values = [for (final pt in points) pt.value];
+    final best = metric.lowerIsBetter
+        ? values.reduce((a, b) => a < b ? a : b)
+        : values.reduce((a, b) => a > b ? a : b);
+    final first = points.first, last = points.last;
+    return '$label over ${range.spoken}, ${plural(points.length, 'workout')}: '
+        'from ${metric.format(first.value, unit)} on ${_short(first.date)} '
+        'to ${metric.format(last.value, unit)} on ${_short(last.date)}, '
+        'best ${metric.format(best, unit)}';
+  }
+}
+
+/// Hevy's collapsible "Set records": the heaviest weight for at least 1 to
+/// 20 reps (logging.md §18.1). A row no set reached yet is an estimate from
+/// the best estimated 1RM, in grey and marked "est.".
+class _SetRecords extends StatelessWidget {
+  const _SetRecords({
+    required this.rows,
+    required this.unit,
+    required this.bodyweight,
+  });
+
+  final List<RepMaxRow> rows;
+  final WeightUnit unit;
+
+  /// The weight is added weight: 0 is the body alone.
+  final bool bodyweight;
+
+  String _load(double kg) {
+    if (bodyweight) return kg <= PrService.epsilonKg ? 'Body weight' : '+${unit.format(kg)}';
+    return unit.format(kg);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return GlassPanel(
+      padding: EdgeInsets.zero,
+      radius: AppRadii.md,
+      shadow: false,
+      child: Material(
+        type: MaterialType.transparency,
+        child: ExpansionTile(
+          title: const Text('Set records', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+          subtitle: Text(
+            rows.any((r) => r.isEstimate)
+                ? 'Your heaviest for at least each number of reps. Grey rows are estimates '
+                    'from your best set.'
+                : 'Your heaviest for at least each number of reps.',
+            style: context.secondaryText,
+          ),
+          expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+          childrenPadding: const EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.md),
+          children: [
+            for (final r in rows) _row(context, p, r),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context, AppPalette p, RepMaxRow r) {
+    final reps = plural(r.reps, 'rep');
+    final from = r.fromReps;
+    final date = r.date;
+    final String detail;
+    final String spoken;
+    if (r.isEstimate) {
+      detail = 'est.';
+      spoken = '$reps: about ${_load(r.loadKg)}, estimated';
+    } else {
+      final when = date == null ? '' : _short(date);
+      detail = from != null && from > r.reps ? 'from $from reps · $when' : when;
+      spoken = '$reps: ${_load(r.loadKg)}${from != null && from > r.reps ? ', a set of $from reps' : ''}, $when';
+    }
+    final color = r.isEstimate ? p.textTertiary : p.textPrimary;
+    return Semantics(
+      container: true,
+      label: spoken,
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 64,
+                child: Text(reps, style: TextStyle(color: p.textSecondary, fontSize: 13)),
+              ),
+              Expanded(
+                child: Text(
+                  r.isEstimate ? '≈ ${_load(r.loadKg)}' : _load(r.loadKg),
+                  style: AppType.numeral(18, color: color),
+                ),
+              ),
+              Flexible(
+                child: Text(detail,
+                    textAlign: TextAlign.right,
+                    style: TextStyle(
+                        color: p.textTertiary,
+                        fontSize: 12,
+                        fontStyle: r.isEstimate ? FontStyle.italic : FontStyle.normal)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// History
+// ---------------------------------------------------------------------------
+
+/// Each workout with the exercise, newest first, with its sets of it
+/// ("when did I last squat?"). Tap one to open the workout.
+class _HistoryTab extends StatelessWidget {
+  const _HistoryTab({required this.exercise});
+  final Exercise exercise;
+
+  @override
+  Widget build(BuildContext context) {
+    final stats = _statsOf(context, exercise);
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    if (stats.isEmpty) {
+      return ListView(
+        padding: _pagePadding,
+        children: [
+          EmptyState(
+            icon: Icons.history_rounded,
+            title: 'Not in a workout yet',
+            message: 'Each workout you log ${exercise.name} in shows here, with its sets.',
+          ),
+        ],
+      );
+    }
+    return ListView.separated(
+      padding: _pagePadding,
+      itemCount: stats.sessions.length,
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
+      itemBuilder: (context, i) =>
+          _SessionCard(entry: stats.sessions[i], exercise: exercise, unit: unit),
+    );
+  }
+}
+
+class _SessionCard extends StatelessWidget {
+  const _SessionCard({required this.entry, required this.exercise, required this.unit});
+  final ExerciseSession entry;
+  final Exercise exercise;
+  final WeightUnit unit;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final session = entry.session;
+    // A working set's number counts working sets only, as the workout's
+    // table numbers them; both sides of a single-side set share one.
+    final ordinal = <int, int>{};
+    for (final s in entry.sets) {
+      if (s.setType.countsTowardTarget) ordinal.putIfAbsent(s.setNumber, () => ordinal.length + 1);
+    }
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        hint: 'Opens the workout',
+        child: GlassPanel(
+          radius: AppRadii.md,
+          padding: const EdgeInsets.all(AppSpacing.cardInset),
+          onTap: () => showSessionDetail(context, session),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(sessionTitle(context, session),
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+              Text(DateFormat('EEE, MMM d, y · h:mm a').format(session.date), style: context.secondaryText),
+              const SizedBox(height: AppSpacing.sm),
+              for (final s in entry.sets)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 32,
+                        child: Text(
+                          s.setType.badge ?? '${ordinal[s.setNumber] ?? s.setNumber}',
+                          style: TextStyle(color: p.textTertiary, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      if (s.side != null)
+                        SizedBox(
+                          width: 44,
+                          child: Text(s.side!.label, style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                        ),
+                      Expanded(child: Text(setSummary(s, exercise, unit))),
+                      if (s.rpe != null)
+                        Text('RPE ${formatNumber(s.rpe!)}', style: TextStyle(color: p.textSecondary, fontSize: 13))
+                      else if (s.effort != null)
+                        Text(s.effort!.label, style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One set as its exercise is logged: "100 kg × 5", "12 reps", "+10 kg ×
+/// 8" (added to the body), "−20 kg × 8" (assistance), "1:30" (a hold),
+/// "5.25 km · 25:00" (a run).
+String setSummary(SetEntry s, Exercise e, WeightUnit unit) {
+  final w = s.actualWeight;
+  final weighted = w > PrService.epsilonKg;
+  final time = s.durationSeconds;
+  final distance = s.distanceM;
+  final reps = s.actualReps > 0
+      ? switch (e.tracking) {
+          ExerciseTracking.weightReps => '${unit.format(w)} × ${s.actualReps}',
+          ExerciseTracking.assisted =>
+            weighted ? '−${unit.format(w)} × ${s.actualReps}' : plural(s.actualReps, 'rep'),
+          ExerciseTracking.bodyweight || ExerciseTracking.duration || ExerciseTracking.cardio =>
+            weighted ? '+${unit.format(w)} × ${s.actualReps}' : plural(s.actualReps, 'rep'),
+        }
+      : null;
+  return [
+    ?reps,
+    if (distance != null && distance > 0) formatDistance(distance, unit),
+    if (time != null && time > 0) formatDuration(time),
+    if (reps == null && weighted && e.tracking.usesWeight) '+${unit.format(w)}',
+  ].join(' · ');
+}
+
+// ---------------------------------------------------------------------------
+// How to
+// ---------------------------------------------------------------------------
+
+/// A note emptied in a sheet or screen now closing ([before] had words,
+/// the field none): once its save is done, a snackbar says so with Undo
+/// (owner feedback, UX round 1: "an undo for removing anything"), which
+/// writes [before] back. Nothing when there was no note, or the save failed
+/// (the note is still there; the failure message says so). The How to tab
+/// and the workout's notes sheet use it.
+void offerClearedNoteUndo(
+  ScaffoldMessengerState? messenger,
+  LibraryStore library,
+  String exerciseId, {
+  required String before,
+  required Future<bool> saved,
+}) {
+  if (messenger == null || before.trim().isEmpty) return;
+  final name = library.find(exerciseId)?.name ?? 'this exercise';
+  saved.then((ok) {
+    if (!ok || !messenger.mounted) return;
+    // After the frame the sheet or screen closes in: no snackbar while the
+    // tree is locked.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // The exercise gone meanwhile (merged, deleted): no note to put back.
+      if (!messenger.mounted || library.find(exerciseId) == null) return;
+      showUndoSnack(messenger, 'Cleared the note for $name', undo: () async {
+        final e = library.find(exerciseId);
+        if (e == null) return;
+        await library.setDetails(exerciseId, notes: before, isUnilateral: e.isUnilateral, weakerSide: e.weakerSide);
+      });
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  });
+}
+
+/// One-tap cues appended to the notes.
+const _quickCues = [
+  'Start with the weaker side',
+  'Stuck? Slow, controlled reps before adding weight',
+  'Pause at the bottom',
+  '3 seconds down',
+];
+
+/// The demo and how-to, then the lifter's own setup: single side with the
+/// weaker side to start on, notes (saved as they are typed), how its volume
+/// counts, and a machine photo (camera or library). What the details sheet
+/// held before P8; permission problems are explained, never crash.
+class _HowToTab extends StatefulWidget {
+  const _HowToTab({required this.exerciseId, required this.exit});
+  final String exerciseId;
+
+  /// How the page is closing: by its ⋮ (Delete, Merge), no cleared note's
+  /// Undo.
+  final _PageExit exit;
+
+  @override
+  State<_HowToTab> createState() => _HowToTabState();
+}
+
+class _HowToTabState extends State<_HowToTab> {
+  /// Notes save this long after the last keystroke, and when the screen
+  /// closes.
+  static const _autosaveDelay = Duration(milliseconds: 600);
+
+  bool _busy = false;
+  late final LibraryStore _library;
+  late final TextEditingController _notes;
+  ScaffoldMessengerState? _messenger;
+  Timer? _autosave;
+
+  /// The notes as last saved (or as loaded), trimmed.
+  late String _savedNotes;
+
+  /// The notes when the screen opened: cleared, they come back with Undo.
+  late final String _opened;
+
+  /// The field's text when the listener last ran, to tell typing from a
+  /// cursor move.
+  late String _lastText;
+
+  /// Every write, in order. Each reads the stored exercise only when its
+  /// turn comes, so a notes save and a single-side change can't undo each
+  /// other.
+  Future<void> _writes = Future.value();
+
+  /// The notes save still running, if any.
+  Future<bool>? _notesInFlight;
+
+  bool _notesFailed = false;
+  bool _sideFailed = false;
+  bool _volumeFailed = false;
+  String? _photoError;
+
+  /// The machine photo's Undo while it shows: a new photo or a Remove
+  /// takes it away first, so it is made real (its old file goes) as the
+  /// details sheet's did. Left up, it would put that old photo back over
+  /// the new one later. Only [ScreenUndo.show] and [ScreenUndo.dismiss]:
+  /// it isn't dismissed with the screen, whose Undo outlives it.
+  final _photoUndo = ScreenUndo();
+
+  /// Logged in fewer than 3 workouts: the how-to starts open.
+  late final bool _newToIt;
+
+  @override
+  void initState() {
+    super.initState();
+    _library = context.read<LibraryStore>();
+    _savedNotes = _library.find(widget.exerciseId)?.notes ?? '';
+    _opened = _savedNotes.trim();
+    _lastText = _savedNotes;
+    _notes = TextEditingController(text: _savedNotes)..addListener(_notesChanged);
+    final history = context.read<HistoryStore>();
+    _newToIt = history.sessions
+            .where((s) => history.setsFor(s.id).any((e) => e.exerciseId == widget.exerciseId))
+            .take(3)
+            .length <
+        3;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _messenger = ScaffoldMessenger.maybeOf(context);
+  }
+
+  @override
+  void dispose() {
+    // Closing the screen saves whatever the debounce hadn't yet. Once it is
+    // gone a snackbar can be seen, so a failure (of that save or of one
+    // still running) is reported there.
+    final last = _notes.text.trim() != _savedNotes ? _saveNotes() : _notesInFlight;
+    // Not when the page's ⋮ closed it with its own message (Delete's Undo):
+    // this one would replace it, and so make the delete real at once.
+    if (_notes.text.trim().isEmpty && !widget.exit.byMenu) {
+      offerClearedNoteUndo(_messenger, _library, widget.exerciseId,
+          before: _opened, saved: last ?? Future.value(true));
+    }
+    if (last != null) {
+      final name = _library.find(widget.exerciseId)?.name ?? 'this exercise';
+      final messenger = _messenger;
+      last.then((ok) {
+        // Not when the whole app went away with the screen.
+        if (!ok && messenger != null && messenger.mounted) {
+          messenger.showSnackBar(SnackBar(content: Text('Couldn\'t save your notes for $name.')));
+        }
+      });
+    }
+    _autosave?.cancel();
+    _notes.dispose();
+    super.dispose();
+  }
+
+  void _notesChanged() {
+    if (_notes.text == _lastText) return; // only the cursor moved
+    _lastText = _notes.text;
+    _autosave?.cancel();
+    _autosave = null;
+    if (_notes.text.trim() != _savedNotes) {
+      _autosave = Timer(_autosaveDelay, _saveNotes);
+    } else if (_notesFailed && _notesInFlight == null) {
+      // Back to what is stored: nothing is left unsaved.
+      setState(() => _notesFailed = false);
+    }
+  }
+
+  /// Queues [write] behind every earlier one and runs it on the exercise as
+  /// stored by then. Completes with false if the write failed.
+  Future<bool> _write(Future<void> Function(Exercise e) write) {
+    final id = widget.exerciseId;
+    final done = _writes.then((_) async {
+      final e = _library.find(id);
+      if (e == null) return true; // deleted meanwhile: nothing left to save
+      try {
+        await write(e);
+        return true;
+      } catch (error) {
+        debugPrint('Exercise detail: save failed: $error');
+        return false;
+      }
+    });
+    _writes = done;
+    return done;
+  }
+
+  Future<void> _saveSide({required bool unilateral, Side? side}) async {
+    final ok = await _write((e) => _library.setDetails(
+          e.id,
+          notes: e.notes,
+          isUnilateral: unilateral,
+          weakerSide: side,
+        ));
+    if (mounted && _sideFailed == ok) setState(() => _sideFailed = !ok);
+  }
+
+  Future<void> _saveVolume(Future<void> Function(Exercise e) write) async {
+    final ok = await _write(write);
+    if (mounted && _volumeFailed == ok) setState(() => _volumeFailed = !ok);
+  }
+
+  /// Writes the notes if they changed since the last save. False if that
+  /// failed; the next edit, a retry or closing the screen tries again.
+  Future<bool> _saveNotes() async {
+    _autosave?.cancel();
+    _autosave = null;
+    final text = _notes.text.trim();
+    if (text == _savedNotes) return true;
+    final previous = _savedNotes;
+    _savedNotes = text;
+    final save = _notesInFlight = _write((e) => _library.setDetails(
+          e.id,
+          notes: text,
+          isUnilateral: e.isUnilateral,
+          weakerSide: e.weakerSide,
+        ));
+    final ok = await save;
+    if (identical(_notesInFlight, save)) _notesInFlight = null;
+    if (!ok && _savedNotes == text) _savedNotes = previous;
+    if (mounted && _notesFailed == ok) setState(() => _notesFailed = !ok);
+    return ok;
+  }
+
+  void _addCue(String cue) {
+    final t = _notes.text.trim();
+    _notes.text = t.isEmpty ? cue : '$t\n$cue';
+    _notes.selection = TextSelection.collapsed(offset: _notes.text.length);
+  }
+
+  Future<void> _pick(ImageSource source) async {
+    final photos = context.read<PhotoService>();
+    setState(() {
+      _busy = true;
+      _photoError = null;
+    });
+    try {
+      final path = await photos.pickAndStore(source, widget.exerciseId);
+      if (path != null) {
+        // An earlier Remove's or replace's Undo goes first (the merge's
+        // review: a "Photo removed" Undo left up put the old photo back and
+        // deleted this one).
+        _photoUndo.dismiss();
+        final previous = await _library.replacePhoto(widget.exerciseId, path);
+        if (previous != null) _offerPhotoUndo(previous, path, 'Photo replaced');
+      }
+    } on PhotoException catch (e) {
+      if (mounted) await _explain(e.failure);
+    } catch (_) {
+      if (mounted) _photoError = 'Couldn\'t save the photo. Please try again.';
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Remove photo, with Undo rather than at once for good (UX round 1):
+  /// the photo goes and its file waits aside ([LibraryStore.replacePhoto])
+  /// until the Undo snackbar closes without Undo.
+  Future<void> _removePhoto() async {
+    setState(() {
+      _busy = true;
+      _photoError = null;
+    });
+    try {
+      _photoUndo.dismiss();
+      final previous = await _library.replacePhoto(widget.exerciseId, null);
+      if (previous != null) _offerPhotoUndo(previous, null, 'Photo removed');
+    } catch (_) {
+      if (mounted) _photoError = 'Couldn\'t remove the photo. Please try again.';
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// The machine photo taken off or replaced (by [replacedBy], null for
+  /// none) has Undo: [previous] (its old file, aside) comes back with it,
+  /// and goes for good once the snackbar closes without it ("make it real
+  /// later"). The snackbar is the app's one Undo ([showUndoSnack]), on the
+  /// screen; it stays on the screen underneath when this one closes, where
+  /// its Undo still puts the photo back on the exercise, unless the photo
+  /// was changed since ([LibraryStore.restorePhoto]).
+  void _offerPhotoUndo(String previous, String? replacedBy, String message) {
+    final messenger = _messenger;
+    if (!mounted || messenger == null || !messenger.mounted) {
+      unawaited(_library.forgetPhoto(previous));
+      return;
+    }
+    final exerciseId = widget.exerciseId;
+    final library = _library;
+    _photoUndo.show(
+      messenger,
+      message,
+      undo: () => library.restorePhoto(exerciseId, previous, replacedBy: replacedBy),
+      commit: () => library.forgetPhoto(previous),
+      failed: 'Couldn\'t put the photo back. Try again.',
+    );
+  }
+
+  Future<void> _explain(PhotoFailure f) {
+    final (title, body) = switch (f) {
+      PhotoFailure.cameraDenied => (
+          'Camera access is off',
+          'To photograph a machine, allow camera access for ${AppInfo.name} in '
+              'your phone\'s Settings. You can still choose a photo from your library.'
+        ),
+      PhotoFailure.libraryDenied => (
+          'Photo access is off',
+          'To attach an existing photo, allow photo library access for '
+              '${AppInfo.name} in your phone\'s Settings (Limited access is fine).'
+        ),
+      PhotoFailure.cameraUnavailable => (
+          'No camera available',
+          'This device has no usable camera. Choose a photo from your library instead.'
+        ),
+      PhotoFailure.unknown => (
+          'Couldn\'t open photos',
+          'Something went wrong opening the picker. Please try again.'
+        ),
+    };
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final exercise = context.select<LibraryStore, Exercise?>((l) => l.find(widget.exerciseId));
+    if (exercise == null) return const SizedBox.shrink();
+    final photos = context.read<PhotoService>();
+    final file = photos.resolve(exercise.machinePhotoUrl);
+    final tips = FormCues.tipsFor(exercise.id);
+    // The demo (a pack's animation or video, or the dataset's frames) and
+    // the steps.
+    final hasDemo = hasHowTo(context, exercise);
+    final noPhoto = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(Icons.photo_camera_outlined, size: 40, color: p.textTertiary),
+        const SizedBox(height: 8),
+        Text('No photo yet', style: TextStyle(color: p.textTertiary)),
+      ],
+    );
+
+    return ListView(
+      padding: _pagePadding,
+      children: [
+        if (hasDemo) ...[
+          ExerciseDemo(exercise: exercise, instructionsExpanded: _newToIt),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        if (tips.isNotEmpty) ...[
+          _FormTips(tips: tips),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        if (!hasDemo && tips.isEmpty) ...[
+          Text('No how-to for this exercise yet. Your own notes and setup go below.',
+              style: context.secondaryText),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        _SideSection(
+          exercise: exercise,
+          onChanged: (unilateral, side) => _saveSide(unilateral: unilateral, side: side),
+        ),
+        if (_sideFailed) ...[
+          const SizedBox(height: AppSpacing.sm),
+          const InlineError('Couldn\'t save the single-side setting. Try again.'),
+        ],
+        const SizedBox(height: AppSpacing.xl),
+        Text('Notes', style: AppType.title(22, color: p.textPrimary)),
+        const SizedBox(height: AppSpacing.sm),
+        TextField(
+          controller: _notes,
+          minLines: 2,
+          maxLines: 5,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: InputDecoration(
+            hintText: 'Cues, seat settings, what to do when you stall…',
+            helperText: 'Saves automatically',
+            errorText: _notesFailed ? 'Couldn\'t save your notes.' : null,
+            suffixIcon: _notesFailed
+                ? IconButton(
+                    tooltip: 'Try saving the notes again',
+                    icon: const Icon(Icons.refresh_rounded),
+                    onPressed: _saveNotes,
+                  )
+                : null,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          children: [
+            for (final cue in _quickCues) GlassChip.action(label: '+ $cue', onTap: () => _addCue(cue)),
+          ],
+        ),
+        if (_VolumeSection.applies(exercise)) ...[
+          const SizedBox(height: AppSpacing.xl),
+          Text('Volume', style: AppType.title(22, color: p.textPrimary)),
+          const SizedBox(height: AppSpacing.sm),
+          _VolumeSection(
+            exercise: exercise,
+            onPerDumbbell: (on) => _saveVolume((e) => _library.setPerDumbbell(e.id, on)),
+            onFactor: (f) => _saveVolume((e) => _library.setBodyweightFactor(e.id, f)),
+          ),
+          if (_volumeFailed) ...[
+            const SizedBox(height: AppSpacing.sm),
+            const InlineError('Couldn\'t save that. Try again.'),
+          ],
+        ],
+        const SizedBox(height: AppSpacing.xl),
+        Text('Machine photo', style: AppType.title(22, color: p.textPrimary)),
+        const SizedBox(height: 4),
+        Text(
+          'Photograph the machine or its seat and pin settings so you can set it up fast next time.',
+          style: context.secondaryText,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        AspectRatio(
+          aspectRatio: 4 / 3,
+          child: Container(
+            decoration: BoxDecoration(
+              color: p.glassFill,
+              borderRadius: BorderRadius.circular(AppRadii.md),
+              border: Border.all(color: p.glassBorder),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: _busy
+                ? const Center(child: CircularProgressIndicator.adaptive())
+                : file != null
+                    ? Image.file(
+                        file,
+                        fit: BoxFit.cover,
+                        semanticLabel: 'Machine photo for ${exercise.name}',
+                        // Its file gone meanwhile (set aside by a Remove whose
+                        // Undo is showing): the empty box, not an error.
+                        errorBuilder: (_, _, _) => noPhoto,
+                      )
+                    : noPhoto,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        Row(
+          children: [
+            if (photos.cameraSupported) ...[
+              Expanded(
+                child: GlassButton(
+                  label: 'Take photo',
+                  icon: Icons.photo_camera_rounded,
+                  expand: true,
+                  onPressed: _busy ? null : () => _pick(ImageSource.camera),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+            ],
+            Expanded(
+              child: GlassButton(
+                label: 'From library',
+                icon: Icons.photo_library_outlined,
+                expand: true,
+                onPressed: _busy ? null : () => _pick(ImageSource.gallery),
+              ),
+            ),
+          ],
+        ),
+        if (file != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          GlassButton(
+            label: 'Remove photo',
+            icon: Icons.delete_outline_rounded,
+            color: p.dangerText,
+            expand: true,
+            onPressed: _busy ? null : _removePhoto,
+          ),
+        ],
+        if (_photoError != null) ...[
+          const SizedBox(height: AppSpacing.md),
+          InlineError(_photoError!, textAlign: TextAlign.center),
+        ],
+      ],
+    );
+  }
+}
+
+/// The form cues of a starter exercise (P5's `FormCues`), the most
+/// important first.
+class _FormTips extends StatelessWidget {
+  const _FormTips({required this.tips});
+  final List<String> tips;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return GlassPanel(
+      radius: AppRadii.md,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('Form tips', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+          const SizedBox(height: AppSpacing.sm),
+          for (final t in tips)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ExcludeSemantics(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 1, right: AppSpacing.sm),
+                      child: Icon(Icons.check_rounded, size: 18, color: p.accentText),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(t, style: TextStyle(color: p.textSecondary, fontSize: 15, height: 1.4)),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Single side" switch plus which side to start with.
+class _SideSection extends StatelessWidget {
+  const _SideSection({required this.exercise, required this.onChanged});
+  final Exercise exercise;
+  final void Function(bool unilateral, Side? side) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return GlassPanel(
+      padding: const EdgeInsets.fromLTRB(AppSpacing.cardInset, AppSpacing.sm, AppSpacing.sm, AppSpacing.cardInset),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // The tile's ink paints on the nearest Material, which the panel's
+          // fill would hide (a debug-mode error since the Flutter upgrade).
+          Material(
+            type: MaterialType.transparency,
+            child: SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              activeTrackColor: p.success,
+              title: const Text('Single side', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+              subtitle: Text('One arm or leg at a time', style: TextStyle(color: p.textSecondary, fontSize: 13)),
+              value: exercise.isUnilateral,
+              onChanged: (v) => onChanged(v, v ? exercise.weakerSide : null),
+            ),
+          ),
+          if (exercise.isUnilateral) ...[
+            Text('Start with your weaker side', style: TextStyle(color: p.textSecondary, fontSize: 13)),
+            const SizedBox(height: AppSpacing.sm),
+            Padding(
+              padding: const EdgeInsets.only(right: AppSpacing.sm),
+              child: GlassSegmented<Side?>(
+                values: const [Side.left, Side.right, null],
+                selected: exercise.weakerSide,
+                labelOf: (s) => s?.label ?? 'Not sure',
+                onChanged: (s) => onChanged(true, s),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// How the exercise's sets count in volume (logging.md §17): "Weight is per
+/// dumbbell" on dumbbell work, and for bodyweight and assisted work the
+/// share of the body weight one rep moves. That share is the library's on
+/// a library exercise (shown, not edited: P8 data's review) and chips of 0
+/// / 50 / 65 / 100% on one the lifter made.
+class _VolumeSection extends StatelessWidget {
+  const _VolumeSection({required this.exercise, required this.onPerDumbbell, required this.onFactor});
+
+  final Exercise exercise;
+  final ValueChanged<bool> onPerDumbbell;
+  final ValueChanged<double> onFactor;
+
+  /// The chips' shares (§17.2).
+  static const factors = [0.0, 0.5, 0.65, 1.0];
+
+  static bool _perDumbbell(Exercise e) => e.equipmentType == 'Dumbbell' || e.loadCount == 2;
+
+  /// Whether it has anything to show for [e].
+  static bool applies(Exercise e) =>
+      e.tracking.countsForVolume && (_perDumbbell(e) || e.tracking.usesBodyweight);
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final e = exercise;
+    final rule = VolumeRules.bodyweightRule(e);
+    final counted = context.select<SettingsController, bool>((s) => s.bodyweightInVolume);
+    return GlassPanel(
+      padding: const EdgeInsets.fromLTRB(AppSpacing.cardInset, AppSpacing.sm, AppSpacing.sm, AppSpacing.cardInset),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_perDumbbell(e))
+            Material(
+              type: MaterialType.transparency,
+              child: SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                activeTrackColor: p.success,
+                title: const Text('Weight is per dumbbell',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                subtitle: Text('Counts it twice in volume. Records stay per dumbbell.',
+                    style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                value: e.loadCount == 2,
+                onChanged: onPerDumbbell,
+              ),
+            ),
+          if (rule != null) ...[
+            if (_perDumbbell(e)) const SizedBox(height: AppSpacing.sm),
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.sm, right: AppSpacing.sm),
+              child: Text(rule, style: TextStyle(color: p.textPrimary, fontSize: 15)),
+            ),
+            if (!counted)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.xs, right: AppSpacing.sm),
+                child: Text('Your body weight isn\'t counted now: Settings › Body profile.',
+                    style: context.secondaryText),
+              ),
+            if (e.isCustom) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Semantics(
+                container: true,
+                label: 'Share of your body weight',
+                explicitChildNodes: true,
+                child: Wrap(
+                  spacing: AppSpacing.sm,
+                  children: [
+                    for (final f in factors)
+                      GlassChip(
+                        label: '${(f * 100).round()}%',
+                        selected: (e.bodyweightFactor - f).abs() < 0.001,
+                        onTap: () => onFactor(f),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}

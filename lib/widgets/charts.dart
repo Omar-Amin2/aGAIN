@@ -5,8 +5,48 @@ import '../theme/app_theme.dart';
 
 /// Basic charts for Phase 2. Real charting polish is Phase 3.
 
+/// How far back a chart reaches: Measures and an exercise's detail. All is
+/// free (Hevy gives free lifters 3 months).
+enum ChartRange {
+  threeMonths('3M', 'the last 3 months', 3),
+  year('1Y', 'the last year', 12),
+  all('All', 'all time', null);
+
+  const ChartRange(this.label, this.spoken, this.months);
+
+  /// The segment's label.
+  final String label;
+
+  /// "the last 3 months", for the chart's description.
+  final String spoken;
+
+  /// Null for all time.
+  final int? months;
+
+  /// The first moment the chart shows, before [now]; null for all time.
+  DateTime? start(DateTime now) =>
+      months == null ? null : DateTime(now.year, now.month - months!, now.day);
+
+  /// Whether [date] is in range, before [now].
+  bool includes(DateTime date, DateTime now) {
+    final from = start(now);
+    return from == null || !date.isBefore(from);
+  }
+}
+
+/// Where each of [dates] (oldest first) goes across a chart, 0 to 1: by
+/// date, from [from] (the first date when null) to [now], so a gap of
+/// weeks looks like one ([SparkLine.positions]).
+List<double> chartPositions(List<DateTime> dates, {DateTime? from, required DateTime now}) {
+  if (dates.isEmpty) return const [];
+  final start = (from ?? dates.first).millisecondsSinceEpoch;
+  final span = now.millisecondsSinceEpoch - start;
+  if (span <= 0) return [for (final _ in dates) 1.0];
+  return [for (final d in dates) (d.millisecondsSinceEpoch - start) / span];
+}
+
 class BarDatum {
-  const BarDatum(this.label, this.value, {this.color, this.partial = false, this.note});
+  const BarDatum(this.label, this.value, {this.color, this.partial = false, this.note, this.leading});
   final String label;
   final double value;
 
@@ -19,29 +59,51 @@ class BarDatum {
 
   /// A second, smaller line under [label], e.g. "so far".
   final String? note;
+
+  /// Drawn before [label] in [HorizontalBars] (Trends' hard sets lead each
+  /// muscle with its pictogram); decorative, as the row's label says it.
+  final Widget? leading;
 }
 
 /// Vertical bars with labels underneath.
 ///
 /// With [semanticLabel] the chart is one node to a screen reader, which
 /// reads the label (the series in words) instead of each number in turn.
+///
+/// [SimpleBarChart.fill] takes the height it is given and asks for
+/// [minHeight], as [SparkLine.fill] does: paired with a taller card, its
+/// bars grow instead of leaving a gap under the chart.
 class SimpleBarChart extends StatelessWidget {
   const SimpleBarChart({
     super.key,
     required this.data,
-    this.height = 150,
+    double this.height = minHeight,
     this.valueLabel,
     this.semanticLabel,
   });
 
+  const SimpleBarChart.fill({super.key, required this.data, this.valueLabel, this.semanticLabel})
+      : height = null;
+
+  /// Its height by default, and the least a filling one takes.
+  static const minHeight = 150.0;
+
   final List<BarDatum> data;
-  final double height;
+
+  /// Null for [SimpleBarChart.fill].
+  final double? height;
   final String Function(double)? valueLabel;
   final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
-    final chart = _bars(context);
+    final bars = _bars(context);
+    final chart = height == null
+        ? ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: minHeight),
+            child: SizedBox.expand(child: bars),
+          )
+        : SizedBox(height: height, child: bars);
     if (semanticLabel == null) return chart;
     return Semantics(
       container: true,
@@ -54,7 +116,7 @@ class SimpleBarChart extends StatelessWidget {
     final p = context.palette;
     final max = data.fold<double>(0, (m, d) => d.value > m ? d.value : m);
     return SizedBox(
-      height: height,
+      width: double.infinity,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -117,77 +179,202 @@ class _Bar extends StatelessWidget {
 }
 
 /// Horizontal labelled bars (e.g. volume by muscle group).
+///
+/// With [band] the track shades a target range (hard sets per muscle's
+/// 10–20, logging.md §19.3), marked at both ends so it shows through a bar
+/// that covers it, and the scale reaches past its top. A datum's
+/// [BarDatum.note] is a second line under its label ("In range"), so the
+/// bar's meaning is never its colour or length alone. With [semanticsOf]
+/// each row is one node to a screen reader, read as that text.
 class HorizontalBars extends StatelessWidget {
-  const HorizontalBars({super.key, required this.data, required this.valueLabel});
+  const HorizontalBars({
+    super.key,
+    required this.data,
+    required this.valueLabel,
+    this.band,
+    this.labelWidth = 78,
+    this.semanticsOf,
+  });
 
   final List<BarDatum> data;
   final String Function(double) valueLabel;
 
+  /// A target range to shade, in the data's units.
+  final ({double low, double high})? band;
+
+  /// The labels' column.
+  final double labelWidth;
+
+  /// A row in words; null leaves each text to be read on its own.
+  final String Function(BarDatum)? semanticsOf;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final max = data.fold<double>(0, (m, d) => d.value > m ? d.value : m);
-    return Column(
-      children: [
-        for (final d in data)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 78,
-                  child: Text(d.label,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: p.textSecondary, fontSize: 13)),
-                ),
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: Stack(
+    final band = this.band;
+    var max = data.fold<double>(0, (m, d) => d.value > m ? d.value : m);
+    if (band != null && max < band.high * 1.15) max = band.high * 1.15;
+    double at(double v) => max == 0 ? 0 : (v / max).clamp(0.0, 1.0);
+    Widget track(BarDatum d) => SizedBox(
+          height: 18,
+          width: double.infinity,
+          child: CustomPaint(
+            painter: _TrackPainter(
+              value: at(d.value),
+              band: band == null ? null : (at(band.low), at(band.high)),
+              track: p.glassFill,
+              bar: d.color ?? p.accent,
+              bandFill: p.success.withValues(alpha: 0.28),
+              bandEdge: p.textSecondary,
+            ),
+          ),
+        );
+    // Large text: the label and value over a full-width bar, so a label
+    // doesn't break mid-word in its narrow column.
+    final stacked = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    Widget row(BarDatum d) {
+      final note = d.note;
+      final leading = d.leading;
+      final lead = leading == null
+          ? const <Widget>[]
+          : [ExcludeSemantics(child: leading), const SizedBox(width: AppSpacing.sm)];
+      final value = Text(valueLabel(d.value), textAlign: TextAlign.right, style: AppType.numeral(17));
+      final label = Text(d.label, style: TextStyle(color: p.textSecondary, fontSize: 13));
+      final status = note == null ? null : Text(note, style: TextStyle(color: p.textTertiary, fontSize: 11.5));
+      final content = stacked
+          ? Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(children: [...lead, Expanded(child: label), const SizedBox(width: 10), value]),
+                  track(d),
+                  ?status,
+                ],
+              ),
+            )
+          : Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  ...lead,
+                  SizedBox(
+                    width: labelWidth,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(height: 12, color: p.glassFill),
-                        FractionallySizedBox(
-                          widthFactor: max == 0 ? 0 : d.value / max,
-                          child: Container(
-                            height: 12,
-                            color: d.color ?? p.accent,
-                          ),
-                        ),
+                        Text(d.label,
+                            maxLines: note == null ? 1 : 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                        if (note != null)
+                          Text(note,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: p.textTertiary, fontSize: 11.5)),
                       ],
                     ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                SizedBox(
-                  width: 56,
-                  child: Text(valueLabel(d.value),
-                      textAlign: TextAlign.right,
-                      style: AppType.numeral(17)),
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
+                  Expanded(child: track(d)),
+                  const SizedBox(width: 10),
+                  SizedBox(width: 56, child: value),
+                ],
+              ),
+            );
+      final spoken = semanticsOf;
+      if (spoken == null) return content;
+      return Semantics(container: true, label: spoken(d), child: ExcludeSemantics(child: content));
+    }
+
+    return Column(children: [for (final d in data) row(d)]);
   }
 }
 
-/// Minimal line chart for 1RM progression. [semanticLabel] says what it
-/// shows in words (a picture has nothing to read).
+/// One [HorizontalBars] track: the bar from the left to [value] (0 to 1)
+/// on a rounded track, over the [band] shaded between its two ends, which
+/// are marked on top so they show through the bar.
+class _TrackPainter extends CustomPainter {
+  const _TrackPainter({
+    required this.value,
+    required this.band,
+    required this.track,
+    required this.bar,
+    required this.bandFill,
+    required this.bandEdge,
+  });
+
+  final double value;
+  final (double, double)? band;
+  final Color track, bar, bandFill, bandEdge;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const h = 12.0;
+    final top = (size.height - h) / 2;
+    final rect = Rect.fromLTWH(0, top, size.width, h);
+    final shape = RRect.fromRectAndRadius(rect, const Radius.circular(6));
+    canvas.save();
+    canvas.clipRRect(shape);
+    canvas.drawRect(rect, Paint()..color = track);
+    final band = this.band;
+    if (band != null) {
+      canvas.drawRect(
+          Rect.fromLTRB(band.$1 * size.width, top, band.$2 * size.width, top + h), Paint()..color = bandFill);
+    }
+    canvas.drawRect(Rect.fromLTWH(0, top, value * size.width, h), Paint()..color = bar);
+    canvas.restore();
+    if (band != null) {
+      final edge = Paint()..color = bandEdge;
+      for (final f in [band.$1, band.$2]) {
+        final x = (f * size.width).clamp(1.0, size.width - 1);
+        canvas.drawRect(Rect.fromLTRB(x - 1, 0, x + 1, size.height), edge);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_TrackPainter old) =>
+      old.value != value ||
+      old.band != band ||
+      old.track != track ||
+      old.bar != bar ||
+      old.bandFill != bandFill ||
+      old.bandEdge != bandEdge;
+}
+
+/// Minimal line chart for 1RM progression and body measurements.
+/// [semanticLabel] says what it shows in words (a picture has nothing to
+/// read).
+///
+/// The points are spaced evenly unless [positions] places each one across
+/// the width (0 the left edge, 1 the right), e.g. by date, so a gap of
+/// weeks between two weigh-ins looks like one.
 ///
 /// [SparkLine.fill] takes the height it is given (it must be bounded, e.g.
 /// under an `Expanded`), and asks for [minHeight]: in a row of cards paired
 /// with `IntrinsicHeight`, the chart grows with a taller neighbour instead
 /// of leaving a gap under itself.
 class SparkLine extends StatelessWidget {
-  const SparkLine({super.key, required this.values, double this.height = minHeight, this.semanticLabel});
+  const SparkLine({
+    super.key,
+    required this.values,
+    double this.height = minHeight,
+    this.semanticLabel,
+    this.positions,
+  }) : assert(positions == null || positions.length == values.length);
 
-  const SparkLine.fill({super.key, required this.values, this.semanticLabel}) : height = null;
+  const SparkLine.fill({super.key, required this.values, this.semanticLabel, this.positions})
+      : height = null,
+        assert(positions == null || positions.length == values.length);
 
   /// The height of a [SparkLine] by default, and the least a filling one takes.
   static const minHeight = 120.0;
 
   final List<double> values;
+
+  /// Each value's place across the chart, from 0 to 1; null spaces them
+  /// evenly.
+  final List<double>? positions;
 
   /// Null for [SparkLine.fill].
   final double? height;
@@ -196,7 +383,8 @@ class SparkLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final paint = CustomPaint(painter: _SparkPainter(values, p.selectionEdge, p.glassBorder));
+    final paint =
+        CustomPaint(painter: _SparkPainter(values, p.selectionEdge, p.glassBorder, positions));
     return Semantics(
       container: semanticLabel != null,
       label: semanticLabel,
@@ -211,11 +399,12 @@ class SparkLine extends StatelessWidget {
 }
 
 class _SparkPainter extends CustomPainter {
-  _SparkPainter(this.values, this.color, this.grid);
+  _SparkPainter(this.values, this.color, this.grid, this.positions);
 
   final List<double> values;
   final Color color;
   final Color grid;
+  final List<double>? positions;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -235,10 +424,13 @@ class _SparkPainter extends CustomPainter {
       lo -= 1;
     }
     const pad = 8.0;
+    final at = positions;
     Offset pt(int i) {
-      final x = values.length == 1
-          ? size.width / 2
-          : pad + (size.width - 2 * pad) * i / (values.length - 1);
+      final x = at != null
+          ? pad + (size.width - 2 * pad) * at[i].clamp(0.0, 1.0)
+          : values.length == 1
+              ? size.width / 2
+              : pad + (size.width - 2 * pad) * i / (values.length - 1);
       final y = pad + (size.height - 2 * pad) * (1 - (values[i] - lo) / (hi - lo));
       return Offset(x, y);
     }
@@ -276,5 +468,5 @@ class _SparkPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SparkPainter old) =>
-      old.values != values || old.color != color;
+      old.values != values || old.color != color || old.positions != positions;
 }

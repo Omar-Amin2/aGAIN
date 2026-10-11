@@ -33,6 +33,7 @@ import '../widgets/session/pr_toast.dart';
 import '../widgets/session/session_actions.dart';
 import '../widgets/session/set_dock.dart';
 import '../widgets/session/workout_settings_sheet.dart';
+import '../widgets/volume_context.dart';
 import 'exercise_library_screen.dart';
 import 'workout_summary_screen.dart';
 
@@ -475,6 +476,10 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
 
   @override
   Widget build(BuildContext context) {
+    // The header's total and the finish dialog's count volume as the
+    // summary and History will (bodyweight work, per-dumbbell weights); a
+    // weigh-in or the library changing rebuilds them.
+    _c.volumeRules = context.watchVolumeRules();
     return MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: _c),

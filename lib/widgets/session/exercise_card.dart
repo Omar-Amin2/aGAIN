@@ -21,6 +21,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/units.dart';
 import '../barbell.dart';
 import '../common.dart';
+import '../exercise_demo.dart';
 import '../exercise_details_sheet.dart';
 import '../exercise_reorder.dart';
 import '../feature_gate.dart';
@@ -140,7 +141,7 @@ class SessionExerciseCard extends StatelessWidget {
       canAddWarmups: c.canAddWarmups(item),
       hasNotes: exercise.notes?.trim().isNotEmpty ?? false,
       tips: tips == null ? null : [tips.$1, ...tips.$2],
-      hasDemo: exercise.hasDemo,
+      hasDemo: hasHowTo(context, exercise),
     );
     if (!context.mounted) return;
     switch (choice) {
@@ -267,7 +268,8 @@ class SessionExerciseCard extends StatelessWidget {
     // exercise just added is still being read).
     final firstTime = item.previousReady && item.previous == null && item.lastAnywhere == null;
     final cue = cues && switchedTo == null ? _FormCue.tipsFor(exercise) : null;
-    final banner = cues && switchedTo == null && firstTime && exercise.hasDemo;
+    // A demo (a pack's too) or steps, as the page's How to goes by.
+    final banner = cues && switchedTo == null && firstTime && hasHowTo(context, exercise);
 
     // Solid, not frosted (P2's `GlassPanel(blur: false)`, hevy-reference
     // §7.1): the set table reads on a fixed shade ([AppPalette.cardSurface]),
@@ -393,7 +395,7 @@ class _CardHeader extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text(item.exercise.name,
+                    child: ExerciseNameLink(item.exercise,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),

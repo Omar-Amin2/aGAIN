@@ -1,0 +1,449 @@
+import 'package:clock/clock.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+
+import '../app_routes.dart';
+import '../models/body_measurement.dart';
+import '../state/body_store.dart';
+import '../state/progress_photo_store.dart';
+import '../state/settings_controller.dart';
+import '../theme/app_palette.dart';
+import '../theme/app_theme.dart';
+import '../utils/date_grouping.dart';
+import '../utils/units.dart';
+import '../widgets/adaptive.dart';
+import '../widgets/buttons.dart';
+import '../widgets/charts.dart';
+import '../widgets/common.dart';
+import '../widgets/glass.dart';
+import '../widgets/measurement_sheet.dart';
+import 'progress_photos_screen.dart';
+
+/// Opens Measures ([AppRoutes.body]) on [kind]'s chart; body weight unless
+/// told otherwise.
+Future<void> openBodyScreen(BuildContext context, {MeasurementKind? kind}) =>
+    Navigator.of(context).pushNamed(AppRoutes.body, arguments: {'kind': ?kind});
+
+/// Measures (`/body`, logging.md §16.2, hevy-reference §4.5 and H21): body
+/// weight and the tape measurements, every kind free.
+///
+/// The top card charts the kind picked in the chips under it (body weight
+/// first), with its latest value and date, the change over the range and
+/// a 3M / 1Y / All choice. Under it, that kind's history, newest first:
+/// tap an entry to correct it, swipe it away to delete it (with Undo). An
+/// entry logged with a progress photo shows a photo button that opens it.
+/// "Log measurement" adds one (the floating button on Android, the bar's +
+/// on iOS). Values show in Settings' unit, kg or lb and cm or in, and are
+/// stored metric (§16.4).
+class BodyScreen extends StatefulWidget {
+  const BodyScreen({super.key, this.initialKind = MeasurementKind.weight});
+
+  /// The route's arguments: `{'kind': MeasurementKind?}`.
+  factory BodyScreen.fromArguments(Map<Object?, Object?> args) =>
+      BodyScreen(initialKind: args['kind'] as MeasurementKind? ?? MeasurementKind.weight);
+
+  final MeasurementKind initialKind;
+
+  @override
+  State<BodyScreen> createState() => _BodyScreenState();
+}
+
+class _BodyScreenState extends State<BodyScreen> {
+  late MeasurementKind _kind = widget.initialKind;
+  ChartRange _range = ChartRange.threeMonths;
+
+  Future<void> _log() async => _after(await showMeasurementSheet(context, kind: _kind), edited: false);
+
+  Future<void> _edit(BodyMeasurement m) async =>
+      _after(await showMeasurementSheet(context, editing: m), edited: true);
+
+  void _after(MeasurementSheetResult? result, {required bool edited}) {
+    if (result == null || !mounted) return;
+    if (result.deleted) {
+      deleteMeasurementWithUndo(context, result.measurement);
+      return;
+    }
+    // The chart follows what was just logged.
+    setState(() => _kind = result.measurement.kind);
+    announceMeasurementSaved(context, result, edited: edited);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final body = context.watch<BodyStore>();
+    final photos = context.read<ProgressPhotoStore>();
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final ios = AppPlatform.isIOS;
+    return GlassScaffold(
+      appBar: AppBar(
+        title: const Text('Measures'),
+        actions: [
+          if (ios)
+            IconButton(icon: Icon(AppIcons.add), tooltip: 'Log measurement', onPressed: _log),
+          const SizedBox(width: AppSpacing.xs),
+        ],
+      ),
+      floatingActionButton: ios
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: _log,
+              icon: Icon(AppIcons.add),
+              label: const Text('Log measurement'),
+            ),
+      body: !body.isLoaded
+          ? const SizedBox.shrink()
+          : body.isEmpty
+              ? ListView(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  children: [
+                    EmptyState(
+                      icon: AppIcons.measures,
+                      title: 'No measurements yet',
+                      message: 'Log your body weight to chart it here, and your body fat, '
+                          'waist, chest, arms and more when you measure them. Every '
+                          'measurement is free.',
+                      // The bar's + is small on iOS; Android has the button.
+                      actionLabel: ios ? 'Log measurement' : null,
+                      onAction: ios ? _log : null,
+                    ),
+                  ],
+                )
+              // The history follows the photo box too: a photo linked or
+              // deleted elsewhere adds or drops its button.
+              : ValueListenableBuilder(
+                  valueListenable: photos.listenable(),
+                  builder: (context, _, _) => _content(context, body, photos, unit),
+                ),
+    );
+  }
+
+  Widget _content(BuildContext context, BodyStore body, ProgressPhotoStore photos, WeightUnit unit) {
+    final history = body.history(_kind);
+    // Each linked measurement's photo whose file is there, read once (the
+    // newest, as `photoForMeasurement` picks).
+    final photoOf = <String, String>{};
+    for (final photo in photos.photos) {
+      if (photo.measurementIds.isEmpty || photos.fileOf(photo) == null) continue;
+      for (final id in photo.measurementIds) {
+        photoOf.putIfAbsent(id, () => photo.id);
+      }
+    }
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, 0),
+          sliver: SliverList.list(children: [
+            _ChartCard(
+              kind: _kind,
+              history: history,
+              unit: unit,
+              range: _range,
+              onRange: (r) => setState(() => _range = r),
+              onLog: _log,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Semantics(
+              container: true,
+              label: 'Measurement',
+              explicitChildNodes: true,
+              child: Wrap(
+                spacing: AppSpacing.sm,
+                children: [
+                  for (final k in MeasurementKind.values)
+                    GlassChip(label: k.label, selected: k == _kind, onTap: () => setState(() => _kind = k)),
+                ],
+              ),
+            ),
+            if (history.isNotEmpty) SectionLabel('${_kind.label} history'),
+          ]),
+        ),
+        SliverPadding(
+          // Clear of the floating button at the end.
+          padding: const EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, 96),
+          sliver: SliverList.separated(
+            itemCount: history.length,
+            separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
+            itemBuilder: (context, i) {
+              final m = history[i];
+              final older = i + 1 < history.length ? history[i + 1] : null;
+              return _HistoryRow(
+                key: ValueKey(m.id),
+                measurement: m,
+                change: older == null ? null : m.value - older.value,
+                unit: unit,
+                photoId: photoOf[m.id],
+                onTap: () => _edit(m),
+                onDelete: () => deleteMeasurementWithUndo(context, m),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The chart of one kind over [range]: the latest value and its date, the
+/// change since the first entry in range (and for body weight the change
+/// over 30 days, logging.md §16.2, as Trends' card has it), the line, and
+/// the range choice.
+class _ChartCard extends StatelessWidget {
+  const _ChartCard({
+    required this.kind,
+    required this.history,
+    required this.unit,
+    required this.range,
+    required this.onRange,
+    required this.onLog,
+  });
+
+  final MeasurementKind kind;
+
+  /// Newest first.
+  final List<BodyMeasurement> history;
+  final WeightUnit unit;
+  final ChartRange range;
+  final ValueChanged<ChartRange> onRange;
+  final VoidCallback onLog;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final name = kind.label.toLowerCase();
+    if (history.isEmpty) {
+      return GlassPanel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(kind.label, style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: AppSpacing.sm),
+            Text('No $name entries yet. Log one and it charts here.', style: context.secondaryText),
+            const SizedBox(height: AppSpacing.lg),
+            PrimaryButton(label: 'Log $name', icon: Icons.add, onPressed: onLog),
+          ],
+        ),
+      );
+    }
+    final now = clock.now();
+    final latest = history.first;
+    final from = range.start(now);
+    final shown = [
+      for (final m in history.reversed)
+        if (from == null || !m.measuredAt.isBefore(from)) m,
+    ];
+    final rangeLine = _changeLine(shown, now);
+    final recent = kind == MeasurementKind.weight && history.length > 1
+        ? RecentChange.of(history, now: now)
+        : null;
+    final recentLine = recent == null ? null : recentChangeText(recent, unit);
+    return GlassPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(kind.label, style: TextStyle(color: p.textSecondary, fontWeight: FontWeight.w600)),
+          const SizedBox(height: AppSpacing.xs),
+          // Hevy's headline: the value, and its day in the accent.
+          MergeSemantics(
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.end,
+              spacing: AppSpacing.sm,
+              children: [
+                Text(kind.format(latest.value, unit), style: AppType.numeral(32, color: p.textPrimary)),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text(
+                    _day(latest.measuredAt, now),
+                    style: TextStyle(color: p.accentText, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Text(rangeLine, style: context.secondaryText),
+          if (recentLine != null && recentLine != rangeLine) Text(recentLine, style: context.secondaryText),
+          const SizedBox(height: AppSpacing.md),
+          if (shown.isEmpty)
+            SizedBox(
+              height: SparkLine.minHeight,
+              child: Center(
+                child: Text('No $name entries in ${range.spoken}.',
+                    textAlign: TextAlign.center, style: context.secondaryText),
+              ),
+            )
+          else ...[
+            SparkLine(
+              values: [for (final m in shown) kind.toDisplay(m.value, unit)],
+              positions: _positions(shown, from, now),
+              semanticLabel: _spoken(shown),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            ExcludeSemantics(
+              child: Row(
+                children: [
+                  Text(_short(from ?? shown.first.measuredAt), style: Theme.of(context).textTheme.bodySmall),
+                  const Spacer(),
+                  Text(_short(now), style: Theme.of(context).textTheme.bodySmall),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          GlassSegmented<ChartRange>(
+            values: ChartRange.values,
+            selected: range,
+            labelOf: (r) => r.label,
+            onChanged: onRange,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Each entry's place across the chart: by date, from the range's start
+  /// (the first entry for All) to today.
+  List<double> _positions(List<BodyMeasurement> shown, DateTime? from, DateTime now) =>
+      chartPositions([for (final m in shown) m.measuredAt], from: from, now: now);
+
+  /// "−1.3 kg since Aug 19", "First entry in the last 3 months", or the
+  /// latest entry's age when none is in range.
+  String _changeLine(List<BodyMeasurement> shown, DateTime now) {
+    if (shown.isEmpty) return 'Latest entry before ${range.spoken}';
+    if (shown.length == 1) return 'One entry in ${range.spoken}';
+    final change = kind.formatChange(shown.last.value - shown.first.value, unit);
+    return '$change since ${_short(shown.first.measuredAt)}';
+  }
+
+  /// The chart in words: "Body weight over the last 3 months, 4 entries:
+  /// from 82.4 kg on Aug 19 to 81.1 kg on Sep 30, lowest 81.1 kg, highest
+  /// 82.4 kg".
+  String _spoken(List<BodyMeasurement> shown) {
+    final values = [for (final m in shown) m.value];
+    final lo = values.reduce((a, b) => a < b ? a : b);
+    final hi = values.reduce((a, b) => a > b ? a : b);
+    final first = shown.first, last = shown.last;
+    final count = shown.length == 1 ? '1 entry' : '${shown.length} entries';
+    return '${kind.label} over ${range.spoken}, $count: '
+        'from ${kind.format(first.value, unit)} on ${_short(first.measuredAt)} '
+        'to ${kind.format(last.value, unit)} on ${_short(last.measuredAt)}, '
+        'lowest ${kind.format(lo, unit)}, highest ${kind.format(hi, unit)}';
+  }
+}
+
+/// [c] in words (logging.md §16.2): "−0.8 kg in 30 days", "−5 kg since
+/// Jan 1, 2025" when the entry compared with isn't about 30 days old,
+/// "Your first weigh-in", or "No weigh-in in the last 30 days".
+String recentChangeText(RecentChange c, WeightUnit unit) {
+  final kind = c.latest.kind;
+  final weight = kind == MeasurementKind.weight;
+  final days = c.window.inDays;
+  if (c.isFirst) return weight ? 'Your first weigh-in' : 'Your first entry';
+  if (c.isStale) return weight ? 'No weigh-in in the last $days days' : 'No entry in the last $days days';
+  final change = kind.formatChange(c.delta!, unit);
+  return c.spansWindow ? '$change in $days days' : '$change since ${_short(c.before!.measuredAt)}';
+}
+
+/// "Oct 1"; with the year when it isn't this year's.
+String _short(DateTime d) =>
+    d.year == clock.now().year ? DateFormat.MMMd().format(d) : DateFormat.yMMMd().format(d);
+
+/// "Today", "Yesterday", else [_short].
+String _day(DateTime d, DateTime now) {
+  final days = calendarDaysBetween(d, now);
+  return switch (days) {
+    0 => 'Today',
+    1 => 'Yesterday',
+    _ => _short(d),
+  };
+}
+
+/// One entry: its value, day and note, the change from the entry before
+/// it, and a button for the photo it was logged with. Tap to edit; swipe
+/// left, or a screen reader's Delete action, to delete it with Undo.
+class _HistoryRow extends StatelessWidget {
+  const _HistoryRow({
+    super.key,
+    required this.measurement,
+    required this.change,
+    required this.unit,
+    required this.photoId,
+    required this.onTap,
+    required this.onDelete,
+  });
+
+  final BodyMeasurement measurement;
+
+  /// From the entry before it, in stored units; null for the first.
+  final double? change;
+  final WeightUnit unit;
+
+  /// The linked progress photo whose file is there.
+  final String? photoId;
+  final VoidCallback onTap;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final m = measurement;
+    final kind = m.kind;
+    final date = DateFormat.yMMMd().format(m.measuredAt);
+    final note = m.note;
+    final change = this.change;
+    final photoId = this.photoId;
+    return Dismissible(
+      key: ValueKey('dismiss-${m.id}'),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: AppSpacing.lg),
+        decoration: BoxDecoration(
+          color: p.danger.withValues(alpha: 0.3),
+          borderRadius: BorderRadius.circular(AppRadii.md),
+        ),
+        child: Icon(AppIcons.delete, color: p.dangerText),
+      ),
+      onDismissed: (_) => onDelete(),
+      // The swipe's action on the row's own button, which a screen reader
+      // focuses (on a wrapper it reached only an unlabelled node).
+      child: GlassPanel(
+        radius: AppRadii.md,
+        padding: const EdgeInsets.fromLTRB(AppSpacing.cardInset, AppSpacing.sm, AppSpacing.sm, AppSpacing.sm),
+        onTap: onTap,
+        customSemanticsActions: {CustomSemanticsAction(label: 'Delete entry'): onDelete},
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(kind.format(m.value, unit), style: AppType.numeral(22, color: p.textPrimary)),
+                    Text(date, style: context.secondaryText),
+                    if (note != null)
+                      Text(note, style: TextStyle(color: p.textPrimary, fontSize: 14)),
+                  ],
+                ),
+              ),
+              if (change != null) ...[
+                const SizedBox(width: AppSpacing.sm),
+                Text(kind.formatChange(change, unit), style: context.secondaryText),
+              ],
+              if (photoId != null)
+                IconButton(
+                  icon: Icon(AppIcons.photos),
+                  tooltip: 'Open the progress photo',
+                  onPressed: () => openProgressPhoto(context, photoId),
+                )
+              else
+                const SizedBox(width: AppSpacing.sm),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

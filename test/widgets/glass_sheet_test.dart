@@ -3,13 +3,17 @@
 // (showGlassSheet / GlassSheet) that every sheet goes through, with the X
 // at the top trailing corner, read "Close", 48 dp, beside the grabber;
 // drag-to-dismiss and the dimmed tap-to-close stay.
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/app_routes.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
 import 'package:workout_tracker/widgets/common.dart';
+import 'package:workout_tracker/widgets/measurement_sheet.dart';
 
 import '../support/harness.dart';
 
@@ -176,6 +180,33 @@ void main() {
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
     expect(find.byType(SheetCloseButton), findsNothing);
+  });
+
+  testWidgets("P8 part 2's sheets have it too (the merge of main into ux1): Log measurement and its photo "
+      'picker', (tester) async {
+    final app = await pumpApp(tester);
+    final source = File('${app.documents.path}/picked.jpg')..writeAsBytesSync([0xFF, 0xD8, 0xFF]);
+    await app.progressPhotos.add([source.path], takenAt: DateTime.now());
+    unawaited(Navigator.of(tester.element(find.byType(MainShell))).pushNamed(AppRoutes.body));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+    expect(find.byType(MeasurementForm), findsOneWidget);
+    expect(find.byType(SheetCloseButton), findsOneWidget);
+
+    await tester.tap(find.text('Add photo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose a progress photo'), findsOneWidget);
+    expect(find.byType(SheetCloseButton), findsNWidgets(2), reason: 'the picker over the sheet, each with its X');
+    await tester.tap(find.byTooltip('Close').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Choose a progress photo'), findsNothing);
+    expect(find.byType(MeasurementForm), findsOneWidget, reason: 'only the picker closed');
+
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MeasurementForm), findsNothing);
+    expect(app.body.measurements, isEmpty, reason: 'closed unsaved');
   });
 
   test('no bottom sheet goes around showGlassSheet', () {

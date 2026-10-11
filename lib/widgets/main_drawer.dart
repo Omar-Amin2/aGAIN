@@ -116,6 +116,12 @@ class MainDrawer extends StatelessWidget {
             onTap: () =>
                 _go(context, () => Navigator.of(context).pushNamed(AppRoutes.progressPhotos)),
           ),
+          // Body weight and the tape measurements (logging.md §16.2).
+          ListTile(
+            leading: Icon(AppIcons.measures),
+            title: const Text('Measures'),
+            onTap: () => _go(context, () => Navigator.of(context).pushNamed(AppRoutes.body)),
+          ),
           ListTile(
             leading: Icon(AppIcons.library),
             title: const Text('Exercise library'),

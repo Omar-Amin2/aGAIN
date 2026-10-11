@@ -26,6 +26,7 @@ import '../services/rest_resolver.dart';
 import '../services/routine_change_set.dart';
 import '../services/session_clock.dart';
 import '../services/session_planner.dart';
+import '../services/stats/volume_rules.dart';
 import '../state/session_layout_store.dart';
 import '../utils/units.dart';
 import 'rest_store.dart';
@@ -309,9 +310,6 @@ class SessionExercise {
   /// ([SetType.countsForVolume]): everything but warm-ups.
   int get countedSets =>
       groups.where((g) => g.first.setType.countsForVolume && _isDone(g)).length;
-
-  /// Volume of the logged sets, warm-ups excluded.
-  double get countedVolume => sets.fold(0.0, (v, s) => v + s.countedVolume);
 
   /// The working sets planned today: the target's, and the rows
   /// [progression] added that are still in the table (reps mode's "one
@@ -805,8 +803,18 @@ class ActiveSessionController extends ChangeNotifier {
   int get totalSets => exercises.fold(0, (n, e) => n + e.countedSets);
   bool get hasEntries => exercises.any((e) => e.sets.isNotEmpty);
 
-  /// Volume lifted, warm-ups excluded.
-  double get totalVolume => exercises.fold(0.0, (v, e) => v + e.countedVolume);
+  /// How the workout's volume is counted (logging.md §17): the screen keeps
+  /// it to the app's (`context.watchVolumeRules()`: the library's
+  /// tracking and per-dumbbell weights, the Measures body weight, Settings'
+  /// "Count body weight in volume"), so the running total is the one the
+  /// summary, History, Home and Trends show for the workout. Plain (reps ×
+  /// weight) until a screen sets it.
+  VolumeRules volumeRules = VolumeRules.plain;
+
+  /// Volume lifted, warm-ups excluded, by [volumeRules], the body weight
+  /// taken on the workout's day (its start, the date it is saved under).
+  double get totalVolume =>
+      volumeRules.totalKg([for (final e in exercises) ...e.sets], on: _timing.start);
 
   /// Working sets the routine planned that aren't logged yet (a
   /// single-side set until both sides are): what the finish dialog warns

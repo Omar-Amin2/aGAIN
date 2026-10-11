@@ -9076,6 +9076,713 @@ hold at 35 kg of help).
 (the merge's 2545 and the 16 above). `DemoSeeder` (`demo_seeder_test`) and
 `test/layout_test.dart` pass.
 
+## P8 (part 2), chunk p8c1-body-measurements: Measures, Settings' body weight, photo Compare
+
+Built in the `p8ui` worktree on `merged-p7r2`. The screens outside the workout that read P8
+data's `body_measurements`: no schema change, nothing in the workout, the session widgets, the
+builder or the summary (p5b is merging those). Every measurement kind is free (§5.1, override 8).
+
+**`BodyStore` (`lib/state/body_store.dart`), in `main.dart`'s providers and the harness.**
+- It holds every measurement in memory (a few a week at most) and serves `history(kind)`,
+  `latest`, `latestPerKind`, `find`, `weightTimeline` (P8 data's `BodyweightTimeline`, built
+  from the list, oldest first with ties in the order saved, and the profile's old weight) and
+  `currentWeightKg`. The bodyweight-volume chunk reads `weightTimeline.at(session.date)`.
+- Writes go to `BodyMeasurementRepository` first and are read back, so the order is the
+  repository's (newest first, the later saved first on a tie). `delete` is the exception: the
+  row leaves the list at once (a swiped `Dismissible` must be gone from the tree on the same
+  frame), and comes back if the write fails. `restore` (Undo) inserts the same row, id
+  included, so a photo linked to it is linked again; a second Undo adds nothing.
+- `nearestWeighIn(at)`: the weigh-in nearest a moment, either side, the earlier on a tie (a
+  progress photo's weight in Compare). The repository gained `profileWeightKg()`.
+- Erase and restore read it again (`data_settings.dart`, `backup_screen.dart`, beside the
+  other stores). It adds no storage: the table is in the backup, the erase registry and
+  `localOnlyTables` since P8 data, so `AppStorage` gains no entry (the photo box's text now
+  names its links).
+
+**Measures (`/body`, `lib/screens/body_screen.dart`).** Drawer › Measures (after Progress
+photos), Settings' body weight row and Trends' Body weight card open it; `openBodyScreen` and
+the route take `{'kind': MeasurementKind?}`.
+- The top card charts the kind picked in the chips under it: Hevy's headline (latest value,
+  its day in the accent), the change since the first entry in range, the line and 3M / 1Y /
+  All (All free; GlassSegmented). The line is placed by date: `SparkLine` gained `positions`
+  (0 to 1 across), so two weigh-ins a month apart don't look a day apart; the 1RM chart is
+  unchanged. A kind with nothing in range says so and keeps its latest; an empty kind offers
+  "Log chest". The chart reads as one sentence to a screen reader (from, to, lowest, highest).
+- The ten kinds are `ChoiceChip`s in a Wrap. **Skipped (override 1): §16.2's ExpansionTile
+  "More measurements".** Hevy's chips under the chart (§4.5) keep every kind one tap away and
+  free alike; an ExpansionTile would hide the free kinds Hevy charges for, and the course's
+  ExpansionTile is already on the details sheet.
+- The history is the picked kind's, newest first, each with its day, note and the change from
+  the entry before. Tap to correct; swipe left, or a screen reader's "Delete entry" action, or
+  the sheet's Delete entry, to delete with an Undo snackbar (it persists until dismissed, as
+  the workout's set Undo: it is the only way back). An entry logged with a photo shows a photo
+  button that opens it.
+- Log measurement: `FloatingActionButton.extended` on Android, the bar's + on iOS and the
+  empty page's button (Progress photos' pattern).
+
+**The sheet (`lib/widgets/measurement_sheet.dart`), shared by Measures, Settings and Trends.**
+Kind chips; the value in an inline field in Settings' unit (kg or lb, cm or in, body fat in %),
+stored metric (§16.4); the day by `showDatePicker` (today at the latest); a note (trimmed,
+140); the progress photo it was taken with, when there are photos. **Judgement call: an inline
+field, not §B2's number-entry dialog** — a dialog over a sheet is a second modal for one
+number. It keeps the dialog's rule that a value saved untouched is the stored one exactly (82.4
+kg opened in lb and saved stays 82.4). A new entry's hint is the kind's last value; the field
+starts empty so Save can't log a copy by accident. A past day is stored at midday (Progress
+photos' rule), today at now, a corrected entry keeps its time when the day stays. The
+table's CHECKs are said in place ("Body fat is at most 75%", "Too large").
+
+**Settings' body profile (§16.3).** The weight field is gone: the card leads with "Body weight
+82.4 kg · Oct 1" (the row opens Measures) and Log (the sheet, on Body weight), then the height
+and Save profile. As P8 data's review planned, `ProfileRepository.save` no longer logs a
+weigh-in: Settings saves the height and writes back the weight it read, unchanged. The
+profile's old weight stays only as the timeline's fallback, and the row shows it as "80 kg ·
+from your profile" when there is no weigh-in (a v5 weight that couldn't be copied, or every
+weigh-in deleted), so the weight bodyweight volume uses is never hidden. Logging one replaces
+it in the row and in the timeline.
+
+**Trends › Body.** A "Body weight" card at the end of Overview (and in the dashboard, paired
+with Goals where a card was alone): the latest weigh-in, its day and the change in 30 days
+(against the timeline's weight 30 days ago, else since the first weigh-in), opening Measures;
+before the first one it offers "Log body weight". A card, not a fourth tab: one card is too
+little for a tab, and the later chunks add hard sets per muscle to Overview. No sparkline on
+it (Measures has the chart, and Lifts' tests count Trends' one SparkLine).
+
+**A measurement's photo (H21: "one weight entry with a photo").** The schema is frozen (P9's
+v7 is parked), so the link is on the photo's Hive record: `measurementIds`, written only when
+there is one, so a photo without links is stored exactly as before. A measurement has at most
+one photo (`linkMeasurement` moves it), a photo several (a weigh-in and a waist the same
+morning). A deleted measurement's id stays until the link is changed, so Undo links it again;
+readers skip ids they can't find. The backup's records carry it (`toJson`), and a merge, as
+before, adds only the photos the phone lacks. `setNote` keeps the links. The photo row is
+offered only when there are photos and the box can save.
+
+**Compare (H21, ux.md §5.13).** The grid's bar has Compare (two photos or more, box savable).
+Pick mode is Hevy's: the title counts ("Pick 2 photos", "Pick 1 more"), a sticky "Compare"
+button works at two, a third pick replaces the first, the close button or Back ends the pick
+(PopScope), no adding meanwhile. `ProgressPhotoCompareScreen` puts the older photo first
+(Before) and the newer second, each with its date and weigh-in: the one it was logged with,
+else `nearestWeighIn` with its day ("83 kg · weighed Sep 15"), else "No weigh-in"; the top line
+is "19 days apart · −1.2 kg body weight". Side by side or Slider (GlassSegmented). **Judgement
+call: the slider is a before/after wipe, not ux.md's opacity overlay** — two bodies blended at
+50% read as neither, a wipe compares one region at a time; it is still `Slider.adaptive`
+(spoken "50% before"), and a drag or tap on the picture moves the line too. The user picks the
+view instead of `OrientationBuilder` choosing it. Still deferred: Hevy's ghost overlay of the
+last photo (needs the `camera` plugin, H21). The photo viewer gained the weigh-in line
+("Body weight 81 kg"), and `openProgressPhoto` is public for the history's photo button.
+`ProgressPhotoImage`, `MissingPhoto` and `PhotoDateCaption` (`progress_photo_image.dart`) are
+the grid's pieces, shared with the sheet's picker and Compare.
+
+**DemoSeeder** adds one waist (86.5 cm, with the first weigh-in), so Measures shows a second
+kind; no random calls, so the demo's other numbers are unchanged.
+
+**Not in this chunk:** bodyweight volume and `settings.bodyweightInVolume` (the volume-rules
+chunk reads `BodyStore.weightTimeline`), the exercise detail and records, hard sets per muscle
+and the muscle map; the in-workout tracking, keypad and plans come in a later slice.
+
+**Calendar days.** Compare's "N days apart" and the chart's "Today" / "Yesterday" count
+calendar days in UTC (`date_grouping.dart`'s `calendarDaysBetween`, made public): a
+daylight-saving change makes a local day 23 hours long, and `difference().inDays` then said 59
+for Mar 1 to Apr 30 in New York (tested in every zone the suite runs in).
+
+**Tests added (55):**
+- `test/state/body_store_test.dart` (11): load and order (ties), latest and latest per kind,
+  add (note trimmed), update, the CHECKs refused with nothing changed, delete at once and Undo
+  with the id (twice), a failed delete put back, `weightTimeline.at` before, between, on the
+  day and after (§16.5), the profile fallback, `nearestWeighIn`, kg/lb/cm/in/% formatting.
+- `test/screens/body_screen_test.dart` (25): the drawer entry and empty state; iOS's + and
+  empty-page action; logging a weigh-in (charted, listed, kg, now); every kind, an empty kind's
+  Log, body fat's limit; the sheet's refusals; a past day at midday and an edit keeping it; swipe
+  and the sheet's Delete with Undo; the screen reader's Delete action; units (lb and in shown,
+  kg and cm stored, an untouched value exact); 3M / 1Y / All by date with the change and the
+  spoken chart; a kind with nothing in range; a photo linked, opened from its row, unlinked; no
+  photo row without photos; Settings' row (Log, the screen) and the height save keeping the
+  profile weight; Trends' card; the tap-target and label guidelines; 200% text at 360 × 640 on
+  Android and iOS (the screen, the sheet, the photo picker); contrast in every palette, dark and
+  light.
+- `test/screens/progress_photo_compare_test.dart` (16): no Compare under two photos; the pick
+  (a third replaces the first) and side by side, older first, with weigh-ins and the summary;
+  the slider (slider, drag, tap); a linked weigh-in in lb; no weigh-ins; calendar days across a
+  daylight-saving change; Back ends the pick; the guidelines; 200% text on both platforms;
+  contrast in every palette.
+- `test/state/progress_photo_store_test.dart` (+2): links (one photo per measurement, several
+  per photo, kept by a note, the stored map unchanged without links), links in the backup
+  records and damaged lists.
+- `test/nav/routes_test.dart` (+1): `/body`, with and without a kind.
+
+**Tests changed:** `body_measurement_repository_test` (saving the profile logs no weigh-in and
+keeps the weight as the fallback, replacing the test of the weigh-in it used to log),
+`demo_seeder_test` (the waist), `data_ownership_test` (the erase empties Measures and
+`body_measurements`), `data_backup_test` (a restore brings the weigh-in back into Measures),
+`text_scale_test` (Measures among the drawer's screens at 200%), and the harness (`BodyStore`
+in `AppHarness.body`).
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2446 passed, 0 failed (2391 at
+`merged-p7r2` plus the 55 above), also under `TZ=Africa/Cairo`; the new files also under
+`America/New_York`. `DemoSeeder` (`demo_seeder_test`) and `test/layout_test.dart` pass. The
+screens were looked at in dark and light, at 100% and 200%, from a throwaway golden render (not
+kept). Not run on a phone: manual-steps.md, "P8 (part 2, chunk p8c1)".
+
+## P8 (part 2), chunk p8c2-detail-records-muscles: exercise detail, bodyweight volume, hard sets, muscle map
+
+Built in the `p8ui` worktree on p8c1. The screens outside the workout that read P8 data's
+tracking, body-weight share, per-dumbbell count and muscles. No schema change, no dependency,
+no `ProGate`: every range, record, set count and the map are free (§5.1, H20, override 8).
+P5b is merging into the session files, so the only session-file edit is one line in
+`exercise_card.dart` (below); `active_session_controller.dart`, the builder screen and the
+summary are untouched.
+
+**Volume by how an exercise is logged (`lib/services/stats/volume_rules.dart`, logging.md §17).**
+- `VolumeRules.effectiveLoadKg` and `volumeKg` are §17's code: weight × reps; bodyweight work
+  the body weight × `bodyweight_factor` plus added weight; assisted work the body weight ×
+  factor less the assistance (never below 0, nothing without a body weight); holds and runs
+  no load volume; × `load_count`; warm-ups 0. An instance holds the library, the Measures
+  `weightTimeline` (`at(session.date)`, by day) and Settings' switch, and adds sets of an
+  exercise it doesn't know as logged (reps × weight, as before v6). `VolumeRules.plain` is the
+  old count, so every `StatsService` caller that passes nothing is unchanged.
+- **Wired:** `StatsService.totalVolume`, `historyVolume` (new), `weeklyVolume` and
+  `volumeByMuscleGroup` take the rules and weigh each workout on its own day; Home's week,
+  the session tile, History's week line and Trends (the total, the weekly bars, weight by muscle
+  group) read `context.watchVolumeRules()` (`lib/widgets/volume_context.dart`), which rebuilds
+  them when the library, a weigh-in or the switch changes: a corrected weigh-in moves every
+  total at once (§17.4, "recomputed when read"). The weekly chart's caption says the body
+  weight counts.
+- **Not wired, for the P5b merge:** `ActiveSessionController.totalVolume` (the workout's own
+  total) and `WorkoutSummary`'s volume are P5b's files and still count reps × weight. The
+  surfaces disagree for bodyweight work until then; `manual-steps.md` names both.
+- **Deviation: records stay on the weight logged.** §17.5 has e1RM and weight PRs use the
+  effective load. The workout's PR toast (`PrRecords`, in the controller P5b is changing)
+  measures the weight logged, and a record that moved with each weigh-in would be a scale
+  reading, not a lift; so the detail's records, Set records and Trends' records all stay on
+  the weight logged (per dumbbell; the added weight of bodyweight work). Only session volume
+  counts the body weight. Revisit with the tracking UI if the owner wants §17.5's rule.
+- **`settings.bodyweightInVolume`** (§17.1, §20.3), on by default: Settings › Body profile's
+  "Count body weight in volume" (`SwitchListTile.adaptive`). Off, bodyweight work counts only
+  added weight and assisted work nothing (§17.1's "factor treated as 0"). It is a `settings.`
+  key, so backups carry it (`PreferencePolicy`'s list names it; `backup_service_test`'s
+  fixture holds it) and "Erase all data" resets it through `SettingsController.reload`.
+- **§17.2–17.3 on the detail's How to › Volume:** "Weight is per dumbbell" on Dumbbell exercises
+  (`LibraryStore.setPerDumbbell`, `load_count` 2, the lifter's on any exercise); the body-weight
+  rule in words ("Counts 65% of your body weight plus added weight"); chips 0 / 50 / 65 / 100%
+  only on a custom exercise (`LibraryStore.setBodyweightFactor`, which refuses a library row),
+  as P8 data's review decided; with the switch off it says the body weight isn't counted now.
+
+**The exercise detail (`lib/screens/exercise_detail_screen.dart`, H18, logging.md §18).**
+- A named route, `/exercise` (`{'exerciseId', 'tab', 'holder'}`), opened by
+  `openExerciseDetail(context, exercise, tab:)`, which works out the holder as the old sheet
+  did (a workout, a minimised one holding it, or the builder's `ExerciseHolderScope`), so
+  Merge and Delete stay out where an id is held. `DefaultTabController(3)` with Summary |
+  History | How to in the `AppBar`'s bottom; the bar holds the ★ and a custom exercise's ⋮;
+  the "Merge or delete it after your workout" note shows over every tab. Each tab is kept
+  alive, so the chart's choices and half-typed notes survive a tab switch.
+- **Summary:** the name and its group, equipment, level and (when not weight × reps) its
+  tracking; the muscle map with the primary muscles solid and the secondary striped, named in
+  words; Hevy's chart (the latest value in range with its day in the accent, the change since
+  the first point, the line placed by date, the metric chips, 3M / 1Y / All); the Personal
+  records list with medals (`recordText`) and a (?) explainer; the Set records `ExpansionTile`.
+- **Metrics by tracking** (`ExerciseStats`, `lib/services/stats/exercise_stats.dart`, pure):
+  weight × reps Heaviest weight · e1RM · Best set volume · Session volume · Reps (H18's five);
+  bodyweight Most reps · Session reps · Session volume · Added weight; assisted Most reps ·
+  Session reps · Session volume; holds Best time · Session time (then the reps chips, while
+  `TimedSets` is off and holds are logged by reps); cardio Longest distance · Longest time ·
+  Best pace · Session distance. A chip shows only with data. Kilograms or pounds, km or miles.
+  Workouts in Recently deleted never count. The e1RM is Epley at any reps, as Trends' chart.
+- **Set records = `StatsService.repMaxTable`** (§18.1): row r is the heaviest working or
+  failure set of at least r reps (`PrRecords.repMax`: warm-ups and drop sets left out), so it
+  never goes up, with "from 6 reps" and its day; rows 13–20 come from high-rep sets. A row no
+  set reached is `bestE1rm / (1 + r/30)` (inverse Epley, the 1–12-rep e1RM the workout uses),
+  never above the row before it, in grey (`textTertiary`, 4.5:1) with "≈" and "est.", read as
+  "about … , estimated". No weighted set, no estimates. Holds, runs and assisted work have no
+  table; bodyweight work has one of added weight ("Body weight", "+10 kg") once it was weighted.
+- **History:** each workout with the exercise, newest first, with its sets as the exercise is
+  logged ("100 kg × 5", "12 reps", "+10 kg × 8", "−20 kg × 8", "5.25 km · 25:00"), warm-ups and
+  drops lettered and working sets numbered as the workout numbers them; a tap opens the
+  workout's own sheet (`showSessionDetail`).
+- **How to:** the demo frames and steps (`ExerciseDemo`, open while the lifter is new to it),
+  the starter exercises' form tips (P5's `FormCues`, as a list), then everything the details
+  sheet held: single side, notes (the 600 ms autosave, the save on close, the failure snackbar
+  once the screen is gone: the sheet's code moved as it was), Volume (above) and the machine
+  photo with its permission explanations.
+- **Ways in:** the library's row and the picker's ⓘ (H17) open Summary; Trends' record rows open
+  it and chart the lift for when the lifter comes back (before, a row only charted it), and a
+  Beginner's Best sets rows open it too; in a workout, the card's name opens Summary and the
+  thumbnail How to (H18: "the thumbnail keeps opening the machine photo"); the builder card's
+  thumbnail and notes line and the workout notes sheet's "Single side and machine photo" open
+  How to.
+- **Judgement call: the sheet's setup became the How to tab, not a fourth tab.** H18 has three
+  tabs, and the setup is how this lifter does the exercise; the tab keeps the sheet's order
+  (demo, single side, notes, photo), so the in-workout use is as before, a screen instead of a
+  sheet. `showExerciseDetails` stays as the one entry for setup (`exercise_details_sheet.dart`
+  is now that function and `ExerciseNameLink`), so the session card, the notes sheet and the
+  builder card needed no edit. The sheet widget itself is gone: nothing needs it.
+- **The card's one-line hook:** `Text(item.exercise.name,` became
+  `ExerciseNameLink(item.exercise,` with `Text`'s other arguments as they were. The tap is
+  pointer-only (`excludeFromSemantics`): the name is a line tall, under the 48 dp minimum, and
+  the thumbnail beside it is the labelled 48 dp button to the same screen.
+- **Beginners (strengthCharts off) see no estimated maxes:** no e1RM chip or record and no
+  estimate rows, matching Trends' simple charts (roadmap §4.3); every set done still shows.
+- **Range default:** 3M (Hevy's), or All when nothing was done in 3 months, so the chart never
+  opens empty on a lift last trained in spring.
+- Left out (hevy-reference §7.5): the Leaderboard tab, Strength level, sharing.
+
+**Hard sets per muscle (logging.md §19, H20: free).**
+- `StatsService.weeklyHardSets`, `averageHardSets`, `hardSetShares`, `isHardSet`, the band
+  `hardSetBand` (10–20) and `lib/models/muscle.dart` (the 17 dataset muscles in §19.2's 14
+  buckets, and the coarse fallbacks Legs (unspecified), Arms (unspecified) and Other). A hard
+  set is a working or failure set, unrated or at RPE 6 or more, of an exercise that isn't
+  cardio (a hold counts); a single-side pair once, hard if either side is; primary +1,
+  secondary +0.5, once per bucket (lats primary with middle back secondary is Back +1); an
+  exercise without muscle data counts 1 toward its group's bucket. A week is seven days from
+  its first midnight (Settings' week start), so the week under way counts what is done so far;
+  the 4-week average is of the 4 full weeks before it.
+- **Trends › Overview's muscle card** (behind `strengthCharts`, so Beginners keep P5a's simple
+  charts): "Hard sets per muscle" by default, This week / Last week / 4-week avg
+  (`GlassSegmented`, the app's `SegmentedButton`), the muscle map shaded by that week (solid
+  from 10 sets, striped below, a legend), and a bar per muscle on `HorizontalBars`, which gained
+  the shaded band with both ends marked over the bar, a status line ("Below range", "In range",
+  "Above range") and a spoken label per row ("Chest: 12 hard sets, in range"). All 14 muscles
+  are listed, a muscle without sets too; the fallbacks only with sets. "Weight" toggles back to
+  the weight lifted by muscle group (§19.3: kg as a toggle), now by the volume rules. The
+  caption says the band is commonly cited general guidance, not a prescription; it doesn't
+  move by level yet (flagged: the levels design may change it).
+- The dashboard still pairs the weekly chart with this card; the weekly chart grows its bars
+  to the card's height (`SimpleBarChart.fill`, as `SparkLine.fill`).
+
+**The muscle map (`lib/widgets/muscle_map.dart`).** A front and a back figure drawn by a
+`CustomPainter` from simple shapes (ellipses, rounded boxes, polygons; not an anatomy chart),
+every one of the 17 muscles on one view or both. Marks differ in pattern, not only colour:
+solid, or diagonal stripes with an edge, and `MuscleMapLegend` names them. The map is one
+semantics node whose label lists the muscles in words; the drawing is excluded. Colours
+(`MuscleMapColors`): the figure is the card with a 6% ink veil (opaque, so ratios are fixed),
+the edge `controlBorder`, the mark `accentLarge`; a test holds the mark and the edge at 3:1 or
+more on the figure and the card in all six palettes (WCAG 1.4.11), and the labels at 4.5:1.
+
+**Shared pieces.** `ChartRange` (3M / 1Y / All) and `chartPositions` moved from Measures to
+`charts.dart` for the detail's chart (Measures' `BodyRange` is now `ChartRange`).
+`HorizontalBars` stacks the label and value over a full-width bar above 130% text, where its
+78 dp label column broke words. The detail's and Trends' tab bars scroll at large text: at
+200% on a 360 dp phone three fixed tabs clipped to "Summ…" and "Overv…" (Trends' was so before
+this chunk).
+
+**Tests added:**
+- `test/services/stats/volume_rules_test.dart` (§17.6): pull-ups with and without a body
+  weight, push-ups' 65%, a 0-share bodyweight move, assisted (and never below 0), `load_count`
+  2, warm-ups 0 and drops counted, holds and runs none, unknown exercises as logged, the
+  timeline by day (before, between, the same day, after, the profile fallback, no day), totals
+  per workout day, a deleted workout, the switch off, the rule's words.
+- `test/services/stats/hard_sets_test.dart` (§19.4): secondary 0.5, a bucket once, warm-ups,
+  drops and RPE below 6 out, cardio out and holds in, a single-side pair once, two cards of one
+  exercise, the coarse fallbacks, a partial current week and week starts, Recently deleted, the
+  4-week average, the muscle model.
+- `test/services/stats/exercise_stats_test.dart` (§18.3): "at least r reps" never going up,
+  rows 13–20 from high-rep sets, estimates only in empty rows and capped, warm-ups and drops
+  out, other exercises and deleted workouts out, no estimates without a weighted set; series,
+  metrics, records and ties; bodyweight and cardio stats; formatting.
+- `test/screens/exercise_detail_screen_test.dart`: the four ways in (library row, picker ⓘ with
+  its holder, Trends records and a Beginner's Best sets, the card's name and thumbnail), the
+  route; the map in words, the chart's chips, 3M / 1Y / All and an All default, records and the
+  explainer, Set records on screen, a Beginner's view, bodyweight chips and volume; History
+  (newest first, numbering, a single-side pair under one number, a set by tracking);
+  How to's per-dumbbell switch (stored, volume doubled), the library share and the custom
+  chips, the switch-off line; a deleted exercise; the guidelines on every tab, 200% text on
+  Android and iOS, contrast in every palette.
+- `test/screens/trends_hard_sets_test.dart`: this week (the map's shades and words, the bars'
+  band, statuses and spoken rows), last week and the average, the Weight toggle, free and a
+  Beginner's Trends.
+- `test/screens/bodyweight_volume_test.dart`: Home, History's tile and week line and Trends
+  with a weigh-in, a corrected weigh-in, none, and Settings' switch (stored, reloaded, off from
+  a preference).
+- `test/widgets/muscle_map_test.dart`: every muscle drawn, both shade mappings, the semantics,
+  solid versus striped painting, repaints, contrast in every palette dark and light.
+- `test/nav/routes_test.dart` (+1): `/exercise`.
+
+**Tests changed:** `exercise_details_sheet_test` drives the How to tab (finders on the screen,
+closing it with Back); `exercise_library_view_test` finds the star and the preview on the
+screen; `workout_in_shell_test` finds the shell under the screen (`skipOffstage: false`);
+`trends_screen_test` (a record row opens the detail, then charts its lift; the muscle card's
+title) and `trends_level_test` (the new default title); `backup_service_test`'s portable
+preferences hold the new switch; `guidelines_test`'s scroll helper allows 14 pages (Settings at
+360 dp and 130% grew past 10 with the switch).
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2549 passed, 0 failed (p8c1's 2446
+plus the 103 above). The new and changed stats, detail, Trends and map tests also pass under
+`TZ=Africa/Cairo` and `TZ=America/New_York`. `DemoSeeder` (`demo_seeder_test`) and
+`test/layout_test.dart` pass. The detail's three tabs, Trends' hard-sets card and the map were
+looked at in dark and light, at 100% and at 200% on a 360 dp phone, from a throwaway render
+(not kept); that look found the clipped tabs and the broken bar labels fixed above. Not run on
+a phone: manual-steps.md, "P8 (part 2, chunk p8c2)".
+
+## P8 (part 2), review fixes (two adversarial reviews of p8c1 and p8c2)
+
+Sixteen findings. Each was checked against the code; what was real is fixed with a test, and
+what this slice can't do (the files P5b is merging, the frozen schema) is recorded with where
+it goes. Still no schema change, no dependency, no `ProGate`.
+
+**Fixed:**
+- **Hard sets are RPE 7 or harder, not 6** (`StatsService.hardSetMinRpe`). Roadmap E33 ("hard
+  sets = RPE ≥ 7 or null") and levels.md §9.6 say 7; logging.md §19.1's 6 is the design doc's,
+  and the roadmap wins (IMPLEMENTATION.md). RPE 6 and 6.5 (4 and 3.5 in reserve) no longer
+  count; unrated sets still do. Trends' caption says "RPE 7 or harder".
+- **The custom exercise form's optional Main muscle** (logging.md §13.2, §19.2):
+  `MainMuscleField` (the 17 dataset muscles A–Z, or "Not set") on New exercise and Edit….
+  `LibraryStore.addCustom(mainMuscle:)` writes it as `primary_muscles`;
+  `updateCustom(mainMuscle:, clearMainMuscle:)` replaces or clears the primary muscles (the
+  secondary ones stay) and writes only when the lifter changed it (an imported exercise with
+  several primaries keeps them untouched). `ExerciseRepository.updateCustom` gained
+  `primaryMuscles` (empty is NULL, as `Exercise.toMap`). Such an exercise counts in its
+  muscle's hard-set bucket, not "Legs (unspecified)", and its Summary shows the map.
+  **Deferred: the form's Tracking field** (§13.2's `SegmentedButton`) waits for the
+  tracking-UI slice: until the workout's table logs by tracking (the hold timer, "Added" and
+  "Assistance" columns), a custom exercise made "Time" or "Assisted" would log weight × reps
+  under the wrong heading. The 0 / 50 / 65 / 100% chips stay on custom bodyweight and assisted
+  exercises (imported ones today).
+- **Trends' 1RM chart and Personal records list only lifts with an estimated 1RM** (logging.md
+  §17.5): weight × reps exercises with a set above 0 kg (`TrendsData.liftRecords`). A pull-up at
+  body weight no longer lists as "0 kg est. 1RM" or charts nothing; bodyweight work, holds and
+  runs (whose "1RM" would be of added weight alone) are left out, as the detail's chips leave
+  out their e1RM. With only such lifts, Lifts says "No weighted lifts yet"; their records are
+  on each exercise's page. "Best sets" (a Beginner's) keeps every exercise.
+- **Summary leads with the demo frames** (H18's "demo image"): `ExerciseDemo(showSteps:
+  false)` above the name when the exercise has frames; the steps stay on How to.
+- **Measures' weight card has §16.2's change over 30 days**, under the range's change, and
+  Trends' Body weight card says it the same way (`BodyStore.recentChange`, `RecentChange`,
+  `recentChangeText`). The latest weigh-in is compared with the one nearest 30 days back,
+  either side; the text says "in 30 days" only when that one is within a calendar day of it,
+  and its real day otherwise ("−5 kg since Jan 1, 2025"). That fixes Trends' card, which said
+  "in 30 days" of a change over a year and "Your first weigh-in" with two weigh-ins when the
+  latest was over 30 days old: now "Your first weigh-in" only with one, and "No weigh-in in
+  the last 30 days" when none is recent. The line is left out when it would repeat the
+  range's.
+- **"Weight lifted by muscle group"'s caption** says the body weight counts where it is the
+  load, as the weekly chart's does (both use the volume rules).
+- **Set records of bodyweight work have no estimates** (`StatsService.repMaxTable(estimates:)`,
+  off unless weight × reps): Epley on the added weight alone made 5 reps at +20 kg into "20
+  reps at +14 kg" and a row at body weight into "about 20 reps within reach". Only the rows
+  done show.
+- **No Repeat workout from inside a workout.** The detail's History opens the workout's sheet,
+  and in a workout (the card's name) its Repeat workout pushed a second workout screen over
+  the first, which `LiveWorkout` (one screen at a time) can't follow. The sheet leaves the
+  button out while a workout's screen is up (`LiveWorkout.onScreen`); Save as routine stays.
+  The guard is in the sheet (`session_tile.dart`), so no session file changed.
+- **Measures' "Delete entry" is on the row a screen reader focuses**: `GlassPanel` gained
+  `customSemanticsActions`, put on its own button node; the old wrapper's action merged into
+  an unlabelled parent.
+- **"4-week avg" averages the weeks the lifter has trained in** (`StatsService.averageWeeks`:
+  of the 4 full weeks before this one, those ending after the first workout, at least 1). A
+  lifter who started last week sees last week's sets, with "Last week only: your one full week
+  so far." under the choice and the map read as such; the segment keeps its name.
+- **DemoSeeder:** Pull Day ends with three sets of the library's Pull-ups (`fedb-Pullups`,
+  bodyweight at 1.0) at body weight, 6 reps the first fortnight to 9 the last, with no random
+  calls, so every other demo number is as before. History, Home and Trends count the weigh-in
+  of each Pull Day, and the pull-ups' page shows bodyweight chips and records. (Skipped when
+  the library isn't loaded, as the lunges are.)
+
+**Not fixed here (recorded; manual-steps.md, "P8 (part 2, review fixes)"):**
+- **The workout's own volume and the summary's** (`ActiveSessionController.totalVolume`,
+  `WorkoutSummary`) are P5b's files (the computed task's parallel-work rule); the two lines and
+  a test with pull-ups are listed for right after the P5b merge.
+- **§17.5's effective-load records** stay a deviation for the owner to confirm: the workout's
+  PR toast lives in the controller P5b is changing, and records that moved with each weigh-in
+  would disagree with it. Hevy, too, gives bodyweight work reps records and added weight.
+- **The measurement–photo link in Hive** (`measurementIds`) breaks roadmap §7.4's "nothing
+  relational" and logging.md §20.5. The schema is frozen here (P9's v7 is parked); the move is
+  listed as a v7 item: a nullable `body_measurements.photo_id` and a data step that copies the
+  links out of the box.
+- **Hevy's ghost overlay** needs the `camera` plugin (a custom camera, H21), a dependency this
+  slice can't add without the owner. It is listed for the last P8 slice (Health and Live
+  Activity, which also add native permissions), or for roadmap §8's unscheduled list if the
+  owner declines `camera`.
+
+**Tests added:** `custom_exercise_test` (a main muscle stored, changed, cleared, kept by a
+rename, the secondary muscles kept, its hard-set bucket); `exercise_library_test` (the new form's
+Main muscle, the detail's map, Edit… changing and clearing it); `trends_screen_test` (bodyweight
+work out of the picker and the records, "No weighted lifts yet"); `exercise_stats_test`
+(bodyweight set records only of rows done); `exercise_detail_screen_test` (Summary's demo above
+the name, no steps there; no Repeat workout from a workout, one workout screen); `body_screen_test`
+(the Delete action on each row's own node with two rows; the 30-day line in Measures; the
+four cases on Trends' card and Measures); `body_store_test` (`recentChange`); `hard_sets_test`
+(RPE 6 and 6.5 out, 7 in; a history shorter than 4 weeks); `trends_hard_sets_test` (the short
+average and its note, then 4 weeks); `demo_seeder_test` (the pull-ups and their volume).
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2561 passed, 0 failed (p8c2's 2549
+plus the 12 above). The new and changed body, Trends, hard-set, detail and demo tests also pass
+under `TZ=America/New_York` and `TZ=Africa/Cairo`. `DemoSeeder` (`demo_seeder_test`) and
+`test/layout_test.dart` pass. Nothing committed.
+
+## P8 (part 2), verification (final verifier)
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2561 passed, 0 failed.
+`flutter build apk --debug` and `flutter build ios --simulator --debug --no-codesign` both
+succeed.
+
+**On the iPhone Air simulator (iOS 26.5, region Egypt, so the week starts on Saturday)**, a
+`DEMO_DATA=true` build installed with `xcrun simctl`, then new
+`integration_test/p8ui_flow_test.dart` (`--dart-define=DEMO_DATA=true`, plus
+`P8UI_SHOTS=true` to pause for screenshots: it prints "P8UI SHOT <name>" and "P8UI MODE
+<dark|light>", and a host-side watcher sets the simulator's appearance, takes the screenshot
+and answers through `Documents/p8ui_shots`) walks, in dark and then light mode, 7 steps each,
+all passing: the drawer's Measures (the demo weigh-ins charted over 3M with "−1.3 kg since Aug
+29" and the 30-day line, the waist chip); Log measurement (the photo row, since the test adds
+two drawn progress photos; closed unsaved, nothing logged); Settings' "Body weight 81.1 kg ·
+Oct 10" row with Log and "Count body weight in volume" on, the row opening Measures; Progress
+photos › Compare (pick two, "40 days apart · −1.3 kg body weight", each photo's nearest
+weigh-in, then the slider); Barbell Bench Press from Routines › Exercises (the `/exercise`
+route; Summary's demo, muscle map in both marks, the chart and its five chips, Personal
+records, Set records to 20 with the estimates from 7 reps, History numbered with warm-ups
+lettered, How to); Pull-ups by the named route (bodyweight chips and records, no e1RM); and
+Trends › Overview's Hard sets per muscle (This week empty on a Saturday, as it should be with
+a Saturday week start; Last week's map and bars with their statuses; the Body weight card).
+The photos it adds are deleted and the theme put back. Screenshots in `docs/devices/p8ui/`
+(`dark_00`–`dark_21`, `light_01`–`light_21`), each looked over: no clipping, overflow or
+unreadable text. The simulator was shut down afterwards (`flutter test` uninstalls the app).
+
+**Not on the device:** the workout's own total and the summary's volume still count reps ×
+weight (P5b's files, as recorded above); VoiceOver itself, and Android (the APK builds; the
+widget tests cover Android's floating button and Back).
+
+## Merge: main into p8ui
+
+`main` at `6530ca0` (`merged-p5b`: P5b's progression, calibration, Replace exercise, form cues,
+"Next time" and level-up card, with its merge of P8's data and P7 part 1, merged into `main` on
+top of P7 part 2) into `p8ui` (`94e7975`: P8 part 2, Measures, the exercise detail and records,
+bodyweight volume, hard sets and the muscle map, on `merged-p7r2`). Their shared base is
+`4dd625e` (`merged-p7r2`). Each side was verified alone. The work below is where they meet: P8's
+volume rules in P5b's workout and summary, P8's exercise page beside P5b's card, and one rule for
+the working sets both read.
+
+**Conflicts (four), both sides kept in each.**
+- **This log:** P5b's sections first, by commit time (its six, committed 10 Oct 14:55, then
+  "Merge: main into p5b" and its review, 19:33, merged into `main` at 19:36), then P8 part 2's
+  four (committed 21:12), then this entry. Every line of both parents is kept (checked with a
+  script).
+- **`manual-steps.md`:** the same order (P5b's lists, its two merge lists, then P8 part 2's
+  three), then this merge's list. P8's two "for the P5b merge" items are marked done, with what
+  was done.
+- **`lib/app_routes.dart`:** the route table's doc: P5b's `library` row with its single-pick
+  arguments (`single`, `title`, `action`) and P8's `exerciseDetail` row. The code merged by
+  itself (the library route reads the single-pick arguments, `/exercise` is in the table).
+- **`test/db/demo_seeder_test.dart`:** both sides' imports (P5b's `session_planner.dart`, P8's
+  `volume_rules.dart` and `stats_service.dart`).
+
+**Compiled on neither side's terms: two `formatDistance`s.** P5b's merge review added one to
+`units.dart` (km or mi, one decimal, for the summary's replace of a run) and P8 part 2 another
+(two decimals, metres under 1 km, for the exercise page's runs and records). The merged file
+declared it twice. One is kept: P8's, since a run's record of 5.25 km shouldn't read 5.3 and a
+replace of 800 m shouldn't read "0.8 km". P5b's use is unchanged ("5 km in 25:30" still reads
+so), and its private `_metersPerMile` gave way to the public `metersPerMile`.
+`distance_format_test` keeps both its tests (km with kg, mi with lb, the same unit as CSV) with
+the joined rule's numbers: 5000 m in lb is "3.11 mi" where it was "3.1 mi", and 5250 m and 800 m
+are added.
+
+**One volume in the workout, its summary, History, Home and Trends (P8's deferred item,
+logging.md §17.4).** P8 part 2 counted bodyweight work at the body weight of the day, assisted
+work as that weight less the help and a weight per dumbbell twice in Home, History and Trends,
+and left the two P5b files: the workout still counted reps × weight, so 5 pull-ups with a 5 kg
+belt were "25 kg" in the workout and "375 kg" in History.
+- **`ActiveSessionController.volumeRules`** (`VolumeRules.plain` until a screen sets it):
+  `totalVolume` counts the logged sets by it, the body weight taken on the workout's start day,
+  which is the date it is saved under, so the summary and History weigh it on the same day. The
+  workout screen sets it at the top of its `build` from `context.watchVolumeRules()`, so the
+  header's "1 set, 375 kg" and the finish dialog's "… lifted in total" follow a weigh-in, the
+  library (the per-dumbbell switch on the exercise page's How to) and Settings' switch.
+  Judgement call: a field the screen keeps rather than a `totalVolume(rules)` method. The
+  controller already takes the screen's library through `resolveExercise`, and every caller and
+  test that reads `totalVolume` keeps its meaning (without a screen it is reps × weight, which
+  P3 to P5b's controller tests assert). `SessionExercise.countedVolume` stays the logged reps ×
+  weight, as its doc now says; nothing on screen reads it.
+- **`WorkoutSummary.build(rules:)`:** `volume` on the workout's day and `previousVolume` on the
+  last workout of the routine's own day, so "+X% vs last time" compares like with like when the
+  lifter's weight moved between them. The summary screen passes `context.readVolumeRules()`
+  (new beside `watchVolumeRules`, read once without listening) when it opens, as it works out
+  its score once.
+- Records stay on the weight logged (P8's §17.5 deviation, unchanged), so the workout's PR
+  toast, the summary's records and the exercise page still agree with each other.
+
+**The card's name beside P5b's card (H18).** P8's one-line hook (`ExerciseNameLink` on the
+header's first line) merged as it was beside P5b's second line (the suggestion chip, the rest
+row) and its ⋮ sheet (More tips, Replace exercise). Nothing shares a tap. The name's gesture is
+on the name's `Text` alone. Use, Undo and the chip's words (Why?) are their own 48 dp buttons on
+the second line. The cue line has nothing to tap. "More tips" › "See how it's done" and the
+"First time? See how it's done" banner open the page on How to (P8's `showExerciseDetails`). The
+swap sheet's rows pick, and their picture has no tap of its own. Its "Search all exercises"
+library keeps P8's split in pick mode: a row tap picks (one at a time in P5b's single mode), the
+ⓘ opens the page. After Replace in place the name opens the new exercise (`item.exercise`). On a
+card a switch after sets closed, it opens the exercise that card kept. `session_layout_test`'s
+§7.6 budgets pass unchanged (the name is the same `Text` in the same place).
+
+**The exercise page's Summary shows "Next time" (the optional item, done).** For each routine
+with the exercise (its first item there), `SessionPlanner.load` (the read a workout starts with)
+gives the next workout's suggestion. The section lists those read from history, named by the
+routine, in the summary's row ("Leg Day", "105 kg × 5 · +5 kg", "Last time 3 × 5 at 100 kg:
+every rep. Next is 105 kg."), after Personal records. `NextTimeList` gained `titleOf` and
+`today` (false here, so a reason reads "Last time", not "Today"); the summary is unchanged.
+Left out: a first time (calibration and "pick a weight" say nothing about this page), a rule of
+none, an Intermediate's own routine before they opt in (it appears when they do), an item
+planned by time or by a set plan (no plan, as P5b's merge decided), and over a workout (the
+card's name, the picker), where the next workout is the one under way and its card already
+shows the suggestion. A failed read leaves the section out. It is read again when the history,
+the routines' items or the training settings change. Rejected: one rule line per exercise. The
+rule is a routine item's, and the same exercise can move by Linear in a program and by Rep range
+in the lifter's own routine.
+
+**Working sets: one rule for the score, progression, records and hard sets.** P5b reads working
+sets as `SetType.countsTowardTarget` (normal and failure). P8's hard sets (`countsAsHardSet`)
+and records (`countsForPr`) listed the same two types separately. They are now defined as
+`countsTowardTarget`, so the rule can't drift: warm-ups and drop sets never count (§19.1,
+§18.3), failure sets do. The policy table in `models_test` passes unchanged. Kept as they were,
+both on purpose: a single-side set with one side logged counts once in hard sets (§19.1's "a
+pair once", as `StatsService.setCount` counts it), while progression reads it as half a set
+(P5b, neutral for the weight), and hard sets' RPE floor stays 7 (P8's review, an owner item in
+`manual-steps.md`). P5b's simple Easy / Good / Hard ratings are not an RPE for either.
+
+**Tests changed (none deleted):**
+- `active_session_level_test`'s form-cue test: "See how it's done" and the "First time?"
+  banner opened P5b's details sheet over the workout (3 × "Leg Press" on screen). Since P8 they
+  open the exercise page on How to, a route over the workout. The test now checks the page, its
+  How to tab and the workout's card and dock under it (offstage), then Back.
+- `distance_format_test`: the joined rule's numbers (above).
+- `integration_test/demo_script_test.dart`'s "Exercise details" step. It tapped Romanian
+  Deadlift in the library and waited for the details sheet's how-to `ExpansionTile`, with the
+  sheet's star and the row's both on screen. P8 part 2 made that tap open the exercise's page,
+  and its verifier didn't run this test, so the step failed on the merged tree, from P8's side
+  alone. The step now waits for the page, opens How to (where `ExerciseDemo`'s how-to
+  `ExpansionTile` is), stars and unstars from the page's bar, and counts both stars with the
+  library's offstage under it. Back closes the page. The lecture concepts it shows are the
+  same.
+
+**Tests added (15):**
+- `test/screens/volume_everywhere_test.dart` (4): a bodyweight (pull-ups, 70 kg weigh-in, +5 kg:
+  375), an assisted (30 kg of help: 200) and a per-dumbbell (15 kg × 10 × 2: 300) workout, each
+  logged through the app. The header, the finish dialog, the summary's Volume, History's tile
+  and week line, Home's week and Trends' total show the same number, never the reps × weight
+  one. Plus a weigh-in logged mid-workout moving the header's total. With the two wirings taken
+  out, all four fail.
+- `test/services/active_session_volume_test.dart` (1): the controller's total by the rules
+  (bodyweight, assisted, per dumbbell, a warm-up), the body weight of the workout's day and not
+  a later weigh-in, equal to `StatsService.totalVolume` for the same sets, Settings' switch off,
+  and reps × weight without a screen.
+- `test/services/workout_summary_test.dart` (+1): `volume` and `previousVolume` by the rules,
+  each on its own day's weigh-in, and plain without them.
+- `test/screens/card_name_detail_merge_test.dart` (3): an Intermediate's "Try … · Use". The name
+  opens the page on Summary, held by the workout, and leaves the suggestion waiting. Use opens
+  no page, and Why? opens its sheet. A Beginner's applied chip, cue line, More tips and Replace
+  exercise each open their own thing. After Replace in place, and after a set, each card's name
+  opens the exercise it shows.
+- `test/services/working_set_rules_test.dart` (2): the three policies are the same set types.
+  One workout with a warm-up, a working set, a failure set and a drop: the score, progression,
+  hard sets, records and Set records all read the same two sets.
+- `test/screens/exercise_detail_screen_test.dart` (+4, "Summary: Next time"): a program rule's
+  row, its words and its spoken label; an Intermediate's own routine before and after opting
+  in; no section for no routine, rule none or a never-done exercise; 200% text at 360 × 640.
+
+**The integration tests, on the iPhone Air simulator (iOS 26.5, 420 × 912 dp; booted for these
+runs and shut down after; the iPhone 17 Pro, already booted, was left alone)**, each on a fresh
+install, all passing on the merged tree:
+- `p8ui_flow_test` (`DEMO_DATA=true`): all 14 steps (7 in dark, 7 in light). The bench's page
+  from the library now also shows P5b's "Next time" for Push Day.
+- `p5b_flow_test` (`DEMO_DATA=true`): all 20 steps, P8's demo pull-ups on Pull Day included.
+- `demo_script_test` (`DEMO_DATA=true`): all 21 steps, after the step above. Before it, the
+  "Exercise details" step timed out waiting for the sheet's `ExpansionTile`.
+- `onboarding_flow_test` (no demo data): all 11 steps.
+Not run: screenshots, device builds, `p7_rest_flow_test`, `rest_flow_test`, `p7b_folders_files_flow_test`
+and `session_perf_test` (none of their screens changed, beyond the header's total).
+
+**Checked.** After resolving the conflicts and joining `formatDistance`, before the rest:
+`flutter analyze` no issues, `flutter test` 2828 tests, 2827 passed, 1 failed (the level test's
+"its details, over the workout", above). After: `flutter pub get`, then `flutter analyze`: no
+issues. `flutter test`: 2843 passed, 0 failed, 0 skipped (the 2828 plus the 15 above). The new
+and changed tests also pass under `TZ=America/New_York` and `TZ=Africa/Cairo`. `DemoSeeder`
+(`demo_seeder_test`) and `test/layout_test.dart` pass. Nothing committed; the merge is left
+staged for the orchestrator.
+
+## Merge: main into p8ui, review fixes (two adversarial reviews of the merge, 6 findings)
+
+All six were confirmed in the code and fixed. None was rejected.
+
+**The exercise page's "Next time" (three findings).**
+- **Kept alive while it is scrolled away.** `_NextTimeSection` kept its read in its own State, a
+  direct child of the Summary's lazy `ListView`. Scrolled past the list's cache (to the end of
+  Set records, or back up to the chart), the State was disposed. Coming back rebuilt it empty:
+  it read the history again, and the section grew by its full height above whatever was on
+  screen. It now uses `AutomaticKeepAliveClientMixin`. Judgement call: the mixin rather than
+  lifting the future into `_SummaryTabState`, which would rebuild the whole Summary (chart,
+  records) on every routine or training-settings change.
+- **No row for a routine with a workout under way.** Only "over the workout screen"
+  (`LiveWorkout.onScreen`) left the section out. So with Push Day minimised, or left open when
+  the app was closed, the page still listed "Push Day · 105 kg × 5", which is the suggestion of
+  the workout under way, not the one after it, and it changed once that workout was finished.
+  The routines of `HistoryStore.inProgress` and of the minimised workout
+  (`LiveWorkout.keptRoutineId`, new, for the moment before History has read it back) are left
+  out, and other routines with the exercise are still listed. The `onScreen` check stays for
+  the card's name and the picker.
+- **Read again when the exercise changes.** The re-read key held the history, the items and the
+  settings, not the exercise. Edit… on this page (Cable to Dumbbell) left "+5 kg" up where the
+  next workout would suggest "+2.5 kg". The key now holds what `ProgressionService` reads off
+  the exercise: equipment, `stepEquipment`, `isLowerBody`, its own step and its tracking. The
+  exercise's other fields (notes, favourite) don't trigger a read.
+
+**One rule each.**
+- **`SessionExercise.countedVolume` removed.** After the merge nothing read it, and it was a
+  second definition of an exercise's volume (reps × weight) beside `VolumeRules`, the one a
+  later per-card total would likely have picked up. This reverses the merge's "stays the logged
+  reps × weight". A per-exercise figure, if one is wanted, is
+  `volumeRules.totalKg(e.sets, on: …)` on the controller. `SetEntry.countedVolume` stays,
+  because it is `VolumeRules`' fallback for an exercise missing from the library.
+- **`calendarDaysBetween` everywhere.** `ProgressionService._daysBetween` (the break's days) and
+  `LevelAdvisor._days` (weeks trained) were private copies of `utils/date_grouping.dart`'s
+  DST-safe day count. Both are gone and the helper is called instead, as is `lastDoneLabel`'s
+  inline copy in the same file. Nothing behaves differently.
+- **`formatDistance` rounds before the 1 km line.** 999.5 m up to 1000 m read "1000 m". It now
+  rounds to whole metres first, so these read "1 km", and 999.4 m reads "999 m".
+
+**Tests added (4):** `exercise_detail_screen_test`'s "Summary: Next time" +3. The first opens Set
+records, scrolls to their end and to the top, then back. The section is kept (offstage), laid
+out on the first frame back, and the history read once (`recentSetsFor` counted). The second
+minimises a Lower A workout after a set, then ends it in memory so it is left open as after a
+kill, then finishes it. Lower A is unlisted in the first two cases and listed after the finish,
+and Leg Day is listed throughout. The third changes a custom Cable row to Dumbbell, and
+"45 kg × 10 · +5 kg" becomes "42.5 kg × 10 · +2.5 kg". With each fix reverted, its test fails.
+`distance_format_test` +1 (999.6, 999.5, 999.4 and 1000 m).
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2847 passed, 0 failed, 0 skipped (the
+merge's 2843 plus the 4 above). The progression, level advisor, planner, exercise detail, date
+grouping and distance tests also pass under `TZ=Africa/Cairo` and `TZ=America/New_York`.
+Nothing committed, and the merge is left as it was for the orchestrator.
+
+## Merge: main into p8ui, verification (final verifier)
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 2847 passed, 0 failed, 0 skipped
+(the review fixes' count). `flutter build apk --debug` and `flutter build ios --simulator
+--debug --no-codesign` succeed (Flutter 3.47.6).
+
+**On the iPhone Air simulator (iOS 26.5, region en_EG; booted for these runs and shut down
+after; the iPhone 17 Pro and 17 Pro Max were left alone)**, each on a fresh install, all passing:
+- `integration_test/p8ui_flow_test.dart` (`DEMO_DATA=true`, `P8UI_SHOTS=true`): all 14 steps
+  (7 in dark, 7 in light). The bench's page from the library shows "Next time" for Push Day
+  ("95 kg × 7 · +1 rep a set") after Personal records, and Pull-ups' page "Pull Day · 3 × 9".
+- `integration_test/p5b_flow_test.dart` (`DEMO_DATA=true`, `P5B_SHOTS=true`): all 20 steps.
+- `integration_test/demo_script_test.dart` (`DEMO_DATA=true`): all 21 steps, the "Exercise
+  details" step on the exercise page.
+- A throwaway test (not kept in the repo) for what only the merge does, 7 steps: Pull Day,
+  two sets of Pullups at body weight (0 kg × 9, 9) with the demo's 81.1 kg weigh-in. The
+  header read "2 sets, 1.5k kg" (1459.8 kg, where reps × weight alone is 0), and so did the
+  finish dialog ("2 sets, 1.5k kg lifted in total."), the summary's Volume (1.5k), History's
+  tile (1.5k kg) and its week line ("1 workout · 1.5k kg"). The card's name opened Pullups'
+  page on Summary with no "Next time" over the workout, and the thumbnail opened How to.
+  Then Push Day, one bench set, minimised: the bench's page from the library had no "Next
+  time" section (Push Day is the bench's only routine). After Push Day was finished, the
+  page listed "Push Day · 95 kg × 6 · Same weight" ("Last time was 1 of 4 sets").
+
+Trends' "No hard sets this week yet" on the demo data is the simulator's region: en_EG's week
+starts on Saturday, so this week began today. P8's own screenshots (`docs/devices/p8ui/`) show
+the same, and Last week is filled.
+
+The screenshots are in `docs/devices/merge-p8ui/`, in dark and light: `p8ui_01`–`p8ui_21`
+(Measures, the sheet, Settings, Compare, the exercise page, Trends), `p5b_01`–`p5b_30` (the
+chip, swaps, cues, calibration, the summary's "Next time", the level-up card) and
+`merge_01`–`merge_09` (the throwaway test's states). Each was looked over, and none showed
+overflow, clipped text or poor contrast. Nothing needed a fix. Nothing committed; the merge is
+left as it was for the orchestrator.
+
 ---
 
 ## UX round 1, chunk ux1a-programs-routines: programs and routines management
@@ -9794,3 +10501,359 @@ this order".
 
 **Not run here:** `reorder_perf_test` in profile mode (a phone's frame times are the measure;
 manual-steps.md), and the other integration tests.
+
+---
+
+## Merge: main into ux1
+
+`main` at `20983c5` (`merged-p8ui`: P8 part 2, Measures and `BodyStore`, photo Compare, the
+exercise page (H18) in place of the details sheet, volume by the rules everywhere, hard sets per
+muscle and the muscle map, with its merge of P5b) into `ux1` (`4f0ddc5`: UX round 1, the program
+editor, program and routine rename and delete with exact Undo, `showUndoSnack`, `showRenameSheet`,
+the X on every sheet through `showGlassSheet`, the builder's top Add exercise,
+`ExerciseReorderHost`, `ExerciseThumb` with the muscle pictogram, media-agnostic `DemoMedia` and
+the pack manifest). Their shared base is `6530ca0` (`merged-p5b`). Each side was verified alone;
+below is where they meet.
+
+**Conflicts (nine), both sides kept in each.**
+- **This log:** P8 part 2's sections first, by commit time (its four, committed 10 Oct 21:12, then
+  "Merge: main into p8ui", its review and its verification, merged into `main` at 22:56), then UX
+  round 1's five (committed 11 Oct 01:58), then this entry. Every line of both parents is kept
+  (checked with a script).
+- **`manual-steps.md`:** the same order (P8 part 2's three lists and its merge's two, then UX round
+  1's four and "Adding a licensed demo pack"), then this merge's list.
+- **`lib/app_routes.dart`:** the route table's doc has P8's `exerciseDetail` and `body` rows and UX
+  round 1's `routineBuilder` (with `name`) and `programEditor` rows; the helpers list names
+  `openProgramEditor`, `openBodyScreen` and `openExerciseDetail`. The table itself merged by itself.
+- **`progress_photos_screen.dart`:** both imports (UX's `undo_snack.dart`, P8's
+  `progress_photo_image.dart` and Compare). P8's public `openProgressPhoto` (the Measures row's
+  photo button opens it) replaces UX's private `_openPhoto`; UX's Delete with Undo and its
+  `kPhotoDeletedMessage` replace the base's confirm and its `kDeletePhotoMessage`, which P8 had kept
+  unchanged (it only moved the constant beside `openProgressPhoto`). The viewer keeps P8's weigh-in
+  line.
+- **`trends_screen.dart`:** one `exercises` field, P8's (`library.byId`: what hard sets read),
+  which UX's record-row thumbnails read too (an exercise gone from the library still gets its medal
+  or star); P8's `liftRecords` (lifts with an estimated 1RM) kept. `_PrRow` and `_BestSetRow` have
+  both sides: UX's `_RowThumb` lead and P8's tap that opens the exercise's page.
+- **`session_tile.dart`:** both imports (UX's `undo_snack.dart`, P8's `volume_context.dart`); the
+  rest merged by itself (UX's set Undo in the sheet and thumbnails by each name, P8's volume rules
+  and the Repeat workout guard).
+- **`exercise_demo.dart`:** UX's player (`DemoMedia`: a pack's animation or video, then the
+  frames) with P8's `showSteps` (Summary leads with the demo alone). The doc says both; the steps
+  now follow any demo, not only frames.
+- **`exercise_details_sheet.dart` (and its test):** P8's version, the thin module
+  (`showExerciseDetails` opens the page on How to; `ExerciseNameLink`). UX round 1's changes to the
+  sheet widget were moved onto the page's How to tab (below); the sheet widget stays gone. UX's
+  `offerClearedNoteUndo`, which the workout's notes sheet calls, moved to
+  `exercise_detail_screen.dart` and is re-exported here, so the notes sheet's import is unchanged.
+
+**The details sheet's UX round 1 work, on the How to tab.** P8 moved the sheet's content into the
+exercise page; UX round 1 had changed the sheet meanwhile:
+- **A note cleared** (closing the page with the notes emptied) says "Cleared the note for Back
+  Squat" with Undo once the save is done, as the sheet did.
+- **Remove photo and a replaced photo** are "make it real later", as in the sheet:
+  `LibraryStore.replacePhoto` takes it off and sets the old file aside, Undo is `restorePhoto`, the
+  commit `forgetPhoto`. The sheet showed its Undo in an `UndoBanner` because its barrier covered the
+  snackbars; a screen has none, so it is now `showUndoSnack` (one look, 5 s, a screen reader's
+  rules). **Judgement call:** the Undo is not a `ScreenUndo`, so it outlives the page: on the screen
+  underneath it still puts the photo back on the exercise (nothing is put into a screen that is
+  gone, unlike the builder's), and its file goes once the snackbar does (the sheet deleted it as it
+  closed). A new photo over one with an Undo up commits the older Undo, as the sheet's
+  `_commitPhoto` did: the next snackbar replaces it. *(Corrected by the review fixes below: that
+  held for a replace over a replace, not for a new photo after a Remove, which shows no snackbar;
+  the tab now takes the older Undo away itself.)*
+- The photo has an `errorBuilder` now (the box's "No photo yet"): its file can be set aside while
+  an image load of it is still pending, which surfaced as an image error in the adapted test.
+- **The ★'s top edge** (UX's review fix for the sheet's X) has no X to clash with on a screen; the
+  test now checks there is none over the bar and the ★ still takes the tap.
+
+**The How to tab plays `DemoMedia`.** `ExerciseDemo` is UX's media-agnostic player, so both tabs
+use it as merged. What decided whether a demo shows was still P8's `demoImages.isNotEmpty`, so an
+exercise a licensed pack covers without dataset photos (a custom exercise mapped in the manifest)
+showed none: Summary and How to now ask `DemoService.mediaFor(e)` (`hasDemoMedia`, the same list
+`ExerciseDemo` plays). Tested with a pack GIF for a custom exercise.
+
+**The X on every sheet P8 added.** Log measurement / Edit measurement (`showMeasurementSheet`) and
+its photo picker already went through `showGlassSheet`, so they have the X (tested: the picker over
+the sheet, each closed by its own). The exercise page's "How records are counted" (?) was an
+`AlertDialog`; it is a glass sheet now, with "Got it", as P5b's suggestion Why? and the app's other
+explainers are sheets. Compare's pick isn't a sheet (a mode of the grid, ended by its close button
+or Back), and the custom exercise ⋮ is a popup menu. `glass_sheet_test`'s audit of `lib/` (no
+`showModalBottomSheet`, `showBottomSheet`, `showCupertinoModalPopup`, `showCupertinoSheet`,
+`DraggableScrollableSheet` or `BottomSheet(` outside `glass_sheet.dart`) passes on the merged tree.
+Left as dialogs: confirms and permission explanations (questions and alerts, not sheets).
+
+**Every removal P8 added uses `showUndoSnack`.**
+- **A measurement deleted** (a swipe, the screen reader's Delete entry, the sheet's Delete entry):
+  `deleteMeasurementWithUndo` used its own `SnackBar` that stayed until dismissed; it is
+  `showUndoSnack` now ("put it back exactly": `BodyStore.restore` with the same id, so a photo's
+  link comes back). So it has the app's timing (5 s, no time-out with a screen reader), replaces
+  whatever snackbar shows, and says "Couldn't put the measurement back. Try again." when the Undo
+  fails, as every other removal's does.
+  This changes P8's "it persists until dismissed": UX round 1 made 5 s, or until dismissed with a
+  screen reader, the one rule, and the workout's set Undo P8 compared it with follows it too.
+- **A photo unlinked from a measurement** (Edit measurement › Remove photo › Save changes): the
+  save's snackbar is an Undo now, "Body weight saved. Its photo was unlinked.", which links it
+  again (`announceMeasurementSaved`, `MeasurementSheetResult.unlinkedPhotoId`); a link made since,
+  or a photo deleted since, wins. The sheet's own Remove photo is a draft (nothing is saved until
+  Save), so it has no Undo of its own.
+- **A progress photo deleted** keeps UX's Undo, which now also brings back P8's measurement links
+  (they are on the record). `ProgressPhotoStore.restore` drops a link that was moved to another
+  photo while the Undo showed, as a measurement has at most one photo.
+- A custom exercise deleted from the page's ⋮ is UX's hide-then-delete with Undo; the page closes,
+  as P8's did after its confirm. Not needed: `ScreenUndo` (no P8 screen puts an Undo back into
+  itself) and `UndoBannerSlot` (no P8 sheet removes anything).
+
+**Thumbnails where P8 lists exercises.**
+- **The exercise page's header** leads the name with `ExerciseThumb` (56 dp, left out of the
+  semantics as the name is beside it). **Judgement call:** with the demo right above it the header
+  shows the thumbnail only when it is the lifter's machine photo; otherwise it would be the demo's
+  first frame twice, one under the other. A custom exercise (no demo) shows its pictogram there, or
+  its machine photo.
+- **Trends' records and Best sets** have both sides (above). The **session tile**'s sheet has UX's
+  thumbnails beside P8's volume rules.
+- **Hard sets per muscle:** its rows are muscles, not exercises, so they lead with UX's pictogram
+  of the muscle (`MusclePictogram.muscles`, `PictogramView.ofBucket`), lit in the muscle group's
+  colour as a thumbnail lights it, seen from the side the map draws it on; `HorizontalBars` gained
+  `BarDatum.leading` (decorative: each row is still read as one sentence). 32 dp, the smallest size
+  the pictogram is drawn and tested at (24 dp was tried first: on the simulator its lit part was a
+  few pixels). Large text stacks the row with the figure beside the name (tested at 360 dp, 130% and
+  200%).
+
+**The muscle map and the pictogram share drawing code (UX's "one figure for both would be
+best").** `lib/widgets/figure_shapes.dart`: `FigureShape` (`FigureOval`, `FigureBox`,
+`FigurePoly`, `FigureLimb`), each in the figure's units and mirrored across the body, placed by a
+`FigureFrame`. The map's front and back (P8's private `_Oval`, `_Box`, `_Poly`) and the pictogram's
+parts (UX's inline ovals, boxes, polygons and stroked limbs, now `MusclePictogramPainter.shapesOf`)
+are both made of them, unchanged in shape. Both read muscles the same way: the pictogram's views are
+keyed by P8's `Muscle` and read `primaryMuscleList` (case and spaces as an import stores them), and
+the side it lights a muscle from is one the map draws it on (tested for all 17). **Rejected:** one
+figure for both. The pictogram is a 32–48 dp lifter holding its equipment, the map a 170–190 dp body
+chart of 17 regions; either drawing at the other's job loses (the map's regions are unreadable at
+32 dp, and the lifter has no lats-versus-middle-back or adductor regions). Their colours stay their
+own on purpose: the map marks in the accent with solid or striped (P8's contrast rule), the
+pictogram in the group's plate colour (UX's), the same colours Trends' weight-by-group bars use.
+
+**Up next of a new program (the open item of UX round 1's verification), option (a).** *Judgement
+call awaiting the owner (manual-steps.md, "Merge: main into ux1"): UX round 1's verification left it
+as a product call.*
+`NextWorkout.programDay(since:)` counts only workouts finished since the program's `startedAt`
+(`NextWorkout.resolve(programStartedAt:)`, passed by Home), so a program made of routines with
+history starts on its first day, in the order the lifter set, as the editor's "Up next goes in this
+order" and the start snackbar say. A workout started before the start and finished after it counts
+(it was done in the program). End program and its Undo, or Start again, keep `startedAt`, so the
+program carries on where it was. A starter program is unchanged (its days are new routines). The
+start snackbar now names the first day that has exercises, the one Home offers.
+
+**Fit after the merge (compiled, no longer fitting).**
+- `custom_exercise_actions.dart`'s comments said "the sheet" where the ⋮ now pops the page.
+- `exercise_reorder.dart`'s header long press and P8's `ExerciseNameLink` share the card's name: a
+  tap opens the page, a long press lifts the card (P8's name tap is a `GestureDetector` inside UX's
+  `ReorderGrip`; the gesture arena gives each its own). Tested together.
+- The detail's custom exercise Delete (P8's test expected UX's old confirm) now closes the page
+  with Undo.
+- **Two large-text overflows found by the merge's new 200% test** (360 × 640, the hard-sets rows):
+  Trends' weekly chart headline ("7.7k kg this week · 2 workouts", a baseline `Row`) overflowed by
+  48 dp, and History's week heading ("This week" beside "2 workouts · 7.7k kg", kept alive offstage
+  under Trends) had no room. Both predate the merge (the base has the same rows; the numbers only got
+  their volume rules from P8). At large text the words now go under the number and the totals under
+  the week's name (`_WeekHeading`); at normal sizes nothing moves.
+
+**Tests changed (none deleted):**
+- `test/widgets/exercise_details_sheet_test.dart` (conflicted): P8's adapted file (the How to tab)
+  with UX's tests adapted to it: a cleared note's Undo "once the screen closes"; the ★'s top edge
+  with no X over the bar; Remove photo, the 5 s commit and a replaced photo through the app's
+  snackbar (in place of the sheet's `UndoBanner`), the Undo now also shown working after the page
+  closes; scrolling the lazy How to list to its buttons; closing by the screen's own navigator.
+- `test/screens/exercise_detail_screen_test.dart`: a deleted custom exercise closes its page with
+  Undo (UX round 1's delete), deleted once the snackbar goes; "how records are counted" is a glass
+  sheet closed by its X.
+- `test/screens/program_editor_test.dart`: Home's rotation logs the program's days after it started
+  (they were backdated before it, which option (a) no longer counts).
+- `test/screens/home_level_test.dart`: the two starter-program rotations install the program three
+  days back (the helper's `ago:`), as their days' workouts are dated after that.
+- `test/screens/body_screen_test.dart`: the photo unlinked on Save has Undo (then stays unlinked once
+  the snackbar goes; a save that changes nothing about the photo just says it saved).
+- `integration_test/ux1_flow_test.dart`: Home's Up next is day 1 (Push Day, "workout 1 of 3"), and
+  the start snackbar says so (it accepted any of the three days).
+- `integration_test/p8ui_flow_test.dart`: Measures' swipe and Undo through the app's snackbar; Log
+  measurement closed by its X; the records explainer's sheet and X; the hard-sets rows'
+  pictograms; Trends › Lifts' record rows' thumbnails.
+
+**Tests added (24):**
+- `test/widgets/figure_shapes_test.dart` (9): the frame; each shape once or mirrored; sizes by the
+  frame; every pictogram part inside its square and symmetric; the pictogram's side for every muscle
+  is one the map draws; an exercise's muscles read as `primaryMuscleList`; every bucket's pictogram
+  and group; `MusclePictogram.muscles` painting every bucket in both themes with no equipment.
+- `test/screens/exercise_detail_screen_test.dart` (+3): no demo, the header's pictogram thumbnail,
+  read once; a library exercise's demo with no copy in the header, and a machine photo there; a pack
+  GIF for an exercise without frames on Summary (no steps) and How to, credited.
+- `test/screens/body_screen_test.dart` (+3): a deleted entry's snackbar is 5 s and the delete
+  stays; with a screen reader it stays and is a live region, and Undo works; a failed Undo says so.
+- `test/screens/program_editor_test.dart` (+1): a program of routines with history starts on its
+  first day after a drag (the snackbar and Home agree), moves on after a workout, and keeps its
+  place through End program and Undo.
+- `test/services/next_workout_test.dart` (+1): only workouts finished since the start count; one
+  started before and finished after does; without a start, all do.
+- `test/state/progress_photo_store_test.dart` (+1): a deleted photo's Undo brings its links back,
+  but not one moved to another photo meanwhile.
+- `test/widgets/glass_sheet_test.dart` (+1): Log measurement and its photo picker, each with its X.
+- `test/screens/trends_hard_sets_test.dart` (+1): each row's pictogram (its bucket's view, no
+  equipment, 32 dp), and the row still read as one sentence.
+- `test/screens/exercise_reorder_test.dart` (+1): the card's name: a tap opens the page, a long
+  press lifts the card and moves it.
+- `test/screens/trends_hard_sets_test.dart` (+2 more): the rows with their pictograms on a 360 dp
+  phone at 130% and 200% text, the figure beside the name, nothing overflowing.
+- `test/screens/bodyweight_volume_test.dart` (+1): at 200% on 360 dp History's week line under its
+  name and Trends' week total, nothing cut off.
+
+**Checked.** After resolving the nine conflicts, before the work above: `flutter pub get`, then
+`flutter analyze`: no issues; `flutter test`: 3011 tests (ux1's 2822 and `main`'s 2847, less the
+2658 they share from `merged-p5b`: every test of both sides), 3004 passed and 7 failed, each a
+meeting point adapted above (the program rotation in `program_editor_test` and twice in
+`home_level_test`, the detail's custom exercise Delete, the details sheet test's three photo Undo
+tests). After: `flutter analyze`: no issues. `flutter test`: 3035 passed, 0 failed, 0 skipped (the
+3011 and the 24 above). `DemoSeeder` (`demo_seeder_test`) and `test/layout_test.dart` pass.
+
+**The integration tests, on the iPhone Air simulator (iOS 26.5; booted for these runs and shut
+down after; the booted iPhone 17 Pro was left alone)**, each on a fresh install with
+`DEMO_DATA=true` and the shots flags, a host watcher taking the screenshots, setting dark and light
+and opening P7's files with `simctl openurl`; all passing on the final tree (each also passed once
+before the last fixes): `ux1_flow_test` 36 steps (18 in dark, 18 in light; Home's Up next "Ux Block
+· workout 1 of 3", Push Day, as Start program said), `p8ui_flow_test` 14 steps (Measures' swipe and
+Undo, the sheet's X, the records explainer, the rows' pictograms, the records' thumbnails),
+`demo_script_test` 21 steps, `p7b_folders_files_flow_test` 32 steps (the opened files included).
+The merge's own states, in dark and light, are in `docs/devices/merge-ux1/` (16 screenshots: the
+day-1 Up next, Measures' Undo, Log measurement with its X, the exercise page's Summary, explainer
+and How to, the hard-sets rows and Lifts' records), each looked over: no clipping, overflow or
+unreadable text. Not run: `reorder_perf_test` (profile mode on a phone, manual-steps.md),
+`p5b_flow_test`, `onboarding_flow_test`, `rest_flow_test`, `p7_rest_flow_test` and
+`session_perf_test` (none of their screens changed here), and device builds. Nothing committed;
+the merge is left for the orchestrator.
+
+## Merge: main into ux1, review fixes (two adversarial reviews of the merge, 11 findings)
+
+All eleven were confirmed in the code (three were the same defect found by both reviewers: the photo
+Undo, the Hips pictogram and the doubled demo) and fixed. None was rejected.
+
+**The How to tab's photo Undo dropped the sheet's `_commitPhoto` (two findings, one major).** The
+merge's entry above said a new photo "commits the older Undo: the next snackbar replaces it". That
+held for a replace over a replace, but a new photo after Remove photo replaces nothing, so no
+snackbar came: "Photo removed · Undo" stayed up (5 s, or for good with a screen reader), and its
+Undo put the old photo back and deleted the one just taken. The tab now keeps its photo Undo in a
+`ScreenUndo` and takes it away (`dismiss`, so its commit, `forgetPhoto`, runs) before a picked photo
+goes on and before a Remove, as the sheet did. **Judgement call:** `ScreenUndo` for its `show` and
+`dismiss` only, without `disposeLater`, so the Undo still outlives the page (the merge's call); the
+alternative, keeping the raw `ScaffoldFeatureController`, would need `ScreenUndo`'s care for a
+snackbar still queued or already going. **Also:** that Undo can outlive the page, and a new page
+for the same exercise doesn't know it, so `LibraryStore.restorePhoto` now takes `replacedBy` (what
+`replacePhoto` put on, null for a removal) and does nothing but forget the old file when the photo
+has changed since: the newer change wins, never deleting a photo put on later (the rule P8's
+unlinked-photo Undo follows).
+
+**Hips drawn as Glutes (two findings).** `PictogramView.ofMuscles` lights a list from its first
+muscle's side; Hips' members are abductors (lit from behind as the glutes) then adductors (front
+only), so the Hips row showed the Glutes row's back view. `ofBucket(hips)` is now the front with
+`PictogramPart.hips` lit, where the map draws both muscles. **Judgement call:** a special case for
+the one bucket that mixes sides, rather than "the side lighting most members" (a tie for Hips that
+would still need a rule), and abductors stay lit from behind for an exercise (a hip abduction's
+glute medius).
+
+**Two answers to "has a demo" (`hasDemoMedia` against `Exercise.hasDemo`).** The workout card's
+"First time? See how it's done" and its ⋮'s "See how it's done" still asked `Exercise.hasDemo`
+(dataset frames or steps), so an exercise only a licensed pack covers, whose page now plays the
+pack's demo, was never offered it in a workout. `hasDemoMedia` moved to `exercise_demo.dart` beside
+a new `hasHowTo` (steps, or what `DemoService.mediaFor` plays), which the How to tab and both
+workout entries use; `Exercise.hasDemo` is gone (a model can't see the pack).
+
+**A demo playing out of sight (two findings).** The page keeps every tab alive, and Summary and How
+to each have an `ExerciseDemo`; UX round 1's video looped from the moment it opened, so after a
+visit to How to two players decoded the same clip, one off screen. Each kept tab is now under
+`TickerMode`, on while any of it is in view (the tab bar's animation, so a tab sliding in plays as
+it comes). `ExerciseDemo` follows `TickerMode`: its frames' timer stops, a video pauses (and opens
+paused out of view), and an animation already held its frame through `Image`. A full screen
+pushed over the page turns its tickers off too (the `Overlay`, once the push is done), so the same
+covers it. A tap's pause holds through it.
+
+**Home's "Change" outlived a new program.** The pick lasted until the next finished workout, and
+Home stays alive under the Routines tab, so an Intermediate who picked Leg Day and then started a
+program saw Leg Day as "workout 2 of 3" while the start snackbar said day 1. The pick now notes the
+program running when it was made and is dropped for good once another one runs (or none: ending a
+program doesn't bring an old pick back).
+
+**A cleared note's Undo replaced the Delete's.** Clearing a custom exercise's note and then ⋮ ›
+Delete closed the page with "Deleted … · Undo"; then How to's dispose showed "Cleared the note"
+over it, which (as the app's one snackbar rule says) made the delete real at once: the exercise was
+gone with no Undo. UX round 1's sheet had the same hook. `CustomExerciseMenu.onClosingPage` now
+tells the page that Delete or Merge is closing it with a message of its own, and How to then offers
+no note Undo; and `offerClearedNoteUndo` skips an exercise gone meanwhile (after a merge there is
+nothing to put the note back on). **Judgement call:** the note's Undo is dropped rather than folded
+into the Delete's: Undo brings the exercise back as it was just before Delete, note cleared.
+
+**A test that leaned on the clock.** `program_editor_test`'s rotation logged three workouts at
+`ago: Duration.zero`, so two could share a millisecond and `programDay`'s newest was then a toss-up.
+They are a minute apart now, after the start (a negative `ago`).
+
+**Option (a) is the owner's to confirm.** The merge's "Up next of a new program" settled what UX
+round 1's verification left as a product call. It is marked a judgement call above, and
+manual-steps.md's "Merge: main into ux1" has an "Owner: confirm" item naming both options.
+
+**Tests added (8):**
+- `test/widgets/exercise_details_sheet_test.dart` (+2): Remove photo, then From library within the
+  Undo: "Photo removed" is gone, the old file with it, and the new photo stays past 5 s; an Undo left
+  up from the page before (closed and opened again) leaves a photo put on since in place.
+- `test/screens/exercise_detail_screen_test.dart` (+2): a custom exercise's note cleared, then ⋮ ›
+  Delete: "Deleted …" stays with a working Undo, no "Cleared the note"; only the tab in view has its
+  tickers on (Summary's demo off on How to and on History, back on on Summary).
+- `test/widgets/exercise_demo_media_test.dart` (+1): a pack video opened out of view waits, plays in
+  view, pauses out of view, and a tap's pause holds through it.
+- `test/widgets/figure_shapes_test.dart` (+1): the 14 muscle buckets' views are pairwise distinct
+  (and the bucket test now expects Hips from the front, where the map draws both its muscles).
+- `test/screens/home_screen_test.dart` (+1): Change, then a program started: day 1; ended: the
+  rotation, not the pick.
+- `test/screens/active_session_level_test.dart` (+1): a custom exercise only a pack demos gets
+  "First time?" in a workout, which opens How to on the pack's demo (`pumpSession` passes `demos`
+  on to `pumpApp`).
+With each fix reverted, its test fails (checked for the photo Undo, the note, Home and the card's
+banner).
+
+**Tests changed:** `program_editor_test` (the rotation's times, above); `figure_shapes_test`'s
+bucket test (Hips).
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 3043 passed, 0 failed, 0 skipped (the
+merge's 3035 and the 8 above). `DemoSeeder` (`demo_seeder_test`) and `test/layout_test.dart` pass.
+Not run: the integration tests and device builds (the phone checks are in manual-steps.md, "Merge:
+main into ux1 (review fixes)"). Nothing committed; the merge is left as it was for the orchestrator.
+
+## Merge: main into ux1, verification (final verifier, iPhone 17 Pro simulator)
+
+**Checked** on the merged tree with the review fixes (nothing committed; `MERGE_HEAD` is still
+`20983c5`). `flutter analyze`: no issues. `flutter test`: 3043 passed, 0 failed, 0 skipped.
+`flutter build apk --debug` and `flutter build ios --simulator --debug --no-codesign` succeed
+(Flutter 3.47.6).
+
+**On the iPhone 17 Pro simulator (iOS 26.5, 402 × 874 dp)**, each on a fresh install with
+`DEMO_DATA=true` and the shots flags, a host watcher taking the screenshots and setting dark and
+light: `ux1_flow_test` 36 steps (Home's Up next "Ux Block · workout 1 of 3", Push Day, as Start
+program's "Up next: Push Day" said), `p8ui_flow_test` 14 steps, `demo_script_test` 21 steps,
+`p7b_folders_files_flow_test` 32 steps (the opened files included), all passing. A walk of the
+verifier's own, run from a temporary file under `integration_test/` and removed afterwards (not
+part of the repo): a custom exercise's page leads its name with the 56 dp pictogram thumbnail;
+How to with its notes; the notes emptied and Back gives "Cleared the note for …" with a working
+Undo; the notes emptied and then ⋮ › Delete gives "Deleted …" with no "Cleared the note" over it,
+and its Undo brings the exercise back (the review fix), in dark and light. Trends' Hips row is the
+front with the hips lit, not the Glutes row's back view (zoomed). The merge's states, in dark and
+light, are in `docs/devices/merge-ux1/` as `pro17_*` (28 screenshots beside the iPhone Air's 16),
+each looked over: no clipping, overflow or unreadable text.
+
+**Fixed here.**
+- **`p8ui_flow_test` assumed a taller phone.** Its How to step expected the "Notes" heading on
+  screen right after the tab opened. On the iPhone Air it sat at the bottom edge; on the 17 Pro's
+  874 dp it is below the fold (the demo, the collapsed steps, the form tips and Single side come
+  first), so the step failed with nothing wrong in the app. The step now checks "Form tips", takes
+  `15_detail_how_to` at the top, scrolls to Notes and takes `15b_detail_how_to_notes`.
+
+**Not run:** `reorder_perf_test` (profile mode on a phone), `p5b_flow_test`,
+`onboarding_flow_test`, `rest_flow_test`, `p7_rest_flow_test`, `session_perf_test`; and every
+manual-steps.md check that needs a 360 dp Android, VoiceOver / TalkBack, the largest text or a
+licensed demo pack. The iPhone 17 Pro was shut down afterwards.

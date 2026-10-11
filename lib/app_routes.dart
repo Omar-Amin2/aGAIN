@@ -5,6 +5,8 @@ import 'app.dart';
 import 'models/program.dart';
 import 'models/routine.dart';
 import 'widgets/custom_exercise_actions.dart' show ExerciseHolder;
+import 'screens/body_screen.dart';
+import 'screens/exercise_detail_screen.dart';
 import 'screens/exercise_library_screen.dart';
 import 'screens/onboarding/onboarding_question_page.dart';
 import 'screens/onboarding/plan_preview_page.dart';
@@ -30,14 +32,17 @@ import 'widgets/adaptive.dart';
 /// | [settings] | none | |
 /// | [trainingSettings] | `{'focus': Feature?}` (the switch to scroll to and mark) | |
 /// | [library] | `{'pickMode': bool, 'alreadyAdded': Set<String>, 'holder': ExerciseHolder, 'single': bool?, 'title': String?, 'action': String?}` | `List<Exercise>` in pick mode |
+/// | [exerciseDetail] | `{'exerciseId': String, 'tab': ExerciseDetailTab?, 'holder': ExerciseHolder?}` | |
 /// | [routineBuilder] | `{'routine': Routine?, 'name': String?}` (no routine for a new one, which is called `name` until named) | |
 /// | [programEditor] | `{'program': Program?}` (none for a new one) | |
 /// | [progressPhotos] | none | |
+/// | [body] | `{'kind': MeasurementKind?}` (the chart to open on; body weight by default) | |
 /// | [workoutSummary] | `{'sessionId': String, 'plan': SessionPlan?}` | |
 ///
 /// Callers use the typed helpers next to each screen ([openRoutineBuilder],
 /// [openProgramEditor],
-/// [pickExercises], [openTrainingSettings], [pickProgram],
+/// [pickExercises], [openTrainingSettings], [pickProgram], [openBodyScreen],
+/// [openExerciseDetail],
 /// [WorkoutSummaryScreen.arguments], `startOnboarding`) rather than
 /// building the maps themselves. The onboarding pages read their own
 /// arguments from the route. The workout screen isn't
@@ -57,10 +62,17 @@ abstract final class AppRoutes {
   static const settings = '/settings';
   static const trainingSettings = '/settings/training';
   static const library = '/library';
+
+  /// An exercise's records, history and how-to (hevy-reference H18,
+  /// logging.md §18.2).
+  static const exerciseDetail = '/exercise';
   static const routineBuilder = '/routine-builder';
   static const programEditor = '/program-editor';
 
   static const progressPhotos = '/progress-photos';
+
+  /// Measures: body weight and the tape measurements (logging.md §16.2).
+  static const body = '/body';
   static const workoutSummary = WorkoutSummaryScreen.routeName;
 
   static final Map<String, WidgetBuilder> table = {
@@ -83,6 +95,7 @@ abstract final class AppRoutes {
         action: args['action'] as String?,
       );
     },
+    exerciseDetail: (context) => ExerciseDetailScreen.fromArguments(_arguments(context)),
     // The builder reads its routine once, in initState, so it gets it here
     // rather than looking the arguments up itself.
     routineBuilder: (context) {
@@ -94,6 +107,7 @@ abstract final class AppRoutes {
     programEditor: (context) =>
         ProgramEditorScreen(program: _arguments(context)['program'] as Program?),
     progressPhotos: (_) => const ProgressPhotosScreen(),
+    body: (context) => BodyScreen.fromArguments(_arguments(context)),
     // The screen reads its arguments itself, once, when it opens.
     workoutSummary: (_) => const WorkoutSummaryScreen(),
   };

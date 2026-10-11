@@ -11,6 +11,18 @@ import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import 'glass.dart';
 
+/// Whether [e] has a demo to play ([ExerciseDemo]): a licensed pack's
+/// animation or video, or the dataset's frames ([DemoService.mediaFor]).
+/// Without a [DemoService] (some tests), the frames.
+bool hasDemoMedia(BuildContext context, Exercise e) =>
+    Provider.of<DemoService?>(context, listen: false)?.mediaFor(e).isNotEmpty ?? e.demoImages.isNotEmpty;
+
+/// Whether [e] has a how-to to show: a demo ([hasDemoMedia]) or its steps.
+/// The exercise page's How to, and in a workout the card's "First time?
+/// See how it's done" and its ⋮'s "See how it's done", go by it, so an
+/// exercise only a pack covers is offered its demo everywhere.
+bool hasHowTo(BuildContext context, Exercise e) => e.instructions.isNotEmpty || hasDemoMedia(context, e);
+
 /// An exercise's demo, then the numbered steps in a collapsible "How to do
 /// it" section, open when [instructionsExpanded].
 ///
@@ -23,12 +35,28 @@ import 'glass.dart';
 /// while the photos play, for next time. With Reduce Motion on, frames are
 /// shown side by side and an animation or video waits on its first frame;
 /// a tap pauses or plays (WCAG 2.2.2).
+///
+/// Without [showSteps] it is the demo alone: the exercise detail's Summary
+/// leads with it (hevy-reference H18), its How to has the steps.
+///
+/// Out of sight it stops: under `TickerMode(enabled: false)` (a tab of the
+/// exercise page not shown, a route covered by another) the frames hold,
+/// an animation holds its frame and a video pauses, each going on when it
+/// is back in view.
 class ExerciseDemo extends StatefulWidget {
-  const ExerciseDemo({super.key, required this.exercise, this.instructionsExpanded = false});
+  const ExerciseDemo({
+    super.key,
+    required this.exercise,
+    this.instructionsExpanded = false,
+    this.showSteps = true,
+  });
   final Exercise exercise;
 
   /// Whether the steps start open (for exercises the lifter is new to).
   final bool instructionsExpanded;
+
+  /// Whether the steps show under the frames.
+  final bool showSteps;
 
   @override
   State<ExerciseDemo> createState() => _ExerciseDemoState();
@@ -51,10 +79,23 @@ class _ExerciseDemoState extends State<ExerciseDemo> {
   int _frame = 0;
   bool _paused = false;
 
+  /// In view ([TickerMode]): the frames loop only then.
+  bool _inView = true;
+
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _inView = TickerMode.valuesOf(context).enabled;
+    if (!_inView) {
+      _timer?.cancel();
+      _timer = null;
+    }
   }
 
   void _load() {
@@ -99,7 +140,7 @@ class _ExerciseDemoState extends State<ExerciseDemo> {
   }
 
   void _ensureLooping(int count, bool reduceMotion) {
-    if (_timer != null || count < 2 || reduceMotion) return;
+    if (_timer != null || count < 2 || reduceMotion || !_inView) return;
     _timer = Timer.periodic(const Duration(milliseconds: 1100), (_) {
       if (mounted && !_paused) setState(() => _frame = (_frame + 1) % count);
     });
@@ -124,7 +165,7 @@ class _ExerciseDemoState extends State<ExerciseDemo> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (hasDemo) _box(context, reduceMotion),
-        if (e.instructions.isNotEmpty) ...[
+        if (widget.showSteps && e.instructions.isNotEmpty) ...[
           if (hasDemo) const SizedBox(height: AppSpacing.md),
           _HowTo(steps: e.instructions, initiallyExpanded: widget.instructionsExpanded),
         ],
@@ -373,10 +414,23 @@ class _VideoPlayerBoxState extends State<_VideoPlayerBox> {
   bool _ready = false;
   bool _failed = false;
 
+  /// In view ([TickerMode]): its tab shown, its route not covered.
+  bool _inView = true;
+
+  /// What the player was last told: playing or paused.
+  bool _playing = false;
+
   @override
   void initState() {
     super.initState();
     _start();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _inView = TickerMode.valuesOf(context).enabled;
+    _apply();
   }
 
   Future<void> _start() async {
@@ -385,17 +439,27 @@ class _VideoPlayerBoxState extends State<_VideoPlayerBox> {
       await _controller.setLooping(true);
       await _controller.setVolume(0);
       await _controller.initialize();
-      if (!_paused) await _controller.play();
-      if (mounted) setState(() => _ready = true);
+      if (!mounted) return;
+      setState(() => _ready = true);
+      _apply();
     } catch (e) {
       debugPrint('Demo video: $e');
       if (mounted) setState(() => _failed = true);
     }
   }
 
+  /// Plays once open, unless paused (a tap, Reduce Motion) or out of
+  /// view: a kept tab's demo doesn't decode a second copy of the clip.
+  void _apply() {
+    final play = _ready && !_paused && _inView;
+    if (play == _playing) return;
+    _playing = play;
+    unawaited(play ? _controller.play() : _controller.pause());
+  }
+
   void _toggle() {
     setState(() => _paused = !_paused);
-    _paused ? _controller.pause() : _controller.play();
+    _apply();
   }
 
   @override

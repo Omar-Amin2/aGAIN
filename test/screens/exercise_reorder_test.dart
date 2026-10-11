@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/db/seed_data.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
+import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/widgets/exercise_reorder.dart';
@@ -303,6 +304,25 @@ void main() {
       expect(s.controller.finalPlan.exercises.map((e) => e.exerciseId),
           ['seed-leg-press', 'seed-bicep-curl', 'seed-back-squat'], reason: 'kept with the workout');
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets("the card's name: a tap opens its page (P8), a long press on it lifts the card (the merge)",
+        (tester) async {
+      final s = await pumpSession(tester, items: three);
+      await tester.tap(find.text('Leg Press').first);
+      await tester.pumpAndSettle();
+      expect(find.byType(ExerciseDetailScreen), findsOneWidget, reason: 'the name\'s tap');
+      expect(find.byType(CompactReorderList), findsNothing, reason: 'no lift from a tap');
+      Navigator.of(tester.element(find.byType(ExerciseDetailScreen))).pop();
+      await tester.pumpAndSettle();
+
+      final gesture = await _lift(tester, find.text('Leg Press').first);
+      expect(find.byType(CompactReorderList), findsOneWidget, reason: 'the header\'s long press');
+      await _drag(tester, gesture, _line);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(find.byType(ExerciseDetailScreen), findsNothing, reason: 'a long press opens no page');
+      expect(order(s), ['Back Squat', 'Dumbbell Bicep Curl', 'Leg Press'], reason: 'one place down');
     });
 
     testWidgets('a logged set stays with its card through a move', (tester) async {

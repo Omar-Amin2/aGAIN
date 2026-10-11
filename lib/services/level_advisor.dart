@@ -26,6 +26,7 @@ import '../models/routine_exercise.dart';
 import '../models/set_entry.dart';
 import '../models/workout_session.dart';
 import '../state/training_profile.dart';
+import '../utils/date_grouping.dart' show calendarDaysBetween;
 import 'progression_service.dart';
 
 /// How close a lifter is to the next level, with the numbers the rule went
@@ -177,7 +178,7 @@ abstract final class LevelAdvisor {
     };
     if (to == null) return null;
     final start = since ?? (sessions.isEmpty ? now : sessions.last.date);
-    final weeks = math.max(0, _days(start, now)) ~/ 7;
+    final weeks = math.max(0, calendarDaysBetween(start, now)) ~/ 7;
     final workouts = sessions.where((s) => !s.date.isBefore(start)).length;
     if (level == ExperienceLevel.beginner) {
       return LevelReadiness(
@@ -283,10 +284,6 @@ abstract final class LevelAdvisor {
     }
     return longest;
   }
-
-  /// Calendar days from [a] to [b], so a clock change doesn't shorten one.
-  static int _days(DateTime a, DateTime b) =>
-      DateTime.utc(b.year, b.month, b.day).difference(DateTime.utc(a.year, a.month, a.day)).inDays;
 }
 
 /// [LevelAdvisor] over the lifter's [TrainingProfile].

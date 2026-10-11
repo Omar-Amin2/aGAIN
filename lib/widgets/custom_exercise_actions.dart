@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../db/repositories/exercise_repository.dart';
 import '../models/exercise.dart';
+import '../models/muscle.dart';
 import '../state/goal_store.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
@@ -48,17 +49,22 @@ class ExerciseHolderScope extends InheritedWidget {
 
 enum _Action { edit, merge, hide, show, delete }
 
-/// The details sheet header's ⋮ menu for an exercise the lifter created
-/// (logging.md §13.2, Hevy's exercise header ⋮): Edit… (name, muscle
+/// The exercise page's ⋮ (in its bar since P8) for an exercise the lifter
+/// created (logging.md §13.2, Hevy's exercise header ⋮): Edit… (name, muscle
 /// group, equipment), Merge into…, Hide from library (or Show), and
 /// Delete while nothing uses it. Merge and Delete are left out under a
 /// [holder].
 class CustomExerciseMenu extends StatefulWidget {
-  const CustomExerciseMenu({super.key, required this.exercise, this.holder});
+  const CustomExerciseMenu({super.key, required this.exercise, this.holder, this.onClosingPage});
   final Exercise exercise;
 
-  /// The screen the sheet was opened from, when it holds the exercise.
+  /// The screen the page was opened from, when it holds the exercise.
   final ExerciseHolder? holder;
+
+  /// Called just before Delete or Merge closes the page with a message of
+  /// its own: the page then shows none as it closes (a cleared note's Undo
+  /// would take the place of the Delete's, and so make it real at once).
+  final VoidCallback? onClosingPage;
 
   /// "3 workouts and 1 routine": what [usage] counts, for messages.
   static String describeUsage(ExerciseReferences usage) {
@@ -134,6 +140,7 @@ class _CustomExerciseMenuState extends State<CustomExerciseMenu> {
     final library = context.read<LibraryStore>();
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    final closing = widget.onClosingPage;
     final exercise = _exercise;
     final ExerciseReferences usage;
     try {
@@ -157,7 +164,8 @@ class _CustomExerciseMenuState extends State<CustomExerciseMenu> {
       await _fail('Couldn\'t delete the exercise. Try again.');
       return;
     }
-    nav.pop(); // the sheet: its exercise is going
+    closing?.call();
+    nav.pop(); // the exercise's page: its exercise is going
     showUndoSnack(
       messenger,
       'Deleted ${exercise.name}',
@@ -181,6 +189,7 @@ class _CustomExerciseMenuState extends State<CustomExerciseMenu> {
     final goals = context.read<GoalStore>();
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    final closing = widget.onClosingPage;
     final from = _exercise;
     final into = await showMergeTargetSheet(context, from);
     if (into == null || !mounted) return;
@@ -220,7 +229,8 @@ class _CustomExerciseMenuState extends State<CustomExerciseMenu> {
     }
     // They still hold the merged exercise's id.
     await Future.wait([routines.load(), history.load(), goals.load()]);
-    nav.pop(); // the sheet: its exercise is gone
+    closing?.call();
+    nav.pop(); // the exercise's page: its exercise is gone
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text('Merged ${from.name} into ${into.name}.')));
@@ -293,7 +303,7 @@ class _CustomExerciseMenuState extends State<CustomExerciseMenu> {
   }
 }
 
-/// What the details sheet says under the name of a custom exercise that is
+/// What the exercise's page says under its bar for a custom exercise that is
 /// hidden, or whose Merge and Delete are left out of the menu here.
 class CustomExerciseNote extends StatelessWidget {
   const CustomExerciseNote({super.key, required this.exercise, this.holder});
@@ -316,7 +326,40 @@ class CustomExerciseNote extends StatelessWidget {
   }
 }
 
-/// Edits a custom exercise's name, muscle group and equipment
+/// The custom exercise form's optional "Main muscle" (logging.md §13.2,
+/// §19.2): one of free-exercise-db's 17 muscles, A–Z, or none. With one,
+/// hard sets per muscle and the muscle map count the exercise by it;
+/// without, by its muscle group.
+class MainMuscleField extends StatelessWidget {
+  const MainMuscleField({super.key, required this.value, required this.onChanged});
+
+  final Muscle? value;
+  final ValueChanged<Muscle?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final muscles = [...Muscle.values]..sort((a, b) => a.label.compareTo(b.label));
+    return DropdownButtonFormField<Muscle?>(
+      initialValue: value,
+      isExpanded: true,
+      dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
+      decoration: const InputDecoration(
+        labelText: 'Main muscle (optional)',
+        helperText: 'Hard sets per muscle and the muscle map count it here.',
+        helperMaxLines: 3,
+      ),
+      hint: const Text('Not set'),
+      items: [
+        const DropdownMenuItem<Muscle?>(value: null, child: Text('Not set')),
+        for (final m in muscles) DropdownMenuItem<Muscle?>(value: m, child: Text(m.label)),
+      ],
+      onChanged: onChanged,
+    );
+  }
+}
+
+/// Edits a custom exercise's name, muscle group, equipment and main muscle
 /// ([LibraryStore.updateCustom]). Another custom exercise's name is
 /// refused; a library exercise's name is allowed after a warning, since
 /// the two would look alike in the picker.
@@ -333,6 +376,11 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
   late final _name = TextEditingController(text: widget.exercise.name);
   late String _group = widget.exercise.muscleGroup;
   late String _equipment = widget.exercise.equipmentType;
+
+  /// Its first primary muscle (an imported exercise may list several);
+  /// saved only when the lifter changes it.
+  late final Muscle? _mainBefore = widget.exercise.primaryMuscleList.firstOrNull;
+  late Muscle? _main = _mainBefore;
   bool _saving = false;
   String? _error;
 
@@ -380,8 +428,13 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
       _error = null;
     });
     try {
+      final mainChanged = _main != _mainBefore;
       await library.updateCustom(widget.exercise.id,
-          name: name, muscleGroup: _group, equipmentType: _equipment);
+          name: name,
+          muscleGroup: _group,
+          equipmentType: _equipment,
+          mainMuscle: mainChanged ? _main : null,
+          clearMainMuscle: mainChanged && _main == null);
       nav.pop();
     } on DuplicateExerciseNameException catch (e) {
       if (mounted) {
@@ -445,6 +498,8 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
               items: [for (final e in equipment) DropdownMenuItem(value: e, child: Text(e))],
               onChanged: (v) => setState(() => _equipment = v!),
             ),
+            const SizedBox(height: AppSpacing.md),
+            MainMuscleField(value: _main, onChanged: (m) => setState(() => _main = m)),
             if (_error != null) ...[
               const SizedBox(height: AppSpacing.md),
               InlineError(_error!),
