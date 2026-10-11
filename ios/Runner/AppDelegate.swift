@@ -15,6 +15,10 @@ import flutter_local_notifications
   /// over).
   lazy var openFiles = OpenFileChannel(messenger: flutterEngine.binaryMessenger)
 
+  /// The workout's Live Activity (iOS 16.1+), and the taps on it that open
+  /// the app (SceneDelegate hands those over).
+  lazy var liveActivities = LiveActivityChannel(messenger: flutterEngine.binaryMessenger)
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -31,6 +35,7 @@ import flutter_local_notifications
     GeneratedPluginRegistrant.register(with: flutterEngine)
     registerBackupExclusion()
     _ = openFiles
+    _ = liveActivities
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 

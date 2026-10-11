@@ -3571,6 +3571,15 @@ class ActiveSessionController extends ChangeNotifier {
   /// How long the open pause has lasted; 0 while running.
   int get openPauseSeconds => _timing.openPauseSeconds(clock.now());
 
+  /// When the working-out clock read zero: the start, moved on by the
+  /// paused time already over. The clock is the time since then, less the
+  /// open pause, so a face that counts by itself (the iOS Live Activity)
+  /// counts up from here and stands still at [pausedAt].
+  DateTime get activeSince => _timing.start.add(Duration(seconds: _timing.pausedSeconds));
+
+  /// When the open pause began; null while the workout runs.
+  DateTime? get pausedAt => _timing.pausedAt;
+
   /// When the first set still logged was: the start can't move past it.
   DateTime? get _firstLoggedAt {
     DateTime? first;

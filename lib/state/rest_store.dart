@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
@@ -136,6 +137,57 @@ class RestStore implements RestSnapshotStore {
     await _prefs.setString(activeKey, jsonEncode(snapshot.toJson()));
   }
 
+  /// The lock screen's +15 [action] on the rest kept here, taken while no
+  /// timer holds it (the app wasn't running, or didn't have the workout in
+  /// memory): the stored rest moves 15 s on and notes the tap
+  /// ([RestSnapshot.plus15]), as the lock screen moved its countdown, so the
+  /// workout restores the rest the lock screen showed and its replay
+  /// doesn't add the tap again. Android's background isolate does it with
+  /// the countdown (`restActionFallback`), and the app with the iOS card's
+  /// kept taps (`keepCardTaps`). Only for the rest under way (its workout,
+  /// [restGeneration]); the stored rest as it is now, or null when nothing
+  /// moved.
+  ///
+  /// The iOS card's taps (an [RestAction.id]) are worked out from when they
+  /// were tapped, as the card moved its own countdown and its rest-over
+  /// alert (`WorkoutCardFallback`), however late the app drains them: a
+  /// workout reopened after the old end but before the moved one still
+  /// counts down, and one reopened after both is over from the moved end.
+  Future<RestSnapshot?> followPlus15(RestAction action) async {
+    final snapshot = loadSnapshot();
+    if (snapshot == null || snapshot.sessionId != action.sessionId || restGeneration != action.generation) {
+      return null;
+    }
+    final moved = snapshot.plus15(action.at, now: action.id != null ? action.at : clock.now());
+    if (moved == null) return null;
+    await writeSnapshot(moved);
+    return moved;
+  }
+
+  /// The iOS card's −15 [action] on the rest kept here, taken while no
+  /// timer holds it, as the card followed it (`WorkoutCardFallback`): 15 s
+  /// off the end, worked out from the tap, and the tap noted, as
+  /// [followPlus15] does for +15. Down to zero (or past it) the rest is
+  /// skipped, as the app's −15 does and as the card went between rests: the
+  /// stored rest goes and the generation moves on (what `skip` keeps), so
+  /// the card's next taps (on its `skipTarget`) are the ones the replay
+  /// takes. Only for the rest under way.
+  Future<void> followMinus15(RestAction action) async {
+    final snapshot = loadSnapshot();
+    if (action.id == null ||
+        snapshot == null ||
+        snapshot.sessionId != action.sessionId ||
+        restGeneration != action.generation) {
+      return;
+    }
+    final moved = snapshot.adjustedBy(-RestLimits.step, action.at, now: action.at);
+    final end = moved?.endsAt;
+    if (moved == null || end == null) return;
+    if (end.isAfter(action.at)) return writeSnapshot(moved);
+    await _prefs.setInt(generationKey, action.generation + 1);
+    await _prefs.remove(activeKey);
+  }
+
   @override
   int get restGeneration => _prefs.getInt(generationKey) ?? 0;
 
@@ -221,13 +273,38 @@ class RestStore implements RestSnapshotStore {
   /// set stored yet (`SessionRepository.pruneEmptySessions`,
   /// `HistoryStore`): a rest started by hand before its first set, or a
   /// set deleted while its rest ran. Empty when there is none.
+  ///
+  /// The iOS card's Complete set (a tap with an id) is offered between rests
+  /// too, so it needs no rest under way: its workout is kept when the
+  /// replay will take it, its generation the one the replay will have by
+  /// then (`rest.generation`, moved on by each Skip kept before it on the
+  /// same rest, as the card's `skipTarget` predicted).
   Future<Set<String>> workoutsAwaitingSet() async {
-    final snapshot = loadSnapshot();
-    if (snapshot == null || !snapshot.completable) return const {};
+    final queue = await loadQueuedActions();
     final generation = restGeneration;
-    final waiting = (await loadQueuedActions()).any((a) =>
-        a.kind == RestActionKind.complete && a.sessionId == snapshot.sessionId && a.generation == generation);
-    return waiting ? {snapshot.sessionId} : const {};
+    final waiting = <String>{};
+    final snapshot = loadSnapshot();
+    if (snapshot != null &&
+        snapshot.completable &&
+        queue.any((a) =>
+            a.kind == RestActionKind.complete && a.sessionId == snapshot.sessionId && a.generation == generation)) {
+      waiting.add(snapshot.sessionId);
+    }
+    // The replay, in order, for each workout's card taps.
+    final replayed = <String, int>{};
+    for (final a in queue) {
+      final at = replayed[a.sessionId] ?? generation;
+      if (waiting.contains(a.sessionId) || a.generation != at) continue;
+      switch (a.kind) {
+        case RestActionKind.skip:
+          replayed[a.sessionId] = at + 1;
+        case RestActionKind.complete when a.id != null:
+          waiting.add(a.sessionId);
+        case RestActionKind.complete || RestActionKind.plus15 || RestActionKind.minus15:
+          break;
+      }
+    }
+    return waiting;
   }
 
   /// Drops waiting taps of workouts not in [open].

@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../config/rest_limits.dart';
 import '../models/feature.dart';
+import '../services/live_activity_service.dart';
 import '../services/rest_alert_service.dart';
 import '../services/rest_permission_flow.dart';
 import '../state/live_workout.dart';
@@ -39,6 +42,11 @@ enum _AlertStatus {
   notAsked,
 }
 
+/// iOS's row 9 ([RestTimerSettings]): the workout's lock-screen card.
+const liveActivityTitle = 'Live Activity';
+const liveActivityDetail = 'Your exercise, the next set and the rest countdown on the lock screen and in the '
+    'Dynamic Island, with Complete set, −15, +15 and Skip on iOS 17 and later';
+
 /// Settings › Rest timer (roadmap §3.12, above Appearance), in this order:
 ///
 /// 1. **Rest timer**, the master switch (`settings.restTimersEnabled`).
@@ -67,9 +75,16 @@ enum _AlertStatus {
 /// 8. **Exact timing**, Android only ([AppPlatform.isAndroid]) and only
 ///    where the phone has the switch: the one place besides the cards that
 ///    opens Alarms & reminders ([RestPermissionFlow.requestExact]).
-/// 9. **Lock-screen countdown** (`settings.restLockScreen`), Android only:
-///    the countdown is an Android notification, with Complete set, +15 and
-///    Skip; iOS has none before P8's Live Activity.
+/// 9. **The lock screen** (`settings.restLockScreen`). Android: the
+///    "Lock-screen countdown", an ongoing notification with Complete set,
+///    +15 and Skip, greyed out with the timer off (it shows only while
+///    resting). iOS: the workout's "Live Activity" (P8), the card on the
+///    lock screen and in the Dynamic Island with the exercise, the next set
+///    and the rest countdown or the workout's time, and from iOS 17 Complete
+///    set, −15, +15 and Skip; never greyed out, since it shows the workout with
+///    the timer off too. Its status line says when the phone has Live
+///    Activities off for the app (with a way to its page in Settings) or has
+///    none (before iOS 16.1).
 /// 10. **Compact rest bar** (`settings.compactRestBar`, hevy-reference H7):
 ///    the workout's rest as one line. Never greyed out: a rest started by
 ///    hand with the timer off shows in the panel too.
@@ -90,6 +105,10 @@ class RestTimerSettings extends StatefulWidget {
 class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindingObserver {
   /// What the OS allowed when last read; null until the first read is back.
   RestPermissionStatus? _status;
+
+  /// iOS: whether the phone shows the app's Live Activities, when last
+  /// read; [LiveActivityAvailability.unknown] until then.
+  LiveActivityAvailability _cards = LiveActivityAvailability.unknown;
 
   /// Only the newest read is shown, however the reads finish.
   int _reads = 0;
@@ -121,6 +140,7 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
   }
 
   Future<void> _refresh() async {
+    unawaited(_refreshCards());
     final alerts = context.read<RestAlerts?>();
     if (alerts == null) return;
     final read = ++_reads;
@@ -134,6 +154,18 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
     if (!mounted || read != _reads) return;
     setState(() => _status = status);
   }
+
+  /// Reads whether the phone shows the app's Live Activities (iOS).
+  Future<void> _refreshCards() async {
+    final service = context.read<LiveActivityService?>();
+    if (service == null) return;
+    final cards = await service.availability();
+    if (mounted && cards != _cards) setState(() => _cards = cards);
+  }
+
+  Future<void> _openCardSettings() => _ask(() async {
+    await context.read<LiveActivityService?>()?.openSettings();
+  });
 
   /// Runs a step that shows a prompt or a settings page, then reads the
   /// permissions again.
@@ -238,6 +270,7 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
     final compound = training.restCompoundSeconds;
     final other = training.restOtherSeconds;
     final android = AppPlatform.isAndroid;
+    final ios = AppPlatform.isIOS;
     final exact = _status?.exact;
     final detail = TextStyle(fontSize: 13, color: on ? p.textSecondary : p.textDisabled);
     final heading = TextStyle(fontWeight: FontWeight.w600, color: on ? null : p.textDisabled);
@@ -364,7 +397,8 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
             _ExactRow(allowed: exact, enabled: on && alertsOn, busy: _busy, onAllow: _allowExact),
           ],
 
-          // 9. The lock-screen countdown (an Android notification).
+          // 9. The lock screen: Android's countdown notification, iOS's
+          // Live Activity.
           if (android) ...[
             gap(AppSpacing.sm),
             _Switch(
@@ -373,6 +407,15 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
               value: settings.restLockScreen,
               onChanged: on ? settings.setRestLockScreen : null,
             ),
+          ] else if (ios) ...[
+            gap(AppSpacing.sm),
+            _Switch(
+              title: liveActivityTitle,
+              subtitle: liveActivityDetail,
+              value: settings.restLockScreen,
+              onChanged: settings.setRestLockScreen,
+            ),
+            if (settings.restLockScreen) _cardLine(),
           ],
 
           // 10. The workout's rest panel as Hevy's one line (H7).
@@ -386,6 +429,27 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
         ],
       ),
     );
+  }
+
+  /// The Live Activity row's status line: none while the phone shows them
+  /// (or can't say).
+  Widget _cardLine() {
+    final p = context.palette;
+    return switch (_cards) {
+      LiveActivityAvailability.on || LiveActivityAvailability.unknown => const SizedBox.shrink(),
+      LiveActivityAvailability.off => _StatusLine(
+        icon: Icons.info_outline_rounded,
+        iconColor: p.warningText,
+        text: 'Live Activities are off for this app in the phone\'s settings, so the lock screen shows none.',
+        action: 'Open settings',
+        onAction: _busy ? null : _openCardSettings,
+      ),
+      LiveActivityAvailability.unsupported => _StatusLine(
+        icon: Icons.info_outline_rounded,
+        iconColor: p.textSecondary,
+        text: 'Live Activities need iOS 16.1 or later.',
+      ),
+    };
   }
 
   Widget _alertLine(SettingsController settings) {

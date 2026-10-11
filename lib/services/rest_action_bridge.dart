@@ -1,24 +1,23 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
-import 'dart:math' as math;
 import 'dart:ui';
 
-import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../config/app_info.dart';
 import '../config/rest_limits.dart';
 import '../state/rest_store.dart';
-import '../state/rest_timer_controller.dart' show RestPhase, RestSnapshot;
+import '../state/rest_timer_controller.dart' show RestSnapshot;
 import 'rest_alert_service.dart';
 
 /// The lock screen's rest buttons (hevy-reference §2.12; roadmap P7): on the
 /// Android countdown (1115) Complete set, +15 and Skip, and on iOS's
-/// rest-over alert Complete set.
+/// rest-over alert Complete set. The iOS card (the Live Activity, iOS 17+,
+/// P8) has −15 as well, as Hevy's lock screen does (±15); only its taps
+/// carry [minus15], and they reach the app through `LiveActivityService`.
 ///
 /// A button's tap reaches the app through `flutter_local_notifications`'
 /// `ActionBroadcastReceiver` (Android) or its headless engine (iOS), which
@@ -32,7 +31,11 @@ import 'rest_alert_service.dart';
 enum RestActionKind {
   complete('complete', 'Complete set'),
   plus15('plus15', '+15'),
-  skip('skip', 'Skip');
+  skip('skip', 'Skip'),
+
+  /// The iOS card's only (Android's countdown has no room for a fourth
+  /// action, and the rest-over alert fires once the rest is over).
+  minus15('minus15', '−15');
 
   const RestActionKind(this.id, this.label);
 
@@ -113,7 +116,7 @@ class RestActionTarget {
 /// One tap on a lock-screen button: what, on which rest, and when.
 @immutable
 class RestAction {
-  const RestAction({required this.kind, required this.target, required this.at});
+  const RestAction({required this.kind, required this.target, required this.at, this.id});
 
   final RestActionKind kind;
   final RestActionTarget target;
@@ -121,6 +124,13 @@ class RestAction {
   /// When it was tapped: a set completed from the lock screen is logged at
   /// this time, however late it is replayed.
   final DateTime at;
+
+  /// A tap on the iOS card's buttons (the Live Activity, iOS 17+) has an id
+  /// of its own, made where it was tapped: the same tap can reach the app
+  /// twice (handed over live, and kept in the App Group when the answer came
+  /// late), and is taken once (`LiveActivityService.drainTaps`). Null for
+  /// the notifications' buttons.
+  final String? id;
 
   String get sessionId => target.sessionId;
   int get generation => target.generation;
@@ -135,19 +145,30 @@ class RestAction {
     return RestAction(kind: kind, target: target, at: at);
   }
 
+  /// Also the shape the iOS card's taps come in (`WorkoutCardTap.map` in
+  /// `ios/RestTimerLive/WorkoutCardButtons.swift`), with their [id] as `i`.
   Map<String, Object?> toJson() => {
         'a': kind.id,
         'p': target.encode(),
         't': at.millisecondsSinceEpoch,
+        if (id != null) 'i': id,
       };
 
   static RestAction? fromJson(Object? json) {
     if (json is! Map) return null;
-    final kind = RestActionKind.byId(json['a'] as String?);
-    final target = RestActionTarget.decode(json['p'] as String?);
+    final a = json['a'];
+    final p = json['p'];
+    final kind = RestActionKind.byId(a is String ? a : null);
+    final target = RestActionTarget.decode(p is String ? p : null);
     final t = json['t'];
+    final i = json['i'];
     if (kind == null || target == null || t is! int) return null;
-    return RestAction(kind: kind, target: target, at: DateTime.fromMillisecondsSinceEpoch(t));
+    return RestAction(
+      kind: kind,
+      target: target,
+      at: DateTime.fromMillisecondsSinceEpoch(t),
+      id: i is String && i.isNotEmpty ? i : null,
+    );
   }
 
   @override
@@ -155,13 +176,14 @@ class RestAction {
       other is RestAction &&
       other.kind == kind &&
       other.target == target &&
-      other.at.millisecondsSinceEpoch == at.millisecondsSinceEpoch;
+      other.at.millisecondsSinceEpoch == at.millisecondsSinceEpoch &&
+      other.id == id;
 
   @override
-  int get hashCode => Object.hash(kind, target, at.millisecondsSinceEpoch);
+  int get hashCode => Object.hash(kind, target, at.millisecondsSinceEpoch, id);
 
   @override
-  String toString() => 'RestAction(${kind.id}, ${target.sessionId}#${target.generation})';
+  String toString() => 'RestAction(${kind.id}, ${target.sessionId}#${target.generation}${id == null ? '' : ', $id'})';
 }
 
 /// How [deliverRestAction] got an action to the app.
@@ -247,11 +269,12 @@ Future<RestDelivery> deliverRestAction(
 ///
 /// - Skip takes the alarm down (the plugin already took the countdown).
 /// - +15 moves the alarm, the countdown and the stored rest 15 s on, as the
-///   timer's `plus15FromLockScreen` would (up to [RestLimits.max] left;
-///   nothing once the rest is over), the alarm only while Settings' alert
-///   switch is on. Each tap counts, even a second one on a countdown not
-///   posted again yet; the stored rest notes the tap ([RestSnapshot.taps]),
-///   so the replay, finding it taken, doesn't add it again.
+///   timer's `plus15FromLockScreen` would ([RestStore.followPlus15]: up to
+///   [RestLimits.max] left; nothing once the rest is over), the alarm only
+///   while Settings' alert switch is on. Each tap counts, even a second one
+///   on a countdown not posted again yet; the stored rest notes the tap
+///   ([RestSnapshot.taps]), so the replay, finding it taken, doesn't add it
+///   again.
 /// - Complete set takes the alarm of the rest it ends down and swaps the
 ///   countdown for a note that the set is kept: the next rest's length
 ///   needs the workout, which only the app reads. Nothing for a rest whose
@@ -288,58 +311,38 @@ Future<void> restActionFallback(
         ..setEnd(null)
         ..setOngoing(null);
     case RestActionKind.plus15:
-      final end = snapshot.endsAt;
-      final now = clock.now();
-      final tap = action.at.millisecondsSinceEpoch;
       // Only while it counts down, and once per tap.
-      if (snapshot.phase != RestPhase.running ||
-          snapshot.pausedLeft != null ||
-          end == null ||
-          !end.isAfter(now) ||
-          snapshot.taps.contains(tap)) {
-        break;
-      }
-      final left = end.difference(now) + const Duration(seconds: 15);
-      const most = Duration(seconds: RestLimits.max);
-      final capped = left > most ? most : left;
-      final later = now.add(capped);
-      final added = later.difference(end);
-      final taps = [...snapshot.taps, tap];
-      await store.writeSnapshot(RestSnapshot(
-        sessionId: snapshot.sessionId,
-        phase: RestPhase.running,
-        totalSeconds: math.max(0, snapshot.totalSeconds + (added.inMilliseconds / 1000).round()),
-        endsAt: later,
-        title: snapshot.title,
-        next: snapshot.next,
-        completable: snapshot.completable,
-        taps: taps.length > RestSnapshot.maxTaps ? taps.sublist(taps.length - RestSnapshot.maxTaps) : taps,
-      ));
+      final moved = await store.followPlus15(action);
+      final later = moved?.endsAt;
+      if (moved == null || later == null) break;
       final target = RestActionTarget(
         sessionId: action.sessionId,
         generation: action.generation,
         endsAt: later,
-        next: snapshot.next,
+        next: moved.next,
       );
       // As Settings has the switches now, as the timer would post them.
       if (store.alertsOn) {
         service.setEnd(RestEndAlert(
           endsAt: later,
-          exercise: snapshot.title,
-          next: snapshot.next,
+          exercise: moved.title,
+          next: moved.next,
           inApp: false,
           target: target,
-          canComplete: snapshot.next != null && snapshot.completable,
+          canComplete: moved.next != null && moved.completable,
         ));
       }
       if (store.lockScreenOn) {
         service.setOngoing(RestOngoing.resting(
             endsAt: later,
-            exercise: snapshot.title,
-            next: snapshot.next,
-            completable: snapshot.completable,
+            exercise: moved.title,
+            next: moved.next,
+            completable: moved.completable,
             target: target));
       }
+    case RestActionKind.minus15:
+      // The iOS card's only: Android's countdown offers none.
+      break;
     case RestActionKind.complete:
       // A rest whose next set can't be logged yet offers no Complete set;
       // a tap on an older posting must not say "Set saved" for a set the
@@ -348,10 +351,7 @@ Future<void> restActionFallback(
       // "Rest over" for a rest the set ended would only mislead.
       service
         ..setEnd(null)
-        ..setOngoing(const RestOngoing.note(
-          title: 'Set saved',
-          body: 'It\'s logged when you open ${AppInfo.name}, with your next rest.',
-        ));
+        ..setOngoing(RestOngoing.setSaved());
   }
   await service.settled;
 }
