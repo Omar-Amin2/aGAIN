@@ -62,9 +62,9 @@ Future<void> openRoutineBuilder(BuildContext context, {Routine? routine, String?
 /// the per-set rest sheet (roadmap §3.8).
 ///
 /// "Add exercises" is the bar's +, at the top (owner feedback, UX round 1)
-/// and always in reach however long the routine: the one way to add (UX
-/// round 2, one home per action). A routine with none has the button under
-/// its name as well, its empty state's. Exercises picked go at the end
+/// and always in reach however long the routine, and a button of the same
+/// name under the last card (owner, after UX round 2: both ends). A routine
+/// with none has that button under its name, its empty state's. Exercises picked go at the end
 /// (Hevy's place for them), and the first of them scrolls into view. Removing an exercise or a set says so with Undo, which
 /// puts it back where it was. A long press on a card's header, or a drag on
 /// its handle, turns the cards into one line each to move it
@@ -81,8 +81,12 @@ class RoutineBuilderScreen extends StatefulWidget {
   static const addKey = ValueKey('builder-add');
 
   /// "Add exercises" under the name while the routine has none: the empty
-  /// routine's own button, gone once it has an exercise (for tests).
+  /// routine's own button (for tests).
   static const addEmptyKey = ValueKey('builder-add-empty');
+
+  /// The same button under the last card once the routine has exercises,
+  /// beside the bar's "+" (for tests).
+  static const addEndKey = ValueKey('builder-add-end');
 
   /// The list of cards (for tests).
   static const listKey = ValueKey('builder-list');
@@ -675,9 +679,8 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
           ),
           validator: (v) => Validators.required(v, 'Name'),
         ),
-        // No Add of its own (owner feedback, UX round 2: one way to do each
-        // thing): the bar's "+" is always in reach, at the top as the owner
-        // asked in round 1, however far the list is scrolled.
+        // No Add here: the bar's "+" is at the top and the list's end has
+        // the other (owner feedback: both ends, one name).
         SectionLabel('Exercises (${_drafts.length})'),
         if (_drafts.length > 1)
           Padding(
@@ -692,18 +695,19 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // A routine with no exercises yet: its one button, right under
-          // the name. Once it has one, the bar's "+" adds the rest.
-          if (_drafts.isEmpty) ...[
-            GlassButton(
-              key: RoutineBuilderScreen.addEmptyKey,
-              label: 'Add exercises',
-              icon: Icons.add_rounded,
-              expand: true,
-              onPressed: _addExercises,
-            ),
-            const SizedBox(height: AppSpacing.lg),
-          ],
+          // Add at both ends (owner, after UX round 2): the bar's "+" at
+          // the top, and this button under the last card, where the thumb
+          // is; with no exercises yet it is the empty routine's button,
+          // right under the name.
+          GlassButton(
+            key: _drafts.isEmpty ? RoutineBuilderScreen.addEmptyKey : RoutineBuilderScreen.addEndKey,
+            label: 'Add exercises',
+            icon: Icons.add_rounded,
+            expand: true,
+            // As the bar's +: the first exercise picked scrolls into view.
+            onPressed: () => _addExercises(reveal: true),
+          ),
+          const SizedBox(height: AppSpacing.lg),
           RoutineRestPanel(
             seconds: shownRest,
             beginner: beginner,

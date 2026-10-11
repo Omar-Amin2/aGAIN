@@ -41,7 +41,7 @@ Finder get _listAdds => find.widgetWithText(OutlinedButton, 'Add exercise', skip
 void main() {
   setUpAll(loadAppFonts);
 
-  testWidgets("freeform: the empty state's button, then the header's + alone; it adds at the end, in view",
+  testWidgets("freeform: the empty state's button, then the header's + and the list end's; it adds at the end, in view",
       (tester) async {
     final s = await pumpSession(tester, freeform: true, size: const Size(390, 700));
     // Empty: the empty state's own button, beside the header's +.
@@ -52,9 +52,10 @@ void main() {
     await _pick(tester, 'Back Squat');
     expect(_cards(tester), ['Back Squat']);
 
-    // With a card: no line above it and no button at the end of the list.
-    expect(_listAdds, findsNothing, reason: "the header's + is the one Add");
-    expect(_end, findsNothing);
+    // With a card: no line above it; the header's + and the list end's
+    // button, both "Add exercise" (owner: both ends).
+    expect(_listAdds, findsOneWidget, reason: "the end of the list has one too");
+    expect(_end, findsOneWidget);
     expect(_top, findsNothing);
     final list = tester.state<ScrollableState>(find.byType(Scrollable).first);
     list.position.jumpTo(list.position.maxScrollExtent);
@@ -68,7 +69,7 @@ void main() {
     expect(_cards(tester), ['Back Squat', 'Leg Press'], reason: 'at the end');
     expect(find.text('Leg Press').hitTestable(), findsWidgets, reason: 'scrolled into view');
 
-    // The first set in: still the one Add, and nothing in the list moved.
+    // The first set in: the same two Adds, and nothing in the list moved.
     list.position.jumpTo(0);
     await tester.pumpAndSettle();
     final card = tester.getTopLeft(find.byType(SessionExerciseCard).first).dy;
@@ -78,7 +79,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(find.byType(SessionExerciseCard).first).dy, card, reason: 'no row moved');
     expect(_header, findsOneWidget);
-    expect(_listAdds, findsNothing);
+    expect(_listAdds, findsOneWidget, reason: 'the end of the list still has one');
     await tester.tap(_header);
     await tester.pumpAndSettle();
     await _pick(tester, 'Lat Pulldown');
@@ -86,13 +87,13 @@ void main() {
   });
 
   testWidgets("a routine's workout: the header's + adds at the end, in view, and costs its first card "
-      'no row; the list has no Add of its own', (tester) async {
+      'no row; the end of the list has Add exercise too', (tester) async {
     await pumpSession(tester, size: const Size(390, 844));
     expect(_header, findsOneWidget);
     expect(find.byTooltip('Add exercise'), findsOneWidget, reason: 'read "Add exercise"');
     expect(tester.getSize(_header).height, greaterThanOrEqualTo(48));
-    expect(_listAdds, findsNothing);
-    expect(_end, findsNothing);
+    expect(_listAdds, findsOneWidget, reason: 'the end of the list has one too');
+    expect(_end, findsOneWidget);
     final first = tester.getTopLeft(find.byType(SessionExerciseCard).first);
 
     await tester.tap(_header);
@@ -115,7 +116,7 @@ void main() {
       (tester) async {
     await pumpSession(tester, size: const Size(360, 640));
     expect(_header, findsOneWidget, reason: 'its usual text size');
-    expect(_end, findsNothing);
+    expect(_end, findsOneWidget, reason: 'both ends');
     expect(tester.takeException(), isNull);
 
     tester.platformDispatcher.textScaleFactorTestValue = 2;
@@ -164,7 +165,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(_top.hitTestable(), findsOneWidget, reason: 'at the top, in view');
-    expect(_end, findsNothing, reason: 'one Add');
+    expect(_end, findsOneWidget, reason: 'and at the end of the list');
     expect(tester.getSize(_top).height, greaterThanOrEqualTo(48));
     expect(tester.getTopLeft(_top).dy, lessThan(tester.getTopLeft(find.byType(SessionExerciseCard).first).dy));
     await tester.tap(_top);

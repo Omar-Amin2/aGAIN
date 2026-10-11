@@ -71,7 +71,7 @@ void main() {
   final all = [for (final e in seedExercises) e.id];
 
   group('Add exercises: the bar\'s +', () {
-    testWidgets('an empty routine has the bar\'s + and its own button; with an exercise only the +',
+    testWidgets('an empty routine has the bar\'s + and its own button; with an exercise the + and a button under the list',
         (tester) async {
       final app = await pumpApp(tester);
       unawaited(openRoutineBuilder(tester.element(find.byType(MainShell))));
@@ -91,15 +91,25 @@ void main() {
       await _pick(tester, 'Back Squat');
       expect(builderCard('Back Squat'), findsOneWidget);
       expect(empty, findsNothing, reason: 'gone once the routine has an exercise');
-      expect(find.text('Add exercises'), findsNothing, reason: 'no button under the list');
+      expect(find.byKey(RoutineBuilderScreen.addEndKey), findsOneWidget, reason: 'a button under the list');
+      expect(find.text('Add exercises'), findsOneWidget, reason: 'the same name as the bar\'s +');
       expect(find.text('Add'), findsNothing, reason: 'no "+ Add" beside the heading');
-      expect(bar, findsOneWidget, reason: 'the one way to add');
+      expect(bar, findsOneWidget, reason: 'and the bar\'s +');
       expect(app.routines.routines, isEmpty, reason: 'nothing saved yet');
 
       await tester.tap(bar);
       await tester.pumpAndSettle();
       await _pick(tester, 'Leg Press');
       expect(builderCard('Leg Press'), findsOneWidget);
+
+      // The button under the list does the job too, adding at the end.
+      final end = find.byKey(RoutineBuilderScreen.addEndKey);
+      await tester.ensureVisible(end);
+      await tester.pumpAndSettle();
+      await tester.tap(end);
+      await tester.pumpAndSettle();
+      await _pick(tester, 'Lat Pulldown');
+      expect(builderCard('Lat Pulldown'), findsOneWidget);
     });
 
     testWidgets('from the top of a long routine, the new exercise goes at the end and scrolls into view; '
@@ -117,12 +127,13 @@ void main() {
       expect(builderCard('Sled Push').hitTestable(), findsOneWidget, reason: 'scrolled to it');
       expect(tester.state<ScrollableState>(list).position.pixels, greaterThan(1000));
 
-      // At the end of the list: the + is in view, and the only Add.
+      // At the end of the list: the + is in view, and the button under the
+      // last card (owner: both ends).
       final position = tester.state<ScrollableState>(list).position;
       position.jumpTo(position.maxScrollExtent);
       await tester.pumpAndSettle();
       expect(bar.hitTestable(), findsOneWidget);
-      expect(find.text('Add exercises'), findsNothing);
+      expect(find.byKey(RoutineBuilderScreen.addEndKey).hitTestable(), findsOneWidget);
       await tester.tap(bar);
       await tester.pumpAndSettle();
       expect(find.byType(RoutineBuilderScreen).hitTestable(), findsNothing, reason: 'the picker is up');

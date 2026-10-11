@@ -124,7 +124,7 @@ class MainDrawer extends StatelessWidget {
           ),
           ListTile(
             leading: Icon(AppIcons.library),
-            title: const Text('Exercise library'),
+            title: const Text('Exercises'),
             onTap: () => _go(context, onOpenExercises),
           ),
           ListTile(
