@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../utils/set_format.dart';
 import '../utils/units.dart';
 import '../utils/validators.dart';
 import 'keyboard_dismiss.dart';
 
-/// What a [showNumberEntry] field accepts.
-enum NumberKind { integer, decimal }
+/// What a [showNumberEntry] field accepts. A [duration] is seconds, typed
+/// as "90", "1:30" or "1:02:03" (logging.md B2), and shown as a clock.
+enum NumberKind { integer, decimal, duration }
 
 /// Asks for one number in a dialog. Returns it, or null when the dialog is
 /// cancelled or submitted empty (both keep the old value).
@@ -73,8 +75,20 @@ class _NumberEntryDialogState extends State<_NumberEntryDialog> {
   String? _error;
 
   bool get _integer => widget.kind == NumberKind.integer;
+  bool get _duration => widget.kind == NumberKind.duration;
 
-  String _format(num v) => _integer ? '${v.round()}' : formatNumber(v.toDouble());
+  String _format(num v) => _duration
+      ? formatClock(v.round())
+      : _integer
+          ? '${v.round()}'
+          : formatNumber(v.toDouble());
+
+  /// "90", "1:30" or "1:02:03" as seconds; null when it isn't one.
+  static int? parseDuration(String text) {
+    final parts = text.trim().split(':');
+    if (parts.length > 3 || parts.any((p) => int.tryParse(p) == null)) return null;
+    return parts.fold<int>(0, (total, p) => total * 60 + int.parse(p));
+  }
 
   @override
   void initState() {
@@ -117,9 +131,13 @@ class _NumberEntryDialogState extends State<_NumberEntryDialog> {
       Navigator.pop(context, widget.initial);
       return;
     }
-    final num? value = _integer ? int.tryParse(text) : Validators.parseDouble(text);
+    final num? value = _duration
+        ? parseDuration(text)
+        : _integer
+            ? int.tryParse(text)
+            : Validators.parseDouble(text);
     final error = switch (value) {
-      null => _integer ? 'Whole number' : 'Enter a number',
+      null => _duration ? 'Like 45, 1:30 or 1:02:03' : _integer ? 'Whole number' : 'Enter a number',
       final v when v < widget.min => 'At least ${_format(widget.min)}',
       final v when v > widget.max => 'Too large',
       _ => null,
@@ -141,12 +159,14 @@ class _NumberEntryDialogState extends State<_NumberEntryDialog> {
         controller: _ctrl,
         focusNode: _focus,
         autofocus: true,
-        keyboardType: TextInputType.numberWithOptions(decimal: !_integer),
+        keyboardType: _duration ? TextInputType.datetime : TextInputType.numberWithOptions(decimal: !_integer),
         textInputAction: TextInputAction.done,
         inputFormatters: [
-          _integer
-              ? FilteringTextInputFormatter.digitsOnly
-              : FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+          _duration
+              ? FilteringTextInputFormatter.allow(RegExp(r'[0-9:]'))
+              : _integer
+                  ? FilteringTextInputFormatter.digitsOnly
+                  : FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
         ],
         decoration: InputDecoration(errorText: _error, suffixText: widget.suffix),
         onChanged: (_) {

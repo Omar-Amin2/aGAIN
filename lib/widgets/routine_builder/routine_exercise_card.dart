@@ -5,6 +5,7 @@ import 'package:flutter/semantics.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/exercise.dart';
+import '../../models/exercise_tracking.dart';
 import '../../models/experience_level.dart';
 import '../../models/feature.dart';
 import '../../models/set_type.dart';
@@ -18,6 +19,7 @@ import '../../state/routine_item_draft.dart';
 import '../../state/training_profile.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/set_format.dart';
 import '../../utils/units.dart';
 import '../../utils/validators.dart';
 import '../barbell.dart';
@@ -213,6 +215,8 @@ class RoutineExerciseCard extends StatelessWidget {
                 onRemove: (row) => _removeRow(context, row),
                 onWeight: () => _editWeight(context),
                 onReps: () => _editReps(context, advanced: advanced),
+                onTime: () => _editTime(context),
+                onDistance: () => _editDistance(context),
                 onRepsMode: () => _pickRepsMode(context),
                 onRangeInfo: () => _explainRange(context),
               ),
@@ -278,6 +282,41 @@ class RoutineExerciseCard extends StatelessWidget {
     // in pounds.
     if (value == null || value == initial) return;
     draft.setWeight(unit.toKg(value.toDouble()));
+  }
+
+  /// A hold's or a run's time for every working set (logging.md §14.3).
+  Future<void> _editTime(BuildContext context) async {
+    final cardio = exercise.tracking == ExerciseTracking.cardio;
+    final value = await showNumberEntry(
+      context,
+      title: 'Time$_forAll',
+      initial: draft.seconds ?? 0,
+      kind: NumberKind.duration,
+      // A run may go by its distance alone.
+      min: cardio && draft.metres != null ? 0 : 1,
+      max: cardio ? ExerciseTracking.maxDurationSeconds : ActiveSessionController.maxHoldSeconds,
+    );
+    if (value != null) draft.setSeconds(value.toInt());
+  }
+
+  /// A run's distance for every working set, in km or mi.
+  Future<void> _editDistance(BuildContext context) async {
+    final value = await showNumberEntry(
+      context,
+      title: 'Distance$_forAll',
+      initial: distanceIn(draft.metres ?? 0, unit),
+      kind: NumberKind.decimal,
+      // A run may go by its time alone.
+      min: 0,
+      max: distanceIn(ExerciseTracking.maxDistanceM, unit),
+      suffix: distanceUnitLabel(unit),
+    );
+    if (value == null) return;
+    if (value == 0 && draft.seconds == null) {
+      onNotice('Keep a time or a distance for ${exercise.name}.');
+      return;
+    }
+    draft.setMetres(value == 0 ? null : metersFrom(value.toDouble(), unit));
   }
 
   Future<void> _editReps(BuildContext context, {required bool advanced}) async {
@@ -723,11 +762,17 @@ class _TargetTable extends StatelessWidget {
     required this.onReps,
     required this.onRepsMode,
     required this.onRangeInfo,
+    required this.onTime,
+    required this.onDistance,
   });
 
   final RoutineItemDraft draft;
   final Exercise exercise;
   final WeightUnit unit;
+
+  /// A hold's or a run's time and distance (logging.md §14.3).
+  final VoidCallback onTime;
+  final VoidCallback onDistance;
 
   /// `builderAdvanced`: the REPS header chooses a count or a range.
   final bool advanced;
@@ -770,9 +815,21 @@ class _TargetTable extends StatelessWidget {
           _HeaderRow(
             unit: unit,
             exercise: exercise.name,
-            onRepsMode: advanced ? onRepsMode : null,
+            tracking: exercise.tracking,
+            onRepsMode: advanced && exercise.tracking.usesReps ? onRepsMode : null,
             onRangeInfo: !advanced && draft.hasRange ? onRangeInfo : null,
           ),
+          if (!exercise.tracking.usesReps)
+            for (var i = 0; i < rows.length; i++)
+              _TimedRow(
+                key: ObjectKey(rows[i].token),
+                row: rows[i],
+                striped: i.isOdd,
+                canRemove: rows[i].warmup || draft.sets > 1,
+                table: this,
+                warmupKg: rows[i].warmup ? warmup(i).weightKg : null,
+              )
+          else
           for (var i = 0; i < rows.length; i++)
             _Row(
               key: ObjectKey(rows[i].token),
@@ -799,9 +856,14 @@ class _HeaderRow extends StatelessWidget {
     required this.exercise,
     required this.onRepsMode,
     required this.onRangeInfo,
+    this.tracking = ExerciseTracking.weightReps,
   });
   final WeightUnit unit;
   final String exercise;
+
+  /// Which columns: +KG / −KG for added weight and assistance, TIME for a
+  /// hold, KM and TIME for a run.
+  final ExerciseTracking tracking;
 
   /// Opens the REPS header's sheet (Reps or Rep range).
   final VoidCallback? onRepsMode;
@@ -841,11 +903,32 @@ class _HeaderRow extends StatelessWidget {
                 ),
               )
             : null;
+    final kg = unit.label.toUpperCase();
+    final first = switch (tracking) {
+      ExerciseTracking.weightReps => kg,
+      ExerciseTracking.assisted => '−$kg',
+      ExerciseTracking.cardio => distanceUnitLabel(unit).toUpperCase(),
+      _ => '+$kg',
+    };
+    if (!tracking.usesReps) {
+      return ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            children: [
+              SizedBox(width: SetTable.setWidth, child: Center(child: label('SET'))),
+              Expanded(child: Center(child: label(first))),
+              Expanded(child: Center(child: label('TIME'))),
+            ],
+          ),
+        ),
+      );
+    }
     return Row(
       children: [
         // The rows carry their own labels; these are for eyes only.
         ExcludeSemantics(child: SizedBox(width: SetTable.setWidth, child: Center(child: label('SET')))),
-        Expanded(child: ExcludeSemantics(child: Center(child: label(unit.label.toUpperCase())))),
+        Expanded(child: ExcludeSemantics(child: Center(child: label(first)))),
         Expanded(
           child: reps == null
               ? ExcludeSemantics(
@@ -1065,6 +1148,120 @@ class _Row extends StatelessWidget {
         excludeSemantics: true,
         child: InkWell(onTap: onTap, child: child),
       );
+}
+
+/// One set of a hold or a run (logging.md §14.3): its SET cell, then the
+/// added weight (a hold) or the distance (a run), then the time. Every
+/// working set shares the item's targets; a warm-up shows them in
+/// secondary, at the ramp's weight.
+class _TimedRow extends StatelessWidget {
+  const _TimedRow({
+    super.key,
+    required this.row,
+    required this.striped,
+    required this.canRemove,
+    required this.table,
+    this.warmupKg,
+  });
+
+  final _PlanRow row;
+  final bool striped;
+  final bool canRemove;
+  final _TargetTable table;
+
+  /// A warm-up's weight from the ramp; null for a working set.
+  final double? warmupKg;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final draft = table.draft;
+    final unit = table.unit;
+    final cardio = table.exercise.tracking == ExerciseTracking.cardio;
+    final name = capitalized(row.name);
+    final seconds = draft.seconds;
+    final metres = draft.metres;
+    final time = seconds == null ? '–' : formatClock(seconds);
+    final first = cardio
+        ? (metres == null ? '–' : formatDistanceValue(metres, unit))
+        : unit.format(warmupKg ?? draft.weightKg, withUnit: false);
+    final firstSpoken = cardio
+        ? (metres == null ? 'none' : '$first ${unit == WeightUnit.lb ? 'miles' : 'kilometers'}')
+        : '$first ${unit == WeightUnit.kg ? 'kilograms' : 'pounds'} added';
+    final timeSpoken = seconds == null ? 'none' : spokenTime(seconds);
+    final warm = row.warmup;
+    // Reuses the reps table's cells, so both read alike.
+    final cells = _Row(
+      row: row,
+      striped: striped,
+      canRemove: false,
+      weight: first,
+      reps: time,
+      share: null,
+      unit: unit,
+      table: table,
+    );
+    final content = ColoredBox(
+      color: SetTable.rowColor(p, logged: false, striped: striped),
+      child: Row(
+        children: [
+          SizedBox(width: SetTable.setWidth, child: cells._setCell(context)),
+          if (warm)
+            Expanded(
+              flex: 2,
+              child: Semantics(
+                container: true,
+                label: '$name: $firstSpoken, $timeSpoken',
+                excludeSemantics: true,
+                child: Row(
+                  children: [
+                    Expanded(child: cells._value(context, first, strong: false)),
+                    Expanded(child: cells._value(context, time, strong: false)),
+                  ],
+                ),
+              ),
+            )
+          else ...[
+            Expanded(
+              child: cells._button(
+                label: cardio ? '$name distance' : '$name added weight',
+                value: firstSpoken,
+                onTap: cardio ? table.onDistance : table.onWeight,
+                child: cells._value(context, first, strong: true),
+              ),
+            ),
+            Expanded(
+              child: cells._button(
+                label: '$name time',
+                value: timeSpoken,
+                onTap: table.onTime,
+                child: cells._value(context, time, strong: true),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+    if (!canRemove) return content;
+    return Dismissible(
+      key: ObjectKey(row.token),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 16),
+        color: p.danger.withValues(alpha: 0.3),
+        child: Icon(Icons.delete_outline_rounded, color: p.dangerText),
+      ),
+      onDismissed: (_) => table.onRemove(row),
+      child: Semantics(
+        container: true,
+        customSemanticsActions: {
+          CustomSemanticsAction(label: 'Delete ${row.name}'): () => table.onRemove(row),
+        },
+        child: content,
+      ),
+    );
+  }
 }
 
 /// Hevy's grey "+ Add set" pill under the table, as the workout's card

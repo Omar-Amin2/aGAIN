@@ -14,7 +14,7 @@ import '../undo_snack.dart';
 /// exercise" is the roadmap's "Switch exercise" (§4.9); [superset] is "Add
 /// to superset" and [leaveSuperset] "Remove from superset" (hevy-reference
 /// §2.10, P7). [howTo] is "More tips"' "See how it's done".
-enum ExerciseMenuChoice { howTo, reorder, replace, superset, leaveSuperset, addWarmups, notes, addBelow, remove }
+enum ExerciseMenuChoice { howTo, reorder, replace, superset, leaveSuperset, addWarmups, notes, unit, addBelow, remove }
 
 /// The card's ⋮ sheet for [item]: Reorder exercises, Replace exercise (at
 /// any time, roadmap §4.9, but on a card that already handed its sets to
@@ -39,6 +39,7 @@ Future<ExerciseMenuChoice?> showExerciseMenu(
   bool hasDemo = false,
   String? supersetLabel,
   bool canLeaveSuperset = false,
+  WeightUnit? switchUnitTo,
 }) =>
     showGlassSheet<ExerciseMenuChoice>(
       context,
@@ -72,6 +73,10 @@ Future<ExerciseMenuChoice?> showExerciseMenu(
               if (canAddWarmups)
                 row(ExerciseMenuChoice.addWarmups, Icons.whatshot_outlined, 'Add warm-up sets'),
               row(ExerciseMenuChoice.notes, Icons.sticky_note_2_outlined, hasNotes ? 'Exercise notes' : 'Add a note'),
+              // The KG header's switch, full size (hevy-reference §2.3).
+              if (switchUnitTo != null)
+                row(ExerciseMenuChoice.unit, Icons.swap_horiz_rounded,
+                    'Use ${switchUnitTo == WeightUnit.kg ? 'kg' : 'lb'} for this exercise'),
               row(ExerciseMenuChoice.addBelow, Icons.playlist_add_rounded, 'Add exercise below'),
               row(ExerciseMenuChoice.remove, Icons.delete_outline_rounded, 'Remove exercise', color: p.dangerText),
             ],

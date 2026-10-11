@@ -238,7 +238,7 @@ void main() {
     testWidgets("deleting a workout's only set moves the workout there, with Undo", (tester) async {
       final app = await pumpApp(tester, seed: (db) => _seedWorkout(db, sets: 1));
       await openWorkout(tester);
-      await tester.tap(find.text('5 × 100 kg'));
+      await tester.tap(find.text('100 kg × 5'));
       await tester.pumpAndSettle();
       await _tapRow(tester, 'Delete set');
       // No question first (owner feedback, UX round 1): Undo, and Recently

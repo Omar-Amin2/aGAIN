@@ -8,6 +8,7 @@ import '../../state/active_session_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/date_grouping.dart';
+import '../../utils/set_format.dart';
 import '../../utils/units.dart';
 import '../buttons.dart';
 import '../common.dart';
@@ -53,13 +54,6 @@ String spokenDuration(int seconds) {
   return unit(s, 'second');
 }
 
-/// A stopwatch reading: "24:13", "1:05:12".
-String formatClock(int seconds) {
-  final h = seconds ~/ 3600;
-  final m = (seconds % 3600) ~/ 60;
-  final s = (seconds % 60).toString().padLeft(2, '0');
-  return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$s' : '$m:$s';
-}
 
 /// "Paused · 4:12" with Resume, in the bottom glass above the dock while the
 /// workout is paused. It sits there rather than under the header so the

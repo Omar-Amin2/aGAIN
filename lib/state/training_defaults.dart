@@ -1,6 +1,8 @@
 import '../config/level_presets.dart';
+import '../config/timed_sets.dart';
 import '../config/training_limits.dart';
 import '../models/exercise.dart';
+import '../models/exercise_tracking.dart';
 import '../models/experience_level.dart';
 import '../models/feature.dart';
 import '../models/set_entry.dart';
@@ -18,6 +20,8 @@ class NewItemDefaults {
     this.repsMax,
     this.targetRpe,
     required this.weightKg,
+    this.durationSeconds,
+    this.distanceM,
   });
 
   final int sets;
@@ -37,8 +41,20 @@ class NewItemDefaults {
   /// over (`target_weight` is NOT NULL; the P4/P5 merge's call).
   final double? weightKg;
 
-  /// "3 × 10", "3 × 8–12" or "3 × 5–8 @ RPE 8".
+  /// A hold's or a run's time target, for an exercise logged without reps
+  /// (reps are then 0); null otherwise.
+  final int? durationSeconds;
+
+  /// A run's distance target in meters; null without one.
+  final double? distanceM;
+
+  /// "3 × 10", "3 × 8–12", "3 × 5–8 @ RPE 8", or "3 × 0:30" for a hold.
   String get label {
+    if (reps == 0) {
+      final time = durationSeconds == null ? '' : formatDuration(durationSeconds!);
+      final distance = distanceM == null ? '' : '${formatNumber(distanceM! / 1000)} km';
+      return '$sets × ${[distance, time].where((t) => t.isNotEmpty).join(' · ')}';
+    }
     final count = repsMax == null ? '$reps' : '$reps–$repsMax';
     final rpe = targetRpe == null ? '' : ' @ RPE ${formatNumber(targetRpe!)}';
     return '$sets × $count$rpe';
@@ -51,10 +67,12 @@ class NewItemDefaults {
       other.reps == reps &&
       other.repsMax == repsMax &&
       other.targetRpe == targetRpe &&
-      other.weightKg == weightKg;
+      other.weightKg == weightKg &&
+      other.durationSeconds == durationSeconds &&
+      other.distanceM == distanceM;
 
   @override
-  int get hashCode => Object.hash(sets, reps, repsMax, targetRpe, weightKg);
+  int get hashCode => Object.hash(sets, reps, repsMax, targetRpe, weightKg, durationSeconds, distanceM);
 
   @override
   String toString() => 'NewItemDefaults($label, ${weightKg ?? 'no'} kg)';
@@ -90,10 +108,11 @@ abstract final class TrainingDefaults {
   /// [unit], so 45 lb in pounds), and none for an exercise whose v6
   /// tracking has no load to start at (bodyweight reps, a hold, cardio).
   ///
-  /// The targets are always reps (above 0, so the row meets v6's metric
-  /// CHECK): the builder can't show a time or a distance until the tracking
-  /// UI turns `TimedSets` on, and that chunk gives a hold or a run its time
-  /// target here.
+  /// An exercise logged without reps (a hold, cardio: v6's tracking) aims
+  /// at a time instead, 0 reps (the row's metric CHECK takes the time):
+  /// [lastTopSet]'s time and distance, else [TimedSets.defaultHoldSeconds]
+  /// for a hold and one set of [TimedSets.defaultCardioSeconds] for cardio.
+  /// No target RPE and no rep range for those.
   static NewItemDefaults newItem({
     required ExperienceLevel level,
     required Exercise exercise,
@@ -102,6 +121,28 @@ abstract final class TrainingDefaults {
     WeightUnit unit = WeightUnit.kg,
   }) {
     final d = LevelPresets.defaultsFor(level);
+    if (!exercise.tracking.usesReps) {
+      final hold = exercise.tracking == ExerciseTracking.duration;
+      final lastTime = lastTopSet?.durationSeconds;
+      final lastDistance = lastTopSet?.distanceM;
+      return NewItemDefaults(
+        sets: hold ? d.newItemSets : 1,
+        reps: 0,
+        weightKg: hold && (lastTopSet?.actualWeight ?? 0) > 0
+            ? lastTopSet!.actualWeight
+            : d.newItemAtStartWeight
+                ? 0
+                : null,
+        durationSeconds: lastTime != null && lastTime > 0
+            ? lastTime
+            : lastDistance != null && lastDistance > 0
+                ? null
+                : hold
+                    ? TimedSets.defaultHoldSeconds
+                    : TimedSets.defaultCardioSeconds,
+        distanceM: hold || lastDistance == null || lastDistance <= 0 ? null : lastDistance,
+      );
+    }
     final big = exercise.isBigLift;
     final advanced = advancedTargets ?? LevelPresets.isOn(level, Feature.builderAdvanced);
     final reps = d.newItemReps(bigLift: big, advancedTargets: advanced);
@@ -131,6 +172,17 @@ abstract final class TrainingDefaults {
     WeightUnit unit = WeightUnit.kg,
   }) {
     final d = LevelPresets.defaultsFor(level);
+    // A hold or a run with nothing to go by: logging.md's defaults (a 30 s
+    // hold), and 10 minutes for cardio, which logs as it shows.
+    if (!exercise.tracking.usesReps) {
+      final hold = exercise.tracking == ExerciseTracking.duration;
+      return DraftSeed(
+        reps: 0,
+        weightKg: 0,
+        seconds: hold ? TimedSets.defaultHoldSeconds : TimedSets.defaultCardioSeconds,
+        source: PrefillSource.defaults,
+      );
+    }
     return DraftSeed(
       reps: d.freeformReps,
       weightKg: d.newItemAtStartWeight

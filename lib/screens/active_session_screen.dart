@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 
@@ -11,6 +12,7 @@ import '../models/exercise.dart';
 import '../services/rest_permission_flow.dart';
 import '../services/screen_awake.dart';
 import '../state/active_session_controller.dart';
+import '../state/hold_timer.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/live_workout.dart';
@@ -170,6 +172,9 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     _c
       ..resolveExercise = library.find
       ..addListener(_onSessionChanged);
+    // A hold reaching its target (logging.md §14.2): a heavy haptic, and a
+    // screen reader is told; the hold carries on until Done.
+    _c.holds.onTargetReached = _onHoldTarget;
     _shownFocus = _c.focusedExercise;
     WidgetsBinding.instance.addObserver(this);
     // The lock screen's rest buttons act on this workout now, and the taps
@@ -187,8 +192,17 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     });
   }
 
+  void _onHoldTarget(HoldRun<SessionExercise, SetRowKey> run) {
+    HapticFeedback.heavyImpact();
+    final view = View.maybeOf(context);
+    if (view != null) {
+      SemanticsService.sendAnnouncement(view, '${run.card.exercise.name}: target time reached', TextDirection.ltr);
+    }
+  }
+
   @override
   void dispose() {
+    if (_c.holds.onTargetReached == _onHoldTarget) _c.holds.onTargetReached = null;
     WidgetsBinding.instance.removeObserver(this);
     _live?.detach(_c, screen: this);
     _settings.removeListener(_onSettingsChanged);

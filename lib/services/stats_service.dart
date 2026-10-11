@@ -308,9 +308,13 @@ class StatsService {
   /// [PersonalRecord.bestOneRepMax] is the best Epley estimate at any reps
   /// (as the e1RM chart plots it), [PersonalRecord.heaviestWeight] the
   /// heaviest set.
+  ///
+  /// [isAssisted] tells an assisted exercise (its records are reps alone,
+  /// hevy-reference §2.14); none by default.
   static PrSummary personalRecords({
     required List<WorkoutSession> sessions,
     required Map<String, List<SetEntry>> setsBySession,
+    bool Function(String exerciseId)? isAssisted,
   }) {
     final chronological = [..._live(sessions)]..sort((a, b) => a.date.compareTo(b.date));
     final books = <String, PrRecords>{};
@@ -327,8 +331,13 @@ class StatsService {
         });
       final prExercises = <String>{};
       for (final e in sets) {
-        final hits = books.putIfAbsent(e.exerciseId, PrRecords.new).record(e, s.date);
+        final hits = books
+            .putIfAbsent(e.exerciseId, PrRecords.new)
+            .record(e, s.date, assisted: isAssisted?.call(e.exerciseId) ?? false);
         if (PrService.headline(hits) != null && prExercises.add(e.exerciseId)) prEvents++;
+        // A hold or a run has no load to list (its records are its time
+        // and distance, on the exercise's page).
+        if (e.actualReps <= 0) continue;
         final est = estimatedOneRepMax(e.actualWeight, e.actualReps);
         final prev = records[e.exerciseId];
         if (prev == null) {
@@ -368,7 +377,8 @@ class StatsService {
     final best = <String, BestSet>{};
     for (final s in chronological) {
       for (final e in setsBySession[s.id] ?? const <SetEntry>[]) {
-        if (!PrRecords.counts(e)) continue;
+        // Weight × reps only: a hold or a run has neither.
+        if (!PrRecords.counts(e) || e.actualReps <= 0) continue;
         final prev = best[e.exerciseId];
         final heavier = prev == null ||
             e.actualWeight > prev.weightKg + PrService.epsilonKg ||

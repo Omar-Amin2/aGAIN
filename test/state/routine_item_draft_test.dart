@@ -312,13 +312,18 @@ void main() {
                         restSeconds: 90, level: level, advancedTargets: advanced, unit: unit),
                     isNew: true)
                 .toItem(routineId: 'r', order: n, newId: () => 'i${n++}');
-            expect(item.targetReps, greaterThan(0), reason: '${e.id} ${level.name}');
             final row = item.toMap();
-            expect(
-                [row['target_duration_seconds'], row['target_distance_m'], row['set_plan'],
-                    row['training_max_kg']],
-                [null, null, null, null],
-                reason: 'no v6 target the builder can\'t show');
+            if (e.tracking.usesReps) {
+              expect(item.targetReps, greaterThan(0), reason: '${e.id} ${level.name}');
+              expect([row['target_duration_seconds'], row['target_distance_m']], [null, null],
+                  reason: 'reps, no time');
+            } else {
+              // A hold or a run aims at its time (p8b): 0 reps.
+              expect(item.targetReps, 0, reason: '${e.id} ${level.name}');
+              expect(row['target_duration_seconds'], greaterThan(0), reason: '${e.id} ${level.name}');
+            }
+            expect([row['set_plan'], row['training_max_kg']], [null, null],
+                reason: 'no set plan or training max from the builder');
             batch.insert('routine_exercises', row);
           }
         }

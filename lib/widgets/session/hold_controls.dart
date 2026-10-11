@@ -1,0 +1,205 @@
+import 'package:clock/clock.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+
+import '../../state/active_session_controller.dart';
+import '../../theme/app_palette.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/set_format.dart';
+import 'session_actions.dart';
+import 'set_dock.dart';
+
+/// A running hold's time against its target, "0:23 / 0:45", redrawn each
+/// second (logging.md §14.2): the TIME cell of the row it runs on, so it is
+/// in view on its card while the lifter logs another exercise (§14.6).
+class HoldClock extends StatelessWidget {
+  const HoldClock({super.key, required this.item, this.large = false});
+
+  final SessionExercise item;
+
+  /// The dock's size rather than the table cell's.
+  final bool large;
+
+  @override
+  Widget build(BuildContext context) {
+    final holds = context.read<ActiveSessionController>().holds;
+    return ListenableBuilder(
+      listenable: holds,
+      builder: (context, _) {
+        final p = context.palette;
+        final run = holds.runOf(item);
+        if (run == null) return const SizedBox.shrink();
+        final held = run.elapsedSeconds(clock.now());
+        final reached = run.targetReached;
+        final color = reached ? p.successText : p.textPrimary;
+        return Semantics(
+          liveRegion: false,
+          label: 'Holding',
+          value: '${spokenTime(held)} of ${spokenTime(run.targetSeconds)}${run.isPaused ? ', paused' : ''}',
+          excludeSemantics: true,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text.rich(
+              TextSpan(children: [
+                TextSpan(
+                  text: formatClock(held),
+                  style: large
+                      ? AppType.numeral(28, color: color)
+                      : TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: color),
+                ),
+                TextSpan(
+                  text: ' / ${formatClock(run.targetSeconds)}',
+                  style: TextStyle(
+                    fontSize: large ? 15 : 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: p.textSecondary,
+                  ),
+                ),
+              ]),
+              maxLines: 1,
+              style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The dock's bottom row for a hold (logging.md §14.2): before it starts,
+/// "Start 0:45 hold" and a smaller "Log without timer" that logs the time
+/// set; while it runs, Cancel and Done, which logs the time held.
+class HoldActions extends StatelessWidget {
+  const HoldActions({
+    super.key,
+    required this.item,
+    required this.rowName,
+    required this.targetSeconds,
+    required this.undo,
+  });
+
+  final SessionExercise item;
+
+  /// "set 2", for the buttons' names.
+  final String rowName;
+
+  /// What the hold aims at: the row's time.
+  final int targetSeconds;
+
+  /// The dock's Undo slot, kept in place.
+  final Widget undo;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.watch<ActiveSessionController>();
+    return ListenableBuilder(
+      listenable: c.holds,
+      builder: (context, _) {
+        final run = c.holds.runOf(item);
+        final running = run != null;
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              undo,
+              const SizedBox(width: AppSpacing.sm),
+              _SecondaryButton(
+                label: running ? 'Cancel' : 'Log without timer',
+                semanticLabel: running ? 'Cancel the hold of $rowName' : 'Log $rowName without timer',
+                onPressed: running
+                    ? () {
+                        c.cancelHold(item);
+                        HapticFeedback.selectionClick();
+                      }
+                    : () => logSet(context, item),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: LogSetButton(
+                  // The time held, in view when the card has scrolled away.
+                  label: running
+                      ? 'Done · ${formatClock(run.elapsedSeconds(clock.now()))}'
+                      : 'Start ${formatClock(targetSeconds)} hold',
+                  exercise: item.exercise.name,
+                  icon: running ? Icons.check_rounded : Icons.timer_outlined,
+                  onPressed: running ? () => finishHold(context, item) : () => startHold(context, item),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// "Start 0:45 hold": the timer runs on the row's card.
+void startHold(BuildContext context, SessionExercise item) {
+  final c = context.read<ActiveSessionController>();
+  if (c.startHold(item) == null) return;
+  HapticFeedback.selectionClick();
+}
+
+/// Done: logs the time held on the row the hold ran on, which starts the
+/// rest as a logged set does.
+Future<void> finishHold(BuildContext context, SessionExercise item) async {
+  final c = context.read<ActiveSessionController>();
+  final row = c.stopHold(item);
+  if (row == null) return;
+  await logSet(context, item, row: row);
+}
+
+class _SecondaryButton extends StatelessWidget {
+  const _SecondaryButton({
+    required this.label,
+    required this.semanticLabel,
+    required this.onPressed,
+  });
+
+  final String label;
+  final String semanticLabel;
+  final VoidCallback onPressed;
+
+  static const width = 96.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final br = BorderRadius.circular(AppRadii.md);
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      onTap: onPressed,
+      excludeSemantics: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: br,
+          onTap: onPressed,
+          child: Container(
+            width: width,
+            constraints: const BoxConstraints(minHeight: LogSetButton.height),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            decoration: BoxDecoration(
+              color: p.glassFill,
+              borderRadius: br,
+              border: Border.all(color: p.controlBorder),
+            ),
+            // Text only, two lines at most: as tall as Log, so the dock
+            // keeps one height before, during and after a hold.
+            child: Center(
+              child: Text(
+                label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: p.textPrimary, fontSize: 13, fontWeight: FontWeight.w600, height: 1.15),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

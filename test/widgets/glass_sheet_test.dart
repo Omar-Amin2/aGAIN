@@ -214,6 +214,9 @@ void main() {
     // its X (UX round 1 review), not an action sheet with only Cancel.
     const allowed = {
       'lib/widgets/glass_sheet.dart': ['showModalBottomSheet'],
+      // The workout's keypad (P8): a keyboard, closed by its own Hide key
+      // (and a tap above it), not a sheet with an X.
+      'lib/widgets/session/set_keypad.dart': ['showModalBottomSheet'],
     };
     final calls = RegExp(
         r'\b(showModalBottomSheet|showBottomSheet|showCupertinoModalPopup|showCupertinoSheet|DraggableScrollableSheet|BottomSheet)\s*(<[^>]*>)?\s*\(');

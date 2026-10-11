@@ -2257,3 +2257,16 @@ once it is deleted; the builder's and the workout's one Add; the shared names; "
 in Training; and the owner's case: a Routines workout minimised with nothing logged kept on the bar
 on Routines (both pages), Home, History and Trends, not over Settings, resumed by a tap, the rest
 counting down on it, Discard's sheet, Undo, the discard made real, and Finish taking it away.
+
+## p8b: timed and cardio sets, the hold timer, the keypad
+
+On a phone (widget tests cover the rest):
+- A hold (Leg Day's Plank in the demo): Start 0:45 hold, feel the heavy haptic at 0:45, Done logs the time held.
+  Lock the phone mid-hold and come back: the time kept counting. Pause the workout: the hold stops with it.
+- The keypad on a 360 dp Android phone and an iPhone SE at the largest text size; Next through two sets.
+- A run: KM · TIME with the pace; mi when Settings is lb.
+- KG header tap on a machine exercise: its weights in lb on the card, the dock and History.
+- **The lock screen going dark while tapping the card's buttons (owner, 12 Oct)** is iOS's own lock-screen
+  sleep: no API lets an app or its Live Activity keep the display on while the phone is locked. The tap is not
+  lost (the card applies it, or keeps it for the app). Worth noting what the owner sees on 14 Pro and later
+  (always-on display keeps the card dimmed).

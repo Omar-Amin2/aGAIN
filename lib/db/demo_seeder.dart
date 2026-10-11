@@ -141,6 +141,9 @@ class DemoSeeder {
         item(legs.id, 'seed-back-squat', 0, 5, 5, 100, rest: 180),
         item(legs.id, 'seed-leg-press', 1, 3, 10, 160),
         item(legs.id, 'fedb-Dumbbell_Lunges', 2, 3, 10, 16, rest: 90),
+        // A hold, planned and logged by its time (p8b): the card's TIME
+        // column, the dock's "Start 0:45 hold".
+        item(legs.id, 'fedb-Plank', 3, 3, 0, 0, rest: 60).copyWith(targetDurationSeconds: () => 45),
       ],
       pull: [
         item(pull.id, 'seed-lat-pulldown', 0, 4, 10, 55),
@@ -186,7 +189,7 @@ class DemoSeeder {
         );
         await sessions.insertSession(session);
         final progress = 1 + (7 - week) * 0.025;
-        // A set every two minutes; the longest session has 14 entries.
+        // A set every two minutes; the longest session has 17 entries.
         var loggedAt = start;
         for (final it in plans[routine]!.where((i) => known.contains(i.exerciseId))) {
           final sided = it.exerciseId == 'fedb-Dumbbell_Lunges';
@@ -208,6 +211,9 @@ class DemoSeeder {
             ));
           }
           final pullUps = it.exerciseId == pullUpId;
+          // A hold: 3 s longer each week (0:25 to 0:46), with no random calls, so the
+          // demo's other numbers stay as they were.
+          final hold = it.targetReps == 0;
           for (var n = 1; n <= it.targetSets; n++) {
             for (final side in sided ? ['left', 'right'] : [null]) {
               loggedAt = loggedAt.add(const Duration(minutes: 2));
@@ -216,11 +222,14 @@ class DemoSeeder {
                 'session_id': session.id,
                 'exercise_id': it.exerciseId,
                 // Pull-ups make no random calls (see [pullUpReps]).
-                'actual_reps': pullUps
-                    ? pullUpReps(week, n)
-                    : math.max(1, it.targetReps - (n > 2 ? rnd.nextInt(2) : 0)),
+                'actual_reps': hold
+                    ? 0
+                    : pullUps
+                        ? pullUpReps(week, n)
+                        : math.max(1, it.targetReps - (n > 2 ? rnd.nextInt(2) : 0)),
                 'actual_weight': kg,
-                'rpe': !pullUps && n == it.targetSets ? 8.0 + rnd.nextInt(2) : null,
+                if (hold) 'duration_seconds': 25 + (7 - week) * 3,
+                'rpe': !pullUps && !hold && n == it.targetSets ? 8.0 + rnd.nextInt(2) : null,
                 'set_number': ramp.length + n,
                 'side': side,
                 'logged_at': loggedAt.millisecondsSinceEpoch,

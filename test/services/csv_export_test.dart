@@ -366,7 +366,7 @@ void main() {
     test('both formats import back with the same time and distance', () async {
       // As the importer will once the tracking UI lands ([TimedSets]).
       TimedSets.enabled = true;
-      addTearDown(() => TimedSets.enabled = false);
+      addTearDown(() => TimedSets.enabled = true);
       await holdAndRun();
       final workouts = await CsvExportService(db).loadWorkouts();
       for (final format in CsvFormat.values) {

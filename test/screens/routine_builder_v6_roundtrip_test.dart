@@ -143,7 +143,9 @@ void main() {
       (tester) async {
     final app = await _open(tester);
     final before = await _items(app);
-    await setWeight(tester, 'Plank Hold', '10');
+    // p8b: a hold's card has +KG and TIME, no REPS.
+    await tapInCard(tester, 'Plank Hold', 'Set 1 added weight');
+    await enterNumber(tester, '10');
     await addSet(tester, 'Plank Hold');
 
     await _save(tester);
@@ -152,5 +154,20 @@ void main() {
       'target_sets': 4,
       'target_weight': 10.0,
     }, reason: 'reps 0 with its 45 s meets the metric CHECK');
+  });
+
+  testWidgets("p8b: a hold's card plans its time, typed as 1:30", (tester) async {
+    final app = await _open(tester);
+    final before = await _items(app);
+    final card = builderCard('Plank Hold');
+    expect(find.descendant(of: card, matching: find.text('TIME')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('REPS')), findsNothing);
+    expect(find.descendant(of: card, matching: find.text('0:45')), findsNWidgets(3), reason: 'every working set');
+    await tapInCard(tester, 'Plank Hold', 'Set 2 time');
+    await enterNumber(tester, '1:30');
+    expect(find.descendant(of: card, matching: find.text('1:30')), findsNWidgets(3));
+
+    await _save(tester);
+    expect((await _items(app))['item-plank'], {...before['item-plank']!, 'target_duration_seconds': 90});
   });
 }

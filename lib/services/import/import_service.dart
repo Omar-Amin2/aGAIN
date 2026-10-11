@@ -685,6 +685,11 @@ class ImportService {
         ..workoutsUpdated = counts.workouts
         ..setsAdded = counts.added
         ..setsFilled = counts.filled;
+      // So this run's Undo takes those changes back too.
+      if (!counts.log.isEmpty) {
+        recorded = recorded.copyWith(updateLog: counts.log);
+        await _imports.updateBatch(recorded);
+      }
     }
 
     if (plan.createRoutines && !report.cancelled && written.isNotEmpty) {
@@ -695,24 +700,15 @@ class ImportService {
     }
 
     // Nothing written: take back what was made for it, and keep no batch.
-    // What it created only for sets added to workouts imported before goes
-    // to their batches, so their Undo takes it back.
+    // A run that only added sets to workouts imported before keeps its
+    // batch, with what it changed (its update log), so its own Undo takes
+    // them back, and the exercises it created for them with them.
     final updated = report.setsAdded + report.setsFilled > 0;
-    if (report.workouts > 0 && updated) await _imports.handOverCreated(batch.id);
-    if (report.workouts == 0) {
-      if (updated) {
-        await _imports.handOverCreated(batch.id, dissolve: true);
-        report.exercisesCreated = [
-          for (final e in created)
-            if ((await _db.query('exercises', columns: ['id'], where: 'id = ?', whereArgs: [e.id]))
-                .isNotEmpty)
-              e,
-        ].length;
-      } else {
-        await _imports.undo(batch.id);
-        report.exercisesCreated = 0;
-      }
-      report.batchId = null;
+    if (report.workouts == 0 && !updated) {
+      await _imports.undo(batch.id);
+      report
+        ..exercisesCreated = 0
+        ..batchId = null;
     }
     return report;
   }

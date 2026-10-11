@@ -32,9 +32,9 @@ import 'training_defaults.dart';
 ///   0, which the KG cell shows and its dialog opens on, selected, for the
 ///   lifter to type over.
 /// - No progression rule: NULL resolves by level when it runs (§4.1.4).
-/// - No time, distance, set plan or training max (schema v6): the reps
-///   above 0 meet the table's metric CHECK, and the builder shows none of
-///   those columns yet (`TimedSets` is off).
+/// - A hold or a run (schema v6's tracking) aims at a time (and a
+///   distance) with 0 reps instead (`TrainingDefaults.newItem`). No set
+///   plan or training max.
 ///
 /// The one place new-item targets come from (P4 left it for this).
 RoutineExercise newRoutineItem(
@@ -60,6 +60,8 @@ RoutineExercise newRoutineItem(
     targetRepsMax: d.repsMax,
     targetRpe: d.targetRpe,
     targetWeight: d.weightKg ?? 0,
+    targetDurationSeconds: d.durationSeconds,
+    targetDistanceM: d.distanceM,
     orderInRoutine: 0,
     restSeconds: RestLimits.clamp(restSeconds),
   );
@@ -96,6 +98,8 @@ class RoutineItemDraft extends ChangeNotifier {
         _reps = item.targetReps,
         _repsMax = item.targetRepsMax,
         _weightKg = item.targetWeight,
+        _seconds = item.targetDurationSeconds,
+        _metres = item.targetDistanceM,
         _rule = item.progression,
         _targetRpe = item.targetRpe,
         _rest = item.rest,
@@ -126,6 +130,8 @@ class RoutineItemDraft extends ChangeNotifier {
   int _reps;
   int? _repsMax;
   double _weightKg;
+  int? _seconds;
+  double? _metres;
   RestPlan _rest;
   ProgressionRule? _rule;
   double? _targetRpe;
@@ -162,6 +168,13 @@ class RoutineItemDraft extends ChangeNotifier {
   /// Kilograms per working set, exactly as stored until the lifter types
   /// another value (a weight shown rounded in pounds doesn't drift).
   double get weightKg => _weightKg;
+
+  /// A hold's or a run's time per working set (`target_duration_seconds`);
+  /// null without one. With it, or [metres], the reps are 0.
+  int? get seconds => _seconds;
+
+  /// A run's distance per working set in meters; null without one.
+  double? get metres => _metres;
 
   RestPlan get rest => _rest;
 
@@ -270,6 +283,24 @@ class RoutineItemDraft extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// A time target (a hold, a run), or none: the item aims at reps,
+  /// a time or a distance (the row's metric CHECK), so taking the last one
+  /// away is refused by the card.
+  void setSeconds(int? seconds) {
+    final value = seconds == null || seconds <= 0 ? null : seconds;
+    if (value == _seconds) return;
+    _seconds = value;
+    notifyListeners();
+  }
+
+  /// A distance target in meters, or none.
+  void setMetres(double? metres) {
+    final value = metres == null || metres <= 0 ? null : metres;
+    if (value == _metres) return;
+    _metres = value;
+    notifyListeners();
+  }
+
   /// A fixed count, or a new bottom of the range shown read-only (no
   /// `builderAdvanced`): reps at or past the top of the range make it a
   /// fixed count again (the column's CHECK, max ≥ reps; a top equal to the
@@ -331,6 +362,8 @@ class RoutineItemDraft extends ChangeNotifier {
       targetReps: _reps,
       targetRepsMax: () => _repsMax,
       targetWeight: _weightKg,
+      targetDurationSeconds: () => _seconds,
+      targetDistanceM: () => _metres,
       orderInRoutine: order,
       restSeconds: plan.defaultSeconds,
       setRestOverrides: plan.overrides,
@@ -348,6 +381,8 @@ class RoutineItemDraft extends ChangeNotifier {
         targetReps: _reps,
         targetRepsMax: () => _repsMax,
         targetWeight: _weightKg,
+        targetDurationSeconds: () => _seconds,
+        targetDistanceM: () => _metres,
         warmupSets: warmupSets,
         progression: () => _rule,
         targetRpe: () => _targetRpe,

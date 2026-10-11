@@ -198,9 +198,9 @@ void main() {
       });
     }
 
-    // Back Squat once, then a Plank planned by its time (0 reps: from a
-    // backup or a newer build; TimedSets keeps this build from making
-    // one), then push-ups by reps at no added weight.
+    // Back Squat once, then a Plank planned by its time (0 reps, schema
+    // v6; the workout logs it as a hold since p8b), then push-ups by reps at
+    // no added weight.
     const items = [
       RoutineExercise(
           id: 'item-squat', routineId: 'routine-legs', exerciseId: 'seed-back-squat',
@@ -217,7 +217,7 @@ void main() {
     SessionExercise item(ActiveSessionController c, String exerciseId) =>
         c.exercises.firstWhere((e) => e.exercise.id == exerciseId);
 
-    testWidgets("a hold planned by time gets no Complete set, an older button logs nothing; a bodyweight "
+    testWidgets("a hold planned by time is completed from the lock screen as its time; a bodyweight "
         "set logs its reps at no added weight", (tester) async {
       final s = await pumpSession(tester, items: items, seed: ownExercises, size: const Size(600, 1000));
       final c = s.controller;
@@ -226,46 +226,39 @@ void main() {
       expect(s.rest.isRunning, isTrue);
       lifecycle(tester, leave);
 
-      expect(c.nextUpLabel(s.app.settings.unit), 'Plank · Set 1 · 0 × 0 kg');
-      expect(c.nextUpLoggable, isFalse, reason: 'the dock refuses 0 reps too');
-      expect(s.alerts.ongoing!.body, 'Next: Plank · Set 1 · 0 × 0 kg', reason: 'still named');
-      expect(buttons(s.alerts), [RestActionKind.plus15, RestActionKind.skip]);
-      expect(s.alerts.end!.canComplete, isFalse, reason: "iOS's alert offers none either");
-      expect(s.app.settings.rest.loadSnapshot()!.completable, isFalse,
-          reason: 'so the lock screen keeps it that way after a kill');
-
-      // A Complete set from an older posting of this rest: nothing logged.
-      s.alerts.tap(RestAction(kind: RestActionKind.complete, target: s.alerts.ongoing!.target!, at: clock.now()));
-      await tester.pump();
-      expect(item(c, 'my-plank').sets, isEmpty);
-      expect(await setRows(s.app.db.db, c.session.id), hasLength(1));
-      // +15 still works on its rest.
-      final end = s.rest.endsAt!;
-      s.alerts.tapOngoing(RestActionKind.plus15);
-      await tester.pump();
-      expect(s.rest.endsAt, end.add(const Duration(seconds: 15)));
-
-      // The lifter moves on to the push-ups: the countdown follows, with
-      // Complete set.
-      c.focusRow(item(c, 'my-push-up'), (setNumber: 1, side: null));
-      await tester.pump();
-      expect(s.alerts.ongoing!.body, 'Next: Push-up · Set 1 · 12 × 0 kg');
+      expect(c.nextUpLabel(s.app.settings.unit), 'Plank · Set 1 · 0:45');
+      expect(c.nextUpLoggable, isTrue, reason: 'a hold logs its time');
+      expect(s.alerts.ongoing!.body, 'Next: Plank · Set 1 · 0:45');
       expect(buttons(s.alerts), [RestActionKind.complete, RestActionKind.plus15, RestActionKind.skip]);
       expect(s.alerts.end!.canComplete, isTrue);
 
       s.alerts.tapOngoing(RestActionKind.complete);
       await tester.pump();
+      expect([for (final e in item(c, 'my-plank').sets) (e.actualReps, e.durationSeconds)], [(0, 45)]);
+      var rows = await setRows(s.app.db.db, c.session.id);
+      expect([for (final r in rows) r['exercise_id']], ['seed-back-squat', 'my-plank']);
+      expect((rows.last['actual_reps'], rows.last['duration_seconds'], rows.last['distance_m']), (0, 45, null),
+          reason: 'a v6 hold: no reps, its time');
+
+      // The lifter moves on to the push-ups: the countdown follows, with
+      // Complete set.
+      c.focusRow(item(c, 'my-push-up'), (setNumber: 1, side: null));
+      await tester.pump();
+      expect(s.alerts.ongoing!.body, 'Next: Push-up · Set 1 · 12 reps');
+      expect(buttons(s.alerts), [RestActionKind.complete, RestActionKind.plus15, RestActionKind.skip]);
+
+      s.alerts.tapOngoing(RestActionKind.complete);
+      await tester.pump();
       expect([for (final e in item(c, 'my-push-up').sets) (e.actualReps, e.actualWeight)], [(12, 0.0)]);
-      final rows = await setRows(s.app.db.db, c.session.id);
-      expect([for (final r in rows) r['exercise_id']], ['seed-back-squat', 'my-push-up']);
-      expectV6Rows(rows);
+      rows = await setRows(s.app.db.db, c.session.id);
+      expect([for (final r in rows) r['exercise_id']], ['seed-back-squat', 'my-plank', 'my-push-up']);
+      expectV6Rows([rows.first, rows.last]);
       expect(s.rest.isRunning, isTrue, reason: 'the rest after the push-ups');
       lifecycle(tester, comeBack);
       s.rest.skip();
     });
 
-    testWidgets('a Complete set kept for a hold planned by time is dropped on replay, with no snackbar',
-        (tester) async {
+    testWidgets('a Complete set kept for a hold planned by time is logged on replay as its time', (tester) async {
       final s = await pumpSession(tester, items: items, seed: ownExercises, size: const Size(600, 1000));
       final c = s.controller;
       await tester.tap(find.text('Log set 1'));
@@ -280,10 +273,9 @@ void main() {
       ));
       await live.replayKeptActions();
       await tester.pump();
-      expect(item(c, 'my-plank').sets, isEmpty);
-      expect(await setRows(s.app.db.db, c.session.id), hasLength(1));
-      expect(find.textContaining('from the lock screen'), findsNothing);
-      expect(await s.app.settings.rest.loadQueuedActions(), isEmpty, reason: 'taken, and dropped');
+      expect([for (final e in item(c, 'my-plank').sets) (e.actualReps, e.durationSeconds)], [(0, 45)]);
+      expect(await setRows(s.app.db.db, c.session.id), hasLength(2));
+      expect(await s.app.settings.rest.loadQueuedActions(), isEmpty, reason: 'taken, and logged');
       s.rest.skip();
     });
   });

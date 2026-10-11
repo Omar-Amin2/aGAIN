@@ -277,7 +277,8 @@ abstract final class SessionPlanner {
       // them, doesn't move the target the weight is being found for.
       final planned = plan!.suggestion.reps;
       final reps = slot.ordinal >= 1 && slot.ordinal <= planned.length ? planned[slot.ordinal - 1] : base.reps;
-      return DraftSeed(reps: reps, weightKg: calibrated, source: PrefillSource.suggested);
+      return DraftSeed(
+          reps: reps, weightKg: calibrated, seconds: base.seconds, metres: base.metres, source: PrefillSource.suggested);
     }
     if (plan == null || !plan.applied) return seed(previous, target, prefillFrom);
 
@@ -292,7 +293,12 @@ abstract final class SessionPlanner {
       work ? PrefillFrom.lastTime : prefillFrom,
     );
     if (work && _fromPlan.contains(planned.source)) {
-      return DraftSeed(reps: planned.reps, weightKg: planned.weightKg, source: PrefillSource.suggested);
+      return DraftSeed(
+          reps: planned.reps,
+          weightKg: planned.weightKg,
+          seconds: planned.seconds,
+          metres: planned.metres,
+          source: PrefillSource.suggested);
     }
     return planned;
   }

@@ -34,6 +34,7 @@ import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/services/demo_media.dart';
 import 'package:workout_tracker/services/demo_service.dart';
 import 'package:workout_tracker/services/photo_service.dart';
+import 'package:workout_tracker/utils/set_format.dart';
 import 'package:workout_tracker/state/live_workout.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/utils/units.dart';

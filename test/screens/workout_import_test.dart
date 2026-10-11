@@ -168,19 +168,17 @@ void main() {
         findsOneWidget);
   });
 
-  testWidgets('History shows an imported workout\'s notes and the sets kept in them, at 1.3',
+  testWidgets('History shows an imported workout\'s notes and its run as a set, at 1.3',
       (tester) async {
     final app = await pumpApp(tester);
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await _openImport(tester);
     await _chooseFile(tester, app, _doc('hevy_kg.csv'));
-    expect(find.textContaining('1 timed or distance set will be kept'), findsOneWidget);
+    expect(find.textContaining('will be kept'), findsNothing, reason: 'the run is a set now (p8b)');
     await _tap(tester, find.text('Import 2 workouts'));
-    expect(find.textContaining('kept in the workout\'s notes'), findsOneWidget);
+    expect(find.textContaining('kept in the workout\'s notes', skipOffstage: false), findsNothing);
     expect(find.textContaining('Left out'), findsOneWidget, reason: 'the empty plank row');
-    expect(find.textContaining('kept in the workout\'s notes', skipOffstage: false),
-        findsOneWidget, reason: 'not listed as left out as well');
     await _tap(tester, find.text('Done'));
     tester.state<NavigatorState>(find.byType(Navigator).first).pop();
     await tester.pumpAndSettle();
@@ -192,7 +190,8 @@ void main() {
     final notes = tester.widget<SelectableText>(find.byType(SelectableText)).data!;
     expect(notes, startsWith('Quads "on fire".\nNext time: more depth'));
     expect(notes, contains('Squat (Barbell): Belt from set 2'));
-    expect(notes, contains('Sets without reps, kept as a note:\nRunning (Treadmill): 3.2 km, 20:00'));
+    expect(notes, isNot(contains('kept as a note')));
+    expect(find.text('3.2 km · 20:00'), findsOneWidget, reason: 'the run, as History shows a cardio set');
     expect(tester.takeException(), isNull);
   });
 
@@ -251,7 +250,11 @@ void main() {
     await _tap(tester, find.text('Import 3 workouts'));
     final heaviest = app.history.allSets.map((s) => s.actualWeight).reduce((a, b) => a > b ? a : b);
     expect(heaviest, closeTo(180 / 2.2046226218, 1e-9), reason: '180 lb deadlift');
-    expect(find.textContaining('kept in the workout\'s notes'), findsOneWidget);
+    expect(find.textContaining('kept in the workout\'s notes'), findsNothing,
+        reason: 'the plank and the run are sets (p8b)');
+    expect([for (final s in app.history.allSets) if (s.actualReps == 0) (s.durationSeconds, s.distanceM?.round())],
+        unorderedEquals([(60, null), (1800, 8047)]),
+        reason: 'a 60 s hold, and 5 mi in 30:00 (distances in lb files are miles)');
   });
 
   testWidgets('a file that is not an export says so, and nothing changes', (tester) async {

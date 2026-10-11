@@ -27,10 +27,21 @@ class ImportBatchSummary {
 
 /// What an Undo removed.
 class ImportUndoResult {
-  const ImportUndoResult(
-      {this.workouts = 0, this.routines = 0, this.exercises = 0, this.aliases = 0});
+  const ImportUndoResult({
+    this.workouts = 0,
+    this.routines = 0,
+    this.exercises = 0,
+    this.aliases = 0,
+    this.setsRemoved = 0,
+    this.workoutsReverted = 0,
+  });
 
   final int workouts;
+
+  /// Sets a re-import added to workouts imported before, taken out again,
+  /// and how many of those workouts went back to how they were.
+  final int setsRemoved;
+  final int workoutsReverted;
   final int routines;
   final int exercises;
 
@@ -79,8 +90,8 @@ class ImportedSessionUpdate {
   final List<ImportedSetFill> fills;
 }
 
-/// What [ImportRepository.updateWorkouts] changed.
-typedef ImportUpdateCounts = ({int workouts, int added, int filled});
+/// What [ImportRepository.updateWorkouts] changed, and how to undo it.
+typedef ImportUpdateCounts = ({int workouts, int added, int filled, ImportUpdateLog log});
 
 /// The importer's writes (`ImportService`): batches, their workouts, and
 /// Undo. Every workout it writes carries an `import_key`, unique per source
@@ -193,9 +204,14 @@ class ImportRepository {
   /// note is there (and the note then goes), and a fill writes only a time
   /// or distance a set lacks. Workouts that are gone are skipped.
   Future<ImportUpdateCounts> updateWorkouts(List<ImportedSessionUpdate> updates) {
-    if (updates.isEmpty) return Future.value((workouts: 0, added: 0, filled: 0));
+    if (updates.isEmpty) {
+      return Future.value((workouts: 0, added: 0, filled: 0, log: const ImportUpdateLog()));
+    }
     return _db.transaction((txn) async {
       var workouts = 0, added = 0, filled = 0;
+      final addedIds = <String>[];
+      final filledSets = <({String setId, bool duration, bool distance})>[];
+      final notesBefore = <String, String?>{};
       for (final u in updates) {
         var changed = false;
         final note = u.keptNote;
@@ -215,7 +231,9 @@ class ImportRepository {
             for (final s in u.sets) {
               final offset = last[(s.exerciseId, s.occurrence)] ?? 0;
               batch.insert(sets, s.copyWith(setNumber: s.setNumber + offset).toMap());
+              addedIds.add(s.id);
             }
+            notesBefore[u.sessionId] = notes;
             batch.update(sessions, {'notes': replaceParagraph(notes, note, u.keptNoteAfter)},
                 where: 'id = ?', whereArgs: [u.sessionId]);
             await batch.commit(noResult: true);
@@ -224,20 +242,35 @@ class ImportRepository {
           }
         }
         for (final f in u.fills) {
+          final before = (await txn.query(sets,
+                  columns: ['duration_seconds', 'distance_m'],
+                  where: 'id = ? AND session_id = ?',
+                  whereArgs: [f.setId, u.sessionId]))
+              .firstOrNull;
           final n = await txn.rawUpdate(
             'UPDATE $sets SET duration_seconds = COALESCE(duration_seconds, ?), '
             'distance_m = COALESCE(distance_m, ?) WHERE id = ? AND session_id = ? AND '
             '((? IS NOT NULL AND duration_seconds IS NULL) OR (? IS NOT NULL AND distance_m IS NULL))',
             [f.durationSeconds, f.distanceM, f.setId, u.sessionId, f.durationSeconds, f.distanceM],
           );
-          if (n > 0) {
+          if (n > 0 && before != null) {
             filled += n;
             changed = true;
+            filledSets.add((
+              setId: f.setId,
+              duration: f.durationSeconds != null && before['duration_seconds'] == null,
+              distance: f.distanceM != null && before['distance_m'] == null,
+            ));
           }
         }
         if (changed) workouts++;
       }
-      return (workouts: workouts, added: added, filled: filled);
+      return (
+        workouts: workouts,
+        added: added,
+        filled: filled,
+        log: ImportUpdateLog(addedSetIds: addedIds, filled: filledSets, notesBefore: notesBefore),
+      );
     });
   }
 
@@ -272,63 +305,6 @@ class ImportRepository {
     final out = '$before${replacement ?? ''}$after';
     return out.trim().isEmpty ? null : out;
   }
-
-  /// After a run that added sets to workouts imported before: each custom
-  /// exercise [batchId] created that none of its own workouts uses goes to
-  /// the batch of a workout that does, so that import's Undo takes it back
-  /// with the workout. With [dissolve] (the run added no workouts of its
-  /// own) an exercise nothing uses is deleted and the batch goes too; the
-  /// names it learned stay learned.
-  Future<void> handOverCreated(String batchId, {bool dissolve = false}) =>
-      _db.transaction((txn) async {
-        final rows = await txn.query(batches, where: 'id = ?', whereArgs: [batchId]);
-        if (rows.isEmpty) return;
-        final batch = ImportBatch.fromMap(rows.single);
-        Future<int> count(String sql, List<Object?> args) async =>
-            Sqflite.firstIntValue(await txn.rawQuery(sql, args))!;
-        final kept = <String>[];
-        final adopted = <String, List<String>>{};
-        for (final id in batch.createdExerciseIds) {
-          final own = await count(
-              'SELECT COUNT(*) FROM $sets s JOIN $sessions w ON w.id = s.session_id '
-              'WHERE s.exercise_id = ? AND w.import_batch = ?',
-              [id, batchId]);
-          if (own > 0) {
-            kept.add(id);
-            continue;
-          }
-          final owner = await txn.rawQuery(
-              'SELECT w.import_batch FROM $sets s JOIN $sessions w ON w.id = s.session_id '
-              'WHERE s.exercise_id = ? AND w.import_batch IS NOT NULL AND w.import_batch <> ? '
-              'ORDER BY w.date LIMIT 1',
-              [id, batchId]);
-          final to = owner.firstOrNull?['import_batch'] as String?;
-          if (to != null) {
-            adopted.putIfAbsent(to, () => []).add(id);
-          } else if (!dissolve) {
-            kept.add(id);
-          } else if (await count('SELECT COUNT(*) FROM $sets WHERE exercise_id = ?', [id]) == 0) {
-            await txn.delete('exercises', where: 'id = ? AND is_custom = 1', whereArgs: [id]);
-          }
-        }
-        for (final MapEntry(key: to, value: ids) in adopted.entries) {
-          final owner = await txn.query(batches, where: 'id = ?', whereArgs: [to]);
-          if (owner.isEmpty) continue;
-          final b = ImportBatch.fromMap(owner.single);
-          await txn.update(
-              batches,
-              b.copyWith(createdExerciseIds: [...b.createdExerciseIds, ...ids]).toMap()
-                ..remove('id'),
-              where: 'id = ?',
-              whereArgs: [to]);
-        }
-        if (dissolve) {
-          await txn.delete(batches, where: 'id = ?', whereArgs: [batchId]);
-        } else if (adopted.isNotEmpty) {
-          await txn.update(batches, batch.copyWith(createdExerciseIds: kept).toMap()..remove('id'),
-              where: 'id = ?', whereArgs: [batchId]);
-        }
-      });
 
   /// Files every workout of [batchId] titled [name] under [routineId]:
   /// `UPDATE workout_sessions SET routine_id=? WHERE import_batch=? AND
@@ -372,6 +348,34 @@ class ImportRepository {
         final rows = await txn.query(batches, where: 'id = ?', whereArgs: [batchId]);
         if (rows.isEmpty) return const ImportUndoResult();
         final batch = ImportBatch.fromMap(rows.single);
+        // First what it added to workouts imported before, which stay.
+        var setsRemoved = 0;
+        final reverted = <String>{};
+        if (batch.updateLog case final log?) {
+          for (final id in log.addedSetIds) {
+            final owner = (await txn.query(sets, columns: ['session_id'], where: 'id = ?', whereArgs: [id]))
+                .firstOrNull?['session_id'] as String?;
+            if (owner == null) continue;
+            setsRemoved += await txn.delete(sets, where: 'id = ?', whereArgs: [id]);
+            reverted.add(owner);
+          }
+          for (final f in log.filled) {
+            if (!f.duration && !f.distance) continue;
+            await txn.update(
+                sets,
+                {
+                  if (f.duration) 'duration_seconds': null,
+                  if (f.distance) 'distance_m': null,
+                },
+                where: 'id = ?',
+                whereArgs: [f.setId]);
+          }
+          for (final MapEntry(key: id, value: notes) in log.notesBefore.entries) {
+            if (await txn.update(sessions, {'notes': notes}, where: 'id = ?', whereArgs: [id]) > 0) {
+              reverted.add(id);
+            }
+          }
+        }
         final workouts =
             await txn.delete(sessions, where: 'import_batch = ?', whereArgs: [batchId]);
 
@@ -417,7 +421,12 @@ class ImportRepository {
 
         await txn.delete(batches, where: 'id = ?', whereArgs: [batchId]);
         return ImportUndoResult(
-            workouts: workouts, routines: routines, exercises: exercises, aliases: aliases);
+            workouts: workouts,
+            routines: routines,
+            exercises: exercises,
+            aliases: aliases,
+            setsRemoved: setsRemoved,
+            workoutsReverted: reverted.length);
       });
 
 }

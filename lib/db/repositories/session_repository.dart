@@ -9,9 +9,17 @@ import '../../models/workout_session.dart';
 import '../schema.dart';
 
 /// One exercise's sets of one side, load and reps in finished workouts
-/// ([SessionRepository.setBestsFor]): how many there were, and the day of
-/// the first.
-typedef SetBest = ({Side? side, int reps, double weightKg, DateTime firstDone, int count});
+/// ([SessionRepository.setBestsFor]): how many there were, the day of the
+/// first, and for timed sets (0 reps) the longest time and distance.
+typedef SetBest = ({
+  Side? side,
+  int reps,
+  double weightKg,
+  DateTime firstDone,
+  int count,
+  int? maxSeconds,
+  double? maxMetres,
+});
 
 class SessionRepository {
   SessionRepository(this._db);
@@ -439,6 +447,8 @@ class SessionRepository {
             weightKg: (r['actual_weight'] as num).toDouble(),
             firstDone: DateTime.fromMillisecondsSinceEpoch(r['first_done'] as int),
             count: r['n'] as int,
+            maxSeconds: (r['max_seconds'] as num?)?.toInt(),
+            maxMetres: (r['max_m'] as num?)?.toDouble(),
           ),
       ];
     }
@@ -449,7 +459,8 @@ class SessionRepository {
   /// [typeCount] set type names.
   @visibleForTesting
   static String setBestsSql(int typeCount) =>
-      'SELECT s.side, s.actual_reps, s.actual_weight, MIN(w.date) AS first_done, COUNT(*) AS n '
+      'SELECT s.side, s.actual_reps, s.actual_weight, MIN(w.date) AS first_done, COUNT(*) AS n, '
+      'MAX(s.duration_seconds) AS max_seconds, MAX(s.distance_m) AS max_m '
       'FROM $sets s JOIN $sessions w ON w.id = s.session_id '
       'WHERE s.exercise_id = ? AND w.finished_at IS NOT NULL AND w.deleted_at IS NULL '
       'AND s.set_type IN (${List.filled(typeCount, '?').join(', ')}) '

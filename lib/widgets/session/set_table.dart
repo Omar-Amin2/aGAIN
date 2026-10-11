@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
 import '../../models/exercise.dart';
+import '../../models/exercise_tracking.dart';
 import '../../models/experience_level.dart';
 import '../../models/feature.dart';
 import '../../models/set_entry.dart';
@@ -9,13 +10,18 @@ import '../../models/set_type.dart';
 import '../../state/active_session_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/set_format.dart';
 import '../../utils/units.dart';
 import '../feature_gate.dart';
 import 'pr_chip.dart';
 import 'set_labels.dart';
 
 /// Which value of a row a tap is about.
-enum SetField { weight, reps }
+enum SetField { weight, reps, time, distance }
+
+/// One value column of the [SetTable]: what it holds, its header and its
+/// width.
+typedef SetColumn = ({SetField field, String header, double width});
 
 /// One row of the [SetTable], worked out by the exercise card.
 class SetRowData {
@@ -75,7 +81,11 @@ class SetRowData {
 }
 
 /// The set table (Hevy's grammar, H1–H5): SET | PREVIOUS | KG | REPS | ✓,
-/// one row per set, both sides of a single-side set on two lines.
+/// one row per set, both sides of a single-side set on two lines. The
+/// value columns follow the exercise's [tracking] (hevy-reference §2.4,
+/// [columnsFor]): REPS alone for bodyweight reps, +KG or −KG for added
+/// weight and assistance, TIME for a hold, KM and TIME (with the pace under
+/// it) for a run.
 ///
 /// - ✓ on any pending row logs that row's values ([onLog]); a logged ✓ does
 ///   nothing (it is not a toggle).
@@ -103,10 +113,31 @@ class SetTable extends StatelessWidget {
     required this.onCopyPrevious,
     required this.bestFor,
     this.headerTopPadding = defaultHeaderTopPadding,
+    this.tracking = ExerciseTracking.weightReps,
+    this.showWeight = true,
+    this.onUnitTap,
+    this.liveTime,
   });
 
   final List<SetRowData> rows;
   final WeightUnit unit;
+
+  /// How the exercise is logged: which value columns there are.
+  final ExerciseTracking tracking;
+
+  /// Whether an optional weight (added to a bodyweight set or a hold) has
+  /// its column: on once any row has one.
+  final bool showWeight;
+
+  /// The KG header's tap: this exercise's weights in the other unit
+  /// (hevy-reference §2.3, `unit_override`). Null leaves it a label. Eyes
+  /// only, like the header: the ⋮ menu carries the same switch for a
+  /// screen reader, at full size.
+  final VoidCallback? onUnitTap;
+
+  /// The TIME cell of a row a hold is running on, counting (logging.md
+  /// §14.2); null for every other row.
+  final Widget? Function(SetRowData row)? liveTime;
 
   /// How ratings read ("@8" or "2 RIR"): the scale the lifter rates in.
   final EffortScale effortScale;
@@ -135,6 +166,30 @@ class SetTable extends StatelessWidget {
 
   static const compactBelow = 300.0;
 
+  /// The value columns for [tracking] (hevy-reference §2.4), in a table of
+  /// [widths]: a column that holds a time or a distance gets the weight's
+  /// width, and a lone column too, so PREVIOUS keeps the rest.
+  static List<SetColumn> columnsFor(ExerciseTracking tracking, WeightUnit unit, ValueWidths widths,
+      {bool showWeight = true}) {
+    final kg = unit.label.toUpperCase();
+    final time = (field: SetField.time, header: 'TIME', width: widths.weight);
+    final reps = (field: SetField.reps, header: 'REPS', width: widths.reps);
+    return switch (tracking) {
+      ExerciseTracking.weightReps => [(field: SetField.weight, header: kg, width: widths.weight), reps],
+      ExerciseTracking.bodyweight => showWeight
+          ? [(field: SetField.weight, header: '+$kg', width: widths.weight), reps]
+          : [(field: SetField.reps, header: 'REPS', width: widths.weight)],
+      ExerciseTracking.assisted => [(field: SetField.weight, header: '−$kg', width: widths.weight), reps],
+      ExerciseTracking.duration => showWeight
+          ? [(field: SetField.weight, header: '+$kg', width: widths.reps), time]
+          : [time],
+      ExerciseTracking.cardio => [
+          (field: SetField.distance, header: distanceUnitLabel(unit).toUpperCase(), width: widths.weight),
+          time,
+        ],
+    };
+  }
+
   /// Rows are at least this tall, so every cell is a 48 dp target.
   static const rowHeight = 48.0;
 
@@ -161,18 +216,18 @@ class SetTable extends StatelessWidget {
       }
     }
     return LayoutBuilder(builder: (context, constraints) {
-      final widths = valueWidths(constraints.maxWidth);
+      final columns = columnsFor(tracking, unit, valueWidths(constraints.maxWidth), showWeight: showWeight);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _HeaderRow(unit: unit, widths: widths, topPadding: headerTopPadding),
+          _HeaderRow(columns: columns, topPadding: headerTopPadding, onUnitTap: onUnitTap),
           for (var i = 0; i < sets.length; i++)
             _SetGroup(
               key: ObjectKey(sets[i].first.token),
               lines: sets[i],
               striped: i.isOdd,
               table: this,
-              widths: widths,
+              columns: columns,
             ),
         ],
       );
@@ -184,10 +239,10 @@ class SetTable extends StatelessWidget {
 typedef ValueWidths = ({double weight, double reps});
 
 class _HeaderRow extends StatelessWidget {
-  const _HeaderRow({required this.unit, required this.widths, required this.topPadding});
-  final WeightUnit unit;
-  final ValueWidths widths;
+  const _HeaderRow({required this.columns, required this.topPadding, this.onUnitTap});
+  final List<SetColumn> columns;
   final double topPadding;
+  final VoidCallback? onUnitTap;
 
   @override
   Widget build(BuildContext context) {
@@ -198,12 +253,25 @@ class _HeaderRow extends StatelessWidget {
       fontWeight: FontWeight.w700,
       letterSpacing: 0.6,
     );
-    Widget cell(String text, {double? width, bool center = true}) {
-      final label = FittedBox(
+    Widget cell(String text, {double? width, bool center = true, VoidCallback? onTap}) {
+      // The unit's switch reads as the other labels, with Hevy's ⇄ before
+      // it (hevy-reference §2.3), not as a coloured button on every card.
+      Widget label = FittedBox(
         fit: BoxFit.scaleDown,
         alignment: center ? Alignment.center : Alignment.centerLeft,
-        child: Text(text, maxLines: 1, style: style),
+        child: onTap == null
+            ? Text(text, maxLines: 1, style: style)
+            : Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.swap_horiz_rounded, size: 13, color: p.textSecondary),
+                const SizedBox(width: 2),
+                Text(text, maxLines: 1, style: style),
+              ]),
       );
+      if (onTap != null) {
+        // A small shortcut for eyes; the ⋮ menu has the full-size switch.
+        // No padding: the header's height is a set row's budget (§7.6).
+        label = GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: label);
+      }
       return width == null ? Expanded(child: label) : SizedBox(width: width, child: label);
     }
 
@@ -215,8 +283,8 @@ class _HeaderRow extends StatelessWidget {
           children: [
             cell('SET', width: SetTable.setWidth),
             cell('PREVIOUS', center: false),
-            cell(unit.label.toUpperCase(), width: widths.weight),
-            cell('REPS', width: widths.reps),
+            for (final c in columns)
+              cell(c.header, width: c.width, onTap: c.field == SetField.weight ? onUnitTap : null),
             SizedBox(
               width: SetTable.checkWidth,
               child: Icon(Icons.check_rounded, size: 16, color: p.textSecondary),
@@ -236,13 +304,13 @@ class _SetGroup extends StatelessWidget {
     required this.lines,
     required this.striped,
     required this.table,
-    required this.widths,
+    required this.columns,
   });
 
   final List<SetRowData> lines;
   final bool striped;
   final SetTable table;
-  final ValueWidths widths;
+  final List<SetColumn> columns;
 
   @override
   Widget build(BuildContext context) {
@@ -274,7 +342,7 @@ class _SetGroup extends StatelessWidget {
                 first: i == 0,
                 striped: striped,
                 table: table,
-                widths: widths,
+                columns: columns,
               ),
           ],
         ),
@@ -289,11 +357,11 @@ class _RowLine extends StatelessWidget {
     required this.first,
     required this.striped,
     required this.table,
-    required this.widths,
+    required this.columns,
   });
 
   final SetRowData row;
-  final ValueWidths widths;
+  final List<SetColumn> columns;
 
   /// The set's first line, which holds its SET cell.
   final bool first;
@@ -317,12 +385,12 @@ class _RowLine extends StatelessWidget {
                   row: row,
                   unit: table.unit,
                   scale: table.effortScale,
+                  tracking: table.tracking,
                   onCopy: !done && row.previous != null ? () => table.onCopyPrevious(row) : null,
                   bestFor: () => table.bestFor(row),
                 ),
               ),
-              SizedBox(width: widths.weight, child: _valueCell(context, SetField.weight)),
-              SizedBox(width: widths.reps, child: _valueCell(context, SetField.reps)),
+              for (final c in columns) SizedBox(width: c.width, child: _valueCell(context, c.field)),
               SizedBox(width: SetTable.checkWidth, child: _checkCell(context)),
             ],
           ),
@@ -403,25 +471,51 @@ class _RowLine extends StatelessWidget {
     );
   }
 
+  /// What [field] shows for this row, and how a screen reader says it.
+  (String text, String spoken, String fieldName) _value(SetField field) {
+    final unit = table.unit;
+    final v = row.values;
+    final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
+    switch (field) {
+      case SetField.weight:
+        final w = unit.format(v.weightKg, withUnit: false);
+        final (name, sign) = switch (table.tracking) {
+          ExerciseTracking.assisted => ('assistance', v.weightKg > 0 ? '−' : ''),
+          ExerciseTracking.weightReps => ('weight', ''),
+          _ => ('added weight', v.weightKg > 0 ? '+' : ''),
+        };
+        return ('$sign$w', '$w $unitName', name);
+      case SetField.reps:
+        return ('${v.reps}', '${v.reps} rep${v.reps == 1 ? '' : 's'}', 'reps');
+      case SetField.time:
+        return (formatClock(v.seconds), spokenTime(v.seconds), 'time');
+      case SetField.distance:
+        final d = formatDistanceValue(v.metres, unit);
+        return (d, '$d ${unit == WeightUnit.lb ? 'miles' : 'kilometers'}', 'distance');
+    }
+  }
+
   Widget _valueCell(BuildContext context, SetField field) {
     final p = context.palette;
-    final unit = table.unit;
-    final weight = field == SetField.weight;
-    final v = row.values;
-    final text = weight ? unit.format(v.weightKg, withUnit: false) : '${v.reps}';
+    final (text, spokenValue, fieldName) = _value(field);
     final strong = row.isLogged || row.isCurrent || row.isEdited;
-    final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
-    // A logged set's rating sits under its reps ("@8", "Hard"), so it
-    // stays in view once the effort row has moved on to the next set.
     final entry = row.entry;
-    final rating = weight || entry == null ? null : formatRating(entry, scale: table.effortScale);
-    // A pending set's range sits where a logged one's rating does.
-    final range = weight || entry != null ? null : row.repsRange;
-    final spoken = weight
-        ? '$text $unitName'
-        : '$text rep${v.reps == 1 ? '' : 's'}'
-            '${entry == null ? '' : spokenRating(entry, scale: table.effortScale) ?? ''}'
-            '${range == null ? '' : ', range ${range.replaceAll('–', ' to ')}'}';
+    // A logged set's rating sits under its reps ("@8", "Hard"), or under
+    // the time of a hold, so it stays in view once the effort row has moved
+    // on to the next set.
+    final ratingField = table.tracking.usesReps ? SetField.reps : SetField.time;
+    final rating = field != ratingField || entry == null ? null : formatRating(entry, scale: table.effortScale);
+    // A pending set's range sits where a logged one's rating does; a run's
+    // pace under its time.
+    final range = field != SetField.reps || entry != null ? null : row.repsRange;
+    final pace = field == SetField.time && table.tracking == ExerciseTracking.cardio
+        ? formatPace(row.values.seconds, row.values.metres, table.unit)
+        : null;
+    final under = rating ?? range ?? pace;
+    final spoken = '$spokenValue'
+        '${field == ratingField && entry != null ? spokenRating(entry, scale: table.effortScale) ?? '' : ''}'
+        '${range == null ? '' : ', range ${range.replaceAll('–', ' to ')}'}'
+        '${pace == null ? '' : ', pace ${pace.replaceAll(' /', ' per ')}'}';
     final name = capitalized(row.spokenName);
     final VoidCallback onTap = row.isLogged || row.isCurrent
         ? () => table.onEdit(row, field)
@@ -431,14 +525,15 @@ class _RowLine extends StatelessWidget {
         : row.isCurrent
             ? 'type a number'
             : 'make it the current set';
+    final live = field == SetField.time ? table.liveTime?.call(row) : null;
     return Semantics(
       container: true,
       button: true,
-      label: '$name ${weight ? 'weight' : 'reps'}',
-      value: spoken,
+      label: '$name $fieldName',
+      value: live == null ? spoken : null,
       onTap: onTap,
       onTapHint: hint,
-      excludeSemantics: true,
+      excludeSemantics: live == null,
       child: InkWell(
         onTap: onTap,
         child: ConstrainedBox(
@@ -446,40 +541,41 @@ class _RowLine extends StatelessWidget {
           child: Center(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      text,
-                      maxLines: 1,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: row.isLogged
-                            ? FontWeight.w700
-                            : strong
-                                ? FontWeight.w600
-                                : FontWeight.w400,
-                        color: strong ? p.textPrimary : p.textSecondary,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    if (rating ?? range case final under?)
-                      Text(
-                        under,
-                        maxLines: 1,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          height: 1.1,
-                          fontWeight: FontWeight.w600,
-                          color: p.textSecondary,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+              child: live ??
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          text,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: row.isLogged
+                                ? FontWeight.w700
+                                : strong
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                            color: strong ? p.textPrimary : p.textSecondary,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                         ),
-                      ),
-                  ],
-                ),
-              ),
+                        if (under != null)
+                          Text(
+                            under,
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              height: 1.1,
+                              fontWeight: FontWeight.w600,
+                              color: p.textSecondary,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
             ),
           ),
         ),
@@ -551,6 +647,7 @@ class _PreviousCell extends StatefulWidget {
     required this.row,
     required this.unit,
     required this.scale,
+    required this.tracking,
     required this.onCopy,
     required this.bestFor,
   });
@@ -558,6 +655,7 @@ class _PreviousCell extends StatefulWidget {
   final SetRowData row;
   final WeightUnit unit;
   final EffortScale scale;
+  final ExerciseTracking tracking;
   final VoidCallback? onCopy;
   final String Function() bestFor;
 
@@ -585,7 +683,8 @@ class _PreviousCellState extends State<_PreviousCell> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final prev = widget.row.previous;
-    final text = prev == null ? '–' : formatPreviousSet(prev, widget.unit, scale: widget.scale);
+    final text =
+        prev == null ? '–' : formatPreviousSet(prev, widget.unit, scale: widget.scale, tracking: widget.tracking);
     final name = widget.row.spokenName;
     return Tooltip(
       key: _tooltip,
@@ -596,7 +695,7 @@ class _PreviousCellState extends State<_PreviousCell> {
         button: widget.onCopy != null,
         label: prev == null
             ? 'No previous ${name.split(',').first}'
-            : 'Previous: ${spokenSet(prev, widget.unit, scale: widget.scale)}',
+            : 'Previous: ${spokenSet(prev, widget.unit, scale: widget.scale, tracking: widget.tracking)}',
         onTap: widget.onCopy,
         onTapHint: widget.onCopy == null ? null : 'copy to $name',
         onLongPress: _showBest,

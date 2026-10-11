@@ -39,6 +39,58 @@ class LearnedAlias {
   }
 }
 
+/// What a re-import changed in workouts imported before (the timed and
+/// distance sets an earlier version kept in their notes, logging.md §11):
+/// the sets it added, the time or distance it gave stored sets, and each
+/// workout's notes before. Undo takes it back exactly
+/// (`ImportRepository.undo`).
+class ImportUpdateLog {
+  const ImportUpdateLog({
+    this.addedSetIds = const [],
+    this.filled = const [],
+    this.notesBefore = const {},
+  });
+
+  final List<String> addedSetIds;
+
+  /// Stored sets that gained a time and/or a distance (both were empty).
+  final List<({String setId, bool duration, bool distance})> filled;
+
+  /// Each changed workout's notes before the run, by workout id.
+  final Map<String, String?> notesBefore;
+
+  bool get isEmpty => addedSetIds.isEmpty && filled.isEmpty;
+
+  /// The marker that tells this entry from an alias in the column's list.
+  static const _kind = 'update_log';
+
+  Map<String, Object?> toJson() => {
+        'kind': _kind,
+        'added': addedSetIds,
+        'filled': [
+          for (final f in filled) {'id': f.setId, 'duration': f.duration, 'distance': f.distance},
+        ],
+        'notes': notesBefore,
+      };
+
+  static ImportUpdateLog? fromJson(Object? json) {
+    if (json is! Map<String, Object?> || json['kind'] != _kind) return null;
+    try {
+      return ImportUpdateLog(
+        addedSetIds: List<String>.from(json['added'] as List? ?? const []),
+        filled: [
+          for (final f in json['filled'] as List? ?? const [])
+            if (f case {'id': final String id, 'duration': final bool duration, 'distance': final bool distance})
+              (setId: id, duration: duration, distance: distance),
+        ],
+        notesBefore: Map<String, String?>.from(json['notes'] as Map? ?? const {}),
+      );
+    } on Object {
+      return null;
+    }
+  }
+}
+
 /// One run of the Strong/Hevy importer (`import_batches`). Its workouts
 /// carry its id (`workout_sessions.import_batch`), so Undo can remove the
 /// run as a whole, together with the custom exercises and routines it
@@ -52,6 +104,7 @@ class ImportBatch {
     this.createdExerciseIds = const [],
     this.createdRoutineIds = const [],
     this.learnedAliases = const [],
+    this.updateLog,
   });
 
   final String id;
@@ -72,10 +125,17 @@ class ImportBatch {
   /// The aliases it saved; Undo takes back the ones nothing changed since.
   final List<LearnedAlias> learnedAliases;
 
+  /// What it changed in workouts imported before; null when nothing.
+  /// Kept in the `learned_aliases` list as one more entry (a map with its
+  /// own `kind`, which an alias reader skips), so it needed no migration
+  /// once v6 was on testers' phones (`docs/plan/decisions.md`, p8b).
+  final ImportUpdateLog? updateLog;
+
   ImportBatch copyWith({
     List<String>? createdExerciseIds,
     List<String>? createdRoutineIds,
     List<LearnedAlias>? learnedAliases,
+    ImportUpdateLog? updateLog,
   }) =>
       ImportBatch(
         id: id,
@@ -85,6 +145,7 @@ class ImportBatch {
         createdExerciseIds: createdExerciseIds ?? this.createdExerciseIds,
         createdRoutineIds: createdRoutineIds ?? this.createdRoutineIds,
         learnedAliases: learnedAliases ?? this.learnedAliases,
+        updateLog: updateLog ?? this.updateLog,
       );
 
   Map<String, Object?> toMap() => {
@@ -94,9 +155,12 @@ class ImportBatch {
         'file_name': fileName,
         'created_exercise_ids': createdExerciseIds.isEmpty ? null : jsonEncode(createdExerciseIds),
         'created_routine_ids': createdRoutineIds.isEmpty ? null : jsonEncode(createdRoutineIds),
-        'learned_aliases': learnedAliases.isEmpty
+        'learned_aliases': learnedAliases.isEmpty && (updateLog?.isEmpty ?? true)
             ? null
-            : jsonEncode([for (final a in learnedAliases) a.toJson()]),
+            : jsonEncode([
+                for (final a in learnedAliases) a.toJson(),
+                if (updateLog case final log? when !log.isEmpty) log.toJson(),
+              ]),
       };
 
   factory ImportBatch.fromMap(Map<String, Object?> m) => ImportBatch(
@@ -107,7 +171,20 @@ class ImportBatch {
         createdExerciseIds: _ids(m['created_exercise_ids']),
         createdRoutineIds: _ids(m['created_routine_ids']),
         learnedAliases: _aliases(m['learned_aliases']),
+        updateLog: _updateLog(m['learned_aliases']),
       );
+
+  static ImportUpdateLog? _updateLog(Object? json) {
+    if (json is! String) return null;
+    try {
+      for (final e in jsonDecode(json) as List) {
+        if (ImportUpdateLog.fromJson(e) case final log?) return log;
+      }
+    } on Object {
+      return null;
+    }
+    return null;
+  }
 
   static List<LearnedAlias> _aliases(Object? json) {
     if (json is! String) return const [];

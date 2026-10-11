@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workout_tracker/config/level_presets.dart';
+import 'package:workout_tracker/config/timed_sets.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/exercise_tracking.dart';
 import 'package:workout_tracker/models/feature.dart';
@@ -155,14 +156,27 @@ void main() {
     );
     final hold = legPress.copyWith(id: 'hold', name: 'Wall Sit', tracking: ExerciseTracking.duration);
 
-    test('a new routine item: none for cardio, bodyweight reps and holds; reps above 0 always', () {
+    test('a new routine item: none for cardio, bodyweight reps and holds; a hold and a run aim at a time', () {
       for (final e in [treadmill, plyoPushUp, hold]) {
         final d = TrainingDefaults.newItem(level: beginner, exercise: e);
         expect(d.weightKg, 0, reason: e.name);
-        expect(d.reps, greaterThan(0), reason: '${e.name}: the metric CHECK holds by reps');
         expect(TrainingDefaults.newItem(level: beginner, exercise: e, unit: WeightUnit.lb).weightKg, 0,
             reason: e.name);
       }
+      expect(TrainingDefaults.newItem(level: beginner, exercise: plyoPushUp).reps, greaterThan(0));
+      // The metric CHECK holds by the time (p8b, TimedSets on).
+      final run = TrainingDefaults.newItem(level: beginner, exercise: treadmill);
+      expect((run.sets, run.reps, run.durationSeconds, run.distanceM), (1, 0, TimedSets.defaultCardioSeconds, null));
+      expect(run.label, '1 × 10:00');
+      final wallSit = TrainingDefaults.newItem(level: beginner, exercise: hold);
+      expect((wallSit.reps, wallSit.durationSeconds), (0, TimedSets.defaultHoldSeconds));
+      expect(wallSit.targetRpe, isNull);
+      // Last time's time and distance win.
+      const lastRun = SetEntry(
+          id: 'r', sessionId: 'w', exerciseId: 'fedb-Running_Treadmill', actualReps: 0, actualWeight: 0,
+          setNumber: 1, durationSeconds: 1500, distanceM: 5000);
+      final again = TrainingDefaults.newItem(level: intermediate, exercise: treadmill, lastTopSet: lastRun);
+      expect((again.durationSeconds, again.distanceM), (1500, 5000.0));
       // Weight × reps on the same equipment is unchanged.
       expect(TrainingDefaults.newItem(level: beginner, exercise: legPress).weightKg, 10);
       expect(TrainingDefaults.newItem(level: beginner, exercise: curl).weightKg, 5);
@@ -174,11 +188,12 @@ void main() {
     });
 
     test('a freeform first set: the same rule', () {
-      for (final e in [treadmill, plyoPushUp, hold]) {
-        expect(TrainingDefaults.freeformDraft(level: beginner, exercise: e),
-            const DraftSeed(reps: 10, weightKg: 0, source: PrefillSource.defaults),
-            reason: e.name);
-      }
+      expect(TrainingDefaults.freeformDraft(level: beginner, exercise: plyoPushUp),
+          const DraftSeed(reps: 10, weightKg: 0, source: PrefillSource.defaults));
+      expect(TrainingDefaults.freeformDraft(level: beginner, exercise: treadmill),
+          const DraftSeed(reps: 0, weightKg: 0, seconds: 600, source: PrefillSource.defaults));
+      expect(TrainingDefaults.freeformDraft(level: beginner, exercise: hold),
+          const DraftSeed(reps: 0, weightKg: 0, seconds: 30, source: PrefillSource.defaults));
       expect(TrainingDefaults.freeformDraft(level: beginner, exercise: legPress).weightKg, 10);
       expect(TrainingDefaults.freeformDraft(level: intermediate, exercise: treadmill).weightKg, 0);
     });

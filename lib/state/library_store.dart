@@ -9,6 +9,7 @@ import '../models/exercise_tracking.dart';
 import '../models/muscle.dart';
 import '../services/exercise_search.dart';
 import '../services/photo_service.dart';
+import '../utils/units.dart';
 
 /// Thrown when a custom exercise would take the name of another one the
 /// lifter made (logging.md §13.1): two "Cable Fly"s can't be told apart in
@@ -177,6 +178,7 @@ class LibraryStore extends ChangeNotifier {
     String? equipmentType,
     Muscle? mainMuscle,
     bool clearMainMuscle = false,
+    ExerciseTracking? tracking,
   }) async {
     assert(mainMuscle == null || !clearMainMuscle, 'Pick a main muscle or clear it, not both');
     final old = _byId[exerciseId];
@@ -207,18 +209,27 @@ class LibraryStore extends ChangeNotifier {
             ? null
             : [mainMuscle.dbName];
     final musclesSame = primary == null || listEquals(primary, old.primaryMuscles);
-    if (newName == old.name && group == old.muscleGroup && equipment == old.equipmentType && musclesSame) {
+    // Changing how it is logged keeps its history as it was logged
+    // (logging.md §14.6): old sets show what they hold.
+    final newTracking = tracking ?? old.tracking;
+    if (newName == old.name &&
+        group == old.muscleGroup &&
+        equipment == old.equipmentType &&
+        musclesSame &&
+        newTracking == old.tracking) {
       return;
     }
     await _repo.updateCustom(exerciseId,
         name: newName,
         muscleGroup: group,
         equipmentType: equipment,
+        tracking: newTracking == old.tracking ? null : newTracking,
         primaryMuscles: musclesSame ? null : primary);
     final updated = old.copyWith(
         name: newName,
         muscleGroup: group,
         equipmentType: equipment,
+        tracking: newTracking,
         primaryMuscles: musclesSame ? null : primary);
     _set(_sorted([for (final e in _all) e.id == exerciseId ? updated : e]));
   }
@@ -329,6 +340,16 @@ class LibraryStore extends ChangeNotifier {
     if (old == null || old.loadCount == count) return;
     await _repo.setLoadCount(exerciseId, count);
     _set([for (final e in _all) e.id == exerciseId ? e.copyWith(loadCount: count) : e]);
+  }
+
+  /// The unit [exerciseId]'s weights are entered in, or null to follow
+  /// Settings (the set table's KG header, hevy-reference §2.3: a machine
+  /// stacked in pounds). Weights stay stored in kg.
+  Future<void> setUnitOverride(String exerciseId, WeightUnit? unit) async {
+    final old = _byId[exerciseId];
+    if (old == null || old.unitOverride == unit) return;
+    await _repo.setUnitOverride(exerciseId, unit);
+    _set([for (final e in _all) e.id == exerciseId ? e.copyWith(unitOverride: () => unit) : e]);
   }
 
   /// The share of the lifter's body weight one rep of a custom bodyweight

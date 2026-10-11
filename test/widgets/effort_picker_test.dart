@@ -30,10 +30,17 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Half a point higher'));
     await tester.pump();
     expect(
-      tester.getSemantics(find.bySemanticsLabel('RPE for set 1: 10')),
-      isSemantics(isButton: true, hasEnabledState: true, isEnabled: false),
+      tester.getSemantics(find.bySemanticsLabel('Half a point higher')),
+      isSemantics(isButton: true, hasToggledState: true, isToggled: true, hasEnabledState: true,
+          isEnabled: true, hasTapAction: true),
+      reason: 'on, and filled so it shows',
     );
-    await tester.tap(find.bySemanticsLabel('RPE for set 1: 8'));
+    // The chips say what they rate now, and 10 goes: there is no 10½.
+    expect(find.text('6½'), findsOneWidget);
+    expect(find.text('9½'), findsOneWidget);
+    expect(find.bySemanticsLabel('RPE for set 1: 10'), findsNothing);
+    expect(find.bySemanticsLabel('RPE for set 1: 10.5'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('RPE for set 1: 8.5'));
     await tester.pump();
     expect((await onlySet(s)).rpe, 8.5);
     expect(find.text('8½'), findsOneWidget);
@@ -143,7 +150,7 @@ void main() {
     Future<void> edit() async {
       showSessionDetail(tester.element(find.byType(MainShell)), session).ignore();
       await tester.pumpAndSettle();
-      await tester.tap(find.text('5 × 100 kg'));
+      await tester.tap(find.text('100 kg × 5'));
       await tester.pumpAndSettle();
     }
 

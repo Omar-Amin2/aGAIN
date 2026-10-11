@@ -14,6 +14,7 @@ import '../models/experience_level.dart';
 import '../models/feature.dart';
 import '../models/rest_plan.dart';
 import '../models/routine.dart';
+import '../models/exercise_tracking.dart';
 import '../models/routine_exercise.dart';
 import '../models/set_entry.dart';
 import '../models/workout_session.dart';
@@ -150,6 +151,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
     final sets = history.setsFor(id);
     final routine = routines.find(session.routineId);
     final items = routine == null ? const <RoutineExercise>[] : routines.itemsFor(routine.id);
+    final library = context.read<LibraryStore>();
     _summary = WorkoutSummary.build(
       session: session,
       sets: sets,
@@ -159,8 +161,9 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
       plan: plan is SessionPlan ? plan : null,
       // The volume the workout's header showed, and History's for it.
       rules: context.readVolumeRules(),
+      // As the workout measured them: assisted reps by reps alone.
+      isAssisted: (id) => library.find(id)?.tracking == ExerciseTracking.assisted,
     );
-    final library = context.read<LibraryStore>();
     final training = context.read<TrainingProfile>();
     _autoTargets = training.isOn(Feature.autoApplyProgression);
     if (routine != null) {

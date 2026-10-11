@@ -4,6 +4,7 @@ import '../../models/exercise.dart';
 import '../../services/pr_service.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/set_format.dart';
 import '../../utils/units.dart';
 import '../common.dart';
 import '../glass.dart';
@@ -14,6 +15,8 @@ String prRecordText(PrHit hit, WeightUnit unit) => switch (hit.kind) {
       PrKind.weight => 'Heaviest weight · ${unit.format(hit.value)}',
       PrKind.setVolume => 'Best set volume · ${unit.format(hit.value)}',
       PrKind.reps => 'Most reps · ${hit.value.round()}',
+      PrKind.distance => 'Longest distance · ${formatDistance(hit.value, unit)}',
+      PrKind.duration => 'Longest time · ${formatClock(hit.value.round())}',
       PrKind.repMax => '${hit.reps}-rep max · ${unit.format(hit.value)}',
     };
 
@@ -27,6 +30,9 @@ String spokenRecord(PrHit hit, WeightUnit unit) {
     PrKind.weight => 'heaviest weight, ${load()}',
     PrKind.setVolume => 'best set volume, ${load()}',
     PrKind.reps => 'most reps, ${hit.value.round()}',
+    PrKind.distance =>
+      'longest distance, ${formatDistanceValue(hit.value, unit)} ${unit == WeightUnit.lb ? 'miles' : 'kilometers'}',
+    PrKind.duration => 'longest time, ${spokenTime(hit.value.round())}',
     PrKind.repMax => '${hit.reps}-rep max, ${load()}',
   };
 }

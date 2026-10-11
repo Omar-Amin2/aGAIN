@@ -28,7 +28,8 @@ import 'adaptive.dart';
 import 'buttons.dart';
 import 'common.dart';
 import 'glass.dart';
-import 'session/duration_sheet.dart' show TickingBuilder, formatClock, spokenDuration;
+import '../utils/set_format.dart' show formatClock;
+import 'session/duration_sheet.dart' show TickingBuilder, spokenDuration;
 import 'session_tile.dart' show sessionTitle;
 import 'undo_snack.dart';
 
