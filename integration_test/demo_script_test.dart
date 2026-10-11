@@ -38,7 +38,7 @@ import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/history_calendar.dart';
 import 'package:workout_tracker/widgets/main_drawer.dart';
 import 'package:workout_tracker/widgets/muscle_grid.dart';
-import 'package:workout_tracker/widgets/resume_banner.dart';
+import 'package:workout_tracker/widgets/workout_bar.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
 
@@ -151,9 +151,9 @@ void main() {
     debugPrint('DEMO on ${_ios ? 'iOS' : 'Android'}, '
         '${MediaQuery.sizeOf(_shell).width.round()} × ${MediaQuery.sizeOf(_shell).height.round()} dp');
 
-    await _step('Home: Up next, the OutlinedButton "Freeform workout", the CircleAvatar', () async {
+    await _step('Home: Up next, the OutlinedButton "Start freeform workout", the CircleAvatar', () async {
       expect(find.text('Up next'), findsOneWidget);
-      expect(find.widgetWithText(OutlinedButton, 'Freeform workout'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, 'Start freeform workout'), findsOneWidget);
       expect(find.byType(CircleAvatar), findsWidgets);
     });
 
@@ -182,9 +182,9 @@ void main() {
       expect(find.widgetWithText(Tab, 'Exercises'), findsOneWidget);
       if (_ios) {
         expect(find.byType(FloatingActionButton), findsNothing);
-        expect(find.byTooltip('New routine, program or folder'), findsOneWidget);
+        expect(find.byTooltip('Create a routine, program or folder'), findsOneWidget);
       } else {
-        expect(find.widgetWithText(FloatingActionButton, 'New'), findsOneWidget);
+        expect(find.widgetWithText(FloatingActionButton, 'Create'), findsOneWidget);
       }
       // H15's sections: the demo's "Upper body" folder (Push and Pull),
       // then "My routines" (Leg Day; the demo lifter runs no program), each
@@ -198,11 +198,8 @@ void main() {
       await _tap(find.text('Push Day'));
       await _waitFor(find.byType(RoutineBuilderScreen));
       expect(find.text('Edit routine'), findsOneWidget);
-      // The button ends the lazily built list.
-      await _t.scrollUntilVisible(find.text('Add exercises'), 300,
-          scrollable:
-              find.descendant(of: find.byType(RoutineBuilderScreen), matching: find.byType(Scrollable)).first);
-      await _tap(find.text('Add exercises'));
+      // The bar's "+", the builder's one Add (UX round 2).
+      await _tap(find.byKey(RoutineBuilderScreen.addKey));
       await _waitFor(find.byType(ExerciseLibraryScreen));
       expect(find.byType(Checkbox), findsWidgets, reason: 'Checkbox.adaptive rows');
       await _back();
@@ -309,16 +306,17 @@ void main() {
       await _settle(const Duration(seconds: 1));
     });
 
-    await _step('Unfinished workout: the History Badge, and Resume', () async {
+    await _step('Unfinished workout: the workout bar on every tab, and Resume', () async {
       // As if the app were closed mid-workout: the screen goes, the sets stay.
       Navigator.of(_t.element(find.byType(ActiveSessionScreen))).pop();
       await _settle(const Duration(seconds: 1));
       await _shell.read<HistoryStore>().load();
       await _settle();
-      expect(find.byType(Badge), findsWidgets);
+      // UX round 2: the bar above the tabs, not a History badge and banner.
+      expect(find.byKey(WorkoutInProgressBar.barKey), findsOneWidget);
       await _tab('History');
-      expect(find.byType(ResumeBanner), findsOneWidget);
-      await _tap(find.text('Resume'));
+      expect(find.byKey(WorkoutInProgressBar.barKey), findsOneWidget);
+      await _tap(find.byKey(WorkoutInProgressBar.barKey));
       await _waitFor(find.byType(ActiveSessionScreen));
       await _settle(const Duration(seconds: 1));
       await _t.tap(find.text('Finish'));
@@ -330,7 +328,7 @@ void main() {
       await _tap(find.text('Done'));
       expect(find.byType(ActiveSessionScreen), findsNothing);
       expect(find.byType(WorkoutSummaryScreen), findsNothing);
-      expect(find.byType(ResumeBanner), findsNothing);
+      expect(find.byKey(WorkoutInProgressBar.barKey), findsNothing);
     });
 
     await _step('Session detail: showDatePicker + .then ("Change date"), cancelled', () async {

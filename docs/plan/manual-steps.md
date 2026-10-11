@@ -2171,3 +2171,89 @@ on unlock. Still for the owner's iPhone:
   the rest in the app.
 - [ ] **Always-On display** (iPhone 14 Pro and later): with the phone dimmed, the card's clocks show
   minutes only ("9:--"), as iOS does for every timer; they show seconds again when it wakes.
+
+## UX round 2 (chunk ux2-a-declutter): one home per action
+
+Covered by widget tests (`decisions.md`, "UX round 2, chunk ux2-a-declutter", with the page-by-page
+audit). On the owner's iPhone (release build) and a 360 dp Android phone:
+
+- [ ] **Routines:** the header has one "+" (Android: the floating Create); it opens Create with
+  Routine, Program, Starter plan, Folder and Shared routine, each with its line, and an X. No ⋯, no
+  folder icon, no yellow "New program" / "New routine", no "Add a shared routine" under the list.
+- [ ] **Empty groups:** a fresh install shows Routines ("Create a routine") then Programs ("Create
+  a program", "Browse starter plans"); after a routine of your own, its panel goes and Programs'
+  comes after your routines; after a program, Programs leads with no panel. At the largest text the
+  buttons' labels wrap whole.
+- [ ] **Builder:** the bar's "+" is the only Add once the routine has an exercise; a new routine
+  has "Add exercises" under its name until it has one.
+- [ ] **Workout:** the header's "+" is the only Add (no line above a freeform workout's first card,
+  no button at the end of the list); at the largest text on a small phone the header has no "+":
+  a freeform workout has "+ Add exercise" above its first card instead (none at the end), a
+  routine's workout "Add exercise" at the end of the list.
+- [ ] **Names:** Home's freeform button reads "Start freeform workout" (a Beginner's link too), the
+  starter card "Browse starter plans", the picker's title "Starter plans", the first run's buttons
+  "Start freeform workout", "Create a routine", "Browse starter plans".
+- [ ] **Settings:** "Rate each set" is only in Settings › Training (and the workout's sheet).
+- [ ] **VoiceOver / TalkBack:** Create's rows read "Program. Routines that take turns on Home, in
+  order"; the headings Programs and Routines read as headings.
+- [ ] **Owner: confirm** three judgement calls: the workout's one Add is the header's "+" (not the
+  end of the list, Hevy's place; at the largest text on a small phone, above a freeform workout's
+  first card or at the end of a routine's list); the drawer keeps "Exercise library" for the
+  Routines tab's Exercises page (the tab's own label is "Exercises"); and the folder's "Add to …"
+  sheet says "Create a routine", its ⋯ "Add a routine", as the empty folder's tile does.
+
+## UX round 2 (chunk ux2-b-workout-bar): the workout-in-progress bar
+
+Covered by widget tests (`test/widgets/workout_bar_test.dart`; `decisions.md`, "UX round 2, chunk
+ux2-b-workout-bar"). On the owner's iPhone (release build) and a 360 dp Android phone:
+
+- [ ] **The owner's question:** start a workout from Routines, tap the chevron at the top left with
+  nothing logged. The tabs come back with the bar above the tab bar ("Push Day · 0:12 · No sets
+  yet", "Resume ⌃", a red bin) and, the first time only, "Your workout keeps going. Tap to return."
+  Tapping the bar opens the same workout.
+- [ ] **Every tab:** Home, Routines (Routines and Exercises), History, Trends all show it; the
+  workout screen and Settings never do; back from Settings it is there again. History has no badge.
+- [ ] **Started over another screen:** Routines › Exercises › an exercise › History › a workout ›
+  Repeat workout, then the chevron: the tabs come back (not the exercise page) with the bar.
+- [ ] **Minimise, then tap at once:** tapping where the bar will be while the workout slides away
+  opens nothing twice; the bar appears once the workout has gone and opens it.
+- [ ] **Rest:** log a set, minimise: the bar counts the rest down ("Rest 1:24"), then "Rest over";
+  the lock-screen countdown and the end alert still come; Resume shows the same rest.
+- [ ] **Discard:** the bin opens a sheet with its X ("Discard Push Day?"); Discard workout takes
+  the bar away with "Discarded Push Day." and Undo; Undo brings it back with its rest; letting the
+  snackbar go deletes it (History shows nothing of it).
+- [ ] **After a kill:** minimise a workout with a set, swipe the app away, open it: the bar shows the
+  workout ("Started …" on another day; "Paused" after 30 minutes with nothing done). The same for a
+  routine's workout with nothing logged, and a freeform one with exercises added but nothing
+  logged ("No sets yet"; it opens with its exercises). Only a freeform workout with nothing in it
+  at all is gone after a kill. A past workout (History's calendar) reads "Workout on Oct 3" on the
+  bar and in its Discard sheet. Owner to confirm.
+- [ ] **Keyboard and lists:** in Routines › Exercises, focusing the search hides the bar; every
+  tab's list scrolls its last item above the bar; on Android the floating Create sits above it.
+- [ ] **Large text and readers:** at the largest text on a small phone the bar is two short lines
+  (the name; the time and the rest, or what is saved) with the up arrow, and the first minimise
+  says "Your workout keeps going. Tap the bar to return." in a snackbar instead of a line in the
+  bar; VoiceOver reads "Workout in progress, Push Day, 12 minutes, 3 sets saved",
+  "Double tap to resume"; TalkBack says "Double tap to resume"; the bin reads "Discard workout".
+- [ ] **Reduced motion:** with Reduce Motion / Remove animations on, the bar appears and goes
+  without sliding.
+- [ ] **Tablet:** beside the rail the bar sits alone at the bottom, centred under the content. With
+  no workout open (Android with 3-button navigation), each tab's list still scrolls its last item
+  clear of the system bar, and a short split-screen window's rail stops above it.
+- [ ] **Integration test still to run on a device:** `p7b_folders_files_flow_test` with
+  `P7B_SHOTS=true` (its shot-only steps: the backup that waits for a minimised workout, the shared
+  routine opened from Files). Run and passing at the final verification (iPhone Air simulator, iOS
+  26.5): the new `ux2_flow_test` (`DEMO_DATA=true`, `UX2_SHOTS=true`), `demo_script_test`,
+  `p7_rest_flow_test`, `p7ab_flow_test`, `ux1_flow_test` and `p7b_folders_files_flow_test` (each
+  with `DEMO_DATA=true`, without their own shots) and `onboarding_flow_test`.
+
+**Checked at the final verification, on the iPhone Air simulator** (`decisions.md`, "UX round 2,
+verification"; screenshots `docs/devices/ux2/air_dark_*`, `air_light_*`, and the same screens
+before this round in `air_before_*`). Every box in UX round 2's two lists stays open, since each
+also needs the owner's iPhone, a 360 dp Android, VoiceOver / TalkBack, large text or a kill. What
+the simulator showed: the Routines page's one "+" and Create's five rows (each opening its screen
+or sheet, each sheet with its X); the empty Programs panel going once a starter plan runs and back
+once it is deleted; the builder's and the workout's one Add; the shared names; "Rate each set" only
+in Training; and the owner's case: a Routines workout minimised with nothing logged kept on the bar
+on Routines (both pages), Home, History and Trends, not over Settings, resumed by a tap, the rest
+counting down on it, Discard's sheet, Undo, the discard made real, and Finish taking it away.

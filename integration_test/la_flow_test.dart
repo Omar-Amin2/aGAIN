@@ -63,7 +63,7 @@ import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/main_drawer.dart';
 import 'package:workout_tracker/widgets/rest_timer_bar.dart';
 import 'package:workout_tracker/widgets/rest_timer_settings.dart';
-import 'package:workout_tracker/widgets/resume_banner.dart';
+import 'package:workout_tracker/widgets/workout_bar.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
 
 const _shots = bool.fromEnvironment('LA_SHOTS');
@@ -433,7 +433,7 @@ Future<void> _pass(String mode) async {
     await _tapInPlace(find.byTooltip('Minimise workout'));
     await _waitGone(find.byType(ActiveSessionScreen));
     await _tab('Home');
-    await _waitFor(find.byType(ResumeBanner));
+    await _waitFor(find.byType(WorkoutInProgressBar));
     // Minimised: the card stays, the workout's.
     await _cardWhen((c) => c?.sessionId == sessionId, 'the minimised workout\'s card');
     expect(await _platformCards(), [sessionId]);

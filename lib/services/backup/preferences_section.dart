@@ -55,8 +55,9 @@ class PreferencePolicy {
   ///   drawing (`session.platesExpanded`) and an open workout's tables
   ///   (`session.order.<id>`, `SessionLayoutStore`). A restored unfinished
   ///   workout comes back as its routine and sets have it;
-  /// - `nudge.*`: which nudge this phone showed today, and the ones waiting
-  ///   for a screen (`NudgeQueue`).
+  /// - `nudge.*`: which nudge this phone showed today, the ones waiting
+  ///   for a screen, and whether the workout bar's first-time line has shown
+  ///   (`NudgeQueue`).
   static const defaultPrefixes = ['settings.', 'training.', 'profile.'];
 
   final List<String> portablePrefixes;

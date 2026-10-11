@@ -28,7 +28,6 @@ import '../widgets/glass_nav_bar.dart';
 import '../widgets/home_nudges.dart';
 import '../widgets/main_drawer.dart';
 import '../widgets/program_sheets.dart';
-import '../widgets/resume_banner.dart';
 import '../widgets/session_tile.dart';
 import '../widgets/volume_context.dart';
 import 'main_shell.dart';
@@ -38,13 +37,16 @@ import 'workout_launcher.dart';
 /// Screen 3: what to do today (Hevy's Workout tab, without the feed). Up
 /// next (the running program's next day, the routine in rotation, or one
 /// the lifter picks with "Change"), a freeform start, this week, and recent
-/// activity. The routine list itself is the Routines tab.
+/// activity. The routine list itself is the Routines tab. A workout under
+/// way is the workout bar's, above the tab bar on every tab (UX round 2),
+/// not a banner here.
 ///
 /// By level (roadmap §4.9): a Beginner gets no Change sheet (the plan says
-/// what's next), a weekly-goal bar for this week, freeform as the "Train
-/// without a plan" link, and a card to pick a starter plan while none is
-/// running. Intermediate and Advanced keep the Change sheet and the
-/// "Freeform workout" button.
+/// what's next), a weekly-goal bar for this week, freeform as a link, and a
+/// card to pick a starter plan while none is running. Intermediate and
+/// Advanced keep the Change sheet and freeform as a button. Each action is
+/// named as everywhere else (owner feedback, UX round 2): "Start freeform
+/// workout", "Create a routine", "Browse starter plans".
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -139,16 +141,17 @@ class _HomeScreenState extends State<HomeScreen> {
     final offerPlan = beginner && routines.activeProgram == null;
 
     // Freeform: a button for Intermediate and Advanced, a link for
-    // Beginners, whose way in is a plan.
+    // Beginners, whose way in is a plan. One name for it (Trends' and the
+    // first run's are the same).
     final Widget freeform = beginner
         ? Center(
             child: AdaptiveTextButton(
-              label: 'Train without a plan',
+              label: kStartFreeformLabel,
               onPressed: () => startWorkout(context),
             ),
           )
         : GlassButton(
-            label: 'Freeform workout',
+            label: kStartFreeformLabel,
             icon: Icons.bolt_rounded,
             expand: true,
             onPressed: () => startWorkout(context),
@@ -167,10 +170,6 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final open in history.inProgress) ...[
-                ResumeBanner(session: open),
-                const SizedBox(height: AppSpacing.md),
-              ],
               const HomeNudges(),
               if (noData) ...[
                 if (beginner) ...[
@@ -178,7 +177,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: AppSpacing.sm),
                   Center(
                     child: AdaptiveTextButton(
-                      label: 'Build my own routine',
+                      label: kCreateRoutineLabel,
                       onPressed: () => openRoutineBuilder(context),
                     ),
                   ),
@@ -190,7 +189,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     message:
                         'Group the exercises you do together, set your targets, '
                         'and start logging in a tap.',
-                    actionLabel: 'Create a routine',
+                    actionLabel: kCreateRoutineLabel,
                     onAction: () => openRoutineBuilder(context),
                   ),
                   const SizedBox(height: AppSpacing.md),
@@ -198,7 +197,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: AppSpacing.sm),
                   Center(
                     child: AdaptiveTextButton(
-                      label: 'Or follow a starter plan',
+                      label: kBrowseStarterPlansLabel,
                       onPressed: () => choosePlan(context),
                     ),
                   ),
@@ -231,7 +230,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           icon: Icons.list_alt_rounded,
                           title: 'No routines yet',
                           message: 'Save your go-to workouts as routines to start them in one tap.',
-                          actionLabel: 'Create a routine',
+                          actionLabel: kCreateRoutineLabel,
                           onAction: () => openRoutineBuilder(context),
                         ),
                       SizedBox(height: beginner ? AppSpacing.xs : AppSpacing.md),
@@ -472,8 +471,8 @@ class _StarterPlanCard extends StatelessWidget {
             Text(message, style: context.secondaryText),
             const SizedBox(height: AppSpacing.lg),
             PrimaryButton(
-              label: 'See plans',
-              icon: Icons.view_list_rounded,
+              label: kBrowseStarterPlansLabel,
+              icon: AppIcons.starterPlan,
               onPressed: () => choosePlan(context),
             ),
           ],
@@ -501,8 +500,8 @@ class _StarterPlanCard extends StatelessWidget {
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: GlassButton(
-              label: 'See plans',
-              icon: Icons.view_list_rounded,
+              label: kBrowseStarterPlansLabel,
+              icon: AppIcons.starterPlan,
               onPressed: () => choosePlan(context),
             ),
           ),

@@ -6,24 +6,18 @@ import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import 'glass.dart';
 
+/// A tab: its glyphs and label. No badge: History's "unfinished workout"
+/// dot was the one, and the workout-in-progress bar above the tabs says
+/// that on every tab now (UX round 2; the lecture's `Badge` is skipped,
+/// decisions.md).
 class NavItem {
-  const NavItem(this.icon, this.activeIcon, this.label, {this.badge});
+  const NavItem(this.icon, this.activeIcon, this.label);
   final IconData icon;
   final IconData activeIcon;
   final String label;
 
-  /// Something waiting on this tab, e.g. "unfinished workout": a dot on the
-  /// icon, read after the label. Null for none.
-  final String? badge;
-
-  /// The label as a screen reader says it, badge included.
-  String get semanticLabel => badge == null ? label : '$label, $badge';
-
-  /// [icon] with the badge's dot when there is one.
-  Widget iconWidget({required bool selected, double? size, Color? color}) {
-    final glyph = Icon(selected ? activeIcon : icon, size: size, color: color);
-    return badge == null ? glyph : Badge(child: glyph);
-  }
+  Widget iconWidget({required bool selected, double? size, Color? color}) =>
+      Icon(selected ? activeIcon : icon, size: size, color: color);
 }
 
 /// Floating "liquid glass" tab bar in the style of iOS 26.
@@ -337,7 +331,7 @@ class _Tab extends StatelessWidget {
       container: true,
       selected: selected,
       button: true,
-      label: item.semanticLabel,
+      label: item.label,
       onTap: onTap,
       excludeSemantics: true,
       child: Column(
@@ -462,10 +456,7 @@ class GlassNavRail extends StatelessWidget {
                             NavigationRailDestination(
                               icon: item.iconWidget(selected: false),
                               selectedIcon: item.iconWidget(selected: true),
-                              label: Text(
-                                item.label,
-                                semanticsLabel: item.semanticLabel,
-                              ),
+                              label: Text(item.label),
                             ),
                         ],
                       ),

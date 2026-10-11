@@ -330,7 +330,7 @@ class _Parts {
         title: 'Trends need a workout',
         message:
             'Log your first session to see weight lifted, personal records and estimated 1RM here.',
-        actionLabel: 'Start freeform workout',
+        actionLabel: kStartFreeformLabel,
         onAction: () => startWorkout(context),
       );
 
@@ -539,7 +539,7 @@ class _Parts {
             ? 'Log a set and its estimated one-rep max shows here, workout by workout, '
                 'with your personal records.'
             : 'Log a set and your best one of each exercise shows here.',
-        actionLabel: 'Start freeform workout',
+        actionLabel: kStartFreeformLabel,
         onAction: () => startWorkout(context),
       );
 

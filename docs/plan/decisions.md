@@ -11809,3 +11809,477 @@ buffers); the stale card's Complete set and Done; Complete set logging once and 
 dropped; `openLink` opening the minimised workout once; the switch off and on; Finish and Discard
 ending it. On Android it checks there is no card service. `--dart-define=LA_SHOTS=true` stops for
 the host's screenshots (`LA SHOT <name> app|island|cover`).
+
+## UX round 2, chunk ux2-a-declutter: one home per action on every page
+
+The owner's feedback (11 Oct), not a roadmap phase: "I feel like there are a lot of redundancy in the
+routines page, the 3 dots and the plus and the new program and new routine yellow text buttons all
+do the same thing right? it makes me feel confused and feel like they do different things", and "see
+similar issues first in other pages". The owner's words are the spec. No schema change, no
+migration; nothing in `lib/services/live_activity*`, `rest_alert_service.dart` or `ios/` (branch la
+runs in parallel); `active_session_screen.dart` changes only inside its list (below);
+`active_session_controller.dart` and `main_shell.dart` are untouched. The workout-in-progress bar
+(the owner's second question: the chevron minimises, and Resume shows only on Home and History) is
+the next chunk's.
+
+**The one rule.** Each action has one obvious home per screen. An empty state may carry one button
+that goes once its section has content. Labels say what they make, and one action has one name on
+every page. Nothing that could be done before is lost: each capability keeps one clear place. An
+item's own ⋯ (a routine, a program, a folder, a workout card) is that item's full list of what it can
+do, and is kept beside a gesture or a tap on the item that does one of them (the owner-approved
+spec keeps the per-routine and per-program ⋯).
+
+### UX round 2 audit
+
+| Page | Control | What it does | Duplicate of | Decision |
+|---|---|---|---|---|
+| Routines | Header "+" (iOS) / floating "New" (Android) | Chooser: New routine, New program, New folder | the ⋯, the folder icon, both headings' buttons | **Kept as the page's one way to make anything:** "Create" (floating "Create" on Android, tooltip and screen reader "Create a routine, program or folder"), a sheet of Routine ("One workout you can start any time"), Program ("Routines that take turns on Home, in order"), Starter plan ("A ready-made program to begin with"), Folder ("Only groups routines"), Shared routine ("One someone sent you") |
+| Routines | Header ⋯ ("Routines menu") | New program, New folder, Starter plans, Add a shared routine | "+", folder icon, Programs heading, bottom link | **Removed**; Starter plan and Shared routine are rows of Create |
+| Routines | Header folder icon (Hevy's) | New folder | "+" › New folder, ⋯ › New folder | **Removed** (Create › Folder) |
+| Routines | Yellow "New program" on the Programs heading ("+" at large text) | Program editor | "+" › New program, ⋯ › New program | **Removed**; the heading stays a heading. No program: "None yet. A program is routines that take turns on Home, in order." with Create a program and Browse starter plans, gone once there is one |
+| Routines | Yellow "New routine" on the Routines heading | Builder | "+" › New routine | **Removed**. No routine or folder of the lifter's own: "None yet. A routine is one workout you can start any time." with Create a routine, gone once there is one |
+| Routines | "Add a shared routine" link under the list | Shared routine sheet | ⋯ › Add a shared routine | **Removed** (Create › Shared routine) |
+| Routines | The empty tab's "No routines yet": Create your first routine, Make a program, Browse starter plans, Add a shared routine | Four ways to make things in one empty state | "+" | **Replaced** by the two empty groups above (one button each; Programs two, as the spec asks: make one, or take a ready-made one) |
+| Routines | An empty folder's / empty "My routines"' dashed "Add a routine" | Add to that section (new or moved in); a drop target | the folder ⋯ › Add routine | **Kept**: that section's empty-state button, gone once it has a routine |
+| Routines | Routine card: tap / ⋯ › Edit | Builder | each other | **Kept**: the ⋯ lists all the card does (and is a screen reader's way); the tap is the shortcut |
+| Routines | Routine card: swipe left / ⋯ › Delete; handle / long press | Delete with Undo; drag | each other | **Kept**: gestures beside their visible home |
+| Routines | Routine card "Add exercises" (no exercises) | Builder | tap / Edit | **Kept**: the empty routine's one button, in Start's place |
+| Routines | Program ⋯, folder ⋯ | Act on that program or folder | — | **Kept** |
+| Exercises | iOS "+" / Android floating "New exercise" | New-exercise sheet | — | **Kept**, one per platform (the ⋯ that showed on this page too went with it) |
+| Exercises | No-match states: Create "…", New exercise, Clear filters, Show all | — | "+" | **Kept**: each empty state's one button |
+| Builder | Bar "+" (Add exercises) | Picker, adds at the end, scrolls to it | — | **Kept: the one Add**, at the top as the owner asked in round 1 and in reach however far the list is scrolled |
+| Builder | "+ Add" beside "Exercises (n)" | Same | bar "+" | **Removed** |
+| Builder | "Add exercises" under the list | Same | bar "+" | **Only while the routine has none** (its empty state's button, right under the name) |
+| Builder | The name's pencil (Rename routine) | Focuses and selects the name | tapping the field | **Kept**: part of the field, the sign the title is editable (Hevy's routine title) |
+| Program editor | "Or start a ready-made plan" | Starter plans | "Browse starter plans" elsewhere | **Renamed** "Or browse starter plans"; the one on this screen |
+| Program editor | "New routine" / "Add routines"; the pencil; bar Delete | Make a day / pick days; rename; delete | — (the Routines page's program ⋯ is another screen) | **Kept** |
+| Starter plans | The title "Plans" | — | Pro's "Plans" (its prices): one word for two things | **Renamed** "Starter plans" |
+| Home | "Freeform workout" (Intermediate, Advanced), "Train without a plan" (Beginner) | Freeform workout | Trends' "Start freeform workout", the first run's "Start empty workout" | **One name:** "Start freeform workout" everywhere (`kStartFreeformLabel`; the workout and History call it a "Freeform workout") |
+| Home | Starter card "See plans", "Or follow a starter plan" | Starter plans | Routines' "Browse starter plans", the ⋯'s "Starter plans", the first run's "Pick a program" | **One name:** "Browse starter plans" (`kBrowseStarterPlansLabel`); Create's row is "Starter plan" |
+| Home | "Build my own routine" (Beginner), "Create a routine" | Builder | "Create your first routine", the first run's "Build my routine" | **One name:** "Create a routine" (`kCreateRoutineLabel`); "Create a program" (`kCreateProgramLabel`) for the editor |
+| Home | Up next Start / Add exercises to start; Change | — | — | **Kept** |
+| Home | Recent activity's "See all" | History tab | the tab bar | **Kept**: a section's link to its whole list |
+| Home, History | Resume banner (Resume, Discard) | The unfinished workout | each other (different tabs) | **Kept** here; the workout-in-progress bar is the next chunk's |
+| Workout | Header chevron (Minimise workout) | Back to the tabs, the workout going on | — | Kept here; no way back in sight after a start from Routines: the next chunk's bar |
+| Workout | Header "+" (Add exercise) | Picker, adds at the end, scrolls to it | — | **Kept: the one Add** wherever the header has room (every phone at its usual text size) |
+| Workout | A freeform workout's "+ Add exercise" above its first card | Same | header "+" (a few dp above it) | **Removed** |
+| Workout | "+ Add exercise" at the end of the list (H11) | Same | header "+" | **Only where the header has no room** for its "+" (a small phone at large text): its home there |
+| Workout | The empty workout's "Add exercise" | Same | header "+" | **Kept**: its empty state's button |
+| Workout | Card ⋮ › Add exercise below | Adds after this card | — (a place, not the end) | **Kept** |
+| Workout | Card ⋮ › Exercise notes / the card's note line | Notes sheet | each other | **Kept**: the ⋮ lists all the card does; with no note its "Add a note" is the one way in |
+| Workout | Card ⋮ › Reorder exercises / a long press on the header | Reorder | each other | **Kept**: the gesture beside its menu entry (and the Move actions) |
+| Workout | The card's thumbnail and name ("Details for …") | Exercise page | each other | **Kept**: one header, its two halves; "First time? See how it's done" (once, on an exercise never done) and More tips' link are a Beginner's nudges |
+| Workout | Header Finish / the rest bar's "All sets done · Finish" | Finish | each other | **Kept**: the bar's is the plan-done state's one button, gone once more is logged |
+| Workout | Workout settings sheet (Rate each set, Pre-fill, alerts, plates, compact bar, keep awake) | Settings | Settings | **Kept**: the in-workout shortcut (Hevy §2.15), titled "The same as in Settings"; another screen |
+| Workout | Start rest, Add workout note, Workout settings, Discard workout | — | — | **Kept** |
+| Summary | Done, notes, Save as routine, Update routine | — | — | **Kept** |
+| History | Header "Recently deleted" (when any) | Recently deleted | Settings › Data › Recently deleted | **Kept** (different screens) |
+| History | Empty: Create a routine / Go to routines, Log a past workout | — | — | **Kept** (two actions) |
+| History | Calendar's "Log a past workout" / an empty past day's sheet | Log a past workout | each other | **Kept**: the day's acts on that day |
+| History | Workout sheet: Repeat, Save as routine, Change date, Delete, notes Edit | — | — | **Kept** |
+| Trends | Overview's and Lifts' "Start freeform workout" | — | never both on one tab | **Kept** (the shared name) |
+| Trends | "Add goal"; Body weight's "Measures" and empty "Log body weight" | — | — | **Kept** (the last is its empty state's) |
+| Measures | iOS "+" / Android floating "Log measurement"; iOS empty state "Log measurement"; a kind's empty chart "Log waist" | Log | each other | **Kept**: one per platform, and the empty states' one button each |
+| Progress photos | iOS "+" / Android floating "Add photos"; iOS empty state "Add photos"; Compare | — | — | **Kept** (as Measures) |
+| Exercise page | ★, a custom exercise's ⋮ | — | — | **Kept** |
+| Settings | Preferences' "Rate each set" | Effort scale | Settings › Training's "Rate each set" (the same control) | **Removed from Preferences**: Training keeps it, with its level default, its reset and its count; the Training entry's hint now says "how you rate each set" |
+| Settings | Backup and Pro › "Back up & sync"; Data › "Back up and restore" | The account's cloud backup; a backup file | near names, different things | **Kept**: each line says which (the account, one file) |
+| Settings | Data › "Add a shared routine" | Shared routine sheet | Routines' Create › Shared routine | **Kept**: Settings › Data is the import and export page (backup file, CSV export, import, a shared routine, Recently deleted), so it keeps its own entry; the message a sender's app writes ("Settings › Data › Add a shared routine") still points at a real place, the same on both platforms |
+| Settings | Body profile's body weight "Log" | Log body weight | Trends, Measures | **Kept** (different screens) |
+| Drawer | "Exercise library" | Routines › Exercises | the tab "Exercises" | **Kept**: named as the page's own title (the library screen is "Exercise library"); flagged for the owner |
+| Drawer | Progress photos, Measures, effort guide, Settings, About, Send feedback | — | — | **Kept** (places that aren't tabs) |
+| Shell | Android floating buttons vs iOS header "+" | — | — | **Kept**: one per page per platform. Create is a sheet on Android too now (it was a dialog), as a floating button's menu of things to make (Drive's New) |
+| First run (not in the list; the same names) | "Start empty workout", "Build my routine", "Pick a program" | — | Home's | **Renamed** "Start freeform workout", "Create a routine", "Browse starter plans" |
+
+### What changed
+
+- **Create (`showCreateMenu`, `routines_screen.dart`).** Five rows, each with its line. It goes
+  through `showAdaptiveChooser`, which gained `ChooserOption.detail` (the line, read after the
+  label: "Program. Routines that take turns on Home, in order") and `sheet: true` (the glass
+  `ChooserSheet` with its X on Android too; the progress photo chooser keeps Android's dialog). New
+  `AppIcons.starterPlan` and `AppIcons.sharedRoutine`.
+- **The tab.** The header holds only the iOS "+"; `_RoutinesMenu`, `_NewFolderButton` and
+  `_AddSharedRoutine` are gone. `_GroupHeading` has no button; `_EmptyGroup` is an empty group's
+  panel: the line and full-width outlined buttons whose labels wrap at large text instead of being
+  cut. **Judgement call (order):** a group with content comes before an empty one, so a lifter who
+  never makes a program sees their routines first and the empty Programs panel after them; with
+  neither, Routines leads (the tab's name, Home's first step); with both, Programs leads as before
+  (Up next follows it). One layout for every state: the separate "No routines yet" empty state is
+  gone. `RoutinesScreen.listKey`, `programsHeadingKey`, `routinesHeadingKey` for tests.
+- **The builder.** `RoutineBuilderScreen.addKey` (the bar's "+") and `addEmptyKey` (the button
+  under the name while empty); the heading's `addTopKey` is gone.
+- **The workout (inside `_ExerciseList` only).** `_TopAddExercise` and `addTopKey` are gone; the
+  list-end button (`addEndKey`) shows only where `_Header.hasRoomForAdd` is false, the rule the
+  header already used. **Judgement call:** the header's "+" rather than the list's end (Hevy's H11
+  place) as the home: the owner asked in round 1 for Add while seeing the top, the builder's home is
+  its bar's "+" too, and it costs no set row (§7.6 unchanged). Owner to confirm (manual-steps.md).
+- **Names.** `kStartFreeformLabel` (`workout_launcher.dart`), `kCreateRoutineLabel`
+  (`routine_builder_screen.dart`), `kCreateProgramLabel` (`program_editor_screen.dart`),
+  `kBrowseStarterPlansLabel` (`program_sheets.dart`), beside what each opens, used by Home, Trends,
+  History, the Routines tab and the first run.
+- **Settings.** Preferences no longer has "Rate each set" (Training has it); the Training entry's
+  hint says so.
+- Docs that named the removed controls (`demo_seeder.dart`, `routine_folder_sheets.dart`,
+  `routine_share_sheets.dart`, `program_sheets.dart`, `program_editor_screen.dart`) now name Create.
+
+**Rejected:** Create as Android's dialog (the spec asks a sheet, and five rows with lines read as a
+list); keeping the empty tab's own big empty state with one button (two kinds of thing need two
+starts, and the groups say what each is); a "+" icon per heading at large text (the round 1 fix,
+still a second way); removing the builder's "+" for the list end (undoes the owner's round 1 ask);
+renaming the Data page's "Add a shared routine" or its share message (it is the import page, and the
+message travels to other phones).
+
+**Tests changed (none deleted; tests of removed duplicates now show the single entry point does the
+job).** `routines_screen_test` (Create's five rows and lines, Routine opens the builder; the
+floating "Create" follows the page; a shared routine from Create; the cards'),
+`platform/adaptive_test` (iOS: one header "+", no ⋯ or folder icon, Create's sheet with its X;
+Android: a floating Create, nothing in the header, the same sheet, not a dialog),
+`program_editor_test` (Create › Program; the empty Programs' "Create a program"; the empty
+Routines' "Create a routine"; iOS 200% Create), `routines_sections_test` (Create › Starter plan
+twice; Create at 200%), `routine_folders_test` (Create › Folder in place of the ⋯ and the icon;
+Create › Shared routine for a pasted folder), `routine_manage_test` (Create › Routine; a deleted
+last day's section back at the top), `routine_builder_undo_test` (the bar's "+" and the empty
+routine's button, nothing beside the heading or under the list once it has one, the "+" in reach
+from the list's end), `routine_builder_test` and `routine_builder_card_test` (add through the bar's
+"+", `tapBuilderAdd` in `test/support/builder.dart`), `workout_add_top_test` (rewritten, 3: no line
+above a freeform workout's card and no list-end button beside the header's "+", in reach from the
+end, nothing moving after the first set; a routine's workout; at 200% on 360 dp the list-end button
+is there and adds), `same_exercise_twice_screen_test` (the header's "+"), `home_screen_test`,
+`home_level_test`, `onboarding_flow_test`, `switching_entry_points_test` (the shared names),
+`effort_picker_test` (Rate each set through Training, its default, the entry's hint). New helper:
+`test/support/routines_tab.dart` (`createFromRoutines`). Integration tests updated, not run:
+`ux1_flow_test`, `demo_script_test`, `p7b_folders_files_flow_test`, `p7ab_flow_test`,
+`onboarding_flow_test`.
+
+**Tests added (5),** in `routines_screen_test`: each of Create's rows does its job (Program opens
+the editor, Starter plan the picker titled "Starter plans", Folder New folder's sheet, Shared routine
+its sheet); the page has nothing else that makes things (no ⋯, folder icon, heading buttons,
+shared link) while the per-item ⋯ stay; a new install's two empty groups, Routines first, each
+button doing its job; routines of one's own move the empty Programs after them and a running program
+leads again without its panel; 360 × 640 at 200%: nothing overflows, labels whole inside 48 dp
+buttons, headings read as headings, the tap-target and label guidelines.
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 3158 passed, 0 failed (3153 at the start
+of the chunk and the 5 above). `DemoSeeder` (`demo_seeder_test`), `test/layout_test.dart` and
+`session_layout_test`'s §7.6 budget pass. The Routines tab (empty, Create, routines only and its
+end, with a program; iOS and Android; dark and light; 200% at 360 × 640), the builder (empty, with
+two exercises) and the workout's list end (usual text and 200%) were rendered at 360 × 740 with the
+app's and the icon fonts and looked over (a temporary capture test, removed). Not run: the
+integration tests (five updated) and device builds (manual-steps.md, "UX round 2 (chunk
+ux2-a-declutter)").
+
+## UX round 2, chunk ux2-b-workout-bar: the workout-in-progress bar
+
+The owner's second question (11 Oct): "when I start a workout and press the button on the top left
+which closes the workout there is no continue, does it close it permanently?" **The answer:** no.
+That button is the minimise chevron (H11): the workout went on in the background, its rest too, but
+the only ways back in were a banner on Home and on History (with History's badge), so after a start
+from Routines nothing in sight said so. And a workout with nothing logged *was* closed for good:
+roadmap P3 item 8 had the chevron discard an empty workout silently. Both are fixed here, as
+hevy-reference §1.4 has it ("a workout in progress bar with Resume and Discard appears above the tab
+bar"). No schema change. Nothing in `lib/services/live_activity*`, `rest_alert_service.dart` or
+`ios/` (branch la), nor in `active_session_controller.dart`. `active_session_screen.dart`: the
+minimise's empty-workout branch is gone and `_workoutTitle` is public as `workoutTitle` (the bar
+names the workout as the header does); comments. `main_shell.dart`: the bar in the bottom slot, the
+History badge gone. `live_workout.dart`: a change signal and four getters (below).
+
+### What changed
+
+- **`WorkoutInProgressBar` (`lib/widgets/workout_bar.dart`).** Docked above the tab bar on every
+  tab whenever a workout is open but not on screen: the one kept in [LiveWorkout] (minimised in this
+  run), else the newest in `HistoryStore.inProgress` (left open when the app was closed) that isn't
+  on the workout screen. It shows the workout's name (as the header: "Workout on Oct 3" for a past
+  workout), the time ticking, the rest left while one runs ("Rest 1:24", then "Rest over") from the
+  kept `RestTimerController`, and what is saved ("3 sets saved", warm-ups too, as the banner counted;
+  "No sets yet"; "Set from the lock screen waiting" for a workout a lock-screen Complete set waits
+  for); "Started yesterday" when it began on another day. A tap anywhere but the bin resumes it
+  (`resumeWorkout`: the same controller and rest when kept). The bin ("Discard workout") asks in a
+  glass sheet with its X (`DiscardWorkoutSheet`: "Discard Push Day?", "Its 3 logged sets will be
+  deleted.", Discard workout, Cancel), then the workout leaves the bar at once with
+  `showUndoSnack` ("Discarded Push Day."). The first minimise ever adds one line, "Your workout keeps
+  going. Tap to return.", until that workout opens again (`NudgeQueue.kWorkoutBarHint`,
+  `nudge.workoutBarHint`: device-local, never in a backup, like the other `nudge.*` keys).
+- **The chevron only minimises.** `_minimise` keeps a workout with nothing logged too (the owner's
+  words override roadmap P3 item 8 here); it is in memory only (`LiveWorkout`), so the bar shows it
+  from there while `HistoryStore`, which counts a workout once it has a set, doesn't list it. Finish
+  with nothing logged still closes without a question (there is nothing to save), and the list's
+  Discard workout with nothing logged still doesn't ask. The tooltip stays "Minimise workout".
+- **One home per action (chunk ux2-a's rule).** `ResumeBanner` (Home's and History's) is deleted, and
+  History's "unfinished workout" badge with it: the bar says it on every tab, so the badge pointed
+  at nothing. What the banner said is kept: the sets saved in the bar, the lock-screen set in the bar
+  (and read in full, "Your set from the lock screen is logged when you resume"; the resume's own
+  "Logged 1 set from the lock screen." follows), the start day when it isn't today. The audit's
+  rows "Home, History: Resume banner" and "Workout: Header chevron" are done.
+- **Where it sits.** In `GlassScaffold`'s bottom-bar slot, above `GlassNavBar` (a `Column`), so the
+  scaffold counts its height in the body's bottom padding: every tab's list end (`navClearance`)
+  scrolls clear of it with no list changed, Android's floating Create and the snackbars sit above
+  it. Beside the tablet's rail it is the slot's only content, centred at the tab bar's 520 dp and
+  keeping clear of the home indicator itself (`alone`). Hidden while the keyboard is up; nothing
+  while no workout is open.
+- **Look.** The tab bar's glass, nearly opaque as a sheet's (92%) so its text reads over what
+  scrolls under, an accent edge (`selectionEdge`: the yellow, its text shade on chalk), title in
+  `textPrimary`, details in `textSecondary` (paused: bold `accentText`), rest in `accentText`, "Rest
+  over" in `successText`, the bin in `dangerText`. "Resume ⌃": the up arrow answers the chevron down.
+  At large text (over 130%) the word goes and the arrow stays, the name keeps one line and the
+  details two, so on a 360 × 640 phone at 200% it is two short lines. It comes and goes with a
+  220 ms size and fade, none with reduced motion.
+- **Screen readers.** One button to resume, "Workout in progress, Push Day, 12 minutes, 3 sets
+  saved" (", paused", ", resting, 1 minute 20 seconds left", the first-time line when shown);
+  TalkBack's tap hint "resume" ("Double tap to resume"), VoiceOver's hint "Double tap to resume". The
+  bin is its own 48 dp button, "Discard workout".
+- **`LiveWorkout`.** `changes` (a `Listenable` ticked on keep, open, end, attach, detach and a
+  discard's Undo window), `kept`, `keptRest`, `onScreenId`, and `discarding` / `setDiscarding`: the
+  workouts hidden while their Undo is up. The bar rebuilds after the frame when it ticks mid-build (a
+  workout screen opening or closing). Docs that said Home's banner now say the bar
+  (`history_store.dart`, `preferences_section.dart`, `glass_nav_bar.dart`'s badge note).
+
+**Judgement calls.**
+- **Settings is not a tab here.** The task lists "Settings/More" among the tabs; in this app
+  Settings opens from the drawer as a screen over the tabs (as the exercise page, the builder and
+  Measures do), so the bar is on the four tabs and is back as soon as Settings closes. Showing it on
+  every pushed screen would need a bar per screen and its clearance in each. Owner to confirm.
+- **An empty workout lives as long as the app.** After a kill, launch's `pruneEmptySessions` still
+  removes open workouts with nothing logged (sync and the lock-screen replay rely on that rule, and
+  nothing logged is lost); one with a set comes back on the bar. Owner to confirm.
+- **The clock reads as the workout will count it.** Past `SessionClock.awayLimit` (30 minutes) with
+  nothing done, the bar shows "Paused" and the time before the gap, which the resume then leaves out
+  ("Paused while you were away · 40 min"), instead of ticking up to a number that jumps back on
+  opening.
+- **Discard is "made real later".** It hides the workout and pauses its rest (no alert for a
+  workout on its way out); Undo shows it again and resumes the rest; the deletion happens when the
+  snackbar closes without Undo (the kept controller's `discard`, which settles its writes and clears
+  its tables and rest edits, then `LiveWorkout.end`; a workout not in memory is deleted with its
+  tables and rest edits, and a rest an earlier run left for it is stopped, which the old banner's
+  Discard didn't). Closed before then, the workout is still open, never lost. A failed delete says
+  "Couldn't discard the workout. Try again." and shows the workout again.
+- **The sheet asks even with nothing logged**, unlike the list's Discard: the bin sits next to the
+  bar's tap area, and the task asks for the confirm.
+- **A bin, not a ⋯ or "Discard".** A ⋯ would be a menu of one item; the word would take the name's
+  room on a 360 dp phone. The bin is labelled and its sheet names the action.
+- **Two open workouts** (a new one started while one was minimised, which, as before, doesn't ask):
+  the kept or newest shows; the next follows once it is finished or discarded.
+
+**Rejected:** the bar on every pushed screen (above); keeping History's badge (it pointed at a
+banner that is gone, and the bar is on History too); text "Discard" in the bar; discarding an empty
+workout on minimise with an Undo (the owner asked for it to stay); an overlay from `MaterialApp.builder`
+(the slot gives clearance, the floating button and snackbars for free); changing launch's empty-workout
+pruning (sync's rule).
+
+**Tests added (33),** `test/widgets/workout_bar_test.dart`: on every tab (Home, Routines,
+History, Trends) after a minimise, gone over Settings and back after it, never over the workout
+screen; a workout left open when the app was closed (Resume rebuilds it, minimised it is kept);
+two open workouts (newest, then the other, "Started yesterday"); hidden with the keyboard up; the
+rest counting down and over, the clock ticking, Resume giving the same controller and rest still
+running; paused; past the away limit it reads paused and the resume leaves the gap out; an empty
+workout kept ("No sets yet", Resume finds the same one); the first-time line once; Discard's sheet
+(its X, Cancel), the bar gone with Undo and the rest paused, Undo bringing both back, the Undo
+running out deleting the workout, its sets, tables and rest, a left-open workout's discard stopping
+its left rest and leaving another workout's; Finish and the list's Discard taking the bar away;
+History's last workout scrolling clear of the bar; Android's Create above it; 200% at 360 × 640 (no
+overflow, 56 dp bar, 48 dp bin, the name whole, tap-target and label guidelines, on every tab);
+reduced motion (no animation) and without it; the screen-reader node (label, button, tap, "resume"
+hint; its tap resumes), resting and paused in it, iOS's "Double tap to resume", the first-time line
+read; text at 4.5:1 and glyphs at 3:1 in every palette, dark and light; starting another workout
+while one is minimised.
+
+**Tests changed (none deleted).** `navigation_test` (the History badge group is now "an unfinished
+workout": the bar, no badge, discarded from the bar, none without one, alone beside the rail),
+`session_menu_test` (minimise and Resume through the bar; "discarded from the bar"),
+`workout_summary_test` ("minimising with nothing logged keeps the workout"),
+`lock_screen_levels_merge_test` (the bar's lock-screen line), `a11y/guidelines_test`
+(`expectGuidelinesWhileScrolling` finds the list once and scrolls it itself: on a 360 dp phone at
+130% the middle of the Routines list is under Android's Create, now above the bar, so a drag there
+missed, and a finder through its first sliver found nothing once that scrolled away), names and
+comments in `workout_in_shell_test`, `lock_screen_actions_test`, `opened_files_flow_test`,
+`app_cloud_test`. New helper `test/support/workout_bar.dart` (`workoutBar`, `workoutBarText`,
+`resumeFromBar`, `discardFromBar`, `waitOutUndo`). Integration tests updated, not run:
+`demo_script_test`, `p7_rest_flow_test`, `p7b_folders_files_flow_test`, `onboarding_flow_test`
+(going back from its empty workout now minimises it, so the step discards it from the bar).
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 3191 passed, 0 failed (3158 at the start
+of the chunk and the 33 above). `DemoSeeder` and `test/layout_test.dart` pass. The bar was rendered
+with the app's and the icon fonts (a temporary capture test, removed) on Home and Routines at 360 ×
+740 in dark and light (rest running, first-time line), at 200% on 360 × 640 in both, beside the rail
+at 1024 × 768, and with its Discard sheet and Undo snackbar, and looked over. Not run: the
+integration tests and device builds (manual-steps.md, "UX round 2 (chunk ux2-b-workout-bar)").
+
+## UX round 2, review fixes (two adversarial reviews of ux2-a and ux2-b, 15 findings)
+
+Each finding was checked against the code first. All 15 were real (two were the same finding,
+reported twice); none was rejected. No schema change. Nothing in `lib/services/live_activity*`,
+`rest_alert_service.dart` or `ios/` (branch la), and nothing in `active_session_controller.dart`.
+`active_session_screen.dart` changes in four small places: the minimise's pop, the screen token on
+`attach`/`detach`, a shared title helper, and the freeform top Add at large text (inside the list).
+`main_shell.dart` is unchanged.
+
+**The owner's question, answered again.** "Does it close it permanently?" No, and now not even when
+the app is closed: a minimised workout stays on the bar until the lifter finishes or discards it,
+and after the phone closes the app it comes back on the bar as long as it has anything in it
+(below). Only a freeform workout with nothing added at all is tidied away at launch, because there
+is nothing to bring back.
+
+### What changed
+
+- **A tap during the minimise can't open a second workout screen (major).** `_minimise` keeps the
+  workout before the screen closes, so the bar used to show it at once, while the closing screen
+  was still mounted. A tap then opened a second `ActiveSessionScreen` on the same controller
+  (duplicate `GlobalKey`s), and the old screen's `dispose` detached the new one from
+  `LiveWorkout`, which then followed nothing (lock-screen taps queued, the rest's "Next" frozen, a
+  backup opened from another app able to restore over the workout). Three guards:
+  `WorkoutInProgressBar._pick` skips the kept workout while `LiveWorkout.onScreenId` is still its
+  id (the bar comes once the screen has gone); `_resume` returns early for a workout whose screen
+  is still up; and `LiveWorkout.attach`/`detach` take the screen as a token (`screen:`), so a
+  closing screen never detaches the one that replaced it.
+- **Minimising goes back to the tabs.** A workout started over a pushed screen (an exercise page ›
+  History › a workout › Repeat workout) used to minimise back to that page, which has no bar.
+  `_minimise` now pops to the first route (`popUntil(isFirst)`), the tabs, where the bar is. The
+  exercise page is one tap away again. **Judgement call:** this over hiding Repeat workout on the
+  exercise page (a capability the page has today) or a bar on every pushed screen (rejected in
+  ux2-b).
+- **A workout put together survives the app being closed (data loss).** Launch's
+  `pruneEmptySessions` deleted every open workout with no set, so after iOS closed the app a
+  minimised workout's added exercises were lost. Now `main` also keeps open workouts whose saved
+  tables list an exercise (`SessionLayoutStore.withExercises()`: a routine's workout, or a freeform
+  one with exercises added), as it keeps one a lock-screen set waits for, and
+  `HistoryStore(withExercises:)` lists them in `inProgress` with no set (in `load` and `_put`), so
+  the bar shows them ("No sets yet") and Resume rebuilds them from their tables. Only a freeform
+  workout with nothing in it at all is still pruned. Sync is unaffected: a workout written here
+  with no sets is skipped by the push (`pushOnlyWithChild`), not blocking anything else, until it
+  has a set or is discarded. `test/support/harness.dart` mirrors the launch, and the launch-order
+  test pins the new read before the prune. This replaces ux2-b's "An empty workout lives as long
+  as the app" judgement call and its rejected "changing launch's empty-workout pruning".
+- **The bar names a past workout as its header does.** A workout from History's calendar left open
+  across a restart read "Freeform workout" on the bar, in the Discard sheet and in the snackbar,
+  and "Workout on Oct 3" once opened. `workoutTitleFor(title, loggedFor:)` (beside `workoutTitle`
+  in `active_session_screen.dart`) is the one format, and the bar reads a stored workout's day from
+  its saved tables (`SessionLayoutStore.load(id)?.loggedFor`). The title is worked out once per
+  change of the bar, not on every tick.
+- **Discarding a left-open workout.** The database delete now comes first and alone decides
+  failure: once it succeeds the workout leaves `HistoryStore` and the bar at once, and its tables,
+  rest edits and left rest are tidied one by one (`_tidy`, each failure logged). Before, a
+  preference write failing after the delete showed the deleted workout again with "Couldn't discard
+  the workout", and Resume rebuilt it over a row that was gone.
+- **Beside the rail with no workout open.** The empty bottom slot (`alone`) is now a `SafeArea`
+  around nothing, so it is as tall as the system inset: the body's padding counts it again and
+  `navClearance` keeps each tab's list end clear of Android's buttons and the home indicator, as
+  before the bar. `GlassScaffold` also keeps the side rail clear of the bottom slot (a `SafeArea`
+  round it), so a short window's rail stops above the inset or the bar.
+- **The bar at large text.** Over 130% the details are one line (the time, then the rest while
+  there is one, else what is saved; "Started …" stays in what a screen reader hears), and the
+  first-time line is said once in a snackbar ("Your workout keeps going. Tap the bar to return.",
+  `WorkoutInProgressBar.hintSnack`) instead of two lines in the bar. At 200% on a 360 × 640 phone
+  the bar is about 100 dp, down from 138 (212 with the first-time line). At the usual sizes nothing
+  changes. **Rejected:** clamping the bar's text scale (its text is the lifter's to size).
+- **A freeform workout's Add at large text.** Where the header has no room for its "+" (a small
+  phone at large text), ux2-a left only the list-end button, so a freeform workout had no Add near
+  the top, undoing the owner's round 1 ask. There a freeform workout's one Add is now "+ Add
+  exercise" above its first card (`_TopAddExercise`, `ActiveSessionScreen.addTopKey`) and none at
+  the end; a routine's workout keeps "Add exercise" at the end of its list (H11; a line above
+  would cost its first card a set row, §7.6). Either way there is one Add, and each card's ⋮ ›
+  "Add exercise below" adds after that card. Owner to confirm (manual-steps.md).
+- **One name per action, finished.** The folder's "Add to …" sheet said "New routine" for the
+  builder: now `kCreateRoutineLabel` ("Create a routine"), as everywhere else. The folder's ⋯ said
+  "Add routine" for the sheet the empty folder's tile calls "Add a routine": now "Add a routine"
+  too. The drawer keeps "Exercise library" (the owner-confirm item in manual-steps.md is kept and
+  now says the tab's label is "Exercises").
+- **The lecture's `Badge`: skipped (override 1).** One-line reason: the workout-in-progress bar
+  shows an unfinished workout on every tab, so a dot on History would point at nothing there and
+  read as a second, different thing, the confusion the owner asked to remove. The PR use was
+  already skipped in P3 (H3's medal), so the app has no `Badge`. `NavItem`'s unused `badge` API is
+  removed. roadmap.md §6 and P2 item 7, design/ux.md (tab bar, 8g, the navigation test plan) now
+  say so, and the demo script's step is "the workout bar on every tab, and Resume".
+- **A paused clock no longer ticks back a second.** Found by this round's tests: while paused,
+  `SessionClock.activeSeconds` subtracted two whole-second differences taken at "now", so it could
+  read one second less as the seconds turned. It now counts to the pause's start.
+- **Integration tests.** `onboarding_flow_test` expected the Beginner's link to read "Train
+  without a plan" (now `kStartFreeformLabel`); `ux1_flow_test`'s first step waited for the
+  Programs heading, below the fold with the demo's routines first (it scrolls to
+  `RoutinesScreen.programsHeadingKey`, then back up); `p7b_folders_files_flow_test` reads the folder
+  sheet's and ⋯'s new labels. A grep of `integration_test/` for every label renamed in this round
+  finds none left.
+
+**Tests added (10).** `workout_bar_test` (8): the owner's case (a Routines card's Start, the
+chevron with nothing logged, the bar there on Routines with "No sets yet" and the first-time line,
+the same workout on Resume); Routines › Exercises shows it and focusing its search with the
+keyboard up hides it; a workout started from an exercise page's Repeat workout minimises to the
+tabs; a tap during the minimise opens nothing and the bar then opens the same workout; a closing
+screen never detaches the one opened since; a workout put together with nothing logged comes back
+after a restart (one with nothing in it is pruned) and Resume rebuilds its exercises; a past
+workout left open reads "Workout on Oct 3" on the bar, in its Discard sheet and on the workout; a
+preference failing to clear after the delete leaves the workout gone, with no "Couldn't discard".
+`workout_add_top_test` (1): a freeform workout at 200% on 360 dp has its Add above the first card
+and none at the end. `navigation_test` (1): beside the rail with no workout, at 768 and 420 dp
+tall with a 48 dp inset, Home's padding counts the inset and the rail stops above it.
+
+**Tests changed.** `workout_bar_test`: the 200% test checks the bar's height (two short lines, at
+most 110 dp), its one details line, and the first-time snackbar; the rest test allows 1:10 or 1:09
+(the bar now comes once the screen has gone). `workout_add_top_test`: no top line at the usual size
+or on a routine's workout at 200%. `routine_folders_test`: "Add a routine" › "Create a routine".
+`lock_screen_levels_merge_test`: the launch order with the layouts read before the prune and
+`HistoryStore`'s `withExercises`. Integration: `p7ab_flow_test`'s `_addExercise` uses the freeform
+top Add where the header has no room; `p7b_folders_files_flow_test`'s drag onto the collapsed
+Upper body taps the header where it is (`_tapInPlace`): its `ensureVisible` scrolled the header to
+the list's top edge, now reachable with the routines first (ux2-a), and the drag onto it then
+auto-scrolled the list under the finger, so nothing lit up (found by running it; the app's drag
+is unchanged).
+
+**Checked.** `flutter analyze`: no issues. `flutter test`: 3201 passed, 0 failed (3191 at the
+start and the 10 above). `DemoSeeder` and `test/layout_test.dart` pass. On the iPhone 17 Pro Max
+simulator (iOS 26.5): `integration_test/onboarding_flow_test.dart` passed (the Beginner's
+"Start freeform workout", and the Experienced path's empty workout minimised to the bar and
+discarded from it); `ux1_flow_test.dart` with `DEMO_DATA=true` passed in dark and light;
+`p7b_folders_files_flow_test.dart` with `DEMO_DATA=true` passed in dark and light after the drag
+step's fix (without `P7B_SHOTS`, so its shot-only steps didn't run). Not run: the other
+integration tests and device builds (manual-steps.md, "UX round 2 (chunk ux2-b-workout-bar)").
+
+## UX round 2, verification (final verifier, iPhone Air simulator)
+
+**Checked** on the uncommitted ux2-a + ux2-b + review-fix tree. `flutter analyze`: no issues.
+`flutter test`: 3201 passed, 0 failed. `flutter build apk --debug` and `flutter build ios
+--simulator --debug --no-codesign` succeed (Flutter 3.47.6, Xcode 27.0). No schema change; nothing
+in `ios/`, `rest_alert_service.dart` or `active_session_controller.dart` differs from `merged-p7ab`.
+
+**On the iPhone Air simulator (iOS 26.5)**, the new `integration_test/ux2_flow_test.dart`
+(`DEMO_DATA=true`, `UX2_SHOTS=true` holding for each screenshot through an ack file in
+`Documents/ux2_shots`; the host sets the simulator's appearance on "UX2 MODE …"), 22 steps in dark
+and then light, all passing on a fresh install. Chunk ux2-a: the Routines page has the one "+"
+(no ⋯, folder icon, heading buttons or shared link; each item's ⋯ stays); Create's five rows with
+their lines and its 48 dp X, Routine opening the builder with its one empty-state Add, Program the
+editor with "Or browse starter plans", Starter plan the picker titled "Starter plans", Folder and
+Shared routine their sheets, each closed by its X; with the demo's routines no Routines panel, and
+Programs after them with its panel ("Create a program", "Browse starter plans"); a starter plan
+started from that panel leads with no panel, and deleting it with its routines brings the panel
+back; the builder's bar "+" its one Add, nothing beside "Exercises (3)" or under the list, in reach
+from the end; Home's "Start freeform workout"; Settings' Preferences without "Rate each set",
+Training with it; the workout's header "+" with no list-end or top button. Chunk ux2-b, the owner's
+case: Push Day started from its Routines card and minimised with nothing logged is kept (the bar on
+Routines, "No sets yet", "Resume", the first-time line, 56 dp tall, a 48 dp bin, above the tab bar),
+the bar on Routines › Exercises, Home, History (no banner, no badge) and Trends, not over Settings
+and back after it; a tap resumes the same controller; a set logged, minimised: "Rest 0:57" counting
+down; the bin's sheet ("Discard Push Day?", "Its 1 logged set will be deleted.", its X doing
+nothing), Discard workout taking the bar away with "Discarded Push Day." and the rest paused, Undo
+bringing both back; Finish taking the bar away on every tab; a freeform workout with one exercise
+(its one Add the header's "+") minimised, discarded from the bar ("Nothing is logged in it yet."),
+gone for good once the Undo ran out. What it changed was put back. 62 screenshots in
+`docs/devices/ux2/` (`air_dark_*`, `air_light_*`), and 36 of the same screens before this round
+(`air_before_*`, taken by the earlier, cut-off verifier from a copy of `merged-p7ab`'s tree), each
+looked over: no clipping, overflow or unreadable text. Also run and passing on the Air:
+`demo_script_test`, `p7_rest_flow_test`, `p7ab_flow_test`, `ux1_flow_test` and
+`p7b_folders_files_flow_test` (each with `DEMO_DATA=true`, without their own shots) and
+`onboarding_flow_test`. The Air was shut down afterwards.
+
+**Fixed here:** nothing in the app. manual-steps.md's list of integration tests still to run is
+brought up to date (only `p7b_folders_files_flow_test`'s shot-only steps are left).
+
+**Seen, not changed:** the freeform workout's header title reads "Freeform wor…" on the 420 dp Air
+beside the "+", the timer and Finish, as before this round (`air_before_*_13`); its time and
+totals line stays whole.
+
+**Not run:** an Android device (Create as a floating button and its sheet, the bar above the
+floating button), VoiceOver / TalkBack, large text, reduced motion and a kill with a workout
+minimised on the device (widget tests cover them; manual-steps.md, "UX round 2").
+
+## Merge: main (iOS Live Activity) into ux2 (UX round 2)
+
+- Both branches started from merged-p7ab. Conflicts: `lib/state/live_workout.dart` (dispose: the Live Activity's card helper and the workout-in-progress bar's change notifier are both disposed), `test/support/harness.dart` (the card's kept button taps are wired before the prune, as in `main.dart`, and the prune keeps both a workout the lock screen waits for and one with exercises put together), and both docs (the la sections first, then UX round 2's).
+- The workout-in-progress bar and the Live Activity follow the same `LiveWorkout` (kept / on screen), so a minimised empty workout (now kept) also keeps its lock-screen card.

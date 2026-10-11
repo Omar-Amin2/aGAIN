@@ -1,6 +1,6 @@
-// Getting around: the bar below 600 dp and the rail from 600, the History
-// badge while a workout is unfinished, and the drawer with the places
-// that aren't tabs.
+// Getting around: the bar below 600 dp and the rail from 600, the workout
+// bar (not a History badge) while a workout is unfinished, and the drawer
+// with the places that aren't tabs.
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,15 +12,16 @@ import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/exercise_library_view.dart';
 import 'package:workout_tracker/screens/history_screen.dart';
+import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/routines_screen.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/main_drawer.dart';
-import 'package:workout_tracker/widgets/resume_banner.dart';
 
 import '../support/harness.dart';
 import '../support/navigation.dart';
+import '../support/workout_bar.dart';
 
 /// A workout started an hour ago with one set logged and never finished,
 /// as when the app was closed mid-workout.
@@ -103,44 +104,60 @@ void main() {
     });
   }
 
-  group('the History badge', () {
-    testWidgets('appears while a workout is unfinished, and History shows that workout',
-        (tester) async {
+  // UX round 2 (one home per action): the workout bar above the tabs says
+  // a workout is unfinished on every tab, so History's badge and banner,
+  // which pointed at it, are gone.
+  group('an unfinished workout', () {
+    testWidgets('has the workout bar, not a History badge; History lists no banner', (tester) async {
       final semantics = tester.ensureSemantics();
       await pumpApp(tester, seed: seedUnfinished);
-      expect(historyBadge, findsOneWidget);
-      expect(find.semantics.byLabel('History, unfinished workout'), findsOne);
+      expect(historyBadge, findsNothing);
+      expect(find.semantics.byLabel('History'), findsOne);
+      expect(workoutBar, findsOneWidget);
 
       await tester.tap(find.text('History'));
       await tester.pumpAndSettle();
-      expect(find.descendant(of: find.byType(HistoryScreen), matching: find.byType(ResumeBanner)),
-          findsOneWidget);
+      expect(find.descendant(of: find.byType(HistoryScreen), matching: find.textContaining('Resume')),
+          findsNothing);
+      expect(workoutBar, findsOneWidget);
       semantics.dispose();
     });
 
-    testWidgets('goes once the workout is discarded', (tester) async {
+    testWidgets('the bar goes once the workout is discarded', (tester) async {
       await pumpApp(tester, seed: seedUnfinished);
-      expect(historyBadge, findsOneWidget);
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Discard').first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, 'Discard'));
-      await tester.pumpAndSettle();
-      expect(historyBadge, findsNothing);
-      expect(find.byType(ResumeBanner), findsNothing);
+      await discardFromBar(tester);
+      expect(workoutBar, findsNothing);
     });
 
-    testWidgets('is not there without one', (tester) async {
+    testWidgets('no badge and no bar without one', (tester) async {
       await pumpApp(tester);
       expect(find.byType(Badge), findsNothing);
+      expect(workoutBar, findsNothing);
     });
 
-    testWidgets('shows on the rail too', (tester) async {
-      final semantics = tester.ensureSemantics();
+    testWidgets('beside the rail with no workout open, the tab pages and the rail still keep clear of the '
+        "system inset (Android's buttons, the home indicator)", (tester) async {
+      for (final height in [768.0, 420.0]) {
+        await pumpApp(tester, size: Size(1280, height));
+        tester.view.padding = const FakeViewPadding(bottom: 48 * 3);
+        addTearDown(tester.view.resetPadding);
+        await tester.pumpAndSettle();
+        expect(workoutBar, findsNothing);
+        final home = tester.element(find.byType(HomeScreen));
+        expect(MediaQuery.paddingOf(home).bottom, 48, reason: "the list end's clearance counts the inset");
+        expect(navClearance(home), greaterThanOrEqualTo(48 + 16));
+        expect(tester.getRect(find.byType(NavigationRail)).bottom, lessThanOrEqualTo(height - 48),
+            reason: 'at $height dp');
+      }
+    });
+
+    testWidgets('beside the rail the bar is alone at the bottom, the rail unbadged', (tester) async {
       await pumpApp(tester, size: const Size(1024, 768), seed: seedUnfinished);
-      expect(find.descendant(of: find.byType(NavigationRail), matching: find.byType(Badge)),
-          findsOneWidget);
-      expect(find.semantics.byLabel(RegExp(r'^History, unfinished workout')), findsOne);
-      semantics.dispose();
+      expect(find.descendant(of: find.byType(NavigationRail), matching: find.byType(Badge)), findsNothing);
+      expect(workoutBar, findsOneWidget);
+      expect(tester.getRect(workoutBar).bottom, lessThanOrEqualTo(768 - 8));
+      expect(tester.getRect(workoutBar).left, greaterThan(tester.getRect(find.byType(NavigationRail)).right),
+          reason: 'clear of the rail');
     });
   });
 

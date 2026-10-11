@@ -124,25 +124,45 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('iOS: no floating button, a header + that follows the page', (tester) async {
+    /// Create's five rows, each with the line that says what it makes
+    /// (owner feedback, UX round 2).
+    const createRows = {
+      'Routine': 'One workout you can start any time',
+      'Program': 'Routines that take turns on Home, in order',
+      'Starter plan': 'A ready-made program to begin with',
+      'Folder': 'Only groups routines',
+      'Shared routine': 'One someone sent you',
+    };
+
+    void expectCreateSheet(Finder menu) {
+      expect(find.descendant(of: menu, matching: find.text('Create')), findsOneWidget);
+      for (final MapEntry(key: label, value: detail) in createRows.entries) {
+        expect(find.descendant(of: menu, matching: find.text(label)), findsOneWidget);
+        expect(find.descendant(of: menu, matching: find.text(detail)), findsOneWidget);
+      }
+    }
+
+    testWidgets('iOS: no floating button, one header + that follows the page', (tester) async {
       await pumpApp(tester);
       await openRoutines(tester);
       expect(find.byType(FloatingActionButton), findsNothing);
       final add = find.descendant(
           of: find.byType(ScreenHeader), matching: find.byIcon(CupertinoIcons.add));
       expect(add, findsOneWidget);
-      expect(find.byTooltip('New routine, program or folder'), findsOneWidget);
+      expect(find.byTooltip('Create a routine, program or folder'), findsOneWidget);
+      // The one control in the header (UX round 2): no ⋯, no folder icon.
+      expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byType(IconButton)),
+          findsOneWidget);
       expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byIcon(CupertinoIcons.folder_badge_plus)),
-          findsOneWidget, reason: "Hevy's folder icon on the heading");
+          findsNothing);
+      expect(find.byTooltip('Routines menu'), findsNothing);
       // On the Routines page it asks what to make, in a sheet with the X
       // every bottom sheet has (UX round 1 review).
       await tester.tap(add);
       await tester.pumpAndSettle();
       final menu = find.byWidgetPredicate((w) => w is ChooserSheet);
       expect(menu, findsOneWidget);
-      for (final item in ['New routine', 'New program', 'New folder']) {
-        expect(find.descendant(of: menu, matching: find.text(item)), findsOneWidget);
-      }
+      expectCreateSheet(menu);
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
       expect(menu, findsNothing);
@@ -155,29 +175,32 @@ void main() {
       expect(find.widgetWithText(TextFormField, 'Name'), findsOneWidget, reason: 'the new-exercise sheet');
     }, variant: ios);
 
-    testWidgets('Android: a floating button and no header +', (tester) async {
+    testWidgets('Android: a floating Create and nothing in the header; Create is the same sheet',
+        (tester) async {
       await pumpApp(tester);
       await openRoutines(tester);
-      expect(find.widgetWithText(FloatingActionButton, 'New'), findsOneWidget);
-      expect(find.byTooltip('New routine, program or folder'), findsOneWidget);
-      // The header keeps its ⋯ menu (Starter plans, shared routines) and,
-      // on the Routines page, Hevy's New folder icon: no "+".
-      expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byTooltip('New routine')),
-          findsNothing);
+      expect(find.widgetWithText(FloatingActionButton, 'Create'), findsOneWidget);
+      expect(find.byTooltip('Create a routine, program or folder'), findsOneWidget);
+      // The floating button is the page's one "+" (UX round 2: the ⋯ and
+      // the folder icon went into Create).
       expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byType(IconButton)),
-          findsNWidgets(2));
-      expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byTooltip('Routines menu')),
-          findsOneWidget);
-      final folder =
-          find.descendant(of: find.byType(ScreenHeader), matching: find.byTooltip('New folder'));
-      expect(folder, findsOneWidget);
-      expect(tester.getSize(find.ancestor(of: folder, matching: find.byType(IconButton))).height,
-          greaterThanOrEqualTo(48));
+          findsNothing);
+      expect(find.byTooltip('Routines menu'), findsNothing);
+      expect(find.byTooltip('New folder'), findsNothing);
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      // A sheet here too, not a dialog: a menu of things to make.
+      expect(find.byType(SimpleDialog), findsNothing);
+      final menu = find.byWidgetPredicate((w) => w is ChooserSheet);
+      expectCreateSheet(menu);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+
       await tester.tap(find.text('Exercises'));
       await tester.pumpAndSettle();
-      expect(find.byTooltip('New folder'), findsNothing, reason: 'folders are for routines');
+      expect(find.widgetWithText(FloatingActionButton, 'New exercise'), findsOneWidget);
       expect(find.descendant(of: find.byType(ScreenHeader), matching: find.byType(IconButton)),
-          findsOneWidget);
+          findsNothing);
     });
 
     testWidgets('debugIsIOS alone hides the floating button', (tester) async {

@@ -17,10 +17,10 @@ import 'common.dart';
 import 'undo_snack.dart';
 
 /// The Routines tab's folders (hevy-reference H15, §3.1): the sheets behind
-/// New folder (the header's folder icon and the tab's ⋯), a folder's ⋯
-/// (Reorder folders, Rename, Add routine, Delete; its Share is with the
-/// routine share sheets) and a routine's ⋯ › Move to folder. What they
-/// change goes through [RoutineFolders].
+/// New folder (the tab's Create › Folder, and Move to folder's own row), a
+/// folder's ⋯ (Reorder folders, Rename, Add a routine, Delete; its Share is
+/// with the routine share sheets) and a routine's ⋯ › Move to folder. What
+/// they change goes through [RoutineFolders].
 
 RoutineFolders _folders(BuildContext context) =>
     RoutineFolders(context.read<RoutineStore>(), context.read<RoutineSectionsStore>());
@@ -47,7 +47,7 @@ String _madeText(MadeFolder made) => made.moved.isEmpty
 Future<void> showRenameFolderSheet(BuildContext context, String folder) =>
     showGlassSheet<void>(context, builder: (_) => _RenameFolderSheet(folder: folder));
 
-/// A folder's ⋯ › Add routine, and an empty section's "Add a routine" tile:
+/// A folder's ⋯ › Add a routine, and an empty section's "Add a routine" tile:
 /// a new routine made in [folder] (null: "My routines"), or routines moved
 /// into it.
 Future<void> showAddToFolderSheet(BuildContext context, String? folder) async {
@@ -433,7 +433,8 @@ class _AddToFolderSheetState extends State<_AddToFolderSheet> {
               style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: AppSpacing.md),
           GlassButton(
-            label: 'New routine',
+            // The builder's one name everywhere (UX round 2).
+            label: kCreateRoutineLabel,
             icon: Icons.add_rounded,
             expand: true,
             // The sheet closes, then the builder opens over the tab.

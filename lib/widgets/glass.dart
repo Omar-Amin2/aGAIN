@@ -226,7 +226,12 @@ class GlassScaffold extends StatelessWidget {
       ),
     );
     if (sideRail != null) {
-      content = Row(children: [sideRail!, Expanded(child: content)]);
+      content = Row(children: [
+        // Clear of the bottom bar's slot and the system inset under it,
+        // as the body's own safe area would be without one.
+        SafeArea(top: false, left: false, right: false, child: sideRail!),
+        Expanded(child: content),
+      ]);
     }
     return Scaffold(
       backgroundColor: Colors.transparent,

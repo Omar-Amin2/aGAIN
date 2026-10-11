@@ -192,7 +192,7 @@ void main() {
         (tester) async {
       // H11: the tabs are on top, but the workout and its rest go on.
       final s = await pumpSession(tester);
-      await tester.tap(find.text('Log set 1')); // an empty workout isn't kept
+      await tester.tap(find.text('Log set 1')); // a set, so History has the workout too
       await tester.pump();
       await tester.tap(find.byTooltip('Minimise workout'));
       await tester.pumpAndSettle();

@@ -1,7 +1,10 @@
-// The routine builder after the owner's feedback (UX round 1): "Add
-// exercises" at the top as well as under the list ("i should be able to add
-// exercise while seeing the routine at the top not only at the bottom"),
-// and Undo for removing an exercise or a set, which puts it back exactly.
+// The routine builder after the owner's feedback. UX round 1: "Add
+// exercises" at the top ("i should be able to add exercise while seeing the
+// routine at the top not only at the bottom"), and Undo for removing an
+// exercise or a set, which puts it back exactly. UX round 2: one way to do
+// each thing, so the bar's "+" is the one Add (it had the heading's "+ Add"
+// and the button under the list beside it); a routine with none has the
+// button under its name too, its empty state's.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -67,34 +70,46 @@ void main() {
 
   final all = [for (final e in seedExercises) e.id];
 
-  group('Add exercises at the top', () {
-    testWidgets('the bar\'s + is always there; the heading\'s once there are exercises', (tester) async {
+  group('Add exercises: the bar\'s +', () {
+    testWidgets('an empty routine has the bar\'s + and its own button; with an exercise only the +',
+        (tester) async {
       final app = await pumpApp(tester);
       unawaited(openRoutineBuilder(tester.element(find.byType(MainShell))));
       await tester.pumpAndSettle();
-      expect(find.byTooltip('Add exercises'), findsOneWidget);
-      expect(find.byKey(RoutineBuilderScreen.addTopKey), findsNothing,
-          reason: 'with none, the button under the list is right there');
-      expect(find.text('Add exercises'), findsOneWidget);
+      final bar = find.byKey(RoutineBuilderScreen.addKey);
+      expect(bar, findsOneWidget);
+      expect(find.byTooltip('Add exercises'), findsOneWidget, reason: 'read "Add exercises"');
+      expect(find.ancestor(of: bar, matching: find.byType(AppBar)), findsOneWidget, reason: 'in the bar');
+      expect(tester.getSize(bar).height, greaterThanOrEqualTo(48));
+      final empty = find.byKey(RoutineBuilderScreen.addEmptyKey);
+      expect(empty, findsOneWidget, reason: "the empty routine's own button");
+      expect(tester.getTopLeft(empty).dy, lessThan(400), reason: 'right under the name');
 
-      await tester.tap(find.byTooltip('Add exercises'));
+      // The empty state's button does the job too.
+      await tester.tap(empty);
       await tester.pumpAndSettle();
       await _pick(tester, 'Back Squat');
       expect(builderCard('Back Squat'), findsOneWidget);
-      expect(find.byKey(RoutineBuilderScreen.addTopKey), findsOneWidget);
-      expect(find.bySemanticsLabel('Add exercises'), findsWidgets);
+      expect(empty, findsNothing, reason: 'gone once the routine has an exercise');
+      expect(find.text('Add exercises'), findsNothing, reason: 'no button under the list');
+      expect(find.text('Add'), findsNothing, reason: 'no "+ Add" beside the heading');
+      expect(bar, findsOneWidget, reason: 'the one way to add');
       expect(app.routines.routines, isEmpty, reason: 'nothing saved yet');
+
+      await tester.tap(bar);
+      await tester.pumpAndSettle();
+      await _pick(tester, 'Leg Press');
+      expect(builderCard('Leg Press'), findsOneWidget);
     });
 
-    testWidgets('from the top of a long routine, the new exercise goes at the end and scrolls into view',
-        (tester) async {
+    testWidgets('from the top of a long routine, the new exercise goes at the end and scrolls into view; '
+        'from the end the + is still in reach', (tester) async {
       final app = await _open(tester, all);
       final list = find.descendant(of: find.byKey(RoutineBuilderScreen.listKey), matching: find.byType(Scrollable)).first;
       expect(tester.state<ScrollableState>(list).position.pixels, 0);
-      final top = tester.getTopLeft(find.byKey(RoutineBuilderScreen.addTopKey)).dy;
-      expect(top, lessThan(400), reason: 'under the routine\'s name, without scrolling');
+      final bar = find.byKey(RoutineBuilderScreen.addKey);
 
-      await tester.tap(find.byKey(RoutineBuilderScreen.addTopKey));
+      await tester.tap(bar);
       await tester.pumpAndSettle();
       final custom = await app.library.addCustom(name: 'Sled Push', muscleGroup: 'Legs', equipmentType: 'Other');
       await tester.pumpAndSettle();
@@ -102,8 +117,13 @@ void main() {
       expect(builderCard('Sled Push').hitTestable(), findsOneWidget, reason: 'scrolled to it');
       expect(tester.state<ScrollableState>(list).position.pixels, greaterThan(1000));
 
-      // And from the bar, wherever the list is.
-      await tester.tap(find.byTooltip('Add exercises'));
+      // At the end of the list: the + is in view, and the only Add.
+      final position = tester.state<ScrollableState>(list).position;
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(bar.hitTestable(), findsOneWidget);
+      expect(find.text('Add exercises'), findsNothing);
+      await tester.tap(bar);
       await tester.pumpAndSettle();
       expect(find.byType(RoutineBuilderScreen).hitTestable(), findsNothing, reason: 'the picker is up');
       await tester.pageBack();

@@ -34,6 +34,7 @@ import 'package:workout_tracker/screens/onboarding/plan_preview_page.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/screens/training_settings_screen.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
+import 'package:workout_tracker/screens/workout_launcher.dart';
 import 'package:workout_tracker/screens/workout_summary_screen.dart';
 import 'package:workout_tracker/services/install_marker.dart';
 import 'package:workout_tracker/state/active_session_controller.dart';
@@ -45,6 +46,7 @@ import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/main_drawer.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
+import 'package:workout_tracker/widgets/workout_bar.dart';
 
 late WidgetTester _t;
 
@@ -291,7 +293,7 @@ void main() {
       expect(find.text('Starter Full Body · workout 2 of 2'), findsOneWidget);
       expect(find.text('Full Body B'), findsWidgets);
       expect(find.textContaining('Rest day is a good idea'), findsNothing);
-      expect(find.text('Train without a plan'), findsOneWidget, reason: "a Beginner's link");
+      expect(find.text(kStartFreeformLabel), findsOneWidget, reason: "a Beginner's link (UX round 2's one name)");
       expect(find.text('1 of 3 workouts'), findsOneWidget, reason: "the week's goal bar");
       await _shot('07_home_next_up');
     });
@@ -362,14 +364,14 @@ void main() {
       await _count(find.text("I'm experienced"));
       expect(_taps, 2);
       await _waitFor(find.byType(PlanPreviewPage));
-      for (final text in ['Your log, your way', 'Start empty workout', 'Build my routine', 'Pick a program']) {
+      for (final text in ['Your log, your way', 'Start freeform workout', 'Create a routine', 'Browse starter plans']) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
       expect(find.text('Weights in'), findsOneWidget, reason: 'units always show');
       _noPricing('the Experienced plan page');
       await _shot('13_plan_experienced');
 
-      await _count(find.text('Start empty workout'));
+      await _count(find.text('Start freeform workout'));
       await _waitFor(find.byType(ActiveSessionScreen));
       await _settle(const Duration(seconds: 1));
       expect(_taps, 3);
@@ -377,9 +379,14 @@ void main() {
       expect(c.isFreeform, isTrue);
       expect(training.level, ExperienceLevel.advanced);
       expect(_read<RoutineStore>().routines, isEmpty);
-      // Nothing logged: going back discards it without a question.
+      // Going back minimises it, nothing logged too (UX round 2): the
+      // workout bar has it, and discards it.
       await _back();
       await _waitFor(find.byType(HomeScreen));
+      await _waitFor(find.byKey(WorkoutInProgressBar.barKey));
+      await _tap(find.byKey(WorkoutInProgressBar.discardKey));
+      await _tap(find.text('Discard workout'));
+      await _waitFor(find.text('Discarded Freeform workout.'));
       await _settle();
     });
 

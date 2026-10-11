@@ -390,7 +390,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(s.controller.exercises.single.sets, hasLength(2));
     expect(rest.isRunning, isTrue);
-    expect(s.app.history.setsFor(s.controller.session.id), hasLength(2), reason: "Home's banner reads it back");
+    expect(s.app.history.setsFor(s.controller.session.id), hasLength(2), reason: 'the workout bar reads it back');
 
     lifecycle(tester, comeBack);
     await tester.pumpAndSettle();

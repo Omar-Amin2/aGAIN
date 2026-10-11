@@ -62,7 +62,7 @@ import 'package:workout_tracker/widgets/main_drawer.dart';
 import 'package:workout_tracker/widgets/rest_alert_cards.dart';
 import 'package:workout_tracker/widgets/rest_timer_bar.dart';
 import 'package:workout_tracker/widgets/rest_timer_settings.dart';
-import 'package:workout_tracker/widgets/resume_banner.dart';
+import 'package:workout_tracker/widgets/workout_bar.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
 
 const _shots = bool.fromEnvironment('REST_SHOTS');
@@ -389,24 +389,24 @@ Future<void> _pass(String mode) async {
     await _shot('${mode}_08_lock_skip');
   });
 
-  await _step('$mode: minimised: Complete set counts on Home\'s banner', () async {
+  await _step('$mode: minimised: Complete set counts on the workout bar', () async {
     await _log();
     await _waitFor(find.byKey(RestTimerBar.runningKey));
     await _tapInPlace(find.byTooltip('Minimise workout'));
     await _waitGone(find.byType(ActiveSessionScreen));
     await _tab('Home');
-    await _waitFor(find.byType(ResumeBanner));
+    await _waitFor(find.byKey(WorkoutInProgressBar.barKey));
     final live = _live;
     final kept = live.minimised(sessionId);
     expect(kept, isNotNull);
     final sets = _entries(kept!);
-    // "…, started today at 6:01 PM. 5 sets saved." (warm-ups too).
+    // "12:04 · Rest 1:10 · 5 sets saved" (warm-ups too).
     int? banner() {
-      final text = _t
-          .widgetList<Text>(find.descendant(of: find.byType(ResumeBanner), matching: find.byType(Text)))
-          .map((t) => t.data ?? '')
-          .firstWhere((s) => s.contains('saved.'), orElse: () => '');
-      final m = RegExp(r'(\d+) sets? saved\.').firstMatch(text);
+      final details = find.descendant(
+          of: find.byKey(WorkoutInProgressBar.detailsKey), matching: find.byType(RichText));
+      if (details.evaluate().isEmpty) return null;
+      final text = _t.widget<RichText>(details).text.toPlainText();
+      final m = RegExp(r'(\d+) sets? saved').firstMatch(text);
       return m == null ? null : int.parse(m.group(1)!);
     }
 
@@ -419,13 +419,8 @@ Future<void> _pass(String mode) async {
     );
     await _lockScreenTap(RestActionKind.complete, target);
     await _until(() => _entries(kept) == sets + 1, 'the minimised set to be logged');
-    await _until(() => banner() == shown! + 1, 'Home\'s banner to count it', timeout: const Duration(seconds: 5));
-    await _scrollTo(
-      find.byType(ResumeBanner),
-      find.descendant(of: find.byType(HomeScreen), matching: find.byType(Scrollable)).first,
-      alignment: 0.1,
-    );
-    await _shot('${mode}_09_minimised_home_banner');
+    await _until(() => banner() == shown! + 1, 'the workout bar to count it', timeout: const Duration(seconds: 5));
+    await _shot('${mode}_09_minimised_workout_bar');
   });
 
   await _step('$mode: a tap kept while the app was away, replayed when the workout opens', () async {
@@ -445,7 +440,7 @@ Future<void> _pass(String mode) async {
       ),
     );
     expect(await _store.loadQueuedActions(), hasLength(1));
-    await _tap(find.descendant(of: find.byType(ResumeBanner), matching: find.text('Resume')));
+    await _tap(find.byKey(WorkoutInProgressBar.barKey));
     await _waitFor(find.byType(ActiveSessionScreen));
     await _waitFor(find.text('Logged 1 set from the lock screen.'), timeout: const Duration(seconds: 5));
     expect(_entries(_c), sets + 1);

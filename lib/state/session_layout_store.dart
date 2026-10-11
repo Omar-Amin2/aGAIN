@@ -19,7 +19,9 @@ class SessionLayoutStore {
 
   final SharedPreferences _prefs;
 
-  static String keyFor(String sessionId) => 'session.order.$sessionId';
+  static const _prefix = 'session.order.';
+
+  static String keyFor(String sessionId) => '$_prefix$sessionId';
 
   /// The tables saved for [sessionId]; null when there are none, or they
   /// can't be read (they are then ignored, and the workout comes back as
@@ -34,6 +36,18 @@ class SessionLayoutStore {
       return null;
     }
   }
+
+  /// The workouts whose saved tables list an exercise: one put together
+  /// (a routine's, exercises added), whether or not a set is logged yet.
+  /// Launch keeps those open with nothing logged (`main`'s prune and
+  /// `HistoryStore`'s `withExercises`), so the workout-in-progress bar
+  /// still has a minimised workout after the app was closed on it (owner
+  /// feedback, UX round 2: minimising never ends a workout).
+  Set<String> withExercises() => {
+        for (final key in _prefs.getKeys())
+          if (key.startsWith(_prefix) && (load(key.substring(_prefix.length))?.exercises.isNotEmpty ?? false))
+            key.substring(_prefix.length),
+      };
 
   Future<void> save(String sessionId, SessionPlan plan) =>
       _prefs.setString(keyFor(sessionId), jsonEncode(plan.toJson()));

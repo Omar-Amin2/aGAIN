@@ -323,7 +323,7 @@
 7. **Navigation**
    - `GlassNavRail` is built on `NavigationRail` from **600 dp** (fixes `layout.dart:29`).
    - `AppIcons` uses `CupertinoIcons` on iOS; back and menu glyphs use `Icons.adaptive.arrow_back` and `Icons.adaptive.more`.
-   - A `Badge` marks History while a workout is unfinished.
+   - A `Badge` marks History while a workout is unfinished. (Removed in UX round 2: the workout-in-progress bar above the tab bar says so on every tab; the lecture's `Badge` is skipped, decisions.md.)
 8. **Trends**
    - `TabBar` Overview | Lifts | Goals on compact and medium widths. Expanded widths keep the dashboard, with rows paired through `IntrinsicHeight` (fixes the gap at `layout.dart:80-85`).
    - Goal exercise picker: `DropdownMenu(enableFilter: true)` over exercises that have logged sets (fixes the 866-item list at `:511-519`).
@@ -1190,7 +1190,7 @@ Status is from lectures.json. The demo step is what to show in the viva.
 | SegmentedButton (no) | Units, theme mode, History period, effort scale, before-next, level | P2–P5 | Settings |
 | NavigationRail (partial) | `GlassNavRail` on `NavigationRail` at ≥ 600 dp | P2 | Tablet |
 | SearchBar (no) | Exercises search | P2 | Search "rdl" |
-| Badge (no) | History destination, PR | P2, P3 | Unfinished workout |
+| Badge (no) | Skipped: History's dot went in UX round 2 (the workout-in-progress bar says it on every tab), the PR one in P3 (H3's medal); decisions.md | P2, P3 | n/a |
 | DropdownMenu (no) | Goal exercise picker with `enableFilter` | P2 | Add goal |
 | Card (no) / Card + RoundedRectangleBorder + InkWell (partial) | `GlassPanel` | P2 | Any card |
 | FAB + location, FAB shape, FAB.extended (no / partial) | Routines "New routine" (endFloat, rounded), Progress photos | P2 | Routines tab |

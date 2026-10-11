@@ -3,7 +3,7 @@
 // exercises against Merge and Delete and ends with "Erase all data" and a
 // replacing restore (not a merging one), an exercise added before its first
 // set is held against an import's Undo, minimised or after a relaunch,
-// Home's banner counts warm-ups, and History's detail keeps P2's Change
+// the workout bar counts warm-ups, and History's detail keeps P2's Change
 // date and main's Recently deleted beside Repeat workout and Save as
 // routine. Since the P4a merge the erase and a replacing restore also take
 // down the rest's countdown and snapshot, and a rest left by an earlier run
@@ -212,7 +212,7 @@ void main() {
     testWidgets("is kept by an import's Undo while the workout is minimised, and logs after",
         (tester) async {
       final s = await pumpSession(tester, seed: imported);
-      await tester.tap(find.text('Log set 1')); // an empty workout isn't kept
+      await tester.tap(find.text('Log set 1')); // a set, so History has the workout too
       await tester.pump();
       s.controller.addExercise(s.app.library.find('meadows')!);
       await tester.pumpAndSettle();
@@ -445,7 +445,7 @@ void main() {
     }
   });
 
-  testWidgets("Home's banner counts the warm-ups saved: Resume brings them back", (tester) async {
+  testWidgets("the workout bar counts the warm-ups saved: Resume brings them back", (tester) async {
     final s = await pumpSession(tester,
         items: [testRoutineItems.single.copyWith(warmupSets: 1)]);
     final c = s.controller;

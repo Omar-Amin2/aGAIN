@@ -36,8 +36,8 @@ Future<void> shareRoutine(BuildContext context, Routine routine) =>
 Future<void> shareFolder(BuildContext context, String folder) =>
     showGlassSheet<void>(context, builder: (_) => _ShareFolderSheet(folder: folder));
 
-/// "Add a shared routine" (Settings › Data, and under the Routines tab's
-/// list): paste the message or choose the file, see how its
+/// "Add a shared routine" (Settings › Data, and the Routines tab's Create ›
+/// Shared routine): paste the message or choose the file, see how its
 /// exercises land here, add it. With [file] (a `.wtroutine` opened from
 /// another app) it opens on that file, read as if chosen.
 Future<void> showAddSharedRoutine(BuildContext context, {PickedDocument? file}) =>

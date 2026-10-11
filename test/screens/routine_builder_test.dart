@@ -49,10 +49,10 @@ Future<AppHarness> _openNew(WidgetTester tester, {Map<String, Object> prefs = co
   return app;
 }
 
-/// Picks [names] in the library and adds them to the routine.
+/// Picks [names] in the library and adds them to the routine (the bar's
+/// "+", the builder's one Add).
 Future<void> _add(WidgetTester tester, List<String> names) async {
-  await tester.tap(find.text('Add exercises'));
-  await tester.pumpAndSettle();
+  await tapBuilderAdd(tester);
   for (final n in names) {
     await tester.tap(find.text(n));
     await tester.pump();

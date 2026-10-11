@@ -100,7 +100,8 @@ void main() {
     await savePushPullLegs(app);
     await tester.pumpAndSettle();
     expect(find.text('All routines'), findsNothing);
-    final freeform = find.widgetWithText(OutlinedButton, 'Freeform workout');
+    // Named as every way into a freeform workout is (UX round 2).
+    final freeform = find.widgetWithText(OutlinedButton, 'Start freeform workout');
     expect(freeform, findsOneWidget);
     await tester.tap(freeform);
     await tester.pumpAndSettle();

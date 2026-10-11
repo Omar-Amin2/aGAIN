@@ -167,14 +167,28 @@ void main() {
     expect((s.effort, s.rpe), (Effort.good, null), reason: 'the rating replaces the RPE');
   });
 
-  testWidgets('Settings chooses the scale', (tester) async {
+  testWidgets('Settings chooses the scale, in one place: Training', (tester) async {
     final app = await pumpApp(tester);
     // P2's shell: Settings is in the drawer.
     await openSettings(tester);
     expect(app.settings.effortScale, EffortScale.rpe, reason: 'RPE until chosen');
-    // P3's two rows sit once each in P2's Preferences card.
-    expect(find.text('Rate each set'), findsOneWidget);
+    // UX round 2 (one home per action): "Rate each set" is in Training,
+    // with its level default, not in Preferences too, where P3 had it and
+    // P5 had added Training's beside it. Pre-fill stays in Preferences.
+    expect(find.text('Rate each set'), findsNothing);
     expect(find.text('Pre-fill sets from'), findsOneWidget);
+    // The Training entry says it holds it.
+    final semantics = tester.ensureSemantics();
+    expect(tester.getSemantics(find.bySemanticsLabel(RegExp(r'^Training, '))).hint,
+        contains('how you rate each set'));
+    semantics.dispose();
+    final training = find.text('Training');
+    await tester.ensureVisible(training);
+    await tester.pumpAndSettle();
+    await tester.tap(training);
+    await tester.pumpAndSettle();
+    expect(find.text('Rate each set'), findsOneWidget);
+    expect(find.textContaining('Intermediate default: RPE'), findsOneWidget);
     final rir = find.text('RIR');
     await tester.ensureVisible(rir);
     await tester.pumpAndSettle();

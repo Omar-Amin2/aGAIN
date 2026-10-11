@@ -38,6 +38,12 @@ abstract final class AppIcons {
   /// A program: routines done in turn.
   static IconData get program => _ios ? CupertinoIcons.arrow_2_circlepath : Icons.repeat_rounded;
 
+  /// A ready-made program (the starter plans).
+  static IconData get starterPlan => _ios ? CupertinoIcons.square_stack_3d_up : Icons.view_list_rounded;
+
+  /// A routine someone sent (a message or a `.wtroutine` file).
+  static IconData get sharedRoutine => _ios ? CupertinoIcons.tray_arrow_down : Icons.playlist_add_rounded;
+
   // Drawer destinations.
   static IconData get photos =>
       _ios ? CupertinoIcons.photo_on_rectangle : Icons.photo_library_outlined;
@@ -143,12 +149,17 @@ class AdaptiveTextButton extends StatelessWidget {
   }
 }
 
-/// One choice in [showAdaptiveChooser].
+/// One choice in [showAdaptiveChooser]: its label and, when two choices
+/// need telling apart, a [detail] line under it that says what it makes.
 class ChooserOption<T> {
-  const ChooserOption({required this.value, required this.label, required this.icon});
+  const ChooserOption({required this.value, required this.label, required this.icon, this.detail});
   final T value;
   final String label;
   final IconData icon;
+  final String? detail;
+
+  /// What a screen reader says for the row: the label, then the detail.
+  String get spoken => detail == null ? label : '$label. $detail';
 }
 
 /// Asks the lifter to pick one of [options] (where a photo comes from, say)
@@ -158,13 +169,19 @@ class ChooserOption<T> {
 /// sheet has (owner feedback, UX round 1: "there should be an x to close
 /// any bottom sheet"), where iOS's own action sheet had only Cancel.
 /// [message] is a line under the title that tells the options apart.
+///
+/// [sheet] makes it the sheet on Android too: a menu of things to make
+/// (the Routines page's Create, owner feedback, UX round 2), where each row
+/// has its own line, reads as a list rising from the floating button that
+/// opened it (Google Drive's New), not as a question.
 Future<T?> showAdaptiveChooser<T>(
   BuildContext context, {
   required String title,
   required List<ChooserOption<T>> options,
   String? message,
+  bool sheet = false,
 }) {
-  if (AppPlatform.isIOS) {
+  if (sheet || AppPlatform.isIOS) {
     return showGlassSheet<T>(
       context,
       builder: (_) => ChooserSheet<T>(title: title, message: message, options: options),
@@ -193,7 +210,7 @@ Future<T?> showAdaptiveChooser<T>(
                     children: [
                       Icon(o.icon, color: p.accentText),
                       const SizedBox(width: 16),
-                      Expanded(child: Text(o.label, style: const TextStyle(fontSize: 16))),
+                      Expanded(child: _OptionText(option: o, size: 16)),
                     ],
                   ),
                 ),
@@ -205,9 +222,10 @@ Future<T?> showAdaptiveChooser<T>(
   );
 }
 
-/// [showAdaptiveChooser]'s iOS sheet: the title, the line that tells the
-/// options apart, and one 56 dp row per option (its icon and label, read
-/// as one button). The sheet's X, a drag down or a tap above it backs out.
+/// [showAdaptiveChooser]'s sheet (iOS, or any platform when asked): the
+/// title, the line that tells the options apart, and one 56 dp row per
+/// option (its icon, label and detail line, read as one button). The
+/// sheet's X, a drag down or a tap above it backs out.
 class ChooserSheet<T> extends StatelessWidget {
   const ChooserSheet({super.key, required this.title, required this.options, this.message});
 
@@ -236,6 +254,9 @@ class ChooserSheet<T> extends StatelessWidget {
                 for (final o in options)
                   Semantics(
                     button: true,
+                    label: o.spoken,
+                    excludeSemantics: true,
+                    onTap: () => Navigator.pop(context, o.value),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(12),
                       onTap: () => Navigator.pop(context, o.value),
@@ -247,8 +268,8 @@ class ChooserSheet<T> extends StatelessWidget {
                             const SizedBox(width: 16),
                             Expanded(
                               child: Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                child: Text(o.label, style: const TextStyle(fontSize: 17)),
+                                padding: EdgeInsets.symmetric(vertical: o.detail == null ? 12 : 8),
+                                child: _OptionText(option: o, size: 17),
                               ),
                             ),
                           ],
@@ -261,6 +282,29 @@ class ChooserSheet<T> extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// A chooser row's label, and its detail line under it in secondary text.
+class _OptionText extends StatelessWidget {
+  const _OptionText({required this.option, required this.size});
+
+  final ChooserOption<Object?> option;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final detail = option.detail;
+    if (detail == null) return Text(option.label, style: TextStyle(fontSize: size));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(option.label, style: TextStyle(fontSize: size, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 2),
+        Text(detail, style: TextStyle(fontSize: 14, color: context.palette.textSecondary)),
+      ],
     );
   }
 }

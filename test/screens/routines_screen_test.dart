@@ -1,18 +1,26 @@
-// The Routines tab: Routines | Exercises, the floating "New …" button,
-// and routine cards (last done, Start, drag to reorder, Duplicate).
+// The Routines tab: Routines | Exercises, the floating button (Create, or
+// New exercise), and routine cards (last done, Start, drag to reorder,
+// Duplicate). UX round 2 (owner feedback: "the 3 dots and the plus and the
+// new program and new routine yellow text buttons all do the same thing
+// right?"): Create is the page's one way to make anything, and an empty
+// group carries its one button until it has something.
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
+import 'package:workout_tracker/models/program.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/exercise_library_view.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/screens/program_editor_screen.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
+import 'package:workout_tracker/screens/routines_screen.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 
 import '../support/harness.dart';
+import '../support/routines_tab.dart';
 import '../support/workouts.dart';
 
 Future<void> openRoutinesTab(WidgetTester tester) async {
@@ -27,15 +35,20 @@ Finder inCard(String name, Finder f) => find.descendant(of: card(name), matching
 
 Finder get fab => find.byType(FloatingActionButton);
 
+/// A program of the lifter's own made of Push and Pull, running.
+Future<Program> _ownProgram(AppHarness app) =>
+    app.routines.createProgram('Split', ['push', 'pull']);
+
 void main() {
-  testWidgets('two labelled pages, Routines first, and a floating "New": a routine, a program '
-      'or a folder', (tester) async {
+  testWidgets('two labelled pages, Routines first, and a floating "Create": its sheet says what each '
+      'row makes, and Routine opens the builder', (tester) async {
     await pumpApp(tester);
     await openRoutinesTab(tester);
     expect(find.widgetWithText(Tab, 'Routines'), findsOneWidget);
     expect(find.widgetWithText(Tab, 'Exercises'), findsOneWidget);
     expect(find.byTooltip('Exercise library'), findsNothing, reason: 'no unlabelled book icon');
-    expect(find.widgetWithText(FloatingActionButton, 'New'), findsOneWidget);
+    expect(find.widgetWithText(FloatingActionButton, 'Create'), findsOneWidget);
+    expect(find.byTooltip('Create a routine, program or folder'), findsOneWidget);
     final location = tester
         .widget<Scaffold>(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first)
         .floatingActionButtonLocation;
@@ -43,17 +56,73 @@ void main() {
 
     await tester.tap(fab);
     await tester.pumpAndSettle();
-    final menu = find.byType(SimpleDialog);
+    final menu = createSheet;
     expect(find.descendant(of: menu, matching: find.text('Create')), findsOneWidget);
-    expect(find.descendant(of: menu, matching: find.text('Programs rotate on Home; folders just group routines.')),
-        findsOneWidget);
-    for (final item in ['New program', 'New folder']) {
-      expect(find.descendant(of: menu, matching: find.text(item)), findsOneWidget);
+    for (final (label, detail) in [
+      ('Routine', 'One workout you can start any time'),
+      ('Program', 'Routines that take turns on Home, in order'),
+      ('Starter plan', 'A ready-made program to begin with'),
+      ('Folder', 'Only groups routines'),
+      ('Shared routine', 'One someone sent you'),
+    ]) {
+      expect(find.descendant(of: menu, matching: find.text(label)), findsOneWidget);
+      expect(find.descendant(of: menu, matching: find.text(detail)), findsOneWidget);
     }
-    await tester.tap(find.descendant(of: menu, matching: find.text('New routine')));
+    await tester.tap(find.descendant(of: menu, matching: find.text('Routine')));
     await tester.pumpAndSettle();
     expect(find.byType(RoutineBuilderScreen), findsOneWidget);
     expect(find.widgetWithText(AppBar, 'New routine'), findsOneWidget);
+  });
+
+  testWidgets("each of Create's rows does its job: a program, the starter plans, a folder, a shared "
+      'routine', (tester) async {
+    await pumpApp(tester);
+    await openRoutinesTab(tester);
+    Future<void> create(String row) async {
+      await tester.tap(fab);
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: createSheet, matching: find.text(row)));
+      await tester.pumpAndSettle();
+    }
+
+    await create('Program');
+    expect(find.byType(ProgramEditorScreen), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'New program'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await create('Starter plan');
+    expect(find.widgetWithText(AppBar, 'Starter plans'), findsOneWidget, reason: 'the picker, named as its way in');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await create('Folder');
+    expect(find.text('New folder'), findsOneWidget, reason: "New folder's sheet");
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+
+    await create('Shared routine');
+    expect(find.text('Add a shared routine'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Shared routine'), findsOneWidget);
+  });
+
+  testWidgets('the page has nothing else that makes things: no ⋯, no folder icon, no "New program" or '
+      '"New routine" headings, no "Add a shared routine" link', (tester) async {
+    final app = await pumpApp(tester);
+    await savePushPullLegs(app);
+    await app.routines.endProgram((await _ownProgram(app)).id);
+    await openRoutinesTab(tester);
+    expect(find.byTooltip('Routines menu'), findsNothing);
+    expect(find.byTooltip('New folder'), findsNothing);
+    for (final text in ['New program', 'New routine', 'Add a shared routine', 'Make a program']) {
+      expect(find.text(text, skipOffstage: false), findsNothing, reason: text);
+    }
+    // The headings stay, as headings: Programs and Routines.
+    expect(find.text('Programs'), findsOneWidget);
+    expect(find.text('Routines', skipOffstage: false), findsWidgets);
+    // The per-item ⋯ stay: they act on that item.
+    expect(inCard('Legs', find.byTooltip('More')), findsOneWidget);
+    expect(find.byTooltip('Split options'), findsOneWidget);
   });
 
   testWidgets('the button follows the page: "New exercise" opens the new-exercise sheet',
@@ -81,18 +150,18 @@ void main() {
     Navigator.of(tester.element(find.byType(TextFormField).first)).pop();
     await tester.pumpAndSettle();
 
-    // A swipe back to Routines turns it back into "New".
+    // A swipe back to Routines turns it back into "Create".
     await tester.fling(find.byType(TabBarView), const Offset(400, 0), 1000);
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(FloatingActionButton, 'New'), findsOneWidget);
+    expect(find.widgetWithText(FloatingActionButton, 'Create'), findsOneWidget);
   });
 
-  testWidgets('a routine is shared from its ⋯ menu, and a shared one added from the tab',
+  testWidgets("a routine is shared from its ⋯ menu, and a shared one added from Create's Shared routine",
       (tester) async {
     final app = await pumpApp(tester);
     await openRoutinesTab(tester);
-    // With no routine yet, under the empty state.
-    expect(find.text('Add a shared routine'), findsOneWidget);
+    // With no routine yet, the empty tab has no link of its own for it.
+    expect(find.text('Add a shared routine'), findsNothing);
     await app.routines.save(Routine(id: 'r', name: 'Push', createdAt: DateTime(2026)), [
       const RoutineExercise(id: 'i', routineId: 'r', exerciseId: 'seed-bench-press', targetSets: 3,
           targetReps: 5, targetWeight: 60, orderInRoutine: 0),
@@ -115,12 +184,105 @@ void main() {
     await tester.tapAt(const Offset(10, 10));
     await tester.pumpAndSettle();
 
-    // Under the cards: a routine sent as a message or a file.
-    await tester.scrollUntilVisible(find.text('Add a shared routine'), 200,
-        scrollable: find.byType(Scrollable).at(1));
-    await tester.tap(find.text('Add a shared routine'));
+    // Under the cards: nothing (UX round 2); Create has it.
+    expect(find.text('Add a shared routine', skipOffstage: false), findsNothing);
+    await tester.tap(fab);
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: createSheet, matching: find.text('Shared routine')));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextField, 'Shared routine'), findsOneWidget);
+  });
+
+  group('an empty group: one line and its button, gone once it has something', () {
+    final programsHeading = find.byKey(RoutinesScreen.programsHeadingKey, skipOffstage: false);
+    final routinesHeading = find.byKey(RoutinesScreen.routinesHeadingKey, skipOffstage: false);
+
+    testWidgets('a new install: Routines leads with Create a routine, then Programs with Create a '
+        'program and Browse starter plans; each does its job', (tester) async {
+      await pumpApp(tester);
+      await openRoutinesTab(tester);
+      expect(find.text(emptyRoutinesLine), findsOneWidget);
+      expect(find.text(emptyProgramsLine), findsOneWidget);
+      expect(find.text('No routines yet'), findsNothing, reason: 'no third, separate empty state');
+      final routinesTop = tester.getTopLeft(routinesHeading).dy;
+      final programsTop = tester.getTopLeft(programsHeading).dy;
+      expect(routinesTop, lessThan(programsTop), reason: 'with neither, Routines leads');
+      expect(find.widgetWithText(OutlinedButton, 'Create a routine'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, 'Create a program'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, 'Browse starter plans'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Create a routine'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RoutineBuilderScreen), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Create a program'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProgramEditorScreen), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.widgetWithText(OutlinedButton, 'Browse starter plans'));
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Browse starter plans'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Starter plans'), findsOneWidget);
+    });
+
+    testWidgets("routines of the lifter's own: Routines' button goes and Programs' comes after them; "
+        "a program running: Programs leads and its button goes", (tester) async {
+      final app = await pumpApp(tester);
+      await savePushPullLegs(app);
+      await openRoutinesTab(tester);
+      expect(find.text(emptyRoutinesLine), findsNothing);
+      expect(find.widgetWithText(OutlinedButton, 'Create a routine'), findsNothing);
+      expect(find.text(emptyProgramsLine, skipOffstage: false), findsOneWidget);
+      final firstCard = tester.getTopLeft(card('Push')).dy;
+      expect(firstCard, lessThan(tester.getTopLeft(programsHeading).dy),
+          reason: 'their routines first, the empty Programs after them');
+
+      await _ownProgram(app);
+      await tester.pumpAndSettle();
+      expect(find.text(emptyProgramsLine), findsNothing);
+      expect(find.widgetWithText(OutlinedButton, 'Create a program'), findsNothing);
+      expect(find.widgetWithText(OutlinedButton, 'Browse starter plans'), findsNothing);
+      expect(tester.getTopLeft(programsHeading).dy, lessThan(tester.getTopLeft(routinesHeading).dy),
+          reason: 'a program running leads, as before');
+    });
+
+    testWidgets('fits a 360 × 640 phone at 200% text, buttons whole and labelled', (tester) async {
+      final semantics = tester.ensureSemantics();
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpApp(tester, size: const Size(360, 640));
+      await openRoutinesTab(tester);
+      expect(tester.takeException(), isNull, reason: 'nothing overflows');
+      // The headings read as headings.
+      final list = find.descendant(of: find.byKey(RoutinesScreen.listKey), matching: find.byType(Scrollable)).first;
+      for (final heading in [routinesHeading, programsHeading]) {
+        await tester.scrollUntilVisible(heading, 100, scrollable: list);
+        await tester.pumpAndSettle();
+        expect(
+            find.descendant(
+                of: heading, matching: find.byWidgetPredicate((w) => w is Semantics && w.properties.header == true)),
+            findsOneWidget);
+      }
+      tester.state<ScrollableState>(list).position.jumpTo(0);
+      await tester.pumpAndSettle();
+      for (final label in ['Create a routine', 'Create a program', 'Browse starter plans']) {
+        final button = find.widgetWithText(OutlinedButton, label);
+        await tester.scrollUntilVisible(button, 100, scrollable: list);
+        await tester.pumpAndSettle();
+        // Wrapped if need be, never cut: the label sits inside its button.
+        final text = tester.getRect(find.descendant(of: button, matching: find.text(label)));
+        final box = tester.getRect(button);
+        expect(box.contains(text.topLeft) && box.contains(text.bottomRight - const Offset(0.1, 0.1)), isTrue,
+            reason: '$label whole');
+        expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+        expect(find.bySemanticsLabel(label), findsWidgets, reason: 'read as it says');
+      }
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      semantics.dispose();
+    });
   });
 
   testWidgets('no floating button on the other tabs', (tester) async {
@@ -147,7 +309,7 @@ void main() {
       expect(inCard('Legs', find.text('Not done yet · 1 exercise')), findsOneWidget);
       expect(inCard('Legs', find.text('Back Squat')), findsOneWidget);
 
-      // Clear of the floating "New routine".
+      // Clear of the floating "Create".
       await Scrollable.ensureVisible(tester.element(inCard('Legs', find.text('Start workout'))),
           alignment: 0.5);
       await tester.pumpAndSettle();

@@ -255,10 +255,9 @@ void main() {
     expect(find.text('Rest between sets'), findsOneWidget, reason: 'restControls is still off');
   });
 
-  /// Adds [name] to the open builder through the picker.
+  /// Adds [name] to the open builder through the picker (the bar's "+").
   Future<void> addExercise(WidgetTester tester, String name) async {
-    await tester.tap(find.text('Add exercises'));
-    await tester.pumpAndSettle();
+    await tapBuilderAdd(tester);
     // Under Recent too, once it was done.
     await tester.tap(find.text(name).first);
     await tester.pump();

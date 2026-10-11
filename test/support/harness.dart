@@ -79,6 +79,7 @@ import 'package:workout_tracker/state/rest_store.dart';
 import 'package:workout_tracker/state/rest_timer_controller.dart';
 import 'package:workout_tracker/state/routine_sections_store.dart';
 import 'package:workout_tracker/state/routine_store.dart';
+import 'package:workout_tracker/state/session_layout_store.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/state/training_profile.dart';
 import 'package:workout_tracker/state/workout_live_activity.dart';
@@ -824,8 +825,12 @@ Future<AppHarness> pumpApp(
   // wasn't running wait with the notifications' from here on.
   final cardService = liveActivities == null ? null : LiveActivityService(liveActivities);
   if (cardService != null) await keepCardTaps(cardService, RestStore(sharedPrefs));
-  // As `main` prunes: a workout a lock-screen set waits for stays.
-  await sessionRepo.pruneEmptySessions(keep: await RestStore(sharedPrefs).workoutsAwaitingSet());
+  // As `main` prunes: a workout a lock-screen set waits for stays, and one
+  // with exercises put together.
+  await sessionRepo.pruneEmptySessions(keep: {
+    ...await RestStore(sharedPrefs).workoutsAwaitingSet(),
+    ...SessionLayoutStore(sharedPrefs).withExercises(),
+  });
   await sessionRepo.purgeDeleted();
   // Onboarded first, so [seed] data is a current lifter's, not a legacy
   // install's.
@@ -836,7 +841,8 @@ Future<AppHarness> pumpApp(
   final settings = SettingsController(sharedPrefs, training: training);
   final library = LibraryStore(exerciseRepository?.call(db) ?? ExerciseRepository(db), photos);
   final routines = RoutineStore(RoutineRepository(db), programs: programRepository?.call(db));
-  final history = HistoryStore(sessionRepo, awaitingSet: await settings.rest.workoutsAwaitingSet());
+  final history = HistoryStore(sessionRepo,
+      awaitingSet: await settings.rest.workoutsAwaitingSet(), withExercises: settings.sessionLayouts.withExercises());
   final goals = GoalStore(goalRepository?.call(db) ?? GoalRepository(db));
   final body = BodyStore(BodyMeasurementRepository(db));
   // Read when called, so they follow a FakeClock the test runs under.

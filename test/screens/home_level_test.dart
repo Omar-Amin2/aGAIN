@@ -107,8 +107,9 @@ void main() {
         await savePushPullLegs(app);
         await tester.pumpAndSettle();
         expect(onHome(find.widgetWithText(TextButton, 'Change')), findsOneWidget);
-        expect(onHome(find.widgetWithText(OutlinedButton, 'Freeform workout')), findsOneWidget);
-        expect(find.text('Train without a plan'), findsNothing);
+        expect(onHome(find.widgetWithText(OutlinedButton, 'Start freeform workout')), findsOneWidget);
+        expect(onHome(find.widgetWithText(TextButton, 'Start freeform workout')), findsNothing,
+            reason: 'a button, not the link');
         expect(find.text('Start with a plan'), findsNothing);
         expect(find.byType(LinearProgressIndicator), findsNothing, reason: 'the stat tiles instead');
         expect(find.text('Workouts'), findsOneWidget);
@@ -119,21 +120,25 @@ void main() {
         (tester) async {
       await pumpAt(tester, null);
       expect(find.text('Let\'s build your first routine'), findsOneWidget);
-      expect(find.widgetWithText(OutlinedButton, 'Freeform workout'), findsOneWidget);
-      await tester.tap(find.text('Or follow a starter plan'));
+      expect(find.widgetWithText(OutlinedButton, 'Start freeform workout'), findsOneWidget);
+      // One name for it everywhere (UX round 2; it was "Or follow a starter
+      // plan" here).
+      await tester.tap(find.text('Browse starter plans'));
       await tester.pumpAndSettle();
       expect(find.byType(ProgramPickerScreen), findsOneWidget);
     });
   });
 
   group('Beginner', () {
-    testWidgets('no Change; freeform is the "Train without a plan" link', (tester) async {
+    testWidgets('no Change; freeform is a link, named as everywhere else (UX round 2: it was "Train '
+        'without a plan")', (tester) async {
       final app = await pumpAt(tester, 'beginner');
       await savePushPullLegs(app);
       await tester.pumpAndSettle();
       expect(find.text('Change'), findsNothing);
-      expect(find.widgetWithText(OutlinedButton, 'Freeform workout'), findsNothing);
-      final link = onHome(find.widgetWithText(TextButton, 'Train without a plan'));
+      expect(find.widgetWithText(OutlinedButton, 'Start freeform workout'), findsNothing);
+      expect(find.text('Train without a plan'), findsNothing);
+      final link = onHome(find.widgetWithText(TextButton, 'Start freeform workout'));
       expect(link, findsOneWidget);
       await reveal(tester, link);
       await tester.tap(link);
@@ -159,15 +164,15 @@ void main() {
       expect(find.text('Workouts'), findsNothing, reason: 'no stat tiles');
     });
 
-    testWidgets('with no plan running, a card offers one: See plans, the recommended one first, '
-        'Start plan', (tester) async {
+    testWidgets('with no plan running, a card offers one: Browse starter plans, the recommended one '
+        'first, Start plan', (tester) async {
       final app = await pumpAt(tester, 'beginner');
       await savePushPullLegs(app);
       await tester.pumpAndSettle();
       expect(find.text('Start with a plan'), findsOneWidget);
 
-      await reveal(tester, find.widgetWithText(OutlinedButton, 'See plans'));
-      await tester.tap(find.widgetWithText(OutlinedButton, 'See plans'));
+      await reveal(tester, find.widgetWithText(OutlinedButton, 'Browse starter plans'));
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Browse starter plans'));
       await tester.pumpAndSettle();
       expect(find.byType(ProgramPickerScreen), findsOneWidget);
       expect(find.text('For you'), findsOneWidget);
@@ -192,8 +197,8 @@ void main() {
       final app = await pumpAt(tester, 'beginner');
       await savePushPullLegs(app);
       await tester.pumpAndSettle();
-      await reveal(tester, find.widgetWithText(OutlinedButton, 'See plans'));
-      await tester.tap(find.widgetWithText(OutlinedButton, 'See plans'));
+      await reveal(tester, find.widgetWithText(OutlinedButton, 'Browse starter plans'));
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Browse starter plans'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Starter Full Body'));
       await tester.pumpAndSettle();
@@ -207,9 +212,14 @@ void main() {
     testWidgets('a fresh install leads with the plan card', (tester) async {
       await pumpAt(tester, 'beginner');
       expect(find.text('Start with a plan'), findsOneWidget);
-      expect(find.widgetWithText(ElevatedButton, 'See plans'), findsOneWidget);
-      expect(find.text('Build my own routine'), findsOneWidget);
-      expect(find.text('Train without a plan'), findsOneWidget);
+      // Each named as everywhere else (UX round 2: "See plans", "Build my
+      // own routine" and "Train without a plan" here).
+      expect(find.widgetWithText(ElevatedButton, 'Browse starter plans'), findsOneWidget);
+      expect(find.text('Create a routine'), findsOneWidget);
+      expect(find.text('Start freeform workout'), findsOneWidget);
+      for (final old in ['See plans', 'Build my own routine', 'Train without a plan']) {
+        expect(find.text(old), findsNothing, reason: old);
+      }
       expect(find.text('Let\'s build your first routine'), findsNothing);
     });
 

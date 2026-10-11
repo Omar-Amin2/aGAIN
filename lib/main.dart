@@ -53,6 +53,7 @@ import 'state/progress_photo_store.dart';
 import 'state/rest_store.dart';
 import 'state/routine_sections_store.dart';
 import 'state/routine_store.dart';
+import 'state/session_layout_store.dart';
 import 'state/settings_controller.dart';
 import 'state/training_profile.dart';
 import 'state/workout_live_activity.dart';
@@ -107,9 +108,12 @@ Future<void> main() async {
   // Drop sessions that were started but had nothing logged, and workouts
   // that have been in Recently deleted for 30 days. A workout whose set
   // the lock screen took while the app was closed stays, set or not: it is
-  // logged when the workout opens.
+  // logged when the workout opens. So does one with exercises put together
+  // (a routine's, or added; its saved tables list them): the app being
+  // closed on it, minimised or not, doesn't end it (UX round 2).
   final awaitingSet = await RestStore(prefs).workoutsAwaitingSet();
-  await sessionRepo.pruneEmptySessions(keep: awaitingSet);
+  final putTogether = SessionLayoutStore(prefs).withExercises();
+  await sessionRepo.pruneEmptySessions(keep: {...awaitingSet, ...putTogether});
   await sessionRepo.purgeDeleted();
 
   // Installs from before guest-first keep their name and rest, and skip
@@ -144,7 +148,9 @@ Future<void> main() async {
   final routines = RoutineStore(routineRepo);
   // Read again: a phone restored from another one forgot that phone's taps
   // (InstallMarker), and its workout kept above is pruned next launch.
-  final history = HistoryStore(sessionRepo, awaitingSet: await settings.rest.workoutsAwaitingSet());
+  final history = HistoryStore(sessionRepo,
+      awaitingSet: await settings.rest.workoutsAwaitingSet(),
+      withExercises: settings.sessionLayouts.withExercises());
   final goals = GoalStore(goalRepo);
   // Weigh-ins and tape measurements (Measures, Settings' body weight, the
   // photo compare and, later, bodyweight volume).

@@ -17,21 +17,33 @@ import '../models/workout_session.dart';
 /// history. Every change makes new lists and a new map, never mutates the
 /// ones handed out.
 class HistoryStore extends ChangeNotifier {
-  HistoryStore(this._repo, {Set<String> awaitingSet = const {}}) : _awaitingSet = awaitingSet;
+  HistoryStore(this._repo, {Set<String> awaitingSet = const {}, Set<String> withExercises = const {}})
+      : _awaitingSet = awaitingSet,
+        _withExercises = withExercises;
 
   final SessionRepository _repo;
 
   /// Open workouts that count with no set stored yet: one whose set the
   /// lock screen took while the app was closed, kept at launch
-  /// (`RestStore.workoutsAwaitingSet`), so Home can resume it and the
-  /// replay logs that set. Every other workout counts only with a set.
+  /// (`RestStore.workoutsAwaitingSet`), so the workout bar can resume it
+  /// and the replay logs that set. Every other workout counts only with a
+  /// set, but for those in [_withExercises].
   final Set<String> _awaitingSet;
 
-  bool _awaits(WorkoutSession s) => !s.isFinished && !s.isDeleted && _awaitingSet.contains(s.id);
+  /// Open workouts that count with no set stored yet too: put together
+  /// (their saved tables list exercises, `SessionLayoutStore.withExercises`)
+  /// when the app was closed on them, minimised or not, so the workout bar
+  /// can resume them as they were left (UX round 2: minimising never ends a
+  /// workout, and nor does the app being closed).
+  final Set<String> _withExercises;
+
+  /// Whether open workout [s] counts with no set stored yet.
+  bool _awaits(WorkoutSession s) =>
+      !s.isFinished && !s.isDeleted && (_awaitingSet.contains(s.id) || _withExercises.contains(s.id));
 
   /// Whether open workout [sessionId] has no set stored yet but one from
-  /// the lock screen waiting ([HistoryStore.new]'s `awaitingSet`): Home's
-  /// banner says so instead of "0 sets saved".
+  /// the lock screen waiting ([HistoryStore.new]'s `awaitingSet`): the
+  /// workout bar says so instead of "No sets yet".
   bool awaitsLockScreenSet(String sessionId) =>
       _awaitingSet.contains(sessionId) && setsFor(sessionId).isEmpty && _inProgress.any((s) => s.id == sessionId);
 
@@ -81,8 +93,8 @@ class HistoryStore extends ChangeNotifier {
     for (final s in sets) {
       map.putIfAbsent(s.sessionId, () => []).add(s);
     }
-    // Only sessions with at least one logged set count (and a workout
-    // awaiting its lock-screen set).
+    // Only sessions with at least one logged set count (and an open
+    // workout awaiting its lock-screen set, or put together).
     final withSets = sessions.where((s) => map.containsKey(s.id) || _awaits(s));
     _sessions = withSets.where((s) => s.isFinished).toList();
     _inProgress = withSets.where((s) => !s.isFinished).toList();
@@ -144,8 +156,8 @@ class HistoryStore extends ChangeNotifier {
 
   /// Puts [session] with [sets] in place of whatever [id] was (in History,
   /// in progress or in Recently deleted, by its row), or takes it out when
-  /// [session] is null or has no sets (unless it awaits its lock-screen
-  /// set, as in [load]).
+  /// [session] is null or has no sets (unless it is open and awaits its
+  /// lock-screen set or was put together, as in [load]).
   void _put(String id, WorkoutSession? session, List<SetEntry> sets) {
     final keep = session != null && (sets.isNotEmpty || _awaits(session));
     final map = Map.of(_setsBySession)..remove(id);
@@ -206,7 +218,7 @@ class HistoryStore extends ChangeNotifier {
   }
 
   /// Deletes a workout. A finished one moves to Recently deleted with its
-  /// sets, so [restoreSession] can bring it back; an unfinished one (Home's
+  /// sets, so [restoreSession] can bring it back; an unfinished one (a
   /// Discard) is deleted for good.
   Future<void> deleteSession(String id) async {
     if (_inProgress.any((s) => s.id == id)) {

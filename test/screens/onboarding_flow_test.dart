@@ -173,7 +173,7 @@ void main() {
     expect(app.settings.unitChosen, isTrue);
   });
 
-  testWidgets('Experienced reaches the plan page in 2 taps; Start empty workout is the 3rd',
+  testWidgets('Experienced reaches the plan page in 2 taps; Start freeform workout is the 3rd',
       (tester) async {
     final app = await fresh(tester);
     final tap = _Taps(tester);
@@ -181,12 +181,12 @@ void main() {
     await tap(find.text("I'm experienced"));
     expect(tap.count, 2);
     expect(find.byType(PlanPreviewPage), findsOneWidget);
-    for (final offer in ['Start empty workout', 'Build my routine', 'Pick a program']) {
+    for (final offer in ['Start freeform workout', 'Create a routine', 'Browse starter plans']) {
       expect(find.text(offer), findsOneWidget, reason: offer);
     }
     expect(find.text('Weights in'), findsOneWidget, reason: 'units always show');
 
-    await tap(find.text('Start empty workout'));
+    await tap(find.text('Start freeform workout'));
     // Nothing stands between the third tap and the workout (roadmap §4.5):
     // the plan page leaves the OS prompt to the first workout, and there
     // P4's card asks before set 1 instead of the launcher before it opens.
@@ -212,7 +212,7 @@ void main() {
     final tap = _Taps(tester);
     await tap(find.text('Start training'));
     await tap(find.text("I'm experienced"));
-    await tap(find.text('Start empty workout'));
+    await tap(find.text('Start freeform workout'));
     expect(find.byType(ActiveSessionScreen), findsOneWidget);
     expect(tap.count, 3);
     expect(app.alerts.permissionRequests, 0);
@@ -224,20 +224,20 @@ void main() {
     final tap = _Taps(tester);
     await tap(find.text('Start training'));
     await tap(find.text("I'm experienced"));
-    await tap(find.text('Build my routine'), toBuilder: true);
+    await tap(find.text('Create a routine'), toBuilder: true);
     expect(find.byType(RoutineBuilderScreen), findsOneWidget);
     expect(app.alerts.permissionRequests, 0, reason: 'no workout yet, no prompt');
     expect(app.settings.restAlerts, isTrue, reason: 'the switch was on');
     expect(app.settings.rest.permissionAsked, isFalse, reason: 'still to ask, in the first workout');
   });
 
-  testWidgets("Experienced: Build my routine opens the builder; Pick a program shows that plan",
+  testWidgets("Experienced: Create a routine opens the builder; Browse starter plans shows that plan",
       (tester) async {
     final app = await fresh(tester);
     final tap = _Taps(tester);
     await tap(find.text('Start training'));
     await tap(find.text("I'm experienced"));
-    await tap(find.text('Pick a program'));
+    await tap(find.text('Browse starter plans'));
     expect(find.byType(ProgramPickerScreen), findsOneWidget);
     expect(find.text('For you'), findsOneWidget);
     expect(find.text('Push Pull Legs'), findsOneWidget, reason: 'the 3-day default offers I2 first');
@@ -245,8 +245,8 @@ void main() {
     expect(find.byType(PlanPreviewPage), findsOneWidget);
     expect(find.text('Start Power Upper'), findsOneWidget);
     await tap(find.text('Back to my own log'));
-    expect(find.text('Build my routine'), findsOneWidget);
-    await tap(find.text('Build my routine'), toBuilder: true);
+    expect(find.text('Create a routine'), findsOneWidget);
+    await tap(find.text('Create a routine'), toBuilder: true);
     expect(find.byType(RoutineBuilderScreen), findsOneWidget);
     expect(app.training.level, ExperienceLevel.advanced);
     expect(app.routines.programs, isEmpty);
@@ -482,7 +482,7 @@ void main() {
       'Free, always',
       'Buzz me when rest is over',
       'PHUL',
-      'Start empty workout',
+      'Start freeform workout',
     ]), reason: 'every page was read');
     expect(seen.where(_pricing.hasMatch), isEmpty);
     // Every plan's own words too, whichever page shows them.

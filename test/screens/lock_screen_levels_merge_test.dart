@@ -353,7 +353,8 @@ void main() {
       'SharedPreferences.getInstance()',
       'await initHive()',
       'await RestStore(prefs).workoutsAwaitingSet()',
-      'await sessionRepo.pruneEmptySessions(keep: awaitingSet)',
+      'SessionLayoutStore(prefs).withExercises()',
+      'await sessionRepo.pruneEmptySessions(keep: {...awaitingSet, ...putTogether})',
       'LegacyAuthMigration.run(db, prefs)',
       'InstallMarker.resetIfNewInstall(',
       'final training = TrainingProfile(prefs)',
@@ -362,7 +363,8 @@ void main() {
       'linkRestSoundToSettings(settings, restAlerts)',
       'restAlerts.setOngoing(null)',
       'DemoSeeder(db)',
-      'HistoryStore(sessionRepo, awaitingSet: await settings.rest.workoutsAwaitingSet())',
+      'HistoryStore(sessionRepo,\n      awaitingSet: await settings.rest.workoutsAwaitingSet(),\n'
+          '      withExercises: settings.sessionLayouts.withExercises())',
       'library.load()',
       'await restColdStart(',
       'await routineSections.prune(',
@@ -565,8 +567,10 @@ void main() {
         expect(app.settings.rest.loadSnapshot(), isNotNull);
         expect(await app.settings.rest.loadQueuedActions(), [complete]);
         await tester.pumpAndSettle();
-        expect(find.textContaining('Your set from the lock screen is logged when you resume.'), findsOneWidget,
-            reason: 'not "0 sets saved"');
+        // The workout bar: a screen reader hears "Your set from the lock
+        // screen is logged when you resume".
+        expect(find.textContaining('Set from the lock screen waiting'), findsOneWidget, reason: 'not "No sets yet"');
+        expect(find.textContaining('No sets yet'), findsNothing);
 
         unawaited(resumeWorkout(tester.element(find.byType(MainShell)), app.history.inProgress.single));
         await tester.pumpAndSettle();

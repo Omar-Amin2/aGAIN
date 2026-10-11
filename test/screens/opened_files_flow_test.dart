@@ -112,7 +112,7 @@ void main() {
     final files = FakeOpenedFiles();
     final s = await pumpSession(tester, openedFiles: files);
     final bytes = await _backupOf(tester, s.app);
-    await tester.tap(find.text('Log set 1')); // an empty workout isn't kept
+    await tester.tap(find.text('Log set 1')); // a set, so History has the workout too
     await tester.pumpAndSettle();
     files.open(files.at('phone.wtbackup', bytes));
     await tester.pumpAndSettle();

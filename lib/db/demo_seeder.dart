@@ -82,7 +82,7 @@ class DemoSeeder {
   /// are starred.
   ///
   /// No program runs: the course demo starts Push Day from Up next, and a
-  /// program's days would lead it. "Starter plans" in the Routines tab's ⋯
+  /// program's days would lead it. The Routines tab's Create › Starter plan
   /// starts one live.
   Future<bool> seedIfEmpty({
     DateTime? now,

@@ -24,6 +24,7 @@ import '../../widgets/adaptive.dart';
 import '../../widgets/buttons.dart';
 import '../../widgets/common.dart';
 import '../../widgets/glass.dart';
+import '../../widgets/program_sheets.dart' show kBrowseStarterPlansLabel;
 import '../backup_screen.dart' show kRestorePrompt, openBackupScreen;
 import '../import/workout_import_screen.dart' show kImportLabel, openWorkoutImport;
 import '../program_picker_screen.dart';
@@ -244,7 +245,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
 
   /// Advanced without a program: finishes onboarding, then [then] on the
   /// tabs. The OS prompt waits for the first workout, so nothing stands
-  /// between "Start empty workout" and the workout (roadmap §4.5: 3 taps);
+  /// between "Start freeform workout" and the workout (roadmap §4.5: 3 taps);
   /// there is no plan whose first rest it has to come before.
   Future<void> _ownWay(void Function(BuildContext navContext) then) async {
     if (_busy) return;
@@ -384,20 +385,20 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
 
   List<Widget> _ownActions() => [
     PrimaryButton(
-      label: 'Start empty workout',
+      label: kStartFreeformLabel,
       icon: Icons.play_arrow_rounded,
       onPressed: _busy ? null : () => _ownWay((nav) => unawaited(startWorkout(nav))),
     ),
     const SizedBox(height: AppSpacing.md),
     GlassButton(
-      label: 'Build my routine',
+      label: kCreateRoutineLabel,
       icon: Icons.edit_note_rounded,
       expand: true,
       onPressed: _busy ? null : () => _ownWay((nav) => unawaited(openRoutineBuilder(nav))),
     ),
     const SizedBox(height: AppSpacing.md),
     GlassButton(
-      label: 'Pick a program',
+      label: kBrowseStarterPlansLabel,
       icon: Icons.view_list_rounded,
       expand: true,
       onPressed: _busy ? null : _pickProgram,

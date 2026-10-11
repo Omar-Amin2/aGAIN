@@ -11,6 +11,7 @@ import 'package:workout_tracker/services/routine_change_set.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
 import 'package:workout_tracker/widgets/session/pr_chip.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
+import 'package:workout_tracker/widgets/workout_bar.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
@@ -296,15 +297,18 @@ void main() {
       expect(find.text('3 sets, 1.5k kg lifted in total.'), findsOneWidget);
     });
 
-    testWidgets('minimising with nothing logged discards the workout without asking', (tester) async {
+    // Owner feedback, UX round 2, over roadmap P3 item 8's silent discard:
+    // the chevron only ever minimises.
+    testWidgets('minimising with nothing logged keeps the workout, without asking', (tester) async {
       final s = await pumpSession(tester);
       await tester.tap(find.byTooltip('Minimise workout'));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.byType(ActiveSessionScreen), findsNothing);
       expect(find.byType(WorkoutSummaryScreen), findsNothing);
-      expect(await s.app.sessions.getSessions(), isEmpty);
-      expect(s.app.history.inProgress, isEmpty);
+      expect(await s.app.sessions.getSession(s.controller.session.id), isNotNull);
+      expect(find.byKey(WorkoutInProgressBar.barKey), findsOneWidget);
+      expect(find.textContaining('No sets yet'), findsOneWidget);
     });
 
     testWidgets('Finish with nothing logged discards too: no dialog, no summary', (tester) async {
