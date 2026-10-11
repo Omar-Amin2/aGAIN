@@ -13,6 +13,7 @@ import 'theme/app_palette.dart';
 import 'theme/app_theme.dart';
 import 'theme/backdrop.dart';
 import 'widgets/keyboard_dismiss.dart';
+import 'widgets/live_activity_links.dart';
 import 'widgets/opened_file_handler.dart';
 import 'widgets/orientation_policy.dart';
 
@@ -62,7 +63,9 @@ class WorkoutTrackerApp extends StatelessWidget {
 /// gone (roadmap §4.11).
 ///
 /// A routine or backup opened from another app is opened from here
-/// ([OpenedFileHandler]): the first route lives as long as the app does.
+/// ([OpenedFileHandler]), and so is the workout whose iOS lock-screen card
+/// was tapped ([LiveActivityLinks]): the first route lives as long as the
+/// app does.
 class AppGate extends StatefulWidget {
   const AppGate({super.key});
 
@@ -85,16 +88,18 @@ class _AppGateState extends State<AppGate> {
   @override
   Widget build(BuildContext context) {
     final onboarded = context.select<TrainingProfile, bool>((t) => t.isOnboarded);
-    return OpenedFileHandler(
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 300),
-        transitionBuilder: (child, animation) => FadeTransition(
-          opacity: animation,
-          child: _HeroesWhileShown(animation: animation, child: child),
+    return LiveActivityLinks(
+      child: OpenedFileHandler(
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 300),
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: _HeroesWhileShown(animation: animation, child: child),
+          ),
+          child: onboarded
+              ? const MainShell(key: ValueKey('shell'))
+              : const WelcomeScreen(key: ValueKey('welcome')),
         ),
-        child: onboarded
-            ? const MainShell(key: ValueKey('shell'))
-            : const WelcomeScreen(key: ValueKey('welcome')),
       ),
     );
   }

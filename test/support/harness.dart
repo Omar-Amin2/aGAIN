@@ -57,6 +57,7 @@ import 'package:workout_tracker/services/export/csv_export_service.dart';
 import 'package:workout_tracker/services/file_sharer.dart';
 import 'package:workout_tracker/services/import/import_service.dart';
 import 'package:workout_tracker/services/legacy_auth_migration.dart';
+import 'package:workout_tracker/services/live_activity_service.dart';
 import 'package:workout_tracker/services/opened_files.dart';
 import 'package:workout_tracker/services/photo_service.dart';
 import 'package:workout_tracker/services/rest_sounds.dart';
@@ -81,8 +82,10 @@ import 'package:workout_tracker/state/routine_store.dart';
 import 'package:workout_tracker/state/session_layout_store.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/state/training_profile.dart';
+import 'package:workout_tracker/state/workout_live_activity.dart';
 
 import '../db/fixtures/schema_v3.dart';
+import 'fake_live_activities.dart';
 
 /// Logical size of an iPhone 13/14, as in `widget_test.dart`.
 const phoneSize = Size(390, 844);
@@ -215,6 +218,10 @@ class FakeRestAlerts implements RestAlerts {
     lateChecks.add(endsAt);
     return late;
   }
+
+  /// Every change is on the "phone" at once.
+  @override
+  Future<void> get settled async {}
 
   final _actions = StreamController<RestAction>.broadcast();
 
@@ -663,6 +670,8 @@ class AppHarness {
     required this.documents,
     required this.demos,
     required this.screenAwake,
+    this.liveActivities,
+    this.cards,
   });
 
   final DatabaseHelper db;
@@ -721,6 +730,13 @@ class AppHarness {
 
   /// Whether the workout screen keeps the screen on (H22).
   final FakeScreenAwake screenAwake;
+
+  /// The iOS lock-screen card's service, on [cards]; null unless
+  /// [pumpApp] was given a [FakeLiveActivities] (Android, and most tests).
+  final LiveActivityService? liveActivities;
+
+  /// What ActivityKit was asked, and the cards up.
+  final FakeLiveActivities? cards;
 }
 
 /// The name [pumpApp] gives the lifter unless told otherwise.
@@ -752,6 +768,9 @@ const testLifterName = 'Test Lifter';
 /// replaces the demo frames' cache, which is otherwise offline.
 /// [openedFiles] is where files opened from other apps come from: the
 /// platform's channel, which nothing answers, unless a test mocks it.
+/// [liveActivities] stands in for ActivityKit: the app then keeps the
+/// workout's iOS lock-screen card on it, as `main` does on iOS (the launch's
+/// clean-up included).
 Future<AppHarness> pumpApp(
   WidgetTester tester, {
   bool onboarded = true,
@@ -770,6 +789,7 @@ Future<AppHarness> pumpApp(
   bool photoBoxOpens = true,
   DemoService? demos,
   OpenedFiles? openedFiles,
+  FakeLiveActivities? liveActivities,
 }) async {
   assert(seed == null || v3Seed == null, 'Seed one database, not both');
   tester.view.physicalSize = size * 3;
@@ -801,6 +821,10 @@ Future<AppHarness> pumpApp(
   final photos = PhotoService.forTesting(documents, imagePicker);
   final alerts = FakeRestAlerts();
   final sessionRepo = sessionRepository?.call(db) ?? SessionRepository(db);
+  // As `main` starts it on iOS: the card's buttons' taps kept while the app
+  // wasn't running wait with the notifications' from here on.
+  final cardService = liveActivities == null ? null : LiveActivityService(liveActivities);
+  if (cardService != null) await keepCardTaps(cardService, RestStore(sharedPrefs));
   // As `main` prunes: a workout a lock-screen set waits for stays, and one
   // with exercises put together.
   await sessionRepo.pruneEmptySessions(keep: {
@@ -881,6 +905,8 @@ Future<AppHarness> pumpApp(
   );
   // As `main` adds it: a rest no timer holds (an earlier run's) goes too.
   eraser.addStep(RestStore.eraseStep, () => stopRest(alerts: alerts, store: settings.rest));
+  // As `main` does on iOS: the cards an earlier run left.
+  await cardService?.cleanUp({if (settings.restLockScreen) ...history.inProgress.map((s) => s.id)});
   final sharer = FakeFileSharer();
   final picker = FakeDocumentPicker();
   final importer = importService?.call(db) ?? ImportService(db, runInBackground: runInPlace);
@@ -920,6 +946,7 @@ Future<AppHarness> pumpApp(
       routineSections: routineSections,
       screenAwake: screenAwake,
       openedFiles: openedFiles,
+      liveActivities: cardService,
     ),
     child: const WorkoutTrackerApp(),
   ));
@@ -954,6 +981,8 @@ Future<AppHarness> pumpApp(
     documents: documents,
     demos: demos,
     screenAwake: screenAwake,
+    liveActivities: cardService,
+    cards: liveActivities,
   );
 }
 
@@ -1030,6 +1059,7 @@ Future<SessionHarness> pumpSession(
   OpenedFiles? openedFiles,
   LibrarySeed librarySeed = LibrarySeed.empty,
   DemoService? demos,
+  FakeLiveActivities? liveActivities,
 }) async {
   final app = await pumpApp(tester,
       prefs: {
@@ -1041,7 +1071,8 @@ Future<SessionHarness> pumpSession(
       sessionRepository: sessionRepository,
       openedFiles: openedFiles,
       librarySeed: librarySeed,
-      demos: demos);
+      demos: demos,
+      liveActivities: liveActivities);
   Routine? run;
   if (!freeform) {
     run = routine ?? testRoutine;

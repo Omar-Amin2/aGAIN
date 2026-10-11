@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -29,6 +30,7 @@ import 'services/file_sharer.dart';
 import 'services/import/import_service.dart';
 import 'services/install_marker.dart';
 import 'services/legacy_auth_migration.dart';
+import 'services/live_activity_service.dart';
 import 'services/opened_files.dart';
 import 'services/photo_service.dart';
 import 'services/rest_alert_service.dart';
@@ -54,6 +56,7 @@ import 'state/routine_store.dart';
 import 'state/session_layout_store.dart';
 import 'state/settings_controller.dart';
 import 'state/training_profile.dart';
+import 'state/workout_live_activity.dart';
 import 'utils/week_start.dart';
 
 Future<void> main() async {
@@ -89,6 +92,18 @@ Future<void> main() async {
   final sessionRepo = SessionRepository(db);
   final goalRepo = GoalRepository(db);
   final profileRepo = ProfileRepository(db);
+
+  // iOS: the workout's lock-screen card (the Live Activity). Android's lock
+  // screen is the rest's countdown notification (RestAlertService).
+  final liveActivities =
+      defaultTargetPlatform == TargetPlatform.iOS ? LiveActivityService(MethodChannelLiveActivityGateway()) : null;
+  // Its buttons' taps kept while the app wasn't running wait with the
+  // notifications' (rest.actionQueue) from here on, before anything reads
+  // that queue: the workout replays them when it opens.
+  if (liveActivities != null) {
+    await keepCardTaps(liveActivities, RestStore(prefs))
+        .timeout(const Duration(seconds: 2), onTimeout: () => const <String>{});
+  }
 
   // Drop sessions that were started but had nothing logged, and workouts
   // that have been in Recently deleted for 30 days. A workout whose set
@@ -161,6 +176,11 @@ Future<void> main() async {
     store: settings.rest,
     openSessions: {for (final s in history.inProgress) s.id},
   );
+  // The cards an earlier run left: only an open workout's stays, for that
+  // workout to take over when it opens; none with Settings' switch off.
+  await liveActivities
+      ?.cleanUp({if (settings.restLockScreen) ...history.inProgress.map((s) => s.id)})
+      .timeout(const Duration(seconds: 2), onTimeout: () {});
   // Stars on exercises that are gone (a deleted custom one), and from now
   // on a merge or delete moves or drops its star.
   await favorites.prune(library.byId.keys);
@@ -228,6 +248,7 @@ Future<void> main() async {
         photos: photos,
         demos: demos,
         restAlerts: restAlerts,
+        liveActivities: liveActivities,
         sessionRepo: sessionRepo,
         profileRepo: profileRepo,
         settings: settings,
@@ -284,6 +305,7 @@ List<SingleChildWidget> appProviders({
   RoutineShareFiles routineFiles = const RoutineShareFiles(),
   ScreenAwake screenAwake = const WakelockScreenAwake(),
   OpenedFiles? openedFiles,
+  LiveActivityService? liveActivities,
 }) =>
     [
       Provider.value(value: dbHelper),
@@ -292,6 +314,9 @@ List<SingleChildWidget> appProviders({
       Provider.value(value: demos),
       // Typed as the interface so tests can provide a fake.
       Provider<RestAlerts>.value(value: restAlerts),
+      // The iOS lock-screen card (null elsewhere): its taps open the
+      // workout (`LiveActivityLinks`), Settings' row says whether it shows.
+      Provider<LiveActivityService?>.value(value: liveActivities),
       // Asking for alerts, at most once and never mid-set.
       Provider<RestPermissionFlow>(
         create: (_) => RestPermissionFlow(
@@ -323,7 +348,9 @@ List<SingleChildWidget> appProviders({
             settings: context.read<SettingsController>(),
             // Its "Next: …" follows the level's fresh drafts too (P5a).
             training: context.read<TrainingProfile>(),
-            alerts: restAlerts),
+            alerts: restAlerts,
+            // And, on iOS, its lock-screen card.
+            liveActivities: liveActivities),
         dispose: (_, live) => live.dispose(),
       ),
       ChangeNotifierProvider.value(value: goals),

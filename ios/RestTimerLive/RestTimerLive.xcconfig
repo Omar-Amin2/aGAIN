@@ -1,0 +1,5 @@
+// RestTimerLive's base configuration: Flutter's generated settings, for the
+// app's build name and number (an app extension must carry its app's
+// version). Optional, so the project still opens before `flutter pub get`.
+// APP_BUNDLE_ID comes from the project's own base, AppIdentity.xcconfig.
+#include? "../Flutter/Generated.xcconfig"

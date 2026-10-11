@@ -1,0 +1,15 @@
+// The app's identity on iOS, in one place: every target's bundle id, the
+// App Group and the Live Activity's link are made from APP_BUNDLE_ID, so a
+// rename of the bundle id is this one line (plus a new Firebase iOS app and
+// its GoogleService-Info.plist; the document types in Runner/Info.plist keep
+// their own names, since files already saved are known by them).
+//
+//   Runner          $(APP_BUNDLE_ID)
+//   RunnerTests     $(APP_BUNDLE_ID).RunnerTests
+//   RestTimerLive   $(APP_BUNDLE_ID).RestTimerLive   the Live Activity (widget extension)
+//   App Group       group.$(APP_BUNDLE_ID)           Runner and RestTimerLive
+//   URL scheme      $(APP_BUNDLE_ID)                 a tap on the Live Activity
+//
+// The project's own build configurations are based on this file, so every
+// target inherits it (decisions.md, P8 part 4).
+APP_BUNDLE_ID = com.csen1114.workoutTracker

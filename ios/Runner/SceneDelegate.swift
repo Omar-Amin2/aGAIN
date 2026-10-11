@@ -21,16 +21,20 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     self.window = window
     // Plugins that look up the app delegate's window still find it.
     appDelegate.window = window
-    // Opened by tapping a routine or backup in another app.
+    // Opened by tapping the workout's Live Activity (its link opens the
+    // workout), or a routine or backup in another app.
     for context in connectionOptions.urlContexts {
+      if appDelegate.liveActivities.receive(context.url) { continue }
       appDelegate.openFiles.receive(context.url)
     }
   }
 
-  /// A routine or backup opened from another app while the app runs.
+  /// The Live Activity tapped, or a routine or backup opened from another
+  /// app, while the app runs.
   func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
     guard let appDelegate = UIApplication.shared.delegate as? AppDelegate else { return }
     for context in URLContexts {
+      if appDelegate.liveActivities.receive(context.url) { continue }
       appDelegate.openFiles.receive(context.url)
     }
   }

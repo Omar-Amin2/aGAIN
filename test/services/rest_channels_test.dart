@@ -303,7 +303,9 @@ void main() {
         body: 'Next: Set 2',
         timeout: const Duration(minutes: 6),
         payload: 'q',
-        actions: [for (final k in RestActionKind.values) (k, k.label)],
+        actions: [
+          for (final k in [RestActionKind.complete, RestActionKind.plus15, RestActionKind.skip]) (k, k.label),
+        ],
       );
       final countdown = last('show');
       final actions = (countdown['platformSpecifics'] as Map)['actions'] as List;

@@ -115,7 +115,7 @@ void main() {
       final shown = c.nextUpLabel(app.settings.unit)!;
       expect(shown, 'Leg Press · Set 2 · 8 × 40 kg', reason: "B1's leg press, 8–12 from 40 kg (roadmap §4.6)");
       expect(app.alerts.ongoing!.body, 'Next: $shown');
-      expect(buttons(app.alerts), RestActionKind.values);
+      expect(buttons(app.alerts), [RestActionKind.complete, RestActionKind.plus15, RestActionKind.skip]);
 
       app.alerts.tapOngoing(RestActionKind.complete);
       await tester.pump();
@@ -250,7 +250,7 @@ void main() {
       c.focusRow(item(c, 'my-push-up'), (setNumber: 1, side: null));
       await tester.pump();
       expect(s.alerts.ongoing!.body, 'Next: Push-up · Set 1 · 12 × 0 kg');
-      expect(buttons(s.alerts), RestActionKind.values);
+      expect(buttons(s.alerts), [RestActionKind.complete, RestActionKind.plus15, RestActionKind.skip]);
       expect(s.alerts.end!.canComplete, isTrue);
 
       s.alerts.tapOngoing(RestActionKind.complete);
@@ -453,7 +453,7 @@ void main() {
       expect(s.rest.isRunning, isTrue);
       lifecycle(tester, leave);
       expect(s.alerts.ongoing!.body, 'Next: Back Squat · Set 4 · 10 × 20 kg');
-      expect(buttons(s.alerts), RestActionKind.values);
+      expect(buttons(s.alerts), [RestActionKind.complete, RestActionKind.plus15, RestActionKind.skip]);
       expect(s.alerts.end!.canComplete, isTrue);
 
       s.alerts.tapOngoing(RestActionKind.complete);

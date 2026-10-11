@@ -537,6 +537,73 @@ void main() {
       });
     });
 
+    test("the iOS card hears every new generation, an idle skip's too, and knows the one after a Skip", () {
+      inFakeTime((async) {
+        final t = make();
+        var heard = 0;
+        t.rest.addListener(() => heard++);
+        t.rest.skip();
+        expect((t.rest.generation, heard), (1, 1), reason: 'nothing on screen, but the buttons move on');
+        t.rest.start(90);
+        final predicted = t.rest.generationAfterSkip;
+        expect(predicted, t.rest.generation + 1);
+        t.rest
+          ..adjust(15)
+          ..skip();
+        expect(t.rest.generation, predicted);
+        t.rest.dispose();
+      });
+    });
+
+    test("the iOS card's ±15 is worked out from when it was tapped, however late the app takes it", () {
+      inFakeTime((async) {
+        final t = make();
+        t.rest.start(30);
+        final end = start.add(const Duration(seconds: 30));
+        final tapped = start.add(const Duration(seconds: 25));
+        // Taken 8 s after the tap: the rest ran out meanwhile, the card's
+        // moved end (+15) is still ahead.
+        async.elapse(const Duration(seconds: 33));
+        expect(t.rest.isOvertime, isTrue);
+        expect(t.rest.adjustFromCard(15, tapped), isTrue);
+        expect(t.rest.isRunning, isTrue, reason: 'back to counting down, as the card does');
+        expect(t.rest.endsAt, end.add(const Duration(seconds: 15)));
+        expect(t.alerts.endsAt, t.rest.endsAt, reason: 'its alert where the card moved it');
+        expect(t.rest.totalSeconds, 45);
+        expect(t.rest.adjustFromCard(15, tapped), isFalse, reason: 'once per tap');
+
+        // −15, tapped before the end it moves, taken after it: over from there.
+        final second = start.add(const Duration(seconds: 28));
+        async.elapse(const Duration(seconds: 10));
+        expect(t.rest.adjustFromCard(-15, second), isTrue);
+        expect(t.rest.endsAt, end, reason: '15 s off the end the card showed');
+        expect(t.rest.isOvertime, isTrue);
+        expect(t.alerts.endsAt, isNull, reason: 'over: no alert to come');
+        // Tapped once the rest was over: the card offered no ±15 then.
+        expect(t.rest.adjustFromCard(15, clock.now()), isFalse);
+        t.rest.dispose();
+      });
+    });
+
+    test("the iOS card's −15 down to zero skips the rest, onto the generation its Skip predicted", () {
+      inFakeTime((async) {
+        final t = make();
+        t.rest.start(90);
+        final predicted = t.rest.generationAfterSkip;
+        async.elapse(const Duration(seconds: 80));
+        expect(t.rest.adjustFromCard(-15, clock.now()), isTrue);
+        expect(t.rest.phase, RestPhase.idle);
+        expect(t.rest.generation, predicted);
+        expect(t.alerts.endsAt, isNull);
+        expect(t.rest.adjustFromCard(-15, clock.now()), isFalse, reason: 'nothing to take off between rests');
+
+        t.rest.start(90);
+        t.rest.pause();
+        expect(t.rest.adjustFromCard(15, clock.now()), isFalse, reason: 'paused: the card shows no buttons');
+        t.rest.dispose();
+      });
+    });
+
     test('the countdown carries this rest; its buttons follow the phase and whether a set is next', () {
       inFakeTime((async) {
         final t = make();
@@ -705,7 +772,7 @@ void main() {
         // The lifter types a rep: the same set can be logged now.
         again.rest.updateNext('Plank · Set 1 · 1 × 0 kg');
         expect(again.rest.completable, isTrue);
-        expect([for (final (k, _) in again.alerts.ongoing!.actions) k], RestActionKind.values);
+        expect([for (final (k, _) in again.alerts.ongoing!.actions) k], [RestActionKind.complete, RestActionKind.plus15, RestActionKind.skip]);
         expect(again.alerts.end!.canComplete, isTrue);
         // Only the flag changing (the same label) posts again too.
         again.rest.updateNext('Plank · Set 1 · 1 × 0 kg', completable: false);

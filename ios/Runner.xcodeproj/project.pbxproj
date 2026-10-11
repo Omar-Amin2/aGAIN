@@ -7,23 +7,33 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0A739BD2575E5E8862EE4A5B /* rest_chime.caf in Resources */ = {isa = PBXBuildFile; fileRef = 481825FF22AFD314F507B0B1 /* rest_chime.caf */; };
+		11A373C5F5AB5EA9FC7739C0 /* rest_bell.caf in Resources */ = {isa = PBXBuildFile; fileRef = 9B971B85CC5E24C30F893AFB /* rest_bell.caf */; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
+		22974A74D4C5C0A21F95CE63 /* WorkoutActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = D41953BF7C787135B8DB8899 /* WorkoutActivityAttributes.swift */; };
+		2CC4B2A2535EE4C94C5190B0 /* RestTimerLive.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B0D6178090663F1D674044BC /* RestTimerLive.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
+		3EA7ED752E50949D7197E758 /* rest_round_bell.caf in Resources */ = {isa = PBXBuildFile; fileRef = E37373D728859B327B09E5BF /* rest_round_bell.caf */; };
 		4ACEE211C0F101B11F77194E /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 03825646A9369575E0168A40 /* Pods_Runner.framework */; };
+		4D3671E9D5B8C07E280A3F97 /* LiveActivityChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BCDACD4AB98AB22F3B47B4E /* LiveActivityChannel.swift */; };
+		51E4FBC1E0E1C611D54AC5B0 /* RestTimerLiveBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DB793932E4D71FB13A55B49 /* RestTimerLiveBundle.swift */; };
 		5CE0E1A12E8B000100A1B2C3 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CE0E1A22E8B000100A1B2C3 /* SceneDelegate.swift */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		80F161910643FE33B9603E43 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 2696D63BBAE7BCF3C011F8B4 /* GoogleService-Info.plist */; };
+		8F9ACEE39D7F6F0C35F9B099 /* WorkoutCardButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CB9E065CC32B354C23A2D5D /* WorkoutCardButtons.swift */; };
+		924A531ADCFCD00F042CC6E2 /* WorkoutActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = D41953BF7C787135B8DB8899 /* WorkoutActivityAttributes.swift */; };
 		9455FC2158E8809DFB2E6DA5 /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3E0CDA32A532CB831CB6C0FA /* Pods_RunnerTests.framework */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
-		11A373C5F5AB5EA9FC7739C0 /* rest_bell.caf in Resources */ = {isa = PBXBuildFile; fileRef = 9B971B85CC5E24C30F893AFB /* rest_bell.caf */; };
-		3EA7ED752E50949D7197E758 /* rest_round_bell.caf in Resources */ = {isa = PBXBuildFile; fileRef = E37373D728859B327B09E5BF /* rest_round_bell.caf */; };
-		0A739BD2575E5E8862EE4A5B /* rest_chime.caf in Resources */ = {isa = PBXBuildFile; fileRef = 481825FF22AFD314F507B0B1 /* rest_chime.caf */; };
+		A196E9AA9BDA47E95DCCDF1A /* WorkoutCardViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6D7B99483B8D954D7A85868 /* WorkoutCardViews.swift */; };
+		BCAAFF4CFB010AB7C47CE94A /* WorkoutCardViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6D7B99483B8D954D7A85868 /* WorkoutCardViews.swift */; };
+		C9AFAEF0E84127075F44BB75 /* RestTimerLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35B28850D21DCDC31FBFD43D /* RestTimerLiveActivity.swift */; };
 		D87D01C7795DF366FD6BFF74 /* rest_countdown.caf in Resources */ = {isa = PBXBuildFile; fileRef = 842949CBA0447595013C8CB0 /* rest_countdown.caf */; };
 		E95D3E763DDE51BB1680D0CD /* rest_plates.caf in Resources */ = {isa = PBXBuildFile; fileRef = AE49D22AD00D4C98D9F6AF67 /* rest_plates.caf */; };
+		F0D3901D3B1D409F5330BBF1 /* WorkoutCardButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CB9E065CC32B354C23A2D5D /* WorkoutCardButtons.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -33,6 +43,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 97C146ED1CF9000F007C117D;
 			remoteInfo = Runner;
+		};
+		C1FDDF53971D7107AA0DA4C6 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 98CAC6BAC5A1567BBD4E7C1F;
+			remoteInfo = RestTimerLive;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -47,25 +64,45 @@
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B16CB608126DB0C4014E3E9D /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				2CC4B2A2535EE4C94C5190B0 /* RestTimerLive.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		03825646A9369575E0168A40 /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
 		1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
+		1CB9E065CC32B354C23A2D5D /* WorkoutCardButtons.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WorkoutCardButtons.swift; sourceTree = "<group>"; };
 		26286DB7864F9E801AAD0DB2 /* Pods-Runner.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"; sourceTree = "<group>"; };
 		2696D63BBAE7BCF3C011F8B4 /* GoogleService-Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; name = "GoogleService-Info.plist"; path = "Runner/GoogleService-Info.plist"; sourceTree = "<group>"; };
 		2EF43B456667E09C834D0978 /* Pods-RunnerTests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.release.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.release.xcconfig"; sourceTree = "<group>"; };
 		331C807B294A618700263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
 		331C8081294A63A400263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		35B28850D21DCDC31FBFD43D /* RestTimerLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RestTimerLiveActivity.swift; sourceTree = "<group>"; };
 		3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = AppFrameworkInfo.plist; path = Flutter/AppFrameworkInfo.plist; sourceTree = "<group>"; };
 		3E0CDA32A532CB831CB6C0FA /* Pods_RunnerTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_RunnerTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		481825FF22AFD314F507B0B1 /* rest_chime.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = rest_chime.caf; sourceTree = "<group>"; };
+		4BCDACD4AB98AB22F3B47B4E /* LiveActivityChannel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveActivityChannel.swift; sourceTree = "<group>"; };
+		4D75634DDF15CD408870BB81 /* RestTimerLive.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = RestTimerLive.entitlements; sourceTree = "<group>"; };
 		5A6B0519CE03869E5FD6ED30 /* Pods-Runner.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.release.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"; sourceTree = "<group>"; };
 		5CE0E1A22E8B000100A1B2C3 /* SceneDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
+		5F5B60316DBA6641AFCF4D5F /* Runner.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
+		6D22BDF1A181F7288FB3B2B5 /* AppIdentity.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = AppIdentity.xcconfig; sourceTree = "<group>"; };
+		6DB793932E4D71FB13A55B49 /* RestTimerLiveBundle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = RestTimerLiveBundle.swift; sourceTree = "<group>"; };
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = "<group>"; };
+		842949CBA0447595013C8CB0 /* rest_countdown.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = rest_countdown.caf; sourceTree = "<group>"; };
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Debug.xcconfig; path = Flutter/Debug.xcconfig; sourceTree = "<group>"; };
 		9740EEB31CF90195004384FC /* Generated.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Generated.xcconfig; path = Flutter/Generated.xcconfig; sourceTree = "<group>"; };
 		97C146EE1CF9000F007C117D /* Runner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Runner.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -73,14 +110,17 @@
 		97C146FD1CF9000F007C117D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		B68485435EE2A4BB4C0AC633 /* Pods-RunnerTests.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile.xcconfig"; sourceTree = "<group>"; };
-		DD98EAB11E217A6CDCA4DA14 /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
-		FAAA87132416804C58A85DBD /* Pods-RunnerTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.debug.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.debug.xcconfig"; sourceTree = "<group>"; };
 		9B971B85CC5E24C30F893AFB /* rest_bell.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = rest_bell.caf; sourceTree = "<group>"; };
-		E37373D728859B327B09E5BF /* rest_round_bell.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = rest_round_bell.caf; sourceTree = "<group>"; };
-		481825FF22AFD314F507B0B1 /* rest_chime.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = rest_chime.caf; sourceTree = "<group>"; };
-		842949CBA0447595013C8CB0 /* rest_countdown.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = rest_countdown.caf; sourceTree = "<group>"; };
+		A6D7B99483B8D954D7A85868 /* WorkoutCardViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WorkoutCardViews.swift; sourceTree = "<group>"; };
 		AE49D22AD00D4C98D9F6AF67 /* rest_plates.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = rest_plates.caf; sourceTree = "<group>"; };
+		B0D6178090663F1D674044BC /* RestTimerLive.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = RestTimerLive.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		B68485435EE2A4BB4C0AC633 /* Pods-RunnerTests.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile.xcconfig"; sourceTree = "<group>"; };
+		D319AB34FAFAB63D9CE31697 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		D41953BF7C787135B8DB8899 /* WorkoutActivityAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WorkoutActivityAttributes.swift; sourceTree = "<group>"; };
+		DD98EAB11E217A6CDCA4DA14 /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
+		DDDC335D04377AD108C2F80A /* RestTimerLive.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = RestTimerLive.xcconfig; sourceTree = "<group>"; };
+		E37373D728859B327B09E5BF /* rest_round_bell.caf */ = {isa = PBXFileReference; lastKnownFileType = file; path = rest_round_bell.caf; sourceTree = "<group>"; };
+		FAAA87132416804C58A85DBD /* Pods-RunnerTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.debug.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.debug.xcconfig"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -90,6 +130,13 @@
 			files = (
 				78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */,
 				4ACEE211C0F101B11F77194E /* Pods_Runner.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A39B1E203DE4C0C3CF28D321 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -135,6 +182,22 @@
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
+		941639374238C8AB5C042FA1 /* RestTimerLive */ = {
+			isa = PBXGroup;
+			children = (
+				D41953BF7C787135B8DB8899 /* WorkoutActivityAttributes.swift */,
+				1CB9E065CC32B354C23A2D5D /* WorkoutCardButtons.swift */,
+				35B28850D21DCDC31FBFD43D /* RestTimerLiveActivity.swift */,
+				6DB793932E4D71FB13A55B49 /* RestTimerLiveBundle.swift */,
+				D319AB34FAFAB63D9CE31697 /* Info.plist */,
+				4D75634DDF15CD408870BB81 /* RestTimerLive.entitlements */,
+				DDDC335D04377AD108C2F80A /* RestTimerLive.xcconfig */,
+				A6D7B99483B8D954D7A85868 /* WorkoutCardViews.swift */,
+			);
+			name = RestTimerLive;
+			path = RestTimerLive;
+			sourceTree = "<group>";
+		};
 		9740EEB11CF90186004384FC /* Flutter */ = {
 			isa = PBXGroup;
 			children = (
@@ -150,8 +213,10 @@
 		97C146E51CF9000F007C117D = {
 			isa = PBXGroup;
 			children = (
+				6D22BDF1A181F7288FB3B2B5 /* AppIdentity.xcconfig */,
 				9740EEB11CF90186004384FC /* Flutter */,
 				97C146F01CF9000F007C117D /* Runner */,
+				941639374238C8AB5C042FA1 /* RestTimerLive */,
 				97C146EF1CF9000F007C117D /* Products */,
 				331C8082294A63A400263BE5 /* RunnerTests */,
 				64D3D1AFDB4C9C073E04CDD0 /* Pods */,
@@ -165,6 +230,7 @@
 			children = (
 				97C146EE1CF9000F007C117D /* Runner.app */,
 				331C8081294A63A400263BE5 /* RunnerTests.xctest */,
+				B0D6178090663F1D674044BC /* RestTimerLive.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -182,6 +248,8 @@
 				5CE0E1A22E8B000100A1B2C3 /* SceneDelegate.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 				B1C6C94144878F3232FA56C1 /* Sounds */,
+				4BCDACD4AB98AB22F3B47B4E /* LiveActivityChannel.swift */,
+				5F5B60316DBA6641AFCF4D5F /* Runner.entitlements */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -230,11 +298,13 @@
 				97C146EB1CF9000F007C117D /* Frameworks */,
 				97C146EC1CF9000F007C117D /* Resources */,
 				9705A1C41CF9048500538489 /* Embed Frameworks */,
+				B16CB608126DB0C4014E3E9D /* Embed Foundation Extensions */,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				B25A2C82CFC5F07C1C84A88F /* PBXTargetDependency */,
 			);
 			name = Runner;
 			packageProductDependencies = (
@@ -243,6 +313,23 @@
 			productName = Runner;
 			productReference = 97C146EE1CF9000F007C117D /* Runner.app */;
 			productType = "com.apple.product-type.application";
+		};
+		98CAC6BAC5A1567BBD4E7C1F /* RestTimerLive */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5AE89FE091BE21035F4DC340 /* Build configuration list for PBXNativeTarget "RestTimerLive" */;
+			buildPhases = (
+				49981EC10DBA83F57570DF8A /* Sources */,
+				A39B1E203DE4C0C3CF28D321 /* Frameworks */,
+				03E2613DC31AF74D59C6F5DA /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = RestTimerLive;
+			productName = RestTimerLive;
+			productReference = B0D6178090663F1D674044BC /* RestTimerLive.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -261,6 +348,9 @@
 					97C146ED1CF9000F007C117D = {
 						CreatedOnToolsVersion = 7.3.1;
 						LastSwiftMigration = 1100;
+					};
+					98CAC6BAC5A1567BBD4E7C1F = {
+						CreatedOnToolsVersion = 27.0;
 					};
 				};
 			};
@@ -282,11 +372,19 @@
 			targets = (
 				97C146ED1CF9000F007C117D /* Runner */,
 				331C8080294A63A400263BE5 /* RunnerTests */,
+				98CAC6BAC5A1567BBD4E7C1F /* RestTimerLive */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		03E2613DC31AF74D59C6F5DA /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		331C807F294A63A400263BE5 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -400,6 +498,18 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		49981EC10DBA83F57570DF8A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				22974A74D4C5C0A21F95CE63 /* WorkoutActivityAttributes.swift in Sources */,
+				C9AFAEF0E84127075F44BB75 /* RestTimerLiveActivity.swift in Sources */,
+				51E4FBC1E0E1C611D54AC5B0 /* RestTimerLiveBundle.swift in Sources */,
+				F0D3901D3B1D409F5330BBF1 /* WorkoutCardButtons.swift in Sources */,
+				A196E9AA9BDA47E95DCCDF1A /* WorkoutCardViews.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		97C146EA1CF9000F007C117D /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -407,6 +517,10 @@
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				5CE0E1A12E8B000100A1B2C3 /* SceneDelegate.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
+				4D3671E9D5B8C07E280A3F97 /* LiveActivityChannel.swift in Sources */,
+				924A531ADCFCD00F042CC6E2 /* WorkoutActivityAttributes.swift in Sources */,
+				8F9ACEE39D7F6F0C35F9B099 /* WorkoutCardButtons.swift in Sources */,
+				BCAAFF4CFB010AB7C47CE94A /* WorkoutCardViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -417,6 +531,12 @@
 			isa = PBXTargetDependency;
 			target = 97C146ED1CF9000F007C117D /* Runner */;
 			targetProxy = 331C8085294A63A400263BE5 /* PBXContainerItemProxy */;
+		};
+		B25A2C82CFC5F07C1C84A88F /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = RestTimerLive;
+			target = 98CAC6BAC5A1567BBD4E7C1F /* RestTimerLive */;
+			targetProxy = C1FDDF53971D7107AA0DA4C6 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -442,6 +562,7 @@
 /* Begin XCBuildConfiguration section */
 		249021D3217E4FDB00AE95B9 /* Profile */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 6D22BDF1A181F7288FB3B2B5 /* AppIdentity.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -498,6 +619,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = 7CSS4WLJ7Y;
 				ENABLE_BITCODE = NO;
@@ -506,7 +628,14 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.csen1114.workoutTracker;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-weak_framework",
+					ActivityKit,
+					"-weak_framework",
+					AppIntents,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
@@ -522,8 +651,9 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.csen1114.workoutTracker.RunnerTests;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).RunnerTests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -540,8 +670,9 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.csen1114.workoutTracker.RunnerTests;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).RunnerTests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Runner.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Runner";
@@ -556,16 +687,46 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.csen1114.workoutTracker.RunnerTests;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).RunnerTests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Runner.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Runner";
 			};
 			name = Profile;
 		};
+		62AEF707EF10B1BF8CC5E324 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = DDDC335D04377AD108C2F80A /* RestTimerLive.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_ENTITLEMENTS = RestTimerLive/RestTimerLive.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 7CSS4WLJ7Y;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = RestTimerLive/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).RestTimerLive";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 		97C147031CF9000F007C117D /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 6D22BDF1A181F7288FB3B2B5 /* AppIdentity.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -623,6 +784,7 @@
 		};
 		97C147041CF9000F007C117D /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 6D22BDF1A181F7288FB3B2B5 /* AppIdentity.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
@@ -681,6 +843,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = 7CSS4WLJ7Y;
 				ENABLE_BITCODE = NO;
@@ -689,7 +852,14 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.csen1114.workoutTracker;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-weak_framework",
+					ActivityKit,
+					"-weak_framework",
+					AppIntents,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -704,6 +874,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = 7CSS4WLJ7Y;
 				ENABLE_BITCODE = NO;
@@ -712,13 +883,76 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = com.csen1114.workoutTracker;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-weak_framework",
+					ActivityKit,
+					"-weak_framework",
+					AppIntents,
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 				VERSIONING_SYSTEM = "apple-generic";
 			};
 			name = Release;
+		};
+		AE68A532038AD2A03631C2BE /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = DDDC335D04377AD108C2F80A /* RestTimerLive.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_ENTITLEMENTS = RestTimerLive/RestTimerLive.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 7CSS4WLJ7Y;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = RestTimerLive/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).RestTimerLive";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		E75C22F19F84B1BFBADCF8D9 /* Profile */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = DDDC335D04377AD108C2F80A /* RestTimerLive.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CODE_SIGN_ENTITLEMENTS = RestTimerLive/RestTimerLive.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 7CSS4WLJ7Y;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = RestTimerLive/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.1;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(APP_BUNDLE_ID).RestTimerLive";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Profile;
 		};
 /* End XCBuildConfiguration section */
 
@@ -729,6 +963,16 @@
 				331C8088294A63A400263BE5 /* Debug */,
 				331C8089294A63A400263BE5 /* Release */,
 				331C808A294A63A400263BE5 /* Profile */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5AE89FE091BE21035F4DC340 /* Build configuration list for PBXNativeTarget "RestTimerLive" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				62AEF707EF10B1BF8CC5E324 /* Debug */,
+				AE68A532038AD2A03631C2BE /* Release */,
+				E75C22F19F84B1BFBADCF8D9 /* Profile */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -2007,6 +2007,171 @@ Covered by widget tests (`decisions.md`, "P7 (rest, part 3), review fixes"). On 
   Logging its sets starts no rest timer (and nothing on the lock screen); Finish asks "How long did
   it take?" with a value from the sets, change it, Finish: the summary's Duration is that.
 
+## P8 (part 4, chunk la-a-card): the iOS Live Activity card
+
+Built and covered by Dart tests (`decisions.md`, "P8 (part 4…), chunk la-a-card"); the native half
+was built for the simulator and for release without signing. Left for a signed build and an
+iPhone:
+
+- [ ] **Signing (the orchestrator's signed build):** automatic signing with team 7CSS4WLJ7Y must
+  register the extension's App ID `com.csen1114.workoutTracker.RestTimerLive` and the App Group
+  `group.com.csen1114.workoutTracker` (both from `ios/AppIdentity.xcconfig`) on the developer
+  portal: build once with `-allowProvisioningUpdates` (or let Xcode do it). Check that both the
+  app's and the extension's profiles list the App Group.
+- [ ] **The card appears:** start Push Day with the app in front: the lock screen shows the card
+  (its first exercise, "Set 1 of N · reps × weight", the workout's time counting up) and the Dynamic Island (on
+  an iPhone with one) its compact timer. Log a set and lock the phone: the rest counts down on the
+  card and in the island with the app asleep, and at its end the card says "Rest over" and "Time
+  for set 2 · …". Long-press the island: the expanded view.
+- [ ] **Follows the workout:** ±15 and Skip in the app move or end the countdown on the card; a
+  set logged changes "Set 2 of 3"; switching to lb shows lb; Pause stops the clock; a superset
+  shows "Superset A1" / "A2"; warm-ups read "Warm-up 1 of 2".
+- [ ] **The lock screen's Complete set** (the rest-over alert's button, app in the background):
+  the card shows the next rest counting down, with no second card.
+- [ ] **One card:** minimise and reopen the workout from Home: the same card throughout. Finish:
+  the card goes at once; Discard: the same. Start another workout with one minimised: one card,
+  the new workout's.
+- [ ] **A tap on the card** opens the app on the workout (minimised: it opens over the tabs).
+- [ ] **Settings › Rest timer › Live Activity** off: the card goes; on: it comes back. In the
+  phone's Settings › Workout Tracker › Live Activities off: no card, and the app's row says so with
+  Open settings (which opens the app's page there).
+- [ ] **Swiped away** on the lock screen: it stays away for that workout; the switch off and on
+  brings it back.
+- [ ] **Killed mid-rest** (swipe the app away in the app switcher): the card stays and keeps
+  counting; reopen the app and the workout from Home: the same card, updated, not a second one.
+- [ ] **Readable:** dark and light lock screens (and a bright wallpaper), Larger Text at its biggest
+  in Settings › Accessibility, VoiceOver on the card.
+- [ ] **iOS 15** (if a device is at hand): the app runs (ActivityKit is weakly linked) and shows no
+  card; Settings' row says Live Activities need iOS 16.1.
+
+## P8 (part 4, chunk la-b-buttons): the Live Activity's lock-screen buttons
+
+Built and covered by Dart tests with a fake ActivityKit (`decisions.md`, "P8 (part 4…), chunk
+la-b-buttons"). Both iOS builds succeed and the app launches on the simulator, but no button has
+been pressed anywhere: a Live Activity's buttons are system UI that the simulator can't press
+from a script. Left for the signed build and an iPhone on **iOS 17 or later** (on 16.x the card
+has no buttons):
+
+- [ ] **Signed build:** as in la-a-card's steps (the App Group must be on both the app's and the
+  extension's profiles: the buttons keep their taps there when the app isn't running).
+- [ ] **Live Activities on:** iPhone Settings › Workout Tracker › Live Activities is on. With it
+  off: no card, and Settings › Rest timer › Live Activity says so with Open settings.
+- [ ] **+15 with the app in the background:** log a set, lock the phone. On the card: +15 adds
+  15 s to the countdown at once; the rest-over alert arrives at the new end, not the old one;
+  unlock and open the app: the rest bar shows the same time. Tap +15 twice quickly: 30 s.
+- [ ] **Skip:** the card shows the workout's clock (between rests) with only Complete set; no
+  rest-over alert arrives; the app shows no rest.
+- [ ] **Complete set:**
+  - during a rest: the next set is logged with the values the dock showed, and the next rest
+    counts down on the card;
+  - between rests: the same;
+  - once the rest is over ("Rest over", Complete set and Done): the same.
+  
+  Open the app: the set is there once, never twice. Done ends the rest.
+- [ ] **The Dynamic Island** (iPhone 14 Pro or later): long-press it during a rest; the expanded
+  view has the same buttons and they act the same.
+- [ ] **App killed** (swipe it away in the app switcher) mid-rest, then on the card:
+  - +15: the countdown and the alert move on;
+  - Skip: the card goes between rests and no alert arrives;
+  - Complete set: the card says "Set saved · It's logged when you open Workout Tracker, with
+    your next rest."
+  
+  Open the app and the workout from Home: the set is logged at the time it was tapped
+  ("Logged 1 set from the lock screen."), the rest is where the card said, and the card shows
+  the workout again. Try +15, then Skip, then Complete set, all with the app killed: one set
+  logged.
+- [ ] **No buttons when there is nothing to do:** the workout paused (Pause in the workout); all
+  sets done ("All sets done"); a past workout typed in after the fact (no card at all).
+- [ ] **Readable and reachable:** check these on a dark and on a light lock screen (and with a
+  bright wallpaper):
+  - Complete set is yellow with black text on dark and gold with white text on light; +15 and
+    Skip are grey;
+  - the buttons are easy to hit (about 44 pt);
+  - at Settings › Accessibility › Larger Text, the card's text doesn't push the buttons off the
+    card;
+  - with VoiceOver on, the buttons read "Complete set", "Add 15 seconds to the rest", "Skip the
+    rest" and "End the rest".
+- [ ] **The alert and the card agree:** at the end of a rest, tap the rest-over alert's Complete
+  set (long-press the alert). The card follows with the next set and its rest. Then tap the
+  card's Complete set: it logs the set after that one, never the same set again.
+- [ ] **iOS 16.x** (if a device is at hand): the card shows with no buttons.
+
+## P8 (part 4), review fixes: the Live Activity after two adversarial reviews
+
+Covered by Dart tests and, for the first time, by native tests on the simulator: RunnerTests
+(13 XCTest cases, `ios/RunnerTests/RunnerTests.swift`) hold the card's rules to Dart's and lay its
+views out at every Dynamic Type size. Run them with no signing (after `flutter build ios
+--simulator --debug --no-codesign`):
+
+```
+cd ios && xcodebuild test -workspace Runner.xcworkspace -scheme Runner \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' CODE_SIGNING_ALLOWED=NO \
+  -parallel-testing-enabled NO -only-testing:RunnerTests
+```
+
+**Measured on the iPhone 17 Pro simulator (iOS 26.5), SwiftUI's own layout of the card's views
+at the narrowest lock-screen width (343 pt), in both appearances and at all 12 text sizes** (the
+lock screen gives a Live Activity at most 160 pt):
+
+| Card | Default text | Largest (text stops growing at xLarge with buttons, xxLarge without) |
+|---|---|---|
+| Resting, four buttons, a superset pill | 148.7 pt | 149.0 pt (no progress bar above the default size) |
+| Rest over (Complete set, Done) | 140.7 pt | 149.0 pt |
+| Between rests (Complete set) | 140.7 pt | 149.0 pt |
+| Resting, no buttons, a long name, two detail lines | 130.3 pt | 149.7 pt |
+| Rest paused | 109.3 pt | 143.3 pt |
+| All sets done | 122.7 pt | 143.3 pt |
+
+- Every button is 48 pt high at every size (its own frame is the button): Complete set 115 × 48,
+  −15, +15 and Skip 56 × 48 at the default size; the four fit side by side in 311 pt.
+- The expanded Dynamic Island's bottom (the exercise, its set, the buttons; no progress bar with
+  buttons) is 98.3 pt at the default size and 103.7 pt at most.
+
+Left for the signed build and an iPhone on iOS 17 or later (these replace the "about 44 pt" and
+"Larger Text" items of la-b-buttons' list):
+
+- [ ] **−15 on the card** (Hevy's ±15): during a rest it takes 15 s off the countdown and the
+  rest-over alert arrives 15 s sooner; with 15 s or less left it ends the rest (the card goes
+  between rests with Complete set, no alert arrives), as −15 in the app does. With the app killed:
+  the same, and opening the workout shows the rest where the card had it.
+- [ ] **The workout's time under the rest:** while a rest counts down, the card shows "Workout
+  32:10" under the countdown, ticking; between rests the big clock is the workout's.
+- [ ] **The sizes on a phone match the table:** at the default text size and at Settings ›
+  Accessibility › Larger Text at its biggest, in dark and light: the card is never cut off at the
+  bottom (the buttons stay whole), the buttons are a comfortable 48 pt, and above xLarge the text
+  stops growing on the card (the system's own limit for it may be lower).
+- [ ] **+15 tapped just before the end with the app killed, opened just after it:** e.g. +15 at
+  5 s left, open the app 5 s after the old end: the rest still counts down (10 s left, as the card
+  says), and the alert arrives at the card's end.
+- [ ] **A first set from the card with the app killed:** start a routine workout, log nothing, kill
+  the app, tap Complete set on the card ("Set saved"), relaunch: the workout is still on Home, and
+  opening it logs set 1 at the time it was tapped.
+- [ ] **The switch off with a card kept from before:** kill the app mid-workout (its card stays),
+  relaunch, turn Settings › Rest timer › Live Activity off without opening the workout: the card
+  goes at once. Open the workout: no card. Turn it on: the card comes back.
+- [ ] **Two open workouts:** with a card kept for workout B after a kill, open workout A: B's card
+  goes and A's starts; there is never more than one card.
+
+## P8 (part 4), after the simulator verification
+
+Seen on the iPhone 17 Pro simulator (iOS 26.5; `docs/devices/la/`, decisions.md "P8 (part 4),
+final verification"): the card in the Dynamic Island, on the lock screen and in the notification
+centre, in dark and light, between rests, resting, rest over, minimised, the switch off, and
+gone after Finish and Discard; the lock screen's +15, Complete set and Skip, with the app agreeing
+on unlock. Still for the owner's iPhone:
+
+- [ ] **The app keeps counting after an unlock:** log a set, lock the phone for 10 s, unlock: the
+  rest bar and the workout's clock in the header keep ticking without touching the screen. (On the
+  simulator the app stopped redrawing after an unlock until touched; a build from before the Live
+  Activity does the same there, so it is expected to be the simulator's.)
+- [ ] **The set's line is whole on the lock screen:** at the end of a rest the card reads "Time for
+  set 2 · 6 × 95 kg" with the weight and its unit, not cut short, at the default text size.
+- [ ] **−15 and Done on the lock screen** (the simulator run pressed +15, Skip and Complete set):
+  −15 takes 15 s off the countdown and the app agrees; Done on a card that says "Rest over" ends
+  the rest in the app.
+- [ ] **Always-On display** (iPhone 14 Pro and later): with the phone dimmed, the card's clocks show
+  minutes only ("9:--"), as iOS does for every timer; they show seconds again when it wakes.
+
 ## UX round 2 (chunk ux2-a-declutter): one home per action
 
 Covered by widget tests (`decisions.md`, "UX round 2, chunk ux2-a-declutter", with the page-by-page

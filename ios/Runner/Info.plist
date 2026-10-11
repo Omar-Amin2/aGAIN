@@ -157,6 +157,28 @@
 				<string>com.googleusercontent.apps.564199385688-2i76s7vu21jt8ooof4u19imulg5nmdks</string>
 			</array>
 		</dict>
+		<!-- A tap on the workout's Live Activity opens its workout:
+		     <APP_BUNDLE_ID>://workout?session=<id> (LiveActivityChannel). -->
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>$(APP_BUNDLE_ID).workout</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(APP_BUNDLE_ID)</string>
+			</array>
+		</dict>
 	</array>
+	<!-- The workout's lock-screen card and Dynamic Island (the RestTimerLive
+	     extension; Settings › Rest timer › Live Activity turns it off). -->
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<!-- The card's link scheme, and the App Group Runner shares with
+	     RestTimerLive, both from AppIdentity.xcconfig. -->
+	<key>WTLinkScheme</key>
+	<string>$(APP_BUNDLE_ID)</string>
+	<key>WTAppGroup</key>
+	<string>group.$(APP_BUNDLE_ID)</string>
 </dict>
 </plist>
