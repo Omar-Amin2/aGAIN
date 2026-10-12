@@ -58,7 +58,7 @@ export const mcp = onRequest({ region: 'europe-west1', cors: false, maxInstances
     {
       store: new FirestoreStore(getFirestore()),
       library,
-      base: process.env.MCP_BASE_URL ?? 'https://workout-tracker-csen1114.web.app',
+      base: process.env.MCP_BASE_URL ?? 'https://againgym.web.app',
       verifyIdToken: async (token) => {
         try {
           return (await getAuth().verifyIdToken(token)).uid;

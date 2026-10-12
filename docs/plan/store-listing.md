@@ -58,9 +58,9 @@ Health & Fitness (both stores). App Store secondary: Sports.
 
 ## URLs
 
-- Privacy: https://workout-tracker-csen1114.web.app/privacy
-- Support: https://workout-tracker-csen1114.web.app/support
-- Account deletion: https://workout-tracker-csen1114.web.app/delete-account
+- Privacy: https://againgym.web.app/privacy
+- Support: https://againgym.web.app/support
+- Account deletion: https://againgym.web.app/delete-account
 - Contact email: againapp.support@gmail.com
 
 ## Play Data safety (filled 12 Oct)

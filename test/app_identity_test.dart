@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/config/app_info.dart';
+import 'package:workout_tracker/config/sign_in_config.dart';
 import 'package:workout_tracker/services/rest_alert_service.dart';
 
 const _res = 'android/app/src/main/res';
@@ -64,6 +65,11 @@ void main() {
   test('iOS says the app uses only exempt encryption, so uploads skip the export question', () {
     final plist = File('ios/Runner/Info.plist').readAsStringSync();
     expect(plist, matches(RegExp(r'<key>ITSAppUsesNonExemptEncryption</key>\s*<false/>')));
+  });
+
+  test('iOS offers Sign in with Apple next to Google (guideline 4.8)', () {
+    expect(File('ios/Runner/Runner.entitlements').readAsStringSync(), contains('com.apple.developer.applesignin'));
+    expect(SignInConfig.appleEnabled, isTrue);
   });
 
   test('Android applies the Crashlytics Gradle plugin, so release crashes are symbolicated', () {

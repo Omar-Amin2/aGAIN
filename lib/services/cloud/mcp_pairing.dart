@@ -15,7 +15,7 @@ abstract final class McpConnect {
 
   /// Hosting's origin, which serves the server through firebase.json's
   /// rewrites.
-  static const origin = 'https://workout-tracker-csen1114.web.app';
+  static const origin = 'https://againgym.web.app';
 
   /// What the lifter pastes into the AI app as the connector's address.
   static const serverUrl = '$origin/mcp';

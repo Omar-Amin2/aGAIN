@@ -44,7 +44,7 @@ export interface Response {
 export interface Deps {
   store: Store;
   library: Exercise[];
-  /** The public origin: "https://workout-tracker-csen1114.web.app". */
+  /** The public origin: "https://againgym.web.app". */
   base: string;
   /** The uid of a Firebase ID token, or null (firebase-admin's verifyIdToken). */
   verifyIdToken(token: string): Promise<string | null>;

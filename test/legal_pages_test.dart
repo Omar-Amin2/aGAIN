@@ -8,11 +8,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/config/legal_links.dart';
 
 void main() {
-  final hosting = (jsonDecode(File('firebase.json').readAsStringSync()) as Map)['hosting'] as Map;
+  final sites = ((jsonDecode(File('firebase.json').readAsStringSync()) as Map)['hosting'] as List).cast<Map>();
 
-  test('firebase.json hosts docs/site with clean URLs', () {
-    expect(hosting['public'], 'docs/site');
-    expect(hosting['cleanUrls'], isTrue);
+  test('firebase.json hosts docs/site with clean URLs on againgym and the old default site', () {
+    expect(sites.map((s) => s['site']), ['againgym', 'workout-tracker-csen1114']);
+    expect(LegalLinks.host, 'againgym.web.app');
+    for (final hosting in sites) {
+      expect(hosting['public'], 'docs/site');
+      expect(hosting['cleanUrls'], isTrue);
+      // The same pages and the same AI connector routes on both addresses.
+      expect(hosting['rewrites'], sites.first['rewrites']);
+    }
   });
 
   for (final (link, name) in [(LegalLinks.privacyPolicy, 'privacy'), (LegalLinks.deleteAccount, 'delete-account'), (LegalLinks.support, 'support')]) {
