@@ -12999,3 +12999,33 @@ needs Hevy PRO for its API key). Built and tested, not deployed (manual-steps.md
   after the deploy.
 - Follow-ups: a list of connected apps with a Disconnect in the app (today: tokens lapse, and
   deleting the account revokes them); Arabic for the new strings with the l10n branch.
+
+## Free vs Pro, revised before launch (owner, 12 Oct)
+
+After the Strong/Hevy comparison (artifact "Workout Tracker vs Strong and Hevy"), the owner revised
+the free line. Nothing had launched, so no user loses anything they had; the free promise is final
+from launch on.
+
+- **Stays free:** unlimited routines and custom exercises (a 5-routine / 1-program cap was
+  considered and dropped: "unlimited routines" is the store page's lead line against Hevy's 4 and
+  Strong's 3), logging, progression, rest timer, Trends, plate math, warm-up ramp, export/import,
+  Ask your AI and Connect an AI app, and automatic cloud backup of one phone with restore onto a new
+  one.
+- **Moves to Pro (built, gated in the Pro extras phase):** the advanced programs (A1 PHUL, 5/3/1,
+  GZCLP; beginner B1–B4 and intermediate I1–I3 stay free), body measurements other than bodyweight
+  and waist, progress photos and compare.
+- **New Pro, with the planned extras (blocks, Insights+, gym profiles, looks):** live sync between
+  several devices, and progress-photo backup (the only heavy data).
+- **Why backup stays free:** about $10–15 a month for 10,000 backup users (Firestore writes and
+  storage), under 1% of their revenue at a 4% paying rate; Strong and Hevy back up for free, and
+  "lost all my workouts" is the review that hurts most. The AI connector reads the backup, so it
+  stays free with it.
+- **When Pro ends:** recorded measurements and photos stay visible and exportable; installed
+  programs carry on as routines; sync falls back to one phone.
+- **Prices:** Egypt lifetime EGP 2,999.99 (was 999.99). Yearly EGP 299.99 kept; lifetime is then
+  about 10× yearly, so Egypt sells mostly yearly (raising yearly to EGP 799–999 was offered).
+- **To do in the Pro extras phase:** update `FreePromise` and `ProFeature` copy
+  (`lib/config/pro_features.dart`), the Pro screen, the store listing and the terms; gate the three
+  moved features with `ProGate` (never inside the workout, builder, onboarding or History); a
+  one-device rule for free sync (signing in on a second phone makes it the backed-up phone, with a
+  restore).
