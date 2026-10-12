@@ -106,7 +106,7 @@ void main() {
     await _openFromDrawer(tester);
     expect(find.widgetWithText(AppBar, 'Measures'), findsOneWidget);
     expect(find.text('No measurements yet'), findsOneWidget);
-    expect(find.textContaining('Every measurement is free'), findsOneWidget);
+    expect(find.textContaining('the rest are Pro, free for now'), findsOneWidget);
     expect(find.widgetWithText(FloatingActionButton, 'Log measurement'), findsOneWidget);
     expect(find.byTooltip('Log measurement'), findsNothing, reason: 'Android logs from the button');
   });

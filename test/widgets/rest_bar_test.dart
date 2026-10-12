@@ -183,7 +183,10 @@ void main() {
     await tester.pump();
     expect(workoutDone, findsOneWidget);
 
-    await tester.tap(find.descendant(of: workoutDone, matching: find.text('Finish')));
+    // One Finish (owner, 12 Oct): the dock's Log has become it, not "Log set 4".
+    expect(find.descendant(of: workoutDone, matching: find.text('Finish')), findsNothing);
+    expect(find.text('Log set 4'), findsNothing);
+    await tester.tap(find.text('Finish workout'));
     await tester.pumpAndSettle();
     expect(find.text('Finish workout?'), findsOneWidget, reason: "the header's Finish");
   });

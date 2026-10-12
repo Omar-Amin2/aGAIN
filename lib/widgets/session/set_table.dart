@@ -14,6 +14,7 @@ import '../../utils/set_format.dart';
 import '../../utils/units.dart';
 import '../feature_gate.dart';
 import 'pr_chip.dart';
+import 'set_keypad.dart';
 import 'set_labels.dart';
 
 /// Which value of a row a tap is about.
@@ -92,7 +93,8 @@ class SetRowData {
 /// - ✓ on any pending row logs that row's values ([onLog]); a logged ✓ does
 ///   nothing (it is not a toggle).
 /// - A value cell of a pending row makes it current ([onSelect]); on the
-///   current row or a logged row it opens the number entry ([onEdit]).
+///   current row or a logged row it opens the number entry ([onEdit]),
+///   as it does on any row while the keypad is up ([SetKeypad.isOpen]).
 /// - The SET cell opens the set-type sheet for its set ([onSetType]), while
 ///   [Feature.setTypePicker] is on.
 /// - PREVIOUS copies last time's set into the row ([onCopyPrevious]); a long
@@ -527,9 +529,13 @@ class _RowLine extends StatelessWidget {
         '${note == null ? '' : ', $note of the training max'}'
         '${pace == null ? '' : ', pace ${pace.replaceAll(' /', ' per ')}'}';
     final name = capitalized(row.spokenName);
+    // With the keypad up, a pending row's value moves the keypad there too.
     final VoidCallback onTap = row.isLogged || row.isCurrent
         ? () => table.onEdit(row, field)
-        : () => table.onSelect(row.key);
+        : () {
+            table.onSelect(row.key);
+            if (SetKeypad.isOpen) table.onEdit(row, field);
+          };
     final hint = row.isLogged
         ? 'correct it'
         : row.isCurrent

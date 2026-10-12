@@ -193,7 +193,7 @@ class _ProScreenState extends State<ProScreen> {
                     icon: Icons.construction_rounded,
                     text:
                         "Pro isn't on sale yet: its features are still being built. "
-                        'Everything you use today stays free.',
+                        'Until then, the Pro features below marked free for now are yours to use.',
                   ),
                 ],
                 const SectionLabel('What Pro adds'),
@@ -201,9 +201,16 @@ class _ProScreenState extends State<ProScreen> {
                   _FeatureRow(feature: f, highlighted: f == feature),
                   const SizedBox(height: AppSpacing.sm),
                 ],
+                const SectionLabel(EarlyAccess.badge),
+                Text(EarlyAccess.intro, style: context.secondaryText),
+                const SizedBox(height: AppSpacing.sm),
+                for (final (what, detail) in EarlyAccess.areas) ...[
+                  _EarlyRow(what: what, detail: detail),
+                  const SizedBox(height: AppSpacing.sm),
+                ],
                 Text(
-                  'Later: photo sync across phones, and an AI coach with a monthly allowance '
-                  '(lifetime included).',
+                  'Also in Pro: live sync between several phones and progress-photo backup, '
+                  'and later an AI coach with a monthly allowance (lifetime included).',
                   style: TextStyle(color: context.palette.textSecondary, fontSize: 13),
                 ),
                 if (source != ProSource.lifetime) ...[const SectionLabel('Plans'), _plans(pro)],
@@ -426,8 +433,8 @@ class _Intro extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Everything you use today stays free. Pro adds depth for lifters who '
-                  'want it, and pays for the app. No ads, ever.',
+                  'Everything in the free promise stays free. Pro adds depth for lifters '
+                  'who want it, and pays for the app. No ads, ever.',
                   style: TextStyle(color: p.textSecondary, height: 1.35),
                 ),
               ],
@@ -732,4 +739,29 @@ class _ErrorText extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A Pro feature that is free for now ([EarlyAccess.areas]).
+class _EarlyRow extends StatelessWidget {
+  const _EarlyRow({required this.what, required this.detail});
+  final String what;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Icon(Icons.lock_open_rounded, size: 18, color: context.palette.success),
+      ),
+      const SizedBox(width: AppSpacing.sm),
+      Expanded(
+        child: Text.rich(TextSpan(children: [
+          TextSpan(text: '$what. ', style: const TextStyle(fontWeight: FontWeight.w700)),
+          TextSpan(text: detail, style: context.secondaryText),
+        ])),
+      ),
+    ],
+  );
 }

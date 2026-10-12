@@ -557,7 +557,7 @@ abstract final class StarterPrograms {
   );
 
   /// Every starter program, by level, the order "All plans" lists them;
-  /// the free fixed templates (5/3/1, GZCLP) last.
+  /// the fixed templates (5/3/1, GZCLP) last.
   static final all = [
     starterFullBody,
     dumbbellBasics,

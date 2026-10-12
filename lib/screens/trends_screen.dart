@@ -920,7 +920,7 @@ class _BodySummary extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text('Log your body weight to follow it here. Waist, body fat and the other '
-                'measurements are in Measures, all free.', style: context.secondaryText),
+                'measurements are in Measures.', style: context.secondaryText),
             const SizedBox(height: AppSpacing.md),
             GlassButton(label: 'Log body weight', icon: Icons.add, expand: true, onPressed: () => _log(context)),
           ],

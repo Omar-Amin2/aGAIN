@@ -73,8 +73,17 @@ class DockSurface extends StatelessWidget {
 /// ("−20") and reps; a time (±5 s) for a hold, whose Log row becomes
 /// "Start 0:45 hold" ([HoldActions]); a distance and a time, with the pace,
 /// for a run.
+///
+/// Once every planned set is in ([ActiveSessionController.workoutComplete]),
+/// Log becomes "Finish workout" ([onFinish]) and the steppers step aside:
+/// an extra set is the table's "Add set" (owner, 12 Oct).
 class SetDock extends StatelessWidget {
-  const SetDock({super.key});
+  const SetDock({super.key, this.onFinish});
+
+  /// The header's Finish; null leaves Log as it is.
+  final VoidCallback? onFinish;
+
+  static const finishLabel = 'Finish workout';
 
   /// A run's time step: a minute. A hold's: 5 s.
   static const cardioTimeStep = 60;
@@ -237,6 +246,36 @@ class SetDock extends StatelessWidget {
             ex,
             unit)
         : null;
+
+    final finish = onFinish;
+    if (finish != null && c.workoutComplete) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!compact) ...[const EffortRow(), const SizedBox(height: 6)],
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _UndoSlot(),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: LogSetButton(
+                    label: finishLabel,
+                    exercise: 'Every set is logged',
+                    icon: Icons.flag_rounded,
+                    onPressed: finish,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                fold,
+              ],
+            ),
+          ),
+        ],
+      );
+    }
 
     return Column(
       mainAxisSize: MainAxisSize.min,

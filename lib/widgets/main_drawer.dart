@@ -10,6 +10,7 @@ import '../state/settings_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/units.dart';
+import 'pro_gate.dart';
 import 'adaptive.dart';
 import 'common.dart';
 import 'effort_picker.dart';
@@ -113,6 +114,7 @@ class MainDrawer extends StatelessWidget {
           ListTile(
             leading: Icon(AppIcons.photos),
             title: const Text('Progress photos'),
+            subtitle: const Align(alignment: AlignmentDirectional.centerStart, child: EarlyAccessBadge()),
             onTap: () =>
                 _go(context, () => Navigator.of(context).pushNamed(AppRoutes.progressPhotos)),
           ),

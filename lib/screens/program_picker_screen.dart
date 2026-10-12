@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../app_routes.dart';
+import '../config/pro_features.dart';
 import '../data/starter_programs.dart';
 import '../models/experience_level.dart';
 import '../state/library_store.dart';
@@ -11,6 +12,7 @@ import '../utils/units.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
+import '../widgets/pro_gate.dart';
 
 /// Opens the program picker (`'/programs'`) for a lifter at [level] who
 /// trains [days] a week with [equipment], and returns the program they
@@ -20,12 +22,13 @@ Future<ProgramTemplate?> pickProgram(
   ExperienceLevel? level,
   int? days,
   EquipmentAccess? equipment,
+  bool onboarding = false,
 }) async {
   // A route from `MaterialApp.routes` returns `dynamic`, so the plan is
   // typed here rather than through `pushNamed<ProgramTemplate>`.
   final picked = await Navigator.of(context).pushNamed(
     AppRoutes.programs,
-    arguments: {'level': ?level, 'days': ?days, 'equipment': ?equipment},
+    arguments: {'level': ?level, 'days': ?days, 'equipment': ?equipment, if (onboarding) 'onboarding': true},
   );
   return picked is ProgramTemplate ? picked : null;
 }
@@ -34,10 +37,14 @@ Future<ProgramTemplate?> pickProgram(
 /// the paywall): the ones recommended for the lifter's answers first, then
 /// every plan by level behind "Show all". Tapping a plan returns it to the
 /// caller ([pickProgram]), which shows or installs it. Arguments: `{'level':
-/// ExperienceLevel?, 'days': int?, 'equipment': EquipmentAccess?}`; with no
-/// level every plan shows at once.
+/// ExperienceLevel?, 'days': int?, 'equipment': EquipmentAccess?,
+/// 'onboarding': bool?}`; with no level every plan shows at once. From
+/// onboarding nothing says Pro (roadmap §5.3).
 class ProgramPickerScreen extends StatefulWidget {
-  const ProgramPickerScreen({super.key, this.level, this.days, this.equipment});
+  const ProgramPickerScreen({super.key, this.level, this.days, this.equipment, this.onboarding = false});
+
+  /// Opened from onboarding: no "Pro · Free for now" on the advanced plans.
+  final bool onboarding;
 
   final ExperienceLevel? level;
   final int? days;
@@ -53,6 +60,7 @@ class ProgramPickerScreen extends StatefulWidget {
       level: level is ExperienceLevel ? level : ExperienceLevel.fromName(level),
       days: days is int ? days : null,
       equipment: equipment is EquipmentAccess ? equipment : EquipmentAccess.fromName(equipment),
+      onboarding: arguments['onboarding'] == true,
     );
   }
 
@@ -97,7 +105,7 @@ class _ProgramPickerScreenState extends State<ProgramPickerScreen> {
           children: [
             if (recommended.isNotEmpty) ...[
               const SectionLabel('For you'),
-              for (final t in recommended) _PlanTile(template: t),
+              for (final t in recommended) _PlanTile(template: t, showPro: !widget.onboarding),
             ],
             if (!_showAll)
               Padding(
@@ -113,7 +121,7 @@ class _ProgramPickerScreenState extends State<ProgramPickerScreen> {
               for (final level in ExperienceLevel.values) ...[
                 if (rest.any((t) => t.level == level)) SectionLabel(level.label),
                 for (final t in rest)
-                  if (t.level == level) _PlanTile(template: t),
+                  if (t.level == level) _PlanTile(template: t, showPro: !widget.onboarding),
               ],
             ],
           ],
@@ -126,8 +134,9 @@ class _ProgramPickerScreenState extends State<ProgramPickerScreen> {
 /// A plan in the list: name, level, place and workouts, its blurb, and its
 /// first workout's exercises in two grey lines (Hevy's routine card).
 class _PlanTile extends StatelessWidget {
-  const _PlanTile({required this.template});
+  const _PlanTile({required this.template, required this.showPro});
   final ProgramTemplate template;
+  final bool showPro;
 
   static String placeLabel(EquipmentAccess e) => switch (e) {
     EquipmentAccess.gym => 'Full gym',
@@ -138,6 +147,7 @@ class _PlanTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final early = showPro && EarlyAccess.advancedPrograms.contains(template.id);
     final facts =
         '${template.level.label} · ${placeLabel(template.equipment)} · '
         '${plural(template.days.length, 'workout')}';
@@ -151,7 +161,8 @@ class _PlanTile extends StatelessWidget {
         onTap: () => Navigator.of(context).pop(template),
         child: Semantics(
           button: true,
-          label: '${template.name}. $facts. ${template.blurb}',
+          label: '${template.name}. $facts. '
+              '${early ? 'Pro, free for now. ' : ''}${template.blurb}',
           hint: 'Choose this plan',
           excludeSemantics: true,
           child: ConstrainedBox(
@@ -166,6 +177,10 @@ class _PlanTile extends StatelessWidget {
                         template.name,
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
                       ),
+                      if (early) ...[
+                        const SizedBox(height: 4),
+                        const EarlyAccessBadge(),
+                      ],
                       const SizedBox(height: 2),
                       Text(
                         facts,

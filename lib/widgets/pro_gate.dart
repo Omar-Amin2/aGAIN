@@ -166,6 +166,30 @@ class ProBadge extends StatelessWidget {
   );
 }
 
+/// A Pro feature that is free until Pro goes on sale ([EarlyAccess]): the
+/// PRO badge and "Free for now".
+class EarlyAccessBadge extends StatelessWidget {
+  const EarlyAccessBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Pro, ${EarlyAccess.badge.toLowerCase()}',
+    excludeSemantics: true,
+    // Wraps at large text rather than running off a narrow row.
+    child: Wrap(
+      spacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        const ProBadge(),
+        Text(
+          EarlyAccess.badge,
+          style: TextStyle(color: context.palette.textSecondary, fontSize: 12, fontWeight: FontWeight.w600),
+        ),
+      ],
+    ),
+  );
+}
+
 /// What a Pro feature can do, for a free user: a plain list and a way to
 /// see Pro. Nothing of the user's own data, blurred or otherwise.
 class ProLockedPanel extends StatelessWidget {

@@ -38,6 +38,56 @@ void main() {
     expect(stored.single.actualWeight, 60);
   });
 
+  testWidgets('keypad: the list behind it still scrolls and taps (owner, 12 Oct)', (tester) async {
+    final s = await pumpSession(tester);
+    await tester.tap(find.bySemanticsLabel('Weight'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SetKeypad), findsOneWidget);
+
+    // A tap on another value moves the keypad there; what was typed is kept.
+    await tester.tap(key('7'));
+    await tester.tap(key('0'));
+    await tester.tap(find.bySemanticsLabel('Set 2 reps'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SetKeypad), findsOneWidget);
+    expect(find.bySemanticsLabel('Reps'), findsWidgets);
+    final e = s.controller.exercises.single;
+    expect(s.controller.rowValues(e, (setNumber: 1, side: null)).weightKg, 70);
+
+    // A drag on the list scrolls it rather than being swallowed by a barrier.
+    final list = tester.state<ScrollableState>(find.byType(Scrollable).first);
+    final before = list.position.pixels;
+    await tester.drag(find.text('Back Squat').first, const Offset(0, -200));
+    await tester.pumpAndSettle();
+    expect(find.byType(SetKeypad), findsOneWidget, reason: 'scrolling keeps the keypad');
+    if (list.position.maxScrollExtent > 0) expect(list.position.pixels, isNot(before));
+  });
+
+  testWidgets('keypad: swiped down, it keeps what was typed (owner, 12 Oct)', (tester) async {
+    final s = await pumpSession(tester);
+    await tester.tap(find.bySemanticsLabel('Weight'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('9'));
+    await tester.tap(key('0'));
+    await tester.pump();
+    await tester.fling(find.byType(SetKeypad), const Offset(0, 600), 2000);
+    await tester.pumpAndSettle();
+    expect(find.byType(SetKeypad), findsNothing);
+    expect(s.controller.exercises.single.draftWeight, 90);
+  });
+
+  testWidgets('keypad: an out-of-range value typed and swiped away is dropped', (tester) async {
+    final s = await pumpSession(tester);
+    await tester.tap(find.bySemanticsLabel('Reps'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('0'));
+    await tester.pump();
+    await tester.fling(find.byType(SetKeypad), const Offset(0, 600), 2000);
+    await tester.pumpAndSettle();
+    expect(find.byType(SetKeypad), findsNothing);
+    expect(s.controller.exercises.single.draftReps, 5);
+  });
+
   testWidgets('keypad: Next goes from the weight to the reps, then to the next set', (tester) async {
     final s = await pumpSession(tester);
     final squat = s.controller.exercises.single;

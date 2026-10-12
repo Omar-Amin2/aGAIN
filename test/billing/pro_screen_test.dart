@@ -155,6 +155,14 @@ void main() {
     }
   });
 
+  testWidgets('lists the Pro features that are free for now (owner, 12 Oct)', (tester) async {
+    await open(tester);
+    await tester.scrollUntilVisible(find.text(EarlyAccess.intro), 200, scrollable: find.byType(Scrollable).first);
+    for (final (what, detail) in EarlyAccess.areas) {
+      expect(find.textContaining('$what. $detail', findRichText: true), findsOneWidget, reason: what);
+    }
+  });
+
   testWidgets('a Pro badge opens it on its feature, marked as not built yet', (tester) async {
     await open(tester, feature: ProFeature.periodizedBlocks);
     expect(find.text('Periodized blocks is part of Pro'), findsOneWidget);
