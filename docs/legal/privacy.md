@@ -1,9 +1,9 @@
-# Privacy policy: Workout Tracker
+# Privacy policy: aGAIN
 
 _Draft for legal review (P9, p9d). Replace `CONTACT_EMAIL` before publishing (manual-steps.md)._
 _Last updated: 12 October 2026._
 
-Workout Tracker is a workout log. It works fully without an account, and everything you log
+aGAIN is a workout log. It works fully without an account, and everything you log
 stays on your phone unless you turn on backup.
 
 ## Without an account

@@ -307,7 +307,7 @@ void main() {
       skipTarget: const RestActionTarget(sessionId: 's', generation: 5, next: 'Bench Press · Set 2 · 8 × 60 kg'),
       canComplete: true,
       savedHeadline: 'Set saved',
-      savedDetail: "It's logged when you open Workout Tracker, with your next rest.",
+      savedDetail: "It's logged when you open aGAIN, with your next rest.",
     ).stateMap();
     expect(map, {
       'headline': 'Bench Press',
@@ -334,7 +334,7 @@ void main() {
       ).encode(),
       'canComplete': true,
       'savedHeadline': 'Set saved',
-      'savedDetail': "It's logged when you open Workout Tracker, with your next rest.",
+      'savedDetail': "It's logged when you open aGAIN, with your next rest.",
     });
     expect(RestActionTarget.decode(map['target'] as String)!.endsAt, end);
     final paused = WorkoutCard(

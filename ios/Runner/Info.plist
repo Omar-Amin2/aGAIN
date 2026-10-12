@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Workout Tracker</string>
+	<string>aGAIN</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -74,7 +74,7 @@
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>Workout Tracker routine</string>
+			<string>aGAIN routine</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>LSHandlerRank</key>
@@ -86,7 +86,7 @@
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>Workout Tracker backup</string>
+			<string>aGAIN backup</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>LSHandlerRank</key>
@@ -103,7 +103,7 @@
 			<key>UTTypeIdentifier</key>
 			<string>com.csen1114.workoutTracker.routine</string>
 			<key>UTTypeDescription</key>
-			<string>Workout Tracker routine</string>
+			<string>aGAIN routine</string>
 			<!-- The file is JSON: Quick Look shows it as text. -->
 			<key>UTTypeConformsTo</key>
 			<array>
@@ -121,7 +121,7 @@
 			<key>UTTypeIdentifier</key>
 			<string>com.csen1114.workoutTracker.backup</string>
 			<key>UTTypeDescription</key>
-			<string>Workout Tracker backup</string>
+			<string>aGAIN backup</string>
 			<!-- A zip inside, but not public.zip-archive: Files would offer to
 			     unpack it instead of opening it here. -->
 			<key>UTTypeConformsTo</key>

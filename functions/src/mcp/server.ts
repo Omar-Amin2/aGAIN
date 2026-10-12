@@ -163,7 +163,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     if (!who) {
       return json(
         401,
-        { error: 'invalid_token', error_description: 'Connect with Workout Tracker first.' },
+        { error: 'invalid_token', error_description: 'Connect with aGAIN first.' },
         {
           ...cors,
           'www-authenticate': `Bearer resource_metadata="${base}/.well-known/oauth-protected-resource", scope="routines"${req.headers.authorization ? ', error="invalid_token"' : ''}`,
@@ -205,9 +205,9 @@ async function rpc(message: unknown, account: Account, deps: Deps): Promise<Data
       return ok({
         protocolVersion: typeof asked === 'string' && protocolVersions.includes(asked) ? asked : protocolVersions[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'workout-tracker', title: 'Workout Tracker', version: '1.0.0' },
+        serverInfo: { name: 'workout-tracker', title: 'aGAIN', version: '1.0.0' },
         instructions:
-          'Plans and edits the lifter\'s Workout Tracker routines. Search exercises first and use their ids. ' +
+          'Plans and edits the lifter\'s aGAIN routines. Search exercises first and use their ids. ' +
           'Leave weights out unless asked: the app fills them from the lifter\'s history. A whole plan is one ' +
           'create_routine per workout day, in one folder. Changes reach the phone on its next sync.',
       });

@@ -1,4 +1,4 @@
-// Cloud Functions for Workout Tracker (P9, p9d). Source only: nothing here is
+// Cloud Functions for aGAIN (P9, p9d). Source only: nothing here is
 // deployed until Omar runs the deploy in docs/plan/manual-steps.md (Blaze
 // plan needed).
 import { readFileSync } from 'node:fs';

@@ -1,3 +1,5 @@
+import '../models/body_measurement.dart';
+
 /// What Pro adds, and what stays free (roadmap §5.1). The copy here is shown
 /// in the app (Pro screen, locked panels) and should match the store
 /// listing and the terms word for word.
@@ -75,8 +77,12 @@ abstract final class FreePromise {
       'Unlimited sets, set types, effort, left and right sides, previous values, PRs, '
           'pause, notes and machine photos',
     ),
-    ('Routines and programs', 'Unlimited routines and custom exercises, and every starter program'),
+    (
+      'Routines and programs',
+      'Unlimited routines and custom exercises, and the beginner and intermediate programs',
+    ),
     ('Progression', 'Every progression rule, deloads, calibration, and the "Why?" behind each'),
+    ('Body', 'Body weight and waist history'),
     ('Rest timer', 'Per-set rest, rest before the next exercise and the lock-screen countdown'),
     (
       'Charts',
@@ -86,7 +92,7 @@ abstract final class FreePromise {
     (
       'Your data',
       'CSV export, Strong and Hevy import, backup files, Recently deleted, an account, '
-          'cloud backup and sync, and account deletion',
+          'automatic cloud backup of one phone and restore onto a new one, and account deletion',
     ),
     ('Look', 'Every theme and backdrop in the app today'),
   ];
@@ -98,4 +104,31 @@ abstract final class FreePromise {
     'Lifetime means lifetime: every Pro feature that runs on your phone, now and later.',
     'If we ever shut down, a final update unlocks every Pro feature offline for everyone.',
   ];
+}
+
+/// Pro features that are free until Pro goes on sale (owner, 12 Oct 2026):
+/// built before Pro, so they launch free and say so with an
+/// [EarlyAccessBadge]. When sales open, ProGate takes over; what the
+/// lifter recorded stays theirs (roadmap §5.1, "When Pro ends").
+abstract final class EarlyAccess {
+  static const badge = 'Free for now';
+
+  static const intro =
+      'These are Pro features, free to use until Pro goes on sale. After that, '
+      'everything you recorded with them stays yours to see and export.';
+
+  /// (what, the detail).
+  static const areas = [
+    ('Advanced programs', 'PHUL, 5/3/1 and GZCLP'),
+    ('Body measurements', 'Everything beyond body weight and waist'),
+    ('Progress photos', 'And comparing them side by side'),
+  ];
+
+  /// Starter programs (`ProgramTemplate.id`) that join Pro.
+  static const advancedPrograms = {'adv_phul', 'fixed_531', 'fixed_gzclp'};
+
+  /// Measurements that stay free ([FreePromise]'s Body).
+  static const freeMeasurements = {MeasurementKind.weight, MeasurementKind.waist};
+
+  static bool isProMeasurement(MeasurementKind kind) => !freeMeasurements.contains(kind);
 }

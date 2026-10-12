@@ -255,7 +255,7 @@ test('OAuth: discovery, registration, the page, a pairing code from the app, PKC
   const { clientId, verifier, params } = await connect(call);
   const page = await call('GET', '/oauth/authorize', { query: params });
   assert.equal(page.status, 200);
-  assert.match(page.body, /Connect Claude to Workout Tracker/);
+  assert.match(page.body, /Connect Claude to aGAIN/);
   assert.equal(page.headers['x-frame-options'], 'DENY');
   assert.match((await call('GET', '/oauth/authorize', { query: { ...params, redirect_uri: 'https://evil.example/cb' } })).body, /return address/);
   assert.match((await call('GET', '/oauth/authorize', { query: { ...params, code_challenge_method: 'plain' } })).body, /PKCE/);

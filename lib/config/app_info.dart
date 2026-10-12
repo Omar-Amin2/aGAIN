@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 /// The app's name and credits, in one place. Renaming the app is
 /// [name] here plus the launcher labels in the platform folders.
 abstract final class AppInfo {
-  static const name = 'Workout Tracker';
+  static const name = 'aGAIN';
 
   /// `version` in pubspec.yaml (a test keeps them equal). Sync reports it in
   /// each phone's health document (`meta/device_*`), so the sync-health

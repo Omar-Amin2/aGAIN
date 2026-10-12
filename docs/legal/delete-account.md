@@ -1,4 +1,4 @@
-# Delete your Workout Tracker account
+# Delete your aGAIN account
 
 _Draft for legal review (P9, p9d). Replace `CONTACT_EMAIL` before publishing (manual-steps.md)._
 
