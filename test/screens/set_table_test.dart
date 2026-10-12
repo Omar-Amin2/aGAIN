@@ -9,6 +9,7 @@ import 'package:workout_tracker/models/set_type.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
+import 'package:workout_tracker/theme/app_theme.dart';
 import 'package:workout_tracker/widgets/barbell.dart';
 import 'package:workout_tracker/widgets/glass.dart';
 import 'package:workout_tracker/widgets/session/exercise_card.dart';
@@ -294,6 +295,38 @@ void main() {
     }
     expect(contrast(p.warmupText, rows.first), greaterThanOrEqualTo(4.5),
         reason: 'W on a done chalk row; the plate yellow is 1.3:1 there');
+  });
+
+  testWidgets('weights and reps read at full contrast on every row; only PREVIOUS is grey (owner, 12 Oct)',
+      (tester) async {
+    await pumpSession(tester, beforeStart: (app) async {
+      await lastTime(app, 'last', 1, [(90, 5, null), (90, 5, null), (90, 5, null)]);
+    });
+    await tester.tap(find.text('Log set 1'));
+    await tester.pump();
+    final p = tester.element(find.byType(SessionExerciseCard)).palette;
+    Iterable<TextStyle> styles(String text) => tester
+        .widgetList<Text>(find.descendant(of: find.byType(SetTable), matching: find.text(text)))
+        .map((t) => t.style!);
+
+    // Set 1 logged, set 2 current, set 3 still to do (each pre-filled from
+    // last time): one look for all.
+    expect(styles('90'), hasLength(3));
+    expect(styles('5'), hasLength(3));
+    for (final style in [...styles('90'), ...styles('5')]) {
+      expect(style.color, p.textPrimary);
+      expect(style.fontFamily, AppType.display, reason: "the dock's numerals");
+      expect(style.fontSize, SetTable.valueSize);
+    }
+    final previous = styles('90 × 5').first;
+    expect(previous.color, p.textSecondary);
+    expect(previous.fontSize, lessThan(SetTable.valueSize));
+    for (final logged in [true, false]) {
+      for (final striped in [true, false]) {
+        expect(contrast(p.textPrimary, SetTable.rowColor(p, logged: logged, striped: striped)),
+            greaterThanOrEqualTo(7));
+      }
+    }
   });
 
   testWidgets('PREVIOUS shows last time, a tap copies it, a long press shows the best',

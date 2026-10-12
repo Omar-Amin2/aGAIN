@@ -8,6 +8,7 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/set_format.dart';
 import 'session_actions.dart';
+import 'set_table.dart';
 import 'set_dock.dart';
 
 /// A running hold's time against its target, "0:23 / 0:45", redrawn each
@@ -46,12 +47,12 @@ class HoldClock extends StatelessWidget {
                   text: formatClock(held),
                   style: large
                       ? AppType.numeral(28, color: color)
-                      : TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: color),
+                      : SetTable.valueStyle(color),
                 ),
                 TextSpan(
                   text: ' / ${formatClock(run.targetSeconds)}',
                   style: TextStyle(
-                    fontSize: large ? 15 : 11.5,
+                    fontSize: large ? 15 : 12,
                     fontWeight: FontWeight.w600,
                     color: p.textSecondary,
                   ),
