@@ -31,7 +31,7 @@ enum Muscle {
   /// The name the app shows.
   final String _label;
 
-  String get label => tr(_label);
+  String get label => trMuscle(_label);
 
   /// The muscle stored as [name]; null for anything else (a newer
   /// dataset's name, a typo in a shared file).
@@ -104,7 +104,7 @@ enum MuscleBucket {
 
   const MuscleBucket(this._label);
   final String _label;
-  String get label => tr(_label);
+  String get label => trMuscle(_label);
 
   /// One of the 14 named from real muscles, which the map can draw; false
   /// for the coarse fallbacks.

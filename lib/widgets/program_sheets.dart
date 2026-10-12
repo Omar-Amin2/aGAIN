@@ -233,7 +233,7 @@ class _DeleteProgramSheetState extends State<DeleteProgramSheet> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final days = context.watch<RoutineStore>().routinesIn(widget.program.id);
-    final names = days.map((r) => r.name).join(', ');
+    final names = days.map((r) => r.name).join(listComma);
     final n = days.length;
     return SingleChildScrollView(
       child: Column(

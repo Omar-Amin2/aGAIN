@@ -84,7 +84,7 @@ class Exercise {
   String get displayName => !L10n.isArabic || isCustom ? name : arExerciseNames[id] ?? name;
 
   /// [muscleGroup] and [equipmentType] in the app's language.
-  String get displayMuscle => tr(muscleGroup);
+  String get displayMuscle => trMuscle(muscleGroup);
   String get displayEquipment => tr(equipmentType);
 
   /// Path of the machine photo *relative to the app documents directory*

@@ -367,7 +367,7 @@ class _UpNextCard extends StatelessWidget {
           if (exercises.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.sm),
             Text(
-              exercises.map((e) => e.displayName).join(', '),
+              exercises.map((e) => e.displayName).join(listComma),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: context.secondaryText.copyWith(fontSize: 13),

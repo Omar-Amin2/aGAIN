@@ -647,7 +647,7 @@ class _MusclesPanel extends StatelessWidget {
     final p = context.palette;
     final primary = exercise.primaryMuscleList;
     final secondary = exercise.secondaryMuscleList;
-    String names(List<Muscle> list) => list.map((m) => m.label).join(', ');
+    String names(List<Muscle> list) => list.map((m) => m.label).join(listComma);
     final lines = [
       if (primary.isNotEmpty) tr('Primary: {0}', [names(primary)]),
       if (secondary.isNotEmpty) tr('Secondary: {0}', [names(secondary)]),

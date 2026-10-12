@@ -1299,13 +1299,12 @@ class _ConsentNeeded extends StatelessWidget {
 /// "Signed in with Google", "Signed in with email and Apple", …
 String _providerLine(AccountUser user) {
   final ways = [
-    if (user.usesPassword) 'email',
+    if (user.usesPassword) tr('email'),
     if (user.usesGoogle) tr('Google'),
     if (user.usesApple) tr('Apple'),
   ];
   if (ways.isEmpty) return tr('Signed in');
-  final last = ways.removeLast();
-  return tr('Signed in with {0}', [ways.isEmpty ? last : '${ways.join(', ')} and $last']);
+  return tr('Signed in with {0}', [listAnd(ways)]);
 }
 
 /// "Erasing your cloud backup…", with the running count.

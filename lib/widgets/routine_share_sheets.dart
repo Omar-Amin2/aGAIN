@@ -376,7 +376,7 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
             if (empty.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.xs),
-                child: Text(tr('Left out, with no exercises: {0}.', [empty.join(', ')]),
+                child: Text(tr('Left out, with no exercises: {0}.', [empty.join(listComma)]),
                     style: TextStyle(color: p.textSecondary, fontSize: 13)),
               ),
             const SizedBox(height: AppSpacing.sm),

@@ -1244,7 +1244,7 @@ class _RoutineCard extends StatelessWidget {
     final names = routineItems
         .map((i) => library.find(i.exerciseId)?.displayName)
         .whereType<String>()
-        .join(', ');
+        .join(listComma);
     void edit() => openRoutineBuilder(context, routine: routine);
     const endInset = EdgeInsetsDirectional.only(end: AppSpacing.cardInset - AppSpacing.xs);
 

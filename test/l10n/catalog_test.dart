@@ -83,4 +83,14 @@ void main() {
     expect(L10n.isArabic, isTrue);
     expect(AppLanguage.fromName('nope'), AppLanguage.system);
   });
+
+  test("lists join with Arabic's comma and و; the Back muscle isn't the Back button", () {
+    expect(listAnd(['Squat', 'Row', 'Bench']), 'Squat, Row and Bench');
+    expect(trMuscle('Back'), 'Back');
+    L10n.apply(AppLanguage.arabic);
+    expect(listAnd(['أ', 'ب', 'ج']), 'أ، ب وج');
+    expect(listAnd(['أ']), 'أ');
+    expect(trMuscle('Back'), 'الظهر');
+    expect(trMuscle('Chest'), 'الصدر');
+  });
 }

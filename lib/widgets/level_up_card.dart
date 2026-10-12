@@ -20,11 +20,7 @@ import 'next_time_list.dart' show summaryActionStyle;
 import '../l10n/l10n.dart';
 
 /// "Leg Press", "Leg Press and Bench Press", "Squat, Row and Bench Press".
-String _names(List<String> names) => switch (names.length) {
-      0 => '',
-      1 => names.first,
-      _ => '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}',
-    };
+String _names(List<String> names) => listAnd(names);
 
 /// "14 workouts in 7 weeks".
 String _pace(LevelReadiness r) => '${plural(r.workouts, 'workout')} in ${plural(r.weeks, 'week')}';
@@ -41,7 +37,7 @@ String levelUpEvidence(LevelReadiness r, {required String Function(String exerci
   if (r.stalledEnough) {
     final lifts = r.stalled.take(3).map(nameOf).toList();
     final more = r.stalled.length - lifts.length;
-    final who = more > 0 ? '${lifts.join(', ')} and ${plural(more, 'more lift')}' : _names(lifts);
+    final who = more > 0 ? listAnd([...lifts, plural(more, 'more lift')]) : _names(lifts);
     return tr('{0}, and {1} missed their reps {2} workouts in a row.', [_pace(r), who, LevelAdvisor.stallStreak]);
   }
   final controls = [

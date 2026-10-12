@@ -887,7 +887,7 @@ class _LineBody extends StatelessWidget {
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Semantics(
-                label: [entry.exercise.displayName, ?superset?.spoken, entry.detail].join(', '),
+                label: [entry.exercise.displayName, ?superset?.spoken, entry.detail].join(listComma),
                 excludeSemantics: true,
                 child: Text(
                   entry.exercise.displayName,

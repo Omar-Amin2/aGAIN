@@ -563,7 +563,7 @@ class _DayTile extends StatelessWidget {
     final store = context.watch<RoutineStore>();
     final library = context.watch<LibraryStore>();
     final items = store.itemsFor(day.id);
-    final names = items.map((i) => library.find(i.exerciseId)?.displayName).whereType<String>().join(', ');
+    final names = items.map((i) => library.find(i.exerciseId)?.displayName).whereType<String>().join(listComma);
     return GlassPanel(
       blur: false,
       padding: const EdgeInsets.fromLTRB(

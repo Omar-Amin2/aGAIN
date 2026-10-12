@@ -420,7 +420,7 @@ class _Parts {
           note: w == thisWeek ? tr('so far') : null,
         ),
     ];
-    final chartLabel = tr('{0}, last {1} weeks: {2}', [title, weeks.length, weeks.map(spoken).join(', ')]);
+    final chartLabel = tr('{0}, last {1} weeks: {2}', [title, weeks.length, weeks.map(spoken).join(listComma)]);
     final caption = switch (metric) {
       WeeklyMetric.duration => tr('Each workout from start to finish, added up'),
       // P3's counting: warm-ups are left out (SetType.countsForVolume);
@@ -1229,7 +1229,7 @@ class _HardSetsBody extends StatelessWidget {
     String names(bool Function(double n) test) => [
           for (final (b, n) in rows)
             if (b.isMuscle && test(n)) b.label,
-        ].join(', ');
+        ].join(listComma);
     final full = names((n) => n >= band.low);
     final some = names((n) => n > 0 && n < band.low);
     final none = names((n) => n == 0);

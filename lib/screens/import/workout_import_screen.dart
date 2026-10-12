@@ -579,7 +579,7 @@ class _RoutinesPanel extends StatelessWidget {
               onChanged: c.setCreateRoutines,
               title: Text(tr('Create routines from your frequent workouts')),
               subtitle: Text(
-                tr('{0}. Each is built from the latest workout with that title, and those workouts are filed under it.', [names.join(', ')]),
+                tr('{0}. Each is built from the latest workout with that title, and those workouts are filed under it.', [names.join(listComma)]),
                 style: _secondary(context, 12.5),
               ),
             ),

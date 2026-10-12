@@ -229,11 +229,11 @@ bool _addsWork(ProgressionSuggestion s) =>
 
 /// "8", or "10, 9, 9" when the sets differ.
 String repsText(List<int> reps) =>
-    reps.toSet().length <= 1 ? '${reps.firstOrNull ?? 0}' : reps.join(', ');
+    reps.toSet().length <= 1 ? '${reps.firstOrNull ?? 0}' : reps.join(listComma);
 
 /// "3 × 8" when every set has the same reps, else "10, 9, 9".
 String setsText(List<int> reps) =>
-    reps.toSet().length <= 1 ? '${reps.length} × ${reps.firstOrNull ?? 0}' : reps.join(', ');
+    reps.toSet().length <= 1 ? '${reps.length} × ${reps.firstOrNull ?? 0}' : reps.join(listComma);
 
 /// Whether [s] puts weight on the bar (or stack): not reps mode.
 bool _weighted(ProgressionSuggestion s) => s.stepKg != null || s.weightKg > _eps;
@@ -705,9 +705,9 @@ class _BasisRow extends StatelessWidget {
     if (!weighted) {
       sets = '${repsText([for (final g in groups) g.reps])} reps';
     } else if (sameWeight) {
-      sets = '${unit.format(groups.first.weightKg)} × ${groups.map((g) => g.reps).join(', ')}';
+      sets = '${unit.format(groups.first.weightKg)} × ${groups.map((g) => g.reps).join(listComma)}';
     } else {
-      sets = '${groups.map((g) => '${unit.format(g.weightKg, withUnit: false)} × ${g.reps}').join(', ')} ${unit.label}';
+      sets = '${groups.map((g) => '${unit.format(g.weightKg, withUnit: false)} × ${g.reps}').join(listComma)} ${unit.label}';
     }
     final rated = session.lastRated;
     final feel = rated == null

@@ -74,3 +74,22 @@ String tr(String text, [List<Object?> args = const []]) {
 /// "3 sets": [n] and [noun] counted in the app's language (Arabic's dual and
 /// its 3–10 plural, [arPlural]).
 String plural(int n, String noun) => L10n._arabic ? arPlural(n, noun) : '$n $noun${n == 1 ? '' : 's'}';
+
+/// The separator of a list in a sentence: ", " or Arabic's "، ".
+String get listComma => L10n._arabic ? '، ' : ', ';
+
+/// "A, B and C" in the app's language ("أ، ب و ج" in Arabic).
+String listAnd(List<String> items) {
+  if (items.isEmpty) return '';
+  if (items.length == 1) return items.single;
+  final and = L10n._arabic ? ' و' : ' and ';
+  return '${items.sublist(0, items.length - 1).join(listComma)}$and${items.last}';
+}
+
+/// Muscle groups whose English word means something else on a button
+/// ("Back": رجوع), in Arabic.
+const _arMuscleGroups = {'Back': 'الظهر'};
+
+/// A stored muscle group ("Chest", "Back") as the app shows it: [tr], except
+/// where the English word is also a button's.
+String trMuscle(String group) => L10n._arabic ? (_arMuscleGroups[group] ?? tr(group)) : group;

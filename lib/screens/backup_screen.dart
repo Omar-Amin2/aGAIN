@@ -273,7 +273,7 @@ class _BackupScreenState extends State<BackupScreen> {
         await _service.restore(preview);
       }
     } on RestoreIncompleteException catch (e) {
-      incomplete = tr('Your workouts and routines were restored, but not everything else ({0}). Restore the backup again to finish.', [e.failedSteps.join(', ')]);
+      incomplete = tr('Your workouts and routines were restored, but not everything else ({0}). Restore the backup again to finish.', [e.failedSteps.join(listComma)]);
     } catch (e) {
       debugPrint('Restore failed: $e');
       if (mounted) {
@@ -644,12 +644,12 @@ class _PreviewView extends StatelessWidget {
         if (preview.kept.isNotEmpty)
           _Note(
             icon: Icons.info_outline_rounded,
-            text: tr('Not in this backup, so this phone keeps its own: {0}.', [preview.kept.join(', ')]),
+            text: tr('Not in this backup, so this phone keeps its own: {0}.', [preview.kept.join(listComma)]),
           ),
         if (preview.skipped.isNotEmpty)
           _Note(
             icon: Icons.info_outline_rounded,
-            text: tr('Made with a newer version of the app, so left out: {0}.', [preview.skipped.join(', ')]),
+            text: tr('Made with a newer version of the app, so left out: {0}.', [preview.skipped.join(listComma)]),
           ),
         if (error != null) ...[
           const SizedBox(height: AppSpacing.md),

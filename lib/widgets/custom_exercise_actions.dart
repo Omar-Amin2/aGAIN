@@ -76,8 +76,7 @@ class CustomExerciseMenu extends StatefulWidget {
       if (usage.routines > 0) plural(usage.routines, 'routine'),
       if (usage.goals > 0) plural(usage.goals, 'goal'),
     ];
-    if (parts.length <= 1) return parts.join();
-    return '${parts.sublist(0, parts.length - 1).join(', ')} and ${parts.last}';
+    return listAnd(parts);
   }
 
   @override
@@ -519,7 +518,7 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
               initialValue: _group,
               dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
               decoration: InputDecoration(labelText: tr('Muscle group')),
-              items: [for (final g in groups) DropdownMenuItem(value: g, child: Text(tr(g)))],
+              items: [for (final g in groups) DropdownMenuItem(value: g, child: Text(trMuscle(g)))],
               onChanged: (v) => setState(() => _group = v!),
             ),
             const SizedBox(height: AppSpacing.md),

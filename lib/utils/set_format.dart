@@ -89,7 +89,7 @@ String spokenSetSummary(SetEntry s, Exercise e, WeightUnit unit) {
       '${formatDistanceValue(distance, unit)} ${unit == WeightUnit.lb ? 'miles' : 'kilometers'}',
     if (time != null && time > 0) '${reps == null && distance == null ? 'held ' : ''}${spokenTime(time)}',
     if (reps == null && weighted && e.tracking.usesWeight) tr('with {0} added', [load]),
-  ].join(', ');
+  ].join(listComma);
 }
 
 /// "1 minute 30 seconds", "45 seconds", "1 hour 2 minutes".

@@ -909,7 +909,7 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
       RoutineChangeKind.target =>
         tr('{0}: {1} (was {2})', [ex, load(c.toReps!, c.toWeightKg!), load(c.fromReps!, c.fromWeightKg!)]),
       RoutineChangeKind.rest => _describeRest(ex, c, rest),
-      RoutineChangeKind.order => tr('Exercise order: {0}', [c.order!.map(name).join(', ')]),
+      RoutineChangeKind.order => tr('Exercise order: {0}', [c.order!.map(name).join(listComma)]),
       RoutineChangeKind.superset => _describeSupersets(c, name),
       // A hold or a run planned by its time and distance (schema v6, once
       // the workout logs time): "5 km in 25:30", in the lifter's unit.

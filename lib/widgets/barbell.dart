@@ -312,7 +312,7 @@ class MuscleTag extends StatelessWidget {
         ),
         const SizedBox(width: 6),
         // [group] is the stored English name, which picks the colour.
-        Text(tr(group),
+        Text(trMuscle(group),
             style: TextStyle(
                 color: context.palette.textSecondary,
                 fontSize: 13,

@@ -356,7 +356,7 @@ class _BarBody extends StatelessWidget {
       if (restOver) tr('rest over'),
       if (lockScreenSet) tr('Your set from the lock screen is logged when you resume') else saved.toLowerCase(),
       ?started?.toLowerCase(),
-    ].join(', ');
+    ].join(listComma);
     final label = hint ? '$spoken. ${WorkoutInProgressBar.hint}' : spoken;
 
     final secondary = TextStyle(color: p.textSecondary, fontSize: 13);

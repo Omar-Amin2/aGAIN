@@ -185,7 +185,7 @@ Future<int?> showSupersetSheet(
                           // InkWell's.
                           child: Semantics(
                             button: true,
-                            label: [o.exercise.displayName, if (o.tag != null) o.tag!.label, o.detail].join(', '),
+                            label: [o.exercise.displayName, if (o.tag != null) o.tag!.label, o.detail].join(listComma),
                             onTap: () => Navigator.pop(ctx, i),
                             excludeSemantics: true,
                             child: InkWell(

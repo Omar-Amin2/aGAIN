@@ -286,7 +286,7 @@ Future<void> eraseAllData(BuildContext context) async {
   try {
     await eraser.eraseAll();
   } on EraseIncompleteException catch (e) {
-    incomplete = tr('Your workouts and settings were erased, but some files couldn\'t be removed ({0}). Erase again from Settings to finish.', [e.failedSteps.join(', ')]);
+    incomplete = tr('Your workouts and settings were erased, but some files couldn\'t be removed ({0}). Erase again from Settings to finish.', [e.failedSteps.join(listComma)]);
   } catch (e) {
     debugPrint('Erase failed: $e');
     nav.pop(); // the progress indicator

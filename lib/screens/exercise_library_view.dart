@@ -307,7 +307,7 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
               // it; for the others it comes last.
               if (beginner) ...[beginnerChip, const SizedBox(width: AppSpacing.sm)],
               _FacetChip(
-                label: _muscle != null ? tr(_muscle!) : tr('All muscles'),
+                label: _muscle != null ? trMuscle(_muscle!) : tr('All muscles'),
                 chosen: _muscle != null,
                 clearTooltip: tr('Clear muscle filter'),
                 onOpen: () => _chooseMuscle(pool),
@@ -430,7 +430,7 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
     final tiles = [
       for (final g in MuscleGroups.all)
         BrowseTile(
-          label: tr(g),
+          label: trMuscle(g),
           group: g,
           count: byMuscle[g] ?? 0,
           onTap: () => _update(() => _muscle = g),
@@ -789,7 +789,7 @@ class _FacetSheet extends StatelessWidget {
       groupValue: current ?? '',
       tiles: [
         tile('', allLabel, total),
-        for (final (value, count) in options) tile(value, tr(value), count, group: value),
+        for (final (value, count) in options) tile(value, trMuscle(value), count, group: value),
       ],
     );
   }
@@ -1079,7 +1079,7 @@ class _NewExerciseFormState extends State<_NewExerciseForm> {
               dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
               decoration: InputDecoration(labelText: tr('Muscle group')),
               items: [
-                for (final g in MuscleGroups.all) DropdownMenuItem(value: g, child: Text(tr(g))),
+                for (final g in MuscleGroups.all) DropdownMenuItem(value: g, child: Text(trMuscle(g))),
               ],
               onChanged: (v) => setState(() => _group = v!),
             ),

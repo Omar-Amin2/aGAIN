@@ -226,7 +226,7 @@ class LevelChange {
   /// rating scale they picked.
   final int customCount;
 
-  static String _list(List<Feature> features) => features.map((f) => f.shortName).join(', ');
+  static String _list(List<Feature> features) => features.map((f) => f.shortName).join(listComma);
 
   /// "You'll see: rep ranges, RPE, rest per exercise, strength charts."
   String? get shownLine => shown.isEmpty ? null : tr('You\'ll see: {0}.', [_list(shown)]);

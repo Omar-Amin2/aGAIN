@@ -154,7 +154,7 @@ class _PlanTile extends StatelessWidget {
     final library = context.read<LibraryStore>();
     final names = [
       for (final i in template.days.first.items) ?library.find(i.exerciseId)?.displayName,
-    ].join(', ');
+    ].join(listComma);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: GlassPanel(

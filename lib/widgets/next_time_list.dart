@@ -187,7 +187,7 @@ class TargetsLine extends StatelessWidget {
 
   /// "Targets updated: Leg Press 45 kg, Lat Pulldown 30 kg".
   static String updatedText(List<TargetUpdate> updates, WeightUnit unit, String Function(String) nameOf) =>
-      tr('Targets updated: {0}', [updates.map((u) => '${nameOf(u.exerciseId)} ${unit.format(u.toKg)}').join(', ')]);
+      tr('Targets updated: {0}', [updates.map((u) => '${nameOf(u.exerciseId)} ${unit.format(u.toKg)}').join(listComma)]);
 
   @override
   Widget build(BuildContext context) {
