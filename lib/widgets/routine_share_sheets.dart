@@ -39,9 +39,10 @@ Future<void> shareFolder(BuildContext context, String folder) =>
 /// "Add a shared routine" (Settings › Data, and the Routines tab's Create ›
 /// Shared routine): paste the message or choose the file, see how its
 /// exercises land here, add it. With [file] (a `.wtroutine` opened from
-/// another app) it opens on that file, read as if chosen.
-Future<void> showAddSharedRoutine(BuildContext context, {PickedDocument? file}) =>
-    showGlassSheet<void>(context, builder: (_) => _AddSharedRoutineSheet(file: file));
+/// another app) it opens on that file, read as if chosen; with [text] (a
+/// chat AI's answer, from Ask your AI) on that text, read as if pasted.
+Future<void> showAddSharedRoutine(BuildContext context, {PickedDocument? file, String? text}) =>
+    showGlassSheet<void>(context, builder: (_) => _AddSharedRoutineSheet(file: file, text: text));
 
 class _ShareRoutineSheet extends StatefulWidget {
   const _ShareRoutineSheet({required this.routine});
@@ -396,9 +397,10 @@ String _summary(RoutineShareImport plan) => [
     ].join(' · ');
 
 class _AddSharedRoutineSheet extends StatefulWidget {
-  const _AddSharedRoutineSheet({this.file});
+  const _AddSharedRoutineSheet({this.file, this.text});
 
   final PickedDocument? file;
+  final String? text;
 
   @override
   State<_AddSharedRoutineSheet> createState() => _AddSharedRoutineSheetState();
@@ -419,6 +421,10 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
   void initState() {
     super.initState();
     if (widget.file case final file?) _readFile(file, rebuild: false);
+    if (widget.text case final text?) {
+      _text.text = text;
+      _parse(text);
+    }
   }
 
   @override

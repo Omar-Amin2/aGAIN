@@ -12,9 +12,10 @@ import '../common.dart';
 
 /// The list's "Workout settings" (H11, Hevy's §2.15 sheet, scoped to ours):
 /// rest alerts, how sets are rated, what rows pre-fill from, the plates on
-/// the bar, the one-line rest bar (H7's "Compact rest bar") and keeping the
-/// screen awake (H22). They are the app's settings, the same as in
-/// Settings, and apply to this workout at once.
+/// the bar, the one-line rest bar (H7's "Compact rest bar"), the set dock
+/// folded to its Log row and keeping the screen awake (H22). They are the
+/// app's settings, the same as in Settings, and apply to this workout at
+/// once.
 Future<void> showWorkoutSettings(BuildContext context, ActiveSessionController c) => showGlassSheet<void>(
       context,
       builder: (_) => ChangeNotifierProvider.value(value: c, child: const _WorkoutSettings()),
@@ -24,6 +25,11 @@ Future<void> showWorkoutSettings(BuildContext context, ActiveSessionController c
 /// Rest timer.
 const compactRestBarTitle = 'Compact rest bar';
 const compactRestBarDetail = 'The rest as one line: −15, the time, +15, Skip';
+
+/// The dock folded to its Log row (`session.compactDock`); the dock's own
+/// ⌄ / ⌃ switches it too.
+const compactDockTitle = 'Compact set controls';
+const compactDockDetail = 'Only Log and Undo at the bottom; ✓ in the table logs too';
 
 class _WorkoutSettings extends StatelessWidget {
   const _WorkoutSettings();
@@ -94,6 +100,7 @@ class _WorkoutSettings extends StatelessWidget {
           toggle('Draw the plates on the bar', 'On barbell lifts; off shows them as one line',
               settings.platesExpanded, settings.setPlatesExpanded),
           toggle(compactRestBarTitle, compactRestBarDetail, settings.compactRestBar, settings.setCompactRestBar),
+          toggle(compactDockTitle, compactDockDetail, settings.compactDock, settings.setCompactDock),
           toggle('Keep screen awake', 'The screen stays on while a workout is open',
               settings.keepScreenAwake, settings.setKeepScreenAwake),
           const SizedBox(height: AppSpacing.lg),

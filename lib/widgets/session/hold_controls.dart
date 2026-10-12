@@ -8,6 +8,7 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/set_format.dart';
 import 'session_actions.dart';
+import 'set_table.dart';
 import 'set_dock.dart';
 
 /// A running hold's time against its target, "0:23 / 0:45", redrawn each
@@ -46,12 +47,12 @@ class HoldClock extends StatelessWidget {
                   text: formatClock(held),
                   style: large
                       ? AppType.numeral(28, color: color)
-                      : TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: color),
+                      : SetTable.valueStyle(color),
                 ),
                 TextSpan(
                   text: ' / ${formatClock(run.targetSeconds)}',
                   style: TextStyle(
-                    fontSize: large ? 15 : 11.5,
+                    fontSize: large ? 15 : 12,
                     fontWeight: FontWeight.w600,
                     color: p.textSecondary,
                   ),
@@ -69,7 +70,10 @@ class HoldClock extends StatelessWidget {
 
 /// The dock's bottom row for a hold (logging.md §14.2): before it starts,
 /// "Start 0:45 hold" and a smaller "Log without timer" that logs the time
-/// set; while it runs, Cancel and Done, which logs the time held.
+/// set; while it runs, Cancel and Done, which logs the time held. The two
+/// smaller ones are icons (⏱̸ and ✕, named in full for a screen reader
+/// and in a tooltip), so Log keeps room for its words beside Undo and the
+/// dock's fold.
 class HoldActions extends StatelessWidget {
   const HoldActions({
     super.key,
@@ -77,6 +81,7 @@ class HoldActions extends StatelessWidget {
     required this.rowName,
     required this.targetSeconds,
     required this.undo,
+    this.fold,
   });
 
   final SessionExercise item;
@@ -89,6 +94,9 @@ class HoldActions extends StatelessWidget {
 
   /// The dock's Undo slot, kept in place.
   final Widget undo;
+
+  /// The dock's ⌄ / ⌃ ([DockFoldButton]), after Log.
+  final Widget? fold;
 
   @override
   Widget build(BuildContext context) {
@@ -106,6 +114,7 @@ class HoldActions extends StatelessWidget {
               const SizedBox(width: AppSpacing.sm),
               _SecondaryButton(
                 label: running ? 'Cancel' : 'Log without timer',
+                icon: running ? Icons.close_rounded : Icons.timer_off_outlined,
                 semanticLabel: running ? 'Cancel the hold of $rowName' : 'Log $rowName without timer',
                 onPressed: running
                     ? () {
@@ -126,6 +135,7 @@ class HoldActions extends StatelessWidget {
                   onPressed: running ? () => finishHold(context, item) : () => startHold(context, item),
                 ),
               ),
+              if (fold != null) ...[const SizedBox(width: AppSpacing.sm), fold!],
             ],
           ),
         );
@@ -153,49 +163,48 @@ Future<void> finishHold(BuildContext context, SessionExercise item) async {
 class _SecondaryButton extends StatelessWidget {
   const _SecondaryButton({
     required this.label,
+    required this.icon,
     required this.semanticLabel,
     required this.onPressed,
   });
 
+  /// The tooltip: "Log without timer", "Cancel".
   final String label;
+  final IconData icon;
   final String semanticLabel;
   final VoidCallback onPressed;
 
-  static const width = 96.0;
+  /// Undo's width.
+  static const width = UndoLogButton.width;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final br = BorderRadius.circular(AppRadii.md);
-    return Semantics(
-      button: true,
-      label: semanticLabel,
-      onTap: onPressed,
-      excludeSemantics: true,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: br,
-          onTap: onPressed,
-          child: Container(
-            width: width,
-            constraints: const BoxConstraints(minHeight: LogSetButton.height),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-            decoration: BoxDecoration(
-              color: p.glassFill,
-              borderRadius: br,
-              border: Border.all(color: p.controlBorder),
-            ),
-            // Text only, two lines at most: as tall as Log, so the dock
-            // keeps one height before, during and after a hold.
-            child: Center(
-              child: Text(
-                label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: p.textPrimary, fontSize: 13, fontWeight: FontWeight.w600, height: 1.15),
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        label: semanticLabel,
+        onTap: onPressed,
+        excludeSemantics: true,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: br,
+            onTap: onPressed,
+            // As tall as Log, so the dock keeps one height before, during
+            // and after a hold.
+            child: Container(
+              width: width,
+              constraints: const BoxConstraints(minHeight: LogSetButton.height),
+              decoration: BoxDecoration(
+                color: p.glassFill,
+                borderRadius: br,
+                border: Border.all(color: p.controlBorder),
               ),
+              child: Icon(icon, color: p.textPrimary),
             ),
           ),
         ),

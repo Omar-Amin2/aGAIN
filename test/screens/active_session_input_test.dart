@@ -222,7 +222,8 @@ void main() {
     expect(weights, findsNWidgets(4));
     expect(colorOf(weights.at(0)), p.textPrimary, reason: 'logged');
     expect(colorOf(weights.at(1)), p.textPrimary, reason: 'current');
-    expect(colorOf(weights.at(2)), p.textSecondary, reason: 'pending, as a placeholder');
+    expect(colorOf(weights.at(2)), p.textPrimary,
+        reason: 'pending too: the plan reads as clearly as what is logged (owner, 12 Oct)');
   });
 
   testWidgets('the card fits a 360 dp phone at text scale 1.3', (tester) async {

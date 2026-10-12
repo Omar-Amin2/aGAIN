@@ -5,7 +5,7 @@ import 'package:workout_tracker/widgets/adaptive.dart';
 /// Driving the Routines page's one way to make things in tests (owner
 /// feedback, UX round 2): its "+" (the floating Create on Android, the
 /// header's + on iOS) opens the Create sheet, whose rows are Routine,
-/// Program, Starter plan, Folder and Shared routine.
+/// Program, Starter plan, Ask your AI, Folder and Shared routine.
 
 /// The Create sheet.
 Finder get createSheet => find.byWidgetPredicate((w) => w is ChooserSheet);

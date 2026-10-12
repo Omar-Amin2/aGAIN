@@ -99,7 +99,6 @@ class SessionExerciseCard extends StatelessWidget {
       entry: entry,
       previous: item.previous?.slot(slot.setClass, slot.ordinal, side: k.side),
       isCurrent: isCurrent && entry == null,
-      isEdited: entry == null && item.editOf(k) != null,
       isPr: entry != null && item.prEntryIds.contains(entry.id),
       // The range a working set aims in (Hevy's "6-10" in REPS), so it is
       // in view when the header's line has the suggestion in its place; a

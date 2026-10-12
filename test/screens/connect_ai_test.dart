@@ -1,0 +1,104 @@
+// Settings › Data › Connect an AI app (owner, 12 Oct): the MCP server's
+// address and a pairing code, asked for with the lifter's ID token. Hidden
+// until the server is deployed (McpConnect.enabled).
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:workout_tracker/screens/data_settings.dart';
+import 'package:workout_tracker/services/cloud/mcp_pairing.dart';
+import 'package:workout_tracker/widgets/connect_ai_sheet.dart';
+import 'package:workout_tracker/widgets/glass_nav_bar.dart';
+
+import '../support/harness.dart';
+
+void main() {
+  tearDown(() => McpConnect.enabled = false);
+
+  Future<void> openData(WidgetTester tester) async {
+    Navigator.of(tester.element(find.byType(GlassNavBar)))
+        .push(MaterialPageRoute<void>(
+            builder: (_) => Scaffold(body: ListView(children: const [DataSettingsSection()]))))
+        .ignore();
+    await tester.pumpAndSettle();
+  }
+
+  Future<AppHarness> signedInWithBackup(WidgetTester tester) async {
+    final app = await pumpApp(tester);
+    await app.account.recordConsent(bodyData: false);
+    app.auth.addAccount(email: 'omar@example.com', password: 'secret123', displayName: 'Omar');
+    app.auth.signInAs('omar@example.com');
+    await tester.pumpAndSettle();
+    return app;
+  }
+
+  testWidgets('hidden until the server is deployed', (tester) async {
+    await pumpApp(tester);
+    await openData(tester);
+    expect(find.text(kConnectAiLabel), findsNothing);
+  });
+
+  testWidgets('the address to add, then a code asked for with the lifter\'s ID token', (tester) async {
+    McpConnect.enabled = true;
+    final app = await signedInWithBackup(tester);
+    final calls = <http.Request>[];
+    final pairing = McpPairing(
+      client: MockClient((req) async {
+        calls.add(req);
+        return http.Response(jsonEncode({'code': 'K7Q2-MPX4', 'expires_in': 600}), 200);
+      }),
+    );
+    await openData(tester);
+    await tester.scrollUntilVisible(find.text(kConnectAiLabel), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text(kConnectAiDetail), findsOneWidget);
+
+    showConnectAi(tester.element(find.text(kConnectAiLabel)), pairing: pairing).ignore();
+    await tester.pumpAndSettle();
+    expect(find.text(McpConnect.serverUrl), findsOneWidget);
+    expect(find.byTooltip('Copy the address'), findsOneWidget);
+
+    await tester.tap(find.text('Get a code'));
+    await tester.pumpAndSettle();
+    expect(find.text('K7Q2-MPX4'), findsOneWidget);
+    expect(find.text('Works once, for 10 minutes.'), findsOneWidget);
+    expect(find.text('Get a new code'), findsOneWidget);
+    expect(calls.single.url.toString(), '${McpConnect.origin}/oauth/pair');
+    expect(calls.single.method, 'POST');
+    expect(calls.single.headers['authorization'], 'Bearer fake-id-token-${app.account.user!.uid}');
+  });
+
+  testWidgets('with backup off it says so and offers no code', (tester) async {
+    McpConnect.enabled = true;
+    await pumpApp(tester);
+    showConnectAi(tester.element(find.byType(GlassNavBar)), pairing: McpPairing(client: MockClient((_) async => fail('no call')))).ignore();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Turn on backup first'), findsOneWidget);
+    expect(find.text('Get a code'), findsNothing);
+  });
+
+  testWidgets("the server's refusals read as what to do", (tester) async {
+    McpConnect.enabled = true;
+    await signedInWithBackup(tester);
+    var status = 403;
+    final pairing = McpPairing(client: MockClient((_) async {
+      if (status == 0) throw const SocketException('offline');
+      return http.Response('{"error": "x"}', status);
+    }));
+    showConnectAi(tester.element(find.byType(GlassNavBar)), pairing: pairing).ignore();
+    await tester.pumpAndSettle();
+    for (final (code, said) in [
+      (403, 'Your backup is off. Turn it on in Settings › Backup, then try again.'),
+      (401, 'Sign in again in Settings › Backup, then try again.'),
+      (0, "Couldn't reach the server. Check your connection and try again."),
+      (500, "Couldn't get a code. Try again."),
+    ]) {
+      status = code;
+      await tester.tap(find.text('Get a code'));
+      await tester.pumpAndSettle();
+      expect(find.text(said), findsOneWidget, reason: '$code');
+    }
+  });
+}

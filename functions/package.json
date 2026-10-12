@@ -1,13 +1,16 @@
 {
   "name": "workout-tracker-functions",
   "private": true,
-  "description": "Cloud Functions for Workout Tracker (P9, p9d). Not deployed: see docs/plan/manual-steps.md.",
+  "description": "Cloud Functions for Workout Tracker (P9, p9d; the MCP server, ux3). Not deployed: see docs/plan/manual-steps.md.",
   "type": "module",
   "main": "lib/index.js",
-  "engines": { "node": "22" },
+  "engines": {
+    "node": "22"
+  },
   "scripts": {
-    "build": "tsc",
-    "test": "node --experimental-strip-types --test test/*.test.ts"
+    "build": "node scripts/copy-library.mjs && tsc",
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "mcp:dev": "node --experimental-strip-types src/mcp/dev.ts"
   },
   "dependencies": {
     "firebase-admin": "^13.4.0",

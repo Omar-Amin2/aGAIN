@@ -43,6 +43,7 @@ abstract final class AppIcons {
 
   /// A routine someone sent (a message or a `.wtroutine` file).
   static IconData get sharedRoutine => _ios ? CupertinoIcons.tray_arrow_down : Icons.playlist_add_rounded;
+  static IconData get askAi => _ios ? CupertinoIcons.sparkles : Icons.auto_awesome_rounded;
 
   // Drawer destinations.
   static IconData get photos =>

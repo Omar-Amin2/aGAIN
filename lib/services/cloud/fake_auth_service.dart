@@ -259,6 +259,9 @@ class FakeAuthService implements AuthService {
   });
 
   @override
+  Future<String?> idToken() async => _current == null ? null : 'fake-id-token-${_current!.uid}';
+
+  @override
   Future<void> signOut() => _call('signOut', () {
     _current = null;
     _lastAuthAt = null;

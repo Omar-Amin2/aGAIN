@@ -65,6 +65,7 @@ class SettingsController extends ChangeNotifier {
     _effortScale = _training.effortScale;
     _effortPicked = _training.effortScalePicked;
     _platesExpanded = _prefs.getBool(_kPlatesExpanded) ?? false;
+    _compactDock = _prefs.getBool(compactDockKey) ?? false;
     _bodyweightInVolume = _prefs.getBool(bodyweightInVolumeKey) ?? true;
   }
 
@@ -93,6 +94,10 @@ class SettingsController extends ChangeNotifier {
   /// a backup file leaves it out: it is how the workout screen was last
   /// left, not a setting ([PreferencePolicy]).
   static const _kPlatesExpanded = 'session.platesExpanded';
+
+  /// Whether the set dock is folded to its Log row ([compactDock]). Under
+  /// `session.`, like the plates: how the workout screen was last left.
+  static const compactDockKey = 'session.compactDock';
 
   /// `system`, `light` or `dark` (the default, and the only look before P2).
   static const themeModeKey = 'settings.themeMode';
@@ -125,6 +130,7 @@ class SettingsController extends ChangeNotifier {
   late EffortScale _effortScale;
   late bool _effortPicked;
   late bool _platesExpanded;
+  late bool _compactDock;
   late bool _bodyweightInVolume;
 
   /// Whether a pull-up, a dip or a push-up adds the share of the body
@@ -294,6 +300,19 @@ class SettingsController extends ChangeNotifier {
     _platesExpanded = expanded;
     notifyListeners();
     await _prefs.setBool(_kPlatesExpanded, expanded);
+  }
+
+  /// Whether the workout's set dock shows only its Log row (Undo, Log and
+  /// the ⌃ that opens it again), with the effort row and the steppers
+  /// folded away (owner, 12 Oct: ✓ in the table logs too, so they are not
+  /// for everyone). The lifter's last choice, from the dock's ⌄ / ⌃ or the
+  /// Workout settings sheet; open at first.
+  bool get compactDock => _compactDock;
+
+  Future<void> setCompactDock(bool compact) async {
+    _compactDock = compact;
+    notifyListeners();
+    await _prefs.setBool(compactDockKey, compact);
   }
 
   /// Where open workouts keep their tables (order, rows, rest) between

@@ -1,0 +1,140 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+
+import '../services/ai_routine_prompt.dart';
+import '../state/library_store.dart';
+import '../state/routine_store.dart';
+import '../state/settings_controller.dart';
+import '../state/training_profile.dart';
+import '../theme/app_palette.dart';
+import '../theme/app_theme.dart';
+import 'buttons.dart';
+import 'common.dart';
+import 'routine_share_sheets.dart';
+
+/// "Ask your AI" (Routines › Create, Settings › Data): any chat AI plans
+/// the routines ([AiRoutinePrompt]) and its answer is pasted back into Add
+/// a shared routine, which shows them before adding. Free: no account, no
+/// key, nothing sent from here.
+Future<void> showAskAi(BuildContext context) async {
+  final answer = await showGlassSheet<String>(context, builder: (_) => const _AskAiSheet());
+  if (answer != null && context.mounted) await showAddSharedRoutine(context, text: answer);
+}
+
+/// Ask your AI's labels, for its entry points and tests.
+const kAskAiLabel = 'Ask your AI';
+const kAskAiDetail = 'ChatGPT, Claude or Gemini plans it; you paste it in';
+
+class _AskAiSheet extends StatefulWidget {
+  const _AskAiSheet();
+
+  @override
+  State<_AskAiSheet> createState() => _AskAiSheetState();
+}
+
+class _AskAiSheetState extends State<_AskAiSheet> {
+  bool _copied = false;
+  String? _error;
+
+  Future<void> _copy() async {
+    final routines = context.read<RoutineStore>();
+    final prompt = AiRoutinePrompt.build(
+      library: context.read<LibraryStore>().all,
+      unit: context.read<SettingsController>().unit,
+      level: context.read<TrainingProfile>().level,
+      inRoutines: {
+        for (final r in routines.routines)
+          for (final i in routines.itemsFor(r.id)) i.exerciseId,
+      },
+    );
+    await Clipboard.setData(ClipboardData(text: prompt));
+    if (!mounted) return;
+    setState(() {
+      _copied = true;
+      _error = null;
+    });
+    showSnack(context, 'Copied. Paste it into your AI chat.');
+  }
+
+  /// Closes this sheet with the answer, which [showAskAi] opens Add a
+  /// shared routine on.
+  Future<void> _paste() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    if (!mounted) return;
+    final text = data?.text ?? '';
+    if (text.trim().isEmpty) {
+      setState(() => _error = 'Nothing to paste. Copy the AI\'s whole answer first.');
+      return;
+    }
+    Navigator.pop(context, text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    Widget step(int n, String title, String detail) => Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: p.controlBorder)),
+                child: Text('$n', style: const TextStyle(fontWeight: FontWeight.w700)),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 2),
+                    Text(detail, style: TextStyle(fontSize: 13, color: p.textSecondary)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+    return SingleChildScrollView(
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(kAskAiLabel, style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 4),
+            Text('Let ChatGPT, Claude, Gemini or another chat AI plan your routines. Free, with '
+                'nothing to sign up for here.', style: context.secondaryText),
+            const SizedBox(height: AppSpacing.lg),
+            step(1, 'Copy the prompt', 'It tells the AI how to write routines this app reads, '
+                'and which exercises you have.'),
+            step(2, 'Paste it into your AI chat', 'Say what you want: your goal, days a week, '
+                'equipment. It asks about anything missing.'),
+            step(3, 'Copy its whole answer', 'Come back and paste it. You see every routine '
+                'before anything is added.'),
+            GlassButton(
+              label: _copied ? 'Copy the prompt again' : 'Copy the prompt',
+              icon: _copied ? Icons.check_rounded : Icons.copy_rounded,
+              expand: true,
+              onPressed: _copy,
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              InlineError(_error!),
+            ],
+            const SizedBox(height: AppSpacing.md),
+            PrimaryButton(
+              label: 'Paste the answer',
+              icon: Icons.content_paste_rounded,
+              onPressed: _paste,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
