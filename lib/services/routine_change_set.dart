@@ -688,11 +688,15 @@ class RoutineChangeSet {
           toDistanceM: timedOnIt?.distanceM,
           toTrainingMaxKg: trainingMaxOn(item, onSwitched),
         ));
-      } else if (todaysTarget(setsOn(own)) case final target? when target.reps > 0) {
+      } else if (todaysTarget(setsOn(own)) case final target?
+          when target.reps > 0 && !(item.setPlan?.usesTrainingMax ?? false)) {
         // (A day of holds or runs, no reps, has no weight × reps to
-        // propose: 0 reps on a reps target would break the metric CHECK.)
-        // A rep range keeps its reps; only the weight can move.
-        final reps = item.hasRange ? item.targetReps : target.reps;
+        // propose: 0 reps on a reps target would break the metric CHECK.
+        // Nor has a set plan whose loads are shares of the training max: the
+        // weights followed it, P8's 5/3/1.)
+        // A rep range keeps its reps, and a set plan its own (GZCLP); only
+        // the weight can move.
+        final reps = item.hasRange || item.setPlan != null ? item.targetReps : target.reps;
         final moved = (target.weightKg - item.targetWeight).abs() > PrService.epsilonKg;
         if (reps != item.targetReps || moved) {
           changes.add(RoutineChange._(

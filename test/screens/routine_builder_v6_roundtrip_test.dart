@@ -122,19 +122,27 @@ void main() {
     expect(await _items(app), before);
   });
 
-  testWidgets('editing reps and weight changes only those columns', (tester) async {
+  testWidgets("p8d: a set plan's cells edit their own set; the rest of the row stays", (tester) async {
     final app = await _open(tester);
     final before = await _items(app);
-    // P4's card: the REPS and KG cells of any working row set every set's.
+    // A plan's REPS and KG cells are each set's own (P8): set 1's reps, and
+    // its share of the 100 kg training max.
+    final card = builderCard('Back Squat');
+    expect(find.descendant(of: card, matching: find.text('Training max 100 kg')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('85%')), findsOneWidget);
+    expect(find.descendant(of: card, matching: find.text('5+')), findsOneWidget, reason: 'the AMRAP set');
     await setReps(tester, 'Back Squat', '3');
     await setWeight(tester, 'Back Squat', '70');
-    expect(find.descendant(of: builderCard('Back Squat'), matching: find.text('70')),
-        findsNWidgets(3), reason: 'every working set shows it');
+    expect(find.descendant(of: card, matching: find.text('70')), findsOneWidget, reason: '70% of 100 kg, set 1 only');
+    expect(find.descendant(of: card, matching: find.text('75')), findsOneWidget);
 
     await _save(tester);
     final after = await _items(app);
-    expect(after['item-squat'],
-        {...before['item-squat']!, 'target_reps': 3, 'target_weight': 70.0});
+    expect(after['item-squat'], {
+      ...before['item-squat']!,
+      'target_reps': 3,
+      'set_plan': '[{"reps":3,"pct":70},{"reps":5,"pct":75},{"reps":5,"pct":85,"amrap":true}]',
+    });
     expect(after['item-press'], before['item-press'], reason: "the newer build's plan too");
     expect(after['item-plank'], before['item-plank'], reason: 'the hold too');
   });

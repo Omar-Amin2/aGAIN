@@ -39,6 +39,7 @@ class SetRowData {
     this.isEdited = false,
     this.isPr = false,
     this.repsRange,
+    this.weightNote,
   }) : spokenName = spokenName ?? name;
 
   final SetRowKey key;
@@ -76,6 +77,10 @@ class SetRowData {
   /// The rep range a pending working set aims in ("8–12"), shown under its
   /// reps as Hevy shows a range in REPS; null without one.
   final String? repsRange;
+
+  /// What a pending set's load is of, under it: "85%" of the training max
+  /// (a set plan, P8); null otherwise.
+  final String? weightNote;
 
   bool get isLogged => entry != null;
 }
@@ -508,13 +513,15 @@ class _RowLine extends StatelessWidget {
     // A pending set's range sits where a logged one's rating does; a run's
     // pace under its time.
     final range = field != SetField.reps || entry != null ? null : row.repsRange;
+    final note = field != SetField.weight || entry != null ? null : row.weightNote;
     final pace = field == SetField.time && table.tracking == ExerciseTracking.cardio
         ? formatPace(row.values.seconds, row.values.metres, table.unit)
         : null;
-    final under = rating ?? range ?? pace;
+    final under = rating ?? range ?? pace ?? note;
     final spoken = '$spokenValue'
         '${field == ratingField && entry != null ? spokenRating(entry, scale: table.effortScale) ?? '' : ''}'
-        '${range == null ? '' : ', range ${range.replaceAll('–', ' to ')}'}'
+        '${range == null ? '' : range.endsWith('+') ? ', as many as possible' : ', range ${range.replaceAll('–', ' to ')}'}'
+        '${note == null ? '' : ', $note of the training max'}'
         '${pace == null ? '' : ', pace ${pace.replaceAll(' /', ' per ')}'}';
     final name = capitalized(row.spokenName);
     final VoidCallback onTap = row.isLogged || row.isCurrent

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
@@ -7,6 +9,7 @@ import '../models/experience_level.dart';
 import '../models/rest_plan.dart';
 import '../models/routine_exercise.dart';
 import '../models/set_entry.dart';
+import '../models/set_plan.dart';
 import '../utils/units.dart';
 import '../utils/validators.dart';
 import 'training_defaults.dart';
@@ -67,8 +70,9 @@ RoutineExercise newRoutineItem(
   );
 }
 
-/// The rows of a [RoutineItemDraft], kept to undo a removed set.
-typedef DraftRows = ({List<Object> warmups, List<Object> work});
+/// The rows of a [RoutineItemDraft] (and its set plan), kept to undo a
+/// removed set.
+typedef DraftRows = ({List<Object> warmups, List<Object> work, List<PlannedSet>? plan});
 
 /// One exercise of a routine while the builder edits it (roadmap §3.8,
 /// hevy-reference H16): its warm-up and working rows, the target every
@@ -100,6 +104,8 @@ class RoutineItemDraft extends ChangeNotifier {
         _weightKg = item.targetWeight,
         _seconds = item.targetDurationSeconds,
         _metres = item.targetDistanceM,
+        _plan = item.setPlan?.sets.toList(),
+        _trainingMaxKg = item.trainingMaxKg,
         _rule = item.progression,
         _targetRpe = item.targetRpe,
         _rest = item.rest,
@@ -132,6 +138,14 @@ class RoutineItemDraft extends ChangeNotifier {
   double _weightKg;
   int? _seconds;
   double? _metres;
+  List<PlannedSet>? _plan;
+  double? _trainingMaxKg;
+
+  /// The plan or its training max was changed here: [toItem] writes them.
+  /// Untouched, the item's own are kept as stored (a newer build's plan
+  /// keeps the keys this one doesn't read, `RoutineExercise.toMap`).
+  bool _planEdited = false;
+  bool _maxEdited = false;
   RestPlan _rest;
   ProgressionRule? _rule;
   double? _targetRpe;
@@ -175,6 +189,53 @@ class RoutineItemDraft extends ChangeNotifier {
 
   /// A run's distance per working set in meters; null without one.
   double? get metres => _metres;
+
+  /// Its working sets one by one (P8's set plan: 5/3/1, GZCLP); null for
+  /// one target for every set. Kept as long as the working rows.
+  SetPlan? get plan => _plan == null ? null : SetPlan(_plan!);
+
+  /// What [plan]'s percentages are of, in kg; null without one.
+  double? get trainingMaxKg => _trainingMaxKg;
+
+  /// Plans set by set from the targets as they are: each working set the
+  /// reps, at the item's weight (the builder's ⋮ "Plan set by set").
+  void startPlan() {
+    if (_plan != null) return;
+    _plan = [for (var i = 0; i < sets; i++) PlannedSet(reps: math.max(1, _reps))];
+    _planEdited = true;
+    notifyListeners();
+  }
+
+  /// Back to one target for every set: the plan's first reps, and its
+  /// training max goes with it.
+  void clearPlan() {
+    final plan = _plan;
+    if (plan == null) return;
+    _reps = plan.first.reps;
+    _repsMax = null;
+    _plan = null;
+    _trainingMaxKg = null;
+    _planEdited = _maxEdited = true;
+    notifyListeners();
+  }
+
+  /// Working set [index] (0-based) of the plan becomes [set].
+  void setPlannedSet(int index, PlannedSet set) {
+    final plan = _plan;
+    if (plan == null || index < 0 || index >= plan.length || plan[index] == set) return;
+    plan[index] = set;
+    _planEdited = true;
+    notifyListeners();
+  }
+
+  /// The training max the plan's percentages are of; null clears it.
+  void setTrainingMax(double? kg) {
+    final value = kg == null || kg <= 0 ? null : kg;
+    if (value == _trainingMaxKg) return;
+    _trainingMaxKg = value;
+    _maxEdited = true;
+    notifyListeners();
+  }
 
   RestPlan get rest => _rest;
 
@@ -224,19 +285,27 @@ class RoutineItemDraft extends ChangeNotifier {
       _rest.defaultSeconds != routineRest || _rest.customCount(sets) > 0 || _rest.nextSeconds != null;
 
   /// The rows as they are, for [restoreRows].
-  DraftRows get rows => (warmups: [..._warmups], work: [..._work]);
+  DraftRows get rows => (warmups: [..._warmups], work: [..._work], plan: _plan == null ? null : [..._plan!]);
 
-  /// Puts back [rows] taken before a removal (Undo).
+  /// Puts back [rows] taken before a removal (Undo), and the plan as it
+  /// was then.
   void restoreRows(DraftRows rows) {
     _warmups = [...rows.warmups];
     _work = [...rows.work];
+    if (rows.plan != null) _plan = [...rows.plan!];
     notifyListeners();
   }
 
   /// "+ Add set": one more working set. False at [maxSets].
   bool addSet() {
-    if (sets >= maxSets) return false;
+    if (sets >= maxSets || (_plan?.length ?? 0) >= SetPlan.maxSets) return false;
     _work.add(Object());
+    // A plan's new set repeats its last.
+    final plan = _plan;
+    if (plan != null) {
+      plan.add(plan.isEmpty ? PlannedSet(reps: math.max(1, _reps)) : plan.last);
+      _planEdited = true;
+    }
     notifyListeners();
     return true;
   }
@@ -246,8 +315,16 @@ class RoutineItemDraft extends ChangeNotifier {
   String? removeSet(int index) {
     if (sets <= 1) return lastSetMessage;
     _work.removeAt(index);
+    _dropPlanned(index);
     notifyListeners();
     return null;
+  }
+
+  void _dropPlanned(int index) {
+    if (_plan case final plan? when index < plan.length) {
+      plan.removeAt(index);
+      _planEdited = true;
+    }
   }
 
   /// Takes out warm-up [index].
@@ -262,6 +339,7 @@ class RoutineItemDraft extends ChangeNotifier {
     if (sets <= 1) return lastSetMessage;
     if (warmupSets >= RoutineExercise.maxWarmupSets) return maxWarmupsMessage;
     _warmups.add(_work.removeAt(index));
+    _dropPlanned(index);
     notifyListeners();
     return null;
   }
@@ -270,6 +348,10 @@ class RoutineItemDraft extends ChangeNotifier {
   String? toWorking(int index) {
     if (sets >= maxSets) return 'At most $maxSets sets.';
     _work.insert(0, _warmups.removeAt(index));
+    if (_plan case final plan?) {
+      plan.insert(0, plan.isEmpty ? PlannedSet(reps: math.max(1, _reps)) : plan.first);
+      _planEdited = true;
+    }
     notifyListeners();
     return null;
   }
@@ -355,15 +437,19 @@ class RoutineItemDraft extends ChangeNotifier {
     required String Function() newId,
   }) {
     final plan = _rest.normalizedFor(sets);
+    final setPlan = this.plan;
     return base.copyWith(
       id: isNew ? newId() : null,
       routineId: routineId,
       targetSets: sets,
-      targetReps: _reps,
+      // A plan's first set's reps stand for it where one number is read.
+      targetReps: _planEdited && setPlan != null ? setPlan.sets.first.reps : _reps,
       targetRepsMax: () => _repsMax,
       targetWeight: _weightKg,
       targetDurationSeconds: () => _seconds,
       targetDistanceM: () => _metres,
+      setPlan: _planEdited ? () => setPlan : null,
+      trainingMaxKg: _planEdited || _maxEdited ? () => _trainingMaxKg : null,
       orderInRoutine: order,
       restSeconds: plan.defaultSeconds,
       setRestOverrides: plan.overrides,
@@ -383,6 +469,8 @@ class RoutineItemDraft extends ChangeNotifier {
         targetWeight: _weightKg,
         targetDurationSeconds: () => _seconds,
         targetDistanceM: () => _metres,
+        setPlan: () => plan,
+        trainingMaxKg: () => _trainingMaxKg,
         warmupSets: warmupSets,
         progression: () => _rule,
         targetRpe: () => _targetRpe,

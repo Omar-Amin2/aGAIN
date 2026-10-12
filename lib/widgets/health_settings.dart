@@ -1,0 +1,76 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../config/app_info.dart';
+import '../services/health_exporter.dart';
+import '../theme/app_palette.dart';
+import 'common.dart';
+import 'glass.dart';
+
+/// Settings' "Save workouts to Apple Health" (roadmap P8, opt-in): shown
+/// only where the phone has a health store the build can write to. On asks
+/// the system once; a refusal leaves it off and says where to change it.
+class HealthSettingsSection extends StatefulWidget {
+  const HealthSettingsSection({super.key});
+
+  @override
+  State<HealthSettingsSection> createState() => _HealthSettingsSectionState();
+}
+
+class _HealthSettingsSectionState extends State<HealthSettingsSection> {
+  HealthExport? _health;
+  bool _available = false;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _health = context.read<HealthExport?>();
+    _health?.exporter.isAvailable().then((ok) {
+      if (mounted && ok) setState(() => _available = true);
+    });
+  }
+
+  Future<void> _toggle(bool on) async {
+    final health = _health!;
+    setState(() => _busy = true);
+    final now = await health.setEnabled(on);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (on && !now) {
+      showSnack(context,
+          '${health.exporter.name} said no. Allow it in the Health app: Sharing › Apps › ${AppInfo.name}.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final health = _health;
+    if (health == null || !_available) return const SizedBox.shrink();
+    final p = context.palette;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionLabel(health.exporter.name),
+        GlassPanel(
+          child: Material(
+            type: MaterialType.transparency,
+            child: SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              activeTrackColor: p.success,
+              title: Text('Save workouts to ${health.exporter.name}',
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: Text(
+                'Each workout you finish, with its time, as strength training. '
+                'Your sets stay in the app.',
+                style: context.secondaryText,
+              ),
+              value: health.enabled,
+              onChanged: _busy ? null : _toggle,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

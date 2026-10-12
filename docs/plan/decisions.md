@@ -12346,3 +12346,50 @@ minimised on the device (widget tests cover them; manual-steps.md, "UX round 2")
   is faded until there is a set to rate (it was disabled but looked live, so ½ seemed to do nothing).
 - **Fixed on the way:** `trends_goal_test` logged its workout "a day ago", last week on a Sunday.
 - **Not done here:** per-set plans, 5/3/1 and GZCLP, Health export (p8d next); a pending set's RPE.
+
+## p8d: plans set by set, 5/3/1 and GZCLP, and Apple Health (12 Oct)
+
+- **A set plan prefills each working set** (`PrefillPolicy.plannedFor`, rule 2). When the set's load is a share
+  of the training max (5/3/1), the plan wins whichever "Pre-fill sets from" says: last time was another week of
+  the plan, so its weights mean nothing for today. The load is snapped to the exercise's unit (85% of 225 lb is
+  190 lb). A plan set without a percentage (GZCLP) gives only its reps; the weight comes by the usual rules
+  (last time plus today's change, else the item's weight). Warm-ups don't count as plan sets, and working sets
+  past the plan use the item's own target, as per-set rest does.
+- **The workout shows it**: "5+" where a range would sit for an AMRAP set, "85%" under a pending set's weight
+  (spoken "85% of the training max"), and the card's target line reads "5 · 5 · 5+ · TM 100 kg". A logged set
+  shows what was done.
+- **The builder edits it** behind `builderAdvanced` (Intermediate and Advanced). ⋮ "Plan set by set" starts a
+  plan from the item's sets, "Back to one target" drops it. A planned row's weight is a percentage of the training max
+  (or the item's weight when it has no max), its reps a number, and "As many as possible" is in the set
+  type sheet. The training max has its own line. Adding, removing or retyping a set keeps the plan in step. A
+  plan the draft never touched is written back as it was read (`_planEdited` / `_maxEdited`), so a newer
+  build's plan JSON survives an edit of something else (P8 data's round-trip rule).
+- **"Update routine?" leaves a training-max plan alone**: no weight × reps target is proposed for it (the loads
+  follow the max). A plan without percentages keeps its reps; only the weight can move (as a rep range).
+- **5/3/1 (F1) and GZCLP (F2) are the free fixed templates** at the end of "All plans", never recommended by the
+  picker's "For you" (they ask a lifter to know their maxes and the method). 5/3/1 is four weeks × four days
+  (W1 65/75/85+ × 5, W2 70/80/90+ × 3, W3 75 × 5 / 85 × 3 / 95 × 1+, deload 40/50/60 × 5), one main lift and
+  two assistance lifts a day, main lift rest 3 minutes, rule None. GZCLP is four days of T1 5 × 3+, T2 3 × 10 and T3
+  3 × 15+, its loads the lifter's own. Assistance lifts were picked from exercises with swap groups, cues and
+  demo frames (Cable Crunch and Tricep Pushdown in place of Hanging Leg Raise and Dips).
+- **Starting 5/3/1 asks for the four training maxes** (`TrainingMaxSheet`), each suggested at 90% of the best
+  Epley estimate in History, floored to the plates ("From your history"); Start stays off until each has one.
+  Backing out starts nothing.
+- **`PreviousSource.sameSlotLastCycle` (roadmap) needs nothing new**: each week is its own routine, and the
+  PREVIOUS column already reads the routine's own last workout first, so W2 Squat shows last cycle's W2 Squat.
+- **The training max isn't raised by itself** after a cycle: the program's text says how much to add, and the
+  builder's line changes it. An automatic raise belongs to Pro's periodized blocks (p9c), so nothing free is
+  taken back later.
+- **Apple Health, opt-in** (`lib/services/health_exporter.dart`). Settings › Apple Health › "Save workouts to
+  Apple Health" shows only where `HKHealthStore.isHealthDataAvailable()`. Switching it on asks iOS once; a
+  refusal leaves it off and says where to allow it (Health › Sharing › Apps). Each finished workout is
+  saved once (the last 200 ids are kept in prefs) as an `HKWorkout` of traditional strength training,
+  start to finish, or start plus the length given for a past workout, with the workout's id as
+  `HKMetadataKeyExternalUUID`. It writes only, and only workouts: no read access is asked, so there is no
+  `NSHealthShareUsageDescription`. A failed save isn't marked sent and goes with the next finish of that
+  workout; Health is a copy, so it never holds up the summary. `HKWorkoutBuilder`, not the `HKWorkout`
+  initializer deprecated in iOS 17. No new package: a method channel in `AppDelegate.swift` (`HealthChannel`)
+  and the HealthKit entitlement.
+- **Health Connect (Android) is a manual step**: it needs the Health Connect SDK (a Kotlin dependency and a
+  permissions rationale activity) and Play's health-permissions declaration. Until then Android gets
+  `NoHealthExporter` and shows no row.

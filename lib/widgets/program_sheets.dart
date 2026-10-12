@@ -8,6 +8,7 @@ import '../screens/program_picker_screen.dart';
 import '../services/demo_service.dart';
 import '../services/program_installer.dart';
 import '../services/routine_sections.dart';
+import '../services/stats_service.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/routine_store.dart';
@@ -16,9 +17,11 @@ import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/units.dart';
+import '../utils/validators.dart';
 import 'adaptive.dart';
 import 'buttons.dart';
 import 'common.dart';
+import 'number_entry.dart';
 import 'rename_sheet.dart';
 import 'undo_snack.dart';
 
@@ -58,6 +61,26 @@ Future<InstalledProgram?> startPlan(BuildContext context, ProgramTemplate templa
     builder: (_) => ProgramPreviewSheet(template: template, unit: unit),
   );
   if (start != true || !context.mounted) return null;
+  // 5/3/1 plans its loads from training maxes: asked for here.
+  var maxes = const <String, double>{};
+  if (template.trainingMaxLifts.isNotEmpty) {
+    final history = context.read<HistoryStore>();
+    final records = StatsService.personalRecords(sessions: history.sessions, setsBySession: history.setsBySession);
+    final given = await showGlassSheet<Map<String, double>>(
+      context,
+      builder: (_) => TrainingMaxSheet(
+        template: template,
+        unit: unit,
+        suggested: {
+          for (final r in records.records)
+            if (template.trainingMaxLifts.contains(r.exerciseId) && r.bestOneRepMax > 0)
+              r.exerciseId: TrainingMaxSheet.fromOneRepMax(r.bestOneRepMax, unit),
+        },
+      ),
+    );
+    if (given == null || !context.mounted) return null;
+    maxes = given;
+  }
   final messenger = ScaffoldMessenger.of(context);
   void snack(String text) => messenger
     ..hideCurrentSnackBar()
@@ -68,7 +91,7 @@ Future<InstalledProgram?> startPlan(BuildContext context, ProgramTemplate templa
     prefetch: context.read<DemoService>().prefetch,
   );
   try {
-    final installed = await installer.install(template, unit);
+    final installed = await installer.install(template, unit, trainingMaxes: maxes);
     snack('${template.name} is in your routines. Up next: ${installed.first.name}.');
     return installed;
   } catch (e) {
@@ -468,3 +491,94 @@ class _Line extends StatelessWidget {
         ),
       );
 }
+
+/// Starting a program that plans loads from training maxes (5/3/1): one
+/// per lift, each prefilled from the lifter's history ([suggested]: 90% of
+/// the best estimated 1RM, [fromOneRepMax]) and changed by a tap. Returns
+/// them in kg, or null when the lifter backs out.
+class TrainingMaxSheet extends StatefulWidget {
+  const TrainingMaxSheet({super.key, required this.template, required this.unit, this.suggested = const {}});
+
+  final ProgramTemplate template;
+  final WeightUnit unit;
+
+  /// Kilograms by exercise id.
+  final Map<String, double> suggested;
+
+  /// 90% of [oneRepMaxKg], rounded down to [unit]'s step: Wendler's
+  /// training max.
+  static double fromOneRepMax(double oneRepMaxKg, WeightUnit unit) {
+    final steps = (unit.fromKg(oneRepMaxKg * 0.9) / unit.step).floor();
+    return unit.toKg(steps * unit.step);
+  }
+
+  @override
+  State<TrainingMaxSheet> createState() => _TrainingMaxSheetState();
+}
+
+class _TrainingMaxSheetState extends State<TrainingMaxSheet> {
+  late final Map<String, double> _maxes = {...widget.suggested};
+
+  Future<void> _edit(String id, String name) async {
+    final unit = widget.unit;
+    final now = _maxes[id];
+    final value = await showNumberEntry(
+      context,
+      title: '$name training max',
+      initial: now == null ? 0 : unit.fromKg(now),
+      kind: NumberKind.decimal,
+      min: unit.step,
+      max: Validators.maxWeight,
+      suffix: unit.label,
+    );
+    if (value == null || !mounted) return;
+    setState(() => _maxes[id] = unit.toKg(value.toDouble()));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final library = context.read<LibraryStore>();
+    final lifts = widget.template.trainingMaxLifts;
+    final ready = lifts.every((id) => (_maxes[id] ?? 0) > 0);
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Your training maxes', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 4),
+          Text(
+            "${widget.template.name}'s weights are percentages of these: about 90% of the most "
+            'you can lift once. Start light; you can change them in each routine.',
+            style: TextStyle(color: p.textSecondary),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          for (final id in lifts)
+            Material(
+              type: MaterialType.transparency,
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                minTileHeight: 56,
+                title: Text(library.find(id)?.name ?? id,
+                    style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600)),
+                subtitle: widget.suggested.containsKey(id) && _maxes[id] == widget.suggested[id]
+                    ? Text('From your history', style: TextStyle(color: p.textSecondary))
+                    : null,
+                trailing: Text(
+                  _maxes[id] == null ? 'Set' : widget.unit.format(_maxes[id]!),
+                  style: TextStyle(color: p.accentText, fontWeight: FontWeight.w700, fontSize: 16),
+                ),
+                onTap: () => _edit(id, library.find(id)?.name ?? id),
+              ),
+            ),
+          const SizedBox(height: AppSpacing.lg),
+          PrimaryButton(
+            label: ready ? 'Start ${widget.template.name}' : 'Set every training max',
+            onPressed: ready ? () => Navigator.pop(context, Map<String, double>.of(_maxes)) : null,
+          ),
+        ],
+      ),
+    );
+  }
+}
+

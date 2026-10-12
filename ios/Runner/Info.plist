@@ -58,6 +58,8 @@
 	</array>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Save each workout you finish to Apple Health as strength training, with its start and end time. Only when you switch it on in Settings.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take progress photos of yourself, or a photo of a gym machine so you recognise it in a routine. Photos stay in the app, on this device.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

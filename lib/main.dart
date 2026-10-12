@@ -30,6 +30,7 @@ import 'services/file_sharer.dart';
 import 'services/import/import_service.dart';
 import 'services/install_marker.dart';
 import 'services/legacy_auth_migration.dart';
+import 'services/health_exporter.dart';
 import 'services/live_activity_service.dart';
 import 'services/opened_files.dart';
 import 'services/photo_service.dart';
@@ -97,6 +98,10 @@ Future<void> main() async {
   // screen is the rest's countdown notification (RestAlertService).
   final liveActivities =
       defaultTargetPlatform == TargetPlatform.iOS ? LiveActivityService(MethodChannelLiveActivityGateway()) : null;
+  // Finished workouts to Apple Health, when the lifter turns it on (P8).
+  // Health Connect on Android is a manual step.
+  final health = HealthExport(
+      prefs, defaultTargetPlatform == TargetPlatform.iOS ? const ChannelHealthExporter() : const NoHealthExporter());
   // Its buttons' taps kept while the app wasn't running wait with the
   // notifications' (rest.actionQueue) from here on, before anything reads
   // that queue: the workout replays them when it opens.
@@ -249,6 +254,7 @@ Future<void> main() async {
         demos: demos,
         restAlerts: restAlerts,
         liveActivities: liveActivities,
+        health: health,
         sessionRepo: sessionRepo,
         profileRepo: profileRepo,
         settings: settings,
@@ -306,6 +312,7 @@ List<SingleChildWidget> appProviders({
   ScreenAwake screenAwake = const WakelockScreenAwake(),
   OpenedFiles? openedFiles,
   LiveActivityService? liveActivities,
+  HealthExport? health,
 }) =>
     [
       Provider.value(value: dbHelper),
@@ -317,6 +324,9 @@ List<SingleChildWidget> appProviders({
       // The iOS lock-screen card (null elsewhere): its taps open the
       // workout (`LiveActivityLinks`), Settings' row says whether it shows.
       Provider<LiveActivityService?>.value(value: liveActivities),
+      // Finished workouts to the health app (opt-in, P8); null in tests
+      // that don't need it.
+      Provider<HealthExport?>.value(value: health),
       // Asking for alerts, at most once and never mid-set.
       Provider<RestPermissionFlow>(
         create: (_) => RestPermissionFlow(

@@ -1,0 +1,198 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/workout_session.dart';
+
+/// A finished workout as Apple Health (or, later, Health Connect) keeps it:
+/// a strength-training session from [start] to [end].
+@immutable
+class HealthWorkout {
+  const HealthWorkout({
+    required this.id,
+    required this.title,
+    required this.start,
+    required this.end,
+    this.sets = 0,
+    this.volumeKg = 0,
+  });
+
+  /// The workout's own id: what [HealthExport] remembers, so a workout goes
+  /// to Health once.
+  final String id;
+  final String title;
+  final DateTime start;
+  final DateTime end;
+  final int sets;
+  final double volumeKg;
+
+  /// Finished workout [s] as Health keeps it: from its start to when it
+  /// was finished, or, for a past workout typed in later ([past]), for the
+  /// length the lifter gave it.
+  factory HealthWorkout.of(WorkoutSession s,
+      {required String title, int sets = 0, double volumeKg = 0, bool past = false}) {
+    final timed = s.date.add(Duration(seconds: s.durationSeconds + s.pausedSeconds));
+    final finished = s.finishedAt;
+    return HealthWorkout(
+      id: s.id,
+      title: title,
+      start: s.date,
+      end: past || finished == null || finished.isBefore(s.date) ? timed : finished,
+      sets: sets,
+      volumeKg: volumeKg,
+    );
+  }
+
+  Map<String, Object?> toMap() => {
+        'id': id,
+        'title': title,
+        'start': start.millisecondsSinceEpoch,
+        'end': end.millisecondsSinceEpoch,
+        'sets': sets,
+        'volumeKg': volumeKg,
+      };
+}
+
+/// Where finished workouts can be saved for the phone's health app (roadmap
+/// P8: Apple Health and Health Connect, opt-in). The app works the same
+/// without one.
+abstract class HealthExporter {
+  /// "Apple Health" or "Health Connect", for Settings' row.
+  String get name;
+
+  /// Whether this phone has the health store and the build can write to it.
+  Future<bool> isAvailable();
+
+  /// Asks the lifter to let the app save workouts (the system's own sheet,
+  /// once); true when it may.
+  Future<bool> requestAccess();
+
+  /// Saves [workout]; false when it couldn't (no access, the store said no).
+  Future<bool> save(HealthWorkout workout);
+}
+
+/// None on this platform or build: Settings shows no row.
+class NoHealthExporter implements HealthExporter {
+  const NoHealthExporter();
+
+  @override
+  String get name => 'Health';
+
+  @override
+  Future<bool> isAvailable() async => false;
+
+  @override
+  Future<bool> requestAccess() async => false;
+
+  @override
+  Future<bool> save(HealthWorkout workout) async => false;
+}
+
+/// Apple Health through HealthKit (`ios/Runner/AppDelegate.swift`'s
+/// `HealthChannel`): writes an `HKWorkout` of traditional strength training.
+/// Health Connect on Android is a manual step (`docs/plan/manual-steps.md`,
+/// p8d): until it is added, Android gets [NoHealthExporter].
+class ChannelHealthExporter implements HealthExporter {
+  const ChannelHealthExporter([this._channel = const MethodChannel('workout_tracker/health')]);
+
+  final MethodChannel _channel;
+
+  @override
+  String get name => 'Apple Health';
+
+  @override
+  Future<bool> isAvailable() => _call('isAvailable');
+
+  @override
+  Future<bool> requestAccess() => _call('requestAccess');
+
+  @override
+  Future<bool> save(HealthWorkout workout) => _call('saveWorkout', workout.toMap());
+
+  Future<bool> _call(String method, [Object? arguments]) async {
+    try {
+      return await _channel.invokeMethod<bool>(method, arguments) ?? false;
+    } on PlatformException catch (e) {
+      debugPrint('Health $method: ${e.message}');
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+}
+
+/// Records instead of saving (tests).
+class FakeHealthExporter implements HealthExporter {
+  FakeHealthExporter({this.available = true, this.grants = true});
+
+  bool available;
+  bool grants;
+  final saved = <HealthWorkout>[];
+  int accessRequests = 0;
+
+  @override
+  String get name => 'Apple Health';
+
+  @override
+  Future<bool> isAvailable() async => available;
+
+  @override
+  Future<bool> requestAccess() async {
+    accessRequests++;
+    return grants;
+  }
+
+  @override
+  Future<bool> save(HealthWorkout workout) async {
+    if (!available || !grants) return false;
+    saved.add(workout);
+    return true;
+  }
+}
+
+/// The lifter's opt-in and the workouts already sent (roadmap P8): each
+/// finished workout goes to the health app once, and only while the
+/// switch is on.
+class HealthExport {
+  HealthExport(this._prefs, this.exporter);
+
+  final SharedPreferences _prefs;
+  final HealthExporter exporter;
+
+  static const enabledKey = 'health.export';
+  static const sentKey = 'health.sent';
+
+  /// How many sent ids are kept: enough that a workout finished again (a
+  /// past one, or after a crash) isn't sent twice.
+  static const keep = 200;
+
+  bool get enabled => _prefs.getBool(enabledKey) ?? false;
+
+  /// Turns it on (asking for access first; off again when refused) or off.
+  /// Returns whether it is on.
+  Future<bool> setEnabled(bool on) async {
+    if (on && !await exporter.requestAccess()) {
+      await _prefs.setBool(enabledKey, false);
+      return false;
+    }
+    await _prefs.setBool(enabledKey, on);
+    return on;
+  }
+
+  /// Sends [workout] when the switch is on and it wasn't sent before.
+  /// Returns whether it was sent now. Never throws: Health is a copy.
+  Future<bool> send(HealthWorkout workout) async {
+    if (!enabled) return false;
+    final sent = _prefs.getStringList(sentKey) ?? const [];
+    if (sent.contains(workout.id)) return false;
+    try {
+      if (!await exporter.save(workout)) return false;
+    } catch (e) {
+      debugPrint('Health export of ${workout.id}: $e');
+      return false;
+    }
+    final next = [...sent, workout.id];
+    await _prefs.setStringList(sentKey, next.length > keep ? next.sublist(next.length - keep) : next);
+    return true;
+  }
+}

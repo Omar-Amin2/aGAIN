@@ -2270,3 +2270,20 @@ On a phone (widget tests cover the rest):
   sleep: no API lets an app or its Live Activity keep the display on while the phone is locked. The tap is not
   lost (the card applies it, or keeps it for the app). Worth noting what the owner sees on 14 Pro and later
   (always-on display keeps the card dimmed).
+
+## p8d: 5/3/1, GZCLP and Apple Health
+
+- **HealthKit on the App ID.** The Runner target now has the `com.apple.developer.healthkit` entitlement. Xcode's
+  automatic signing adds HealthKit to the App ID the first time it signs; if a device build says the profile
+  lacks the entitlement, open Runner › Signing & Capabilities once (or add HealthKit to the App ID at
+  developer.apple.com) and build again. App Store Connect: the privacy answers gain "Health & Fitness, used for
+  app functionality, not linked to tracking" only if the switch is on; HealthKit apps need a privacy policy URL.
+- On a phone: Settings › Apple Health › on, allow in the system sheet, finish a workout, and see it in the
+  Health app (Browse › Activity › Workouts) as Traditional Strength Training with the right start and end.
+  Finish a past workout: its time is the length you gave. Turn it off in Health › Sharing › Apps: the app's
+  switch stays on but saves fail quietly (worth a look whether the switch should follow).
+- **Health Connect (Android)**: add `androidx.health.connect:connect-client`, a `HealthConnectExporter` behind
+  `HealthExporter`, the `WRITE_EXERCISE` permission with its rationale activity, and Play Console's health apps
+  declaration form.
+- 5/3/1 on a phone: start it with real maxes, do W1 Squat, check the 65/75/85% loads against the plates you
+  have, and that the "+" set's reps are what you did.

@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 
 import '../config/rest_limits.dart';
 import '../models/exercise.dart';
+import '../services/health_exporter.dart';
 import '../services/rest_permission_flow.dart';
 import '../services/screen_awake.dart';
 import '../state/active_session_controller.dart';
@@ -533,6 +534,12 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     final route = ModalRoute.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final sessionId = _c.session.id;
+    final health = context.read<HealthExport?>();
+    // What Health is told, taken before the workout closes.
+    final healthTitle = workoutTitle(_c);
+    final healthSets = _c.totalSets;
+    final healthVolume = _c.totalVolume;
+    final past = _c.loggedFor != null;
     final bool saved;
     try {
       if (save) {
@@ -565,6 +572,13 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
       }
     } catch (_) {
       // Saved already; History catches up the next time it loads.
+    }
+    if (saved && health != null) {
+      final stored = history.sessions.where((s) => s.id == sessionId).firstOrNull;
+      if (stored != null) {
+        unawaited(health.send(HealthWorkout.of(stored,
+            title: healthTitle, sets: healthSets, volumeKg: healthVolume, past: past)));
+      }
     }
     messenger.hideCurrentSnackBar();
     // Close this screen, not whatever is on top of it: anything opened over

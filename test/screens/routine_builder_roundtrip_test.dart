@@ -13,7 +13,6 @@ import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/program.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
-import 'package:workout_tracker/models/set_plan.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
 
@@ -24,9 +23,9 @@ import '../support/harness.dart';
 const _routineId = 'routine-push';
 
 /// Bench press with every optional column set. 41.25 kg shows as "41.3",
-/// so saving the shown value would move it. The v6 columns (an AMRAP set
-/// plan on a training max, a target time and distance: a valid row, if an
-/// odd one) are the merge of main into p8's.
+/// so saving the shown value would move it. The v6 columns (a target time
+/// and distance: a valid row, if an odd one) are the merge of main into
+/// p8's.
 final _bench = RoutineExercise(
   id: 'item-bench',
   routineId: _routineId,
@@ -44,13 +43,9 @@ final _bench = RoutineExercise(
   // Off, which a falsy check would lose.
   nextRestSeconds: 0,
   supersetGroup: 0,
-  setPlan: SetPlan(const [
-    PlannedSet(reps: 8, percent: 60),
-    PlannedSet(reps: 8, percent: 65),
-    PlannedSet(reps: 8, percent: 70),
-    PlannedSet(reps: 8, percent: 75, amrap: true),
-  ]),
-  trainingMaxKg: 70,
+  // No set plan here since p8d: the card shows and edits a plan set by set
+  // (routine_builder_v6_roundtrip_test.dart), and these tests are about one
+  // target for every set.
   targetDurationSeconds: 40,
   targetDistanceM: 20,
 );
@@ -122,7 +117,6 @@ void main() {
     final app = await _openPush(tester);
     final before = await _rows(app);
     expect(before['routine_exercises']!['item-bench'], _bench.toMap(), reason: 'the fixture');
-    expect(before['routine_exercises']!['item-bench'], containsPair('set_plan', contains('"amrap":true')));
     expect(before['routines']![_routineId],
         containsPair('position', 1), reason: 'second in the list');
     expect(find.text('41.3'), findsNWidgets(4), reason: 'the weight is rounded on screen, every set');
