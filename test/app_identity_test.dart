@@ -51,6 +51,16 @@ void main() {
     expect(found, isEmpty, reason: 'use AppInfo.name');
   });
 
+  test('the old name is gone from the app, however it is split (renamed aGAIN, 12 Oct)', () {
+    final found = <String>[];
+    for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
+      if (!f.path.endsWith('.dart')) continue;
+      final code = f.readAsStringSync().replaceAll(RegExp(r"'\s*\n\s*'"), '').replaceAll(r'\n', ' ');
+      if (RegExp(r'Workout\s+Tracker').hasMatch(code)) found.add(f.path);
+    }
+    expect(found, isEmpty, reason: 'use AppInfo.name');
+  });
+
   test('the icon art is 1024 px, and the opaque one has no alpha', () {
     expect(_png('assets/icon/app_icon.png'), (1024, 1024, 2));
     for (final name in ['app_icon_foreground', 'app_icon_monochrome', 'app_icon_ios_dark']) {

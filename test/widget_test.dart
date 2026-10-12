@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/config/app_info.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
@@ -13,7 +14,7 @@ void main() {
     final app = await pumpApp(tester, onboarded: false);
 
     expect(find.byType(WelcomeScreen), findsOneWidget);
-    expect(find.text('Workout\nTracker'), findsOneWidget);
+    expect(find.text(AppInfo.name), findsOneWidget);
     // Guest-first: nothing to fill in, and no way into an account.
     expect(find.byType(TextField), findsNothing);
     for (final account in ['Email', 'Password', 'Sign In', 'Create account', 'Get started',
