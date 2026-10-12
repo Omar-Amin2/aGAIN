@@ -38,6 +38,7 @@ import '../session/set_table.dart' show SetTable;
 import '../session/set_type_sheet.dart';
 import 'progression_sheet.dart';
 import 'rep_range.dart';
+import 'reps_presets_sheet.dart';
 import 'routine_rest.dart';
 
 /// Tells the lifter something from a card ("Keep at least one working
@@ -395,7 +396,39 @@ class RoutineExerciseCard extends StatelessWidget {
     draft.setTrainingMax(value == 0 ? null : unit.toKg(value.toDouble()));
   }
 
+  /// The reps cell: the presets sheet (owner, 12 Oct), then what it chose.
   Future<void> _editReps(BuildContext context, {required bool advanced}) async {
+    final pick = await showRepsPresetSheet(
+      context,
+      title: 'Reps$_forAll',
+      exerciseName: exercise.name,
+      reps: draft.reps,
+      repsMax: draft.hasRange ? draft.repsMax : null,
+      advanced: advanced,
+      canPlan: exercise.tracking.usesReps && draft.plan == null,
+    );
+    if (!context.mounted) return;
+    switch (pick) {
+      // A Beginner's hidden range keeps its top, as typed reps do.
+      case RepsCount(:final reps):
+        advanced ? draft.setRange(reps, null) : draft.setReps(reps);
+      case RepsRange(:final from, :final to):
+        draft.setRange(from, to);
+      case RepsSchemePick(:final scheme):
+        draft.applyScheme(
+            sets: scheme.sets, reps: scheme.reps, repsMax: scheme.repsMax, perSet: scheme.perSet);
+      case RepsPerSet():
+        draft.startPlan();
+      case RepsOtherRange():
+        await _editRange(context);
+      case RepsTyped():
+        await _typeReps(context, advanced: advanced);
+      case null:
+        break;
+    }
+  }
+
+  Future<void> _typeReps(BuildContext context, {required bool advanced}) async {
     if (advanced && draft.hasRange) return _editRange(context);
     final value = await showNumberEntry(
       context,

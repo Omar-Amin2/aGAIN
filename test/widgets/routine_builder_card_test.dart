@@ -132,7 +132,10 @@ void main() {
     expect(inBench('62.5'), findsNWidgets(3));
     expect(inBench('37.5'), findsOneWidget, reason: '60% of 62.5, rounded to the plates');
     await tapInCard(tester, bench, 'Set 2 reps');
-    expect(find.text('Reps for all 3 sets'), findsOneWidget);
+    expect(find.text('Reps for all 3 sets'), findsOneWidget, reason: 'the presets sheet');
+    await tester.tap(find.text('Type a number'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reps for all 3 sets'), findsOneWidget, reason: 'the number dialog');
     await enterNumber(tester, '6');
     expect(inBench('6'), findsNWidgets(3));
     // Untouched in a dialog: nothing changes.
