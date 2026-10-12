@@ -135,6 +135,11 @@ void main() {
     await chooseSetType(tester, bench, 'Set 4', 'Remove set');
     // A range (builderAdvanced): its bottom goes from 8 to 10.
     await tapInCard(tester, bench, 'Set 1 reps');
+    // The presets sheet first (owner, 12 Oct); typing a range's reps edits the range.
+    await tester.ensureVisible(find.text('Type a number'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Type a number'));
+    await tester.pumpAndSettle();
     expect(find.text('Rep range for all 3 sets'), findsOneWidget);
     final range = find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField));
     await tester.enterText(range.first, '10');
