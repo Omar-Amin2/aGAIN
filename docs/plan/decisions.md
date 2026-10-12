@@ -13067,3 +13067,16 @@ from launch on.
   names) and Log takes it; for the Undo window after a log it rates that set, so "log, then rate"
   never lands on the next set by mistake; with nothing left to log it rates the last set. An undone
   set's rating comes back with its values.
+
+## Share a program: free (owner, 13 Oct)
+
+Omar noticed a routine and a folder could be shared but a program couldn't, and chose **free**
+(sharing brings new lifters in; routines and folders are already free). A program's ⋯ › Share
+sends its days as one message or one file each, as a folder's go: each day's JSON carries
+`"program": {"name", "day", "days_per_week"}` and the program's name as `"folder"`, so a build
+from before reads it as a folder. Add a shared routine then offers **Run it as your program**:
+on when no program runs, off when one does (turning it on ends that one; its routines stay); off,
+the days go in a folder of the program's name. Days are numbered among those with exercises.
+The Pro starter programs (`EarlyAccess.advancedPrograms`: PHUL, 5/3/1, GZCLP) go as a note
+naming the program and where to start it, never as their days, so Pro's programs aren't handed
+out as routines once Pro is on sale. Tests: `test/screens/program_share_test.dart`.

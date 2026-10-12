@@ -31,5 +31,14 @@
   "Unknown exercise": "تمرين غير معروف",
   "When it opens {0}'s page, get a code here and type it there.": "عندما تُفتح صفحة {0}، احصل على رمز هنا واكتبه هناك.",
   "Works once, for 10 minutes.": "يعمل مرة واحدة، لمدة 10 دقائق.",
-  "Your backup is off. Turn it on in Settings › Backup, then try again.": "النسخ الاحتياطي متوقف. فعّله من الإعدادات › النسخ الاحتياطي، ثم حاول مرة أخرى."
+  "Your backup is off. Turn it on in Settings › Backup, then try again.": "النسخ الاحتياطي متوقف. فعّله من الإعدادات › النسخ الاحتياطي، ثم حاول مرة أخرى.",
+  "Added {0}, but couldn't make them a program.": "أُضيف {0}، لكن تعذّر جعلها برنامجًا.",
+  "Added {0}. Up next follows its days.": "أُضيف {0}. \"التالي\" يتبع أيامه.",
+  "Couldn't share the program. Try again.": "تعذّرت مشاركة البرنامج. حاول مرة أخرى.",
+  "Ends {0}; its routines stay.": "ينهي {0}؛ وتبقى روتيناته.",
+  "I'm training with {0} in {1}. To start it too: Routines › Create › Starter plan › {2}.": "أتدرب ببرنامج {0} في {1}. لتبدأه أنت أيضًا: الروتينات › إنشاء › خطة جاهزة › {2}.",
+  "Run it as your program": "اجعله برنامجك",
+  "Send its days as one message or as files. The person who gets them adds them in {0} from Settings › Data › Add a shared routine, and can run them as a program of their own.": "أرسل أيامه في رسالة واحدة أو كملفات. من يستلمها يضيفها في {0} من الإعدادات › البيانات › إضافة روتين مُشارك، ويمكنه تشغيلها كبرنامج خاص به.",
+  "{0} is one of {1}'s advanced programs, so its days don't go as routines. Send a note telling them where to start it.": "{0} من البرامج المتقدمة في {1}، لذا لا تُرسل أيامه كروتينات. أرسل رسالة تخبرهم أين يبدؤونه.",
+  "{0}, with Up next following its days.": "{0}، و\"التالي\" يتبع أيامه."
 }

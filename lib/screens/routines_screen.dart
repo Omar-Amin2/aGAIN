@@ -981,11 +981,11 @@ class _DashedBorder extends CustomPainter {
   bool shouldRepaint(_DashedBorder old) => old.color != color || old.radius != radius;
 }
 
-enum _SectionAction { details, rename, edit, end, again, delete }
+enum _SectionAction { details, share, rename, edit, end, again, delete }
 
 /// A section's header: "▾ Starter Full Body · 2", what the section is
 /// (the plan running, when an ended one ended), and its ⋯: for a program,
-/// Program details, Rename, Edit days, End program while it runs (Start
+/// Program details, Share, Rename, Edit days, End program while it runs (Start
 /// again once ended) and Delete program; for a folder, Share, Reorder
 /// folders, Rename, Add a routine and Delete. A tap on the title collapses or
 /// opens the section. While a dragged routine would be filed here, it
@@ -1086,7 +1086,11 @@ class _SectionHeader extends StatelessWidget {
               ),
             ),
           ),
-          if (program != null) _ProgramMenu(program: program),
+          if (program != null)
+            _ProgramMenu(
+              program: program,
+              shareable: section.routines.any((r) => store.itemsFor(r.id).isNotEmpty),
+            ),
           if (section.kind == RoutineSectionKind.folder)
             _FolderMenu(
               folder: section.title,
@@ -1154,9 +1158,12 @@ class _FolderMenu extends StatelessWidget {
 /// Start again once ended, and Delete program (a starter program installed
 /// or one of the lifter's own), which asks whether its routines stay.
 class _ProgramMenu extends StatelessWidget {
-  const _ProgramMenu({required this.program});
+  const _ProgramMenu({required this.program, required this.shareable});
 
   final Program program;
+
+  /// Whether a day of it has exercises to share.
+  final bool shareable;
 
   @override
   Widget build(BuildContext context) {
@@ -1171,6 +1178,7 @@ class _ProgramMenu extends StatelessWidget {
       ),
       onSelected: (a) => switch (a) {
         _SectionAction.details => showProgramDetails(context, program),
+        _SectionAction.share => shareProgram(context, program),
         _SectionAction.rename => renameProgram(context, program),
         _SectionAction.edit => openProgramEditor(context, program: program),
         _SectionAction.end => confirmEndProgram(context, program),
@@ -1179,6 +1187,7 @@ class _ProgramMenu extends StatelessWidget {
       },
       itemBuilder: (_) => [
         PopupMenuItem(value: _SectionAction.details, child: Text(tr('Program details'))),
+        if (shareable) PopupMenuItem(value: _SectionAction.share, child: Text(tr('Share'))),
         PopupMenuItem(value: _SectionAction.rename, child: Text(tr('Rename'))),
         PopupMenuItem(value: _SectionAction.edit, child: Text(tr('Edit days'))),
         if (program.isActive)

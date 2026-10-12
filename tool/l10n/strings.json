@@ -13,7 +13,7 @@
       "lib/widgets/suggestion_chip.dart:411"
     ],
     " at {0}%{1}": [
-      "lib/services/routine_share.dart:119"
+      "lib/services/routine_share.dart:120"
     ],
     " for all {0} sets": [
       "lib/widgets/routine_builder/routine_exercise_card.dart:253"
@@ -117,7 +117,7 @@
       "lib/state/active_session_controller.dart:2424"
     ],
     "A new folder.": [
-      "lib/widgets/routine_share_sheets.dart:685"
+      "lib/widgets/routine_share_sheets.dart:856"
     ],
     "A notification when your rest ends, even with the phone locked.": [
       "lib/screens/onboarding/plan_preview_page.dart:330"
@@ -180,14 +180,14 @@
     ],
     "Add a routine": [
       "lib/screens/routines_screen.dart:940",
-      "lib/screens/routines_screen.dart:1142"
+      "lib/screens/routines_screen.dart:1146"
     ],
     "Add a routine to {0}": [
       "lib/screens/routines_screen.dart:920"
     ],
     "Add a shared routine": [
       "lib/screens/data_settings.dart:96",
-      "lib/widgets/routine_share_sheets.dart:605"
+      "lib/widgets/routine_share_sheets.dart:762"
     ],
     "Add at least one day.": [
       "lib/screens/program_editor_screen.dart:189"
@@ -209,7 +209,7 @@
     ],
     "Add exercises": [
       "lib/screens/exercise_library_screen.dart:131",
-      "lib/screens/routines_screen.dart:1329",
+      "lib/screens/routines_screen.dart:1338",
       "lib/screens/routine_builder_screen.dart:705",
       "lib/screens/routine_builder_screen.dart:743"
     ],
@@ -240,7 +240,7 @@
       "lib/widgets/suggestion_chip.dart:424"
     ],
     "Add routine": [
-      "lib/widgets/routine_share_sheets.dart:693"
+      "lib/widgets/routine_share_sheets.dart:864"
     ],
     "Add routines": [
       "lib/screens/program_editor_screen.dart:521",
@@ -287,7 +287,7 @@
     "Add {0}": [
       "lib/screens/program_editor_screen.dart:720",
       "lib/screens/import/workout_import_screen.dart:607",
-      "lib/widgets/routine_share_sheets.dart:693"
+      "lib/widgets/routine_share_sheets.dart:864"
     ],
     "Add {0} exercise{1}": [
       "lib/screens/exercise_library_screen.dart:118"
@@ -317,16 +317,22 @@
       "lib/screens/backup_screen.dart:312"
     ],
     "Added {0} of {1}. Couldn't add {2}.": [
-      "lib/widgets/routine_share_sheets.dart:560"
+      "lib/widgets/routine_share_sheets.dart:696"
     ],
     "Added {0} to your routines.": [
-      "lib/widgets/routine_share_sheets.dart:584"
+      "lib/widgets/routine_share_sheets.dart:737"
     ],
     "Added {0} to {1}.": [
-      "lib/widgets/routine_share_sheets.dart:584"
+      "lib/widgets/routine_share_sheets.dart:737"
+    ],
+    "Added {0}, but couldn't make them a program.": [
+      "lib/widgets/routine_share_sheets.dart:713"
     ],
     "Added {0}, but couldn't put {1} in {2}.": [
-      "lib/widgets/routine_share_sheets.dart:582"
+      "lib/widgets/routine_share_sheets.dart:735"
+    ],
+    "Added {0}. Up next follows its days.": [
+      "lib/widgets/routine_share_sheets.dart:710"
     ],
     "Adds reps up to the top of the range, then weight.": [
       "lib/widgets/routine_builder/progression_sheet.dart:30"
@@ -482,10 +488,10 @@
       "lib/widgets/routine_builder/routine_rest.dart:257"
     ],
     "As a file": [
-      "lib/widgets/routine_share_sheets.dart:179"
+      "lib/widgets/routine_share_sheets.dart:193"
     ],
     "As files": [
-      "lib/widgets/routine_share_sheets.dart:366"
+      "lib/widgets/routine_share_sheets.dart:416"
     ],
     "As in {0} ({1})": [
       "lib/widgets/session/rest_sheet.dart:61",
@@ -880,7 +886,7 @@
       "lib/screens/backup_screen.dart:421"
     ],
     "Choose a file": [
-      "lib/widgets/routine_share_sheets.dart:634"
+      "lib/widgets/routine_share_sheets.dart:791"
     ],
     "Choose a longer password: at least {0} characters.": [
       "lib/state/account_controller.dart:754"
@@ -997,15 +1003,15 @@
       "lib/screens/account_screen.dart:662"
     ],
     "Copied. Paste it into a message.": [
-      "lib/widgets/routine_share_sheets.dart:118",
-      "lib/widgets/routine_share_sheets.dart:286"
+      "lib/widgets/routine_share_sheets.dart:132",
+      "lib/widgets/routine_share_sheets.dart:334"
     ],
     "Copied. Paste it into your AI chat.": [
       "lib/widgets/ask_ai_sheet.dart:58"
     ],
     "Copy": [
-      "lib/widgets/routine_share_sheets.dart:188",
-      "lib/widgets/routine_share_sheets.dart:375"
+      "lib/widgets/routine_share_sheets.dart:202",
+      "lib/widgets/routine_share_sheets.dart:425"
     ],
     "Copy its whole answer": [
       "lib/widgets/ask_ai_sheet.dart:115"
@@ -1024,10 +1030,10 @@
       "lib/screens/progress_photos_screen.dart:374"
     ],
     "Couldn't add the routine. Try again.": [
-      "lib/widgets/routine_share_sheets.dart:552"
+      "lib/widgets/routine_share_sheets.dart:688"
     ],
     "Couldn't add the routines. Try again.": [
-      "lib/widgets/routine_share_sheets.dart:553"
+      "lib/widgets/routine_share_sheets.dart:689"
     ],
     "Couldn't bring back {0}. Try again.": [
       "lib/widgets/program_sheets.dart:203",
@@ -1090,7 +1096,7 @@
       "lib/widgets/workout_bar.dart:691"
     ],
     "Couldn't duplicate \"{0}\".": [
-      "lib/screens/routines_screen.dart:1220"
+      "lib/screens/routines_screen.dart:1229"
     ],
     "Couldn't end {0}. Try again.": [
       "lib/widgets/program_sheets.dart:127"
@@ -1135,7 +1141,7 @@
     ],
     "Couldn't open that file. Try again.": [
       "lib/screens/backup_screen.dart:185",
-      "lib/widgets/routine_share_sheets.dart:507"
+      "lib/widgets/routine_share_sheets.dart:642"
     ],
     "Couldn't open that safety copy.": [
       "lib/screens/backup_screen.dart:198"
@@ -1265,10 +1271,14 @@
       "lib/screens/onboarding/plan_preview_page.dart:233"
     ],
     "Couldn't share the folder. Try again.": [
-      "lib/widgets/routine_share_sheets.dart:254"
+      "lib/widgets/routine_share_sheets.dart:298"
+    ],
+    "Couldn't share the program. Try again.": [
+      "lib/widgets/routine_share_sheets.dart:297",
+      "lib/widgets/routine_share_sheets.dart:465"
     ],
     "Couldn't share the routine. Try again.": [
-      "lib/widgets/routine_share_sheets.dart:88"
+      "lib/widgets/routine_share_sheets.dart:102"
     ],
     "Couldn't show the exercise. Try again.": [
       "lib/widgets/custom_exercise_actions.dart:132"
@@ -1413,7 +1423,7 @@
     "Delete": [
       "lib/screens/trends_screen.dart:1446",
       "lib/screens/routines_screen.dart:801",
-      "lib/screens/routines_screen.dart:1306",
+      "lib/screens/routines_screen.dart:1315",
       "lib/screens/recently_deleted_screen.dart:101",
       "lib/widgets/custom_exercise_actions.dart:296",
       "lib/widgets/session/set_keypad.dart:557"
@@ -1429,7 +1439,7 @@
       "lib/widgets/measurement_sheet.dart:365"
     ],
     "Delete folder": [
-      "lib/screens/routines_screen.dart:1145"
+      "lib/screens/routines_screen.dart:1149"
     ],
     "Delete for good?": [
       "lib/screens/recently_deleted_screen.dart:99"
@@ -1442,7 +1452,7 @@
     ],
     "Delete program": [
       "lib/screens/program_editor_screen.dart:311",
-      "lib/screens/routines_screen.dart:1193",
+      "lib/screens/routines_screen.dart:1202",
       "lib/widgets/program_sheets.dart:275"
     ],
     "Delete routine": [
@@ -1619,7 +1629,7 @@
       "lib/screens/program_picker_screen.dart:144"
     ],
     "Duplicate": [
-      "lib/screens/routines_screen.dart:1297"
+      "lib/screens/routines_screen.dart:1306"
     ],
     "Duration": [
       "lib/screens/workout_summary_screen.dart:639",
@@ -1663,11 +1673,11 @@
     ],
     "Edit": [
       "lib/screens/trends_screen.dart:1443",
-      "lib/screens/routines_screen.dart:1295",
+      "lib/screens/routines_screen.dart:1304",
       "lib/widgets/workout_notes.dart:107"
     ],
     "Edit days": [
-      "lib/screens/routines_screen.dart:1183"
+      "lib/screens/routines_screen.dart:1192"
     ],
     "Edit exercise": [
       "lib/widgets/custom_exercise_actions.dart:501"
@@ -1725,7 +1735,7 @@
       "lib/widgets/barbell.dart:136"
     ],
     "End program": [
-      "lib/screens/routines_screen.dart:1187",
+      "lib/screens/routines_screen.dart:1196",
       "lib/widgets/program_sheets.dart:116"
     ],
     "End {0}?": [
@@ -1740,6 +1750,9 @@
     ],
     "Ends on {0}. Nothing you make will be locked when it ends, and there is nothing to cancel.": [
       "lib/screens/pro_screen.dart:506"
+    ],
+    "Ends {0}; its routines stay.": [
+      "lib/widgets/routine_share_sheets.dart:844"
     ],
     "English": [
       "lib/screens/settings_screen.dart:208"
@@ -2316,6 +2329,9 @@
     "I'll start at the gym": [
       "lib/screens/onboarding/plan_preview_page.dart:360"
     ],
+    "I'm training with {0} in {1}. To start it too: Routines › Create › Starter plan › {2}.": [
+      "lib/widgets/routine_share_sheets.dart:454"
+    ],
     "I've verified": [
       "lib/screens/account_screen.dart:1129"
     ],
@@ -2385,8 +2401,8 @@
       "lib/widgets/cloud_consent_panel.dart:127"
     ],
     "Include my weights": [
-      "lib/widgets/routine_share_sheets.dart:148",
-      "lib/widgets/routine_share_sheets.dart:335"
+      "lib/widgets/routine_share_sheets.dart:162",
+      "lib/widgets/routine_share_sheets.dart:385"
     ],
     "Increase {0}": [
       "lib/widgets/session/set_dock.dart:722"
@@ -2514,7 +2530,7 @@
       "lib/screens/import/workout_import_screen.dart:745"
     ],
     "Left out, with no exercises: {0}.": [
-      "lib/widgets/routine_share_sheets.dart:329"
+      "lib/widgets/routine_share_sheets.dart:379"
     ],
     "Length": [
       "lib/widgets/session/past_workout_finish_sheet.dart:107"
@@ -2727,7 +2743,7 @@
       "lib/screens/pro_screen.dart:645"
     ],
     "More": [
-      "lib/screens/routines_screen.dart:1278"
+      "lib/screens/routines_screen.dart:1287"
     ],
     "More for {0}": [
       "lib/widgets/custom_exercise_actions.dart:283"
@@ -2772,7 +2788,7 @@
       "lib/widgets/routine_folder_sheets.dart:285"
     ],
     "Move to folder": [
-      "lib/screens/routines_screen.dart:1303"
+      "lib/screens/routines_screen.dart:1312"
     ],
     "Move to {0}": [
       "lib/screens/routines_screen.dart:850"
@@ -3153,7 +3169,7 @@
       "lib/widgets/ask_ai_sheet.dart:68"
     ],
     "Nothing to paste. Copy the whole message first.": [
-      "lib/widgets/routine_share_sheets.dart:492"
+      "lib/widgets/routine_share_sheets.dart:627"
     ],
     "Nothing uses {0} yet. It is deleted, and an import that names it uses {1} instead.": [
       "lib/widgets/custom_exercise_actions.dart:208"
@@ -3347,7 +3363,7 @@
       "lib/screens/active_session_screen.dart:1122"
     ],
     "Paste": [
-      "lib/widgets/routine_share_sheets.dart:625"
+      "lib/widgets/routine_share_sheets.dart:782"
     ],
     "Paste it into your AI chat": [
       "lib/widgets/ask_ai_sheet.dart:114"
@@ -3356,7 +3372,7 @@
       "lib/widgets/ask_ai_sheet.dart:128"
     ],
     "Paste the message you were sent, or choose the {0} file.": [
-      "lib/widgets/routine_share_sheets.dart:607"
+      "lib/widgets/routine_share_sheets.dart:764"
     ],
     "Pause demo": [
       "lib/widgets/exercise_demo.dart:327"
@@ -3538,7 +3554,7 @@
       "lib/screens/routines_screen.dart:79"
     ],
     "Program details": [
-      "lib/screens/routines_screen.dart:1181"
+      "lib/screens/routines_screen.dart:1189"
     ],
     "Program name": [
       "lib/screens/program_editor_screen.dart:355",
@@ -3595,7 +3611,7 @@
       "lib/screens/pro_screen.dart:131"
     ],
     "Put {0} in {1}": [
-      "lib/widgets/routine_share_sheets.dart:683"
+      "lib/widgets/routine_share_sheets.dart:854"
     ],
     "R": [
       "lib/widgets/session/set_table.dart:428"
@@ -3740,9 +3756,9 @@
       "lib/widgets/sync_widgets.dart:166"
     ],
     "Rename": [
-      "lib/screens/routines_screen.dart:1140",
-      "lib/screens/routines_screen.dart:1182",
-      "lib/screens/routines_screen.dart:1296"
+      "lib/screens/routines_screen.dart:1144",
+      "lib/screens/routines_screen.dart:1191",
+      "lib/screens/routines_screen.dart:1305"
     ],
     "Rename folder": [
       "lib/widgets/routine_folder_sheets.dart:376"
@@ -3774,7 +3790,7 @@
       "lib/widgets/session/exercise_menu.dart:190"
     ],
     "Reorder folders": [
-      "lib/screens/routines_screen.dart:1139",
+      "lib/screens/routines_screen.dart:1143",
       "lib/widgets/routine_folder_sheets.dart:521"
     ],
     "Rep range": [
@@ -4015,6 +4031,9 @@
     "Rule for {0}: {1}. About this rule": [
       "lib/widgets/routine_builder/routine_exercise_card.dart:731"
     ],
+    "Run it as your program": [
+      "lib/widgets/routine_share_sheets.dart:840"
+    ],
     "Running since {0}": [
       "lib/widgets/program_sheets.dart:407"
     ],
@@ -4099,7 +4118,7 @@
       "lib/screens/home_screen.dart:234"
     ],
     "Saved \"{0}\".": [
-      "lib/screens/routines_screen.dart:1218"
+      "lib/screens/routines_screen.dart:1227"
     ],
     "Saved as routine “{0}”": [
       "lib/screens/workout_summary_screen.dart:1103",
@@ -4167,10 +4186,13 @@
       "lib/widgets/main_drawer.dart:157"
     ],
     "Send it as a message or a file. The person who gets it adds it in {0} from Settings › Data › Add a shared routine.": [
-      "lib/widgets/routine_share_sheets.dart:136"
+      "lib/widgets/routine_share_sheets.dart:150"
+    ],
+    "Send its days as one message or as files. The person who gets them adds them in {0} from Settings › Data › Add a shared routine, and can run them as a program of their own.": [
+      "lib/widgets/routine_share_sheets.dart:365"
     ],
     "Send its routines as one message or as files. The person who gets them adds them in {0} from Settings › Data › Add a shared routine, into a folder called {1}.": [
-      "lib/widgets/routine_share_sheets.dart:316"
+      "lib/widgets/routine_share_sheets.dart:366"
     ],
     "Send link": [
       "lib/screens/account_screen.dart:842"
@@ -4271,23 +4293,26 @@
       "lib/widgets/main_drawer.dart:144"
     ],
     "Share": [
-      "lib/screens/routines_screen.dart:1137",
-      "lib/screens/routines_screen.dart:1300"
+      "lib/screens/routines_screen.dart:1141",
+      "lib/screens/routines_screen.dart:1190",
+      "lib/screens/routines_screen.dart:1309"
     ],
     "Share as a message": [
-      "lib/widgets/routine_share_sheets.dart:169",
-      "lib/widgets/routine_share_sheets.dart:356"
+      "lib/widgets/routine_share_sheets.dart:183",
+      "lib/widgets/routine_share_sheets.dart:406",
+      "lib/widgets/routine_share_sheets.dart:494"
     ],
     "Share of your body weight": [
       "lib/screens/exercise_detail_screen.dart:1660"
     ],
     "Share {0}": [
-      "lib/widgets/routine_share_sheets.dart:133",
-      "lib/widgets/routine_share_sheets.dart:310"
+      "lib/widgets/routine_share_sheets.dart:147",
+      "lib/widgets/routine_share_sheets.dart:358",
+      "lib/widgets/routine_share_sheets.dart:476"
     ],
     "Shared routine": [
       "lib/screens/routines_screen.dart:103",
-      "lib/widgets/routine_share_sheets.dart:617"
+      "lib/widgets/routine_share_sheets.dart:774"
     ],
     "Short of the reps {0} in a row, already at the lightest. Same weight.": [
       "lib/widgets/suggestion_chip.dart:370"
@@ -4434,7 +4459,7 @@
       "lib/screens/onboarding/plan_preview_page.dart:352"
     ],
     "Start again": [
-      "lib/screens/routines_screen.dart:1190",
+      "lib/screens/routines_screen.dart:1199",
       "lib/widgets/program_sheets.dart:144"
     ],
     "Start plan": [
@@ -4456,7 +4481,7 @@
       "lib/widgets/suggestion_chip.dart:210"
     ],
     "Start workout": [
-      "lib/screens/routines_screen.dart:1334",
+      "lib/screens/routines_screen.dart:1343",
       "lib/screens/home_screen.dart:386"
     ],
     "Start {0}": [
@@ -4752,15 +4777,15 @@
       "lib/screens/account_screen.dart:1752"
     ],
     "They fill in their own weights.": [
-      "lib/widgets/routine_share_sheets.dart:150",
-      "lib/widgets/routine_share_sheets.dart:337"
+      "lib/widgets/routine_share_sheets.dart:164",
+      "lib/widgets/routine_share_sheets.dart:387"
     ],
     "They move into the program, as its next days.": [
       "lib/screens/program_editor_screen.dart:691"
     ],
     "They start from your weights.": [
-      "lib/widgets/routine_share_sheets.dart:150",
-      "lib/widgets/routine_share_sheets.dart:337"
+      "lib/widgets/routine_share_sheets.dart:164",
+      "lib/widgets/routine_share_sheets.dart:387"
     ],
     "They were backed up to a different account. Choose what happens to them before {0} backs up this phone.": [
       "lib/widgets/sync_widgets.dart:421"
@@ -4787,7 +4812,7 @@
       "lib/screens/exercise_detail_screen.dart:141"
     ],
     "This file isn't a shared routine.": [
-      "lib/widgets/routine_share_sheets.dart:477"
+      "lib/widgets/routine_share_sheets.dart:612"
     ],
     "This is how the end of a rest sounds: {0}.": [
       "lib/services/rest_alert_service.dart:542"
@@ -5534,7 +5559,7 @@
       "lib/widgets/suggestion_chip.dart:351"
     ],
     "Your folder of that name.": [
-      "lib/widgets/routine_share_sheets.dart:685"
+      "lib/widgets/routine_share_sheets.dart:856"
     ],
     "Your goals": [
       "lib/screens/trends_screen.dart:1312"
@@ -5773,7 +5798,7 @@
       "lib/screens/training_settings_screen.dart:292"
     ],
     "no rest": [
-      "lib/services/routine_share.dart:112"
+      "lib/services/routine_share.dart:113"
     ],
     "no sets in the last 4 weeks": [
       "lib/widgets/level_up_card.dart:68"
@@ -5921,7 +5946,7 @@
       "lib/widgets/swap_sheet.dart:109"
     ],
     "with weights": [
-      "lib/widgets/routine_share_sheets.dart:394"
+      "lib/widgets/routine_share_sheets.dart:508"
     ],
     "with {0} added": [
       "lib/utils/set_format.dart:91"
@@ -6074,6 +6099,9 @@
     "{0} is in your routines. Up next: {1}.": [
       "lib/widgets/program_sheets.dart:96"
     ],
+    "{0} is one of {1}'s advanced programs, so its days don't go as routines. Send a note telling them where to start it.": [
+      "lib/widgets/routine_share_sheets.dart:482"
+    ],
     "{0} is part of Pro": [
       "lib/screens/pro_screen.dart:457"
     ],
@@ -6156,8 +6184,8 @@
       "lib/widgets/opened_file_handler.dart:94"
     ],
     "{0} options": [
-      "lib/screens/routines_screen.dart:1122",
-      "lib/screens/routines_screen.dart:1165"
+      "lib/screens/routines_screen.dart:1126",
+      "lib/screens/routines_screen.dart:1172"
     ],
     "{0} or more": [
       "lib/widgets/routine_builder/routine_exercise_card.dart:1221"
@@ -6225,7 +6253,7 @@
       "lib/widgets/routine_builder/routine_exercise_card.dart:1426"
     ],
     "{0} to add": [
-      "lib/widgets/routine_share_sheets.dart:393"
+      "lib/widgets/routine_share_sheets.dart:507"
     ],
     "{0} training max": [
       "lib/widgets/program_sheets.dart:525"
@@ -6403,6 +6431,9 @@
     "{0}, will back up when online": [
       "lib/widgets/sync_widgets.dart:67"
     ],
+    "{0}, with Up next following its days.": [
+      "lib/widgets/routine_share_sheets.dart:843"
+    ],
     "{0}, with an RPE on {1}% of your sets.": [
       "lib/widgets/level_up_card.dart:40"
     ],
@@ -6503,7 +6534,7 @@
       "lib/services/export/workout_csv.dart:264"
     ],
     "{0}{1} of {2}{3}, {4}": [
-      "lib/services/routine_share.dart:120"
+      "lib/services/routine_share.dart:121"
     ],
     "{0}{1}% vs last time": [
       "lib/screens/workout_summary_screen.dart:631"

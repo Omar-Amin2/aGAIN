@@ -13,6 +13,7 @@ import '../config/timed_sets.dart';
 import '../models/exercise.dart';
 import '../models/exercise_tracking.dart';
 import '../models/experience_level.dart';
+import '../models/program.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
 import '../models/set_plan.dart';
@@ -131,6 +132,40 @@ class SharedExercise {
   }
 }
 
+/// The program a shared routine is a day of (a program's ⋯ › Share, owner
+/// 13 Oct): whoever adds the routines can make them a program of their own
+/// with [name], day [day] (0-based) of it, for [daysPerWeek] days a week
+/// when the sharer said.
+class SharedProgramDay {
+  const SharedProgramDay({required this.name, required this.day, this.daysPerWeek});
+
+  final String name;
+  final int day;
+  final int? daysPerWeek;
+
+  Map<String, Object?> toJson() => {
+        'name': name,
+        'day': day,
+        if (daysPerWeek != null) 'days_per_week': daysPerWeek,
+      };
+
+  /// [json] when it is a program day this build can use, else null (the
+  /// routine is still added, as a routine of its own).
+  static SharedProgramDay? fromJson(Object? json) {
+    if (json is! Map<String, Object?>) return null;
+    final name = SharedRoutine._text(json['name']);
+    final day = SharedRoutine._int(json['day']);
+    if (name == null || day == null || day < 0 || day >= SharedRoutine.maxRoutines) return null;
+    final perWeek = SharedRoutine._int(json['days_per_week']);
+    return SharedProgramDay(
+      name: name,
+      day: day,
+      daysPerWeek:
+          perWeek != null && perWeek >= 1 && perWeek <= Program.maxDaysPerWeek ? perWeek : null,
+    );
+  }
+}
+
 /// A routine as one person sends it to another (or to their other phone):
 /// the routine-share format.
 ///
@@ -147,7 +182,11 @@ class SharedExercise {
 /// choose to include them: the recipient's own history fills them in.
 class SharedRoutine {
   const SharedRoutine(
-      {required this.name, required this.exercises, this.includesWeights = false, this.folder});
+      {required this.name,
+      required this.exercises,
+      this.includesWeights = false,
+      this.folder,
+      this.program});
 
   final String name;
   final List<SharedExercise> exercises;
@@ -157,6 +196,11 @@ class SharedRoutine {
   /// whoever adds it can file it in a folder of that name. Optional in
   /// either version (a build before folders reads past it).
   final String? folder;
+
+  /// The program it was shared as a day of; optional in either version. A
+  /// program's days also carry its name as [folder], so a build before
+  /// programs could be shared files them in a folder of that name.
+  final SharedProgramDay? program;
 
   static const format = 'workout_tracker_routine';
 
@@ -180,12 +224,14 @@ class SharedRoutine {
   /// [includeWeights].
   /// With [folder], it goes as one of that folder's routines.
   factory SharedRoutine.of(Routine routine, List<RoutineExercise> items,
-      Map<String, Exercise> library, {bool includeWeights = false, String? folder}) {
+      Map<String, Exercise> library,
+      {bool includeWeights = false, String? folder, SharedProgramDay? program}) {
     final sorted = [...items]..sort((a, b) => a.orderInRoutine.compareTo(b.orderInRoutine));
     return SharedRoutine(
       name: routine.name,
       includesWeights: includeWeights,
-      folder: folder,
+      folder: folder ?? program?.name,
+      program: program,
       exercises: [
         for (final i in sorted)
           if (library[i.exerciseId] case final e?)
@@ -224,6 +270,7 @@ class SharedRoutine {
         'name': name,
         'weights': includesWeights,
         if (folder != null) 'folder': folder,
+        if (program != null) 'program': program!.toJson(),
         'exercises': [
           for (final e in exercises)
             {
@@ -289,6 +336,25 @@ class SharedRoutine {
       ],
       '',
       'To add them in ${AppInfo.name}: Settings › Data › Add a shared routine, then paste '
+          'this message.',
+    ];
+    return lines.join('\n');
+  }
+
+  /// A program's days as one message (a program's ⋯ › Share), written as
+  /// [encodeFolderText] writes a folder's: each day keeps its own
+  /// [textPrefix] line, carrying the program it is a day of.
+  static String encodeProgramText(String program, List<SharedRoutine> days, WeightUnit unit) {
+    final lines = [
+      '$program: a program of ${days.length} ${days.length == 1 ? 'day' : 'days'}',
+      for (final r in days) ...[
+        '',
+        r.name,
+        for (final (i, e) in r.exercises.indexed) '${i + 1}. ${e.name}: ${e.describe(unit)}',
+        '$textPrefix${r._payload}.',
+      ],
+      '',
+      'To add it in ${AppInfo.name}: Settings › Data › Add a shared routine, then paste '
           'this message.',
     ];
     return lines.join('\n');
@@ -472,6 +538,7 @@ class SharedRoutine {
       folder: folder is String && FolderNames.problem(folder, const []) == null
           ? FolderNames.clean(folder)
           : null,
+      program: SharedProgramDay.fromJson(json['program']),
       exercises: [for (final e in list) _exercise(e, weights)],
     );
   }
