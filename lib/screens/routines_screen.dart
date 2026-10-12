@@ -14,6 +14,7 @@ import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/routine_sections_store.dart';
 import '../state/routine_store.dart';
+import '../state/tips.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_grouping.dart';
@@ -27,6 +28,7 @@ import '../widgets/program_sheets.dart';
 import '../widgets/routine_actions.dart';
 import '../widgets/routine_folder_sheets.dart';
 import '../widgets/routine_share_sheets.dart';
+import '../widgets/tip_card.dart';
 import 'exercise_library_view.dart';
 import 'program_editor_screen.dart';
 import 'routine_builder_screen.dart';
@@ -648,6 +650,13 @@ class _RoutineListState extends State<_RoutineList> {
 
           final programsFirst = programSections.isNotEmpty;
           final slivers = [
+            // A first-time tip (owner, 11 Oct), once there is a routine to
+            // try it on.
+            if (routines.isNotEmpty)
+              sides(
+                top: AppSpacing.sm,
+                const SliverToBoxAdapter(child: TipSlot(candidates: [Tip.routineMenu])),
+              ),
             ...group(programs: programsFirst, first: true),
             ...group(programs: !programsFirst, first: false),
           ];

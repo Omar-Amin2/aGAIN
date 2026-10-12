@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../services/stats_service.dart';
 import '../state/history_store.dart';
+import '../state/tips.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
 import '../theme/app_palette.dart';
@@ -14,6 +15,7 @@ import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass_nav_bar.dart';
 import '../widgets/history_calendar.dart';
+import '../widgets/tip_card.dart';
 import '../widgets/session_tile.dart';
 import '../widgets/volume_context.dart';
 import 'main_shell.dart';
@@ -113,6 +115,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
               onChanged: (v) => setState(() => _view = v),
             ),
           ),
+          if (period == null)
+            const TipSlot(
+              candidates: [Tip.pastDay],
+              padding: EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, 0),
+            ),
           if (period == null)
             LayoutBuilder(
               // Each day is a 48 dp target: on a 360 dp phone that takes a
