@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
 import '../firebase_options.dart';
+import '../services/crash_reports.dart';
 
 enum CloudStatus { idle, starting, ready, unavailable }
 
@@ -108,5 +109,6 @@ class CloudBootstrap {
     // durable, so Firestore's own offline cache would only hold a second copy
     // of the user's data on the phone (money.md §3.5).
     FirebaseFirestore.instance.settings = const Settings(persistenceEnabled: false);
+    await CrashReports.install();
   }
 }

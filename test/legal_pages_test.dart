@@ -15,7 +15,7 @@ void main() {
     expect(hosting['cleanUrls'], isTrue);
   });
 
-  for (final (link, name) in [(LegalLinks.privacyPolicy, 'privacy'), (LegalLinks.deleteAccount, 'delete-account')]) {
+  for (final (link, name) in [(LegalLinks.privacyPolicy, 'privacy'), (LegalLinks.deleteAccount, 'delete-account'), (LegalLinks.support, 'support')]) {
     test('${link.path} is docs/site/$name.html, with every section of docs/legal/$name.md', () {
       expect(link.path, '/$name');
       final page = File('docs/site/$name.html').readAsStringSync();
@@ -31,4 +31,20 @@ void main() {
       expect(page, contains('name="viewport"'), reason: 'readable on a phone');
     });
   }
+
+  test('the published pages carry no draft notes or placeholders (launch, 12 Oct)', () {
+    for (final name in ['privacy', 'delete-account', 'support']) {
+      final page = File('docs/site/$name.html').readAsStringSync();
+      expect(page, isNot(contains('Draft')), reason: name);
+      expect(page, isNot(contains('CONTACT')), reason: name);
+      expect(page, contains('againapp.support@gmail.com'), reason: name);
+    }
+  });
+
+  test('the privacy policy names crash reports, OTA updates and AI apps', () {
+    final page = File('docs/site/privacy.html').readAsStringSync();
+    expect(page, contains('Crashlytics'));
+    expect(page, contains('Shorebird'));
+    expect(page, contains('AI apps'));
+  });
 }

@@ -1,0 +1,78 @@
+# Store listing: aGAIN (English, launch 12 Oct)
+
+Same text on both stores where the fields match. Omar edits freely; Arabic comes after launch.
+
+## Name (30)
+
+aGAIN: Workout Tracker Gym Log
+
+## Play short description (80) / App Store subtitle (30)
+
+- Play: `Log sets fast, follow proven programs and watch every lift go up. No ads.`
+- App Store subtitle: `Log sets. Follow programs.`
+
+## App Store promotional text (170)
+
+Log a set in one tap, follow a proven program and see why the weight goes up. Free with no
+limits on routines, no ads and no account needed.
+
+## Description (Play full description / App Store description)
+
+aGAIN is a gym log that stays out of your way. Open it, tap the set you just did, and get back to
+lifting.
+
+LOG FAST
+• Weight and reps carry over from last time; one tap logs the set
+• Warm-up, working, drop and failure sets, and left and right sides
+• Rate effort as RPE, RIR or simply Easy / Good / Hard
+• Rest timer on the lock screen, per set or before the next exercise
+• Notes and machine photos, so you remember the seat setting
+
+FOLLOW A PLAN
+• Unlimited routines and your own exercises, next to a library of 866
+• Beginner and intermediate programs that add weight for you, with the "why" behind each step
+• PHUL, 5/3/1 and GZCLP (Pro, free for now)
+• Deloads and calibration when a lift stalls
+
+SEE PROGRESS
+• Charts for every lift with no time limit, PRs and goals
+• Body weight and waist history; more measurements and progress photos (Pro, free for now)
+• Plate math and a warm-up ramp built in
+
+YOUR DATA IS YOURS
+• Works offline with no account
+• Optional backup and sync to your account, and restore onto a new phone
+• Import from Strong or Hevy; export CSV any time
+• Connect an AI app such as Claude or ChatGPT to plan routines for you
+• No ads, ever
+
+Questions: againapp.support@gmail.com
+
+## App Store keywords (100, comma-separated, no spaces)
+
+gym,lifting,weightlifting,strength,training,planner,progressive,overload,rpe,531,routine,fitness
+
+## Category
+
+Health & Fitness (both stores). App Store secondary: Sports.
+
+## URLs
+
+- Privacy: https://workout-tracker-csen1114.web.app/privacy
+- Support: https://workout-tracker-csen1114.web.app/support
+- Account deletion: https://workout-tracker-csen1114.web.app/delete-account
+- Contact email: againapp.support@gmail.com
+
+## Play Data safety (filled 12 Oct)
+
+Collected, none shared, all encrypted in transit:
+- Name, email address, user IDs: optional (account), account management.
+- Health info, fitness info: optional (backup), app functionality.
+- Crash logs, diagnostics, device or other IDs: required (Crashlytics), analytics.
+Account creation: username and password, OAuth. Deletion URL for the account and for partial data.
+
+## Play declarations (filled 12 Oct)
+
+No ads; no sign-in needed to review; target audience 18 and over; no advertising ID; not a
+government app; no financial features; health features: activity and fitness, weight management.
+Content rating: left for Omar (it accepts IARC's terms).

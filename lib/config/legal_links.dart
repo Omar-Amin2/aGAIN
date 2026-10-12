@@ -14,4 +14,7 @@ abstract final class LegalLinks {
   /// `docs/site/delete-account.html`: how to delete the account, in the app
   /// or without it (Play's account-deletion URL).
   static final deleteAccount = Uri.https(host, '/delete-account');
+
+  /// `docs/site/support.html`: the stores' support URL (launch, 12 Oct).
+  static final support = Uri.https(host, '/support');
 }

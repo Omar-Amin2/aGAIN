@@ -2,74 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
 	<string>aGAIN</string>
-	<key>CFBundleExecutable</key>
-	<string>$(EXECUTABLE_NAME)</string>
-	<key>CFBundleIdentifier</key>
-	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-	<key>CFBundleInfoDictionaryVersion</key>
-	<string>6.0</string>
-	<key>CFBundleName</key>
-	<string>workout_tracker</string>
-	<key>CFBundlePackageType</key>
-	<string>APPL</string>
-	<key>CFBundleShortVersionString</key>
-	<string>$(FLUTTER_BUILD_NAME)</string>
-	<key>CFBundleSignature</key>
-	<string>????</string>
-	<key>CFBundleVersion</key>
-	<string>$(FLUTTER_BUILD_NUMBER)</string>
-	<key>LSRequiresIPhoneOS</key>
-	<true/>
-	<key>UILaunchStoryboardName</key>
-	<string>LaunchScreen</string>
-	<key>UIApplicationSceneManifest</key>
-	<dict>
-		<key>UIApplicationSupportsMultipleScenes</key>
-		<false/>
-		<key>UISceneConfigurations</key>
-		<dict>
-			<key>UIWindowSceneSessionRoleApplication</key>
-			<array>
-				<dict>
-					<key>UISceneConfigurationName</key>
-					<string>Default Configuration</string>
-					<key>UISceneDelegateClassName</key>
-					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
-				</dict>
-			</array>
-		</dict>
-	</dict>
-	<key>UISupportedInterfaceOrientations</key>
-	<array>
-		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
-	</array>
-	<key>UISupportedInterfaceOrientations~ipad</key>
-	<array>
-		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationPortraitUpsideDown</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
-	</array>
-	<key>CADisableMinimumFrameDurationOnPhone</key>
-	<true/>
-	<key>NSHealthUpdateUsageDescription</key>
-	<string>Save each workout you finish to Apple Health as strength training, with its start and end time. Only when you switch it on in Settings.</string>
-	<key>NSCameraUsageDescription</key>
-	<string>Take progress photos of yourself, or a photo of a gym machine so you recognise it in a routine. Photos stay in the app, on this device.</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Choose progress photos, or a photo of a gym machine for an exercise. The app keeps its own copy on this device and never changes your library.</string>
-	<key>UIApplicationSupportsIndirectInputEvents</key>
-	<true/>
-	<!-- Shared routines (.wtroutine) and backups (.wtbackup) open in the app
-	     from Files, Mail, Messages and chat apps: AppDelegate.swift's
-	     OpenFileChannel hands them to Dart (lib/services/opened_files.dart).
-	     iOS copies each into Documents/Inbox, which the app empties. -->
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -97,58 +35,20 @@
 			</array>
 		</dict>
 	</array>
-	<key>UTExportedTypeDeclarations</key>
-	<array>
-		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>com.againgym.app.routine</string>
-			<key>UTTypeDescription</key>
-			<string>aGAIN routine</string>
-			<!-- The file is JSON: Quick Look shows it as text. -->
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.json</string>
-			</array>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>wtroutine</string>
-				</array>
-			</dict>
-		</dict>
-		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>com.againgym.app.backup</string>
-			<key>UTTypeDescription</key>
-			<string>aGAIN backup</string>
-			<!-- A zip inside, but not public.zip-archive: Files would offer to
-			     unpack it instead of opening it here. -->
-			<key>UTTypeConformsTo</key>
-			<array>
-				<string>public.data</string>
-			</array>
-			<key>UTTypeTagSpecification</key>
-			<dict>
-				<key>public.filename-extension</key>
-				<array>
-					<string>wtbackup</string>
-				</array>
-			</dict>
-		</dict>
-	</array>
-	<!-- Opened files are copies, not edited where they are. -->
-	<key>LSSupportsOpeningDocumentsInPlace</key>
-	<false/>
-	<!-- Opened files are Dart's to route; Flutter mustn't push a URL as a
-	     route too. -->
-	<key>FlutterDeepLinkingEnabled</key>
-	<false/>
-	<!-- Google sign-in: both values come from GoogleService-Info.plist
-	     (CLIENT_ID and REVERSED_CLIENT_ID). Re-copy them if that file is
-	     regenerated for a different iOS app. -->
-	<key>GIDClientID</key>
-	<string>564199385688-c78sabv14gak22dkf7pifn4p4dlsp6o3.apps.googleusercontent.com</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>workout_tracker</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(FLUTTER_BUILD_NAME)</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -159,8 +59,6 @@
 				<string>com.googleusercontent.apps.564199385688-c78sabv14gak22dkf7pifn4p4dlsp6o3</string>
 			</array>
 		</dict>
-		<!-- A tap on the workout's Live Activity opens its workout:
-		     <APP_BUNDLE_ID>://workout?session=<id> (LiveActivityChannel). -->
 		<dict>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
@@ -172,15 +70,100 @@
 			</array>
 		</dict>
 	</array>
-	<!-- The workout's lock-screen card and Dynamic Island (the RestTimerLive
-	     extension; Settings › Rest timer › Live Activity turns it off). -->
+	<key>CFBundleVersion</key>
+	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>FlutterDeepLinkingEnabled</key>
+	<false/>
+	<key>GIDClientID</key>
+	<string>564199385688-c78sabv14gak22dkf7pifn4p4dlsp6o3.apps.googleusercontent.com</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>Take progress photos of yourself, or a photo of a gym machine so you recognise it in a routine. Photos stay in the app, on this device.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Save each workout you finish to Apple Health as strength training, with its start and end time. Only when you switch it on in Settings.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Choose progress photos, or a photo of a gym machine for an exercise. The app keeps its own copy on this device and never changes your library.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
-	<!-- The card's link scheme, and the App Group Runner shares with
-	     RestTimerLive, both from AppIdentity.xcconfig. -->
-	<key>WTLinkScheme</key>
-	<string>$(APP_BUNDLE_ID)</string>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Default Configuration</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.json</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>aGAIN routine</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.againgym.app.routine</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>wtroutine</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>aGAIN backup</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.againgym.app.backup</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>wtbackup</string>
+				</array>
+			</dict>
+		</dict>
+	</array>
 	<key>WTAppGroup</key>
 	<string>group.$(APP_BUNDLE_ID)</string>
+	<key>WTLinkScheme</key>
+	<string>$(APP_BUNDLE_ID)</string>
 </dict>
 </plist>

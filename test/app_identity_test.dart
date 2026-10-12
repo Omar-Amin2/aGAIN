@@ -61,6 +61,16 @@ void main() {
     expect(found, isEmpty, reason: 'use AppInfo.name');
   });
 
+  test('iOS says the app uses only exempt encryption, so uploads skip the export question', () {
+    final plist = File('ios/Runner/Info.plist').readAsStringSync();
+    expect(plist, matches(RegExp(r'<key>ITSAppUsesNonExemptEncryption</key>\s*<false/>')));
+  });
+
+  test('Android applies the Crashlytics Gradle plugin, so release crashes are symbolicated', () {
+    expect(File('android/app/build.gradle.kts').readAsStringSync(), contains('id("com.google.firebase.crashlytics")'));
+    expect(File('android/settings.gradle.kts').readAsStringSync(), contains('id("com.google.firebase.crashlytics")'));
+  });
+
   test('the icon art is 1024 px, and the opaque one has no alpha', () {
     expect(_png('assets/icon/app_icon.png'), (1024, 1024, 2));
     for (final name in ['app_icon_foreground', 'app_icon_monochrome', 'app_icon_ios_dark']) {

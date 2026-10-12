@@ -81,6 +81,9 @@ dependencies:
   # Sync runs as soon as the network comes back (money.md §3.7), instead of
   # waiting for the next 10-minute run or a trip to the background.
   connectivity_plus: ^7.3.1
+  # Crash reports from store builds (launch, 12 Oct): off in debug, on
+  # once Firebase has started; nothing about workouts is sent.
+  firebase_crashlytics: ^5.4.0
 
 dev_dependencies:
   flutter_test:
