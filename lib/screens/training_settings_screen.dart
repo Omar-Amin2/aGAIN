@@ -12,6 +12,7 @@ import '../config/training_limits.dart';
 import '../data/starter_programs.dart';
 import '../models/experience_level.dart';
 import '../models/feature.dart';
+import '../models/gym_profile.dart';
 import '../services/demo_service.dart';
 import '../services/level_advisor.dart';
 import '../services/program_installer.dart';
@@ -28,9 +29,13 @@ import '../utils/units.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
+import '../widgets/pro_gate.dart';
+import '../widgets/rename_sheet.dart';
 import '../widgets/glass.dart';
 import '../widgets/level_up_card.dart';
 import '../l10n/l10n.dart';
+import 'pro_screen.dart';
+import '../config/pro_features.dart';
 
 /// Opens Training settings (`'/settings/training'`), scrolled to [focus]'s
 /// switch and marking it when one is given: a "Show" link on a hidden
@@ -542,6 +547,11 @@ class _HowYouTrain extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
+          // Pro's gym profiles, once Pro is on sale.
+          if (context.select<ProController, bool>((p) => p.salesOpen)) ...[
+            const _GymsRow(),
+            const SizedBox(height: AppSpacing.md),
+          ],
           Text(tr('Equipment'), style: heading),
           Text(tr('Picks the plans and swaps that fit what you train with.'), style: caption),
           const SizedBox(height: AppSpacing.sm),
@@ -874,6 +884,116 @@ class TrainingSettingsEntry extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Settings › Training › Gyms (Pro's gym profiles): one chip per gym, the
+/// one in use selected. Another gym's chip switches to it; the selected
+/// one renames it or forgets another; "Add a gym" keeps one more. Without
+/// Pro, all but the one in use open Pro. Today's equipment and steps belong
+/// to the gym in use.
+class _GymsRow extends StatelessWidget {
+  const _GymsRow();
+
+  static String? _problem(String raw, List<GymProfile> gyms, {String? except}) {
+    final name = raw.trim();
+    if (name.isEmpty) return tr('Give the gym a name.');
+    if (name.length > GymProfile.maxName) return tr('That name is too long.');
+    if (gyms.any((g) => g.id != except && g.name.toLowerCase() == name.toLowerCase())) {
+      return tr('You have a gym called that.');
+    }
+    return null;
+  }
+
+  Future<void> _add(BuildContext context) async {
+    final training = context.read<TrainingProfile>();
+    if (!context.read<ProController>().isPro) {
+      await ProScreen.push(context, feature: ProFeature.gymProfiles);
+      return;
+    }
+    await showRenameSheet(
+      context,
+      title: tr('Add a gym'),
+      label: tr('Gym name'),
+      initial: '',
+      maxLength: GymProfile.maxName,
+      problem: (raw) => _problem(raw, training.gyms),
+      save: (name) => training.addGym(name, firstName: tr('My gym')),
+      failed: tr('Couldn\'t add the gym. Try again.'),
+    );
+  }
+
+  Future<void> _edit(BuildContext context, GymProfile gym, List<GymProfile> all) async {
+    final training = context.read<TrainingProfile>();
+    final choice = await showAdaptiveChooser<String>(
+      context,
+      title: gym.name,
+      options: [
+        ChooserOption(value: '', label: tr('Rename'), icon: Icons.edit_outlined),
+        for (final g in all)
+          if (g.id != gym.id)
+            ChooserOption(value: g.id, label: tr('Forget {0}', [g.name]), icon: Icons.delete_outline_rounded),
+      ],
+    );
+    if (choice == null || !context.mounted) return;
+    if (choice.isEmpty) {
+      await showRenameSheet(
+        context,
+        title: tr('Rename gym'),
+        label: tr('Gym name'),
+        initial: gym.name,
+        maxLength: GymProfile.maxName,
+        problem: (raw) => _problem(raw, all, except: gym.id),
+        save: (name) => training.renameGym(gym.id, name),
+      );
+    } else {
+      await training.removeGym(choice);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final training = context.watch<TrainingProfile>();
+    final isPro = context.select<ProController, bool>((c) => c.isPro);
+    final gyms = training.gyms;
+    final active = training.activeGymId;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(tr('Gyms'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
+            const SizedBox(width: AppSpacing.sm),
+            const ProBadge(),
+          ],
+        ),
+        Text(tr('Each gym keeps its equipment and weight steps. Switch when you train somewhere else.'),
+            style: TextStyle(color: p.textSecondary, fontSize: 13)),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.xs,
+          children: [
+            if (gyms.isEmpty)
+              GlassChip(label: tr('My gym'), selected: true, onTap: null)
+            else
+              for (final g in gyms)
+                GlassChip(
+                  label: g.name,
+                  selected: g.id == active,
+                  onTap: g.id == active
+                      ? () => _edit(context, g, gyms)
+                      : isPro
+                          ? () => training.switchGym(g.id)
+                          : () => ProScreen.push(context, feature: ProFeature.gymProfiles),
+                ),
+            if (gyms.length < GymProfile.max)
+              GlassChip.action(label: tr('Add a gym'), onTap: () => _add(context)),
+          ],
+        ),
+      ],
     );
   }
 }

@@ -1,6 +1,7 @@
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
 
 import '../config/level_presets.dart';
 import '../config/rest_limits.dart';
@@ -8,6 +9,7 @@ import '../config/training_limits.dart';
 import '../models/exercise.dart';
 import '../models/experience_level.dart';
 import '../models/feature.dart';
+import '../models/gym_profile.dart';
 
 /// How the lifter trains: their experience level, the features it shows
 /// ([isOn]), whether they are past Welcome, the rest defaults for new
@@ -51,6 +53,8 @@ class TrainingProfile extends ChangeNotifier {
   static final _kSuggestOwnRoutines = _k('suggestOwnRoutines');
   static final _kSuggestOwnRoutinesAsked = _k('suggestOwnRoutinesAsked');
   static final _kEffortScale = _k('effortScale');
+  static final _kGyms = _k('gyms');
+  static final _kActiveGym = _k('activeGym');
 
   /// The level-up prompt's state (roadmap §4.10): `training.levelUp.*`.
   static final _levelUpPrefix = _k('levelUp.');
@@ -252,6 +256,86 @@ class TrainingProfile extends ChangeNotifier {
 
   /// Throws [ArgumentError] for a value not in [StepPrefs.machineOptions].
   Future<void> setMachineStepKg(double kg) => _setStep(_kMachineStep, kg, StepPrefs.machineOptions);
+
+  // ---- gym profiles (Pro) -------------------------------------------------------
+
+  /// The lifter's gyms (Pro's gym profiles): empty until a second one is
+  /// added, while the one gym is simply this profile's equipment and steps.
+  /// The active gym's entry is refreshed from them on every switch, so what
+  /// was changed in Settings is what the gym keeps.
+  List<GymProfile> get gyms => GymProfile.listFrom(_prefs.getString(_kGyms));
+
+  /// The gym in use; null while there is only the one.
+  String? get activeGymId {
+    final id = _prefs.getString(_kActiveGym);
+    return gyms.any((g) => g.id == id) ? id : null;
+  }
+
+  /// This profile's equipment and steps, as gym [id] named [name].
+  GymProfile _current(String id, String name) => GymProfile(
+        id: id,
+        name: name,
+        equipment: equipment,
+        dumbbellKg: dumbbellStepKg,
+        machineKg: machineStepKg,
+      );
+
+  /// Keeps another gym named [name] (Pro), with a gym's defaults, and
+  /// switches to it. The first time, today's equipment becomes a gym named
+  /// [firstName]. Returns the new gym's id; throws [StateError] at
+  /// [GymProfile.max].
+  Future<String> addGym(String name, {required String firstName}) async {
+    const uuid = Uuid();
+    final id = uuid.v4();
+    var list = gyms;
+    if (list.isEmpty) list = [_current(uuid.v4(), firstName)];
+    if (list.length >= GymProfile.max) throw StateError('at most ${GymProfile.max} gyms');
+    list = [...list, GymProfile(id: id, name: name.trim())];
+    await _prefs.setString(_kGyms, GymProfile.encodeList(list));
+    await switchGym(id, keepFrom: activeGymId ?? list.first.id);
+    return id;
+  }
+
+  /// Makes gym [id] the one in use: today's equipment and steps are kept
+  /// with the gym in use ([keepFrom], else [activeGymId]), and [id]'s are
+  /// applied.
+  Future<void> switchGym(String id, {String? keepFrom}) async {
+    final list = gyms;
+    final target = list.where((g) => g.id == id).firstOrNull;
+    if (target == null) return;
+    final from = keepFrom ?? activeGymId ?? list.first.id;
+    final kept = [
+      for (final g in list)
+        g.id == from ? g.copyWith(equipment: equipment, dumbbellKg: dumbbellStepKg, machineKg: machineStepKg) : g,
+    ];
+    await _prefs.setString(_kGyms, GymProfile.encodeList(kept));
+    await _prefs.setString(_kActiveGym, id);
+    await _prefs.setString(_kEquipment, target.equipment.name);
+    await _prefs.setDouble(_kDumbbellStep, target.dumbbellKg);
+    await _prefs.setDouble(_kMachineStep, target.machineKg);
+    notifyListeners();
+  }
+
+  /// Renames gym [id].
+  Future<void> renameGym(String id, String name) async {
+    await _prefs.setString(_kGyms,
+        GymProfile.encodeList([for (final g in gyms) g.id == id ? g.copyWith(name: name.trim()) : g]));
+    notifyListeners();
+  }
+
+  /// Forgets gym [id], never the one in use. With one gym left, the list
+  /// goes and that gym is simply this profile's equipment again.
+  Future<void> removeGym(String id) async {
+    if (id == activeGymId) return;
+    final left = [for (final g in gyms) if (g.id != id) g];
+    if (left.length <= 1) {
+      await _prefs.remove(_kGyms);
+      await _prefs.remove(_kActiveGym);
+    } else {
+      await _prefs.setString(_kGyms, GymProfile.encodeList(left));
+    }
+    notifyListeners();
+  }
 
   Future<void> _setStep(String key, double kg, List<double> options) async {
     if (!options.contains(kg)) throw ArgumentError.value(kg, 'kg', 'not one of $options');

@@ -26,7 +26,7 @@ enum ProFeature {
   gymProfiles(
     title: 'Gym profiles',
     summary: 'The equipment of every gym you train at.',
-    points: ['Plates, bars and dumbbell steps for each gym', 'Switch gyms in one tap'],
+    points: ['Equipment and dumbbell and stack steps for each gym', 'Switch gyms in one tap'],
   ),
   themes(
     title: 'Extra looks',
