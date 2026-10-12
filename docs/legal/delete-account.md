@@ -16,7 +16,7 @@ workouts on this phone stay or are erased too.
 
 ## Without the app
 
-Email **omaricoo2004@gmail.com** from the address of your account (or say which Google or Apple account
+Email **againapp.support@gmail.com** from the address of your account (or say which Google or Apple account
 you signed in with) and ask for your account to be deleted. We delete it within 30 days and
 reply when it is done.
 

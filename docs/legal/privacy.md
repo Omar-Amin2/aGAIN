@@ -58,4 +58,4 @@ The app isn't directed at children under 13, and accounts aren't meant for them.
 
 ## Contact
 
-Questions or requests: omaricoo2004@gmail.com.
+Questions or requests: againapp.support@gmail.com.
