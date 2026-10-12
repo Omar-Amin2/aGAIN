@@ -443,14 +443,17 @@ void main() {
       (tester) async {
     final app = await pumpApp(tester);
     await openExercises(tester);
+    // The library's Arabic names (lib/l10n/ar_exercises.dart) are searched too.
     await search(tester, 'ضغط');
+    expect(find.text('No exercises match.'), findsNothing, reason: 'presses, by their Arabic names');
+    await search(tester, 'زتمن');
     expect(find.text('No exercises match.'), findsOneWidget,
         reason: 'not the whole library under "876 exercises"');
-    expect(find.text('Create "ضغط"'), findsOneWidget);
+    expect(find.text('Create "زتمن"'), findsOneWidget);
 
-    await app.library.addCustom(name: 'ضغط صدر', muscleGroup: 'Chest', equipmentType: 'Dumbbell');
-    await search(tester, 'صدر');
+    await app.library.addCustom(name: 'زتمن كيرل', muscleGroup: 'Arms', equipmentType: 'Dumbbell');
+    await search(tester, 'زتمن');
     expect(find.text('1 exercise'), findsOneWidget);
-    expect(find.text('ضغط صدر'), findsOneWidget);
+    expect(find.text('زتمن كيرل'), findsOneWidget);
   });
 }
