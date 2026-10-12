@@ -71,7 +71,7 @@ void main() {
     await pro.start();
     await pro.loadOffers();
     final lifetime = pro.offerFor(ProPlan.lifetime)!;
-    expect(lifetime.priceString, 'EGP 2,499.99');
+    expect(lifetime.priceString, 'EGP 2,999.99');
     expect(await pro.buy(lifetime), isTrue);
     expect(pro.source, ProSource.lifetime);
     expect(pro.notice, ProNotice.purchased);
@@ -361,14 +361,22 @@ void main() {
       expect(EntitlementCache(prefs).read().previewStartedAt, isNull);
     });
 
-    test('the same build opens the preview once a Pro feature ships', () async {
+    test('the same build opens the preview once a Pro feature ships, with a real store', () async {
+      final pro = make(billing: _RealStore(clock: () => now), featuresReady: true);
+      await pro.start();
+      expect(pro.salesOpen, isTrue);
+      expect(await pro.startPreview(), isTrue);
+    });
+
+    test('a release build without a store key keeps sales and the preview closed (13 Oct)',
+        () async {
       final pro = make(
         billing: FakeBilling(clock: () => now, purchasesEnabled: false),
         featuresReady: true,
       );
       await pro.start();
-      expect(pro.salesOpen, isTrue);
-      expect(await pro.startPreview(), isTrue);
+      expect(pro.salesOpen, isFalse, reason: 'nothing could be bought once the preview ends');
+      expect(await pro.startPreview(), isFalse);
     });
   });
 

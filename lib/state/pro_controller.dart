@@ -143,10 +143,10 @@ class ProController extends ChangeNotifier {
   bool get simulatesSales => _billing.simulatesSales;
 
   /// Purchases and the preview are open: in a test store that simulates
-  /// sales (for QA), and otherwise once a Pro feature ships. A release build
-  /// without a store key keeps both closed until then, so the one free
-  /// preview isn't used up on features that don't exist.
-  bool get salesOpen => _billing.simulatesSales || featuresReady;
+  /// sales (for QA), and otherwise once a Pro feature ships and a real store
+  /// sells it. A release build without a store key keeps both closed, so the
+  /// one free preview isn't used up where nothing can be bought after it.
+  bool get salesOpen => _billing.simulatesSales || (featuresReady && !_billing.isTestStore);
 
   bool get canStartPreview => salesOpen && !previewUsed && !hasPurchase;
 

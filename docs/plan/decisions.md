@@ -13106,3 +13106,15 @@ out as routines once Pro is on sale. Tests: `test/screens/program_share_test.dar
   program editor, an exercise, Pro, the free promise and a live workout in Arabic at 390 and 360 dp,
   and fails on any English word left (outside names) or any overflow. `catalog_test.dart` fails on a
   `tr('…')` literal or counted noun without Arabic.
+
+## Pro prices in the app, and sales only with a real store (13 Oct)
+
+- `pricing.dart`: Egypt lifetime EGP 2,999.99, the founders price. `Founders` holds the window:
+  three months from `FOUNDERS_OPENS` (a build-time date, set once both stores sell Pro); the Pro
+  screen shows its last day under Lifetime, never a countdown. After it the list price is $69.99 /
+  EGP 3,999.99 (tiers B and C unchanged until decided). `StoreEntitlement.purchasedAt` (RevenueCat's
+  original purchase date) makes a lifetime bought inside the window a Founder ("Pro for life ·
+  Founder").
+- `ProController.salesOpen` now also needs a real store: a release build without a RevenueCat key
+  (the test store) keeps purchases and the 14-day preview closed even once Pro features ship, since
+  nothing could be bought after the preview. Debug builds still simulate sales for QA.

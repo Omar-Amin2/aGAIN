@@ -211,7 +211,7 @@ void main() {
       current: Offering('prepaid_markets', '', const {}, [
         package(r'$rc_annual', PackageType.annual, 'EGP 299.99', perMonth: 'EGP 25.00'),
         package(r'$rc_monthly', PackageType.monthly, 'EGP 39.99', perMonth: 'EGP 39.99'),
-        package(r'$rc_lifetime', PackageType.lifetime, 'E£2,499.99'),
+        package(r'$rc_lifetime', PackageType.lifetime, 'E£2,999.99'),
         package('yearly_prepaid', PackageType.custom, 'EGP 299.99'),
         package('mystery', PackageType.weekly, 'EGP 9.99'),
       ]),
@@ -223,7 +223,7 @@ void main() {
       ProPlan.lifetime,
       ProPlan.yearlyPrepaid,
     ]);
-    expect(offers[2].priceString, 'E£2,499.99');
+    expect(offers[2].priceString, 'E£2,999.99');
     expect(offers[0].pricePerMonthString, 'EGP 25.00');
     expect(offers[1].pricePerMonthString, isNull);
   });

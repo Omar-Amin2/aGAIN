@@ -12,6 +12,8 @@ analyzer:
     - build/**
     - android/**
     - ios/**
+    # A dev tool with its own pubspec (analyzer package): `cd tool/l10n && dart analyze`.
+    - tool/l10n/**
 include: package:flutter_lints/flutter.yaml
 
 linter:

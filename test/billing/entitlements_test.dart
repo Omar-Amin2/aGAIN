@@ -216,4 +216,19 @@ void main() {
       expect(prefs.getInt(EntitlementCache.kPreviewStartedAt), isNull);
     });
   });
+
+  test('the purchase date goes through the cache, for the Founder badge (13 Oct)', () {
+    final store = StoreEntitlement(
+      source: ProSource.lifetime,
+      verifiedAt: DateTime(2026, 11, 20, 9),
+      productId: 'pro_lifetime',
+      plan: ProPlan.lifetime,
+      purchasedAt: DateTime(2026, 11, 20, 8, 59),
+    );
+    final back = StoreEntitlement.fromJson(store.toJson());
+    expect(back, store);
+    expect(back.purchasedAt, DateTime(2026, 11, 20, 8, 59));
+    final old = Map<String, Object?>.of(store.toJson())..remove('purchasedAt');
+    expect(StoreEntitlement.fromJson(old).purchasedAt, isNull, reason: 'a cache from before reads');
+  });
 }
