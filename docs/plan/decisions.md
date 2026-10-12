@@ -13029,3 +13029,17 @@ from launch on.
   moved features with `ProGate` (never inside the workout, builder, onboarding or History); a
   one-device rule for free sync (signing in on a second phone makes it the backed-up phone, with a
   restore).
+
+## Founders lifetime: a 3-month window (owner, 12 Oct)
+
+- Lifetime launches as a **Founders** offer for 3 months: $49.99 / EGP 2,999.99. Afterwards it
+  rises for good to about $69.99 / EGP 3,999.99 and is never sold below the founders price, so the
+  "never cheaper within 12 months" rule (roadmap §5.2) holds. This replaces roadmap §7's "skip the
+  Founding lifetime offer".
+- The window has a real end date shown in the app (no fake countdowns or "only N left").
+- It starts when **Pro goes on sale on both the App Store and Google Play**, not at the first store
+  release (the app may launch free before Pro is built), and never on one store alone.
+- Founders get every Pro feature now and later (the existing lifetime pledge) and a "Founder" badge
+  on the Pro screen and profile. Monthly and yearly have no window.
+- Note: `lib/config/pricing.dart` still has Egypt lifetime EGP 2,499.99; set it (and the founders
+  window) in the Pro extras phase.
