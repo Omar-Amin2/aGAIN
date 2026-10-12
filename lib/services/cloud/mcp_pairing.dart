@@ -9,9 +9,9 @@ import 'package:http/http.dart' as http;
 /// MCP server (functions/src/mcp), signing in with a pairing code from this
 /// phone. Free, like Ask your AI.
 abstract final class McpConnect {
-  /// On once the server is deployed (docs/plan/manual-steps.md); until then
-  /// Settings leaves the row out, as nothing would answer.
-  static bool enabled = false;
+  /// On since the server was deployed (13 Oct, againgym.web.app/mcp answers
+  /// 401 with its OAuth metadata). Off leaves the row out of Settings.
+  static bool enabled = true;
 
   /// Hosting's origin, which serves the server through firebase.json's
   /// rewrites.

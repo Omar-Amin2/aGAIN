@@ -2403,7 +2403,9 @@ backstop):
 
 ## Launch, 13 Oct: what is left for Omar
 
-- [ ] `firebase deploy --only functions,hosting -P workout-tracker-csen1114` (Blaze is on since 13 Oct).
+- [x] `firebase deploy --only functions,hosting -P workout-tracker-csen1114` (Blaze is on since 13 Oct;
+  deployed 13 Oct, both sites 200, /mcp 401 with OAuth metadata, deleteUserData active; Connect an AI
+  app is on in the app).
   Publishes againgym.web.app and the old workout-tracker-csen1114.web.app (same pages), the AI
   connector (`mcp`) and `deleteUserData`. Then `curl -i -X POST https://againgym.web.app/mcp` → 401.
 - [ ] Firebase console → Authentication → Sign-in method → Apple → Enable (iOS only, no Services ID).

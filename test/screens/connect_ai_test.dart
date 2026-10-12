@@ -1,6 +1,6 @@
 // Settings › Data › Connect an AI app (owner, 12 Oct): the MCP server's
-// address and a pairing code, asked for with the lifter's ID token. Hidden
-// until the server is deployed (McpConnect.enabled).
+// address and a pairing code, asked for with the lifter's ID token. On since
+// the server was deployed (13 Oct); McpConnect.enabled can hide it.
 import 'dart:convert';
 import 'dart:io';
 
@@ -16,7 +16,7 @@ import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import '../support/harness.dart';
 
 void main() {
-  tearDown(() => McpConnect.enabled = false);
+  tearDown(() => McpConnect.enabled = true);
 
   Future<void> openData(WidgetTester tester) async {
     Navigator.of(tester.element(find.byType(GlassNavBar)))
@@ -35,7 +35,10 @@ void main() {
     return app;
   }
 
-  testWidgets('hidden until the server is deployed', (tester) async {
+  test('on, now that the server is deployed (13 Oct)', () => expect(McpConnect.enabled, isTrue));
+
+  testWidgets('hidden when switched off', (tester) async {
+    McpConnect.enabled = false;
     await pumpApp(tester);
     await openData(tester);
     expect(find.text(kConnectAiLabel), findsNothing);
