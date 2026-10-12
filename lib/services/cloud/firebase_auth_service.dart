@@ -182,6 +182,9 @@ class FirebaseAuthService implements AuthService {
   });
 
   @override
+  Future<String?> idToken() => _guard(() async => _auth.currentUser?.getIdToken());
+
+  @override
   Future<void> signOut() => _guard(() async {
     _clearPending();
     _lastAuthAt = null;

@@ -2355,3 +2355,26 @@ Before a v7 build reaches anyone with an account (Omar runs these; nothing was d
 - [ ] **Owner's phone:** this build is schema v7. The upgrade from v6 keeps everything (tested
   from every earlier version), but take a backup file (Settings › Back up and restore) before
   installing it.
+
+## Connect an AI app: the MCP server (ux3, 12 Oct)
+
+Built and tested locally (functions/src/mcp, 9 server tests, the app's sync engine reading what it
+writes); nothing is deployed. Omar runs these when he wants it live (Blaze plan, like the deletion
+backstop):
+- [ ] `cd functions && npm install && npm test` (there is no lockfile yet, so `npm ci` fails; commit
+  the `package-lock.json` this makes). `npm run build` copies the app's exercise library into
+  `functions/data/` and compiles.
+- [ ] `firebase deploy --only functions:mcp,hosting -P workout-tracker-csen1114`. Hosting carries the
+  rewrites that put `/mcp`, `/oauth/…` and `/.well-known/oauth-…` on
+  https://workout-tracker-csen1114.web.app (OAuth discovery needs them at the site's root). The
+  hosting deploy also publishes the legal pages, so do the `CONTACT_EMAIL` step above first.
+- [ ] Check: `curl -i -X POST https://workout-tracker-csen1114.web.app/mcp` answers 401 with a
+  `WWW-Authenticate: Bearer resource_metadata=…` header.
+- [ ] In the app, set `McpConnect.enabled = true` (lib/services/cloud/mcp_pairing.dart) so Settings ›
+  Data shows Connect an AI app, and build.
+- [ ] Try it: in Claude (Settings › Connectors › Add custom connector) or ChatGPT (Settings ›
+  Connectors, developer mode) add `https://workout-tracker-csen1114.web.app/mcp`; on the page it
+  opens, type the code from the app's Connect an AI app › Get a code. Ask it to "plan a 3-day
+  push/pull/legs in a folder"; sync the phone and see the routines.
+- Locally, before deploying: `cd functions && npm run mcp:dev` serves it in memory on
+  http://localhost:8787/mcp and prints a pairing code (for the MCP Inspector or Claude Code).

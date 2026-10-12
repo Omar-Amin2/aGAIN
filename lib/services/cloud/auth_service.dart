@@ -181,6 +181,11 @@ abstract class AuthService {
 
   Future<void> signOut();
 
+  /// The signed-in user's Firebase ID token, which the app's own server
+  /// checks (Connect an AI app's pairing code, `McpPairing`); null for a
+  /// guest.
+  Future<String?> idToken();
+
   /// Deletes the signed-in account. Throws [AuthErrorCode.requiresRecentLogin]
   /// when the last sign-in is too old; re-authenticate, then call again.
   /// An account that signs in with Apple has its Apple tokens revoked first

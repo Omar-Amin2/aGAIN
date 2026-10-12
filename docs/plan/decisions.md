@@ -12949,3 +12949,53 @@ Hevy PRO). Chosen: both, the paste flow first; the MCP server is its own entry b
 - Tests: `ai_routine_prompt_test.dart` (5: the list, the prompt's own example reads back, a
   chatty three-day answer, answers without a code block, refusals), `ask_ai_test.dart` (3:
   Create › Ask your AI end to end with a faked clipboard, nothing to paste, Settings › Data).
+
+## Connect an AI app: an MCP server of our own (owner, 12 Oct)
+
+The second half of "connect their AI to the app": a remote MCP server (Streamable HTTP), so Claude,
+ChatGPT or any MCP client reads and writes the lifter's routines directly. Free (Hevy's equivalent
+needs Hevy PRO for its API key). Built and tested, not deployed (manual-steps.md).
+
+- **Where:** a Cloud Function, `mcp` (functions/src/mcp, europe-west1), served from Hosting's origin
+  by rewrites, because OAuth discovery looks for `/.well-known/oauth-authorization-server` at the
+  issuer's root. The MCP logic is plain TypeScript over a small `Store` interface (Firestore in the
+  function, a map in tests and `npm run mcp:dev`), so it runs and is tested with Node alone.
+- **No new dependencies.** The official MCP SDK was not used: the stateless subset needed
+  (initialize, ping, tools/list, tools/call, notifications; JSON responses, no SSE, no session id,
+  which the spec allows) is about 100 lines, and the SDK brings an HTTP framework and a schema
+  library into a function that otherwise needs firebase-admin only. Protocol versions 2025-06-18,
+  2025-03-26 and 2024-11-05. TypeScript now imports `.ts` paths (rewritten to `.js` on build) and
+  allows only erasable syntax, so Node's type stripping runs the sources in tests.
+- **Sign-in is a pairing code from the app**, not a web login: the authorization page asks for the
+  8-character code from Settings › Data › Connect an AI app › Get a code, which the app gets with
+  the lifter's Firebase ID token (`POST /oauth/pair`, `AuthService.idToken`). So Apple, Google and
+  email accounts all work with no Firebase web app, and no Sign in with Apple web setup. Codes are
+  single use, 10 minutes, from 31 unambiguous characters (31⁸ ≈ 8.5 × 10¹¹).
+- **OAuth 2.1 as MCP asks:** protected-resource metadata (RFC 9728) naming the server as its own
+  authorization server (RFC 8414), dynamic client registration (RFC 7591, public clients;
+  redirects must be https, loopback http or an app scheme, never javascript:/data:/file:), PKCE
+  S256 required, access tokens of 1 hour, refresh tokens of 30 days rotated on use. Only SHA-256
+  hashes of codes and tokens are stored, in top-level `mcp_*` collections the rules let no app
+  read. Deleting the Auth user revokes them all (the `deleteUserData` trigger).
+- **It writes as one more device of the account** (device id `mcp`), to the sync contract: each
+  document stamped with a hybrid-clock `updatedAt` past the version it replaces, the server's
+  `serverUpdatedAt`, `deleted: false`, written with the fields it names merged (fields a newer
+  app wrote stay), in a transaction, and the account head's `lastWriteAt` moved so phones pull.
+  The Admin SDK skips the rules, so the code writes only under the token's `users/{uid}` and is
+  tested against the rules' `stamped` contract; `test/fixtures/mcp_routine.json` is exactly what
+  it writes, and `mcp_documents_test.dart` has the phone's own sync engine pull it: the routine
+  lands whole (folder, ranges, warm-ups, supersets), its new exercise as the lifter's own, and the
+  phone can edit it after.
+- **Backup must be on** (the head's consent given): with it off the phones have erased the cloud
+  copy and nothing may go there. Every tool and the pairing check it.
+- **Tools:** `search_exercises` (the bundled 876 and the lifter's own; plain names before the
+  library's "- With …" variants), `list_routines`, `get_routine`, `create_routine` (at the top of
+  the list; a name the app lacks becomes the lifter's own exercise, made once), `update_routine`
+  (name, folder, or the whole exercise list; items keep their ids by exercise, keeping a set plan
+  only while sets and reps are the same), `list_recent_workouts`. Values are held to the phone's
+  CHECKs as Add a shared routine holds them. **Nothing deletes**: tombstones are final, and an AI
+  deleting routines is not worth the risk.
+- **Hidden until deployed:** `McpConnect.enabled` (false) keeps the Settings row out; Omar sets it
+  after the deploy.
+- Follow-ups: a list of connected apps with a Disconnect in the app (today: tokens lapse, and
+  deleting the account revokes them); Arabic for the new strings with the l10n branch.
