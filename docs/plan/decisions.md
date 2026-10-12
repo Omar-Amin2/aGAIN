@@ -12920,3 +12920,32 @@ table logs too.
   at 2.0).
 - Tests: `dock_fold_test.dart` (7), a set table test for the value style; shots in
   `docs/devices/ux3/` (iPhone 17 Pro simulator, dark and light).
+
+## Ask your AI: a chat AI plans routines, pasted in (owner, 12 Oct)
+
+The owner asked for a way for people to "connect their AI to the app to create their workouts
+instead of manually doing it", free (Hevy's API, which every Hevy AI connector uses, needs
+Hevy PRO). Chosen: both, the paste flow first; the MCP server is its own entry below.
+
+- **Routines › Create › Ask your AI** (also Settings › Data): three steps. **Copy the prompt**
+  (`AiRoutinePrompt`), paste it into any chat AI and say what you want; it asks about anything
+  missing (goal, days, time, equipment, injuries) and answers with one JSON code block in the
+  routine-share format. **Paste the answer** opens Add a shared routine on it, which shows
+  every routine (exercises on this phone or new) before Add. No account, key or server.
+- **The prompt** (about 3.4k characters) gives the format with an example (a folder, a range,
+  warm-ups, a timed hold), the rules (reps and reps_max, rest 0 or 15–900 s, holds and cardio,
+  supersets, RPE, weights left out so history fills them), the muscle and equipment values,
+  and the exercises to use by exact name, by muscle: the 10 core ones, the starter plans' 44,
+  the lifter's own and those in their routines. The whole library (866) would be ~43k
+  characters; any other name still matches when the importer is sure, else it is added as the
+  lifter's own (shown as "New exercise" before Add). It names the lifter's level and unit,
+  and asks the AI to talk in the lifter's language but keep the format.
+- **The reader is forgiving** (`SharedRoutine.decodeAll` without a `wtr1:` line): the whole
+  text as JSON, else each code block, else each balanced `{…}`/`[…]` among other words that
+  parses; one routine, a list, or `{"format", "version", "folder", "routines": [...]}` whose
+  routines take the outer format, version, folder and weights. A routine with no "format" or
+  "version" reads as this version's (another format is still refused); numbers written as
+  text ("3"), reps as "8-12" / "8–12" / "8 to 12", and a hold without reps are read.
+- Tests: `ai_routine_prompt_test.dart` (5: the list, the prompt's own example reads back, a
+  chatty three-day answer, answers without a code block, refusals), `ask_ai_test.dart` (3:
+  Create › Ask your AI end to end with a faked clipboard, nothing to paste, Settings › Data).
