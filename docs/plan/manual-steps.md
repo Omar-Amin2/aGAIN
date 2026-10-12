@@ -2396,3 +2396,7 @@ backstop):
   re-download google-services.json, or Google sign-in fails in store builds.
 - [ ] **Your own phone**: the new id installs as a new app next to the old one. Move your workouts
   with Settings › Data › Back up to a file in the old app, then restore it in aGAIN.
+- [x] **Store records created (12 Oct):** App Store Connect app id `6822027386` (Motomart/Masareefy
+  team, SKU againgym-ios, bundle `com.againgym.app`; bundle ids registered through the API key:
+  `26N4GWA245` app, `T5MRA75R8D` RestTimerLive). Google Play app `4972517986851638927` on the personal
+  account (Omar Ahmed Fawzy), free; Play confirms a closed test is required before production.
