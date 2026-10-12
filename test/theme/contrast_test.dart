@@ -18,7 +18,7 @@ import 'package:workout_tracker/widgets/session/set_table.dart';
 import '../support/contrast.dart';
 
 void main() {
-  for (final p in [...AppPalettes.all, ...AppPalettes.chalk]) {
+  for (final p in [...AppPalettes.all, ...AppPalettes.chalk, ...AppPalettes.pro, ...AppPalettes.proChalk]) {
     group('${p.name} ${p.brightness.name} palette', () {
       final text = {
         'textPrimary': p.textPrimary,
@@ -204,7 +204,7 @@ void main() {
 
   test('each preset has a Chalk variant with its id, and unknown ids fall back to Competition',
       () {
-    for (final dark in AppPalettes.all) {
+    for (final dark in [...AppPalettes.all, ...AppPalettes.pro]) {
       final light = AppPalettes.resolve(dark.id, Brightness.light);
       expect(light.id, dark.id);
       expect(light.name, dark.name, reason: 'the swatch keeps its name');
@@ -216,7 +216,7 @@ void main() {
   });
 
   test('on chalk the white 5 kg plate becomes steel, readable as a tag and rim', () {
-    for (final p in AppPalettes.chalk) {
+    for (final p in [...AppPalettes.chalk, ...AppPalettes.proChalk]) {
       final arms = p.muscle(MuscleGroups.arms);
       expect(arms, isNot(PlateColors.white));
       expect(contrast(arms, surfaces(p)['card']!), greaterThanOrEqualTo(4.5));

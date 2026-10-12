@@ -30,8 +30,9 @@ enum ProFeature {
   ),
   themes(
     title: 'Extra looks',
-    summary: 'More themes and alternative app icons.',
-    points: ['Extra colour themes', 'Alternative app icons'],
+    summary: 'More colour themes, in light and dark.',
+    // Alternative app icons come once the app's own icon is final.
+    points: ['Green plate and Black iron, two more colour themes', 'Each in light and dark'],
   );
 
   const ProFeature({required this.title, required this.summary, required this.points});

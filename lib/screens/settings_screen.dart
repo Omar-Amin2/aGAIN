@@ -6,11 +6,13 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../config/pro_features.dart';
 import '../db/repositories/profile_repository.dart';
 import '../models/body_measurement.dart';
 import '../models/user_profile.dart';
 import '../services/prefill_policy.dart';
 import '../state/body_store.dart';
+import '../state/pro_controller.dart';
 import '../state/settings_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
@@ -26,9 +28,11 @@ import '../widgets/cloud_settings_card.dart';
 import '../widgets/glass.dart';
 import '../widgets/health_settings.dart';
 import '../widgets/measurement_sheet.dart';
+import '../widgets/pro_gate.dart';
 import '../widgets/rest_timer_settings.dart';
 import '../widgets/week_start_setting.dart';
 import 'body_screen.dart';
+import 'pro_screen.dart';
 import 'data_settings.dart';
 import 'tips_screen.dart';
 import 'training_settings_screen.dart';
@@ -81,6 +85,9 @@ class _SettingsBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsController>();
     final brightness = Theme.of(context).brightness;
+    final pro = context.watch<ProController>();
+    // The look on screen: a Pro one only with Pro (AppPalettes.forPro).
+    final shownTheme = AppPalettes.forPro(settings.palette.id, hasPro: pro.isPro);
     return ListView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xxl),
@@ -145,7 +152,7 @@ class _SettingsBody extends StatelessWidget {
                               child: _ThemeSwatch(
                                 // As it looks in the mode on screen now.
                                 palette: AppPalettes.resolve(preset.id, brightness),
-                                selected: preset.id == settings.palette.id,
+                                selected: preset.id == shownTheme,
                                 onTap: () => settings.setPalette(preset),
                               ),
                             ),
@@ -154,6 +161,37 @@ class _SettingsBody extends StatelessWidget {
                           ],
                         ],
                       ),
+                      // Pro's looks, once Pro is on sale (nothing to show a
+                      // dead end for before). Without Pro, a tap opens Pro.
+                      if (pro.salesOpen) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        Row(
+                          children: [
+                            Text(tr('Pro looks'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                            const SizedBox(width: AppSpacing.sm),
+                            const ProBadge(),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        Row(
+                          children: [
+                            for (final preset in AppPalettes.pro) ...[
+                              Expanded(
+                                child: _ThemeSwatch(
+                                  palette: AppPalettes.resolve(preset.id, brightness),
+                                  selected: preset.id == shownTheme,
+                                  onTap: () => pro.isPro
+                                      ? settings.setPalette(preset)
+                                      : ProScreen.push(context, feature: ProFeature.themes),
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                            ],
+                            // The free row's third column, so swatches line up.
+                            const Spacer(),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: AppSpacing.md),
                       Text(
                         tr('Background'),
