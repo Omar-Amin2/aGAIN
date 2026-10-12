@@ -8,7 +8,6 @@ import '../models/set_type.dart';
 import '../models/workout_session.dart';
 import 'pr_service.dart';
 import 'stats/volume_rules.dart';
-import '../l10n/l10n.dart';
 
 /// Pure functions that derive trends, PRs and goal progress from raw history.
 /// Nothing here is persisted — it is recomputed on read.
@@ -116,7 +115,7 @@ class StatsService {
     final map = <String, double>{};
     for (final s in sets) {
       if (!s.setType.countsForVolume) continue;
-      final group = exercises[s.exerciseId]?.muscleGroup ?? tr('Other');
+      final group = exercises[s.exerciseId]?.muscleGroup ?? 'Other';
       map[group] = (map[group] ?? 0) + rules.setVolumeKg(s, on: sessionDates[s.sessionId]);
     }
     final list = map.entries.toList()
