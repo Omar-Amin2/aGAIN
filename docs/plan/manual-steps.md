@@ -2408,11 +2408,12 @@ backstop):
   app is on in the app).
   Publishes againgym.web.app and the old workout-tracker-csen1114.web.app (same pages), the AI
   connector (`mcp`) and `deleteUserData`. Then `curl -i -X POST https://againgym.web.app/mcp` → 401.
-- [ ] Firebase console → Authentication → Sign-in method → Apple → Enable (iOS only, no Services ID).
-- [ ] Firebase → Project settings → General: display name and public-facing name "aGAIN".
+- [x] Firebase console → Authentication → Sign-in method → Apple → Enable (13 Oct) (iOS only, no Services ID).
+- [x] Firebase → Project settings → General: display name and public-facing name "aGAIN" (13 Oct).
 - [ ] `~/.shorebird/bin/shorebird login`, then Claude runs `shorebird init` and the 1.0.0 (2) releases.
 - [ ] Play → App content → Content ratings (accepts IARC's terms).
 - [ ] App Store Connect → App Privacy → Publish (filled 13 Oct; the button attests the answers).
-- [ ] App Review contact (name, phone, email) and the copyright line.
+- [x] App Review contact (Omar Amin, +201026944889, omaricoo2004@gmail.com, as Masareefy), notes, copyright "2026 Omar Amin" (13 Oct).
 - [ ] New icon, then screenshots (Play phone, App Store 6.9") and Play's 1024×500 feature graphic.
 - [ ] Play closed test: 12 testers opted in for 14 days, then apply for production.
+- [ ] After build 2 replaces build 1 for testers: `firebase hosting:disable --site workout-tracker-csen1114` (build 1 still links there; the default site can't be deleted).
