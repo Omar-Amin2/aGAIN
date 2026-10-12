@@ -33,7 +33,8 @@ class FakeAccount {
 /// In-memory [AuthService] that behaves like Firebase Auth where the app
 /// cares: email enumeration protection (wrong password and unknown email
 /// look the same; resets succeed for unknown emails), the 6-character
-/// server minimum, Google linking, and recent-login checks for deletion.
+/// server minimum, Google and Apple linking, recent-login checks for
+/// deletion, and Apple's token revocation before an Apple account goes.
 ///
 /// For tests and for any build without Firebase. Failures can be injected
 /// with [failNext], and [hold] keeps calls pending to test busy states.
@@ -47,13 +48,33 @@ class FakeAuthService implements AuthService {
 
   FakeAccount? _current;
   DateTime? _lastAuthAt;
-  String? _pendingGoogleEmail;
+
+  /// The provider (Google or Apple) refused for an email with a password
+  /// account, linked at that account's next password sign-in.
+  (String email, SignInProvider provider)? _pendingLink;
 
   /// What the Google sheet returns: an email, or null if the user cancels.
   String? googleEmail;
 
   /// Name Google reports for a new Google account.
   String? googleName;
+
+  /// What Apple's sheet returns: an email (a private relay address when the
+  /// lifter hides theirs), or null if the user cancels.
+  String? appleEmail;
+
+  /// Name Apple reports for a new Apple account (the first sign-in only).
+  String? appleName;
+
+  /// Whether deleting an Apple account revokes its Apple tokens first, as
+  /// the real service does where Apple sign-in runs (iOS). That needs an
+  /// Apple sign-in from the last few minutes on this install.
+  bool appleRevocation = true;
+
+  /// The last Apple sign-in on this "install" whose code hasn't been used,
+  /// and the accounts whose Apple tokens were revoked at deletion.
+  DateTime? _appleSignInAt;
+  final appleTokensRevoked = <String>[];
 
   /// Account deletion fails with [AuthErrorCode.requiresRecentLogin] until
   /// the next sign-in or re-authentication.
@@ -119,7 +140,10 @@ class FakeAuthService implements AuthService {
   });
 
   @override
-  DateTime? get lastAuthenticatedAt => _lastAuthAt;
+  DateTime? get lastAuthenticatedAt => _revokesApple(_current) ? _appleSignInAt : _lastAuthAt;
+
+  bool _revokesApple(FakeAccount? account) =>
+      appleRevocation && (account?.providers.contains(SignInProvider.apple) ?? false);
 
   @override
   Future<AccountUser> signInWithEmail({required String email, required String password}) =>
@@ -129,10 +153,11 @@ class FakeAuthService implements AuthService {
         if (account == null || account.password == null || account.password != password) {
           throw const AuthFailure(AuthErrorCode.invalidCredentials);
         }
-        if (_pendingGoogleEmail?.toLowerCase() == account.email.toLowerCase()) {
-          account.providers.add(SignInProvider.google);
+        final pending = _pendingLink;
+        if (pending != null && pending.$1.toLowerCase() == account.email.toLowerCase()) {
+          account.providers.add(pending.$2);
         }
-        _pendingGoogleEmail = null;
+        _pendingLink = null;
         return _start(account);
       });
 
@@ -168,22 +193,28 @@ class FakeAuthService implements AuthService {
 
   @override
   Future<AccountUser> signInWithGoogle() => _call('signInWithGoogle', () {
-    final email = _pickGoogle();
+    return _federated(_pickGoogle(), SignInProvider.google, googleName);
+  });
+
+  @override
+  Future<AccountUser> signInWithApple() => _call('signInWithApple', () {
+    final user = _federated(_pickApple(), SignInProvider.apple, appleName);
+    _appleSignInAt = _now();
+    return user;
+  });
+
+  /// A Google or Apple sign-in for [email].
+  AccountUser _federated(String email, SignInProvider provider, String? name) {
     var account = accountFor(email);
-    if (account != null && !account.providers.contains(SignInProvider.google)) {
+    if (account != null && !account.providers.contains(provider)) {
       // Firebase's "one account per email": a password account must sign
-      // in with its password first, then Google gets linked to it.
-      _pendingGoogleEmail = account.email;
+      // in with its password first, then the provider gets linked to it.
+      _pendingLink = (account.email, provider);
       throw AuthFailure(AuthErrorCode.accountExistsWithDifferentCredential, email: account.email);
     }
-    account ??= addAccount(
-      email: email,
-      displayName: googleName,
-      emailVerified: true,
-      providers: {SignInProvider.google},
-    );
+    account ??= addAccount(email: email, displayName: name, emailVerified: true, providers: {provider});
     return _start(account);
-  });
+  }
 
   @override
   Future<void> sendEmailVerification() => _call('sendEmailVerification', () {
@@ -217,10 +248,22 @@ class FakeAuthService implements AuthService {
   });
 
   @override
+  Future<void> reauthenticateWithApple() => _call('reauthenticateWithApple', () {
+    final account = _requireUser();
+    final email = _pickApple();
+    if (email.toLowerCase() != account.email.toLowerCase()) {
+      throw const AuthFailure(AuthErrorCode.userMismatch);
+    }
+    _proved();
+    _appleSignInAt = _now();
+  });
+
+  @override
   Future<void> signOut() => _call('signOut', () {
     _current = null;
     _lastAuthAt = null;
-    _pendingGoogleEmail = null;
+    _appleSignInAt = null;
+    _pendingLink = null;
     _emit();
   });
 
@@ -229,6 +272,16 @@ class FakeAuthService implements AuthService {
     await _call('deleteAccount', () {
       final account = _requireUser();
       if (deleteNeedsRecentLogin) throw const AuthFailure(AuthErrorCode.requiresRecentLogin);
+      if (_revokesApple(account)) {
+        // Like the real service: Apple's tokens are revoked first, with a
+        // code from an Apple sign-in in the last few minutes.
+        final at = _appleSignInAt;
+        _appleSignInAt = null;
+        if (at == null || _now().difference(at) >= const Duration(minutes: 4, seconds: 30)) {
+          throw const AuthFailure(AuthErrorCode.requiresRecentLogin, detail: 'apple code');
+        }
+        appleTokensRevoked.add(account.uid);
+      }
       _accounts.remove(account.email.toLowerCase());
       _current = null;
       _lastAuthAt = null;
@@ -270,6 +323,9 @@ class FakeAuthService implements AuthService {
 
   String _pickGoogle() =>
       googleEmail ?? (throw const AuthFailure(AuthErrorCode.cancelled, detail: 'sheet closed'));
+
+  String _pickApple() =>
+      appleEmail ?? (throw const AuthFailure(AuthErrorCode.cancelled, detail: 'apple sheet closed'));
 
   FakeAccount _requireUser() =>
       _current ?? (throw const AuthFailure(AuthErrorCode.sessionExpired, detail: 'no user'));
@@ -317,5 +373,19 @@ class FakeCloudDataEraser implements CloudDataEraser {
     }
     if (documents > 0) onProgress?.call(documents);
     erasedUids.add(uid);
+  }
+
+  /// Withdrawals recorded in the account, in order.
+  final withdrawals = <(String uid, DateTime at)>[];
+
+  @override
+  Future<void> recordWithdrawal(String uid, DateTime at) async {
+    await Future<void>.delayed(Duration.zero);
+    final failure = _failure;
+    if (failure != null) {
+      _failure = null;
+      throw failure;
+    }
+    withdrawals.add((uid, at));
   }
 }

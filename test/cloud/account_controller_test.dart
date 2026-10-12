@@ -30,7 +30,7 @@ void main() {
   /// local data erased.
   late List<String> steps;
 
-  Future<AccountController> started({bool consent = true}) async {
+  Future<AccountController> started({bool consent = true, bool offersApple = false}) async {
     steps = [];
     auth.onDeleted = () => steps.add('account deleted');
     final c = AccountController(
@@ -41,6 +41,7 @@ void main() {
       clock: () => now,
       stopSync: () async => steps.add('stop sync'),
       eraseLocalData: () async => steps.add('erase local'),
+      offersApple: offersApple,
     );
     addTearDown(c.dispose);
     await c.start();
@@ -170,11 +171,19 @@ void main() {
   });
 
   group('consent', () {
-    test('sign-in waits for the backup agreement', () async {
+    test('creating an account waits for the agreement; signing in to one does not', () async {
       final c = await started(consent: false);
-      expect(await c.signInWithGoogle(), isFalse);
+      expect(await c.createAccount(email: 'new@example.com', password: 'secret123'), isFalse);
       expect(c.error, AccountController.consentRequiredMessage);
       expect(auth.calls, isEmpty);
+
+      // An account that backs up already carries the agreement (the sync
+      // controller reads it); until then backup stays off.
+      auth.googleEmail = 'lee@gmail.com';
+      expect(await c.signInWithGoogle(), isTrue);
+      expect(c.isSignedIn, isTrue);
+      expect(c.hasConsent, isFalse);
+      expect(c.backupEnabled, isFalse);
     });
 
     test('body data is a separate choice, off by default, and dates are kept', () async {
@@ -197,13 +206,14 @@ void main() {
         'cloudAt': first.cloudAt.millisecondsSinceEpoch,
         'bodyDataAt': now.millisecondsSinceEpoch,
         'version': CloudConsent.currentVersion,
+        'changedAt': now.millisecondsSinceEpoch,
       });
 
       await c.setBodyDataConsent(false);
       expect(CloudConsentStore(prefs).read()!.bodyDataAt, isNull);
     });
 
-    test('consent to an older text counts as none', () async {
+    test('consent to an older text counts as none, and says it is outdated', () async {
       SharedPreferences.setMockInitialValues({
         'consent.version': CloudConsent.currentVersion - 1,
         'consent.cloudAt': now.millisecondsSinceEpoch,
@@ -212,6 +222,70 @@ void main() {
       final c = await started(consent: false);
       expect(c.consent, isNotNull);
       expect(c.hasConsent, isFalse);
+      expect(c.consentOutdated, isTrue);
+      await c.recordConsent(bodyData: false);
+      expect(c.consentOutdated, isFalse);
+      expect(c.consent!.cloudAt, now, reason: 'a new agreement, dated now');
+    });
+
+    test('every decision is dated, never before the one it replaces', () async {
+      final c = await started(consent: false);
+      await c.recordConsent(bodyData: false);
+      expect(c.consent!.changedAt, now);
+      // The same answer again changes nothing.
+      now = now.add(const Duration(hours: 1));
+      await c.recordConsent(bodyData: false);
+      expect(c.consent!.changedAt, now.subtract(const Duration(hours: 1)));
+      // The clock moved back: the switch still dates after the last decision.
+      now = now.subtract(const Duration(days: 2));
+      await c.setBodyDataConsent(true);
+      expect(c.consent!.changedAt.isAfter(DateTime(2026, 10, 6, 12)), isTrue);
+    });
+
+    test("another phone's agreement is taken; not while this phone erases or deletes", () async {
+      auth.addAccount(email: 'sam@example.com', password: 'secret123');
+      auth.signInAs('sam@example.com');
+      final c = await started(consent: false);
+      final fromB = CloudConsent(
+        version: CloudConsent.currentVersion,
+        cloudAt: DateTime(2026, 9, 1),
+        bodyDataAt: DateTime(2026, 9, 2),
+      );
+      await c.adoptConsent(fromB);
+      expect(c.consent, fromB);
+      expect(c.backupEnabled, isTrue);
+      expect(CloudConsentStore(prefs).read(), fromB, reason: 'kept for the next launch');
+
+      // An older text is never taken.
+      await c.adoptConsent(CloudConsent(version: CloudConsent.currentVersion - 1, cloudAt: DateTime(2026)));
+      expect(c.consent, fromB);
+
+      // Turning backup off here wins over an agreement read meanwhile.
+      eraser.failNext(AuthErrorCode.network);
+      await c.withdrawConsent();
+      expect(c.cloudErasePending, isTrue);
+      await c.adoptConsent(fromB);
+      expect(c.hasConsent, isFalse);
+    });
+
+    test('backup turned off on another phone ends the agreement here, unless agreed since', () async {
+      auth.addAccount(email: 'sam@example.com', password: 'secret123');
+      auth.signInAs('sam@example.com');
+      final c = await started();
+      final agreedAt = c.consent!.changedAt;
+
+      // A withdrawal from before this phone's agreement changes nothing.
+      await c.consentWithdrawnElsewhere(agreedAt.subtract(const Duration(minutes: 1)));
+      expect(c.hasConsent, isTrue);
+      expect(steps, isEmpty);
+
+      await c.consentWithdrawnElsewhere(agreedAt.add(const Duration(minutes: 1)));
+      expect(c.hasConsent, isFalse);
+      expect(c.backupEnabled, isFalse);
+      expect(CloudConsentStore(prefs).read(), isNull);
+      expect(steps, ['stop sync'], reason: "this phone's sync stops too");
+      expect(c.isSignedIn, isTrue, reason: 'the sign-in and the workouts stay');
+      expect(eraser.erasedUids, isEmpty, reason: 'the other phone erased the cloud copy');
     });
   });
 
@@ -551,7 +625,8 @@ void main() {
       final uid = c.user!.uid;
       expect(c.backupEnabled, isTrue);
       expect(await c.withdrawConsent(), isTrue);
-      expect(steps, ['stop sync', 'erase cloud']);
+      expect(steps, ['stop sync', 'erase cloud', 'record withdrawal']);
+      expect(eraser.withdrawals.single.$1, uid, reason: "so the account's other phones stop too");
       expect(eraser.erasedUids, [uid]);
       expect(c.status, AccountStatus.signedIn);
       expect(c.hasConsent, isFalse);
@@ -590,6 +665,71 @@ void main() {
     });
   });
 
+  group('Sign in with Apple', () {
+    test('a new Apple account signs in; a password account links Apple after its password', () async {
+      final c = await started(offersApple: true);
+      auth.appleEmail = 'x7k2@privaterelay.appleid.com';
+      expect(await c.signInWithApple(), isTrue);
+      expect(c.user!.usesApple, isTrue);
+      expect(c.user!.label, 'x7k2@privaterelay.appleid.com');
+      await c.signOut();
+
+      auth.addAccount(email: 'sam@example.com', password: 'secret123');
+      auth.appleEmail = 'sam@example.com';
+      expect(await c.signInWithApple(), isFalse);
+      expect(c.errorCode, AuthErrorCode.accountExistsWithDifferentCredential);
+      expect(c.error, contains('Apple will be linked'));
+      expect(c.linkEmail, 'sam@example.com');
+      expect(await c.signInWithEmail(email: 'sam@example.com', password: 'secret123'), isTrue);
+      expect(c.user!.usesApple && c.user!.usesPassword, isTrue);
+    });
+
+    test('closing the Apple sheet shows nothing', () async {
+      final c = await started(offersApple: true);
+      auth.appleEmail = null;
+      expect(await c.signInWithApple(), isFalse);
+      expect(c.error, isNull);
+      expect(c.errorCode, AuthErrorCode.cancelled);
+    });
+
+    test('deleting an Apple account asks for Apple first, before any erase, then revokes its tokens', () async {
+      auth.addAccount(email: 'lee@icloud.com', providers: {SignInProvider.apple});
+      auth.signInAs('lee@icloud.com'); // a sign-in from an earlier launch: no Apple code here
+      final c = await started(offersApple: true);
+      expect(c.reauthMethod, ReauthMethod.apple);
+      expect(await c.deleteAccount(), DeleteResult.needsReauth);
+      expect(eraser.erasedUids, isEmpty, reason: 'nothing is erased by an attempt that would stop');
+
+      auth.appleEmail = 'lee@icloud.com';
+      expect(await c.reauthenticateWithApple(), isTrue);
+      expect(await c.deleteAccount(), DeleteResult.deleted);
+      expect(auth.appleTokensRevoked, hasLength(1));
+      expect(steps, ['stop sync', 'erase cloud', 'account deleted']);
+    });
+
+    test('where Apple is not offered, an account with Apple and a password re-authenticates with the password', () async {
+      auth.addAccount(email: 'lee@icloud.com', password: 'secret123', providers: {
+        SignInProvider.apple,
+        SignInProvider.password,
+      });
+      auth.signInAs('lee@icloud.com');
+      final c = await started();
+      expect(c.reauthMethod, ReauthMethod.password);
+      final appleOnly = AccountController(
+        auth: auth,
+        cloudReady: () async => true,
+        eraser: eraser,
+        prefs: prefs,
+      );
+      addTearDown(appleOnly.dispose);
+      auth.addAccount(email: 'kim@icloud.com', providers: {SignInProvider.apple});
+      auth.signInAs('kim@icloud.com');
+      await appleOnly.start();
+      await pumpEventQueue();
+      expect(appleOnly.reauthMethod, ReauthMethod.apple, reason: 'it has no other way in');
+    });
+  });
+
   test('every failure has friendly text; only a closed Google sheet is silent', () {
     for (final code in AuthErrorCode.values) {
       final text = AccountController.messageFor(code, email: 'sam@example.com');
@@ -622,5 +762,11 @@ class _Logged implements CloudDataEraser {
   Future<void> eraseUserData(String uid, {void Function(int deleted)? onProgress}) async {
     await inner.eraseUserData(uid, onProgress: onProgress);
     steps.add('erase cloud');
+  }
+
+  @override
+  Future<void> recordWithdrawal(String uid, DateTime at) async {
+    await inner.recordWithdrawal(uid, at);
+    steps.add('record withdrawal');
   }
 }

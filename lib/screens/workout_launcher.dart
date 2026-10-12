@@ -24,6 +24,7 @@ import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
 import '../state/training_defaults.dart';
 import '../state/training_profile.dart';
+import '../state/workout_hooks.dart';
 import '../utils/units.dart';
 import 'active_session_screen.dart';
 
@@ -56,6 +57,47 @@ typedef _Opened = ({Future<void> closed});
 /// routine) says, wherever it is: Home, Trends' empty states, the first
 /// run (owner feedback, UX round 2: one name for one action).
 const kStartFreeformLabel = 'Start freeform workout';
+
+/// The workout screen up on each navigator, so sync can close it when the
+/// workout continues on (or is deleted by) another phone
+/// ([closeWorkoutScreen]).
+final _shown = Expando<({String sessionId, Route<void> route})>('shownWorkout');
+
+/// Pushes the workout screen on [controller], told [hooks] (sync's
+/// [WorkoutHooks]), and remembers it until it closes or the summary takes
+/// its place.
+_Opened _show(NavigatorState nav, ActiveSessionController controller, WorkoutHooks hooks) {
+  controller.hooks = hooks;
+  final route = adaptiveFullscreenRoute<void>(
+    builder: (_) => ActiveSessionScreen(controller: controller),
+  );
+  final shown = (sessionId: controller.session.id, route: route);
+  _shown[nav] = shown;
+  return (
+    closed: nav.push<void>(route).whenComplete(() {
+      if (identical(_shown[nav], shown)) _shown[nav] = null;
+    }),
+  );
+}
+
+/// Closes the workout screen of [sessionId] if it is up on [nav], with
+/// anything opened over it, without saving or discarding anything (the
+/// sets are in the database). Returns whether it was up.
+bool closeWorkoutScreen(NavigatorState nav, String sessionId) {
+  final shown = _shown[nav];
+  if (shown == null || shown.sessionId != sessionId || !shown.route.isActive) return false;
+  nav.popUntil((r) => r == shown.route);
+  nav.pop();
+  return true;
+}
+
+WorkoutHooks _hooks(BuildContext context) {
+  try {
+    return Provider.of<WorkoutHooks>(context, listen: false);
+  } on ProviderNotFoundException {
+    return WorkoutHooks.none;
+  }
+}
 
 /// Starts a session against [routine] (or freeform when null) and opens the
 /// active-session screen, full screen over the tabs and handed its
@@ -114,6 +156,7 @@ Future<_Opened?> _start(
   // and the workout. What the card will show is read with the rest, so it
   // is there in the screen's first frame.
   final card = _prepareRestCard(context.read<RestPermissionFlow?>());
+  final hooks = _hooks(context);
   try {
     final controller = await ActiveSessionController.start(
       repo: repo,
@@ -140,12 +183,10 @@ Future<_Opened?> _start(
       rests: settings.rest,
       loggedFor: loggedFor,
     );
+    // This phone writes it (money.md §3.6).
+    await hooks.started(controller.session.id);
     await card;
-    return (
-      closed: nav.push<void>(adaptiveFullscreenRoute<void>(
-        builder: (_) => ActiveSessionScreen(controller: controller),
-      )),
-    );
+    return _show(nav, controller, hooks);
   } catch (_) {
     messenger
       ..hideCurrentSnackBar()
@@ -253,13 +294,8 @@ Future<_Opened?> _resume(BuildContext context, NavigatorState nav, WorkoutSessio
   if (live.onScreenId == session.id) return null;
   // Minimised in this run: it is still in memory, rest and all.
   final kept = live.minimised(session.id);
-  if (kept != null) {
-    return (
-      closed: nav.push<void>(adaptiveFullscreenRoute<void>(
-        builder: (_) => ActiveSessionScreen(controller: kept),
-      )),
-    );
-  }
+  final hooks = _hooks(context);
+  if (kept != null) return _show(nav, kept, hooks);
   final settings = context.read<SettingsController>();
   final training = context.read<TrainingProfile>();
   final history = context.read<HistoryStore>();
@@ -320,9 +356,5 @@ Future<_Opened?> _resume(BuildContext context, NavigatorState nav, WorkoutSessio
     restPlan: settings.rest.loadSessionPlan(session.id),
     rests: settings.rest,
   );
-  return (
-    closed: nav.push<void>(adaptiveFullscreenRoute<void>(
-      builder: (_) => ActiveSessionScreen(controller: controller),
-    )),
-  );
+  return _show(nav, controller, hooks);
 }

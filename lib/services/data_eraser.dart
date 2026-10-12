@@ -5,10 +5,15 @@ import 'package:sqflite/sqflite.dart';
 import '../db/database_helper.dart';
 import '../db/library_seed.dart';
 import '../db/schema.dart';
+import '../db/sync_triggers.dart';
 import 'photo_service.dart';
 
 /// One extra piece of "Erase all data".
 typedef EraseStep = Future<void> Function();
+
+/// Runs the whole erase ([erase]) inside something else: sync pauses
+/// around it (`SyncController.pausedWhile`).
+typedef EraseGuard = Future<void> Function(Future<void> Function() erase);
 
 /// Thrown when the database was erased but some later step failed; the
 /// app still restarts empty, and trying again finishes the rest.
@@ -55,6 +60,7 @@ class DataEraser {
 
   final _before = <(String, EraseStep)>[];
   final _after = <(String, EraseStep)>[];
+  final _guards = <EraseGuard>[];
   final _keptPrefixes = <String>{};
 
   /// The built-in steps' names, for error reports.
@@ -77,6 +83,10 @@ class DataEraser {
   void addStep(String name, EraseStep step, {bool beforeDatabase = false}) =>
       (beforeDatabase ? _before : _after).add((name, step));
 
+  /// Runs every later [eraseAll] inside [guard] (the first added is the
+  /// outermost), steps included: sync stops for the whole erase.
+  void addGuard(EraseGuard guard) => _guards.add(guard);
+
   /// Keeps the preferences whose key starts with [prefix] through the
   /// erase: state another part of the app owns about something the erase
   /// leaves alone, such as the account.
@@ -90,6 +100,15 @@ class DataEraser {
   /// if one fails, and the failures are reported together as an
   /// [EraseIncompleteException].
   Future<void> eraseAll() async {
+    var run = _eraseAll;
+    for (final guard in _guards.reversed) {
+      final inner = run;
+      run = () => guard(inner);
+    }
+    await run();
+  }
+
+  Future<void> _eraseAll() async {
     for (final (_, step) in _before) {
       await step();
     }
@@ -129,6 +148,12 @@ class DataEraser {
   /// install starts with. Children go before parents (the registry's
   /// reverse order), so foreign keys never block it. A table outside the
   /// registry is emptied last.
+  ///
+  /// The sync triggers are off meanwhile: deleting with them on would leave
+  /// a tombstone for every row, and the next sync would delete the whole
+  /// account (critic E10). `sync_state`'s one row stays (this install's id
+  /// and its clock, which must never go back); the account it names is the
+  /// sync step's to drop, and the pull starts over.
   Future<void> _eraseDatabase(LibrarySeed library) async {
     final known = [for (final t in Schema.tables.reversed) t.name];
     final present = {
@@ -136,13 +161,20 @@ class DataEraser {
           "AND name NOT LIKE 'sqlite_%' AND name <> 'android_metadata'"))
         r['name'] as String,
     };
-    await _db.transaction((txn) async {
-      for (final table in [...known.where(present.contains), ...present.difference({...known})]) {
-        await txn.delete(table);
-      }
-      final batch = txn.batch();
-      DatabaseHelper.addSeedRows(batch, library);
-      await batch.commit(noResult: true);
-    });
+    await _db.transaction((txn) => SyncTracking.untracked(txn, () async {
+          for (final table in [...known.where(present.contains), ...present.difference({...known})]) {
+            if (table == syncStateTable) continue;
+            await txn.delete(table);
+          }
+          if (present.contains(syncStateTable)) {
+            await txn.update(syncStateTable, {'last_pulled_head': null}, where: 'id = 1');
+          }
+          final batch = txn.batch();
+          DatabaseHelper.addSeedRows(batch, library);
+          await batch.commit(noResult: true);
+        }));
   }
+
+  /// The table the erase empties of nothing but its pull state.
+  static const syncStateTable = 'sync_state';
 }

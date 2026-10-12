@@ -93,7 +93,7 @@ void main() {
       expect(progress.last.fraction, 1.0);
     });
 
-    test('offline: changes stay queued with the attempt counted, then go up', () async {
+    test('offline: changes stay queued, a failed commit counts the attempt, then they go up', () async {
       final s = await a.startSession();
       await a.logSet(s);
       remote.offline = true;
@@ -101,9 +101,13 @@ void main() {
       expect(failed.outcome, SyncOutcome.offline);
       expect(failed.retryAfter, const Duration(seconds: 2));
       expect(failed.pending, 2);
-      expect(a.store.outbox.every((e) => e.attempts == 1 && e.lastError == 'network'), isTrue);
       expect((await a.push()).retryAfter, const Duration(seconds: 4), reason: 'backs off');
+      // The head is read first, so offline stops a push before the commit;
+      // a connection lost during the commit counts against each change.
       remote.offline = false;
+      remote.failNextCommit(SyncErrorKind.network);
+      expect((await a.push()).outcome, SyncOutcome.offline);
+      expect(a.store.outbox.every((e) => e.attempts == 1 && e.lastError == 'network'), isTrue);
       final ok = await a.push();
       expect(ok.outcome, SyncOutcome.synced);
       expect(ok.pending, 0);
@@ -255,7 +259,7 @@ void main() {
       a.account = SyncAccount(uid: uid, consent: bodyConsent);
       await a.store.put(SyncEntity.profile, 'profile', {'heightCm': 180.0});
       await a.push();
-      a.account = SyncAccount(uid: uid, consent: consent);
+      a.account = SyncAccount(uid: uid, consent: bodyOffConsent);
       await a.engine.purgeBodyData(uid);
       expect(remote.doc(uid, 'meta', 'profile'), isNull);
       expect(a.store.record(SyncEntity.profile, 'profile'), isNotNull);

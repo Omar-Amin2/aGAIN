@@ -183,7 +183,7 @@ describe('users/{uid} head document', () => {
 
 describe('synced entities', () => {
   test('the owner can write every synced collection', async () => {
-    for (const col of ['routines', 'sessions', 'sets', 'exercises', 'goals', 'programs', 'meta']) {
+    for (const col of ['routines', 'sessions', 'sets', 'exercises', 'goals', 'programs', 'measurements', 'meta']) {
       await assertSucceeds(setDoc(doc(alice(), `users/alice/${col}/id1`), synced({ name: col })));
       await assertSucceeds(getDoc(doc(alice(), `users/alice/${col}/id1`)));
     }
@@ -344,6 +344,28 @@ describe('sync engine writes', () => {
     engineTombstone(batch, doc(db, 'users/alice/sets/e1'), 2001);
     engineHead(batch, db);
     await assertSucceeds(batch.commit());
+  });
+
+  test('a body measurement (v7) is written, read and erased like the profile', async () => {
+    const db = alice();
+    const batch = writeBatch(db);
+    engineSet(batch, doc(db, 'users/alice/measurements/m1'), {
+      measuredAt: 1790000000000, kind: 'weight', value: 81.5, note: null,
+    }, 1000);
+    engineHead(batch, db);
+    await assertSucceeds(batch.commit());
+    const q = query(
+      collection(db, 'users/alice/measurements'),
+      where('serverUpdatedAt', '>', Timestamp.fromMillis(0)),
+      orderBy('serverUpdatedAt'),
+      orderBy(documentId()),
+    );
+    const snap = await assertSucceeds(getDocs(q));
+    if (snap.size !== 1) throw new Error(`expected 1 measurement, got ${snap.size}`);
+    await assertFails(getDoc(doc(bob(), 'users/alice/measurements/m1')));
+    await assertFails(setDoc(doc(bob(), 'users/alice/measurements/m2'), synced({ kind: 'weight' })));
+    // Withdrawing the body-data consent hard-deletes the collection.
+    await assertSucceeds(deleteDoc(doc(db, 'users/alice/measurements/m1')));
   });
 
   test('one refused document refuses the whole batch', async () => {

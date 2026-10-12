@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../cloud/cloud_bootstrap.dart';
+import '../config/sign_in_config.dart';
 import '../services/cloud/auth_service.dart';
 import '../services/cloud/cloud_consent.dart';
 import '../services/cloud/cloud_data_eraser.dart';
@@ -32,6 +33,7 @@ enum AccountTask {
   emailSignIn,
   emailSignUp,
   google,
+  apple,
   passwordReset,
   verification,
   refresh,
@@ -43,7 +45,7 @@ enum AccountTask {
   withdraw,
 }
 
-enum ReauthMethod { password, google }
+enum ReauthMethod { password, google, apple }
 
 enum DeleteResult {
   deleted,
@@ -75,6 +77,7 @@ class AccountController extends ChangeNotifier {
     DateTime Function()? clock,
     Future<void> Function()? stopSync,
     Future<void> Function()? eraseLocalData,
+    this.offersApple = false,
   }) : _auth = auth,
        _cloudReady = cloudReady,
        _cloudRetry = cloudRetry,
@@ -98,7 +101,13 @@ class AccountController extends ChangeNotifier {
     prefs: prefs,
     stopSync: stopSync,
     eraseLocalData: eraseLocalData,
+    offersApple: SignInConfig.offersApple(defaultTargetPlatform),
   );
+
+  /// Whether this build offers Sign in with Apple here (iOS, with the
+  /// build flag: [SignInConfig]). The screen shows its button only then,
+  /// and an account that uses Apple re-authenticates with it.
+  final bool offersApple;
 
   /// The account this phone's backup belongs to: set at sign-in, cleared
   /// only when the user signs out, deletes the account or turns backup off
@@ -120,7 +129,15 @@ class AccountController extends ChangeNotifier {
   /// ask again a little earlier so the delete doesn't fail half-way.
   static const recentLoginWindow = Duration(minutes: 4);
 
+  /// Creating an account needs the tick first. Signing in doesn't: an
+  /// account that backs up already carries the lifter's agreement, which
+  /// the sync controller reads ([adoptConsent]); otherwise the signed-in
+  /// view asks before anything uploads.
   static const consentRequiredMessage = 'To turn on backup, tick the box to agree first.';
+
+  static const signOutEraseFailedMessage =
+      "You're signed out, but the workouts on this phone couldn't be removed. "
+      'Erase them from Settings › Data if you want them gone.';
 
   static const localEraseFailedMessage =
       "Your account was deleted, but the workouts on this phone couldn't be removed. "
@@ -152,6 +169,7 @@ class AccountController extends ChangeNotifier {
   String? _error;
   AuthErrorCode? _errorCode;
   String? _linkEmail;
+  String? _linkVia;
   CloudConsent? _consent;
   int _erased = 0;
 
@@ -190,25 +208,28 @@ class AccountController extends ChangeNotifier {
   CloudConsent? get consent => _consent;
   bool get hasConsent => _consent?.isCurrent ?? false;
 
+  /// This phone agreed to an older consent text ([CloudConsent.currentVersion]):
+  /// backup pauses until the lifter agrees to the new one, here or on another
+  /// phone of the account (the sync controller then adopts it).
+  bool get consentOutdated => _consent != null && !_consent!.isCurrent;
+
   /// Cloud documents erased so far by a running [deleteAccount].
   int get erasedDocuments => _erased;
 
-  /// Whether deletion can also erase this phone's workouts: only once the
-  /// owner of the sync engine passes `eraseLocalData`. Until then the
-  /// delete sheet doesn't offer it, so it never claims to have done it.
+  /// Whether deletion and sign-out can also erase this phone's workouts:
+  /// only when the owner of the sync engine passes `eraseLocalData`.
+  /// Without it (a screen opened on its own) nothing offers it, so nothing
+  /// claims to have done it.
   bool get canEraseLocalData => _eraseLocalData != null;
 
-  /// Whether this phone's backup uploads anything: only once the owner of
-  /// the sync engine passes `stopSync` (P9's sync controller, with the v7
-  /// store). Until then the sign-in, the consent and Pro work, but no workout
-  /// leaves the phone, and the screens say so instead of promising a backup
-  /// that doesn't run.
-  bool get backupUploads => _stopSync != null;
-
-  /// How the signed-in user proves it's them before deletion.
+  /// How the signed-in user proves it's them before deletion. An account
+  /// that uses Apple signs in with Apple again where Apple is offered: its
+  /// Apple tokens are revoked at deletion, which needs a fresh Apple sign-in.
   ReauthMethod get reauthMethod {
     final u = _user;
+    if (u != null && u.usesApple && offersApple) return ReauthMethod.apple;
     if (u != null && !u.usesPassword && u.usesGoogle) return ReauthMethod.google;
+    if (u != null && !u.usesPassword && u.usesApple) return ReauthMethod.apple;
     return ReauthMethod.password;
   }
 
@@ -255,6 +276,7 @@ class AccountController extends ChangeNotifier {
     if (user != null) {
       _status = AccountStatus.signedIn;
       _linkEmail = null;
+      _linkVia = null;
       if (_accountUid != user.uid) {
         _accountUid = user.uid;
         unawaited(_prefs?.setString(kAccountUid, user.uid));
@@ -323,18 +345,56 @@ class AccountController extends ChangeNotifier {
     final now = _now();
     final old = _consent;
     final current = old != null && old.isCurrent ? old : null;
-    final next = CloudConsent(
+    var next = CloudConsent(
       version: CloudConsent.currentVersion,
       cloudAt: current?.cloudAt ?? now,
       bodyDataAt: bodyData ? (current?.bodyDataAt ?? now) : null,
+      changedAt: now,
     );
     // Agreeing again after a withdrawal whose erase didn't finish: the user
     // wants the backup back, so the erase is no longer wanted.
     if (cloudErasePending) await _setPending(kCloudErasePending, null);
-    if (next == old) return;
+    if (old != null && next.sameTermsAs(old)) return;
+    // A decision is never dated before the one it replaces (a clock moved
+    // back), or another phone would take the older one for the newer.
+    if (old != null && !now.isAfter(old.changedAt)) {
+      next = CloudConsent(
+        version: next.version,
+        cloudAt: next.cloudAt,
+        bodyDataAt: next.bodyDataAt,
+        changedAt: old.changedAt.add(const Duration(milliseconds: 1)),
+      );
+    }
     _consent = next;
     _notify();
     await _consentStore?.save(next);
+  }
+
+  /// Takes the account's agreement, given or changed on another phone of
+  /// the account (money.md §3.9; read from `users/{uid}` by the sync
+  /// controller, `reconcileConsent`). Nothing changes while this phone is
+  /// erasing its cloud copy or deleting the account.
+  Future<void> adoptConsent(CloudConsent consent) async {
+    if (!consent.isCurrent || consent == _consent || !isSignedIn) return;
+    if (cloudErasePending || deletePending || _busy == AccountTask.withdraw || _busy == AccountTask.delete) {
+      return;
+    }
+    _consent = consent;
+    _notify();
+    await _consentStore?.save(consent);
+  }
+
+  /// Backup was turned off on another phone of the account at [at] (its
+  /// cloud copy erased there): this phone stops too and its agreement goes,
+  /// unless the lifter agreed here after that. The workouts stay on the
+  /// phone; agreeing again binds it to the account afresh and uploads them.
+  Future<void> consentWithdrawnElsewhere(DateTime at) async {
+    final c = _consent;
+    if (c == null || c.changedAt.isAfter(at)) return;
+    await _consentStore?.clear();
+    _consent = null;
+    _notify();
+    await _stopSyncQuietly();
   }
 
   /// Turns backup off and erases the cloud copy, keeping the sign-in
@@ -389,6 +449,9 @@ class AccountController extends ChangeNotifier {
     // Stop this phone's sync first, so nothing it sends lands after the erase.
     await _stopSync?.call();
     await _eraser.eraseUserData(uid, onProgress: _progress);
+    // Then tell the account's other phones, which stop instead of filling
+    // the erased copy again.
+    await _eraser.recordWithdrawal(uid, _now());
     await _setPending(kCloudErasePending, null);
   }
 
@@ -406,21 +469,28 @@ class AccountController extends ChangeNotifier {
 
   // ---- sign-in --------------------------------------------------------------
 
+  /// Signing in needs no tick: an account that backs up already carries
+  /// the agreement ([consentRequiredMessage]).
   Future<bool> signInWithEmail({required String email, required String password}) => _signIn(
     AccountTask.emailSignIn,
     () => _auth.signInWithEmail(email: email, password: password),
   );
 
+  /// A new account has no agreement yet, so this one asks first.
   Future<bool> createAccount({required String email, required String password, String? name}) =>
       _signIn(
         AccountTask.emailSignUp,
         () => _auth.signUpWithEmail(email: email, password: password, displayName: name),
+        needsConsent: true,
       );
 
   Future<bool> signInWithGoogle() => _signIn(AccountTask.google, _auth.signInWithGoogle);
 
-  Future<bool> _signIn(AccountTask task, Future<AccountUser> Function() op) {
-    if (!hasConsent) {
+  /// Sign in with Apple ([offersApple]).
+  Future<bool> signInWithApple() => _signIn(AccountTask.apple, _auth.signInWithApple);
+
+  Future<bool> _signIn(AccountTask task, Future<AccountUser> Function() op, {bool needsConsent = false}) {
+    if (needsConsent && !hasConsent) {
       _fail(null, message: consentRequiredMessage);
       return Future.value(false);
     }
@@ -449,8 +519,12 @@ class AccountController extends ChangeNotifier {
     if (fresh != null) _onUser(fresh);
   });
 
-  /// Signs out. Local workouts always stay on the phone.
-  Future<bool> signOut() => _run(AccountTask.signOut, () async {
+  /// Signs out. The workouts stay on the phone (roadmap U18), unless
+  /// [eraseLocalData]: "Remove workouts from this phone", which the screen
+  /// offers only once everything here is in the account (money.md §3.8).
+  /// They go last, once the account is let go of; if that fails, the
+  /// sign-out stands and [error] says the workouts are still here.
+  Future<bool> signOut({bool eraseLocalData = false}) => _run(AccountTask.signOut, () async {
     _leaving = true;
     try {
       // Cancel the engine first, then let go of the account (money.md §3.10).
@@ -461,6 +535,15 @@ class AccountController extends ChangeNotifier {
     } finally {
       _leaving = false;
     }
+    final eraseLocal = _eraseLocalData;
+    if (eraseLocalData && eraseLocal != null) {
+      try {
+        await eraseLocal();
+      } catch (e) {
+        debugPrint('Local data not removed at sign-out: $e');
+        _error = signOutEraseFailedMessage;
+      }
+    }
   });
 
   // ---- deletion -------------------------------------------------------------
@@ -470,6 +553,9 @@ class AccountController extends ChangeNotifier {
 
   Future<bool> reauthenticateWithGoogle() =>
       _run(AccountTask.reauthenticate, _auth.reauthenticateWithGoogle);
+
+  Future<bool> reauthenticateWithApple() =>
+      _run(AccountTask.reauthenticate, _auth.reauthenticateWithApple);
 
   /// Deletes the account (money.md §3.3), in an order that leaves nothing
   /// behind: this phone's sync stops first (so nothing it sends lands after
@@ -615,7 +701,10 @@ class AccountController extends ChangeNotifier {
       await op();
       return true;
     } on AuthFailure catch (f) {
-      if (f.code == AuthErrorCode.accountExistsWithDifferentCredential) _linkEmail = f.email;
+      if (f.code == AuthErrorCode.accountExistsWithDifferentCredential) {
+        _linkEmail = f.email;
+        _linkVia = task == AccountTask.apple ? 'Apple' : 'Google';
+      }
       _fail(f.code, email: f.email, detail: f.detail);
       return false;
     } finally {
@@ -626,10 +715,11 @@ class AccountController extends ChangeNotifier {
 
   void _fail(AuthErrorCode? code, {String? email, String? detail, String? message}) {
     _errorCode = code;
-    _error = message ?? (code == null ? null : messageFor(code, email: email));
+    _error = message ?? (code == null ? null : messageFor(code, email: email, via: _linkVia));
     // Setup problems are worth a log line; a wrong password is not.
     if (code == AuthErrorCode.unknown ||
         code == AuthErrorCode.googleUnavailable ||
+        code == AuthErrorCode.appleUnavailable ||
         code == AuthErrorCode.notAllowed) {
       debugPrint('Account ${code!.name}: $detail');
     }
@@ -648,8 +738,9 @@ class AccountController extends ChangeNotifier {
   }
 
   /// One friendly sentence per failure; null means "show nothing" (the user
-  /// closed the Google sheet themselves).
-  static String? messageFor(AuthErrorCode code, {String? email}) => switch (code) {
+  /// closed the Google or Apple sheet themselves). [via] names the provider
+  /// that gets linked ("Google" unless said).
+  static String? messageFor(AuthErrorCode code, {String? email, String? via}) => switch (code) {
     AuthErrorCode.invalidCredentials =>
       "That email and password don't match. Check them, or reset your password.",
     AuthErrorCode.emailInUse => 'An account with this email already exists. Sign in instead.',
@@ -662,12 +753,14 @@ class AccountController extends ChangeNotifier {
     AuthErrorCode.requiresRecentLogin => "For your security, confirm it's you first.",
     AuthErrorCode.accountExistsWithDifferentCredential =>
       '${email ?? 'This email'} already has an account with a password. Sign in with '
-          'your password and Google will be linked to it.',
+          'your password and ${via ?? 'Google'} will be linked to it.',
     AuthErrorCode.credentialInUse => 'That Google account is linked to a different account.',
     AuthErrorCode.userMismatch => "That's a different account. Use the one you're signed in with.",
     AuthErrorCode.notAllowed => "This way of signing in isn't available. Try another one.",
     AuthErrorCode.googleUnavailable =>
       "Google sign-in isn't available on this device. Use email instead.",
+    AuthErrorCode.appleUnavailable =>
+      "Sign in with Apple isn't available on this device. Use email instead.",
     AuthErrorCode.sessionExpired => 'Your sign-in has expired. Sign in again.',
     AuthErrorCode.cloudUnavailable =>
       "Backup can't start right now. Your workouts are safe on this phone.",

@@ -1,0 +1,533 @@
+import 'dart:async';
+
+import 'package:clock/clock.dart';
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+
+import '../screens/account_screen.dart';
+import '../screens/workout_launcher.dart';
+import '../services/cloud/sync_models.dart';
+import '../state/account_controller.dart';
+import '../state/live_workout.dart';
+import '../state/sync_controller.dart';
+import '../theme/app_palette.dart';
+import '../theme/app_theme.dart';
+import '../utils/units.dart';
+import 'buttons.dart';
+import 'common.dart';
+import 'glass.dart';
+
+/// The app's sync controller, or null where none is provided (a screen
+/// pumped on its own in a test).
+SyncController? maybeSync(BuildContext context, {bool listen = true}) {
+  try {
+    return Provider.of<SyncController>(context, listen: listen);
+  } on ProviderNotFoundException {
+    return null;
+  }
+}
+
+/// The backup status line (money.md §3.7): Settings' Back up & sync row and
+/// the account screen. "Backed up · just now", "12 changes waiting, will
+/// back up when online", "Backup paused: sign in again".
+String syncStatusLine(SyncController sync, {DateTime? now}) {
+  final at = now ?? clock.now();
+  final waiting = sync.pending == 0 ? null : '${plural(sync.pending, 'change')} waiting';
+  switch (sync.status) {
+    case BackupStatus.off:
+      return 'Backup is off';
+    case BackupStatus.needsSignIn:
+      return 'Backup paused: sign in again';
+    case BackupStatus.needsChoice:
+      return "Backup paused: choose what happens to this phone's workouts";
+    case BackupStatus.held:
+      return 'Backup paused for a moment';
+    case BackupStatus.syncing:
+      final p = sync.progress;
+      if (p != null && p.phase == SyncPhase.downloading && sync.firstSyncPending) {
+        return 'Downloading your workouts… ${_count(p.done)}';
+      }
+      if (p != null && p.phase == SyncPhase.uploading && (p.total ?? 0) > 1) {
+        return 'Backing up ${_count(p.done)} of ${_count(p.total!)}…';
+      }
+      return 'Backing up…';
+    case BackupStatus.upToDate:
+      if (sync.rejected > 0) {
+        return "${plural(sync.rejected, 'change')} couldn't back up yet. "
+            "Check the phone's date and time";
+      }
+      if (sync.lastOutcome == SyncOutcome.budgetExhausted && waiting != null) {
+        return '$waiting, the rest backs up tomorrow';
+      }
+      final last = sync.lastSyncedAt;
+      return last == null ? 'Backing up soon' : 'Backed up · ${backedUpAgo(last, at)}';
+    case BackupStatus.waiting:
+      return switch (sync.lastOutcome) {
+        SyncOutcome.offline when waiting != null => '$waiting, will back up when online',
+        SyncOutcome.offline => 'Offline. Backs up when online',
+        SyncOutcome.quotaExceeded => '${waiting ?? 'Nothing waiting'}. Backup is busy, trying again soon',
+        _ => '${waiting ?? 'Nothing waiting'}. Backup hit a problem and will try again',
+      };
+  }
+}
+
+/// "just now", "5 min ago", "3 h ago", "yesterday", "on Oct 2".
+String backedUpAgo(DateTime last, DateTime now) {
+  final d = now.difference(last);
+  if (d < const Duration(minutes: 1)) return 'just now';
+  if (d < const Duration(hours: 1)) return '${d.inMinutes} min ago';
+  if (d < const Duration(hours: 24) && last.day == now.day) return '${d.inHours} h ago';
+  final yesterday = DateTime(now.year, now.month, now.day - 1);
+  if (!last.isBefore(yesterday)) return 'yesterday';
+  return 'on ${DateFormat.MMMd().format(last)}';
+}
+
+String _count(int n) => NumberFormat.decimalPattern().format(n);
+
+/// Puts what a sync reports in front of the lifter (money.md §3.6): a
+/// snackbar for a routine overwritten from another phone, a workout taken
+/// over or deleted there (its screen closes, the minimised one ends), the
+/// offer to remove routines that a merge left twice, a newer consent text
+/// to review (once), and backup turned off on another phone. Sits under the
+/// tabs ([MainShell]), so its navigator is the app's.
+class SyncFeedback extends StatefulWidget {
+  const SyncFeedback({super.key, required this.child});
+  final Widget child;
+
+  @override
+  State<SyncFeedback> createState() => _SyncFeedbackState();
+}
+
+class _SyncFeedbackState extends State<SyncFeedback> {
+  StreamSubscription<SyncNotice>? _sub;
+  SyncController? _sync;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final sync = maybeSync(context, listen: false);
+    if (identical(sync, _sync)) return;
+    _sub?.cancel();
+    _sync = sync;
+    _sub = sync?.notices.listen(_onNotice);
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  void _snack(String text, {SnackBarAction? action}) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(text),
+        action: action,
+        duration: Duration(seconds: action == null ? 4 : 10),
+      ));
+  }
+
+  void _onNotice(SyncNotice notice) {
+    if (!mounted) return;
+    switch (notice) {
+      case WorkoutMovedNotice(:final sessionId, :final deleted):
+        final live = context.read<LiveWorkout?>();
+        if (live?.minimised(sessionId) != null) live!.end();
+        closeWorkoutScreen(Navigator.of(context), sessionId);
+        _snack(deleted
+            ? 'This workout was deleted on another phone.'
+            : 'This workout continued on another phone. Its sets are saved.');
+      case RoutinesUpdatedNotice(:final names):
+        _snack(names.length == 1
+            ? "'${names.single}' was updated from your other phone."
+            : '${plural(names.length, 'routine')} were updated from your other phone.');
+      case ConsentNeededNotice():
+        _snack(
+          "Backup is paused: we've updated what it covers. Review it to keep backing up.",
+          action: SnackBarAction(label: 'Review', onPressed: () => AccountScreen.push(context)),
+        );
+      case BackupTurnedOffNotice():
+        _snack('Backup was turned off on another phone. Your workouts stay on this phone.');
+      case DuplicateRoutinesNotice(:final count):
+        final sync = _sync;
+        if (sync == null) return;
+        _snack(
+          count == 1
+              ? 'A routine is here twice after joining your account. Remove the copy?'
+              : '${plural(count, 'routine')} are here twice after joining your account. Remove the copies?',
+          action: SnackBarAction(
+            label: 'Remove',
+            onPressed: () async {
+              final removed = await sync.removeDuplicateRoutines();
+              if (mounted && removed > 0) {
+                _snack('Removed ${plural(removed, 'duplicate routine')}. Their workouts are kept.');
+              }
+            },
+          ),
+        );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// Home's small cloud-off icon: shown only once backup has failed for a day
+/// with changes waiting (money.md §3.7). Opens Back up & sync.
+class SyncTroubleButton extends StatelessWidget {
+  const SyncTroubleButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final trouble = context.select<SyncController?, bool>((s) => s?.showsTrouble ?? false);
+    if (!trouble) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(right: AppSpacing.sm),
+      child: GlassIconButton(
+        icon: Icons.cloud_off_rounded,
+        tooltip: "Backup hasn't worked for a day",
+        color: context.palette.textSecondary,
+        onPressed: () => AccountScreen.push(context),
+      ),
+    );
+  }
+}
+
+/// The account screen's backup panel: where backup stands, its progress,
+/// "Back up now", and the merge-or-erase choice when this phone's data
+/// belongs to another account.
+class SyncStatusPanel extends StatelessWidget {
+  const SyncStatusPanel({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final sync = context.watch<SyncController>();
+    final status = sync.status;
+    final p0 = sync.progress;
+    final icon = switch (status) {
+      BackupStatus.upToDate when sync.rejected == 0 => Icons.cloud_done_outlined,
+      BackupStatus.syncing => Icons.cloud_sync_outlined,
+      _ => Icons.cloud_off_rounded,
+    };
+    final detail = switch (status) {
+      BackupStatus.upToDate when sync.pending > 0 && sync.rejected == 0 =>
+        '${plural(sync.pending, 'change')} waiting to go up.',
+      BackupStatus.needsChoice =>
+        "This phone's workouts were backed up to a different account. Choose what happens to "
+            'them before this account backs up the phone.',
+      BackupStatus.waiting || BackupStatus.upToDate =>
+        'Your workouts are always saved on this phone first, so nothing waits on the network.',
+      _ => null,
+    };
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: GlassPanel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(icon, color: status == BackupStatus.upToDate ? p.accent : p.textSecondary, size: 22),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(syncStatusLine(sync), style: const TextStyle(fontWeight: FontWeight.w700)),
+                      if (detail != null) ...[
+                        const SizedBox(height: 2),
+                        Text(detail, style: TextStyle(color: p.textSecondary, height: 1.35)),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (status == BackupStatus.syncing) ...[
+              const SizedBox(height: AppSpacing.md),
+              LinearProgressIndicator(
+                value: p0?.phase == SyncPhase.uploading ? p0?.fraction : null,
+                minHeight: 4,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ],
+            if (status == BackupStatus.needsChoice)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => showOwnerChoiceSheet(context),
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  child: const Text('Choose'),
+                ),
+              )
+            else if (status == BackupStatus.upToDate || status == BackupStatus.waiting)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: sync.syncNow,
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  child: const Text('Back up now'),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The first download and upload after the phone joins an account, with
+/// their progress (money.md §3.7: "a LinearProgressIndicator sheet"). It
+/// closes itself when they are done; Hide leaves them running.
+Future<void> showFirstSyncSheet(BuildContext context) => showGlassSheet<void>(
+  context,
+  builder: (_) => ChangeNotifierProvider<SyncController>.value(
+    value: context.read<SyncController>(),
+    child: const _FirstSyncSheet(),
+  ),
+);
+
+class _FirstSyncSheet extends StatefulWidget {
+  const _FirstSyncSheet();
+
+  @override
+  State<_FirstSyncSheet> createState() => _FirstSyncSheetState();
+}
+
+class _FirstSyncSheetState extends State<_FirstSyncSheet> {
+  bool _closing = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final sync = context.watch<SyncController>();
+    final progress = sync.progress;
+    final failed = !sync.isSyncing && sync.firstSyncPending;
+    if (!sync.firstSyncPending && !_closing) {
+      _closing = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        // Unless Hide closed it already.
+        if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) Navigator.of(context).pop();
+      });
+    }
+    final uploading = progress?.phase == SyncPhase.uploading;
+    final line = failed
+        ? "Backup can't reach your account right now. Your workouts are safe on this phone "
+              "and back up once you're online."
+        : switch (progress) {
+            SyncProgress(phase: SyncPhase.downloading, :final done) =>
+              'Downloading your workouts… ${_count(done)}',
+            SyncProgress(phase: SyncPhase.uploading, :final done, :final total) =>
+              'Backing up ${_count(done)} of ${_count(total ?? done)} changes…',
+            _ => 'Getting your backup ready…',
+          };
+    return Semantics(
+      liveRegion: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Setting up your backup', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: AppSpacing.md),
+          Text(line, style: TextStyle(color: p.textSecondary, height: 1.35)),
+          const SizedBox(height: AppSpacing.lg),
+          if (!failed)
+            LinearProgressIndicator(
+              value: uploading ? progress?.fraction : null,
+              minHeight: 6,
+              borderRadius: BorderRadius.circular(3),
+            ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            'You can keep using the app meanwhile.',
+            style: TextStyle(color: p.textSecondary, fontSize: 13),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              child: Text(failed ? 'OK' : 'Hide'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The merge-or-erase choice (money.md §3.8) for a phone whose workouts
+/// were backed up to another account than the one signed in: merge them
+/// into this account, erase them from the phone and download this account,
+/// or decide later (backup stays paused).
+Future<void> showOwnerChoiceSheet(BuildContext context) async {
+  final sync = context.read<SyncController>();
+  final account = context.read<AccountController>();
+  final live = context.read<LiveWorkout?>();
+  final messenger = ScaffoldMessenger.of(context);
+  final pending = await sync.engine.pendingCount();
+  if (!context.mounted) return;
+  final choice = await showGlassSheet<bool>(
+    context,
+    builder: (_) => _OwnerChoiceSheet(email: account.user?.email ?? account.user?.label, pending: pending),
+  );
+  if (choice == null || !context.mounted) return;
+  if (choice) {
+    final ok = await confirmDialog(
+      context,
+      title: "Erase this phone's workouts?",
+      message: 'Workouts, routines, exercises and goals on this phone are deleted, then this '
+          'account downloads. Progress photos stay. This can\'t be undone.',
+      confirmLabel: 'Erase',
+    );
+    if (!ok) return;
+    live?.end();
+  }
+  try {
+    await sync.resolveOwnerMismatch(eraseThisPhone: choice);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(choice
+            ? "This phone's workouts were erased. Your account is downloading."
+            : "This phone's workouts are joining your account."),
+      ));
+  } catch (e) {
+    debugPrint('Owner choice failed: $e');
+    messenger.showSnackBar(const SnackBar(content: Text('That didn\'t work. Nothing changed; try again.')));
+  }
+}
+
+class _OwnerChoiceSheet extends StatelessWidget {
+  const _OwnerChoiceSheet({required this.email, required this.pending});
+  final String? email;
+  final int pending;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final who = email ?? 'this account';
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text("This phone has another account's workouts", style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            'They were backed up to a different account. Choose what happens to them before '
+            '$who backs up this phone.',
+            style: const TextStyle(height: 1.35),
+          ),
+          if (pending > 0) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              "${plural(pending, 'change')} on this phone never reached that account.",
+              style: TextStyle(color: p.textSecondary, height: 1.35),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.xl),
+          PrimaryButton(
+            label: 'Merge them into $who',
+            icon: Icons.merge_rounded,
+            onPressed: () => Navigator.pop(context, false),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          GlassButton(
+            label: 'Erase them from this phone',
+            icon: Icons.delete_outline_rounded,
+            color: p.dangerText,
+            expand: true,
+            onPressed: () => Navigator.pop(context, true),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Center(
+            child: TextButton(
+              onPressed: () => Navigator.pop(context),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              child: Text('Not now', style: TextStyle(color: p.textSecondary)),
+            ),
+          ),
+          Text(
+            'Until you choose, this phone doesn\'t back up.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: p.textSecondary, fontSize: 13),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Watches for the moments the account screen should open a sheet by
+/// itself: the first download and upload after joining an account (once per
+/// join, while they run), and the merge-or-erase choice (once per screen).
+class SyncSheetsWatcher extends StatefulWidget {
+  const SyncSheetsWatcher({super.key});
+
+  @override
+  State<SyncSheetsWatcher> createState() => _SyncSheetsWatcherState();
+}
+
+class _SyncSheetsWatcherState extends State<SyncSheetsWatcher> {
+  SyncController? _sync;
+  bool _choiceShown = false;
+  bool _showing = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final sync = maybeSync(context, listen: false);
+    if (identical(sync, _sync)) return;
+    _sync?.removeListener(_check);
+    _sync = sync;
+    sync?.addListener(_check);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _check());
+  }
+
+  @override
+  void dispose() {
+    _sync?.removeListener(_check);
+    super.dispose();
+  }
+
+  void _check() {
+    final sync = _sync;
+    if (sync == null || !mounted || _showing) return;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    if (sync.status == BackupStatus.needsChoice && !_choiceShown) {
+      _choiceShown = true;
+      _open(() => showOwnerChoiceSheet(context));
+      return;
+    }
+    if (sync.firstSyncSheetDue) {
+      sync.markFirstSyncSheetShown();
+      // Not for a download that is over before the sheet could open.
+      _open(() => showFirstSyncSheet(context), stillWanted: () => sync.firstSyncPending);
+    }
+  }
+
+  void _open(Future<void> Function() sheet, {bool Function()? stillWanted}) {
+    _showing = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || !(stillWanted?.call() ?? true)) {
+        _showing = false;
+        return;
+      }
+      try {
+        await sheet();
+      } finally {
+        _showing = false;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}

@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
 import 'auth_service.dart';
+import 'cloud_consent.dart';
 
 /// Erases an account's cloud copy before the account itself is deleted
 /// (money.md §3.3: Play and App Store require deletion of the data, not just
@@ -14,6 +15,14 @@ abstract class CloudDataEraser {
   /// [onProgress] gets the running count of deleted documents.
   /// Throws only [AuthFailure] (usually [AuthErrorCode.network]).
   Future<void> eraseUserData(String uid, {void Function(int deleted)? onProgress});
+
+  /// After the user turned backup off and [eraseUserData] erased the cloud
+  /// copy: records in `users/{uid}.consent` that backup was turned off at
+  /// [at], so the account's other phones stop too instead of filling the
+  /// erased copy again (`reconcileConsent`). Nothing else is written. Not
+  /// for account deletion, which leaves nothing behind. Throws only
+  /// [AuthFailure].
+  Future<void> recordWithdrawal(String uid, DateTime at);
 }
 
 /// The few calls [FirestoreDataEraser] makes, so its loop can be tested
@@ -28,6 +37,10 @@ abstract class AccountDocuments {
 
   /// Deletes `users/{uid}` itself.
   Future<void> deleteHead(String uid);
+
+  /// Replaces `users/{uid}.consent` with [consent] (creating the head if
+  /// it is gone), leaving the head's other fields as they are.
+  Future<void> setHeadConsent(String uid, Map<String, Object?> consent);
 }
 
 /// Deletes the user's tree in client-side batches.
@@ -54,6 +67,7 @@ class FirestoreDataEraser implements CloudDataEraser {
     'exercises',
     'goals',
     'programs',
+    'measurements',
     'meta',
   ];
 
@@ -61,21 +75,30 @@ class FirestoreDataEraser implements CloudDataEraser {
   static const pageSize = 400;
 
   @override
-  Future<void> eraseUserData(String uid, {void Function(int deleted)? onProgress}) async {
-    try {
-      var deleted = 0;
-      for (final name in collections) {
-        while (true) {
-          final ids = await _timed(_documents.pageOfIds(uid, name, pageSize));
-          if (ids.isEmpty) break;
-          await _timed(_documents.deleteAll(uid, name, ids));
-          deleted += ids.length;
-          onProgress?.call(deleted);
-          if (ids.length < pageSize) break;
-        }
+  Future<void> eraseUserData(String uid, {void Function(int deleted)? onProgress}) => _guard(() async {
+    var deleted = 0;
+    for (final name in collections) {
+      while (true) {
+        final ids = await _timed(_documents.pageOfIds(uid, name, pageSize));
+        if (ids.isEmpty) break;
+        await _timed(_documents.deleteAll(uid, name, ids));
+        deleted += ids.length;
+        onProgress?.call(deleted);
+        if (ids.length < pageSize) break;
       }
-      // Last, so an interrupted erase still finds the account to finish.
-      await _timed(_documents.deleteHead(uid));
+    }
+    // Last, so an interrupted erase still finds the account to finish.
+    await _timed(_documents.deleteHead(uid));
+  });
+
+  @override
+  Future<void> recordWithdrawal(String uid, DateTime at) =>
+      _guard(() => _timed(_documents.setHeadConsent(uid, AccountConsent.withdrawn(at).toFirestore())));
+
+  /// Every failure as an [AuthFailure].
+  static Future<void> _guard(Future<void> Function() body) async {
+    try {
+      await body();
     } on AuthFailure {
       rethrow;
     } on TimeoutException {
@@ -124,4 +147,8 @@ class FirestoreAccountDocuments implements AccountDocuments {
 
   @override
   Future<void> deleteHead(String uid) => _head(uid).delete();
+
+  @override
+  Future<void> setHeadConsent(String uid, Map<String, Object?> consent) =>
+      _head(uid).set({'consent': consent}, SetOptions(mergeFields: ['consent']));
 }

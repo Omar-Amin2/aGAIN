@@ -7,7 +7,6 @@ import 'package:workout_tracker/models/goal.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/set_type.dart';
 import 'package:workout_tracker/models/workout_session.dart';
-import 'package:workout_tracker/services/password_hasher.dart';
 import 'package:workout_tracker/services/stats_service.dart';
 import 'package:workout_tracker/utils/date_grouping.dart';
 import 'package:workout_tracker/utils/units.dart';
@@ -169,14 +168,6 @@ void main() {
     expect(WeightUnit.lb.format(100), '220.5 lb');
     expect(WeightUnit.kg.format(62.5), '62.5 kg');
     expect(formatCompact(12500), '12.5k');
-  });
-
-  test('password hashing verifies and rejects', () {
-    final salt = PasswordHasher.newSalt();
-    final hash = PasswordHasher.hash('secret123', salt);
-    expect(PasswordHasher.verify('secret123', salt, hash), isTrue);
-    expect(PasswordHasher.verify('secret124', salt, hash), isFalse);
-    expect(PasswordHasher.hash('secret123', PasswordHasher.newSalt()), isNot(hash));
   });
 
   test('plate math loads competition plates per side', () {

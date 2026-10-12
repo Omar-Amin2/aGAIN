@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+import 'cloud_consent.dart';
 import 'sync_models.dart';
 import 'sync_remote.dart';
 import 'sync_schema.dart';
@@ -169,22 +170,67 @@ class SyncEngine {
   );
 
   /// Erases the body data from the cloud after the user withdraws its
-  /// consent (money.md §3.9). Update the consent first, so nothing uploads it
-  /// again. The copy on the phone stays. Throws [SyncRemoteException] (for
+  /// consent (money.md §3.9): the profile document and every document of a
+  /// body-data collection (the measurements), tombstones included, read
+  /// from the cloud so another phone's are found too. Update the consent
+  /// first, so nothing uploads it again. The copy on the phone stays, and
+  /// nothing of it is left queued. Throws [SyncRemoteException] (for
   /// example offline); the caller retries until it succeeds.
   Future<void> purgeBodyData(String uid) => _exclusive(() async {
-    final specs = SyncSchema.entities.where((s) => s.bodyData && s.singletonId != null);
-    await _timed(remote.hardDelete(uid, [for (final s in specs) (s.collection, s.singletonId!)]));
+    final specs = SyncSchema.entities.where((s) => s.bodyData).toList();
+    final docs = <(String, String)>[];
+    for (final s in specs) {
+      if (s.singletonId != null) {
+        docs.add((s.collection, s.singletonId!));
+        continue;
+      }
+      PageToken? after;
+      do {
+        final page = await _timed(
+          remote.changedSince(uid, s.collection, sinceMicros: 0, after: after, limit: limits.pullPageSize),
+        );
+        docs.addAll([for (final d in page.docs) (s.collection, d.id)]);
+        after = page.next;
+      } while (after != null);
+    }
+    // Firestore commits at most 500 writes per batch.
+    for (var i = 0; i < docs.length; i += _hardDeleteBatch) {
+      await _timed(remote.hardDelete(uid, docs.sublist(i, math.min(docs.length, i + _hardDeleteBatch))));
+    }
     await store.transaction((t) async {
-      for (final s in specs) {
-        await t.dequeue(s.entity, s.singletonId!);
+      for (final e in await t.outbox(limit: 1 << 30)) {
+        if (SyncSchema.of(e.entity).bodyData) await t.dequeue(e.entity, e.id);
       }
     });
   });
 
+  static const _hardDeleteBatch = 400;
+
   /// Changes not uploaded yet.
   Future<int> pendingCount() =>
       _exclusive(() => store.transaction((t) async => (await t.outboxStats()).count));
+
+  /// The account's backup agreement as `users/{uid}` keeps it for every
+  /// phone of the account (null: none yet). The one read sync makes without
+  /// a current agreement on this phone: a second phone signing in, or a
+  /// newer consent text, checks whether the lifter already agreed on another
+  /// phone (`reconcileConsent`). It reads that field's document only, never
+  /// workout data. Throws [SyncRemoteException] (for example offline).
+  Future<AccountConsent?> accountConsent(String uid) =>
+      _exclusive(() async => (await _timed(remote.head(uid)))?.consent);
+
+  /// The account this database is bound to; null for a guest.
+  Future<String?> boundAccount() =>
+      _exclusive(() => store.transaction((t) async => (await t.state()).ownerUid));
+
+  /// Stops a running sync at its next step and waits for it (and anything
+  /// queued before this call) to end. The account stays bound; the next
+  /// [syncOnce] carries on where it stopped. For "Erase all data" and a
+  /// restore, which must not run beside a sync.
+  Future<void> stopRunning() {
+    _epoch++;
+    return _exclusive(() async {});
+  }
 
   /// Checks this install's id against the database's (critic E9). [syncOnce]
   /// does this itself; call it at startup to fix the id before the app
@@ -220,6 +266,7 @@ class SyncEngine {
       if (!account.mayUpload) return await _finish(r, SyncOutcome.noConsent);
       final ctx = _Ctx(
         account: account,
+        consent: account.consent!,
         deviceId: state.deviceId!,
         epoch: _epoch,
         report: r,
@@ -272,10 +319,8 @@ class SyncEngine {
 
   Future<void> _pull(_Ctx ctx) async {
     final uid = ctx.account.uid;
-    final head = await _timed(remote.head(uid));
-    _checkCancelled(ctx);
+    final head = await _readHead(ctx);
     final headAt = head?.lastWriteMicros;
-    if (headAt != null) ctx.serverSeenMicros = math.max(ctx.serverSeenMicros, headAt);
     final state = await store.transaction((t) => t.state());
     // E7: skip only when nothing was written since the last complete pull.
     // The device that wrote last doesn't matter: a push-only run of this
@@ -630,11 +675,52 @@ class SyncEngine {
     }
   }
 
+  /// Reads `users/{uid}` once per run and settles the backup agreement
+  /// with the account's before anything is read or written: another phone
+  /// may have changed it (body data on or off, a newer text) or turned
+  /// backup off. Stops the run with [SyncOutcome.consentWithdrawn] then.
+  Future<RemoteHead?> _readHead(_Ctx ctx) async {
+    final head = await _timed(remote.head(ctx.account.uid));
+    _checkCancelled(ctx);
+    ctx.headRead = true;
+    final headAt = head?.lastWriteMicros;
+    if (headAt != null) ctx.serverSeenMicros = math.max(ctx.serverSeenMicros, headAt);
+    switch (reconcileConsent(ctx.consent, head?.consent)) {
+      case KeepConsent():
+        break;
+      case AdoptConsent(:final consent):
+        ctx.consent = consent;
+        ctx.report.adoptedConsent = consent;
+      case ConsentWithdrawnElsewhere(:final at):
+        ctx.report.consentWithdrawnAt = at;
+        throw const _Stop(SyncOutcome.consentWithdrawn);
+      case AskForConsent():
+        // Can't follow from a current agreement here; refuse rather than
+        // upload under an older text.
+        throw const _Stop(SyncOutcome.noConsent);
+    }
+    // This phone decided something the account doesn't show yet (body data
+    // switched, a newer text agreed to): the push writes it, with nothing
+    // else if there is nothing else to send, so the other phones see it.
+    // Not into a missing head: that account is new (its first upload
+    // writes the agreement) or was just erased or deleted, and an idle
+    // phone mustn't bring it back.
+    ctx.headConsentStale = head != null && head.consent != AccountConsent.given(ctx.consent);
+    return head;
+  }
+
   // ---- push ------------------------------------------------------------------
 
   Future<void> _push(_Ctx ctx, {required bool ignoreBackoff}) async {
     final start = await store.transaction((t) => t.outboxStats());
-    if (start.count == 0) return;
+    if (start.count == 0) {
+      if (ctx.headConsentStale) await _commitHeadOnly(ctx);
+      return;
+    }
+    // A push-only run reads the head too, so it never uploads (or writes
+    // into the account's agreement) against a decision another phone made
+    // since: one document read per run with something to send.
+    if (!ctx.headRead) await _readHead(ctx);
     var afterSeq = 0;
     var done = 0;
     var healthDue = await _healthDue();
@@ -671,7 +757,22 @@ class SyncEngine {
       done += batch.written.length + batch.skipped.length;
       ctx.onProgress?.call(SyncProgress(phase: SyncPhase.uploading, done: done, total: start.count));
     }
+    if (ctx.headConsentStale) await _commitHeadOnly(ctx);
   }
+
+  /// Writes this phone's agreement into `users/{uid}` on its own: the run
+  /// found the account's older and had no document to carry it. It leaves
+  /// `lastWriteAt` alone, so no phone pulls again for it.
+  Future<void> _commitHeadOnly(_Ctx ctx) async {
+    _checkCancelled(ctx);
+    final now = _nowMs;
+    if (await _budgetLeft(now) < 1) return;
+    await _timed(remote.setConsent(ctx.account.uid, ctx.consent.toFirestore()));
+    ctx.headConsentStale = false;
+    await store.transaction((t) => _spend(t, 1, now));
+  }
+
+  HeadUpdate _headUpdate(_Ctx ctx) => HeadUpdate(deviceId: ctx.deviceId, consent: ctx.consent.toFirestore());
 
   Future<_Batch> _buildBatch(
     SyncTxn t,
@@ -707,7 +808,7 @@ class SyncEngine {
         continue;
       }
       final rec = await t.read(e.entity, e.id);
-      if (rec == null || (spec.bodyData && !ctx.account.mayUploadBodyData)) {
+      if (rec == null || (spec.bodyData && !ctx.consent.includesBodyData)) {
         // Gone with a remote delete, or body data without its consent.
         batch.skipped.add(e);
         continue;
@@ -804,7 +905,7 @@ class SyncEngine {
   }
 
   Future<void> _commit(_Ctx ctx, _Batch batch, int now) async {
-    final head = HeadUpdate(deviceId: ctx.deviceId, consent: ctx.account.consent!.toFirestore());
+    final head = _headUpdate(ctx);
     try {
       await _timed(remote.commit(ctx.account.uid, batch.writes, head));
     } on SyncRemoteException catch (e) {
@@ -817,6 +918,7 @@ class SyncEngine {
       }
       rethrow;
     }
+    ctx.headConsentStale = false;
     await store.transaction((t) async {
       await t.ack([...batch.written, ...batch.skipped]);
       await _spend(t, batch.writes.length + 1, now);
@@ -834,6 +936,7 @@ class SyncEngine {
       final entry = i < batch.written.length ? batch.written[i] : null; // null = health
       try {
         await _timed(remote.commit(ctx.account.uid, [write], head));
+        ctx.headConsentStale = false;
         await store.transaction((t) async {
           if (entry != null) await t.ack([entry]);
           await _spend(t, 2, now);
@@ -957,6 +1060,7 @@ class SyncEngine {
 class _Ctx {
   _Ctx({
     required this.account,
+    required this.consent,
     required this.deviceId,
     required this.epoch,
     required this.report,
@@ -964,6 +1068,17 @@ class _Ctx {
   });
 
   final SyncAccount account;
+
+  /// The agreement this run uploads under: this phone's, merged with the
+  /// account's once the head is read ([SyncEngine._readHead]).
+  CloudConsent consent;
+
+  /// Whether this run has read `users/{uid}` yet.
+  bool headRead = false;
+
+  /// The account's agreement, as read, differs from [consent]: a write of
+  /// the head is due.
+  bool headConsentStale = false;
   final String deviceId;
   final int epoch;
   final _Report report;
@@ -1052,6 +1167,8 @@ class _Report {
   int rejected = 0;
   int malformed = 0;
   bool deviceIdChanged = false;
+  CloudConsent? adoptedConsent;
+  DateTime? consentWithdrawnAt;
   final changed = <SyncEntity>{};
   final sessionsTakenOver = <String>{};
   final openSessionsDeleted = <String>{};
@@ -1082,6 +1199,8 @@ class _Report {
     routinesOverwritten: Set.unmodifiable(routinesOverwritten),
     retryAfter: retryAfter,
     deviceIdChanged: deviceIdChanged,
+    adoptedConsent: adoptedConsent,
+    consentWithdrawnAt: consentWithdrawnAt,
     error: error,
   );
 }

@@ -1,7 +1,9 @@
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
-import '../db/repositories/user_repository.dart';
+import '../db/database_helper.dart';
 import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
 
@@ -10,8 +12,11 @@ import '../state/training_profile.dart';
 /// the greeting, the same rest.
 ///
 /// Those accounts lived only on the device and all shared one set of data,
-/// so nothing is lost by dropping the sign-in. The `users` table stays
-/// (P9 removes it).
+/// so nothing is lost by dropping the sign-in. Schema v7 drops their
+/// `users` table; just before, its upgrade keeps each account's id and name
+/// under [DatabaseHelper.legacyAccountsKey], which this reads (an install
+/// from before P1 may go straight to v7) and then removes with the rest of
+/// [retiredPrefix].
 ///
 /// Run it on every launch, before `SettingsController` and the stores are
 /// built. The name is copied on the first launch of P1 or later only, so a
@@ -31,7 +36,7 @@ class LegacyAuthMigration {
   static Future<void> run(Database db, SharedPreferences prefs) async {
     final training = TrainingProfile(prefs);
     try {
-      if (!training.legacyChecked) await _keepDisplayName(db, prefs);
+      if (!training.legacyChecked) await _keepDisplayName(prefs);
       for (final key in prefs.getKeys().where((k) => k.startsWith(retiredPrefix)).toList()) {
         await prefs.remove(key);
       }
@@ -48,16 +53,31 @@ class LegacyAuthMigration {
   /// of the only account) to [SettingsController.displayNameKey], unless the
   /// lifter already has a name there. With several accounts and no session,
   /// whose name it would be is a guess, so none is copied.
-  static Future<void> _keepDisplayName(Database db, SharedPreferences prefs) async {
+  static Future<void> _keepDisplayName(SharedPreferences prefs) async {
     if (prefs.containsKey(SettingsController.displayNameKey)) return;
+    final accounts = _legacyAccounts(prefs);
     final id = prefs.getString(sessionKey);
-    final rows = id != null
-        ? await db.query(UserRepository.table,
-            columns: ['display_name'], where: 'id = ?', whereArgs: [id], limit: 1)
-        : await db.query(UserRepository.table, columns: ['display_name'], limit: 2);
-    if (rows.length != 1) return;
-    final name = (rows.single['display_name'] as String?)?.trim() ?? '';
+    final matches = id != null ? accounts.where((a) => a.id == id).take(1).toList() : accounts;
+    if (matches.length != 1) return;
+    final name = matches.single.name.trim();
     if (name.isNotEmpty) await prefs.setString(SettingsController.displayNameKey, name);
+  }
+
+  /// The accounts v7 kept before dropping `users`, in table order; none
+  /// when the key is missing or unreadable.
+  static List<({String id, String name})> _legacyAccounts(SharedPreferences prefs) {
+    final raw = prefs.getString(DatabaseHelper.legacyAccountsKey);
+    if (raw == null) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      return [
+        if (decoded is List)
+          for (final a in decoded)
+            if (a case {'id': final String id, 'name': final String name}) (id: id, name: name),
+      ];
+    } on FormatException {
+      return const [];
+    }
   }
 
   /// Whether the install has a routine or a workout. Run after empty

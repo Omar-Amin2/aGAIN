@@ -34,6 +34,7 @@ import 'package:workout_tracker/db/repositories/profile_repository.dart';
 import 'package:workout_tracker/db/repositories/program_repository.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
+import 'package:workout_tracker/db/sqlite_sync_store.dart';
 import 'package:workout_tracker/main.dart' show appProviders, linkRestSoundToSettings, startCloudAfterFirstFrame;
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/goal.dart';
@@ -49,7 +50,12 @@ import 'package:workout_tracker/services/backup/backup_service.dart';
 import 'package:workout_tracker/services/billing/entitlement_cache.dart';
 import 'package:workout_tracker/services/billing/fake_billing.dart';
 import 'package:workout_tracker/services/billing/preview_ledger.dart';
+import 'package:workout_tracker/services/cloud/cloud_data_eraser.dart';
 import 'package:workout_tracker/services/cloud/fake_auth_service.dart';
+import 'package:workout_tracker/services/cloud/fake_sync_remote.dart';
+import 'package:workout_tracker/services/cloud/network_watch.dart';
+import 'package:workout_tracker/services/cloud/sync_engine.dart';
+import 'package:workout_tracker/services/cloud/sync_store.dart';
 import 'package:workout_tracker/services/data_eraser.dart';
 import 'package:workout_tracker/services/demo_service.dart';
 import 'package:workout_tracker/services/document_picker.dart';
@@ -82,6 +88,7 @@ import 'package:workout_tracker/state/routine_sections_store.dart';
 import 'package:workout_tracker/state/routine_store.dart';
 import 'package:workout_tracker/state/session_layout_store.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
+import 'package:workout_tracker/state/sync_controller.dart';
 import 'package:workout_tracker/state/training_profile.dart';
 import 'package:workout_tracker/state/workout_live_activity.dart';
 
@@ -579,9 +586,11 @@ Future<DatabaseHelper> openTestDatabase({LibrarySeed library = LibrarySeed.empty
 
 /// A database file at v3 (the last schema before P1) that [fill] wrote,
 /// opened through the app's helper and so upgraded, as on a phone that
-/// installed a new build over an old one. Closed and deleted when the test
-/// ends.
-Future<DatabaseHelper> openUpgradedV3Database(Future<void> Function(Database db) fill) async {
+/// installed a new build over an old one. [prefs] gets what the upgrade
+/// keeps outside the database (the old accounts' names). Closed and deleted
+/// when the test ends.
+Future<DatabaseHelper> openUpgradedV3Database(Future<void> Function(Database db) fill,
+    {SharedPreferences? prefs}) async {
   sqfliteFfiInit();
   final dir = Directory.systemTemp.createTempSync('wt_v3_install');
   addTearDown(() => dir.deleteSync(recursive: true));
@@ -598,7 +607,7 @@ Future<DatabaseHelper> openUpgradedV3Database(Future<void> Function(Database db)
         },
       ));
   await old.close();
-  final helper = await DatabaseHelper.open(factory: databaseFactoryFfiNoIsolate, path: path);
+  final helper = await DatabaseHelper.open(factory: databaseFactoryFfiNoIsolate, path: path, prefs: prefs);
   addTearDown(helper.close);
   return helper;
 }
@@ -659,6 +668,10 @@ class AppHarness {
     required this.account,
     required this.billing,
     required this.pro,
+    required this.remote,
+    required this.syncEngine,
+    required this.sync,
+    required this.network,
     required this.sharer,
     required this.eraser,
     required this.photos,
@@ -702,6 +715,15 @@ class AppHarness {
   final FakeBilling billing;
   final ProController pro;
 
+  /// The in-memory Firestore sync and account deletion talk to.
+  final FakeSyncRemote remote;
+
+  /// Sync on this database ([testInstallId]), and the controller that runs
+  /// it as in `main`; [network] is what `connectivity_plus` would report.
+  final SyncEngine syncEngine;
+  final SyncController sync;
+  final ManualNetworkWatch network;
+
   final FakeFileSharer sharer;
   final DataEraser eraser;
   final PhotoService photos;
@@ -742,6 +764,9 @@ class AppHarness {
 
 /// The name [pumpApp] gives the lifter unless told otherwise.
 const testLifterName = 'Test Lifter';
+
+/// This install's sync id in [pumpApp] (sessions it starts carry it).
+const testInstallId = 'install-test';
 
 /// Builds the app the way `main` does, on an in-memory database with
 /// [prefs] as the stored preferences, and shows it at [size] (logical
@@ -806,7 +831,7 @@ Future<AppHarness> pumpApp(
   final dbHelper = v3Seed == null
       ? await openTestDatabase(library: librarySeed)
       // A file, whose open waits on real I/O that fake time never finishes.
-      : (await tester.runAsync(() => openUpgradedV3Database(v3Seed)))!;
+      : (await tester.runAsync(() => openUpgradedV3Database(v3Seed, prefs: sharedPrefs)))!;
   final db = dbHelper.db;
   await seed?.call(db);
 
@@ -827,9 +852,25 @@ Future<AppHarness> pumpApp(
   // wasn't running wait with the notifications' from here on.
   final cardService = liveActivities == null ? null : LiveActivityService(liveActivities);
   if (cardService != null) await keepCardTaps(cardService, RestStore(sharedPrefs));
+  // Read when called, so they follow a FakeClock the test runs under.
+  DateTime now() => clock.now();
+  // Sync as `main` wires it, on an in-memory Firestore that enforces the
+  // rules: never the real project. The engine and the remote stamp on the
+  // wall clock, as the v7 triggers do (SQLite's own time), so a test's
+  // FakeClock can't put one phone's edits on two clocks; the controller's
+  // timers and lines follow the test's clock.
+  final remote = FakeSyncRemote();
+  final installIds = MemoryInstallIdStore(testInstallId);
+  final syncEngine = SyncEngine(
+    store: SqliteSyncStore.forApp(db, library: () async => LibrarySeed.empty),
+    remote: remote,
+    installIds: installIds,
+    yieldToUi: () async {},
+  );
+  final installId = await SyncController.prepareInstall(syncEngine);
   // As `main` prunes: a workout a lock-screen set waits for stays, and one
   // with exercises put together.
-  await sessionRepo.pruneEmptySessions(keep: {
+  await sessionRepo.pruneEmptySessions(deviceId: installId, keep: {
     ...await RestStore(sharedPrefs).workoutsAwaitingSet(),
     ...SessionLayoutStore(sharedPrefs).withExercises(),
   });
@@ -847,16 +888,35 @@ Future<AppHarness> pumpApp(
       awaitingSet: await settings.rest.workoutsAwaitingSet(), withExercises: settings.sessionLayouts.withExercises());
   final goals = GoalStore(goalRepository?.call(db) ?? GoalRepository(db));
   final body = BodyStore(BodyMeasurementRepository(db));
-  // Read when called, so they follow a FakeClock the test runs under.
-  DateTime now() => clock.now();
   final cloud = UnavailableCloud();
   final auth = FakeAuthService(clock: now);
+  late final SyncController sync;
   final account = AccountController(
     auth: auth,
     cloudReady: () async => accountsReady,
-    eraser: FakeCloudDataEraser(),
+    eraser: FirestoreDataEraser(documents: remote),
     prefs: sharedPrefs,
     clock: now,
+    stopSync: syncEngine.detach,
+    eraseLocalData: () async {
+      await syncEngine.detach(eraseLocal: true);
+      await sync.reloadAll();
+    },
+  );
+  final network = ManualNetworkWatch();
+  sync = SyncController(
+    engine: syncEngine,
+    account: account,
+    sessions: sessionRepo,
+    library: library,
+    routines: routines,
+    history: history,
+    goals: goals,
+    installId: installId,
+    network: network,
+    prefs: sharedPrefs,
+    now: now,
+    bodyDataOnPhone: () => SqliteSyncStore.hasBodyData(db),
   );
   final billing = FakeBilling(countryCode: 'US', clock: now);
   final pro = ProController(
@@ -869,9 +929,11 @@ Future<AppHarness> pumpApp(
   final unlinkPro = linkProToAccount(account, pro);
   addTearDown(() {
     unlinkPro();
+    // The tree owns (and disposed) the sync controller.
     account.dispose();
     pro.dispose();
     auth.dispose();
+    network.dispose();
   });
   await Future.wait([library.load(), routines.load(), history.load(), goals.load(), body.load()]);
   final favorites = await openTestFavorites();
@@ -904,6 +966,8 @@ Future<AppHarness> pumpApp(
     favorites: favorites,
     progressPhotos: progressPhotos,
     routineSections: routineSections,
+    sync: syncEngine,
+    pauseSync: sync.pausedWhile,
   );
   // As `main` adds it: a rest no timer holds (an earlier run's) goes too.
   eraser.addStep(RestStore.eraseStep, () => stopRest(alerts: alerts, store: settings.rest));
@@ -917,7 +981,7 @@ Future<AppHarness> pumpApp(
   final unlinkSound = linkRestSoundToSettings(settings, alerts);
   addTearDown(unlinkSound);
 
-  startCloudAfterFirstFrame(pro: pro, account: account);
+  startCloudAfterFirstFrame(pro: pro, account: account, sync: sync);
   await tester.pumpWidget(MultiProvider(
     providers: appProviders(
       dbHelper: dbHelper,
@@ -936,6 +1000,7 @@ Future<AppHarness> pumpApp(
       body: body,
       pro: pro,
       account: account,
+      sync: sync,
       csvExport: csvExport,
       eraser: eraser,
       fileSharer: sharer,
@@ -972,6 +1037,10 @@ Future<AppHarness> pumpApp(
     account: account,
     billing: billing,
     pro: pro,
+    remote: remote,
+    syncEngine: syncEngine,
+    sync: sync,
+    network: network,
     sharer: sharer,
     eraser: eraser,
     photos: photos,

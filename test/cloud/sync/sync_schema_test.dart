@@ -3,6 +3,9 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/db/database_helper.dart';
+import 'package:workout_tracker/db/schema.dart';
+import 'package:workout_tracker/db/sync_triggers.dart';
+import 'package:workout_tracker/models/body_measurement.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/goal.dart';
 import 'package:workout_tracker/models/routine.dart';
@@ -145,6 +148,13 @@ void main() {
           targetValue: 140,
           targetExerciseId: 'u-1',
         ).toMap(),
+        SyncEntity.measurement: BodyMeasurement(
+          id: 'm1',
+          kind: MeasurementKind.waist,
+          value: 84.5,
+          measuredAt: DateTime(2026, 10, 2, 7, 30),
+          note: 'after the holidays',
+        ).toMap(),
         SyncEntity.profile: const UserProfile(heightCm: 180, weightKg: 82.5).toMap(),
       };
       final item = const RoutineExercise(
@@ -275,13 +285,84 @@ void main() {
       expect((deletedAt.column, deletedAt.sticky), ('deleted_at', false));
     });
 
-    test('v6 (P8 data) is placed: body measurements stay on the phone until P9', () {
-      expect(SyncSchema.localOnlyTables, contains('body_measurements'));
-      expect(SyncSchema.forTable('body_measurements'), isNull);
+    test('v6 (P8 data) is placed: body measurements sync from v7, as body data', () {
+      final measurement = SyncSchema.forTable('body_measurements')!;
+      expect((measurement.entity, measurement.collection, measurement.bodyData),
+          (SyncEntity.measurement, 'measurements', true));
+      expect(SyncSchema.localOnlyTables, isNot(contains('body_measurements')));
+      expect(measurement.trackedColumns(7), ['measured_at', 'kind', 'value', 'note']);
       final exercise = SyncSchema.of(SyncEntity.exercise);
       expect(exercise.trackedColumns(6), containsAll(['tracking', 'bodyweight_factor', 'load_count',
           'primary_muscles', 'secondary_muscles', 'unit_override']));
       expect(exercise.trackedColumns(5), isNot(contains('tracking')));
+    });
+
+    test('v7: the old accounts are gone and the sync bookkeeping stays on the phone', () {
+      expect(SyncSchema.localOnlyTables, isNot(contains('users')));
+      expect(SyncSchema.localOnlyTables.keys,
+          containsAll(['sync_state', 'sync_outbox', 'sync_tombstones', 'sync_cursors', 'sync_parked']));
+    });
+
+    test('every synced table has updated_at at the end, and nothing else has it (schema v7)', () {
+      for (final t in Schema.tables) {
+        final synced = SyncSchema.forTable(t.name) != null;
+        final cols = t.columnsAt(Schema.version);
+        final stamp = cols.where((c) => c.name == Schema.syncedColumn);
+        if (!synced) {
+          expect(stamp, isEmpty, reason: t.name);
+          continue;
+        }
+        expect(stamp.single.sql, 'INTEGER NOT NULL DEFAULT 0', reason: t.name);
+        expect(stamp.single.since, 7, reason: t.name);
+        // The workout's writer comes right after it (both v7).
+        final last = t.name == 'workout_sessions' ? cols[cols.length - 2] : cols.last;
+        expect(last.name, Schema.syncedColumn, reason: '${t.name}: v7 columns go at the end');
+      }
+      for (final spec in SyncSchema.entities) {
+        expect(Schema.tables.map((t) => t.name), contains(spec.table));
+      }
+    });
+
+    test("a deleted parent's rule is the schema's ON DELETE clause", () {
+      final expected = {
+        DeletedParent.cascade: 'ON DELETE CASCADE',
+        DeletedParent.setNull: 'ON DELETE SET NULL',
+        DeletedParent.placeholder: 'ON DELETE RESTRICT',
+      };
+      for (final spec in SyncSchema.entities) {
+        final table = Schema.tables.firstWhere((t) => t.name == spec.table);
+        for (final f in spec.refFields) {
+          final column = table.columns.firstWhere((c) => c.name == f.column);
+          expect(column.sql, contains(expected[f.ref!.whenDeleted]!), reason: '${spec.table}.${f.column}');
+        }
+        final c = spec.children;
+        if (c == null) continue;
+        final child = Schema.tables.firstWhere((t) => t.name == c.table);
+        for (final f in c.fields.where((f) => f.ref != null)) {
+          final column = child.columns.firstWhere((col) => col.name == f.column);
+          expect(column.sql, contains(expected[f.ref!.whenDeleted]!), reason: '${c.table}.${f.column}');
+        }
+        final parent = child.columns.firstWhere((col) => col.name == c.parentColumn);
+        expect(parent.sql, contains('REFERENCES ${spec.table}(id) ON DELETE CASCADE'));
+      }
+    });
+
+    test("the triggers' clock is HybridClock's, and they cover every synced column", () {
+      expect(SyncTriggers.ceilingMs, HybridClock.ceiling.inMilliseconds);
+      final triggers = SyncTriggers.create(Schema.version);
+      for (final spec in SyncSchema.entities) {
+        final update = triggers.singleWhere((t) => t.startsWith('CREATE TRIGGER sync_${spec.table}_update '));
+        expect(update, contains('AFTER UPDATE OF ${spec.trackedColumns(Schema.version).join(', ')} ON ${spec.table} '));
+        expect(triggers.where((t) => t.startsWith('CREATE TRIGGER sync_${spec.table}_insert ')), hasLength(1));
+        expect(triggers.where((t) => t.startsWith('CREATE TRIGGER sync_${spec.table}_delete ')),
+            hasLength(spec.singletonId == null ? 1 : 0), reason: 'a single-row table is never tombstoned');
+        final c = spec.children;
+        if (c == null) continue;
+        final child = triggers.singleWhere((t) => t.startsWith('CREATE TRIGGER sync_${c.table}_update '));
+        expect(child, contains('AFTER UPDATE OF ${spec.trackedChildColumns(Schema.version).join(', ')} ON ${c.table} '));
+      }
+      expect(triggers.singleWhere((t) => t.startsWith('CREATE TRIGGER sync_exercises_insert ')),
+          contains('WHEN NEW.is_custom = 1 AND'), reason: 'the bundled library is never queued');
     });
 
     test('programs are an entity, pulled before the routines that point at them', () {
@@ -308,9 +389,10 @@ void main() {
       }
     });
 
-    test('only the profile needs the body-data consent, and it lives in meta/profile', () {
+    test('the profile and the measurements need the body-data consent; the profile is meta/profile', () {
       final body = SyncSchema.entities.where((s) => s.bodyData).toList();
-      expect(body.map((s) => s.entity), [SyncEntity.profile]);
+      expect(body.map((s) => s.entity), [SyncEntity.measurement, SyncEntity.profile]);
+      expect(SyncSchema.forDoc('measurements', 'm1')?.entity, SyncEntity.measurement);
       expect(SyncSchema.forDoc('meta', 'profile')?.entity, SyncEntity.profile);
       expect(SyncSchema.forDoc('meta', 'device_abc'), isNull);
       expect(SyncSchema.forDoc('meta', 'settings'), isNull);

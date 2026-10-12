@@ -181,11 +181,15 @@ class RemoteWrite {
 /// The account head document `users/{uid}`, as far as sync reads it.
 @immutable
 class RemoteHead {
-  const RemoteHead({this.lastWriteMicros, this.lastWriteDevice});
+  const RemoteHead({this.lastWriteMicros, this.lastWriteDevice, this.consent});
 
   /// Server time of the last sync write by any device (E7's skip check).
   final int? lastWriteMicros;
   final String? lastWriteDevice;
+
+  /// The account's backup agreement, as the phones of the account last
+  /// wrote it (`users/{uid}.consent`); null when there is none yet.
+  final AccountConsent? consent;
 }
 
 /// What a push merges into `users/{uid}` in the same batch as its documents.
@@ -195,7 +199,10 @@ class HeadUpdate {
 
   final String deviceId;
 
-  /// The consent the upload relies on (`CloudConsent.toFirestore()`).
+  /// The consent the upload relies on (`CloudConsent.toFirestore()`): this
+  /// phone's, merged with the account's as the run read it, so an upload
+  /// never writes back an older decision than the one it saw. It replaces
+  /// the account's `consent` whole.
   final Map<String, Object?> consent;
 }
 
@@ -393,6 +400,11 @@ enum SyncOutcome {
   /// Sign-out or a newer request stopped the run between steps.
   cancelled,
 
+  /// Backup was turned off on another phone of the account after this
+  /// phone last agreed ([SyncReport.consentWithdrawnAt]): the cloud copy was
+  /// erased there, and nothing was read or written here.
+  consentWithdrawn,
+
   /// Something unexpected; see [SyncReport.error].
   failed,
 }
@@ -432,6 +444,8 @@ class SyncReport {
     this.routinesOverwritten = const {},
     this.retryAfter,
     this.deviceIdChanged = false,
+    this.adoptedConsent,
+    this.consentWithdrawnAt,
     this.error,
   });
 
@@ -482,6 +496,14 @@ class SyncReport {
   /// The database came from another install (a restored backup) and took
   /// this install's id (critic E9).
   final bool deviceIdChanged;
+
+  /// The account's agreement differed from this phone's and was newer in
+  /// part (given or changed on another phone): the run used this merge of
+  /// the two, and the phone should keep it from now on.
+  final CloudConsent? adoptedConsent;
+
+  /// When backup was turned off on another phone ([SyncOutcome.consentWithdrawn]).
+  final DateTime? consentWithdrawnAt;
   final Object? error;
 
   bool get ok => outcome == SyncOutcome.synced;

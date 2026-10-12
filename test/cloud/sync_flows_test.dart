@@ -1,0 +1,294 @@
+// The sync flows on screen (money.md §3.7-3.8), in the app as `main` builds
+// it (the harness: the v7 database, the engine on SqliteSyncStore and the
+// SyncController, over an in-memory Firestore that enforces the rules).
+// Another phone on the same account is a SyncPhone. Nothing here reaches
+// Firebase.
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:workout_tracker/db/repositories/session_repository.dart';
+import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/screens/account_screen.dart';
+import 'package:workout_tracker/screens/active_session_screen.dart';
+import 'package:workout_tracker/state/sync_controller.dart';
+import 'package:workout_tracker/widgets/buttons.dart';
+import 'package:workout_tracker/widgets/sync_widgets.dart';
+
+import '../support/harness.dart';
+import '../support/navigation.dart';
+import '../support/sync_phone.dart';
+
+final _start = DateTime.now().subtract(const Duration(days: 1));
+
+/// A finished workout with one set ([writer] is the phone that logged it).
+Future<void> _seedFinished(Database db) async {
+  final repo = SessionRepository(db);
+  await repo.insertSession(WorkoutSession(id: 'done', date: _start, durationSeconds: 0, name: 'Push'));
+  await repo.insertSet(_set('done-1', 'done'));
+  await repo.finishSession('done', 3600, _start.add(const Duration(hours: 1)));
+}
+
+SetEntry _set(String id, String session, {int number = 1}) => SetEntry(
+      id: id,
+      sessionId: session,
+      exerciseId: 'seed-bench-press',
+      actualReps: 5,
+      actualWeight: 60,
+      setNumber: number,
+      loggedAt: DateTime.now(),
+    );
+
+void main() {
+  Future<void> openAccount(WidgetTester tester) async {
+    await openSettings(tester);
+    await tester.tap(find.text('Back up & sync'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountScreen), findsOneWidget);
+  }
+
+  Future<void> tapVisible(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.pumpAndSettle();
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
+
+  /// Agrees and signs in to [syncEmail], as the account screen would. With
+  /// [settle] false it only pumps a few frames (a sync held at the server
+  /// keeps its progress bar moving, so the screen never settles).
+  Future<void> signIn(WidgetTester tester, AppHarness app, {bool settle = true}) async {
+    await app.account.recordConsent(bodyData: false);
+    app.auth.addAccount(email: syncEmail, password: syncPassword);
+    app.auth.signInAs(syncEmail);
+    if (settle) {
+      await tester.pumpAndSettle();
+    } else {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+  }
+
+  /// "Back up now" on this phone, waited for while fake time moves.
+  Future<void> syncHere(WidgetTester tester, AppHarness app) async {
+    await drive(tester, app.sync.syncNow());
+    await tester.pumpAndSettle();
+  }
+
+  Finder inDialog(String text) => find.descendant(of: find.byType(AlertDialog), matching: find.text(text));
+
+  testWidgets('Settings says where backup stands; joining an account with workouts shows the download',
+      (tester) async {
+    final app = await pumpApp(tester);
+    // Another phone already backed a workout up to the account.
+    final other = await SyncPhone.open('B', remote: app.remote);
+    try {
+      await other.signIn(tester);
+      final s = await other.startWorkout(name: 'Legs');
+      await other.logSet(s);
+      await other.finishWorkout(s);
+      await SyncPhone.settle(tester);
+    } finally {
+      await other.close();
+    }
+
+    await openAccount(tester);
+    // The download waits at the first query until released, so the sheet
+    // has a moment to show.
+    final release = Completer<void>();
+    app.remote.beforeQuery = (_) => release.future;
+    await signIn(tester, app, settle: false);
+    expect(find.text('Setting up your backup'), findsOneWidget);
+    expect(find.textContaining('Getting your backup ready'), findsOneWidget);
+
+    release.complete();
+    app.remote.beforeQuery = null;
+    await tester.pumpAndSettle();
+    expect(find.text('Setting up your backup'), findsNothing, reason: 'it closes itself when done');
+    expect(app.history.sessions.map((w) => w.name), ['Legs'], reason: 'downloaded, and History reloaded');
+    expect(find.text('Backed up · just now'), findsOneWidget, reason: 'the status panel');
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('$syncEmail. Backed up · just now'), findsOneWidget, reason: "Settings' row");
+  });
+
+  testWidgets('sign-out offers to remove the workouts only once they are backed up', (tester) async {
+    final app = await pumpApp(tester, seed: _seedFinished);
+    app.remote.offline = true;
+    await signIn(tester, app);
+    await openAccount(tester);
+
+    await tapVisible(tester, find.widgetWithText(GlassButton, 'Sign out'));
+    expect(find.text('Sign out?'), findsOneWidget);
+    expect(find.textContaining("haven't backed up yet"), findsOneWidget);
+    expect(find.text('Sign out and remove workouts from this phone'), findsNothing);
+
+    app.remote.offline = false;
+    await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('Back up now')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining("haven't backed up yet"), findsNothing);
+    await tester.tap(find.text('Sign out and remove workouts from this phone'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Signed out. The workouts on this phone were removed; they are in your account.'),
+        findsOneWidget);
+    expect(app.history.sessions, isEmpty);
+    expect(await app.sessions.getSessions(), isEmpty);
+    expect(app.remote.docs('uid-1', 'sessions').keys, ['done'], reason: 'the account keeps them');
+    expect(app.remote.docs('uid-1', 'sessions')['done']!['deleted'], isFalse);
+  });
+
+  testWidgets('a plain sign-out keeps the workouts here', (tester) async {
+    final app = await pumpApp(tester, seed: _seedFinished);
+    await signIn(tester, app);
+    await openAccount(tester);
+    await tapVisible(tester, find.widgetWithText(GlassButton, 'Sign out'));
+    expect(find.text('Sign out and remove workouts from this phone'), findsOneWidget);
+    await tester.tap(find.widgetWithText(PrimaryButton, 'Sign out'));
+    await tester.pumpAndSettle();
+    expect(find.text('Signed out. Your workouts are still on this phone.'), findsOneWidget);
+    expect(app.history.sessions.map((w) => w.id), ['done']);
+    expect(await app.syncEngine.boundAccount(), isNull);
+  });
+
+  group("a phone holding another account's workouts", () {
+    testWidgets('asks first, and merges them into this account', (tester) async {
+      final app = await pumpApp(tester, seed: _seedFinished);
+      await app.syncEngine.attach('someone-else');
+      await signIn(tester, app);
+      expect(app.sync.status, BackupStatus.needsChoice);
+      expect(app.remote.commits, 0, reason: 'nothing goes into the wrong account');
+
+      await openAccount(tester);
+      expect(find.text("This phone has another account's workouts"), findsOneWidget,
+          reason: 'the choice opens by itself');
+      await tester.tap(find.text('Merge them into $syncEmail'));
+      await tester.pumpAndSettle();
+      expect(find.text("This phone's workouts are joining your account."), findsOneWidget);
+      expect(app.sync.status, BackupStatus.upToDate);
+      expect(app.remote.docs('uid-1', 'sessions').keys, ['done']);
+    });
+
+    testWidgets('or erases them and downloads this account', (tester) async {
+      final app = await pumpApp(tester, seed: _seedFinished);
+      await app.syncEngine.attach('someone-else');
+      await signIn(tester, app);
+      await openAccount(tester);
+      await tester.tap(find.text('Erase them from this phone'));
+      await tester.pumpAndSettle();
+      expect(find.text("Erase this phone's workouts?"), findsOneWidget);
+      await tester.tap(inDialog('Erase'));
+      await tester.pumpAndSettle();
+      expect(find.text("This phone's workouts were erased. Your account is downloading."), findsOneWidget);
+      expect(app.history.sessions, isEmpty, reason: 'the stores read again');
+      expect(app.remote.docs('uid-1', 'sessions'), isEmpty, reason: 'none of it was uploaded');
+    });
+  });
+
+  testWidgets("another phone's workout in progress is read-only until Continue here", (tester) async {
+    final app = await pumpApp(tester, seed: (db) async {
+      final repo = SessionRepository(db);
+      await repo.insertSession(WorkoutSession(
+        id: 'elsewhere',
+        date: DateTime.now().subtract(const Duration(minutes: 20)),
+        durationSeconds: 0,
+        name: 'Legs',
+        deviceId: 'install-other',
+      ));
+      await repo.insertSet(_set('elsewhere-1', 'elsewhere'));
+    });
+    expect(find.text('In progress on another phone'), findsOneWidget);
+    expect(find.textContaining('1 set so far'), findsOneWidget);
+    expect(find.text('Resume'), findsNothing, reason: 'nothing here changes it');
+    expect(find.text('Discard'), findsNothing);
+
+    await tester.tap(find.widgetWithText(GlassButton, 'Continue here'));
+    await tester.pumpAndSettle();
+    expect(find.text('Continue here?'), findsOneWidget);
+    await tester.tap(inDialog('Continue here'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ActiveSessionScreen), findsOneWidget, reason: 'opened here');
+    expect((await app.sessions.getSession('elsewhere'))!.deviceId, testInstallId);
+  });
+
+  testWidgets('a workout continued on another phone closes here, with a snackbar', (tester) async {
+    final app = await pumpApp(tester, seed: (db) async {
+      final repo = SessionRepository(db);
+      await repo.insertSession(WorkoutSession(
+        id: 'live',
+        date: DateTime.now().subtract(const Duration(minutes: 20)),
+        durationSeconds: 0,
+        name: 'Legs',
+        deviceId: testInstallId,
+      ));
+      await repo.insertSet(_set('live-1', 'live'));
+    });
+    await signIn(tester, app);
+    expect(app.remote.docs('uid-1', 'sessions').keys, ['live']);
+    await tester.tap(find.text('Resume'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ActiveSessionScreen), findsOneWidget);
+
+    final other = await SyncPhone.open('B', remote: app.remote);
+    try {
+      await other.signIn(tester);
+      await SyncPhone.settle(tester);
+      await other.sync.workoutHooks.continueHere('live');
+      await SyncPhone.settle(tester);
+    } finally {
+      await other.close();
+    }
+    await syncHere(tester, app);
+    expect(find.byType(ActiveSessionScreen), findsNothing);
+    expect(find.text('This workout continued on another phone. Its sets are saved.'), findsOneWidget);
+    expect(find.text('In progress on another phone'), findsOneWidget, reason: 'Home shows it as elsewhere');
+  });
+
+  testWidgets("a routine edited on both phones: the snackbar names the one that was replaced", (tester) async {
+    final app = await pumpApp(tester);
+    await signIn(tester, app);
+    final other = await SyncPhone.open('B', remote: app.remote);
+    try {
+      await other.signIn(tester);
+      final r = await other.saveRoutine('Push');
+      await drive(tester, other.sync.syncNow());
+      await syncHere(tester, app);
+      expect(app.routines.find(r.id)!.name, 'Push');
+
+      // This phone's edit waits for its next sync; the other phone's later
+      // edit gets there first.
+      await app.routines.save(app.routines.find(r.id)!.copyWith(name: 'Push (mine)'), app.routines.itemsFor(r.id));
+      await wallClockTick(tester);
+      await other.saveRoutine('Push day', id: r.id);
+      await drive(tester, other.sync.syncNow());
+    } finally {
+      await other.close();
+    }
+    await syncHere(tester, app);
+    expect(find.text("'Push day' was updated from your other phone."), findsOneWidget);
+  });
+
+  testWidgets("Home's cloud-off icon shows only after a day of failed backups", (tester) async {
+    final app = await pumpApp(tester, seed: _seedFinished);
+    app.remote.offline = true;
+    await signIn(tester, app);
+    expect(find.byType(SyncTroubleButton), findsOneWidget);
+    expect(find.byIcon(Icons.cloud_off_rounded), findsNothing);
+    await tester.pump(const Duration(hours: 23));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.cloud_off_rounded), findsNothing, reason: 'a bad day is not yet a problem');
+    await tester.pump(const Duration(hours: 1, minutes: 15));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.cloud_off_rounded), findsOneWidget);
+    expect(find.byTooltip("Backup hasn't worked for a day"), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.cloud_off_rounded));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountScreen), findsOneWidget);
+    expect(find.textContaining('changes waiting, will back up when online'), findsOneWidget);
+  });
+}
