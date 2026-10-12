@@ -12842,3 +12842,32 @@ agreement wins, a newer version asks once), and `LegalLinks`. Added now:
   parked). The arithmetic is in `summarize.mjs` (6 tests); the key is a service-account file
   outside the repo, read from `SYNC_HEALTH_CREDENTIALS`; `--dry-run <file>` needs nothing.
 - Not done here (Pro, end of the plan): gym profiles and extra themes.
+
+## First-time tips and Settings › Tips & gestures (owner, 11 and 12 Oct)
+
+The owner found many features hidden where Hevy and Strong put them, and on 12 Oct chose the
+tips before Arabic.
+
+- **Six tips** (`Tip` in `lib/state/tips.dart`): in the workout "Swipe a set left to delete
+  it", "Tap a set's number to make it a warm-up, drop or failure set", "Tap PREVIOUS to copy
+  last time's set" (only when an exercise has a last time) and "An exercise's three-dot menu
+  has supersets, notes, warm-ups and Replace"; on Routines "A routine's three-dot menu
+  renames, deletes or moves it. Or hold its handle and drag it into a folder" (once there is a
+  routine). Words, not the ⋮ glyph: the app's font has none, and the fallback drew it tiny; on the History calendar
+  "Tap an empty past day to log a past workout".
+- **How they show** (`TipSlot`, `TipCard`): inline, never over anything, at the top of the
+  workout's list, the Routines list and the calendar; one at a time on a screen; "Got it"
+  (48 dp) marks it seen for good and the next one takes its place. Read out once
+  (`liveRegion`), and no size animation with reduced motion.
+- **Outside the nudge caps.** `NudgeQueue` allows nothing but critical cards in a workout; the
+  tips are what the owner asked for and keep their own rules instead: never while a rest counts
+  down, never beside the rest-alert card's first question (it goes first), one per screen, each
+  once, all off with one switch. A tip held back is not marked seen.
+- **Settings › Help › Tips & gestures** (`TipsScreen`, route `/settings/tips`) lists all six
+  with their icons, has "Show tips" and "Show tips again" (clears the seen ones, turns them on).
+- **Defaults:** on, except in a demo build (`DEMO_DATA`), so the course demo and screenshots
+  stay clean; the test harness starts with them off (`Tips.enabledKey: false`), and
+  `tips_test.dart` turns them on. Stored in prefs (`tips.enabled`, `tips.seen`), so "Erase all
+  data" brings them back.
+- Checked on the iPhone 17 Pro simulator, dark and light (`integration_test/tips_flow_test.dart`,
+  shots in `docs/devices/tips/`).
