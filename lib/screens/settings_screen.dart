@@ -30,6 +30,7 @@ import '../widgets/rest_timer_settings.dart';
 import '../widgets/week_start_setting.dart';
 import 'body_screen.dart';
 import 'data_settings.dart';
+import 'tips_screen.dart';
 import 'training_settings_screen.dart';
 
 /// Screen 10: your name, the optional backup and Pro, the rest timer
@@ -234,6 +235,10 @@ class _SettingsBody extends StatelessWidget {
 
                 // Opt-in, and only where the phone has a health store.
                 const HealthSettingsSection(),
+
+                // Where the gestures Hevy and Strong hide are (owner, 11 Oct).
+                const SectionLabel('Help'),
+                const _TipsRow(),
 
                 // Files on this phone: export, import, backup to a file,
                 // Recently deleted and the erase. Never paywalled.
@@ -582,6 +587,30 @@ class _BackdropSwatch extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Settings' "Tips & gestures": opens the list of first-time tips.
+class _TipsRow extends StatelessWidget {
+  const _TipsRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return GlassPanel(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
+      child: Material(
+        type: MaterialType.transparency,
+        child: ListTile(
+          minTileHeight: 56,
+          leading: Icon(Icons.lightbulb_outline_rounded, color: p.accentText),
+          title: const Text('Tips & gestures', style: TextStyle(fontWeight: FontWeight.w600)),
+          subtitle: Text('Swipes, taps and menus that are easy to miss', style: context.secondaryText),
+          trailing: Icon(Icons.chevron_right_rounded, color: p.textSecondary),
+          onTap: () => openTipsScreen(context),
         ),
       ),
     );

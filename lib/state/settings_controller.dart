@@ -13,6 +13,7 @@ import '../utils/units.dart';
 import '../utils/week_start.dart';
 import 'rest_store.dart';
 import 'session_layout_store.dart';
+import 'tips.dart';
 import 'training_profile.dart';
 
 /// Local app preferences: theme preset, light or dark, backdrop, weight
@@ -304,6 +305,9 @@ class SettingsController extends ChangeNotifier {
   /// item 10), and the cards waiting for a screen that may show them. It
   /// reads prefs on each call too.
   late final NudgeQueue nudges = NudgeQueue(_prefs, clock: () => clock.now());
+
+  /// The first-time tips and Settings' "Show tips" (owner, 11 Oct).
+  late final Tips tips = Tips(_prefs);
 
   /// The preset, as its dark variant; the app shows it through
   /// `AppPalettes.resolve` in the brightness [themeMode] picks.

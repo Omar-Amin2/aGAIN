@@ -88,6 +88,7 @@ import 'package:workout_tracker/state/routine_sections_store.dart';
 import 'package:workout_tracker/state/routine_store.dart';
 import 'package:workout_tracker/state/session_layout_store.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
+import 'package:workout_tracker/state/tips.dart';
 import 'package:workout_tracker/state/sync_controller.dart';
 import 'package:workout_tracker/state/training_profile.dart';
 import 'package:workout_tracker/state/workout_live_activity.dart';
@@ -825,6 +826,8 @@ Future<AppHarness> pumpApp(
 
   SharedPreferences.setMockInitialValues({
     if (onboarded) SettingsController.displayNameKey: testLifterName,
+    // First-time tips off unless a test turns them on (tips_test).
+    Tips.enabledKey: false,
     ...prefs,
   });
   final sharedPrefs = await SharedPreferences.getInstance();

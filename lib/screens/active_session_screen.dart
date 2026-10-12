@@ -19,6 +19,7 @@ import '../state/library_store.dart';
 import '../state/live_workout.dart';
 import '../state/rest_timer_controller.dart';
 import '../state/settings_controller.dart';
+import '../state/tips.dart';
 import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
@@ -37,6 +38,7 @@ import '../widgets/session/past_workout_finish_sheet.dart';
 import '../widgets/session/pr_toast.dart';
 import '../widgets/session/session_actions.dart';
 import '../widgets/session/set_dock.dart';
+import '../widgets/tip_card.dart';
 import '../widgets/session/workout_settings_sheet.dart';
 import '../widgets/volume_context.dart';
 import '../widgets/workout_notes.dart';
@@ -1076,6 +1078,7 @@ class _ExerciseListState extends State<_ExerciseList> {
       ];
     }
     final roomInHeader = _Header.hasRoomForAdd(context, MediaQuery.sizeOf(context).width);
+    final resting = context.select<RestTimerController, bool>((r) => r.isRunning);
     final list = ListView(
       controller: widget.scroll,
       // The dock floats over the end of the list; MediaQuery's bottom
@@ -1088,6 +1091,19 @@ class _ExerciseListState extends State<_ExerciseList> {
           _AlertsSlot.held => SizedBox(key: ActiveSessionScreen.heldAlertsKey, height: _heldHeight),
           _AlertsSlot.gone => const SizedBox.shrink(),
         },
+        // A first-time tip (owner, 11 Oct), one at a time: not with the
+        // rest-alert card, nor while a rest counts down.
+        if (c.exercises.isNotEmpty)
+          TipSlot(
+            candidates: [
+              for (final t in Tip.workout)
+                if (t != Tip.previous || c.exercises.any((e) => e.previous != null)) t,
+            ],
+            hidden: resting ||
+                // The rest-alert card asking (its first step): it goes first.
+                (_alerts == _AlertsSlot.card && (context.read<RestPermissionFlow?>()?.shouldOffer ?? false)),
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          ),
         // Where the header has no room for its "+" (a small phone at large
         // text), a freeform workout's one Add is above its first card: put
         // together as it goes, it is added to while seeing the top (owner
