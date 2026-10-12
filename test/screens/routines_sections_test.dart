@@ -263,7 +263,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await createFromRoutines(tester, 'Starter plan');
-    await tester.tap(find.text('Show all 8 plans'));
+    await tester.tap(find.text('Show all 10 plans'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Dumbbell Basics'), 200,
         scrollable: find.descendant(of: find.byType(ProgramPickerScreen), matching: find.byType(Scrollable)).first);

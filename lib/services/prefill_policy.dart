@@ -142,7 +142,10 @@ class PrefillPolicy {
   ///
   /// 1. A draft the lifter changed ([edited]) is kept.
   /// 2. With [PrefillFrom.routineTarget] and a [target]: the target (the
-  ///    ramp for a warm-up).
+  ///    ramp for a warm-up). A working set of a target with a set plan
+  ///    (P8's 5/3/1 and GZCLP) takes its plan's reps and load this way
+  ///    whichever [prefillFrom]: the plan says each set, and last time was
+  ///    another week of it.
   /// 3. The same slot last time ([previous]), plus Δ: today's change on the
   ///    set before it (same kind and side) against last time's. Δ is 0
   ///    when either is missing; a moved weight is snapped to [unit]'s step.
@@ -212,10 +215,37 @@ class PrefillPolicy {
       fallback: fallback,
     );
 
-    // 2. Targets over history, when the lifter asked for that.
+    // 2. Targets over history, when the lifter asked for that, or when the
+    // set plan says this set's load (a share of the training max). A plan
+    // set without one (GZCLP) says only its reps: the weight comes by the
+    // rules below, the reps from the plan.
+    final planned = target != null && slot.setClass == SetClass.work ? plannedFor(target, slot.ordinal, unit) : null;
+    if (planned != null && planned.fromMax) return _target(target!, slot, unit);
+    if (planned != null) {
+      final byRules = seedFor(
+        slot: slot,
+        today: today,
+        todayAt: todayAt,
+        previous: previous,
+        lastAnywhere: lastAnywhere,
+        target: target!.copyWith(setPlan: () => null),
+        plannedWarmups: plannedWarmups,
+        unit: unit,
+        prefillFrom: prefillFrom,
+        floorKg: floorKg,
+        fallback: fallback,
+      );
+      return DraftSeed(
+        reps: planned.reps,
+        weightKg: byRules.weightKg,
+        seconds: byRules.seconds,
+        metres: byRules.metres,
+        source: byRules.source,
+      );
+    }
     if (prefillFrom == PrefillFrom.routineTarget && target != null) {
       if (warmup) return ramp();
-      if (slot.setClass == SetClass.work) return _target(target);
+      if (slot.setClass == SetClass.work) return _target(target, slot, unit);
     }
 
     // 3. Last time's set, moved by today's change.
@@ -244,7 +274,7 @@ class PrefillPolicy {
 
     // 5. The plan.
     if (warmup) return ramp();
-    if (target != null && slot.setClass == SetClass.work) return _target(target);
+    if (target != null && slot.setClass == SetClass.work) return _target(target, slot, unit);
 
     // 6. The last value anywhere, then 7. defaults.
     return _fallback(lastAnywhere, fallback);
@@ -317,13 +347,38 @@ class PrefillPolicy {
         source: source,
       );
 
-  static DraftSeed _target(RoutineExercise t) => DraftSeed(
-        reps: t.targetReps,
-        weightKg: t.targetWeight,
-        seconds: t.targetDurationSeconds ?? 0,
-        metres: t.targetDistanceM ?? 0,
-        source: PrefillSource.target,
-      );
+  /// [t]'s target for [slot]: its set plan's set ([plannedFor]) when it
+  /// has one there, else its one target.
+  static DraftSeed _target(RoutineExercise t, SetSlot slot, WeightUnit unit) {
+    final planned = slot.setClass == SetClass.work ? plannedFor(t, slot.ordinal, unit) : null;
+    return DraftSeed(
+      reps: planned?.reps ?? t.targetReps,
+      weightKg: planned?.weightKg ?? t.targetWeight,
+      seconds: t.targetDurationSeconds ?? 0,
+      metres: t.targetDistanceM ?? 0,
+      source: PrefillSource.target,
+    );
+  }
+
+  /// Working set [k] of [t]'s set plan as the workout does it: the plan's
+  /// reps, and its percentage of the training max snapped to [unit]'s step
+  /// (5/3/1's 85% of 100 kg is 85 kg; of 225 lb, 190 lb), or the item's
+  /// own weight when the set names none (GZCLP). Null past the plan, or
+  /// without one.
+  ///
+  /// [fromMax] tells a load from the training max from the item's own.
+  static ({int reps, double weightKg, bool amrap, bool fromMax})? plannedFor(
+      RoutineExercise t, int k, WeightUnit unit) {
+    final set = t.setPlan?.forSet(k);
+    if (set == null) return null;
+    final fromMax = set.weightKg(t.trainingMaxKg);
+    return (
+      reps: set.reps,
+      weightKg: fromMax == null ? t.targetWeight : snap(fromMax, unit),
+      amrap: set.amrap,
+      fromMax: fromMax != null,
+    );
+  }
 
   static DraftSeed _fallback(SetEntry? lastAnywhere, DraftSeed? fallback) => lastAnywhere != null
       ? _copy(lastAnywhere, PrefillSource.lastAnywhere)

@@ -13,6 +13,7 @@ import '../../models/exercise_tracking.dart';
 import '../../models/experience_level.dart';
 import '../../models/feature.dart';
 import '../../models/routine_exercise.dart';
+import '../../models/set_type.dart';
 import '../../services/pr_service.dart';
 import '../../services/rest_resolver.dart';
 import '../../services/supersets.dart';
@@ -74,6 +75,7 @@ class SessionExerciseCard extends StatelessWidget {
     final entry = item.entryFor(k);
     final slot = item.slotFor(k.setNumber, side: k.side);
     final t = item.target;
+    final planned = t != null && slot.setClass == SetClass.work ? t.setPlan?.forSet(slot.ordinal) : null;
     final RowValues values;
     if (entry != null) {
       values = (
@@ -100,9 +102,25 @@ class SessionExerciseCard extends StatelessWidget {
       isEdited: entry == null && item.editOf(k) != null,
       isPr: entry != null && item.prEntryIds.contains(entry.id),
       // The range a working set aims in (Hevy's "6-10" in REPS), so it is
-      // in view when the header's line has the suggestion in its place.
-      repsRange: entry == null && slot.type.countsTowardTarget && t != null && t.hasRange ? t.targetRepsLabel : null,
+      // in view when the header's line has the suggestion in its place; a
+      // set plan's AMRAP set reads "5+" there (P8).
+      repsRange: entry == null && slot.type.countsTowardTarget && t != null
+          ? (planned != null
+              ? (planned.amrap ? '${planned.reps}+' : null)
+              : t.hasRange
+                  ? t.targetRepsLabel
+                  : null)
+          : null,
+      weightNote: entry == null && planned != null ? _percentLabel(t!, slot.ordinal) : null,
     );
+  }
+
+  /// "85%" for working set [k] of [t]'s plan when its load is a share of
+  /// the training max; null otherwise.
+  static String? _percentLabel(RoutineExercise t, int k) {
+    final p = t.setPlan?.forSet(k)?.percent;
+    if (p == null || t.trainingMaxKg == null) return null;
+    return '${formatNumber(p)}%';
   }
 
   Future<void> _pickType(BuildContext context, int setNumber) async {
@@ -117,6 +135,8 @@ class SessionExerciseCard extends StatelessWidget {
         await changeSetType(context, item, setNumber, type);
       case RemoveSetChoice():
         removeSetWithUndo(context, item, setNumber);
+      // Only the builder offers it (a set plan's AMRAP).
+      case ToggleAmrapChoice():
       case null:
         break;
     }
@@ -289,6 +309,16 @@ class SessionExerciseCard extends StatelessWidget {
   /// routine's target as the card's second line shows it.
   static String targetLine(SessionExercise item, RoutineExercise t, Exercise ex, WeightUnit unit) {
     final sets = item.plannedSets ?? t.targetSets;
+    // A set plan (P8's 5/3/1 and GZCLP): its reps set by set, and what its
+    // percentages are of.
+    if (t.setPlan case final plan?) {
+      final tm = t.trainingMaxKg;
+      return [
+        plan.repsSummary,
+        if (plan.usesTrainingMax && tm != null) 'TM ${unit.format(tm)}'
+        else if (t.targetWeight > PrService.epsilonKg) unit.format(t.targetWeight),
+      ].join(' · ');
+    }
     final weighted = t.targetWeight > PrService.epsilonKg;
     if (!ex.tracking.usesReps || t.targetReps == 0) {
       return '$sets × ${[

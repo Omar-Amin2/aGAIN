@@ -11,6 +11,7 @@
 library;
 
 import '../models/experience_level.dart';
+import '../models/set_plan.dart';
 
 /// One exercise of a program day.
 class ItemTemplate {
@@ -23,9 +24,20 @@ class ItemTemplate {
     this.rest,
     this.rule,
     this.targetRpe,
+    this.plan,
   });
 
   final String exerciseId;
+
+  /// Its sets one by one (P8's 5/3/1 and GZCLP): reps, AMRAP, and loads as
+  /// percentages of a training max the lifter gives when starting the
+  /// program ([ProgramTemplate.trainingMaxLifts]). Null for one target for
+  /// every set. With it, [sets] and [reps] are the plan's count and first
+  /// set's reps.
+  final List<PlannedSet>? plan;
+
+  /// Whether its loads are shares of a training max.
+  bool get usesTrainingMax => plan?.any((s) => s.percent != null) ?? false;
 
   /// Working sets.
   final int sets;
@@ -106,6 +118,89 @@ class ProgramTemplate {
         for (final d in days)
           for (final i in d.items) i.exerciseId,
       };
+
+  /// The lifts whose loads are shares of a training max (5/3/1's four), in
+  /// the order the program first does them; empty for most programs.
+  /// Starting the program asks for each one's training max.
+  List<String> get trainingMaxLifts => [
+        ...{
+          for (final d in days)
+            for (final i in d.items)
+              if (i.usesTrainingMax) i.exerciseId,
+        },
+      ];
+}
+
+/// Wendler's 5/3/1 weeks (P8 roadmap: free fixed templates): three working
+/// sets as percentages of the training max, the last as many reps as
+/// possible, and a deload week.
+abstract final class _Wendler {
+  static const week1 = [
+    PlannedSet(reps: 5, percent: 65),
+    PlannedSet(reps: 5, percent: 75),
+    PlannedSet(reps: 5, percent: 85, amrap: true),
+  ];
+  static const week2 = [
+    PlannedSet(reps: 3, percent: 70),
+    PlannedSet(reps: 3, percent: 80),
+    PlannedSet(reps: 3, percent: 90, amrap: true),
+  ];
+  static const week3 = [
+    PlannedSet(reps: 5, percent: 75),
+    PlannedSet(reps: 3, percent: 85),
+    PlannedSet(reps: 1, percent: 95, amrap: true),
+  ];
+  static const deload = [
+    PlannedSet(reps: 5, percent: 40),
+    PlannedSet(reps: 5, percent: 50),
+    PlannedSet(reps: 5, percent: 60),
+  ];
+
+  static ItemTemplate main(String id, List<PlannedSet> week) =>
+      ItemTemplate(id, week.length, week.first.reps, plan: week, rest: 180, rule: ProgressionRule.none);
+
+  /// One week: squat, bench, deadlift and press days, each with one
+  /// assistance lift.
+  static List<RoutineTemplate> days(String week, List<PlannedSet> sets) => [
+        RoutineTemplate('5/3/1 $week Squat', [
+          main('seed-back-squat', sets),
+          const ItemTemplate('seed-leg-press', 3, 10, rest: 90),
+          const ItemTemplate('seed-cable-crunch', 3, 12, rest: 60),
+        ]),
+        RoutineTemplate('5/3/1 $week Bench', [
+          main('seed-bench-press', sets),
+          const ItemTemplate('seed-tricep-pushdown', 3, 12, rest: 90),
+          const ItemTemplate('fedb-One-Arm_Dumbbell_Row', 3, 10, rest: 90),
+        ]),
+        RoutineTemplate('5/3/1 $week Deadlift', [
+          main('fedb-Barbell_Deadlift', sets),
+          const ItemTemplate('fedb-Romanian_Deadlift', 3, 8, rest: 120),
+          const ItemTemplate('seed-cable-crunch', 3, 12, rest: 60),
+        ]),
+        RoutineTemplate('5/3/1 $week Press', [
+          main('seed-overhead-press', sets),
+          const ItemTemplate('fedb-Pullups', 3, 8, rest: 120),
+          const ItemTemplate('fedb-Face_Pull', 3, 15, rest: 60),
+        ]),
+      ];
+}
+
+/// GZCLP's tiers (P8 roadmap: free fixed templates): T1 heavy at 5 × 3
+/// with the last set AMRAP, T2 at 3 × 10, T3 at 3 × 15 with the last set
+/// AMRAP. Loads are the lifter's own (from history), not percentages.
+abstract final class _Gzcl {
+  static const t1 = [
+    PlannedSet(reps: 3),
+    PlannedSet(reps: 3),
+    PlannedSet(reps: 3),
+    PlannedSet(reps: 3),
+    PlannedSet(reps: 3, amrap: true),
+  ];
+  static const t2 = [PlannedSet(reps: 10), PlannedSet(reps: 10), PlannedSet(reps: 10)];
+  static const t3 = [PlannedSet(reps: 15), PlannedSet(reps: 15), PlannedSet(reps: 15, amrap: true)];
+
+  static ItemTemplate tier(String id, List<PlannedSet> sets, int rest) =>
+      ItemTemplate(id, sets.length, sets.first.reps, plan: sets, rest: rest, rule: ProgressionRule.none);
 }
 
 /// The starter programs and how one is recommended.
@@ -397,8 +492,73 @@ abstract final class StarterPrograms {
     ],
   );
 
-  /// Every starter program, by level, the order "All plans" lists them.
-  static const all = [
+  /// **5/3/1** (Wendler; P8's free fixed template): four weeks of four
+  /// days, each a main lift's 5/3/1 sets from its training max and one
+  /// assistance lift. The lifter gives the four training maxes on starting
+  /// it; raising them each cycle is up to the lifter (an automatic raise is
+  /// Pro's periodized blocks).
+  static final fiveThreeOne = ProgramTemplate(
+    id: 'fixed_531',
+    code: 'F1',
+    name: '5/3/1',
+    blurb: "Wendler's classic: four main lifts, three sets each from your training max, the "
+        'last one as many reps as you can. Three weeks building, one deload.',
+    howItProgresses: 'Each week the percentages climb; beat your reps on the "+" set. After the '
+        'deload, raise your training maxes (about 2.5 kg upper, 5 kg lower) and go again.',
+    level: ExperienceLevel.intermediate,
+    equipment: EquipmentAccess.gym,
+    rule: ProgressionRule.none,
+    restSeconds: 120,
+    days: [
+      ..._Wendler.days('W1', _Wendler.week1),
+      ..._Wendler.days('W2', _Wendler.week2),
+      ..._Wendler.days('W3', _Wendler.week3),
+      ..._Wendler.days('Deload', _Wendler.deload),
+    ],
+  );
+
+  /// **GZCLP** (P8's free fixed template): four days rotating two heavy
+  /// lifts (T1, 5 × 3+), two volume lifts (T2, 3 × 10) and back work (T3,
+  /// 3 × 15+).
+  static final gzclp = ProgramTemplate(
+    id: 'fixed_gzclp',
+    code: 'F2',
+    name: 'GZCLP',
+    blurb: 'Heavy triples on one lift, volume tens on another and high-rep back work, '
+        'four days rotating.',
+    howItProgresses: 'Add weight to T1 and T2 when you hit every set; the "+" sets show how '
+        'much is left in the tank.',
+    level: ExperienceLevel.intermediate,
+    equipment: EquipmentAccess.gym,
+    rule: ProgressionRule.none,
+    restSeconds: 120,
+    days: [
+      RoutineTemplate('GZCLP Day 1', [
+        _Gzcl.tier('seed-back-squat', _Gzcl.t1, 180),
+        _Gzcl.tier('seed-bench-press', _Gzcl.t2, 120),
+        _Gzcl.tier('seed-lat-pulldown', _Gzcl.t3, 60),
+      ]),
+      RoutineTemplate('GZCLP Day 2', [
+        _Gzcl.tier('seed-overhead-press', _Gzcl.t1, 180),
+        _Gzcl.tier('fedb-Barbell_Deadlift', _Gzcl.t2, 120),
+        _Gzcl.tier('fedb-One-Arm_Dumbbell_Row', _Gzcl.t3, 60),
+      ]),
+      RoutineTemplate('GZCLP Day 3', [
+        _Gzcl.tier('seed-bench-press', _Gzcl.t1, 180),
+        _Gzcl.tier('seed-back-squat', _Gzcl.t2, 120),
+        _Gzcl.tier('seed-lat-pulldown', _Gzcl.t3, 60),
+      ]),
+      RoutineTemplate('GZCLP Day 4', [
+        _Gzcl.tier('fedb-Barbell_Deadlift', _Gzcl.t1, 180),
+        _Gzcl.tier('seed-overhead-press', _Gzcl.t2, 120),
+        _Gzcl.tier('fedb-One-Arm_Dumbbell_Row', _Gzcl.t3, 60),
+      ]),
+    ],
+  );
+
+  /// Every starter program, by level, the order "All plans" lists them;
+  /// the free fixed templates (5/3/1, GZCLP) last.
+  static final all = [
     starterFullBody,
     dumbbellBasics,
     noEquipment,
@@ -407,6 +567,8 @@ abstract final class StarterPrograms {
     pushPullLegs,
     dumbbellUpperLower,
     phul,
+    fiveThreeOne,
+    gzclp,
   ];
 
   /// The program installed as [id] (`programs.template_id`); null for an id

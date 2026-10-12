@@ -272,23 +272,41 @@ void main() {
       final untouched = save(RoutineItemDraft(stored));
       expect(untouched.toMap(), stored.toMap(), reason: '$text: saved unchanged');
 
-      final edited = RoutineItemDraft(stored)
-        ..setWeight(70)
-        ..setReps(3)
-        ..addSet();
+      // An edit that doesn't touch the plan keeps it as stored.
+      final edited = RoutineItemDraft(stored)..setWeight(70);
       final after = save(edited).toMap();
-      expect(after, {
-        ...stored.toMap(),
-        'target_sets': 5,
-        // The bottom of its 8–12 range.
-        'target_reps': 3,
-        'target_weight': 70.0,
-        'set_rest_seconds': after['set_rest_seconds'],
-      }, reason: '$text: only what the card edits');
+      expect(after, {...stored.toMap(), 'target_weight': 70.0}, reason: '$text: only what the card edits');
       expect([after['target_duration_seconds'], after['target_distance_m'], after['training_max_kg']],
           [40, 20.0, 100.0]);
       expect(after['set_plan'], text ?? readable.encode());
     }
+  });
+
+  test('p8d: a set plan is edited set by set: a set added repeats the last, AMRAP and percent are its own', () {
+    final plan = SetPlan(const [
+      PlannedSet(reps: 5, percent: 65),
+      PlannedSet(reps: 5, percent: 75),
+      PlannedSet(reps: 5, percent: 85, amrap: true),
+    ]);
+    final draft = RoutineItemDraft(item.copyWith(targetSets: 3, targetReps: 5, setPlan: () => plan, trainingMaxKg: () => 100));
+    expect(draft.plan, plan);
+    draft
+      ..setPlannedSet(0, const PlannedSet(reps: 3, percent: 70))
+      ..addSet();
+    expect(draft.plan!.sets.last, const PlannedSet(reps: 5, percent: 85, amrap: true));
+    expect(draft.removeSet(1), isNull);
+    final saved = save(draft);
+    expect(saved.targetSets, 3);
+    expect(saved.targetReps, 3, reason: "the plan's first set stands for it");
+    expect(saved.setPlan!.repsSummary, '3 · 5+ · 5+');
+    expect(saved.trainingMaxKg, 100);
+
+    final back = RoutineItemDraft(saved)..clearPlan();
+    final plain = save(back);
+    expect((plain.setPlan, plain.trainingMaxKg, plain.targetReps), (null, null, 3));
+
+    final started = RoutineItemDraft(item.copyWith(targetSets: 2, targetReps: 8))..startPlan();
+    expect(save(started).setPlan!.repsSummary, '8 · 8');
   });
 
   // The merge of main into p8: P5a's new-item targets on P4's builder go

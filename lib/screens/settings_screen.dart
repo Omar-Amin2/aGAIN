@@ -24,6 +24,7 @@ import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/cloud_settings_card.dart';
 import '../widgets/glass.dart';
+import '../widgets/health_settings.dart';
 import '../widgets/measurement_sheet.dart';
 import '../widgets/rest_timer_settings.dart';
 import '../widgets/week_start_setting.dart';
@@ -35,7 +36,8 @@ import 'training_settings_screen.dart';
 /// ([RestTimerSettings]), appearance (light or dark, preset, background),
 /// units, week start, how sets are rated and pre-filled, the body (body
 /// weight, which opens Measures, and height), and
-/// your data (export, import, backup files, Recently deleted, erase).
+/// Apple Health (opt-in, where the phone has it), and your data (export,
+/// import, backup files, Recently deleted, erase).
 /// The app needs no account: backup is a choice, made from here.
 ///
 /// Each platform gets its own chrome: an [AppBar] on Android, a
@@ -229,6 +231,9 @@ class _SettingsBody extends StatelessWidget {
                 ),
                 const SectionLabel('Body profile'),
                 const _BodyProfileCard(),
+
+                // Opt-in, and only where the phone has a health store.
+                const HealthSettingsSection(),
 
                 // Files on this phone: export, import, backup to a file,
                 // Recently deleted and the erase. Never paywalled.

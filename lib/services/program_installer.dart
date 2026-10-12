@@ -12,6 +12,8 @@ import '../models/experience_level.dart';
 import '../models/program.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
+import '../models/set_plan.dart';
+import '../services/prefill_policy.dart';
 import '../state/routine_store.dart';
 import '../utils/units.dart';
 
@@ -27,6 +29,8 @@ class PlannedItem {
     required this.restSeconds,
     required this.rule,
     this.targetRpe,
+    this.setPlan,
+    this.trainingMaxKg,
   });
 
   final Exercise exercise;
@@ -40,13 +44,27 @@ class PlannedItem {
   final ProgressionRule rule;
   final double? targetRpe;
 
-  /// "3 × 8–12" or "3 × 5".
-  String get targetLabel => '$sets × ${repsMax == null ? '$reps' : '$reps–$repsMax'}';
+  /// Its sets one by one (5/3/1, GZCLP); null for one target for every set.
+  final SetPlan? setPlan;
+
+  /// What [setPlan]'s percentages are of, in kg; null without them, or
+  /// before the lifter gave it.
+  final double? trainingMaxKg;
+
+  /// "3 × 8–12", "3 × 5", or a plan's "5 · 5 · 5+".
+  String get targetLabel =>
+      setPlan?.repsSummary ?? '$sets × ${repsMax == null ? '$reps' : '$reps–$repsMax'}';
 
   /// What the lifter starts at, in [unit]: the weight, "Bodyweight" for
   /// work in reps mode, or "Your working weight" when the program leaves
   /// it to the lifter's history (the Intermediate and Advanced programs).
   String weightLabel(WeightUnit unit) {
+    final plan = setPlan;
+    if (plan != null && plan.usesTrainingMax) {
+      final top = plan.sets.fold(0.0, (m, s) => (s.percent ?? 0) > m ? s.percent! : m);
+      final tm = trainingMaxKg;
+      return tm == null ? 'Up to ${formatNumber(top)}% of your max' : 'Up to ${unit.format(PrefillPolicy.snap(tm * top / 100, unit))}';
+    }
     if (weightKg > 0) return unit.format(weightKg);
     if (TrainingLimits.stepFor(exercise, unit) == null) return 'Bodyweight';
     return 'Your working weight';
@@ -131,11 +149,17 @@ class ProgramInstaller {
 
   /// [template]'s days as [install] would write them, for a lifter on
   /// [unit] whose routines are already called [takenNames]. Pure.
+  ///
+  /// [trainingMaxes] are the lifter's training maxes in kg, by exercise id,
+  /// for a template that plans loads from them
+  /// ([ProgramTemplate.trainingMaxLifts]); a lift without one does its plan's
+  /// reps at its own weight.
   static List<PlannedDay> plan(
     ProgramTemplate template, {
     required WeightUnit unit,
     required Exercise? Function(String id) findExercise,
     Iterable<String> takenNames = const [],
+    Map<String, double> trainingMaxes = const {},
   }) {
     final taken = {for (final n in takenNames) _nameKey(n)};
     final days = <PlannedDay>[];
@@ -152,17 +176,21 @@ class ProgramInstaller {
           debugPrint('${template.id} ${day.name}: ${t.exerciseId} twice; the second skipped');
           continue;
         }
+        final setPlan = t.plan == null ? null : SetPlan(t.plan!);
+        final tm = t.usesTrainingMax ? trainingMaxes[t.exerciseId] : null;
         _placeMainLiftFirst(
           items,
           PlannedItem(
             exercise: exercise,
-            sets: t.sets,
-            reps: t.reps,
+            sets: setPlan?.length ?? t.sets,
+            reps: setPlan?.sets.first.reps ?? t.reps,
             repsMax: t.repsMax != null && t.repsMax! > t.reps ? t.repsMax : null,
             weightKg: TrainingLimits.programStartKg(t.startKg ?? 0, exercise, unit),
             restSeconds: RestLimits.clamp(template.restOf(t)),
             rule: template.ruleOf(t),
             targetRpe: t.targetRpe,
+            setPlan: setPlan,
+            trainingMaxKg: tm != null && tm > 0 ? tm : null,
           ),
         );
       }
@@ -211,7 +239,10 @@ class ProgramInstaller {
   ///
   /// Throws [StateError] when none of the template's exercises is in the
   /// library, leaving nothing to install.
-  Future<InstalledProgram> install(ProgramTemplate template, WeightUnit unit, {DateTime? now}) async {
+  ///
+  /// [trainingMaxes] go to [plan] (5/3/1's four lifts).
+  Future<InstalledProgram> install(ProgramTemplate template, WeightUnit unit,
+      {DateTime? now, Map<String, double> trainingMaxes = const {}}) async {
     final active = _routines.activeProgram;
     if (active != null && active.templateId == template.id) {
       final days = _routines.routinesIn(active.id);
@@ -225,6 +256,7 @@ class ProgramInstaller {
       unit: unit,
       findExercise: _find,
       takenNames: _routines.routines.map((r) => r.name),
+      trainingMaxes: trainingMaxes,
     );
     if (planned.isEmpty) throw StateError('${template.id}: no exercise of it is in the library');
     final startedAt = now ?? clock.now();
@@ -253,6 +285,8 @@ class ProgramInstaller {
               progression: day.items[i].rule,
               restSeconds: day.items[i].restSeconds,
               orderInRoutine: i,
+              setPlan: day.items[i].setPlan,
+              trainingMaxKg: day.items[i].trainingMaxKg,
             ),
         ],
       ));

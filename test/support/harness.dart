@@ -57,6 +57,7 @@ import 'package:workout_tracker/services/export/csv_export_service.dart';
 import 'package:workout_tracker/services/file_sharer.dart';
 import 'package:workout_tracker/services/import/import_service.dart';
 import 'package:workout_tracker/services/legacy_auth_migration.dart';
+import 'package:workout_tracker/services/health_exporter.dart';
 import 'package:workout_tracker/services/live_activity_service.dart';
 import 'package:workout_tracker/services/opened_files.dart';
 import 'package:workout_tracker/services/photo_service.dart';
@@ -790,6 +791,7 @@ Future<AppHarness> pumpApp(
   DemoService? demos,
   OpenedFiles? openedFiles,
   FakeLiveActivities? liveActivities,
+  FakeHealthExporter? health,
 }) async {
   assert(seed == null || v3Seed == null, 'Seed one database, not both');
   tester.view.physicalSize = size * 3;
@@ -947,6 +949,7 @@ Future<AppHarness> pumpApp(
       screenAwake: screenAwake,
       openedFiles: openedFiles,
       liveActivities: cardService,
+      health: health == null ? null : HealthExport(sharedPrefs, health),
     ),
     child: const WorkoutTrackerApp(),
   ));
@@ -1060,6 +1063,7 @@ Future<SessionHarness> pumpSession(
   LibrarySeed librarySeed = LibrarySeed.empty,
   DemoService? demos,
   FakeLiveActivities? liveActivities,
+  FakeHealthExporter? health,
 }) async {
   final app = await pumpApp(tester,
       prefs: {
@@ -1072,7 +1076,8 @@ Future<SessionHarness> pumpSession(
       openedFiles: openedFiles,
       librarySeed: librarySeed,
       demos: demos,
-      liveActivities: liveActivities);
+      liveActivities: liveActivities,
+      health: health);
   Routine? run;
   if (!freeform) {
     run = routine ?? testRoutine;

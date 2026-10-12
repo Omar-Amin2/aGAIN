@@ -9,6 +9,8 @@ import '../../models/exercise_tracking.dart';
 import '../../models/experience_level.dart';
 import '../../models/feature.dart';
 import '../../models/set_type.dart';
+import '../../models/set_plan.dart';
+import '../../models/routine_exercise.dart';
 import '../../screens/training_settings_screen.dart' show openTrainingSettings;
 import '../../services/prefill_policy.dart';
 import '../../services/previous_performance.dart' show SetSlot;
@@ -116,6 +118,9 @@ class RoutineExerciseCard extends StatelessWidget {
   /// from superset, and Remove exercise in red.
   Future<void> _openMenu(BuildContext context) async {
     final tag = superset;
+    // P8's set plan, behind Advanced targets: reps and loads set by set.
+    final advanced = context.featureNow(Feature.builderAdvanced);
+    final canPlan = advanced && exercise.tracking.usesReps;
     final choice = await showGlassSheet<VoidCallback>(
       context,
       builder: (ctx) {
@@ -139,6 +144,9 @@ class RoutineExerciseCard extends StatelessWidget {
             if (onAddToSuperset case final add?)
               row(add, Icons.link_rounded, tag == null ? 'Add to superset' : 'Add to ${tag.label}'),
             if (onLeaveSuperset case final leave?) row(leave, Icons.link_off_rounded, 'Remove from superset'),
+            if (canPlan && draft.plan == null) row(draft.startPlan, Icons.format_list_numbered_rounded, 'Plan set by set'),
+            if (draft.plan != null && advanced)
+              row(draft.clearPlan, Icons.horizontal_rule_rounded, 'Back to one target'),
             row(onRemove, Icons.delete_outline_rounded, 'Remove exercise', color: p.dangerText),
           ],
         );
@@ -206,6 +214,12 @@ class RoutineExerciseCard extends StatelessWidget {
                 ),
               if (!restControls && (keepsOwnRest || draft.hasCustomRest(routineRest)))
                 _HiddenRestLine(draft: draft, exercise: exercise, nextFallback: nextFallback),
+              if (draft.plan != null && (advanced || draft.trainingMaxKg != null))
+                _TrainingMaxLine(
+                  draft: draft,
+                  unit: unit,
+                  onTap: advanced ? () => _editTrainingMax(context) : null,
+                ),
               _TargetTable(
                 draft: draft,
                 exercise: exercise,
@@ -217,6 +231,8 @@ class RoutineExerciseCard extends StatelessWidget {
                 onReps: () => _editReps(context, advanced: advanced),
                 onTime: () => _editTime(context),
                 onDistance: () => _editDistance(context),
+                onPlanWeight: (row) => _editPlanWeight(context, row),
+                onPlanReps: (row) => _editPlanReps(context, row),
                 onRepsMode: () => _pickRepsMode(context),
                 onRangeInfo: () => _explainRange(context),
               ),
@@ -235,6 +251,7 @@ class RoutineExerciseCard extends StatelessWidget {
   String get _forAll => draft.sets == 1 ? '' : ' for all ${draft.sets} sets';
 
   Future<void> _pickType(BuildContext context, _PlanRow row) async {
+    final planned = row.warmup ? null : draft.plan?.forSet(row.index + 1);
     final choice = await showSetTypeSheet(
       context,
       current: row.warmup ? SetType.warmup : SetType.normal,
@@ -242,8 +259,14 @@ class RoutineExerciseCard extends StatelessWidget {
       // A routine plans warm-ups and working sets; drop and failure sets
       // are the workout's (H2's basic sheet).
       full: false,
+      amrap: planned?.amrap,
     );
     if (!context.mounted) return;
+    if (choice is ToggleAmrapChoice && planned != null) {
+      draft.setPlannedSet(
+          row.index, PlannedSet(reps: planned.reps, percent: planned.percent, amrap: !planned.amrap));
+      return;
+    }
     final String? problem = switch (choice) {
       ChangeSetType(type: SetType.warmup) when !row.warmup => draft.toWarmup(row.index),
       ChangeSetType(type: SetType.normal) when row.warmup => draft.toWorking(row.index),
@@ -317,6 +340,59 @@ class RoutineExerciseCard extends StatelessWidget {
       return;
     }
     draft.setMetres(value == 0 ? null : metersFrom(value.toDouble(), unit));
+  }
+
+  /// A plan's working set: its share of the training max when there is
+  /// one ("% of training max"), else the item's weight for every set.
+  Future<void> _editPlanWeight(BuildContext context, _PlanRow row) async {
+    final planned = draft.plan?.forSet(row.index + 1);
+    if (planned == null) return;
+    if (draft.trainingMaxKg == null) return _editWeight(context);
+    final value = await showNumberEntry(
+      context,
+      title: '${capitalized(row.name)}: % of training max',
+      initial: planned.percent ?? 0,
+      kind: NumberKind.decimal,
+      min: 0,
+      max: SetPlan.maxPercent,
+      suffix: '%',
+    );
+    if (value == null) return;
+    draft.setPlannedSet(row.index,
+        PlannedSet(reps: planned.reps, percent: value == 0 ? null : value.toDouble(), amrap: planned.amrap));
+  }
+
+  /// A plan's working set's own reps.
+  Future<void> _editPlanReps(BuildContext context, _PlanRow row) async {
+    final planned = draft.plan?.forSet(row.index + 1);
+    if (planned == null) return;
+    final value = await showNumberEntry(
+      context,
+      title: planned.amrap ? '${capitalized(row.name)}: at least how many reps' : 'Reps, ${row.name}',
+      initial: planned.reps,
+      kind: NumberKind.integer,
+      min: 1,
+      max: Validators.maxCount,
+    );
+    if (value == null) return;
+    draft.setPlannedSet(row.index, PlannedSet(reps: value.toInt(), percent: planned.percent, amrap: planned.amrap));
+  }
+
+  /// What the plan's percentages are of. 0 clears it (the sets then go by
+  /// the item's weight).
+  Future<void> _editTrainingMax(BuildContext context) async {
+    final now = draft.trainingMaxKg;
+    final value = await showNumberEntry(
+      context,
+      title: 'Training max, ${exercise.name}',
+      initial: now == null ? 0 : unit.fromKg(now),
+      kind: NumberKind.decimal,
+      min: 0,
+      max: Validators.maxWeight,
+      suffix: unit.label,
+    );
+    if (value == null || (now != null && value == unit.fromKg(now))) return;
+    draft.setTrainingMax(value == 0 ? null : unit.toKg(value.toDouble()));
   }
 
   Future<void> _editReps(BuildContext context, {required bool advanced}) async {
@@ -764,9 +840,15 @@ class _TargetTable extends StatelessWidget {
     required this.onRangeInfo,
     required this.onTime,
     required this.onDistance,
+    required this.onPlanWeight,
+    required this.onPlanReps,
   });
 
   final RoutineItemDraft draft;
+
+  /// A set plan's own set: its load and its reps.
+  final ValueChanged<_PlanRow> onPlanWeight;
+  final ValueChanged<_PlanRow> onPlanReps;
   final Exercise exercise;
   final WeightUnit unit;
 
@@ -816,7 +898,8 @@ class _TargetTable extends StatelessWidget {
             unit: unit,
             exercise: exercise.name,
             tracking: exercise.tracking,
-            onRepsMode: advanced && exercise.tracking.usesReps ? onRepsMode : null,
+            // A set plan says each set's reps: no range over it.
+            onRepsMode: advanced && exercise.tracking.usesReps && draft.plan == null ? onRepsMode : null,
             onRangeInfo: !advanced && draft.hasRange ? onRangeInfo : null,
           ),
           if (!exercise.tracking.usesReps)
@@ -831,6 +914,9 @@ class _TargetTable extends StatelessWidget {
               )
           else
           for (var i = 0; i < rows.length; i++)
+            if (!rows[i].warmup && target.setPlan?.forSet(rows[i].index + 1) != null)
+              _planRow(rows[i], i.isOdd, target)
+            else
             _Row(
               key: ObjectKey(rows[i].token),
               row: rows[i],
@@ -845,6 +931,68 @@ class _TargetTable extends StatelessWidget {
               table: this,
             ),
         ],
+      ),
+    );
+  }
+}
+
+extension on _TargetTable {
+  /// A working set of a set plan: its load (with its share of the training
+  /// max under it) and its reps ("5+"), each its own to change.
+  Widget _planRow(_PlanRow row, bool striped, RoutineExercise target) {
+    final planned = PrefillPolicy.plannedFor(target, row.index + 1, unit)!;
+    final percent = target.setPlan!.forSet(row.index + 1)!.percent;
+    return _Row(
+      key: ObjectKey(row.token),
+      row: row,
+      striped: striped,
+      canRemove: draft.sets > 1,
+      weight: unit.format(planned.weightKg, withUnit: false),
+      weightCaption: planned.fromMax ? '${formatNumber(percent!)}%' : null,
+      reps: planned.amrap ? '${planned.reps}+' : '${planned.reps}',
+      share: null,
+      unit: unit,
+      table: this,
+      onWeightTap: () => onPlanWeight(row),
+      onRepsTap: () => onPlanReps(row),
+    );
+  }
+}
+
+/// "Training max 100 kg" over a set plan's table (P8): what its
+/// percentages are of, changed by a tap behind Advanced targets.
+class _TrainingMaxLine extends StatelessWidget {
+  const _TrainingMaxLine({required this.draft, required this.unit, this.onTap});
+
+  final RoutineItemDraft draft;
+  final WeightUnit unit;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final tm = draft.trainingMaxKg;
+    final text = tm == null ? 'Training max: none' : 'Training max ${unit.format(tm)}';
+    return Semantics(
+      button: onTap != null,
+      label: text,
+      onTap: onTap,
+      onTapHint: onTap == null ? null : 'change it',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadii.sm),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            children: [
+              Icon(Icons.trending_up_rounded, size: 18, color: p.textSecondary),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(child: Text(text, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600))),
+              if (onTap != null) Text(tm == null ? 'Set' : 'Change', style: TextStyle(color: p.accentText, fontWeight: FontWeight.w700)),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -975,6 +1123,9 @@ class _Row extends StatelessWidget {
     required this.share,
     required this.unit,
     required this.table,
+    this.weightCaption,
+    this.onWeightTap,
+    this.onRepsTap,
   });
 
   final _PlanRow row;
@@ -982,6 +1133,13 @@ class _Row extends StatelessWidget {
   final bool canRemove;
   final String weight;
   final String reps;
+
+  /// Under the weight: a plan set's share of the training max ("85%").
+  final String? weightCaption;
+
+  /// A plan set's own taps; null for the item's (every set's).
+  final VoidCallback? onWeightTap;
+  final VoidCallback? onRepsTap;
 
   /// A warm-up's share of the working weight (0.4); null for a working
   /// set.
@@ -1019,16 +1177,16 @@ class _Row extends StatelessWidget {
             Expanded(
               child: _button(
                 label: '$name weight',
-                value: '$weight $unitName',
-                onTap: table.onWeight,
-                child: _value(context, weight, strong: true),
+                value: '$weight $unitName${weightCaption == null ? '' : ', $weightCaption of the training max'}',
+                onTap: onWeightTap ?? table.onWeight,
+                child: _value(context, weight, strong: true, caption: weightCaption),
               ),
             ),
             Expanded(
               child: _button(
                 label: '$name reps',
-                value: reps,
-                onTap: table.onReps,
+                value: reps.endsWith('+') ? '${reps.substring(0, reps.length - 1)} or more' : reps,
+                onTap: onRepsTap ?? table.onReps,
                 child: _value(context, reps, strong: true),
               ),
             ),

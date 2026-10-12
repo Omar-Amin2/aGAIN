@@ -8,6 +8,7 @@ import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/set_plan.dart';
 import 'package:workout_tracker/models/set_type.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/services/routine_change_set.dart';
@@ -188,6 +189,25 @@ void main() {
         for (var i = 1; i <= 3; i++) set('curl', i, kg: 20, reps: 11),
       ]);
       expect(reps.isEmpty, isTrue);
+    });
+
+    test('a set plan from the training max proposes no target; a plan without one keeps its reps (p8d)', () {
+      final wendler = item('squat').copyWith(
+        setPlan: () => SetPlan(const [
+          PlannedSet(reps: 5, percent: 65),
+          PlannedSet(reps: 5, percent: 75),
+          PlannedSet(reps: 5, percent: 85, amrap: true),
+        ]),
+        trainingMaxKg: () => 100,
+      );
+      final c = compute([wendler], [set('squat', 1, kg: 65), set('squat', 2, kg: 75), set('squat', 3, kg: 85, reps: 9)]);
+      expect(describe(c), isEmpty, reason: "the weights follow the training max, not last week's sets");
+
+      final gzclp = item('squat', reps: 3, kg: 100).copyWith(
+        setPlan: () => SetPlan(const [PlannedSet(reps: 3), PlannedSet(reps: 3), PlannedSet(reps: 3, amrap: true)]),
+      );
+      final moved = compute([gzclp], [set('squat', 1, kg: 105, reps: 3), set('squat', 2, kg: 105, reps: 3), set('squat', 3, kg: 105, reps: 6)]);
+      expect(describe(moved), ['target squat 3×100.0→3×105.0'], reason: 'the weight moves; the plan keeps its reps');
     });
 
     test("withoutTargets drops those items' derived targets only; the lifter's edits and other items stay", () {

@@ -8,5 +8,11 @@
 	<array>
 		<string>group.$(APP_BUNDLE_ID)</string>
 	</array>
+	<!-- Saving finished workouts to Apple Health (Settings, opt-in): write
+	     only; HealthChannel in AppDelegate.swift. -->
+	<key>com.apple.developer.healthkit</key>
+	<true/>
+	<key>com.apple.developer.healthkit.access</key>
+	<array/>
 </dict>
 </plist>

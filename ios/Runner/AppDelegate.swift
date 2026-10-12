@@ -1,4 +1,5 @@
 import Flutter
+import HealthKit
 import UIKit
 import UserNotifications
 // FlutterLocalNotificationsPlugin.setPluginRegistrantCallback, below.
@@ -19,6 +20,9 @@ import flutter_local_notifications
   /// the app (SceneDelegate hands those over).
   lazy var liveActivities = LiveActivityChannel(messenger: flutterEngine.binaryMessenger)
 
+  /// Finished workouts to Apple Health, when the lifter switched it on.
+  lazy var health = HealthChannel(messenger: flutterEngine.binaryMessenger)
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -36,6 +40,7 @@ import flutter_local_notifications
     registerBackupExclusion()
     _ = openFiles
     _ = liveActivities
+    _ = health
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -62,6 +67,75 @@ import flutter_local_notifications
         result(FlutterError(
           code: "exclude_failed", message: error.localizedDescription, details: path))
       }
+    }
+  }
+}
+
+/// `ChannelHealthExporter` in Dart (lib/services/health_exporter.dart), on
+/// channel `workout_tracker/health`: writes only, and only workouts.
+/// - `isAvailable`: whether this phone has the Health store (no iPad before
+///   iPadOS 17, no Mac).
+/// - `requestAccess`: the system's sheet, the first time; true when the app
+///   may save workouts. iOS asks once: after a refusal it answers false at
+///   once, and the switch is in the Health app (Sharing › Apps).
+/// - `saveWorkout` {id, title, start, end, sets, volumeKg}: an `HKWorkout` of
+///   traditional strength training from start to end (milliseconds since
+///   1970), its id as `HKMetadataKeyExternalUUID`. True once saved.
+final class HealthChannel {
+  private let channel: FlutterMethodChannel
+  private lazy var store = HKHealthStore()
+
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(name: "workout_tracker/health", binaryMessenger: messenger)
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      self.handle(call, result: result)
+    }
+  }
+
+  private var canWrite: Bool {
+    store.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized
+  }
+
+  private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    let reply: (Bool) -> Void = { ok in DispatchQueue.main.async { result(ok) } }
+    switch call.method {
+    case "isAvailable":
+      result(HKHealthStore.isHealthDataAvailable())
+    case "requestAccess":
+      guard HKHealthStore.isHealthDataAvailable() else { return result(false) }
+      store.requestAuthorization(toShare: [HKObjectType.workoutType()], read: nil) { _, _ in
+        DispatchQueue.main.async { result(self.canWrite) }
+      }
+    case "saveWorkout":
+      guard HKHealthStore.isHealthDataAvailable(), canWrite,
+            let args = call.arguments as? [String: Any],
+            let id = args["id"] as? String,
+            let startMs = (args["start"] as? NSNumber)?.doubleValue,
+            let endMs = (args["end"] as? NSNumber)?.doubleValue,
+            endMs > startMs
+      else { return result(false) }
+      let start = Date(timeIntervalSince1970: startMs / 1000)
+      let end = Date(timeIntervalSince1970: endMs / 1000)
+      var metadata: [String: Any] = [HKMetadataKeyExternalUUID: id]
+      if let title = args["title"] as? String, !title.isEmpty { metadata["WorkoutTrackerTitle"] = title }
+      let configuration = HKWorkoutConfiguration()
+      configuration.activityType = .traditionalStrengthTraining
+      let builder = HKWorkoutBuilder(healthStore: store, configuration: configuration, device: .local())
+      builder.beginCollection(withStart: start) { began, _ in
+        guard began else { return reply(false) }
+        builder.addMetadata(metadata) { _, _ in
+          builder.endCollection(withEnd: end) { ended, _ in
+            guard ended else { return reply(false) }
+            builder.finishWorkout { workout, _ in reply(workout != nil) }
+          }
+        }
+      }
+    default:
+      result(FlutterMethodNotImplemented)
     }
   }
 }

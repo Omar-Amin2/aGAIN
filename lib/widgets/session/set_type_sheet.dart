@@ -23,6 +23,11 @@ class RemoveSetChoice extends SetTypeChoice {
   const RemoveSetChoice();
 }
 
+/// Make a set plan's set "as many as possible" ("5+"), or not (P8).
+class ToggleAmrapChoice extends SetTypeChoice {
+  const ToggleAmrapChoice();
+}
+
 /// Hevy's "Set type" sheet (H2): Warm-up, Normal, Failure, Drop set, each
 /// with a (?) that explains it, then Remove set. [current] is checked. Null
 /// when dismissed.
@@ -38,19 +43,24 @@ Future<SetTypeChoice?> showSetTypeSheet(
   required SetType current,
   required String setName,
   bool full = true,
+  bool? amrap,
 }) {
   return showGlassSheet<SetTypeChoice>(
     context,
-    builder: (ctx) => _SetTypeSheet(current: current, setName: setName, full: full),
+    builder: (ctx) => _SetTypeSheet(current: current, setName: setName, full: full, amrap: amrap),
   );
 }
 
 class _SetTypeSheet extends StatefulWidget {
-  const _SetTypeSheet({required this.current, required this.setName, required this.full});
+  const _SetTypeSheet({required this.current, required this.setName, required this.full, this.amrap});
 
   final SetType current;
   final String setName;
   final bool full;
+
+  /// A set plan's working set: whether it is "as many as possible", offered
+  /// as a switch after the types; null hides it.
+  final bool? amrap;
 
   @override
   State<_SetTypeSheet> createState() => _SetTypeSheetState();
@@ -88,6 +98,23 @@ class _SetTypeSheetState extends State<_SetTypeSheet> {
               onExplain: () => setState(() => _explained = _explained == type ? null : type),
             );
           }),
+          if (widget.amrap case final amrap?)
+            Material(
+              type: MaterialType.transparency,
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                minTileHeight: 56,
+                leading: SizedBox(
+                  width: 44,
+                  child: Center(child: Text('+', style: AppType.numeral(22, color: p.accentText))),
+                ),
+                title: Text('As many as possible',
+                    style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600, fontSize: 16)),
+                subtitle: Text('The set\'s reps are the fewest: "5+"', style: context.secondaryText),
+                trailing: amrap ? Icon(Icons.check_rounded, color: p.accentText) : null,
+                onTap: () => Navigator.pop(context, const ToggleAmrapChoice()),
+              ),
+            ),
           const SizedBox(height: AppSpacing.xs),
           Divider(color: p.glassBorder),
           Material(

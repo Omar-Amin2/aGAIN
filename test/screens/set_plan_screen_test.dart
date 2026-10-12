@@ -1,0 +1,203 @@
+// p8d on screen: a 5/3/1 day in the workout (each set's share of the
+// training max, the "+" set), starting 5/3/1 asks for the training maxes,
+// and Settings' opt-in to Apple Health with the workout it saves on Finish.
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/data/starter_programs.dart';
+import 'package:workout_tracker/models/routine_exercise.dart';
+import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/set_plan.dart';
+import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/screens/program_picker_screen.dart';
+import 'package:workout_tracker/services/health_exporter.dart';
+import 'package:workout_tracker/widgets/buttons.dart';
+import 'package:workout_tracker/widgets/glass_nav_bar.dart';
+import 'package:workout_tracker/widgets/program_sheets.dart';
+
+import '../support/fonts.dart';
+import '../support/harness.dart';
+import '../support/navigation.dart';
+import '../support/routines_tab.dart';
+
+final _wendler = RoutineExercise(
+  id: 'item-squat',
+  routineId: 'routine-legs',
+  exerciseId: 'seed-back-squat',
+  targetSets: 3,
+  targetReps: 5,
+  targetWeight: 0,
+  orderInRoutine: 0,
+  restSeconds: 180,
+  setPlan: SetPlan(const [
+    PlannedSet(reps: 5, percent: 65),
+    PlannedSet(reps: 5, percent: 75),
+    PlannedSet(reps: 5, percent: 85, amrap: true),
+  ]),
+  trainingMaxKg: 100,
+);
+
+void main() {
+  // The real fonts, so the target line's width is a phone's.
+  setUpAll(loadAppFonts);
+
+  testWidgets('a 5/3/1 day: each set its share of the training max, the last one "5+"', (tester) async {
+    final s = await pumpSession(tester, items: [_wendler]);
+    final c = s.controller;
+    expect(find.text('5 · 5 · 5+ · TM 100 kg'), findsOneWidget, reason: "the card's target line");
+    for (final note in ['65%', '75%', '85%']) {
+      expect(find.text(note), findsOneWidget, reason: 'under each pending weight');
+    }
+    expect(find.text('5+'), findsOneWidget, reason: 'the AMRAP set');
+    expect(c.draftOf(c.exercises.single).weightKg, 65);
+
+    await tester.tap(find.text('Log set 1'));
+    await tester.pump();
+    expect((await s.app.sessions.getAllSets()).single.actualWeight, 65);
+    expect(find.text('65%'), findsNothing, reason: 'a logged set shows what was done');
+    expect(c.draftOf(c.exercises.single).weightKg, 75);
+    s.rest.skip();
+  });
+
+  testWidgets('starting 5/3/1 asks for its training maxes, suggested from history', (tester) async {
+    final app = await pumpApp(tester, librarySeed: bundledLibrary);
+    final day = DateTime.now().subtract(const Duration(days: 3));
+    await app.sessions.insertSession(WorkoutSession(
+        id: 'old', date: day, durationSeconds: 3600, finishedAt: day.add(const Duration(hours: 1))));
+    var n = 0;
+    for (final (id, kg, reps) in const [
+      ('seed-back-squat', 100.0, 5),
+      ('seed-bench-press', 80.0, 5),
+      ('fedb-Barbell_Deadlift', 140.0, 3),
+    ]) {
+      await app.sessions.insertSet(SetEntry(
+          id: 's${n++}', sessionId: 'old', exerciseId: id, actualReps: reps, actualWeight: kg, setNumber: 1));
+    }
+    await app.history.load();
+
+    await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Routines')));
+    await tester.pumpAndSettle();
+    await createFromRoutines(tester, 'Starter plan');
+    await tester.tap(find.text('Show all 10 plans'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('5/3/1'), 200,
+        scrollable: find.descendant(of: find.byType(ProgramPickerScreen), matching: find.byType(Scrollable)).first);
+    await tester.tap(find.text('5/3/1'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Start plan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start plan'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TrainingMaxSheet), findsOneWidget);
+    expect(find.text('From your history'), findsNWidgets(3));
+    expect(find.text('105 kg'), findsOneWidget, reason: '90% of the squat\'s 116.7 kg estimate');
+    expect(find.text('82.5 kg'), findsOneWidget);
+    expect(find.text('137.5 kg'), findsOneWidget);
+    final start = find.widgetWithText(PrimaryButton, 'Set every training max');
+    expect(tester.widget<PrimaryButton>(start).onPressed, isNull, reason: 'the press has no history');
+
+    await tester.tap(find.text('Set'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '45');
+    await tester.tap(find.widgetWithText(TextButton, 'Set'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Start 5/3/1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start 5/3/1'));
+    await tester.pumpAndSettle();
+
+    expect(app.routines.activeProgram?.templateId, 'fixed_531');
+    final maxes = {
+      for (final r in app.routines.routines.where((r) => r.name.startsWith('5/3/1 W1')))
+        app.routines.itemsFor(r.id).first.exerciseId: app.routines.itemsFor(r.id).first.trainingMaxKg,
+    };
+    expect(maxes, {
+      'seed-back-squat': 105,
+      'seed-bench-press': 82.5,
+      'fedb-Barbell_Deadlift': 137.5,
+      'seed-overhead-press': 45,
+    });
+  });
+
+  testWidgets('backing out of the training maxes starts nothing', (tester) async {
+    final app = await pumpApp(tester, librarySeed: bundledLibrary);
+    final element = tester.element(find.byType(GlassNavBar));
+    final started = startPlan(element, StarterPrograms.fiveThreeOne);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Start plan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start plan'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TrainingMaxSheet), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(await started, isNull);
+    expect(app.routines.activeProgram, isNull);
+  });
+
+  group('Apple Health', () {
+    testWidgets('Settings shows the switch only where Health is; on asks the system', (tester) async {
+      final health = FakeHealthExporter();
+      final app = await pumpApp(tester, health: health);
+      await openSettings(tester);
+      final row = find.text('Save workouts to Apple Health');
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(health.accessRequests, 1);
+      expect(app.prefs.getBool(HealthExport.enabledKey), isTrue);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(app.prefs.getBool(HealthExport.enabledKey), isFalse);
+    });
+
+    testWidgets('a refusal leaves it off and says where to allow it', (tester) async {
+      final app = await pumpApp(tester, health: FakeHealthExporter(grants: false));
+      await openSettings(tester);
+      final row = find.text('Save workouts to Apple Health');
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Allow it in the Health app'), findsOneWidget);
+      expect(app.prefs.getBool(HealthExport.enabledKey), isFalse);
+    });
+
+    testWidgets('no Health on this phone, or none in this build: no row', (tester) async {
+      await pumpApp(tester, health: FakeHealthExporter(available: false));
+      await openSettings(tester);
+      expect(find.text('Save workouts to Apple Health'), findsNothing);
+      expect(find.text('Apple Health'), findsNothing);
+    });
+
+    testWidgets('Finish saves the workout to Health when the switch is on', (tester) async {
+      final health = FakeHealthExporter();
+      final s = await pumpSession(tester, health: health, prefs: {HealthExport.enabledKey: true});
+      await tester.tap(find.text('Log set 1'));
+      await tester.pump();
+      s.rest.skip();
+      await tester.tap(find.text('Finish'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Finish').last);
+      await tester.pumpAndSettle();
+      final saved = health.saved.single;
+      final session = s.app.history.sessions.single;
+      expect((saved.id, saved.title, saved.sets, saved.volumeKg), (session.id, 'Legs', 1, 500.0));
+      expect(saved.start, session.date);
+    });
+
+    testWidgets('with the switch off, Finish sends nothing', (tester) async {
+      final health = FakeHealthExporter();
+      final s = await pumpSession(tester, health: health);
+      await tester.tap(find.text('Log set 1'));
+      await tester.pump();
+      s.rest.skip();
+      await tester.tap(find.text('Finish'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Finish').last);
+      await tester.pumpAndSettle();
+      expect(health.saved, isEmpty);
+    });
+  });
+}

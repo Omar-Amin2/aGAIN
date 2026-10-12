@@ -35,7 +35,7 @@ void main() {
     await store.load();
   });
 
-  const programs = StarterPrograms.all;
+  final programs = StarterPrograms.all;
   Iterable<(ProgramTemplate, RoutineTemplate, ItemTemplate)> rows() sync* {
     for (final t in programs) {
       for (final d in t.days) {
@@ -46,8 +46,8 @@ void main() {
     }
   }
 
-  test('the eight programs of §4.6, with stable, distinct ids', () {
-    expect(programs.map((t) => t.code), ['B1', 'B2', 'B3', 'B4', 'I1', 'I2', 'I3', 'A1']);
+  test("the eight programs of §4.6 and P8's two fixed templates, with stable, distinct ids", () {
+    expect(programs.map((t) => t.code), ['B1', 'B2', 'B3', 'B4', 'I1', 'I2', 'I3', 'A1', 'F1', 'F2']);
     expect(programs.map((t) => t.id), [
       'beg_full_body',
       'beg_dumbbell',
@@ -57,6 +57,8 @@ void main() {
       'int_ppl',
       'int_db_upper_lower',
       'adv_phul',
+      'fixed_531',
+      'fixed_gzclp',
     ]);
     expect(programs.map((t) => t.id).toSet(), hasLength(programs.length));
     expect(programs.map((t) => t.name).toSet(), hasLength(programs.length));
@@ -66,7 +68,7 @@ void main() {
       expect(t.days, isNotEmpty, reason: t.id);
     }
     expect(StarterPrograms.byId('adv_strength_wave'), isNull, reason: 'A2 is P9');
-    expect(programs.map((t) => t.days.length), [2, 2, 1, 2, 4, 3, 2, 4]);
+    expect(programs.map((t) => t.days.length), [2, 2, 1, 2, 4, 3, 2, 4, 16, 4]);
   });
 
   test('every exercise id, harder variant, swap and cue is in the bundled library', () {
@@ -290,8 +292,10 @@ void main() {
     expect(items, hasLength(rows().length));
     for (final i in items) {
       expect(i.targetReps, greaterThan(0), reason: i.exerciseId);
-      expect([i.targetDurationSeconds, i.targetDistanceM, i.setPlan, i.trainingMaxKg],
-          [null, null, null, null], reason: i.exerciseId);
+      expect([i.targetDurationSeconds, i.targetDistanceM, i.trainingMaxKg], [null, null, null],
+          reason: '${i.exerciseId}: no training max given');
+      // Only the fixed templates (P8: 5/3/1, GZCLP) plan set by set.
+      if (i.setPlan case final plan?) expect(plan.length, i.targetSets, reason: i.exerciseId);
       // Bodyweight reps start at no weight, in either unit.
       if (!TrainingLimits.movesByWeight(library[i.exerciseId]!)) {
         expect(i.targetWeight, 0, reason: i.exerciseId);
