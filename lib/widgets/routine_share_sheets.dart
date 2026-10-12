@@ -1,10 +1,13 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../config/app_info.dart';
+import '../config/pro_features.dart';
+import '../models/program.dart';
 import '../models/routine.dart';
 import '../services/document_picker.dart';
 import '../services/file_sharer.dart';
@@ -35,6 +38,17 @@ Future<void> shareRoutine(BuildContext context, Routine routine) =>
 /// of that name.
 Future<void> shareFolder(BuildContext context, String folder) =>
     showGlassSheet<void>(context, builder: (_) => _ShareFolderSheet(folder: folder));
+
+/// A program's ⋯ › Share (owner, 13 Oct; free): its days as one message or
+/// one file each, as a folder's go, each carrying the program it is a day
+/// of, so whoever adds them can run it as a program of their own. A Pro
+/// starter program ([EarlyAccess.advancedPrograms]) goes as a note naming
+/// it instead: the other person starts it from the app, so Pro's programs
+/// aren't handed over as routines.
+Future<void> shareProgram(BuildContext context, Program program) => showGlassSheet<void>(context,
+    builder: (_) => EarlyAccess.advancedPrograms.contains(program.templateId)
+        ? _ShareProProgramSheet(program: program)
+        : _ShareFolderSheet(folder: program.name, program: program));
 
 /// "Add a shared routine" (Settings › Data, and the Routines tab's Create ›
 /// Shared routine): paste the message or choose the file, see how its
@@ -201,8 +215,13 @@ class _ShareRoutineSheetState extends State<_ShareRoutineSheet> {
 }
 
 class _ShareFolderSheet extends StatefulWidget {
-  const _ShareFolderSheet({required this.folder});
+  const _ShareFolderSheet({required this.folder, this.program});
+
+  /// The folder's name, or the [program]'s.
   final String folder;
+
+  /// The program whose days go, when sharing one.
+  final Program? program;
 
   @override
   State<_ShareFolderSheet> createState() => _ShareFolderSheetState();
@@ -220,6 +239,26 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
   List<(Routine, SharedRoutine)> _all() {
     final store = context.read<RoutineStore>();
     final library = context.read<LibraryStore>().byId;
+    if (widget.program case final program?) {
+      final days = store.routinesIn(program.id);
+      final withExercises = [
+        for (final r in days)
+          if (store.itemsFor(r.id).isNotEmpty) r,
+      ];
+      return [
+        for (final r in days)
+          (
+            r,
+            SharedRoutine.of(r, store.itemsFor(r.id), library,
+                includeWeights: _weights,
+                // Days numbered among those that go, so they stay 0, 1, 2….
+                program: SharedProgramDay(
+                    name: program.name,
+                    day: math.max(0, withExercises.indexOf(r)),
+                    daysPerWeek: program.daysPerWeek)),
+          ),
+      ];
+    }
     return [
       for (final r in store.routinesInFolder(widget.folder))
         (
@@ -229,6 +268,8 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
         ),
     ];
   }
+
+  bool get _isProgram => widget.program != null;
 
   List<SharedRoutine> _shared() => [
         for (final (_, shared) in _all())
@@ -251,14 +292,17 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
       if (mounted && outcome != ShareOutcome.dismissed) _done = done;
     } catch (e) {
       debugPrint('Folder share: $e');
-      if (mounted) _error = 'Couldn\'t share the folder. Try again.';
+      if (mounted) _error = 'Couldn\'t share the ${_isProgram ? 'program' : 'folder'}. Try again.';
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  String _text() => SharedRoutine.encodeFolderText(
-      widget.folder, _shared(), context.read<SettingsController>().unit);
+  String _text() => _isProgram
+      ? SharedRoutine.encodeProgramText(
+          widget.folder, _shared(), context.read<SettingsController>().unit)
+      : SharedRoutine.encodeFolderText(
+          widget.folder, _shared(), context.read<SettingsController>().unit);
 
   Future<void> _shareText() {
     final sharer = context.read<FileSharer>();
@@ -313,9 +357,13 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
                 style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
             Text(
-              'Send its routines as one message or as files. The person who gets them adds '
-              'them in ${AppInfo.name} from Settings › Data › Add a shared routine, into a '
-              'folder called ${widget.folder}.',
+              _isProgram
+                  ? 'Send its days as one message or as files. The person who gets them adds '
+                      'them in ${AppInfo.name} from Settings › Data › Add a shared routine, and '
+                      'can run them as a program of their own.'
+                  : 'Send its routines as one message or as files. The person who gets them adds '
+                      'them in ${AppInfo.name} from Settings › Data › Add a shared routine, into a '
+                      'folder called ${widget.folder}.',
               style: context.secondaryText,
             ),
             const SizedBox(height: AppSpacing.md),
@@ -389,6 +437,72 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
   }
 }
 
+/// A Pro starter program's Share: a note naming it, for a message.
+class _ShareProProgramSheet extends StatefulWidget {
+  const _ShareProProgramSheet({required this.program});
+  final Program program;
+
+  @override
+  State<_ShareProProgramSheet> createState() => _ShareProProgramSheetState();
+}
+
+class _ShareProProgramSheetState extends State<_ShareProProgramSheet> {
+  final _button = GlobalKey();
+  String? _error;
+
+  /// The note: what to start, and where.
+  static String note(String program) => 'I\'m training with $program in ${AppInfo.name}. '
+      'To start it too: Routines › Create › Starter plan › $program.';
+
+  Future<void> _share() async {
+    final box = _button.currentContext?.findRenderObject() as RenderBox?;
+    final origin = box == null || !box.hasSize ? null : box.localToGlobal(Offset.zero) & box.size;
+    try {
+      await context
+          .read<FileSharer>()
+          .shareText(note(widget.program.name), subject: widget.program.name, origin: origin);
+    } catch (e) {
+      debugPrint('Pro program share: $e');
+      if (mounted) setState(() => _error = 'Couldn\'t share the program. Try again.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Share ${widget.program.name}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 4),
+              Text(
+                '${widget.program.name} is one of ${AppInfo.name}\'s advanced programs, so its '
+                'days don\'t go as routines. Send a note telling them where to start it.',
+                style: context.secondaryText,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(note(widget.program.name)),
+              if (_error != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                InlineError(_error!),
+              ],
+              const SizedBox(height: AppSpacing.lg),
+              PrimaryButton(
+                key: _button,
+                label: 'Share as a message',
+                icon: Icons.ios_share_rounded,
+                onPressed: _share,
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
 /// "3 exercises · 1 new exercise to add · with weights".
 String _summary(RoutineShareImport plan) => [
       plural(plan.exercises.length, 'exercise'),
@@ -416,6 +530,10 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
 
   /// Whether routines shared with a folder go into a folder of its name.
   bool _intoFolder = true;
+
+  /// Whether a program's days are made a program here; null until the
+  /// lifter chooses: then on unless a program runs now (it would end).
+  bool? _asProgram;
 
   @override
   void initState() {
@@ -456,6 +574,23 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
     }
     return null;
   }
+
+  /// The program the routines are the days of: when every one says the
+  /// same program (a program's Share), its name and days a week.
+  SharedProgramDay? get _sharedProgram {
+    final first = _plans.firstOrNull?.routine.program;
+    if (first == null) return null;
+    for (final plan in _plans) {
+      if (plan.routine.program?.name != first.name) return null;
+    }
+    return first;
+  }
+
+  /// The program running on this phone, which starting the shared one ends.
+  Program? _running(RoutineStore store) => store.programs.where((p) => p.isActive).firstOrNull;
+
+  bool _makeProgram(RoutineStore store) =>
+      _sharedProgram != null && (_asProgram ?? _running(store) == null);
 
   /// This phone's folder of [shared]'s name ("summer" for "Summer"), or
   /// null when there is none.
@@ -518,7 +653,8 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
     final library = context.read<LibraryStore>();
     final routines = context.read<RoutineStore>();
     final folders = RoutineFolders(routines, context.read<RoutineSectionsStore>());
-    final shared = _intoFolder ? _sharedFolder : null;
+    final program = _makeProgram(routines) ? _sharedProgram : null;
+    final shared = program == null && _intoFolder ? _sharedFolder : null;
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     void say(String text) => messenger
@@ -564,6 +700,23 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
         return;
       }
     }
+    if (program != null) {
+      // Day 0 first, as shared.
+      // [added] runs last plan first.
+      final byDay = [
+        for (final (i, plan) in plans.indexed) (plan.routine.program!.day, added[plans.length - 1 - i]),
+      ]..sort((a, b) => a.$1.compareTo(b.$1));
+      final days = [for (final (_, routine) in byDay) routine.id];
+      nav.pop();
+      try {
+        await routines.createProgram(program.name, days, daysPerWeek: program.daysPerWeek);
+        say('Added ${program.name}. Up next follows its days.');
+      } catch (e) {
+        debugPrint('Shared program not made: $e');
+        say('Added ${plural(added.length, 'routine')}, but couldn\'t make them a program.');
+      }
+      return;
+    }
     String? into;
     if (shared != null) {
       final ids = [for (final r in added.reversed) r.id];
@@ -594,7 +747,11 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final plans = _plans;
     final plan = plans.length == 1 ? plans.single : null;
-    final folder = _sharedFolder;
+    final program = _sharedProgram;
+    final store = context.watch<RoutineStore>();
+    final running = _running(store);
+    final asProgram = _makeProgram(store);
+    final folder = asProgram ? null : _sharedFolder;
     final existing = folder == null
         ? null
         : _existing(folder,
@@ -678,6 +835,20 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
                       '${e.isNew ? 'New exercise' : 'On this phone'} · ${e.shared.describe(unit)}',
                       style: TextStyle(color: p.textSecondary, fontSize: 13)),
                 ),
+            ],
+            if (program != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Run it as your program'),
+                subtitle: Text(
+                    running == null
+                        ? '${program.name}, with Up next following its days.'
+                        : 'Ends ${running.name}; its routines stay.',
+                    style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                value: asProgram,
+                onChanged: _busy ? null : (v) => setState(() => _asProgram = v),
+              ),
             ],
             if (folder != null) ...[
               const SizedBox(height: AppSpacing.sm),
