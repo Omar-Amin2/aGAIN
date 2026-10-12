@@ -2420,3 +2420,16 @@ backstop):
 - [ ] New icon, then screenshots (Play phone, App Store 6.9") and Play's 1024×500 feature graphic.
 - [ ] Play closed test: 12 testers opted in for 14 days, then apply for production.
 - [ ] After build 2 replaces build 1 for testers: `firebase hosting:disable --site workout-tracker-csen1114` (build 1 still links there; the default site can't be deleted).
+
+## Arabic (P8 l10n, 13 Oct)
+
+- [ ] **A native speaker reads the Arabic.** `lib/l10n/ar_catalog.dart` (about 2,200 strings,
+  written by Claude in Modern Standard Arabic with gym words Egyptians use: سكوات، دمبل، بار) and
+  `lib/l10n/ar_exercises.dart`. Fix wording in `tool/l10n/ar/extra.json` (it overrides the
+  batches), then `python3 tool/l10n/build_catalog.py`.
+- [ ] **Look at it on a phone in Arabic** (Settings › Language › العربية), light and dark: a start
+  to finish workout, the routine editor, Trends, Settings. The tests check words and overflow, not
+  taste.
+- [ ] **Store listings in Arabic** (Play and App Store): name "أجين: سجل تمارين الجيم" is decided;
+  the description and screenshots follow once the Arabic is reviewed.
+- Later: the exercise library's instructions and form cues in Arabic (876 exercises).
