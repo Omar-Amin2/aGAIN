@@ -18,7 +18,6 @@ import '../state/tips.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_grouping.dart';
-import '../utils/units.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/ask_ai_sheet.dart';
 import '../widgets/buttons.dart';

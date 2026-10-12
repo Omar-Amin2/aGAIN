@@ -9,7 +9,6 @@ import '../state/history_store.dart';
 import '../state/settings_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
-import '../utils/units.dart';
 import 'pro_gate.dart';
 import 'adaptive.dart';
 import 'common.dart';

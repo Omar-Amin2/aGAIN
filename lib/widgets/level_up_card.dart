@@ -15,7 +15,6 @@ import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
-import '../utils/units.dart';
 import 'glass.dart';
 import 'next_time_list.dart' show summaryActionStyle;
 import '../l10n/l10n.dart';

@@ -10,7 +10,6 @@ import '../state/library_store.dart';
 import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
-import '../utils/units.dart';
 import 'buttons.dart';
 import 'common.dart';
 import 'custom_exercise_actions.dart' show ExerciseHolder;

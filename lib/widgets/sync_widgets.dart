@@ -13,7 +13,6 @@ import '../state/live_workout.dart';
 import '../state/sync_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
-import '../utils/units.dart';
 import 'buttons.dart';
 import 'common.dart';
 import 'glass.dart';

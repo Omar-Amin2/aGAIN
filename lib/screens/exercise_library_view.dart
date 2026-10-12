@@ -15,7 +15,6 @@ import '../state/routine_store.dart';
 import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
-import '../utils/units.dart';
 import '../utils/validators.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/barbell.dart';

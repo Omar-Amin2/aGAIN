@@ -55,8 +55,8 @@ void main() {
   setUpAll(() async => L10n.init());
   tearDown(L10n.reset);
 
-  for (final size in [phoneSize, const Size(360, 640)])
-  testWidgets('the main screens show Arabic, with nothing overflowing, at ${size.width.round()} dp',
+  for (final size in [phoneSize, const Size(360, 640)]) {
+    testWidgets('the main screens show Arabic, with nothing overflowing, at ${size.width.round()} dp',
       (tester) async {
     final app = await pumpApp(tester,
         size: size,
@@ -142,4 +142,5 @@ void main() {
     ];
     expect(lines, isEmpty, reason: 'English left on screen in Arabic:\n${lines.join('\n')}');
   });
+  }
 }
