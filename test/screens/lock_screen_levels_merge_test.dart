@@ -346,7 +346,7 @@ void main() {
       'await initHive()',
       'await RestStore(prefs).workoutsAwaitingSet()',
       'SessionLayoutStore(prefs).withExercises()',
-      'await sessionRepo.pruneEmptySessions(keep: {...awaitingSet, ...putTogether})',
+      'await sessionRepo.pruneEmptySessions(keep: {...awaitingSet, ...putTogether}, deviceId: installId)',
       'LegacyAuthMigration.run(db, prefs)',
       'InstallMarker.resetIfNewInstall(',
       'final training = TrainingProfile(prefs)',

@@ -23,6 +23,7 @@ enum SyncEntity {
   session,
   set,
   goal,
+  measurement,
   profile;
 
   /// The name stored in `sync_outbox.entity` and `sync_tombstones.entity`.
@@ -262,7 +263,7 @@ class SyncSchema {
 
   /// Every synced entity, in pull order: parents before the records that
   /// point at them (exercises → programs → routines → sessions → sets →
-  /// goals → meta).
+  /// goals → measurements → meta).
   static const entities = <SyncEntitySpec>[
     _exercise,
     _program,
@@ -270,12 +271,12 @@ class SyncSchema {
     _session,
     _set,
     _goal,
+    _measurement,
     _profile,
   ];
 
   /// Tables that are not synced at all, and why.
   static const localOnlyTables = <String, String>{
-    'users': 'Local sign-in stand-in from before accounts; removed in P9.',
     'android_metadata': 'SQLite/Android internal.',
     'sqlite_sequence': 'SQLite internal.',
     'import_batches': "This phone's undo log for its Strong/Hevy imports (what each run "
@@ -284,9 +285,14 @@ class SyncSchema {
     'exercise_aliases': "What another app calls one of our exercises, learned when this "
         "phone's import was reviewed: import matching memory, not training data. It is keyed "
         'by name rather than a UUID, and the next import on another phone asks again.',
-    'body_measurements': 'Body weight and tape measurements (schema v6, logging.md §16). Body '
-        'data: P9 syncs them behind the separate body-data consent (money.md §3.9), like the '
-        'profile; until then they stay on this phone, and the backup file carries them.',
+    // v7's sync bookkeeping: this install's link to the account, which the
+    // engine reads and writes through its store (sync_store.dart).
+    'sync_state': "Sync bookkeeping: this install's id, the account, the hybrid clock, the "
+        'last pulled head, the write budget and the health time.',
+    'sync_outbox': 'Sync bookkeeping: the changes still to upload.',
+    'sync_tombstones': 'Sync bookkeeping: what was deleted here (deletes are final).',
+    'sync_cursors': 'Sync bookkeeping: how far each collection has been pulled.',
+    'sync_parked': 'Sync bookkeeping: pulled documents waiting for their parent.',
   };
 
   /// The lifter's stores outside SQLite (P2's Hive boxes, by name), which
@@ -568,6 +574,23 @@ class SyncSchema {
           whenDeleted: DeletedParent.cascade,
         ),
       ),
+    ],
+  );
+
+  /// Body weight and tape measurements (schema v6, logging.md §16): body
+  /// data, so like the profile they go up only with the separate body-data
+  /// consent (money.md §3.9), and withdrawing it erases the collection.
+  static const _measurement = SyncEntitySpec(
+    entity: SyncEntity.measurement,
+    table: 'body_measurements',
+    collection: 'measurements',
+    bodyData: true,
+    rule: 'Last writer wins per document. Uploaded only with the body-data consent.',
+    fields: [
+      SyncField('measured_at', 'measuredAt', SyncFieldType.integer, since: 6, required: true),
+      SyncField('kind', 'kind', SyncFieldType.text, since: 6, required: true),
+      SyncField('value', 'value', SyncFieldType.real, since: 6, required: true),
+      SyncField('note', 'note', SyncFieldType.text, since: 6),
     ],
   );
 

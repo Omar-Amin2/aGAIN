@@ -217,12 +217,35 @@ exactly, and the prices must match `lib/config/pricing.dart`.
 
 ## Sync (from P9 chunk cloud-d-sync-core)
 
+- [ ] **Deploy the v7 rules before any build with schema v7 reaches a phone** (P9 chunk
+  p9a). `firestore.rules` gains the `measurements` collection (body measurements, a
+  body-data entity). The pull reads every synced collection, so on the old rules a v7
+  build's first sync is refused (`permission-denied`, shown as "sign in again") until the
+  rules are live. The emulator tests pass (25): run them once more, then
+  `firebase deploy --only firestore:rules -P workout-tracker-csen1114`, and check in the
+  console (Firestore → Rules) that the deployed text lists `'measurements'`. Nothing
+  else changes on the server: no index, and the account eraser already deletes the
+  collection (`FirestoreDataEraser.collections`).
+- [ ] **A real v6 → v7 upgrade on a phone** (P9 chunk p9a), as for v5 → v6: install the
+  `merged-p8a` build with `DEMO_DATA=true`, then this build over it. Check `user_version`
+  7, `integrity_check` ok, `foreign_key_check` empty, an MD5 of every v6 column of every
+  table unchanged, every table's `updated_at` filled (sessions by their dates, sets by
+  `logged_at`, untouched library rows 0), `sync_state` one row with `applying_remote` 0,
+  and `sync_outbox` and `sync_tombstones` empty. Then log a set: it gets an `updated_at`
+  near now and no outbox row (guest). Also on API 24 (SQLite 3.9): the triggers use
+  `IS NOT` and subqueries in `WHEN`, which the statement check allows but no old device
+  has run yet.
+- [ ] **Import a large history with the triggers on** (P9 chunk p9a): the 20,000-row
+  import from P7 (data) again, timed against the P8 build. Every set now runs its insert
+  trigger (stamp, and the outbox while signed in), so expect it slower; if it is more
+  than about twice as slow, batch the importer's inserts in fewer transactions.
+
 The engine is tested against an in-memory store and an in-memory Firestore that enforces
 the rules; the write shapes are also tested against the real rules on the emulator. It has
 not run against the live project.
 
-- [ ] **Two phones on the real project**, once the v7 store and `SyncController` exist on
-  `main`. Check each of these:
+- [ ] **Two phones on the real project**, now that the v7 store and `SyncController` are
+  wired in (P9 chunk p9b; after the rules deploy above). Check each of these:
   - log on both phones in airplane mode, then go online: every set is on both;
   - delete a workout on one phone: it goes from the other, sets included;
   - sign out keeping the data, sign back in: no duplicates;
@@ -234,7 +257,31 @@ not run against the live project.
     first sync), and the old phone stays the writer of a workout in progress;
   - set one phone's date two days **behind**: its edits and deletes still win as usual;
   - delete the account while a second phone is online, then check the console for
-    documents left under the uid (see the server-side cleanup step above).
+    documents left under the uid (see the server-side cleanup step above);
+  - (p9b) start a workout on phone A and log a set: within a few seconds phone B's Home
+    shows "In progress on another phone" with the set count and no Resume or Discard.
+    "Continue here" on B opens it there; A's open workout screen closes with "This
+    workout continued on another phone" at A's next sync (bring A to the front). Log a
+    set on each, finish on B: the sets are numbered 1..n on both;
+  - (p9b) airplane mode on, log a set, airplane mode off: it goes up within seconds
+    (`connectivity_plus`), without opening the app's account screen; Settings › Back up
+    & sync reads "N changes waiting, will back up when online" meanwhile;
+  - (p9b) sign in on a fresh install to an account with a year of workouts: the "Setting
+    up your backup" sheet shows the download count, the app stays responsive (scroll
+    History meanwhile), and the sheet closes itself;
+  - (p9b) sign out with "Remove workouts from this phone": History is empty, the other
+    phone still has everything, signing in again brings it all back;
+  - (p9b) leave one phone offline for a day with a change waiting: Home shows the
+    cloud-off icon, and it goes once a sync gets through.
+- [ ] **A release build with `connectivity_plus` on a device** (P9 chunk p9b): the debug
+  APK and the iOS simulator build succeed, with no tracked file changed (the plugin brings
+  Android's `ACCESS_NETWORK_STATE` through its own manifest and installs on iOS through
+  Swift Package Manager). Check on a real phone that turning airplane mode off starts a
+  sync (the two-phone list above).
+- [ ] **Play Data safety and the privacy policy** (P9 chunk p9b): backup now uploads. The
+  form's "data is collected" answers for fitness info (workouts, sets, routines) and,
+  with the separate switch, body measurements must be "yes, optional, user can request
+  deletion", encrypted in transit, with the EU (Firestore `eur3`) location in the policy.
 - [ ] **Watch sync health during the beta** (roadmap §5.3 item 3; money.md §3.11).
   Read the `users/*/meta/device_*` documents weekly with an admin script, or the BigQuery
   export on Blaze. Charging needs 4 weeks with:
@@ -396,20 +443,21 @@ catch the ones marked (test); the rest need doing by hand.
   - Done: the install id file has an `AppStorage` entry.
   - Done: the data screens are in `ProGate.forbiddenScreens`.
   - Still for P9, with the v7 store and the sync controller:
-    - (test) Give the sync bookkeeping tables a `TableBackupPolicy` in `BackupTables`
-      (excluded), and list `workout_sessions.device_id` as a device-local column.
-    - `main.dart`: pass the engine as `AppStorage.register(..., sync: engine)`, and
-      `stopSync`/`eraseLocalData` to `AccountController.firebase`.
-    - Run the eraser's database step and `DatabaseBackupSection`'s restore and merge
-      with tracking off (`applying_remote = 1`), and leave `sync_state`'s row (device
-      id, clock) in place. Otherwise the erase's library re-seed and a replace-restore
-      leave tombstones that would delete account data.
-    - Pause the controller's schedule while an erase or a restore runs.
-    - Resolve two imports of one file made on two phones before they synced: keep the
-      workout with the smaller id and delete the other (tracked), so the unique import
-      key never parks sets forever.
-    - Once backup uploads, the erase confirmation says the phone downloads the account
-      again unless the lifter signs out first.
+    - Done (P9 chunk p9a): the sync bookkeeping tables have an excluded
+      `TableBackupPolicy` in `BackupTables`, and `workout_sessions.device_id` is a
+      device-local column (backup_service_test).
+    - Done (P9 chunk p9b): `main.dart` passes the engine as `AppStorage.register(...,
+      sync: engine)`, and `stopSync`/`eraseLocalData` to `AccountController.firebase`.
+    - Done (p9a): the eraser's database step and `DatabaseBackupSection`'s restore and
+      merge run with tracking off (`SyncTracking.untracked`), and the erase leaves
+      `sync_state`'s row (device id, clock) in place.
+    - Done (p9b): the controller's schedule pauses while an erase or a restore runs
+      (`SyncController.pausedWhile`, registered as the eraser's and the backup's guard).
+    - Done (p9a): two imports of one file made on two phones before they synced keep the
+      workout with the smaller id; `SqliteSyncStore` deletes the other with its sets and
+      uploads the deletes (sqlite_sync_test).
+    - Done (p9b): the erase confirmation says the phone downloads the account again
+      unless the lifter signs out first (data_ownership_test).
     - Favourites and progress photos are local-only (`SyncSchema.localOnlyStores`):
       the engine syncs SQLite rows only. Favourites could sync as a field set; progress
       photos need Cloud Storage and their own consent line (body photos). Either one
@@ -2287,3 +2335,23 @@ On a phone (widget tests cover the rest):
   declaration form.
 - 5/3/1 on a phone: start it with real maxes, do W1 Squat, check the 65/75/85% loads against the plates you
   have, and that the "+" set's reps are what you did.
+
+## P9 on main and p9d (12 Oct)
+
+Before a v7 build reaches anyone with an account (Omar runs these; nothing was deployed):
+- [ ] **Rules first:** `firebase deploy --only firestore:rules -P workout-tracker-csen1114`
+  (the `measurements` and `meta` collections). Then the two-phone checks listed under P9 above.
+- [ ] **Legal pages:** replace `CONTACT_EMAIL` in `docs/legal/privacy.md` and
+  `docs/legal/delete-account.md`, have them reviewed, run `python3 tool/legal/build_pages.py`,
+  then `firebase deploy --only hosting -P workout-tracker-csen1114`. Check
+  https://workout-tracker-csen1114.web.app/privacy and /delete-account on a phone, and put both
+  addresses in Play Console (privacy policy, account deletion) and App Store Connect.
+- [ ] **Deletion backstop (Blaze plan):** `cd functions && npm ci && npm test && cd .. &&
+  firebase deploy --only functions -P workout-tracker-csen1114`. Then delete a test user in
+  the console and see `users/{uid}` go.
+- [ ] **Sync health weekly during the beta:** make a service account with Cloud Datastore
+  Viewer only, keep its JSON outside the repo, then
+  `cd tool/sync_health && npm ci && SYNC_HEALTH_CREDENTIALS=~/keys/wt-health.json npm run report`.
+- [ ] **Owner's phone:** this build is schema v7. The upgrade from v6 keeps everything (tested
+  from every earlier version), but take a backup file (Settings › Back up and restore) before
+  installing it.

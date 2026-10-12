@@ -3,12 +3,13 @@ import 'sync_schema.dart';
 
 /// The local side of sync: what the sync engine needs from the database.
 ///
-/// SQLite stays the source of truth (money.md §3.6). The v7 migration on
-/// `main` adds the bookkeeping tables (`sync_state`, `sync_outbox`,
-/// `sync_tombstones`, `sync_cursors`, `sync_parked`) and the triggers that
-/// fill them, and a SQLite class implements this interface. Until then
-/// `MemorySyncStore` is the reference implementation the engine is tested
-/// against; its behaviour is the contract.
+/// SQLite stays the source of truth (money.md §3.6). Schema v7 has the
+/// bookkeeping tables (`sync_state`, `sync_outbox`, `sync_tombstones`,
+/// `sync_cursors`, `sync_parked`) and the triggers that fill them
+/// (`SyncTriggers`), and `SqliteSyncStore` implements this interface on the
+/// app's database. `MemorySyncStore` is the reference implementation; its
+/// behaviour is the contract, and `memory_sync_store_test.dart` runs the
+/// same cases on both.
 ///
 /// What the triggers do for the app's own writes (not part of this
 /// interface, but the engine relies on it):
@@ -18,9 +19,12 @@ import 'sync_schema.dart';
 ///   while signed out isn't undone at the next sign-in.
 /// - The outbox fills only while an account is attached.
 /// - Writing a routine item stamps and enqueues its routine.
-/// - Restore and import write with the triggers off (`applying_remote = 1`)
-///   and then call `SyncEngine.adoptLocalDataset` or `SyncEngine.enqueue`,
-///   so a restore never turns into tombstones (critic E10).
+/// - An update that changes no synced column records nothing.
+/// - A restore (and "Erase all data", the library refresh and the demo
+///   seeder) writes with the triggers off (`applying_remote = 1`); a restore
+///   then calls `SyncEngine.adoptLocalDataset`, so it never turns into
+///   tombstones (critic E10). An import is tracked like any other write:
+///   its rows are new, and its Undo's deletes are real ones.
 abstract class SyncStore {
   /// Runs [action] as one local transaction and returns its result. If
   /// [action] throws, nothing it wrote is kept.

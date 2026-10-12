@@ -131,8 +131,9 @@ void main() {
 
   test('deleting a session cascades to its sets; empty sessions are pruned', () async {
     final repo = SessionRepository(db);
-    await repo.insertSession(WorkoutSession(id: 's1', date: DateTime.now(), durationSeconds: 0));
-    await repo.insertSession(WorkoutSession(id: 's2', date: DateTime.now(), durationSeconds: 0));
+    final started = DateTime.now().subtract(const Duration(hours: 2));
+    await repo.insertSession(WorkoutSession(id: 's1', date: started, durationSeconds: 0));
+    await repo.insertSession(WorkoutSession(id: 's2', date: started, durationSeconds: 0));
     await repo.insertSet(set('a'));
 
     expect(await repo.pruneEmptySessions(), 1);
@@ -142,16 +143,17 @@ void main() {
     expect(await repo.getAllSets(), isEmpty);
   });
 
-  test('the prune keeps an open session awaiting its lock-screen set, and only an open one', () async {
+  test('the prune keeps an open session awaiting its lock-screen set; a finished one is never pruned', () async {
     final repo = SessionRepository(db);
-    final now = DateTime.now();
-    await repo.insertSession(WorkoutSession(id: 'open', date: now, durationSeconds: 0));
-    await repo.insertSession(WorkoutSession(id: 'done', date: now, durationSeconds: 0, finishedAt: now));
-    await repo.insertSession(WorkoutSession(id: 'other', date: now, durationSeconds: 0));
+    final started = DateTime.now().subtract(const Duration(hours: 2));
+    await repo.insertSession(WorkoutSession(id: 'open', date: started, durationSeconds: 0));
+    await repo.insertSession(WorkoutSession(id: 'done', date: started, durationSeconds: 0, finishedAt: started));
+    await repo.insertSession(WorkoutSession(id: 'other', date: started, durationSeconds: 0));
 
-    expect(await repo.pruneEmptySessions(keep: {'open', 'done'}), 2);
-    expect((await repo.getSessions()).map((s) => s.id), ['open']);
+    expect(await repo.pruneEmptySessions(keep: {'open'}), 1);
+    expect((await repo.getSessions()).map((s) => s.id).toSet(), {'open', 'done'});
     expect(await repo.pruneEmptySessions(), 1, reason: 'with nothing waiting, it goes too');
+    expect((await repo.getSessions()).map((s) => s.id), ['done'], reason: 'history, even without its sets (P9)');
   });
 
   test('exercises referenced by history cannot be deleted', () async {

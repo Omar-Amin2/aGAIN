@@ -1,0 +1,1014 @@
+import 'dart:async';
+
+import 'package:clock/clock.dart';
+import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../db/repositories/session_repository.dart';
+import '../models/routine.dart';
+import '../models/routine_exercise.dart';
+import '../models/workout_session.dart';
+import '../services/cloud/cloud_consent.dart';
+import '../services/cloud/network_watch.dart';
+import '../services/cloud/set_order.dart';
+import '../services/cloud/sync_engine.dart';
+import '../services/cloud/sync_models.dart';
+import '../services/cloud/sync_schema.dart';
+import 'account_controller.dart';
+import 'goal_store.dart';
+import 'history_store.dart';
+import 'library_store.dart';
+import 'routine_store.dart';
+import 'workout_hooks.dart';
+
+/// Where backup stands, for the status line (money.md §3.7).
+enum BackupStatus {
+  /// No account, or backup is off (no consent, an erase or a deletion
+  /// still to finish): nothing runs.
+  off,
+
+  /// The sign-in ended by itself: "Backup paused: sign in again".
+  needsSignIn,
+
+  /// This phone's data belongs to another account than the one signed in;
+  /// nothing syncs until the lifter merges it or erases it (money.md §3.8).
+  needsChoice,
+
+  /// Paused while "Erase all data" or a restore runs.
+  held,
+
+  /// A sync is running now.
+  syncing,
+
+  /// The last sync went through ([SyncController.pending] may still count
+  /// changes held back, or refused ones).
+  upToDate,
+
+  /// The last sync couldn't reach the account (offline, quota, an error):
+  /// changes wait on the phone and go up later.
+  waiting,
+}
+
+/// Something the lifter should hear about once, from a sync (the widgets
+/// word it: `SyncFeedback`).
+sealed class SyncNotice {
+  const SyncNotice();
+}
+
+/// Routines whose edit here lost to a newer one from another phone ("'Push
+/// Day' was updated from your other phone").
+class RoutinesUpdatedNotice extends SyncNotice {
+  const RoutinesUpdatedNotice(this.names);
+  final List<String> names;
+}
+
+/// A workout in progress here that another phone continued ([deleted]:
+/// deleted). Its screen closes.
+class WorkoutMovedNotice extends SyncNotice {
+  const WorkoutMovedNotice(this.sessionId, {required this.deleted});
+  final String sessionId;
+  final bool deleted;
+}
+
+/// After merging this phone into an account: routines that are now there
+/// twice (the same name and exercises), which [SyncController.removeDuplicateRoutines]
+/// tidies up.
+class DuplicateRoutinesNotice extends SyncNotice {
+  const DuplicateRoutinesNotice(this.count);
+  final int count;
+}
+
+/// The consent text changed since this phone agreed, and no phone of the
+/// account has agreed to the new one yet: backup is paused until the lifter
+/// reads it and agrees (shown once per account and text).
+class ConsentNeededNotice extends SyncNotice {
+  const ConsentNeededNotice();
+}
+
+/// Backup was turned off on another phone of the account (its cloud copy
+/// erased there), so this phone stopped backing up too.
+class BackupTurnedOffNotice extends SyncNotice {
+  const BackupTurnedOffNotice();
+}
+
+/// Where the check of the account's agreement stands
+/// ([SyncController.consentCheck]): the phone has no current agreement of
+/// its own, and asks `users/{uid}` whether the lifter gave one on another
+/// phone.
+enum ConsentCheck {
+  /// Nothing to check, or the last check answered.
+  idle,
+  checking,
+
+  /// The account couldn't be reached (offline); retried when the network
+  /// or the app comes back.
+  failed,
+}
+
+/// Whether "Remove workouts from this phone" may be offered at sign-out
+/// (money.md §3.8): only when nothing would be lost.
+@immutable
+class RemovalCheck {
+  const RemovalCheck({required this.attached, required this.pending, required this.bodyDataNotBackedUp});
+
+  /// The phone backs up to the signed-in account.
+  final bool attached;
+
+  /// Changes not uploaded yet ([SyncEngine.pendingCount]).
+  final int pending;
+
+  /// Body measurements are on the phone but not in the account (their own
+  /// consent is off), so removing them would lose them.
+  final bool bodyDataNotBackedUp;
+
+  bool get allowed => attached && pending == 0 && !bodyDataNotBackedUp;
+}
+
+/// Runs sync for the app (money.md §3.7): an app-level lifecycle observer
+/// (roadmap Appendix A) over [SyncEngine], following the account.
+///
+/// **When it syncs.** While [AccountController.backupEnabled]:
+/// - when backup turns on (sign-in, consent given, "Keep my account"): the
+///   database is bound to the account first (`attach`, merge), so guest
+///   data goes up and the account comes down;
+/// - back from the background: pull and push; into the background: push;
+/// - when the network comes back (`connectivity_plus`);
+/// - every [foregroundEvery] while the app is in front;
+/// - [afterSetDelay] after a set is stored (one push for a burst);
+/// - at once on Finish;
+/// - after a failure, again after the engine's backoff (in front only;
+///   coming back from the background retries too).
+///
+/// Nothing waits on it: the app logs offline and sync catches up. One run
+/// at a time; a trigger during a run asks for one more run after it.
+///
+/// **What it stops for.** Backup off pauses it (the engine stays bound to
+/// the account through a lost sign-in, so nothing is lost meanwhile). The
+/// account's sign-out, deletion and withdrawal stop the engine themselves
+/// (`stopSync`) before they let go of the account. "Erase all data" and a
+/// restore run inside [pausedWhile]. A refused sign-in ([SyncOutcome.accessDenied])
+/// goes to [AccountController.syncAccessDenied], which asks to sign in
+/// again when Firebase agrees it is gone.
+///
+/// **After a sync** the stores whose data changed reload, and what the
+/// lifter must hear goes out on [notices]. The body-data switch is followed
+/// too: turned off, the cloud copy of the body data is erased (retried
+/// until it is); turned on, it is queued.
+///
+/// **One agreement per account** (`reconcileConsent`). Signed in without a
+/// current agreement of its own (a second phone, or a newer consent text),
+/// the phone reads the account's from `users/{uid}` ([consentCheck]) and
+/// takes it, so the lifter isn't asked twice; a newer text that no phone
+/// has agreed to yet is asked once ([ConsentNeededNotice]). Every run then
+/// settles this phone's agreement with the account's: a change made on
+/// another phone (body data on or off, backup turned off) reaches this one.
+class SyncController extends ChangeNotifier with WidgetsBindingObserver {
+  SyncController({
+    required this.engine,
+    required this.account,
+    required SessionRepository sessions,
+    required LibraryStore library,
+    required RoutineStore routines,
+    required HistoryStore history,
+    required GoalStore goals,
+    this.installId,
+    NetworkWatch? network,
+    SharedPreferences? prefs,
+    DateTime Function()? now,
+    Future<bool> Function()? bodyDataOnPhone,
+    this.foregroundEvery = const Duration(minutes: 10),
+    this.afterSetDelay = const Duration(seconds: 2),
+    this.troubleAfter = const Duration(hours: 24),
+  }) : _sessions = sessions,
+       _library = library,
+       _routines = routines,
+       _history = history,
+       _goals = goals,
+       _network = network,
+       _prefs = prefs,
+       _now = now ?? clock.now,
+       _bodyDataOnPhone = bodyDataOnPhone {
+    _lastSyncedAt = _readTime(kLastSyncedAt);
+    _failingSince = _readTime(kFailingSince);
+    _bodyPurgeFor = _prefs?.getString(kBodyPurgePending);
+  }
+
+  final SyncEngine engine;
+  final AccountController account;
+
+  /// This install's id ([prepareInstall]); null when it couldn't be read,
+  /// and every workout then counts as this phone's.
+  final String? installId;
+
+  final SessionRepository _sessions;
+  final LibraryStore _library;
+  final RoutineStore _routines;
+  final HistoryStore _history;
+  final GoalStore _goals;
+  final NetworkWatch? _network;
+  final SharedPreferences? _prefs;
+  final DateTime Function() _now;
+  final Future<bool> Function()? _bodyDataOnPhone;
+
+  /// How often it syncs while the app is in front.
+  final Duration foregroundEvery;
+
+  /// How long after a set is stored the push goes (so a burst is one push).
+  final Duration afterSetDelay;
+
+  /// How long sync must fail, with changes waiting, before Home shows its
+  /// cloud-off icon ([showsTrouble]).
+  final Duration troubleAfter;
+
+  /// When the last sync went through (epoch ms; this phone's bookkeeping,
+  /// cleared by "Erase all data", never in a backup).
+  static const kLastSyncedAt = 'sync.lastSyncedAt';
+
+  /// Since when every sync has failed (epoch ms), so a day of failures
+  /// shows across relaunches.
+  static const kFailingSince = 'sync.failingSince';
+
+  /// The account whose cloud body data still has to be erased (the
+  /// body-data switch was turned off and the erase hasn't finished). Under
+  /// `account.`, which "Erase all data" keeps, like the account's other
+  /// unfinished erase.
+  static const kBodyPurgePending = 'account.bodyDataPurgePending';
+
+  /// The account and consent text the lifter was last asked to agree to
+  /// (`<uid>@<version>`), so a newer text asks once. Under `consent.`, which
+  /// stays on this phone (no backup, kept by "Erase all data").
+  static const kConsentAskedFor = 'consent.askedFor';
+
+  // ---- state -----------------------------------------------------------------
+
+  bool _started = false;
+  bool _disposed = false;
+  bool _background = false;
+  bool? _online;
+  int _holds = 0;
+  bool _choiceNeeded = false;
+
+  /// The account the controller last saw backing up, and its body-data
+  /// consent then, to notice the switch moving.
+  String? _activeUid;
+  bool? _bodyConsent;
+
+  /// Whether the agreement on this phone, current or not, last included
+  /// body data: agreeing to a newer text without it switches body data off,
+  /// so its cloud copy goes like any other switch-off.
+  bool _bodyAgreed = false;
+
+  /// The account whose cloud body data is still to be erased
+  /// ([kBodyPurgePending], kept here too for a controller without prefs).
+  String? _bodyPurgeFor;
+
+  ConsentCheck _consentCheck = ConsentCheck.idle;
+  Future<void>? _checkingConsent;
+
+  /// The account whose agreement was looked up while this phone had none
+  /// (once per sign-in; resuming the app looks again).
+  String? _consentCheckedFor;
+
+  Future<void>? _running;
+  SyncDirection? _wanted;
+  bool _wantIgnoreBackoff = false;
+  bool _syncing = false;
+  SyncProgress? _progress;
+
+  SyncOutcome? _lastOutcome;
+  DateTime? _lastSyncedAt;
+  DateTime? _failingSince;
+  int _pending = 0;
+  int _rejected = 0;
+
+  /// Set when the database is bound to the account, cleared by the first
+  /// sync that goes through: the account's first download and the initial
+  /// upload ([firstSyncPending]).
+  bool _firstSyncPending = false;
+  int _attachCount = 0;
+
+  /// The bind ([attachCount]) whose first sync the sheet was shown for.
+  int _firstSyncShownFor = 0;
+
+  /// The run under way is a bind's first (not a retry after it failed);
+  /// [_firstRunWanted]: the next run is (a bind made outside a run).
+  bool _inFirstRun = false;
+  bool _firstRunWanted = false;
+
+  /// The last attach merged data this phone had: once it has synced, look
+  /// for routines that are now there twice.
+  bool _checkDuplicates = false;
+
+  Timer? _periodic;
+  Timer? _afterSet;
+  Timer? _retry;
+  StreamSubscription<bool>? _networkSub;
+  final _notices = StreamController<SyncNotice>.broadcast();
+
+  late final WorkoutHooks workoutHooks = SyncWorkoutHooks(this, _sessions);
+
+  /// One-off messages for the lifter, as they happen.
+  Stream<SyncNotice> get notices => _notices.stream;
+
+  BackupStatus get status {
+    if (account.needsReauth) return BackupStatus.needsSignIn;
+    if (!account.backupEnabled) return BackupStatus.off;
+    if (_choiceNeeded) return BackupStatus.needsChoice;
+    if (_holds > 0) return BackupStatus.held;
+    if (_syncing) return BackupStatus.syncing;
+    return switch (_lastOutcome) {
+      null || SyncOutcome.synced || SyncOutcome.budgetExhausted || SyncOutcome.cancelled => BackupStatus.upToDate,
+      SyncOutcome.ownerMismatch => BackupStatus.needsChoice,
+      _ => BackupStatus.waiting,
+    };
+  }
+
+  bool get isSyncing => _syncing;
+
+  /// What the running sync is doing (downloading, or uploading n of m).
+  SyncProgress? get progress => _progress;
+
+  /// How the last sync ended; null before the first one.
+  SyncOutcome? get lastOutcome => _lastOutcome;
+
+  DateTime? get lastSyncedAt => _lastSyncedAt;
+
+  /// Since when every sync has failed; null when the last one went through.
+  DateTime? get failingSince => _failingSince;
+
+  /// Changes waiting to go up, after the last sync.
+  int get pending => _pending;
+
+  /// Changes the server refused for a reason other than a newer copy (a
+  /// clock far ahead, a document too large). They stay queued and are
+  /// retried; the screens say so rather than drop them silently.
+  int get rejected => _rejected;
+
+  /// Whether the phone has a network (false only once it said so).
+  bool get online => _online ?? true;
+
+  /// Whether the account's agreement is being looked up (the account screen
+  /// says so instead of asking straight away).
+  ConsentCheck get consentCheck => _consentCheck;
+
+  /// The account's first download and the initial upload haven't finished
+  /// yet ([attachCount] counts the binds, so a sheet shows once per bind).
+  bool get firstSyncPending => _firstSyncPending;
+  int get attachCount => _attachCount;
+
+  /// Whether the account screen should open the first-sync sheet: a bind's
+  /// first run is under way (the one right after sign-in or the merge-or-
+  /// erase choice; not a later retry, which would pop a sheet unasked) and
+  /// the sheet hasn't been shown for this bind yet ([markFirstSyncSheetShown]).
+  bool get firstSyncSheetDue =>
+      _inFirstRun && _syncing && _firstSyncPending && _firstSyncShownFor != _attachCount;
+
+  void markFirstSyncSheetShown() => _firstSyncShownFor = _attachCount;
+
+  /// Home's cloud-off icon: sync has failed for [troubleAfter] with changes
+  /// waiting (money.md §3.7).
+  bool get showsTrouble {
+    final since = _failingSince;
+    return account.backupEnabled &&
+        since != null &&
+        _pending > 0 &&
+        _now().difference(since) >= troubleAfter;
+  }
+
+  /// The engine's start-up step (critic E9), before anything prunes or
+  /// opens a workout: a database restored from another install takes this
+  /// install's id. Returns the id, or null if it couldn't be read; never
+  /// throws, so launch never waits on it.
+  static Future<String?> prepareInstall(SyncEngine engine) async {
+    try {
+      await engine.prepare();
+      return await engine.installIds.read();
+    } catch (e) {
+      debugPrint('Sync install id not ready: $e');
+      return null;
+    }
+  }
+
+  // ---- lifecycle -----------------------------------------------------------------
+
+  /// Starts following the account, the app's lifecycle and the network.
+  /// Safe to call more than once.
+  void start() {
+    if (_started || _disposed) return;
+    _started = true;
+    WidgetsBinding.instance.addObserver(this);
+    account.addListener(_onAccount);
+    final network = _network;
+    if (network != null) {
+      unawaited(network.isOnline().then((on) => _online ??= on));
+      _networkSub = network.changes.listen(_onNetwork);
+    }
+    _onAccount();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    switch (state) {
+      case AppLifecycleState.paused || AppLifecycleState.hidden:
+        if (_background) return;
+        _background = true;
+        _stopTimers();
+        // What was logged goes up before the phone suspends the app.
+        _request(SyncDirection.pushOnly);
+      case AppLifecycleState.resumed:
+        if (!_background) return;
+        _background = false;
+        _startPeriodic();
+        _request(SyncDirection.both);
+        // Another phone may have agreed meanwhile.
+        if (_consentCheckWanted) unawaited(_checkAccountConsent());
+      default:
+    }
+  }
+
+  void _onNetwork(bool online) {
+    final was = _online;
+    _online = online;
+    if (online && was == false) {
+      _request(SyncDirection.both);
+      if (_consentCheck == ConsentCheck.failed && _consentCheckWanted) unawaited(_checkAccountConsent());
+    }
+    _notify();
+  }
+
+  void _onAccount() {
+    final active = account.backupEnabled;
+    final uid = active ? account.user?.uid : null;
+    if (uid != _activeUid) {
+      _activeUid = uid;
+      _choiceNeeded = false;
+      _bodyConsent = uid == null ? null : _bodyConsentNow;
+      if (uid != null && _bodyAgreed && !_bodyConsentNow) {
+        // An older agreement shared body data and the one that turned
+        // backup back on doesn't: erase that body data from the cloud.
+        unawaited(_setBodyPurge(uid));
+      }
+      if (uid != null) {
+        _startPeriodic();
+        _request(SyncDirection.both);
+      } else {
+        _stopTimers();
+        _wanted = null;
+      }
+    } else if (uid != null) {
+      final body = _bodyConsentNow;
+      if (body != _bodyConsent) {
+        _bodyConsent = body;
+        unawaited(_bodyConsentChanged(uid, on: body));
+      }
+    }
+    if (!account.hasConsent && _bodyPurgeFor != null) {
+      // Backup was withdrawn whole: its erase takes the body data with it.
+      unawaited(_setBodyPurge(null));
+    }
+    _bodyAgreed = account.consent?.includesBodyData ?? false;
+    if (account.hasConsent || !account.isSignedIn) {
+      _consentCheckedFor = null;
+      _consentCheck = ConsentCheck.idle;
+    } else if (_consentCheckWanted && _consentCheckedFor != account.user?.uid) {
+      unawaited(_checkAccountConsent());
+    }
+    _notify();
+  }
+
+  // ---- the account's agreement ----------------------------------------------------
+
+  /// Signed in, with no current agreement on this phone and nothing being
+  /// erased or deleted: the account may hold one from another phone.
+  bool get _consentCheckWanted =>
+      _started &&
+      !_disposed &&
+      account.isSignedIn &&
+      !account.hasConsent &&
+      !account.cloudErasePending &&
+      !account.deletePending &&
+      !_accountLeaving;
+
+  /// Looks the account's agreement up again ("Try again" on the account
+  /// screen).
+  Future<void> recheckConsent() => _consentCheckWanted ? _checkAccountConsent() : Future.value();
+
+  /// Reads `users/{uid}.consent` and settles it with this phone's
+  /// (`reconcileConsent`): an agreement given on another phone is taken (no
+  /// second ask), a withdrawal made there clears an older agreement here,
+  /// and a newer consent text no phone has agreed to is asked once.
+  Future<void> _checkAccountConsent() {
+    final uid = account.user?.uid;
+    if (uid == null) return Future.value();
+    return _checkingConsent ??= _readAccountConsent(uid).whenComplete(() => _checkingConsent = null);
+  }
+
+  Future<void> _readAccountConsent(String uid) async {
+    _consentCheckedFor = uid;
+    _consentCheck = ConsentCheck.checking;
+    _notify();
+    try {
+      final remote = await engine.accountConsent(uid);
+      if (account.user?.uid != uid || !_consentCheckWanted) {
+        _consentCheck = ConsentCheck.idle;
+        return;
+      }
+      switch (reconcileConsent(account.consent, remote)) {
+        case AdoptConsent(:final consent):
+          await account.adoptConsent(consent);
+        case ConsentWithdrawnElsewhere(:final at):
+          await account.consentWithdrawnElsewhere(at);
+        case AskForConsent(:final outdated):
+          if (outdated && account.consentOutdated) await _askOnce(uid);
+        case KeepConsent():
+          break;
+      }
+      _consentCheck = ConsentCheck.idle;
+    } catch (e) {
+      debugPrint("Sync: the account's agreement couldn't be read: $e");
+      _consentCheck = ConsentCheck.failed;
+    } finally {
+      _notify();
+    }
+  }
+
+  /// [ConsentNeededNotice], once per account and consent text.
+  Future<void> _askOnce(String uid) async {
+    final key = '$uid@${CloudConsent.currentVersion}';
+    if (_prefs?.getString(kConsentAskedFor) == key) return;
+    await _prefs?.setString(kConsentAskedFor, key);
+    _notice(const ConsentNeededNotice());
+  }
+
+  bool get _bodyConsentNow => account.consent?.includesBodyData ?? false;
+
+  Future<void> _bodyConsentChanged(String uid, {required bool on}) async {
+    if (on) {
+      await _setBodyPurge(null);
+      try {
+        await engine.enqueueBodyData();
+      } catch (e) {
+        debugPrint('Body data not queued: $e');
+      }
+      _request(SyncDirection.pushOnly);
+    } else {
+      await _setBodyPurge(uid);
+      _request(SyncDirection.both);
+    }
+  }
+
+  Future<void> _setBodyPurge(String? uid) async {
+    _bodyPurgeFor = uid;
+    final prefs = _prefs;
+    if (prefs == null) return;
+    if (uid == null) {
+      await prefs.remove(kBodyPurgePending);
+    } else {
+      await prefs.setString(kBodyPurgePending, uid);
+    }
+  }
+
+  // ---- running syncs ----------------------------------------------------------------
+
+  /// Whether a sync may start now.
+  bool get _canRun =>
+      _started &&
+      !_disposed &&
+      _holds == 0 &&
+      !_choiceNeeded &&
+      account.backupEnabled &&
+      !_accountLeaving;
+
+  /// The account is signing out, deleting or withdrawing: it stops the
+  /// engine itself, and nothing may bind it again meanwhile.
+  bool get _accountLeaving => switch (account.busy) {
+    AccountTask.signOut || AccountTask.delete || AccountTask.withdraw => true,
+    _ => false,
+  };
+
+  /// "Back up now": a sync that also retries changes the server refused
+  /// before their backoff ends.
+  Future<void> syncNow() {
+    _request(SyncDirection.both, ignoreBackoff: true);
+    return _running ?? Future.value();
+  }
+
+  void _request(SyncDirection direction, {bool ignoreBackoff = false}) {
+    if (!_canRun) return;
+    _wanted = _wanted == null || _wanted == direction ? direction : SyncDirection.both;
+    _wantIgnoreBackoff |= ignoreBackoff;
+    _running ??= _drain().whenComplete(() => _running = null);
+  }
+
+  Future<void> _drain() async {
+    while (_wanted != null && _canRun) {
+      final direction = _wanted!;
+      final ignoreBackoff = _wantIgnoreBackoff;
+      _wanted = null;
+      _wantIgnoreBackoff = false;
+      await _runOnce(direction, ignoreBackoff);
+    }
+  }
+
+  SyncAccount _syncAccount(String uid) => SyncAccount(uid: uid, consent: account.consent);
+
+  Future<void> _runOnce(SyncDirection direction, bool ignoreBackoff) async {
+    final uid = account.user?.uid;
+    if (uid == null) return;
+    _retry?.cancel();
+    _syncing = true;
+    _inFirstRun = _firstRunWanted;
+    _firstRunWanted = false;
+    _notify();
+    try {
+      await _purgeBodyDataIfPending(uid);
+      var report = await engine.syncOnce(
+        account: _syncAccount(uid),
+        direction: direction,
+        ignoreBackoff: ignoreBackoff,
+        onProgress: _onProgress,
+      );
+      if (report.outcome == SyncOutcome.notAttached && _canRun && account.user?.uid == uid) {
+        // A guest database (or one the account let go of): bind it, merging
+        // what is here, then download the account and upload the rest.
+        final attached = await engine.attach(uid);
+        _boundToAccount(merged: attached.enqueued > 0);
+        report = await engine.syncOnce(account: _syncAccount(uid), onProgress: _onProgress);
+      }
+      await _handle(report);
+    } catch (e, st) {
+      debugPrint('Sync controller: $e\n$st');
+    } finally {
+      _syncing = false;
+      _inFirstRun = false;
+      _progress = null;
+      _notify();
+    }
+  }
+
+  void _boundToAccount({required bool merged}) {
+    _firstSyncPending = true;
+    _attachCount++;
+    _checkDuplicates = merged;
+    if (_syncing) {
+      _inFirstRun = true;
+    } else {
+      _firstRunWanted = true;
+    }
+    _notify();
+  }
+
+  void _onProgress(SyncProgress p) {
+    _progress = p;
+    _notify();
+  }
+
+  Future<void> _purgeBodyDataIfPending(String uid) async {
+    if (_bodyPurgeFor != uid) return;
+    try {
+      await engine.purgeBodyData(uid);
+      // Unless the switch went back on meanwhile (then nothing is pending).
+      if (_bodyPurgeFor == uid) await _setBodyPurge(null);
+    } catch (e) {
+      // Offline: the next sync tries again.
+      debugPrint('Body data not erased from the cloud yet: $e');
+    }
+  }
+
+  Future<void> _handle(SyncReport report) async {
+    _lastOutcome = report.outcome;
+    _pending = report.pending;
+    _rejected = report.rejected;
+    final now = _now();
+    switch (report.outcome) {
+      case SyncOutcome.synced || SyncOutcome.budgetExhausted:
+        _lastSyncedAt = now;
+        _failingSince = null;
+        _firstSyncPending = false;
+        await _writeTime(kLastSyncedAt, now);
+        await _writeTime(kFailingSince, null);
+      case SyncOutcome.offline || SyncOutcome.quotaExceeded || SyncOutcome.failed:
+        _failingSince ??= now;
+        await _writeTime(kFailingSince, _failingSince);
+      case SyncOutcome.accessDenied:
+        _failingSince ??= now;
+        await _writeTime(kFailingSince, _failingSince);
+        await account.syncAccessDenied();
+      case SyncOutcome.ownerMismatch:
+        _choiceNeeded = true;
+      case SyncOutcome.consentWithdrawn:
+        // Turned off on another phone: off here too (sync stops with it).
+        final at = report.consentWithdrawnAt;
+        if (at != null && account.user?.uid != null) {
+          final had = account.hasConsent;
+          await account.consentWithdrawnElsewhere(at);
+          if (had && !account.hasConsent) _notice(const BackupTurnedOffNotice());
+        }
+      case SyncOutcome.notAttached || SyncOutcome.noConsent || SyncOutcome.cancelled:
+        break;
+    }
+    final adopted = report.adoptedConsent;
+    if (adopted != null) {
+      // Given or changed on another phone: this phone keeps the merge. A
+      // body-data switch that moved is followed by `_onAccount`.
+      await account.adoptConsent(adopted);
+    }
+    final retry = report.retryAfter;
+    if (retry != null && !_background) {
+      _retry?.cancel();
+      _retry = Timer(retry, () => _request(SyncDirection.both));
+    }
+    if (report.changed.isNotEmpty) await _reload(report.changed);
+    _announce(report);
+    if (_checkDuplicates && report.outcome == SyncOutcome.synced) {
+      _checkDuplicates = false;
+      final n = duplicateRoutines().fold<int>(0, (sum, group) => sum + group.length - 1);
+      if (n > 0) _notice(DuplicateRoutinesNotice(n));
+    }
+  }
+
+  void _announce(SyncReport report) {
+    for (final id in report.sessionsTakenOver) {
+      _notice(WorkoutMovedNotice(id, deleted: false));
+    }
+    for (final id in report.openSessionsDeleted) {
+      _notice(WorkoutMovedNotice(id, deleted: true));
+    }
+    final names = [
+      for (final id in report.routinesOverwritten) ?_routines.find(id)?.name,
+    ];
+    if (names.isNotEmpty) _notice(RoutinesUpdatedNotice(names));
+  }
+
+  void _notice(SyncNotice n) {
+    if (!_notices.isClosed) _notices.add(n);
+  }
+
+  /// Reloads the stores whose data a sync changed (money.md §3.6 pull step
+  /// 8). The profile and the measurements have no store: their screens
+  /// read them when they open.
+  Future<void> _reload(Set<SyncEntity> changed) async {
+    Future<void> quietly(String what, Future<void> Function() load) async {
+      try {
+        await load();
+      } catch (e) {
+        debugPrint('Sync: $what not reloaded: $e');
+      }
+    }
+
+    await Future.wait([
+      if (changed.contains(SyncEntity.exercise)) quietly('library', _library.load),
+      if (changed.contains(SyncEntity.program) || changed.contains(SyncEntity.routine))
+        quietly('routines', _routines.load),
+      if (changed.contains(SyncEntity.session) || changed.contains(SyncEntity.set))
+        quietly('history', _history.load),
+      if (changed.contains(SyncEntity.goal)) quietly('goals', _goals.load),
+    ]);
+  }
+
+  /// Every store again, after this phone's data was erased under them
+  /// (sign-out or deletion with "remove", "Erase this phone's data").
+  Future<void> reloadAll() => _reload(SyncEntity.values.toSet());
+
+  // ---- timers ------------------------------------------------------------------
+
+  void _startPeriodic() {
+    if (_background || !account.backupEnabled || _disposed) return;
+    _periodic?.cancel();
+    _periodic = Timer.periodic(foregroundEvery, (_) => _request(SyncDirection.both));
+  }
+
+  void _stopTimers() {
+    _periodic?.cancel();
+    _periodic = null;
+    _retry?.cancel();
+    _retry = null;
+  }
+
+  void _afterSetSaved() {
+    if (!account.backupEnabled) return;
+    _afterSet?.cancel();
+    _afterSet = Timer(afterSetDelay, () => _request(SyncDirection.pushOnly));
+  }
+
+  void _afterFinish() {
+    _afterSet?.cancel();
+    _request(SyncDirection.both);
+  }
+
+  // ---- pausing -------------------------------------------------------------------
+
+  /// Runs [body] ("Erase all data", a restore or merge from a file) with
+  /// sync stopped: the run under way is cancelled at its next step and
+  /// waited for, nothing starts meanwhile, and a sync runs once it is done.
+  Future<void> pausedWhile(Future<void> Function() body) async {
+    _holds++;
+    _stopTimers();
+    _afterSet?.cancel();
+    _notify();
+    try {
+      await engine.stopRunning();
+      await _running;
+      await body();
+    } finally {
+      _holds--;
+      if (_holds == 0) {
+        _startPeriodic();
+        _request(SyncDirection.both);
+      }
+      _notify();
+    }
+  }
+
+  // ---- sign-out, the other account, duplicates ------------------------------------------
+
+  /// What sign-out may offer: "Remove workouts from this phone" only when
+  /// everything here is in the account (money.md §3.8).
+  Future<RemovalCheck> checkRemoval() async {
+    final uid = account.user?.uid;
+    var attached = false;
+    var pending = 0;
+    var bodyOnly = false;
+    try {
+      // Bound to this account: everything here was queued at the bind, and
+      // every change since by the triggers, so an empty queue means it is
+      // all in the account.
+      attached = uid != null &&
+          account.backupEnabled &&
+          !_choiceNeeded &&
+          await engine.boundAccount() == uid;
+      pending = await engine.pendingCount();
+      final bodyConsent = account.consent?.includesBodyData ?? false;
+      if (!bodyConsent) bodyOnly = await (_bodyDataOnPhone?.call() ?? Future.value(false));
+    } catch (e) {
+      debugPrint('Sync: removal check failed: $e');
+      return const RemovalCheck(attached: false, pending: 0, bodyDataNotBackedUp: false);
+    }
+    return RemovalCheck(attached: attached, pending: pending, bodyDataNotBackedUp: bodyOnly);
+  }
+
+  /// The merge-or-erase choice for a phone whose data belongs to another
+  /// account (money.md §3.8): merge it into the signed-in account, or erase
+  /// it and download the account. Close a workout kept in memory before
+  /// erasing.
+  Future<void> resolveOwnerMismatch({required bool eraseThisPhone}) async {
+    final uid = account.user?.uid;
+    if (uid == null || !account.backupEnabled) return;
+    final result = await engine.attach(
+      uid,
+      mode: eraseThisPhone ? AttachMode.replaceLocal : AttachMode.merge,
+    );
+    _choiceNeeded = false;
+    _lastOutcome = null;
+    _boundToAccount(merged: !eraseThisPhone && result.enqueued > 0);
+    if (result.erased) await reloadAll();
+    _request(SyncDirection.both);
+  }
+
+  /// Routines that are there more than once with the same name and
+  /// exercises (in the same program day, if any): each group oldest first,
+  /// the one kept.
+  List<List<Routine>> duplicateRoutines() {
+    final groups = <String, List<Routine>>{};
+    for (final r in _routines.routines) {
+      final key = [
+        r.name,
+        r.programId,
+        r.programDay,
+        for (final i in _routines.itemsFor(r.id)) _itemKey(i),
+      ].join('\u0000');
+      groups.putIfAbsent(key, () => []).add(r);
+    }
+    return [
+      for (final g in groups.values)
+        if (g.length > 1)
+          g..sort((a, b) {
+            final byAge = a.createdAt.compareTo(b.createdAt);
+            return byAge != 0 ? byAge : a.id.compareTo(b.id);
+          }),
+    ];
+  }
+
+  static String _itemKey(RoutineExercise i) {
+    final m = i.toMap()..remove('id')..remove('routine_id');
+    final keys = m.keys.toList()..sort();
+    return [for (final k in keys) '$k=${m[k]}'].join(',');
+  }
+
+  /// Removes the routines [duplicateRoutines] found, keeping the oldest of
+  /// each; their workouts move to the one kept. Returns how many went.
+  Future<int> removeDuplicateRoutines() async {
+    var removed = 0;
+    for (final group in duplicateRoutines()) {
+      final keep = group.first;
+      for (final dup in group.skip(1)) {
+        await _sessions.relinkRoutine(dup.id, keep.id);
+        await _routines.delete(dup.id);
+        removed++;
+      }
+    }
+    if (removed > 0) {
+      await _history.load();
+      _request(SyncDirection.pushOnly);
+    }
+    return removed;
+  }
+
+  // ---- helpers --------------------------------------------------------------------
+
+  DateTime? _readTime(String key) {
+    final ms = _prefs?.get(key);
+    return ms is int ? DateTime.fromMillisecondsSinceEpoch(ms) : null;
+  }
+
+  Future<void> _writeTime(String key, DateTime? at) async {
+    final prefs = _prefs;
+    if (prefs == null) return;
+    if (at == null) {
+      await prefs.remove(key);
+    } else {
+      await prefs.setInt(key, at.millisecondsSinceEpoch);
+    }
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    if (_started) {
+      WidgetsBinding.instance.removeObserver(this);
+      account.removeListener(_onAccount);
+    }
+    _stopTimers();
+    _afterSet?.cancel();
+    _networkSub?.cancel();
+    _notices.close();
+    super.dispose();
+  }
+}
+
+/// [WorkoutHooks] for sync: the writer of a workout, the set numbers on
+/// Finish, and the pushes that follow a set and a finish.
+class SyncWorkoutHooks implements WorkoutHooks {
+  SyncWorkoutHooks(this._sync, this._sessions);
+
+  final SyncController _sync;
+  final SessionRepository _sessions;
+
+  String? get _installId => _sync.installId;
+
+  @override
+  Future<void> started(String sessionId) async {
+    final id = _installId;
+    if (id == null) return;
+    try {
+      await _sessions.setWriter(sessionId, id);
+    } catch (e) {
+      // Without it the workout still counts as this phone's (no writer).
+      debugPrint('Workout writer not saved: $e');
+    }
+  }
+
+  @override
+  void setSaved(String sessionId) => _sync._afterSetSaved();
+
+  @override
+  Future<void> finished(String sessionId) async {
+    try {
+      final sets = await _sessions.getSetsForSession(sessionId);
+      final numbers = finishNumbers([
+        for (final s in sets)
+          NumberedSet(
+            id: s.id,
+            exerciseId: s.exerciseId,
+            occurrence: s.occurrence,
+            setNumber: s.setNumber,
+            loggedAt: s.loggedAt?.millisecondsSinceEpoch,
+            side: s.side,
+          ),
+      ]);
+      await _sessions.setNumbers(numbers);
+    } catch (e) {
+      // The numbers stay as they are, which only shows in History.
+      debugPrint('Sets not renumbered on finish: $e');
+    }
+    _sync._afterFinish();
+  }
+
+  @override
+  bool isWrittenHere(WorkoutSession session) {
+    final id = _installId;
+    return id == null || SyncSchema.isWrittenHere(session.deviceId, id);
+  }
+
+  @override
+  Future<void> continueHere(String sessionId) async {
+    final id = _installId;
+    if (id == null) return;
+    await _sessions.setWriter(sessionId, id);
+    _sync._request(SyncDirection.pushOnly);
+  }
+}

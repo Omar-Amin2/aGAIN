@@ -112,6 +112,10 @@ class SafetyCopyFailedException implements Exception {
 /// One extra piece of a restore, run before or after the sections.
 typedef RestoreStep = Future<void> Function();
 
+/// Runs a whole restore or merge ([restore]) inside something else: sync
+/// pauses around it (`SyncController.pausedWhile`).
+typedef RestoreGuard = Future<void> Function(Future<void> Function() restore);
+
 /// What a merge did: the safety copy of the phone before it, and what the
 /// backup added.
 class MergeResult {
@@ -203,6 +207,7 @@ class BackupService {
 
   final _before = <(String, RestoreStep)>[];
   final _after = <(String, RestoreStep)>[];
+  final _guards = <RestoreGuard>[];
 
   /// The folder name, in the temporary and the documents folders.
   static const folder = 'backups';
@@ -257,6 +262,11 @@ class BackupService {
   /// after every section.
   void addStep(String name, RestoreStep step, {bool beforeRestore = false}) =>
       (beforeRestore ? _before : _after).add((name, step));
+
+  /// Runs every later [restore] and [merge] inside [guard] (the first
+  /// added is the outermost), steps included: sync stops for the whole
+  /// restore.
+  void addGuard(RestoreGuard guard) => _guards.add(guard);
 
   /// When this phone last made a backup file; null before the first.
   late final ValueNotifier<DateTime?> lastBackupAt = ValueNotifier(_storedLastBackup());
@@ -418,6 +428,19 @@ class BackupService {
       _replaceOrMerge(preview, (ready) => ready.merge());
 
   Future<MergeResult> _replaceOrMerge(
+      BackupPreview preview, Future<List<BackupCount>> Function(PreparedSection ready) apply) async {
+    late MergeResult result;
+    Future<void> run() async => result = await _replaceOrMergeNow(preview, apply);
+    var guarded = run;
+    for (final guard in _guards.reversed) {
+      final inner = guarded;
+      guarded = () => guard(inner);
+    }
+    await guarded();
+    return result;
+  }
+
+  Future<MergeResult> _replaceOrMergeNow(
       BackupPreview preview, Future<List<BackupCount>> Function(PreparedSection ready) apply) async {
     for (final (_, step) in _before) {
       await step();

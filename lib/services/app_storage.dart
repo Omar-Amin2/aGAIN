@@ -251,8 +251,7 @@ abstract final class AppStorage {
   /// [JsonBackupSection] too: a preference, so it travels (merging adds the
   /// choices the phone hasn't made).
   ///
-  /// [sync] is the sync engine, once P9 runs one (main has none yet). It
-  /// gets two steps, both named [syncStep]:
+  /// [sync] is the sync engine. It gets two steps, both named [syncStep]:
   /// - before the erase touches the database, `detach(eraseLocal: true)`:
   ///   a running sync stops, and the engine drops its record of this
   ///   phone's data (queue, tombstones, cursors, parked documents) without
@@ -262,6 +261,10 @@ abstract final class AppStorage {
   ///   with tracking off, so every record is queued and the whole account
   ///   is read again (critic E10). The engine never takes restored rows for
   ///   ones it has already uploaded or pulled.
+  ///
+  /// [pauseSync] (`SyncController.pausedWhile`) runs around each whole
+  /// erase and restore, steps included: the sync under way stops and none
+  /// starts until it is over, then one runs.
   static void register({
     required DataEraser eraser,
     required BackupService backup,
@@ -272,6 +275,7 @@ abstract final class AppStorage {
     required ProgressPhotoStore progressPhotos,
     required RoutineSectionsStore routineSections,
     SyncEngine? sync,
+    Future<void> Function(Future<void> Function() body)? pauseSync,
   }) {
     eraser
       ..addStep('exports', exports.clear)
@@ -328,6 +332,10 @@ abstract final class AppStorage {
     if (sync != null) {
       eraser.addStep(syncStep, () => sync.detach(eraseLocal: true), beforeDatabase: true);
       backup.addStep(syncStep, sync.adoptLocalDataset);
+    }
+    if (pauseSync != null) {
+      eraser.addGuard(pauseSync);
+      backup.addGuard(pauseSync);
     }
   }
 }

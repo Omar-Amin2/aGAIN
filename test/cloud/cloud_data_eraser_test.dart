@@ -53,6 +53,16 @@ class _Docs implements AccountDocuments {
     cols[collection]?.removeAll(ids);
   }
 
+  /// What `users/{uid}.consent` was last set to.
+  Map<String, Object?>? headConsent;
+
+  @override
+  Future<void> setHeadConsent(String uid, Map<String, Object?> consent) async {
+    calls.add('consent');
+    _maybeFail('consent');
+    headConsent = consent;
+  }
+
   @override
   Future<void> deleteHead(String uid) async {
     calls.add('head');
@@ -141,4 +151,7 @@ class _FailSecondDelete implements AccountDocuments {
 
   @override
   Future<void> deleteHead(String uid) => inner.deleteHead(uid);
+
+  @override
+  Future<void> setHeadConsent(String uid, Map<String, Object?> consent) => inner.setHeadConsent(uid, consent);
 }

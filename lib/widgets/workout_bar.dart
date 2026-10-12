@@ -20,6 +20,7 @@ import '../state/rest_store.dart';
 import '../state/rest_timer_controller.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
+import '../state/workout_hooks.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_grouping.dart';
@@ -60,6 +61,13 @@ import 'undo_snack.dart';
 /// - It shows once the workout screen has gone, never while its closing
 ///   animation still has it up (a tap then would open a second screen on
 ///   the same workout).
+///
+/// A workout another phone is logging (its writer isn't this phone,
+/// [WorkoutHooks.isWrittenHere]) shows read-only instead: "In progress on
+/// another phone", its sets so far and **Continue here**, which makes this
+/// phone its writer (the other phone closes it at its next sync) and opens
+/// it (money.md §3.6). It has no Resume and no Discard: nothing here
+/// changes it until then.
 ///
 /// It sits in the bottom bar's slot ([MainShell]), so the tab pages' list
 /// ends, the floating button and snackbars keep clear of it. It is hidden
@@ -327,6 +335,10 @@ class _BarBody extends StatelessWidget {
     final resting = rest != null && !paused && rest.isRunning && !rest.isPaused;
     final restOver = rest != null && !paused && rest.isOvertime;
 
+    if (shown.controller == null && !_hooksOf(context).isWrittenHere(session)) {
+      return _ElsewhereBody(session: session, title: title, sets: shown.setCount(history));
+    }
+
     final lockScreenSet = shown.controller == null && history.awaitsLockScreenSet(shown.id);
     final sets = shown.setCount(history);
     final saved = lockScreenSet
@@ -493,6 +505,120 @@ class _BarBody extends StatelessWidget {
                     onPressed: () => _discard(context, shown),
                   ),
                   const SizedBox(width: AppSpacing.xs),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Sync's hooks, or none without sync (tests, a phone where it never
+/// starts).
+WorkoutHooks _hooksOf(BuildContext context) {
+  try {
+    return Provider.of<WorkoutHooks>(context, listen: false);
+  } on ProviderNotFoundException {
+    return WorkoutHooks.none;
+  }
+}
+
+/// The bar for another phone's workout in progress: its name, "In progress
+/// on another phone" with its sets so far, and Continue here.
+class _ElsewhereBody extends StatelessWidget {
+  const _ElsewhereBody({required this.session, required this.title, required this.sets});
+
+  final WorkoutSession session;
+  final String title;
+  final int sets;
+
+  Future<void> _continueHere(BuildContext context) async {
+    final history = context.read<HistoryStore>();
+    final hooks = _hooksOf(context);
+    final ok = await confirmDialog(
+      context,
+      title: 'Continue here?',
+      message: 'This phone takes over the workout. The other phone closes it the next time '
+          'it syncs, and its sets are kept.',
+      confirmLabel: 'Continue here',
+      destructive: false,
+    );
+    if (!ok || !context.mounted) return;
+    try {
+      await hooks.continueHere(session.id);
+      await history.applyFinished(session.id);
+    } catch (e) {
+      debugPrint('Continue here failed: $e');
+      if (context.mounted) showSnack(context, 'Couldn\'t take over the workout. Try again.');
+      return;
+    }
+    final now = history.sessionById(session.id);
+    if (now != null && context.mounted) await resumeWorkout(context, now);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final secondary = TextStyle(color: p.textSecondary, fontSize: 13);
+    final br = BorderRadius.circular(AppRadii.lg);
+    return DecoratedBox(
+      key: WorkoutInProgressBar.barKey,
+      decoration: BoxDecoration(
+        borderRadius: br,
+        boxShadow: [BoxShadow(color: p.barShadow, blurRadius: 24, offset: const Offset(0, 10), blurStyle: BlurStyle.outer)],
+      ),
+      child: ClipRRect(
+        borderRadius: br,
+        child: BackdropFilter(
+          filter: glassFilter(blur: 26, saturation: 1.9),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Color.alphaBlend(p.glassFill, p.base).withValues(alpha: 0.92),
+              borderRadius: br,
+              border: Border.all(color: p.glassBorder),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.sm, AppSpacing.sm),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      container: true,
+                      label: 'Workout in progress on another phone, $title, ${plural(sets, 'set')} so far',
+                      excludeSemantics: true,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700, fontSize: 16)),
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(right: 4),
+                                child: Icon(Icons.devices_rounded, size: 14, color: p.textSecondary),
+                              ),
+                              Flexible(
+                                child: Text('In progress on another phone',
+                                    maxLines: 1, overflow: TextOverflow.ellipsis, style: secondary),
+                              ),
+                              Flexible(
+                                child: Text(' · ${plural(sets, 'set')} so far',
+                                    maxLines: 1, overflow: TextOverflow.ellipsis, style: secondary),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  GlassButton(label: 'Continue here', height: 44, onPressed: () => _continueHere(context)),
                 ],
               ),
             ),

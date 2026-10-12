@@ -9,10 +9,11 @@ import 'sync_store.dart';
 /// and the database stand-in for sync tests.
 ///
 /// Besides the engine's transactions it does what the app's repositories and
-/// the v7 triggers will do on SQLite, so a test can act like the app:
+/// the v7 triggers (`SyncTriggers`) do on SQLite, so a test can act like the
+/// app:
 /// - [put] and [remove] stamp, enqueue and tombstone the way the triggers
-///   will, including cascades (a deleted session's sets get tombstones);
-/// - [untracked] writes the way restore and import do (`applying_remote = 1`);
+///   do, including cascades (a deleted session's sets get tombstones);
+/// - [untracked] writes the way a restore does (`applying_remote = 1`);
 /// - [seedLibrary] adds bundled library rows, which are never uploaded.
 ///
 /// Like SQLite it enforces required (NOT NULL) fields and foreign keys:
@@ -90,7 +91,7 @@ class MemorySyncStore implements SyncStore {
     _db = work;
   });
 
-  /// Runs [body] with the triggers off, like a restore or an import.
+  /// Runs [body] with the triggers off, like a restore.
   Future<void> untracked(Future<void> Function() body) async {
     _untracked = true;
     try {
@@ -154,7 +155,14 @@ class MemorySyncStore implements SyncStore {
   void _put(_Db db, SyncEntity entity, String id, Map<String, Object?> fields, {required bool tracked, int? updatedAt}) {
     final spec = SyncSchema.of(entity);
     final existing = db.rows[entity]![id];
-    final merged = {...?existing?.fields, ...SyncCodec.storable(spec, fields)};
+    final incoming = SyncCodec.storable(spec, fields);
+    if (tracked &&
+        existing != null &&
+        incoming.entries.every((e) => syncValueEquals(e.value, existing.fields[e.key]))) {
+      // Nothing changed: the update trigger's `OLD.x IS NOT NEW.x` stays quiet.
+      return;
+    }
+    final merged = {...?existing?.fields, ...incoming};
     _requireFields(spec, id, merged);
     _check(entity, id, merged);
     final int at;
@@ -173,20 +181,25 @@ class MemorySyncStore implements SyncStore {
     if (!rows.containsKey(id)) return;
     final cascade = _cascade(db, entity, id, restrict: true);
     for (final k in cascade.removed) {
-      db.rows[k.entity]!.remove(k.id);
-      if (tracked) _tombstone(db, k);
+      final row = db.rows[k.entity]!.remove(k.id)!;
+      if (tracked) _tombstone(db, k, previous: row.updatedAt);
     }
     for (final k in cascade.detached) {
       // ON DELETE SET NULL is an UPDATE of the child, so its trigger stamps it.
       _put(db, k.entity, k.id, {_refFieldTo(k.entity, entity): null}, tracked: tracked);
     }
-    rows.remove(id);
-    if (tracked) _tombstone(db, SyncKey(entity, id));
+    final row = rows.remove(id)!;
+    // A single-row table (the profile) has no delete trigger: its document
+    // is never tombstoned, so it can always be written again.
+    if (tracked && SyncSchema.of(entity).singletonId == null) {
+      _tombstone(db, SyncKey(entity, id), previous: row.updatedAt);
+    }
   }
 
-  void _tombstone(_Db db, SyncKey k) {
-    final at = HybridClock.stamp(db.hlc, _nowMs);
-    db.hlc = at;
+  /// A delete's stamp, past the version it deletes, as the v7 trigger has it.
+  void _tombstone(_Db db, SyncKey k, {int previous = 0}) {
+    final at = HybridClock.stamp(db.hlc, _nowMs, previous: previous);
+    db.hlc = math.max(db.hlc, at);
     db.tombstones[k] = at;
     _trigger(db, k.entity, k.id);
   }
@@ -227,7 +240,7 @@ class MemorySyncStore implements SyncStore {
         } else {
           removed.addAll(_referencing(db, SyncEntity.goal, 'targetExerciseId', id));
         }
-      case SyncEntity.set || SyncEntity.goal || SyncEntity.profile:
+      case SyncEntity.set || SyncEntity.goal || SyncEntity.measurement || SyncEntity.profile:
         break;
     }
     return (removed: removed, detached: detached, restricted: restricted);

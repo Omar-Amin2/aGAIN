@@ -399,7 +399,8 @@ void main() {
       expect(app.body.isEmpty, isTrue, reason: 'Measures reads the emptied table again');
       expect(app.library.find('meadows'), isNull);
       expect(app.library.all, hasLength(10), reason: 'the core seeds, as on a fresh install');
-      for (final table in ['workout_sessions', 'set_entries', 'routines', 'goals', 'users', 'body_measurements']) {
+      for (final table in ['workout_sessions', 'set_entries', 'routines', 'goals', 'body_measurements',
+          'sync_tombstones', 'sync_outbox']) {
         expect(await app.db.db.query(table), isEmpty, reason: table);
       }
       // Only what the account and Pro own is kept (AppStorage.keptPreferences).
@@ -423,10 +424,13 @@ void main() {
       await tester.pumpAndSettle();
       final uid = app.account.user!.uid;
       expect(app.prefs.getString(AccountController.kAccountUid), uid);
+      final backedUp = app.remote.docs(uid, 'sessions').keys.toSet();
+      expect(backedUp, hasLength(1), reason: 'the workout went up at sign-in');
 
       await _openSettings(tester);
       await _tapRow(tester, 'Erase all data on this phone');
       expect(find.text("Your account isn't touched: nothing in it is deleted."), findsOneWidget);
+      expect(find.textContaining('downloads your backup again'), findsOneWidget);
       await tester.enterText(find.byType(TextField).last, 'ERASE');
       await tester.pump();
       await tester.tap(find.text('Erase everything'));
@@ -434,7 +438,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(WelcomeScreen), findsOneWidget);
-      expect(app.history.sessions, isEmpty);
+      expect(app.remote.docs(uid, 'sessions').keys.toSet(), backedUp, reason: 'nothing in it was deleted');
+      expect(app.remote.docs(uid, 'sessions').values.where((d) => d['deleted'] == true), isEmpty);
+      // Still backing up, so the account's copy comes back down.
+      expect(app.history.sessions.map((s) => s.id).toSet(), backedUp);
       expect(app.settings.unit.name, 'kg');
       // Still signed in, still agreed, still bound to that account.
       expect(app.account.status, AccountStatus.signedIn);

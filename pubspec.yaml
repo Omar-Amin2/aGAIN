@@ -78,6 +78,9 @@ dependencies:
   # a video today: the player is ready for a pack dropped into
   # assets/demo_pack/ (decisions.md, UX round 1, chunk ux1c).
   video_player: ^2.11.1
+  # Sync runs as soon as the network comes back (money.md §3.7), instead of
+  # waiting for the next 10-minute run or a trip to the background.
+  connectivity_plus: ^7.3.1
 
 dev_dependencies:
   flutter_test:

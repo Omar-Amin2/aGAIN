@@ -165,10 +165,13 @@ Future<void> _fill(_Phone phone) async {
   await db.insert('exercise_aliases',
       {'source': 'strong', 'external_name': 'Landmine Press (Barbell)', 'exercise_id': 'mine'});
   await db.insert('user_profile', {'id': 1, 'height_cm': 180.5, 'weight_kg': 80});
-  await db.insert('users', {
-    'id': 'u', 'email': 'a@b.c', 'display_name': 'Mona', 'password_hash': 'h', 'salt': 's',
-    'created_at': 1,
-  });
+  // Sync's bookkeeping (v7), which describes this install and never travels.
+  await db.update('sync_state', {'device_id': 'install-a', 'owner_uid': 'u1', 'last_pulled_head': 7});
+  await db.insert('sync_outbox', {'entity': 'set', 'entity_id': 's-1', 'queued_at': 1});
+  await db.insert('sync_tombstones', {'entity': 'set', 'entity_id': 'gone', 'deleted_at': 2});
+  await db.insert('sync_cursors', {'collection': 'sets', 'server_micros': 9});
+  await db.insert('sync_parked', {'entity': 'set', 'entity_id': 'p1', 'doc': '{}', 'doc_updated_at': 1,
+    'waiting_entity': 'session', 'waiting_id': 'x', 'parked_at': 1});
   // The lifter's edits to library rows, and a hidden library exercise.
   await db.update('exercises', {
     'notes': 'Elbows in', 'machine_photo_url': p.join(PhotoService.folder, 'bench.jpg'),
@@ -319,6 +322,7 @@ void main() {
       expect(preview.currentCount('custom_exercises'), 2);
       expect(preview.skipped, isEmpty);
       expect(preview.kept, isEmpty);
+      final tombstones = await phone.db.query('sync_tombstones', orderBy: 'entity, entity_id');
       final safety = await phone.backup.restore(preview);
 
       expect(await _snapshot(phone), before);
@@ -331,7 +335,15 @@ void main() {
       expect(phone.prefs.getBool('rest.permissionAsked'), isFalse);
       expect(phone.prefs.getString('account.uid'), 'firebase-uid');
       expect(phone.prefs.getInt(LibrarySeed.versionKey), LibrarySeed.assetVersion);
-      expect(await phone.db.query('users'), hasLength(1));
+      final sync = (await phone.db.query('sync_state')).single;
+      expect((sync['device_id'], sync['owner_uid'], sync['applying_remote']), ('install-a', 'u1', 0),
+          reason: "this install's link to the account");
+      // A replace-restore with the triggers off: the rows it removed (the
+      // custom exercise and routine made after the backup) are no deletes
+      // to upload. The sync engine's step queues what it restored.
+      expect(await phone.db.query('sync_tombstones', orderBy: 'entity, entity_id'), tombstones);
+      expect([for (final r in await phone.db.query('sync_tombstones')) r['entity_id']],
+          isNot(anyOf(contains('later'), contains('r3'))));
       // The safety copy holds the data from just before.
       expect(await phone.backup.safetyCopies(), [isA<File>().having((f) => f.path, 'path', safety.path)]);
       final undo = await phone.backup.inspect(await safety.readAsBytes());
@@ -355,15 +367,19 @@ void main() {
       expect(fresh.prefs.getBool('settings.restTimersEnabled'), isFalse, reason: 'the switches travel');
       expect(fresh.prefs.containsKey('account.uid'), isFalse, reason: 'device-local, never sent');
       expect(fresh.prefs.containsKey('auth.currentUserId'), isFalse);
-      expect(await fresh.db.query('users'), isEmpty, reason: 'old accounts never travel');
+      final sync = (await fresh.db.query('sync_state')).single;
+      expect((sync['device_id'], sync['owner_uid']), (null, null), reason: "the old phone's install and account stay there");
+      expect(await fresh.db.query('sync_tombstones'), isEmpty);
     });
 
     test('the file holds no device-local preference, table or password hash', () async {
       final phone = await _Phone.open('a', prefs: {..._portable, ..._deviceLocal});
       await _fill(phone);
-      // A table outside the registry, like the cloud merge's sync state.
-      await phone.db.execute('CREATE TABLE sync_state (id INTEGER PRIMARY KEY, device_id TEXT)');
-      await phone.db.insert('sync_state', {'id': 1, 'device_id': 'install-123'});
+      // A table outside the registry.
+      await phone.db.execute('CREATE TABLE some_cache (id INTEGER PRIMARY KEY, device_id TEXT)');
+      await phone.db.insert('some_cache', {'id': 1, 'device_id': 'install-123'});
+      // A workout in progress, written by this install (v7's device_id).
+      await phone.db.update('workout_sessions', {'device_id': 'install-a'}, where: "id = 'open'");
       final entries = _entries(await _bytes(await phone.backup.createBackup()));
 
       final prefs = [
@@ -373,12 +389,20 @@ void main() {
       expect(prefs, unorderedEquals(_portable.keys));
       final tables = ((entries[DatabaseBackupSection.entry]! as Map)['tables'] as Map).keys;
       expect(tables, isNot(contains('users')));
-      expect(tables, isNot(contains('sync_state')));
-      expect(jsonEncode(entries[DatabaseBackupSection.entry]), isNot(contains('install-123')));
+      for (final t in ['sync_state', 'sync_outbox', 'sync_tombstones', 'sync_cursors', 'sync_parked', 'some_cache']) {
+        expect(tables, isNot(contains(t)));
+      }
+      final json = jsonEncode(entries[DatabaseBackupSection.entry]);
+      expect(json, isNot(contains('install-123')));
+      expect(json, isNot(contains('install-a')), reason: "neither the install id nor a workout's writer travels");
+      final sessions = (entries[DatabaseBackupSection.entry]! as Map)['tables']['workout_sessions'] as Map;
+      expect(sessions['columns'], isNot(contains('device_id')));
+      expect(sessions['columns'], contains('updated_at'), reason: 'a row keeps its sync version');
 
-      // Restoring leaves the phone's own table as it was.
+      // Restoring leaves the phone's own tables as they were.
       await phone.backup.restore(await phone.backup.inspect(await _bytes(await phone.backup.createBackup())));
-      expect(await phone.db.query('sync_state'), [{'id': 1, 'device_id': 'install-123'}]);
+      expect(await phone.db.query('some_cache'), [{'id': 1, 'device_id': 'install-123'}]);
+      expect((await phone.db.query('sync_state')).single['device_id'], 'install-a');
     });
 
     test('every registry table has a backup policy', () {
@@ -838,6 +862,50 @@ void main() {
     });
   });
 
+  test('a v6 backup restores with the versions v7 gives its rows, and leaves no tombstones', () async {
+    final old = await _Phone.open('old', prefs: _portable);
+    await _fill(old);
+    await old.db.insert('exercises',
+        {'id': 'fedb-Plain', 'name': 'Plain', 'muscle_group': 'Back', 'equipment_type': 'Cable'});
+    await old.db.insert('set_entries', {'id': 'unlogged', 'session_id': 'open', 'exercise_id': 'mine',
+      'actual_reps': 5, 'actual_weight': 40, 'set_number': 1});
+    final entries = _entries(await _bytes(await old.backup.createBackup()));
+    final created = (entries[BackupFormat.manifestName]! as Map)['created_at_ms'] as int;
+    // As a v6 build wrote it: no updated_at anywhere.
+    final json = jsonDecode(jsonEncode(entries[DatabaseBackupSection.entry])) as Map<String, Object?>;
+    for (final table in (json['tables']! as Map<String, Object?>).values.cast<Map<String, Object?>>()) {
+      final columns = table['columns'] as List;
+      final at = columns.indexOf('updated_at');
+      if (at < 0) continue;
+      table['columns'] = [...columns]..removeAt(at);
+      table['rows'] = [for (final r in (table['rows'] as List).cast<List<Object?>>()) [...r]..removeAt(at)];
+    }
+    final bytes = await _rewrite(old.docs, {...entries, DatabaseBackupSection.entry: {...json, 'schema_version': 6}},
+        manifest: (m) => m..['schema_version'] = 6);
+
+    final phone = await _Phone.open('new');
+    await phone.backup.restore(await phone.backup.inspect(bytes));
+    Future<Object?> version(String table, Object id) async =>
+        (await phone.db.query(table, where: 'id = ?', whereArgs: [id])).single['updated_at'];
+    // What the v7 migration gives the same rows, with the backup's time
+    // where the migration has the upgrade's.
+    expect(await version('routines', 'r'), 1, reason: 'its creation');
+    expect(await version('programs', 'p'), 1);
+    expect(await version('workout_sessions', 's'), 2000, reason: 'its finish');
+    expect(await version('workout_sessions', 'binned'), 3, reason: 'its deletion');
+    expect(await version('workout_sessions', 'open'), 5000, reason: 'its start');
+    expect(await version('set_entries', 's-1'), 1500, reason: 'when it was logged');
+    expect(await version('set_entries', 'unlogged'), 5000, reason: "its workout's start");
+    expect(await version('exercises', 'mine'), created, reason: 'custom');
+    expect(await version('exercises', 'seed-bench-press'), created, reason: "the lifter's notes on it");
+    expect(await version('exercises', 'fedb-Plain'), 0, reason: 'nobody changed it');
+    for (final (table, id) in [('goals', 'g'), ('body_measurements', 'bm1'), ('user_profile', 1)]) {
+      expect(await version(table, id), created, reason: table);
+    }
+    expect(await phone.db.query('sync_tombstones'), isEmpty);
+    expect(await phone.db.query('sync_outbox'), isEmpty);
+  });
+
   group('v6', () {
     /// [entries] as a v5 build wrote them: no body_measurements table and
     /// no v6 column, the schema version 5.
@@ -897,7 +965,7 @@ void main() {
 
       final weight = (await phone.db.query('body_measurements')).single;
       expect({...weight}..remove('id'),
-          {'measured_at': created, 'kind': 'weight', 'value': 80.0, 'note': null},
+          {'measured_at': created, 'kind': 'weight', 'value': 80.0, 'note': null, 'updated_at': created},
           reason: "the profile's 80 kg, dated when the backup was made");
       expect((await phone.db.query('routines', where: "id = 'r2'")).single['name'], 'Unnamed routine');
       // The v6 columns take their defaults.
@@ -906,7 +974,8 @@ void main() {
       final set = (await phone.db.query('set_entries', where: "id = 's-1'")).single;
       expect((set['actual_reps'], set['duration_seconds'], set['distance_m']), (5, null, null));
       expect(await phone.db.query('set_entries'), hasLength(3));
-      expect(await phone.db.query('user_profile'), [{'id': 1, 'height_cm': 180.5, 'weight_kg': 80.0}]);
+      expect(await phone.db.query('user_profile'),
+          [{'id': 1, 'height_cm': 180.5, 'weight_kg': 80.0, 'updated_at': created}]);
       expect(await phone.db.rawQuery('PRAGMA foreign_key_check'), isEmpty);
 
       // Merged in again, it adds no second measurement: the id comes from

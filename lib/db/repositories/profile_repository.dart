@@ -21,7 +21,13 @@ class ProfileRepository {
   /// Saves the profile as given (Settings passes the weight it read, so
   /// saving the height keeps it).
   ///
-  /// Single-row table: nothing references it, so REPLACE is safe here.
-  Future<void> save(UserProfile profile) =>
-      _db.insert(table, profile.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+  /// UPDATE, then INSERT when there is no row yet: REPLACE would delete
+  /// the row first, and the sync trigger would then stamp the new one as if
+  /// it had no earlier version.
+  Future<void> save(UserProfile profile) => _db.transaction((txn) async {
+        final row = profile.toMap();
+        final updated = await txn.update(table, {...row}..remove('id'),
+            where: 'id = ?', whereArgs: [UserProfile.singletonId]);
+        if (updated == 0) await txn.insert(table, row);
+      });
 }

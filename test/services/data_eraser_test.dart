@@ -90,10 +90,15 @@ void main() {
         {'source': 'strong', 'external_name': 'Landmine Press (Barbell)', 'exercise_id': 'mine'});
     await db.insert('user_profile', {'id': 1, 'height_cm': 180, 'weight_kg': 80});
     await db.insert('body_measurements', {'id': 'bm', 'measured_at': 1, 'kind': 'weight', 'value': 80});
-    await db.insert('users', {
-      'id': 'u', 'email': 'a@b.c', 'display_name': 'Mona', 'password_hash': 'h', 'salt': 's',
-      'created_at': 1,
-    });
+    // Sync's bookkeeping (v7): signed in, a change waiting, a delete, a
+    // cursor and a parked document.
+    await db.update('sync_state', {'device_id': 'install-a', 'owner_uid': 'u1', 'hlc': 5000,
+      'last_pulled_head': 7, 'budget_day': 20261006, 'budget_used': 3});
+    await db.insert('sync_outbox', {'entity': 'set', 'entity_id': 's-1', 'queued_at': 1});
+    await db.insert('sync_tombstones', {'entity': 'set', 'entity_id': 'gone', 'deleted_at': 2});
+    await db.insert('sync_cursors', {'collection': 'sets', 'server_micros': 9});
+    await db.insert('sync_parked', {'entity': 'set', 'entity_id': 'p1', 'doc': '{}',
+      'doc_updated_at': 1, 'waiting_entity': 'session', 'waiting_id': 'x', 'parked_at': 1});
     // The lifter's edits to library rows, and a hidden library exercise.
     await db.update('exercises', {'notes': 'Elbows in', 'machine_photo_url': 'x.jpg',
       'is_unilateral': 1, 'weaker_side': 'left', 'weight_step_kg': 1.25},
@@ -120,13 +125,19 @@ void main() {
     for (final t in Schema.tables) {
       expect(await rows(db, t.name), isNotEmpty, reason: 'fill() covers ${t.name}');
     }
+    final hlc = (await rows(db, DataEraser.syncStateTable)).single['hlc'];
     await eraser.eraseAll();
 
     expect(ran, ['sync stopped', 'favorites', 'progress photos']);
     for (final t in Schema.tables) {
-      if (t.name == 'exercises') continue;
+      if (t.name == 'exercises' || t.name == DataEraser.syncStateTable) continue;
       expect(await rows(db, t.name), isEmpty, reason: t.name);
     }
+    // With the triggers off, no erased row became a delete to upload, and
+    // the install keeps its id and clock; the account is the sync step's.
+    final state = (await rows(db, DataEraser.syncStateTable)).single;
+    expect((state['device_id'], state['hlc'], state['applying_remote']), ('install-a', hlc, 0));
+    expect(state['last_pulled_head'], isNull, reason: 'the next pull starts over');
     // Exactly what a fresh install with the same library has.
     // A file: a second in-memory open would hand back this same database.
     final fresh = await DatabaseHelper.open(
@@ -168,11 +179,26 @@ void main() {
   });
 
   test('a table outside the registry is emptied too', () async {
-    await db.execute('CREATE TABLE sync_outbox (id INTEGER PRIMARY KEY, entity TEXT)');
-    await db.insert('sync_outbox', {'entity': 'session'});
+    await db.execute('CREATE TABLE some_cache (id INTEGER PRIMARY KEY, entity TEXT)');
+    await db.insert('some_cache', {'entity': 'session'});
     await DataEraser(db: db, prefs: prefs, photos: photos, loadLibrary: () async => _library)
         .eraseAll();
-    expect(await db.query('sync_outbox'), isEmpty);
+    expect(await db.query('some_cache'), isEmpty);
+  });
+
+  test('signed in, nothing the erase deletes becomes a tombstone or an upload', () async {
+    await db.update('sync_state', {'owner_uid': 'u1'});
+    // Tracked app writes, as the repositories make them.
+    await db.insert('workout_sessions', {'id': 's', 'date': 1});
+    await db.insert('set_entries', {'id': 'e', 'session_id': 's', 'exercise_id': 'seed-back-squat',
+      'actual_reps': 5, 'actual_weight': 100, 'set_number': 1});
+    expect(await rows(db, 'sync_outbox'), hasLength(2));
+    await DataEraser(db: db, prefs: prefs, photos: photos, loadLibrary: () async => _library)
+        .eraseAll();
+    expect(await rows(db, 'sync_tombstones'), isEmpty);
+    expect(await rows(db, 'sync_outbox'), isEmpty);
+    expect({for (final r in await rows(db, 'exercises')) r['updated_at']}, {0},
+        reason: 'the re-seeded library is nobody\'s change');
   });
 
   test('a failed step after the database is reported, and the others still run', () async {

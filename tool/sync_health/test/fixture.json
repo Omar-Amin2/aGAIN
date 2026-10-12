@@ -1,0 +1,6 @@
+[
+  {"uid": "user-aaaaaaaa", "id": "device_phone-1", "data": {"lastSyncAt": 1791700000000, "appVersion": "1.0.0+1", "pendingCount": 0, "oldestPendingAgeSec": 0, "parkedCount": 0}},
+  {"uid": "user-aaaaaaaa", "id": "device_phone-2", "data": {"lastSyncAt": 1791000000000, "appVersion": "1.0.0+1", "pendingCount": 12, "oldestPendingAgeSec": 172800, "parkedCount": 0}},
+  {"uid": "user-bbbbbbbb", "id": "device_tablet", "data": {"lastSyncAt": 1791780000000, "appVersion": "1.0.1+2", "pendingCount": 1, "oldestPendingAgeSec": 30, "parkedCount": 2}},
+  {"uid": "user-bbbbbbbb", "id": "profile", "data": {"heightCm": 180}}
+]

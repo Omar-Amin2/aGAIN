@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 
+import 'cloud_consent.dart';
 import 'cloud_data_eraser.dart';
 import 'sync_models.dart';
 import 'sync_remote.dart';
@@ -29,9 +30,21 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
     : _clock = clockMicros ?? (() => DateTime.now().microsecondsSinceEpoch);
 
   /// Must match `syncedCollection()` in firestore.rules (a test checks it).
-  static const syncedCollections = ['routines', 'sessions', 'sets', 'exercises', 'goals', 'programs', 'meta'];
+  static const syncedCollections = [
+    'routines',
+    'sessions',
+    'sets',
+    'exercises',
+    'goals',
+    'programs',
+    'measurements',
+    'meta',
+  ];
 
   static const _dayMs = 86400000;
+
+  /// What `validConsent()` in firestore.rules lets `users/{uid}.consent` hold.
+  static const _consentKeys = {'cloudAt', 'bodyDataAt', 'version', 'changedAt', 'withdrawnAt'};
   static const _bookkeeping = {'updatedAt', 'serverUpdatedAt', 'deviceId', 'deleted'};
 
   final int Function() _clock;
@@ -117,7 +130,11 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
     reads++;
     final h = _users[uid]?.head;
     if (h == null) return null;
-    return RemoteHead(lastWriteMicros: h['lastWriteAt'] as int?, lastWriteDevice: h['lastWriteDevice'] as String?);
+    return RemoteHead(
+      lastWriteMicros: h['lastWriteAt'] as int?,
+      lastWriteDevice: h['lastWriteDevice'] as String?,
+      consent: AccountConsent.fromFirestore(h['consent']),
+    );
   }
 
   @override
@@ -187,6 +204,7 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
       if (why != null) throw SyncRemoteException(SyncErrorKind.permissionDenied, why);
       next[(w.collection, w.id)] = data;
     }
+    // mergeFields: each of the three replaced whole, the rest kept.
     final newHead = {
       ...?user.head,
       'lastWriteAt': now,
@@ -202,6 +220,24 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
     user.head = newHead;
     commits++;
     this.writes += writes.length + 1;
+    if (failure != null) throw SyncRemoteException(failure.$1, 'injected after applying');
+  }
+
+  /// Consent-only writes ([setConsent]), for assertions.
+  int consentWrites = 0;
+
+  @override
+  Future<void> setConsent(String uid, Map<String, Object?> consent) async {
+    _gate(uid);
+    final failure = _failures.isEmpty ? null : _failures.removeAt(0);
+    if (failure != null && !failure.$2) throw SyncRemoteException(failure.$1, 'injected');
+    final user = _user(uid);
+    final newHead = {...?user.head, 'consent': consent};
+    final why = _headRefusal(user.head, newHead);
+    if (why != null) throw SyncRemoteException(SyncErrorKind.permissionDenied, why);
+    user.head = newHead;
+    writes++;
+    consentWrites++;
     if (failure != null) throw SyncRemoteException(failure.$1, 'injected after applying');
   }
 
@@ -242,6 +278,17 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
     user?.head = null;
   }
 
+  @override
+  Future<void> setHeadConsent(String uid, Map<String, Object?> consent) async {
+    await _eraseGate('setHeadConsent', uid);
+    final user = _user(uid);
+    final newHead = {...?user.head, 'consent': consent};
+    final why = _headRefusal(user.head, newHead);
+    if (why != null) throw FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied', message: why);
+    user.head = newHead;
+    writes++;
+  }
+
   Future<void> _eraseGate(String call, String uid) async {
     await beforeErase?.call(call);
     if (offline) throw FirebaseException(plugin: 'cloud_firestore', code: 'unavailable');
@@ -279,10 +326,11 @@ class FakeSyncRemote implements SyncRemote, AccountDocuments {
     final consent = after['consent'];
     if (consent != null) {
       if (consent is! Map) return 'head: consent';
-      if (!consent.keys.every({'cloudAt', 'bodyDataAt', 'version'}.contains)) return 'head: consent keys';
-      if (consent.containsKey('cloudAt') && consent['cloudAt'] is! int) return 'head: consent.cloudAt';
+      if (!consent.keys.every(_consentKeys.contains)) return 'head: consent keys';
+      for (final key in const ['cloudAt', 'version', 'changedAt', 'withdrawnAt']) {
+        if (consent.containsKey(key) && consent[key] is! int) return 'head: consent.$key';
+      }
       if (consent['bodyDataAt'] != null && consent['bodyDataAt'] is! int) return 'head: consent.bodyDataAt';
-      if (consent.containsKey('version') && consent['version'] is! int) return 'head: consent.version';
     }
     if (after.containsKey('proPreviewStartedAt') && after['proPreviewStartedAt'] is! int) return 'head: preview';
     if (before != null &&

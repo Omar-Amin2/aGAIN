@@ -1,0 +1,14 @@
+{
+  "name": "workout-tracker-sync-health",
+  "private": true,
+  "description": "Read-only sync-health report over users/*/meta/device_* (P9, p9d; money.md §3.11).",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "report": "node sync_health.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.4.0"
+  }
+}

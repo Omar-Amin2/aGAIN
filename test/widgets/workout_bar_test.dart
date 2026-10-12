@@ -267,10 +267,11 @@ void main() {
       final now = DateTime.now();
       final app = await pumpApp(tester, prefs: tables('put'), seed: (db) async {
         final repo = SessionRepository(db);
+        // Past the prune's hour of grace (P9: SessionRepository.emptySessionGrace).
         await repo.insertSession(
-            WorkoutSession(id: 'put', date: now.subtract(const Duration(minutes: 10)), durationSeconds: 0));
+            WorkoutSession(id: 'put', date: now.subtract(const Duration(minutes: 70)), durationSeconds: 0));
         await repo.insertSession(
-            WorkoutSession(id: 'bare', date: now.subtract(const Duration(minutes: 20)), durationSeconds: 0));
+            WorkoutSession(id: 'bare', date: now.subtract(const Duration(minutes: 80)), durationSeconds: 0));
       });
       expect(await app.sessions.getSession('put'), isNotNull, reason: 'its exercises are kept');
       expect(await app.sessions.getSession('bare'), isNull, reason: 'nothing in it, as before');

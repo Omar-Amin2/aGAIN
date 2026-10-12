@@ -70,8 +70,11 @@ Repositories read one table per query and never JOIN.
 
 - Deleting a routine cascades its items; past sessions keep their data (`routine_id` becomes NULL).
 - Exercises referenced by history can't be deleted (RESTRICT).
-- The `users` table is left from the local sign-up of older builds (PBKDF2-hashed
-  passwords). Nothing signs in with it any more; P9 drops it.
+- Schema v7 (sync) gives every synced table an `updated_at` (a hybrid clock),
+  adds the sync bookkeeping (`sync_state`, `sync_outbox`, `sync_tombstones`,
+  `sync_cursors`, `sync_parked`) and the triggers that fill it
+  (`lib/db/sync_triggers.dart`, generated from `SyncSchema`), and drops the
+  `users` table older builds' local sign-up left (their names are kept first).
 - Machine photos are copied into the app documents folder, and only the
   *relative* path is stored, because iOS moves the app container on update.
 - Schema v3 adds exercise `instructions` / `demo_images`, `set_entries.side`
@@ -151,8 +154,11 @@ consent asked before anything leaves the phone, and the data kept in Firestore i
 (`eur3`) under `users/{uid}`, which only that user can read or write. Signing out keeps
 the phone's workouts, and the account can be deleted in the app. Settings › Pro shows what
 Pro adds and the free promise; nothing about Pro appears at launch, in a workout, in
-History or in onboarding. The SQLite side of sync (the v7 tables and triggers) comes in
-P9, so for now the account signs in but no workouts upload yet.
+History or in onboarding. While signed in with the consent given, the phone backs up and
+syncs on its own (`lib/state/sync_controller.dart`): on returning to the app, on leaving
+it, when the network comes back, every 10 minutes, a moment after each set and at once on
+Finish. Logging never waits on the network, and Settings › Back up & sync says where
+backup stands ("Backed up · just now", "2 changes waiting, will back up when online").
 
 ## Not in Phase 2
 

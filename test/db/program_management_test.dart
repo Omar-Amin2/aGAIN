@@ -51,8 +51,11 @@ void main() {
   Future<int> count(String table) async =>
       Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM $table'))!;
 
-  Future<List<Map<String, Object?>>> rows(String table, {String orderBy = 'id'}) =>
-      db.query(table, orderBy: orderBy);
+  /// [table]'s rows without `updated_at`: sync's version stamp (v7), which
+  /// an Undo moves on as any write does, so other phones get it back too.
+  Future<List<Map<String, Object?>>> rows(String table, {String orderBy = 'id'}) async => [
+        for (final r in await db.query(table, orderBy: orderBy)) {...r}..remove('updated_at'),
+      ];
 
   /// A finished workout of [routineId] with one set.
   Future<void> workout(String id, String? routineId) async {

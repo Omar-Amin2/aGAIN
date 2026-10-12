@@ -63,16 +63,13 @@ void main() {
     await openSettings(tester);
     expect(find.text('Log out'), findsNothing, reason: 'there is no local account');
     expect(find.text('Cloud sync & AI coach — Phase 4'), findsNothing);
-    // Sign-in works, but nothing uploads until P9 wires the sync engine in,
-    // and the app says so rather than promise a backup.
-    expect(app.account.backupUploads, isFalse);
-    expect(find.text('Free and optional. Backup starts in a later update'), findsOneWidget);
+    expect(find.text('Free and optional'), findsOneWidget);
 
     await tester.tap(find.text('Back up & sync'));
     await tester.pumpAndSettle();
     expect(find.byType(AccountScreen), findsOneWidget);
-    expect(find.text(AccountScreen.notUploadingYet), findsOneWidget);
-    expect(find.textContaining('keeps your phones in sync'), findsNothing);
+    expect(find.textContaining('keeps your phones in sync'), findsOneWidget);
+    expect(find.textContaining('later update'), findsNothing);
     expect(find.text('Continue with Google'), findsOneWidget);
     expect(find.text('Use without an account'), findsNothing,
         reason: 'a guest has nothing to leave: Back is the way out');
@@ -124,12 +121,12 @@ void main() {
     expect(app.billing.customerId, uid, reason: "the store's logIn");
 
     await openSettings(tester);
-    expect(find.text('mona@example.com. Backup starts in a later update'), findsOneWidget);
+    // No consent on this phone yet: signed in, but nothing backs up.
+    expect(find.text('mona@example.com. Backup is off'), findsOneWidget);
     await tester.tap(find.text('Back up & sync'));
     await tester.pumpAndSettle();
     expect(find.text('mona@example.com'), findsWidgets, reason: 'the signed-in view');
-    expect(find.text("Backup isn't switched on yet"), findsOneWidget);
-    expect(find.textContaining('Backup works while'), findsNothing);
+    expect(find.text("Backup isn't switched on yet"), findsNothing);
     await tester.pageBack();
     await tester.pumpAndSettle();
 
@@ -137,7 +134,7 @@ void main() {
     app.auth.expireSession();
     await tester.pumpAndSettle();
     expect(app.account.status, AccountStatus.needsReauth);
-    expect(find.text('Your sign-in ended. Sign in again'), findsOneWidget);
+    expect(find.text('Sign in again to resume backup'), findsOneWidget);
     expect(app.pro.userId, uid, reason: 'Pro keeps the account meanwhile');
   });
 

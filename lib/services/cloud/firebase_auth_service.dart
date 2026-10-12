@@ -7,18 +7,31 @@ import 'package:google_sign_in/google_sign_in.dart';
 
 import 'auth_service.dart';
 
-/// [AuthService] on Firebase Auth, with Google through `google_sign_in` 7.
+/// [AuthService] on Firebase Auth, with Google through `google_sign_in` 7
+/// and Apple through Firebase's own native flow (`signInWithProvider`, which
+/// runs Apple's sheet on iOS; no extra package).
 ///
 /// Construct it any time, but call it only after `CloudBootstrap.ready`
 /// reports true: `FirebaseAuth.instance` is read lazily for that reason.
 ///
 /// Google client ids come from the platform config (`default_web_client_id`
 /// generated from google-services.json on Android, `GIDClientID` in
-/// Info.plist on iOS), so nothing is hard-coded here.
+/// Info.plist on iOS), so nothing is hard-coded here. Apple needs the
+/// "Sign in with Apple" capability on the Runner target and the Apple
+/// provider in Firebase, which need the Apple Developer Program
+/// (manual-steps.md); the screen offers it only when `SignInConfig` says so.
 class FirebaseAuthService implements AuthService {
-  FirebaseAuthService({FirebaseAuth? auth, GoogleSignIn? google})
+  FirebaseAuthService({FirebaseAuth? auth, GoogleSignIn? google, bool? appleRevocation})
     : _authOverride = auth,
-      _googleOverride = google;
+      _googleOverride = google,
+      _appleRevocation = appleRevocation ?? defaultTargetPlatform == TargetPlatform.iOS;
+
+  /// Whether deleting an account that uses Apple revokes its Apple tokens
+  /// first: where Apple's sheet runs (iOS), since revoking needs a fresh
+  /// code from it. Elsewhere the account is deleted without (Apple isn't
+  /// offered there, but an account linked on an iPhone can be deleted
+  /// from Android too).
+  final bool _appleRevocation;
 
   final FirebaseAuth? _authOverride;
   final GoogleSignIn? _googleOverride;
@@ -29,10 +42,18 @@ class FirebaseAuthService implements AuthService {
   Future<void>? _googleReady;
   DateTime? _lastAuthAt;
 
-  /// A Google credential refused because the email already has a password
-  /// account. It is linked after the user signs in with that password.
-  AuthCredential? _pendingGoogle;
+  /// A Google or Apple credential refused because the email already has a
+  /// password account. It is linked after the user signs in with that
+  /// password.
+  AuthCredential? _pendingCredential;
   String? _pendingEmail;
+
+  /// The authorization code of the last Apple sign-in on this install, to
+  /// revoke the Apple tokens when the account is deleted. Apple accepts it
+  /// once and for five minutes.
+  String? _appleCode;
+  DateTime? _appleCodeAt;
+  static const _appleCodeLifetime = Duration(minutes: 4, seconds: 30);
 
   @override
   AccountUser? get currentUser => _toAccount(_auth.currentUser);
@@ -40,15 +61,25 @@ class FirebaseAuthService implements AuthService {
   @override
   Stream<AccountUser?> get userChanges => _auth.userChanges().map(_toAccount);
 
+  /// For an account that uses Apple (where its tokens are revoked at
+  /// deletion), only an Apple sign-in on this install whose code is still
+  /// unused counts, so deletion asks for Apple again before it erases
+  /// anything rather than half-way through.
   @override
-  DateTime? get lastAuthenticatedAt => _lastAuthAt ?? _auth.currentUser?.metadata.lastSignInTime;
+  DateTime? get lastAuthenticatedAt {
+    final user = _auth.currentUser;
+    if (_appleRevocation && user != null && (_toAccount(user)?.usesApple ?? false)) {
+      return _appleCode == null ? null : _appleCodeAt;
+    }
+    return _lastAuthAt ?? user?.metadata.lastSignInTime;
+  }
 
   @override
   Future<AccountUser> signInWithEmail({required String email, required String password}) => _guard(
     () async {
       final cred = await _auth.signInWithEmailAndPassword(email: email.trim(), password: password);
       _lastAuthAt = DateTime.now();
-      await _linkPendingGoogle(cred.user!);
+      await _linkPending(cred.user!);
       return _toAccount(_auth.currentUser ?? cred.user)!;
     },
   );
@@ -90,7 +121,23 @@ class FirebaseAuthService implements AuthService {
       return _toAccount(cred.user)!;
     } on FirebaseAuthException catch (e) {
       if (e.code == 'account-exists-with-different-credential') {
-        _pendingGoogle = e.credential ?? credential;
+        _pendingCredential = e.credential ?? credential;
+        _pendingEmail = e.email;
+      }
+      rethrow;
+    }
+  });
+
+  @override
+  Future<AccountUser> signInWithApple() => _guard(() async {
+    try {
+      final cred = await _auth.signInWithProvider(_appleProvider());
+      _lastAuthAt = DateTime.now();
+      _keepAppleCode(cred);
+      return _toAccount(_auth.currentUser ?? cred.user)!;
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'account-exists-with-different-credential' && e.credential != null) {
+        _pendingCredential = e.credential;
         _pendingEmail = e.email;
       }
       rethrow;
@@ -127,9 +174,18 @@ class FirebaseAuthService implements AuthService {
   });
 
   @override
+  Future<void> reauthenticateWithApple() => _guard(() async {
+    final user = _requireUser();
+    final cred = await user.reauthenticateWithProvider(_appleProvider());
+    _lastAuthAt = DateTime.now();
+    _keepAppleCode(cred);
+  });
+
+  @override
   Future<void> signOut() => _guard(() async {
     _clearPending();
     _lastAuthAt = null;
+    _appleCode = null;
     await _auth.signOut();
     // So the next "Continue with Google" shows the account chooser
     // instead of silently picking the same account.
@@ -139,7 +195,18 @@ class FirebaseAuthService implements AuthService {
   @override
   Future<void> deleteAccount() => _guard(() async {
     final user = _requireUser();
-    final usedGoogle = _toAccount(user)!.usesGoogle;
+    final account = _toAccount(user)!;
+    final usedGoogle = account.usesGoogle;
+    if (account.usesApple && _appleRevocation) {
+      // Apple asks apps to revoke the user's Apple tokens when the account
+      // is deleted (App Store guideline 5.1.1(v)). That takes a code from an
+      // Apple sign-in in the last few minutes; without one, ask again.
+      final code = _takeAppleCode();
+      if (code == null) {
+        throw const AuthFailure(AuthErrorCode.requiresRecentLogin, detail: 'apple code');
+      }
+      await _quietly(() => _auth.revokeTokenWithAuthorizationCode(code));
+    }
     await user.delete();
     _clearPending();
     _lastAuthAt = null;
@@ -172,8 +239,30 @@ class FirebaseAuthService implements AuthService {
     return GoogleAuthProvider.credential(idToken: idToken);
   }
 
-  Future<void> _linkPendingGoogle(User user) async {
-    final pending = _pendingGoogle;
+  /// Apple's sheet asks for the name and email; the lifter can hide both
+  /// (Apple then relays email through a private address).
+  static AppleAuthProvider _appleProvider() => AppleAuthProvider()
+    ..addScope('email')
+    ..addScope('name');
+
+  void _keepAppleCode(UserCredential cred) {
+    final code = cred.additionalUserInfo?.authorizationCode;
+    if (code == null) return;
+    _appleCode = code;
+    _appleCodeAt = DateTime.now();
+  }
+
+  /// The last Apple code if it is still fresh; each one works once.
+  String? _takeAppleCode() {
+    final code = _appleCode;
+    final at = _appleCodeAt;
+    _appleCode = null;
+    if (code == null || at == null) return null;
+    return DateTime.now().difference(at) < _appleCodeLifetime ? code : null;
+  }
+
+  Future<void> _linkPending(User user) async {
+    final pending = _pendingCredential;
     final email = _pendingEmail;
     _clearPending();
     if (pending == null) return;
@@ -181,13 +270,14 @@ class FirebaseAuthService implements AuthService {
     try {
       await user.linkWithCredential(pending);
     } on FirebaseAuthException catch (e) {
-      // Signing in worked; a failed link only means Google isn't added yet.
-      debugPrint('Google not linked: ${e.code}');
+      // Signing in worked; a failed link only means Google or Apple isn't
+      // added yet.
+      debugPrint('${pending.providerId} not linked: ${e.code}');
     }
   }
 
   void _clearPending() {
-    _pendingGoogle = null;
+    _pendingCredential = null;
     _pendingEmail = null;
   }
 
@@ -237,6 +327,7 @@ class FirebaseAuthService implements AuthService {
   static SignInProvider providerFor(String providerId) => switch (providerId) {
     'password' => SignInProvider.password,
     'google.com' => SignInProvider.google,
+    'apple.com' => SignInProvider.apple,
     _ => SignInProvider.other,
   };
 
@@ -270,6 +361,10 @@ class FirebaseAuthService implements AuthService {
         'invalid-user-token' ||
         'no-current-user' => AuthErrorCode.sessionExpired,
         'no-app' || 'not-initialized' => AuthErrorCode.cloudUnavailable,
+        // Apple's sheet (ASAuthorizationError, as the iOS plugin names them).
+        'canceled' || 'web-context-cancelled' => AuthErrorCode.cancelled,
+        'failed' || 'invalid-response' || 'not-handled' || 'unsupported-platform' =>
+          AuthErrorCode.appleUnavailable,
         _ => AuthErrorCode.unknown,
       };
 
