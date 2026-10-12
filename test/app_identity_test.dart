@@ -72,6 +72,13 @@ void main() {
     expect(SignInConfig.appleEnabled, isTrue);
   });
 
+  test('the App Store export uploads straight to App Store Connect, signed by the team', () {
+    final plist = File('ios/ExportOptions.plist').readAsStringSync();
+    expect(plist, matches(RegExp(r'<key>method</key>\s*<string>app-store-connect</string>')));
+    expect(plist, matches(RegExp(r'<key>destination</key>\s*<string>upload</string>')));
+    expect(plist, contains('7CSS4WLJ7Y'));
+  });
+
   test('Android applies the Crashlytics Gradle plugin, so release crashes are symbolicated', () {
     expect(File('android/app/build.gradle.kts').readAsStringSync(), contains('id("com.google.firebase.crashlytics")'));
     expect(File('android/settings.gradle.kts').readAsStringSync(), contains('id("com.google.firebase.crashlytics")'));
