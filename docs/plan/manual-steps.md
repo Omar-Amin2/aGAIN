@@ -2378,3 +2378,21 @@ backstop):
   push/pull/legs in a folder"; sync the phone and see the routines.
 - Locally, before deploying: `cd functions && npm run mcp:dev` serves it in memory on
   http://localhost:8787/mcp and prints a pairing code (for the MCP Inspector or Claude Code).
+
+## Launch on both stores (owner, 12 Oct)
+
+- [ ] **App Store Connect** (Motomart team): My Apps → + → New App, iOS, name
+  "aGAIN: Workout Tracker Gym Log", bundle id `com.againgym.app` (register it first under
+  Certificates, IDs & Profiles with App Groups `group.com.againgym.app`, HealthKit, Push not
+  needed; and `com.againgym.app.RestTimerLive` for the Live Activity). Primary language English,
+  Arabic added later. Then the API key in ~/.appstoreconnect can fill the rest.
+- [ ] **Google Play Console**: Create app "aGAIN: Workout Tracker Gym Log", package
+  `com.againgym.app`, free. Play App Signing on. The first AAB is uploaded by hand (internal or closed
+  testing). A personal account created after Nov 2023 needs 12 testers opted in for 14 days before
+  production.
+- [ ] **Upload key**: `android/key.properties` + a keystore (see key.properties.example). Back the
+  keystore up; then add its SHA-1 and Play App Signing's SHA-1 to the Firebase Android app
+  (`firebase apps:android:sha:create 1:564199385688:android:ec87b8a89c9446578af82d <sha>`) and
+  re-download google-services.json, or Google sign-in fails in store builds.
+- [ ] **Your own phone**: the new id installs as a new app next to the old one. Move your workouts
+  with Settings › Data › Back up to a file in the old app, then restore it in aGAIN.

@@ -51,7 +51,7 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyDKFMcof8ijuLtgHpgyL4zFTcigHBrpX58',
-    appId: '1:564199385688:android:8f873870b6c14ad58af82d',
+    appId: '1:564199385688:android:ec87b8a89c9446578af82d',
     messagingSenderId: '564199385688',
     projectId: 'workout-tracker-csen1114',
     storageBucket: 'workout-tracker-csen1114.firebasestorage.app',
@@ -59,11 +59,11 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyDrk0U60qk62485z7D6kwmDj2YkZ8i2BHc',
-    appId: '1:564199385688:ios:8bc17a53a811ffe68af82d',
+    appId: '1:564199385688:ios:28d7f58a2f571c8e8af82d',
     messagingSenderId: '564199385688',
     projectId: 'workout-tracker-csen1114',
     storageBucket: 'workout-tracker-csen1114.firebasestorage.app',
-    iosClientId: '564199385688-2i76s7vu21jt8ooof4u19imulg5nmdks.apps.googleusercontent.com',
-    iosBundleId: 'com.csen1114.workoutTracker',
+    iosClientId: '564199385688-c78sabv14gak22dkf7pifn4p4dlsp6o3.apps.googleusercontent.com',
+    iosBundleId: 'com.againgym.app',
   );
 }

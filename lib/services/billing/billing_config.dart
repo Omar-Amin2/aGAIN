@@ -72,5 +72,5 @@ abstract final class BillingConfig {
       : Uri.https('play.google.com', '/store/account/subscriptions', {'package': packageName});
 
   /// The Android application id (for the Play subscriptions link).
-  static const androidPackageName = 'com.csen1114.workout_tracker';
+  static const androidPackageName = 'com.againgym.app';
 }

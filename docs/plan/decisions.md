@@ -13043,3 +13043,27 @@ from launch on.
   on the Pro screen and profile. Monthly and yearly have no window.
 - Note: `lib/config/pricing.dart` still has Egypt lifetime EGP 2,499.99; set it (and the founders
   window) in the Pro extras phase.
+
+## Launch: aGAIN, com.againgym.app, and the workout fixes (owner, 12 Oct)
+
+- **Name: aGAIN** (owner's choice). Store title "aGAIN: Workout Tracker Gym Log" (30 chars;
+  "Again: Gym Workout Tracker" by Adrien Guinard has been on the App Store since 3 Sep 2026, so the
+  title must differ), Arabic "أجين: سجل تمارين الجيم". `AppInfo.name` and the launcher labels.
+- **App id: `com.againgym.app`** on both stores (owner, 12 Oct; fixed for good once uploaded).
+  New Firebase apps in project workout-tracker-csen1114: Android
+  `1:564199385688:android:ec87b8a89c9446578af82d` (debug SHA-1 added) and iOS
+  `1:564199385688:ios:28d7f58a2f571c8e8af82d`; the old `com.csen1114.*` apps are left as they are.
+  The Kotlin namespace stays `com.csen1114.workout_tracker` (only `applicationId` is the store id).
+  Document types are renamed `com.againgym.app.routine` / `.backup` (nothing published used the old).
+- **Keypad** (owner: "enable scrolling while changing rep and weight numbers", "writing weights
+  doesn't save automatically"): in the workout it is a non-modal bottom sheet, so the list scrolls
+  and a tap on any value moves it there (`SetKeypad.isOpen`); whatever closes it keeps a valid typed
+  value (dispose writes it after the frame).
+- **Finish** (owner: "should finish be instead of log set 4 at the end?"): once
+  `workoutComplete`, the dock's Log becomes "Finish workout" and the rest bar's "All sets done" panel
+  drops its own Finish while the dock shows. A set still to do keeps "Log set N".
+- **Effort before Log** (owner: "why is setting RPE after and not while logging the set"): the
+  effort row rates the set about to be logged (`ratePending`, one pick per exercise for the row it
+  names) and Log takes it; for the Undo window after a log it rates that set, so "log, then rate"
+  never lands on the next set by mistake; with nothing left to log it rates the last set. An undone
+  set's rating comes back with its values.

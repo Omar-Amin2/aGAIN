@@ -12,4 +12,4 @@
 //
 // The project's own build configurations are based on this file, so every
 // target inherits it (decisions.md, P8 part 4).
-APP_BUNDLE_ID = com.csen1114.workoutTracker
+APP_BUNDLE_ID = com.againgym.app

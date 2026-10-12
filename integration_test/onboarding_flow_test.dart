@@ -5,7 +5,7 @@
 // "Erase all data", the Experienced path to the plan page and an empty
 // workout, and a level switch through the preset-diff sheet.
 //
-//   xcrun simctl uninstall <device> com.csen1114.workoutTracker
+//   xcrun simctl uninstall <device> com.againgym.app
 //   flutter test integration_test/onboarding_flow_test.dart -d <device>
 //
 // Each step prints "P5A ✓ <step>" as it passes. Each screen worth a picture

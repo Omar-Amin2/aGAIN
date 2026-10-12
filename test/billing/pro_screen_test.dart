@@ -200,7 +200,7 @@ void main() {
     expect(find.text('Your plan'), findsOneWidget);
     await tapVisible(tester, find.text('Manage subscription'));
     expect(opened.single.host, 'play.google.com');
-    expect(opened.single.queryParameters['package'], 'com.csen1114.workout_tracker');
+    expect(opened.single.queryParameters['package'], 'com.againgym.app');
   });
 
   testWidgets('lifetime over a subscription asks the user to cancel it', (tester) async {
