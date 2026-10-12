@@ -72,7 +72,7 @@ class WorkoutNotesTile extends StatelessWidget {
     if (text == null || text.isEmpty) {
       if (onEdit == null) return const SizedBox.shrink();
       return GlassButton(
-        label: kAddWorkoutNote,
+        label: tr(kAddWorkoutNote),
         icon: Icons.edit_note_rounded,
         expand: true,
         onPressed: onEdit,

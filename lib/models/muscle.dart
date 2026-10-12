@@ -1,4 +1,5 @@
 import 'exercise.dart';
+import '../l10n/l10n.dart';
 
 /// The 17 muscles of free-exercise-db, as `exercises.primary_muscles` and
 /// `secondary_muscles` store them (schema v6): what the muscle map draws and
@@ -22,13 +23,15 @@ enum Muscle {
   traps('traps', 'Traps'),
   triceps('triceps', 'Triceps');
 
-  const Muscle(this.dbName, this.label);
+  const Muscle(this.dbName, this._label);
 
   /// The dataset's name, as stored.
   final String dbName;
 
   /// The name the app shows.
-  final String label;
+  final String _label;
+
+  String get label => tr(_label);
 
   /// The muscle stored as [name]; null for anything else (a newer
   /// dataset's name, a typo in a shared file).
@@ -99,8 +102,9 @@ enum MuscleBucket {
   /// exercise with none).
   other('Other');
 
-  const MuscleBucket(this.label);
-  final String label;
+  const MuscleBucket(this._label);
+  final String _label;
+  String get label => tr(_label);
 
   /// One of the 14 named from real muscles, which the map can draw; false
   /// for the coarse fallbacks.

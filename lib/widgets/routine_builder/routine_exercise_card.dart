@@ -541,7 +541,7 @@ class _Header extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   if (superset case final tag?) SupersetPill(tag: tag),
-                  MuscleTag(exercise.displayMuscle),
+                  MuscleTag(exercise.muscleGroup),
                   Text(exercise.displayEquipment, style: TextStyle(color: p.textTertiary, fontSize: 13)),
                 ],
               ),
@@ -654,7 +654,7 @@ class _RuleRow extends StatelessWidget {
     final p = context.palette;
     return _LineButton(
       icon: Icons.trending_up_rounded,
-      text: 'Progression: ${progressionSummary(draft.rule, draft.targetRpe)}',
+      text: tr('Progression: {0}', [progressionSummary(draft.rule, draft.targetRpe)]),
       semanticLabel: tr('Progression for {0}: {1}, change', [exercise.displayName, spokenProgression(draft.rule, draft.targetRpe)]),
       onTap: () => showProgressionSheet(context, draft, exercise: exercise),
       color: p.accentText,
@@ -909,7 +909,7 @@ class _TargetTable extends StatelessWidget {
       for (var i = 0; i < warmups.length; i++)
         _PlanRow(token: warmups[i], warmup: true, index: i, label: tr('W'), name: 'warm-up ${i + 1}'),
       for (var i = 0; i < work.length; i++)
-        _PlanRow(token: work[i], warmup: false, index: i, label: '${i + 1}', name: 'set ${i + 1}'),
+        _PlanRow(token: work[i], warmup: false, index: i, label: '${i + 1}', name: tr('set {0}', [i + 1])),
     ];
     // The workout's ramp for these targets (the same rule as its rows').
     final target = draft.target;

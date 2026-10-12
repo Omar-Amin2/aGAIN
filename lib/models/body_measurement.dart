@@ -1,4 +1,5 @@
 import '../utils/units.dart';
+import '../l10n/l10n.dart';
 
 /// What a [BodyMeasurement] measures (`body_measurements.kind`; logging.md
 /// §16.1). The stored names are the column's CHECK vocabulary.
@@ -14,11 +15,12 @@ enum MeasurementKind {
   neck('neck', 'Neck', MeasurementUnit.cm),
   shoulders('shoulders', 'Shoulders', MeasurementUnit.cm);
 
-  const MeasurementKind(this.dbName, this.label, this.unit);
+  const MeasurementKind(this.dbName, this._label, this.unit);
 
   /// The value stored in the database.
   final String dbName;
-  final String label;
+  final String _label;
+  String get label => tr(_label);
 
   /// The unit [BodyMeasurement.value] is stored in.
   final MeasurementUnit unit;

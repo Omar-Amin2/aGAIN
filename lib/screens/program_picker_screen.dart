@@ -162,8 +162,8 @@ class _PlanTile extends StatelessWidget {
         onTap: () => Navigator.of(context).pop(template),
         child: Semantics(
           button: true,
-          label: '${template.name}. $facts. '
-              '${early ? tr('Pro, free for now. ') : ''}${template.blurb}',
+          label: '${tr(template.name)}. $facts. '
+              '${early ? tr('Pro, free for now. ') : ''}${tr(template.blurb)}',
           hint: tr('Choose this plan'),
           excludeSemantics: true,
           child: ConstrainedBox(
@@ -175,7 +175,7 @@ class _PlanTile extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        template.name,
+                        tr(template.name),
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
                       ),
                       if (early) ...[
@@ -188,7 +188,7 @@ class _PlanTile extends StatelessWidget {
                         style: TextStyle(color: p.accentText, fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: AppSpacing.xs),
-                      Text(template.blurb, style: context.secondaryText),
+                      Text(tr(template.blurb), style: context.secondaryText),
                       if (names.isNotEmpty) ...[
                         const SizedBox(height: AppSpacing.xs),
                         Text(

@@ -1256,13 +1256,13 @@ class _ListEndActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final settings = GlassButton(
-      label: _settings,
+      label: tr(_settings),
       icon: Icons.tune_rounded,
       expand: true,
       onPressed: onSettings,
     );
     final discard = GlassButton(
-      label: _discard,
+      label: tr(_discard),
       icon: Icons.delete_outline_rounded,
       color: p.dangerText,
       expand: true,
@@ -1283,7 +1283,7 @@ class _ListEndActions extends StatelessWidget {
       }
 
       final half = (constraints.maxWidth - AppSpacing.sm) / 2;
-      final fits = [_settings, _discard].every((l) => widthOf(l) + _chrome <= half);
+      final fits = [tr(_settings), tr(_discard)].every((l) => widthOf(l) + _chrome <= half);
       if (!fits) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

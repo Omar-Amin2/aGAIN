@@ -89,7 +89,7 @@ Future<void> moveRoutines(BuildContext context, List<Routine> routines, String? 
     {String? before}) async {
   final messenger = ScaffoldMessenger.of(context);
   final folders = _folders(context);
-  final where = folder ?? RoutineSection.mineTitle;
+  final where = folder ?? tr(RoutineSection.mineTitle);
   try {
     await folders.move([for (final r in routines) r.id], folder, before: before);
     _say(
@@ -121,7 +121,7 @@ Future<void> deleteFolderWithUndo(BuildContext context, String folder) async {
   }
   showUndoSnack(
     messenger,
-    count == 0 ? tr('Deleted "{0}".', [folder]) : tr('Deleted "{0}". Its routines are in {1}.', [folder, RoutineSection.mineTitle]),
+    count == 0 ? tr('Deleted "{0}".', [folder]) : tr('Deleted "{0}". Its routines are in {1}.', [folder, tr(RoutineSection.mineTitle)]),
     undo: () => folders.restore(removed),
     failed: tr('Couldn\'t bring the folder back. Try again.'),
   );
@@ -172,7 +172,7 @@ class _NameField extends StatelessWidget {
 }
 
 /// Where a routine is now: "In Summer", "In My routines".
-String _whereIs(Routine r) => tr('In {0}', [r.folder ?? RoutineSection.mineTitle]);
+String _whereIs(Routine r) => tr('In {0}', [r.folder ?? tr(RoutineSection.mineTitle)]);
 
 /// The lifter's routines as rows to tick, each saying where it is now.
 class _RoutineChecklist extends StatelessWidget {
@@ -429,12 +429,12 @@ class _AddToFolderSheetState extends State<_AddToFolderSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(tr('Add to {0}', [widget.folder ?? RoutineSection.mineTitle]),
+          Text(tr('Add to {0}', [widget.folder ?? tr(RoutineSection.mineTitle)]),
               style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: AppSpacing.md),
           GlassButton(
             // The builder's one name everywhere (UX round 2).
-            label: kCreateRoutineLabel,
+            label: tr(kCreateRoutineLabel),
             icon: Icons.add_rounded,
             expand: true,
             // The sheet closes, then the builder opens over the tab.
@@ -521,7 +521,7 @@ class _ReorderFoldersSheetState extends State<_ReorderFoldersSheet> {
             Text(tr('Reorder folders'), style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
             Text(
-                tr('Drag a folder by its handle. Programs stay above them, {0} below.', [RoutineSection.mineTitle]),
+                tr('Drag a folder by its handle. Programs stay above them, {0} below.', [tr(RoutineSection.mineTitle)]),
                 style: context.secondaryText),
             const SizedBox(height: AppSpacing.sm),
           ],
@@ -619,10 +619,10 @@ class _MoveToFolderSheet extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text(tr('Now in {0}.', [current ?? RoutineSection.mineTitle]), style: context.secondaryText),
+            Text(tr('Now in {0}.', [current ?? tr(RoutineSection.mineTitle)]), style: context.secondaryText),
             const SizedBox(height: AppSpacing.sm),
             if (current != null)
-              row(Icons.folder_off_outlined, RoutineSection.mineTitle, count(null),
+              row(Icons.folder_off_outlined, tr(RoutineSection.mineTitle), count(null),
                   const _Destination.folder(null)),
             for (final name in folders.names)
               if (name != current)

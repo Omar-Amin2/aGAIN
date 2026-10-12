@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/pro_features.dart';
+import '../l10n/l10n.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../widgets/glass.dart';
@@ -26,7 +27,7 @@ class FreePromiseScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GlassScaffold(
-    appBar: AppBar(title: const Text(FreePromise.headline)),
+    appBar: AppBar(title: Text(tr(FreePromise.headline))),
     body: ListView(
       padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xxl),
       children: const [
@@ -50,7 +51,7 @@ class FreePromisePanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(FreePromise.intro, style: TextStyle(color: p.textSecondary, height: 1.35)),
+          Text(tr(FreePromise.intro), style: TextStyle(color: p.textSecondary, height: 1.35)),
           const SizedBox(height: AppSpacing.md),
           for (final (area, what) in FreePromise.areas)
             Padding(
@@ -65,10 +66,10 @@ class FreePromisePanel extends StatelessWidget {
                       TextSpan(
                         children: [
                           TextSpan(
-                            text: '$area. ',
+                            text: '${tr(area)}. ',
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
-                          TextSpan(text: what),
+                          TextSpan(text: tr(what)),
                         ],
                       ),
                       style: TextStyle(color: p.textPrimary, height: 1.35),
@@ -80,7 +81,7 @@ class FreePromisePanel extends StatelessWidget {
           Divider(color: p.glassBorder),
           const SizedBox(height: AppSpacing.sm),
           for (final pledge in FreePromise.pledges)
-            ProPoint(pledge, icon: Icons.verified_user_outlined),
+            ProPoint(tr(pledge), icon: Icons.verified_user_outlined),
         ],
       ),
     );

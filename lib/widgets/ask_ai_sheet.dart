@@ -106,7 +106,7 @@ class _AskAiSheetState extends State<_AskAiSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(kAskAiLabel, style: Theme.of(context).textTheme.titleLarge),
+            Text(tr(kAskAiLabel), style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
             Text(tr('Let ChatGPT, Claude, Gemini or another chat AI plan your routines. Free, with nothing to sign up for here.'), style: context.secondaryText),
             const SizedBox(height: AppSpacing.lg),

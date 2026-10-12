@@ -82,8 +82,9 @@ enum RestoreMode {
   /// added; everything here stays.
   merge('Merge');
 
-  const RestoreMode(this.label);
-  final String label;
+  const RestoreMode(this._label);
+  final String _label;
+  String get label => tr(_label);
 }
 
 /// Back up everything to one `.wtbackup` file (share sheet), and restore

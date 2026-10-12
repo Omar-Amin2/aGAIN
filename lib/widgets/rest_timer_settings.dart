@@ -411,8 +411,8 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
           ] else if (ios) ...[
             gap(AppSpacing.sm),
             _Switch(
-              title: liveActivityTitle,
-              subtitle: liveActivityDetail,
+              title: tr(liveActivityTitle),
+              subtitle: tr(liveActivityDetail),
               value: settings.restLockScreen,
               onChanged: settings.setRestLockScreen,
             ),
@@ -422,8 +422,8 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
           // 10. The workout's rest panel as Hevy's one line (H7).
           gap(AppSpacing.sm),
           _Switch(
-            title: compactRestBarTitle,
-            subtitle: compactRestBarDetail,
+            title: tr(compactRestBarTitle),
+            subtitle: tr(compactRestBarDetail),
             value: settings.compactRestBar,
             onChanged: settings.setCompactRestBar,
           ),

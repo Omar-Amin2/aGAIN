@@ -85,7 +85,7 @@ class DataSettingsSection extends StatelessWidget {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.download_rounded),
-                  title: const Text(kImportLabel),
+                  title: Text(tr(kImportLabel)),
                   subtitle: Text(tr('Bring your workout history (CSV)'), style: sub(p.textSecondary)),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => openWorkoutImport(context),
@@ -101,16 +101,16 @@ class DataSettingsSection extends StatelessWidget {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(AppIcons.askAi),
-                  title: const Text(kAskAiLabel),
-                  subtitle: Text(kAskAiDetail, style: sub(p.textSecondary)),
+                  title: Text(tr(kAskAiLabel)),
+                  subtitle: Text(tr(kAskAiDetail), style: sub(p.textSecondary)),
                   onTap: () => showAskAi(context),
                 ),
                 if (McpConnect.enabled)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.hub_outlined),
-                    title: const Text(kConnectAiLabel),
-                    subtitle: Text(kConnectAiDetail, style: sub(p.textSecondary)),
+                    title: Text(tr(kConnectAiLabel)),
+                    subtitle: Text(tr(kConnectAiDetail), style: sub(p.textSecondary)),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => showConnectAi(context),
                   ),

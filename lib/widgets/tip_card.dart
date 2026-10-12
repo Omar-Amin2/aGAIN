@@ -62,9 +62,9 @@ class TipCard extends StatelessWidget {
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Semantics(
-                label: 'Tip: ${tip.text}',
+                label: 'Tip: ${tr(tip.text)}',
                 excludeSemantics: true,
-                child: Text(tip.text, style: TextStyle(color: p.textPrimary, fontSize: 14)),
+                child: Text(tr(tip.text), style: TextStyle(color: p.textPrimary, fontSize: 14)),
               ),
             ),
             TextButton(

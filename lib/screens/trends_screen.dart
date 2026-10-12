@@ -50,8 +50,9 @@ enum TrendsSection {
   lifts('Lifts'),
   goals('Goals');
 
-  const TrendsSection(this.label);
-  final String label;
+  const TrendsSection(this._label);
+  final String _label;
+  String get label => tr(_label);
 }
 
 /// What Overview's weekly chart counts (Hevy's Duration / Volume / Sets).
@@ -60,13 +61,17 @@ enum WeeklyMetric {
   volume('Volume', 'Weight lifted per week'),
   sets('Sets', 'Sets per week');
 
-  const WeeklyMetric(this.label, this.title);
+  const WeeklyMetric(this._label, this._title);
 
   /// The chip's label.
-  final String label;
+  final String _label;
+
+  String get label => tr(_label);
 
   /// The card's title while it is chosen.
-  final String title;
+  final String _title;
+
+  String get title => tr(_title);
 }
 
 /// What Overview's muscle card counts: hard sets per muscle (logging.md
@@ -76,8 +81,9 @@ enum MuscleMetric {
   hardSets('Hard sets'),
   weight('Weight');
 
-  const MuscleMetric(this.label);
-  final String label;
+  const MuscleMetric(this._label);
+  final String _label;
+  String get label => tr(_label);
 }
 
 /// Which week hard sets per muscle show (logging.md §19.3).
@@ -86,13 +92,17 @@ enum HardSetPeriod {
   lastWeek('Last week', 'last week'),
   average('4-week avg', 'a week on average over the last 4 full weeks');
 
-  const HardSetPeriod(this.label, this.spoken);
+  const HardSetPeriod(this._label, this._spoken);
 
   /// The segment's label.
-  final String label;
+  final String _label;
+
+  String get label => tr(_label);
 
   /// In a sentence: "this week so far".
-  final String spoken;
+  final String _spoken;
+
+  String get spoken => tr(_spoken);
 }
 
 /// Screen 9: weight lifted, personal records, estimated 1RM and goals.
@@ -332,7 +342,7 @@ class _Parts {
         title: tr('Trends need a workout'),
         message:
             tr('Log your first session to see weight lifted, personal records and estimated 1RM here.'),
-        actionLabel: kStartFreeformLabel,
+        actionLabel: tr(kStartFreeformLabel),
         onAction: () => startWorkout(context),
       );
 
@@ -535,7 +545,7 @@ class _Parts {
         message: strengthCharts
             ? tr('Log a set and its estimated one-rep max shows here, workout by workout, with your personal records.')
             : tr('Log a set and your best one of each exercise shows here.'),
-        actionLabel: kStartFreeformLabel,
+        actionLabel: tr(kStartFreeformLabel),
         onAction: () => startWorkout(context),
       );
 

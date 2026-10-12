@@ -93,11 +93,11 @@ Future<InstalledProgram?> startPlan(BuildContext context, ProgramTemplate templa
   );
   try {
     final installed = await installer.install(template, unit, trainingMaxes: maxes);
-    snack(tr('{0} is in your routines. Up next: {1}.', [template.name, installed.first.name]));
+    snack(tr('{0} is in your routines. Up next: {1}.', [tr(template.name), installed.first.name]));
     return installed;
   } catch (e) {
     debugPrint('${template.id} not started: $e');
-    snack(tr('Couldn\'t start {0}. Try again.', [template.name]));
+    snack(tr('Couldn\'t start {0}. Try again.', [tr(template.name)]));
     return null;
   }
 }
@@ -195,7 +195,7 @@ Future<bool> confirmDeleteProgram(BuildContext context, Program program,
       m,
       withRoutines && count > 0
           ? tr('Deleted {0} and {1}.', [program.name, count == 1 ? 'its routine' : 'its $count routines'])
-          : tr('Deleted {0}. Its routines are in {1}.', [program.name, RoutineSection.mineTitle]),
+          : tr('Deleted {0}. Its routines are in {1}.', [program.name, tr(RoutineSection.mineTitle)]),
       undo: () async {
         await routines.restore(removed);
         await history.reread(removed.sessions.keys);
@@ -253,7 +253,7 @@ class _DeleteProgramSheetState extends State<DeleteProgramSheet> {
                   RadioListTile<bool>.adaptive(
                     value: false,
                     contentPadding: EdgeInsets.zero,
-                    title: Text(tr('Keep its routines in {0}', [RoutineSection.mineTitle])),
+                    title: Text(tr('Keep its routines in {0}', [tr(RoutineSection.mineTitle)])),
                     subtitle: Text(n == 0
                         ? tr('It has no routines left.')
                         : tr('{0}, to start or edit like any other.', [n == 1 ? 'Its routine stays' : 'Its $n routines stay'])),
@@ -330,15 +330,15 @@ class ProgramPreviewSheet extends StatelessWidget {
         children: [
           Semantics(
             header: true,
-            child: Text(template.name, style: AppType.title(26, color: p.textPrimary)),
+            child: Text(tr(template.name), style: AppType.title(26, color: p.textPrimary)),
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(facts, style: TextStyle(color: p.accentText, fontWeight: FontWeight.w600)),
           const SizedBox(height: AppSpacing.sm),
-          Text(template.blurb, style: context.secondaryText),
+          Text(tr(template.blurb), style: context.secondaryText),
           for (final day in days) ...[
             const SizedBox(height: AppSpacing.lg),
-            Text(day.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
+            Text(tr(day.name), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
             const SizedBox(height: AppSpacing.xs),
             for (final item in day.items)
               _Line(item.exercise.displayName, '${item.targetLabel} · ${item.weightLabel(unit)}'),
@@ -351,7 +351,7 @@ class ProgramPreviewSheet extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           Text(tr('How it progresses'), style: TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: AppSpacing.xs),
-          Text(template.howItProgresses, style: context.secondaryText),
+          Text(tr(template.howItProgresses), style: context.secondaryText),
           const SizedBox(height: AppSpacing.lg),
           Text(
             already
@@ -424,7 +424,7 @@ class ProgramDetailsSheet extends StatelessWidget {
               style: TextStyle(color: p.accentText, fontWeight: FontWeight.w600)),
           if (template != null) ...[
             const SizedBox(height: AppSpacing.sm),
-            Text(template.blurb, style: context.secondaryText),
+            Text(tr(template.blurb), style: context.secondaryText),
           ] else if (current.isCustom) ...[
             const SizedBox(height: AppSpacing.sm),
             Text(tr('Your own program: its routines, in the order you set.'),
@@ -445,7 +445,7 @@ class ProgramDetailsSheet extends StatelessWidget {
             const SizedBox(height: AppSpacing.lg),
             Text(tr('How it progresses'), style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: AppSpacing.xs),
-            Text(template.howItProgresses, style: context.secondaryText),
+            Text(tr(template.howItProgresses), style: context.secondaryText),
           ],
           const SizedBox(height: AppSpacing.lg),
           Text(
@@ -546,7 +546,7 @@ class _TrainingMaxSheetState extends State<TrainingMaxSheet> {
           Text(tr('Your training maxes'), style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
           Text(
-            tr('{0}\'s weights are percentages of these: about 90% of the most you can lift once. Start light; you can change them in each routine.', [widget.template.name]),
+            tr('{0}\'s weights are percentages of these: about 90% of the most you can lift once. Start light; you can change them in each routine.', [tr(widget.template.name)]),
             style: TextStyle(color: p.textSecondary),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -570,7 +570,7 @@ class _TrainingMaxSheetState extends State<TrainingMaxSheet> {
             ),
           const SizedBox(height: AppSpacing.lg),
           PrimaryButton(
-            label: ready ? tr('Start {0}', [widget.template.name]) : tr('Set every training max'),
+            label: ready ? tr('Start {0}', [tr(widget.template.name)]) : tr('Set every training max'),
             onPressed: ready ? () => Navigator.pop(context, Map<String, double>.of(_maxes)) : null,
           ),
         ],

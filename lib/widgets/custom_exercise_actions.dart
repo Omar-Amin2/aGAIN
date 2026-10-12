@@ -28,10 +28,12 @@ enum ExerciseHolder {
   workout('after your workout'),
   routineBuilder('from the exercise library, outside the routine editor');
 
-  const ExerciseHolder(this.whenFree);
+  const ExerciseHolder(this._whenFree);
 
   /// Where merging and deleting are possible instead, for the hint.
-  final String whenFree;
+  final String _whenFree;
+
+  String get whenFree => tr(_whenFree);
 }
 
 /// Marks a screen as an [ExerciseHolder] for the details sheets opened
@@ -404,8 +406,8 @@ class EditCustomExerciseForm extends StatefulWidget {
 class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
   final _form = GlobalKey<FormState>();
   late final _name = TextEditingController(text: widget.exercise.name);
-  late String _group = widget.exercise.displayMuscle;
-  late String _equipment = widget.exercise.displayEquipment;
+  late String _group = widget.exercise.muscleGroup;
+  late String _equipment = widget.exercise.equipmentType;
 
   /// Its first primary muscle (an imported exercise may list several);
   /// saved only when the lifter changes it.
@@ -490,8 +492,8 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
     final p = context.palette;
     // An imported exercise may carry a value the lists don't (kept, so
     // saving never changes what wasn't touched).
-    final groups = {...MuscleGroups.all, widget.exercise.displayMuscle}.toList();
-    final equipment = {...EquipmentTypes.all, widget.exercise.displayEquipment}.toList();
+    final groups = {...MuscleGroups.all, widget.exercise.muscleGroup}.toList();
+    final equipment = {...EquipmentTypes.all, widget.exercise.equipmentType}.toList();
     return SingleChildScrollView(
       child: Form(
         key: _form,
@@ -518,7 +520,7 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
               initialValue: _group,
               dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
               decoration: InputDecoration(labelText: tr('Muscle group')),
-              items: [for (final g in groups) DropdownMenuItem(value: g, child: Text(g))],
+              items: [for (final g in groups) DropdownMenuItem(value: g, child: Text(tr(g)))],
               onChanged: (v) => setState(() => _group = v!),
             ),
             const SizedBox(height: AppSpacing.md),
@@ -526,7 +528,7 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
               initialValue: _equipment,
               dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
               decoration: InputDecoration(labelText: tr('Equipment')),
-              items: [for (final e in equipment) DropdownMenuItem(value: e, child: Text(e))],
+              items: [for (final e in equipment) DropdownMenuItem(value: e, child: Text(tr(e)))],
               onChanged: (v) => setState(() => _equipment = v!),
             ),
             const SizedBox(height: AppSpacing.md),

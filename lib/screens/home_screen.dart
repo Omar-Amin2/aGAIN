@@ -148,12 +148,12 @@ class _HomeScreenState extends State<HomeScreen> {
     final Widget freeform = beginner
         ? Center(
             child: AdaptiveTextButton(
-              label: kStartFreeformLabel,
+              label: tr(kStartFreeformLabel),
               onPressed: () => startWorkout(context),
             ),
           )
         : GlassButton(
-            label: kStartFreeformLabel,
+            label: tr(kStartFreeformLabel),
             icon: Icons.bolt_rounded,
             expand: true,
             onPressed: () => startWorkout(context),
@@ -180,7 +180,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: AppSpacing.sm),
                   Center(
                     child: AdaptiveTextButton(
-                      label: kCreateRoutineLabel,
+                      label: tr(kCreateRoutineLabel),
                       onPressed: () => openRoutineBuilder(context),
                     ),
                   ),
@@ -191,7 +191,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     title: tr('Let\'s build your first routine'),
                     message:
                         tr('Group the exercises you do together, set your targets, and start logging in a tap.'),
-                    actionLabel: kCreateRoutineLabel,
+                    actionLabel: tr(kCreateRoutineLabel),
                     onAction: () => openRoutineBuilder(context),
                   ),
                   const SizedBox(height: AppSpacing.md),
@@ -199,7 +199,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: AppSpacing.sm),
                   Center(
                     child: AdaptiveTextButton(
-                      label: kBrowseStarterPlansLabel,
+                      label: tr(kBrowseStarterPlansLabel),
                       onPressed: () => choosePlan(context),
                     ),
                   ),
@@ -232,7 +232,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           icon: Icons.list_alt_rounded,
                           title: tr('No routines yet'),
                           message: tr('Save your go-to workouts as routines to start them in one tap.'),
-                          actionLabel: kCreateRoutineLabel,
+                          actionLabel: tr(kCreateRoutineLabel),
                           onAction: () => openRoutineBuilder(context),
                         ),
                       SizedBox(height: beginner ? AppSpacing.xs : AppSpacing.md),
@@ -315,7 +315,7 @@ class _UpNextCard extends StatelessWidget {
     final library = context.watch<LibraryStore>();
     final training = context.watch<TrainingProfile>();
     final exercises = items.map((i) => library.find(i.exerciseId)).nonNulls.toList();
-    final groups = exercises.map((e) => e.displayMuscle).toSet();
+    final groups = exercises.map((e) => e.muscleGroup).toSet();
     final estimate = WorkoutEstimate.label(WorkoutEstimate.of(
       items,
       findExercise: library.find,
@@ -473,7 +473,7 @@ class _StarterPlanCard extends StatelessWidget {
             Text(message, style: context.secondaryText),
             const SizedBox(height: AppSpacing.lg),
             PrimaryButton(
-              label: kBrowseStarterPlansLabel,
+              label: tr(kBrowseStarterPlansLabel),
               icon: AppIcons.starterPlan,
               onPressed: () => choosePlan(context),
             ),
@@ -502,7 +502,7 @@ class _StarterPlanCard extends StatelessWidget {
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: GlassButton(
-              label: kBrowseStarterPlansLabel,
+              label: tr(kBrowseStarterPlansLabel),
               icon: AppIcons.starterPlan,
               onPressed: () => choosePlan(context),
             ),

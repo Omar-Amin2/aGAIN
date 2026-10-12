@@ -496,7 +496,7 @@ class AccountController extends ChangeNotifier {
 
   Future<bool> _signIn(AccountTask task, Future<AccountUser> Function() op, {bool needsConsent = false}) {
     if (needsConsent && !hasConsent) {
-      _fail(null, message: consentRequiredMessage);
+      _fail(null, message: tr(consentRequiredMessage));
       return Future.value(false);
     }
     return _run(task, () async => _onUser(await op()));

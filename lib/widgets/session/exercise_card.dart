@@ -350,7 +350,7 @@ class SessionExerciseCard extends StatelessWidget {
     final library = context.read<LibraryStore>();
     final switchedTo = item.switchedTo;
     final current = c.currentRowOf(item, exercise: exercise);
-    final barbell = item.exercise.displayEquipment == 'Barbell';
+    final barbell = item.exercise.equipmentType == 'Barbell';
     // Never done anywhere: no last time and no newest set, once known (an
     // exercise just added is still being read).
     final firstTime = item.previousReady && item.previous == null && item.lastAnywhere == null;

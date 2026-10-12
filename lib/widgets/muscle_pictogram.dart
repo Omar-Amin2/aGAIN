@@ -79,7 +79,7 @@ class PictogramView {
   /// and hard sets read them: [ExerciseMuscles.primaryMuscleList]) on the
   /// side that shows the first of them; without any (a custom exercise), its
   /// muscle group.
-  factory PictogramView.of(Exercise e) => ofMuscles(e.primaryMuscleList) ?? PictogramView.ofGroup(e.displayMuscle);
+  factory PictogramView.of(Exercise e) => ofMuscles(e.primaryMuscleList) ?? PictogramView.ofGroup(e.muscleGroup);
 
   /// A hard-sets bucket's muscles (Trends' sets per muscle); a coarse
   /// bucket's group, and nothing lit for Other. Each of the 14 muscle
@@ -257,9 +257,9 @@ class MusclePictogram extends StatelessWidget {
       child: CustomPaint(
         painter: MusclePictogramPainter(
           view: _view ?? PictogramView.of(e!),
-          equipment: e == null ? EquipmentHint.none : EquipmentHint.of(e.displayEquipment),
+          equipment: e == null ? EquipmentHint.none : EquipmentHint.of(e.equipmentType),
           body: bodyOf(p),
-          highlight: highlightOf(p, _group ?? e!.displayMuscle),
+          highlight: highlightOf(p, _group ?? e!.muscleGroup),
           ink: equipmentOf(p),
           tile: tileOf(p),
         ),

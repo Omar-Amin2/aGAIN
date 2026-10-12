@@ -146,7 +146,7 @@ class _ExerciseThumbState extends State<ExerciseThumb> {
         borderRadius: BorderRadius.circular(AppRadii.sm),
         color: p.glassFillStrong,
         // Rounded borders must be uniform, so the plate color rings it.
-        border: Border.all(color: p.muscle(e.displayMuscle).withValues(alpha: 0.85), width: 1.5),
+        border: Border.all(color: p.muscle(e.muscleGroup).withValues(alpha: 0.85), width: 1.5),
       ),
       clipBehavior: Clip.antiAlias,
       child: content,

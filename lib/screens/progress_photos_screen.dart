@@ -477,7 +477,7 @@ class _PhotoViewer extends StatelessWidget {
       if (photo == null) return;
       showUndoSnack(
         messenger,
-        kPhotoDeletedMessage,
+        tr(kPhotoDeletedMessage),
         undo: () => store.restore(photo),
         commit: () => store.purge(photo),
         failed: tr('Couldn\'t bring the photo back. Try again.'),

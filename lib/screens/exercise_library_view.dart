@@ -211,8 +211,8 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
   /// The muscle sheet; counts follow the equipment filter, so the two
   /// combine.
   Future<void> _chooseMuscle(List<Exercise> visible) async {
-    final counts = _countBy(visible.where((e) => _equipment == null || e.displayEquipment == _equipment),
-        (e) => e.displayMuscle);
+    final counts = _countBy(visible.where((e) => _equipment == null || e.equipmentType == _equipment),
+        (e) => e.muscleGroup);
     final chosen = await showGlassSheet<String>(
       context,
       builder: (_) => _FacetSheet(
@@ -231,8 +231,8 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
   }
 
   Future<void> _chooseEquipment(List<Exercise> visible) async {
-    final counts = _countBy(visible.where((e) => _muscle == null || e.displayMuscle == _muscle),
-        (e) => e.displayEquipment);
+    final counts = _countBy(visible.where((e) => _muscle == null || e.muscleGroup == _muscle),
+        (e) => e.equipmentType);
     final chosen = await showGlassSheet<String>(
       context,
       builder: (_) => _FacetSheet(
@@ -308,7 +308,7 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
               // it; for the others it comes last.
               if (beginner) ...[beginnerChip, const SizedBox(width: AppSpacing.sm)],
               _FacetChip(
-                label: _muscle ?? tr('All muscles'),
+                label: _muscle != null ? tr(_muscle!) : tr('All muscles'),
                 chosen: _muscle != null,
                 clearTooltip: tr('Clear muscle filter'),
                 onOpen: () => _chooseMuscle(pool),
@@ -316,7 +316,7 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
               ),
               const SizedBox(width: AppSpacing.sm),
               _FacetChip(
-                label: _equipment ?? tr('All equipment'),
+                label: _equipment != null ? tr(_equipment!) : tr('All equipment'),
                 chosen: _equipment != null,
                 clearTooltip: tr('Clear equipment filter'),
                 onOpen: () => _chooseEquipment(pool),
@@ -383,7 +383,7 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
   }
 
   Widget get _sortButton => AdaptiveTextButton(
-        label: 'Sort: ${_sort.label}',
+        label: tr('Sort: {0}', [_sort.label]),
         onPressed: _chooseSort,
       );
 
@@ -426,12 +426,12 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
             .where((e) => !e.isArchived)
             .take(ExerciseLibraryView.recentCount)
             .toList();
-    final byMuscle = _countBy(visible.where(inMuscleTiles), (e) => e.displayMuscle);
+    final byMuscle = _countBy(visible.where(inMuscleTiles), (e) => e.muscleGroup);
     final starred = favorites.ids;
     final tiles = [
       for (final g in MuscleGroups.all)
         BrowseTile(
-          label: g,
+          label: tr(g),
           group: g,
           count: byMuscle[g] ?? 0,
           onTap: () => _update(() => _muscle = g),
@@ -739,7 +739,7 @@ class _SortSheet extends StatelessWidget {
           RadioListTile<LibrarySort>.adaptive(
             value: s,
             contentPadding: EdgeInsets.zero,
-            title: Text(s.label),
+            title: Text(tr(s.label)),
             subtitle: Text(_explain(s)),
           ),
       ],
@@ -790,7 +790,7 @@ class _FacetSheet extends StatelessWidget {
       groupValue: current ?? '',
       tiles: [
         tile('', allLabel, total),
-        for (final (value, count) in options) tile(value, value, count, group: value),
+        for (final (value, count) in options) tile(value, tr(value), count, group: value),
       ],
     );
   }
@@ -921,7 +921,7 @@ class _ExerciseRow extends StatelessWidget {
                     runSpacing: 2,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      MuscleTag(exercise.displayMuscle),
+                      MuscleTag(exercise.muscleGroup),
                       Text(exercise.displayEquipment,
                           style: TextStyle(color: p.textSecondary, fontSize: 13)),
                       if (exercise.isCustom) const _CustomBadge(),
@@ -1080,7 +1080,7 @@ class _NewExerciseFormState extends State<_NewExerciseForm> {
               dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
               decoration: InputDecoration(labelText: tr('Muscle group')),
               items: [
-                for (final g in MuscleGroups.all) DropdownMenuItem(value: g, child: Text(g)),
+                for (final g in MuscleGroups.all) DropdownMenuItem(value: g, child: Text(tr(g))),
               ],
               onChanged: (v) => setState(() => _group = v!),
             ),
@@ -1090,7 +1090,7 @@ class _NewExerciseFormState extends State<_NewExerciseForm> {
               dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
               decoration: InputDecoration(labelText: tr('Equipment')),
               items: [
-                for (final e in EquipmentTypes.all) DropdownMenuItem(value: e, child: Text(e)),
+                for (final e in EquipmentTypes.all) DropdownMenuItem(value: e, child: Text(tr(e))),
               ],
               onChanged: (v) => setState(() {
                 _equipment = v!;

@@ -603,8 +603,7 @@ class _HowYouTrain extends StatelessWidget {
           Text(
             settings.effortScalePicked
                 ? tr('Your pick. {0} default: {1}', [training.effectiveLevel.label, effortScaleLabel(training.defaultEffortScale)])
-                : '${training.effectiveLevel.label} default: '
-                    '${effortScaleLabel(training.defaultEffortScale)}',
+                : tr('{0} default: {1}', [training.effectiveLevel.label, effortScaleLabel(training.defaultEffortScale)]),
             style: caption,
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -681,8 +680,9 @@ class FeatureSwitchTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final preset = LevelPresets.isOn(level, feature);
-    final defaultLine = '${level.label} default: ${preset ? 'on' : 'off'}'
-        '${custom ? ' · changed by you' : ''}';
+    final defaultLine = custom
+        ? tr('{0} default: {1} · changed by you', [level.label, preset ? tr('on') : tr('off')])
+        : tr('{0} default: {1}', [level.label, preset ? tr('on') : tr('off')]);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 400),
       color: marked ? p.accent.withValues(alpha: 0.16) : Colors.transparent,

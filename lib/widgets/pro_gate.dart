@@ -117,7 +117,7 @@ class _LockedControl extends StatelessWidget {
     void open() => ProScreen.push(context, feature: feature);
     return Semantics(
       button: true,
-      label: tr('{0}, Pro', [feature.title]),
+      label: tr('{0}, Pro', [tr(feature.title)]),
       onTapHint: tr('see Pro'),
       onTap: open,
       excludeSemantics: true,
@@ -174,7 +174,7 @@ class EarlyAccessBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: tr('Pro, {0}', [EarlyAccess.badge.toLowerCase()]),
+    label: tr('Pro, {0}', [tr(EarlyAccess.badge).toLowerCase()]),
     excludeSemantics: true,
     // Wraps at large text rather than running off a narrow row.
     child: Wrap(
@@ -183,7 +183,7 @@ class EarlyAccessBadge extends StatelessWidget {
       children: [
         const ProBadge(),
         Text(
-          EarlyAccess.badge,
+          tr(EarlyAccess.badge),
           style: TextStyle(color: context.palette.textSecondary, fontSize: 12, fontWeight: FontWeight.w600),
         ),
       ],
@@ -210,16 +210,16 @@ class ProLockedPanel extends StatelessWidget {
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
-                  feature.title,
+                  tr(feature.title),
                   style: TextStyle(color: p.textPrimary, fontSize: 17, fontWeight: FontWeight.w700),
                 ),
               ),
             ],
           ),
           const SizedBox(height: AppSpacing.xs),
-          Text(feature.summary, style: TextStyle(color: p.textSecondary, height: 1.35)),
+          Text(tr(feature.summary), style: TextStyle(color: p.textSecondary, height: 1.35)),
           const SizedBox(height: AppSpacing.md),
-          for (final point in feature.points) ProPoint(point),
+          for (final point in feature.points) ProPoint(tr(point)),
           const SizedBox(height: AppSpacing.sm),
           GlassButton(
             label: tr('See what Pro adds'),
@@ -310,10 +310,10 @@ class _ProTrendsTileState extends State<ProTrendsTile> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  feature.title,
+                  tr(feature.title),
                   style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700),
                 ),
-                Text(feature.summary, style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                Text(tr(feature.summary), style: TextStyle(color: p.textSecondary, fontSize: 13)),
               ],
             ),
           ),

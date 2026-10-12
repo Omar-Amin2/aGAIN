@@ -31,8 +31,9 @@ enum HistoryView {
   month('Month'),
   calendar('Calendar');
 
-  const HistoryView(this.label);
-  final String label;
+  const HistoryView(this._label);
+  final String _label;
+  String get label => tr(_label);
 
   /// The list's grouping; null for the calendar.
   HistoryPeriod? get period => switch (this) {
@@ -94,7 +95,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               message: hasRoutines
                   ? tr('Finish a workout and it\'ll appear here, grouped by day, week or month.')
                   : tr('Create your first routine, then log a workout — it\'ll appear here.'),
-              actionLabel: hasRoutines ? tr('Go to routines') : kCreateRoutineLabel,
+              actionLabel: hasRoutines ? tr('Go to routines') : tr(kCreateRoutineLabel),
               onAction: () => hasRoutines
                   ? MainShell.goTo(context, AppTab.routines)
                   : openRoutineBuilder(context),

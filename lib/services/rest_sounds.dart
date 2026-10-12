@@ -26,12 +26,14 @@ enum RestSound {
   /// No sound: the alert still shows (and buzzes, if vibration is on).
   none('none', 'No sound', 'Silent: the alert only shows');
 
-  const RestSound(this.id, this.label, this.detail, {this.version = 1});
+  const RestSound(this.id, this._label, this._detail, {this.version = 1});
 
   /// Stored in `settings.restSound`, and the files' names (`rest_<id>`).
   final String id;
-  final String label;
-  final String detail;
+  final String _label;
+  String get label => tr(_label);
+  final String _detail;
+  String get detail => tr(_detail);
 
   /// The sound file's version, in the Android channel ids.
   final int version;

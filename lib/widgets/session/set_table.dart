@@ -498,7 +498,7 @@ class _RowLine extends StatelessWidget {
         };
         return ('$sign$w', '$w $unitName', name);
       case SetField.reps:
-        return ('${v.reps}', '${v.reps} rep${v.reps == 1 ? '' : 's'}', 'reps');
+        return ('${v.reps}', plural(v.reps, 'rep'), tr('reps'));
       case SetField.time:
         return (formatClock(v.seconds), spokenTime(v.seconds), 'time');
       case SetField.distance:

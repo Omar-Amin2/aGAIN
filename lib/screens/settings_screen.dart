@@ -337,7 +337,7 @@ class _ThemeSwatch extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: tr('{0} theme', [palette.name]),
+      label: tr('{0} theme', [tr(palette.name)]),
       child: GestureDetector(
         onTap: onTap,
         child: Column(
@@ -364,7 +364,7 @@ class _ThemeSwatch extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              palette.name,
+              tr(palette.name),
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,

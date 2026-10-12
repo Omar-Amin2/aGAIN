@@ -89,7 +89,7 @@ class _ConnectAiSheetState extends State<_ConnectAiSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(kConnectAiLabel, style: Theme.of(context).textTheme.titleLarge),
+            Text(tr(kConnectAiLabel), style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
             Text(tr('An AI app that takes connectors (MCP), such as Claude or ChatGPT, can see your routines and recent workouts and make or change routines for you. It can\'t delete anything. Free.'),
                 style: context.secondaryText),

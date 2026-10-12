@@ -1039,13 +1039,13 @@ class RoutineChangeSet {
     final now = store.find(routine.id);
     if (now == null) {
       final onlyRest = changes.where((c) => selected.contains(c.id)).every((c) => c.kind == RoutineChangeKind.rest);
-      if (rest.isNotEmpty && onlyRest) return restNotSaved;
+      if (rest.isNotEmpty && onlyRest) return tr(restNotSaved);
       throw StateError('The routine ${routine.id} was deleted');
     }
     final current = store.itemsFor(routine.id);
     await store.save(now, apply(current, selected));
     final matched = current.where((i) => rest.contains(i.id)).length;
-    return rest.isNotEmpty && matched == 0 ? restNotSaved : null;
+    return rest.isNotEmpty && matched == 0 ? tr(restNotSaved) : null;
   }
 
   /// How many sets of [sets] (one exercise's) are of a type [test]

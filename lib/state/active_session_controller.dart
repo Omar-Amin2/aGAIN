@@ -425,8 +425,8 @@ class SessionExercise {
   /// sets only, as the SET column numbers them, else "warm-up", "drop set",
   /// "failure set", so copy never shows a number the table doesn't.
   String nameOf(int setNumber) => switch (typeOf(setNumber)) {
-        SetType.normal => 'set ${labelFor(setNumber)}',
-        SetType.warmup => 'warm-up',
+        SetType.normal => tr('set {0}', [labelFor(setNumber)]),
+        SetType.warmup => tr('warm-up'),
         SetType.drop => tr('drop set'),
         SetType.failure => tr('failure set'),
       };

@@ -3,6 +3,7 @@ import '../../models/exercise_tracking.dart';
 import '../../models/experience_level.dart';
 import '../../models/set_type.dart';
 import '../../utils/units.dart';
+import '../../l10n/l10n.dart';
 
 /// The app a workout history came from (`workout_sessions.import_source`,
 /// `exercise_aliases.source`, `import_batches.source`). The column holds
@@ -14,12 +15,14 @@ enum ImportSource {
   /// Our own full CSV export (`CsvFormat.full`), read back.
   workoutTracker('workout_tracker', 'this app');
 
-  const ImportSource(this.dbName, this.label);
+  const ImportSource(this.dbName, this._label);
 
   final String dbName;
 
   /// The name shown to the lifter: "Imported from Strong".
-  final String label;
+  final String _label;
+
+  String get label => tr(_label);
 
   static ImportSource? fromDbName(Object? value) {
     for (final s in values) {

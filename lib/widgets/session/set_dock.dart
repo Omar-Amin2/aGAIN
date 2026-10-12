@@ -150,7 +150,7 @@ class SetDock extends StatelessWidget {
 
     Widget repsStepper() => DockStepper(
           label: tr('Reps'),
-          unitLabel: 'reps',
+          unitLabel: tr('reps'),
           value: '$r',
           semanticLabel: tr('Reps'),
           semanticValue: '$r',
@@ -436,7 +436,7 @@ class DockFoldButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final label = compact ? openLabel : foldLabel;
+    final label = compact ? tr(openLabel) : tr(foldLabel);
     final br = BorderRadius.circular(AppRadii.md);
     return Tooltip(
       message: label,

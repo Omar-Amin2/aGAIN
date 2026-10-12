@@ -211,7 +211,7 @@ class _WorkoutInProgressBarState extends State<WorkoutInProgressBar> {
       _hintFor = shown.id;
     }
     SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (large && mounted) showSnack(context, WorkoutInProgressBar.hintSnack);
+      if (large && mounted) showSnack(context, tr(WorkoutInProgressBar.hintSnack));
       unawaited(_nudges
           .markWorkoutBarHintShown()
           .catchError((Object e) => debugPrint('Couldn\'t note the workout bar\'s hint: $e')));

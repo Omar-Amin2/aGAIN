@@ -699,7 +699,7 @@ class _EditSetFormState extends State<_EditSetForm> {
                 scale: scale,
                 rpe: _rpe,
                 effort: _effort,
-                setName: 'set ${widget.set.setNumber}',
+                setName: tr('set {0}', [widget.set.setNumber]),
                 onInfo: () => showEffortGuide(context, scale),
                 onChanged: (rpe, effort) => setState(() {
                   _rpe = rpe;

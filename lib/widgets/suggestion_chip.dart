@@ -221,7 +221,7 @@ class SuggestionCopy {
 const _eps = 1e-6;
 
 /// "Pick a weight or pin": stacks and cables are set by a pin.
-bool _onMachine(Exercise e) => e.displayEquipment == 'Machine' || e.displayEquipment == 'Cable';
+bool _onMachine(Exercise e) => e.equipmentType == 'Machine' || e.equipmentType == 'Cable';
 
 /// Whether [s] adds reps or a set rather than weight.
 bool _addsWork(ProgressionSuggestion s) =>

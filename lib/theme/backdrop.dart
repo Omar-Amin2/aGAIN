@@ -15,9 +15,11 @@ enum BackdropStyle {
   plateStamp('Plate face', 'A giant bumper plate pressed into the wall.'),
   concrete('Concrete', 'Garage-gym slab with a saw-cut joint.');
 
-  const BackdropStyle(this.label, this.description);
-  final String label;
-  final String description;
+  const BackdropStyle(this._label, this._description);
+  final String _label;
+  String get label => tr(_label);
+  final String _description;
+  String get description => tr(_description);
 
   static BackdropStyle byName(String? name) => BackdropStyle.values
       .firstWhere((s) => s.name == name, orElse: () => BackdropStyle.plateStamp);

@@ -345,7 +345,7 @@ class RoutineItemDraft extends ChangeNotifier {
   /// Takes out working set [index] (0-based among the working rows), or
   /// says why not.
   String? removeSet(int index) {
-    if (sets <= 1) return lastSetMessage;
+    if (sets <= 1) return tr(lastSetMessage);
     _work.removeAt(index);
     _dropPlanned(index);
     notifyListeners();
@@ -368,7 +368,7 @@ class RoutineItemDraft extends ChangeNotifier {
   /// Working set [index] becomes a warm-up (the last of them), or says why
   /// not.
   String? toWarmup(int index) {
-    if (sets <= 1) return lastSetMessage;
+    if (sets <= 1) return tr(lastSetMessage);
     if (warmupSets >= RoutineExercise.maxWarmupSets) return maxWarmupsMessage;
     _warmups.add(_work.removeAt(index));
     _dropPlanned(index);

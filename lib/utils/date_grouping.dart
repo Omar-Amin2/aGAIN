@@ -81,8 +81,8 @@ String lastDoneLabel(DateTime? d, {DateTime? now}) {
   if (d == null) return tr('Not done yet');
   final n = now ?? DateTime.now();
   final when = switch (calendarDaysBetween(d, n)) {
-    <= 0 => 'today',
-    1 => 'yesterday',
+    <= 0 => tr('today'),
+    1 => tr('yesterday'),
     < 7 => DateFormat.E().format(d),
     _ => DateFormat(d.year == n.year ? 'MMM d' : 'MMM d, y').format(d),
   };

@@ -76,12 +76,12 @@ class WelcomeScreen extends StatelessWidget {
                   // Switching from another app: bring the history first.
                   TextButton(
                     onPressed: () => openWorkoutImport(context),
-                    child: const Text(kImportPrompt, textAlign: TextAlign.center),
+                    child: Text(tr(kImportPrompt), textAlign: TextAlign.center),
                   ),
                   // A new phone, or the app installed again.
                   TextButton(
                     onPressed: () => openBackupScreen(context),
-                    child: const Text(kRestorePrompt, textAlign: TextAlign.center),
+                    child: Text(tr(kRestorePrompt), textAlign: TextAlign.center),
                   ),
                 ],
               ),

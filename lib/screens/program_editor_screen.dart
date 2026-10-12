@@ -275,8 +275,8 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
       title: _isEdit ? tr('Discard changes?') : tr('Discard this program?'),
       message: [
         _isEdit ? tr('Your edits to this program haven\'t been saved.') : tr('It hasn\'t been started.'),
-        if (made.length == 1) tr('{0} stays in {1}.', [made.single.name, RoutineSection.mineTitle]),
-        if (made.length > 1) tr('The routines you made stay in {0}.', [RoutineSection.mineTitle]),
+        if (made.length == 1) tr('{0} stays in {1}.', [made.single.name, tr(RoutineSection.mineTitle)]),
+        if (made.length > 1) tr('The routines you made stay in {0}.', [tr(RoutineSection.mineTitle)]),
       ].join(' '),
       confirmLabel: tr('Discard'),
     );
@@ -662,7 +662,7 @@ class _PickDaysSheetState extends State<_PickDaysSheet> {
     if (store.findProgram(r.programId) case final p? when !store.isOwn(r)) {
       return tr('Day {0} of {1}', [(r.programDay ?? 0) + 1, p.name]);
     }
-    return tr('In {0}', [r.folder ?? RoutineSection.mineTitle]);
+    return tr('In {0}', [r.folder ?? tr(RoutineSection.mineTitle)]);
   }
 
   @override

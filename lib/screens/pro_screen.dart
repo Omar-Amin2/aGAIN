@@ -200,8 +200,8 @@ class _ProScreenState extends State<ProScreen> {
                   _FeatureRow(feature: f, highlighted: f == feature),
                   const SizedBox(height: AppSpacing.sm),
                 ],
-                const SectionLabel(EarlyAccess.badge),
-                Text(EarlyAccess.intro, style: context.secondaryText),
+                SectionLabel(tr(EarlyAccess.badge)),
+                Text(tr(EarlyAccess.intro), style: context.secondaryText),
                 const SizedBox(height: AppSpacing.sm),
                 for (final (what, detail) in EarlyAccess.areas) ...[
                   _EarlyRow(what: what, detail: detail),
@@ -213,7 +213,7 @@ class _ProScreenState extends State<ProScreen> {
                 ),
                 if (source != ProSource.lifetime) ...[SectionLabel(tr('Plans')), _plans(pro)],
                 if (!pro.hasPurchase) _previewSection(pro),
-                const SectionLabel(FreePromise.headline),
+                SectionLabel(tr(FreePromise.headline)),
                 const FreePromisePanel(),
                 Align(
                   alignment: AlignmentDirectional.centerStart,
@@ -371,7 +371,9 @@ class _ProScreenState extends State<ProScreen> {
       text = tr('You\'ve used your free 14-day preview.');
     } else {
       text =
-          tr('No card, nothing to cancel: it simply ends after 14 days and can never turn into a charge. Once per {0}.', [pro.userId == null ? 'phone' : 'account']);
+          pro.userId == null
+              ? tr('No card, nothing to cancel: it simply ends after 14 days and can never turn into a charge. Once per phone.')
+              : tr('No card, nothing to cancel: it simply ends after 14 days and can never turn into a charge. Once per account.');
     }
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.xl),
@@ -454,13 +456,13 @@ class _FeatureHighlight extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            tr('{0} is part of Pro', [feature.title]),
+            tr('{0} is part of Pro', [tr(feature.title)]),
             style: TextStyle(color: p.textPrimary, fontSize: 17, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: AppSpacing.xs),
-          Text(feature.summary, style: TextStyle(color: p.textSecondary, height: 1.35)),
+          Text(tr(feature.summary), style: TextStyle(color: p.textSecondary, height: 1.35)),
           const SizedBox(height: AppSpacing.md),
-          for (final point in feature.points) ProPoint(point),
+          for (final point in feature.points) ProPoint(tr(point)),
           if (!feature.isAvailable)
             Text(
               tr('It isn\'t in the app yet.'),
@@ -600,7 +602,7 @@ class _FeatureRow extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
-                      feature.title,
+                      tr(feature.title),
                       style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700),
                     ),
                     if (!feature.isAvailable)
@@ -608,7 +610,7 @@ class _FeatureRow extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 2),
-                Text(feature.summary, style: TextStyle(color: p.textSecondary, height: 1.3)),
+                Text(tr(feature.summary), style: TextStyle(color: p.textSecondary, height: 1.3)),
               ],
             ),
           ),
@@ -644,7 +646,7 @@ class _PlanCard extends StatelessWidget {
       ),
       ProPlan.monthly => (tr('Monthly'), tr('/ month'), tr('Renews every month. Cancel anytime.')),
       ProPlan.yearlyPrepaid => (tr('12 months, paid once'), '', tr('No auto-renew. Top up when it ends.')),
-      ProPlan.lifetime => (tr('Lifetime'), 'once', tr('Pay once. Pro for good, honoured forever.')),
+      ProPlan.lifetime => (tr('Lifetime'), tr('once'), tr('Pay once. Pro for good, honoured forever.')),
     };
     return Semantics(
       inMutuallyExclusiveGroup: true,
@@ -750,8 +752,8 @@ class _EarlyRow extends StatelessWidget {
       const SizedBox(width: AppSpacing.sm),
       Expanded(
         child: Text.rich(TextSpan(children: [
-          TextSpan(text: '$what. ', style: const TextStyle(fontWeight: FontWeight.w700)),
-          TextSpan(text: detail, style: context.secondaryText),
+          TextSpan(text: '${tr(what)}. ', style: const TextStyle(fontWeight: FontWeight.w700)),
+          TextSpan(text: tr(detail), style: context.secondaryText),
         ])),
       ),
     ],

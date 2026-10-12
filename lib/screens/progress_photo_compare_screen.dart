@@ -65,8 +65,9 @@ enum CompareMode {
   sideBySide('Side by side'),
   slider('Slider');
 
-  const CompareMode(this.label);
-  final String label;
+  const CompareMode(this._label);
+  final String _label;
+  String get label => tr(_label);
 }
 
 /// Two progress photos, before and after (H21, ux.md §5.13): side by side,

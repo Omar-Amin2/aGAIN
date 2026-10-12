@@ -199,7 +199,7 @@ class ProgramInstaller {
         debugPrint('${template.id} ${day.name}: no exercise left; the day is not created');
         continue;
       }
-      final name = _freeName(day.name, taken);
+      final name = _freeName(tr(day.name), taken);
       taken.add(_nameKey(name));
       days.add(PlannedDay(name, items));
     }
@@ -264,7 +264,7 @@ class ProgramInstaller {
     final program = Program(
       id: _uuid.v4(),
       templateId: template.id,
-      name: template.name,
+      name: tr(template.name),
       startedAt: startedAt,
     );
     final days = <(Routine, List<RoutineExercise>)>[];

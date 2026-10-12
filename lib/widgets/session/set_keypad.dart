@@ -390,7 +390,7 @@ class _SetKeypadState extends State<SetKeypad> {
     final entry = _entry;
     final scale = context.select<SettingsController, EffortScale>((s) => s.effortScale);
     final name = capitalized(rowName(widget.item, _row));
-    final barbell = ex.displayEquipment == 'Barbell' && _field == SetField.weight && ex.tracking.usesWeight;
+    final barbell = ex.equipmentType == 'Barbell' && _field == SetField.weight && ex.tracking.usesWeight;
     final typedKg = _field == SetField.weight && _typed != null
         ? unit.toKg(Validators.parseDouble(_typed!) ?? 0)
         : _values.weightKg;

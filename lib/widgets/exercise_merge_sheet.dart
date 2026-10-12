@@ -36,7 +36,7 @@ class _MergeTargetSheetState extends State<_MergeTargetSheet> {
         if (e.id != from.id) e,
     ];
     final match = ExerciseMatcher(others)
-        .match(from.displayName, muscleGroup: from.displayMuscle, equipment: from.displayEquipment);
+        .match(from.name, muscleGroup: from.muscleGroup, equipment: from.equipmentType);
     _suggestions = {
       ?match.exercise,
       ...match.candidates,

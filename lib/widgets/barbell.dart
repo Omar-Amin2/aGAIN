@@ -311,7 +311,8 @@ class MuscleTag extends StatelessWidget {
           decoration: BoxDecoration(color: c, shape: BoxShape.circle),
         ),
         const SizedBox(width: 6),
-        Text(group,
+        // [group] is the stored English name, which picks the colour.
+        Text(tr(group),
             style: TextStyle(
                 color: context.palette.textSecondary,
                 fontSize: 13,

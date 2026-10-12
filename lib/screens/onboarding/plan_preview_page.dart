@@ -344,7 +344,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
   }
 
   List<Widget> _programActions(ProgramTemplate program, List<PlannedDay> days) {
-    final first = days.isEmpty ? null : days.first.name;
+    final first = days.isEmpty ? null : tr(days.first.name);
     return [
       // Equal weight: starting now and starting later are both a fine
       // first step.
@@ -377,7 +377,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
                 ? () => restartOnboarding(context)
                 : () => setState(() => _program = null),
           ),
-          AdaptiveTextButton(label: kRestorePrompt, onPressed: _busy ? null : _restore),
+          AdaptiveTextButton(label: tr(kRestorePrompt), onPressed: _busy ? null : _restore),
         ],
       ),
     ];
@@ -385,20 +385,20 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
 
   List<Widget> _ownActions() => [
     PrimaryButton(
-      label: kStartFreeformLabel,
+      label: tr(kStartFreeformLabel),
       icon: Icons.play_arrow_rounded,
       onPressed: _busy ? null : () => _ownWay((nav) => unawaited(startWorkout(nav))),
     ),
     const SizedBox(height: AppSpacing.md),
     GlassButton(
-      label: kCreateRoutineLabel,
+      label: tr(kCreateRoutineLabel),
       icon: Icons.edit_note_rounded,
       expand: true,
       onPressed: _busy ? null : () => _ownWay((nav) => unawaited(openRoutineBuilder(nav))),
     ),
     const SizedBox(height: AppSpacing.md),
     GlassButton(
-      label: kBrowseStarterPlansLabel,
+      label: tr(kBrowseStarterPlansLabel),
       icon: Icons.view_list_rounded,
       expand: true,
       onPressed: _busy ? null : _pickProgram,
@@ -406,7 +406,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
     const SizedBox(height: AppSpacing.md),
     // Coming from another app: their history first, then on from here.
     GlassButton(
-      label: kImportLabel,
+      label: tr(kImportLabel),
       icon: Icons.upload_file_rounded,
       expand: true,
       onPressed: _busy ? null : () => openWorkoutImport(context),
@@ -420,7 +420,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
           label: tr('Change answers'),
           onPressed: _busy ? null : () => restartOnboarding(context),
         ),
-        AdaptiveTextButton(label: kRestorePrompt, onPressed: _busy ? null : _restore),
+        AdaptiveTextButton(label: tr(kRestorePrompt), onPressed: _busy ? null : _restore),
       ],
     ),
   ];
@@ -459,17 +459,17 @@ class _ProgramCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(program.name, style: AppType.title(26, color: p.textPrimary)),
+          Text(tr(program.name), style: AppType.title(26, color: p.textPrimary)),
           const SizedBox(height: AppSpacing.xs),
           Text(
             facts,
             style: TextStyle(color: p.accentText, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: AppSpacing.sm),
-          Text(program.blurb, style: context.secondaryText),
+          Text(tr(program.blurb), style: context.secondaryText),
           if (first != null) ...[
             const SizedBox(height: AppSpacing.lg),
-            Text(first.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
+            Text(tr(first.name), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
             const SizedBox(height: AppSpacing.xs),
             for (final item in first.items)
               Padding(
@@ -499,7 +499,7 @@ class _ProgramCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           Text(tr('How it progresses'), style: TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: AppSpacing.xs),
-          Text(program.howItProgresses, style: context.secondaryText),
+          Text(tr(program.howItProgresses), style: context.secondaryText),
           const SizedBox(height: AppSpacing.lg),
           Row(
             children: [

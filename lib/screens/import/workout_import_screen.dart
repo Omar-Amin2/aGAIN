@@ -191,7 +191,7 @@ class _StartView extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(kImportPrompt, style: AppType.title(24, color: p.textPrimary)),
+              Text(tr(kImportPrompt), style: AppType.title(24, color: p.textPrimary)),
               const SizedBox(height: AppSpacing.xs),
               Text(tr('Bring your history with you: every workout, set, RPE and note. It stays on this phone.'), style: _secondary(context)),
               const SizedBox(height: AppSpacing.sm),

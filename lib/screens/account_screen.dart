@@ -389,7 +389,7 @@ class _SignedOutViewState extends State<_SignedOutView> {
                   bodyData: _bodyData,
                   onBodyDataChanged: busy || !_agreed ? null : (v) => setState(() => _bodyData = v),
                   errorText: _consentError && !_agreed
-                      ? AccountController.consentRequiredMessage
+                      ? tr(AccountController.consentRequiredMessage)
                       : null,
                   onOpenPrivacyPolicy: () => _openPrivacyPolicy(context),
                 ),

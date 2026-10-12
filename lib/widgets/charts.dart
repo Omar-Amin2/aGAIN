@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
+import '../l10n/l10n.dart';
 
 /// Basic charts for Phase 2. Real charting polish is Phase 3.
 
@@ -12,13 +13,17 @@ enum ChartRange {
   year('1Y', 'the last year', 12),
   all('All', 'all time', null);
 
-  const ChartRange(this.label, this.spoken, this.months);
+  const ChartRange(this._label, this._spoken, this.months);
 
   /// The segment's label.
-  final String label;
+  final String _label;
+
+  String get label => tr(_label);
 
   /// "the last 3 months", for the chart's description.
-  final String spoken;
+  final String _spoken;
+
+  String get spoken => tr(_spoken);
 
   /// Null for all time.
   final int? months;

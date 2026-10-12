@@ -57,8 +57,9 @@ enum ExerciseDetailTab {
   history('History'),
   howTo('How to');
 
-  const ExerciseDetailTab(this.label);
-  final String label;
+  const ExerciseDetailTab(this._label);
+  final String _label;
+  String get label => tr(_label);
 }
 
 /// Opens [exercise]'s detail ([AppRoutes.exerciseDetail]) on [tab].
@@ -526,7 +527,7 @@ class _NextTimeSectionState extends State<_NextTimeSection> with AutomaticKeepAl
       // What the suggestion reads off the exercise: its step comes from the
       // equipment (and for a barbell whether it is lower body), its own
       // step, and how it is tracked. Edit… on this page changes them.
-      Object.hash(e.displayEquipment, e.stepEquipment, e.isLowerBody, e.weightStepKg, e.tracking),
+      Object.hash(e.equipmentType, e.stepEquipment, e.isLowerBody, e.weightStepKg, e.tracking),
       Object.hash(settings.level, settings.unit, settings.suggestOwnRoutines, settings.autoApply,
           settings.effortScale, settings.steps),
     );
@@ -613,10 +614,10 @@ class _Header extends StatelessWidget {
           runSpacing: 2,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            MuscleTag(e.displayMuscle),
+            MuscleTag(e.muscleGroup),
             Text(e.displayEquipment, style: context.secondaryText),
             if (e.level case final level?)
-              Text(level[0].toUpperCase() + level.substring(1), style: context.secondaryText),
+              Text(tr(level[0].toUpperCase() + level.substring(1)), style: context.secondaryText),
             if (e.tracking != ExerciseTracking.weightReps)
               Text(e.tracking.label, style: context.secondaryText),
           ],
@@ -648,8 +649,8 @@ class _MusclesPanel extends StatelessWidget {
     final secondary = exercise.secondaryMuscleList;
     String names(List<Muscle> list) => list.map((m) => m.label).join(', ');
     final lines = [
-      if (primary.isNotEmpty) 'Primary: ${names(primary)}',
-      if (secondary.isNotEmpty) 'Secondary: ${names(secondary)}',
+      if (primary.isNotEmpty) tr('Primary: {0}', [names(primary)]),
+      if (secondary.isNotEmpty) tr('Secondary: {0}', [names(secondary)]),
     ];
     return GlassPanel(
       child: Column(
@@ -1610,7 +1611,7 @@ class _VolumeSection extends StatelessWidget {
   /// The chips' shares (§17.2).
   static const factors = [0.0, 0.5, 0.65, 1.0];
 
-  static bool _perDumbbell(Exercise e) => e.displayEquipment == 'Dumbbell' || e.loadCount == 2;
+  static bool _perDumbbell(Exercise e) => e.equipmentType == 'Dumbbell' || e.loadCount == 2;
 
   /// Whether it has anything to show for [e].
   static bool applies(Exercise e) =>

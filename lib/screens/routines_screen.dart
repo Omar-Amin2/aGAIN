@@ -43,14 +43,19 @@ enum RoutinesSection {
   routines('Routines', 'Create', 'Create a routine, program or folder'),
   exercises('Exercises', 'New exercise', 'New exercise');
 
-  const RoutinesSection(this.label, this.newLabel, this.newTooltip);
-  final String label;
+  const RoutinesSection(this._label, this._newLabel, this._newTooltip);
+  final String _label;
+  String get label => tr(_label);
 
   /// The page's "+" (the floating button's label).
-  final String newLabel;
+  final String _newLabel;
+
+  String get newLabel => tr(_newLabel);
 
   /// What it makes, for its tooltip and screen readers.
-  final String newTooltip;
+  final String _newTooltip;
+
+  String get newTooltip => tr(_newTooltip);
 }
 
 enum _Create { routine, program, starterPlan, askAi, folder, shared }
@@ -88,8 +93,8 @@ Future<void> showCreateMenu(BuildContext context) async {
       ),
       ChooserOption(
         value: _Create.askAi,
-        label: kAskAiLabel,
-        detail: kAskAiDetail,
+        label: tr(kAskAiLabel),
+        detail: tr(kAskAiDetail),
         icon: AppIcons.askAi,
       ),
       ChooserOption(
@@ -760,14 +765,14 @@ class _EmptyGroup extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(programs ? programsLine : routinesLine, style: TextStyle(color: p.textSecondary)),
+            Text(programs ? tr(programsLine) : tr(routinesLine), style: TextStyle(color: p.textSecondary)),
             const SizedBox(height: AppSpacing.md),
             if (programs) ...[
-              button(kCreateProgramLabel, AppIcons.program, () => openProgramEditor(context)),
+              button(tr(kCreateProgramLabel), AppIcons.program, () => openProgramEditor(context)),
               const SizedBox(height: AppSpacing.sm),
-              button(kBrowseStarterPlansLabel, AppIcons.starterPlan, () => choosePlan(context)),
+              button(tr(kBrowseStarterPlansLabel), AppIcons.starterPlan, () => choosePlan(context)),
             ] else
-              button(kCreateRoutineLabel, AppIcons.add, () => openRoutineBuilder(context)),
+              button(tr(kCreateRoutineLabel), AppIcons.add, () => openRoutineBuilder(context)),
           ],
         ),
       ),

@@ -589,7 +589,7 @@ class _HowTo extends StatelessWidget {
         child: ExpansionTile(
           initiallyExpanded: initiallyExpanded,
           title: Text(
-            tr('How to do it · {0} {1}', [steps.length, steps.length == 1 ? 'step' : 'steps']),
+            tr('How to do it · {0}', [plural(steps.length, 'step')]),
             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
           ),
           expandedCrossAxisAlignment: CrossAxisAlignment.stretch,

@@ -46,6 +46,9 @@ const arNouns = <String, ArNoun>{
   'program': ArNoun('برنامج', 'برنامجان', 'برامج'),
   'folder': ArNoun('مجلد', 'مجلدان', 'مجلدات'),
   'plan': ArNoun('خطة', 'خطتان', 'خطط', feminine: true),
+  'weight-only set': ArNoun('مجموعة بالوزن فقط', 'مجموعتان بالوزن فقط', 'مجموعات بالوزن فقط', feminine: true),
+  'RPE': ArNoun('قيمة RPE', 'قيمتا RPE', 'قيم RPE', feminine: true),
+  'step': ArNoun('خطوة', 'خطوتان', 'خطوات', feminine: true),
 };
 
 /// [n] [noun] in Arabic: "مجموعة واحدة", "مجموعتان", "3 مجموعات", "11

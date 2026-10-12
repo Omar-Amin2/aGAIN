@@ -135,7 +135,7 @@ class RoutineSection {
         RoutineSection._(
           key: mineKey,
           kind: RoutineSectionKind.mine,
-          title: mineTitle,
+          title: tr(mineTitle),
           routines: List.unmodifiable(mine),
         ),
     ];
@@ -202,8 +202,8 @@ abstract final class FolderNames {
   static String? problem(String raw, Iterable<String> existing, {String? renaming}) {
     final name = clean(raw);
     if (name.isEmpty) return tr('Give the folder a name.');
-    if (same(name, RoutineSection.mineTitle)) {
-      return tr('"{0}" holds the routines in no folder. Pick another name.', [RoutineSection.mineTitle]);
+    if (same(name, RoutineSection.mineTitle) || same(name, tr(RoutineSection.mineTitle))) {
+      return tr('"{0}" holds the routines in no folder. Pick another name.', [tr(RoutineSection.mineTitle)]);
     }
     // Kept as it is in its section's key, so its collapse state and an
     // empty folder fit a Hive key (RoutineSection.folderKey).
@@ -230,8 +230,9 @@ abstract final class ProgramNames {
   static String? problem(String raw) {
     final name = FolderNames.clean(raw);
     if (name.isEmpty) return tr('Give the program a name.');
-    if (FolderNames.same(name, RoutineSection.mineTitle)) {
-      return tr('"{0}" holds the routines in no folder. Pick another name.', [RoutineSection.mineTitle]);
+    if (FolderNames.same(name, RoutineSection.mineTitle) ||
+        FolderNames.same(name, tr(RoutineSection.mineTitle))) {
+      return tr('"{0}" holds the routines in no folder. Pick another name.', [tr(RoutineSection.mineTitle)]);
     }
     if (name.runes.length > maxLength) return tr('That name is too long.');
     return null;

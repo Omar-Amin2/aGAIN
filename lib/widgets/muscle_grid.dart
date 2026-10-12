@@ -113,7 +113,7 @@ class _BrowseCard extends StatelessWidget {
     final p = context.palette;
     final count = tile.count == 0
         ? tr('None yet')
-        : '${tile.count} exercise${tile.count == 1 ? '' : 's'}';
+        : plural(tile.count, 'exercise');
     return GlassPanel(
       radius: AppRadii.md,
       padding: const EdgeInsets.all(AppSpacing.md),
