@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../config/app_info.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../widgets/barbell.dart';
@@ -35,7 +36,7 @@ class WelcomeScreen extends StatelessWidget {
                   const Spacer(),
                   const BarbellHero(height: 96),
                   const SizedBox(height: AppSpacing.xl),
-                  Text(tr('Workout\nTracker'),
+                  Text(AppInfo.name,
                       style: AppType.title(64, color: p.textPrimary)
                           .copyWith(height: 0.92)),
                   const SizedBox(height: AppSpacing.md),

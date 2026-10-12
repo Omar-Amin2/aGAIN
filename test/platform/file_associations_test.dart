@@ -147,24 +147,24 @@ void main() {
           t['UTTypeIdentifier']: t,
       };
       for (final (id, ext) in [
-        ('com.csen1114.workoutTracker.routine', SharedRoutine.extension),
-        ('com.csen1114.workoutTracker.backup', BackupFormat.extension),
+        ('com.againgym.app.routine', SharedRoutine.extension),
+        ('com.againgym.app.backup', BackupFormat.extension),
       ]) {
         final type = types[id]!;
         final tags = type['UTTypeTagSpecification']! as Map<String, Object?>;
         expect(tags['public.filename-extension'], [ext.substring(1)], reason: id);
         expect(type['UTTypeDescription'], isA<String>());
       }
-      expect(types['com.csen1114.workoutTracker.routine']!['UTTypeConformsTo'], ['public.json']);
-      expect(types['com.csen1114.workoutTracker.backup']!['UTTypeConformsTo'], ['public.data'],
+      expect(types['com.againgym.app.routine']!['UTTypeConformsTo'], ['public.json']);
+      expect(types['com.againgym.app.backup']!['UTTypeConformsTo'], ['public.data'],
           reason: 'not public.zip-archive: Files would offer to unpack a backup instead of opening it here');
     });
 
     test('opens them as their owner, as copies, with deep linking off', () {
       final docs = (plist['CFBundleDocumentTypes'] as List).cast<Map<String, Object?>>();
       expect([for (final d in docs) d['LSItemContentTypes']], [
-        ['com.csen1114.workoutTracker.routine'],
-        ['com.csen1114.workoutTracker.backup'],
+        ['com.againgym.app.routine'],
+        ['com.againgym.app.backup'],
       ]);
       for (final d in docs) {
         expect(d['LSHandlerRank'], 'Owner');

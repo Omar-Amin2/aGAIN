@@ -215,8 +215,9 @@ void main() {
     const allowed = {
       'lib/widgets/glass_sheet.dart': ['showModalBottomSheet'],
       // The workout's keypad (P8): a keyboard, closed by its own Hide key
-      // (and a tap above it), not a sheet with an X.
-      'lib/widgets/session/set_keypad.dart': ['showModalBottomSheet'],
+      // (and a tap above it), not a sheet with an X; in the workout it
+      // doesn't block the list (owner, 12 Oct), hence showBottomSheet.
+      'lib/widgets/session/set_keypad.dart': ['showModalBottomSheet', 'showBottomSheet'],
     };
     final calls = RegExp(
         r'\b(showModalBottomSheet|showBottomSheet|showCupertinoModalPopup|showCupertinoSheet|DraggableScrollableSheet|BottomSheet)\s*(<[^>]*>)?\s*\(');

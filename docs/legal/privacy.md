@@ -1,9 +1,8 @@
-# Privacy policy: Workout Tracker
+# Privacy policy: aGAIN
 
-_Draft for legal review (P9, p9d). Replace `CONTACT_EMAIL` before publishing (manual-steps.md)._
 _Last updated: 12 October 2026._
 
-Workout Tracker is a workout log. It works fully without an account, and everything you log
+aGAIN is a workout log. It works fully without an account, and everything you log
 stays on your phone unless you turn on backup.
 
 ## Without an account
@@ -11,6 +10,19 @@ stays on your phone unless you turn on backup.
 Your workouts, sets, routines, programs, custom exercises, goals, body measurements, progress
 photos and settings are stored on your phone only. We don't receive any of it. There are no ads,
 no analytics and no tracking in the app.
+
+## Crash reports
+
+When the app crashes or hits an unexpected error, it sends a crash report to Google Firebase
+Crashlytics: what went wrong in the code, the phone model, system version, app version and a
+random id for this install. It contains nothing you logged (no workouts, names or measurements),
+and we use it only to fix bugs.
+
+## App updates
+
+Small fixes can reach the app without a store update. To check for one, the app sends Shorebird
+(the service that delivers them) the app's version and the phone's platform; nothing about you
+or your workouts.
 
 ## With backup and sync (optional)
 
@@ -30,6 +42,13 @@ timer sounds.
 Your account and its data are stored in Google Firebase (Authentication and Cloud Firestore)
 in the EU (`eur3`). The data is encrypted in transit and at rest. Only you can read it: the
 database rules allow access to your own account only. We don't sell it or use it for ads.
+
+## AI apps (optional)
+
+If you connect an AI app (such as Claude or ChatGPT) in Settings › Data › Connect an AI app, that
+app can read the routines and recent workouts in your backed-up account and create or change
+routines. It can't delete anything. What you ask it, and what it reads, are also handled under
+that AI app's own privacy policy. Deleting your account disconnects every AI app.
 
 ## Purchases
 
@@ -58,4 +77,4 @@ The app isn't directed at children under 13, and accounts aren't meant for them.
 
 ## Contact
 
-Questions or requests: CONTACT_EMAIL.
+Questions or requests: againapp.support@gmail.com.

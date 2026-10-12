@@ -42,6 +42,22 @@ Future<void> showSetKeypad(
   required SetField field,
 }) {
   final c = context.read<ActiveSessionController>();
+  Widget keypad(BuildContext _) => ChangeNotifierProvider.value(
+        value: c,
+        child: SetKeypad(key: ValueKey((item, row, field)), item: item, row: row, field: field),
+      );
+  // In the workout it sits over the screen without blocking it (owner, 12
+  // Oct): the list still scrolls, and a tap on another value moves the
+  // keypad there. Where there is no Scaffold (tests of the keypad alone) it
+  // is a sheet.
+  if (Scaffold.maybeOf(context) != null) {
+    return showBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      builder: keypad,
+    ).closed;
+  }
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -49,10 +65,7 @@ Future<void> showSetKeypad(
     // The row stays readable above it: the sheet dims nothing.
     barrierColor: Colors.black.withValues(alpha: 0.08),
     backgroundColor: Colors.transparent,
-    builder: (_) => ChangeNotifierProvider.value(
-      value: c,
-      child: SetKeypad(item: item, row: row, field: field),
-    ),
+    builder: keypad,
   );
 }
 
@@ -67,6 +80,11 @@ class SetKeypad extends StatefulWidget {
   /// Each key's least height: a 48 dp target with room to spare.
   static const keyHeight = 52.0;
 
+  /// Whether a keypad is up. Counted, since the next keypad opens before the
+  /// one it replaces is gone.
+  static bool get isOpen => _open > 0;
+  static int _open = 0;
+
   @override
   State<SetKeypad> createState() => _SetKeypadState();
 }
@@ -79,12 +97,44 @@ class _SetKeypadState extends State<SetKeypad> {
   String? _typed;
   String? _error;
 
-  ActiveSessionController get _c => context.read<ActiveSessionController>();
+  // Held from the tree so a sheet closing can still save (dispose).
+  late ActiveSessionController _c;
+  late LibraryStore _library;
+  late SettingsController _settings;
 
-  Exercise get _exercise =>
-      context.read<LibraryStore>().find(widget.item.exercise.id) ?? widget.item.exercise;
+  @override
+  void initState() {
+    super.initState();
+    SetKeypad._open++;
+  }
 
-  WeightUnit get _unit => _exercise.unitOverride ?? context.read<SettingsController>().unit;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _c = context.read<ActiveSessionController>();
+    _library = context.read<LibraryStore>();
+    _settings = context.read<SettingsController>();
+  }
+
+  /// A keypad swiped down or closed by a tap elsewhere keeps what was typed,
+  /// as Next and Hide do (owner, 12 Oct: "writing weights doesn't save
+  /// automatically"). A value out of range is dropped, as Hide would refuse it.
+  @override
+  void dispose() {
+    final t = _typed;
+    if (t != null) {
+      final (value, problem) = _parse(t);
+      final field = _field;
+      // After this frame: the controller notifies, and the tree is locked now.
+      if (value != null && problem == null) Future.microtask(() => _write(field, value));
+    }
+    SetKeypad._open--;
+    super.dispose();
+  }
+
+  Exercise get _exercise => _library.find(widget.item.exercise.id) ?? widget.item.exercise;
+
+  WeightUnit get _unit => _exercise.unitOverride ?? _settings.unit;
 
   SetEntry? get _entry => widget.item.entryFor(_row);
 
@@ -214,11 +264,21 @@ class _SetKeypadState extends State<SetKeypad> {
   Future<bool> _commit() async {
     final t = _typed;
     if (t == null) return true;
-    if (t.isEmpty || t == '.') {
-      // Nothing typed keeps the old value.
-      setState(() => _typed = null);
-      return true;
+    final (value, problem) = _parse(t);
+    if (problem != null) {
+      setState(() => _error = problem);
+      SemanticsService.sendAnnouncement(View.of(context), problem, TextDirection.ltr);
+      return false;
     }
+    setState(() => _typed = null);
+    // Nothing typed keeps the old value.
+    return value == null ? true : _write(_field, value);
+  }
+
+  /// [t] typed into [_field]: its value (null when nothing was typed) or
+  /// why it is out of range.
+  (num?, String?) _parse(String t) {
+    if (t.isEmpty || t == '.') return (null, null);
     final num value;
     String? problem;
     switch (_field) {
@@ -239,13 +299,7 @@ class _SetKeypadState extends State<SetKeypad> {
         if (value < 0) problem = tr('Enter a number');
         if (metersFrom(value.toDouble(), _unit) > ExerciseTracking.maxDistanceM) problem = tr('At most 1,000 km');
     }
-    if (problem != null) {
-      setState(() => _error = problem);
-      SemanticsService.sendAnnouncement(View.of(context), problem, TextDirection.ltr);
-      return false;
-    }
-    setState(() => _typed = null);
-    return _write(_field, value);
+    return (value, problem);
   }
 
   /// Writes [value] (in the field's display unit) to the row.
@@ -309,7 +363,7 @@ class _SetKeypadState extends State<SetKeypad> {
   Future<void> _rate() async {
     final entry = _entry;
     if (entry == null) return;
-    final scale = context.read<SettingsController>().effortScale;
+    final scale = _settings.effortScale;
     final item = widget.item;
     final name = rowName(item, _row);
     final c = _c;

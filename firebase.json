@@ -19,14 +19,114 @@
       ]
     }
   ],
-  "hosting": {
-    "public": "docs/site",
-    "cleanUrls": true,
-    "ignore": [
-      "firebase.json",
-      "**/.*"
-    ]
-  },
+  "hosting": [
+    {
+      "site": "againgym",
+      "public": "docs/site",
+      "cleanUrls": true,
+      "ignore": [
+        "firebase.json",
+        "**/.*"
+      ],
+      "rewrites": [
+        {
+          "source": "/.well-known/oauth-protected-resource",
+          "function": {
+            "functionId": "mcp",
+            "region": "europe-west1"
+          }
+        },
+        {
+          "source": "/.well-known/oauth-protected-resource/**",
+          "function": {
+            "functionId": "mcp",
+            "region": "europe-west1"
+          }
+        },
+        {
+          "source": "/.well-known/oauth-authorization-server",
+          "function": {
+            "functionId": "mcp",
+            "region": "europe-west1"
+          }
+        },
+        {
+          "source": "/.well-known/oauth-authorization-server/**",
+          "function": {
+            "functionId": "mcp",
+            "region": "europe-west1"
+          }
+        },
+        {
+          "source": "/mcp",
+          "function": {
+            "functionId": "mcp",
+            "region": "europe-west1"
+          }
+        },
+        {
+          "source": "/oauth/**",
+          "function": {
+            "functionId": "mcp",
+            "region": "europe-west1"
+          }
+        }
+      ]
+    },
+    {
+      "site": "workout-tracker-csen1114",
+      "public": "docs/site",
+      "cleanUrls": true,
+      "ignore": [
+        "firebase.json",
+        "**/.*"
+      ],
+      "rewrites": [
+        {
+          "source": "/.well-known/oauth-protected-resource",
+          "function": {
+            "functionId": "mcp",
+            "region": "europe-west1"
+          }
+        },
+        {
+          "source": "/.well-known/oauth-protected-resource/**",
+          "function": {
+            "functionId": "mcp",
+            "region": "europe-west1"
+          }
+        },
+        {
+          "source": "/.well-known/oauth-authorization-server",
+          "function": {
+            "functionId": "mcp",
+            "region": "europe-west1"
+          }
+        },
+        {
+          "source": "/.well-known/oauth-authorization-server/**",
+          "function": {
+            "functionId": "mcp",
+            "region": "europe-west1"
+          }
+        },
+        {
+          "source": "/mcp",
+          "function": {
+            "functionId": "mcp",
+            "region": "europe-west1"
+          }
+        },
+        {
+          "source": "/oauth/**",
+          "function": {
+            "functionId": "mcp",
+            "region": "europe-west1"
+          }
+        }
+      ]
+    }
+  ],
   "emulators": {
     "singleProjectMode": true,
     "firestore": {

@@ -932,7 +932,8 @@ class _BottomBar extends StatelessWidget {
     final typing = keyboard > 0;
     final resting = RestTimerBar.isRest(state);
     final compact = typing || oneLine;
-    final bar = RestTimerBar(state: state, onFinish: onFinish, compact: compact);
+    // With the dock up, its Log has become "Finish workout": one Finish.
+    final bar = RestTimerBar(state: state, onFinish: hasFocus ? null : onFinish, compact: compact);
     // One tree in every case, so the dock keeps its place in it (and
     // whatever it opened, a value's dialog, keeps its opener) while the
     // keyboard comes and goes; hidden parts are offstage, not gone.
@@ -955,7 +956,10 @@ class _BottomBar extends StatelessWidget {
                   if (hasFocus)
                     Offstage(
                       offstage: typing,
-                      child: Padding(padding: EdgeInsets.only(top: panel ? 0 : 6), child: const SetDock()),
+                      child: Padding(
+                        padding: EdgeInsets.only(top: panel ? 0 : 6),
+                        child: SetDock(onFinish: onFinish),
+                      ),
                     ),
                 ],
               ),

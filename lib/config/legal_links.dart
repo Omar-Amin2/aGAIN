@@ -5,8 +5,9 @@
 /// Store want both addresses in the store listing, and the privacy policy
 /// reachable inside the app (Settings and the account screen link it).
 abstract final class LegalLinks {
-  /// Firebase Hosting's default site for project `workout-tracker-csen1114`.
-  static const host = 'workout-tracker-csen1114.web.app';
+  /// Firebase Hosting site `againgym` on project `workout-tracker-csen1114` (launch, 13 Oct);
+  /// the project's default site serves the same pages, for links already out.
+  static const host = 'againgym.web.app';
 
   /// `docs/site/privacy.html` (Hosting's `cleanUrls` drops the extension).
   static final privacyPolicy = Uri.https(host, '/privacy');
@@ -14,4 +15,7 @@ abstract final class LegalLinks {
   /// `docs/site/delete-account.html`: how to delete the account, in the app
   /// or without it (Play's account-deletion URL).
   static final deleteAccount = Uri.https(host, '/delete-account');
+
+  /// `docs/site/support.html`: the stores' support URL (launch, 12 Oct).
+  static final support = Uri.https(host, '/support');
 }

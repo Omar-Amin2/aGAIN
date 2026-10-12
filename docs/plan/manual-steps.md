@@ -2355,3 +2355,68 @@ Before a v7 build reaches anyone with an account (Omar runs these; nothing was d
 - [ ] **Owner's phone:** this build is schema v7. The upgrade from v6 keeps everything (tested
   from every earlier version), but take a backup file (Settings › Back up and restore) before
   installing it.
+
+## Connect an AI app: the MCP server (ux3, 12 Oct)
+
+Built and tested locally (functions/src/mcp, 9 server tests, the app's sync engine reading what it
+writes); nothing is deployed. Omar runs these when he wants it live (Blaze plan, like the deletion
+backstop):
+- [ ] `cd functions && npm install && npm test` (there is no lockfile yet, so `npm ci` fails; commit
+  the `package-lock.json` this makes). `npm run build` copies the app's exercise library into
+  `functions/data/` and compiles.
+- [ ] `firebase deploy --only functions:mcp,hosting -P workout-tracker-csen1114`. Hosting carries the
+  rewrites that put `/mcp`, `/oauth/…` and `/.well-known/oauth-…` on
+  https://workout-tracker-csen1114.web.app (OAuth discovery needs them at the site's root). The
+  hosting deploy also publishes the legal pages, so do the `CONTACT_EMAIL` step above first.
+- [ ] Check: `curl -i -X POST https://workout-tracker-csen1114.web.app/mcp` answers 401 with a
+  `WWW-Authenticate: Bearer resource_metadata=…` header.
+- [ ] In the app, set `McpConnect.enabled = true` (lib/services/cloud/mcp_pairing.dart) so Settings ›
+  Data shows Connect an AI app, and build.
+- [ ] Try it: in Claude (Settings › Connectors › Add custom connector) or ChatGPT (Settings ›
+  Connectors, developer mode) add `https://workout-tracker-csen1114.web.app/mcp`; on the page it
+  opens, type the code from the app's Connect an AI app › Get a code. Ask it to "plan a 3-day
+  push/pull/legs in a folder"; sync the phone and see the routines.
+- Locally, before deploying: `cd functions && npm run mcp:dev` serves it in memory on
+  http://localhost:8787/mcp and prints a pairing code (for the MCP Inspector or Claude Code).
+
+## Launch on both stores (owner, 12 Oct)
+
+- [ ] **App Store Connect** (Motomart team): My Apps → + → New App, iOS, name
+  "aGAIN: Workout Tracker Gym Log", bundle id `com.againgym.app` (register it first under
+  Certificates, IDs & Profiles with App Groups `group.com.againgym.app`, HealthKit, Push not
+  needed; and `com.againgym.app.RestTimerLive` for the Live Activity). Primary language English,
+  Arabic added later. Then the API key in ~/.appstoreconnect can fill the rest.
+- [ ] **Google Play Console**: Create app "aGAIN: Workout Tracker Gym Log", package
+  `com.againgym.app`, free. Play App Signing on. The first AAB is uploaded by hand (internal or closed
+  testing). A personal account created after Nov 2023 needs 12 testers opted in for 14 days before
+  production.
+- [ ] **Upload key**: `android/key.properties` + a keystore (see key.properties.example). Back the
+  keystore up; then add its SHA-1 and Play App Signing's SHA-1 to the Firebase Android app
+  (`firebase apps:android:sha:create 1:564199385688:android:ec87b8a89c9446578af82d <sha>`) and
+  re-download google-services.json, or Google sign-in fails in store builds.
+- [ ] **Your own phone**: the new id installs as a new app next to the old one. Move your workouts
+  with Settings › Data › Back up to a file in the old app, then restore it in aGAIN.
+- [x] **Store records created (12 Oct):** App Store Connect app id `6822027386` (Motomart/Masareefy
+  team, SKU againgym-ios, bundle `com.againgym.app`; bundle ids registered through the API key:
+  `26N4GWA245` app, `T5MRA75R8D` RestTimerLive). Google Play app `4972517986851638927` on the personal
+  account (Omar Ahmed Fawzy), free; Play confirms a closed test is required before production.
+
+## Launch, 13 Oct: what is left for Omar
+
+- [x] `firebase deploy --only functions,hosting -P workout-tracker-csen1114` (Blaze is on since 13 Oct;
+  deployed 13 Oct, both sites 200, /mcp 401 with OAuth metadata, deleteUserData active; Connect an AI
+  app is on in the app).
+  Publishes againgym.web.app and the old workout-tracker-csen1114.web.app (same pages), the AI
+  connector (`mcp`) and `deleteUserData`. Then `curl -i -X POST https://againgym.web.app/mcp` → 401.
+- [x] Firebase console → Authentication → Sign-in method → Apple → Enable (13 Oct) (iOS only, no Services ID).
+- [x] Firebase → Project settings → General: display name and public-facing name "aGAIN" (13 Oct).
+- [ ] **Shorebird (over-the-air updates), postponed by Omar on 13 Oct.** Installed at ~/.shorebird.
+  To turn on: `~/.shorebird/bin/shorebird login`, then `shorebird init`, then build store releases
+  with `shorebird release android` / `shorebird release ios` instead of `flutter build`. Only builds
+  made that way can be patched; anything shipped before needs a store update first.
+- [ ] Play → App content → Content ratings (accepts IARC's terms).
+- [ ] App Store Connect → App Privacy → Publish (filled 13 Oct; the button attests the answers).
+- [x] App Review contact (Omar Amin, +201026944889, omaricoo2004@gmail.com, as Masareefy), notes, copyright "2026 Omar Amin" (13 Oct).
+- [ ] New icon, then screenshots (Play phone, App Store 6.9") and Play's 1024×500 feature graphic.
+- [ ] Play closed test: 12 testers opted in for 14 days, then apply for production.
+- [ ] After build 2 replaces build 1 for testers: `firebase hosting:disable --site workout-tracker-csen1114` (build 1 still links there; the default site can't be deleted).

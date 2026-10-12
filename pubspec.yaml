@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.0+1
+version: 1.0.0+2
 
 environment:
   sdk: ^3.8.1
@@ -85,6 +85,9 @@ dependencies:
   # Sync runs as soon as the network comes back (money.md §3.7), instead of
   # waiting for the next 10-minute run or a trip to the background.
   connectivity_plus: ^7.3.1
+  # Crash reports from store builds (launch, 12 Oct): off in debug, on
+  # once Firebase has started; nothing about workouts is sent.
+  firebase_crashlytics: ^5.4.0
 
 dev_dependencies:
   flutter_test:

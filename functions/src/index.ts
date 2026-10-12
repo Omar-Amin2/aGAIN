@@ -1,11 +1,19 @@
-// Cloud Functions for Workout Tracker (P9, p9d). Source only: nothing here is
+// Cloud Functions for aGAIN (P9, p9d). Source only: nothing here is
 // deployed until Omar runs the deploy in docs/plan/manual-steps.md (Blaze
 // plan needed).
+import { readFileSync } from 'node:fs';
+
 import * as functions from 'firebase-functions/v1';
+import { onRequest } from 'firebase-functions/v2/https';
 import { initializeApp } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 
-import { cleanUpUser } from './cleanup.js';
+import { cleanUpUser } from './cleanup.ts';
+import { FirestoreStore } from './mcp/firestore_store.ts';
+import { type Exercise, bundledLibrary } from './mcp/library.ts';
+import { revokeAll } from './mcp/oauth.ts';
+import { handle } from './mcp/server.ts';
 
 initializeApp();
 
@@ -21,4 +29,44 @@ export const deleteUserData = functions
     await cleanUpUser(user.uid, {
       recursiveDelete: (path) => db.recursiveDelete(db.doc(path)),
     });
+    // Any AI app the lifter connected loses its access too.
+    await revokeAll(new FirestoreStore(db), user.uid);
   });
+
+/** The bundled exercise library, copied in by `npm run build`. */
+let library: Exercise[] | undefined;
+
+/**
+ * The MCP server for AI apps (Claude, ChatGPT, …): OAuth with a pairing code
+ * from the app, then tools that read and write the lifter's routines in
+ * their synced copy (src/mcp). Served from Hosting's origin through the
+ * rewrites in firebase.json, so `/.well-known/…` sits at the root.
+ * MCP_BASE_URL overrides the public origin.
+ */
+export const mcp = onRequest({ region: 'europe-west1', cors: false, maxInstances: 10 }, async (req, res) => {
+  library ??= bundledLibrary(JSON.parse(readFileSync(new URL('../data/exercises.json', import.meta.url), 'utf8')));
+  const out = await handle(
+    {
+      method: req.method,
+      path: req.path,
+      query: Object.fromEntries(Object.entries(req.query).map(([k, v]) => [k, typeof v === 'string' ? v : undefined])),
+      headers: Object.fromEntries(
+        Object.entries(req.headers).map(([k, v]) => [k, Array.isArray(v) ? v.join(', ') : v]),
+      ),
+      body: req.rawBody?.toString('utf8') ?? '',
+    },
+    {
+      store: new FirestoreStore(getFirestore()),
+      library,
+      base: process.env.MCP_BASE_URL ?? 'https://againgym.web.app',
+      verifyIdToken: async (token) => {
+        try {
+          return (await getAuth().verifyIdToken(token)).uid;
+        } catch {
+          return null;
+        }
+      },
+    },
+  );
+  res.status(out.status).set(out.headers).send(out.body);
+});

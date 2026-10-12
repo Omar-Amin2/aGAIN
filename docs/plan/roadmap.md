@@ -1125,21 +1125,24 @@ The installer always writes explicit rules. **Intermediate and Advanced users ge
 
 ## 5. Free vs Pro, and pricing
 
-### 5.1 The free line (published at `/promise`, on the store listing, and in the terms; it never moves)
+### 5.1 The free line (published at `/promise`, on the store listing, and in the terms; it never moves once launched)
+
+*Revised by the owner on 12 Oct 2026, before launch (nothing was published yet): advanced programs, extra body measurements, progress photos, multi-device sync and photo backup moved to Pro. See decisions.md, "Free vs Pro, revised before launch".*
 
 | Area | Free forever | Pro (optional, ships in P9) |
 |---|---|---|
 | Logging | Unlimited sets, set types, effort (RPE/RIR/simple), left/right, previous values, PR flags, pause, notes, machine photos | — |
-| Routines and programs | Unlimited routines and custom exercises; every starter program (B1–B4, I1–I3, A1); later the fixed-percentage 5/3/1 and GZCLP templates (P8) | **Periodized multi-week blocks:** automatic training-max adjustment, mesocycle volume ramps, deload weeks (A2 Strength Wave, `top_set`) |
+| Routines and programs | Unlimited routines and custom exercises; the beginner and intermediate starter programs (B1–B4, I1–I3) | **Advanced programs:** A1 PHUL and the fixed-percentage 5/3/1 and GZCLP templates. **Periodized multi-week blocks:** automatic training-max adjustment, mesocycle volume ramps, deload weeks (A2 Strength Wave, `top_set`) |
 | Progression | Everything `ProgressionService` does: linear, double and RPE rules, deloads, calibration, return from a break, "Why?" | — |
 | Rest timer | Everything in §3 (per-set rest, before-next, lock-screen countdown, later lock-screen actions) | — |
 | Analytics | Every chart in Trends with no time window, PRs, goals, and later hard sets per muscle, the rep-max table to 20 and the **left/right imbalance trend** | **Insights+:** custom charts (any metric × exercise × range, year over year), RPE-adjusted e1RM, plateau alerts, personal weekly set targets, monthly shareable report |
 | Tools | Plate math, warm-up ramp, one gym's equipment steps | Several gym equipment profiles |
-| Data | CSV export, Strong/Hevy import, backup file, Recently deleted, account, **cloud backup and sync**, account deletion | Later: photo sync across devices |
+| Body | Bodyweight and waist history | Every other body measurement; progress photos and side-by-side compare |
+| Data | CSV export, Strong/Hevy import, backup file, Recently deleted, account, **automatic cloud backup of one phone and restore onto a new one**, account deletion | **Live sync between several devices**; progress-photo backup |
 | Look | 3 themes × 5 backdrops, light and dark | Extra themes and alternative app icons |
 | Later, server-backed | — | An AI chat coach with a monthly allowance (lifetime owners included) |
 
-**When Pro ends:** nothing is deleted or blurred. Blocks continue as ordinary routines. Insights+ shows a list of what it can do, never a blurred copy of your own data. The theme falls back to the default, and the chosen id is kept.
+**When Pro ends:** nothing is deleted or blurred. Blocks and installed advanced programs continue as ordinary routines. Recorded measurements and photos stay visible and exportable; only adding new Pro-only measurements and photos stops. Sync falls back to backing up the one phone the lifter keeps. Insights+ shows a list of what it can do, never a blurred copy of your own data. The theme falls back to the default, and the chosen id is kept.
 
 ### 5.2 Prices (proposal; set by hand per country and always display the store's own price string)
 
@@ -1148,7 +1151,7 @@ The installer always writes explicit rules. **Intermediate and Advanced users ge
 | Monthly | **$2.99** | ≈ $1.49 | **EGP 39.99** (~$0.77) | Hevy: $2.99 / EGP 47.99; Strong: $4.99 / EGP 97.99+ |
 | Yearly (auto-renew) | **$19.99** | ≈ $11.99 | **EGP 299.99** (~$5.78; 4.3% of the EGP 7,000 minimum wage) | Hevy: $23.99 / EGP 389.99; Strong: $29.99 |
 | Yearly prepaid (Google Play only, no auto-renew) | — | — | **EGP 299.99**; shown as a text link under Yearly | Egypt-issued cards may fail on recurring payments; carrier billing via Vodafone and e& |
-| Lifetime (non-consumable, honoured forever) | **$49.99** | ≈ $29.99 | **EGP 999.99** (~$19.27, less than one month at most gyms) | Hevy: $74.99 / EGP 3,999.99; Strong: $99.99 |
+| Lifetime (non-consumable, honoured forever) | **$49.99** | ≈ $29.99 | **EGP 2,999.99** (owner, 12 Oct; ~$58, still under Hevy's EGP 3,999.99; about 10× yearly, so Egypt is mostly a yearly market) | Hevy: $74.99 / EGP 3,999.99; Strong: $99.99 |
 | Trial | 14-day **Pro preview, no card**, started only by the user, once per account or device | same | same | No store trial at launch |
 
 - **Rule:** lifetime is never sold cheaper *in your country* within 12 months.

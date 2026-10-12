@@ -50,7 +50,7 @@ void main() {
     expect(find.text('TIME'), findsOneWidget);
     expect(find.text('REPS'), findsNothing, reason: 'a hold has no reps');
     expect(find.text('Start 0:45 hold'), findsOneWidget);
-    expect(find.text('Log without timer'), findsOneWidget);
+    expect(find.byTooltip('Log without timer'), findsOneWidget);
     expect(find.text('Add weight'), findsOneWidget, reason: 'a hold may carry weight, folded at first');
 
     await tester.tap(find.text('Start 0:45 hold'));
@@ -81,7 +81,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Hide keypad'));
     await tester.pumpAndSettle();
     expect(find.text('Start 1:30 hold'), findsOneWidget);
-    await tester.tap(find.text('Log without timer'));
+    await tester.tap(find.byTooltip('Log without timer'));
     await tester.pump();
     expect((await s.app.sessions.getAllSets()).single.durationSeconds, 90);
     s.rest.skip();

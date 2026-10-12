@@ -4,6 +4,7 @@ plugins {
     id("com.android.application")
     // START: FlutterFire Configuration
     id("com.google.gms.google-services")
+    id("com.google.firebase.crashlytics")
     // END: FlutterFire Configuration
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
@@ -35,7 +36,7 @@ android {
         // Kept as it is for now (IMPLEMENTATION.md override 6). The final id is
         // decided before the first Play upload, after which it can never
         // change: docs/plan/manual-steps.md, "P7 (rest, part 1)".
-        applicationId = "com.csen1114.workout_tracker"
+        applicationId = "com.againgym.app"
         minSdk = flutter.minSdkVersion
         // Pinned rather than flutter.targetSdkVersion, so a Flutter upgrade
         // never moves it silently: each Android version's behaviour changes

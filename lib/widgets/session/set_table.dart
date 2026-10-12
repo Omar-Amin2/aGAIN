@@ -14,6 +14,7 @@ import '../../utils/set_format.dart';
 import '../../utils/units.dart';
 import '../feature_gate.dart';
 import 'pr_chip.dart';
+import 'set_keypad.dart';
 import 'set_labels.dart';
 import '../../l10n/l10n.dart';
 
@@ -37,7 +38,6 @@ class SetRowData {
     this.entry,
     this.previous,
     this.isCurrent = false,
-    this.isEdited = false,
     this.isPr = false,
     this.repsRange,
     this.weightNote,
@@ -71,8 +71,6 @@ class SetRowData {
   /// The row the set dock shows (one on the whole screen).
   final bool isCurrent;
 
-  /// The lifter set this pending row's values.
-  final bool isEdited;
   final bool isPr;
 
   /// The rep range a pending working set aims in ("8–12"), shown under its
@@ -96,7 +94,8 @@ class SetRowData {
 /// - ✓ on any pending row logs that row's values ([onLog]); a logged ✓ does
 ///   nothing (it is not a toggle).
 /// - A value cell of a pending row makes it current ([onSelect]); on the
-///   current row or a logged row it opens the number entry ([onEdit]).
+///   current row or a logged row it opens the number entry ([onEdit]),
+///   as it does on any row while the keypad is up ([SetKeypad.isOpen]).
 /// - The SET cell opens the set-type sheet for its set ([onSetType]), while
 ///   [Feature.setTypePicker] is on.
 /// - PREVIOUS copies last time's set into the row ([onCopyPrevious]); a long
@@ -198,6 +197,13 @@ class SetTable extends StatelessWidget {
 
   /// Rows are at least this tall, so every cell is a 48 dp target.
   static const rowHeight = 48.0;
+
+  /// A value cell's number (owner, 12 Oct: "rep numbers and weight are not
+  /// showing as much"): the dock's condensed numerals at full contrast on
+  /// every row, logged or still to do, so the plan reads at a glance and
+  /// only PREVIOUS stays grey and small.
+  static TextStyle valueStyle(Color color) => AppType.numeral(valueSize, color: color);
+  static const valueSize = 22.0;
 
   /// How strongly a done row is tinted green (§7.1: 16–20%), light enough
   /// that the F letter keeps 4.5:1 on it in every palette.
@@ -504,7 +510,6 @@ class _RowLine extends StatelessWidget {
   Widget _valueCell(BuildContext context, SetField field) {
     final p = context.palette;
     final (text, spokenValue, fieldName) = _value(field);
-    final strong = row.isLogged || row.isCurrent || row.isEdited;
     final entry = row.entry;
     // A logged set's rating sits under its reps ("@8", "Hard"), or under
     // the time of a hold, so it stays in view once the effort row has moved
@@ -525,9 +530,13 @@ class _RowLine extends StatelessWidget {
         '${note == null ? '' : ', $note of the training max'}'
         '${pace == null ? '' : ', pace ${pace.replaceAll(' /', ' per ')}'}';
     final name = capitalized(row.spokenName);
+    // With the keypad up, a pending row's value moves the keypad there too.
     final VoidCallback onTap = row.isLogged || row.isCurrent
         ? () => table.onEdit(row, field)
-        : () => table.onSelect(row.key);
+        : () {
+            table.onSelect(row.key);
+            if (SetKeypad.isOpen) table.onEdit(row, field);
+          };
     final hint = row.isLogged
         ? tr('correct it')
         : row.isCurrent
@@ -555,26 +564,13 @@ class _RowLine extends StatelessWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          text,
-                          maxLines: 1,
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: row.isLogged
-                                ? FontWeight.w700
-                                : strong
-                                    ? FontWeight.w600
-                                    : FontWeight.w400,
-                            color: strong ? p.textPrimary : p.textSecondary,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
+                        Text(text, maxLines: 1, style: SetTable.valueStyle(p.textPrimary)),
                         if (under != null)
                           Text(
                             under,
                             maxLines: 1,
                             style: TextStyle(
-                              fontSize: 11.5,
+                              fontSize: 12,
                               height: 1.1,
                               fontWeight: FontWeight.w600,
                               color: p.textSecondary,

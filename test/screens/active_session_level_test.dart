@@ -526,7 +526,13 @@ void main() {
 
     testWidgets("an Intermediate's card (chip, Use) on a 360 dp phone", (tester) async {
       final semantics = tester.ensureSemantics();
-      await pumpSession(tester, size: const Size(360, 740), items: [_squatLinear], beforeStart: _squatHistory);
+      // The effort chips are 44 dp by design, rated from the start now
+      // (owner, 12 Oct); effort_picker_test holds them to that.
+      await pumpSession(tester,
+          size: const Size(360, 740),
+          prefs: {'settings.effortScale': 'off'},
+          items: [_squatLinear],
+          beforeStart: _squatHistory);
       expect(find.text('Use'), findsOneWidget);
       await check(tester, 'Intermediate');
       semantics.dispose();

@@ -9,8 +9,8 @@ import 'package:workout_tracker/firebase_options.dart';
 /// the matching Google sign-in URL scheme, fails here instead of on a phone.
 void main() {
   const projectId = 'workout-tracker-csen1114';
-  const androidAppId = '1:564199385688:android:8f873870b6c14ad58af82d';
-  const iosAppId = '1:564199385688:ios:8bc17a53a811ffe68af82d';
+  const androidAppId = '1:564199385688:android:ec87b8a89c9446578af82d';
+  const iosAppId = '1:564199385688:ios:28d7f58a2f571c8e8af82d';
 
   String read(String path) => File(path).readAsStringSync();
 

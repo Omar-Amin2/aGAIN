@@ -295,19 +295,20 @@ class SharedRoutine {
   }
 
   /// Every routine in [input]: one per [textPrefix] line of a message (a
-  /// folder's holds several), else the one [decode] reads. Throws as
-  /// [decode] does; a message with one routine cut short fails whole, so
-  /// nothing is added from half of it.
+  /// folder's holds several), else every routine its JSON holds
+  /// ([_fromJsonText]: a file's, or a chat AI's answer). Throws as [decode]
+  /// does; a message with one routine cut short fails whole, so nothing is
+  /// added from half of it.
   static List<SharedRoutine> decodeAll(String input) {
     final text = input.trim();
     final starts = [for (final m in textPrefix.allMatches(text)) m.start];
-    if (starts.length <= 1) return [decode(text)];
-    if (starts.length > maxRoutines) {
-      throw const RoutineShareException('This message holds more routines than can be added at '
-          'once. Ask for fewer.');
-    }
+    if (starts.isEmpty) return _fromJsonText(text);
+    if (starts.length > maxRoutines) throw _tooMany;
     return [for (final at in starts) decode(text.substring(at))];
   }
+
+  static const _tooMany = RoutineShareException('This message holds more routines than can be '
+      'added at once. Ask for fewer.');
 
   /// The JSON, gzipped, as unpadded base64url.
   String get _payload =>
@@ -334,24 +335,122 @@ class SharedRoutine {
         throw const RoutineShareException('The shared routine is cut short or changed. '
             'Ask for it again, or copy the whole message.');
       }
-    } else if (text.startsWith('{')) {
-      try {
-        json = jsonDecode(text);
-      } on FormatException {
-        throw const RoutineShareException('This file isn\'t a shared routine.');
-      }
     } else {
-      throw const RoutineShareException('No shared routine here. Paste the whole message, '
-          'or choose the .wtroutine file.');
+      return _fromJsonText(text).first;
     }
     return fromJson(json);
   }
 
+  /// The routines in [text] without a [textPrefix] line: JSON as a file
+  /// holds it, or as a chat AI writes it ("Ask your AI", owner 12 Oct): in
+  /// a ```json block or among other words; one routine, a list of them, or
+  /// `{"format", "version", "folder", "routines": [...]}`, whose routines
+  /// take the outer format, version, folder and weights.
+  static List<SharedRoutine> _fromJsonText(String text) {
+    final values = _jsonValues(text);
+    if (values.isEmpty) {
+      throw text.startsWith('{') || text.startsWith('[')
+          ? const RoutineShareException('This file isn\'t a shared routine.')
+          : const RoutineShareException('No shared routine here. Paste the whole message, '
+              'or choose the .wtroutine file.');
+    }
+    final routines = <Map<String, Object?>>[];
+    void collect(Object? v, Map<String, Object?> outer) {
+      if (v is List) {
+        for (final each in v) {
+          collect(each, outer);
+        }
+      } else if (v is Map<String, Object?>) {
+        if (v['routines'] case final List list) {
+          final inner = {
+            for (final k in const ['format', 'version', 'folder', 'weights'])
+              if (v.containsKey(k)) k: v[k],
+          };
+          for (final each in list) {
+            collect(each, {...outer, ...inner});
+          }
+        } else {
+          routines.add({...outer, ...v});
+        }
+      }
+    }
+
+    for (final v in values) {
+      collect(v, const {});
+    }
+    if (routines.isEmpty) throw const RoutineShareException('This isn\'t a shared routine.');
+    if (routines.length > maxRoutines) throw _tooMany;
+    return [for (final r in routines) fromJson(r)];
+  }
+
+  /// Every JSON object or list in [text]: the whole of it when it is JSON,
+  /// else each code block that is, else each balanced `{…}` or `[…]` among
+  /// other words that parses.
+  static List<Object?> _jsonValues(String text) {
+    Object? parse(String s) {
+      try {
+        final v = jsonDecode(s);
+        return v is Map || v is List ? v : null;
+      } on FormatException {
+        return null;
+      }
+    }
+
+    if (parse(text) case final whole?) return [whole];
+    final blocks = [
+      for (final m in RegExp(r'```[A-Za-z]*[ \t]*\n?([\s\S]*?)```').allMatches(text))
+        ?parse(m.group(1)!.trim()),
+    ];
+    if (blocks.isNotEmpty) return blocks;
+    final found = <Object?>[];
+    for (var i = 0; i < text.length; i++) {
+      if (text[i] != '{' && text[i] != '[') continue;
+      final end = _closing(text, i);
+      if (end == null) continue;
+      if (parse(text.substring(i, end + 1)) case final v?) {
+        found.add(v);
+        i = end;
+      }
+    }
+    return found;
+  }
+
+  /// Where the bracket at [start] closes, past any brackets inside JSON
+  /// strings; null when it never does.
+  static int? _closing(String text, int start) {
+    var depth = 0;
+    var inString = false;
+    var escaped = false;
+    for (var i = start; i < text.length; i++) {
+      final c = text[i];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (c == '\\') {
+          escaped = true;
+        } else if (c == '"') {
+          inString = false;
+        }
+      } else if (c == '"') {
+        inString = true;
+      } else if (c == '{' || c == '[') {
+        depth++;
+      } else if ((c == '}' || c == ']') && --depth == 0) {
+        return i;
+      }
+    }
+    return null;
+  }
+
+  /// Reads one routine's JSON. A routine without "format" or "version" (a
+  /// chat AI may leave them out) reads as this version's; another format is
+  /// refused.
   static SharedRoutine fromJson(Object? json) {
-    if (json is! Map<String, Object?> || json['format'] != format) {
+    if (json is! Map<String, Object?> ||
+        !(json['format'] == format || (json['format'] == null && json['exercises'] is List))) {
       throw const RoutineShareException('This isn\'t a shared routine.');
     }
-    final v = json['version'];
+    final v = json['version'] ?? version;
     if (v is! int || v < 1) throw const RoutineShareException('This shared routine is damaged.');
     if (v > version) {
       throw const RoutineShareException(
@@ -385,7 +484,19 @@ class SharedRoutine {
     return t.length > 80 ? t.substring(0, 80).trim() : t;
   }
 
-  static int? _int(Object? v) => v is num && v == v.roundToDouble() ? v.toInt() : null;
+  /// A whole number, also one a chat AI wrote as text ("8").
+  static int? _int(Object? v) => switch (v) {
+        num n when n == n.roundToDouble() => n.toInt(),
+        String s => int.tryParse(s.trim()),
+        _ => null,
+      };
+
+  /// "8-12", "8–12" or "8 to 12" as reps written as text: (8, 12).
+  static (int, int)? _range(Object? v) {
+    if (v is! String) return null;
+    final m = RegExp(r'^\s*(\d+)\s*(?:-|–|—|to)\s*(\d+)\s*$').firstMatch(v);
+    return m == null ? null : (int.parse(m.group(1)!), int.parse(m.group(2)!));
+  }
 
   /// Reads one exercise. Its name and set count are required; every other
   /// value is brought into the range a routine allows or dropped, so a
@@ -396,10 +507,6 @@ class SharedRoutine {
     }
     final name = _text(e['name']);
     final sets = _int(e['sets']);
-    final reps = _int(e['reps']);
-    if (name == null || sets == null || reps == null) {
-      throw const RoutineShareException('This shared routine is damaged.');
-    }
     final seconds = _int(e['duration_seconds']);
     final duration = seconds != null && seconds > 0
         ? math.min(seconds, ExerciseTracking.maxDurationSeconds)
@@ -408,6 +515,15 @@ class SharedRoutine {
     final distance = meters is num && meters.isFinite && meters > 0
         ? math.min(meters.toDouble(), ExerciseTracking.maxDistanceM)
         : null;
+    final range = _range(e['reps']);
+    // No reps at all is a timed or distance target's 0 (a chat AI may leave
+    // them out there).
+    final reps = _int(e['reps']) ??
+        range?.$1 ??
+        (e['reps'] == null && (duration != null || distance != null) ? 0 : null);
+    if (name == null || sets == null || reps == null) {
+      throw const RoutineShareException('This shared routine is damaged.');
+    }
     // 0 reps only for a timed or distance target (the item's metric CHECK).
     final r = reps <= 0 && (duration != null || distance != null)
         ? 0
@@ -421,7 +537,7 @@ class SharedRoutine {
           "can't plan yet. Update the app, then add it.",
           tooNew: true);
     }
-    final repsMax = _int(e['reps_max']);
+    final repsMax = _int(e['reps_max']) ?? range?.$2;
     final tm = e['training_max_kg'];
     final weight = e['weight_kg'];
     final rpe = e['rpe'];

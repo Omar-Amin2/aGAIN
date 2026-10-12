@@ -161,7 +161,8 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
   }
 
   Future<void> _pickProgram() async {
-    final picked = await pickProgram(context, level: _level, days: _days, equipment: _equipment);
+    final picked =
+        await pickProgram(context, level: _level, days: _days, equipment: _equipment, onboarding: true);
     if (picked == null || !mounted) return;
     setState(() => _program = picked);
     _fetchPictures();

@@ -63,14 +63,16 @@ class RestTimerBar extends StatelessWidget {
   const RestTimerBar({
     super.key,
     required this.state,
-    required this.onFinish,
+    this.onFinish,
     this.compact = false,
   });
 
   final RestBarState state;
 
   /// "All sets done"'s Finish: the header's.
-  final VoidCallback onFinish;
+  /// Null while the set dock shows its own "Finish workout": the panel
+  /// then only says so (owner, 12 Oct).
+  final VoidCallback? onFinish;
   final bool compact;
 
   static const minHeight = 64.0;
@@ -321,8 +323,8 @@ class _Overtime extends StatelessWidget {
 }
 
 class _WorkoutDone extends StatelessWidget {
-  const _WorkoutDone({super.key, required this.onFinish});
-  final VoidCallback onFinish;
+  const _WorkoutDone({super.key, this.onFinish});
+  final VoidCallback? onFinish;
 
   @override
   Widget build(BuildContext context) {
@@ -335,14 +337,18 @@ class _WorkoutDone extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700, fontSize: 16)),
-        Text(tr('Finish when you\'re ready.'),
+        Text(onFinish == null ? tr('Finish below when you\'re ready.') : tr('Finish when you\'re ready.'),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(color: p.textSecondary, fontSize: 12.5, height: 1.2)),
       ],
     );
     final glyph = SizedBox.square(dimension: 44, child: Icon(Icons.check_circle_rounded, color: p.success, size: 28));
-    final finish = RestBarButton(label: tr('Finish'), semanticLabel: tr('Finish workout'), onTap: onFinish, emphasized: true);
+    final onTap = onFinish;
+    if (onTap == null) {
+      return Row(children: [glyph, const SizedBox(width: AppSpacing.sm), Expanded(child: text)]);
+    }
+    final finish = RestBarButton(label: tr('Finish'), semanticLabel: tr('Finish workout'), onTap: onTap, emphasized: true);
     if (_stacked(context)) {
       return Column(
         mainAxisSize: MainAxisSize.min,

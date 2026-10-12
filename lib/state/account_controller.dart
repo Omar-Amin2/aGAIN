@@ -195,6 +195,10 @@ class AccountController extends ChangeNotifier {
   /// and syncs only while this is true, and pauses otherwise.
   bool get backupEnabled => isSignedIn && hasConsent && !cloudErasePending && !deletePending;
 
+  /// The signed-in user's ID token for the app's own server
+  /// ([AuthService.idToken]); null for a guest.
+  Future<String?> idToken() => _auth.idToken();
+
   AccountTask? get busy => _busy;
   bool get isBusy => _busy != null;
 

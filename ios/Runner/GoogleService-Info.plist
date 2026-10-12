@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
 	<key>CLIENT_ID</key>
-	<string>564199385688-2i76s7vu21jt8ooof4u19imulg5nmdks.apps.googleusercontent.com</string>
+	<string>564199385688-c78sabv14gak22dkf7pifn4p4dlsp6o3.apps.googleusercontent.com</string>
 	<key>REVERSED_CLIENT_ID</key>
-	<string>com.googleusercontent.apps.564199385688-2i76s7vu21jt8ooof4u19imulg5nmdks</string>
+	<string>com.googleusercontent.apps.564199385688-c78sabv14gak22dkf7pifn4p4dlsp6o3</string>
 	<key>ANDROID_CLIENT_ID</key>
 	<string>564199385688-km5e8gqi738576imcarl9mtm9mblej44.apps.googleusercontent.com</string>
 	<key>API_KEY</key>
@@ -15,7 +15,7 @@
 	<key>PLIST_VERSION</key>
 	<string>1</string>
 	<key>BUNDLE_ID</key>
-	<string>com.csen1114.workoutTracker</string>
+	<string>com.againgym.app</string>
 	<key>PROJECT_ID</key>
 	<string>workout-tracker-csen1114</string>
 	<key>STORAGE_BUCKET</key>
@@ -31,6 +31,6 @@
 	<key>IS_SIGNIN_ENABLED</key>
 	<true></true>
 	<key>GOOGLE_APP_ID</key>
-	<string>1:564199385688:ios:8bc17a53a811ffe68af82d</string>
+	<string>1:564199385688:ios:28d7f58a2f571c8e8af82d</string>
 </dict>
 </plist>

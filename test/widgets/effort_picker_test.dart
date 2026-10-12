@@ -59,7 +59,7 @@ void main() {
 
   testWidgets('RIR is stored as RPE 10 − RIR', (tester) async {
     final s = await pumpSession(tester, prefs: {'settings.effortScale': 'rir'});
-    expect(find.bySemanticsLabel('Reps in reserve for the next set: 2'), findsOneWidget);
+    expect(find.bySemanticsLabel('Reps in reserve for set 1: 2'), findsOneWidget, reason: 'rated before Log too');
     await logSet1(tester);
     expect(find.text('Effort · set 1'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Reps in reserve for set 1: 2'));
@@ -121,13 +121,13 @@ void main() {
   testWidgets('on a 320 dp phone every chip keeps 44 dp and the ⓘ moves up', (tester) async {
     await pumpSession(tester, size: const Size(320, 568));
     for (final r in ['6', '7', '8', '9', '10']) {
-      final size = tester.getSize(find.bySemanticsLabel('RPE for the next set: $r'));
+      final size = tester.getSize(find.bySemanticsLabel('RPE for set 1: $r'));
       expect(size.width, greaterThanOrEqualTo(44), reason: 'chip $r is $size');
       expect(size.height, greaterThanOrEqualTo(48), reason: 'chip $r is $size');
     }
     final info = find.byTooltip('What is RPE?');
     expect(tester.getSize(info).shortestSide, greaterThanOrEqualTo(48));
-    expect(tester.getCenter(info).dy, lessThan(tester.getTopLeft(find.bySemanticsLabel('RPE for the next set: 6')).dy),
+    expect(tester.getCenter(info).dy, lessThan(tester.getTopLeft(find.bySemanticsLabel('RPE for set 1: 6')).dy),
         reason: 'beside the label, above the chips');
   });
 

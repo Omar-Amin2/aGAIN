@@ -20,6 +20,7 @@ import '../theme/app_theme.dart';
 import '../utils/date_grouping.dart';
 import '../utils/units.dart';
 import '../widgets/adaptive.dart';
+import '../widgets/ask_ai_sheet.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
@@ -37,8 +38,8 @@ import '../l10n/l10n.dart';
 
 /// The Routines tab's two pages.
 enum RoutinesSection {
-  // "routine, program or folder" covers all five rows of Create: a starter
-  // plan is a program, a shared routine a routine.
+  // "routine, program or folder" covers all six rows of Create: a starter
+  // plan is a program, a shared routine or an AI's a routine.
   routines('Routines', 'Create', 'Create a routine, program or folder'),
   exercises('Exercises', 'New exercise', 'New exercise');
 
@@ -52,14 +53,15 @@ enum RoutinesSection {
   final String newTooltip;
 }
 
-enum _Create { routine, program, starterPlan, folder, shared }
+enum _Create { routine, program, starterPlan, askAi, folder, shared }
 
 /// The Routines page's one way to make anything (owner feedback, UX round
 /// 2: "the 3 dots and the plus and the new program and new routine yellow
 /// text buttons all do the same thing right? it makes me feel confused"):
 /// the header's "+" on iOS, the floating Create on Android, both opening
 /// this sheet. Each row says what it makes, so a program no longer reads
-/// as a folder: Routine, Program, Starter plan, Folder and Shared routine.
+/// as a folder: Routine, Program, Starter plan, Ask your AI (owner, 12
+/// Oct), Folder and Shared routine.
 Future<void> showCreateMenu(BuildContext context) async {
   final pick = await showAdaptiveChooser<_Create>(
     context,
@@ -85,6 +87,12 @@ Future<void> showCreateMenu(BuildContext context) async {
         icon: AppIcons.starterPlan,
       ),
       ChooserOption(
+        value: _Create.askAi,
+        label: kAskAiLabel,
+        detail: kAskAiDetail,
+        icon: AppIcons.askAi,
+      ),
+      ChooserOption(
         value: _Create.folder,
         label: tr('Folder'),
         detail: tr('Only groups routines'),
@@ -106,6 +114,8 @@ Future<void> showCreateMenu(BuildContext context) async {
       await openProgramEditor(context);
     case _Create.starterPlan:
       await choosePlan(context);
+    case _Create.askAi:
+      await showAskAi(context);
     case _Create.folder:
       await showNewFolderSheet(context);
     case _Create.shared:

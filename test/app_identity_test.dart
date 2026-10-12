@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/config/app_info.dart';
+import 'package:workout_tracker/config/sign_in_config.dart';
 import 'package:workout_tracker/services/rest_alert_service.dart';
 
 const _res = 'android/app/src/main/res';
@@ -49,6 +50,38 @@ void main() {
       if (code.contains(AppInfo.name)) found.add(f.path);
     }
     expect(found, isEmpty, reason: 'use AppInfo.name');
+  });
+
+  test('the old name is gone from the app, however it is split (renamed aGAIN, 12 Oct)', () {
+    final found = <String>[];
+    for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
+      if (!f.path.endsWith('.dart')) continue;
+      final code = f.readAsStringSync().replaceAll(RegExp(r"'\s*\n\s*'"), '').replaceAll(r'\n', ' ');
+      if (RegExp(r'Workout\s+Tracker').hasMatch(code)) found.add(f.path);
+    }
+    expect(found, isEmpty, reason: 'use AppInfo.name');
+  });
+
+  test('iOS says the app uses only exempt encryption, so uploads skip the export question', () {
+    final plist = File('ios/Runner/Info.plist').readAsStringSync();
+    expect(plist, matches(RegExp(r'<key>ITSAppUsesNonExemptEncryption</key>\s*<false/>')));
+  });
+
+  test('iOS offers Sign in with Apple next to Google (guideline 4.8)', () {
+    expect(File('ios/Runner/Runner.entitlements').readAsStringSync(), contains('com.apple.developer.applesignin'));
+    expect(SignInConfig.appleEnabled, isTrue);
+  });
+
+  test('the App Store export uploads straight to App Store Connect, signed by the team', () {
+    final plist = File('ios/ExportOptions.plist').readAsStringSync();
+    expect(plist, matches(RegExp(r'<key>method</key>\s*<string>app-store-connect</string>')));
+    expect(plist, matches(RegExp(r'<key>destination</key>\s*<string>upload</string>')));
+    expect(plist, contains('7CSS4WLJ7Y'));
+  });
+
+  test('Android applies the Crashlytics Gradle plugin, so release crashes are symbolicated', () {
+    expect(File('android/app/build.gradle.kts').readAsStringSync(), contains('id("com.google.firebase.crashlytics")'));
+    expect(File('android/settings.gradle.kts').readAsStringSync(), contains('id("com.google.firebase.crashlytics")'));
   });
 
   test('the icon art is 1024 px, and the opaque one has no alpha', () {

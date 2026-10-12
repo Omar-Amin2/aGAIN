@@ -12891,3 +12891,179 @@ the card's ⋮ "Plan set by set") and for presets of the well-known counts and r
   end, warm-ups stay) and `applyScheme` (a plan set by set goes unless the scheme makes one).
 - Tests: `reps_presets_test.dart` (6); the shared `setReps` helper goes through "Type a
   number". Shots in `docs/devices/reps/` (iPhone 17 Pro simulator, dark and light).
+
+## Clearer weights and reps; the set dock folds (owner, 12 Oct)
+
+The owner found the workout's numbers faint ("rep numbers and weight are not showing as
+much") and asked whether the bottom Log and difficulty could be folded away, since ✓ in the
+table logs too.
+
+- **Every row's weight and reps in the dock's numerals** (`SetTable.valueStyle`: Big
+  Shoulders 22, `textPrimary`), logged, current or still to do. Before, a row still to do was
+  16 pt regular in `textSecondary`, the same grey as PREVIOUS, so the plan and last time ran
+  together. Now only PREVIOUS (13.5 pt) and the small line under a value (range, % of the
+  training max, rating, pace) are grey; a logged row is told by its green and ✓, the current
+  one by its accent bar. `SetRowData.isEdited` went with the old weights (nothing else read
+  it). A running hold's TIME counts in the same numerals.
+- **⌄ / ⌃ at the end of the Log row** (`DockFoldButton`) folds the effort row and the steppers
+  away, leaving Undo, Log and ⌃; Log's second line then says what it logs ("100 kg × 5 · Back
+  Squat"; a hold's Log names its time already). Remembered as `session.compactDock`, beside the
+  plates drawing (how the screen was left, so a backup leaves it out); also in the Workout
+  settings sheet as "Compact set controls". Open by default. Folded, the dock is about 140 dp
+  shorter on a 360 × 640 phone (three more set rows). Hiding only the effort row was already
+  possible: Rate each set › Off.
+- **The fold costs Log 56 dp of width**, which a hold's row could not spare beside Undo and
+  "Log without timer": that button and Cancel became icons (⏱̸, ✕) with their full names in a
+  tooltip and for a screen reader, Undo's size, and Log's side padding went from 16 to 12.
+  "Start 0:45 hold" stays whole on a 360 dp phone up to text scale 1.3; at 2.0 it was cut
+  before this change too (open item, as is the workout header's time line on a 320 dp phone
+  at 2.0).
+- Tests: `dock_fold_test.dart` (7), a set table test for the value style; shots in
+  `docs/devices/ux3/` (iPhone 17 Pro simulator, dark and light).
+
+## Ask your AI: a chat AI plans routines, pasted in (owner, 12 Oct)
+
+The owner asked for a way for people to "connect their AI to the app to create their workouts
+instead of manually doing it", free (Hevy's API, which every Hevy AI connector uses, needs
+Hevy PRO). Chosen: both, the paste flow first; the MCP server is its own entry below.
+
+- **Routines › Create › Ask your AI** (also Settings › Data): three steps. **Copy the prompt**
+  (`AiRoutinePrompt`), paste it into any chat AI and say what you want; it asks about anything
+  missing (goal, days, time, equipment, injuries) and answers with one JSON code block in the
+  routine-share format. **Paste the answer** opens Add a shared routine on it, which shows
+  every routine (exercises on this phone or new) before Add. No account, key or server.
+- **The prompt** (about 3.4k characters) gives the format with an example (a folder, a range,
+  warm-ups, a timed hold), the rules (reps and reps_max, rest 0 or 15–900 s, holds and cardio,
+  supersets, RPE, weights left out so history fills them), the muscle and equipment values,
+  and the exercises to use by exact name, by muscle: the 10 core ones, the starter plans' 44,
+  the lifter's own and those in their routines. The whole library (866) would be ~43k
+  characters; any other name still matches when the importer is sure, else it is added as the
+  lifter's own (shown as "New exercise" before Add). It names the lifter's level and unit,
+  and asks the AI to talk in the lifter's language but keep the format.
+- **The reader is forgiving** (`SharedRoutine.decodeAll` without a `wtr1:` line): the whole
+  text as JSON, else each code block, else each balanced `{…}`/`[…]` among other words that
+  parses; one routine, a list, or `{"format", "version", "folder", "routines": [...]}` whose
+  routines take the outer format, version, folder and weights. A routine with no "format" or
+  "version" reads as this version's (another format is still refused); numbers written as
+  text ("3"), reps as "8-12" / "8–12" / "8 to 12", and a hold without reps are read.
+- Tests: `ai_routine_prompt_test.dart` (5: the list, the prompt's own example reads back, a
+  chatty three-day answer, answers without a code block, refusals), `ask_ai_test.dart` (3:
+  Create › Ask your AI end to end with a faked clipboard, nothing to paste, Settings › Data).
+
+## Connect an AI app: an MCP server of our own (owner, 12 Oct)
+
+The second half of "connect their AI to the app": a remote MCP server (Streamable HTTP), so Claude,
+ChatGPT or any MCP client reads and writes the lifter's routines directly. Free (Hevy's equivalent
+needs Hevy PRO for its API key). Built and tested, not deployed (manual-steps.md).
+
+- **Where:** a Cloud Function, `mcp` (functions/src/mcp, europe-west1), served from Hosting's origin
+  by rewrites, because OAuth discovery looks for `/.well-known/oauth-authorization-server` at the
+  issuer's root. The MCP logic is plain TypeScript over a small `Store` interface (Firestore in the
+  function, a map in tests and `npm run mcp:dev`), so it runs and is tested with Node alone.
+- **No new dependencies.** The official MCP SDK was not used: the stateless subset needed
+  (initialize, ping, tools/list, tools/call, notifications; JSON responses, no SSE, no session id,
+  which the spec allows) is about 100 lines, and the SDK brings an HTTP framework and a schema
+  library into a function that otherwise needs firebase-admin only. Protocol versions 2025-06-18,
+  2025-03-26 and 2024-11-05. TypeScript now imports `.ts` paths (rewritten to `.js` on build) and
+  allows only erasable syntax, so Node's type stripping runs the sources in tests.
+- **Sign-in is a pairing code from the app**, not a web login: the authorization page asks for the
+  8-character code from Settings › Data › Connect an AI app › Get a code, which the app gets with
+  the lifter's Firebase ID token (`POST /oauth/pair`, `AuthService.idToken`). So Apple, Google and
+  email accounts all work with no Firebase web app, and no Sign in with Apple web setup. Codes are
+  single use, 10 minutes, from 31 unambiguous characters (31⁸ ≈ 8.5 × 10¹¹).
+- **OAuth 2.1 as MCP asks:** protected-resource metadata (RFC 9728) naming the server as its own
+  authorization server (RFC 8414), dynamic client registration (RFC 7591, public clients;
+  redirects must be https, loopback http or an app scheme, never javascript:/data:/file:), PKCE
+  S256 required, access tokens of 1 hour, refresh tokens of 30 days rotated on use. Only SHA-256
+  hashes of codes and tokens are stored, in top-level `mcp_*` collections the rules let no app
+  read. Deleting the Auth user revokes them all (the `deleteUserData` trigger).
+- **It writes as one more device of the account** (device id `mcp`), to the sync contract: each
+  document stamped with a hybrid-clock `updatedAt` past the version it replaces, the server's
+  `serverUpdatedAt`, `deleted: false`, written with the fields it names merged (fields a newer
+  app wrote stay), in a transaction, and the account head's `lastWriteAt` moved so phones pull.
+  The Admin SDK skips the rules, so the code writes only under the token's `users/{uid}` and is
+  tested against the rules' `stamped` contract; `test/fixtures/mcp_routine.json` is exactly what
+  it writes, and `mcp_documents_test.dart` has the phone's own sync engine pull it: the routine
+  lands whole (folder, ranges, warm-ups, supersets), its new exercise as the lifter's own, and the
+  phone can edit it after.
+- **Backup must be on** (the head's consent given): with it off the phones have erased the cloud
+  copy and nothing may go there. Every tool and the pairing check it.
+- **Tools:** `search_exercises` (the bundled 876 and the lifter's own; plain names before the
+  library's "- With …" variants), `list_routines`, `get_routine`, `create_routine` (at the top of
+  the list; a name the app lacks becomes the lifter's own exercise, made once), `update_routine`
+  (name, folder, or the whole exercise list; items keep their ids by exercise, keeping a set plan
+  only while sets and reps are the same), `list_recent_workouts`. Values are held to the phone's
+  CHECKs as Add a shared routine holds them. **Nothing deletes**: tombstones are final, and an AI
+  deleting routines is not worth the risk.
+- **Hidden until deployed:** `McpConnect.enabled` (false) keeps the Settings row out; Omar sets it
+  after the deploy.
+- Follow-ups: a list of connected apps with a Disconnect in the app (today: tokens lapse, and
+  deleting the account revokes them); Arabic for the new strings with the l10n branch.
+
+## Free vs Pro, revised before launch (owner, 12 Oct)
+
+After the Strong/Hevy comparison (artifact "Workout Tracker vs Strong and Hevy"), the owner revised
+the free line. Nothing had launched, so no user loses anything they had; the free promise is final
+from launch on.
+
+- **Stays free:** unlimited routines and custom exercises (a 5-routine / 1-program cap was
+  considered and dropped: "unlimited routines" is the store page's lead line against Hevy's 4 and
+  Strong's 3), logging, progression, rest timer, Trends, plate math, warm-up ramp, export/import,
+  Ask your AI and Connect an AI app, and automatic cloud backup of one phone with restore onto a new
+  one.
+- **Moves to Pro (built, gated in the Pro extras phase):** the advanced programs (A1 PHUL, 5/3/1,
+  GZCLP; beginner B1–B4 and intermediate I1–I3 stay free), body measurements other than bodyweight
+  and waist, progress photos and compare.
+- **New Pro, with the planned extras (blocks, Insights+, gym profiles, looks):** live sync between
+  several devices, and progress-photo backup (the only heavy data).
+- **Why backup stays free:** about $10–15 a month for 10,000 backup users (Firestore writes and
+  storage), under 1% of their revenue at a 4% paying rate; Strong and Hevy back up for free, and
+  "lost all my workouts" is the review that hurts most. The AI connector reads the backup, so it
+  stays free with it.
+- **When Pro ends:** recorded measurements and photos stay visible and exportable; installed
+  programs carry on as routines; sync falls back to one phone.
+- **Prices:** Egypt lifetime EGP 2,999.99 (was 999.99). Yearly EGP 299.99 kept; lifetime is then
+  about 10× yearly, so Egypt sells mostly yearly (raising yearly to EGP 799–999 was offered).
+- **To do in the Pro extras phase:** update `FreePromise` and `ProFeature` copy
+  (`lib/config/pro_features.dart`), the Pro screen, the store listing and the terms; gate the three
+  moved features with `ProGate` (never inside the workout, builder, onboarding or History); a
+  one-device rule for free sync (signing in on a second phone makes it the backed-up phone, with a
+  restore).
+
+## Founders lifetime: a 3-month window (owner, 12 Oct)
+
+- Lifetime launches as a **Founders** offer for 3 months: $49.99 / EGP 2,999.99. Afterwards it
+  rises for good to about $69.99 / EGP 3,999.99 and is never sold below the founders price, so the
+  "never cheaper within 12 months" rule (roadmap §5.2) holds. This replaces roadmap §7's "skip the
+  Founding lifetime offer".
+- The window has a real end date shown in the app (no fake countdowns or "only N left").
+- It starts when **Pro goes on sale on both the App Store and Google Play**, not at the first store
+  release (the app may launch free before Pro is built), and never on one store alone.
+- Founders get every Pro feature now and later (the existing lifetime pledge) and a "Founder" badge
+  on the Pro screen and profile. Monthly and yearly have no window.
+- Note: `lib/config/pricing.dart` still has Egypt lifetime EGP 2,499.99; set it (and the founders
+  window) in the Pro extras phase.
+
+## Launch: aGAIN, com.againgym.app, and the workout fixes (owner, 12 Oct)
+
+- **Name: aGAIN** (owner's choice). Store title "aGAIN: Workout Tracker Gym Log" (30 chars;
+  "Again: Gym Workout Tracker" by Adrien Guinard has been on the App Store since 3 Sep 2026, so the
+  title must differ), Arabic "أجين: سجل تمارين الجيم". `AppInfo.name` and the launcher labels.
+- **App id: `com.againgym.app`** on both stores (owner, 12 Oct; fixed for good once uploaded).
+  New Firebase apps in project workout-tracker-csen1114: Android
+  `1:564199385688:android:ec87b8a89c9446578af82d` (debug SHA-1 added) and iOS
+  `1:564199385688:ios:28d7f58a2f571c8e8af82d`; the old `com.csen1114.*` apps are left as they are.
+  The Kotlin namespace stays `com.csen1114.workout_tracker` (only `applicationId` is the store id).
+  Document types are renamed `com.againgym.app.routine` / `.backup` (nothing published used the old).
+- **Keypad** (owner: "enable scrolling while changing rep and weight numbers", "writing weights
+  doesn't save automatically"): in the workout it is a non-modal bottom sheet, so the list scrolls
+  and a tap on any value moves it there (`SetKeypad.isOpen`); whatever closes it keeps a valid typed
+  value (dispose writes it after the frame).
+- **Finish** (owner: "should finish be instead of log set 4 at the end?"): once
+  `workoutComplete`, the dock's Log becomes "Finish workout" and the rest bar's "All sets done" panel
+  drops its own Finish while the dock shows. A set still to do keeps "Log set N".
+- **Effort before Log** (owner: "why is setting RPE after and not while logging the set"): the
+  effort row rates the set about to be logged (`ratePending`, one pick per exercise for the row it
+  names) and Log takes it; for the Undo window after a log it rates that set, so "log, then rate"
+  never lands on the next set by mistake; with nothing left to log it rates the last set. An undone
+  set's rating comes back with its values.

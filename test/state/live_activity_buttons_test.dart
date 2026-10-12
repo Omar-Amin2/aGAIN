@@ -86,7 +86,7 @@ void main() {
       expect(card.skipTarget, isNull, reason: 'no rest to skip');
       expect(
         (card.savedHeadline, card.savedDetail),
-        ('Set saved', "It's logged when you open Workout Tracker, with your next rest."),
+        ('Set saved', "It's logged when you open aGAIN, with your next rest."),
       );
 
       await tester.tap(find.text('Log set 1'));
@@ -967,7 +967,7 @@ WorkoutCard _leftCard(String session, {required int generation, DateTime? endsAt
       skipTarget: RestActionTarget(sessionId: session, generation: generation + 1),
       canComplete: true,
       savedHeadline: 'Set saved',
-      savedDetail: "It's logged when you open Workout Tracker, with your next rest.",
+      savedDetail: "It's logged when you open aGAIN, with your next rest.",
     );
 
 RestTimerController _restOf(WidgetTester tester) {

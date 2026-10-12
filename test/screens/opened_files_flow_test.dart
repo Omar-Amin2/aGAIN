@@ -182,7 +182,7 @@ void main() {
     }
 
     await expectSaid(files.at('photo.jpg', [0xff, 0xd8, 0xff, 0xe0]),
-        'Workout Tracker opens shared routines (.wtroutine) and backups (.wtbackup). photo.jpg is neither.');
+        'aGAIN opens shared routines (.wtroutine) and backups (.wtbackup). photo.jpg is neither.');
     await expectSaid(const OpenedFile(name: 'huge.wtbackup', error: OpenedFileError.tooLarge),
         'huge.wtbackup is too big to open.');
     await expectSaid(const OpenedFile(name: 'a.wtroutine', error: OpenedFileError.unreadable),

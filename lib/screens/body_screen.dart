@@ -102,7 +102,7 @@ class _BodyScreenState extends State<BodyScreen> {
                     EmptyState(
                       icon: AppIcons.measures,
                       title: tr('No measurements yet'),
-                      message: tr('Log your body weight to chart it here, and your body fat, waist, chest, arms and more when you measure them. Every measurement is free.'),
+                      message: tr('Log your body weight to chart it here, and your body fat, waist, chest, arms and more when you measure them. Body weight and waist are free; the rest are Pro, free for now.'),
                       // The bar's + is small on iOS; Android has the button.
                       actionLabel: ios ? tr('Log measurement') : null,
                       onAction: ios ? _log : null,

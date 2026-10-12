@@ -74,8 +74,17 @@ class DockSurface extends StatelessWidget {
 /// ("−20") and reps; a time (±5 s) for a hold, whose Log row becomes
 /// "Start 0:45 hold" ([HoldActions]); a distance and a time, with the pace,
 /// for a run.
+///
+/// Once every planned set is in ([ActiveSessionController.workoutComplete]),
+/// Log becomes "Finish workout" ([onFinish]) and the steppers step aside:
+/// an extra set is the table's "Add set" (owner, 12 Oct).
 class SetDock extends StatelessWidget {
-  const SetDock({super.key});
+  const SetDock({super.key, this.onFinish});
+
+  /// The header's Finish; null leaves Log as it is.
+  final VoidCallback? onFinish;
+
+  static const finishLabel = 'Finish workout';
 
   /// A run's time step: a minute. A hold's: 5 s.
   static const cardioTimeStep = 60;
@@ -88,6 +97,7 @@ class SetDock extends StatelessWidget {
     if (e == null) return const SizedBox.shrink();
     final ex = context.watch<LibraryStore>().find(e.exercise.id) ?? e.exercise;
     final settingsUnit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final compact = context.select<SettingsController, bool>((s) => s.compactDock);
     final unit = ex.unitOverride ?? settingsUnit;
     final tracking = ex.tracking;
     final row = c.currentRowOf(e, exercise: ex);
@@ -216,24 +226,78 @@ class SetDock extends StatelessWidget {
       ExerciseTracking.cardio => (distanceStepper(), timeStepper()),
     };
 
+    final fold = DockFoldButton(
+      compact: compact,
+      onPressed: () => context.read<SettingsController>().setCompactDock(!compact),
+    );
+    // Folded, Log says what it will log: the steppers that showed it are
+    // away (a hold's Log already names its time).
+    final summary = compact && tracking != ExerciseTracking.duration
+        ? setSummary(
+            SetEntry(
+              id: '',
+              sessionId: '',
+              exerciseId: ex.id,
+              actualReps: tracking.usesReps ? r : 0,
+              actualWeight: w,
+              setNumber: row.setNumber,
+              durationSeconds: tracking.usesDuration ? values.seconds : null,
+              distanceM: tracking.usesDistance ? values.metres : null,
+            ),
+            ex,
+            unit)
+        : null;
+
+    final finish = onFinish;
+    if (finish != null && c.workoutComplete) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!compact) ...[const EffortRow(), const SizedBox(height: 6)],
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _UndoSlot(),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: LogSetButton(
+                    label: finishLabel,
+                    exercise: 'Every set is logged',
+                    icon: Icons.flag_rounded,
+                    onPressed: finish,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                fold,
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const EffortRow(),
-        const SizedBox(height: AppSpacing.xs),
-        Row(
-          children: [
-            Expanded(child: first),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(child: second),
-          ],
-        ),
-        const SizedBox(height: 6),
-        // Undo keeps its place before the first log too (disabled), so Log
-        // never moves or changes width.
+        if (!compact) ...[
+          const EffortRow(),
+          const SizedBox(height: AppSpacing.xs),
+          Row(
+            children: [
+              Expanded(child: first),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(child: second),
+            ],
+          ),
+          const SizedBox(height: 6),
+        ],
+        // Undo keeps its place before the first log too (disabled), and
+        // the fold its own, so Log never moves or changes width.
         if (tracking == ExerciseTracking.duration)
-          HoldActions(item: e, rowName: name, targetSeconds: values.seconds, undo: const _UndoSlot())
+          HoldActions(item: e, rowName: name, targetSeconds: values.seconds, undo: const _UndoSlot(), fold: fold)
         else
           IntrinsicHeight(
             child: Row(
@@ -244,10 +308,12 @@ class SetDock extends StatelessWidget {
                 Expanded(
                   child: LogSetButton(
                     label: tr('Log {0}', [name]),
-                    exercise: e.exercise.displayName,
+                    exercise: summary == null ? e.exercise.displayName : '$summary · ${e.exercise.displayName}',
                     onPressed: () => logSet(context, e),
                   ),
                 ),
+                const SizedBox(width: AppSpacing.sm),
+                fold,
               ],
             ),
           ),
@@ -348,6 +414,57 @@ class _UndoSlotState extends State<_UndoSlot> {
     return UndoLogButton(
       setName: last == null ? null : _undoName(c, last),
       onPressed: last == null ? null : () => undoLastLog(context),
+    );
+  }
+}
+
+/// The dock's ⌄ / ⌃ (owner, 12 Oct): folds the effort row and the
+/// steppers away, leaving the Log row, or opens them again
+/// ([SettingsController.compactDock], remembered). At the Log row's end in
+/// both states, as tall as Log, so it is always in the same place.
+class DockFoldButton extends StatelessWidget {
+  const DockFoldButton({super.key, required this.compact, required this.onPressed});
+
+  /// Folded: the button opens the dock.
+  final bool compact;
+  final VoidCallback onPressed;
+
+  static const width = 48.0;
+  static const foldLabel = 'Hide steppers and effort';
+  static const openLabel = 'Show steppers and effort';
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final label = compact ? openLabel : foldLabel;
+    final br = BorderRadius.circular(AppRadii.md);
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        label: label,
+        onTap: onPressed,
+        excludeSemantics: true,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: br,
+            onTap: onPressed,
+            child: Container(
+              width: width,
+              constraints: const BoxConstraints(minHeight: LogSetButton.height),
+              decoration: BoxDecoration(
+                color: p.glassFill,
+                borderRadius: br,
+                border: Border.all(color: p.controlBorder),
+              ),
+              child: Icon(compact ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
+                  color: p.textPrimary),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -455,7 +572,7 @@ class LogSetButton extends StatelessWidget {
             onTap: onPressed,
             splashColor: p.onPrimary.withValues(alpha: 0.2),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [

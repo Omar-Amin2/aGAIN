@@ -1,6 +1,4 @@
-# Delete your Workout Tracker account
-
-_Draft for legal review (P9, p9d). Replace `CONTACT_EMAIL` before publishing (manual-steps.md)._
+# Delete your aGAIN account
 
 You only have an account if you turned on backup. Without one, everything is on your phone:
 uninstalling the app (or Settings › Erase all data) removes it.
@@ -16,9 +14,18 @@ workouts on this phone stay or are erased too.
 
 ## Without the app
 
-Email **CONTACT_EMAIL** from the address of your account (or say which Google or Apple account
+Email **againapp.support@gmail.com** from the address of your account (or say which Google or Apple account
 you signed in with) and ask for your account to be deleted. We delete it within 30 days and
 reply when it is done.
+
+## Delete some data and keep the account
+
+- **Body measurements:** turn off "Include body measurements" in Settings › Back up & sync. They
+  are erased from your account at once.
+- **Everything in the cloud:** turn backup off in Settings › Back up & sync and choose to erase the
+  cloud copy. Your account stays, empty, and your workouts stay on the phone.
+- **AI apps:** deleting your account disconnects them. To disconnect one without that, remove the
+  connector in the AI app.
 
 ## What is kept
 

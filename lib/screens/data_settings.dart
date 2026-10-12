@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../config/app_info.dart';
 import '../db/repositories/session_repository.dart';
 import '../services/backup/backup_service.dart';
+import '../services/cloud/mcp_pairing.dart';
 import '../services/routine_share.dart';
 import '../services/data_eraser.dart';
 import '../services/export/csv_export_service.dart';
@@ -24,7 +25,10 @@ import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/layout.dart';
 import '../utils/units.dart';
+import '../widgets/adaptive.dart';
+import '../widgets/ask_ai_sheet.dart';
 import '../widgets/buttons.dart';
+import '../widgets/connect_ai_sheet.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/routine_share_sheets.dart';
@@ -94,6 +98,22 @@ class DataSettingsSection extends StatelessWidget {
                       style: sub(p.textSecondary)),
                   onTap: () => showAddSharedRoutine(context),
                 ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(AppIcons.askAi),
+                  title: const Text(kAskAiLabel),
+                  subtitle: Text(kAskAiDetail, style: sub(p.textSecondary)),
+                  onTap: () => showAskAi(context),
+                ),
+                if (McpConnect.enabled)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.hub_outlined),
+                    title: const Text(kConnectAiLabel),
+                    subtitle: Text(kConnectAiDetail, style: sub(p.textSecondary)),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => showConnectAi(context),
+                  ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.restore_from_trash_outlined),

@@ -3,7 +3,7 @@
 // install with the demo data (Alex Demo, Intermediate, who has said yes to
 // suggestions on their own routines):
 //
-//   xcrun simctl uninstall <device> com.csen1114.workoutTracker
+//   xcrun simctl uninstall <device> com.againgym.app
 //   flutter test integration_test/p5b_flow_test.dart \
 //     --dart-define=DEMO_DATA=true -d <device>
 //

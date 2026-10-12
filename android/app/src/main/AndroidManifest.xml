@@ -9,7 +9,7 @@
     <!-- Auto Backup copies the lifter's data, not caches or ids: see
          res/xml/data_extraction_rules.xml. -->
     <application
-        android:label="Workout Tracker"
+        android:label="aGAIN"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:enableOnBackInvokedCallback="true"

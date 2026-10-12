@@ -7,17 +7,25 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:564199385688:android:8f873870b6c14ad58af82d",
+        "mobilesdk_app_id": "1:564199385688:android:ec87b8a89c9446578af82d",
         "android_client_info": {
-          "package_name": "com.csen1114.workout_tracker"
+          "package_name": "com.againgym.app"
         }
       },
       "oauth_client": [
         {
-          "client_id": "564199385688-km5e8gqi738576imcarl9mtm9mblej44.apps.googleusercontent.com",
+          "client_id": "564199385688-7v173op0hcqlqmrsmefan4omp5agimr1.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
-            "package_name": "com.csen1114.workout_tracker",
+            "package_name": "com.againgym.app",
+            "certificate_hash": "9e02025dc9653767881615c2b02babbdf4e72cd8"
+          }
+        },
+        {
+          "client_id": "564199385688-mv71o0n15jb1so0i4s3fmmgjddn0qkgc.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.againgym.app",
             "certificate_hash": "0daa13f7c58f4a1695a2650303d8c79def6654f7"
           }
         },
