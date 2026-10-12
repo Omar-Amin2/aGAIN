@@ -2400,3 +2400,17 @@ backstop):
   team, SKU againgym-ios, bundle `com.againgym.app`; bundle ids registered through the API key:
   `26N4GWA245` app, `T5MRA75R8D` RestTimerLive). Google Play app `4972517986851638927` on the personal
   account (Omar Ahmed Fawzy), free; Play confirms a closed test is required before production.
+
+## Launch, 13 Oct: what is left for Omar
+
+- [ ] `firebase deploy --only functions,hosting -P workout-tracker-csen1114` (Blaze is on since 13 Oct).
+  Publishes againgym.web.app and the old workout-tracker-csen1114.web.app (same pages), the AI
+  connector (`mcp`) and `deleteUserData`. Then `curl -i -X POST https://againgym.web.app/mcp` → 401.
+- [ ] Firebase console → Authentication → Sign-in method → Apple → Enable (iOS only, no Services ID).
+- [ ] Firebase → Project settings → General: display name and public-facing name "aGAIN".
+- [ ] `~/.shorebird/bin/shorebird login`, then Claude runs `shorebird init` and the 1.0.0 (2) releases.
+- [ ] Play → App content → Content ratings (accepts IARC's terms).
+- [ ] App Store Connect → App Privacy → Publish (filled 13 Oct; the button attests the answers).
+- [ ] App Review contact (name, phone, email) and the copyright line.
+- [ ] New icon, then screenshots (Play phone, App Store 6.9") and Play's 1024×500 feature graphic.
+- [ ] Play closed test: 12 testers opted in for 14 days, then apply for production.
