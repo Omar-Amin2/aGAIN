@@ -12,6 +12,7 @@ import '../theme/app_theme.dart';
 import 'buttons.dart';
 import 'common.dart';
 import 'routine_share_sheets.dart';
+import '../l10n/l10n.dart';
 
 /// "Ask your AI" (Routines › Create, Settings › Data): any chat AI plans
 /// the routines ([AiRoutinePrompt]) and its answer is pasted back into Add
@@ -54,7 +55,7 @@ class _AskAiSheetState extends State<_AskAiSheet> {
       _copied = true;
       _error = null;
     });
-    showSnack(context, 'Copied. Paste it into your AI chat.');
+    showSnack(context, tr('Copied. Paste it into your AI chat.'));
   }
 
   /// Closes this sheet with the answer, which [showAskAi] opens Add a
@@ -64,7 +65,7 @@ class _AskAiSheetState extends State<_AskAiSheet> {
     if (!mounted) return;
     final text = data?.text ?? '';
     if (text.trim().isEmpty) {
-      setState(() => _error = 'Nothing to paste. Copy the AI\'s whole answer first.');
+      setState(() => _error = tr('Nothing to paste. Copy the AI\'s whole answer first.'));
       return;
     }
     Navigator.pop(context, text);
@@ -107,17 +108,13 @@ class _AskAiSheetState extends State<_AskAiSheet> {
           children: [
             Text(kAskAiLabel, style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text('Let ChatGPT, Claude, Gemini or another chat AI plan your routines. Free, with '
-                'nothing to sign up for here.', style: context.secondaryText),
+            Text(tr('Let ChatGPT, Claude, Gemini or another chat AI plan your routines. Free, with nothing to sign up for here.'), style: context.secondaryText),
             const SizedBox(height: AppSpacing.lg),
-            step(1, 'Copy the prompt', 'It tells the AI how to write routines this app reads, '
-                'and which exercises you have.'),
-            step(2, 'Paste it into your AI chat', 'Say what you want: your goal, days a week, '
-                'equipment. It asks about anything missing.'),
-            step(3, 'Copy its whole answer', 'Come back and paste it. You see every routine '
-                'before anything is added.'),
+            step(1, tr('Copy the prompt'), tr('It tells the AI how to write routines this app reads, and which exercises you have.')),
+            step(2, tr('Paste it into your AI chat'), tr('Say what you want: your goal, days a week, equipment. It asks about anything missing.')),
+            step(3, tr('Copy its whole answer'), tr('Come back and paste it. You see every routine before anything is added.')),
             GlassButton(
-              label: _copied ? 'Copy the prompt again' : 'Copy the prompt',
+              label: _copied ? tr('Copy the prompt again') : tr('Copy the prompt'),
               icon: _copied ? Icons.check_rounded : Icons.copy_rounded,
               expand: true,
               onPressed: _copy,
@@ -128,7 +125,7 @@ class _AskAiSheetState extends State<_AskAiSheet> {
             ],
             const SizedBox(height: AppSpacing.md),
             PrimaryButton(
-              label: 'Paste the answer',
+              label: tr('Paste the answer'),
               icon: Icons.content_paste_rounded,
               onPressed: _paste,
             ),

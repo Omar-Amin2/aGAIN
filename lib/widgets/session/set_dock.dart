@@ -264,7 +264,7 @@ class SetDock extends StatelessWidget {
                 Expanded(
                   child: LogSetButton(
                     label: finishLabel,
-                    exercise: 'Every set is logged',
+                    exercise: tr('Every set is logged'),
                     icon: Icons.flag_rounded,
                     onPressed: finish,
                   ),

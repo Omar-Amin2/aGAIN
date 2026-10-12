@@ -174,7 +174,7 @@ class EarlyAccessBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: 'Pro, ${EarlyAccess.badge.toLowerCase()}',
+    label: tr('Pro, {0}', [EarlyAccess.badge.toLowerCase()]),
     excludeSemantics: true,
     // Wraps at large text rather than running off a narrow row.
     child: Wrap(

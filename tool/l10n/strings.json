@@ -30,15 +30,9 @@
     " · {0} so far": [
       "lib/widgets/workout_bar.dart:611"
     ],
-    "\"baseUrl\" must be an https address: {0}": [
-      "lib/services/demo_media.dart:369"
-    ],
     "\"{0}\" holds the routines in no folder. Pick another name.": [
       "lib/services/routine_sections.dart:206",
       "lib/services/routine_sections.dart:234"
-    ],
-    "\"{0}\" is not text": [
-      "lib/services/demo_media.dart:291"
     ],
     "'{0}' was updated from your other phone.": [
       "lib/widgets/sync_widgets.dart:145"
@@ -60,22 +54,22 @@
       "lib/widgets/session/set_labels.dart:110"
     ],
     "/ month": [
-      "lib/screens/pro_screen.dart:638"
+      "lib/screens/pro_screen.dart:645"
     ],
     "/ year": [
-      "lib/screens/pro_screen.dart:633"
+      "lib/screens/pro_screen.dart:640"
     ],
     "1 entry": [
       "lib/screens/body_screen.dart:325"
     ],
     "1 minute": [
-      "lib/widgets/session/set_keypad.dart:405"
+      "lib/widgets/session/set_keypad.dart:459"
     ],
     "1 rep": [
-      "lib/widgets/session/set_keypad.dart:404"
+      "lib/widgets/session/set_keypad.dart:458"
     ],
     "12 months, paid once": [
-      "lib/screens/pro_screen.dart:639"
+      "lib/screens/pro_screen.dart:646"
     ],
     "2 photos picked": [
       "lib/screens/progress_photos_screen.dart:169"
@@ -93,7 +87,7 @@
       "lib/widgets/session/past_workout_finish_sheet.dart:115"
     ],
     "5 seconds": [
-      "lib/widgets/session/set_keypad.dart:405"
+      "lib/widgets/session/set_keypad.dart:459"
     ],
     "5/3/1 {0} Bench": [
       "lib/data/starter_programs.dart:171"
@@ -108,25 +102,25 @@
       "lib/data/starter_programs.dart:166"
     ],
     "<1 MB": [
-      "lib/screens/onboarding/plan_preview_page.dart:531"
+      "lib/screens/onboarding/plan_preview_page.dart:532"
     ],
     "A change on this phone hasn't backed up yet, so nothing was removed. Try again.": [
       "lib/screens/account_screen.dart:876"
     ],
     "A distance can be 1,000 km at most.": [
-      "lib/state/active_session_controller.dart:2422"
+      "lib/state/active_session_controller.dart:2427"
     ],
     "A free 14-day preview opens when the first Pro feature ships.": [
-      "lib/screens/pro_screen.dart:362"
+      "lib/screens/pro_screen.dart:369"
     ],
     "A hold can be 3 hours at most.": [
-      "lib/state/active_session_controller.dart:2419"
+      "lib/state/active_session_controller.dart:2424"
     ],
     "A new folder.": [
-      "lib/widgets/routine_share_sheets.dart:679"
+      "lib/widgets/routine_share_sheets.dart:685"
     ],
     "A notification when your rest ends, even with the phone locked.": [
-      "lib/screens/onboarding/plan_preview_page.dart:329"
+      "lib/screens/onboarding/plan_preview_page.dart:330"
     ],
     "A one-line cue and \"More tips\" on each exercise in a workout": [
       "lib/models/feature.dart:68"
@@ -138,16 +132,16 @@
       "lib/widgets/routine_builder/rep_range.dart:93"
     ],
     "A ready-made program to begin with": [
-      "lib/screens/routines_screen.dart:84"
+      "lib/screens/routines_screen.dart:86"
     ],
     "A routine is here twice after joining your account. Remove the copy?": [
       "lib/widgets/sync_widgets.dart:159"
     ],
     "A time can be 24 hours at most.": [
-      "lib/state/active_session_controller.dart:2423"
+      "lib/state/active_session_controller.dart:2428"
     ],
     "About & licences": [
-      "lib/widgets/main_drawer.dart:148"
+      "lib/widgets/main_drawer.dart:150"
     ],
     "About the rep range for {0}": [
       "lib/widgets/routine_builder/routine_exercise_card.dart:1081"
@@ -157,7 +151,7 @@
       "lib/widgets/session/set_type_sheet.dart:218"
     ],
     "About {0} a month. Renews every year.": [
-      "lib/screens/pro_screen.dart:635"
+      "lib/screens/pro_screen.dart:642"
     ],
     "Above range": [
       "lib/screens/trends_screen.dart:1204"
@@ -185,15 +179,15 @@
       "lib/widgets/session/exercise_notes_sheet.dart:147"
     ],
     "Add a routine": [
-      "lib/screens/routines_screen.dart:930",
-      "lib/screens/routines_screen.dart:1132"
+      "lib/screens/routines_screen.dart:940",
+      "lib/screens/routines_screen.dart:1142"
     ],
     "Add a routine to {0}": [
-      "lib/screens/routines_screen.dart:910"
+      "lib/screens/routines_screen.dart:920"
     ],
     "Add a shared routine": [
-      "lib/screens/data_settings.dart:92",
-      "lib/widgets/routine_share_sheets.dart:599"
+      "lib/screens/data_settings.dart:96",
+      "lib/widgets/routine_share_sheets.dart:605"
     ],
     "Add at least one day.": [
       "lib/screens/program_editor_screen.dart:189"
@@ -206,16 +200,16 @@
     ],
     "Add exercise": [
       "lib/screens/active_session_screen.dart:755",
-      "lib/screens/active_session_screen.dart:1123",
-      "lib/screens/active_session_screen.dart:1182",
-      "lib/screens/active_session_screen.dart:1227"
+      "lib/screens/active_session_screen.dart:1127",
+      "lib/screens/active_session_screen.dart:1186",
+      "lib/screens/active_session_screen.dart:1231"
     ],
     "Add exercise below": [
       "lib/widgets/session/exercise_menu.dart:81"
     ],
     "Add exercises": [
       "lib/screens/exercise_library_screen.dart:131",
-      "lib/screens/routines_screen.dart:1319",
+      "lib/screens/routines_screen.dart:1329",
       "lib/screens/routine_builder_screen.dart:705",
       "lib/screens/routine_builder_screen.dart:743"
     ],
@@ -246,7 +240,7 @@
       "lib/widgets/suggestion_chip.dart:424"
     ],
     "Add routine": [
-      "lib/widgets/routine_share_sheets.dart:687"
+      "lib/widgets/routine_share_sheets.dart:693"
     ],
     "Add routines": [
       "lib/screens/program_editor_screen.dart:521",
@@ -254,38 +248,38 @@
     ],
     "Add set": [
       "lib/widgets/routine_builder/routine_exercise_card.dart:1496",
-      "lib/widgets/session/exercise_card.dart:1074"
+      "lib/widgets/session/exercise_card.dart:1073"
     ],
     "Add set to {0}": [
       "lib/widgets/routine_builder/routine_exercise_card.dart:1473",
-      "lib/widgets/session/exercise_card.dart:1051"
+      "lib/widgets/session/exercise_card.dart:1050"
     ],
     "Add the backup to this phone?": [
       "lib/screens/backup_screen.dart:237"
     ],
     "Add the exercises you did. It's saved on {0} when you finish.": [
-      "lib/screens/active_session_screen.dart:1121"
+      "lib/screens/active_session_screen.dart:1125"
     ],
     "Add the exercises you're doing as you go.": [
-      "lib/screens/active_session_screen.dart:1120"
+      "lib/screens/active_session_screen.dart:1124"
     ],
     "Add to superset": [
       "lib/widgets/routine_builder/routine_exercise_card.dart:147",
-      "lib/widgets/session/exercise_card.dart:181"
+      "lib/widgets/session/exercise_card.dart:180"
     ],
     "Add to {0}": [
       "lib/screens/routine_builder_screen.dart:435",
       "lib/widgets/routine_builder/routine_exercise_card.dart:147",
       "lib/widgets/routine_folder_sheets.dart:432",
-      "lib/widgets/session/exercise_card.dart:182",
+      "lib/widgets/session/exercise_card.dart:181",
       "lib/widgets/session/session_actions.dart:210"
     ],
     "Add warm-up sets": [
       "lib/widgets/session/exercise_menu.dart:75"
     ],
     "Add weight": [
-      "lib/widgets/session/set_dock.dart:271",
-      "lib/widgets/session/set_dock.dart:292"
+      "lib/widgets/session/set_dock.dart:337",
+      "lib/widgets/session/set_dock.dart:358"
     ],
     "Add weight to T1 and T2 when you hit every set; the \"+\" sets show how much is left in the tank.": [
       "lib/data/starter_programs.dart:527"
@@ -293,7 +287,7 @@
     "Add {0}": [
       "lib/screens/program_editor_screen.dart:720",
       "lib/screens/import/workout_import_screen.dart:607",
-      "lib/widgets/routine_share_sheets.dart:687"
+      "lib/widgets/routine_share_sheets.dart:693"
     ],
     "Add {0} exercise{1}": [
       "lib/screens/exercise_library_screen.dart:118"
@@ -308,10 +302,10 @@
       "lib/models/exercise_tracking.dart:75",
       "lib/screens/exercise_library_view.dart:866",
       "lib/screens/exercise_library_view.dart:964",
-      "lib/widgets/session/set_dock.dart:125"
+      "lib/widgets/session/set_dock.dart:135"
     ],
     "Added ({0})": [
-      "lib/widgets/session/set_keypad.dart:352"
+      "lib/widgets/session/set_keypad.dart:406"
     ],
     "Added weight": [
       "lib/services/stats/exercise_stats.dart:88"
@@ -323,16 +317,16 @@
       "lib/screens/backup_screen.dart:312"
     ],
     "Added {0} of {1}. Couldn't add {2}.": [
-      "lib/widgets/routine_share_sheets.dart:554"
+      "lib/widgets/routine_share_sheets.dart:560"
     ],
     "Added {0} to your routines.": [
-      "lib/widgets/routine_share_sheets.dart:578"
+      "lib/widgets/routine_share_sheets.dart:584"
     ],
     "Added {0} to {1}.": [
-      "lib/widgets/routine_share_sheets.dart:578"
+      "lib/widgets/routine_share_sheets.dart:584"
     ],
     "Added {0}, but couldn't put {1} in {2}.": [
-      "lib/widgets/routine_share_sheets.dart:576"
+      "lib/widgets/routine_share_sheets.dart:582"
     ],
     "Adds reps up to the top of the range, then weight.": [
       "lib/widgets/routine_builder/progression_sheet.dart:30"
@@ -388,7 +382,7 @@
     ],
     "Alert when rest ends": [
       "lib/widgets/rest_timer_settings.dart:373",
-      "lib/widgets/session/workout_settings_sheet.dart:93"
+      "lib/widgets/session/workout_settings_sheet.dart:99"
     ],
     "All ({0})": [
       "lib/screens/import/workout_import_screen.dart:394"
@@ -406,7 +400,7 @@
     ],
     "All sets done": [
       "lib/services/rest_alert_service.dart:107",
-      "lib/widgets/rest_timer_bar.dart:334"
+      "lib/widgets/rest_timer_bar.dart:336"
     ],
     "All sets logged in this session will be deleted.": [
       "lib/screens/active_session_screen.dart:480"
@@ -429,7 +423,7 @@
       "lib/widgets/rest_alert_cards.dart:395"
     ],
     "Almost erased": [
-      "lib/screens/data_settings.dart:287"
+      "lib/screens/data_settings.dart:307"
     ],
     "Almost restored": [
       "lib/screens/backup_screen.dart:56"
@@ -440,17 +434,20 @@
     "Also erase workouts from this phone": [
       "lib/screens/account_screen.dart:1527"
     ],
+    "Also in Pro: live sync between several phones and progress-photo backup, and later an AI coach with a monthly allowance (lifetime included).": [
+      "lib/screens/pro_screen.dart:211"
+    ],
     "Also reads this app's own full CSV export. Importing a file again only adds what's new.": [
       "lib/screens/import/workout_import_screen.dart:221"
     ],
     "Also start {0}": [
       "lib/screens/training_settings_screen.dart:763"
     ],
-    "An account with this email already exists. Sign in instead.": [
-      "lib/state/account_controller.dart:747"
+    "An AI app that takes connectors (MCP), such as Claude or ChatGPT, can see your routines and recent workouts and make or change routines for you. It can't delete anything. Free.": [
+      "lib/widgets/connect_ai_sheet.dart:94"
     ],
-    "An entry has no exercise id": [
-      "lib/services/demo_media.dart:306"
+    "An account with this email already exists. Sign in instead.": [
+      "lib/state/account_controller.dart:751"
     ],
     "Another file": [
       "lib/screens/backup_screen.dart:702"
@@ -462,7 +459,7 @@
       "lib/screens/settings_screen.dart:110"
     ],
     "Apple": [
-      "lib/state/account_controller.dart:707",
+      "lib/state/account_controller.dart:711",
       "lib/screens/account_screen.dart:1305"
     ],
     "Apple Health": [
@@ -485,10 +482,10 @@
       "lib/widgets/routine_builder/routine_rest.dart:257"
     ],
     "As a file": [
-      "lib/widgets/routine_share_sheets.dart:178"
+      "lib/widgets/routine_share_sheets.dart:179"
     ],
     "As files": [
-      "lib/widgets/routine_share_sheets.dart:365"
+      "lib/widgets/routine_share_sheets.dart:366"
     ],
     "As in {0} ({1})": [
       "lib/widgets/session/rest_sheet.dart:61",
@@ -497,12 +494,15 @@
     "As many as possible": [
       "lib/widgets/session/set_type_sheet.dart:112"
     ],
+    "Ask it to plan your routines. They show here after the next sync.": [
+      "lib/widgets/connect_ai_sheet.dart:144"
+    ],
     "Assistance": [
       "lib/models/exercise_tracking.dart:76",
-      "lib/widgets/session/set_dock.dart:123"
+      "lib/widgets/session/set_dock.dart:133"
     ],
     "Assistance ({0})": [
-      "lib/widgets/session/set_keypad.dart:350"
+      "lib/widgets/session/set_keypad.dart:404"
     ],
     "Assisted reps": [
       "lib/models/exercise_tracking.dart:57"
@@ -511,11 +511,11 @@
       "lib/widgets/routine_builder/rep_range.dart:228"
     ],
     "At least 1 rep": [
-      "lib/widgets/session/set_keypad.dart:231"
+      "lib/widgets/session/set_keypad.dart:291"
     ],
     "At least 1 second": [
       "lib/widgets/session_tile.dart:580",
-      "lib/widgets/session/set_keypad.dart:235"
+      "lib/widgets/session/set_keypad.dart:295"
     ],
     "At least 6 characters": [
       "lib/utils/validators.dart:62"
@@ -529,22 +529,22 @@
       "lib/screens/account_screen.dart:535"
     ],
     "At most 1,000 km": [
-      "lib/widgets/session/set_keypad.dart:240"
+      "lib/widgets/session/set_keypad.dart:300"
     ],
     "At most 24 hours": [
-      "lib/widgets/session/set_keypad.dart:236"
+      "lib/widgets/session/set_keypad.dart:296"
     ],
     "At most 3 hours": [
-      "lib/widgets/session/set_keypad.dart:236"
+      "lib/widgets/session/set_keypad.dart:296"
     ],
     "At most {0}": [
       "lib/utils/validators.dart:32"
     ],
     "At most {0} reps": [
-      "lib/widgets/session/set_keypad.dart:232"
+      "lib/widgets/session/set_keypad.dart:292"
     ],
     "At most {0} reps.": [
-      "lib/state/active_session_controller.dart:2416"
+      "lib/state/active_session_controller.dart:2421"
     ],
     "At most {0} sets.": [
       "lib/state/routine_item_draft.dart:381"
@@ -562,7 +562,7 @@
       "lib/widgets/muscle_map.dart:89"
     ],
     "Back to my own log": [
-      "lib/screens/onboarding/plan_preview_page.dart:372"
+      "lib/screens/onboarding/plan_preview_page.dart:373"
     ],
     "Back to one target": [
       "lib/widgets/routine_builder/routine_exercise_card.dart:151"
@@ -579,7 +579,7 @@
       "lib/widgets/cloud_settings_card.dart:67"
     ],
     "Back up and restore": [
-      "lib/screens/data_settings.dart:65",
+      "lib/screens/data_settings.dart:69",
       "lib/screens/backup_screen.dart:333"
     ],
     "Back up now": [
@@ -625,7 +625,7 @@
       "lib/widgets/sync_widgets.dart:320"
     ],
     "Backup can't start right now. Your workouts are safe on this phone.": [
-      "lib/state/account_controller.dart:766"
+      "lib/state/account_controller.dart:770"
     ],
     "Backup file of {0} handed over. Check that it was saved.": [
       "lib/screens/backup_screen.dart:168"
@@ -648,7 +648,7 @@
       "lib/screens/account_screen.dart:1356"
     ],
     "Backup is off, but the cloud copy isn't erased yet. {0}": [
-      "lib/state/account_controller.dart:462"
+      "lib/state/account_controller.dart:466"
     ],
     "Backup is off. Your workouts are still on this phone.": [
       "lib/screens/account_screen.dart:354"
@@ -711,7 +711,7 @@
       "lib/screens/exercise_library_view.dart:727"
     ],
     "Best not available yet": [
-      "lib/widgets/session/exercise_card.dart:158"
+      "lib/widgets/session/exercise_card.dart:157"
     ],
     "Best pace": [
       "lib/services/stats/exercise_stats.dart:98",
@@ -734,7 +734,7 @@
       "lib/services/stats/exercise_stats.dart:94"
     ],
     "Best: {0} × {1} ({2})": [
-      "lib/widgets/session/exercise_card.dart:161"
+      "lib/widgets/session/exercise_card.dart:160"
     ],
     "Big lifts": [
       "lib/widgets/rest_timer_settings.dart:302"
@@ -778,19 +778,19 @@
       "lib/screens/import/workout_import_screen.dart:196"
     ],
     "Bring your workout history (CSV)": [
-      "lib/screens/data_settings.dart:85"
+      "lib/screens/data_settings.dart:89"
     ],
     "Browse by muscle": [
       "lib/screens/exercise_library_view.dart:460"
     ],
     "Build routines": [
-      "lib/screens/welcome_screen.dart:50"
+      "lib/screens/welcome_screen.dart:51"
     ],
     "Buy lifetime": [
-      "lib/screens/pro_screen.dart:346"
+      "lib/screens/pro_screen.dart:353"
     ],
     "Buzz me when rest is over": [
-      "lib/screens/onboarding/plan_preview_page.dart:325"
+      "lib/screens/onboarding/plan_preview_page.dart:326"
     ],
     "By name": [
       "lib/screens/exercise_library_view.dart:728"
@@ -810,7 +810,7 @@
       "lib/screens/account_screen.dart:1558",
       "lib/screens/account_screen.dart:1631",
       "lib/screens/account_screen.dart:1762",
-      "lib/screens/data_settings.dart:369",
+      "lib/screens/data_settings.dart:389",
       "lib/screens/training_settings_screen.dart:823",
       "lib/widgets/number_entry.dart:181",
       "lib/widgets/routine_builder/rep_range.dart:288",
@@ -818,10 +818,10 @@
       "lib/widgets/program_sheets.dart:284",
       "lib/widgets/program_sheets.dart:377",
       "lib/widgets/workout_bar.dart:758",
-      "lib/widgets/session/hold_controls.dart:109"
+      "lib/widgets/session/hold_controls.dart:117"
     ],
     "Cancel the hold of {0}": [
-      "lib/widgets/session/hold_controls.dart:110"
+      "lib/widgets/session/hold_controls.dart:119"
     ],
     "Cancel your subscription": [
       "lib/screens/pro_screen.dart:119"
@@ -831,8 +831,8 @@
       "lib/widgets/routine_builder/routine_exercise_card.dart:1026"
     ],
     "Change answers": [
-      "lib/screens/onboarding/plan_preview_page.dart:372",
-      "lib/screens/onboarding/plan_preview_page.dart:419"
+      "lib/screens/onboarding/plan_preview_page.dart:373",
+      "lib/screens/onboarding/plan_preview_page.dart:420"
     ],
     "Change date": [
       "lib/widgets/session_tile.dart:304",
@@ -880,10 +880,10 @@
       "lib/screens/backup_screen.dart:421"
     ],
     "Choose a file": [
-      "lib/widgets/routine_share_sheets.dart:628"
+      "lib/widgets/routine_share_sheets.dart:634"
     ],
     "Choose a longer password: at least {0} characters.": [
-      "lib/state/account_controller.dart:750"
+      "lib/state/account_controller.dart:754"
     ],
     "Choose a progress photo": [
       "lib/widgets/measurement_sheet.dart:486"
@@ -907,7 +907,7 @@
       "lib/screens/home_screen.dart:534"
     ],
     "Choose this plan": [
-      "lib/screens/program_picker_screen.dart:156"
+      "lib/screens/program_picker_screen.dart:167"
     ],
     "Circuit": [
       "lib/services/supersets.dart:96"
@@ -943,11 +943,14 @@
     "Collapsed or opened sections": [
       "lib/services/app_storage.dart:323"
     ],
+    "Come back and paste it. You see every routine before anything is added.": [
+      "lib/widgets/ask_ai_sheet.dart:115"
+    ],
     "Come back here and choose the new file.": [
       "lib/screens/import/workout_import_screen.dart:143"
     ],
     "Coming soon": [
-      "lib/screens/pro_screen.dart:600"
+      "lib/screens/pro_screen.dart:607"
     ],
     "Compare": [
       "lib/screens/progress_photo_compare_screen.dart:105",
@@ -972,7 +975,7 @@
       "lib/screens/pro_screen.dart:147"
     ],
     "Connect to the internet to see prices.": [
-      "lib/screens/pro_screen.dart:261"
+      "lib/screens/pro_screen.dart:268"
     ],
     "Continue": [
       "lib/screens/account_screen.dart:1006",
@@ -994,24 +997,37 @@
       "lib/screens/account_screen.dart:662"
     ],
     "Copied. Paste it into a message.": [
-      "lib/widgets/routine_share_sheets.dart:117",
-      "lib/widgets/routine_share_sheets.dart:285"
+      "lib/widgets/routine_share_sheets.dart:118",
+      "lib/widgets/routine_share_sheets.dart:286"
+    ],
+    "Copied. Paste it into your AI chat.": [
+      "lib/widgets/ask_ai_sheet.dart:58"
     ],
     "Copy": [
-      "lib/widgets/routine_share_sheets.dart:187",
-      "lib/widgets/routine_share_sheets.dart:374"
+      "lib/widgets/routine_share_sheets.dart:188",
+      "lib/widgets/routine_share_sheets.dart:375"
+    ],
+    "Copy its whole answer": [
+      "lib/widgets/ask_ai_sheet.dart:115"
     ],
     "Copy of {0}": [
       "lib/screens/backup_screen.dart:490"
+    ],
+    "Copy the prompt": [
+      "lib/widgets/ask_ai_sheet.dart:113",
+      "lib/widgets/ask_ai_sheet.dart:117"
+    ],
+    "Copy the prompt again": [
+      "lib/widgets/ask_ai_sheet.dart:117"
     ],
     "Couldn't add the photo. Try again.": [
       "lib/screens/progress_photos_screen.dart:374"
     ],
     "Couldn't add the routine. Try again.": [
-      "lib/widgets/routine_share_sheets.dart:546"
+      "lib/widgets/routine_share_sheets.dart:552"
     ],
     "Couldn't add the routines. Try again.": [
-      "lib/widgets/routine_share_sheets.dart:547"
+      "lib/widgets/routine_share_sheets.dart:553"
     ],
     "Couldn't bring back {0}. Try again.": [
       "lib/widgets/program_sheets.dart:203",
@@ -1033,10 +1049,10 @@
       "lib/widgets/session_tile.dart:210"
     ],
     "Couldn't change the set type. Please try again.": [
-      "lib/state/active_session_controller.dart:3564"
+      "lib/state/active_session_controller.dart:3593"
     ],
     "Couldn't change the start. Please try again.": [
-      "lib/state/active_session_controller.dart:3890"
+      "lib/state/active_session_controller.dart:3919"
     ],
     "Couldn't change the unit. Please try again.": [
       "lib/widgets/session/session_actions.dart:283"
@@ -1045,7 +1061,7 @@
       "lib/screens/exercise_library_view.dart:1053"
     ],
     "Couldn't delete that set. Please try again.": [
-      "lib/state/active_session_controller.dart:3608"
+      "lib/state/active_session_controller.dart:3637"
     ],
     "Couldn't delete the exercise. Try again.": [
       "lib/widgets/custom_exercise_actions.dart:151",
@@ -1074,16 +1090,19 @@
       "lib/widgets/workout_bar.dart:691"
     ],
     "Couldn't duplicate \"{0}\".": [
-      "lib/screens/routines_screen.dart:1210"
+      "lib/screens/routines_screen.dart:1220"
     ],
     "Couldn't end {0}. Try again.": [
       "lib/widgets/program_sheets.dart:127"
     ],
     "Couldn't erase your data. Nothing was deleted.": [
-      "lib/screens/data_settings.dart:274"
+      "lib/screens/data_settings.dart:294"
     ],
     "Couldn't export your workouts. Try again.": [
-      "lib/screens/data_settings.dart:176"
+      "lib/screens/data_settings.dart:196"
+    ],
+    "Couldn't get a code. Try again.": [
+      "lib/widgets/connect_ai_sheet.dart:57"
     ],
     "Couldn't hide the exercise. Try again.": [
       "lib/widgets/custom_exercise_actions.dart:132"
@@ -1116,20 +1135,20 @@
     ],
     "Couldn't open that file. Try again.": [
       "lib/screens/backup_screen.dart:185",
-      "lib/widgets/routine_share_sheets.dart:501"
+      "lib/widgets/routine_share_sheets.dart:507"
     ],
     "Couldn't open that safety copy.": [
       "lib/screens/backup_screen.dart:198"
     ],
     "Couldn't open the feedback form. Check your connection and try again.": [
-      "lib/widgets/main_drawer.dart:50"
+      "lib/widgets/main_drawer.dart:51"
     ],
     "Couldn't open {0}. Save it to Files, then try again.": [
       "lib/widgets/opened_file_handler.dart:77",
       "lib/widgets/opened_file_handler.dart:101"
     ],
     "Couldn't put that set back. Please try again.": [
-      "lib/state/active_session_controller.dart:3657"
+      "lib/state/active_session_controller.dart:3686"
     ],
     "Couldn't put the measurement back. Try again.": [
       "lib/widgets/measurement_sheet.dart:109"
@@ -1139,6 +1158,9 @@
     ],
     "Couldn't put the set back. Try again.": [
       "lib/widgets/session_tile.dart:182"
+    ],
+    "Couldn't reach the server. Check your connection and try again.": [
+      "lib/widgets/connect_ai_sheet.dart:56"
     ],
     "Couldn't read that file. Check that it is a CSV export, then try again.": [
       "lib/state/import_controller.dart:174"
@@ -1150,10 +1172,10 @@
       "lib/screens/exercise_detail_screen.dart:1290"
     ],
     "Couldn't remove {0}.": [
-      "lib/state/active_session_controller.dart:2637"
+      "lib/state/active_session_controller.dart:2642"
     ],
     "Couldn't remove {0}. Please try again.": [
-      "lib/state/active_session_controller.dart:2639"
+      "lib/state/active_session_controller.dart:2644"
     ],
     "Couldn't rename the folder. Try again.": [
       "lib/widgets/routine_folder_sheets.dart:359"
@@ -1171,17 +1193,17 @@
       "lib/screens/backup_screen.dart:284"
     ],
     "Couldn't save that change. Please try again.": [
-      "lib/state/active_session_controller.dart:3523"
+      "lib/state/active_session_controller.dart:3552"
     ],
     "Couldn't save that set. Please try again.": [
-      "lib/state/active_session_controller.dart:3201",
-      "lib/state/active_session_controller.dart:3218"
+      "lib/state/active_session_controller.dart:3210",
+      "lib/state/active_session_controller.dart:3227"
     ],
     "Couldn't save that. Try again.": [
       "lib/screens/exercise_detail_screen.dart:1435"
     ],
     "Couldn't save the RPE. Please try again.": [
-      "lib/state/active_session_controller.dart:3457"
+      "lib/state/active_session_controller.dart:3486"
     ],
     "Couldn't save the exercise. Try again.": [
       "lib/widgets/custom_exercise_actions.dart:482"
@@ -1193,10 +1215,10 @@
       "lib/widgets/measurement_sheet.dart:259"
     ],
     "Couldn't save the new order.": [
-      "lib/screens/routines_screen.dart:412"
+      "lib/screens/routines_screen.dart:422"
     ],
     "Couldn't save the note. Please try again.": [
-      "lib/state/active_session_controller.dart:3751",
+      "lib/state/active_session_controller.dart:3780",
       "lib/widgets/workout_notes.dart:47"
     ],
     "Couldn't save the note. Try again.": [
@@ -1212,7 +1234,7 @@
       "lib/screens/program_editor_screen.dart:233"
     ],
     "Couldn't save the rating. Please try again.": [
-      "lib/state/active_session_controller.dart:3458"
+      "lib/state/active_session_controller.dart:3487"
     ],
     "Couldn't save the routine.": [
       "lib/screens/routine_builder_screen.dart:566"
@@ -1240,13 +1262,13 @@
       "lib/screens/active_session_screen.dart:560"
     ],
     "Couldn't set up your plan. Try again.": [
-      "lib/screens/onboarding/plan_preview_page.dart:232"
+      "lib/screens/onboarding/plan_preview_page.dart:233"
     ],
     "Couldn't share the folder. Try again.": [
-      "lib/widgets/routine_share_sheets.dart:253"
+      "lib/widgets/routine_share_sheets.dart:254"
     ],
     "Couldn't share the routine. Try again.": [
-      "lib/widgets/routine_share_sheets.dart:87"
+      "lib/widgets/routine_share_sheets.dart:88"
     ],
     "Couldn't show the exercise. Try again.": [
       "lib/widgets/custom_exercise_actions.dart:132"
@@ -1268,11 +1290,11 @@
       "lib/widgets/workout_bar.dart:554"
     ],
     "Couldn't undo that set.": [
-      "lib/state/active_session_controller.dart:3381"
+      "lib/state/active_session_controller.dart:3395"
     ],
     "Couldn't undo that set. Please try again.": [
-      "lib/state/active_session_controller.dart:3386",
-      "lib/state/active_session_controller.dart:3399"
+      "lib/state/active_session_controller.dart:3400",
+      "lib/state/active_session_controller.dart:3414"
     ],
     "Couldn't undo the targets. Please try again.": [
       "lib/screens/workout_summary_screen.dart:368"
@@ -1305,7 +1327,7 @@
       "lib/services/stats/volume_rules.dart:98"
     ],
     "Create": [
-      "lib/screens/routines_screen.dart:66"
+      "lib/screens/routines_screen.dart:68"
     ],
     "Create \"{0}\"": [
       "lib/screens/exercise_library_view.dart:519"
@@ -1327,7 +1349,7 @@
       "lib/screens/history_screen.dart:96"
     ],
     "Credits and open-source licences": [
-      "lib/widgets/main_drawer.dart:149"
+      "lib/widgets/main_drawer.dart:151"
     ],
     "Cues, seat settings, what to do when you stall…": [
       "lib/screens/exercise_detail_screen.dart:1404"
@@ -1349,7 +1371,7 @@
       "lib/screens/settings_screen.dart:126"
     ],
     "Data": [
-      "lib/screens/data_settings.dart:50"
+      "lib/screens/data_settings.dart:54"
     ],
     "Date": [
       "lib/widgets/measurement_sheet.dart:322"
@@ -1372,10 +1394,10 @@
       "lib/screens/training_settings_screen.dart:524"
     ],
     "Decimal point": [
-      "lib/widgets/session/set_keypad.dart:501"
+      "lib/widgets/session/set_keypad.dart:555"
     ],
     "Decrease {0}": [
-      "lib/widgets/session/set_dock.dart:567"
+      "lib/widgets/session/set_dock.dart:684"
     ],
     "Default rest": [
       "lib/widgets/rest_timer_settings.dart:298",
@@ -1390,11 +1412,11 @@
     ],
     "Delete": [
       "lib/screens/trends_screen.dart:1446",
-      "lib/screens/routines_screen.dart:791",
-      "lib/screens/routines_screen.dart:1296",
+      "lib/screens/routines_screen.dart:801",
+      "lib/screens/routines_screen.dart:1306",
       "lib/screens/recently_deleted_screen.dart:101",
       "lib/widgets/custom_exercise_actions.dart:296",
-      "lib/widgets/session/set_keypad.dart:503"
+      "lib/widgets/session/set_keypad.dart:557"
     ],
     "Delete account": [
       "lib/screens/account_screen.dart:1205",
@@ -1407,7 +1429,7 @@
       "lib/widgets/measurement_sheet.dart:365"
     ],
     "Delete folder": [
-      "lib/screens/routines_screen.dart:1135"
+      "lib/screens/routines_screen.dart:1145"
     ],
     "Delete for good?": [
       "lib/screens/recently_deleted_screen.dart:99"
@@ -1420,7 +1442,7 @@
     ],
     "Delete program": [
       "lib/screens/program_editor_screen.dart:311",
-      "lib/screens/routines_screen.dart:1183",
+      "lib/screens/routines_screen.dart:1193",
       "lib/widgets/program_sheets.dart:275"
     ],
     "Delete routine": [
@@ -1452,7 +1474,7 @@
       "lib/widgets/routine_folder_sheets.dart:124"
     ],
     "Deleted workouts stay here for {0} days": [
-      "lib/screens/data_settings.dart:103"
+      "lib/screens/data_settings.dart:123"
     ],
     "Deleted workouts stay here for {0} days, then they are removed for good. Restore one to put it back in History and Trends.": [
       "lib/screens/recently_deleted_screen.dart:56"
@@ -1477,7 +1499,7 @@
     ],
     "Details for {0}": [
       "lib/widgets/routine_builder/routine_exercise_card.dart:519",
-      "lib/widgets/session/exercise_card.dart:482"
+      "lib/widgets/session/exercise_card.dart:481"
     ],
     "Different reps each set": [
       "lib/widgets/routine_builder/reps_presets_sheet.dart:173"
@@ -1508,12 +1530,12 @@
       "lib/widgets/workout_bar.dart:673"
     ],
     "Distance": [
-      "lib/widgets/session/set_dock.dart:192"
+      "lib/widgets/session/set_dock.dart:202"
     ],
     "Distance ({0})": [
       "lib/widgets/session_tile.dart:647",
-      "lib/widgets/session/set_keypad.dart:356",
-      "lib/widgets/session/set_dock.dart:189"
+      "lib/widgets/session/set_keypad.dart:410",
+      "lib/widgets/session/set_dock.dart:199"
     ],
     "Distance and time": [
       "lib/models/exercise_tracking.dart:59"
@@ -1527,18 +1549,18 @@
       "lib/services/rest_alert_service.dart:165",
       "lib/widgets/rest_timer_settings.dart:785",
       "lib/widgets/rest_plan_strip.dart:516",
-      "lib/widgets/rest_timer_bar.dart:317",
-      "lib/widgets/rest_timer_bar.dart:392",
+      "lib/widgets/rest_timer_bar.dart:319",
+      "lib/widgets/rest_timer_bar.dart:398",
       "lib/widgets/routine_builder/progression_sheet.dart:152",
       "lib/widgets/routine_builder/routine_rest.dart:138",
       "lib/widgets/keyboard_dismiss.dart:87",
       "lib/widgets/routine_folder_sheets.dart:537",
       "lib/widgets/workout_notes.dart:246",
       "lib/widgets/session/rest_sheet.dart:160",
-      "lib/widgets/session/set_keypad.dart:504",
+      "lib/widgets/session/set_keypad.dart:558",
       "lib/widgets/session/exercise_menu.dart:212",
       "lib/widgets/session/exercise_notes_sheet.dart:168",
-      "lib/widgets/session/workout_settings_sheet.dart:101"
+      "lib/widgets/session/workout_settings_sheet.dart:108"
     ],
     "Done in turn with {0}, a set of each, then rest.": [
       "lib/widgets/session/session_actions.dart:212"
@@ -1553,17 +1575,17 @@
       "lib/widgets/session/session_actions.dart:214"
     ],
     "Done resting": [
-      "lib/widgets/rest_timer_bar.dart:317",
-      "lib/widgets/rest_timer_bar.dart:392"
+      "lib/widgets/rest_timer_bar.dart:319",
+      "lib/widgets/rest_timer_bar.dart:398"
     ],
     "Done · {0}": [
-      "lib/widgets/session/hold_controls.dart:123"
+      "lib/widgets/session/hold_controls.dart:132"
     ],
     "Double tap to resume": [
       "lib/widgets/workout_bar.dart:483"
     ],
     "Downloading how-to pictures ({0})": [
-      "lib/screens/onboarding/plan_preview_page.dart:543"
+      "lib/screens/onboarding/plan_preview_page.dart:544"
     ],
     "Downloading your workouts… {0}": [
       "lib/widgets/sync_widgets.dart:50",
@@ -1583,7 +1605,7 @@
       "lib/screens/program_editor_screen.dart:375"
     ],
     "Draw the plates on the bar": [
-      "lib/widgets/session/workout_settings_sheet.dart:95"
+      "lib/widgets/session/workout_settings_sheet.dart:101"
     ],
     "Drop": [
       "lib/models/set_type.dart:34"
@@ -1594,10 +1616,10 @@
     "Dumbbells": [
       "lib/screens/training_settings_screen.dart:550",
       "lib/screens/training_settings_screen.dart:561",
-      "lib/screens/program_picker_screen.dart:135"
+      "lib/screens/program_picker_screen.dart:144"
     ],
     "Duplicate": [
-      "lib/screens/routines_screen.dart:1287"
+      "lib/screens/routines_screen.dart:1297"
     ],
     "Duration": [
       "lib/screens/workout_summary_screen.dart:639",
@@ -1641,11 +1663,11 @@
     ],
     "Edit": [
       "lib/screens/trends_screen.dart:1443",
-      "lib/screens/routines_screen.dart:1285",
+      "lib/screens/routines_screen.dart:1295",
       "lib/widgets/workout_notes.dart:107"
     ],
     "Edit days": [
-      "lib/screens/routines_screen.dart:1173"
+      "lib/screens/routines_screen.dart:1183"
     ],
     "Edit exercise": [
       "lib/widgets/custom_exercise_actions.dart:501"
@@ -1672,19 +1694,21 @@
       "lib/widgets/custom_exercise_actions.dart:289"
     ],
     "Effort": [
-      "lib/widgets/session_tile.dart:697"
+      "lib/widgets/session_tile.dart:697",
+      "lib/widgets/session/effort_row.dart:84"
     ],
     "Effort for {0}: {1}": [
       "lib/widgets/effort_picker.dart:133"
     ],
     "Effort guide": [
-      "lib/widgets/main_drawer.dart:135"
+      "lib/widgets/main_drawer.dart:137"
     ],
     "Effort · {0}": [
-      "lib/widgets/session/effort_row.dart:39"
+      "lib/widgets/session/effort_row.dart:67",
+      "lib/widgets/session/effort_row.dart:78"
     ],
     "Effort · {0}, {1}": [
-      "lib/widgets/session/effort_row.dart:40"
+      "lib/widgets/session/effort_row.dart:79"
     ],
     "Email": [
       "lib/screens/account_screen.dart:457",
@@ -1701,21 +1725,21 @@
       "lib/widgets/barbell.dart:136"
     ],
     "End program": [
-      "lib/screens/routines_screen.dart:1177",
+      "lib/screens/routines_screen.dart:1187",
       "lib/widgets/program_sheets.dart:116"
     ],
     "End {0}?": [
       "lib/widgets/program_sheets.dart:114"
     ],
     "Ended {0}": [
-      "lib/screens/routines_screen.dart:1008",
+      "lib/screens/routines_screen.dart:1018",
       "lib/widgets/program_sheets.dart:408"
     ],
     "Ends on {0}. It won't renew.": [
-      "lib/screens/pro_screen.dart:495"
+      "lib/screens/pro_screen.dart:502"
     ],
     "Ends on {0}. Nothing you make will be locked when it ends, and there is nothing to cancel.": [
-      "lib/screens/pro_screen.dart:499"
+      "lib/screens/pro_screen.dart:506"
     ],
     "English": [
       "lib/screens/settings_screen.dart:208"
@@ -1727,7 +1751,7 @@
       "lib/widgets/session_tile.dart:590"
     ],
     "Enter a distance or a time.": [
-      "lib/state/active_session_controller.dart:2421"
+      "lib/state/active_session_controller.dart:2426"
     ],
     "Enter a number": [
       "lib/utils/validators.dart:28",
@@ -1735,8 +1759,8 @@
       "lib/widgets/number_entry.dart:141",
       "lib/widgets/session_tile.dart:592",
       "lib/widgets/measurement_sheet.dart:169",
-      "lib/widgets/session/set_keypad.dart:227",
-      "lib/widgets/session/set_keypad.dart:239"
+      "lib/widgets/session/set_keypad.dart:287",
+      "lib/widgets/session/set_keypad.dart:299"
     ],
     "Enter a target": [
       "lib/screens/trends_screen.dart:1566"
@@ -1767,13 +1791,13 @@
       "lib/widgets/sync_widgets.dart:384"
     ],
     "Erase all data on this phone": [
-      "lib/screens/data_settings.dart:114"
+      "lib/screens/data_settings.dart:134"
     ],
     "Erase all data?": [
-      "lib/screens/data_settings.dart:324"
+      "lib/screens/data_settings.dart:344"
     ],
     "Erase everything": [
-      "lib/screens/data_settings.dart:374"
+      "lib/screens/data_settings.dart:394"
     ],
     "Erase now": [
       "lib/screens/account_screen.dart:1366"
@@ -1799,16 +1823,16 @@
     ],
     "Even with the phone locked": [
       "lib/widgets/rest_timer_settings.dart:374",
-      "lib/widgets/session/workout_settings_sheet.dart:93"
+      "lib/widgets/session/workout_settings_sheet.dart:99"
     ],
     "Every day of the week.": [
       "lib/screens/trends_screen.dart:1688"
     ],
     "Every detail, one row per set: set types, sides, RPE and effort, and exact times. Best for a spreadsheet or a backup.": [
-      "lib/screens/data_settings.dart:188"
+      "lib/screens/data_settings.dart:208"
     ],
     "Every finished workout, as a CSV file you can save or send.": [
-      "lib/screens/data_settings.dart:197"
+      "lib/screens/data_settings.dart:217"
     ],
     "Every rep, but it felt hard. {0} once more, then {1}.": [
       "lib/widgets/suggestion_chip.dart:361"
@@ -1820,6 +1844,9 @@
       "lib/widgets/rest_plan_strip.dart:363",
       "lib/widgets/routine_builder/routine_rest.dart:112",
       "lib/widgets/session/rest_sheet.dart:126"
+    ],
+    "Every set is logged": [
+      "lib/widgets/session/set_dock.dart:267"
     ],
     "Every set reached {0} reps. One more set: {1} in all.": [
       "lib/widgets/suggestion_chip.dart:379"
@@ -1834,16 +1861,16 @@
       "lib/screens/training_settings_screen.dart:457"
     ],
     "Everything in one file, for safekeeping or a new phone": [
-      "lib/screens/data_settings.dart:67"
+      "lib/screens/data_settings.dart:71"
+    ],
+    "Everything in the free promise stays free. Pro adds depth for lifters who want it, and pays for the app. No ads, ever.": [
+      "lib/screens/pro_screen.dart:432"
     ],
     "Everything in this file is already on this phone.": [
       "lib/screens/import/workout_import_screen.dart:357"
     ],
     "Everything that uses {0} ({1}) moves to {2}, and {3} is deleted.": [
       "lib/widgets/custom_exercise_actions.dart:207"
-    ],
-    "Everything you use today stays free. Pro adds depth for lifters who want it, and pays for the app. No ads, ever.": [
-      "lib/screens/pro_screen.dart:425"
     ],
     "Exact timing": [
       "lib/widgets/rest_timer_settings.dart:897"
@@ -1870,9 +1897,6 @@
       "lib/widgets/next_time_list.dart:197",
       "lib/widgets/session/exercise_notes_sheet.dart:130"
     ],
-    "Exercise demo pack": [
-      "lib/services/demo_media.dart:361"
-    ],
     "Exercise notes": [
       "lib/widgets/session/exercise_menu.dart:76"
     ],
@@ -1881,26 +1905,26 @@
     ],
     "Exercises": [
       "lib/screens/exercise_library_screen.dart:131",
-      "lib/widgets/main_drawer.dart:128"
+      "lib/widgets/main_drawer.dart:130"
     ],
     "Exercises ({0})": [
       "lib/screens/routine_builder_screen.dart:685",
       "lib/screens/import/workout_import_screen.dart:386"
     ],
     "Export CSV": [
-      "lib/screens/data_settings.dart:222"
+      "lib/screens/data_settings.dart:242"
     ],
     "Export in English": [
       "lib/screens/import/workout_import_screen.dart:136"
     ],
     "Export workouts": [
-      "lib/screens/data_settings.dart:195"
+      "lib/screens/data_settings.dart:215"
     ],
     "Export workouts (CSV)": [
-      "lib/screens/data_settings.dart:76"
+      "lib/screens/data_settings.dart:80"
     ],
     "Exported {0}, {1}.": [
-      "lib/screens/data_settings.dart:170"
+      "lib/screens/data_settings.dart:190"
     ],
     "F": [
       "lib/models/set_type.dart:44"
@@ -1923,7 +1947,7 @@
     ],
     "Feel": [
       "lib/screens/training_settings_screen.dart:299",
-      "lib/widgets/session/workout_settings_sheet.dart:76"
+      "lib/widgets/session/workout_settings_sheet.dart:82"
     ],
     "Fewer": [
       "lib/screens/trends_screen.dart:1261"
@@ -1954,36 +1978,39 @@
       "lib/screens/active_session_screen.dart:465",
       "lib/screens/active_session_screen.dart:717",
       "lib/screens/active_session_screen.dart:811",
-      "lib/widgets/rest_timer_bar.dart:345",
+      "lib/widgets/rest_timer_bar.dart:351",
       "lib/widgets/session/past_workout_finish_sheet.dart:122"
     ],
     "Finish a workout and it'll appear here, grouped by day, week or month.": [
       "lib/screens/history_screen.dart:95"
     ],
+    "Finish below when you're ready.": [
+      "lib/widgets/rest_timer_bar.dart:340"
+    ],
     "Finish deleting": [
       "lib/screens/account_screen.dart:1421"
     ],
     "Finish when you're ready.": [
-      "lib/widgets/rest_timer_bar.dart:338"
+      "lib/widgets/rest_timer_bar.dart:340"
     ],
     "Finish workout": [
-      "lib/widgets/rest_timer_bar.dart:345"
+      "lib/widgets/rest_timer_bar.dart:351"
     ],
     "Finish workout?": [
       "lib/screens/active_session_screen.dart:463",
       "lib/widgets/session/past_workout_finish_sheet.dart:79"
     ],
     "First time? See how it's done": [
-      "lib/widgets/session/exercise_card.dart:1025"
+      "lib/widgets/session/exercise_card.dart:1024"
     ],
     "First time? See how {0} is done": [
-      "lib/widgets/session/exercise_card.dart:1005"
+      "lib/widgets/session/exercise_card.dart:1004"
     ],
     "First-time tips": [
       "lib/screens/tips_screen.dart:78"
     ],
     "Folder": [
-      "lib/screens/routines_screen.dart:89"
+      "lib/screens/routines_screen.dart:97"
     ],
     "Folder name": [
       "lib/widgets/routine_folder_sheets.dart:169"
@@ -1992,7 +2019,7 @@
       "lib/widgets/week_start_setting.dart:25"
     ],
     "For a spreadsheet, or Strong, Hevy and other apps": [
-      "lib/screens/data_settings.dart:77"
+      "lib/screens/data_settings.dart:81"
     ],
     "For new routines and freeform workouts": [
       "lib/widgets/rest_timer_settings.dart:324"
@@ -2007,10 +2034,10 @@
       "lib/screens/training_settings_screen.dart:514"
     ],
     "For you": [
-      "lib/screens/program_picker_screen.dart:100"
+      "lib/screens/program_picker_screen.dart:108"
     ],
     "For your security, confirm it's you first.": [
-      "lib/state/account_controller.dart:754"
+      "lib/state/account_controller.dart:758"
     ],
     "For your weekly goal and the plans that fit it.": [
       "lib/screens/training_settings_screen.dart:515"
@@ -2019,28 +2046,25 @@
       "lib/screens/account_screen.dart:512"
     ],
     "Form tip: {0}": [
-      "lib/widgets/session/exercise_card.dart:913"
+      "lib/widgets/session/exercise_card.dart:912"
     ],
     "Form tips": [
       "lib/models/feature.dart:58",
       "lib/screens/exercise_detail_screen.dart:1526"
     ],
-    "Format {0} is newer than this app reads ({1})": [
-      "lib/services/demo_media.dart:285"
-    ],
     "Free and optional": [
       "lib/widgets/cloud_settings_card.dart:40"
     ],
     "Free, always": [
-      "lib/screens/onboarding/plan_preview_page.dart:508"
+      "lib/screens/onboarding/plan_preview_page.dart:509"
     ],
     "Free, and optional": [
       "lib/screens/account_screen.dart:608"
     ],
     "Freeform workout": [
-      "lib/state/active_session_controller.dart:1136",
-      "lib/state/active_session_controller.dart:1324",
-      "lib/screens/active_session_screen.dart:1118",
+      "lib/state/active_session_controller.dart:1141",
+      "lib/state/active_session_controller.dart:1329",
+      "lib/screens/active_session_screen.dart:1122",
       "lib/widgets/session_tile.dart:46"
     ],
     "Friday": [
@@ -2050,7 +2074,7 @@
       "lib/widgets/routine_builder/rep_range.dart:276"
     ],
     "From a message or a {0} file": [
-      "lib/screens/data_settings.dart:93"
+      "lib/screens/data_settings.dart:97"
     ],
     "From library": [
       "lib/screens/exercise_detail_screen.dart:1485"
@@ -2071,7 +2095,7 @@
       "lib/services/export/workout_csv.dart:20"
     ],
     "Full gym": [
-      "lib/screens/program_picker_screen.dart:134"
+      "lib/screens/program_picker_screen.dart:143"
     ],
     "GZCLP Day 1": [
       "lib/data/starter_programs.dart:533"
@@ -2084,6 +2108,12 @@
     ],
     "GZCLP Day 4": [
       "lib/data/starter_programs.dart:548"
+    ],
+    "Get a code": [
+      "lib/widgets/connect_ai_sheet.dart:138"
+    ],
+    "Get a new code": [
+      "lib/widgets/connect_ai_sheet.dart:138"
     ],
     "Getting your backup ready…": [
       "lib/widgets/sync_widgets.dart:326"
@@ -2100,16 +2130,16 @@
       "lib/widgets/save_as_routine.dart:51"
     ],
     "Go": [
-      "lib/widgets/rest_timer_bar.dart:291"
+      "lib/widgets/rest_timer_bar.dart:293"
     ],
     "Go to routines": [
       "lib/screens/history_screen.dart:97"
     ],
     "Go · +{0}": [
-      "lib/widgets/rest_timer_bar.dart:386"
+      "lib/widgets/rest_timer_bar.dart:392"
     ],
     "Go · {0}": [
-      "lib/widgets/rest_timer_bar.dart:291"
+      "lib/widgets/rest_timer_bar.dart:293"
     ],
     "Goal options": [
       "lib/screens/trends_screen.dart:1436"
@@ -2121,14 +2151,14 @@
       "lib/models/experience_level.dart:51"
     ],
     "Google": [
-      "lib/state/account_controller.dart:707",
+      "lib/state/account_controller.dart:711",
       "lib/screens/account_screen.dart:1304"
     ],
     "Google Play": [
       "lib/screens/pro_screen.dart:79"
     ],
     "Google sign-in isn't available on this device. Use email instead.": [
-      "lib/state/account_controller.dart:761"
+      "lib/state/account_controller.dart:765"
     ],
     "Got it": [
       "lib/screens/exercise_detail_screen.dart:444",
@@ -2219,17 +2249,17 @@
       "lib/widgets/custom_exercise_actions.dart:260"
     ],
     "Hide keypad": [
-      "lib/widgets/session/set_keypad.dart:434"
+      "lib/widgets/session/set_keypad.dart:488"
     ],
     "Hide password": [
       "lib/screens/account_screen.dart:482",
       "lib/screens/account_screen.dart:1618"
     ],
     "Hide the bar": [
-      "lib/widgets/session/exercise_card.dart:1161"
+      "lib/widgets/session/exercise_card.dart:1160"
     ],
     "Hides its routines": [
-      "lib/screens/routines_screen.dart:1037"
+      "lib/screens/routines_screen.dart:1047"
     ],
     "History": [
       "lib/screens/history_screen.dart:75",
@@ -2239,7 +2269,7 @@
       "lib/screens/routine_builder_screen.dart:689"
     ],
     "Holding": [
-      "lib/widgets/session/hold_controls.dart:39"
+      "lib/widgets/session/hold_controls.dart:40"
     ],
     "Home": [
       "lib/screens/main_shell.dart:120"
@@ -2254,7 +2284,7 @@
       "lib/widgets/suggestion_chip.dart:669"
     ],
     "How it progresses": [
-      "lib/screens/onboarding/plan_preview_page.dart:499",
+      "lib/screens/onboarding/plan_preview_page.dart:500",
       "lib/widgets/program_sheets.dart:352",
       "lib/widgets/program_sheets.dart:446"
     ],
@@ -2284,7 +2314,7 @@
       "lib/models/experience_level.dart:24"
     ],
     "I'll start at the gym": [
-      "lib/screens/onboarding/plan_preview_page.dart:359"
+      "lib/screens/onboarding/plan_preview_page.dart:360"
     ],
     "I've verified": [
       "lib/screens/account_screen.dart:1129"
@@ -2341,6 +2371,9 @@
     "In range": [
       "lib/screens/trends_screen.dart:1205"
     ],
+    "In the AI app, add a custom connector with this address:": [
+      "lib/widgets/connect_ai_sheet.dart:100"
+    ],
     "In this workout": [
       "lib/widgets/swap_sheet.dart:189"
     ],
@@ -2352,11 +2385,11 @@
       "lib/widgets/cloud_consent_panel.dart:127"
     ],
     "Include my weights": [
-      "lib/widgets/routine_share_sheets.dart:147",
-      "lib/widgets/routine_share_sheets.dart:334"
+      "lib/widgets/routine_share_sheets.dart:148",
+      "lib/widgets/routine_share_sheets.dart:335"
     ],
     "Increase {0}": [
-      "lib/widgets/session/set_dock.dart:605"
+      "lib/widgets/session/set_dock.dart:722"
     ],
     "Intermediate": [
       "lib/models/experience_level.dart:18"
@@ -2371,7 +2404,7 @@
       "lib/widgets/cloud_consent_panel.dart:67"
     ],
     "It isn't in the app yet.": [
-      "lib/screens/pro_screen.dart:459"
+      "lib/screens/pro_screen.dart:466"
     ],
     "It moves to Recently deleted, where you can restore it for {0} days.": [
       "lib/widgets/session_tile.dart:368"
@@ -2381,6 +2414,9 @@
     ],
     "It stays as it is when you save. Typing reps changes its bottom, and more than {0} makes it one count.": [
       "lib/widgets/routine_builder/rep_range.dart:131"
+    ],
+    "It tells the AI how to write routines this app reads, and which exercises you have.": [
+      "lib/widgets/ask_ai_sheet.dart:113"
     ],
     "It's been {0} weeks since you last did it. Ease in if you need to.": [
       "lib/widgets/suggestion_chip.dart:633"
@@ -2431,16 +2467,16 @@
       "lib/screens/workout_summary_screen.dart:1054"
     ],
     "Keep screen awake": [
-      "lib/widgets/session/workout_settings_sheet.dart:98"
+      "lib/widgets/session/workout_settings_sheet.dart:105"
     ],
     "Keep {0}": [
-      "lib/widgets/rest_timer_bar.dart:170"
+      "lib/widgets/rest_timer_bar.dart:172"
     ],
     "Kilograms (kg)": [
       "lib/screens/settings_screen.dart:223"
     ],
     "L": [
-      "lib/widgets/session/set_table.dart:422"
+      "lib/widgets/session/set_table.dart:428"
     ],
     "Language": [
       "lib/screens/settings_screen.dart:197"
@@ -2465,9 +2501,6 @@
     "Last week only: your one full week so far.": [
       "lib/screens/trends_screen.dart:1247"
     ],
-    "Later: photo sync across phones, and an AI coach with a monthly allowance (lifetime included).": [
-      "lib/screens/pro_screen.dart:204"
-    ],
     "Latest entry before {0}": [
       "lib/screens/body_screen.dart:311"
     ],
@@ -2481,22 +2514,22 @@
       "lib/screens/import/workout_import_screen.dart:745"
     ],
     "Left out, with no exercises: {0}.": [
-      "lib/widgets/routine_share_sheets.dart:328"
-    ],
-    "Left side": [
-      "lib/services/export/workout_csv.dart:216"
+      "lib/widgets/routine_share_sheets.dart:329"
     ],
     "Length": [
       "lib/widgets/session/past_workout_finish_sheet.dart:107"
     ],
+    "Let ChatGPT, Claude, Gemini or another chat AI plan your routines. Free, with nothing to sign up for here.": [
+      "lib/widgets/ask_ai_sheet.dart:111"
+    ],
     "Let go to move it here": [
-      "lib/screens/routines_screen.dart:1002"
+      "lib/screens/routines_screen.dart:1012"
     ],
     "Let's build your first routine": [
       "lib/screens/home_screen.dart:191"
     ],
     "Lifetime": [
-      "lib/screens/pro_screen.dart:640"
+      "lib/screens/pro_screen.dart:647"
     ],
     "Light": [
       "lib/screens/settings_screen.dart:125"
@@ -2535,8 +2568,8 @@
       "lib/screens/trends_screen.dart:537"
     ],
     "Log a set first.": [
-      "lib/state/active_session_controller.dart:3411",
-      "lib/state/active_session_controller.dart:3431"
+      "lib/state/active_session_controller.dart:3440",
+      "lib/state/active_session_controller.dart:3460"
     ],
     "Log a set of an exercise first: a 1RM goal is measured from your logged sets.": [
       "lib/screens/trends_screen.dart:1621"
@@ -2545,7 +2578,7 @@
       "lib/screens/trends_screen.dart:916"
     ],
     "Log fast": [
-      "lib/screens/welcome_screen.dart:53"
+      "lib/screens/welcome_screen.dart:54"
     ],
     "Log measurement": [
       "lib/screens/body_screen.dart:85",
@@ -2554,12 +2587,12 @@
       "lib/widgets/measurement_sheet.dart:288"
     ],
     "Log without timer": [
-      "lib/widgets/session/hold_controls.dart:109"
+      "lib/widgets/session/hold_controls.dart:117"
     ],
-    "Log your body weight to chart it here, and your body fat, waist, chest, arms and more when you measure them. Every measurement is free.": [
+    "Log your body weight to chart it here, and your body fat, waist, chest, arms and more when you measure them. Body weight and waist are free; the rest are Pro, free for now.": [
       "lib/screens/body_screen.dart:105"
     ],
-    "Log your body weight to follow it here. Waist, body fat and the other measurements are in Measures, all free.": [
+    "Log your body weight to follow it here. Waist, body fat and the other measurements are in Measures.": [
       "lib/screens/trends_screen.dart:914"
     ],
     "Log your first session to see weight lifted, personal records and estimated 1RM here.": [
@@ -2567,13 +2600,13 @@
     ],
     "Log {0}": [
       "lib/screens/body_screen.dart:223",
-      "lib/widgets/session/set_dock.dart:246"
+      "lib/widgets/session/set_dock.dart:310"
     ],
     "Log {0} in a workout and its chart, records and set records show here.": [
       "lib/screens/exercise_detail_screen.dart:306"
     ],
     "Log {0} without timer": [
-      "lib/widgets/session/hold_controls.dart:110"
+      "lib/widgets/session/hold_controls.dart:119"
     ],
     "Logged as": [
       "lib/widgets/custom_exercise_actions.dart:378"
@@ -2637,10 +2670,10 @@
     "Manage subscription": [
       "lib/screens/account_screen.dart:1516",
       "lib/screens/pro_screen.dart:122",
-      "lib/screens/pro_screen.dart:535"
+      "lib/screens/pro_screen.dart:542"
     ],
     "Mark {0} done": [
-      "lib/widgets/session/set_table.dart:623"
+      "lib/widgets/session/set_table.dart:619"
     ],
     "Matched": [
       "lib/screens/import/workout_import_screen.dart:476"
@@ -2651,7 +2684,7 @@
     "Measures": [
       "lib/screens/body_screen.dart:82",
       "lib/screens/trends_screen.dart:526",
-      "lib/widgets/main_drawer.dart:123"
+      "lib/widgets/main_drawer.dart:125"
     ],
     "Merge": [
       "lib/screens/backup_screen.dart:707",
@@ -2682,7 +2715,7 @@
       "lib/screens/active_session_screen.dart:738"
     ],
     "Minus {0}": [
-      "lib/widgets/session/set_keypad.dart:485"
+      "lib/widgets/session/set_keypad.dart:539"
     ],
     "Mode": [
       "lib/screens/settings_screen.dart:116"
@@ -2691,10 +2724,10 @@
       "lib/utils/week_start.dart:68"
     ],
     "Monthly": [
-      "lib/screens/pro_screen.dart:638"
+      "lib/screens/pro_screen.dart:645"
     ],
     "More": [
-      "lib/screens/routines_screen.dart:1268"
+      "lib/screens/routines_screen.dart:1278"
     ],
     "More for {0}": [
       "lib/widgets/custom_exercise_actions.dart:283"
@@ -2739,10 +2772,10 @@
       "lib/widgets/routine_folder_sheets.dart:285"
     ],
     "Move to folder": [
-      "lib/screens/routines_screen.dart:1293"
+      "lib/screens/routines_screen.dart:1303"
     ],
     "Move to {0}": [
-      "lib/screens/routines_screen.dart:840"
+      "lib/screens/routines_screen.dart:850"
     ],
     "Move {0}": [
       "lib/widgets/routine_folder_sheets.dart:455",
@@ -2848,7 +2881,7 @@
     ],
     "Next": [
       "lib/widgets/rest_plan_strip.dart:362",
-      "lib/widgets/session/set_keypad.dart:504"
+      "lib/widgets/session/set_keypad.dart:558"
     ],
     "Next set of {0}.": [
       "lib/services/rest_alert_service.dart:60"
@@ -2869,13 +2902,13 @@
       "lib/widgets/suggestion_chip.dart:186"
     ],
     "No account needed. Your workouts stay on this phone.": [
-      "lib/screens/welcome_screen.dart:71"
+      "lib/screens/welcome_screen.dart:72"
     ],
     "No account? No problem: everything keeps working on this phone.": [
       "lib/screens/account_screen.dart:518"
     ],
     "No auto-renew. Top up when it ends.": [
-      "lib/screens/pro_screen.dart:639"
+      "lib/screens/pro_screen.dart:646"
     ],
     "No backup from this phone yet": [
       "lib/screens/backup_screen.dart:387"
@@ -2887,26 +2920,26 @@
       "lib/screens/trends_screen.dart:534"
     ],
     "No best yet at {0}+ reps": [
-      "lib/widgets/session/exercise_card.dart:159"
+      "lib/widgets/session/exercise_card.dart:158"
     ],
     "No camera available": [
       "lib/screens/progress_photos_screen.dart:425",
       "lib/screens/exercise_detail_screen.dart:1331"
     ],
     "No card, nothing to cancel: it simply ends after 14 days and can never turn into a charge. Once per {0}.": [
-      "lib/screens/pro_screen.dart:367"
+      "lib/screens/pro_screen.dart:374"
     ],
     "No change since {0}": [
       "lib/screens/exercise_detail_screen.dart:803"
     ],
     "No connection. Check your internet and try again.": [
-      "lib/state/account_controller.dart:753"
+      "lib/state/account_controller.dart:757"
     ],
     "No entry in the last {0} days": [
       "lib/screens/body_screen.dart:338"
     ],
     "No equipment": [
-      "lib/screens/program_picker_screen.dart:136"
+      "lib/screens/program_picker_screen.dart:145"
     ],
     "No exercises match these filters.": [
       "lib/screens/exercise_library_view.dart:530"
@@ -2950,10 +2983,10 @@
       "lib/screens/exercise_detail_screen.dart:1367"
     ],
     "No plans are for sale right now.": [
-      "lib/screens/pro_screen.dart:297"
+      "lib/screens/pro_screen.dart:304"
     ],
     "No previous {0}": [
-      "lib/widgets/session/set_table.dart:705"
+      "lib/widgets/session/set_table.dart:701"
     ],
     "No progress photos yet": [
       "lib/screens/progress_photos_screen.dart:114"
@@ -3014,7 +3047,7 @@
     ],
     "No workouts yet": [
       "lib/screens/history_screen.dart:93",
-      "lib/widgets/main_drawer.dart:108"
+      "lib/widgets/main_drawer.dart:109"
     ],
     "No {0} entries in {1}.": [
       "lib/screens/body_screen.dart:270"
@@ -3053,7 +3086,7 @@
       "lib/widgets/rest_alert_cards.dart:201",
       "lib/widgets/backup_nudge.dart:46",
       "lib/widgets/sync_widgets.dart:450",
-      "lib/widgets/pro_gate.dart:297"
+      "lib/widgets/pro_gate.dart:321"
     ],
     "Not now, then. Settings › Training shows how close you are to {0}.": [
       "lib/widgets/level_up_card.dart:150"
@@ -3111,13 +3144,16 @@
       "lib/screens/import/workout_import_screen.dart:417"
     ],
     "Nothing to export yet: finish a workout first.": [
-      "lib/screens/data_settings.dart:211"
+      "lib/screens/data_settings.dart:231"
     ],
     "Nothing to hear: rest alerts can't sound while notifications are off for this app.": [
       "lib/widgets/rest_timer_settings.dart:753"
     ],
+    "Nothing to paste. Copy the AI's whole answer first.": [
+      "lib/widgets/ask_ai_sheet.dart:68"
+    ],
     "Nothing to paste. Copy the whole message first.": [
-      "lib/widgets/routine_share_sheets.dart:486"
+      "lib/widgets/routine_share_sheets.dart:492"
     ],
     "Nothing uses {0} yet. It is deleted, and an import that names it uses {1} instead.": [
       "lib/widgets/custom_exercise_actions.dart:208"
@@ -3135,7 +3171,7 @@
       "lib/utils/validators.dart:38"
     ],
     "OK": [
-      "lib/screens/data_settings.dart:289",
+      "lib/screens/data_settings.dart:309",
       "lib/screens/progress_photos_screen.dart:440",
       "lib/screens/backup_screen.dart:58",
       "lib/screens/exercise_detail_screen.dart:1345",
@@ -3150,7 +3186,7 @@
       "lib/widgets/rest_plan_strip.dart:36",
       "lib/widgets/routine_builder/progression_sheet.dart:24",
       "lib/widgets/common.dart:470",
-      "lib/widgets/session/workout_settings_sheet.dart:77"
+      "lib/widgets/session/workout_settings_sheet.dart:83"
     ],
     "Off: alerts can be minutes late.": [
       "lib/widgets/rest_timer_settings.dart:902"
@@ -3165,7 +3201,7 @@
       "lib/widgets/sync_widgets.dart:68"
     ],
     "On barbell lifts; off shows them as one line": [
-      "lib/widgets/session/workout_settings_sheet.dart:95"
+      "lib/widgets/session/workout_settings_sheet.dart:101"
     ],
     "On: alerts arrive on time.": [
       "lib/widgets/rest_timer_settings.dart:902"
@@ -3192,19 +3228,19 @@
       "lib/screens/progress_photo_compare_screen.dart:112"
     ],
     "One payment through {0} for 12 months. It never renews by itself.": [
-      "lib/screens/pro_screen.dart:353"
+      "lib/screens/pro_screen.dart:360"
     ],
     "One payment through {0}. No subscription, nothing renews.": [
-      "lib/screens/pro_screen.dart:354"
+      "lib/screens/pro_screen.dart:361"
     ],
     "One someone sent you": [
-      "lib/screens/routines_screen.dart:96"
+      "lib/screens/routines_screen.dart:104"
     ],
     "One workout in {0}": [
       "lib/screens/exercise_detail_screen.dart:800"
     ],
     "One workout you can start any time": [
-      "lib/screens/routines_screen.dart:72"
+      "lib/screens/routines_screen.dart:74"
     ],
     "Only after set {0} of {1}.": [
       "lib/widgets/routine_builder/routine_rest.dart:74",
@@ -3214,7 +3250,7 @@
       "lib/widgets/workout_notes.dart:230"
     ],
     "Only groups routines": [
-      "lib/screens/routines_screen.dart:90"
+      "lib/screens/routines_screen.dart:98"
     ],
     "Open Hevy and export your workouts again from its settings.": [
       "lib/screens/import/workout_import_screen.dart:142"
@@ -3250,7 +3286,7 @@
       "lib/screens/exercise_detail_screen.dart:979"
     ],
     "Optional extras": [
-      "lib/screens/pro_screen.dart:420"
+      "lib/screens/pro_screen.dart:427"
     ],
     "Optional. Up next goes by order, not by weekday.": [
       "lib/screens/program_editor_screen.dart:478"
@@ -3260,7 +3296,7 @@
     ],
     "Options for {0}": [
       "lib/widgets/routine_builder/routine_exercise_card.dart:552",
-      "lib/widgets/session/exercise_card.dart:531"
+      "lib/widgets/session/exercise_card.dart:530"
     ],
     "Or browse starter plans": [
       "lib/screens/program_editor_screen.dart:338"
@@ -3271,10 +3307,7 @@
     "Other": [
       "lib/screens/import/import_mapping_sheet.dart:67",
       "lib/services/stats_service.dart:119",
-      "lib/services/cloud/sync_engine.dart:624",
-      "lib/services/cloud/sync_engine.dart:625",
-      "lib/services/import/import_service.dart:607",
-      "lib/services/import/exercise_matcher.dart:174"
+      "lib/services/import/import_service.dart:607"
     ],
     "Other exercises": [
       "lib/widgets/rest_timer_settings.dart:313"
@@ -3283,13 +3316,13 @@
       "lib/widgets/rest_alert_cards.dart:428"
     ],
     "Other plans": [
-      "lib/screens/onboarding/plan_preview_page.dart:370"
+      "lib/screens/onboarding/plan_preview_page.dart:371"
     ],
     "Other range": [
       "lib/widgets/routine_builder/reps_presets_sheet.dart:164"
     ],
     "PREVIOUS": [
-      "lib/widgets/session/set_table.dart:291"
+      "lib/widgets/session/set_table.dart:297"
     ],
     "PRO": [
       "lib/widgets/pro_gate.dart:157"
@@ -3298,7 +3331,7 @@
       "lib/screens/trends_screen.dart:359"
     ],
     "Paid through {0}. It renews automatically until you cancel, and you can cancel anytime in {1}.": [
-      "lib/screens/pro_screen.dart:351"
+      "lib/screens/pro_screen.dart:358"
     ],
     "Password": [
       "lib/screens/account_screen.dart:476",
@@ -3311,13 +3344,19 @@
       "lib/screens/account_screen.dart:1623"
     ],
     "Past workout": [
-      "lib/screens/active_session_screen.dart:1118"
+      "lib/screens/active_session_screen.dart:1122"
     ],
     "Paste": [
-      "lib/widgets/routine_share_sheets.dart:619"
+      "lib/widgets/routine_share_sheets.dart:625"
+    ],
+    "Paste it into your AI chat": [
+      "lib/widgets/ask_ai_sheet.dart:114"
+    ],
+    "Paste the answer": [
+      "lib/widgets/ask_ai_sheet.dart:128"
     ],
     "Paste the message you were sent, or choose the {0} file.": [
-      "lib/widgets/routine_share_sheets.dart:601"
+      "lib/widgets/routine_share_sheets.dart:607"
     ],
     "Pause demo": [
       "lib/widgets/exercise_demo.dart:327"
@@ -3335,16 +3374,16 @@
       "lib/widgets/session/duration_sheet.dart:90"
     ],
     "Pay for 12 months": [
-      "lib/screens/pro_screen.dart:345"
+      "lib/screens/pro_screen.dart:352"
     ],
     "Pay once. Pro for good, honoured forever.": [
-      "lib/screens/pro_screen.dart:640"
+      "lib/screens/pro_screen.dart:647"
     ],
     "Payment pending. Pro unlocks when {0} confirms it.": [
       "lib/screens/pro_screen.dart:134"
     ],
     "Payment problem: update your payment method in {0}. You keep Pro meanwhile.": [
-      "lib/screens/pro_screen.dart:527"
+      "lib/screens/pro_screen.dart:534"
     ],
     "Personal record": [
       "lib/screens/workout_summary_screen.dart:759"
@@ -3418,7 +3457,7 @@
       "lib/widgets/home_nudges.dart:112"
     ],
     "Picked for your answers. Every workout is ready to log: tap a set when it's done.": [
-      "lib/screens/onboarding/plan_preview_page.dart:294"
+      "lib/screens/onboarding/plan_preview_page.dart:295"
     ],
     "Picks the plans and swaps that fit what you train with.": [
       "lib/screens/training_settings_screen.dart:543"
@@ -3427,29 +3466,29 @@
       "lib/widgets/save_as_routine.dart:91"
     ],
     "Plan routines, log every set in a tap, and see your strength climb.": [
-      "lib/screens/welcome_screen.dart:43"
+      "lib/screens/welcome_screen.dart:44"
     ],
     "Plan set by set": [
       "lib/widgets/routine_builder/routine_exercise_card.dart:149"
     ],
     "Plans": [
-      "lib/screens/pro_screen.dart:207"
+      "lib/screens/pro_screen.dart:214"
     ],
     "Play demo": [
       "lib/widgets/exercise_demo.dart:327"
     ],
     "Plus {0}": [
-      "lib/widgets/session/set_keypad.dart:491"
+      "lib/widgets/session/set_keypad.dart:545"
     ],
     "Pounds (lb)": [
       "lib/screens/settings_screen.dart:224"
     ],
     "Pre-fill sets from": [
       "lib/screens/settings_screen.dart:234",
-      "lib/widgets/session/workout_settings_sheet.dart:82"
+      "lib/widgets/session/workout_settings_sheet.dart:88"
     ],
     "Prefer to pay once with no auto-renew?": [
-      "lib/screens/pro_screen.dart:316"
+      "lib/screens/pro_screen.dart:323"
     ],
     "Preferences": [
       "lib/screens/settings_screen.dart:191"
@@ -3469,38 +3508,44 @@
       "lib/widgets/pro_gate.dart:147"
     ],
     "Pro for life": [
-      "lib/screens/pro_screen.dart:482"
+      "lib/screens/pro_screen.dart:489"
     ],
-    "Pro isn't on sale yet: its features are still being built. Everything you use today stays free.": [
+    "Pro isn't on sale yet: its features are still being built. Until then, the Pro features below marked free for now are yours to use.": [
       "lib/screens/pro_screen.dart:195"
     ],
     "Pro preview": [
-      "lib/screens/pro_screen.dart:498"
+      "lib/screens/pro_screen.dart:505"
     ],
     "Pro preview started. It ends on {0}, with nothing to cancel.": [
       "lib/screens/pro_screen.dart:136"
     ],
     "Pro, 12 months prepaid": [
-      "lib/screens/pro_screen.dart:488"
+      "lib/screens/pro_screen.dart:495"
+    ],
+    "Pro, free for now. ": [
+      "lib/screens/program_picker_screen.dart:166"
     ],
     "Pro, monthly": [
-      "lib/screens/pro_screen.dart:487"
+      "lib/screens/pro_screen.dart:494"
     ],
     "Pro, yearly": [
-      "lib/screens/pro_screen.dart:489"
+      "lib/screens/pro_screen.dart:496"
+    ],
+    "Pro, {0}": [
+      "lib/widgets/pro_gate.dart:177"
     ],
     "Program": [
-      "lib/screens/routines_screen.dart:77"
+      "lib/screens/routines_screen.dart:79"
     ],
     "Program details": [
-      "lib/screens/routines_screen.dart:1171"
+      "lib/screens/routines_screen.dart:1181"
     ],
     "Program name": [
       "lib/screens/program_editor_screen.dart:355",
       "lib/widgets/program_sheets.dart:165"
     ],
     "Programs": [
-      "lib/screens/routines_screen.dart:711"
+      "lib/screens/routines_screen.dart:721"
     ],
     "Progress photo": [
       "lib/widgets/measurement_sheet.dart:443"
@@ -3522,7 +3567,7 @@
       "lib/screens/progress_photos_screen.dart:131",
       "lib/services/app_storage.dart:312",
       "lib/services/app_storage.dart:313",
-      "lib/widgets/main_drawer.dart:116"
+      "lib/widgets/main_drawer.dart:117"
     ],
     "Progression": [
       "lib/widgets/routine_builder/progression_sheet.dart:106",
@@ -3550,24 +3595,24 @@
       "lib/screens/pro_screen.dart:131"
     ],
     "Put {0} in {1}": [
-      "lib/widgets/routine_share_sheets.dart:677"
+      "lib/widgets/routine_share_sheets.dart:683"
     ],
     "R": [
-      "lib/widgets/session/set_table.dart:422"
+      "lib/widgets/session/set_table.dart:428"
     ],
     "REPS": [
       "lib/widgets/routine_builder/routine_exercise_card.dart:1119",
       "lib/widgets/routine_builder/routine_exercise_card.dart:1135",
-      "lib/widgets/session/set_table.dart:182",
-      "lib/widgets/session/set_table.dart:187"
+      "lib/widgets/session/set_table.dart:181",
+      "lib/widgets/session/set_table.dart:186"
     ],
     "RIR": [
       "lib/screens/training_settings_screen.dart:298",
-      "lib/widgets/session/set_keypad.dart:497",
-      "lib/widgets/session/workout_settings_sheet.dart:75"
+      "lib/widgets/session/set_keypad.dart:551",
+      "lib/widgets/session/workout_settings_sheet.dart:81"
     ],
     "RIR guide": [
-      "lib/widgets/main_drawer.dart:134"
+      "lib/widgets/main_drawer.dart:136"
     ],
     "RIR: how many reps were left?": [
       "lib/widgets/effort_picker.dart:297"
@@ -3576,11 +3621,11 @@
       "lib/screens/training_settings_screen.dart:289",
       "lib/screens/training_settings_screen.dart:297",
       "lib/widgets/routine_builder/progression_sheet.dart:22",
-      "lib/widgets/session/set_keypad.dart:497",
-      "lib/widgets/session/workout_settings_sheet.dart:74"
+      "lib/widgets/session/set_keypad.dart:551",
+      "lib/widgets/session/workout_settings_sheet.dart:80"
     ],
     "RPE 6–10, reps in reserve, or Easy / Good / Hard.": [
-      "lib/widgets/session/workout_settings_sheet.dart:69"
+      "lib/widgets/session/workout_settings_sheet.dart:75"
     ],
     "RPE aims for it (8 with none). Rep range adds weight only when your sets felt this hard or easier (9 with none).": [
       "lib/widgets/routine_builder/progression_sheet.dart:148"
@@ -3589,10 +3634,10 @@
       "lib/widgets/effort_picker.dart:99"
     ],
     "RPE guide": [
-      "lib/widgets/main_drawer.dart:136"
+      "lib/widgets/main_drawer.dart:138"
     ],
     "RPE must be 1–10.": [
-      "lib/state/active_session_controller.dart:3429"
+      "lib/state/active_session_controller.dart:3458"
     ],
     "RPE on {0} of {1} in 4 weeks (half needed)": [
       "lib/widgets/level_up_card.dart:69"
@@ -3611,12 +3656,9 @@
     "Ranges, pyramids and different reps each set are in Settings › Training › Advanced targets.": [
       "lib/widgets/routine_builder/reps_presets_sheet.dart:180"
     ],
-    "Rate after logging": [
-      "lib/widgets/session/effort_row.dart:31"
-    ],
     "Rate each set": [
       "lib/screens/training_settings_screen.dart:602",
-      "lib/widgets/session/workout_settings_sheet.dart:69"
+      "lib/widgets/session/workout_settings_sheet.dart:75"
     ],
     "Rate each set as you go. Easy: the next set goes up {0}. Good: it stays. Hard: it stays, or comes down {1} if you fell short of {2} reps. Your last set is where next time starts.": [
       "lib/widgets/suggestion_chip.dart:403"
@@ -3628,8 +3670,8 @@
       "lib/screens/training_settings_screen.dart:244"
     ],
     "Rate {0}": [
-      "lib/widgets/session/set_keypad.dart:498",
-      "lib/widgets/session/set_keypad.dart:604"
+      "lib/widgets/session/set_keypad.dart:552",
+      "lib/widgets/session/set_keypad.dart:658"
     ],
     "Read the points below and tick the box to keep backing up. Until then, nothing new goes up and your workouts stay on this phone.": [
       "lib/screens/account_screen.dart:1243"
@@ -3654,7 +3696,7 @@
     ],
     "Recently deleted": [
       "lib/screens/history_screen.dart:83",
-      "lib/screens/data_settings.dart:100",
+      "lib/screens/data_settings.dart:120",
       "lib/screens/recently_deleted_screen.dart:37"
     ],
     "Remove": [
@@ -3698,9 +3740,9 @@
       "lib/widgets/sync_widgets.dart:166"
     ],
     "Rename": [
-      "lib/screens/routines_screen.dart:1130",
-      "lib/screens/routines_screen.dart:1172",
-      "lib/screens/routines_screen.dart:1286"
+      "lib/screens/routines_screen.dart:1140",
+      "lib/screens/routines_screen.dart:1182",
+      "lib/screens/routines_screen.dart:1296"
     ],
     "Rename folder": [
       "lib/widgets/routine_folder_sheets.dart:376"
@@ -3719,20 +3761,20 @@
       "lib/widgets/routine_actions.dart:36"
     ],
     "Renews every month. Cancel anytime.": [
-      "lib/screens/pro_screen.dart:638"
+      "lib/screens/pro_screen.dart:645"
     ],
     "Renews every year. Cancel anytime.": [
-      "lib/screens/pro_screen.dart:636"
+      "lib/screens/pro_screen.dart:643"
     ],
     "Renews on {0}. Cancel anytime in {1}.": [
-      "lib/screens/pro_screen.dart:494"
+      "lib/screens/pro_screen.dart:501"
     ],
     "Reorder exercises": [
       "lib/widgets/session/exercise_menu.dart:68",
       "lib/widgets/session/exercise_menu.dart:190"
     ],
     "Reorder folders": [
-      "lib/screens/routines_screen.dart:1129",
+      "lib/screens/routines_screen.dart:1139",
       "lib/widgets/routine_folder_sheets.dart:521"
     ],
     "Rep range": [
@@ -3778,15 +3820,15 @@
       "lib/widgets/routine_builder/reps_presets_sheet.dart:145",
       "lib/widgets/routine_builder/rep_range.dart:87",
       "lib/widgets/routine_builder/rep_range.dart:91",
-      "lib/widgets/session/set_keypad.dart:354",
-      "lib/widgets/session/set_dock.dart:142",
-      "lib/widgets/session/set_dock.dart:145"
+      "lib/widgets/session/set_keypad.dart:408",
+      "lib/widgets/session/set_dock.dart:152",
+      "lib/widgets/session/set_dock.dart:155"
     ],
     "Reps in reserve for {0}: {1}": [
       "lib/widgets/effort_picker.dart:120"
     ],
     "Reps must be at least 1.": [
-      "lib/state/active_session_controller.dart:2415"
+      "lib/state/active_session_controller.dart:2420"
     ],
     "Reps or a rep range for {0}": [
       "lib/widgets/routine_builder/routine_exercise_card.dart:1075"
@@ -3832,7 +3874,7 @@
       "lib/widgets/session/rest_sheet.dart:84"
     ],
     "Rest after {0}": [
-      "lib/widgets/rest_timer_bar.dart:167"
+      "lib/widgets/rest_timer_bar.dart:169"
     ],
     "Rest alerts were late on this phone.": [
       "lib/widgets/rest_alert_cards.dart:371"
@@ -3864,7 +3906,7 @@
       "lib/widgets/session/rest_sheet.dart:122"
     ],
     "Rest off": [
-      "lib/widgets/session/exercise_card.dart:713"
+      "lib/widgets/session/exercise_card.dart:712"
     ],
     "Rest over": [
       "lib/state/rest_timer_controller.dart:778",
@@ -3872,10 +3914,10 @@
       "lib/services/rest_alert_service.dart:541"
     ],
     "Rest over {0} ago": [
-      "lib/widgets/rest_timer_bar.dart:384"
+      "lib/widgets/rest_timer_bar.dart:390"
     ],
     "Rest over {0} ago. {1}": [
-      "lib/widgets/rest_timer_bar.dart:293"
+      "lib/widgets/rest_timer_bar.dart:295"
     ],
     "Rest over. Next: {0}": [
       "lib/state/rest_timer_controller.dart:778"
@@ -3894,23 +3936,23 @@
     "Rest {0}": [
       "lib/l10n/l10n.dart:64",
       "lib/widgets/rest_plan_strip.dart:37",
-      "lib/widgets/session/exercise_card.dart:713"
+      "lib/widgets/session/exercise_card.dart:712"
     ],
     "Rest-over sound": [
       "lib/widgets/rest_timer_settings.dart:742"
     ],
     "Resting": [
       "lib/services/rest_alert_service.dart:132",
-      "lib/widgets/rest_timer_bar.dart:167"
+      "lib/widgets/rest_timer_bar.dart:169"
     ],
     "Resting · {0}": [
       "lib/services/rest_alert_service.dart:132"
     ],
     "Resting, {0} left": [
-      "lib/widgets/rest_timer_bar.dart:406"
+      "lib/widgets/rest_timer_bar.dart:412"
     ],
     "Resting, {0} left. {1}": [
-      "lib/widgets/rest_timer_bar.dart:176"
+      "lib/widgets/rest_timer_bar.dart:178"
     ],
     "Restore": [
       "lib/screens/recently_deleted_screen.dart:138",
@@ -3918,7 +3960,7 @@
       "lib/screens/backup_screen.dart:707"
     ],
     "Restore purchases": [
-      "lib/screens/pro_screen.dart:230"
+      "lib/screens/pro_screen.dart:237"
     ],
     "Restore this backup?": [
       "lib/screens/backup_screen.dart:333"
@@ -3943,11 +3985,8 @@
     "Right": [
       "lib/models/exercise.dart:44"
     ],
-    "Right side": [
-      "lib/services/export/workout_csv.dart:217"
-    ],
     "Routine": [
-      "lib/screens/routines_screen.dart:71",
+      "lib/screens/routines_screen.dart:73",
       "lib/screens/routine_builder_screen.dart:158"
     ],
     "Routine name": [
@@ -3963,15 +4002,15 @@
     ],
     "Routines": [
       "lib/screens/main_shell.dart:121",
-      "lib/screens/routines_screen.dart:224",
-      "lib/screens/routines_screen.dart:711",
+      "lib/screens/routines_screen.dart:234",
+      "lib/screens/routines_screen.dart:721",
       "lib/screens/import/workout_import_screen.dart:570"
     ],
     "Routines and history don't change.": [
       "lib/screens/training_settings_screen.dart:271"
     ],
     "Routines that take turns on Home, in order": [
-      "lib/screens/routines_screen.dart:78"
+      "lib/screens/routines_screen.dart:80"
     ],
     "Rule for {0}: {1}. About this rule": [
       "lib/widgets/routine_builder/routine_exercise_card.dart:731"
@@ -3982,7 +4021,7 @@
     "SET": [
       "lib/widgets/routine_builder/routine_exercise_card.dart:1101",
       "lib/widgets/routine_builder/routine_exercise_card.dart:1112",
-      "lib/widgets/session/set_table.dart:290"
+      "lib/widgets/session/set_table.dart:296"
     ],
     "Safety copies on this phone": [
       "lib/screens/backup_screen.dart:428"
@@ -4060,7 +4099,7 @@
       "lib/screens/home_screen.dart:234"
     ],
     "Saved \"{0}\".": [
-      "lib/screens/routines_screen.dart:1208"
+      "lib/screens/routines_screen.dart:1218"
     ],
     "Saved as routine “{0}”": [
       "lib/screens/workout_summary_screen.dart:1103",
@@ -4077,6 +4116,9 @@
     ],
     "Saves automatically": [
       "lib/screens/exercise_detail_screen.dart:1405"
+    ],
+    "Say what you want: your goal, days a week, equipment. It asks about anything missing.": [
+      "lib/widgets/ask_ai_sheet.dart:114"
     ],
     "Score {0} percent. {1}. {2} done.": [
       "lib/screens/workout_summary_screen.dart:545"
@@ -4107,10 +4149,10 @@
       "lib/widgets/session/exercise_menu.dart:127"
     ],
     "See progress": [
-      "lib/screens/welcome_screen.dart:56"
+      "lib/screens/welcome_screen.dart:57"
     ],
     "See what Pro adds": [
-      "lib/widgets/pro_gate.dart:201"
+      "lib/widgets/pro_gate.dart:225"
     ],
     "See what changes before you switch.": [
       "lib/widgets/level_up_card.dart:162"
@@ -4122,13 +4164,13 @@
       "lib/screens/exercise_library_screen.dart:117"
     ],
     "Send feedback": [
-      "lib/widgets/main_drawer.dart:155"
+      "lib/widgets/main_drawer.dart:157"
     ],
     "Send it as a message or a file. The person who gets it adds it in {0} from Settings › Data › Add a shared routine.": [
-      "lib/widgets/routine_share_sheets.dart:135"
+      "lib/widgets/routine_share_sheets.dart:136"
     ],
     "Send its routines as one message or as files. The person who gets them adds them in {0} from Settings › Data › Add a shared routine, into a folder called {1}.": [
-      "lib/widgets/routine_share_sheets.dart:315"
+      "lib/widgets/routine_share_sheets.dart:316"
     ],
     "Send link": [
       "lib/screens/account_screen.dart:842"
@@ -4181,7 +4223,7 @@
       "lib/services/rest_alert_service.dart:114"
     ],
     "Set target sets, reps and weight for every exercise.": [
-      "lib/screens/welcome_screen.dart:51"
+      "lib/screens/welcome_screen.dart:52"
     ],
     "Set type": [
       "lib/widgets/session/set_type_sheet.dart:86"
@@ -4208,7 +4250,7 @@
       "lib/widgets/routine_builder/reps_presets_sheet.dart:168"
     ],
     "Sets are pre-filled, and a rest timer runs between them.": [
-      "lib/screens/welcome_screen.dart:54"
+      "lib/screens/welcome_screen.dart:55"
     ],
     "Sets aren't rated.": [
       "lib/screens/training_settings_screen.dart:242"
@@ -4226,26 +4268,26 @@
     "Settings": [
       "lib/screens/settings_screen.dart:54",
       "lib/screens/settings_screen.dart:65",
-      "lib/widgets/main_drawer.dart:142"
+      "lib/widgets/main_drawer.dart:144"
     ],
     "Share": [
-      "lib/screens/routines_screen.dart:1127",
-      "lib/screens/routines_screen.dart:1290"
+      "lib/screens/routines_screen.dart:1137",
+      "lib/screens/routines_screen.dart:1300"
     ],
     "Share as a message": [
-      "lib/widgets/routine_share_sheets.dart:168",
-      "lib/widgets/routine_share_sheets.dart:355"
+      "lib/widgets/routine_share_sheets.dart:169",
+      "lib/widgets/routine_share_sheets.dart:356"
     ],
     "Share of your body weight": [
       "lib/screens/exercise_detail_screen.dart:1660"
     ],
     "Share {0}": [
-      "lib/widgets/routine_share_sheets.dart:132",
-      "lib/widgets/routine_share_sheets.dart:309"
+      "lib/widgets/routine_share_sheets.dart:133",
+      "lib/widgets/routine_share_sheets.dart:310"
     ],
     "Shared routine": [
-      "lib/screens/routines_screen.dart:95",
-      "lib/widgets/routine_share_sheets.dart:611"
+      "lib/screens/routines_screen.dart:103",
+      "lib/widgets/routine_share_sheets.dart:617"
     ],
     "Short of the reps {0} in a row, already at the lightest. Same weight.": [
       "lib/widgets/suggestion_chip.dart:370"
@@ -4267,7 +4309,7 @@
       "lib/screens/exercise_library_view.dart:513"
     ],
     "Show all {0} plans": [
-      "lib/screens/program_picker_screen.dart:108"
+      "lib/screens/program_picker_screen.dart:116"
     ],
     "Show earlier months": [
       "lib/widgets/history_calendar.dart:172"
@@ -4280,7 +4322,7 @@
       "lib/screens/account_screen.dart:1618"
     ],
     "Show the bar": [
-      "lib/widgets/session/exercise_card.dart:1161"
+      "lib/widgets/session/exercise_card.dart:1160"
     ],
     "Show tips": [
       "lib/screens/tips_screen.dart:88"
@@ -4289,11 +4331,14 @@
       "lib/screens/tips_screen.dart:96"
     ],
     "Shows its routines": [
-      "lib/screens/routines_screen.dart:1037"
+      "lib/screens/routines_screen.dart:1047"
     ],
     "Sign in": [
       "lib/screens/account_screen.dart:424",
       "lib/screens/account_screen.dart:501"
+    ],
+    "Sign in again in Settings › Backup, then try again.": [
+      "lib/widgets/connect_ai_sheet.dart:55"
     ],
     "Sign in again to resume backup": [
       "lib/screens/account_screen.dart:564",
@@ -4303,7 +4348,7 @@
       "lib/screens/account_screen.dart:1015"
     ],
     "Sign in with Apple isn't available on this device. Use email instead.": [
-      "lib/state/account_controller.dart:763"
+      "lib/state/account_controller.dart:767"
     ],
     "Sign in with Google again to delete your account.": [
       "lib/screens/account_screen.dart:1005"
@@ -4342,7 +4387,7 @@
       "lib/widgets/session/exercise_notes_sheet.dart:164"
     ],
     "Single side: both sides each set": [
-      "lib/widgets/session/exercise_card.dart:603"
+      "lib/widgets/session/exercise_card.dart:602"
     ],
     "Single side: do both sides each set": [
       "lib/widgets/common.dart:515"
@@ -4351,23 +4396,23 @@
       "lib/widgets/common.dart:516"
     ],
     "Single side: {0} first": [
-      "lib/widgets/session/exercise_card.dart:603"
+      "lib/widgets/session/exercise_card.dart:602"
     ],
     "Skip": [
       "lib/screens/onboarding/onboarding_frame.dart:77",
-      "lib/widgets/rest_timer_bar.dart:251",
-      "lib/widgets/rest_timer_bar.dart:420"
+      "lib/widgets/rest_timer_bar.dart:253",
+      "lib/widgets/rest_timer_bar.dart:426"
     ],
     "Skip rest": [
-      "lib/widgets/rest_timer_bar.dart:251",
-      "lib/widgets/rest_timer_bar.dart:420"
+      "lib/widgets/rest_timer_bar.dart:253",
+      "lib/widgets/rest_timer_bar.dart:426"
     ],
     "Something went wrong opening the picker. Please try again.": [
       "lib/screens/progress_photos_screen.dart:430",
       "lib/screens/exercise_detail_screen.dart:1336"
     ],
     "Something went wrong. Try again.": [
-      "lib/state/account_controller.dart:768",
+      "lib/state/account_controller.dart:772",
       "lib/screens/pro_screen.dart:158"
     ],
     "Sort A–Z": [
@@ -4386,10 +4431,10 @@
       "lib/widgets/rest_timer_settings.dart:303"
     ],
     "Start": [
-      "lib/screens/onboarding/plan_preview_page.dart:351"
+      "lib/screens/onboarding/plan_preview_page.dart:352"
     ],
     "Start again": [
-      "lib/screens/routines_screen.dart:1180",
+      "lib/screens/routines_screen.dart:1190",
       "lib/widgets/program_sheets.dart:144"
     ],
     "Start plan": [
@@ -4402,7 +4447,7 @@
       "lib/screens/active_session_screen.dart:763"
     ],
     "Start training": [
-      "lib/screens/welcome_screen.dart:64"
+      "lib/screens/welcome_screen.dart:65"
     ],
     "Start with your weaker side": [
       "lib/screens/exercise_detail_screen.dart:1580"
@@ -4411,18 +4456,18 @@
       "lib/widgets/suggestion_chip.dart:210"
     ],
     "Start workout": [
-      "lib/screens/routines_screen.dart:1324",
+      "lib/screens/routines_screen.dart:1334",
       "lib/screens/home_screen.dart:386"
     ],
     "Start {0}": [
-      "lib/screens/onboarding/plan_preview_page.dart:351",
+      "lib/screens/onboarding/plan_preview_page.dart:352",
       "lib/widgets/program_sheets.dart:573"
     ],
     "Start {0} again?": [
       "lib/widgets/program_sheets.dart:142"
     ],
     "Start {0} hold": [
-      "lib/widgets/session/hold_controls.dart:124"
+      "lib/widgets/session/hold_controls.dart:133"
     ],
     "Started at": [
       "lib/widgets/session/duration_sheet.dart:226"
@@ -4434,13 +4479,13 @@
       "lib/widgets/workout_bar.dart:351"
     ],
     "Starter plan": [
-      "lib/screens/routines_screen.dart:83"
+      "lib/screens/routines_screen.dart:85"
     ],
     "Starter plans": [
-      "lib/screens/program_picker_screen.dart:87"
+      "lib/screens/program_picker_screen.dart:95"
     ],
     "Starting…": [
-      "lib/screens/pro_screen.dart:376"
+      "lib/screens/pro_screen.dart:383"
     ],
     "Starts by itself after each set you log": [
       "lib/widgets/rest_timer_settings.dart:289"
@@ -4453,7 +4498,7 @@
       "lib/screens/onboarding/onboarding_frame.dart:69"
     ],
     "Still saving {0}. Try again in a moment.": [
-      "lib/state/active_session_controller.dart:2001"
+      "lib/state/active_session_controller.dart:2006"
     ],
     "Stop": [
       "lib/screens/import/workout_import_screen.dart:658"
@@ -4474,16 +4519,16 @@
       "lib/models/feature.dart:57"
     ],
     "Strong's layout, which Strong, Hevy and most other apps import. Weights are in {0}.": [
-      "lib/screens/data_settings.dart:189"
+      "lib/screens/data_settings.dart:209"
     ],
     "Strong-compatible": [
       "lib/services/export/workout_csv.dart:21"
     ],
     "Subscribe monthly": [
-      "lib/screens/pro_screen.dart:344"
+      "lib/screens/pro_screen.dart:351"
     ],
     "Subscribe yearly": [
-      "lib/screens/pro_screen.dart:343"
+      "lib/screens/pro_screen.dart:350"
     ],
     "Suggested: {0}, {1}. {2}": [
       "lib/widgets/suggestion_chip.dart:147"
@@ -4517,17 +4562,17 @@
       "lib/screens/training_settings_screen.dart:799"
     ],
     "Switched to {0}": [
-      "lib/widgets/session/exercise_card.dart:371"
+      "lib/widgets/session/exercise_card.dart:370"
     ],
     "System": [
       "lib/screens/settings_screen.dart:124"
     ],
     "TIME": [
       "lib/widgets/routine_builder/routine_exercise_card.dart:1103",
-      "lib/widgets/session/set_table.dart:181"
+      "lib/widgets/session/set_table.dart:180"
     ],
     "TM {0}": [
-      "lib/widgets/session/exercise_card.dart:318"
+      "lib/widgets/session/exercise_card.dart:317"
     ],
     "Take a photo": [
       "lib/screens/progress_photos_screen.dart:355"
@@ -4581,26 +4626,26 @@
       "lib/screens/pro_screen.dart:188"
     ],
     "Thank you. Lifetime includes every Pro feature that runs on your phone, now and later.": [
-      "lib/screens/pro_screen.dart:483"
+      "lib/screens/pro_screen.dart:490"
     ],
     "That Google account is linked to a different account.": [
-      "lib/state/account_controller.dart:757"
+      "lib/state/account_controller.dart:761"
     ],
     "That didn't work. Nothing changed; try again.": [
       "lib/widgets/sync_widgets.dart:400"
     ],
     "That email address doesn't look right.": [
-      "lib/state/account_controller.dart:748"
+      "lib/state/account_controller.dart:752"
     ],
     "That email and password don't match. Check them, or reset your password.": [
-      "lib/state/account_controller.dart:746"
+      "lib/state/account_controller.dart:750"
     ],
     "That name is too long.": [
       "lib/services/routine_sections.dart:212",
       "lib/services/routine_sections.dart:236"
     ],
     "That's a different account. Use the one you're signed in with.": [
-      "lib/state/account_controller.dart:758"
+      "lib/state/account_controller.dart:762"
     ],
     "The alert at the end of a rest came late. Check that notifications for {0} are on in Settings › Notifications, and that a Focus isn't holding them back.": [
       "lib/widgets/rest_alert_cards.dart:386"
@@ -4630,7 +4675,7 @@
       "lib/screens/import/workout_import_screen.dart:450"
     ],
     "The free promise on its own page": [
-      "lib/screens/pro_screen.dart:217"
+      "lib/screens/pro_screen.dart:224"
     ],
     "The import stopped with an error. What was imported before it is kept, and you can undo it below.": [
       "lib/state/import_controller.dart:273"
@@ -4654,10 +4699,10 @@
       "lib/widgets/suggestion_chip.dart:343"
     ],
     "The same as in Settings; changes apply now.": [
-      "lib/widgets/session/workout_settings_sheet.dart:67"
+      "lib/widgets/session/workout_settings_sheet.dart:73"
     ],
     "The screen stays on while a workout is open": [
-      "lib/widgets/session/workout_settings_sheet.dart:98"
+      "lib/widgets/session/workout_settings_sheet.dart:105"
     ],
     "The set's reps are the fewest: \"5+\"": [
       "lib/widgets/session/set_type_sheet.dart:114"
@@ -4666,27 +4711,27 @@
       "lib/services/rest_sounds.dart:144"
     ],
     "The start can't be after the pause began.": [
-      "lib/state/active_session_controller.dart:3873"
+      "lib/state/active_session_controller.dart:3902"
     ],
     "The start can't be after your first set.": [
-      "lib/state/active_session_controller.dart:3870"
+      "lib/state/active_session_controller.dart:3899"
     ],
     "The start can't be in the future.": [
-      "lib/state/active_session_controller.dart:3868"
+      "lib/state/active_session_controller.dart:3897"
     ],
     "The start must be within the last 24 hours.": [
-      "lib/state/active_session_controller.dart:3875"
+      "lib/state/active_session_controller.dart:3904"
     ],
     "The time left, with Complete set, +15 and Skip": [
       "lib/widgets/rest_timer_settings.dart:407"
     ],
     "The workout has changed since. Use Add to superset instead.": [
-      "lib/state/active_session_controller.dart:2804"
+      "lib/state/active_session_controller.dart:2809"
     ],
     "The workout has closed.": [
-      "lib/state/active_session_controller.dart:2661",
-      "lib/state/active_session_controller.dart:2801",
-      "lib/state/active_session_controller.dart:3634"
+      "lib/state/active_session_controller.dart:2666",
+      "lib/state/active_session_controller.dart:2806",
+      "lib/state/active_session_controller.dart:3663"
     ],
     "The workout you haven't finished on this phone will be replaced too.": [
       "lib/screens/backup_screen.dart:642"
@@ -4707,15 +4752,15 @@
       "lib/screens/account_screen.dart:1752"
     ],
     "They fill in their own weights.": [
-      "lib/widgets/routine_share_sheets.dart:149",
-      "lib/widgets/routine_share_sheets.dart:336"
+      "lib/widgets/routine_share_sheets.dart:150",
+      "lib/widgets/routine_share_sheets.dart:337"
     ],
     "They move into the program, as its next days.": [
       "lib/screens/program_editor_screen.dart:691"
     ],
     "They start from your weights.": [
-      "lib/widgets/routine_share_sheets.dart:149",
-      "lib/widgets/routine_share_sheets.dart:336"
+      "lib/widgets/routine_share_sheets.dart:150",
+      "lib/widgets/routine_share_sheets.dart:337"
     ],
     "They were backed up to a different account. Choose what happens to them before {0} backs up this phone.": [
       "lib/widgets/sync_widgets.dart:421"
@@ -4724,10 +4769,10 @@
       "lib/screens/pro_screen.dart:137"
     ],
     "This account has been turned off. Contact support for help.": [
-      "lib/state/account_controller.dart:751"
+      "lib/state/account_controller.dart:755"
     ],
     "This deletes every workout, routine, custom exercise, goal, photo and setting on this phone, Recently deleted included. It can't be undone.": [
-      "lib/screens/data_settings.dart:333"
+      "lib/screens/data_settings.dart:353"
     ],
     "This demo couldn't play.": [
       "lib/widgets/exercise_demo.dart:479"
@@ -4742,7 +4787,7 @@
       "lib/screens/exercise_detail_screen.dart:141"
     ],
     "This file isn't a shared routine.": [
-      "lib/widgets/routine_share_sheets.dart:471"
+      "lib/widgets/routine_share_sheets.dart:477"
     ],
     "This is how the end of a rest sounds: {0}.": [
       "lib/services/rest_alert_service.dart:542"
@@ -4772,14 +4817,14 @@
       "lib/screens/pro_screen.dart:156"
     ],
     "This plan's exercises aren't in your library.": [
-      "lib/screens/onboarding/plan_preview_page.dart:494",
+      "lib/screens/onboarding/plan_preview_page.dart:495",
       "lib/widgets/program_sheets.dart:348"
     ],
     "This removes the workouts it added from {0}, the sets it added to workouts imported before, and the exercises and routines it created that nothing else uses. Workouts you logged here stay.": [
       "lib/screens/import/workout_import_screen.dart:292"
     ],
     "This way of signing in isn't available. Try another one.": [
-      "lib/state/account_controller.dart:759"
+      "lib/state/account_controller.dart:763"
     ],
     "This week": [
       "lib/utils/date_grouping.dart:57",
@@ -4809,9 +4854,9 @@
     "Time": [
       "lib/models/exercise_tracking.dart:58",
       "lib/widgets/session_tile.dart:659",
-      "lib/widgets/session/set_keypad.dart:355",
-      "lib/widgets/session/set_dock.dart:164",
-      "lib/widgets/session/set_dock.dart:167"
+      "lib/widgets/session/set_keypad.dart:409",
+      "lib/widgets/session/set_dock.dart:174",
+      "lib/widgets/session/set_dock.dart:177"
     ],
     "Time for your next set.": [
       "lib/services/rest_alert_service.dart:61"
@@ -4820,7 +4865,7 @@
       "lib/state/workout_live_activity.dart:53"
     ],
     "Time must be at least 1 second.": [
-      "lib/state/active_session_controller.dart:2418"
+      "lib/state/active_session_controller.dart:2423"
     ],
     "Time working out. Pauses and long time away don't count.": [
       "lib/widgets/session/duration_sheet.dart:186"
@@ -4871,13 +4916,13 @@
       "lib/widgets/number_entry.dart:143",
       "lib/widgets/measurement_sheet.dart:182",
       "lib/widgets/routine_builder/rep_range.dart:229",
-      "lib/widgets/session/set_keypad.dart:228"
+      "lib/widgets/session/set_keypad.dart:288"
     ],
     "Too long": [
       "lib/widgets/session_tile.dart:584"
     ],
     "Too many attempts. Wait a few minutes, then try again.": [
-      "lib/state/account_controller.dart:752"
+      "lib/state/account_controller.dart:756"
     ],
     "Took \"{0}\" out. It stays in your routines.": [
       "lib/screens/program_editor_screen.dart:172"
@@ -4919,12 +4964,12 @@
       "lib/screens/trends_screen.dart:332"
     ],
     "Try Pro free for 14 days": [
-      "lib/screens/pro_screen.dart:376"
+      "lib/screens/pro_screen.dart:383"
     ],
     "Try again": [
       "lib/screens/account_screen.dart:167",
       "lib/screens/account_screen.dart:1290",
-      "lib/screens/pro_screen.dart:269",
+      "lib/screens/pro_screen.dart:276",
       "lib/widgets/next_time_list.dart:206",
       "lib/widgets/exercise_demo.dart:563"
     ],
@@ -4960,6 +5005,9 @@
     "Turn on": [
       "lib/widgets/next_time_list.dart:326"
     ],
+    "Turn on backup first (Settings › Backup): the AI app works on your backed-up copy, which reaches this phone when it syncs.": [
+      "lib/widgets/connect_ai_sheet.dart:98"
+    ],
     "Type a number": [
       "lib/widgets/routine_builder/reps_presets_sheet.dart:175"
     ],
@@ -4968,7 +5016,7 @@
     ],
     "Type {0} to confirm": [
       "lib/screens/account_screen.dart:1544",
-      "lib/screens/data_settings.dart:355"
+      "lib/screens/data_settings.dart:375"
     ],
     "Under 6 months, or no fixed plan. Show me what to do.": [
       "lib/models/experience_level.dart:23"
@@ -4979,7 +5027,7 @@
       "lib/widgets/undo_snack.dart:281",
       "lib/widgets/suggestion_chip.dart:110",
       "lib/widgets/next_time_list.dart:205",
-      "lib/widgets/session/set_dock.dart:373"
+      "lib/widgets/session/set_dock.dart:490"
     ],
     "Undo import": [
       "lib/screens/import/workout_import_screen.dart:293",
@@ -4992,7 +5040,7 @@
       "lib/screens/import/workout_import_screen.dart:291"
     ],
     "Undo {0}": [
-      "lib/widgets/session/set_dock.dart:373"
+      "lib/widgets/session/set_dock.dart:490"
     ],
     "Undo: back to last time": [
       "lib/widgets/suggestion_chip.dart:680"
@@ -5004,7 +5052,6 @@
       "lib/widgets/session/session_actions.dart:133"
     ],
     "Unknown exercise": [
-      "lib/services/cloud/sync_engine.dart:623",
       "lib/widgets/program_sheets.dart:440"
     ],
     "Until you choose, this phone doesn't back up.": [
@@ -5104,10 +5151,10 @@
       "lib/screens/settings_screen.dart:511"
     ],
     "Waiting for {0} to confirm your renewal. You keep Pro meanwhile.": [
-      "lib/screens/pro_screen.dart:492"
+      "lib/screens/pro_screen.dart:499"
     ],
     "Want a copy? Back up to a file first (Back up and restore).": [
-      "lib/screens/data_settings.dart:344"
+      "lib/screens/data_settings.dart:364"
     ],
     "Want weight suggestions on your own routines?": [
       "lib/widgets/next_time_list.dart:302"
@@ -5121,7 +5168,7 @@
       "lib/widgets/rest_timer_settings.dart:347"
     ],
     "Warm-up rest is {0} for this workout.": [
-      "lib/state/active_session_controller.dart:2482"
+      "lib/state/active_session_controller.dart:2487"
     ],
     "We couldn't check whether you agreed on another phone. Tick the box below, or try again when you're online.": [
       "lib/screens/account_screen.dart:1247"
@@ -5149,19 +5196,19 @@
     ],
     "Weight": [
       "lib/models/exercise_tracking.dart:74",
-      "lib/widgets/session/set_dock.dart:124"
+      "lib/widgets/session/set_dock.dart:134"
     ],
     "Weight ({0})": [
-      "lib/widgets/session/set_keypad.dart:351"
+      "lib/widgets/session/set_keypad.dart:405"
     ],
     "Weight and reps": [
       "lib/models/exercise_tracking.dart:55"
     ],
     "Weight can't be more than 2,000 kg.": [
-      "lib/state/active_session_controller.dart:2412"
+      "lib/state/active_session_controller.dart:2417"
     ],
     "Weight can't be negative.": [
-      "lib/state/active_session_controller.dart:2411"
+      "lib/state/active_session_controller.dart:2416"
     ],
     "Weight is per dumbbell": [
       "lib/screens/exercise_detail_screen.dart:1636"
@@ -5170,7 +5217,7 @@
       "lib/screens/trends_screen.dart:489"
     ],
     "Weight lifted, personal records and estimated one-rep max.": [
-      "lib/screens/welcome_screen.dart:57"
+      "lib/screens/welcome_screen.dart:58"
     ],
     "Weight steps": [
       "lib/screens/training_settings_screen.dart:556"
@@ -5182,7 +5229,7 @@
       "lib/screens/exercise_detail_screen.dart:425"
     ],
     "Weights in": [
-      "lib/screens/onboarding/plan_preview_page.dart:306"
+      "lib/screens/onboarding/plan_preview_page.dart:307"
     ],
     "Weight{0}": [
       "lib/widgets/routine_builder/routine_exercise_card.dart:299"
@@ -5218,16 +5265,19 @@
       "lib/widgets/effort_picker.dart:192"
     ],
     "What the rows you haven't logged show.": [
-      "lib/widgets/session/workout_settings_sheet.dart:82"
+      "lib/widgets/session/workout_settings_sheet.dart:88"
     ],
     "What works, what doesn't, what's missing": [
-      "lib/widgets/main_drawer.dart:156"
+      "lib/widgets/main_drawer.dart:158"
     ],
     "What you did last, first": [
       "lib/screens/exercise_library_view.dart:729"
     ],
     "What you see": [
       "lib/screens/training_settings_screen.dart:426"
+    ],
+    "When it opens {0}'s page, get a code here and type it there.": [
+      "lib/widgets/connect_ai_sheet.dart:113"
     ],
     "When rest is over": [
       "lib/widgets/rest_timer_settings.dart:666"
@@ -5251,7 +5301,7 @@
       "lib/widgets/swap_sheet.dart:153"
     ],
     "While you're signed in, this phone downloads your backup again afterwards. To keep it empty, sign out first.": [
-      "lib/screens/data_settings.dart:340"
+      "lib/screens/data_settings.dart:360"
     ],
     "Whole number": [
       "lib/utils/validators.dart:18",
@@ -5273,9 +5323,6 @@
     "Workout": [
       "lib/services/routine_change_set.dart:1302",
       "lib/widgets/session_tile.dart:47"
-    ],
-    "Workout\nTracker": [
-      "lib/screens/welcome_screen.dart:38"
     ],
     "Workout #{0}": [
       "lib/screens/workout_summary_screen.dart:514"
@@ -5318,7 +5365,7 @@
       "lib/screens/workout_summary_screen.dart:401"
     ],
     "Workout settings": [
-      "lib/widgets/session/workout_settings_sheet.dart:65"
+      "lib/widgets/session/workout_settings_sheet.dart:71"
     ],
     "Workout started at": [
       "lib/widgets/session/duration_sheet.dart:159"
@@ -5361,13 +5408,16 @@
       "lib/screens/backup_screen.dart:241"
     ],
     "Workouts, routines, exercises, photos and settings": [
-      "lib/screens/data_settings.dart:116"
+      "lib/screens/data_settings.dart:136"
     ],
     "Works as RPE for now.": [
       "lib/widgets/routine_builder/progression_sheet.dart:32"
     ],
+    "Works once, for 10 minutes.": [
+      "lib/widgets/connect_ai_sheet.dart:130"
+    ],
     "Yearly": [
-      "lib/screens/pro_screen.dart:632"
+      "lib/screens/pro_screen.dart:639"
     ],
     "Yesterday": [
       "lib/utils/date_grouping.dart:53",
@@ -5397,7 +5447,7 @@
       "lib/screens/exercise_library_view.dart:527"
     ],
     "You run your own program. Log a workout now, build your routine, or pick one of ours to follow.": [
-      "lib/screens/onboarding/plan_preview_page.dart:293"
+      "lib/screens/onboarding/plan_preview_page.dart:294"
     ],
     "You set a weight yourself, so your numbers lead from here.": [
       "lib/widgets/suggestion_chip.dart:630"
@@ -5418,13 +5468,13 @@
       "lib/screens/training_settings_screen.dart:86"
     ],
     "You've used your free 14-day preview.": [
-      "lib/screens/pro_screen.dart:364"
+      "lib/screens/pro_screen.dart:371"
     ],
     "Your 1 custom setting stays; routines and history don't change.": [
       "lib/screens/training_settings_screen.dart:272"
     ],
     "Your Pro preview ends {0}. Nothing you made will be locked.": [
-      "lib/widgets/pro_gate.dart:334"
+      "lib/widgets/pro_gate.dart:358"
     ],
     "Your account": [
       "lib/services/cloud/auth_service.dart:37"
@@ -5433,13 +5483,16 @@
       "lib/screens/account_screen.dart:1498"
     ],
     "Your account isn't touched: nothing in it is deleted.": [
-      "lib/screens/data_settings.dart:337"
+      "lib/screens/data_settings.dart:357"
     ],
     "Your account stays. This phone will back up again.": [
       "lib/screens/account_screen.dart:989"
     ],
     "Your account wasn't deleted. {0}": [
-      "lib/state/account_controller.dart:632"
+      "lib/state/account_controller.dart:636"
+    ],
+    "Your backup is off. Turn it on in Settings › Backup, then try again.": [
+      "lib/widgets/connect_ai_sheet.dart:54"
     ],
     "Your best of each, and the day you first reached it. Working and failure sets count; warm-ups and drop sets don't.": [
       "lib/screens/exercise_detail_screen.dart:423"
@@ -5454,7 +5507,7 @@
       "lib/screens/account_screen.dart:1397"
     ],
     "Your cloud backup was erased, but your account still exists. {0}": [
-      "lib/state/account_controller.dart:631"
+      "lib/state/account_controller.dart:635"
     ],
     "Your data": [
       "lib/screens/account_screen.dart:377"
@@ -5481,7 +5534,7 @@
       "lib/widgets/suggestion_chip.dart:351"
     ],
     "Your folder of that name.": [
-      "lib/widgets/routine_share_sheets.dart:679"
+      "lib/widgets/routine_share_sheets.dart:685"
     ],
     "Your goals": [
       "lib/screens/trends_screen.dart:1312"
@@ -5514,7 +5567,7 @@
       "lib/screens/training_settings_screen.dart:851"
     ],
     "Your log, your way": [
-      "lib/screens/onboarding/plan_preview_page.dart:286"
+      "lib/screens/onboarding/plan_preview_page.dart:287"
     ],
     "Your name": [
       "lib/screens/settings_screen.dart:311"
@@ -5541,11 +5594,11 @@
       "lib/screens/training_settings_screen.dart:605"
     ],
     "Your plan": [
-      "lib/screens/pro_screen.dart:674",
-      "lib/screens/onboarding/plan_preview_page.dart:286"
+      "lib/screens/pro_screen.dart:681",
+      "lib/screens/onboarding/plan_preview_page.dart:287"
     ],
     "Your plan · Up next follows it": [
-      "lib/screens/routines_screen.dart:1008"
+      "lib/screens/routines_screen.dart:1018"
     ],
     "Your set from the lock screen is logged when you resume": [
       "lib/widgets/workout_bar.dart:357"
@@ -5554,7 +5607,7 @@
       "lib/screens/account_screen.dart:569"
     ],
     "Your sign-in has expired. Sign in again.": [
-      "lib/state/account_controller.dart:764"
+      "lib/state/account_controller.dart:768"
     ],
     "Your training maxes": [
       "lib/widgets/program_sheets.dart:546"
@@ -5578,7 +5631,7 @@
       "lib/screens/backup_screen.dart:276"
     ],
     "Your workouts and settings were erased, but some files couldn't be removed ({0}). Erase again from Settings to finish.": [
-      "lib/screens/data_settings.dart:269"
+      "lib/screens/data_settings.dart:289"
     ],
     "Your workouts are always saved on this phone first, so nothing waits on the network.": [
       "lib/widgets/sync_widgets.dart:222"
@@ -5607,33 +5660,24 @@
     "a week on average over your {0} full weeks so far": [
       "lib/screens/trends_screen.dart:1192"
     ],
-    "ab wheel": [
-      "lib/services/import/exercise_matcher.dart:369"
-    ],
     "about {0} min": [
-      "lib/screens/onboarding/plan_preview_page.dart:455",
+      "lib/screens/onboarding/plan_preview_page.dart:456",
       "lib/services/workout_estimate.dart:72"
     ],
     "about {0} min each": [
       "lib/widgets/program_sheets.dart:325"
     ],
     "added weight": [
-      "lib/widgets/session/set_table.dart:491"
+      "lib/widgets/session/set_table.dart:497"
     ],
     "another exercise": [
-      "lib/state/active_session_controller.dart:1996"
+      "lib/state/active_session_controller.dart:2001"
     ],
     "as Easy / Good / Hard": [
       "lib/screens/training_settings_screen.dart:282"
     ],
     "automatic weight increases": [
       "lib/models/feature.dart:80"
-    ],
-    "back extension": [
-      "lib/services/import/exercise_matcher.dart:384"
-    ],
-    "bad deviceId": [
-      "lib/services/cloud/fake_sync_remote.dart:308"
     ],
     "best estimated one-rep max, {0}": [
       "lib/widgets/session/pr_toast.dart:30"
@@ -5650,29 +5694,17 @@
     "change it for every set": [
       "lib/widgets/routine_builder/routine_exercise_card.dart:1338"
     ],
-    "chin up": [
-      "lib/services/import/exercise_matcher.dart:383"
-    ],
-    "collection {0} is not synced": [
-      "lib/services/cloud/fake_sync_remote.dart:303"
-    ],
     "copy to {0}": [
-      "lib/widgets/session/set_table.dart:708"
+      "lib/widgets/session/set_table.dart:704"
     ],
     "correct it": [
-      "lib/widgets/session/set_table.dart:532"
+      "lib/widgets/session/set_table.dart:541"
     ],
     "days a week": [
       "lib/screens/onboarding/onboarding_question_page.dart:302"
     ],
-    "dead bug": [
-      "lib/services/import/exercise_matcher.dart:369"
-    ],
-    "document too large": [
-      "lib/services/cloud/fake_sync_remote.dart:312"
-    ],
     "drop set": [
-      "lib/state/active_session_controller.dart:425"
+      "lib/state/active_session_controller.dart:430"
     ],
     "e.g. End of cut, morning, same lighting": [
       "lib/screens/progress_photos_screen.dart:626"
@@ -5684,22 +5716,13 @@
       "lib/screens/routine_builder_screen.dart:674"
     ],
     "edit the notes": [
-      "lib/widgets/session/exercise_card.dart:610"
+      "lib/widgets/session/exercise_card.dart:609"
     ],
     "est. 1RM": [
       "lib/screens/trends_screen.dart:1073"
     ],
-    "exercise ball": [
-      "lib/services/import/exercise_matcher.dart:457"
-    ],
-    "ez bar": [
-      "lib/services/import/exercise_matcher.dart:454"
-    ],
-    "face pull": [
-      "lib/services/import/exercise_matcher.dart:373"
-    ],
     "failure set": [
-      "lib/state/active_session_controller.dart:426"
+      "lib/state/active_session_controller.dart:431"
     ],
     "follows its set plan": [
       "lib/widgets/routine_builder/routine_exercise_card.dart:680"
@@ -5713,71 +5736,17 @@
     "from {0} reps · {1}": [
       "lib/screens/exercise_detail_screen.dart:880"
     ],
-    "front raise": [
-      "lib/services/import/exercise_matcher.dart:373"
-    ],
-    "good morning": [
-      "lib/services/import/exercise_matcher.dart:379"
-    ],
-    "head: consent": [
-      "lib/services/cloud/fake_sync_remote.dart:329"
-    ],
-    "head: consent keys": [
-      "lib/services/cloud/fake_sync_remote.dart:330"
-    ],
-    "head: consent.bodyDataAt": [
-      "lib/services/cloud/fake_sync_remote.dart:334"
-    ],
-    "head: consent.{0}": [
-      "lib/services/cloud/fake_sync_remote.dart:332"
-    ],
-    "head: createdAt": [
-      "lib/services/cloud/fake_sync_remote.dart:324"
-    ],
-    "head: displayName": [
-      "lib/services/cloud/fake_sync_remote.dart:323"
-    ],
-    "head: lastWriteDevice": [
-      "lib/services/cloud/fake_sync_remote.dart:326"
-    ],
-    "head: preview": [
-      "lib/services/cloud/fake_sync_remote.dart:336"
-    ],
-    "head: preview is set once": [
-      "lib/services/cloud/fake_sync_remote.dart:340"
-    ],
-    "head: too many fields": [
-      "lib/services/cloud/fake_sync_remote.dart:321"
-    ],
     "heaviest weight, {0}": [
       "lib/widgets/session/pr_toast.dart:31"
-    ],
-    "hip thrust": [
-      "lib/services/import/exercise_matcher.dart:377"
-    ],
-    "id too long": [
-      "lib/services/cloud/fake_sync_remote.dart:304"
     ],
     "in RPE": [
       "lib/screens/training_settings_screen.dart:280"
     ],
-    "jump rope": [
-      "lib/services/import/exercise_matcher.dart:380"
-    ],
     "just now": [
       "lib/widgets/sync_widgets.dart:78"
     ],
-    "knee raise": [
-      "lib/services/import/exercise_matcher.dart:368"
-    ],
     "last week, your only full week so far": [
       "lib/screens/trends_screen.dart:1191"
-    ],
-    "lateral raise": [
-      "lib/services/import/exercise_matcher.dart:372"
-    ],
-    "leg raise": [
-      "lib/services/import/exercise_matcher.dart:368"
     ],
     "log a past workout": [
       "lib/widgets/history_calendar.dart:369"
@@ -5789,19 +5758,13 @@
       "lib/widgets/session/pr_toast.dart:36"
     ],
     "make it the current set": [
-      "lib/widgets/session/set_table.dart:535"
-    ],
-    "medicine ball": [
-      "lib/services/import/exercise_matcher.dart:455"
+      "lib/widgets/session/set_table.dart:544"
     ],
     "min": [
       "lib/widgets/session/past_workout_finish_sheet.dart:108"
     ],
     "most reps, {0}": [
       "lib/widgets/session/pr_toast.dart:33"
-    ],
-    "nested array": [
-      "lib/services/cloud/fake_sync_remote.dart:351"
     ],
     "new exercises": [
       "lib/widgets/routine_builder/routine_rest.dart:206"
@@ -5814,12 +5777,6 @@
     ],
     "no sets in the last 4 weeks": [
       "lib/widgets/level_up_card.dart:68"
-    ],
-    "non-finite number": [
-      "lib/services/cloud/fake_sync_remote.dart:348"
-    ],
-    "non-string key": [
-      "lib/services/cloud/fake_sync_remote.dart:359"
     ],
     "none for timed sets yet": [
       "lib/widgets/routine_builder/routine_exercise_card.dart:680"
@@ -5838,12 +5795,6 @@
     ],
     "or use email": [
       "lib/screens/account_screen.dart:757"
-    ],
-    "overhead press": [
-      "lib/services/import/exercise_matcher.dart:372"
-    ],
-    "push up": [
-      "lib/services/import/exercise_matcher.dart:392"
     ],
     "rep ranges, RPE": [
       "lib/models/feature.dart:76"
@@ -5891,22 +5842,10 @@
       "lib/services/app_storage.dart:284"
     ],
     "show your best": [
-      "lib/widgets/session/set_table.dart:710"
-    ],
-    "sit up": [
-      "lib/services/import/exercise_matcher.dart:368"
-    ],
-    "smith machine": [
-      "lib/services/import/exercise_matcher.dart:449"
+      "lib/widgets/session/set_table.dart:706"
     ],
     "so far": [
       "lib/screens/trends_screen.dart:410"
-    ],
-    "stale: {0} < {1}": [
-      "lib/services/cloud/fake_sync_remote.dart:314"
-    ],
-    "step up": [
-      "lib/services/import/exercise_matcher.dart:378"
     ],
     "strength charts": [
       "lib/models/feature.dart:78"
@@ -5933,7 +5872,7 @@
       "lib/services/opened_files.dart:53"
     ],
     "the next set": [
-      "lib/widgets/session/effort_row.dart:32"
+      "lib/widgets/session/effort_row.dart:85"
     ],
     "the same reps": [
       "lib/widgets/suggestion_chip.dart:280"
@@ -5962,36 +5901,15 @@
     "time for the harder version": [
       "lib/widgets/suggestion_chip.dart:279"
     ],
-    "tombstone is final": [
-      "lib/services/cloud/fake_sync_remote.dart:315"
-    ],
-    "tombstone with data": [
-      "lib/services/cloud/fake_sync_remote.dart:309"
-    ],
-    "too many fields": [
-      "lib/services/cloud/fake_sync_remote.dart:306"
-    ],
     "trained today": [
       "lib/widgets/history_calendar.dart:145"
     ],
     "type a number": [
-      "lib/widgets/session/set_table.dart:534",
-      "lib/widgets/session/set_dock.dart:577"
+      "lib/widgets/session/set_table.dart:543",
+      "lib/widgets/session/set_dock.dart:694"
     ],
     "under a minute": [
       "lib/widgets/workout_bar.dart:635"
-    ],
-    "unsupported value {0}": [
-      "lib/services/cloud/fake_sync_remote.dart:365"
-    ],
-    "updatedAt {0} is from the future": [
-      "lib/services/cloud/fake_sync_remote.dart:307"
-    ],
-    "upright row": [
-      "lib/services/import/exercise_matcher.dart:373"
-    ],
-    "v up": [
-      "lib/services/import/exercise_matcher.dart:369"
     ],
     "week in a row": [
       "lib/widgets/history_calendar.dart:137"
@@ -6003,16 +5921,13 @@
       "lib/widgets/swap_sheet.dart:109"
     ],
     "with weights": [
-      "lib/widgets/routine_share_sheets.dart:393"
+      "lib/widgets/routine_share_sheets.dart:394"
     ],
     "with {0} added": [
       "lib/utils/set_format.dart:91"
     ],
     "without equipment": [
       "lib/widgets/swap_sheet.dart:110"
-    ],
-    "wood chop": [
-      "lib/services/import/exercise_matcher.dart:369"
     ],
     "{0}\nWhy?": [
       "lib/widgets/suggestion_chip.dart:156"
@@ -6042,12 +5957,12 @@
       "lib/widgets/level_up_card.dart:190"
     ],
     "{0} a week": [
-      "lib/screens/routines_screen.dart:1010",
+      "lib/screens/routines_screen.dart:1020",
       "lib/screens/training_settings_screen.dart:496",
       "lib/widgets/program_sheets.dart:422"
     ],
     "{0} added below {1} with {2}": [
-      "lib/widgets/session/exercise_card.dart:242"
+      "lib/widgets/session/exercise_card.dart:241"
     ],
     "{0} added to {1} already here.": [
       "lib/screens/import/workout_import_screen.dart:691"
@@ -6059,7 +5974,7 @@
       "lib/widgets/level_up_card.dart:163"
     ],
     "{0} already has an account with a password. Sign in with your password and {1} will be linked to it.": [
-      "lib/state/account_controller.dart:756"
+      "lib/state/account_controller.dart:760"
     ],
     "{0} already here will be left alone.": [
       "lib/screens/import/workout_import_screen.dart:363"
@@ -6089,11 +6004,11 @@
       "lib/widgets/sync_widgets.dart:58"
     ],
     "{0} days a week": [
-      "lib/screens/onboarding/plan_preview_page.dart:454",
+      "lib/screens/onboarding/plan_preview_page.dart:455",
       "lib/screens/onboarding/onboarding_question_page.dart:278"
     ],
     "{0} done": [
-      "lib/widgets/session/set_table.dart:602"
+      "lib/widgets/session/set_table.dart:598"
     ],
     "{0} ends; its workouts stay in your routines.": [
       "lib/screens/program_editor_screen.dart:439",
@@ -6118,7 +6033,7 @@
       "lib/screens/training_settings_screen.dart:170"
     ],
     "{0} for this workout": [
-      "lib/widgets/rest_timer_bar.dart:202"
+      "lib/widgets/rest_timer_bar.dart:204"
     ],
     "{0} h ago": [
       "lib/widgets/sync_widgets.dart:80"
@@ -6127,7 +6042,7 @@
       "lib/screens/pro_screen.dart:152"
     ],
     "{0} in place of {1}": [
-      "lib/widgets/session/exercise_card.dart:241"
+      "lib/widgets/session/exercise_card.dart:240"
     ],
     "{0} in this file{1}": [
       "lib/screens/import/import_mapping_sheet.dart:139"
@@ -6142,7 +6057,7 @@
       "lib/screens/training_settings_screen.dart:245"
     ],
     "{0} is already in this workout.": [
-      "lib/state/active_session_controller.dart:1999"
+      "lib/state/active_session_controller.dart:2004"
     ],
     "{0} is back": [
       "lib/screens/routine_builder_screen.dart:346"
@@ -6151,16 +6066,16 @@
       "lib/screens/recently_deleted_screen.dart:93"
     ],
     "{0} is in another superset. Remove it from that one first.": [
-      "lib/state/active_session_controller.dart:2777"
+      "lib/state/active_session_controller.dart:2782"
     ],
     "{0} is in the workout again.": [
-      "lib/state/active_session_controller.dart:2664"
+      "lib/state/active_session_controller.dart:2669"
     ],
     "{0} is in your routines. Up next: {1}.": [
       "lib/widgets/program_sheets.dart:96"
     ],
     "{0} is part of Pro": [
-      "lib/screens/pro_screen.dart:450"
+      "lib/screens/pro_screen.dart:457"
     ],
     "{0} is required": [
       "lib/utils/validators.dart:14"
@@ -6182,7 +6097,7 @@
       "lib/screens/import/workout_import_screen.dart:688"
     ],
     "{0} left {1}.": [
-      "lib/state/active_session_controller.dart:702",
+      "lib/state/active_session_controller.dart:707",
       "lib/screens/routine_builder_screen.dart:365",
       "lib/screens/routine_builder_screen.dart:475"
     ],
@@ -6227,7 +6142,7 @@
       "lib/widgets/level_up_card.dart:66"
     ],
     "{0} of {1} logged": [
-      "lib/screens/active_session_screen.dart:1052",
+      "lib/screens/active_session_screen.dart:1056",
       "lib/widgets/session/exercise_menu.dart:203",
       "lib/widgets/session/session_actions.dart:191"
     ],
@@ -6241,8 +6156,8 @@
       "lib/widgets/opened_file_handler.dart:94"
     ],
     "{0} options": [
-      "lib/screens/routines_screen.dart:1112",
-      "lib/screens/routines_screen.dart:1155"
+      "lib/screens/routines_screen.dart:1122",
+      "lib/screens/routines_screen.dart:1165"
     ],
     "{0} or more": [
       "lib/widgets/routine_builder/routine_exercise_card.dart:1221"
@@ -6272,24 +6187,24 @@
       "lib/widgets/routine_builder/routine_exercise_card.dart:1220"
     ],
     "{0} rest after set {1} is {2} for this workout.": [
-      "lib/state/active_session_controller.dart:2473"
+      "lib/state/active_session_controller.dart:2478"
     ],
     "{0} rest before the next exercise is {1} for this workout.": [
-      "lib/state/active_session_controller.dart:2479"
+      "lib/state/active_session_controller.dart:2484"
     ],
     "{0} rest is {1} for this workout.": [
-      "lib/state/active_session_controller.dart:2476"
+      "lib/state/active_session_controller.dart:2481"
     ],
     "{0} said no. Allow it in the Health app: Sharing › Apps › {1}.": [
       "lib/widgets/health_settings.dart:43"
     ],
     "{0} seconds less rest": [
-      "lib/widgets/rest_timer_bar.dart:243",
-      "lib/widgets/rest_timer_bar.dart:401"
+      "lib/widgets/rest_timer_bar.dart:245",
+      "lib/widgets/rest_timer_bar.dart:407"
     ],
     "{0} seconds more rest": [
-      "lib/widgets/rest_timer_bar.dart:248",
-      "lib/widgets/rest_timer_bar.dart:416"
+      "lib/widgets/rest_timer_bar.dart:250",
+      "lib/widgets/rest_timer_bar.dart:422"
     ],
     "{0} skipped · stays in the routine": [
       "lib/screens/workout_summary_screen.dart:1029"
@@ -6310,7 +6225,7 @@
       "lib/widgets/routine_builder/routine_exercise_card.dart:1426"
     ],
     "{0} to add": [
-      "lib/widgets/routine_share_sheets.dart:392"
+      "lib/widgets/routine_share_sheets.dart:393"
     ],
     "{0} training max": [
       "lib/widgets/program_sheets.dart:525"
@@ -6322,7 +6237,7 @@
       "lib/widgets/sync_widgets.dart:218"
     ],
     "{0} was already replaced by {1}. Replace {2} instead.": [
-      "lib/state/active_session_controller.dart:1997"
+      "lib/state/active_session_controller.dart:2002"
     ],
     "{0} was short of the reps. {1}": [
       "lib/widgets/suggestion_chip.dart:367"
@@ -6337,7 +6252,7 @@
       "lib/widgets/sync_widgets.dart:146"
     ],
     "{0} will be exported.": [
-      "lib/screens/data_settings.dart:212"
+      "lib/screens/data_settings.dart:232"
     ],
     "{0} with a date that couldn't be read (\"{1}\")": [
       "lib/screens/import/workout_import_screen.dart:697"
@@ -6385,7 +6300,7 @@
       "lib/widgets/suggestion_chip.dart:154"
     ],
     "{0} · after round": [
-      "lib/widgets/session/exercise_card.dart:705"
+      "lib/widgets/session/exercise_card.dart:704"
     ],
     "{0} · first logged {1}": [
       "lib/screens/trends_screen.dart:592"
@@ -6394,13 +6309,13 @@
       "lib/screens/settings_screen.dart:490"
     ],
     "{0} · kept for {1} days": [
-      "lib/screens/data_settings.dart:104"
+      "lib/screens/data_settings.dart:124"
     ],
     "{0} · kept in the app, not in your gallery": [
       "lib/screens/progress_photos_screen.dart:125"
     ],
     "{0} · next set": [
-      "lib/widgets/session/exercise_card.dart:714"
+      "lib/widgets/session/exercise_card.dart:713"
     ],
     "{0} · weighed {1}": [
       "lib/screens/progress_photo_compare_screen.dart:43"
@@ -6447,7 +6362,7 @@
     ],
     "{0}, change": [
       "lib/widgets/routine_builder/routine_exercise_card.dart:579",
-      "lib/widgets/session/exercise_card.dart:755"
+      "lib/widgets/session/exercise_card.dart:754"
     ],
     "{0}, end position": [
       "lib/widgets/exercise_demo.dart:156"
@@ -6462,10 +6377,10 @@
       "lib/widgets/history_calendar.dart:368"
     ],
     "{0}, normal": [
-      "lib/widgets/session/set_table.dart:447"
+      "lib/widgets/session/set_table.dart:453"
     ],
     "{0}, personal record": [
-      "lib/widgets/session/set_table.dart:445"
+      "lib/widgets/session/set_table.dart:451"
     ],
     "{0}, start position": [
       "lib/widgets/exercise_demo.dart:155"
@@ -6535,7 +6450,7 @@
     ],
     "{0}. Change set type": [
       "lib/widgets/routine_builder/routine_exercise_card.dart:1258",
-      "lib/widgets/session/set_table.dart:470"
+      "lib/widgets/session/set_table.dart:476"
     ],
     "{0}. Duration {1}{2}. {3}": [
       "lib/screens/active_session_screen.dart:847"
@@ -6556,7 +6471,7 @@
       "lib/widgets/routine_builder/routine_exercise_card.dart:373"
     ],
     "{0}: back to last time's numbers": [
-      "lib/widgets/session/exercise_card.dart:296"
+      "lib/widgets/session/exercise_card.dart:295"
     ],
     "{0}: progress photo, {1}": [
       "lib/screens/progress_photo_compare_screen.dart:270"
@@ -6566,7 +6481,7 @@
       "lib/screens/workout_summary_screen.dart:882"
     ],
     "{0}: suggestion in use": [
-      "lib/widgets/session/exercise_card.dart:296"
+      "lib/widgets/session/exercise_card.dart:295"
     ],
     "{0}: target time reached": [
       "lib/screens/active_session_screen.dart:203"
@@ -6594,7 +6509,7 @@
       "lib/screens/workout_summary_screen.dart:631"
     ],
     "~{0} MB": [
-      "lib/screens/onboarding/plan_preview_page.dart:531"
+      "lib/screens/onboarding/plan_preview_page.dart:532"
     ]
   },
   "constStrings": [
@@ -6611,10 +6526,13 @@
     "ActiveSessionScreen",
     "Add a rep each workout up to the top of the range, then a set. After that, a harder version of the move.",
     "Add workout note",
+    "Advanced programs",
     "An upper-body and a lower-body day with dumbbells and a bench or step.",
+    "And comparing them side by side",
     "Android: a few hundred KB a photo with no limit, so Drive backup (which stops whole above 25 MB, the database's backup with it) leaves them out; device-to-device transfer and the backup file carry them",
     "Android: travels with its images, which Drive backup leaves out (see the folder)",
     "Arms",
+    "Ask your AI",
     "At most {0} warm-up sets.",
     "BD",
     "BE",
@@ -6635,24 +6553,31 @@
     "Barlow",
     "Biceps curl",
     "BigShoulders",
+    "Body",
+    "Body measurements",
+    "Body weight and waist history",
     "Bodyweight",
     "Browse starter plans",
     "CA",
     "CN",
     "CO",
-    "CSV export, Strong and Hevy import, backup files, Recently deleted, an account, cloud backup and sync, and account deletion",
+    "CSV export, Strong and Hevy import, backup files, Recently deleted, an account, automatic cloud backup of one phone and restore onto a new one, and account deletion",
     "CSV exports for the share sheet (temporary/exports)",
     "CY",
     "CZ",
     "Cable",
     "Calf raise",
     "Charts",
+    "ChatGPT, Claude or Gemini plans it; you paste it in",
     "Chest",
     "Chest fly",
     "Chest press",
+    "Claude, ChatGPT and others plan routines straight into the app",
     "Close",
     "Coming from Strong or Hevy?",
     "Compact rest bar",
+    "Compact set controls",
+    "Connect an AI app",
     "Core",
     "Create a program",
     "Create a routine",
@@ -6664,13 +6589,10 @@
     "DO",
     "DZ",
     "DataSettingsSection",
-    "Date",
     "Discard workout",
-    "Distance",
     "Dumbbell",
     "Dumbbell A",
     "Dumbbell B",
-    "Duration",
     "EE",
     "EG",
     "ERASE",
@@ -6681,16 +6603,17 @@
     "Every progression rule, deloads, calibration, and the \"Why?\" behind each",
     "Every theme and backdrop in the app today",
     "Everything below is free for good, with no limits and no account needed. Pro only adds extras on top.",
-    "Exercise Name",
+    "Everything beyond body weight and waist",
     "Exercise ball",
     "FI",
     "FR",
     "Finish every set of 5 and the bar gets heavier next time. The pulldown and crunch add reps first.",
+    "Finish workout",
     "FinishSummaryScreen",
     "Foam roller",
     "Four workouts: two for the upper body, two for the lower body.",
+    "Free for now",
     "Free forever",
-    "Freeform workout",
     "Full Body",
     "Full Body A",
     "Full Body B",
@@ -6704,6 +6627,7 @@
     "HR",
     "HU",
     "Heavy strength",
+    "Hide steppers and effort",
     "Hip hinge",
     "HistoryScreen",
     "Hit the top of the range on every set and the weight goes up next time. Until then, add a rep.",
@@ -6770,16 +6694,17 @@
     "No ads, ever.",
     "None yet. A program is routines that take turns on Home, in order.",
     "None yet. A routine is one workout you can start any time.",
-    "Notes",
     "OM",
     "Onboarding",
     "One full-body workout with nothing but your bodyweight, anywhere.",
+    "Only Log and Undo at the bottom; ✓ in the table logs too",
     "Oppo / Realme",
     "Other",
     "Overhead press",
     "PA",
     "PE",
     "PH",
+    "PHUL, 5/3/1 and GZCLP",
     "PK",
     "PL",
     "PR",
@@ -6793,6 +6718,7 @@
     "Power Lower",
     "Power Upper",
     "Power and hypertrophy, upper and lower: two heavy days and two volume days a week.",
+    "Progress photos",
     "ProgressPhotosScreen",
     "Progression",
     "Pull",
@@ -6802,11 +6728,9 @@
     "Pyramid: fewer reps, more weight each set",
     "QA",
     "RO",
-    "RPE",
     "Ready-made workouts for your first months, with the weights to start at. Up next follows the plan.",
     "Rear delts",
     "RecentlyDeletedScreen",
-    "Reps",
     "Rest countdown",
     "Rest timer",
     "Restore from a backup",
@@ -6823,16 +6747,15 @@
     "SV",
     "SY",
     "Samsung",
-    "Seconds",
     "SessionDetailScreen",
     "SessionTile",
-    "Set Order",
     "Sets without reps, kept as a note:",
     "Sets without reps, time or distance, kept as a note:",
     "Settings › Apps › {0} › Battery saver: No restrictions. Turn on Autostart too.",
     "Settings › Battery › App battery management › {0}: allow background activity and auto launch.",
     "Settings › Battery › Background usage limits: add {0} to Never sleeping apps.",
     "Shoulders",
+    "Show steppers and effort",
     "Squat",
     "Squat, press and pull with a barbell: three sets of five, starting with the empty bar.",
     "Start freeform workout",
@@ -6850,6 +6773,8 @@
     "The estimated 1RM charts lifts done with a weight. Your bodyweight work's records are on each exercise's page.",
     "The rest as one line: −15, the time, +15, Skip",
     "The time left in your rest, on the lock screen.",
+    "These are Pro features, free to use until Pro goes on sale. After that, everything you recorded with them stays yours to see and export.",
+    "This message holds more routines than can be added at once. Ask for fewer.",
     "To turn on backup, tick the box to agree first.",
     "Tools",
     "Triceps",
@@ -6857,7 +6782,7 @@
     "Two full-body workouts, A and B, on machines first. Learn the moves with weights you control.",
     "UM",
     "US",
-    "Unlimited routines and custom exercises, and every starter program",
+    "Unlimited routines and custom exercises, and the beginner and intermediate programs",
     "Unlimited sets, set types, effort, left and right sides, previous values, PRs, pause, notes and machine photos",
     "Upper",
     "Upper A",
@@ -6865,10 +6790,7 @@
     "VE",
     "VI",
     "WS",
-    "Weight",
     "WelcomeScreen",
-    "Workout Name",
-    "Workout Notes",
     "Workout settings",
     "WorkoutImportScreen",
     "WorkoutSummaryScreen",
@@ -6893,7 +6815,6 @@
     "copies of what the backup carries",
     "copies only; nothing the lifter keeps lives there",
     "exercise demo images (documents/demos)",
-    "finished_at IS NOT NULL AND deleted_at IS NULL",
     "good morning",
     "it describes this install, not the lifter: the erase clears the preferences it guards, and a backup carrying it would defeat it",
     "it names this install, not the lifter: the erase keeps it, as the sync engine's own erase does, and a backup carrying it would give two phones one id (critic E9)",

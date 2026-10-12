@@ -9,6 +9,7 @@ import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import 'buttons.dart';
 import 'common.dart';
+import '../l10n/l10n.dart';
 
 /// Settings › Data › Connect an AI app ([McpConnect]): the server's address
 /// to add as a connector in the AI app, and a pairing code for its sign-in
@@ -50,10 +51,10 @@ class _ConnectAiSheetState extends State<_ConnectAiSheet> {
     } on McpPairingException catch (e) {
       if (mounted) {
         setState(() => _error = switch (e.error) {
-              McpPairingError.backupOff => 'Your backup is off. Turn it on in Settings › Backup, then try again.',
-              McpPairingError.signedOut => 'Sign in again in Settings › Backup, then try again.',
-              McpPairingError.network => 'Couldn\'t reach the server. Check your connection and try again.',
-              McpPairingError.other => 'Couldn\'t get a code. Try again.',
+              McpPairingError.backupOff => tr('Your backup is off. Turn it on in Settings › Backup, then try again.'),
+              McpPairingError.signedOut => tr('Sign in again in Settings › Backup, then try again.'),
+              McpPairingError.network => tr('Couldn\'t reach the server. Check your connection and try again.'),
+              McpPairingError.other => tr('Couldn\'t get a code. Try again.'),
             });
       }
     } finally {
@@ -90,15 +91,13 @@ class _ConnectAiSheetState extends State<_ConnectAiSheet> {
           children: [
             Text(kConnectAiLabel, style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text('An AI app that takes connectors (MCP), such as Claude or ChatGPT, can see your routines and '
-                'recent workouts and make or change routines for you. It can\'t delete anything. Free.',
+            Text(tr('An AI app that takes connectors (MCP), such as Claude or ChatGPT, can see your routines and recent workouts and make or change routines for you. It can\'t delete anything. Free.'),
                 style: context.secondaryText),
             const SizedBox(height: AppSpacing.lg),
             if (!ready) ...[
-              InlineError('Turn on backup first (Settings › Backup): the AI app works on your backed-up copy, '
-                  'which reaches this phone when it syncs.'),
+              InlineError(tr('Turn on backup first (Settings › Backup): the AI app works on your backed-up copy, which reaches this phone when it syncs.')),
             ] else ...[
-              step(1, 'In the AI app, add a custom connector with this address:'),
+              step(1, tr('In the AI app, add a custom connector with this address:')),
               box(Row(children: [
                 Expanded(
                   child: SelectableText(McpConnect.serverUrl,
@@ -111,7 +110,7 @@ class _ConnectAiSheetState extends State<_ConnectAiSheet> {
                 ),
               ])),
               const SizedBox(height: AppSpacing.md),
-              step(2, 'When it opens ${AppInfo.name}\'s page, get a code here and type it there.'),
+              step(2, tr('When it opens {0}\'s page, get a code here and type it there.', [AppInfo.name])),
               if (code != null) ...[
                 box(Row(children: [
                   Expanded(
@@ -128,7 +127,7 @@ class _ConnectAiSheetState extends State<_ConnectAiSheet> {
                   ),
                 ])),
                 const SizedBox(height: 4),
-                Text('Works once, for 10 minutes.', style: TextStyle(fontSize: 13, color: p.textSecondary)),
+                Text(tr('Works once, for 10 minutes.'), style: TextStyle(fontSize: 13, color: p.textSecondary)),
                 const SizedBox(height: AppSpacing.sm),
               ],
               if (_error != null) ...[
@@ -136,13 +135,13 @@ class _ConnectAiSheetState extends State<_ConnectAiSheet> {
                 const SizedBox(height: AppSpacing.sm),
               ],
               GlassButton(
-                label: code == null ? 'Get a code' : 'Get a new code',
+                label: code == null ? tr('Get a code') : tr('Get a new code'),
                 icon: Icons.key_rounded,
                 expand: true,
                 onPressed: _busy ? null : _getCode,
               ),
               const SizedBox(height: AppSpacing.md),
-              step(3, 'Ask it to plan your routines. They show here after the next sync.'),
+              step(3, tr('Ask it to plan your routines. They show here after the next sync.')),
             ],
           ],
         ),

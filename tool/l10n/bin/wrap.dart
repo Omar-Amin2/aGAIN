@@ -42,6 +42,9 @@ const _skipPaths = [
   'services/cloud/fake_sync_remote.dart',
   'services/cloud/sync_engine.dart',
   'services/demo_media.dart',
+  // The prompt for a chat AI stays English (owner, 12 Oct); CSV columns are a format.
+  'services/ai_routine_prompt.dart',
+  'services/export/',
 ];
 
 /// Calls whose string arguments are names, not text.
