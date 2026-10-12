@@ -1,0 +1,77 @@
+import 'dart:ui' show Locale, PlatformDispatcher;
+
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
+
+import 'ar_catalog.dart';
+import 'ar_plurals.dart';
+
+/// Settings › Language (P8 l10n, money.md §4.1).
+enum AppLanguage {
+  /// The phone's language: Arabic when it is Arabic, English otherwise.
+  system,
+  english,
+  arabic;
+
+  static AppLanguage fromName(String? name) =>
+      values.where((l) => l.name == name).firstOrNull ?? AppLanguage.system;
+}
+
+/// The app's language now, for [tr], [plural]-style helpers and the
+/// formatters. English is the source: every string in the code is the
+/// English text, and Arabic is looked up by it ([arCatalog]); anything not
+/// there yet shows in English rather than as a key.
+///
+/// Numbers stay in Western digits in Arabic too (as Egyptian gym apps and
+/// plates show them), dates included ([DateFormat.useNativeDigitsByDefaultFor]).
+abstract final class L10n {
+  static bool _arabic = false;
+
+  static bool get isArabic => _arabic;
+
+  static Locale get locale => _arabic ? const Locale('ar') : const Locale('en');
+
+  static const supportedLocales = [Locale('en'), Locale('ar')];
+
+  /// Loads the date names of both languages; once, before the first frame.
+  static Future<void> init() async {
+    await initializeDateFormatting('en');
+    await initializeDateFormatting('ar');
+    DateFormat.useNativeDigitsByDefaultFor('ar', false);
+    NumberFormat.useNativeDigitsByDefaultFor('ar', false);
+  }
+
+  /// Follows [language] ([system] reads [device], the phone's first locale).
+  static void apply(AppLanguage language, {Locale? device}) {
+    final phone = device ?? PlatformDispatcher.instance.locale;
+    _arabic = switch (language) {
+      AppLanguage.arabic => true,
+      AppLanguage.english => false,
+      AppLanguage.system => phone.languageCode == 'ar',
+    };
+    Intl.defaultLocale = _arabic ? 'ar' : 'en';
+  }
+
+  /// Back to English (tests).
+  static void reset() {
+    _arabic = false;
+    Intl.defaultLocale = null;
+  }
+}
+
+final _slot = RegExp(r'\{(\d+)\}');
+
+/// [text] in the app's language, its `{0}`, `{1}`… filled from [args] in
+/// order. The English text is the key: `tr('Rest {0}', [time])`.
+String tr(String text, [List<Object?> args = const []]) {
+  final t = L10n._arabic ? (arCatalog[text] ?? text) : text;
+  if (args.isEmpty) return t;
+  return t.replaceAllMapped(_slot, (m) {
+    final i = int.parse(m[1]!);
+    return i < args.length ? '${args[i]}' : m[0]!;
+  });
+}
+
+/// "3 sets": [n] and [noun] counted in the app's language (Arabic's dual and
+/// its 3–10 plural, [arPlural]).
+String plural(int n, String noun) => L10n._arabic ? arPlural(n, noun) : '$n $noun${n == 1 ? '' : 's'}';

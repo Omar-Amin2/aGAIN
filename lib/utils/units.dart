@@ -49,7 +49,7 @@ String formatCompact(double v) {
 }
 
 /// 1 -> "1 set", 3 -> "3 sets".
-String plural(int n, String noun) => '$n $noun${n == 1 ? '' : 's'}';
+export '../l10n/l10n.dart' show plural;
 
 /// Length of a workout: "48 min", "1h 04m"; "—" for 0, an unknown length
 /// (an imported workout whose file had none).
