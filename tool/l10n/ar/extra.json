@@ -334,5 +334,8 @@
   "Discard {0}?": "إلغاء {0}؟",
   "Discarded {0}.": "أُلغي {0}.",
   "Founders price until {0}. Pay once, Pro for good.": "سعر المؤسسين حتى {0}. ادفع مرة واحدة، وPro للأبد.",
-  "Pro for life · Founder": "Pro مدى الحياة · مؤسس"
+  "Pro for life · Founder": "Pro مدى الحياة · مؤسس",
+  "{0} · Pro": "{0} · Pro",
+  "Pro. ": "Pro. ",
+  "Opens Pro": "يفتح Pro"
 }

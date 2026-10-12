@@ -5,7 +5,9 @@ import '../app_routes.dart';
 import '../config/pro_features.dart';
 import '../data/starter_programs.dart';
 import '../models/experience_level.dart';
+import 'pro_screen.dart';
 import '../state/library_store.dart';
+import '../state/pro_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../widgets/adaptive.dart';
@@ -83,10 +85,15 @@ class _ProgramPickerScreenState extends State<ProgramPickerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final recommended = _recommended;
+    // Onboarding never shows Pro (roadmap §5.3): once sales open, a free
+    // lifter isn't offered the Pro programs there.
+    final usable = context.select<ProController, bool>((p) => p.earlyAccessUsable);
+    bool offered(ProgramTemplate t) =>
+        !widget.onboarding || usable || !EarlyAccess.advancedPrograms.contains(t.id);
+    final recommended = _recommended.where(offered).toList();
     final rest = [
       for (final t in StarterPrograms.all)
-        if (!recommended.contains(t)) t,
+        if (!recommended.contains(t) && offered(t)) t,
     ];
     return GlassScaffold(
       // "Starter plans", as every way here says (Pro's "Plans" are its
@@ -112,7 +119,7 @@ class _ProgramPickerScreenState extends State<ProgramPickerScreen> {
                 padding: const EdgeInsets.only(top: AppSpacing.md),
                 child: Center(
                   child: AdaptiveTextButton(
-                    label: tr('Show all {0} plans', [StarterPrograms.all.length]),
+                    label: tr('Show all {0} plans', [recommended.length + rest.length]),
                     onPressed: () => setState(() => _showAll = true),
                   ),
                 ),
@@ -148,6 +155,9 @@ class _PlanTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final early = showPro && EarlyAccess.advancedPrograms.contains(template.id);
+    // Once Pro is on sale, a free lifter sees what a Pro plan is and opens
+    // Pro from it; the plans they already started keep running.
+    final locked = early && !context.select<ProController, bool>((p) => p.earlyAccessUsable);
     final facts =
         '${template.level.label} · ${placeLabel(template.equipment)} · '
         '${plural(template.days.length, 'workout')}';
@@ -158,12 +168,12 @@ class _PlanTile extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: GlassPanel(
-        onTap: () => Navigator.of(context).pop(template),
+        onTap: () => locked ? ProScreen.push(context) : Navigator.of(context).pop(template),
         child: Semantics(
           button: true,
           label: '${tr(template.name)}. $facts. '
-              '${early ? tr('Pro, free for now. ') : ''}${tr(template.blurb)}',
-          hint: tr('Choose this plan'),
+              '${locked ? tr('Pro. ') : early ? tr('Pro, free for now. ') : ''}${tr(template.blurb)}',
+          hint: locked ? tr('Opens Pro') : tr('Choose this plan'),
           excludeSemantics: true,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),

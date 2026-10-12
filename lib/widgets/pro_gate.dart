@@ -168,12 +168,14 @@ class ProBadge extends StatelessWidget {
 }
 
 /// A Pro feature that is free until Pro goes on sale ([EarlyAccess]): the
-/// PRO badge and "Free for now".
+/// PRO badge and "Free for now"; once sales open, the PRO badge alone.
 class EarlyAccessBadge extends StatelessWidget {
   const EarlyAccessBadge({super.key});
 
   @override
-  Widget build(BuildContext context) => Semantics(
+  Widget build(BuildContext context) => context.select<ProController, bool>((p) => p.salesOpen)
+      ? const ProBadge()
+      : Semantics(
     label: tr('Pro, {0}', [tr(EarlyAccess.badge).toLowerCase()]),
     excludeSemantics: true,
     // Wraps at large text rather than running off a narrow row.

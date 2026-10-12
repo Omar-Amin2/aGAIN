@@ -818,6 +818,7 @@ Future<AppHarness> pumpApp(
   OpenedFiles? openedFiles,
   FakeLiveActivities? liveActivities,
   FakeHealthExporter? health,
+  bool proOnSale = false,
 }) async {
   assert(seed == null || v3Seed == null, 'Seed one database, not both');
   tester.view.physicalSize = size * 3;
@@ -921,7 +922,8 @@ Future<AppHarness> pumpApp(
     now: now,
     bodyDataOnPhone: () => SqliteSyncStore.hasBodyData(db),
   );
-  final billing = FakeBilling(countryCode: 'US', clock: now);
+  // Like a release build today: Pro isn't on sale until a test says so.
+  final billing = FakeBilling(countryCode: 'US', clock: now, purchasesEnabled: proOnSale);
   final pro = ProController(
     billing: billing,
     cache: EntitlementCache(sharedPrefs),

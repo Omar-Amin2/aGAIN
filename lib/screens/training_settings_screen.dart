@@ -18,6 +18,7 @@ import '../services/program_installer.dart';
 import '../state/goal_store.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
+import '../state/pro_controller.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
@@ -57,7 +58,9 @@ Future<bool> confirmLevelSwitch(BuildContext context, ExperienceLevel to) async 
       effortPicked: settings.effortScalePicked,
       ownRest: training.ownRest);
   final routines = context.read<RoutineStore>();
-  final offer = StarterPrograms.recommend(to, training.daysPerWeek, training.equipment).first;
+  final offer = StarterPrograms.recommend(to, training.daysPerWeek, training.equipment,
+          withPro: context.read<ProController>().earlyAccessUsable)
+      .first;
   final choice = await showGlassSheet<LevelSwitchChoice>(context,
       builder: (_) => LevelSwitchSheet(
             change: change,

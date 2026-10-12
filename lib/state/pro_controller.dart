@@ -150,6 +150,12 @@ class ProController extends ChangeNotifier {
 
   bool get canStartPreview => salesOpen && !previewUsed && !hasPurchase;
 
+  /// Whether the Pro features that launched free ([EarlyAccess]: advanced
+  /// programs, measurements beyond weight and waist, progress photos) can be
+  /// used to make something new: free until sales open, then with Pro. What
+  /// the lifter already made with them stays theirs either way.
+  bool get earlyAccessUsable => !salesOpen || isPro;
+
   String? get userId => _uid;
 
   OffersState get offersState => _offersState;

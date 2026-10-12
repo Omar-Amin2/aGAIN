@@ -13118,3 +13118,19 @@ out as routines once Pro is on sale. Tests: `test/screens/program_share_test.dar
 - `ProController.salesOpen` now also needs a real store: a release build without a RevenueCat key
   (the test store) keeps purchases and the 14-day preview closed even once Pro features ship, since
   nothing could be bought after the preview. Debug builds still simulate sales for QA.
+
+## Free for now, then Pro: the gates (13 Oct)
+
+Until Pro is on sale (`ProController.salesOpen`), the early-access features stay free, with "Free
+for now". Once it is, `earlyAccessUsable` is false for a free lifter and:
+- **Advanced programs:** PHUL, 5/3/1 and GZCLP show PRO in Starter plans and open Pro; onboarding
+  and the level switch don't offer them (`StarterPrograms.recommend(withPro:)`). A program already
+  started keeps running.
+- **Measurements:** the sheet logs body weight and waist; the other kinds read "Chest · Pro" and
+  open Pro. Logged measurements stay visible and editable.
+- **Progress photos:** Add photos opens Pro; the photos taken stay visible, comparable and
+  exportable. The progress photos screen is no longer on the upsell-free list (the photos moved to
+  Pro on 12 Oct); every other free-data screen still is.
+- **Not built yet:** progress-photo backup, and limiting live sync to one phone for free lifters
+  (needs a device registry in the sync engine). Both must exist before Pro is sold with those
+  lines on the Pro screen.

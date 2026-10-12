@@ -11,6 +11,7 @@
 library;
 
 import '../models/experience_level.dart';
+import '../config/pro_features.dart';
 import '../models/set_plan.dart';
 import '../l10n/l10n.dart';
 
@@ -590,7 +591,19 @@ abstract final class StarterPrograms {
   ///
   /// Advanced lifters see their own logbook first; these are what "Pick a
   /// program" offers them.
+  /// Without [withPro] (Pro is on sale and the lifter doesn't have it), the
+  /// Pro programs ([EarlyAccess.advancedPrograms]) are left out.
   static List<ProgramTemplate> recommend(
+      ExperienceLevel level, int daysPerWeek, EquipmentAccess equipment, {bool withPro = true}) {
+    final all = _recommend(level, daysPerWeek, equipment);
+    if (withPro) return all;
+    return [
+      for (final t in all)
+        if (!EarlyAccess.advancedPrograms.contains(t.id)) t,
+    ];
+  }
+
+  static List<ProgramTemplate> _recommend(
       ExperienceLevel level, int daysPerWeek, EquipmentAccess equipment) {
     switch (equipment) {
       case EquipmentAccess.none:
