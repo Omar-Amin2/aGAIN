@@ -38,7 +38,6 @@ abstract final class L10n {
     await initializeDateFormatting('en');
     await initializeDateFormatting('ar');
     DateFormat.useNativeDigitsByDefaultFor('ar', false);
-    NumberFormat.useNativeDigitsByDefaultFor('ar', false);
   }
 
   /// Follows [language] ([system] reads [device], the phone's first locale).
