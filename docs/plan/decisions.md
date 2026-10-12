@@ -12891,3 +12891,32 @@ the card's ⋮ "Plan set by set") and for presets of the well-known counts and r
   end, warm-ups stay) and `applyScheme` (a plan set by set goes unless the scheme makes one).
 - Tests: `reps_presets_test.dart` (6); the shared `setReps` helper goes through "Type a
   number". Shots in `docs/devices/reps/` (iPhone 17 Pro simulator, dark and light).
+
+## Clearer weights and reps; the set dock folds (owner, 12 Oct)
+
+The owner found the workout's numbers faint ("rep numbers and weight are not showing as
+much") and asked whether the bottom Log and difficulty could be folded away, since ✓ in the
+table logs too.
+
+- **Every row's weight and reps in the dock's numerals** (`SetTable.valueStyle`: Big
+  Shoulders 22, `textPrimary`), logged, current or still to do. Before, a row still to do was
+  16 pt regular in `textSecondary`, the same grey as PREVIOUS, so the plan and last time ran
+  together. Now only PREVIOUS (13.5 pt) and the small line under a value (range, % of the
+  training max, rating, pace) are grey; a logged row is told by its green and ✓, the current
+  one by its accent bar. `SetRowData.isEdited` went with the old weights (nothing else read
+  it). A running hold's TIME counts in the same numerals.
+- **⌄ / ⌃ at the end of the Log row** (`DockFoldButton`) folds the effort row and the steppers
+  away, leaving Undo, Log and ⌃; Log's second line then says what it logs ("100 kg × 5 · Back
+  Squat"; a hold's Log names its time already). Remembered as `session.compactDock`, beside the
+  plates drawing (how the screen was left, so a backup leaves it out); also in the Workout
+  settings sheet as "Compact set controls". Open by default. Folded, the dock is about 140 dp
+  shorter on a 360 × 640 phone (three more set rows). Hiding only the effort row was already
+  possible: Rate each set › Off.
+- **The fold costs Log 56 dp of width**, which a hold's row could not spare beside Undo and
+  "Log without timer": that button and Cancel became icons (⏱̸, ✕) with their full names in a
+  tooltip and for a screen reader, Undo's size, and Log's side padding went from 16 to 12.
+  "Start 0:45 hold" stays whole on a 360 dp phone up to text scale 1.3; at 2.0 it was cut
+  before this change too (open item, as is the workout header's time line on a 320 dp phone
+  at 2.0).
+- Tests: `dock_fold_test.dart` (7), a set table test for the value style; shots in
+  `docs/devices/ux3/` (iPhone 17 Pro simulator, dark and light).

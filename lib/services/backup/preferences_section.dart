@@ -52,7 +52,8 @@ class PreferencePolicy {
   /// - `auth.*`: the pre-guest-first login;
   /// - `data.*`: this phone's backup bookkeeping (`BackupService`);
   /// - `session.*`: how this phone's workout screen was left: the plates
-  ///   drawing (`session.platesExpanded`) and an open workout's tables
+  ///   drawing (`session.platesExpanded`), the set dock folded or open
+  ///   (`session.compactDock`) and an open workout's tables
   ///   (`session.order.<id>`, `SessionLayoutStore`). A restored unfinished
   ///   workout comes back as its routine and sets have it;
   /// - `nudge.*`: which nudge this phone showed today, the ones waiting
