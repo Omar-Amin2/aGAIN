@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/widgets/rest_plan_strip.dart';
 import 'package:workout_tracker/widgets/routine_builder/routine_exercise_card.dart';
+import 'package:workout_tracker/widgets/routine_builder/reps_presets_sheet.dart';
 
 /// Driving the routine builder's cards (hevy-reference H16) in tests: the
 /// SET · KG · REPS rows, the set-type sheet, "+ Add set" and the rest row.
@@ -65,6 +66,14 @@ Future<void> setWeight(WidgetTester tester, String exercise, String value, {int 
 /// count, or a range's bottom shown read-only).
 Future<void> setReps(WidgetTester tester, String exercise, String value, {int row = 1}) async {
   await tapInCard(tester, exercise, 'Set $row reps');
+  // The presets sheet first (owner, 12 Oct); a plan's row opens the dialog.
+  final typed = find.descendant(of: find.byType(RepsPresetSheet), matching: find.text('Type a number'));
+  if (typed.evaluate().isNotEmpty) {
+    await tester.ensureVisible(typed);
+    await tester.pumpAndSettle();
+    await tester.tap(typed);
+    await tester.pumpAndSettle();
+  }
   await enterNumber(tester, value);
 }
 

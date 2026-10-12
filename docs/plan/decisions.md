@@ -12871,3 +12871,23 @@ tips before Arabic.
   data" brings them back.
 - Checked on the iPhone 17 Pro simulator, dark and light (`integration_test/tips_flow_test.dart`,
   shots in `docs/devices/tips/`).
+
+## Reps presets in the routine editor (owner, 12 Oct)
+
+The owner asked whether reps could be chosen per set (they could, since p8d, but only from
+the card's ⋮ "Plan set by set") and for presets of the well-known counts and ranges.
+
+- **A reps cell opens a sheet** (`RepsPresetSheet`, `lib/data/rep_presets.dart`) instead of
+  the number dialog: counts 1, 3, 5, 6, 8, 10, 12, 15, 20 (the current one marked); ranges
+  3–5, 4–6, 6–8, 8–10, 8–12, 10–12, 12–15, 15–20 and "Other range"; "Sets and reps" that set
+  the working sets too (5 × 5, 5 × 3, 3 × 8–12, 4 × 6–8, 3 × 12–15, and a 12 · 10 · 8
+  pyramid planned set by set); **Different reps each set** (the plan, now in plain sight);
+  and **Type a number**, the dialog as before. The REPS header's Reps / Rep range sheet stays.
+- **Levels:** ranges, the schemes with a range, the pyramid and set by set are the editor's
+  advanced targets (`builderAdvanced`). Without them the sheet has the counts and the fixed
+  schemes, and a line saying where the rest is; a count picked there keeps a hidden range's
+  top, as typed reps always did.
+- `RoutineItemDraft.setWorkingSets` (rows added repeat the last, rows removed come off the
+  end, warm-ups stay) and `applyScheme` (a plan set by set goes unless the scheme makes one).
+- Tests: `reps_presets_test.dart` (6); the shared `setReps` helper goes through "Type a
+  number". Shots in `docs/devices/reps/` (iPhone 17 Pro simulator, dark and light).

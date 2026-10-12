@@ -310,6 +310,37 @@ class RoutineItemDraft extends ChangeNotifier {
     return true;
   }
 
+  /// [n] working sets (1 to [maxSets]): rows added at the end repeat the
+  /// last one, rows taken off come off the end. Warm-ups stay.
+  void setWorkingSets(int n) {
+    final target = n.clamp(1, maxSets);
+    while (sets < target) {
+      if (!addSet()) break;
+    }
+    while (sets > target) {
+      if (removeSet(sets - 1) != null) break;
+    }
+  }
+
+  /// A preset's sets and reps (the reps sheet's "Sets and reps", owner,
+  /// 12 Oct): [sets] working sets of [reps] (to [repsMax]), or [perSet],
+  /// each working set its own reps. A plan set by set goes unless
+  /// [perSet] makes a new one.
+  void applyScheme({required int sets, required int reps, int? repsMax, List<int>? perSet}) {
+    clearPlan();
+    if (perSet != null && perSet.isNotEmpty) {
+      setWorkingSets(perSet.length);
+      setRange(perSet.first, null);
+      startPlan();
+      for (final (i, r) in perSet.indexed) {
+        setPlannedSet(i, PlannedSet(reps: r));
+      }
+      return;
+    }
+    setWorkingSets(sets);
+    setRange(reps, repsMax);
+  }
+
   /// Takes out working set [index] (0-based among the working rows), or
   /// says why not.
   String? removeSet(int index) {
