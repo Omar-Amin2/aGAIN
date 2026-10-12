@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -9,13 +12,29 @@ import '../common.dart';
 import '../effort_picker.dart';
 import 'set_labels.dart';
 
-/// The set dock's effort row (P3 item 3): rates the set logged last, in the
-/// scale chosen in Settings (`settings.effortScale`), labelled "Effort ·
-/// set 2". It is there from the start ("Rate after logging", disabled) and
-/// keeps one height, so logging never moves the Log button. Hidden with
-/// the scale off.
-class EffortRow extends StatelessWidget {
+/// The set dock's effort row (P3 item 3; owner, 12 Oct): rates the set
+/// about to be logged, like its reps and weight, in the scale chosen in
+/// Settings (`settings.effortScale`), labelled "Effort · set 2". Log takes
+/// the pick with the set ([ActiveSessionController.ratePending]). For the
+/// Undo window after a log it rates that set, so rating right after Log
+/// still lands on the set just done; with nothing left to log it rates the
+/// set logged last. It keeps one height, so logging never moves the Log
+/// button. Hidden with the scale off.
+class EffortRow extends StatefulWidget {
   const EffortRow({super.key});
+
+  @override
+  State<EffortRow> createState() => _EffortRowState();
+}
+
+class _EffortRowState extends State<EffortRow> {
+  Timer? _timer;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -23,23 +42,56 @@ class EffortRow extends StatelessWidget {
     if (scale == EffortScale.off) return const SizedBox.shrink();
     final c = context.watch<ActiveSessionController>();
     final p = context.palette;
-    final last = c.lastLogged;
+    final focused = c.focusedExercise;
+    final row = focused == null ? null : c.currentRowOf(focused);
+    // Moves on to the next set when the Undo window closes.
+    _timer?.cancel();
+    final until = c.undoExpiresAt;
+    if (until != null) {
+      _timer = Timer(until.difference(clock.now()) + const Duration(milliseconds: 50), () {
+        if (mounted) setState(() {});
+      });
+    }
+    final justLogged = c.undoable;
+    final upcoming =
+        justLogged == null && focused != null && row != null && !c.workoutComplete && !focused.isLogged(row);
+    final last = justLogged ?? c.lastLogged;
     final String caption;
     final String chipName;
-    if (last == null) {
-      caption = 'Rate after logging';
-      chipName = 'the next set';
-    } else {
-      final row = (setNumber: last.entry.setNumber, side: last.entry.side);
-      final shown = rowName(last.exercise, row);
-      chipName = rowName(last.exercise, row, spoken: true);
+    final double? rpe;
+    final Effort? effort;
+    final bool enabled;
+    if (upcoming) {
+      final pick = c.pendingRating(focused, row);
+      caption = 'Effort · ${rowName(focused, row)}';
+      chipName = rowName(focused, row, spoken: true);
+      rpe = pick?.rpe;
+      effort = pick?.effort;
+      enabled = true;
+    } else if (last != null) {
+      final logged = (setNumber: last.entry.setNumber, side: last.entry.side);
+      final shown = rowName(last.exercise, logged);
+      chipName = rowName(last.exercise, logged, spoken: true);
       // Named by exercise once the focus has moved on to another one.
-      caption = identical(last.exercise, c.focusedExercise)
+      caption = identical(last.exercise, focused)
           ? 'Effort · $shown'
           : 'Effort · ${last.exercise.exercise.name}, $shown';
+      rpe = last.entry.rpe;
+      effort = last.entry.effort;
+      enabled = true;
+    } else {
+      caption = 'Effort';
+      chipName = 'the next set';
+      rpe = null;
+      effort = null;
+      enabled = false;
     }
 
     Future<void> rate(double? rpe, Effort? effort) async {
+      if (upcoming) {
+        c.ratePending(focused, row, rpe: rpe, effort: effort);
+        return;
+      }
       if (last == null) return;
       final error = await c.rateEntry(last.exercise, last.entry.id, rpe: rpe, effort: effort);
       if (error != null && context.mounted) showSnack(context, error);
@@ -77,10 +129,10 @@ class EffortRow extends StatelessWidget {
             ),
           EffortPicker(
             scale: scale,
-            rpe: last?.entry.rpe,
-            effort: last?.entry.effort,
+            rpe: rpe,
+            effort: effort,
             setName: chipName,
-            enabled: last != null,
+            enabled: enabled,
             onInfo: inline ? guide : null,
             onChanged: rate,
           ),

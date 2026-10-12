@@ -383,6 +383,35 @@ void main() {
     });
   });
 
+  group('rating before Log (owner, 12 Oct)', () {
+    test('the pick goes in with its row, and only that row', () async {
+      final c = await start();
+      final squat = c.exercises.single;
+      c.ratePending(squat, row(1), rpe: 8);
+      expect(c.pendingRating(squat, row(1)), (rpe: 8.0, effort: null));
+      expect(c.pendingRating(squat, row(2)), isNull);
+      // ✓ on another row leaves the pick with its own.
+      await logRow(c, squat, 2);
+      expect((await repo.getAllSets()).single.rpe, isNull);
+      await logRow(c, squat, 1);
+      final first = (await repo.getAllSets()).firstWhere((s) => s.setNumber == 1);
+      expect(first.rpe, 8);
+      expect(c.pendingRating(squat, row(1)), isNull, reason: 'used once');
+    });
+
+    test('both null clears the pick; Easy/Good/Hard goes in as effort', () async {
+      final c = await start();
+      final squat = c.exercises.single;
+      c.ratePending(squat, row(1), rpe: 8);
+      c.ratePending(squat, row(1));
+      expect(c.pendingRating(squat, row(1)), isNull);
+      c.ratePending(squat, row(1), effort: Effort.hard);
+      await logRow(c, squat, 1);
+      final set = (await repo.getAllSets()).single;
+      expect((set.rpe, set.effort), (null, Effort.hard));
+    });
+  });
+
   group('undoLastLog', () {
     test('takes back the set logged last: its row is to do again, with its values', () async {
       final c = await start();
@@ -399,15 +428,18 @@ void main() {
       expect(c.currentRowOf(squat), row(2), reason: 'the focus is back where it was');
       expect(c.rowValues(squat, row(2)), const DraftSeed(reps: 5, weightKg: 105, source: PrefillSource.userEdit),
           reason: 'the values it was logged with');
-      expect(c.lastLogged!.entry.setNumber, 1, reason: 'the effort row rates set 1 again');
+      expect(c.lastLogged!.entry.setNumber, 1);
+      expect(c.pendingRating(squat, row(2)), (rpe: 9.0, effort: null),
+          reason: 'its rating comes back with its values (owner, 12 Oct)');
       expect(await undone.saved, isNull);
       expect(await stored(), [(1, 'seed-back-squat')]);
       expect(squat.completedSets, 1);
 
-      // Logged again, it is a new set with no rating.
+      // Logged again, it is a new set with the same rating.
       await logRow(c, squat, 2);
       final again = (await repo.getAllSets()).last;
-      expect((again.setNumber, again.actualWeight, again.rpe), (2, 105.0, null));
+      expect((again.setNumber, again.actualWeight, again.rpe), (2, 105.0, 9.0));
+      expect(c.pendingRating(squat, row(3)), isNull);
     });
 
     test('after a stray ✓ the focus goes back to the row that was current', () async {

@@ -18,18 +18,18 @@ void main() {
   Future<List<double?>> storedRpes(SessionHarness s) async =>
       [for (final e in await s.app.sessions.getAllSets()) e.rpe];
 
-  testWidgets('the effort row is there from the start and rates the set just logged',
+  testWidgets('the effort row rates the set about to be logged, and the one just logged until Undo ends',
       (tester) async {
     final s = await pumpSession(tester);
-    expect(find.text('Rate after logging'), findsOneWidget, reason: 'nothing to rate yet');
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('RPE for the next set: 8')),
-      isSemantics(isButton: true, hasEnabledState: true, isEnabled: false),
-      reason: 'disabled until a set is logged',
-    );
-
+    // Before Log, like the reps and weight (owner, 12 Oct).
+    expect(find.text('Effort · set 1'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('RPE for set 1: 7'));
+    await tester.pump();
     await tester.tap(find.text('Log set 1'));
     await tester.pump();
+    expect(await storedRpes(s), [7], reason: 'the pick goes in with the set');
+
+    // Right after Log it still rates the set just done.
     expect(find.text('Effort · set 1'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('RPE for set 1: 8'));
     await tester.pump();

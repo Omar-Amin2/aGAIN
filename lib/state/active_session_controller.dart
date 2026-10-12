@@ -214,6 +214,11 @@ class SessionExercise {
   /// it is logged, whichever row is current meanwhile.
   final Map<SetRowKey, RowValues> _edits = {};
 
+  /// The effort picked for a row before it is logged (owner, 12 Oct: rated
+  /// like the reps and weight, then logged with them). One at a time, for
+  /// the row it names: a row renumbered meanwhile simply goes in unrated.
+  ({SetRowKey row, double? rpe, Effort? effort})? _pendingRating;
+
   /// The row the lifter made current; null follows the first row not
   /// logged.
   SetRowKey? _current;
@@ -3138,6 +3143,7 @@ class ActiveSessionController extends ChangeNotifier {
     final (:decision, :rotation) = _decideWith(e, row, ex);
 
     final slot = e.slotFor(row.setNumber, side: row.side);
+    final pending = pendingRating(e, row);
     final firstSide = row.side != null && !e.sets.any((s) => s.setNumber == row.setNumber);
     final now = clock.now();
     // Logging while paused resumes the workout: the lifter is clearly back.
@@ -3158,7 +3164,10 @@ class ActiveSessionController extends ChangeNotifier {
       loggedAt: now,
       occurrence: e.occurrence,
       supersetGroup: e.supersetGroup,
+      rpe: pending?.rpe,
+      effort: pending?.effort,
     );
+    if (pending != null) e._pendingRating = null;
     final wasFocused = focusedExercise;
     if (wasFocused != null) _focusBefore[entry.id] = (wasFocused, currentRowOf(wasFocused));
     e.sets.add(entry);
@@ -3348,6 +3357,11 @@ class ActiveSessionController extends ChangeNotifier {
         shown.seconds != (entry.durationSeconds ?? 0) ||
         (shown.metres - (entry.distanceM ?? 0)).abs() > 1e-9;
     final editBefore = e._edits[row];
+    final ratingBefore = e._pendingRating;
+    // Its rating comes back as the row's pick, as its values do.
+    if (entry.rpe != null || entry.effort != null) {
+      e._pendingRating = (row: row, rpe: entry.rpe, effort: entry.effort);
+    }
     if (keep) {
       e._edits[row] = (
         reps: entry.actualReps,
@@ -3393,12 +3407,27 @@ class ActiveSessionController extends ChangeNotifier {
         } else {
           e._edits[row] = editBefore;
         }
+        e._pendingRating = ratingBefore;
         _reseed(e);
         _changed([e]);
         return 'Couldn\'t undo that set. Please try again.';
       },
     ).whenComplete(() => _undoing.remove(e));
     return UndoneLog._(exercise: e, entry: entry, saved: saved);
+  }
+
+  /// The rating picked for [row] of [e] before it is logged, or null.
+  ({double? rpe, Effort? effort})? pendingRating(SessionExercise e, SetRowKey row) {
+    final r = e._pendingRating;
+    return r == null || r.row != row ? null : (rpe: r.rpe, effort: r.effort);
+  }
+
+  /// Picks the rating [row] of [e] is logged with (the effort row before
+  /// Log): [rpe], or [effort] for the simple scale; both null clears it.
+  void ratePending(SessionExercise e, SetRowKey row, {double? rpe, Effort? effort}) {
+    assert(rpe == null || effort == null, 'A set is rated with RPE or effort, not both');
+    e._pendingRating = rpe == null && effort == null ? null : (row: row, rpe: rpe, effort: effort);
+    _changed([e]);
   }
 
   /// Rates the newest entry of [e] (the set just logged) with [rpe], or

@@ -403,7 +403,7 @@ void main() {
     expect(s.rest.isRunning, isFalse, reason: "its log's rest goes with it");
     expect(s.alerts.calls.last, 'cancel');
     expect(find.text('1/3'), findsOneWidget);
-    expect(find.text('Effort · set 1'), findsOneWidget, reason: 'the effort row rates set 1 again');
+    expect(find.text('Effort · set 2'), findsOneWidget, reason: 'the effort row is on the set to do again');
     expect(tester.getRect(log), at);
 
     // One undo per log: a second tap takes back nothing.
@@ -427,7 +427,8 @@ void main() {
     expect(find.bySemanticsLabel('Undo set 1'), findsOneWidget);
     await tester.pump(const Duration(seconds: 2));
     expect(find.bySemanticsLabel('Undo set 1'), findsNothing, reason: 'the window has closed');
-    expect(find.text('Effort · set 1'), findsOneWidget, reason: 'it can still be rated');
+    expect(find.text('Effort · set 2'), findsOneWidget,
+        reason: 'past the Undo window the effort row moves on to the next set (owner, 12 Oct)');
 
     await tester.tap(find.text('Log set 2'));
     await tester.pump();
