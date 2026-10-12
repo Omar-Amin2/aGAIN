@@ -1,6 +1,6 @@
 # Privacy policy: aGAIN
 
-_Draft for legal review (P9, p9d). Replace `CONTACT_EMAIL` before publishing (manual-steps.md)._
+_Draft for legal review (P9, p9d)._
 _Last updated: 12 October 2026._
 
 aGAIN is a workout log. It works fully without an account, and everything you log
@@ -58,4 +58,4 @@ The app isn't directed at children under 13, and accounts aren't meant for them.
 
 ## Contact
 
-Questions or requests: CONTACT_EMAIL.
+Questions or requests: omaricoo2004@gmail.com.

@@ -1,6 +1,6 @@
 # Delete your aGAIN account
 
-_Draft for legal review (P9, p9d). Replace `CONTACT_EMAIL` before publishing (manual-steps.md)._
+_Draft for legal review (P9, p9d)._
 
 You only have an account if you turned on backup. Without one, everything is on your phone:
 uninstalling the app (or Settings › Erase all data) removes it.
@@ -16,7 +16,7 @@ workouts on this phone stay or are erased too.
 
 ## Without the app
 
-Email **CONTACT_EMAIL** from the address of your account (or say which Google or Apple account
+Email **omaricoo2004@gmail.com** from the address of your account (or say which Google or Apple account
 you signed in with) and ask for your account to be deleted. We delete it within 30 days and
 reply when it is done.
 
