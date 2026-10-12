@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 import 'app_palette.dart';
+import '../l10n/l10n.dart';
 
 /// Background treatments, all drawn from surfaces found in a gym. Chosen in
 /// Settings and carried in the theme so screens never pick one themselves.
@@ -224,8 +225,8 @@ class _PlateFacePainter extends CustomPainter {
 
     // Raised lettering around the lower-left of the rim.
     // Two runs of lettering on opposite sides of the rim, like a real plate.
-    _arcText(canvas, c, r * 0.8, '20 KG', 2.25, light, r * 0.13);
-    _arcText(canvas, c, r * 0.8, 'COMPETITION', 4.35, light, r * 0.11);
+    _arcText(canvas, c, r * 0.8, tr('20 KG'), 2.25, light, r * 0.13);
+    _arcText(canvas, c, r * 0.8, tr('COMPETITION'), 4.35, light, r * 0.11);
   }
 
   void _arcText(Canvas canvas, Offset center, double radius, String text,

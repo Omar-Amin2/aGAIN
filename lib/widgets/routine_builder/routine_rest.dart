@@ -9,6 +9,7 @@ import '../buttons.dart';
 import '../common.dart';
 import '../glass.dart';
 import '../rest_plan_strip.dart';
+import '../../l10n/l10n.dart';
 
 /// The builder card's rest sheet, "Rest for Bench Press" (roadmap §3.8 in
 /// a sheet, as hevy-reference H9 and H16 have the card's rest row open
@@ -39,7 +40,7 @@ Future<void> showRoutineRestSheet(
 /// "Use app setting (Same as sets)", or with Settings' own value: what
 /// "→ Next" goes back to.
 String appNextLabel(int? nextFallback) =>
-    'Use app setting (${nextFallback == null ? 'Same as sets' : restText(nextFallback)})';
+    tr('Use app setting ({0})', [nextFallback == null ? 'Same as sets' : restText(nextFallback)]);
 
 class _RoutineRestSheet extends StatelessWidget {
   const _RoutineRestSheet({required this.draft, required this.exerciseName, required this.nextFallback});
@@ -57,20 +58,20 @@ class _RoutineRestSheet extends StatelessWidget {
     final String? reset = switch (k) {
       null when plan.nextSeconds != null => appNextLabel(nextFallback),
       final int set when set >= 2 && plan.overrideFor(set) != null =>
-        'Same as set 1 (${restText(plan.defaultSeconds)})',
+        tr('Same as set 1 ({0})', [restText(plan.defaultSeconds)]),
       _ => null,
     };
     final pick = await showRestPicker(
       context,
       title: switch (k) {
-        null => 'Rest before the next exercise',
-        1 => 'Rest after each set',
-        _ => 'Rest after set $k',
+        null => tr('Rest before the next exercise'),
+        1 => tr('Rest after each set'),
+        _ => tr('Rest after set {0}', [k]),
       },
       subtitle: switch (k) {
-        null => 'After the last set of $exerciseName, and any extra sets.',
-        1 => 'Sets without a rest of their own take this one.',
-        _ => 'Only after set $k of $exerciseName.',
+        null => tr('After the last set of {0}, and any extra sets.', [exerciseName]),
+        1 => tr('Sets without a rest of their own take this one.'),
+        _ => tr('Only after set {0} of {1}.', [k, exerciseName]),
       },
       seconds: RestPlanStrip.valueOf(slot, plan, nextFallback: nextFallback),
       resetLabel: reset,
@@ -104,11 +105,11 @@ class _RoutineRestSheet extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Rest for $exerciseName', style: Theme.of(context).textTheme.titleLarge),
+              Text(tr('Rest for {0}', [exerciseName]), style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 4),
-              Text('Starts by itself after each set you log.', style: context.secondaryText),
+              Text(tr('Starts by itself after each set you log.'), style: context.secondaryText),
               const SizedBox(height: AppSpacing.lg),
-              heading('Every set'),
+              heading(tr('Every set')),
               Center(
                 child: RestStepper(
                   seconds: plan.defaultSeconds,
@@ -121,7 +122,7 @@ class _RoutineRestSheet extends StatelessWidget {
               const SizedBox(height: AppSpacing.sm),
               RestPresetChips(selected: plan.defaultSeconds, onPick: draft.setDefaultRest),
               const SizedBox(height: AppSpacing.lg),
-              heading('After each set'),
+              heading(tr('After each set')),
               RestPlanStrip(
                 plan: plan,
                 sets: draft.sets,
@@ -130,11 +131,11 @@ class _RoutineRestSheet extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.md),
               Text(
-                'Set 1 sets the rest for every set. Tap another set to change only that one.',
+                tr('Set 1 sets the rest for every set. Tap another set to change only that one.'),
                 style: TextStyle(color: p.textSecondary, fontSize: 13),
               ),
               const SizedBox(height: AppSpacing.lg),
-              PrimaryButton(label: 'Done', onPressed: () => Navigator.pop(context)),
+              PrimaryButton(label: tr('Done'), onPressed: () => Navigator.pop(context)),
             ],
           ),
         );
@@ -189,20 +190,20 @@ class RoutineRestPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final big = bigLiftSeconds;
-    final title = Text(beginner ? 'Rest between sets' : 'Rest for new exercises',
+    final title = Text(beginner ? tr('Rest between sets') : tr('Rest for new exercises'),
         style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15));
     final detail = big != null
-        ? 'Big lifts get ${formatDuration(big)}, from Settings.'
+        ? tr('Big lifts get {0}, from Settings.', [formatDuration(big)])
         : !beginner
             ? null
             : switch (ownRest) {
-                0 => 'After each set of every exercise in this routine.',
-                1 => 'After each set. 1 exercise keeps its own rest.',
-                final n => 'After each set. $n exercises keep their own rest.',
+                0 => tr('After each set of every exercise in this routine.'),
+                1 => tr('After each set. 1 exercise keeps its own rest.'),
+                final n => tr('After each set. {0} exercises keep their own rest.', [n]),
               };
     final stepper = RestStepper(
       seconds: seconds,
-      subject: beginner ? 'this routine' : 'new exercises',
+      subject: beginner ? tr('this routine') : tr('new exercises'),
       onChanged: onChanged,
     );
     final label = Column(
@@ -219,7 +220,7 @@ class RoutineRestPanel extends StatelessWidget {
         ? null
         : TextButton(
             onPressed: exercises > 0 ? onApplyAll : null,
-            child: const Text('Apply to all'),
+            child: Text(tr('Apply to all')),
           );
     return GlassPanel(
       radius: AppRadii.md,
@@ -243,7 +244,7 @@ class RoutineRestPanel extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(children: [Expanded(child: label), stepper]),
-                if (apply != null) Align(alignment: Alignment.centerRight, child: apply),
+                if (apply != null) Align(alignment: AlignmentDirectional.centerEnd, child: apply),
               ],
             ),
     );
@@ -253,7 +254,7 @@ class RoutineRestPanel extends StatelessWidget {
 /// The confirmation Apply to all asks for: "Apply 1:30 to 5 exercises?"
 /// (roadmap §3.8).
 String applyAllTitle(int seconds, int exercises) =>
-    'Apply ${seconds <= RestLimits.off ? 'Off' : formatDuration(seconds)} to ${plural(exercises, 'exercise')}?';
+    tr('Apply {0} to {1}?', [seconds <= RestLimits.off ? 'Off' : formatDuration(seconds), plural(exercises, 'exercise')]);
 
 /// Where an existing routine's own rest starts ([RoutineRestPanel]): the
 /// rest after each set most of [rests] (its exercises, in order) share.

@@ -9,6 +9,7 @@ import '../buttons.dart';
 import '../common.dart';
 import '../exercise_reorder.dart';
 import '../undo_snack.dart';
+import '../../l10n/l10n.dart';
 
 /// What the card's ⋮ sheet offers (H10), in Hevy's order. "Replace
 /// exercise" is the roadmap's "Switch exercise" (§4.9); [superset] is "Add
@@ -60,25 +61,25 @@ Future<ExerciseMenuChoice?> showExerciseMenu(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(item.exercise.name, style: Theme.of(ctx).textTheme.titleLarge),
+              Text(item.exercise.displayName, style: Theme.of(ctx).textTheme.titleLarge),
               const SizedBox(height: AppSpacing.sm),
               if (tips != null && tips.isNotEmpty)
                 _MoreTips(tips: tips, onHowTo: hasDemo ? () => Navigator.pop(ctx, ExerciseMenuChoice.howTo) : null),
-              if (canReorder) row(ExerciseMenuChoice.reorder, Icons.swap_vert_rounded, 'Reorder exercises'),
+              if (canReorder) row(ExerciseMenuChoice.reorder, Icons.swap_vert_rounded, tr('Reorder exercises')),
               if (item.switchedTo == null)
-                row(ExerciseMenuChoice.replace, Icons.swap_horiz_rounded, 'Replace exercise'),
+                row(ExerciseMenuChoice.replace, Icons.swap_horiz_rounded, tr('Replace exercise')),
               if (supersetLabel != null) row(ExerciseMenuChoice.superset, Icons.link_rounded, supersetLabel),
               if (canLeaveSuperset)
-                row(ExerciseMenuChoice.leaveSuperset, Icons.link_off_rounded, 'Remove from superset'),
+                row(ExerciseMenuChoice.leaveSuperset, Icons.link_off_rounded, tr('Remove from superset')),
               if (canAddWarmups)
-                row(ExerciseMenuChoice.addWarmups, Icons.whatshot_outlined, 'Add warm-up sets'),
-              row(ExerciseMenuChoice.notes, Icons.sticky_note_2_outlined, hasNotes ? 'Exercise notes' : 'Add a note'),
+                row(ExerciseMenuChoice.addWarmups, Icons.whatshot_outlined, tr('Add warm-up sets')),
+              row(ExerciseMenuChoice.notes, Icons.sticky_note_2_outlined, hasNotes ? tr('Exercise notes') : tr('Add a note')),
               // The KG header's switch, full size (hevy-reference §2.3).
               if (switchUnitTo != null)
                 row(ExerciseMenuChoice.unit, Icons.swap_horiz_rounded,
-                    'Use ${switchUnitTo == WeightUnit.kg ? 'kg' : 'lb'} for this exercise'),
-              row(ExerciseMenuChoice.addBelow, Icons.playlist_add_rounded, 'Add exercise below'),
-              row(ExerciseMenuChoice.remove, Icons.delete_outline_rounded, 'Remove exercise', color: p.dangerText),
+                    tr('Use {0} for this exercise', [switchUnitTo == WeightUnit.kg ? 'kg' : 'lb'])),
+              row(ExerciseMenuChoice.addBelow, Icons.playlist_add_rounded, tr('Add exercise below')),
+              row(ExerciseMenuChoice.remove, Icons.delete_outline_rounded, tr('Remove exercise'), color: p.dangerText),
             ],
           ),
         );
@@ -103,7 +104,7 @@ class _MoreTips extends StatelessWidget {
         shape: const Border(),
         collapsedShape: const Border(),
         leading: Icon(Icons.lightbulb_outline_rounded, color: p.accent),
-        title: Text('More tips', style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600)),
+        title: Text(tr('More tips'), style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600)),
         iconColor: p.textSecondary,
         collapsedIconColor: p.textSecondary,
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
@@ -123,7 +124,7 @@ class _MoreTips extends StatelessWidget {
               ),
               onPressed: onHowTo,
               icon: const Icon(Icons.play_circle_outline_rounded, size: 18),
-              label: const Text("See how it's done"),
+              label: Text(tr('See how it\'s done')),
             ),
         ],
       ),
@@ -186,9 +187,9 @@ class _ReorderSheetState extends State<_ReorderSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Reorder exercises', style: Theme.of(context).textTheme.titleLarge),
+          Text(tr('Reorder exercises'), style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
-          Text('Drag by the handle, or hold a line.', style: context.secondaryText),
+          Text(tr('Drag by the handle, or hold a line.'), style: context.secondaryText),
           const SizedBox(height: AppSpacing.md),
           Flexible(
             child: CompactReorderList(
@@ -199,7 +200,7 @@ class _ReorderSheetState extends State<_ReorderSheet> {
                   ReorderEntry(
                     key: ObjectKey(e),
                     exercise: e.exercise,
-                    detail: '${e.groups.length} of ${plural(e.rowCount, 'set')} logged',
+                    detail: tr('{0} of {1} logged', [e.groups.length, plural(e.rowCount, 'set')]),
                     superset: c.supersetOf(e),
                   ),
               ],
@@ -208,7 +209,7 @@ class _ReorderSheetState extends State<_ReorderSheet> {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          PrimaryButton(label: 'Done', onPressed: () => Navigator.pop(context)),
+          PrimaryButton(label: tr('Done'), onPressed: () => Navigator.pop(context)),
         ],
       ),
     );

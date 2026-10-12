@@ -4,6 +4,7 @@ import '../../data/rep_presets.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../common.dart';
+import '../../l10n/l10n.dart';
 
 /// What the reps sheet chose.
 sealed class RepsPick {
@@ -141,7 +142,7 @@ class RepsPresetSheet extends StatelessWidget {
           Text(title, style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 2),
           Text(exerciseName, style: context.secondaryText),
-          heading('Reps'),
+          heading(tr('Reps')),
           Wrap(
             spacing: AppSpacing.xs,
             children: [
@@ -150,7 +151,7 @@ class RepsPresetSheet extends StatelessWidget {
             ],
           ),
           if (advanced) ...[
-            heading('Rep range'),
+            heading(tr('Rep range')),
             Wrap(
               spacing: AppSpacing.xs,
               children: [
@@ -160,23 +161,23 @@ class RepsPresetSheet extends StatelessWidget {
                     selected: from == reps && to == repsMax,
                     onTap: () => pick(RepsRange(from, to)),
                   ),
-                GlassChip.action(label: 'Other range', onTap: () => pick(const RepsOtherRange())),
+                GlassChip.action(label: tr('Other range'), onTap: () => pick(const RepsOtherRange())),
               ],
             ),
           ],
-          heading('Sets and reps'),
+          heading(tr('Sets and reps')),
           for (final s in repSchemes)
             if (advanced || !s.advanced) row(s.label, s.detail, () => pick(RepsSchemePick(s))),
           const Divider(height: AppSpacing.lg),
           if (advanced && canPlan)
-            row('Different reps each set', 'Set each working set on its own, like 10, 8, 6',
+            row(tr('Different reps each set'), tr('Set each working set on its own, like 10, 8, 6'),
                 () => pick(const RepsPerSet()), icon: Icons.format_list_numbered_rounded),
-          row('Type a number', 'Any count from 1 to 999', () => pick(const RepsTyped()), icon: Icons.dialpad_rounded),
+          row(tr('Type a number'), tr('Any count from 1 to 999'), () => pick(const RepsTyped()), icon: Icons.dialpad_rounded),
           if (!advanced)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.sm),
               child: Text(
-                'Ranges, pyramids and different reps each set are in Settings › Training › Advanced targets.',
+                tr('Ranges, pyramids and different reps each set are in Settings › Training › Advanced targets.'),
                 style: TextStyle(color: p.textSecondary, fontSize: 13),
               ),
             ),

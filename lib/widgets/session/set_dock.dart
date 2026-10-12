@@ -22,6 +22,7 @@ import 'hold_controls.dart';
 import 'session_actions.dart';
 import 'set_labels.dart';
 import 'set_table.dart';
+import '../../l10n/l10n.dart';
 
 /// The glass slab docked at the bottom of the workout (H1, §7.6): chrome,
 /// so it is the one glass surface the set table scrolls under. It holds
@@ -119,9 +120,9 @@ class SetDock extends StatelessWidget {
 
     Widget weightStepper() {
       final (label, sign) = switch (tracking) {
-        ExerciseTracking.assisted => ('Assistance', w > 0 ? '−' : ''),
-        ExerciseTracking.weightReps => ('Weight', ''),
-        _ => ('Added', w > 0 ? '+' : ''),
+        ExerciseTracking.assisted => (tr('Assistance'), w > 0 ? '−' : ''),
+        ExerciseTracking.weightReps => (tr('Weight'), ''),
+        _ => (tr('Added'), w > 0 ? '+' : ''),
       };
       return DockStepper(
         label: '$label (${unit.label})',
@@ -138,10 +139,10 @@ class SetDock extends StatelessWidget {
     }
 
     Widget repsStepper() => DockStepper(
-          label: 'Reps',
+          label: tr('Reps'),
           unitLabel: 'reps',
           value: '$r',
-          semanticLabel: 'Reps',
+          semanticLabel: tr('Reps'),
           semanticValue: '$r',
           increasedValue: '${r + 1}',
           decreasedValue: r > 1 ? '${r - 1}' : null,
@@ -160,10 +161,10 @@ class SetDock extends StatelessWidget {
       final t = values.seconds;
       final pace = formatPace(t, values.metres, unit);
       return DockStepper(
-        label: 'Time',
+        label: tr('Time'),
         unitLabel: pace ?? 'time',
         value: formatClock(t),
-        semanticLabel: 'Time',
+        semanticLabel: tr('Time'),
         semanticValue: '${spokenTime(t)}${pace == null ? '' : ', pace ${pace.replaceAll(' /', ' per ')}'}',
         increasedValue: spokenTime(t + step),
         decreasedValue: t > step ? spokenTime(t - step) : null,
@@ -185,10 +186,10 @@ class SetDock extends StatelessWidget {
       double moved(double metres, int by) => metersFrom(math.max(0, ((distanceIn(metres, unit) + by * 0.1) * 10).round() / 10), unit);
       String say(double metres) => '${formatDistanceValue(metres, unit)} ${unit == WeightUnit.lb ? 'miles' : 'kilometers'}';
       return DockStepper(
-        label: 'Distance ($du)',
+        label: tr('Distance ({0})', [du]),
         unitLabel: du,
         value: formatDistanceValue(m, unit),
-        semanticLabel: 'Distance',
+        semanticLabel: tr('Distance'),
         semanticValue: say(m),
         increasedValue: say(moved(m, 1)),
         decreasedValue: d > 0 ? say(moved(m, -1)) : null,
@@ -242,8 +243,8 @@ class SetDock extends StatelessWidget {
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: LogSetButton(
-                    label: 'Log $name',
-                    exercise: e.exercise.name,
+                    label: tr('Log {0}', [name]),
+                    exercise: e.exercise.displayName,
                     onPressed: () => logSet(context, e),
                   ),
                 ),
@@ -267,7 +268,7 @@ class AddWeightButton extends StatelessWidget {
     final br = BorderRadius.circular(AppRadii.sm);
     return Semantics(
       button: true,
-      label: 'Add weight',
+      label: tr('Add weight'),
       excludeSemantics: true,
       onTap: onPressed,
       child: Material(
@@ -288,7 +289,7 @@ class AddWeightButton extends StatelessWidget {
                 Icon(Icons.add_rounded, color: p.accentText, size: 20),
                 const SizedBox(width: 4),
                 Flexible(
-                  child: Text('Add weight',
+                  child: Text(tr('Add weight'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: p.accentText, fontWeight: FontWeight.w600)),
@@ -329,7 +330,7 @@ class _UndoSlotState extends State<_UndoSlot> {
     final name = rowName(last.exercise, (setNumber: last.entry.setNumber, side: last.entry.side));
     return identical(last.exercise, c.focusedExercise)
         ? name
-        : '$name of ${last.exercise.exercise.name}';
+        : '$name of ${last.exercise.exercise.displayName}';
   }
 
   @override
@@ -369,7 +370,7 @@ class UndoLogButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final enabled = onPressed != null;
-    final label = setName == null ? 'Undo' : 'Undo $setName';
+    final label = setName == null ? tr('Undo') : tr('Undo {0}', [setName]);
     final br = BorderRadius.circular(AppRadii.md);
     return Tooltip(
       message: label,
@@ -563,7 +564,7 @@ class DockStepper extends StatelessWidget {
       ),
       child: Row(
         children: [
-          btn(Icons.remove_rounded, onMinus, 'Decrease $label'),
+          btn(Icons.remove_rounded, onMinus, tr('Decrease {0}', [label])),
           Expanded(
             child: Semantics(
               container: true,
@@ -573,7 +574,7 @@ class DockStepper extends StatelessWidget {
               increasedValue: onPlus == null ? null : increasedValue,
               decreasedValue: onMinus == null ? null : decreasedValue,
               onTap: onTapValue,
-              onTapHint: onTapValue == null ? null : 'type a number',
+              onTapHint: onTapValue == null ? null : tr('type a number'),
               onIncrease: onPlus,
               onDecrease: onMinus,
               child: GestureDetector(
@@ -601,7 +602,7 @@ class DockStepper extends StatelessWidget {
               ),
             ),
           ),
-          btn(Icons.add_rounded, onPlus, 'Increase $label'),
+          btn(Icons.add_rounded, onPlus, tr('Increase {0}', [label])),
         ],
       ),
     );

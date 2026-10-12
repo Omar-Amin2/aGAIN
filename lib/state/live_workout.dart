@@ -15,6 +15,7 @@ import 'session_layout_store.dart';
 import 'settings_controller.dart';
 import 'training_profile.dart';
 import 'workout_live_activity.dart';
+import '../l10n/l10n.dart';
 
 /// A workout in memory and its rest: the one on screen, or the one kept
 /// minimised.
@@ -425,7 +426,7 @@ class LiveWorkout {
         }
       } while (_replayAgain && identical(_held?.controller, held.controller));
       if (logged > 0) {
-        held.notify?.call('Logged ${logged == 1 ? '1 set' : '$logged sets'} from the lock screen.');
+        held.notify?.call(tr('Logged {0} from the lock screen.', [logged == 1 ? '1 set' : '$logged sets']));
       }
     } catch (e) {
       debugPrint('Couldn\'t replay the lock-screen taps: $e');

@@ -17,6 +17,7 @@ import 'history_screen.dart';
 import 'home_screen.dart';
 import 'routines_screen.dart';
 import 'trends_screen.dart';
+import '../l10n/l10n.dart';
 
 enum AppTab {
   home(UpsellPlace.home),
@@ -116,10 +117,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   // an unfinished workout: the workout bar above the tabs says so on every
   // tab (UX round 2).
   static List<NavItem> _items() => [
-        NavItem(AppIcons.home, AppIcons.homeSelected, 'Home'),
-        NavItem(AppIcons.routines, AppIcons.routinesSelected, 'Routines'),
-        NavItem(AppIcons.history, AppIcons.historySelected, 'History'),
-        NavItem(AppIcons.trends, AppIcons.trendsSelected, 'Trends'),
+        NavItem(AppIcons.home, AppIcons.homeSelected, tr('Home')),
+        NavItem(AppIcons.routines, AppIcons.routinesSelected, tr('Routines')),
+        NavItem(AppIcons.history, AppIcons.historySelected, tr('History')),
+        NavItem(AppIcons.trends, AppIcons.trendsSelected, tr('Trends')),
       ];
 
   void _select(int i) {

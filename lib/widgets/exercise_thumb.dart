@@ -146,7 +146,7 @@ class _ExerciseThumbState extends State<ExerciseThumb> {
         borderRadius: BorderRadius.circular(AppRadii.sm),
         color: p.glassFillStrong,
         // Rounded borders must be uniform, so the plate color rings it.
-        border: Border.all(color: p.muscle(e.muscleGroup).withValues(alpha: 0.85), width: 1.5),
+        border: Border.all(color: p.muscle(e.displayMuscle).withValues(alpha: 0.85), width: 1.5),
       ),
       clipBehavior: Clip.antiAlias,
       child: content,
@@ -155,7 +155,7 @@ class _ExerciseThumbState extends State<ExerciseThumb> {
         ? _withBadge(tile, p, hasPhoto: choice is MachinePhotoThumbnail)
         : tile;
     if (widget.excludeFromSemantics) return ExcludeSemantics(child: thumb);
-    return Semantics(image: true, label: e.name, excludeSemantics: true, child: thumb);
+    return Semantics(image: true, label: e.displayName, excludeSemantics: true, child: thumb);
   }
 
   /// [still] decoded at the thumbnail's height: an animation's first frame

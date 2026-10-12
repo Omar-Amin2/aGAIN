@@ -37,6 +37,7 @@ import '../widgets/routine_builder/routine_rest.dart';
 import '../widgets/superset_tag.dart';
 import '../widgets/undo_snack.dart';
 import 'exercise_library_screen.dart';
+import '../l10n/l10n.dart';
 
 /// What a button that opens the builder on a new routine says, wherever
 /// it is: Home, History's and the Routines page's empty states, the first
@@ -154,7 +155,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     final name = widget.routine?.name ??
         widget.suggestedName ??
         RoutineNames.suggest(
-            'Routine', [for (final r in context.read<RoutineStore>().routines) r.name]);
+            tr('Routine'), [for (final r in context.read<RoutineStore>().routines) r.name]);
     _name = TextEditingController(text: name);
     // A new routine's name is selected, so typing replaces it.
     if (!_isEdit) _name.selection = TextSelection(baseOffset: 0, extentOffset: name.length);
@@ -322,7 +323,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     _removed.add(d);
     _showUndo(
       messenger,
-      'Removed $name',
+      tr('Removed {0}', [name]),
       () {
         if (!_removed.remove(d)) return;
         setState(() {
@@ -342,7 +343,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
           _dirty = true;
         });
         d.addListener(_edited);
-        SemanticsService.sendAnnouncement(View.of(context), '$name is back', Directionality.of(context));
+        SemanticsService.sendAnnouncement(View.of(context), tr('{0} is back', [name]), Directionality.of(context));
       },
       // Its card went with the frame it was removed in; the draft now.
       commit: () {
@@ -361,7 +362,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     final tag = Supersets.tags(_groups)[from];
     final before = _snapshot;
     _applyLayout(Supersets.move(_groups, from, to.clamp(0, _drafts.length - 1)));
-    if (tag != null && d.supersetGroup == null) _offerGroupsUndo('${_nameOf(d)} left ${tag.label}.', before);
+    if (tag != null && d.supersetGroup == null) _offerGroupsUndo(tr('{0} left {1}.', [_nameOf(d), tag.label]), before);
   }
 
   // ---- Supersets and circuits (logging.md §15.2, hevy-reference §2.11) -----
@@ -372,7 +373,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
   /// The cards and their groups as they are, for an Undo.
   ({List<RoutineItemDraft> order, List<int?> groups}) get _snapshot => (order: [..._drafts], groups: _groups);
 
-  String _nameOf(RoutineItemDraft d) => context.read<LibraryStore>().find(d.exerciseId)?.name ?? 'Exercise';
+  String _nameOf(RoutineItemDraft d) => context.read<LibraryStore>().find(d.exerciseId)?.displayName ?? tr('Exercise');
 
   /// The cards in [layout]'s order with its groups.
   void _applyLayout(SupersetLayout layout) {
@@ -405,7 +406,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     _undoFor = null;
     _showUndo(ScaffoldMessenger.of(context), message, () {
       if (!listEquals(_drafts, after.order) || !listEquals(_groups, after.groups)) {
-        _notice('The routine has changed since. Use Add to superset instead.');
+        _notice(tr('The routine has changed since. Use Add to superset instead.'));
         return;
       }
       _applyLayout(SupersetLayout([for (final d in before.order) _drafts.indexOf(d)], before.groups));
@@ -431,12 +432,12 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     final name = _nameOf(d);
     final picked = await showSupersetSheet(
       context,
-      title: own == null ? 'Superset $name with…' : 'Add to ${own.label}',
+      title: own == null ? tr('Superset {0} with…', [name]) : tr('Add to {0}', [own.label]),
       message: own != null
-          ? 'Done in turn, a set of each, then rest.'
+          ? tr('Done in turn, a set of each, then rest.')
           : candidates.any((c) => c.tag != null)
-              ? 'Done in turn, a set of each, then rest. Pick one in a superset to make a circuit.'
-              : 'Done in turn, a set of each, then rest.',
+              ? tr('Done in turn, a set of each, then rest. Pick one in a superset to make a circuit.')
+              : tr('Done in turn, a set of each, then rest.'),
       options: [
         for (final c in candidates)
           SupersetOption(
@@ -471,7 +472,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     if (tag == null) return;
     final before = _snapshot;
     _applyLayout(Supersets.leave(_groups, at));
-    _offerGroupsUndo('${_nameOf(d)} left ${tag.label}.', before);
+    _offerGroupsUndo(tr('{0} left {1}.', [_nameOf(d), tag.label]), before);
   }
 
   /// Whether [d] rests a time of its own after each set rather than the
@@ -508,8 +509,8 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     final ok = await confirmDialog(
       context,
       title: applyAllTitle(seconds, _drafts.length),
-      message: 'Custom per-set times are kept.',
-      confirmLabel: 'Apply',
+      message: tr('Custom per-set times are kept.'),
+      confirmLabel: tr('Apply'),
       destructive: false,
     );
     if (!ok || !mounted) return;
@@ -534,12 +535,12 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
 
     _form.currentState!.validate();
     if (Validators.required(_name.text) != null) {
-      _notice('Give the routine a name.', problem: true);
+      _notice(tr('Give the routine a name.'), problem: true);
       await _reveal(_nameKey, -1);
       return;
     }
     if (_drafts.isEmpty) {
-      _notice('Add at least one exercise.');
+      _notice(tr('Add at least one exercise.'));
       return;
     }
 
@@ -562,7 +563,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
       _undo.dismiss();
       nav.pop();
     } catch (_) {
-      if (mounted) _notice('Couldn\'t save the routine.');
+      if (mounted) _notice(tr('Couldn\'t save the routine.'));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -630,9 +631,9 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     }
     final discard = await confirmDialog(
       context,
-      title: 'Discard changes?',
-      message: 'Your edits to this routine haven\'t been saved.',
-      confirmLabel: 'Discard',
+      title: tr('Discard changes?'),
+      message: tr('Your edits to this routine haven\'t been saved.'),
+      confirmLabel: tr('Discard'),
     );
     if (discard && mounted) {
       _dirty = false;
@@ -669,23 +670,23 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
           onChanged: (_) => _edited(),
           style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
           decoration: InputDecoration(
-            labelText: 'Routine name',
-            hintText: 'e.g. Push Day',
+            labelText: tr('Routine name'),
+            hintText: tr('e.g. Push Day'),
             suffixIcon: IconButton(
-              tooltip: 'Rename routine',
+              tooltip: tr('Rename routine'),
               icon: const Icon(Icons.edit_outlined),
               onPressed: _editName,
             ),
           ),
-          validator: (v) => Validators.required(v, 'Name'),
+          validator: (v) => Validators.required(v, tr('Name')),
         ),
         // No Add here: the bar's "+" is at the top and the list's end has
         // the other (owner feedback: both ends, one name).
-        SectionLabel('Exercises (${_drafts.length})'),
+        SectionLabel(tr('Exercises ({0})', [_drafts.length])),
         if (_drafts.length > 1)
           Padding(
             padding: const EdgeInsets.fromLTRB(AppSpacing.cardInset, 0, AppSpacing.cardInset, AppSpacing.sm),
-            child: Text('Hold a card, or drag its handle, to reorder.',
+            child: Text(tr('Hold a card, or drag its handle, to reorder.'),
                 style: TextStyle(color: p.textSecondary, fontSize: 12.5)),
           ),
       ],
@@ -701,7 +702,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
           // right under the name.
           GlassButton(
             key: _drafts.isEmpty ? RoutineBuilderScreen.addEmptyKey : RoutineBuilderScreen.addEndKey,
-            label: 'Add exercises',
+            label: tr('Add exercises'),
             icon: Icons.add_rounded,
             expand: true,
             // As the bar's +: the first exercise picked scrolls into view.
@@ -732,20 +733,20 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
         // Back goes through the PopScope above, which asks before
         // discarding edits.
         appBar: AppBar(
-          title: Text(_isEdit ? 'Edit routine' : 'New routine'),
+          title: Text(_isEdit ? tr('Edit routine') : tr('New routine')),
           actions: [
             // Always in reach, however far down the list is scrolled: the
             // one way to add once the routine has an exercise.
             IconButton(
               key: RoutineBuilderScreen.addKey,
               icon: Icon(AppIcons.add),
-              tooltip: 'Add exercises',
+              tooltip: tr('Add exercises'),
               onPressed: () => _addExercises(reveal: true),
             ),
             if (_isEdit)
               IconButton(
                 icon: Icon(AppIcons.delete),
-                tooltip: 'Delete routine',
+                tooltip: tr('Delete routine'),
                 color: p.dangerText,
                 onPressed: _delete,
               ),
@@ -844,7 +845,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
           padding: const EdgeInsets.fromLTRB(
               AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.md),
           child: PrimaryButton(
-            label: _isEdit ? 'Save changes' : 'Save routine',
+            label: _isEdit ? tr('Save changes') : tr('Save routine'),
             icon: Icons.check_rounded,
             loading: _saving,
             onPressed: _save,

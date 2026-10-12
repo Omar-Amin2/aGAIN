@@ -12,11 +12,12 @@ import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import 'common.dart';
+import '../l10n/l10n.dart';
 
 /// The name a workout saved as a routine starts with: the name it was done
 /// under, else "Workout Oct 6".
 String defaultRoutineName(WorkoutSession session) =>
-    session.name ?? 'Workout ${DateFormat('MMM d').format(session.date)}';
+    session.name ?? tr('Workout {0}', [DateFormat('MMM d').format(session.date)]);
 
 /// "Save as routine" (roadmap P3 items 7 and 13): a name, prefilled, and a
 /// tonal Save that plans a new routine as [session] was done
@@ -47,7 +48,7 @@ class _SaveAsRoutineFormState extends State<SaveAsRoutineForm> {
     if (_saving) return;
     final name = _name.text.trim();
     if (name.isEmpty) {
-      setState(() => _error = 'Give the routine a name.');
+      setState(() => _error = tr('Give the routine a name.'));
       return;
     }
     final routines = context.read<RoutineStore>();
@@ -74,7 +75,7 @@ class _SaveAsRoutineFormState extends State<SaveAsRoutineForm> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = 'Couldn\'t save the routine. Please try again.';
+        _error = tr('Couldn\'t save the routine. Please try again.');
       });
     }
   }
@@ -85,9 +86,9 @@ class _SaveAsRoutineFormState extends State<SaveAsRoutineForm> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Save as routine', style: Theme.of(context).textTheme.titleMedium),
+        Text(tr('Save as routine'), style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 2),
-        Text('Plan a routine from this workout: its exercises, sets and weights.',
+        Text(tr('Plan a routine from this workout: its exercises, sets and weights.'),
             style: TextStyle(color: p.textSecondary)),
         const SizedBox(height: AppSpacing.md),
         TextField(
@@ -96,7 +97,7 @@ class _SaveAsRoutineFormState extends State<SaveAsRoutineForm> {
           textCapitalization: TextCapitalization.sentences,
           textInputAction: TextInputAction.done,
           maxLength: 60,
-          decoration: const InputDecoration(labelText: 'Routine name', counterText: ''),
+          decoration: InputDecoration(labelText: tr('Routine name'), counterText: ''),
           onSubmitted: (_) => _save(),
         ),
         if (_error != null) ...[
@@ -105,7 +106,7 @@ class _SaveAsRoutineFormState extends State<SaveAsRoutineForm> {
         ],
         const SizedBox(height: AppSpacing.md),
         Align(
-          alignment: Alignment.centerRight,
+          alignment: AlignmentDirectional.centerEnd,
           child: FilledButton.tonalIcon(
             onPressed: _saving ? null : _save,
             style: FilledButton.styleFrom(
@@ -120,7 +121,7 @@ class _SaveAsRoutineFormState extends State<SaveAsRoutineForm> {
                         strokeWidth: 2.2, valueColor: AlwaysStoppedAnimation(p.textPrimary)),
                   )
                 : const Icon(Icons.bookmark_add_outlined),
-            label: const Text('Save routine', style: TextStyle(fontWeight: FontWeight.w700)),
+            label: Text(tr('Save routine'), style: TextStyle(fontWeight: FontWeight.w700)),
           ),
         ),
       ],
@@ -141,7 +142,7 @@ Future<void> showSaveAsRoutineSheet(BuildContext context, WorkoutSession session
           Navigator.pop(ctx);
           messenger
             ..hideCurrentSnackBar()
-            ..showSnackBar(SnackBar(content: Text('Saved as routine “${routine.name}”')));
+            ..showSnackBar(SnackBar(content: Text(tr('Saved as routine “{0}”', [routine.name]))));
         },
       ),
     ),

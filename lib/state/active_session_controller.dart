@@ -34,6 +34,7 @@ import '../utils/units.dart';
 import 'hold_timer.dart';
 import 'rest_store.dart';
 import 'workout_hooks.dart';
+import '../l10n/l10n.dart';
 
 /// A row of the set table: one set, or one side of a single-side set
 /// (both sides share the set number).
@@ -421,8 +422,8 @@ class SessionExercise {
   String nameOf(int setNumber) => switch (typeOf(setNumber)) {
         SetType.normal => 'set ${labelFor(setNumber)}',
         SetType.warmup => 'warm-up',
-        SetType.drop => 'drop set',
-        SetType.failure => 'failure set',
+        SetType.drop => tr('drop set'),
+        SetType.failure => tr('failure set'),
       };
 
   /// How the set is named on screen: normal sets are numbered among the
@@ -698,7 +699,7 @@ class SupersetChange {
   List<int?> _afterGroups = const [];
 
   /// "Bench Press left Superset A."
-  String get message => '${exercise.exercise.name} left ${tag.label}.';
+  String get message => tr('{0} left {1}.', [exercise.exercise.name, tag.label]);
 
   SupersetChange _done(ActiveSessionController c) {
     _afterOrder = [...c.exercises];
@@ -1132,7 +1133,7 @@ class ActiveSessionController extends ChangeNotifier {
     }
     final day = loggedFor == null ? null : DateTime(loggedFor.year, loggedFor.month, loggedFor.day);
     final c = ActiveSessionController._(
-        repo, session, routine?.name ?? title ?? 'Freeform workout', exercises, loggedFor: day)
+        repo, session, routine?.name ?? title ?? tr('Freeform workout'), exercises, loggedFor: day)
       .._configure(
         lookup: lookupPrevious,
         lookupRecords: lookupRecords,
@@ -1320,7 +1321,7 @@ class ActiveSessionController extends ChangeNotifier {
       });
     }
     final c = ActiveSessionController._(
-        repo, session, routine?.name ?? session.name ?? 'Freeform workout', exercises,
+        repo, session, routine?.name ?? session.name ?? tr('Freeform workout'), exercises,
         loggedFor: layout?.loggedFor)
       .._configure(
         lookup: lookupPrevious,
@@ -1992,12 +1993,12 @@ class ActiveSessionController extends ChangeNotifier {
     // A card that handed its sets on has nothing left to replace: the
     // exercise that took over is the one to switch.
     if (e.switchedTo case final id?) {
-      final now = exercises.where((x) => x.exercise.id == id).firstOrNull?.exercise.name ?? 'another exercise';
-      return '${e.exercise.name} was already replaced by $now. Replace $now instead.';
+      final now = exercises.where((x) => x.exercise.id == id).firstOrNull?.exercise.name ?? tr('another exercise');
+      return tr('{0} was already replaced by {1}. Replace {2} instead.', [e.exercise.name, now, now]);
     }
-    if (exercises.any((x) => x.exercise.id == to.id)) return '${to.name} is already in this workout.';
+    if (exercises.any((x) => x.exercise.id == to.id)) return tr('{0} is already in this workout.', [to.name]);
     if (_inFlight.contains(e) || _undoing.contains(e)) {
-      return 'Still saving ${e.exercise.name}. Try again in a moment.';
+      return tr('Still saving {0}. Try again in a moment.', [e.exercise.name]);
     }
     final focus = focusedExercise;
     final wasFocused = identical(focus, e);
@@ -2407,19 +2408,19 @@ class ActiveSessionController extends ChangeNotifier {
   /// 0–[maxWeightKg] for reps; a hold of 1 s to [maxHoldSeconds]; a run
   /// needs a distance or a time, at most 1,000 km and a day.
   static String? logRefusal(DraftSeed values, {ExerciseTracking tracking = ExerciseTracking.weightReps}) {
-    if (values.weightKg < 0) return 'Weight can\'t be negative.';
-    if (values.weightKg > maxWeightKg) return 'Weight can\'t be more than 2,000 kg.';
+    if (values.weightKg < 0) return tr('Weight can\'t be negative.');
+    if (values.weightKg > maxWeightKg) return tr('Weight can\'t be more than 2,000 kg.');
     switch (tracking) {
       case ExerciseTracking.weightReps || ExerciseTracking.bodyweight || ExerciseTracking.assisted:
-        if (values.reps <= 0) return 'Reps must be at least 1.';
-        if (values.reps > maxReps) return 'At most $maxReps reps.';
+        if (values.reps <= 0) return tr('Reps must be at least 1.');
+        if (values.reps > maxReps) return tr('At most {0} reps.', [maxReps]);
       case ExerciseTracking.duration:
-        if (values.seconds <= 0) return 'Time must be at least 1 second.';
-        if (values.seconds > maxHoldSeconds) return 'A hold can be 3 hours at most.';
+        if (values.seconds <= 0) return tr('Time must be at least 1 second.');
+        if (values.seconds > maxHoldSeconds) return tr('A hold can be 3 hours at most.');
       case ExerciseTracking.cardio:
-        if (values.seconds <= 0 && values.metres <= 0) return 'Enter a distance or a time.';
-        if (values.metres > ExerciseTracking.maxDistanceM) return 'A distance can be 1,000 km at most.';
-        if (values.seconds > ExerciseTracking.maxDurationSeconds) return 'A time can be 24 hours at most.';
+        if (values.seconds <= 0 && values.metres <= 0) return tr('Enter a distance or a time.');
+        if (values.metres > ExerciseTracking.maxDistanceM) return tr('A distance can be 1,000 km at most.');
+        if (values.seconds > ExerciseTracking.maxDurationSeconds) return tr('A time can be 24 hours at most.');
     }
     return null;
   }
@@ -2469,16 +2470,16 @@ class ActiveSessionController extends ChangeNotifier {
         final k = decision.setIndex;
         if (k == null) return null;
         setSetRest(e, k, s);
-        return '$name rest after set $k is $value for this workout.';
+        return tr('{0} rest after set {1} is {2} for this workout.', [name, k, value]);
       case RestSource.exerciseDefault:
         setRest(e, s);
-        return '$name rest is $value for this workout.';
+        return tr('{0} rest is {1} for this workout.', [name, value]);
       case RestSource.beforeNext:
         setNextRest(e, s);
-        return '$name rest before the next exercise is $value for this workout.';
+        return tr('{0} rest before the next exercise is {1} for this workout.', [name, value]);
       case RestSource.warmup:
         setWarmupRest(s);
-        return 'Warm-up rest is $value for this workout.';
+        return tr('Warm-up rest is {0} for this workout.', [value]);
       case RestSource.firstSide ||
             RestSource.timersOff ||
             RestSource.workoutComplete ||
@@ -2633,9 +2634,9 @@ class ActiveSessionController extends ChangeNotifier {
       await _track(() => _repo.deleteSets(ids, const []));
       return null;
     } catch (_) {
-      if (_disposed || _closed) return 'Couldn\'t remove ${e.exercise.name}.';
+      if (_disposed || _closed) return tr('Couldn\'t remove {0}.', [e.exercise.name]);
       _putBack(removed);
-      return 'Couldn\'t remove ${e.exercise.name}. Please try again.';
+      return tr('Couldn\'t remove {0}. Please try again.', [e.exercise.name]);
     }
   }
 
@@ -2657,10 +2658,10 @@ class ActiveSessionController extends ChangeNotifier {
   /// Returns an error message, or null.
   Future<String?> restoreExercise(RemovedExercise removed) async {
     final e = removed.exercise;
-    if (_closed || _disposed) return 'The workout has closed.';
+    if (_closed || _disposed) return tr('The workout has closed.');
     if (exercises.contains(e) || !_removals.contains(removed)) return null;
     // Never two cards on one card's sets.
-    if (exercises.any((x) => x.card == e.card)) return '${e.exercise.name} is in the workout again.';
+    if (exercises.any((x) => x.card == e.card)) return tr('{0} is in the workout again.', [e.exercise.name]);
     _removals.remove(removed);
     _putBack(removed);
     return null;
@@ -2773,7 +2774,7 @@ class ActiveSessionController extends ChangeNotifier {
     final gs = source.supersetGroup;
     final gt = target.supersetGroup;
     if (gs != null && gt != null) {
-      return gs == gt ? null : '${target.exercise.name} is in another superset. Remove it from that one first.';
+      return gs == gt ? null : tr('{0} is in another superset. Remove it from that one first.', [target.exercise.name]);
     }
     _apply(Supersets.pair(_groups, s, t, newGroup: _freeGroupId()));
     return null;
@@ -2797,10 +2798,10 @@ class ActiveSessionController extends ChangeNotifier {
   /// workout's cards or their order have changed since (the snackbar's
   /// Undo is for the change just made). Returns an error message, or null.
   String? restoreSupersets(SupersetChange change) {
-    if (_closed || _disposed) return 'The workout has closed.';
+    if (_closed || _disposed) return tr('The workout has closed.');
     final now = [...exercises];
     if (!listEquals(now, change._afterOrder) || !listEquals(_groups, change._afterGroups)) {
-      return 'The workout has changed since. Use Add to superset instead.';
+      return tr('The workout has changed since. Use Add to superset instead.');
     }
     _apply(SupersetLayout(
       [for (final e in change._order) now.indexOf(e)],
@@ -3197,7 +3198,7 @@ class ActiveSessionController extends ChangeNotifier {
         if (ok) return null;
         final i = e.sets.indexWhere((s) => s.id == entry.id);
         // Gone already: deleted while it was being written.
-        if (i < 0 || _disposed) return 'Couldn\'t save that set. Please try again.';
+        if (i < 0 || _disposed) return tr('Couldn\'t save that set. Please try again.');
         final failed = e.sets.removeAt(i);
         _logOrder.remove(entry.id);
         _focusBefore.remove(entry.id);
@@ -3214,7 +3215,7 @@ class ActiveSessionController extends ChangeNotifier {
         }
         _reseed(e);
         _changed([e, focused]);
-        return 'Couldn\'t save that set. Please try again.';
+        return tr('Couldn\'t save that set. Please try again.');
       }),
     );
   }
@@ -3377,12 +3378,12 @@ class ActiveSessionController extends ChangeNotifier {
     final saved = _track(() => _repo.deleteSets([entry.id], const [])).then<String?>(
       (_) => null,
       onError: (Object _) {
-        if (_disposed) return 'Couldn\'t undo that set.';
+        if (_disposed) return tr('Couldn\'t undo that set.');
         // Logged again, as the database has it. Nothing was logged on it
         // meanwhile ([_undoing]), so its row is free, unless the rows moved
         // (one swiped away): then it stays out rather than take another's.
         if (e.isLogged(row) || row.setNumber > e.rowCount + 1) {
-          return 'Couldn\'t undo that set. Please try again.';
+          return tr('Couldn\'t undo that set. Please try again.');
         }
         e.sets.add(entry);
         _logOrder[entry.id] = order ?? _nextLog++;
@@ -3395,7 +3396,7 @@ class ActiveSessionController extends ChangeNotifier {
         }
         _reseed(e);
         _changed([e]);
-        return 'Couldn\'t undo that set. Please try again.';
+        return tr('Couldn\'t undo that set. Please try again.');
       },
     ).whenComplete(() => _undoing.remove(e));
     return UndoneLog._(exercise: e, entry: entry, saved: saved);
@@ -3407,7 +3408,7 @@ class ActiveSessionController extends ChangeNotifier {
   /// the next sets: Easy one step up, Good the same, Hard the same (a step
   /// down if the set fell short of its reps). See [rateEntry].
   Future<String?> rateLastSet(SessionExercise e, double? rpe, {Effort? effort}) {
-    if (e.sets.isEmpty) return Future.value('Log a set first.');
+    if (e.sets.isEmpty) return Future.value(tr('Log a set first.'));
     var newest = e.sets.last;
     for (final s in e.sets) {
       if ((_logOrder[s.id] ?? -1) > (_logOrder[newest.id] ?? -1)) newest = s;
@@ -3425,9 +3426,9 @@ class ActiveSessionController extends ChangeNotifier {
   /// shows.
   Future<String?> rateEntry(SessionExercise e, String entryId, {double? rpe, Effort? effort}) async {
     assert(rpe == null || effort == null, 'A set is rated with RPE or effort, not both');
-    if (rpe != null && (rpe < 1 || rpe > 10)) return 'RPE must be 1–10.';
+    if (rpe != null && (rpe < 1 || rpe > 10)) return tr('RPE must be 1–10.');
     final before = e.sets.where((s) => s.id == entryId).firstOrNull;
-    if (before == null) return 'Log a set first.';
+    if (before == null) return tr('Log a set first.');
     // The first rating of an entry finds the stored value on screen: the
     // insert wrote it (or the database had it, for a resumed workout).
     _storedRating.putIfAbsent(entryId, () => (before.rpe, before.effort));
@@ -3453,8 +3454,8 @@ class ActiveSessionController extends ChangeNotifier {
       _reseed(e);
       _changed([e]);
       return effort == null && rpe != null
-          ? 'Couldn\'t save the RPE. Please try again.'
-          : 'Couldn\'t save the rating. Please try again.';
+          ? tr('Couldn\'t save the RPE. Please try again.')
+          : tr('Couldn\'t save the rating. Please try again.');
     }
   }
 
@@ -3519,7 +3520,7 @@ class ActiveSessionController extends ChangeNotifier {
       _recomputePrs(e);
       _reseed(e);
       _changed([e]);
-      return 'Couldn\'t save that change. Please try again.';
+      return tr('Couldn\'t save that change. Please try again.');
     }
   }
 
@@ -3560,7 +3561,7 @@ class ActiveSessionController extends ChangeNotifier {
       _reseed(e);
       _changed([e]);
       _saveLayout();
-      return 'Couldn\'t change the set type. Please try again.';
+      return tr('Couldn\'t change the set type. Please try again.');
     }
   }
 
@@ -3604,7 +3605,7 @@ class ActiveSessionController extends ChangeNotifier {
       (_) => null,
       onError: (Object _) {
         _reinsert(result);
-        return 'Couldn\'t delete that set. Please try again.';
+        return tr('Couldn\'t delete that set. Please try again.');
       },
     );
     result = RemovedSet._(
@@ -3630,7 +3631,7 @@ class ActiveSessionController extends ChangeNotifier {
   /// an error message, or null.
   Future<String?> restoreSet(RemovedSet removed) async {
     final e = removed.exercise;
-    if (_closed || _disposed || !exercises.contains(e)) return 'The workout has closed.';
+    if (_closed || _disposed || !exercises.contains(e)) return tr('The workout has closed.');
     // Undo before the delete was written: wait, so the rows go back after.
     if (await removed.saved != null) return null; // already back
     final n = _reinsert(removed);
@@ -3653,7 +3654,7 @@ class ActiveSessionController extends ChangeNotifier {
       _reseed(e);
       _changed([e]);
       _saveLayout();
-      return 'Couldn\'t put that set back. Please try again.';
+      return tr('Couldn\'t put that set back. Please try again.');
     }
   }
 
@@ -3747,7 +3748,7 @@ class ActiveSessionController extends ChangeNotifier {
         _notes = before;
         _changed(const []);
       }
-      return 'Couldn\'t save the note. Please try again.';
+      return tr('Couldn\'t save the note. Please try again.');
     }
   }
 
@@ -3864,14 +3865,14 @@ class ActiveSessionController extends ChangeNotifier {
   Future<String?> changeStart(DateTime start) async {
     if (_closed) return null;
     final now = clock.now();
-    if (start.isAfter(now)) return 'The start can\'t be in the future.';
+    if (start.isAfter(now)) return tr('The start can\'t be in the future.');
     final first = _firstLoggedAt;
-    if (first != null && start.isAfter(first)) return 'The start can\'t be after your first set.';
+    if (first != null && start.isAfter(first)) return tr('The start can\'t be after your first set.');
     final pausedAt = _timing.pausedAt;
     if (pausedAt != null && start.isAfter(pausedAt)) {
-      return 'The start can\'t be after the pause began.';
+      return tr('The start can\'t be after the pause began.');
     }
-    if (now.difference(start) > maxLength) return 'The start must be within the last 24 hours.';
+    if (now.difference(start) > maxLength) return tr('The start must be within the last 24 hours.');
     final t = _timing;
     final (startBefore, pausedBefore, activeBefore) = (t.start, t.pausedSeconds, t.lastActiveAt);
     t.moveStart(start);
@@ -3886,7 +3887,7 @@ class ActiveSessionController extends ChangeNotifier {
         ..pausedSeconds = pausedBefore
         ..lastActiveAt = activeBefore;
       _changed(const []);
-      return 'Couldn\'t change the start. Please try again.';
+      return tr('Couldn\'t change the start. Please try again.');
     }
   }
 

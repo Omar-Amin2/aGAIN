@@ -33,6 +33,7 @@ import 'exercise_library_view.dart';
 import 'program_editor_screen.dart';
 import 'routine_builder_screen.dart';
 import 'workout_launcher.dart';
+import '../l10n/l10n.dart';
 
 /// The Routines tab's two pages.
 enum RoutinesSection {
@@ -62,37 +63,37 @@ enum _Create { routine, program, starterPlan, folder, shared }
 Future<void> showCreateMenu(BuildContext context) async {
   final pick = await showAdaptiveChooser<_Create>(
     context,
-    title: 'Create',
+    title: tr('Create'),
     sheet: true,
     options: [
       ChooserOption(
         value: _Create.routine,
-        label: 'Routine',
-        detail: 'One workout you can start any time',
+        label: tr('Routine'),
+        detail: tr('One workout you can start any time'),
         icon: AppIcons.newRoutine,
       ),
       ChooserOption(
         value: _Create.program,
-        label: 'Program',
-        detail: 'Routines that take turns on Home, in order',
+        label: tr('Program'),
+        detail: tr('Routines that take turns on Home, in order'),
         icon: AppIcons.program,
       ),
       ChooserOption(
         value: _Create.starterPlan,
-        label: 'Starter plan',
-        detail: 'A ready-made program to begin with',
+        label: tr('Starter plan'),
+        detail: tr('A ready-made program to begin with'),
         icon: AppIcons.starterPlan,
       ),
       ChooserOption(
         value: _Create.folder,
-        label: 'Folder',
-        detail: 'Only groups routines',
+        label: tr('Folder'),
+        detail: tr('Only groups routines'),
         icon: AppIcons.newFolder,
       ),
       ChooserOption(
         value: _Create.shared,
-        label: 'Shared routine',
-        detail: 'One someone sent you',
+        label: tr('Shared routine'),
+        detail: tr('One someone sent you'),
         icon: AppIcons.sharedRoutine,
       ),
     ],
@@ -220,7 +221,7 @@ class _RoutinesScreenState extends State<RoutinesScreen> {
             ValueListenableBuilder(
               valueListenable: controller.section,
               builder: (context, section, _) => ScreenHeader(
-                title: 'Routines',
+                title: tr('Routines'),
                 subtitle: count == 0 ? null : plural(count, 'saved routine'),
                 actions: [
                   // The page's one "+" (Android's is the floating button).
@@ -408,7 +409,7 @@ class _RoutineListState extends State<_RoutineList> {
         ]);
       }
     } catch (_) {
-      if (mounted) showSnack(context, 'Couldn\'t save the new order.');
+      if (mounted) showSnack(context, tr('Couldn\'t save the new order.'));
     }
   }
 
@@ -707,7 +708,7 @@ class _GroupHeading extends StatelessWidget {
               alignment: AlignmentDirectional.centerStart,
               child: Semantics(
                 header: true,
-                child: Text(programs ? 'Programs' : 'Routines',
+                child: Text(programs ? tr('Programs') : tr('Routines'),
                     style: TextStyle(color: p.textSecondary, fontSize: 15, fontWeight: FontWeight.w700)),
               ),
             ),
@@ -787,7 +788,7 @@ class _SwipeToDelete extends StatelessWidget {
             children: [
               Icon(AppIcons.delete, color: Colors.white),
               const SizedBox(width: AppSpacing.sm),
-              const Text('Delete',
+              Text(tr('Delete'),
                   style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
             ],
           ),
@@ -836,7 +837,7 @@ class _DropBadge extends StatelessWidget {
                       Icon(Icons.drive_file_move_outline, color: p.onPrimary, size: 20),
                       const SizedBox(width: AppSpacing.sm),
                       Flexible(
-                        child: Text('Move to $into',
+                        child: Text(tr('Move to {0}', [into]),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(color: p.onPrimary, fontWeight: FontWeight.w700)),
@@ -906,7 +907,7 @@ class _EmptySectionTile extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: Semantics(
         button: true,
-        label: 'Add a routine to ${section.title}',
+        label: tr('Add a routine to {0}', [section.title]),
         excludeSemantics: true,
         onTap: add,
         child: CustomPaint(
@@ -926,7 +927,7 @@ class _EmptySectionTile extends StatelessWidget {
                       Icon(AppIcons.add, color: p.textSecondary),
                       const SizedBox(width: AppSpacing.sm),
                       Flexible(
-                        child: Text('Add a routine',
+                        child: Text(tr('Add a routine'),
                             style: TextStyle(
                                 color: p.textSecondary, fontWeight: FontWeight.w600)),
                       ),
@@ -998,15 +999,15 @@ class _SectionHeader extends StatelessWidget {
   final int folders;
 
   String? get _subtitle {
-    if (dropTarget) return 'Let go to move it here';
+    if (dropTarget) return tr('Let go to move it here');
     final program = section.program;
     if (program == null) return null;
     final ended = program.archivedAt;
     final days = program.daysPerWeek;
     return [
-      ended == null ? 'Your plan · Up next follows it' : 'Ended ${DateFormat.MMMd().format(ended)}',
+      ended == null ? tr('Your plan · Up next follows it') : tr('Ended {0}', [DateFormat.MMMd().format(ended)]),
       // Kept on one line when the subtitle wraps.
-      if (days != null) '${plural(days, 'day')} a week'.replaceAll(' ', '\u00A0'),
+      if (days != null) tr('{0} a week', [plural(days, 'day')]).replaceAll(' ', '\u00A0'),
     ].join(' · ');
   }
 
@@ -1033,7 +1034,7 @@ class _SectionHeader extends StatelessWidget {
               expanded: !collapsed,
               label: '${section.title}, ${plural(count, 'routine')}'
                   '${subtitle == null ? '' : ', $subtitle'}',
-              hint: collapsed ? 'Shows its routines' : 'Hides its routines',
+              hint: collapsed ? tr('Shows its routines') : tr('Hides its routines'),
               // The InkWell's own tap goes with its semantics below.
               onTap: onToggle,
               excludeSemantics: true,
@@ -1108,7 +1109,7 @@ class _FolderMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return PopupMenuButton<_FolderAction>(
-      tooltip: '$folder options',
+      tooltip: tr('{0} options', [folder]),
       icon: Icon(AppIcons.more, color: p.textSecondary),
       color: Color.alphaBlend(p.glassFillStrong, p.base),
       shape: RoundedRectangleBorder(
@@ -1123,15 +1124,15 @@ class _FolderMenu extends StatelessWidget {
         _FolderAction.delete => deleteFolderWithUndo(context, folder),
       },
       itemBuilder: (_) => [
-        if (shareable) const PopupMenuItem(value: _FolderAction.share, child: Text('Share')),
+        if (shareable) PopupMenuItem(value: _FolderAction.share, child: Text(tr('Share'))),
         if (folders > 1)
-          const PopupMenuItem(value: _FolderAction.reorder, child: Text('Reorder folders')),
-        const PopupMenuItem(value: _FolderAction.rename, child: Text('Rename')),
+          PopupMenuItem(value: _FolderAction.reorder, child: Text(tr('Reorder folders'))),
+        PopupMenuItem(value: _FolderAction.rename, child: Text(tr('Rename'))),
         // As the empty folder's own button says it.
-        const PopupMenuItem(value: _FolderAction.add, child: Text('Add a routine')),
+        PopupMenuItem(value: _FolderAction.add, child: Text(tr('Add a routine'))),
         PopupMenuItem(
           value: _FolderAction.delete,
-          child: Text('Delete folder', style: TextStyle(color: p.dangerText)),
+          child: Text(tr('Delete folder'), style: TextStyle(color: p.dangerText)),
         ),
       ],
     );
@@ -1151,7 +1152,7 @@ class _ProgramMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return PopupMenuButton<_SectionAction>(
-      tooltip: '${program.name} options',
+      tooltip: tr('{0} options', [program.name]),
       icon: Icon(AppIcons.more, color: p.textSecondary),
       color: Color.alphaBlend(p.glassFillStrong, p.base),
       shape: RoundedRectangleBorder(
@@ -1167,19 +1168,19 @@ class _ProgramMenu extends StatelessWidget {
         _SectionAction.delete => confirmDeleteProgram(context, program),
       },
       itemBuilder: (_) => [
-        const PopupMenuItem(value: _SectionAction.details, child: Text('Program details')),
-        const PopupMenuItem(value: _SectionAction.rename, child: Text('Rename')),
-        const PopupMenuItem(value: _SectionAction.edit, child: Text('Edit days')),
+        PopupMenuItem(value: _SectionAction.details, child: Text(tr('Program details'))),
+        PopupMenuItem(value: _SectionAction.rename, child: Text(tr('Rename'))),
+        PopupMenuItem(value: _SectionAction.edit, child: Text(tr('Edit days'))),
         if (program.isActive)
           PopupMenuItem(
             value: _SectionAction.end,
-            child: Text('End program', style: TextStyle(color: p.dangerText)),
+            child: Text(tr('End program'), style: TextStyle(color: p.dangerText)),
           )
         else
-          const PopupMenuItem(value: _SectionAction.again, child: Text('Start again')),
+          PopupMenuItem(value: _SectionAction.again, child: Text(tr('Start again'))),
         PopupMenuItem(
           value: _SectionAction.delete,
-          child: Text('Delete program', style: TextStyle(color: p.dangerText)),
+          child: Text(tr('Delete program'), style: TextStyle(color: p.dangerText)),
         ),
       ],
     );
@@ -1204,9 +1205,9 @@ class _RoutineCard extends StatelessWidget {
   Future<void> _duplicate(BuildContext context) async {
     try {
       final copy = await context.read<RoutineStore>().duplicate(routine);
-      if (context.mounted) showSnack(context, 'Saved "${copy.name}".');
+      if (context.mounted) showSnack(context, tr('Saved "{0}".', [copy.name]));
     } catch (_) {
-      if (context.mounted) showSnack(context, 'Couldn\'t duplicate "${routine.name}".');
+      if (context.mounted) showSnack(context, tr('Couldn\'t duplicate "{0}".', [routine.name]));
     }
   }
 
@@ -1218,11 +1219,11 @@ class _RoutineCard extends StatelessWidget {
     final library = context.watch<LibraryStore>();
     final items = routineItems.length;
     final names = routineItems
-        .map((i) => library.find(i.exerciseId)?.name)
+        .map((i) => library.find(i.exerciseId)?.displayName)
         .whereType<String>()
         .join(', ');
     void edit() => openRoutineBuilder(context, routine: routine);
-    const endInset = EdgeInsets.only(right: AppSpacing.cardInset - AppSpacing.xs);
+    const endInset = EdgeInsetsDirectional.only(end: AppSpacing.cardInset - AppSpacing.xs);
 
     return GlassPanel(
       padding: const EdgeInsets.fromLTRB(
@@ -1264,7 +1265,7 @@ class _RoutineCard extends StatelessWidget {
                 ),
               ),
               PopupMenuButton<_RoutineAction>(
-                tooltip: 'More',
+                tooltip: tr('More'),
                 icon: Icon(AppIcons.more, color: p.textSecondary),
                 color: Color.alphaBlend(p.glassFillStrong, p.base),
                 shape: RoundedRectangleBorder(
@@ -1281,18 +1282,18 @@ class _RoutineCard extends StatelessWidget {
                   _RoutineAction.delete => deleteRoutineWithUndo(context, routine),
                 },
                 itemBuilder: (_) => [
-                  const PopupMenuItem(value: _RoutineAction.edit, child: Text('Edit')),
-                  const PopupMenuItem(value: _RoutineAction.rename, child: Text('Rename')),
-                  const PopupMenuItem(value: _RoutineAction.duplicate, child: Text('Duplicate')),
+                  PopupMenuItem(value: _RoutineAction.edit, child: Text(tr('Edit'))),
+                  PopupMenuItem(value: _RoutineAction.rename, child: Text(tr('Rename'))),
+                  PopupMenuItem(value: _RoutineAction.duplicate, child: Text(tr('Duplicate'))),
                   // A routine with no exercises has nothing to share.
                   if (items > 0)
-                    const PopupMenuItem(value: _RoutineAction.share, child: Text('Share')),
+                    PopupMenuItem(value: _RoutineAction.share, child: Text(tr('Share'))),
                   // A program's day stays with its program.
                   if (store.isOwn(routine))
-                    const PopupMenuItem(value: _RoutineAction.move, child: Text('Move to folder')),
+                    PopupMenuItem(value: _RoutineAction.move, child: Text(tr('Move to folder'))),
                   PopupMenuItem(
                     value: _RoutineAction.delete,
-                    child: Text('Delete', style: TextStyle(color: p.dangerText)),
+                    child: Text(tr('Delete'), style: TextStyle(color: p.dangerText)),
                   ),
                 ],
               ),
@@ -1315,12 +1316,12 @@ class _RoutineCard extends StatelessWidget {
                 ? FilledButton.tonalIcon(
                     onPressed: edit,
                     icon: Icon(AppIcons.add),
-                    label: const Text('Add exercises'),
+                    label: Text(tr('Add exercises')),
                   )
                 : FilledButton.tonalIcon(
                     onPressed: () => startWorkout(context, routine: routine),
                     icon: const Icon(Icons.play_arrow_rounded),
-                    label: const Text('Start workout'),
+                    label: Text(tr('Start workout')),
                   ),
           ),
         ],

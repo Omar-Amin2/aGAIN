@@ -21,6 +21,7 @@ import 'pr_toast.dart';
 import 'set_keypad.dart';
 import 'set_labels.dart';
 import 'set_table.dart';
+import '../../l10n/l10n.dart';
 
 /// What the set dock's Log button and a row's ✓ share: logs [row] of
 /// [item] (its current row when null), starts the rest it calls for
@@ -47,7 +48,7 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
     } else {
       _celebrate(context, item, records);
     }
-    if (outcome.resumed) _announce(context, 'Workout resumed');
+    if (outcome.resumed) _announce(context, tr('Workout resumed'));
   }
   final error = await outcome.saved;
   if (error != null && context.mounted) showSnack(context, error);
@@ -60,7 +61,7 @@ void _celebrate(BuildContext context, SessionExercise item, List<PrHit> records)
   HapticFeedback.heavyImpact();
   final unit = context.read<SettingsController>().unit;
   context.read<PrToaster?>()?.show(context, exercise: item.exercise, records: records, unit: unit);
-  _announce(context, 'Personal record, ${item.exercise.name}: ${spokenRecord(records.first, unit)}');
+  _announce(context, tr('Personal record, {0}: {1}', [item.exercise.displayName, spokenRecord(records.first, unit)]));
 }
 
 void _announce(BuildContext context, String message) {
@@ -129,7 +130,7 @@ Future<void> undoLastLog(BuildContext context) async {
   final view = View.maybeOf(context);
   if (view != null && name != null) {
     SemanticsService.sendAnnouncement(
-        view, 'Undone. ${capitalized(name)} of ${undone.exercise.exercise.name} is to do again', TextDirection.ltr);
+        view, tr('Undone. {0} of {1} is to do again', [capitalized(name), undone.exercise.exercise.displayName]), TextDirection.ltr);
   }
   final error = await undone.saved;
   if (error != null && context.mounted) showSnack(context, error);
@@ -165,14 +166,14 @@ void removeSetWithUndo(BuildContext context, SessionExercise item, int setNumber
 void removeExerciseWithUndo(BuildContext context, SessionExercise item) {
   final c = context.read<ActiveSessionController>();
   final messenger = ScaffoldMessenger.of(context);
-  final name = item.exercise.name;
+  final name = item.exercise.displayName;
   final removed = c.takeOutExercise(item);
   if (removed == null) return;
   final logged = removed.loggedSets;
   HapticFeedback.selectionClick();
   showUndoSnack(
     messenger,
-    logged == 0 ? 'Removed $name' : 'Removed $name and its ${plural(logged, 'logged set')}',
+    logged == 0 ? tr('Removed {0}', [name]) : tr('Removed {0} and its {1}', [name, plural(logged, 'logged set')]),
     undo: () async {
       final error = await c.restoreExercise(removed);
       if (error != null) _say(messenger, error);
@@ -187,7 +188,7 @@ void removeExerciseWithUndo(BuildContext context, SessionExercise item) {
 /// "1 of 3 sets logged", or "3 sets" before the first: a card as the
 /// superset sheet and the moving lines describe it.
 String setsDetail(SessionExercise e) =>
-    e.groups.isEmpty ? plural(e.rowCount, 'set') : '${e.groups.length} of ${plural(e.rowCount, 'set')} logged';
+    e.groups.isEmpty ? plural(e.rowCount, 'set') : tr('{0} of {1} logged', [e.groups.length, plural(e.rowCount, 'set')]);
 
 /// The ⋮ menu's "Add to superset" (hevy-reference §2.11, logging.md §15.3):
 /// "Superset Bench Press with…" lists the other exercises, those in a
@@ -202,16 +203,16 @@ Future<void> addToSuperset(BuildContext context, SessionExercise item) async {
   final own = c.supersetOf(item);
   final others = [
     for (final x in c.membersOf(item))
-      if (!identical(x, item)) x.exercise.name,
+      if (!identical(x, item)) x.exercise.displayName,
   ];
   final picked = await showSupersetSheet(
     context,
-    title: own == null ? 'Superset ${item.exercise.name} with…' : 'Add to ${own.label}',
+    title: own == null ? tr('Superset {0} with…', [item.exercise.displayName]) : tr('Add to {0}', [own.label]),
     message: own != null
-        ? 'Done in turn with ${[item.exercise.name, ...others].join(' and ')}, a set of each, then rest.'
+        ? tr('Done in turn with {0}, a set of each, then rest.', [[item.exercise.displayName, ...others].join(' and ')])
         : candidates.any((x) => x.supersetGroup != null)
-            ? 'Done in turn, a set of each, then rest. Pick one in a superset to make a circuit.'
-            : 'Done in turn, a set of each, then rest.',
+            ? tr('Done in turn, a set of each, then rest. Pick one in a superset to make a circuit.')
+            : tr('Done in turn, a set of each, then rest.'),
     options: [
       for (final x in candidates) SupersetOption(exercise: x.exercise, detail: setsDetail(x), tag: c.supersetOf(x)),
     ],
@@ -225,7 +226,7 @@ Future<void> addToSuperset(BuildContext context, SessionExercise item) async {
   HapticFeedback.selectionClick();
   final tag = c.supersetOf(item);
   if (tag == null) return;
-  _announce(context, '${c.membersOf(item).map((x) => x.exercise.name).join(' and ')} are ${tag.label}');
+  _announce(context, '${c.membersOf(item).map((x) => x.exercise.displayName).join(' and ')} are ${tag.label}');
 }
 
 /// The ⋮ menu's "Remove from superset": [item] leaves its group at once
@@ -279,8 +280,8 @@ Future<void> toggleExerciseUnit(BuildContext context, Exercise exercise, WeightU
   try {
     await context.read<LibraryStore>().setUnitOverride(exercise.id, next == settings ? null : next);
   } catch (_) {
-    if (context.mounted) showSnack(context, 'Couldn\'t change the unit. Please try again.');
+    if (context.mounted) showSnack(context, tr('Couldn\'t change the unit. Please try again.'));
     return;
   }
-  if (context.mounted) _announce(context, '${exercise.name} in ${next == WeightUnit.kg ? 'kilograms' : 'pounds'}');
+  if (context.mounted) _announce(context, '${exercise.displayName} in ${next == WeightUnit.kg ? 'kilograms' : 'pounds'}');
 }

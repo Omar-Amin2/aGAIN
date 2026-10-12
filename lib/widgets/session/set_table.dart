@@ -15,6 +15,7 @@ import '../../utils/units.dart';
 import '../feature_gate.dart';
 import 'pr_chip.dart';
 import 'set_labels.dart';
+import '../../l10n/l10n.dart';
 
 /// Which value of a row a tap is about.
 enum SetField { weight, reps, time, distance }
@@ -177,13 +178,13 @@ class SetTable extends StatelessWidget {
   static List<SetColumn> columnsFor(ExerciseTracking tracking, WeightUnit unit, ValueWidths widths,
       {bool showWeight = true}) {
     final kg = unit.label.toUpperCase();
-    final time = (field: SetField.time, header: 'TIME', width: widths.weight);
-    final reps = (field: SetField.reps, header: 'REPS', width: widths.reps);
+    final time = (field: SetField.time, header: tr('TIME'), width: widths.weight);
+    final reps = (field: SetField.reps, header: tr('REPS'), width: widths.reps);
     return switch (tracking) {
       ExerciseTracking.weightReps => [(field: SetField.weight, header: kg, width: widths.weight), reps],
       ExerciseTracking.bodyweight => showWeight
           ? [(field: SetField.weight, header: '+$kg', width: widths.weight), reps]
-          : [(field: SetField.reps, header: 'REPS', width: widths.weight)],
+          : [(field: SetField.reps, header: tr('REPS'), width: widths.weight)],
       ExerciseTracking.assisted => [(field: SetField.weight, header: '−$kg', width: widths.weight), reps],
       ExerciseTracking.duration => showWeight
           ? [(field: SetField.weight, header: '+$kg', width: widths.reps), time]
@@ -263,7 +264,7 @@ class _HeaderRow extends StatelessWidget {
       // it (hevy-reference §2.3), not as a coloured button on every card.
       Widget label = FittedBox(
         fit: BoxFit.scaleDown,
-        alignment: center ? Alignment.center : Alignment.centerLeft,
+        alignment: center ? Alignment.center : AlignmentDirectional.centerStart,
         child: onTap == null
             ? Text(text, maxLines: 1, style: style)
             : Row(mainAxisSize: MainAxisSize.min, children: [
@@ -286,8 +287,8 @@ class _HeaderRow extends StatelessWidget {
         padding: EdgeInsets.only(top: topPadding, bottom: 4),
         child: Row(
           children: [
-            cell('SET', width: SetTable.setWidth),
-            cell('PREVIOUS', center: false),
+            cell(tr('SET'), width: SetTable.setWidth),
+            cell(tr('PREVIOUS'), center: false),
             for (final c in columns)
               cell(c.header, width: c.width, onTap: c.field == SetField.weight ? onUnitTap : null),
             SizedBox(
@@ -326,7 +327,7 @@ class _SetGroup extends StatelessWidget {
       key: ObjectKey(lines.first.token),
       direction: DismissDirection.endToStart,
       background: Container(
-        alignment: Alignment.centerRight,
+        alignment: AlignmentDirectional.centerEnd,
         padding: const EdgeInsets.only(right: 16),
         color: p.danger.withValues(alpha: 0.3),
         child: Icon(Icons.delete_outline_rounded, color: p.dangerText),
@@ -418,7 +419,7 @@ class _RowLine extends StatelessWidget {
     final side = row.key.side;
     final sideTag = side == null
         ? null
-        : Text(side == Side.left ? 'L' : 'R',
+        : Text(side == Side.left ? tr('L') : tr('R'),
             style: TextStyle(color: p.textSecondary, fontSize: 11, fontWeight: FontWeight.w700));
     // The set's second side: the side only.
     if (!first) {
@@ -441,9 +442,9 @@ class _RowLine extends StatelessWidget {
     final setName = capitalized(row.spokenName.split(',').first);
     // "Set 2, normal", "Warm-up 1", or "Set 1, personal record" (H3).
     final kind = row.isPr
-        ? '$setName, personal record'
+        ? tr('{0}, personal record', [setName])
         : row.type == SetType.normal
-            ? '$setName, normal'
+            ? tr('{0}, normal', [setName])
             : setName;
     final content = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: SetTable.rowHeight),
@@ -466,7 +467,7 @@ class _RowLine extends StatelessWidget {
     return Semantics(
       container: true,
       button: true,
-      label: '$kind. Change set type',
+      label: tr('{0}. Change set type', [kind]),
       onTap: () => table.onSetType(row.key.setNumber),
       excludeSemantics: true,
       child: InkWell(
@@ -487,7 +488,7 @@ class _RowLine extends StatelessWidget {
         final (name, sign) = switch (table.tracking) {
           ExerciseTracking.assisted => ('assistance', v.weightKg > 0 ? '−' : ''),
           ExerciseTracking.weightReps => ('weight', ''),
-          _ => ('added weight', v.weightKg > 0 ? '+' : ''),
+          _ => (tr('added weight'), v.weightKg > 0 ? '+' : ''),
         };
         return ('$sign$w', '$w $unitName', name);
       case SetField.reps:
@@ -528,10 +529,10 @@ class _RowLine extends StatelessWidget {
         ? () => table.onEdit(row, field)
         : () => table.onSelect(row.key);
     final hint = row.isLogged
-        ? 'correct it'
+        ? tr('correct it')
         : row.isCurrent
-            ? 'type a number'
-            : 'make it the current set';
+            ? tr('type a number')
+            : tr('make it the current set');
     final live = field == SetField.time ? table.liveTime?.call(row) : null;
     return Semantics(
       container: true,
@@ -598,7 +599,7 @@ class _RowLine extends StatelessWidget {
       // that could land twice.
       return Semantics(
         container: true,
-        label: '$name done',
+        label: tr('{0} done', [name]),
         excludeSemantics: true,
         child: SizedBox(
           height: SetTable.rowHeight,
@@ -619,7 +620,7 @@ class _RowLine extends StatelessWidget {
     return Semantics(
       container: true,
       button: true,
-      label: 'Mark ${row.spokenName} done',
+      label: tr('Mark {0} done', [row.spokenName]),
       onTap: () => table.onLog(row.key),
       excludeSemantics: true,
       child: InkWell(
@@ -701,12 +702,12 @@ class _PreviousCellState extends State<_PreviousCell> {
         container: true,
         button: widget.onCopy != null,
         label: prev == null
-            ? 'No previous ${name.split(',').first}'
+            ? tr('No previous {0}', [name.split(',').first])
             : 'Previous: ${spokenSet(prev, widget.unit, scale: widget.scale, tracking: widget.tracking)}',
         onTap: widget.onCopy,
-        onTapHint: widget.onCopy == null ? null : 'copy to $name',
+        onTapHint: widget.onCopy == null ? null : tr('copy to {0}', [name]),
         onLongPress: _showBest,
-        onLongPressHint: 'show your best',
+        onLongPressHint: tr('show your best'),
         excludeSemantics: true,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -715,7 +716,7 @@ class _PreviousCellState extends State<_PreviousCell> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: SetTable.rowHeight),
             child: Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                 child: Text(

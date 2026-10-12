@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import '../../l10n/l10n.dart';
 
 /// How an account can sign in. Only the providers the app offers are named;
 /// anything else Firebase reports (phone, say) is [other]. Apple is offered
@@ -33,7 +34,7 @@ class AccountUser {
   String get label {
     final name = displayName?.trim();
     if (name != null && name.isNotEmpty) return name;
-    return email ?? 'Your account';
+    return email ?? tr('Your account');
   }
 
   AccountUser copyWith({

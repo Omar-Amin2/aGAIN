@@ -12,6 +12,7 @@ import '../utils/app_platform.dart';
 import 'buttons.dart';
 import 'common.dart';
 import 'glass.dart';
+import '../l10n/l10n.dart';
 
 /// The two cards about rest alerts (roadmap §3.12): asking for them before
 /// the first set ([RestPermissionCard]), and explaining late ones after the
@@ -101,7 +102,7 @@ class _RestPermissionCardState extends State<RestPermissionCard> {
         if (!mounted) return;
         if (outcome == RestPermissionOutcome.denied) {
           setState(() => _step = _Step.none);
-          showSnack(context, 'Notifications are off, so rest alerts won\'t show with the phone locked.');
+          showSnack(context, tr('Notifications are off, so rest alerts won\'t show with the phone locked.'));
           return;
         }
         if (outcome == RestPermissionOutcome.granted) {
@@ -132,14 +133,14 @@ class _RestPermissionCardState extends State<RestPermissionCard> {
       _Step.none => const SizedBox.shrink(),
       _Step.ask => _AlertCard(
           icon: Icons.notifications_active_outlined,
-          text: 'Hear when rest is over, even with your phone locked.',
+          text: tr('Hear when rest is over, even with your phone locked.'),
           busy: _busy,
           onAllow: _allow,
           onNotNow: _notNow,
         ),
       _Step.exact => _AlertCard(
           icon: Icons.alarm_on_outlined,
-          text: 'Exact timing (recommended): alerts can be minutes late without it.',
+          text: tr('Exact timing (recommended): alerts can be minutes late without it.'),
           busy: _busy,
           onAllow: _allowExact,
           onNotNow: _notNowExact,
@@ -197,9 +198,9 @@ class _AlertCard extends StatelessWidget {
                 TextButton(
                   onPressed: busy ? null : onNotNow,
                   style: TextButton.styleFrom(foregroundColor: p.textSecondary),
-                  child: const Text('Not now'),
+                  child: Text(tr('Not now')),
                 ),
-                GlassButton(label: 'Allow', color: p.accentText, onPressed: busy ? null : onAllow),
+                GlassButton(label: tr('Allow'), color: p.accentText, onPressed: busy ? null : onAllow),
               ],
             ),
             const SizedBox(height: AppSpacing.xs),
@@ -347,7 +348,7 @@ class _LateRestAlertsCardState extends State<LateRestAlertsCard> {
     } catch (e) {
       debugPrint('Couldn\'t open dontkillmyapp.com: $e');
     }
-    if (!opened && mounted) showSnack(context, 'Couldn\'t open dontkillmyapp.com. Try it in your browser.');
+    if (!opened && mounted) showSnack(context, tr('Couldn\'t open dontkillmyapp.com. Try it in your browser.'));
   }
 
   @override
@@ -366,12 +367,12 @@ class _LateRestAlertsCardState extends State<LateRestAlertsCard> {
             children: [
               Icon(Icons.notifications_paused_outlined, color: p.warningText),
               const SizedBox(width: AppSpacing.sm),
-              const Expanded(
-                child: Text('Rest alerts were late on this phone.',
+              Expanded(
+                child: Text(tr('Rest alerts were late on this phone.'),
                     style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
               ),
               IconButton(
-                tooltip: 'Close',
+                tooltip: tr('Close'),
                 icon: Icon(Icons.close_rounded, color: p.textSecondary),
                 onPressed: () => setState(() => _visible = false),
               ),
@@ -381,18 +382,17 @@ class _LateRestAlertsCardState extends State<LateRestAlertsCard> {
             padding: const EdgeInsets.only(right: AppSpacing.md),
             child: Text(
               android
-                  ? 'The phone held back the alert at the end of a rest, most likely to save battery.'
-                  : 'The alert at the end of a rest came late. Check that notifications for ${AppInfo.name} '
-                      'are on in Settings › Notifications, and that a Focus isn\'t holding them back.',
+                  ? tr('The phone held back the alert at the end of a rest, most likely to save battery.')
+                  : tr('The alert at the end of a rest came late. Check that notifications for {0} are on in Settings › Notifications, and that a Focus isn\'t holding them back.', [AppInfo.name]),
               style: small,
             ),
           ),
           if (_exactDenied) ...[
             const SizedBox(height: AppSpacing.md),
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: GlassButton(
-                label: 'Allow exact timing',
+                label: tr('Allow exact timing'),
                 icon: Icons.alarm_on_outlined,
                 color: p.accentText,
                 onPressed: _busy ? null : _allowExact,
@@ -401,7 +401,7 @@ class _LateRestAlertsCardState extends State<LateRestAlertsCard> {
           ],
           if (android) ...[
             const SizedBox(height: AppSpacing.md),
-            Text('If it happens again, let ${AppInfo.name} run in the background:',
+            Text(tr('If it happens again, let {0} run in the background:', [AppInfo.name]),
                 style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600, fontSize: 13.5)),
             for (final tip in BatteryTip.forManufacturer(widget.manufacturer))
               Padding(
@@ -416,7 +416,7 @@ class _LateRestAlertsCardState extends State<LateRestAlertsCard> {
               ),
             const SizedBox(height: AppSpacing.xs),
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: TextButton.icon(
                 onPressed: _openGuide,
                 style: TextButton.styleFrom(
@@ -425,7 +425,7 @@ class _LateRestAlertsCardState extends State<LateRestAlertsCard> {
                   minimumSize: const Size(48, 48),
                 ),
                 icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                label: const Text('Other phones: dontkillmyapp.com'),
+                label: Text(tr('Other phones: dontkillmyapp.com')),
               ),
             ),
           ],

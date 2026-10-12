@@ -36,14 +36,15 @@ import 'superset_tag.dart';
 import 'undo_snack.dart';
 import 'volume_context.dart';
 import 'workout_notes.dart';
+import '../l10n/l10n.dart';
 
 /// An imported workout's own title (the other app's); else the routine's
 /// name now, else the name the workout was done under (a repeated workout,
 /// a routine since deleted), else "Freeform workout".
 String sessionTitle(BuildContext context, WorkoutSession s) {
   if (s.isImported && s.name != null) return s.name!;
-  if (s.routineId == null) return s.name ?? 'Freeform workout';
-  return context.read<RoutineStore>().find(s.routineId)?.name ?? s.name ?? 'Workout';
+  if (s.routineId == null) return s.name ?? tr('Freeform workout');
+  return context.read<RoutineStore>().find(s.routineId)?.name ?? s.name ?? tr('Workout');
 }
 
 class SessionTile extends StatelessWidget {
@@ -178,7 +179,7 @@ class _SessionDetailState extends State<_SessionDetail> {
       await context.read<HistoryStore>().restoreSet(removed);
     } catch (e) {
       debugPrint('Undo set delete: $e');
-      if (mounted) setState(() => _dateError = 'Couldn\'t put the set back. Try again.');
+      if (mounted) setState(() => _dateError = tr('Couldn\'t put the set back. Try again.'));
     }
   }
 
@@ -199,14 +200,14 @@ class _SessionDetailState extends State<_SessionDetail> {
       firstDate: first,
       lastDate: today,
       currentDate: now,
-      helpText: 'Workout date',
+      helpText: tr('Workout date'),
     ).then((picked) async {
       if (picked == null || DateUtils.isSameDay(picked, session.date)) return;
       try {
         await history.updateTiming(session.id,
             start: movedSessionStart(session, picked, now: clock.now()));
       } catch (_) {
-        if (mounted) setState(() => _dateError = 'Couldn\'t change the date. Try again.');
+        if (mounted) setState(() => _dateError = tr('Couldn\'t change the date. Try again.'));
       }
     });
   }
@@ -250,7 +251,7 @@ class _SessionDetailState extends State<_SessionDetail> {
                     children: [
                       SizedBox(
                         width: 48,
-                        child: Text('Set ${s.setNumber}', style: TextStyle(color: p.textTertiary, fontSize: 13)),
+                        child: Text(tr('Set {0}', [s.setNumber]), style: TextStyle(color: p.textTertiary, fontSize: 13)),
                       ),
                       if (s.side != null)
                         SizedBox(
@@ -264,7 +265,7 @@ class _SessionDetailState extends State<_SessionDetail> {
                             : setSummary(s, exercise, shownIn)),
                       ),
                       if (s.rpe != null)
-                        Text('RPE ${formatNumber(s.rpe!)}', style: TextStyle(color: p.textSecondary, fontSize: 13))
+                        Text(tr('RPE {0}', [formatNumber(s.rpe!)]), style: TextStyle(color: p.textSecondary, fontSize: 13))
                       else if (s.effort != null)
                         Text(s.effort!.label, style: TextStyle(color: p.textSecondary, fontSize: 13)),
                       const SizedBox(width: 6),
@@ -300,12 +301,12 @@ class _SessionDetailState extends State<_SessionDetail> {
                 '${formatWorkoutLength(session.durationSeconds)}',
             // Logged on the wrong day (a late finish, a backfill).
             action: session.isFinished
-                ? AdaptiveTextButton(label: 'Change date', onPressed: () => _changeDate(session))
+                ? AdaptiveTextButton(label: tr('Change date'), onPressed: () => _changeDate(session))
                 : null,
           ),
           if (_dateError != null) InlineError(_dateError!),
           const SizedBox(height: 2),
-          Text('Tap a set to correct it.', style: Theme.of(context).textTheme.bodySmall),
+          Text(tr('Tap a set to correct it.'), style: Theme.of(context).textTheme.bodySmall),
           // The lifter's notes, and an import's (the other app's workout and
           // exercise notes, sets this version can't store): editable on a
           // finished workout (H13).
@@ -330,7 +331,7 @@ class _SessionDetailState extends State<_SessionDetail> {
                 if (!(context.read<LiveWorkout?>()?.onScreen ?? false)) ...[
                   Expanded(
                     child: GlassButton(
-                      label: 'Repeat workout',
+                      label: tr('Repeat workout'),
                       icon: Icons.replay_rounded,
                       expand: true,
                       onPressed: () {
@@ -345,7 +346,7 @@ class _SessionDetailState extends State<_SessionDetail> {
                 ],
                 Expanded(
                   child: GlassButton(
-                    label: 'Save as routine',
+                    label: tr('Save as routine'),
                     icon: Icons.bookmark_add_outlined,
                     expand: true,
                     onPressed: () => showSaveAsRoutineSheet(context, session),
@@ -356,16 +357,15 @@ class _SessionDetailState extends State<_SessionDetail> {
             const SizedBox(height: AppSpacing.md),
           ],
           GlassButton(
-            label: 'Delete workout',
+            label: tr('Delete workout'),
             icon: Icons.delete_outline_rounded,
             color: p.dangerText,
             expand: true,
             onPressed: () async {
               final ok = await confirmDialog(
                 context,
-                title: 'Delete workout?',
-                message: 'It moves to Recently deleted, where you can restore it for '
-                    '${SessionRepository.deletedRetention.inDays} days.',
+                title: tr('Delete workout?'),
+                message: tr('It moves to Recently deleted, where you can restore it for {0} days.', [SessionRepository.deletedRetention.inDays]),
               );
               if (!ok || !context.mounted) return;
               final history = context.read<HistoryStore>();
@@ -375,7 +375,7 @@ class _SessionDetailState extends State<_SessionDetail> {
               // Recently deleted restores it too, for 30 days.
               showUndoSnack(
                 messenger,
-                'Workout moved to Recently deleted.',
+                tr('Workout moved to Recently deleted.'),
                 undo: () => history.restoreSession(session.id),
               );
             },
@@ -390,8 +390,7 @@ class _SessionDetailState extends State<_SessionDetail> {
       banner: removed != null
           ? UndoBanner(
               key: ObjectKey(removed),
-              message: 'Set ${removed.entries.first.setNumber} of '
-                  '${library.find(removed.entries.first.exerciseId)?.name ?? 'the exercise'} deleted',
+              message: tr('Set {0} of {1} deleted', [removed.entries.first.setNumber, library.find(removed.entries.first.exerciseId)?.displayName ?? 'the exercise']),
               onUndo: () => _undo(removed),
               onDone: () {
                 if (mounted && identical(_removed, removed)) setState(() => _removed = null);
@@ -400,7 +399,7 @@ class _SessionDetailState extends State<_SessionDetail> {
           : cleared != null
               ? UndoBanner(
                   key: ValueKey(('notes', cleared)),
-                  message: 'Workout note cleared',
+                  message: tr('Workout note cleared'),
                   onUndo: () async {
                     final error = await saveHistoryNotes(history, session.id, cleared);
                     if (error != null && mounted) setState(() => _dateError = error);
@@ -459,7 +458,7 @@ class _ExerciseHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final e = exercise;
-    final name = Text(e?.name ?? 'Exercise', style: const TextStyle(fontWeight: FontWeight.w700));
+    final name = Text(e?.displayName ?? tr('Exercise'), style: const TextStyle(fontWeight: FontWeight.w700));
     if (e == null) return name;
     return Row(
       children: [
@@ -574,24 +573,24 @@ class _EditSetFormState extends State<_EditSetForm> {
   String? _checkTime(String? v) {
     final text = v?.trim() ?? '';
     if (text.isEmpty) {
-      return _tracking == ExerciseTracking.cardio && _distance.text.trim().isNotEmpty ? null : 'Enter a time';
+      return _tracking == ExerciseTracking.cardio && _distance.text.trim().isNotEmpty ? null : tr('Enter a time');
     }
     final s = _parseTime(text);
-    if (s == null) return 'Like 45, 1:30 or 1:02:03';
-    if (s < 1) return 'At least 1 second';
+    if (s == null) return tr('Like 45, 1:30 or 1:02:03');
+    if (s < 1) return tr('At least 1 second');
     final max = _tracking == ExerciseTracking.cardio
         ? ExerciseTracking.maxDurationSeconds
         : ActiveSessionController.maxHoldSeconds;
-    if (s > max) return 'Too long';
+    if (s > max) return tr('Too long');
     return null;
   }
 
   String? _checkDistance(String? v) {
     final text = v?.trim() ?? '';
-    if (text.isEmpty) return _time.text.trim().isNotEmpty ? null : 'Enter a distance or a time';
+    if (text.isEmpty) return _time.text.trim().isNotEmpty ? null : tr('Enter a distance or a time');
     final d = Validators.parseDouble(text);
-    if (d == null || d < 0) return 'Enter a number';
-    if (metersFrom(d, widget.unit) > ExerciseTracking.maxDistanceM) return 'Too far';
+    if (d == null || d < 0) return tr('Enter a number');
+    if (metersFrom(d, widget.unit) > ExerciseTracking.maxDistanceM) return tr('Too far');
     return null;
   }
 
@@ -613,7 +612,7 @@ class _EditSetFormState extends State<_EditSetForm> {
     nav.pop(); // the workout's sheet
     showUndoSnack(
       messenger,
-      'Workout moved to Recently deleted.',
+      tr('Workout moved to Recently deleted.'),
       undo: () => history.restoreSet(removed),
     );
   }
@@ -632,8 +631,7 @@ class _EditSetFormState extends State<_EditSetForm> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Set ${widget.set.setNumber}'
-              '${widget.set.side == null ? '' : ', ${widget.set.side!.label.toLowerCase()} side'}',
+              tr('Set {0}{1}', [widget.set.setNumber, widget.set.side == null ? '' : ', ${widget.set.side!.label.toLowerCase()} side']),
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: AppSpacing.lg),
@@ -646,7 +644,7 @@ class _EditSetFormState extends State<_EditSetForm> {
                       controller: _distance,
                       keyboardType: const TextInputType.numberWithOptions(decimal: true),
                       inputFormatters: decimal,
-                      decoration: InputDecoration(labelText: 'Distance (${distanceUnitLabel(widget.unit)})'),
+                      decoration: InputDecoration(labelText: tr('Distance ({0})', [distanceUnitLabel(widget.unit)])),
                       validator: _checkDistance,
                     ),
                   ),
@@ -658,7 +656,7 @@ class _EditSetFormState extends State<_EditSetForm> {
                       controller: _time,
                       keyboardType: TextInputType.datetime,
                       inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9:]'))],
-                      decoration: const InputDecoration(labelText: 'Time', hintText: '1:30'),
+                      decoration: InputDecoration(labelText: tr('Time'), hintText: '1:30'),
                       validator: _checkTime,
                     ),
                   ),
@@ -668,7 +666,7 @@ class _EditSetFormState extends State<_EditSetForm> {
                       controller: _reps,
                       keyboardType: TextInputType.number,
                       inputFormatters: digits,
-                      decoration: const InputDecoration(labelText: 'Reps'),
+                      decoration: InputDecoration(labelText: tr('Reps')),
                       validator: (v) => Validators.positiveInt(v),
                     ),
                   ),
@@ -696,7 +694,7 @@ class _EditSetFormState extends State<_EditSetForm> {
             // The workout's effort picker, in the scale chosen in Settings.
             if (scale != EffortScale.off) ...[
               const SizedBox(height: AppSpacing.md),
-              Text('Effort', style: TextStyle(color: p.textSecondary)),
+              Text(tr('Effort'), style: TextStyle(color: p.textSecondary)),
               EffortPicker(
                 scale: scale,
                 rpe: _rpe,
@@ -710,10 +708,10 @@ class _EditSetFormState extends State<_EditSetForm> {
               ),
             ],
             const SizedBox(height: AppSpacing.xl),
-            PrimaryButton(label: 'Save set', onPressed: _save),
+            PrimaryButton(label: tr('Save set'), onPressed: _save),
             const SizedBox(height: AppSpacing.md),
             GlassButton(
-              label: 'Delete set',
+              label: tr('Delete set'),
               icon: Icons.delete_outline_rounded,
               color: p.dangerText,
               expand: true,

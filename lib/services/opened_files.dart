@@ -12,6 +12,7 @@ import 'backup/backup_archive.dart';
 import 'backup/backup_format.dart';
 import 'document_picker.dart';
 import 'routine_share.dart';
+import '../l10n/l10n.dart';
 
 /// Why the platform couldn't hand a file over.
 enum OpenedFileError {
@@ -49,7 +50,7 @@ class OpenedFile {
       _ => OpenedFileError.unreadable,
     };
     final named = name is String && name.trim().isNotEmpty ? name.trim() : null;
-    if (error != null) return OpenedFile(name: named ?? 'the file', error: error);
+    if (error != null) return OpenedFile(name: named ?? tr('the file'), error: error);
     if (path is! String || path.isEmpty) return null;
     return OpenedFile(name: named ?? p.basename(path), path: path);
   }

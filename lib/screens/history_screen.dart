@@ -21,6 +21,7 @@ import '../widgets/volume_context.dart';
 import 'main_shell.dart';
 import 'recently_deleted_screen.dart';
 import 'routine_builder_screen.dart';
+import '../l10n/l10n.dart';
 
 /// How History shows the workouts: a list grouped by day, week or month,
 /// or a calendar.
@@ -71,15 +72,15 @@ class _HistoryScreenState extends State<HistoryScreen> {
       padding: EdgeInsets.only(bottom: navClearance(context)),
       children: [
         ScreenHeader(
-          title: 'History',
+          title: tr('History'),
           subtitle: history.sessions.isEmpty
               ? null
-              : '${history.sessions.length} workout${history.sessions.length == 1 ? '' : 's'} logged',
+              : tr('{0} workout{1} logged', [history.sessions.length, history.sessions.length == 1 ? '' : 's']),
           actions: [
             if (history.recentlyDeleted.isNotEmpty)
               GlassIconButton(
                 icon: Icons.restore_from_trash_outlined,
-                tooltip: 'Recently deleted',
+                tooltip: tr('Recently deleted'),
                 onPressed: () => openRecentlyDeleted(context),
               ),
           ],
@@ -89,11 +90,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
             child: EmptyState(
               icon: Icons.calendar_month_rounded,
-              title: 'No workouts yet',
+              title: tr('No workouts yet'),
               message: hasRoutines
-                  ? 'Finish a workout and it\'ll appear here, grouped by day, week or month.'
-                  : 'Create your first routine, then log a workout — it\'ll appear here.',
-              actionLabel: hasRoutines ? 'Go to routines' : kCreateRoutineLabel,
+                  ? tr('Finish a workout and it\'ll appear here, grouped by day, week or month.')
+                  : tr('Create your first routine, then log a workout — it\'ll appear here.'),
+              actionLabel: hasRoutines ? tr('Go to routines') : kCreateRoutineLabel,
               onAction: () => hasRoutines
                   ? MainShell.goTo(context, AppTab.routines)
                   : openRoutineBuilder(context),
@@ -142,8 +143,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                           AppSpacing.cardInset, AppSpacing.xl, AppSpacing.cardInset, AppSpacing.sm),
                       child: _WeekHeading(
                         label: g.label,
-                        totals: '${g.sessions.length} workout${g.sessions.length == 1 ? '' : 's'} · '
-                            '${formatCompact(unit.fromKg(g.sessions.fold(0.0, (v, s) => v + StatsService.totalVolume(history.setsFor(s.id), rules: rules, on: s.date))))} ${unit.label}',
+                        totals: tr('{0} workout{1} · {2} {3}', [g.sessions.length, g.sessions.length == 1 ? '' : 's', formatCompact(unit.fromKg(g.sessions.fold(0.0, (v, s) => v + StatsService.totalVolume(history.setsFor(s.id), rules: rules, on: s.date)))), unit.label]),
                       ),
                     ),
                     AdaptiveColumns(

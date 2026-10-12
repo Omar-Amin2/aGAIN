@@ -11,6 +11,7 @@ import '../utils/units.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
+import '../l10n/l10n.dart';
 
 /// Opens the program picker (`'/programs'`) for a lifter at [level] who
 /// trains [days] a week with [equipment], and returns the program they
@@ -83,7 +84,7 @@ class _ProgramPickerScreenState extends State<ProgramPickerScreen> {
     return GlassScaffold(
       // "Starter plans", as every way here says (Pro's "Plans" are its
       // prices: one word for two things, UX round 2).
-      appBar: AppBar(title: const Text('Starter plans')),
+      appBar: AppBar(title: Text(tr('Starter plans'))),
       // Eight plans at most: built whole.
       body: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
@@ -96,7 +97,7 @@ class _ProgramPickerScreenState extends State<ProgramPickerScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (recommended.isNotEmpty) ...[
-              const SectionLabel('For you'),
+              SectionLabel(tr('For you')),
               for (final t in recommended) _PlanTile(template: t),
             ],
             if (!_showAll)
@@ -104,7 +105,7 @@ class _ProgramPickerScreenState extends State<ProgramPickerScreen> {
                 padding: const EdgeInsets.only(top: AppSpacing.md),
                 child: Center(
                   child: AdaptiveTextButton(
-                    label: 'Show all ${StarterPrograms.all.length} plans',
+                    label: tr('Show all {0} plans', [StarterPrograms.all.length]),
                     onPressed: () => setState(() => _showAll = true),
                   ),
                 ),
@@ -130,9 +131,9 @@ class _PlanTile extends StatelessWidget {
   final ProgramTemplate template;
 
   static String placeLabel(EquipmentAccess e) => switch (e) {
-    EquipmentAccess.gym => 'Full gym',
-    EquipmentAccess.dumbbells => 'Dumbbells',
-    EquipmentAccess.none => 'No equipment',
+    EquipmentAccess.gym => tr('Full gym'),
+    EquipmentAccess.dumbbells => tr('Dumbbells'),
+    EquipmentAccess.none => tr('No equipment'),
   };
 
   @override
@@ -143,7 +144,7 @@ class _PlanTile extends StatelessWidget {
         '${plural(template.days.length, 'workout')}';
     final library = context.read<LibraryStore>();
     final names = [
-      for (final i in template.days.first.items) ?library.find(i.exerciseId)?.name,
+      for (final i in template.days.first.items) ?library.find(i.exerciseId)?.displayName,
     ].join(', ');
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
@@ -152,7 +153,7 @@ class _PlanTile extends StatelessWidget {
         child: Semantics(
           button: true,
           label: '${template.name}. $facts. ${template.blurb}',
-          hint: 'Choose this plan',
+          hint: tr('Choose this plan'),
           excludeSemantics: true,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48),

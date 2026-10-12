@@ -6,6 +6,7 @@ import '../state/tips.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import 'glass.dart';
+import '../l10n/l10n.dart';
 
 /// Where a first-time tip shows: the first of [candidates] not seen yet
 /// ([Tips.next]), or nothing. [hidden] keeps it out of the way for now
@@ -69,7 +70,7 @@ class TipCard extends StatelessWidget {
             TextButton(
               onPressed: onDismiss,
               style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-              child: Text('Got it', style: TextStyle(color: p.accentText, fontWeight: FontWeight.w700)),
+              child: Text(tr('Got it'), style: TextStyle(color: p.accentText, fontWeight: FontWeight.w700)),
             ),
           ],
         ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../l10n/l10n.dart';
 
 /// Opens a hosted legal page (`LegalLinks`) in the browser. When nothing
 /// can open it, a snackbar gives the address instead. [open] replaces the
@@ -15,6 +16,6 @@ Future<void> openLegalPage(BuildContext context, Uri url, {Future<bool> Function
   if (!ok) {
     messenger
       ?..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('Open ${url.host}${url.path} in your browser.')));
+      ..showSnackBar(SnackBar(content: Text(tr('Open {0}{1} in your browser.', [url.host, url.path]))));
   }
 }

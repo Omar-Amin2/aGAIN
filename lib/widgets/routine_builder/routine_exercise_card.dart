@@ -40,6 +40,7 @@ import 'progression_sheet.dart';
 import 'rep_range.dart';
 import 'reps_presets_sheet.dart';
 import 'routine_rest.dart';
+import '../../l10n/l10n.dart';
 
 /// Tells the lifter something from a card ("Keep at least one working
 /// set."), with Undo when given; the screen places it. [of] is the draft
@@ -140,15 +141,15 @@ class RoutineExerciseCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(exercise.name, style: Theme.of(ctx).textTheme.titleLarge),
+            Text(exercise.displayName, style: Theme.of(ctx).textTheme.titleLarge),
             const SizedBox(height: AppSpacing.sm),
             if (onAddToSuperset case final add?)
-              row(add, Icons.link_rounded, tag == null ? 'Add to superset' : 'Add to ${tag.label}'),
-            if (onLeaveSuperset case final leave?) row(leave, Icons.link_off_rounded, 'Remove from superset'),
-            if (canPlan && draft.plan == null) row(draft.startPlan, Icons.format_list_numbered_rounded, 'Plan set by set'),
+              row(add, Icons.link_rounded, tag == null ? tr('Add to superset') : tr('Add to {0}', [tag.label])),
+            if (onLeaveSuperset case final leave?) row(leave, Icons.link_off_rounded, tr('Remove from superset')),
+            if (canPlan && draft.plan == null) row(draft.startPlan, Icons.format_list_numbered_rounded, tr('Plan set by set')),
             if (draft.plan != null && advanced)
-              row(draft.clearPlan, Icons.horizontal_rule_rounded, 'Back to one target'),
-            row(onRemove, Icons.delete_outline_rounded, 'Remove exercise', color: p.dangerText),
+              row(draft.clearPlan, Icons.horizontal_rule_rounded, tr('Back to one target')),
+            row(onRemove, Icons.delete_outline_rounded, tr('Remove exercise'), color: p.dangerText),
           ],
         );
       },
@@ -187,12 +188,12 @@ class RoutineExerciseCard extends StatelessWidget {
                 )
               else
                 Align(
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerStart,
                   child: TextButton.icon(
                     style: TextButton.styleFrom(padding: EdgeInsets.zero),
                     onPressed: () => showExerciseDetails(context, exercise),
                     icon: const Icon(Icons.edit_note_rounded, size: 20),
-                    label: const Text('Add notes or single-side setup'),
+                    label: Text(tr('Add notes or single-side setup')),
                   ),
                 ),
               if (restControls || advanced || hasOwnRule(draft, exercise, training))
@@ -238,7 +239,7 @@ class RoutineExerciseCard extends StatelessWidget {
                 onRangeInfo: () => _explainRange(context),
               ),
               _AddSetButton(
-                exercise: exercise.name,
+                exercise: exercise.displayName,
                 onTap: draft.sets < RoutineItemDraft.maxSets ? draft.addSet : null,
               ),
             ],
@@ -249,7 +250,7 @@ class RoutineExerciseCard extends StatelessWidget {
   }
 
   /// "for all 3 sets", or nothing with one.
-  String get _forAll => draft.sets == 1 ? '' : ' for all ${draft.sets} sets';
+  String get _forAll => draft.sets == 1 ? '' : tr(' for all {0} sets', [draft.sets]);
 
   Future<void> _pickType(BuildContext context, _PlanRow row) async {
     final planned = row.warmup ? null : draft.plan?.forSet(row.index + 1);
@@ -286,7 +287,7 @@ class RoutineExerciseCard extends StatelessWidget {
       final problem = draft.removeSet(row.index);
       if (problem != null) return problem;
     }
-    onNotice('${capitalized(row.name)} of ${exercise.name} removed',
+    onNotice(tr('{0} of {1} removed', [capitalized(row.name), exercise.displayName]),
         undo: () => draft.restoreRows(before), of: draft);
     return null;
   }
@@ -295,7 +296,7 @@ class RoutineExerciseCard extends StatelessWidget {
     final initial = unit.fromKg(draft.weightKg);
     final value = await showNumberEntry(
       context,
-      title: 'Weight$_forAll',
+      title: tr('Weight{0}', [_forAll]),
       initial: initial,
       kind: NumberKind.decimal,
       min: 0,
@@ -313,7 +314,7 @@ class RoutineExerciseCard extends StatelessWidget {
     final cardio = exercise.tracking == ExerciseTracking.cardio;
     final value = await showNumberEntry(
       context,
-      title: 'Time$_forAll',
+      title: tr('Time{0}', [_forAll]),
       initial: draft.seconds ?? 0,
       kind: NumberKind.duration,
       // A run may go by its distance alone.
@@ -327,7 +328,7 @@ class RoutineExerciseCard extends StatelessWidget {
   Future<void> _editDistance(BuildContext context) async {
     final value = await showNumberEntry(
       context,
-      title: 'Distance$_forAll',
+      title: tr('Distance{0}', [_forAll]),
       initial: distanceIn(draft.metres ?? 0, unit),
       kind: NumberKind.decimal,
       // A run may go by its time alone.
@@ -337,7 +338,7 @@ class RoutineExerciseCard extends StatelessWidget {
     );
     if (value == null) return;
     if (value == 0 && draft.seconds == null) {
-      onNotice('Keep a time or a distance for ${exercise.name}.');
+      onNotice(tr('Keep a time or a distance for {0}.', [exercise.displayName]));
       return;
     }
     draft.setMetres(value == 0 ? null : metersFrom(value.toDouble(), unit));
@@ -351,7 +352,7 @@ class RoutineExerciseCard extends StatelessWidget {
     if (draft.trainingMaxKg == null) return _editWeight(context);
     final value = await showNumberEntry(
       context,
-      title: '${capitalized(row.name)}: % of training max',
+      title: tr('{0}: % of training max', [capitalized(row.name)]),
       initial: planned.percent ?? 0,
       kind: NumberKind.decimal,
       min: 0,
@@ -369,7 +370,7 @@ class RoutineExerciseCard extends StatelessWidget {
     if (planned == null) return;
     final value = await showNumberEntry(
       context,
-      title: planned.amrap ? '${capitalized(row.name)}: at least how many reps' : 'Reps, ${row.name}',
+      title: planned.amrap ? tr('{0}: at least how many reps', [capitalized(row.name)]) : tr('Reps, {0}', [row.name]),
       initial: planned.reps,
       kind: NumberKind.integer,
       min: 1,
@@ -385,7 +386,7 @@ class RoutineExerciseCard extends StatelessWidget {
     final now = draft.trainingMaxKg;
     final value = await showNumberEntry(
       context,
-      title: 'Training max, ${exercise.name}',
+      title: tr('Training max, {0}', [exercise.displayName]),
       initial: now == null ? 0 : unit.fromKg(now),
       kind: NumberKind.decimal,
       min: 0,
@@ -400,8 +401,8 @@ class RoutineExerciseCard extends StatelessWidget {
   Future<void> _editReps(BuildContext context, {required bool advanced}) async {
     final pick = await showRepsPresetSheet(
       context,
-      title: 'Reps$_forAll',
-      exerciseName: exercise.name,
+      title: tr('Reps{0}', [_forAll]),
+      exerciseName: exercise.displayName,
       reps: draft.reps,
       repsMax: draft.hasRange ? draft.repsMax : null,
       advanced: advanced,
@@ -432,7 +433,7 @@ class RoutineExerciseCard extends StatelessWidget {
     if (advanced && draft.hasRange) return _editRange(context);
     final value = await showNumberEntry(
       context,
-      title: 'Reps$_forAll',
+      title: tr('Reps{0}', [_forAll]),
       initial: draft.reps,
       kind: NumberKind.integer,
       min: 1,
@@ -445,7 +446,7 @@ class RoutineExerciseCard extends StatelessWidget {
     final reps = draft.reps;
     final range = await showRepRangeEntry(
       context,
-      title: 'Rep range$_forAll',
+      title: tr('Rep range{0}', [_forAll]),
       from: reps,
       to: draft.hasRange ? draft.repsMax! : math.min(reps + 4, Validators.maxCount),
     );
@@ -458,7 +459,7 @@ class RoutineExerciseCard extends StatelessWidget {
   Future<void> _explainRange(BuildContext context) async {
     final open = await showHiddenRangeSheet(
       context,
-      exerciseName: exercise.name,
+      exerciseName: exercise.displayName,
       from: draft.reps,
       to: draft.repsMax!,
     );
@@ -471,7 +472,7 @@ class RoutineExerciseCard extends StatelessWidget {
     final mode = await showRepsModeSheet(
       context,
       current: draft.hasRange ? RepsMode.range : RepsMode.fixed,
-      exerciseName: exercise.name,
+      exerciseName: exercise.displayName,
     );
     if (!context.mounted) return;
     switch (mode) {
@@ -511,11 +512,11 @@ class _Header extends StatelessWidget {
   Widget _row(BuildContext context, AppPalette p) {
     return Row(
       children: [
-        ReorderHandle(entry: entry, name: exercise.name),
+        ReorderHandle(entry: entry, name: exercise.displayName),
         // It opens the details (demo, machine photo), as the workout card's.
         Semantics(
           button: true,
-          label: 'Details for ${exercise.name}',
+          label: tr('Details for {0}', [exercise.displayName]),
           excludeSemantics: true,
           onTap: () => showExerciseDetails(context, exercise),
           child: GestureDetector(
@@ -528,7 +529,7 @@ class _Header extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(exercise.name,
+              Text(exercise.displayName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
@@ -540,15 +541,15 @@ class _Header extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   if (superset case final tag?) SupersetPill(tag: tag),
-                  MuscleTag(exercise.muscleGroup),
-                  Text(exercise.equipmentType, style: TextStyle(color: p.textTertiary, fontSize: 13)),
+                  MuscleTag(exercise.displayMuscle),
+                  Text(exercise.displayEquipment, style: TextStyle(color: p.textTertiary, fontSize: 13)),
                 ],
               ),
             ],
           ),
         ),
         IconButton(
-          tooltip: 'Options for ${exercise.name}',
+          tooltip: tr('Options for {0}', [exercise.displayName]),
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           icon: Icon(Icons.more_vert_rounded, color: p.textSecondary),
           onPressed: onMenu,
@@ -571,11 +572,11 @@ class _RestRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final text = restSummary(draft.rest, draft.sets);
-    void open() => showRoutineRestSheet(context, draft, exerciseName: exercise.name, nextFallback: nextFallback);
+    void open() => showRoutineRestSheet(context, draft, exerciseName: exercise.displayName, nextFallback: nextFallback);
     return _LineButton(
       icon: Icons.hourglass_bottom_rounded,
       text: text,
-      semanticLabel: '${text.replaceAll(' · ', ', ')}, change',
+      semanticLabel: tr('{0}, change', [text.replaceAll(' · ', ', ')]),
       onTap: open,
       color: p.accentText,
       iconColor: p.accent,
@@ -654,7 +655,7 @@ class _RuleRow extends StatelessWidget {
     return _LineButton(
       icon: Icons.trending_up_rounded,
       text: 'Progression: ${progressionSummary(draft.rule, draft.targetRpe)}',
-      semanticLabel: 'Progression for ${exercise.name}: ${spokenProgression(draft.rule, draft.targetRpe)}, change',
+      semanticLabel: tr('Progression for {0}: {1}, change', [exercise.displayName, spokenProgression(draft.rule, draft.targetRpe)]),
       onTap: () => showProgressionSheet(context, draft, exercise: exercise),
       color: p.accentText,
       iconColor: p.accent,
@@ -676,9 +677,9 @@ class _NoRuleLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final why = draft.target.setPlan != null ? 'follows its set plan' : 'none for timed sets yet';
+    final why = draft.target.setPlan != null ? tr('follows its set plan') : tr('none for timed sets yet');
     return Semantics(
-      label: 'Progression for ${exercise.name}: $why',
+      label: tr('Progression for {0}: {1}', [exercise.displayName, why]),
       excludeSemantics: true,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 48),
@@ -719,7 +720,7 @@ class _HiddenRule extends StatelessWidget {
     final rpe = rule == ProgressionRule.rpe || rule == ProgressionRule.topSet ? draft.targetRpe : null;
     Future<void> open() async {
       final change = await showHiddenRuleSheet(context,
-          exerciseName: exercise.name, rule: rule, targetRpe: draft.targetRpe);
+          exerciseName: exercise.displayName, rule: rule, targetRpe: draft.targetRpe);
       if (change == true && context.mounted) {
         await openTrainingSettings(context, focus: Feature.builderAdvanced);
       }
@@ -727,7 +728,7 @@ class _HiddenRule extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label: 'Rule for ${exercise.name}: ${spokenProgression(rule, rpe)}. About this rule',
+      label: tr('Rule for {0}: {1}. About this rule', [exercise.displayName, spokenProgression(rule, rpe)]),
       onTap: open,
       excludeSemantics: true,
       child: InkWell(
@@ -792,37 +793,37 @@ class _HiddenRestLine extends StatelessWidget {
                 Icon(Icons.hourglass_bottom_rounded, size: 15, color: p.textSecondary),
                 const SizedBox(width: 4),
                 Expanded(
-                  child: Text('Custom rest on this exercise',
+                  child: Text(tr('Custom rest on this exercise'),
                       style: TextStyle(color: p.textSecondary, fontSize: 13, fontWeight: FontWeight.w600)),
                 ),
                 Semantics(
                   button: true,
                   expanded: shown,
-                  label: '${shown ? 'Hide' : 'Show'} the custom rest on ${exercise.name}',
+                  label: tr('{0} the custom rest on {1}', [shown ? 'Hide' : 'Show', exercise.displayName]),
                   onTap: toggle,
                   excludeSemantics: true,
-                  child: TextButton(onPressed: toggle, child: Text(shown ? 'Hide' : 'Show')),
+                  child: TextButton(onPressed: toggle, child: Text(shown ? tr('Hide') : tr('Show'))),
                 ),
               ],
             ),
             if (shown) ...[
               RestPlanStrip(plan: draft.rest, sets: draft.sets, nextFallback: nextFallback),
               const SizedBox(height: AppSpacing.xs),
-              Text('These stay as they are when you save.',
+              Text(tr('These stay as they are when you save.'),
                   style: TextStyle(color: p.textSecondary, fontSize: 12.5)),
               // The way to edit them (roadmap §4.1 rule 3's "Show" link):
               // Training settings, on the Rest controls switch. The builder
               // stays open underneath, edits and all.
               Align(
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: Semantics(
                   button: true,
-                  label: 'Change rest per exercise in Training settings',
+                  label: tr('Change rest per exercise in Training settings'),
                   onTap: () => openTrainingSettings(context, focus: Feature.restControls),
                   excludeSemantics: true,
                   child: TextButton(
                     onPressed: () => openTrainingSettings(context, focus: Feature.restControls),
-                    child: const Text('Change in Training settings'),
+                    child: Text(tr('Change in Training settings')),
                   ),
                 ),
               ),
@@ -906,7 +907,7 @@ class _TargetTable extends StatelessWidget {
     final work = draft.workTokens;
     final rows = [
       for (var i = 0; i < warmups.length; i++)
-        _PlanRow(token: warmups[i], warmup: true, index: i, label: 'W', name: 'warm-up ${i + 1}'),
+        _PlanRow(token: warmups[i], warmup: true, index: i, label: tr('W'), name: 'warm-up ${i + 1}'),
       for (var i = 0; i < work.length; i++)
         _PlanRow(token: work[i], warmup: false, index: i, label: '${i + 1}', name: 'set ${i + 1}'),
     ];
@@ -929,7 +930,7 @@ class _TargetTable extends StatelessWidget {
         children: [
           _HeaderRow(
             unit: unit,
-            exercise: exercise.name,
+            exercise: exercise.displayName,
             tracking: exercise.tracking,
             // A set plan says each set's reps: no range over it.
             onRepsMode: advanced && exercise.tracking.usesReps && draft.plan == null ? onRepsMode : null,
@@ -1005,12 +1006,12 @@ class _TrainingMaxLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final tm = draft.trainingMaxKg;
-    final text = tm == null ? 'Training max: none' : 'Training max ${unit.format(tm)}';
+    final text = tm == null ? tr('Training max: none') : tr('Training max {0}', [unit.format(tm)]);
     return Semantics(
       button: onTap != null,
       label: text,
       onTap: onTap,
-      onTapHint: onTap == null ? null : 'change it',
+      onTapHint: onTap == null ? null : tr('change it'),
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
@@ -1022,7 +1023,7 @@ class _TrainingMaxLine extends StatelessWidget {
               Icon(Icons.trending_up_rounded, size: 18, color: p.textSecondary),
               const SizedBox(width: AppSpacing.sm),
               Expanded(child: Text(text, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600))),
-              if (onTap != null) Text(tm == null ? 'Set' : 'Change', style: TextStyle(color: p.accentText, fontWeight: FontWeight.w700)),
+              if (onTap != null) Text(tm == null ? tr('Set') : tr('Change'), style: TextStyle(color: p.accentText, fontWeight: FontWeight.w700)),
             ],
           ),
         ),
@@ -1071,13 +1072,13 @@ class _HeaderRow extends StatelessWidget {
     final (VoidCallback, String, Widget)? reps = mode != null
         ? (
             mode,
-            'Reps or a rep range for $exercise',
+            tr('Reps or a rep range for {0}', [exercise]),
             Icon(Icons.arrow_drop_down_rounded, size: 18, color: p.textSecondary),
           )
         : info != null
             ? (
                 info,
-                'About the rep range for $exercise',
+                tr('About the rep range for {0}', [exercise]),
                 Padding(
                   padding: const EdgeInsets.only(left: 3),
                   child: Icon(Icons.info_outline_rounded, size: 14, color: p.textSecondary),
@@ -1097,9 +1098,9 @@ class _HeaderRow extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Row(
             children: [
-              SizedBox(width: SetTable.setWidth, child: Center(child: label('SET'))),
+              SizedBox(width: SetTable.setWidth, child: Center(child: label(tr('SET')))),
               Expanded(child: Center(child: label(first))),
-              Expanded(child: Center(child: label('TIME'))),
+              Expanded(child: Center(child: label(tr('TIME')))),
             ],
           ),
         ),
@@ -1108,14 +1109,14 @@ class _HeaderRow extends StatelessWidget {
     return Row(
       children: [
         // The rows carry their own labels; these are for eyes only.
-        ExcludeSemantics(child: SizedBox(width: SetTable.setWidth, child: Center(child: label('SET')))),
+        ExcludeSemantics(child: SizedBox(width: SetTable.setWidth, child: Center(child: label(tr('SET'))))),
         Expanded(child: ExcludeSemantics(child: Center(child: label(first)))),
         Expanded(
           child: reps == null
               ? ExcludeSemantics(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Center(child: label('REPS')),
+                    child: Center(child: label(tr('REPS'))),
                   ),
                 )
               : Semantics(
@@ -1131,7 +1132,7 @@ class _HeaderRow extends StatelessWidget {
                       child: Center(
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
-                          children: [Flexible(child: label('REPS')), reps.$3],
+                          children: [Flexible(child: label(tr('REPS'))), reps.$3],
                         ),
                       ),
                     ),
@@ -1195,8 +1196,7 @@ class _Row extends StatelessWidget {
               flex: 2,
               child: Semantics(
                 container: true,
-                label: '$name, ${(share * 100).round()}% of the working weight: '
-                    '$weight $unitName for $reps reps',
+                label: tr('{0}, {1}% of the working weight: {2} {3} for {4} reps', [name, (share * 100).round(), weight, unitName, reps]),
                 excludeSemantics: true,
                 child: Row(
                   children: [
@@ -1209,7 +1209,7 @@ class _Row extends StatelessWidget {
           else ...[
             Expanded(
               child: _button(
-                label: '$name weight',
+                label: tr('{0} weight', [name]),
                 value: '$weight $unitName${weightCaption == null ? '' : ', $weightCaption of the training max'}',
                 onTap: onWeightTap ?? table.onWeight,
                 child: _value(context, weight, strong: true, caption: weightCaption),
@@ -1217,8 +1217,8 @@ class _Row extends StatelessWidget {
             ),
             Expanded(
               child: _button(
-                label: '$name reps',
-                value: reps.endsWith('+') ? '${reps.substring(0, reps.length - 1)} or more' : reps,
+                label: tr('{0} reps', [name]),
+                value: reps.endsWith('+') ? tr('{0} or more', [reps.substring(0, reps.length - 1)]) : reps,
                 onTap: onRepsTap ?? table.onReps,
                 child: _value(context, reps, strong: true),
               ),
@@ -1232,7 +1232,7 @@ class _Row extends StatelessWidget {
       key: ObjectKey(row.token),
       direction: DismissDirection.endToStart,
       background: Container(
-        alignment: Alignment.centerRight,
+        alignment: AlignmentDirectional.centerEnd,
         padding: const EdgeInsets.only(right: 16),
         color: p.danger.withValues(alpha: 0.3),
         child: Icon(Icons.delete_outline_rounded, color: p.dangerText),
@@ -1255,7 +1255,7 @@ class _Row extends StatelessWidget {
     return Semantics(
       container: true,
       button: true,
-      label: '${row.warmup ? name : '$name, normal'}. Change set type',
+      label: tr('{0}. Change set type', [row.warmup ? name : '$name, normal']),
       onTap: open,
       excludeSemantics: true,
       child: InkWell(
@@ -1335,7 +1335,7 @@ class _Row extends StatelessWidget {
         label: label,
         value: value,
         onTap: onTap,
-        onTapHint: 'change it for every set',
+        onTapHint: tr('change it for every set'),
         excludeSemantics: true,
         child: InkWell(onTap: onTap, child: child),
       );
@@ -1415,7 +1415,7 @@ class _TimedRow extends StatelessWidget {
           else ...[
             Expanded(
               child: cells._button(
-                label: cardio ? '$name distance' : '$name added weight',
+                label: cardio ? '$name distance' : tr('{0} added weight', [name]),
                 value: firstSpoken,
                 onTap: cardio ? table.onDistance : table.onWeight,
                 child: cells._value(context, first, strong: true),
@@ -1423,7 +1423,7 @@ class _TimedRow extends StatelessWidget {
             ),
             Expanded(
               child: cells._button(
-                label: '$name time',
+                label: tr('{0} time', [name]),
                 value: timeSpoken,
                 onTap: table.onTime,
                 child: cells._value(context, time, strong: true),
@@ -1438,7 +1438,7 @@ class _TimedRow extends StatelessWidget {
       key: ObjectKey(row.token),
       direction: DismissDirection.endToStart,
       background: Container(
-        alignment: Alignment.centerRight,
+        alignment: AlignmentDirectional.centerEnd,
         padding: const EdgeInsets.only(right: 16),
         color: p.danger.withValues(alpha: 0.3),
         child: Icon(Icons.delete_outline_rounded, color: p.dangerText),
@@ -1470,7 +1470,7 @@ class _AddSetButton extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: enabled,
-      label: 'Add set to $exercise',
+      label: tr('Add set to {0}', [exercise]),
       onTap: onTap,
       excludeSemantics: true,
       child: InkWell(
@@ -1493,7 +1493,7 @@ class _AddSetButton extends StatelessWidget {
                   Icon(Icons.add_rounded, size: 18, color: color),
                   const SizedBox(width: 4),
                   Flexible(
-                    child: Text('Add set',
+                    child: Text(tr('Add set'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontWeight: FontWeight.w600, color: color)),

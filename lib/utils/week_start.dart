@@ -2,6 +2,7 @@ import 'dart:ui' show Locale, PlatformDispatcher;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
+import '../l10n/l10n.dart';
 
 /// The day weeks start on, for History's week groups, Trends' weekly
 /// volume, weekly goals and Home's "this week". Stored as a
@@ -62,13 +63,13 @@ class WeekStart {
   static bool isValid(Object? weekday) => options.contains(weekday);
 
   static String label(int weekday) => switch (weekday) {
-        DateTime.saturday => 'Saturday',
-        DateTime.sunday => 'Sunday',
-        DateTime.monday => 'Monday',
-        DateTime.tuesday => 'Tuesday',
-        DateTime.wednesday => 'Wednesday',
-        DateTime.thursday => 'Thursday',
-        _ => 'Friday',
+        DateTime.saturday => tr('Saturday'),
+        DateTime.sunday => tr('Sunday'),
+        DateTime.monday => tr('Monday'),
+        DateTime.tuesday => tr('Tuesday'),
+        DateTime.wednesday => tr('Wednesday'),
+        DateTime.thursday => tr('Thursday'),
+        _ => tr('Friday'),
       };
 
   /// Three letters, for the segmented control on narrow phones.

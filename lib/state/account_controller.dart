@@ -9,6 +9,7 @@ import '../services/cloud/auth_service.dart';
 import '../services/cloud/cloud_consent.dart';
 import '../services/cloud/cloud_data_eraser.dart';
 import '../services/cloud/firebase_auth_service.dart';
+import '../l10n/l10n.dart';
 
 enum AccountStatus {
   /// Waiting for Firebase and the first auth event.
@@ -458,7 +459,7 @@ class AccountController extends ChangeNotifier {
   void _failWithdraw(AuthErrorCode code, String? detail) => _fail(
     code,
     detail: detail,
-    message: "Backup is off, but the cloud copy isn't erased yet. ${messageFor(code) ?? ''}".trim(),
+    message: tr('Backup is off, but the cloud copy isn\'t erased yet. {0}', [messageFor(code) ?? '']).trim(),
   );
 
   /// The separate body-data switch (off by default).
@@ -627,8 +628,8 @@ class AccountController extends ChangeNotifier {
       code,
       detail: detail,
       message: deletePending
-          ? 'Your cloud backup was erased, but your account still exists. $reason'.trim()
-          : "Your account wasn't deleted. $reason".trim(),
+          ? tr('Your cloud backup was erased, but your account still exists. {0}', [reason]).trim()
+          : tr('Your account wasn\'t deleted. {0}', [reason]).trim(),
     );
   }
 
@@ -703,7 +704,7 @@ class AccountController extends ChangeNotifier {
     } on AuthFailure catch (f) {
       if (f.code == AuthErrorCode.accountExistsWithDifferentCredential) {
         _linkEmail = f.email;
-        _linkVia = task == AccountTask.apple ? 'Apple' : 'Google';
+        _linkVia = task == AccountTask.apple ? tr('Apple') : tr('Google');
       }
       _fail(f.code, email: f.email, detail: f.detail);
       return false;
@@ -742,29 +743,28 @@ class AccountController extends ChangeNotifier {
   /// that gets linked ("Google" unless said).
   static String? messageFor(AuthErrorCode code, {String? email, String? via}) => switch (code) {
     AuthErrorCode.invalidCredentials =>
-      "That email and password don't match. Check them, or reset your password.",
-    AuthErrorCode.emailInUse => 'An account with this email already exists. Sign in instead.',
-    AuthErrorCode.invalidEmail => "That email address doesn't look right.",
+      tr('That email and password don\'t match. Check them, or reset your password.'),
+    AuthErrorCode.emailInUse => tr('An account with this email already exists. Sign in instead.'),
+    AuthErrorCode.invalidEmail => tr('That email address doesn\'t look right.'),
     AuthErrorCode.weakPassword =>
-      'Choose a longer password: at least $minPasswordLength characters.',
-    AuthErrorCode.userDisabled => 'This account has been turned off. Contact support for help.',
-    AuthErrorCode.tooManyRequests => 'Too many attempts. Wait a few minutes, then try again.',
-    AuthErrorCode.network => 'No connection. Check your internet and try again.',
-    AuthErrorCode.requiresRecentLogin => "For your security, confirm it's you first.",
+      tr('Choose a longer password: at least {0} characters.', [minPasswordLength]),
+    AuthErrorCode.userDisabled => tr('This account has been turned off. Contact support for help.'),
+    AuthErrorCode.tooManyRequests => tr('Too many attempts. Wait a few minutes, then try again.'),
+    AuthErrorCode.network => tr('No connection. Check your internet and try again.'),
+    AuthErrorCode.requiresRecentLogin => tr('For your security, confirm it\'s you first.'),
     AuthErrorCode.accountExistsWithDifferentCredential =>
-      '${email ?? 'This email'} already has an account with a password. Sign in with '
-          'your password and ${via ?? 'Google'} will be linked to it.',
-    AuthErrorCode.credentialInUse => 'That Google account is linked to a different account.',
-    AuthErrorCode.userMismatch => "That's a different account. Use the one you're signed in with.",
-    AuthErrorCode.notAllowed => "This way of signing in isn't available. Try another one.",
+      tr('{0} already has an account with a password. Sign in with your password and {1} will be linked to it.', [email ?? 'This email', via ?? 'Google']),
+    AuthErrorCode.credentialInUse => tr('That Google account is linked to a different account.'),
+    AuthErrorCode.userMismatch => tr('That\'s a different account. Use the one you\'re signed in with.'),
+    AuthErrorCode.notAllowed => tr('This way of signing in isn\'t available. Try another one.'),
     AuthErrorCode.googleUnavailable =>
-      "Google sign-in isn't available on this device. Use email instead.",
+      tr('Google sign-in isn\'t available on this device. Use email instead.'),
     AuthErrorCode.appleUnavailable =>
-      "Sign in with Apple isn't available on this device. Use email instead.",
-    AuthErrorCode.sessionExpired => 'Your sign-in has expired. Sign in again.',
+      tr('Sign in with Apple isn\'t available on this device. Use email instead.'),
+    AuthErrorCode.sessionExpired => tr('Your sign-in has expired. Sign in again.'),
     AuthErrorCode.cloudUnavailable =>
-      "Backup can't start right now. Your workouts are safe on this phone.",
+      tr('Backup can\'t start right now. Your workouts are safe on this phone.'),
     AuthErrorCode.cancelled => null,
-    AuthErrorCode.unknown => 'Something went wrong. Try again.',
+    AuthErrorCode.unknown => tr('Something went wrong. Try again.'),
   };
 }

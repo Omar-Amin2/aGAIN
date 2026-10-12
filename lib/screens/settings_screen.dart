@@ -32,6 +32,7 @@ import 'body_screen.dart';
 import 'data_settings.dart';
 import 'tips_screen.dart';
 import 'training_settings_screen.dart';
+import '../l10n/l10n.dart';
 
 /// Screen 10: your name, the optional backup and Pro, the rest timer
 /// ([RestTimerSettings]), appearance (light or dark, preset, background),
@@ -50,7 +51,7 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!AppPlatform.isIOS) {
       return GlassScaffold(
-        appBar: AppBar(title: const Text('Settings')),
+        appBar: AppBar(title: Text(tr('Settings'))),
         body: const _SettingsBody(),
       );
     }
@@ -61,7 +62,7 @@ class SettingsScreen extends StatelessWidget {
         // One node: the SDK's back button puts its label on a child of the
         // node that takes the tap.
         leading: const MergeSemantics(child: CupertinoNavigationBarBackButton()),
-        middle: const Text('Settings'),
+        middle: Text(tr('Settings')),
         // Translucent, so the bar blurs the backdrop behind it like glass.
         backgroundColor: p.base.withValues(alpha: 0.7),
         border: Border(bottom: BorderSide(color: p.glassBorder, width: 0.5)),
@@ -98,21 +99,21 @@ class _SettingsBody extends StatelessWidget {
 
                 // Optional, and only when the lifter asks: no account is
                 // needed anywhere, and Pro never comes up by itself here.
-                const SectionLabel('Backup and Pro'),
+                SectionLabel(tr('Backup and Pro')),
                 const CloudSettingsCard(),
 
                 // Rest between sets: the switch, the times, the alert and
                 // what the phone allows it (roadmap §3.12).
-                const SectionLabel('Rest timer'),
+                SectionLabel(tr('Rest timer')),
                 const RestTimerSettings(),
 
-                const SectionLabel('Appearance'),
+                SectionLabel(tr('Appearance')),
                 GlassPanel(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Text(
-                        'Mode',
+                      Text(
+                        tr('Mode'),
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: AppSpacing.sm),
@@ -120,9 +121,9 @@ class _SettingsBody extends StatelessWidget {
                         values: const [ThemeMode.system, ThemeMode.light, ThemeMode.dark],
                         selected: settings.themeMode,
                         labelOf: (m) => switch (m) {
-                          ThemeMode.system => 'System',
-                          ThemeMode.light => 'Light',
-                          ThemeMode.dark => 'Dark',
+                          ThemeMode.system => tr('System'),
+                          ThemeMode.light => tr('Light'),
+                          ThemeMode.dark => tr('Dark'),
                         },
                         iconOf: (m) => switch (m) {
                           ThemeMode.system => AppIcons.systemMode,
@@ -132,8 +133,8 @@ class _SettingsBody extends StatelessWidget {
                         onChanged: settings.setThemeMode,
                       ),
                       const SizedBox(height: AppSpacing.lg),
-                      const Text(
-                        'Theme',
+                      Text(
+                        tr('Theme'),
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: AppSpacing.md),
@@ -154,8 +155,8 @@ class _SettingsBody extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: AppSpacing.md),
-                      const Text(
-                        'Background',
+                      Text(
+                        tr('Background'),
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: AppSpacing.md),
@@ -187,13 +188,31 @@ class _SettingsBody extends StatelessWidget {
             end: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SectionLabel('Preferences'),
+                SectionLabel(tr('Preferences')),
                 GlassPanel(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Text(
-                        'Weight units',
+                      Text(
+                        tr('Language'),
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      GlassSegmented<AppLanguage>(
+                        values: AppLanguage.values,
+                        selected: settings.language,
+                        // Each language in its own words, so it can be found
+                        // from either.
+                        labelOf: (l) => switch (l) {
+                          AppLanguage.system => tr('Phone'),
+                          AppLanguage.english => tr('English'),
+                          AppLanguage.arabic => 'العربية',
+                        },
+                        onChanged: settings.setLanguage,
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      Text(
+                        tr('Weight units'),
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: AppSpacing.sm),
@@ -201,8 +220,8 @@ class _SettingsBody extends StatelessWidget {
                         values: WeightUnit.values,
                         selected: settings.unit,
                         labelOf: (u) => u == WeightUnit.kg
-                            ? 'Kilograms (kg)'
-                            : 'Pounds (lb)',
+                            ? tr('Kilograms (kg)')
+                            : tr('Pounds (lb)'),
                         onChanged: settings.setUnit,
                       ),
                       const SizedBox(height: AppSpacing.lg),
@@ -211,13 +230,13 @@ class _SettingsBody extends StatelessWidget {
                       // level default, its reset and its count: one place
                       // for it in Settings (owner feedback, UX round 2).
                       const SizedBox(height: AppSpacing.lg),
-                      const Text(
-                        'Pre-fill sets from',
+                      Text(
+                        tr('Pre-fill sets from'),
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 2),
-                      const Text(
-                        'What a routine\'s sets start at: your last workout, or its targets.',
+                      Text(
+                        tr('What a routine\'s sets start at: your last workout, or its targets.'),
                         style: TextStyle(fontSize: 13),
                       ),
                       const SizedBox(height: AppSpacing.sm),
@@ -230,14 +249,14 @@ class _SettingsBody extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SectionLabel('Body profile'),
+                SectionLabel(tr('Body profile')),
                 const _BodyProfileCard(),
 
                 // Opt-in, and only where the phone has a health store.
                 const HealthSettingsSection(),
 
                 // Where the gestures Hevy and Strong hide are (owner, 11 Oct).
-                const SectionLabel('Help'),
+                SectionLabel(tr('Help')),
                 const _TipsRow(),
 
                 // Files on this phone: export, import, backup to a file,
@@ -289,8 +308,8 @@ class _NameCardState extends State<_NameCard> {
               autocorrect: false,
               inputFormatters: [LengthLimitingTextInputFormatter(40)],
               decoration: InputDecoration(
-                labelText: 'Your name',
-                helperText: 'For the greeting on Home',
+                labelText: tr('Your name'),
+                helperText: tr('For the greeting on Home'),
                 helperStyle: TextStyle(color: p.textTertiary, fontSize: 12),
               ),
               onChanged: context.read<SettingsController>().setDisplayName,
@@ -318,7 +337,7 @@ class _ThemeSwatch extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: '${palette.name} theme',
+      label: tr('{0} theme', [palette.name]),
       child: GestureDetector(
         onTap: onTap,
         child: Column(
@@ -407,7 +426,7 @@ class _BodyProfileCardState extends State<_BodyProfileCard> {
     await context.read<ProfileRepository>().save(_profile);
     if (!mounted) return;
     setState(() => _saving = false);
-    showSnack(context, 'Body profile saved.');
+    showSnack(context, tr('Body profile saved.'));
   }
 
   @override
@@ -429,12 +448,12 @@ class _BodyProfileCardState extends State<_BodyProfileCard> {
               enabled: _loaded,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: formatter,
-              decoration: const InputDecoration(labelText: 'Height (cm)'),
+              decoration: InputDecoration(labelText: tr('Height (cm)')),
               validator: (v) => Validators.optionalPositiveDouble(v, max: 300),
             ),
             const SizedBox(height: AppSpacing.md),
             PrimaryButton(
-              label: 'Save profile',
+              label: tr('Save profile'),
               height: 48,
               loading: _saving,
               onPressed: _save,
@@ -468,13 +487,13 @@ class _BodyWeightRow extends StatelessWidget {
     final value = latest != null
         ? '${kind.format(latest.value, unit)} · ${DateFormat.MMMd().format(latest.measuredAt)}'
         : profileKg != null
-            ? '${kind.format(profileKg, unit)} · from your profile'
-            : 'Not logged yet';
+            ? tr('{0} · from your profile', [kind.format(profileKg, unit)])
+            : tr('Not logged yet');
     // One button that reads its lines: "Body weight, 82.4 kg · Oct 1, …".
     final info = MergeSemantics(
       child: Semantics(
         button: true,
-        hint: 'Opens Measures',
+        hint: tr('Opens Measures'),
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadii.sm),
           onTap: () => openBodyScreen(context),
@@ -487,9 +506,9 @@ class _BodyWeightRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Text('Body weight', style: TextStyle(fontWeight: FontWeight.w600)),
+                      Text(tr('Body weight'), style: TextStyle(fontWeight: FontWeight.w600)),
                       Text(value, style: AppType.numeral(20, color: p.textPrimary)),
-                      Text('Waist, body fat and more in Measures', style: context.secondaryText),
+                      Text(tr('Waist, body fat and more in Measures'), style: context.secondaryText),
                     ],
                   ),
                 ),
@@ -500,7 +519,7 @@ class _BodyWeightRow extends StatelessWidget {
         ),
       ),
     );
-    final log = AdaptiveTextButton(label: 'Log', onPressed: () => _log(context));
+    final log = AdaptiveTextButton(label: tr('Log'), onPressed: () => _log(context));
     if (isLargeText(context)) {
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [info, log]);
     }
@@ -525,10 +544,9 @@ class _BodyweightVolumeSwitch extends StatelessWidget {
       child: SwitchListTile.adaptive(
         contentPadding: EdgeInsets.zero,
         activeTrackColor: p.success,
-        title: const Text('Count body weight in volume', style: TextStyle(fontWeight: FontWeight.w600)),
+        title: Text(tr('Count body weight in volume'), style: TextStyle(fontWeight: FontWeight.w600)),
         subtitle: Text(
-          'Pull-ups, dips and push-ups add the share of your body weight they lift, '
-          'from your weigh-in that day.',
+          tr('Pull-ups, dips and push-ups add the share of your body weight they lift, from your weigh-in that day.'),
           style: context.secondaryText,
         ),
         value: settings.bodyweightInVolume,
@@ -554,7 +572,7 @@ class _BackdropSwatch extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: '${style.label} background',
+      label: tr('{0} background', [style.label]),
       child: GestureDetector(
         onTap: onTap,
         child: SizedBox(
@@ -607,8 +625,8 @@ class _TipsRow extends StatelessWidget {
         child: ListTile(
           minTileHeight: 56,
           leading: Icon(Icons.lightbulb_outline_rounded, color: p.accentText),
-          title: const Text('Tips & gestures', style: TextStyle(fontWeight: FontWeight.w600)),
-          subtitle: Text('Swipes, taps and menus that are easy to miss', style: context.secondaryText),
+          title: Text(tr('Tips & gestures'), style: TextStyle(fontWeight: FontWeight.w600)),
+          subtitle: Text(tr('Swipes, taps and menus that are easy to miss'), style: context.secondaryText),
           trailing: Icon(Icons.chevron_right_rounded, color: p.textSecondary),
           onTap: () => openTipsScreen(context),
         ),

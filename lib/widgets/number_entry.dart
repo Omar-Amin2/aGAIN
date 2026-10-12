@@ -7,6 +7,7 @@ import '../utils/set_format.dart';
 import '../utils/units.dart';
 import '../utils/validators.dart';
 import 'keyboard_dismiss.dart';
+import '../l10n/l10n.dart';
 
 /// What a [showNumberEntry] field accepts. A [duration] is seconds, typed
 /// as "90", "1:30" or "1:02:03" (logging.md B2), and shown as a clock.
@@ -137,9 +138,9 @@ class _NumberEntryDialogState extends State<_NumberEntryDialog> {
             ? int.tryParse(text)
             : Validators.parseDouble(text);
     final error = switch (value) {
-      null => _duration ? 'Like 45, 1:30 or 1:02:03' : _integer ? 'Whole number' : 'Enter a number',
-      final v when v < widget.min => 'At least ${_format(widget.min)}',
-      final v when v > widget.max => 'Too large',
+      null => _duration ? tr('Like 45, 1:30 or 1:02:03') : _integer ? tr('Whole number') : tr('Enter a number'),
+      final v when v < widget.min => tr('At least {0}', [_format(widget.min)]),
+      final v when v > widget.max => tr('Too large'),
       _ => null,
     };
     if (error != null) {
@@ -177,8 +178,8 @@ class _NumberEntryDialogState extends State<_NumberEntryDialog> {
         onEditingComplete: _submit,
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        TextButton(onPressed: _submit, child: const Text('Set')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+        TextButton(onPressed: _submit, child: Text(tr('Set'))),
       ],
     );
   }

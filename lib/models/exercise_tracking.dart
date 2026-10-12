@@ -1,3 +1,4 @@
+import '../l10n/l10n.dart';
 /// How a set of an exercise is logged (`exercises.tracking`, schema v6;
 /// docs/plan/design/logging.md §2.6 and §14). The stored names are the
 /// column's CHECK vocabulary.
@@ -51,11 +52,11 @@ enum ExerciseTracking {
   }
 
   String get label => switch (this) {
-        weightReps => 'Weight and reps',
-        bodyweight => 'Bodyweight reps',
-        assisted => 'Assisted reps',
-        duration => 'Time',
-        cardio => 'Distance and time',
+        weightReps => tr('Weight and reps'),
+        bodyweight => tr('Bodyweight reps'),
+        assisted => tr('Assisted reps'),
+        duration => tr('Time'),
+        cardio => tr('Distance and time'),
       };
 
   /// A set counts repetitions.
@@ -70,9 +71,9 @@ enum ExerciseTracking {
 
   /// What the weight field means, for its label; null without one.
   String? get weightLabel => switch (this) {
-        weightReps => 'Weight',
-        bodyweight || duration => 'Added',
-        assisted => 'Assistance',
+        weightReps => tr('Weight'),
+        bodyweight || duration => tr('Added'),
+        assisted => tr('Assistance'),
         cardio => null,
       };
 

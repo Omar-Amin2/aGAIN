@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
+import '../l10n/l10n.dart';
 
 void dismissKeyboard() => FocusManager.instance.primaryFocus?.unfocus();
 
@@ -83,7 +84,7 @@ class _DoneBar extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
                   textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                 ),
-                child: Text(action == null ? 'Done' : 'Set'),
+                child: Text(action == null ? tr('Done') : tr('Set')),
               ),
             ),
           ],

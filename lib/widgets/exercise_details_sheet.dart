@@ -43,6 +43,6 @@ class ExerciseNameLink extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
         onTap: () => openExerciseDetail(context, exercise),
-        child: Text(exercise.name, style: style, maxLines: maxLines, overflow: overflow),
+        child: Text(exercise.displayName, style: style, maxLines: maxLines, overflow: overflow),
       );
 }

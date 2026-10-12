@@ -2,6 +2,7 @@ import '../models/exercise.dart';
 import '../models/exercise_tracking.dart';
 import '../models/set_entry.dart';
 import 'units.dart';
+import '../l10n/l10n.dart';
 
 /// Two weights this close are the same weight (`PrService.epsilonKg`).
 const _epsilonKg = 0.01;
@@ -78,8 +79,8 @@ String spokenSetSummary(SetEntry s, Exercise e, WeightUnit unit) {
       ? switch (e.tracking) {
           ExerciseTracking.weightReps => '$load for ${plural(s.actualReps, 'rep')}',
           ExerciseTracking.assisted =>
-            weighted ? '${plural(s.actualReps, 'rep')}, $load of assistance' : plural(s.actualReps, 'rep'),
-          _ => weighted ? '${plural(s.actualReps, 'rep')} with $load added' : plural(s.actualReps, 'rep'),
+            weighted ? tr('{0}, {1} of assistance', [plural(s.actualReps, 'rep'), load]) : plural(s.actualReps, 'rep'),
+          _ => weighted ? tr('{0} with {1} added', [plural(s.actualReps, 'rep'), load]) : plural(s.actualReps, 'rep'),
         }
       : null;
   return [
@@ -87,7 +88,7 @@ String spokenSetSummary(SetEntry s, Exercise e, WeightUnit unit) {
     if (distance != null && distance > 0)
       '${formatDistanceValue(distance, unit)} ${unit == WeightUnit.lb ? 'miles' : 'kilometers'}',
     if (time != null && time > 0) '${reps == null && distance == null ? 'held ' : ''}${spokenTime(time)}',
-    if (reps == null && weighted && e.tracking.usesWeight) 'with $load added',
+    if (reps == null && weighted && e.tracking.usesWeight) tr('with {0} added', [load]),
   ].join(', ');
 }
 

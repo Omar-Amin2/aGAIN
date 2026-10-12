@@ -31,6 +31,7 @@ import '../theme/app_theme.dart';
 import '../utils/units.dart';
 import 'buttons.dart';
 import 'common.dart';
+import '../l10n/l10n.dart';
 
 /// What the chip's button does.
 enum SuggestionAction {
@@ -105,8 +106,8 @@ class SuggestionCopy {
 
   /// The button's label.
   String? get actionLabel => switch (action) {
-        SuggestionAction.use => 'Use',
-        SuggestionAction.undo => 'Undo',
+        SuggestionAction.use => tr('Use'),
+        SuggestionAction.undo => tr('Undo'),
         null => null,
       };
 
@@ -125,8 +126,8 @@ class SuggestionCopy {
       final sentence = progressionReasonText(reason, unit);
       return SuggestionCopy(
         text: sentence,
-        short: weighted ? 'Pick a weight' : 'Aim for $top reps',
-        stacked: weighted ? 'Pick a weight for\n$top reps, about 2 left.' : 'Aim for $top reps\nwith about 2 left.',
+        short: weighted ? tr('Pick a weight') : tr('Aim for {0} reps', [top]),
+        stacked: weighted ? tr('Pick a weight for\n{0} reps, about 2 left.', [top]) : tr('Aim for {0} reps\nwith about 2 left.', [top]),
         spoken: sentence,
         icon: Icons.lightbulb_outline_rounded,
       );
@@ -142,21 +143,21 @@ class SuggestionCopy {
       return SuggestionCopy(
         text: tryText.full,
         short: tryText.short,
-        compact: 'Try ${tryText.plan}',
-        spoken: 'Suggested: ${tryText.plan}, ${_spokenChange(s, unit)}. $why',
+        compact: tr('Try {0}', [tryText.plan]),
+        spoken: tr('Suggested: {0}, {1}. {2}', [tryText.plan, _spokenChange(s, unit), why]),
         icon: icon,
         action: state.canToggle ? SuggestionAction.use : null,
-        actionSpoken: 'Use ${tryText.plan} for ${exercise.name}',
+        actionSpoken: tr('Use {0} for {1}', [tryText.plan, exercise.displayName]),
       );
     }
     return SuggestionCopy(
-      text: '$change · Why?',
+      text: tr('{0} · Why?', [change]),
       short: _shortChange(s, unit),
-      stacked: '$change\nWhy?',
-      spoken: 'Today ${tryText.plan}${same ? '' : ', ${_spokenChange(s, unit)}'}. $why',
+      stacked: tr('{0}\nWhy?', [change]),
+      spoken: tr('Today {0}{1}. {2}', [tryText.plan, same ? '' : ', ${_spokenChange(s, unit)}', why]),
       icon: icon,
       action: plan.applied && state.canToggle ? SuggestionAction.undo : null,
-      actionSpoken: 'Undo: ${exercise.name} back to last time',
+      actionSpoken: tr('Undo: {0} back to last time', [exercise.displayName]),
     );
   }
 
@@ -170,21 +171,21 @@ class SuggestionCopy {
     final calibration = state.plan.calibration!;
     final last = state.lastWorkKg;
     if (calibration.stopped) {
-      return const SuggestionCopy(
-        text: 'Your numbers from here',
-        short: 'Your numbers',
-        stacked: 'Your numbers\nfrom here',
-        spoken: 'Finding your weight: you set it yourself, so your numbers lead.',
+      return SuggestionCopy(
+        text: tr('Your numbers from here'),
+        short: tr('Your numbers'),
+        stacked: tr('Your numbers\nfrom here'),
+        spoken: tr('Finding your weight: you set it yourself, so your numbers lead.'),
         icon: icon,
       );
     }
     if (state.workDone && last != null) {
       final w = unit.format(last);
       return SuggestionCopy(
-        text: 'Next time starts at $w',
-        short: 'Next time: $w',
-        stacked: 'Next time starts\nat $w',
-        spoken: 'Your weight is found: next time starts at $w.',
+        text: tr('Next time starts at {0}', [w]),
+        short: tr('Next time: {0}', [w]),
+        stacked: tr('Next time starts\nat {0}', [w]),
+        spoken: tr('Your weight is found: next time starts at {0}.', [w]),
         icon: icon,
       );
     }
@@ -192,10 +193,10 @@ class SuggestionCopy {
     if (next != null) {
       final w = unit.format(next);
       return SuggestionCopy(
-        text: 'Finding your weight. Next set: $w.',
-        short: 'Next set: $w',
-        stacked: 'Finding your weight\nNext set: $w',
-        spoken: 'Finding your weight. Next set: $w.',
+        text: tr('Finding your weight. Next set: {0}.', [w]),
+        short: tr('Next set: {0}', [w]),
+        stacked: tr('Finding your weight\nNext set: {0}', [w]),
+        spoken: tr('Finding your weight. Next set: {0}.', [w]),
         icon: icon,
       );
     }
@@ -206,10 +207,10 @@ class SuggestionCopy {
     final start = unit.format(reason.startKg);
     return SuggestionCopy(
       text: text,
-      short: machine ? 'Pick a pin for ${reason.reps}' : 'Start with $start',
+      short: machine ? tr('Pick a pin for {0}', [reason.reps]) : tr('Start with {0}', [start]),
       stacked: machine
-          ? 'Pick a weight or pin\nyou can do ${reason.reps} times.'
-          : 'Finding your weight\nStart with $start',
+          ? tr('Pick a weight or pin\nyou can do {0} times.', [reason.reps])
+          : tr('Finding your weight\nStart with {0}', [start]),
       spoken: text,
       icon: icon,
     );
@@ -220,7 +221,7 @@ class SuggestionCopy {
 const _eps = 1e-6;
 
 /// "Pick a weight or pin": stacks and cables are set by a pin.
-bool _onMachine(Exercise e) => e.equipmentType == 'Machine' || e.equipmentType == 'Cable';
+bool _onMachine(Exercise e) => e.displayEquipment == 'Machine' || e.displayEquipment == 'Cable';
 
 /// Whether [s] adds reps or a set rather than weight.
 bool _addsWork(ProgressionSuggestion s) =>
@@ -251,10 +252,10 @@ String _changeText(ProgressionSuggestion s, WeightUnit unit) {
   if (s.raisesWeight) return '↑ ${unit.format(s.deltaKg)}${_help(s)}';
   if (s.deltaKg < -_eps) return '↓ ${unit.format(-s.deltaKg)}${_help(s)}';
   return switch (s.action) {
-    ProgressionAction.addReps => s.reason is AddRepsReason ? '+1 rep a set' : '+1 rep',
-    ProgressionAction.addSet => '+1 set',
-    ProgressionAction.harderVariant => 'Try the harder version',
-    _ => _weighted(s) ? 'Same weight' : 'Same reps',
+    ProgressionAction.addReps => s.reason is AddRepsReason ? tr('+1 rep a set') : tr('+1 rep'),
+    ProgressionAction.addSet => tr('+1 set'),
+    ProgressionAction.harderVariant => tr('Try the harder version'),
+    _ => _weighted(s) ? tr('Same weight') : tr('Same reps'),
   };
 }
 
@@ -262,21 +263,21 @@ String _changeText(ProgressionSuggestion s, WeightUnit unit) {
 /// "+1 rep", "Harder version".
 String _shortChange(ProgressionSuggestion s, WeightUnit unit) => switch (s.action) {
       _ when s.raisesWeight || s.deltaKg < -_eps => _changeText(s, unit),
-      ProgressionAction.addReps => '+1 rep',
-      ProgressionAction.harderVariant => 'Harder version',
+      ProgressionAction.addReps => tr('+1 rep'),
+      ProgressionAction.harderVariant => tr('Harder version'),
       _ => _changeText(s, unit),
     };
 
 /// [_changeText] for a screen reader: "2.5 kg more than last time" ("5 kg
 /// less help than last time").
 String _spokenChange(ProgressionSuggestion s, WeightUnit unit) {
-  if (s.raisesWeight) return '${unit.format(s.deltaKg)} more${_help(s)} than last time';
-  if (s.deltaKg < -_eps) return '${unit.format(-s.deltaKg)} less${_help(s)} than last time';
+  if (s.raisesWeight) return tr('{0} more{1} than last time', [unit.format(s.deltaKg), _help(s)]);
+  if (s.deltaKg < -_eps) return tr('{0} less{1} than last time', [unit.format(-s.deltaKg), _help(s)]);
   return switch (s.action) {
-    ProgressionAction.addReps => s.reason is AddRepsReason ? 'one more rep a set' : 'one more rep',
-    ProgressionAction.addSet => 'one more set',
-    ProgressionAction.harderVariant => 'time for the harder version',
-    _ => _weighted(s) ? 'the same weight' : 'the same reps',
+    ProgressionAction.addReps => s.reason is AddRepsReason ? tr('one more rep a set') : tr('one more rep'),
+    ProgressionAction.addSet => tr('one more set'),
+    ProgressionAction.harderVariant => tr('time for the harder version'),
+    _ => _weighted(s) ? tr('the same weight') : tr('the same reps'),
   };
 }
 
@@ -316,9 +317,9 @@ String suggestionSpokenChange(ProgressionSuggestion s, WeightUnit unit) => _spok
     delta = _changeText(s, unit);
   }
   final short = s.raisesWeight || s.deltaKg < -_eps
-      ? 'Try ${unit.format(s.weightKg)}'
-      : 'Try ${_shortChange(s, unit)}';
-  return (full: 'Try $plan ($delta)', short: short, plan: plan);
+      ? tr('Try {0}', [unit.format(s.weightKg)])
+      : tr('Try {0}', [_shortChange(s, unit)]);
+  return (full: tr('Try {0} ({1})', [plan, delta]), short: short, plan: plan);
 }
 
 /// [reason] in words, with its numbers in [unit] (roadmap §4.7: reasons are
@@ -335,54 +336,52 @@ String progressionReasonText(
   bool today = false,
   bool assisted = false,
 }) {
-  final last = today ? 'Today' : 'Last time';
-  String kg(double v) => assisted ? '${unit.format(v)} of help' : unit.format(v);
+  final last = today ? tr('Today') : tr('Last time');
+  String kg(double v) => assisted ? tr('{0} of help', [unit.format(v)]) : unit.format(v);
   String times(int n) => n == 1 ? 'once' : n == 2 ? 'twice' : '$n times';
   // "Same weight, 60 kg, to …", or "The same again, to …" in reps mode.
-  String same(double w, String why) => w > _eps ? 'Same weight, ${kg(w)}, $why' : 'The same again, $why';
+  String same(double w, String why) => w > _eps ? tr('Same weight, {0}, {1}', [kg(w), why]) : tr('The same again, {0}', [why]);
   return switch (reason) {
     FirstTimeReason(:final reps, :final weighted) => weighted
-        ? 'Pick a weight you could lift for $reps reps with about 2 left.'
-        : 'Aim for $reps reps, stopping with about 2 left.',
+        ? tr('Pick a weight you could lift for {0} reps with about 2 left.', [reps])
+        : tr('Aim for {0} reps, stopping with about 2 left.', [reps]),
     CalibratingReason(:final startKg, :final reps) => machine
-        ? 'Pick a weight or pin you can do $reps times.'
-        : 'Finding your weight. Start with ${kg(startKg)}.',
-    CalibratedReason(:final weightKg) => 'Your first workout found ${kg(weightKg)}: you start from there.',
+        ? tr('Pick a weight or pin you can do {0} times.', [reps])
+        : tr('Finding your weight. Start with {0}.', [kg(startKg)]),
+    CalibratedReason(:final weightKg) => tr('Your first workout found {0}: you start from there.', [kg(weightKg)]),
     LongBreakReason(:final weeks, :final factor, :final toKg) =>
-      "It's been ${weeks == 1 ? 'a week' : '$weeks weeks'}. Easing in "
-          "${assisted ? 'with more help' : 'at ${(factor * 100).round()}%'}: ${kg(toKg)}.",
+      tr('It\'s been {0}. Easing in {1}: {2}.', [weeks == 1 ? 'a week' : '$weeks weeks', assisted ? 'with more help' : 'at ${(factor * 100).round()}%', kg(toKg)]),
     IncompleteReason(:final done, :final target, :final weightKg) =>
-      '$last was $done of $target sets. ${same(weightKg, 'to finish all $target.')}',
+      tr('{0} was {1} of {2} sets. {3}', [last, done, target, same(weightKg, 'to finish all $target.')]),
     HitTargetReason(:final reps, :final fromKg, :final toKg) =>
-      '$last ${setsText(reps)} at ${kg(fromKg)}: every rep. Next is ${kg(toKg)}.',
+      tr('{0} {1} at {2}: every rep. Next is {3}.', [last, setsText(reps), kg(fromKg), kg(toKg)]),
     TopOfRangeReason(:final reps, :final fromKg, :final toKg) =>
-      '$last every set reached $reps at ${kg(fromKg)}. Top of the range, so next is ${kg(toKg)}.',
+      tr('{0} every set reached {1} at {2}. Top of the range, so next is {3}.', [last, reps, kg(fromKg), kg(toKg)]),
     HardHoldReason(:final weightKg) =>
-      'Every rep, but it felt hard. ${kg(weightKg)} once more, then ${assisted ? 'less help' : 'up'}.',
+      tr('Every rep, but it felt hard. {0} once more, then {1}.', [kg(weightKg), assisted ? 'less help' : 'up']),
     TooHardReason(:final rpe, :final limit, :final weightKg) =>
-      'Top of the range, but at RPE ${formatNumber(rpe)}. ${kg(weightKg)} again until it feels RPE ${formatNumber(limit)} or easier.',
+      tr('Top of the range, but at RPE {0}. {1} again until it feels RPE {2} or easier.', [formatNumber(rpe), kg(weightKg), formatNumber(limit)]),
     AddRepsReason(:final from, :final to, :final weightKg) =>
-      '$last ${setsText(from)} at ${kg(weightKg)}. One more rep a set: ${setsText(to)}.',
+      tr('{0} {1} at {2}. One more rep a set: {3}.', [last, setsText(from), kg(weightKg), setsText(to)]),
     MissedReason(:final misses, :final weightKg) => misses <= 1
-        ? '$last was short of the reps. ${same(weightKg, 'to try again.')}'
-        : 'Short of the reps ${times(misses)} in a row. ${same(weightKg, 'to try again.')}',
+        ? tr('{0} was short of the reps. {1}', [last, same(weightKg, 'to try again.')])
+        : tr('Short of the reps {0} in a row. {1}', [times(misses), same(weightKg, 'to try again.')]),
     final DeloadReason r when r.floored =>
-      'Short of the reps ${times(r.misses)} in a row, already at the lightest. Same weight.',
+      tr('Short of the reps {0} in a row, already at the lightest. Same weight.', [times(r.misses)]),
     DeloadReason(:final misses, :final toKg) =>
-      'Short of the reps ${times(misses)} in a row. ${assisted ? 'Up' : 'Down'} to ${kg(toKg)} to build back up.',
+      tr('Short of the reps {0} in a row. {1} to {2} to build back up.', [times(misses), assisted ? 'Up' : 'Down', kg(toKg)]),
     EffortReason(:final topRpe, :final targetRpe, :final steps, :final toKg) => switch (steps) {
-        > 0 => 'Your hardest set was RPE ${formatNumber(topRpe)}, against a target of ${formatNumber(targetRpe)}. '
-            '${assisted ? 'Down' : 'Up'} to ${kg(toKg)}.',
-        0 => 'Your hardest set was RPE ${formatNumber(topRpe)}. Same weight, ${kg(toKg)}.',
-        _ => 'Your hardest set was RPE 10. ${assisted ? 'Up' : 'Down'} to ${kg(toKg)}.',
+        > 0 => tr('Your hardest set was RPE {0}, against a target of {1}. {2} to {3}.', [formatNumber(topRpe), formatNumber(targetRpe), assisted ? 'Down' : 'Up', kg(toKg)]),
+        0 => tr('Your hardest set was RPE {0}. Same weight, {1}.', [formatNumber(topRpe), kg(toKg)]),
+        _ => tr('Your hardest set was RPE 10. {0} to {1}.', [assisted ? 'Up' : 'Down', kg(toKg)]),
       },
-    MoreRepsReason(:final from, :final to) => '$last ${setsText(from)}. One more rep: ${setsText(to)}.',
-    AddSetReason(:final sets, :final reps) => 'Every set reached $reps reps. One more set: $sets in all.',
+    MoreRepsReason(:final from, :final to) => tr('{0} {1}. One more rep: {2}.', [last, setsText(from), setsText(to)]),
+    AddSetReason(:final sets, :final reps) => tr('Every set reached {0} reps. One more set: {1} in all.', [reps, sets]),
     HarderVariantReason(:final exerciseId, :final reps) =>
-      'Every set reached $reps reps. Ready for the harder version: ${nameOf?.call(exerciseId) ?? 'the next move'}.',
+      tr('Every set reached {0} reps. Ready for the harder version: {1}.', [reps, nameOf?.call(exerciseId) ?? 'the next move']),
     MaxedOutReason(:final sets, :final reps, :final weightKg) => weightKg > _eps
-        ? '$sets × $reps at ${kg(weightKg)}: as far as reps go here. More weight keeps it progressing.'
-        : '$sets × $reps: as far as reps go here. Hold a weight to keep progressing.',
+        ? tr('{0} × {1} at {2}: as far as reps go here. More weight keeps it progressing.', [sets, reps, kg(weightKg)])
+        : tr('{0} × {1}: as far as reps go here. Hold a weight to keep progressing.', [sets, reps]),
   };
 }
 
@@ -397,43 +396,32 @@ String progressionRuleText(
 }) {
   final step = s.stepKg == null ? null : unit.format(s.stepKg!);
   if (calibrating) {
-    final by = step ?? 'a step';
+    final by = step ?? tr('a step');
     if (s.assisted) {
-      return 'Rate each set as you go. Easy: the next set has $by less help. Good: it stays. '
-          'Hard: it stays, or gets $by more help if you fell short of ${item.targetReps} reps. '
-          'Your last set is where next time starts.';
+      return tr('Rate each set as you go. Easy: the next set has {0} less help. Good: it stays. Hard: it stays, or gets {1} more help if you fell short of {2} reps. Your last set is where next time starts.', [by, by, item.targetReps]);
     }
-    return 'Rate each set as you go. Easy: the next set goes up $by. Good: it stays. '
-        'Hard: it stays, or comes down $by if you fell short of ${item.targetReps} reps. '
-        'Your last set is where next time starts.';
+    return tr('Rate each set as you go. Easy: the next set goes up {0}. Good: it stays. Hard: it stays, or comes down {1} if you fell short of {2} reps. Your last set is where next time starts.', [by, by, item.targetReps]);
   }
   if (s.stepKg == null) {
     final top = item.targetRepsMax ?? ProgressionService.repsModeCap;
-    return 'One more rep each workout, up to $top a set; then one more set, up to '
-        '${ProgressionService.maxSets}.';
+    return tr('One more rep each workout, up to {0} a set; then one more set, up to {1}.', [top, ProgressionService.maxSets]);
   }
   final r = item.targetReps;
   final fallback = s.rule == ProgressionRule.rpe && s.applied != ProgressionRule.rpe
-      ? ' No RPE was logged last time, so it went by reps.'
+      ? tr(' No RPE was logged last time, so it went by reps.')
       : '';
   // Assisted work moves by its help: less of it is the step up.
-  final up = s.assisted ? '$step of help comes off' : 'the weight goes up $step';
+  final up = s.assisted ? tr('{0} of help comes off', [step]) : tr('the weight goes up {0}', [step]);
   return switch (s.applied) {
-    ProgressionRule.linear => 'Each workout you get every rep of ${item.targetSets} × $r, $up. '
-        'Short of the reps three workouts in a row, and '
-        '${s.assisted ? 'you get $step more help' : 'it comes down about 10%'}.',
+    ProgressionRule.linear => tr('Each workout you get every rep of {0} × {1}, {2}. Short of the reps three workouts in a row, and {3}.', [item.targetSets, r, up, s.assisted ? 'you get $step more help' : 'it comes down about 10%']),
     ProgressionRule.rpe || ProgressionRule.topSet =>
-      'The ${s.assisted ? 'help' : 'weight'} follows how hard your hardest set felt, against a target of RPE '
-          '${formatNumber(item.targetRpe ?? ProgressionService.defaultTargetRpe)}: easier '
-          '${s.assisted ? 'takes help off' : 'adds weight'}, harder holds it, RPE 10 '
-          '${s.assisted ? 'adds $step of help' : 'takes $step off'}.',
+      tr('The {0} follows how hard your hardest set felt, against a target of RPE {1}: easier {2}, harder holds it, RPE 10 {3}.', [s.assisted ? 'help' : 'weight', formatNumber(item.targetRpe ?? ProgressionService.defaultTargetRpe), s.assisted ? 'takes help off' : 'adds weight', s.assisted ? 'adds $step of help' : 'takes $step off']),
     _ => () {
         final top = item.targetRepsMax ?? r + 2;
         final gate = level == ExperienceLevel.beginner
             ? ''
-            : ' (if it felt RPE ${formatNumber((item.targetRpe ?? ProgressionService.doubleGateRpe) + ProgressionService.gateMargin)} or easier)';
-        return 'Add reps within $r–$top. When every set reaches $top$gate, $up '
-                'and the reps start again at $r.$fallback';
+            : tr(' (if it felt RPE {0} or easier)', [formatNumber((item.targetRpe ?? ProgressionService.doubleGateRpe) + ProgressionService.gateMargin)]);
+        return tr('Add reps within {0}–{1}. When every set reaches {2}{3}, {4} and the reps start again at {5}.{6}', [r, top, top, gate, up, r, fallback]);
       }(),
   };
 }
@@ -444,9 +432,9 @@ String? progressionCapText(ProgressionSuggestion s, WeightUnit unit) {
   if (step == null) return null;
   final cap = s.capKg;
   if (cap != null && cap > step + _eps) {
-    return 'Never more than ${unit.format(cap)} at a time.';
+    return tr('Never more than {0} at a time.', [unit.format(cap)]);
   }
-  return 'Never more than one step (${unit.format(step)}) at a time.';
+  return tr('Never more than one step ({0}) at a time.', [unit.format(step)]);
 }
 
 /// The chip in the card header's second line: the words (a tap opens
@@ -547,7 +535,7 @@ class SuggestionChip extends StatelessWidget {
     final words = Semantics(
       button: true,
       label: copy.spoken,
-      onTapHint: 'see why',
+      onTapHint: tr('see why'),
       onTap: onWhy,
       excludeSemantics: true,
       child: InkWell(
@@ -630,19 +618,19 @@ Future<void> showSuggestionSheet(
   final weighted = _weighted(s);
   final String title;
   if (calibrating) {
-    title = 'Finding your weight';
+    title = tr('Finding your weight');
   } else if (start) {
-    title = 'Your first time';
+    title = tr('Your first time');
   } else {
-    title = 'Why ${weighted ? unit.format(s.weightKg) : '${s.sets} × ${repsText(s.reps)}'}?';
+    title = tr('Why {0}?', [weighted ? unit.format(s.weightKg) : '${s.sets} × ${repsText(s.reps)}']);
   }
   final reason = progressionReasonText(s.reason, unit,
       nameOf: nameOf, machine: _onMachine(exercise), assisted: s.assisted);
   final stoppedNote = plan.calibration?.stopped ?? false
-      ? 'You set a weight yourself, so your numbers lead from here.'
+      ? tr('You set a weight yourself, so your numbers lead from here.')
       : null;
   final breakNote = s.breakDays != null && s.reason is! LongBreakReason
-      ? "It's been ${s.breakDays! ~/ 7} weeks since you last did it. Ease in if you need to."
+      ? tr('It\'s been {0} weeks since you last did it. Ease in if you need to.', [s.breakDays! ~/ 7])
       : null;
   final rule = progressionRuleText(s, plan.item, unit, level: level, calibrating: calibrating);
   final cap = calibrating ? null : progressionCapText(s, unit);
@@ -669,29 +657,29 @@ Future<void> showSuggestionSheet(
           children: [
             Text(title, style: Theme.of(ctx).textTheme.titleLarge),
             const SizedBox(height: 2),
-            Text(exercise.name, style: TextStyle(color: p.textSecondary, fontSize: 13)),
+            Text(exercise.displayName, style: TextStyle(color: p.textSecondary, fontSize: 13)),
             const SizedBox(height: AppSpacing.sm),
             Text(reason, style: body.copyWith(color: p.textPrimary)),
             if (stoppedNote != null) ...[const SizedBox(height: AppSpacing.xs), Text(stoppedNote, style: body)],
             if (breakNote != null) ...[const SizedBox(height: AppSpacing.xs), Text(breakNote, style: body)],
             if (s.basis.isNotEmpty) ...[
-              heading(s.basis.length == 1 ? 'Last time' : 'Last 2 workouts'),
+              heading(s.basis.length == 1 ? tr('Last time') : tr('Last 2 workouts')),
               for (final session in s.basis.take(2)) _BasisRow(session: session, unit: unit),
             ],
-            heading('How it moves'),
+            heading(tr('How it moves')),
             Text(rule, style: body),
             if (cap != null) ...[const SizedBox(height: AppSpacing.xs), Text(cap, style: body)],
             const SizedBox(height: AppSpacing.lg),
             if (action == SuggestionAction.use) ...[
-              PrimaryButton(label: 'Use ${_tryText(s, unit).plan}', onPressed: () => act(onUse)),
+              PrimaryButton(label: tr('Use {0}', [_tryText(s, unit).plan]), onPressed: () => act(onUse)),
               const SizedBox(height: AppSpacing.sm),
-              GlassButton(label: 'Not today', expand: true, onPressed: () => Navigator.pop(ctx)),
+              GlassButton(label: tr('Not today'), expand: true, onPressed: () => Navigator.pop(ctx)),
             ] else if (action == SuggestionAction.undo) ...[
-              PrimaryButton(label: 'Got it', onPressed: () => Navigator.pop(ctx)),
+              PrimaryButton(label: tr('Got it'), onPressed: () => Navigator.pop(ctx)),
               const SizedBox(height: AppSpacing.sm),
-              GlassButton(label: 'Undo: back to last time', expand: true, onPressed: () => act(onUndo)),
+              GlassButton(label: tr('Undo: back to last time'), expand: true, onPressed: () => act(onUndo)),
             ] else
-              PrimaryButton(label: 'Got it', onPressed: () => Navigator.pop(ctx)),
+              PrimaryButton(label: tr('Got it'), onPressed: () => Navigator.pop(ctx)),
           ],
         ),
       );
@@ -726,7 +714,7 @@ class _BasisRow extends StatelessWidget {
         ? null
         : rated.effort != null
             ? rated.effort!.label
-            : 'RPE ${formatNumber(rated.rpe!)}';
+            : tr('RPE {0}', [formatNumber(rated.rpe!)]);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
@@ -735,7 +723,7 @@ class _BasisRow extends StatelessWidget {
           SizedBox(
             width: 92,
             child: Text(
-              date == null ? 'Earlier' : DateFormat('EEE d MMM').format(date),
+              date == null ? tr('Earlier') : DateFormat('EEE d MMM').format(date),
               style: TextStyle(color: p.textSecondary, fontSize: 14),
             ),
           ),

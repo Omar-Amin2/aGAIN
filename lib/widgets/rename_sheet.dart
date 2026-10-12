@@ -5,6 +5,7 @@ import '../services/routine_sections.dart' show FolderNames;
 import '../theme/app_theme.dart';
 import 'buttons.dart';
 import 'common.dart';
+import '../l10n/l10n.dart';
 
 /// Rename for a routine or a program (its ⋯ › Rename): a glass sheet with
 /// one name field, focused with the old name selected so typing replaces
@@ -124,7 +125,7 @@ class _RenameSheetState extends State<_RenameSheet> {
             if (_failed != null) ...[const SizedBox(height: AppSpacing.sm), InlineError(_failed!)],
             const SizedBox(height: AppSpacing.lg),
             PrimaryButton(
-              label: 'Save',
+              label: tr('Save'),
               loading: _busy,
               onPressed: problem == null && !_busy ? _save : null,
             ),

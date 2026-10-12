@@ -15,6 +15,7 @@ import 'rest_store.dart';
 import 'session_layout_store.dart';
 import 'tips.dart';
 import 'training_profile.dart';
+import '../l10n/l10n.dart';
 
 /// Local app preferences: theme preset, light or dark, backdrop, weight
 /// unit, rest alerts, the day weeks start on, the lifter's name, whether
@@ -62,6 +63,8 @@ class SettingsController extends ChangeNotifier {
     final week = _prefs.getInt(_kWeekStart);
     _weekStart = WeekStart.isValid(week) ? week! : _defaultWeekStart;
     _prefillFrom = PrefillFrom.fromName(_prefs.getString(_kPrefillFrom));
+    _language = AppLanguage.fromName(_prefs.getString(languageKey));
+    L10n.apply(_language);
     _effortScale = _training.effortScale;
     _effortPicked = _training.effortScalePicked;
     _platesExpanded = _prefs.getBool(_kPlatesExpanded) ?? false;
@@ -84,6 +87,7 @@ class SettingsController extends ChangeNotifier {
   static const _kCompactRestBar = 'settings.compactRestBar';
   static const _kWeekStart = 'settings.weekStart';
   static const _kPrefillFrom = 'settings.prefillFrom';
+  static const languageKey = 'settings.language';
 
   /// Whether bodyweight work counts the lifter's body weight in volume
   /// (logging.md §17.1, §20.3). Under `settings.`, so a backup carries it.
@@ -118,6 +122,7 @@ class SettingsController extends ChangeNotifier {
   late bool _restVibrate;
   late int _weekStart;
   late PrefillFrom _prefillFrom;
+  late AppLanguage _language;
 
   /// [effortScale] and [effortScalePicked] when last read, so a change in
   /// the profile that moves either (a pick, a level change, a reset)
@@ -242,6 +247,17 @@ class SettingsController extends ChangeNotifier {
   /// What a workout's sets are pre-filled from: last time (the default) or
   /// the routine's targets. Read when a workout starts.
   PrefillFrom get prefillFrom => _prefillFrom;
+
+  /// Settings › Language (P8 l10n): the phone's, English or Arabic.
+  AppLanguage get language => _language;
+
+  Future<void> setLanguage(AppLanguage language) async {
+    if (language == _language) return;
+    _language = language;
+    L10n.apply(language);
+    notifyListeners();
+    await _prefs.setString(languageKey, language.name);
+  }
 
   Future<void> setPrefillFrom(PrefillFrom from) async {
     _prefillFrom = from;

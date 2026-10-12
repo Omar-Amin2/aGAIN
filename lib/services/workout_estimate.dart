@@ -4,6 +4,7 @@ import '../models/exercise.dart';
 import '../models/routine_exercise.dart';
 import '../models/set_type.dart';
 import 'rest_resolver.dart';
+import '../l10n/l10n.dart';
 
 /// How long a routine takes, roughly: Home's "5 exercises · about 45 min"
 /// (roadmap §4.9). Pure, so it is easy to test.
@@ -68,6 +69,6 @@ abstract final class WorkoutEstimate {
   /// "about 45 min"; null for nothing to do.
   static String? label(Duration estimate) {
     final m = minutes(estimate);
-    return m == null ? null : 'about $m min';
+    return m == null ? null : tr('about {0} min', [m]);
   }
 }

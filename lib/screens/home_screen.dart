@@ -34,6 +34,7 @@ import '../widgets/sync_widgets.dart';
 import 'main_shell.dart';
 import 'routine_builder_screen.dart';
 import 'workout_launcher.dart';
+import '../l10n/l10n.dart';
 
 /// Screen 3: what to do today (Hevy's Workout tab, without the feed). Up
 /// next (the running program's next day, the routine in rotation, or one
@@ -162,7 +163,7 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: EdgeInsets.only(bottom: navClearance(context)),
       children: [
         ScreenHeader(
-          title: firstName.isEmpty ? 'Hello' : 'Hi, $firstName',
+          title: firstName.isEmpty ? tr('Hello') : tr('Hi, {0}', [firstName]),
           subtitle: DateFormat('EEEE, MMMM d').format(now),
           // The cloud-off icon shows only after a day of failed backups.
           actions: const [SyncTroubleButton(), MenuAvatarButton()],
@@ -187,10 +188,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 ] else ...[
                   EmptyState(
                     icon: Icons.fitness_center_rounded,
-                    title: 'Let\'s build your first routine',
+                    title: tr('Let\'s build your first routine'),
                     message:
-                        'Group the exercises you do together, set your targets, '
-                        'and start logging in a tap.',
+                        tr('Group the exercises you do together, set your targets, and start logging in a tap.'),
                     actionLabel: kCreateRoutineLabel,
                     onAction: () => openRoutineBuilder(context),
                   ),
@@ -214,13 +214,13 @@ class _HomeScreenState extends State<HomeScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       SectionLabel(
-                        'Up next',
+                        tr('Up next'),
                         trailing: !beginner &&
                                 next != null &&
                                 !next.needsExercises &&
                                 withExercises.length > 1
                             ? AdaptiveTextButton(
-                                label: 'Change',
+                                label: tr('Change'),
                                 onPressed: () => _change(next.routine, withExercises),
                               )
                             : null,
@@ -230,8 +230,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       else
                         EmptyState(
                           icon: Icons.list_alt_rounded,
-                          title: 'No routines yet',
-                          message: 'Save your go-to workouts as routines to start them in one tap.',
+                          title: tr('No routines yet'),
+                          message: tr('Save your go-to workouts as routines to start them in one tap.'),
                           actionLabel: kCreateRoutineLabel,
                           onAction: () => openRoutineBuilder(context),
                         ),
@@ -241,7 +241,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         const SizedBox(height: AppSpacing.md),
                         const _StarterPlanCard(prominent: false),
                       ],
-                      const SectionLabel('This week'),
+                      SectionLabel(tr('This week')),
                       if (beginner)
                         _WeeklyGoalBar(done: thisWeek.length)
                       else
@@ -249,7 +249,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           children: [
                             Expanded(
                               child: StatTile(
-                                label: 'Workouts',
+                                label: tr('Workouts'),
                                 value: '${thisWeek.length}',
                                 icon: Icons.event_available_rounded,
                               ),
@@ -257,7 +257,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             const SizedBox(width: AppSpacing.md),
                             Expanded(
                               child: StatTile(
-                                label: '${unit.label} lifted',
+                                label: tr('{0} lifted', [unit.label]),
                                 value: formatCompact(unit.fromKg(weekVolume)),
                                 icon: Icons.stacked_bar_chart_rounded,
                               ),
@@ -270,18 +270,18 @@ class _HomeScreenState extends State<HomeScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       SectionLabel(
-                        'Recent activity',
+                        tr('Recent activity'),
                         trailing: recent.isEmpty
                             ? null
                             : AdaptiveTextButton(
-                                label: 'See all',
+                                label: tr('See all'),
                                 onPressed: () => MainShell.goTo(context, AppTab.history),
                               ),
                       ),
                       if (recent.isEmpty)
                         GlassPanel(
                           child: Text(
-                            'No workouts logged yet. Start one above — it\'ll show up here.',
+                            tr('No workouts logged yet. Start one above — it\'ll show up here.'),
                             style: context.secondaryText,
                           ),
                         )
@@ -315,7 +315,7 @@ class _UpNextCard extends StatelessWidget {
     final library = context.watch<LibraryStore>();
     final training = context.watch<TrainingProfile>();
     final exercises = items.map((i) => library.find(i.exerciseId)).nonNulls.toList();
-    final groups = exercises.map((e) => e.muscleGroup).toSet();
+    final groups = exercises.map((e) => e.displayMuscle).toSet();
     final estimate = WorkoutEstimate.label(WorkoutEstimate.of(
       items,
       findExercise: library.find,
@@ -345,7 +345,7 @@ class _UpNextCard extends StatelessWidget {
         children: [
           if (program != null && day >= 0 && days.isNotEmpty) ...[
             Text(
-              '${program.name} · workout ${day + 1} of ${days.length}',
+              tr('{0} · workout {1} of {2}', [program.name, day + 1, days.length]),
               style: TextStyle(color: p.accentText, fontSize: 13, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: AppSpacing.xs),
@@ -367,7 +367,7 @@ class _UpNextCard extends StatelessWidget {
           if (exercises.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.sm),
             Text(
-              exercises.map((e) => e.name).join(', '),
+              exercises.map((e) => e.displayName).join(', '),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: context.secondaryText.copyWith(fontSize: 13),
@@ -376,14 +376,14 @@ class _UpNextCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           if (next.needsExercises)
             GlassButton(
-              label: 'Add exercises to start',
+              label: tr('Add exercises to start'),
               icon: Icons.add_rounded,
               expand: true,
               onPressed: () => openRoutineBuilder(context, routine: routine),
             )
           else
             PrimaryButton(
-              label: 'Start workout',
+              label: tr('Start workout'),
               icon: Icons.play_arrow_rounded,
               onPressed: () => startWorkout(context, routine: routine),
             ),
@@ -414,7 +414,7 @@ class _WeeklyGoalBar extends StatelessWidget {
     return GlassPanel(
       padding: const EdgeInsets.all(AppSpacing.cardInset),
       child: Semantics(
-        label: 'This week: $label${met ? ', goal met' : ''}',
+        label: tr('This week: {0}{1}', [label, met ? ', goal met' : '']),
         excludeSemantics: true,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -529,9 +529,9 @@ class _ChangeSheet extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Up next', style: Theme.of(context).textTheme.titleLarge),
+        Text(tr('Up next'), style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: AppSpacing.xs),
-        Text('Choose the routine to start from Home.', style: context.secondaryText),
+        Text(tr('Choose the routine to start from Home.'), style: context.secondaryText),
         const SizedBox(height: AppSpacing.sm),
         Flexible(
           // Rows paint their ink on this, above the sheet's glass.

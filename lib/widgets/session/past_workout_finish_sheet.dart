@@ -5,6 +5,7 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../buttons.dart';
 import '../common.dart';
+import '../../l10n/l10n.dart';
 
 /// Finishing a past workout (History's "Log a past workout", H19): Finish
 /// workout? with [message] (what was logged), and how long it took. It was
@@ -61,7 +62,7 @@ class _PastWorkoutFinishSheetState extends State<_PastWorkoutFinishSheet> {
   void _finish() {
     final minutes = _value;
     if (minutes == null || minutes < 1 || minutes > widget.max.inMinutes) {
-      setState(() => _error = 'Enter 1 to ${widget.max.inMinutes} minutes.');
+      setState(() => _error = tr('Enter 1 to {0} minutes.', [widget.max.inMinutes]));
       return;
     }
     Navigator.pop(context, Duration(minutes: minutes));
@@ -75,18 +76,18 @@ class _PastWorkoutFinishSheetState extends State<_PastWorkoutFinishSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Finish workout?', style: Theme.of(context).textTheme.titleLarge),
+          Text(tr('Finish workout?'), style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
           Text(widget.message, style: context.secondaryText),
           const SizedBox(height: AppSpacing.lg),
-          const Text('How long did it take?', style: TextStyle(fontWeight: FontWeight.w700)),
+          Text(tr('How long did it take?'), style: TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 2),
-          Text('Worked out from your sets and rests. Change it if you remember.', style: context.secondaryText),
+          Text(tr('Worked out from your sets and rests. Change it if you remember.'), style: context.secondaryText),
           const SizedBox(height: AppSpacing.sm),
           Row(
             children: [
               IconButton(
-                tooltip: '5 minutes less',
+                tooltip: tr('5 minutes less'),
                 icon: const Icon(Icons.remove_rounded),
                 onPressed: () => _step(-5),
               ),
@@ -103,22 +104,22 @@ class _PastWorkoutFinishSheetState extends State<_PastWorkoutFinishSheet> {
                   },
                   onSubmitted: (_) => _finish(),
                   decoration: InputDecoration(
-                    labelText: 'Length',
-                    suffixText: 'min',
+                    labelText: tr('Length'),
+                    suffixText: tr('min'),
                     errorText: _error,
                   ),
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
               IconButton(
-                tooltip: '5 minutes more',
+                tooltip: tr('5 minutes more'),
                 icon: const Icon(Icons.add_rounded),
                 onPressed: () => _step(5),
               ),
             ],
           ),
           const SizedBox(height: AppSpacing.lg),
-          PrimaryButton(label: 'Finish', onPressed: _finish),
+          PrimaryButton(label: tr('Finish'), onPressed: _finish),
         ],
       ),
     );

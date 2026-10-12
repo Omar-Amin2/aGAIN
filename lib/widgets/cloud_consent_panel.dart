@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import 'glass.dart';
+import '../l10n/l10n.dart';
 
 /// Plain-language consent for cloud backup (Egypt PDPL and GDPR basics,
 /// money.md §3.9): what is stored, where, by whom (the processors: Google
@@ -54,34 +55,28 @@ class CloudConsentPanel extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const _Point(
+            _Point(
               icon: Icons.fitness_center_rounded,
               text:
-                  'Backup stores your workouts and sets, routines and programs, custom '
-                  'exercises, your notes and settings on exercises, and goals, plus your name, '
-                  'your email and a random id for each phone.',
+                  tr('Backup stores your workouts and sets, routines and programs, custom exercises, your notes and settings on exercises, and goals, plus your name, your email and a random id for each phone.'),
             ),
             const SizedBox(height: AppSpacing.md),
-            const _Point(
+            _Point(
               icon: Icons.public_rounded,
               text:
-                  'It is kept by Google Firebase on servers in the EU. Everything also stays '
-                  'on this phone and works offline.',
+                  tr('It is kept by Google Firebase on servers in the EU. Everything also stays on this phone and works offline.'),
             ),
             const SizedBox(height: AppSpacing.md),
-            const _Point(
+            _Point(
               icon: Icons.receipt_long_outlined,
               text:
-                  'If you buy Pro, Google Play or the App Store and RevenueCat (in the US) '
-                  'handle the purchase. They see the purchase and an account number, never '
-                  'your workouts.',
+                  tr('If you buy Pro, Google Play or the App Store and RevenueCat (in the US) handle the purchase. They see the purchase and an account number, never your workouts.'),
             ),
             const SizedBox(height: AppSpacing.md),
-            const _Point(
+            _Point(
               icon: Icons.shield_outlined,
               text:
-                  'Your data is never sold or used for ads. Turn backup off or delete your '
-                  'account on this screen at any time to erase the cloud copy.',
+                  tr('Your data is never sold or used for ads. Turn backup off or delete your account on this screen at any time to erase the cloud copy.'),
             ),
             if (onOpenPrivacyPolicy != null)
               Align(
@@ -89,7 +84,7 @@ class CloudConsentPanel extends StatelessWidget {
                 child: TextButton(
                   onPressed: onOpenPrivacyPolicy,
                   style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                  child: const Text('Read the privacy policy'),
+                  child: Text(tr('Read the privacy policy')),
                 ),
               )
             else
@@ -106,12 +101,12 @@ class CloudConsentPanel extends StatelessWidget {
                 checkColor: p.brightness == Brightness.dark ? p.base : Colors.white,
                 value: agreed,
                 onChanged: onAgreedChanged == null ? null : (v) => onAgreedChanged!(v ?? false),
-                title: const Text(
-                  'I agree to back up my workout data',
+                title: Text(
+                  tr('I agree to back up my workout data'),
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
                 subtitle: Text(
-                  'Workout data can count as health data, so we ask first.',
+                  tr('Workout data can count as health data, so we ask first.'),
                   style: TextStyle(color: p.textSecondary, fontSize: 13),
                 ),
               ),
@@ -129,9 +124,9 @@ class CloudConsentPanel extends StatelessWidget {
               activeTrackColor: p.success,
               value: bodyData,
               onChanged: onBodyDataChanged,
-              title: const Text('Include body measurements'),
+              title: Text(tr('Include body measurements')),
               subtitle: Text(
-                'Height, body weight, body fat and tape measurements. Off unless you turn it on.',
+                tr('Height, body weight, body fat and tape measurements. Off unless you turn it on.'),
                 style: TextStyle(color: p.textSecondary, fontSize: 13),
               ),
             ),

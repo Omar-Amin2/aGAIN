@@ -8,16 +8,17 @@ import '../../utils/set_format.dart';
 import '../../utils/units.dart';
 import '../common.dart';
 import '../glass.dart';
+import '../../l10n/l10n.dart';
 
 /// "New best e1RM · 112.4 kg": how the toast names [hit].
 String prRecordText(PrHit hit, WeightUnit unit) => switch (hit.kind) {
-      PrKind.e1rm => 'New best e1RM · ${unit.format(hit.value)}',
-      PrKind.weight => 'Heaviest weight · ${unit.format(hit.value)}',
-      PrKind.setVolume => 'Best set volume · ${unit.format(hit.value)}',
-      PrKind.reps => 'Most reps · ${hit.value.round()}',
-      PrKind.distance => 'Longest distance · ${formatDistance(hit.value, unit)}',
-      PrKind.duration => 'Longest time · ${formatClock(hit.value.round())}',
-      PrKind.repMax => '${hit.reps}-rep max · ${unit.format(hit.value)}',
+      PrKind.e1rm => tr('New best e1RM · {0}', [unit.format(hit.value)]),
+      PrKind.weight => tr('Heaviest weight · {0}', [unit.format(hit.value)]),
+      PrKind.setVolume => tr('Best set volume · {0}', [unit.format(hit.value)]),
+      PrKind.reps => tr('Most reps · {0}', [hit.value.round()]),
+      PrKind.distance => tr('Longest distance · {0}', [formatDistance(hit.value, unit)]),
+      PrKind.duration => tr('Longest time · {0}', [formatClock(hit.value.round())]),
+      PrKind.repMax => tr('{0}-rep max · {1}', [hit.reps, unit.format(hit.value)]),
     };
 
 /// [prRecordText] as a screen reader says it: "best estimated one-rep max,
@@ -26,14 +27,14 @@ String spokenRecord(PrHit hit, WeightUnit unit) {
   final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
   String load() => '${unit.format(hit.value, withUnit: false)} $unitName';
   return switch (hit.kind) {
-    PrKind.e1rm => 'best estimated one-rep max, ${load()}',
-    PrKind.weight => 'heaviest weight, ${load()}',
-    PrKind.setVolume => 'best set volume, ${load()}',
-    PrKind.reps => 'most reps, ${hit.value.round()}',
+    PrKind.e1rm => tr('best estimated one-rep max, {0}', [load()]),
+    PrKind.weight => tr('heaviest weight, {0}', [load()]),
+    PrKind.setVolume => tr('best set volume, {0}', [load()]),
+    PrKind.reps => tr('most reps, {0}', [hit.value.round()]),
     PrKind.distance =>
-      'longest distance, ${formatDistanceValue(hit.value, unit)} ${unit == WeightUnit.lb ? 'miles' : 'kilometers'}',
-    PrKind.duration => 'longest time, ${spokenTime(hit.value.round())}',
-    PrKind.repMax => '${hit.reps}-rep max, ${load()}',
+      tr('longest distance, {0} {1}', [formatDistanceValue(hit.value, unit), unit == WeightUnit.lb ? 'miles' : 'kilometers']),
+    PrKind.duration => tr('longest time, {0}', [spokenTime(hit.value.round())]),
+    PrKind.repMax => tr('{0}-rep max, {1}', [hit.reps, load()]),
   };
 }
 
@@ -173,7 +174,7 @@ class _PrToastState extends State<PrToast> with SingleTickerProviderStateMixin {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(widget.exercise.name,
+                      Text(widget.exercise.displayName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700, fontSize: 14)),
@@ -182,7 +183,7 @@ class _PrToastState extends State<PrToast> with SingleTickerProviderStateMixin {
                           TextSpan(text: prRecordText(top, widget.unit)),
                           if (more > 0)
                             TextSpan(
-                              text: '  +$more more',
+                              text: tr('  +{0} more', [more]),
                               style: TextStyle(color: p.textSecondary, fontWeight: FontWeight.w600),
                             ),
                         ]),

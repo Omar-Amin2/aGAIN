@@ -13,6 +13,7 @@
 library;
 
 import 'dart:math' as math;
+import '../l10n/l10n.dart';
 
 /// How a card of a superset is shown: its group's letter (in list order),
 /// how many cards the group has and which of them it is. Colour is never
@@ -50,7 +51,7 @@ class SupersetTag {
   String get cardLabel => '$kind $code';
 
   /// "Superset A, 1 of 2": what a screen reader hears.
-  String get spoken => '$label, ${position + 1} of $members';
+  String get spoken => tr('{0}, {1} of {2}', [label, position + 1, members]);
 
   @override
   bool operator ==(Object other) =>
@@ -92,7 +93,7 @@ class SupersetLayout {
 abstract final class Supersets {
   /// "Superset" for two members, "Circuit" for three or more (logging.md
   /// §15.2).
-  static String kindName(int members) => members >= 3 ? 'Circuit' : 'Superset';
+  static String kindName(int members) => members >= 3 ? tr('Circuit') : tr('Superset');
 
   /// A, B … Z, then AA, AB…: the letter of the [index]-th group.
   static String letter(int index) {

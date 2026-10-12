@@ -24,6 +24,7 @@ import '../widgets/glass.dart';
 import '../widgets/google_mark.dart';
 import '../widgets/legal_link.dart';
 import '../widgets/sync_widgets.dart';
+import '../l10n/l10n.dart';
 
 /// Back up & sync: the optional account (guest-first; the app never needs
 /// one). Signed out it offers Google and email with the backup consent;
@@ -93,7 +94,7 @@ class _AccountScreenState extends State<AccountScreen> {
     );
     return GlassScaffold(
       appBar: AppBar(
-        title: Text(status == AccountStatus.signedIn ? 'Account' : 'Back up & sync'),
+        title: Text(status == AccountStatus.signedIn ? tr('Account') : tr('Back up & sync')),
       ),
       body: AnimatedSwitcher(
         duration: const Duration(milliseconds: 250),
@@ -151,20 +152,19 @@ class _Unavailable extends StatelessWidget {
                 const PlateGlyph(color: PlateColors.steel, icon: Icons.cloud_off_rounded),
                 const SizedBox(height: AppSpacing.lg),
                 Text(
-                  "Backup isn't available right now",
+                  tr('Backup isn\'t available right now'),
                   style: t.titleLarge,
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  'Your workouts are safe on this phone, and everything works offline. '
-                  'Try again later.',
+                  tr('Your workouts are safe on this phone, and everything works offline. Try again later.'),
                   style: t.bodyMedium,
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: AppSpacing.xl),
                 GlassButton(
-                  label: 'Try again',
+                  label: tr('Try again'),
                   icon: Icons.refresh_rounded,
                   onPressed: () => context.read<AccountController>().retry(),
                 ),
@@ -274,7 +274,7 @@ class _SignedOutViewState extends State<_SignedOutView> {
     if (!await _consentGiven(required: false)) return;
     final ok = await signIn(account);
     if (ok) {
-      _snack(messenger, 'Signed in as ${account.user?.email ?? account.user?.label}.');
+      _snack(messenger, tr('Signed in as {0}.', [account.user?.email ?? account.user?.label]));
       return;
     }
     if (!mounted) return;
@@ -315,8 +315,8 @@ class _SignedOutViewState extends State<_SignedOutView> {
     _snack(
       messenger,
       _creating
-          ? 'Account created. Check ${account.user?.email} for a link to verify it.'
-          : 'Signed in as ${account.user?.email}.',
+          ? tr('Account created. Check {0} for a link to verify it.', [account.user?.email])
+          : tr('Signed in as {0}.', [account.user?.email]),
     );
   }
 
@@ -330,7 +330,7 @@ class _SignedOutViewState extends State<_SignedOutView> {
     );
     if (email == null) return;
     if (await account.sendPasswordReset(email)) {
-      _snack(messenger, 'If $email has an account, a reset link is on its way.');
+      _snack(messenger, tr('If {0} has an account, a reset link is on its way.', [email]));
     }
   }
 
@@ -344,14 +344,14 @@ class _SignedOutViewState extends State<_SignedOutView> {
     final messenger = ScaffoldMessenger.of(context);
     final ok = await confirmDialog(
       context,
-      title: 'Use without an account?',
-      message: 'Backup stays off on this phone until you sign in again. Your workouts stay here.',
-      confirmLabel: 'Use without account',
+      title: tr('Use without an account?'),
+      message: tr('Backup stays off on this phone until you sign in again. Your workouts stay here.'),
+      confirmLabel: tr('Use without account'),
       destructive: false,
     );
     if (!ok) return;
     await account.forgetAccount();
-    _snack(messenger, 'Backup is off. Your workouts are still on this phone.');
+    _snack(messenger, tr('Backup is off. Your workouts are still on this phone.'));
   }
 
   @override
@@ -374,7 +374,7 @@ class _SignedOutViewState extends State<_SignedOutView> {
                 _ReauthBanner(onUseWithoutAccount: busy ? null : _useWithoutAccount)
               else
                 const _Intro(),
-              const SectionLabel('Your data'),
+              SectionLabel(tr('Your data')),
               KeyedSubtree(
                 key: _consentKey,
                 child: CloudConsentPanel(
@@ -397,8 +397,7 @@ class _SignedOutViewState extends State<_SignedOutView> {
               if (!widget.reauth) ...[
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  'Already backing up on another phone? Just sign in: the agreement you '
-                  'gave there carries over.',
+                  tr('Already backing up on another phone? Just sign in: the agreement you gave there carries over.'),
                   style: TextStyle(color: p.textSecondary, fontSize: 13, height: 1.35),
                 ),
               ],
@@ -422,7 +421,7 @@ class _SignedOutViewState extends State<_SignedOutView> {
               GlassSegmented<_EmailMode>(
                 values: _EmailMode.values,
                 selected: _mode,
-                labelOf: (m) => m == _EmailMode.create ? 'Create account' : 'Sign in',
+                labelOf: (m) => m == _EmailMode.create ? tr('Create account') : tr('Sign in'),
                 onChanged: busy ? (_) {} : _setMode,
               ),
               const SizedBox(height: AppSpacing.md),
@@ -440,8 +439,8 @@ class _SignedOutViewState extends State<_SignedOutView> {
                             textInputAction: TextInputAction.next,
                             autofillHints: const [AutofillHints.name],
                             inputFormatters: [LengthLimitingTextInputFormatter(100)],
-                            decoration: const InputDecoration(
-                              labelText: 'Name (optional)',
+                            decoration: InputDecoration(
+                              labelText: tr('Name (optional)'),
                               prefixIcon: Icon(Icons.person_outline_rounded),
                             ),
                           ),
@@ -454,8 +453,8 @@ class _SignedOutViewState extends State<_SignedOutView> {
                           textInputAction: TextInputAction.next,
                           autocorrect: false,
                           autofillHints: const [AutofillHints.email],
-                          decoration: const InputDecoration(
-                            labelText: 'Email',
+                          decoration: InputDecoration(
+                            labelText: tr('Email'),
                             prefixIcon: Icon(Icons.mail_outline_rounded),
                           ),
                           validator: Validators.email,
@@ -474,13 +473,13 @@ class _SignedOutViewState extends State<_SignedOutView> {
                           ],
                           onFieldSubmitted: (_) => _submit(),
                           decoration: InputDecoration(
-                            labelText: 'Password',
+                            labelText: tr('Password'),
                             helperText: _creating
-                                ? 'At least ${AccountController.minPasswordLength} characters'
+                                ? tr('At least {0} characters', [AccountController.minPasswordLength])
                                 : null,
                             prefixIcon: const Icon(Icons.lock_outline_rounded),
                             suffixIcon: IconButton(
-                              tooltip: _obscure ? 'Show password' : 'Hide password',
+                              tooltip: _obscure ? tr('Show password') : tr('Hide password'),
                               icon: Icon(
                                 _obscure
                                     ? Icons.visibility_outlined
@@ -499,7 +498,7 @@ class _SignedOutViewState extends State<_SignedOutView> {
               if (error != null && _errorSpot == _ErrorSpot.email) _ErrorText(error),
               const SizedBox(height: AppSpacing.lg),
               PrimaryButton(
-                label: _creating ? 'Create account' : 'Sign in',
+                label: _creating ? tr('Create account') : tr('Sign in'),
                 loading:
                     account.busy == AccountTask.emailSignIn ||
                     account.busy == AccountTask.emailSignUp,
@@ -510,13 +509,13 @@ class _SignedOutViewState extends State<_SignedOutView> {
                 Center(
                   child: TextButton(
                     onPressed: busy ? null : _forgotPassword,
-                    child: const Text('Forgot password?'),
+                    child: Text(tr('Forgot password?')),
                   ),
                 ),
               ],
               const SizedBox(height: AppSpacing.md),
               Text(
-                'No account? No problem: everything keeps working on this phone.',
+                tr('No account? No problem: everything keeps working on this phone.'),
                 textAlign: TextAlign.center,
                 style: TextStyle(color: p.textSecondary, fontSize: 13),
               ),
@@ -528,12 +527,12 @@ class _SignedOutViewState extends State<_SignedOutView> {
   }
 
   static String? _existingPassword(String? v) =>
-      (v == null || v.isEmpty) ? 'Password is required' : null;
+      (v == null || v.isEmpty) ? tr('Password is required') : null;
 
   static String? _newPassword(String? v) {
-    if (v == null || v.isEmpty) return 'Password is required';
+    if (v == null || v.isEmpty) return tr('Password is required');
     const min = AccountController.minPasswordLength;
-    return v.length < min ? 'At least $min characters' : null;
+    return v.length < min ? tr('At least {0} characters', [min]) : null;
   }
 }
 
@@ -561,14 +560,13 @@ class _ReauthBanner extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Sign in again to resume backup',
+                      Text(
+                        tr('Sign in again to resume backup'),
                         style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Your sign-in ended, so backup is paused. Your workouts are safe '
-                        'on this phone and will back up once you sign in.',
+                        tr('Your sign-in ended, so backup is paused. Your workouts are safe on this phone and will back up once you sign in.'),
                         style: TextStyle(color: p.textSecondary, height: 1.35),
                       ),
                     ],
@@ -577,11 +575,11 @@ class _ReauthBanner extends StatelessWidget {
               ],
             ),
             Align(
-              alignment: Alignment.centerRight,
+              alignment: AlignmentDirectional.centerEnd,
               child: TextButton(
                 onPressed: onUseWithoutAccount,
                 style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                child: const Text('Use without an account'),
+                child: Text(tr('Use without an account')),
               ),
             ),
           ],
@@ -606,14 +604,13 @@ class _Intro extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Free, and optional',
+                Text(
+                  tr('Free, and optional'),
                   style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Your workouts already live on this phone. An account adds a free '
-                  'backup and keeps your phones in sync.',
+                  tr('Your workouts already live on this phone. An account adds a free backup and keeps your phones in sync.'),
                   style: TextStyle(color: p.textSecondary, height: 1.35),
                 ),
               ],
@@ -662,7 +659,7 @@ class _GoogleButton extends StatelessWidget {
                 const SizedBox(width: 12),
                 Flexible(
                   child: Text(
-                    'Continue with Google',
+                    tr('Continue with Google'),
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: p.textPrimary,
@@ -698,7 +695,7 @@ class _AppleButton extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: onPressed != null,
-      label: 'Continue with Apple',
+      label: tr('Continue with Apple'),
       excludeSemantics: true,
       child: Opacity(
         opacity: onPressed == null && !loading ? 0.5 : 1,
@@ -728,7 +725,7 @@ class _AppleButton extends StatelessWidget {
                     const SizedBox(width: 10),
                     Flexible(
                       child: Text(
-                        'Continue with Apple',
+                        tr('Continue with Apple'),
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(color: ink, fontWeight: FontWeight.w600, fontSize: 16),
                       ),
@@ -757,7 +754,7 @@ class _OrDivider extends StatelessWidget {
           Expanded(child: Divider(color: p.glassBorder)),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            child: Text('or use email', style: TextStyle(color: p.textSecondary, fontSize: 13)),
+            child: Text(tr('or use email'), style: TextStyle(color: p.textSecondary, fontSize: 13)),
           ),
           Expanded(child: Divider(color: p.glassBorder)),
         ],
@@ -811,7 +808,7 @@ class _ResetPasswordDialogState extends State<_ResetPasswordDialog> {
   Widget build(BuildContext context) {
     final p = context.palette;
     return AlertDialog(
-      title: const Text('Reset password'),
+      title: Text(tr('Reset password')),
       content: Form(
         key: _form,
         child: Column(
@@ -819,7 +816,7 @@ class _ResetPasswordDialogState extends State<_ResetPasswordDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              "We'll email you a link to choose a new password.",
+              tr('We\'ll email you a link to choose a new password.'),
               style: TextStyle(color: p.textSecondary),
             ),
             const SizedBox(height: AppSpacing.md),
@@ -831,7 +828,7 @@ class _ResetPasswordDialogState extends State<_ResetPasswordDialog> {
               autofillHints: const [AutofillHints.email],
               textInputAction: TextInputAction.send,
               onFieldSubmitted: (_) => _send(),
-              decoration: const InputDecoration(labelText: 'Email'),
+              decoration: InputDecoration(labelText: tr('Email')),
               validator: Validators.email,
             ),
           ],
@@ -840,9 +837,9 @@ class _ResetPasswordDialogState extends State<_ResetPasswordDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: Text('Cancel', style: TextStyle(color: p.textSecondary)),
+          child: Text(tr('Cancel'), style: TextStyle(color: p.textSecondary)),
         ),
-        TextButton(onPressed: _send, child: const Text('Send link')),
+        TextButton(onPressed: _send, child: Text(tr('Send link'))),
       ],
     );
   }
@@ -876,7 +873,7 @@ class _SignedInView extends StatelessWidget {
       // opened exists only here.
       final check = await sync?.checkRemoval();
       if (check == null || !check.allowed) {
-        _snack(messenger, "A change on this phone hasn't backed up yet, so nothing was removed. Try again.");
+        _snack(messenger, tr('A change on this phone hasn\'t backed up yet, so nothing was removed. Try again.'));
         return;
       }
       // A workout kept in memory goes with the data it writes to.
@@ -887,8 +884,8 @@ class _SignedInView extends StatelessWidget {
         messenger,
         account.error ??
             (remove
-                ? 'Signed out. The workouts on this phone were removed; they are in your account.'
-                : 'Signed out. Your workouts are still on this phone.'),
+                ? tr('Signed out. The workouts on this phone were removed; they are in your account.')
+                : tr('Signed out. Your workouts are still on this phone.')),
       );
     }
   }
@@ -917,8 +914,8 @@ class _SignedInView extends StatelessWidget {
           messenger,
           account.error ??
               (choice.eraseLocal
-                  ? 'Account deleted, and the workouts on this phone were removed.'
-                  : 'Account deleted. Your workouts are still on this phone.'),
+                  ? tr('Account deleted, and the workouts on this phone were removed.')
+                  : tr('Account deleted. Your workouts are still on this phone.')),
         );
         return;
       }
@@ -957,7 +954,7 @@ class _SignedInView extends StatelessWidget {
     if (!ok) {
       _snack(
         messenger,
-        'Open ${ios ? 'the App Store' : 'Google Play'} to manage your subscription.',
+        tr('Open {0} to manage your subscription.', [ios ? 'the App Store' : 'Google Play']),
       );
     }
   }
@@ -969,28 +966,27 @@ class _SignedInView extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
     final ok = await confirmDialog(
       context,
-      title: 'Turn off backup?',
-      message: 'Your cloud backup is erased and this phone stops syncing. Your workouts stay on '
-          'this phone, and you stay signed in.',
-      confirmLabel: 'Turn off and erase',
+      title: tr('Turn off backup?'),
+      message: tr('Your cloud backup is erased and this phone stops syncing. Your workouts stay on this phone, and you stay signed in.'),
+      confirmLabel: tr('Turn off and erase'),
     );
     if (!ok) return;
     if (await account.withdrawConsent()) {
-      _snack(messenger, 'Backup is off and the cloud copy is erased.');
+      _snack(messenger, tr('Backup is off and the cloud copy is erased.'));
     }
   }
 
   Future<void> _finishErase(BuildContext context) async {
     final account = context.read<AccountController>();
     final messenger = ScaffoldMessenger.of(context);
-    if (await account.finishCloudErase()) _snack(messenger, 'The cloud copy is erased.');
+    if (await account.finishCloudErase()) _snack(messenger, tr('The cloud copy is erased.'));
   }
 
   Future<void> _keepAccount(BuildContext context) async {
     final account = context.read<AccountController>();
     final messenger = ScaffoldMessenger.of(context);
     await account.keepAccount();
-    _snack(messenger, 'Your account stays. This phone will back up again.');
+    _snack(messenger, tr('Your account stays. This phone will back up again.'));
   }
 
   Future<bool> _reauthenticate(BuildContext context, AccountController account) async {
@@ -1005,9 +1001,9 @@ class _SignedInView extends StatelessWidget {
       case ReauthMethod.google:
         final ok = await confirmDialog(
           context,
-          title: "Confirm it's you",
-          message: 'Sign in with Google again to delete your account.',
-          confirmLabel: 'Continue',
+          title: tr('Confirm it\'s you'),
+          message: tr('Sign in with Google again to delete your account.'),
+          confirmLabel: tr('Continue'),
           destructive: false,
         );
         if (!ok) return false;
@@ -1015,10 +1011,9 @@ class _SignedInView extends StatelessWidget {
       case ReauthMethod.apple:
         final ok = await confirmDialog(
           context,
-          title: "Confirm it's you",
-          message: 'Sign in with Apple again to delete your account. This also ends the '
-              "app's access to your Apple ID.",
-          confirmLabel: 'Continue',
+          title: tr('Confirm it\'s you'),
+          message: tr('Sign in with Apple again to delete your account. This also ends the app\'s access to your Apple ID.'),
+          confirmLabel: tr('Continue'),
           destructive: false,
         );
         if (!ok) return false;
@@ -1030,7 +1025,7 @@ class _SignedInView extends StatelessWidget {
     final account = context.read<AccountController>();
     final messenger = ScaffoldMessenger.of(context);
     if (await account.resendVerification()) {
-      _snack(messenger, 'Verification email sent to ${account.user?.email}.');
+      _snack(messenger, tr('Verification email sent to {0}.', [account.user?.email]));
     }
   }
 
@@ -1039,9 +1034,9 @@ class _SignedInView extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
     if (!await account.refreshUser()) return;
     if (account.user?.emailVerified ?? false) {
-      _snack(messenger, 'Email verified.');
+      _snack(messenger, tr('Email verified.'));
     } else {
-      _snack(messenger, 'Not verified yet. Open the link in the email first.');
+      _snack(messenger, tr('Not verified yet. Open the link in the email first.'));
     }
   }
 
@@ -1116,8 +1111,7 @@ class _SignedInView extends StatelessWidget {
                           const SizedBox(width: AppSpacing.md),
                           Expanded(
                             child: Text(
-                              'Verify your email with the link we sent. Backup works '
-                              'while you wait.',
+                              tr('Verify your email with the link we sent. Backup works while you wait.'),
                               style: TextStyle(color: p.textPrimary, height: 1.35),
                             ),
                           ),
@@ -1128,11 +1122,11 @@ class _SignedInView extends StatelessWidget {
                         children: [
                           TextButton(
                             onPressed: busy ? null : () => _resendVerification(context),
-                            child: const Text('Resend email'),
+                            child: Text(tr('Resend email')),
                           ),
                           TextButton(
                             onPressed: busy ? null : () => _checkVerified(context),
-                            child: const Text("I've verified"),
+                            child: Text(tr('I\'ve verified')),
                           ),
                         ],
                       ),
@@ -1140,7 +1134,7 @@ class _SignedInView extends StatelessWidget {
                   ],
                 ),
               ),
-              const SectionLabel('Backup'),
+              SectionLabel(tr('Backup')),
               if (sync != null) ...[
                 const SyncSheetsWatcher(),
                 if (account.backupEnabled || sync.status == BackupStatus.needsChoice) ...[
@@ -1184,15 +1178,15 @@ class _SignedInView extends StatelessWidget {
                       foregroundColor: p.dangerText,
                       minimumSize: const Size(48, 48),
                     ),
-                    child: const Text(
-                      'Turn off backup and erase the cloud copy',
+                    child: Text(
+                      tr('Turn off backup and erase the cloud copy'),
                       textAlign: TextAlign.center,
                     ),
                   ),
                 ),
               const SizedBox(height: AppSpacing.xl),
               GlassButton(
-                label: 'Sign out',
+                label: tr('Sign out'),
                 icon: Icons.logout_rounded,
                 expand: true,
                 onPressed: busy ? null : () => _signOut(context),
@@ -1207,15 +1201,14 @@ class _SignedInView extends StatelessWidget {
                           foregroundColor: p.dangerText,
                           minimumSize: const Size(48, 48),
                         ),
-                        child: const Text(
-                          'Delete account',
+                        child: Text(
+                          tr('Delete account'),
                           style: TextStyle(fontWeight: FontWeight.w600),
                         ),
                       ),
               ),
               Text(
-                'Deleting erases your account and its cloud backup. Workouts on this '
-                'phone are kept.',
+                tr('Deleting erases your account and its cloud backup. Workouts on this phone are kept.'),
                 textAlign: TextAlign.center,
                 style: TextStyle(color: p.textSecondary, fontSize: 13),
               ),
@@ -1242,20 +1235,18 @@ class _ConsentNeeded extends StatelessWidget {
     final p = context.palette;
     final (title, body) = switch (check) {
       ConsentCheck.checking => (
-        'Checking your backup agreement…',
-        'If you agreed on another phone, backup turns on by itself.',
+        tr('Checking your backup agreement…'),
+        tr('If you agreed on another phone, backup turns on by itself.'),
       ),
       _ when outdated => (
-        "We've updated what backup covers",
-        'Read the points below and tick the box to keep backing up. Until then, nothing '
-            'new goes up and your workouts stay on this phone.',
+        tr('We\'ve updated what backup covers'),
+        tr('Read the points below and tick the box to keep backing up. Until then, nothing new goes up and your workouts stay on this phone.'),
       ),
       ConsentCheck.failed => (
-        'Backup is off',
-        "We couldn't check whether you agreed on another phone. Tick the box below, or try "
-            "again when you're online.",
+        tr('Backup is off'),
+        tr('We couldn\'t check whether you agreed on another phone. Tick the box below, or try again when you\'re online.'),
       ),
-      _ => ('Backup is off', "Tick the box below to back up this phone's workouts to your account."),
+      _ => (tr('Backup is off'), tr('Tick the box below to back up this phone\'s workouts to your account.')),
     };
     return Semantics(
       container: true,
@@ -1292,11 +1283,11 @@ class _ConsentNeeded extends StatelessWidget {
             ),
             if (check == ConsentCheck.failed && onRetry != null)
               Align(
-                alignment: Alignment.centerRight,
+                alignment: AlignmentDirectional.centerEnd,
                 child: TextButton(
                   onPressed: onRetry,
                   style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                  child: const Text('Try again'),
+                  child: Text(tr('Try again')),
                 ),
               ),
           ],
@@ -1310,12 +1301,12 @@ class _ConsentNeeded extends StatelessWidget {
 String _providerLine(AccountUser user) {
   final ways = [
     if (user.usesPassword) 'email',
-    if (user.usesGoogle) 'Google',
-    if (user.usesApple) 'Apple',
+    if (user.usesGoogle) tr('Google'),
+    if (user.usesApple) tr('Apple'),
   ];
-  if (ways.isEmpty) return 'Signed in';
+  if (ways.isEmpty) return tr('Signed in');
   final last = ways.removeLast();
-  return 'Signed in with ${ways.isEmpty ? last : '${ways.join(', ')} and $last'}';
+  return tr('Signed in with {0}', [ways.isEmpty ? last : '${ways.join(', ')} and $last']);
 }
 
 /// "Erasing your cloud backup…", with the running count.
@@ -1334,8 +1325,8 @@ class _Erasing extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           Text(
             count == 0
-                ? 'Erasing your cloud backup…'
-                : 'Erasing your cloud backup… ${NumberFormat.decimalPattern().format(count)} items',
+                ? tr('Erasing your cloud backup…')
+                : tr('Erasing your cloud backup… {0} items', [NumberFormat.decimalPattern().format(count)]),
             textAlign: TextAlign.center,
             style: TextStyle(color: context.palette.textSecondary),
           ),
@@ -1362,7 +1353,7 @@ class _PendingErase extends StatelessWidget {
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Text(
-                "Backup is off, but the cloud copy isn't erased yet.",
+                tr('Backup is off, but the cloud copy isn\'t erased yet.'),
                 style: TextStyle(color: p.textPrimary, height: 1.35),
               ),
             ),
@@ -1372,7 +1363,7 @@ class _PendingErase extends StatelessWidget {
                 foregroundColor: p.dangerText,
                 minimumSize: const Size(48, 48),
               ),
-              child: const Text('Erase now'),
+              child: Text(tr('Erase now')),
             ),
           ],
         ),
@@ -1403,8 +1394,7 @@ class _DeletePendingPanel extends StatelessWidget {
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: Text(
-                    'Your cloud backup was erased, but your account still exists. Finish '
-                    'deleting it, or keep it and back up this phone again.',
+                    tr('Your cloud backup was erased, but your account still exists. Finish deleting it, or keep it and back up this phone again.'),
                     style: TextStyle(color: p.textPrimary, height: 1.35),
                   ),
                 ),
@@ -1419,7 +1409,7 @@ class _DeletePendingPanel extends StatelessWidget {
                 TextButton(
                   onPressed: onKeep,
                   style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                  child: const Text('Keep my account'),
+                  child: Text(tr('Keep my account')),
                 ),
                 TextButton(
                   onPressed: onFinish,
@@ -1427,8 +1417,8 @@ class _DeletePendingPanel extends StatelessWidget {
                     foregroundColor: p.dangerText,
                     minimumSize: const Size(48, 48),
                   ),
-                  child: const Text(
-                    'Finish deleting',
+                  child: Text(
+                    tr('Finish deleting'),
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
@@ -1501,30 +1491,29 @@ class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Delete account?', style: t.titleLarge),
+          Text(tr('Delete account?'), style: t.titleLarge),
           const SizedBox(height: AppSpacing.lg),
           point(
             Icons.cloud_off_rounded,
-            "Your account and its cloud backup are erased for good. This can't be undone.",
+            tr('Your account and its cloud backup are erased for good. This can\'t be undone.'),
           ),
           point(
             Icons.phone_android_rounded,
             _eraseLocal
-                ? 'Workouts on this phone are removed too, once the account is gone.'
-                : 'Workouts on this phone stay, and the app keeps working offline.',
+                ? tr('Workouts on this phone are removed too, once the account is gone.')
+                : tr('Workouts on this phone stay, and the app keeps working offline.'),
           ),
           point(
             Icons.receipt_long_outlined,
-            "Deleting doesn't cancel a subscription bought in Google Play or the App "
-            'Store. Cancel it there.',
+            tr('Deleting doesn\'t cancel a subscription bought in Google Play or the App Store. Cancel it there.'),
           ),
           Align(
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
               onPressed: widget.onManageSubscription,
               style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
               icon: const Icon(Icons.open_in_new_rounded, size: 18),
-              label: const Text('Manage subscription'),
+              label: Text(tr('Manage subscription')),
             ),
           ),
           if (widget.canEraseLocal)
@@ -1535,9 +1524,9 @@ class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
                 activeTrackColor: p.danger,
                 value: _eraseLocal,
                 onChanged: (v) => setState(() => _eraseLocal = v),
-                title: const Text('Also erase workouts from this phone'),
+                title: Text(tr('Also erase workouts from this phone')),
                 subtitle: Text(
-                  'Off: they stay here and keep working offline.',
+                  tr('Off: they stay here and keep working offline.'),
                   style: TextStyle(color: p.textSecondary, fontSize: 13),
                 ),
               ),
@@ -1551,13 +1540,13 @@ class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
             textInputAction: TextInputAction.done,
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => _confirm(),
-            decoration: const InputDecoration(
-              labelText: 'Type ${_DeleteAccountSheet.word} to confirm',
+            decoration: InputDecoration(
+              labelText: tr('Type {0} to confirm', [_DeleteAccountSheet.word]),
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
           GlassButton(
-            label: 'Delete account',
+            label: tr('Delete account'),
             icon: Icons.delete_forever_rounded,
             color: p.dangerText,
             expand: true,
@@ -1566,7 +1555,7 @@ class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
           const SizedBox(height: AppSpacing.sm),
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text('Cancel', style: TextStyle(color: p.textSecondary)),
+            child: Text(tr('Cancel'), style: TextStyle(color: p.textSecondary)),
           ),
         ],
       ),
@@ -1602,7 +1591,7 @@ class _ConfirmPasswordDialogState extends State<_ConfirmPasswordDialog> {
   Widget build(BuildContext context) {
     final p = context.palette;
     return AlertDialog(
-      title: const Text("Confirm it's you"),
+      title: Text(tr('Confirm it\'s you')),
       content: Form(
         key: _form,
         child: Column(
@@ -1610,7 +1599,7 @@ class _ConfirmPasswordDialogState extends State<_ConfirmPasswordDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Enter the password for ${widget.email} to delete the account.',
+              tr('Enter the password for {0} to delete the account.', [widget.email]),
               style: TextStyle(color: p.textSecondary),
             ),
             const SizedBox(height: AppSpacing.md),
@@ -1624,14 +1613,14 @@ class _ConfirmPasswordDialogState extends State<_ConfirmPasswordDialog> {
               textInputAction: TextInputAction.done,
               onFieldSubmitted: (_) => _confirm(),
               decoration: InputDecoration(
-                labelText: 'Password',
+                labelText: tr('Password'),
                 suffixIcon: IconButton(
-                  tooltip: _obscure ? 'Show password' : 'Hide password',
+                  tooltip: _obscure ? tr('Show password') : tr('Hide password'),
                   icon: Icon(_obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
                   onPressed: () => setState(() => _obscure = !_obscure),
                 ),
               ),
-              validator: (v) => (v == null || v.isEmpty) ? 'Password is required' : null,
+              validator: (v) => (v == null || v.isEmpty) ? tr('Password is required') : null,
             ),
           ],
         ),
@@ -1639,9 +1628,9 @@ class _ConfirmPasswordDialogState extends State<_ConfirmPasswordDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: Text('Cancel', style: TextStyle(color: p.textSecondary)),
+          child: Text(tr('Cancel'), style: TextStyle(color: p.textSecondary)),
         ),
-        TextButton(onPressed: _confirm, child: const Text('Confirm')),
+        TextButton(onPressed: _confirm, child: Text(tr('Confirm'))),
       ],
     );
   }
@@ -1709,8 +1698,8 @@ class _SignOutSheetState extends State<_SignOutSheet> {
                 foregroundColor: p.dangerText,
                 minimumSize: const Size(48, 48),
               ),
-              child: const Text(
-                'Sign out and remove workouts from this phone',
+              child: Text(
+                tr('Sign out and remove workouts from this phone'),
                 textAlign: TextAlign.center,
                 style: TextStyle(fontWeight: FontWeight.w600),
               ),
@@ -1721,24 +1710,21 @@ class _SignOutSheetState extends State<_SignOutSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                "${plural(check.pending, 'change')} ${check.pending == 1 ? "hasn't" : "haven't"} "
-                'backed up yet, so the workouts on this phone can\'t be removed until '
-                '${check.pending == 1 ? 'it has' : 'they have'}.',
+                tr('{0} {1} backed up yet, so the workouts on this phone can\'t be removed until {2}.', [plural(check.pending, 'change'), check.pending == 1 ? "hasn't" : "haven't", check.pending == 1 ? 'it has' : 'they have']),
                 style: TextStyle(color: p.textSecondary, height: 1.35),
               ),
               Align(
-                alignment: Alignment.centerRight,
+                alignment: AlignmentDirectional.centerEnd,
                 child: TextButton(
                   onPressed: _backingUp ? null : _backUpNow,
                   style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                  child: Text(_backingUp ? 'Backing up…' : 'Back up now'),
+                  child: Text(_backingUp ? tr('Backing up…') : tr('Back up now')),
                 ),
               ),
             ],
           )
         : Text(
-            "Body measurements on this phone aren't in your backup (their switch is off), so "
-            "the workouts on this phone can't be removed.",
+            tr('Body measurements on this phone aren\'t in your backup (their switch is off), so the workouts on this phone can\'t be removed.'),
             style: TextStyle(color: p.textSecondary, height: 1.35),
           );
     return SingleChildScrollView(
@@ -1746,15 +1732,15 @@ class _SignOutSheetState extends State<_SignOutSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Sign out?', style: t.titleLarge),
+          Text(tr('Sign out?'), style: t.titleLarge),
           const SizedBox(height: AppSpacing.md),
-          const Text(
-            'Your workouts stay on this phone, and backup pauses until you sign in again.',
+          Text(
+            tr('Your workouts stay on this phone, and backup pauses until you sign in again.'),
             style: TextStyle(height: 1.35),
           ),
           const SizedBox(height: AppSpacing.xl),
           PrimaryButton(
-            label: 'Sign out',
+            label: tr('Sign out'),
             icon: Icons.logout_rounded,
             onPressed: () => Navigator.pop(context, _SignOutChoice.keep),
           ),
@@ -1763,7 +1749,7 @@ class _SignOutSheetState extends State<_SignOutSheet> {
             removal,
             if (check!.allowed)
               Text(
-                'They are safe in your account. Progress photos and favourites stay here.',
+                tr('They are safe in your account. Progress photos and favourites stay here.'),
                 textAlign: TextAlign.center,
                 style: TextStyle(color: p.textSecondary, fontSize: 13),
               ),
@@ -1773,7 +1759,7 @@ class _SignOutSheetState extends State<_SignOutSheet> {
             child: TextButton(
               onPressed: () => Navigator.pop(context),
               style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-              child: Text('Cancel', style: TextStyle(color: p.textSecondary)),
+              child: Text(tr('Cancel'), style: TextStyle(color: p.textSecondary)),
             ),
           ),
         ],

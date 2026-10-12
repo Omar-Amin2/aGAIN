@@ -11,6 +11,7 @@ import '../services/opened_files.dart';
 import '../services/routine_share.dart';
 import '../state/live_workout.dart';
 import 'routine_share_sheets.dart';
+import '../l10n/l10n.dart';
 
 /// Opens what another app hands over ([OpenedFiles], P7): a shared routine
 /// in "Add a shared routine", which shows it before anything is added; a
@@ -70,10 +71,10 @@ class _OpenedFileHandlerState extends State<OpenedFileHandler> {
     if (files == null || !mounted) return;
     switch (file.error) {
       case OpenedFileError.tooLarge:
-        _say('${file.name} is too big to open.');
+        _say(tr('{0} is too big to open.', [file.name]));
         return;
       case OpenedFileError.unreadable:
-        _say('Couldn\'t open ${file.name}. Save it to Files, then try again.');
+        _say(tr('Couldn\'t open {0}. Save it to Files, then try again.', [file.name]));
         return;
       case null:
     }
@@ -89,16 +90,15 @@ class _OpenedFileHandlerState extends State<OpenedFileHandler> {
         await files.discard(file);
         if (mounted) {
           _say(tooBig
-              ? '${file.name} is too big to open.'
-              : '${AppInfo.name} opens shared routines (${SharedRoutine.extension}) and '
-                  'backups (${BackupFormat.extension}). ${file.name} is neither.');
+              ? tr('{0} is too big to open.', [file.name])
+              : tr('{0} opens shared routines ({1}) and backups ({2}). {3} is neither.', [AppInfo.name, SharedRoutine.extension, BackupFormat.extension, file.name]));
         }
         return;
       }
       doc = await files.read(file);
     } catch (e) {
       debugPrint('Opened file: $e');
-      if (mounted) _say('Couldn\'t open ${file.name}. Save it to Files, then try again.');
+      if (mounted) _say(tr('Couldn\'t open {0}. Save it to Files, then try again.', [file.name]));
       return;
     }
     if (!mounted) return;
@@ -119,8 +119,8 @@ class _OpenedFileHandlerState extends State<OpenedFileHandler> {
       if (announce) {
         final inWorkout = context.read<LiveWorkout?>()?.onScreen ?? false;
         _say(inWorkout
-            ? 'The backup opens once you finish or minimise this workout.'
-            : 'The backup opens when you go back.');
+            ? tr('The backup opens once you finish or minimise this workout.')
+            : tr('The backup opens when you go back.'));
       }
       return;
     }

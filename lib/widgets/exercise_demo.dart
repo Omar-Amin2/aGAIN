@@ -10,6 +10,7 @@ import '../services/demo_service.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import 'glass.dart';
+import '../l10n/l10n.dart';
 
 /// Whether [e] has a demo to play ([ExerciseDemo]): a licensed pack's
 /// animation or video, or the dataset's frames ([DemoService.mediaFor]).
@@ -146,14 +147,14 @@ class _ExerciseDemoState extends State<ExerciseDemo> {
     });
   }
 
-  String get _label => '${widget.exercise.name} demo';
+  String get _label => '${widget.exercise.displayName} demo';
 
   String _frameLabel(int i, int count) {
-    final name = widget.exercise.name;
+    final name = widget.exercise.displayName;
     if (count == 1) return _label;
-    if (i == 0) return '$name, start position';
-    if (i == count - 1) return '$name, end position';
-    return '$name, step ${i + 1} of $count';
+    if (i == 0) return tr('{0}, start position', [name]);
+    if (i == count - 1) return tr('{0}, end position', [name]);
+    return tr('{0}, step {1} of {2}', [name, i + 1, count]);
   }
 
   @override
@@ -323,7 +324,7 @@ class _Playable extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
         button: true,
-        label: paused ? 'Play demo' : 'Pause demo',
+        label: paused ? tr('Play demo') : tr('Pause demo'),
         child: GestureDetector(
           onTap: onToggle,
           child: Stack(
@@ -475,7 +476,7 @@ class _VideoPlayerBoxState extends State<_VideoPlayerBox> {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.lg),
-          child: Text('This demo couldn\'t play.',
+          child: Text(tr('This demo couldn\'t play.'),
               textAlign: TextAlign.center, style: TextStyle(color: p.textSecondary)),
         ),
       );
@@ -555,12 +556,11 @@ class _Offline extends StatelessWidget {
           Icon(Icons.cloud_off_rounded, color: p.textTertiary, size: 32),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            'Connect to the internet once to download this demo. '
-            'It stays on your phone after that.',
+            tr('Connect to the internet once to download this demo. It stays on your phone after that.'),
             textAlign: TextAlign.center,
             style: TextStyle(color: p.textSecondary),
           ),
-          TextButton(onPressed: onRetry, child: const Text('Try again')),
+          TextButton(onPressed: onRetry, child: Text(tr('Try again'))),
         ],
       ),
     );
@@ -589,7 +589,7 @@ class _HowTo extends StatelessWidget {
         child: ExpansionTile(
           initiallyExpanded: initiallyExpanded,
           title: Text(
-            'How to do it · ${steps.length} ${steps.length == 1 ? 'step' : 'steps'}',
+            tr('How to do it · {0} {1}', [steps.length, steps.length == 1 ? 'step' : 'steps']),
             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
           ),
           expandedCrossAxisAlignment: CrossAxisAlignment.stretch,

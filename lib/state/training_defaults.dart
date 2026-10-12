@@ -10,6 +10,7 @@ import '../models/workout_session.dart';
 import '../services/prefill_policy.dart';
 import '../utils/units.dart';
 import 'training_profile.dart';
+import '../l10n/l10n.dart';
 
 /// What an exercise added to a routine starts with (roadmap §4.4): its
 /// working sets, reps (or rep range), target RPE and weight.
@@ -56,7 +57,7 @@ class NewItemDefaults {
       return '$sets × ${[distance, time].where((t) => t.isNotEmpty).join(' · ')}';
     }
     final count = repsMax == null ? '$reps' : '$reps–$repsMax';
-    final rpe = targetRpe == null ? '' : ' @ RPE ${formatNumber(targetRpe!)}';
+    final rpe = targetRpe == null ? '' : tr(' @ RPE {0}', [formatNumber(targetRpe!)]);
     return '$sets × $count$rpe';
   }
 

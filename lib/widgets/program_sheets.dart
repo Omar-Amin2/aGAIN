@@ -24,6 +24,7 @@ import 'common.dart';
 import 'number_entry.dart';
 import 'rename_sheet.dart';
 import 'undo_snack.dart';
+import '../l10n/l10n.dart';
 
 /// What a button that opens the starter plans ([choosePlan]) says,
 /// wherever it is: Home, the Routines page's Programs, the program editor
@@ -92,11 +93,11 @@ Future<InstalledProgram?> startPlan(BuildContext context, ProgramTemplate templa
   );
   try {
     final installed = await installer.install(template, unit, trainingMaxes: maxes);
-    snack('${template.name} is in your routines. Up next: ${installed.first.name}.');
+    snack(tr('{0} is in your routines. Up next: {1}.', [template.name, installed.first.name]));
     return installed;
   } catch (e) {
     debugPrint('${template.id} not started: $e');
-    snack("Couldn't start ${template.name}. Try again.");
+    snack(tr('Couldn\'t start {0}. Try again.', [template.name]));
     return null;
   }
 }
@@ -110,21 +111,20 @@ Future<bool> confirmEndProgram(BuildContext context, Program program) async {
   final days = routines.routinesIn(program.id).length;
   final ok = await confirmDialog(
     context,
-    title: 'End ${program.name}?',
-    message: '${days == 1 ? 'Its workout stays' : 'Its $days workouts stay'} in your '
-        "routines, and Up next goes back to your own. Your history doesn't change.",
-    confirmLabel: 'End program',
+    title: tr('End {0}?', [program.name]),
+    message: tr('{0} in your routines, and Up next goes back to your own. Your history doesn\'t change.', [days == 1 ? 'Its workout stays' : 'Its $days workouts stay']),
+    confirmLabel: tr('End program'),
   );
   if (!ok || !context.mounted) return false;
   try {
     await routines.endProgram(program.id);
     showUndoSnack(messenger, '${program.name} ended.',
         undo: () => routines.resumeProgram(program.id),
-        failed: "Couldn't start ${program.name} again. Try again.");
+        failed: tr('Couldn\'t start {0} again. Try again.', [program.name]));
     return true;
   } catch (e) {
     debugPrint('Program ${program.id} not ended: $e');
-    if (context.mounted) showSnack(context, "Couldn't end ${program.name}. Try again.");
+    if (context.mounted) showSnack(context, tr('Couldn\'t end {0}. Try again.', [program.name]));
     return false;
   }
 }
@@ -139,20 +139,19 @@ Future<void> startProgramAgain(BuildContext context, Program program) async {
   if (running != null && running.id != program.id) {
     final ok = await confirmDialog(
       context,
-      title: 'Start ${program.name} again?',
-      message: '${running.name} ends; its workouts stay in your routines. '
-          'Up next follows ${program.name}.',
-      confirmLabel: 'Start again',
+      title: tr('Start {0} again?', [program.name]),
+      message: tr('{0} ends; its workouts stay in your routines. Up next follows {1}.', [running.name, program.name]),
+      confirmLabel: tr('Start again'),
       destructive: false,
     );
     if (!ok || !context.mounted) return;
   }
   try {
     await routines.resumeProgram(program.id);
-    _say(messenger, '${program.name} is your plan again. Up next follows it.');
+    _say(messenger, tr('{0} is your plan again. Up next follows it.', [program.name]));
   } catch (e) {
     debugPrint('Program ${program.id} not started again: $e');
-    _say(messenger, "Couldn't start ${program.name} again. Try again.");
+    _say(messenger, tr('Couldn\'t start {0} again. Try again.', [program.name]));
   }
 }
 
@@ -162,15 +161,15 @@ Future<void> renameProgram(BuildContext context, Program program) async {
   final messenger = ScaffoldMessenger.of(context);
   final name = await showRenameSheet(
     context,
-    title: 'Rename program',
-    label: 'Program name',
+    title: tr('Rename program'),
+    label: tr('Program name'),
     initial: program.name,
     problem: ProgramNames.problem,
     save: (name) => routines.renameProgram(program.id, name),
-    failed: "Couldn't rename the program. Try again.",
+    failed: tr('Couldn\'t rename the program. Try again.'),
     maxLength: ProgramNames.maxLength,
   );
-  if (name != null) _say(messenger, 'Renamed "${program.name}" to "$name".');
+  if (name != null) _say(messenger, tr('Renamed "{0}" to "{1}".', [program.name, name]));
 }
 
 /// A program's ⋯ › Delete program (and the editor's Delete), a starter
@@ -195,18 +194,18 @@ Future<bool> confirmDeleteProgram(BuildContext context, Program program,
     showUndoSnack(
       m,
       withRoutines && count > 0
-          ? 'Deleted ${program.name} and ${count == 1 ? 'its routine' : 'its $count routines'}.'
-          : 'Deleted ${program.name}. Its routines are in ${RoutineSection.mineTitle}.',
+          ? tr('Deleted {0} and {1}.', [program.name, count == 1 ? 'its routine' : 'its $count routines'])
+          : tr('Deleted {0}. Its routines are in {1}.', [program.name, RoutineSection.mineTitle]),
       undo: () async {
         await routines.restore(removed);
         await history.reread(removed.sessions.keys);
       },
-      failed: "Couldn't bring back ${program.name}. Try again.",
+      failed: tr('Couldn\'t bring back {0}. Try again.', [program.name]),
     );
     return true;
   } catch (e) {
     debugPrint('Program ${program.id} not deleted: $e');
-    _say(m, "Couldn't delete ${program.name}. Try again.");
+    _say(m, tr('Couldn\'t delete {0}. Try again.', [program.name]));
     return false;
   }
 }
@@ -240,9 +239,9 @@ class _DeleteProgramSheetState extends State<DeleteProgramSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Delete ${widget.program.name}?', style: Theme.of(context).textTheme.titleLarge),
+          Text(tr('Delete {0}?', [widget.program.name]), style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: AppSpacing.xs),
-          Text('Your workout history stays either way.', style: context.secondaryText),
+          Text(tr('Your workout history stays either way.'), style: context.secondaryText),
           const SizedBox(height: AppSpacing.sm),
           Material(
             type: MaterialType.transparency,
@@ -254,16 +253,15 @@ class _DeleteProgramSheetState extends State<DeleteProgramSheet> {
                   RadioListTile<bool>.adaptive(
                     value: false,
                     contentPadding: EdgeInsets.zero,
-                    title: Text('Keep its routines in ${RoutineSection.mineTitle}'),
+                    title: Text(tr('Keep its routines in {0}', [RoutineSection.mineTitle])),
                     subtitle: Text(n == 0
-                        ? 'It has no routines left.'
-                        : '${n == 1 ? 'Its routine stays' : 'Its $n routines stay'}, '
-                            'to start or edit like any other.'),
+                        ? tr('It has no routines left.')
+                        : tr('{0}, to start or edit like any other.', [n == 1 ? 'Its routine stays' : 'Its $n routines stay'])),
                   ),
                   RadioListTile<bool>.adaptive(
                     value: true,
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Delete its routines too'),
+                    title: Text(tr('Delete its routines too')),
                     subtitle: n == 0
                         ? null
                         : Text(names, maxLines: 2, overflow: TextOverflow.ellipsis),
@@ -274,7 +272,7 @@ class _DeleteProgramSheetState extends State<DeleteProgramSheet> {
           ),
           const SizedBox(height: AppSpacing.lg),
           GlassButton(
-            label: 'Delete program',
+            label: tr('Delete program'),
             icon: Icons.delete_outline_rounded,
             color: p.dangerText,
             expand: true,
@@ -283,7 +281,7 @@ class _DeleteProgramSheetState extends State<DeleteProgramSheet> {
           const SizedBox(height: AppSpacing.xs),
           Center(
             child: AdaptiveTextButton(
-              label: 'Cancel',
+              label: tr('Cancel'),
               onPressed: () => Navigator.of(context).pop(),
             ),
           ),
@@ -324,7 +322,7 @@ class ProgramPreviewSheet extends StatelessWidget {
     final minutes = days.isEmpty ? 0 : (days.first.estimate.inSeconds / 300).round() * 5;
     final facts = [
       plural(days.length, 'workout'),
-      if (minutes > 0) 'about $minutes min each',
+      if (minutes > 0) tr('about {0} min each', [minutes]),
     ].join(' · ');
     return SingleChildScrollView(
       child: Column(
@@ -343,32 +341,32 @@ class ProgramPreviewSheet extends StatelessWidget {
             Text(day.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
             const SizedBox(height: AppSpacing.xs),
             for (final item in day.items)
-              _Line(item.exercise.name, '${item.targetLabel} · ${item.weightLabel(unit)}'),
+              _Line(item.exercise.displayName, '${item.targetLabel} · ${item.weightLabel(unit)}'),
           ],
           if (days.isEmpty) ...[
             const SizedBox(height: AppSpacing.md),
-            Text("This plan's exercises aren't in your library.",
+            Text(tr('This plan\'s exercises aren\'t in your library.'),
                 style: TextStyle(color: p.dangerText)),
           ],
           const SizedBox(height: AppSpacing.lg),
-          const Text('How it progresses', style: TextStyle(fontWeight: FontWeight.w700)),
+          Text(tr('How it progresses'), style: TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: AppSpacing.xs),
           Text(template.howItProgresses, style: context.secondaryText),
           const SizedBox(height: AppSpacing.lg),
           Text(
             already
-                ? "It's your plan now."
+                ? tr('It\'s your plan now.')
                 : [
-                    'Its workouts join your routines and Up next follows them. Yours stay.',
+                    tr('Its workouts join your routines and Up next follows them. Yours stay.'),
                     if (running != null)
-                      '${running.name} ends; its workouts stay in your routines.',
+                      tr('{0} ends; its workouts stay in your routines.', [running.name]),
                   ].join(' '),
             style: context.secondaryText,
           ),
           const SizedBox(height: AppSpacing.lg),
           if (!already && days.isNotEmpty)
             PrimaryButton(
-              label: 'Start plan',
+              label: tr('Start plan'),
               icon: Icons.play_arrow_rounded,
               height: 48,
               onPressed: () => Navigator.of(context).pop(true),
@@ -376,7 +374,7 @@ class ProgramPreviewSheet extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           Center(
             child: AdaptiveTextButton(
-              label: already || days.isEmpty ? 'Close' : 'Cancel',
+              label: already || days.isEmpty ? tr('Close') : tr('Cancel'),
               onPressed: () => Navigator.of(context).pop(false),
             ),
           ),
@@ -406,8 +404,8 @@ class ProgramDetailsSheet extends StatelessWidget {
     final date = DateFormat.yMMMd();
     final archived = current.archivedAt;
     final status = archived == null
-        ? 'Running since ${date.format(current.startedAt)}'
-        : 'Ended ${date.format(archived)}';
+        ? tr('Running since {0}', [date.format(current.startedAt)])
+        : tr('Ended {0}', [date.format(archived)]);
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -421,7 +419,7 @@ class ProgramDetailsSheet extends StatelessWidget {
               [
                 status,
                 plural(days.length, 'workout'),
-                if (current.daysPerWeek case final n?) '${plural(n, 'day')} a week',
+                if (current.daysPerWeek case final n?) tr('{0} a week', [plural(n, 'day')]),
               ].join(' · '),
               style: TextStyle(color: p.accentText, fontWeight: FontWeight.w600)),
           if (template != null) ...[
@@ -429,7 +427,7 @@ class ProgramDetailsSheet extends StatelessWidget {
             Text(template.blurb, style: context.secondaryText),
           ] else if (current.isCustom) ...[
             const SizedBox(height: AppSpacing.sm),
-            Text('Your own program: its routines, in the order you set.',
+            Text(tr('Your own program: its routines, in the order you set.'),
                 style: context.secondaryText),
           ],
           for (final (i, day) in days.indexed) ...[
@@ -439,27 +437,27 @@ class ProgramDetailsSheet extends StatelessWidget {
             const SizedBox(height: AppSpacing.xs),
             for (final item in routines.itemsFor(day.id))
               _Line(
-                library.find(item.exerciseId)?.name ?? 'Unknown exercise',
+                library.find(item.exerciseId)?.displayName ?? tr('Unknown exercise'),
                 '${item.targetSets} × ${item.targetRepsLabel}',
               ),
           ],
           if (template != null) ...[
             const SizedBox(height: AppSpacing.lg),
-            const Text('How it progresses', style: TextStyle(fontWeight: FontWeight.w700)),
+            Text(tr('How it progresses'), style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: AppSpacing.xs),
             Text(template.howItProgresses, style: context.secondaryText),
           ],
           const SizedBox(height: AppSpacing.lg),
           Text(
             archived == null
-                ? 'Up next rotates through these in order. Edit them like any routine.'
-                : 'These are your routines now. Edit, start or delete them like any other.',
+                ? tr('Up next rotates through these in order. Edit them like any routine.')
+                : tr('These are your routines now. Edit, start or delete them like any other.'),
             style: context.secondaryText,
           ),
           const SizedBox(height: AppSpacing.md),
           Center(
             child: AdaptiveTextButton(
-              label: 'Close',
+              label: tr('Close'),
               onPressed: () => Navigator.of(context).pop(),
             ),
           ),
@@ -524,7 +522,7 @@ class _TrainingMaxSheetState extends State<TrainingMaxSheet> {
     final now = _maxes[id];
     final value = await showNumberEntry(
       context,
-      title: '$name training max',
+      title: tr('{0} training max', [name]),
       initial: now == null ? 0 : unit.fromKg(now),
       kind: NumberKind.decimal,
       min: unit.step,
@@ -545,11 +543,10 @@ class _TrainingMaxSheetState extends State<TrainingMaxSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Your training maxes', style: Theme.of(context).textTheme.titleLarge),
+          Text(tr('Your training maxes'), style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
           Text(
-            "${widget.template.name}'s weights are percentages of these: about 90% of the most "
-            'you can lift once. Start light; you can change them in each routine.',
+            tr('{0}\'s weights are percentages of these: about 90% of the most you can lift once. Start light; you can change them in each routine.', [widget.template.name]),
             style: TextStyle(color: p.textSecondary),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -559,21 +556,21 @@ class _TrainingMaxSheetState extends State<TrainingMaxSheet> {
               child: ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
                 minTileHeight: 56,
-                title: Text(library.find(id)?.name ?? id,
+                title: Text(library.find(id)?.displayName ?? id,
                     style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600)),
                 subtitle: widget.suggested.containsKey(id) && _maxes[id] == widget.suggested[id]
-                    ? Text('From your history', style: TextStyle(color: p.textSecondary))
+                    ? Text(tr('From your history'), style: TextStyle(color: p.textSecondary))
                     : null,
                 trailing: Text(
-                  _maxes[id] == null ? 'Set' : widget.unit.format(_maxes[id]!),
+                  _maxes[id] == null ? tr('Set') : widget.unit.format(_maxes[id]!),
                   style: TextStyle(color: p.accentText, fontWeight: FontWeight.w700, fontSize: 16),
                 ),
-                onTap: () => _edit(id, library.find(id)?.name ?? id),
+                onTap: () => _edit(id, library.find(id)?.displayName ?? id),
               ),
             ),
           const SizedBox(height: AppSpacing.lg),
           PrimaryButton(
-            label: ready ? 'Start ${widget.template.name}' : 'Set every training max',
+            label: ready ? tr('Start {0}', [widget.template.name]) : tr('Set every training max'),
             onPressed: ready ? () => Navigator.pop(context, Map<String, double>.of(_maxes)) : null,
           ),
         ],

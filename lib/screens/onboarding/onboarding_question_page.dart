@@ -10,6 +10,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/barbell.dart';
 import '../../widgets/buttons.dart';
 import 'onboarding_frame.dart';
+import '../../l10n/l10n.dart';
 
 /// One onboarding question (`'/onboarding/question'`), drawn from
 /// [onboardingQuestions]. Its arguments are `{'index': int, 'answers':
@@ -104,7 +105,7 @@ class _OnboardingQuestionPageState extends State<OnboardingQuestionPage> {
                 AppSpacing.gutter,
                 AppSpacing.lg,
               ),
-              child: PrimaryButton(label: 'Continue', onPressed: _next),
+              child: PrimaryButton(label: tr('Continue'), onPressed: _next),
             )
           : null,
       children: [
@@ -274,7 +275,7 @@ class _DayChips extends StatelessWidget {
             ...options.map(
               (o) => Semantics(
                 inMutuallyExclusiveGroup: true,
-                label: '${o['label']} days a week',
+                label: tr('{0} days a week', [o['label']]),
                 excludeSemantics: true,
                 checked: picked == o['value'],
                 selected: picked == o['value'],
@@ -298,7 +299,7 @@ class _DayChips extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.sm),
-        Text('days a week', textAlign: TextAlign.center, style: context.secondaryText),
+        Text(tr('days a week'), textAlign: TextAlign.center, style: context.secondaryText),
       ],
     );
   }

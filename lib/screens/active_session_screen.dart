@@ -44,6 +44,7 @@ import '../widgets/volume_context.dart';
 import '../widgets/workout_notes.dart';
 import 'exercise_library_screen.dart';
 import 'workout_summary_screen.dart';
+import '../l10n/l10n.dart';
 
 /// Screen 7: log sets against a routine (or freeform) with a rest timer.
 ///
@@ -199,7 +200,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     HapticFeedback.heavyImpact();
     final view = View.maybeOf(context);
     if (view != null) {
-      SemanticsService.sendAnnouncement(view, '${run.card.exercise.name}: target time reached', TextDirection.ltr);
+      SemanticsService.sendAnnouncement(view, tr('{0}: target time reached', [run.card.exercise.displayName]), TextDirection.ltr);
     }
   }
 
@@ -249,7 +250,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     if (_closing) return;
     final gap = _c.excludeTimeAway();
     if (gap == null || !mounted) return;
-    showSnack(context, 'Paused while you were away · ${formatWorkoutLength(gap.inSeconds)}');
+    showSnack(context, tr('Paused while you were away · {0}', [formatWorkoutLength(gap.inSeconds)]));
   }
 
   /// Settings changed: the rest follows the alert and lock-screen switches
@@ -422,7 +423,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
       _rest,
       decision: timersOn ? _c.previewRest(focus) : null,
       seconds: timersOn ? focus.restSeconds : RestLimits.fallback,
-      exercise: focus.exercise.name,
+      exercise: focus.exercise.displayName,
       next: _c.nextUpLabel(_settings.unit),
       completable: _c.nextUpLoggable,
       subject: focus,
@@ -442,8 +443,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     final unit = context.read<SettingsController>().unit;
     final missed = _c.plannedSetsNotLogged;
     final totals =
-        '${plural(_c.totalSets, 'set')}, ${formatCompact(unit.fromKg(_c.totalVolume))} ${unit.label} lifted in total.';
-    final message = missed == 0 ? totals : '${plural(missed, 'planned set')} not logged.\n$totals';
+        tr('{0}, {1} {2} lifted in total.', [plural(_c.totalSets, 'set'), formatCompact(unit.fromKg(_c.totalVolume)), unit.label]);
+    final message = missed == 0 ? totals : tr('{0} not logged.\n{1}', [plural(missed, 'planned set'), totals]);
     // A past workout (H19) was typed in after the fact: it asks how long
     // it took, offering what its sets and rests suggest.
     if (_c.loggedFor != null) {
@@ -459,9 +460,9 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     }
     final ok = await confirmDialog(
       context,
-      title: 'Finish workout?',
+      title: tr('Finish workout?'),
       message: message,
-      confirmLabel: 'Finish',
+      confirmLabel: tr('Finish'),
       destructive: false,
     );
     if (!ok) return;
@@ -475,9 +476,9 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     if (_c.hasEntries) {
       final ok = await confirmDialog(
         context,
-        title: 'Discard this workout?',
-        message: 'All sets logged in this session will be deleted.',
-        confirmLabel: 'Discard',
+        title: tr('Discard this workout?'),
+        message: tr('All sets logged in this session will be deleted.'),
+        confirmLabel: tr('Discard'),
       );
       if (!ok || !mounted) return;
     }
@@ -556,8 +557,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
         showSnack(
           context,
           save
-              ? 'Couldn\'t save. Your sets are safe, try again.'
-              : 'Couldn\'t discard the workout. Please try again.',
+              ? tr('Couldn\'t save. Your sets are safe, try again.')
+              : tr('Couldn\'t discard the workout. Please try again.'),
         );
       }
       return;
@@ -664,7 +665,7 @@ String workoutTitle(ActiveSessionController c) => workoutTitleFor(c.title, logge
 /// [workoutTitle] for a workout not in memory: [title], or "Workout on
 /// Oct 3" for one [loggedFor] a past day (its saved tables say so).
 String workoutTitleFor(String title, {DateTime? loggedFor}) =>
-    loggedFor == null ? title : 'Workout on ${DateFormat.MMMd().format(loggedFor)}';
+    loggedFor == null ? title : tr('Workout on {0}', [DateFormat.MMMd().format(loggedFor)]);
 
 class _Header extends StatelessWidget {
   const _Header({
@@ -713,7 +714,7 @@ class _Header extends StatelessWidget {
       return w;
     }
 
-    final finish = measure('Finish', const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)) + 32;
+    final finish = measure(tr('Finish'), const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)) + 32;
     // The icon, its gap, the longest time, the gap before the totals.
     final durationLine = 14 + 4 + measure('0:00:00', const TextStyle(fontSize: 13)) + AppSpacing.sm;
     final buttons = 3 * GlassIconButton.minTarget + AppSpacing.sm + 2 * AppSpacing.xs;
@@ -734,7 +735,7 @@ class _Header extends StatelessWidget {
         children: [
           GlassIconButton(
             icon: Icons.keyboard_arrow_down_rounded,
-            tooltip: 'Minimise workout',
+            tooltip: tr('Minimise workout'),
             onPressed: onMinimise,
           ),
           const SizedBox(width: AppSpacing.sm),
@@ -751,7 +752,7 @@ class _Header extends StatelessWidget {
             GlassIconButton(
               key: ActiveSessionScreen.addHeaderKey,
               icon: Icons.add_rounded,
-              tooltip: 'Add exercise',
+              tooltip: tr('Add exercise'),
               onPressed: onAddExercise,
             ),
             const SizedBox(width: AppSpacing.xs),
@@ -759,7 +760,7 @@ class _Header extends StatelessWidget {
           // Manual rest; while resting, the panel above the dock runs it.
           GlassIconButton(
             icon: Icons.hourglass_bottom_rounded,
-            tooltip: 'Start rest',
+            tooltip: tr('Start rest'),
             onPressed: resting ? null : onStartRest,
           ),
           const SizedBox(width: AppSpacing.xs),
@@ -773,7 +774,7 @@ class _Header extends StatelessWidget {
     return Stack(
       children: [
         row,
-        const Positioned(left: 0, right: 0, bottom: 0, child: RestProgressLine(key: RestProgressLine.headerKey)),
+        const PositionedDirectional(start: 0, end: 0, bottom: 0, child: RestProgressLine(key: RestProgressLine.headerKey)),
       ],
     );
   }
@@ -807,7 +808,7 @@ class _FinishButton extends StatelessWidget {
                 child: CircularProgressIndicator.adaptive(
                     strokeWidth: 2.4, valueColor: AlwaysStoppedAnimation(p.textPrimary)),
               )
-            : const Text('Finish', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+            : Text(tr('Finish'), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
       ),
     );
   }
@@ -843,8 +844,8 @@ class _DurationButton extends StatelessWidget {
         final s = seconds();
         return Semantics(
           button: true,
-          label: '$title. Duration ${spokenDuration(s)}${paused ? ', paused' : ''}. $totals',
-          onTapHint: 'Duration and pause',
+          label: tr('{0}. Duration {1}{2}. {3}', [title, spokenDuration(s), paused ? ', paused' : '', totals]),
+          onTapHint: tr('Duration and pause'),
           onTap: onTap,
           excludeSemantics: true,
           child: InkWell(
@@ -962,9 +963,9 @@ class _BottomBar extends StatelessWidget {
           ),
           // The panel's progress line (H7), over the glass's top edge.
           if (state == RestBarState.running && !compact)
-            const Positioned(
-              left: 0,
-              right: 0,
+            const PositionedDirectional(
+              start: 0,
+              end: 0,
               top: 0,
               child: RestProgressLine(key: RestTimerBar.edgeLineKey, thickness: RestTimerBar.edgeLineHeight),
             ),
@@ -1048,7 +1049,7 @@ class _ExerciseListState extends State<_ExerciseList> {
   }
 
   /// The moving lines' "1 of 3 sets logged".
-  static String _detail(SessionExercise e) => '${e.groups.length} of ${plural(e.rowCount, 'set')} logged';
+  static String _detail(SessionExercise e) => tr('{0} of {1} logged', [e.groups.length, plural(e.rowCount, 'set')]);
 
   @override
   Widget build(BuildContext context) {
@@ -1114,13 +1115,12 @@ class _ExerciseListState extends State<_ExerciseList> {
         if (c.exercises.isEmpty)
           EmptyState(
             icon: c.loggedFor == null ? Icons.bolt_rounded : Icons.event_available_rounded,
-            title: c.loggedFor == null ? 'Freeform workout' : 'Past workout',
+            title: c.loggedFor == null ? tr('Freeform workout') : tr('Past workout'),
             message: switch (c.loggedFor) {
-              null => 'Add the exercises you\'re doing as you go.',
-              final day => 'Add the exercises you did. It\'s saved on '
-                  '${DateFormat.MMMMEEEEd().format(day)} when you finish.',
+              null => tr('Add the exercises you\'re doing as you go.'),
+              final day => tr('Add the exercises you did. It\'s saved on {0} when you finish.', [DateFormat.MMMMEEEEd().format(day)]),
             },
-            actionLabel: 'Add exercise',
+            actionLabel: tr('Add exercise'),
             onAction: widget.onAddExercise,
           )
         else ...[
@@ -1179,7 +1179,7 @@ class _TopAddExercise extends StatelessWidget {
         ),
         onPressed: onPressed,
         icon: const Icon(Icons.add_rounded, size: 20),
-        label: const Text('Add exercise', style: TextStyle(fontWeight: FontWeight.w700)),
+        label: Text(tr('Add exercise'), style: TextStyle(fontWeight: FontWeight.w700)),
       ),
     );
   }
@@ -1224,7 +1224,7 @@ class _AddExerciseButton extends StatelessWidget {
     final p = context.palette;
     return GlassButton(
       key: ActiveSessionScreen.addEndKey,
-      label: 'Add exercise',
+      label: tr('Add exercise'),
       icon: Icons.add_rounded,
       color: p.accentText,
       expand: true,

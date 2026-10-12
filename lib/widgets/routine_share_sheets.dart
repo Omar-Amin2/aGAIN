@@ -22,6 +22,7 @@ import '../theme/app_theme.dart';
 import '../utils/units.dart';
 import 'buttons.dart';
 import 'common.dart';
+import '../l10n/l10n.dart';
 
 /// Routine ⋯ › Share: the routine as a message or a `.wtroutine` file
 /// ([SharedRoutine]), without the lifter's weights unless they include
@@ -83,7 +84,7 @@ class _ShareRoutineSheetState extends State<_ShareRoutineSheet> {
       if (mounted && outcome != ShareOutcome.dismissed) _done = done;
     } catch (e) {
       debugPrint('Routine share: $e');
-      if (mounted) _error = 'Couldn\'t share the routine. Try again.';
+      if (mounted) _error = tr('Couldn\'t share the routine. Try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -113,7 +114,7 @@ class _ShareRoutineSheetState extends State<_ShareRoutineSheet> {
     return _run(() async {
       await Clipboard.setData(ClipboardData(text: text));
       return null;
-    }, 'Copied. Paste it into a message.');
+    }, tr('Copied. Paste it into a message.'));
   }
 
   @override
@@ -128,11 +129,10 @@ class _ShareRoutineSheetState extends State<_ShareRoutineSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Share ${widget.routine.name}', style: Theme.of(context).textTheme.titleLarge),
+            Text(tr('Share {0}', [widget.routine.name]), style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
             Text(
-              'Send it as a message or a file. The person who gets it adds it in '
-              '${AppInfo.name} from Settings › Data › Add a shared routine.',
+              tr('Send it as a message or a file. The person who gets it adds it in {0} from Settings › Data › Add a shared routine.', [AppInfo.name]),
               style: context.secondaryText,
             ),
             const SizedBox(height: AppSpacing.md),
@@ -144,9 +144,9 @@ class _ShareRoutineSheetState extends State<_ShareRoutineSheet> {
             const SizedBox(height: AppSpacing.sm),
             SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Include my weights'),
+              title: Text(tr('Include my weights')),
               subtitle: Text(
-                  _weights ? 'They start from your weights.' : 'They fill in their own weights.',
+                  _weights ? tr('They start from your weights.') : tr('They fill in their own weights.'),
                   style: TextStyle(color: p.textSecondary, fontSize: 13)),
               value: _weights,
               onChanged: _busy ? null : (v) => setState(() => _weights = v),
@@ -165,7 +165,7 @@ class _ShareRoutineSheetState extends State<_ShareRoutineSheet> {
             const SizedBox(height: AppSpacing.lg),
             PrimaryButton(
               key: _button,
-              label: 'Share as a message',
+              label: tr('Share as a message'),
               icon: Icons.ios_share_rounded,
               loading: _busy,
               onPressed: _busy || shared.exercises.isEmpty ? null : _shareText,
@@ -175,7 +175,7 @@ class _ShareRoutineSheetState extends State<_ShareRoutineSheet> {
               children: [
                 Expanded(
                   child: GlassButton(
-                    label: 'As a file',
+                    label: tr('As a file'),
                     icon: Icons.insert_drive_file_outlined,
                     expand: true,
                     onPressed: _busy || shared.exercises.isEmpty ? null : _shareFile,
@@ -184,7 +184,7 @@ class _ShareRoutineSheetState extends State<_ShareRoutineSheet> {
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: GlassButton(
-                    label: 'Copy',
+                    label: tr('Copy'),
                     icon: Icons.copy_rounded,
                     expand: true,
                     onPressed: _busy || shared.exercises.isEmpty ? null : _copy,
@@ -250,7 +250,7 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
       if (mounted && outcome != ShareOutcome.dismissed) _done = done;
     } catch (e) {
       debugPrint('Folder share: $e');
-      if (mounted) _error = 'Couldn\'t share the folder. Try again.';
+      if (mounted) _error = tr('Couldn\'t share the folder. Try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -282,7 +282,7 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
     return _run(() async {
       await Clipboard.setData(ClipboardData(text: text));
       return null;
-    }, 'Copied. Paste it into a message.');
+    }, tr('Copied. Paste it into a message.'));
   }
 
   @override
@@ -306,15 +306,13 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Share ${widget.folder}',
+            Text(tr('Share {0}', [widget.folder]),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
             Text(
-              'Send its routines as one message or as files. The person who gets them adds '
-              'them in ${AppInfo.name} from Settings › Data › Add a shared routine, into a '
-              'folder called ${widget.folder}.',
+              tr('Send its routines as one message or as files. The person who gets them adds them in {0} from Settings › Data › Add a shared routine, into a folder called {1}.', [AppInfo.name, widget.folder]),
               style: context.secondaryText,
             ),
             const SizedBox(height: AppSpacing.md),
@@ -327,15 +325,15 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
             if (empty.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.xs),
-                child: Text('Left out, with no exercises: ${empty.join(', ')}.',
+                child: Text(tr('Left out, with no exercises: {0}.', [empty.join(', ')]),
                     style: TextStyle(color: p.textSecondary, fontSize: 13)),
               ),
             const SizedBox(height: AppSpacing.sm),
             SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
-              title: const Text('Include my weights'),
+              title: Text(tr('Include my weights')),
               subtitle: Text(
-                  _weights ? 'They start from your weights.' : 'They fill in their own weights.',
+                  _weights ? tr('They start from your weights.') : tr('They fill in their own weights.'),
                   style: TextStyle(color: p.textSecondary, fontSize: 13)),
               value: _weights,
               onChanged: _busy ? null : (v) => setState(() => _weights = v),
@@ -354,7 +352,7 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
             const SizedBox(height: AppSpacing.lg),
             PrimaryButton(
               key: _button,
-              label: 'Share as a message',
+              label: tr('Share as a message'),
               icon: Icons.ios_share_rounded,
               loading: _busy,
               onPressed: none ? null : _shareText,
@@ -364,7 +362,7 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
               children: [
                 Expanded(
                   child: GlassButton(
-                    label: 'As files',
+                    label: tr('As files'),
                     icon: Icons.insert_drive_file_outlined,
                     expand: true,
                     onPressed: none ? null : _shareFiles,
@@ -373,7 +371,7 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: GlassButton(
-                    label: 'Copy',
+                    label: tr('Copy'),
                     icon: Icons.copy_rounded,
                     expand: true,
                     onPressed: none ? null : _copy,
@@ -391,8 +389,8 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
 /// "3 exercises · 1 new exercise to add · with weights".
 String _summary(RoutineShareImport plan) => [
       plural(plan.exercises.length, 'exercise'),
-      if (plan.newExercises > 0) '${plural(plan.newExercises, 'new exercise')} to add',
-      if (plan.routine.includesWeights) 'with weights',
+      if (plan.newExercises > 0) tr('{0} to add', [plural(plan.newExercises, 'new exercise')]),
+      if (plan.routine.includesWeights) tr('with weights'),
     ].join(' · ');
 
 class _AddSharedRoutineSheet extends StatefulWidget {
@@ -470,7 +468,7 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
         text = utf8.decode(picked.bytes);
       } on FormatException {
         _plans = const [];
-        _error = 'This file isn\'t a shared routine.';
+        _error = tr('This file isn\'t a shared routine.');
         return;
       }
       _text.clear();
@@ -485,7 +483,7 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
     if (!mounted) return;
     final text = data?.text ?? '';
     if (text.trim().isEmpty) {
-      setState(() => _error = 'Nothing to paste. Copy the whole message first.');
+      setState(() => _error = tr('Nothing to paste. Copy the whole message first.'));
       return;
     }
     _text.text = text;
@@ -500,7 +498,7 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
       _readFile(picked);
     } catch (e) {
       debugPrint('Routine file: $e');
-      if (mounted) setState(() => _error = 'Couldn\'t open that file. Try again.');
+      if (mounted) setState(() => _error = tr('Couldn\'t open that file. Try again.'));
     }
   }
 
@@ -545,16 +543,15 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
             setState(() {
               _busy = false;
               _error = plans.length == 1
-                  ? 'Couldn\'t add the routine. Try again.'
-                  : 'Couldn\'t add the routines. Try again.';
+                  ? tr('Couldn\'t add the routine. Try again.')
+                  : tr('Couldn\'t add the routines. Try again.');
             });
           }
           return;
         }
         // Some are in: what was added stays, and says so.
         nav.pop();
-        say('Added ${plural(added.length, 'routine')} of ${plans.length}. '
-            'Couldn\'t add ${plan.routine.name}.');
+        say(tr('Added {0} of {1}. Couldn\'t add {2}.', [plural(added.length, 'routine'), plans.length, plan.routine.name]));
         return;
       }
     }
@@ -576,9 +573,9 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
     nav.pop();
     final what = added.length == 1 ? added.single.name : plural(added.length, 'routine');
     if (shared != null && into == null) {
-      say('Added $what, but couldn\'t put ${added.length == 1 ? 'it' : 'them'} in $shared.');
+      say(tr('Added {0}, but couldn\'t put {1} in {2}.', [what, added.length == 1 ? 'it' : 'them', shared]));
     } else {
-      say(into == null ? 'Added $what to your routines.' : 'Added $what to $into.');
+      say(into == null ? tr('Added {0} to your routines.', [what]) : tr('Added {0} to {1}.', [what, into]));
     }
   }
 
@@ -599,9 +596,9 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Add a shared routine', style: Theme.of(context).textTheme.titleLarge),
+            Text(tr('Add a shared routine'), style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text('Paste the message you were sent, or choose the ${SharedRoutine.extension} file.',
+            Text(tr('Paste the message you were sent, or choose the {0} file.', [SharedRoutine.extension]),
                 style: context.secondaryText),
             const SizedBox(height: AppSpacing.md),
             TextField(
@@ -611,7 +608,7 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
               autocorrect: false,
               enableSuggestions: false,
               keyboardType: TextInputType.multiline,
-              decoration: const InputDecoration(labelText: 'Shared routine'),
+              decoration: InputDecoration(labelText: tr('Shared routine')),
               onChanged: _read,
             ),
             const SizedBox(height: AppSpacing.sm),
@@ -619,7 +616,7 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
               children: [
                 Expanded(
                   child: GlassButton(
-                    label: 'Paste',
+                    label: tr('Paste'),
                     icon: Icons.content_paste_rounded,
                     expand: true,
                     onPressed: _busy ? null : _paste,
@@ -628,7 +625,7 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: GlassButton(
-                    label: 'Choose a file',
+                    label: tr('Choose a file'),
                     icon: Icons.folder_open_rounded,
                     expand: true,
                     onPressed: _busy ? null : _chooseFile,
@@ -677,9 +674,9 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
               const SizedBox(height: AppSpacing.sm),
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
-                title: Text('Put ${plans.length == 1 ? 'it' : 'them'} in ${existing ?? folder}'),
+                title: Text(tr('Put {0} in {1}', [plans.length == 1 ? 'it' : 'them', existing ?? folder])),
                 subtitle: Text(
-                    existing != null ? 'Your folder of that name.' : 'A new folder.',
+                    existing != null ? tr('Your folder of that name.') : tr('A new folder.'),
                     style: TextStyle(color: p.textSecondary, fontSize: 13)),
                 value: _intoFolder,
                 onChanged: _busy ? null : (v) => setState(() => _intoFolder = v),
@@ -687,7 +684,7 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
             ],
             const SizedBox(height: AppSpacing.xl),
             PrimaryButton(
-              label: plans.length > 1 ? 'Add ${plural(plans.length, 'routine')}' : 'Add routine',
+              label: plans.length > 1 ? tr('Add {0}', [plural(plans.length, 'routine')]) : tr('Add routine'),
               icon: Icons.playlist_add_rounded,
               loading: _busy,
               onPressed: plans.isEmpty || _busy ? null : _add,

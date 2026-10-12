@@ -5,6 +5,7 @@ import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/layout.dart';
 import 'glass.dart';
+import '../l10n/l10n.dart';
 
 /// A pictogram lifter with [group]'s muscles in its plate colour: the back
 /// view for Back, the front for the rest. Two bundled masks
@@ -111,7 +112,7 @@ class _BrowseCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final count = tile.count == 0
-        ? 'None yet'
+        ? tr('None yet')
         : '${tile.count} exercise${tile.count == 1 ? '' : 's'}';
     return GlassPanel(
       radius: AppRadii.md,

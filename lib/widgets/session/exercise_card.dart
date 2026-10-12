@@ -44,6 +44,7 @@ import 'session_actions.dart';
 import 'set_labels.dart';
 import 'set_table.dart';
 import 'set_type_sheet.dart';
+import '../../l10n/l10n.dart';
 
 /// One exercise of the workout: its header (name, rest, target), the set
 /// table, "Add set" and, on barbell lifts, the plates. A solid surface,
@@ -154,11 +155,10 @@ class SessionExerciseCard extends StatelessWidget {
         );
     if (best == null) {
       // Still being read (an exercise just added), or the read failed.
-      if (!item.recordsReady) return 'Best not available yet';
-      return 'No best yet at $reps+ reps';
+      if (!item.recordsReady) return tr('Best not available yet');
+      return tr('No best yet at {0}+ reps', [reps]);
     }
-    return 'Best: ${unit.format(best.weightKg, withUnit: false)} × ${best.reps} '
-        '(${DateFormat('d MMM').format(best.date)})';
+    return tr('Best: {0} × {1} ({2})', [unit.format(best.weightKg, withUnit: false), best.reps, DateFormat('d MMM').format(best.date)]);
   }
 
   /// The ⋮ sheet (H10) and what its choice does. With form cues on, it
@@ -178,8 +178,8 @@ class SessionExerciseCard extends StatelessWidget {
       supersetLabel: c.supersetCandidates(item).isEmpty
           ? null
           : switch (c.supersetOf(item)) {
-              null => 'Add to superset',
-              final tag => 'Add to ${tag.label}',
+              null => tr('Add to superset'),
+              final tag => tr('Add to {0}', [tag.label]),
             },
       canLeaveSuperset: c.supersetOf(item) != null,
       switchUnitTo: exercise.tracking.usesWeight
@@ -238,8 +238,8 @@ class SessionExerciseCard extends StatelessWidget {
     SemanticsService.sendAnnouncement(
       view,
       preview.inPlace
-          ? '${picked.name} in place of ${item.exercise.name}'
-          : '${picked.name} added below ${item.exercise.name} with ${plural(preview.moving, 'set')}',
+          ? tr('{0} in place of {1}', [picked.displayName, item.exercise.displayName])
+          : tr('{0} added below {1} with {2}', [picked.displayName, item.exercise.displayName, plural(preview.moving, 'set')]),
       TextDirection.ltr,
     );
   }
@@ -272,7 +272,7 @@ class SessionExerciseCard extends StatelessWidget {
           exercise: exercise,
           unit: unit,
           level: context.read<TrainingProfile>().effectiveLevel,
-          nameOf: (id) => library.find(id)?.name ?? id,
+          nameOf: (id) => library.find(id)?.displayName ?? id,
           onUse: use,
           onUndo: undo,
         );
@@ -293,7 +293,7 @@ class SessionExerciseCard extends StatelessWidget {
     if (view == null) return;
     SemanticsService.sendAnnouncement(
       view,
-      applied ? '${item.exercise.name}: suggestion in use' : "${item.exercise.name}: back to last time's numbers",
+      applied ? tr('{0}: suggestion in use', [item.exercise.displayName]) : tr('{0}: back to last time\'s numbers', [item.exercise.displayName]),
       TextDirection.ltr,
     );
   }
@@ -315,7 +315,7 @@ class SessionExerciseCard extends StatelessWidget {
       final tm = t.trainingMaxKg;
       return [
         plan.repsSummary,
-        if (plan.usesTrainingMax && tm != null) 'TM ${unit.format(tm)}'
+        if (plan.usesTrainingMax && tm != null) tr('TM {0}', [unit.format(tm)])
         else if (t.targetWeight > PrService.epsilonKg) unit.format(t.targetWeight),
       ].join(' · ');
     }
@@ -351,7 +351,7 @@ class SessionExerciseCard extends StatelessWidget {
     final library = context.read<LibraryStore>();
     final switchedTo = item.switchedTo;
     final current = c.currentRowOf(item, exercise: exercise);
-    final barbell = item.exercise.equipmentType == 'Barbell';
+    final barbell = item.exercise.displayEquipment == 'Barbell';
     // Never done anywhere: no last time and no newest set, once known (an
     // exercise just added is still being read).
     final firstTime = item.previousReady && item.previous == null && item.lastAnywhere == null;
@@ -368,9 +368,9 @@ class SessionExerciseCard extends StatelessWidget {
       exercise: exercise,
       subtitle: switchedTo != null
           // Closed by "Replace exercise": what took over.
-          ? 'Switched to ${library.find(switchedTo)?.name ?? 'another exercise'}'
+          ? tr('Switched to {0}', [library.find(switchedTo)?.displayName ?? 'another exercise'])
           : t == null
-              ? item.exercise.muscleGroup
+              ? item.exercise.displayMuscle
               // A range as the plan page and the builder show it.
               : targetLine(item, t, exercise, unit),
       coach: coach,
@@ -427,7 +427,7 @@ class SessionExerciseCard extends StatelessWidget {
             ),
             _AddSetRow(
               addSet: _AddSetButton(
-                exercise: item.exercise.name,
+                exercise: item.exercise.displayName,
                 onTap: () => c.addSet(item, exercise: exercise),
               ),
               plates: barbell
@@ -479,7 +479,7 @@ class _CardHeader extends StatelessWidget {
       children: [
         Semantics(
           button: true,
-          label: 'Details for ${item.exercise.name}',
+          label: tr('Details for {0}', [item.exercise.displayName]),
           onTap: onDetails,
           excludeSemantics: true,
           child: GestureDetector(
@@ -528,7 +528,7 @@ class _CardHeader extends StatelessWidget {
           child: Semantics(
             customSemanticsActions: ReorderActions.of(context, entry),
             child: IconButton(
-              tooltip: 'Options for ${item.exercise.name}',
+              tooltip: tr('Options for {0}', [item.exercise.displayName]),
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               icon: Icon(Icons.more_vert_rounded, color: p.textSecondary),
               onPressed: onMenu,
@@ -600,14 +600,14 @@ class _NoteLine extends StatelessWidget {
     final side = exercise.weakerSide;
     final parts = [
       if (exercise.isUnilateral)
-        side == null ? 'Single side: both sides each set' : 'Single side: ${side.label.toLowerCase()} first',
+        side == null ? tr('Single side: both sides each set') : tr('Single side: {0} first', [side.label.toLowerCase()]),
       if (notes != null && notes.isNotEmpty) notes.replaceAll(RegExp(r'\s*\n\s*'), ' · '),
     ];
     final text = parts.join(' · ');
     return Semantics(
       button: true,
       label: 'Notes: $text',
-      onTapHint: 'edit the notes',
+      onTapHint: tr('edit the notes'),
       onTap: onTap,
       excludeSemantics: true,
       child: InkWell(
@@ -702,7 +702,7 @@ class _RestRow extends StatelessWidget {
     final next = c.previewRest(item, exercise: exercise);
     // A superset's member mid-round: no rest after its set, the next member
     // comes straight after; its rest is for a round that ends on it.
-    if (next.source == RestSource.supersetNext) return short ? base : '$base · after round';
+    if (next.source == RestSource.supersetNext) return short ? base : tr('{0} · after round', [base]);
     final own = switch (next.source) {
       RestSource.setOverride || RestSource.beforeNext || RestSource.warmup => next.seconds,
       // An Off of its own, the rest after each set being on.
@@ -710,8 +710,8 @@ class _RestRow extends StatelessWidget {
       _ => null,
     };
     if (own == null || own == item.restSeconds) return base;
-    final value = short ? restText(own) : (own == RestLimits.off ? 'Rest off' : 'Rest ${restText(own)}');
-    return '$value · next set';
+    final value = short ? restText(own) : (own == RestLimits.off ? tr('Rest off') : tr('Rest {0}', [restText(own)]));
+    return tr('{0} · next set', [value]);
   }
 
   @override
@@ -752,7 +752,7 @@ class _RestRow extends StatelessWidget {
           ? Semantics(label: spoken, excludeSemantics: true, child: row)
           : Semantics(
               button: true,
-              label: '$spoken, change',
+              label: tr('{0}, change', [spoken]),
               onTap: open,
               excludeSemantics: true,
               child: Material(
@@ -910,7 +910,7 @@ class _FormCue extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return Semantics(
-      label: 'Form tip: $cue',
+      label: tr('Form tip: {0}', [cue]),
       excludeSemantics: true,
       child: _PullUp(
         by: pullUp(MediaQuery.textScalerOf(context)),
@@ -1002,7 +1002,7 @@ class _FirstTimeBanner extends StatelessWidget {
     final p = context.palette;
     return Semantics(
       button: true,
-      label: "First time? See how ${exercise.name} is done",
+      label: tr('First time? See how {0} is done', [exercise.displayName]),
       onTap: onTap,
       excludeSemantics: true,
       child: Material(
@@ -1022,7 +1022,7 @@ class _FirstTimeBanner extends StatelessWidget {
                 Icon(Icons.play_circle_outline_rounded, size: 18, color: p.accent),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: Text("First time? See how it's done",
+                  child: Text(tr('First time? See how it\'s done'),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: p.accentText, fontSize: 13, fontWeight: FontWeight.w600)),
@@ -1048,7 +1048,7 @@ class _AddSetButton extends StatelessWidget {
     final p = context.palette;
     return Semantics(
       button: true,
-      label: 'Add set to $exercise',
+      label: tr('Add set to {0}', [exercise]),
       onTap: onTap,
       excludeSemantics: true,
       child: InkWell(
@@ -1070,8 +1070,8 @@ class _AddSetButton extends StatelessWidget {
                 children: [
                   Icon(Icons.add_rounded, size: 18, color: p.textPrimary),
                   const SizedBox(width: 4),
-                  const Flexible(
-                    child: Text('Add set',
+                  Flexible(
+                    child: Text(tr('Add set'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontWeight: FontWeight.w600)),
@@ -1158,7 +1158,7 @@ class _PlatesToggle extends StatelessWidget {
     return Semantics(
       button: true,
       label: 'Plates: $summary',
-      hint: expanded ? 'Hide the bar' : 'Show the bar',
+      hint: expanded ? tr('Hide the bar') : tr('Show the bar'),
       expanded: expanded,
       onTap: toggle,
       excludeSemantics: true,

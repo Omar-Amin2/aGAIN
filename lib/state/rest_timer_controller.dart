@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart';
 import '../config/rest_limits.dart';
 import '../services/rest_alert_service.dart';
 import '../services/rest_resolver.dart';
+import '../l10n/l10n.dart';
 
 export '../services/rest_alert_service.dart'
     show RestAction, RestActionKind, RestActionTarget, RestAlerts, RestEndAlert, RestOngoing, RestPermissionStatus;
@@ -774,7 +775,7 @@ class RestTimerController extends ChangeNotifier {
         _pulseTimers.add(Timer(pulseGap * i, _haptics.pulse));
       }
     }
-    _announcer(_next == null ? 'Rest over' : 'Rest over. Next: $_next');
+    _announcer(_next == null ? tr('Rest over') : tr('Rest over. Next: {0}', [_next]));
   }
 
   void _toIdle() {

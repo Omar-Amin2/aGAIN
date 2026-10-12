@@ -4,6 +4,8 @@
 /// never crashes an older one.
 library;
 
+import '../l10n/l10n.dart';
+
 /// How much the lifter has trained, chosen at onboarding. A level is a preset
 /// for the app's defaults, not a mode.
 enum ExperienceLevel {
@@ -12,15 +14,15 @@ enum ExperienceLevel {
   advanced;
 
   String get label => switch (this) {
-        beginner => 'Beginner',
-        intermediate => 'Intermediate',
-        advanced => 'Advanced',
+        beginner => tr('Beginner'),
+        intermediate => tr('Intermediate'),
+        advanced => tr('Advanced'),
       };
 
   String get blurb => switch (this) {
-        beginner => 'Under 6 months, or no fixed plan. Show me what to do.',
-        intermediate => 'I follow a routine and know the main lifts.',
-        advanced => '2+ years. I run programs and track effort.',
+        beginner => tr('Under 6 months, or no fixed plan. Show me what to do.'),
+        intermediate => tr('I follow a routine and know the main lifts.'),
+        advanced => tr('2+ years. I run programs and track effort.'),
       };
 
   static ExperienceLevel? fromName(Object? value) => _byName(values, value);
@@ -45,9 +47,9 @@ enum Effort {
   hard;
 
   String get label => switch (this) {
-        easy => 'Easy',
-        good => 'Good',
-        hard => 'Hard',
+        easy => tr('Easy'),
+        good => tr('Good'),
+        hard => tr('Hard'),
       };
 
   static Effort? fromName(Object? value) => _byName(values, value);

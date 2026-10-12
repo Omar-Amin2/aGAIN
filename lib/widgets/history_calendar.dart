@@ -16,6 +16,7 @@ import 'buttons.dart';
 import 'common.dart';
 import 'glass.dart';
 import 'session_tile.dart';
+import '../l10n/l10n.dart';
 
 /// "Log a past workout" for a day the lifter picks (H19): any day before
 /// today, back to 2000 as History's "Change date" allows. The calendar's
@@ -34,7 +35,7 @@ Future<void> pickPastWorkoutDay(BuildContext context) async {
     firstDate: DateTime(2000),
     lastDate: yesterday,
     currentDate: now,
-    helpText: 'Log a past workout',
+    helpText: tr('Log a past workout'),
   );
   if (day == null || !host.mounted) return;
   await startWorkout(host, loggedFor: day);
@@ -54,7 +55,7 @@ class PastWorkoutButton extends StatelessWidget {
       ),
       onPressed: () => pickPastWorkoutDay(context),
       icon: const Icon(Icons.edit_calendar_rounded, size: 20),
-      label: const Text('Log a past workout'),
+      label: Text(tr('Log a past workout')),
     );
   }
 }
@@ -133,7 +134,7 @@ class _HistoryCalendarState extends State<HistoryCalendar> {
           children: [
             Expanded(
               child: StatTile(
-                label: streak == 1 ? 'week in a row' : 'weeks in a row',
+                label: streak == 1 ? tr('week in a row') : tr('weeks in a row'),
                 value: '$streak',
                 icon: Icons.local_fire_department_rounded,
               ),
@@ -141,8 +142,8 @@ class _HistoryCalendarState extends State<HistoryCalendar> {
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: StatTile(
-                label: rest == 0 ? 'trained today' : (rest == 1 ? 'rest day' : 'rest days'),
-                value: rest == 0 ? 'Today' : '${rest ?? 0}',
+                label: rest == 0 ? tr('trained today') : (rest == 1 ? tr('rest day') : tr('rest days')),
+                value: rest == 0 ? tr('Today') : '${rest ?? 0}',
                 icon: Icons.bedtime_rounded,
               ),
             ),
@@ -168,7 +169,7 @@ class _HistoryCalendarState extends State<HistoryCalendar> {
           const SizedBox(height: AppSpacing.md),
           Center(
             child: AdaptiveTextButton(
-              label: 'Show earlier months',
+              label: tr('Show earlier months'),
               onPressed: () => setState(() => _months += HistoryCalendar.monthsPerPage),
             ),
           ),
@@ -228,7 +229,7 @@ class _Month extends StatelessWidget {
                         child: Text(title,
                             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                       ),
-                      Text(workouts == 0 ? 'No workouts' : plural(workouts, 'workout'),
+                      Text(workouts == 0 ? tr('No workouts') : plural(workouts, 'workout'),
                           style: TextStyle(color: p.textSecondary, fontSize: 12.5)),
                     ],
                   ),
@@ -300,11 +301,11 @@ class _Day extends StatelessWidget {
         children: [
           Text(DateFormat.MMMMEEEEd().format(day), style: Theme.of(ctx).textTheme.titleLarge),
           const SizedBox(height: 4),
-          Text('No workout logged on this day. Log one you did then: it\'s saved on this day when you finish.',
+          Text(tr('No workout logged on this day. Log one you did then: it\'s saved on this day when you finish.'),
               style: ctx.secondaryText),
           const SizedBox(height: AppSpacing.lg),
           PrimaryButton(
-            label: 'Log a past workout',
+            label: tr('Log a past workout'),
             icon: Icons.edit_calendar_rounded,
             onPressed: () {
               Navigator.pop(ctx);
@@ -364,8 +365,8 @@ class _Day extends StatelessWidget {
       // A past day without a workout: one can be logged on it (H19).
       return Semantics(
         button: true,
-        label: '${DateFormat.MMMMEEEEd().format(day)}, no workout',
-        onTapHint: 'log a past workout',
+        label: tr('{0}, no workout', [DateFormat.MMMMEEEEd().format(day)]),
+        onTapHint: tr('log a past workout'),
         onTap: () => _offerPastWorkout(context),
         excludeSemantics: true,
         child: Material(

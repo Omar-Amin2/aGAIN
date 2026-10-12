@@ -16,6 +16,7 @@ import '../utils/units.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/progress_photo_image.dart';
+import '../l10n/l10n.dart';
 
 /// Shows progress photos [a] and [b] side by side (H21), the older first.
 Future<void> openPhotoCompare(BuildContext context, String a, String b) => Navigator.of(context).push(
@@ -36,10 +37,10 @@ BodyMeasurement? weighInForPhoto(ProgressPhoto photo, BodyStore body) {
 /// "81.1 kg", with the weigh-in's day when it isn't the photo's:
 /// "81.1 kg · weighed Oct 1". "No weigh-in" without one.
 String weighInText(ProgressPhoto photo, BodyMeasurement? weighIn, WeightUnit unit) {
-  if (weighIn == null) return 'No weigh-in';
+  if (weighIn == null) return tr('No weigh-in');
   final value = MeasurementKind.weight.format(weighIn.value, unit);
   if (DateUtils.isSameDay(weighIn.measuredAt, photo.takenAt)) return value;
-  return '$value · weighed ${DateFormat.MMMd().format(weighIn.measuredAt)}';
+  return tr('{0} · weighed {1}', [value, DateFormat.MMMd().format(weighIn.measuredAt)]);
 }
 
 /// The photo viewer's line: "Body weight 81.1 kg · weighed Oct 1", or
@@ -55,7 +56,7 @@ class PhotoWeighInLine extends StatelessWidget {
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final weighIn = weighInForPhoto(photo, body);
     if (weighIn == null) return const SizedBox.shrink();
-    return Text('Body weight ${weighInText(photo, weighIn, unit)}', style: context.secondaryText);
+    return Text(tr('Body weight {0}', [weighInText(photo, weighIn, unit)]), style: context.secondaryText);
   }
 }
 
@@ -101,14 +102,14 @@ class _ProgressPhotoCompareScreenState extends State<ProgressPhotoCompareScreen>
         final b = store.find(widget.secondId);
         if (a == null || b == null) {
           return GlassScaffold(
-            appBar: AppBar(title: const Text('Compare')),
+            appBar: AppBar(title: Text(tr('Compare'))),
             body: ListView(
               padding: const EdgeInsets.all(AppSpacing.lg),
-              children: const [
+              children: [
                 EmptyState(
                   icon: Icons.image_not_supported_outlined,
-                  title: 'A photo is gone',
-                  message: 'One of the two photos was deleted. Go back and pick another.',
+                  title: tr('A photo is gone'),
+                  message: tr('One of the two photos was deleted. Go back and pick another.'),
                 ),
               ],
             ),
@@ -119,7 +120,7 @@ class _ProgressPhotoCompareScreenState extends State<ProgressPhotoCompareScreen>
         final beforeWeight = weighInForPhoto(before, body);
         final afterWeight = weighInForPhoto(after, body);
         return GlassScaffold(
-          appBar: AppBar(title: const Text('Compare')),
+          appBar: AppBar(title: Text(tr('Compare'))),
           body: LayoutBuilder(builder: (context, constraints) {
             // The pictures take most of the height, and never less than a
             // usable size: at large text the page scrolls instead.
@@ -148,7 +149,7 @@ class _ProgressPhotoCompareScreenState extends State<ProgressPhotoCompareScreen>
                     children: [
                       Expanded(
                         child: _Pane(
-                          label: 'Before',
+                          label: tr('Before'),
                           photo: before,
                           weighIn: beforeWeight,
                           unit: unit,
@@ -158,7 +159,7 @@ class _ProgressPhotoCompareScreenState extends State<ProgressPhotoCompareScreen>
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(
                         child: _Pane(
-                          label: 'After',
+                          label: tr('After'),
                           photo: after,
                           weighIn: afterWeight,
                           unit: unit,
@@ -178,17 +179,17 @@ class _ProgressPhotoCompareScreenState extends State<ProgressPhotoCompareScreen>
                   const SizedBox(height: AppSpacing.sm),
                   Slider.adaptive(
                     value: _split,
-                    label: 'Before ${(_split * 100).round()}%',
-                    semanticFormatterCallback: (v) => '${(v * 100).round()}% before',
+                    label: tr('Before {0}%', [(_split * 100).round()]),
+                    semanticFormatterCallback: (v) => tr('{0}% before', [(v * 100).round()]),
                     onChanged: (v) => setState(() => _split = v),
                   ),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(child: _Caption('Before', before, beforeWeight, unit)),
+                      Expanded(child: _Caption(tr('Before'), before, beforeWeight, unit)),
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(
-                        child: _Caption('After', after, afterWeight, unit, end: true),
+                        child: _Caption(tr('After'), after, afterWeight, unit, end: true),
                       ),
                     ],
                   ),
@@ -222,13 +223,13 @@ class _Summary extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final days = calendarDaysBetween(before.takenAt, after.takenAt);
-    final apart = days == 0 ? 'Taken the same day' : '${plural(days, 'day')} apart';
+    final apart = days == 0 ? tr('Taken the same day') : '${plural(days, 'day')} apart';
     final bw = beforeWeight, aw = afterWeight;
     final change = bw == null || aw == null || bw.id == aw.id
         ? null
         : MeasurementKind.weight.formatChange(aw.value - bw.value, unit);
     return Text(
-      change == null ? apart : '$apart · $change body weight',
+      change == null ? apart : tr('{0} · {1} body weight', [apart, change]),
       style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600, fontSize: 16),
     );
   }
@@ -266,7 +267,7 @@ class _Pane extends StatelessWidget {
                 builder: (context, c) => ProgressPhotoImage(
                   photo: photo,
                   cacheWidth: (c.maxWidth * MediaQuery.devicePixelRatioOf(context)).ceil(),
-                  semanticLabel: '$label: progress photo, $date',
+                  semanticLabel: tr('{0}: progress photo, {1}', [label, date]),
                 ),
               ),
             ),
@@ -366,8 +367,8 @@ class _Wipe extends StatelessWidget {
                         bottom: 0,
                         child: Container(width: 3, color: p.selectionEdge),
                       ),
-                      const Positioned(top: AppSpacing.sm, left: AppSpacing.sm, child: _Tag('Before')),
-                      const Positioned(top: AppSpacing.sm, right: AppSpacing.sm, child: _Tag('After')),
+                      Positioned(top: AppSpacing.sm, left: AppSpacing.sm, child: _Tag(tr('Before'))),
+                      Positioned(top: AppSpacing.sm, right: AppSpacing.sm, child: _Tag(tr('After'))),
                     ],
                   ),
                 ),

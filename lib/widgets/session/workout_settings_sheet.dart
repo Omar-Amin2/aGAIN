@@ -9,6 +9,7 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../buttons.dart';
 import '../common.dart';
+import '../../l10n/l10n.dart';
 
 /// The list's "Workout settings" (H11, Hevy's §2.15 sheet, scoped to ours):
 /// rest alerts, how sets are rated, what rows pre-fill from, the plates on
@@ -61,24 +62,24 @@ class _WorkoutSettings extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Workout settings', style: Theme.of(context).textTheme.titleLarge),
+          Text(tr('Workout settings'), style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
-          Text('The same as in Settings; changes apply now.', style: context.secondaryText),
+          Text(tr('The same as in Settings; changes apply now.'), style: context.secondaryText),
           const SizedBox(height: AppSpacing.lg),
-          heading('Rate each set', 'RPE 6–10, reps in reserve, or Easy / Good / Hard.'),
+          heading(tr('Rate each set'), tr('RPE 6–10, reps in reserve, or Easy / Good / Hard.')),
           GlassSegmented<EffortScale>(
             values: const [EffortScale.rpe, EffortScale.rir, EffortScale.simple, EffortScale.off],
             selected: settings.effortScale,
             labelOf: (s) => switch (s) {
-              EffortScale.rpe => 'RPE',
-              EffortScale.rir => 'RIR',
-              EffortScale.simple => 'Feel',
-              EffortScale.off => 'Off',
+              EffortScale.rpe => tr('RPE'),
+              EffortScale.rir => tr('RIR'),
+              EffortScale.simple => tr('Feel'),
+              EffortScale.off => tr('Off'),
             },
             onChanged: settings.setEffortScale,
           ),
           const SizedBox(height: AppSpacing.lg),
-          heading('Pre-fill sets from', 'What the rows you haven\'t logged show.'),
+          heading(tr('Pre-fill sets from'), tr('What the rows you haven\'t logged show.')),
           GlassSegmented<PrefillFrom>(
             values: PrefillFrom.values,
             selected: settings.prefillFrom,
@@ -89,15 +90,15 @@ class _WorkoutSettings extends StatelessWidget {
             },
           ),
           const SizedBox(height: AppSpacing.md),
-          toggle('Alert when rest ends', 'Even with the phone locked', settings.restAlerts,
+          toggle(tr('Alert when rest ends'), tr('Even with the phone locked'), settings.restAlerts,
               settings.setRestAlerts),
-          toggle('Draw the plates on the bar', 'On barbell lifts; off shows them as one line',
+          toggle(tr('Draw the plates on the bar'), tr('On barbell lifts; off shows them as one line'),
               settings.platesExpanded, settings.setPlatesExpanded),
           toggle(compactRestBarTitle, compactRestBarDetail, settings.compactRestBar, settings.setCompactRestBar),
-          toggle('Keep screen awake', 'The screen stays on while a workout is open',
+          toggle(tr('Keep screen awake'), tr('The screen stays on while a workout is open'),
               settings.keepScreenAwake, settings.setKeepScreenAwake),
           const SizedBox(height: AppSpacing.lg),
-          PrimaryButton(label: 'Done', onPressed: () => Navigator.pop(context)),
+          PrimaryButton(label: tr('Done'), onPressed: () => Navigator.pop(context)),
         ],
       ),
     );

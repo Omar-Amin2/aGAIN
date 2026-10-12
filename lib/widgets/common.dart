@@ -10,6 +10,7 @@ import 'adaptive.dart';
 import 'barbell.dart';
 import 'buttons.dart';
 import 'glass.dart';
+import '../l10n/l10n.dart';
 
 export 'exercise_thumb.dart';
 export 'glass_sheet.dart';
@@ -326,7 +327,7 @@ class StatTile extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           FittedBox(
             fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: Text(value, style: AppType.numeral(30, color: p.textPrimary)),
           ),
           Text(label,
@@ -350,7 +351,7 @@ Future<bool> confirmDialog(
 }) async {
   List<Widget> actions(BuildContext ctx) => [
         AdaptiveTextButton.dialogAction(
-          label: 'Cancel',
+          label: tr('Cancel'),
           onPressed: () => Navigator.pop(ctx, false),
         ),
         AdaptiveTextButton.dialogAction(
@@ -463,13 +464,13 @@ class RestStepper extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        btn(Icons.remove_rounded, -RestLimits.step, _forSubject('Shorter rest')),
+        btn(Icons.remove_rounded, -RestLimits.step, _forSubject(tr('Shorter rest'))),
         SizedBox(
           width: size * 2.2,
-          child: Text(off ? 'Off' : formatDuration(seconds),
+          child: Text(off ? tr('Off') : formatDuration(seconds),
               textAlign: TextAlign.center, style: AppType.numeral(size, color: p.textPrimary)),
         ),
-        btn(Icons.add_rounded, RestLimits.step, _forSubject('Longer rest')),
+        btn(Icons.add_rounded, RestLimits.step, _forSubject(tr('Longer rest'))),
       ],
     );
   }
@@ -511,8 +512,8 @@ class ExerciseNotesSummary extends StatelessWidget {
                   Expanded(
                     child: Text(
                       side == null
-                          ? 'Single side: do both sides each set'
-                          : 'Single side: start with your ${side.label.toLowerCase()} (weaker) side',
+                          ? tr('Single side: do both sides each set')
+                          : tr('Single side: start with your {0} (weaker) side', [side.label.toLowerCase()]),
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                   ),

@@ -5,6 +5,7 @@ import '../models/progress_photo.dart';
 import '../state/progress_photo_store.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
+import '../l10n/l10n.dart';
 
 /// A progress photo's image, or [MissingPhoto] when its file is gone
 /// (restored from a backup without it, removed by hand) or can't be read.
@@ -62,7 +63,7 @@ class MissingPhoto extends StatelessWidget {
               children: [
                 Icon(Icons.broken_image_outlined, color: p.textSecondary),
                 const SizedBox(height: AppSpacing.xs),
-                Text('File missing',
+                Text(tr('File missing'),
                     textAlign: TextAlign.center,
                     style: TextStyle(color: p.textSecondary, fontSize: 12)),
               ],

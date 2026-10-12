@@ -13,6 +13,7 @@ import '../models/set_plan.dart';
 import '../utils/units.dart';
 import '../utils/validators.dart';
 import 'training_defaults.dart';
+import '../l10n/l10n.dart';
 
 /// What an exercise added in the routine builder starts at: the targets of
 /// [level] for it (`TrainingDefaults.newItem`, roadmap §4.4), no warm-ups,
@@ -377,7 +378,7 @@ class RoutineItemDraft extends ChangeNotifier {
 
   /// Warm-up [index] becomes a working set (the first of them).
   String? toWorking(int index) {
-    if (sets >= maxSets) return 'At most $maxSets sets.';
+    if (sets >= maxSets) return tr('At most {0} sets.', [maxSets]);
     _work.insert(0, _warmups.removeAt(index));
     if (_plan case final plan?) {
       plan.insert(0, plan.isEmpty ? PlannedSet(reps: math.max(1, _reps)) : plan.first);

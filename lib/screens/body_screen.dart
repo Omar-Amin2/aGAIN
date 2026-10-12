@@ -20,6 +20,7 @@ import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/measurement_sheet.dart';
 import 'progress_photos_screen.dart';
+import '../l10n/l10n.dart';
 
 /// Opens Measures ([AppRoutes.body]) on [kind]'s chart; body weight unless
 /// told otherwise.
@@ -78,10 +79,10 @@ class _BodyScreenState extends State<BodyScreen> {
     final ios = AppPlatform.isIOS;
     return GlassScaffold(
       appBar: AppBar(
-        title: const Text('Measures'),
+        title: Text(tr('Measures')),
         actions: [
           if (ios)
-            IconButton(icon: Icon(AppIcons.add), tooltip: 'Log measurement', onPressed: _log),
+            IconButton(icon: Icon(AppIcons.add), tooltip: tr('Log measurement'), onPressed: _log),
           const SizedBox(width: AppSpacing.xs),
         ],
       ),
@@ -90,7 +91,7 @@ class _BodyScreenState extends State<BodyScreen> {
           : FloatingActionButton.extended(
               onPressed: _log,
               icon: Icon(AppIcons.add),
-              label: const Text('Log measurement'),
+              label: Text(tr('Log measurement')),
             ),
       body: !body.isLoaded
           ? const SizedBox.shrink()
@@ -100,12 +101,10 @@ class _BodyScreenState extends State<BodyScreen> {
                   children: [
                     EmptyState(
                       icon: AppIcons.measures,
-                      title: 'No measurements yet',
-                      message: 'Log your body weight to chart it here, and your body fat, '
-                          'waist, chest, arms and more when you measure them. Every '
-                          'measurement is free.',
+                      title: tr('No measurements yet'),
+                      message: tr('Log your body weight to chart it here, and your body fat, waist, chest, arms and more when you measure them. Every measurement is free.'),
                       // The bar's + is small on iOS; Android has the button.
-                      actionLabel: ios ? 'Log measurement' : null,
+                      actionLabel: ios ? tr('Log measurement') : null,
                       onAction: ios ? _log : null,
                     ),
                   ],
@@ -146,7 +145,7 @@ class _BodyScreenState extends State<BodyScreen> {
             const SizedBox(height: AppSpacing.md),
             Semantics(
               container: true,
-              label: 'Measurement',
+              label: tr('Measurement'),
               explicitChildNodes: true,
               child: Wrap(
                 spacing: AppSpacing.sm,
@@ -219,9 +218,9 @@ class _ChartCard extends StatelessWidget {
           children: [
             Text(kind.label, style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: AppSpacing.sm),
-            Text('No $name entries yet. Log one and it charts here.', style: context.secondaryText),
+            Text(tr('No {0} entries yet. Log one and it charts here.', [name]), style: context.secondaryText),
             const SizedBox(height: AppSpacing.lg),
-            PrimaryButton(label: 'Log $name', icon: Icons.add, onPressed: onLog),
+            PrimaryButton(label: tr('Log {0}', [name]), icon: Icons.add, onPressed: onLog),
           ],
         ),
       );
@@ -268,7 +267,7 @@ class _ChartCard extends StatelessWidget {
             SizedBox(
               height: SparkLine.minHeight,
               child: Center(
-                child: Text('No $name entries in ${range.spoken}.',
+                child: Text(tr('No {0} entries in {1}.', [name, range.spoken]),
                     textAlign: TextAlign.center, style: context.secondaryText),
               ),
             )
@@ -309,8 +308,8 @@ class _ChartCard extends StatelessWidget {
   /// "−1.3 kg since Aug 19", "First entry in the last 3 months", or the
   /// latest entry's age when none is in range.
   String _changeLine(List<BodyMeasurement> shown, DateTime now) {
-    if (shown.isEmpty) return 'Latest entry before ${range.spoken}';
-    if (shown.length == 1) return 'One entry in ${range.spoken}';
+    if (shown.isEmpty) return tr('Latest entry before {0}', [range.spoken]);
+    if (shown.length == 1) return tr('One entry in {0}', [range.spoken]);
     final change = kind.formatChange(shown.last.value - shown.first.value, unit);
     return '$change since ${_short(shown.first.measuredAt)}';
   }
@@ -323,11 +322,8 @@ class _ChartCard extends StatelessWidget {
     final lo = values.reduce((a, b) => a < b ? a : b);
     final hi = values.reduce((a, b) => a > b ? a : b);
     final first = shown.first, last = shown.last;
-    final count = shown.length == 1 ? '1 entry' : '${shown.length} entries';
-    return '${kind.label} over ${range.spoken}, $count: '
-        'from ${kind.format(first.value, unit)} on ${_short(first.measuredAt)} '
-        'to ${kind.format(last.value, unit)} on ${_short(last.measuredAt)}, '
-        'lowest ${kind.format(lo, unit)}, highest ${kind.format(hi, unit)}';
+    final count = shown.length == 1 ? tr('1 entry') : '${shown.length} entries';
+    return tr('{0} over {1}, {2}: from {3} on {4} to {5} on {6}, lowest {7}, highest {8}', [kind.label, range.spoken, count, kind.format(first.value, unit), _short(first.measuredAt), kind.format(last.value, unit), _short(last.measuredAt), kind.format(lo, unit), kind.format(hi, unit)]);
   }
 }
 
@@ -338,10 +334,10 @@ String recentChangeText(RecentChange c, WeightUnit unit) {
   final kind = c.latest.kind;
   final weight = kind == MeasurementKind.weight;
   final days = c.window.inDays;
-  if (c.isFirst) return weight ? 'Your first weigh-in' : 'Your first entry';
-  if (c.isStale) return weight ? 'No weigh-in in the last $days days' : 'No entry in the last $days days';
+  if (c.isFirst) return weight ? tr('Your first weigh-in') : tr('Your first entry');
+  if (c.isStale) return weight ? tr('No weigh-in in the last {0} days', [days]) : tr('No entry in the last {0} days', [days]);
   final change = kind.formatChange(c.delta!, unit);
-  return c.spansWindow ? '$change in $days days' : '$change since ${_short(c.before!.measuredAt)}';
+  return c.spansWindow ? tr('{0} in {1} days', [change, days]) : '$change since ${_short(c.before!.measuredAt)}';
 }
 
 /// "Oct 1"; with the year when it isn't this year's.
@@ -352,8 +348,8 @@ String _short(DateTime d) =>
 String _day(DateTime d, DateTime now) {
   final days = calendarDaysBetween(d, now);
   return switch (days) {
-    0 => 'Today',
-    1 => 'Yesterday',
+    0 => tr('Today'),
+    1 => tr('Yesterday'),
     _ => _short(d),
   };
 }
@@ -396,7 +392,7 @@ class _HistoryRow extends StatelessWidget {
       key: ValueKey('dismiss-${m.id}'),
       direction: DismissDirection.endToStart,
       background: Container(
-        alignment: Alignment.centerRight,
+        alignment: AlignmentDirectional.centerEnd,
         padding: const EdgeInsets.only(right: AppSpacing.lg),
         decoration: BoxDecoration(
           color: p.danger.withValues(alpha: 0.3),
@@ -435,7 +431,7 @@ class _HistoryRow extends StatelessWidget {
               if (photoId != null)
                 IconButton(
                   icon: Icon(AppIcons.photos),
-                  tooltip: 'Open the progress photo',
+                  tooltip: tr('Open the progress photo'),
                   onPressed: () => openProgressPhoto(context, photoId),
                 )
               else

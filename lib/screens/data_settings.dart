@@ -31,6 +31,7 @@ import '../widgets/routine_share_sheets.dart';
 import 'backup_screen.dart';
 import 'import/workout_import_screen.dart';
 import 'recently_deleted_screen.dart';
+import '../l10n/l10n.dart';
 
 /// Settings › Data: back up and restore, export, import, shared routines,
 /// Recently deleted and "Erase all data on this phone". Never paywalled.
@@ -46,7 +47,7 @@ class DataSettingsSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionLabel('Data'),
+        SectionLabel(tr('Data')),
         GlassPanel(
           padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.cardInset, vertical: AppSpacing.sm),
@@ -61,9 +62,9 @@ class DataSettingsSection extends StatelessWidget {
                   builder: (context, at, _) => ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.backup_outlined),
-                    title: const Text('Back up and restore'),
+                    title: Text(tr('Back up and restore')),
                     subtitle: Text(
-                        lastBackupLabel(at) ?? 'Everything in one file, for safekeeping or a new phone',
+                        lastBackupLabel(at) ?? tr('Everything in one file, for safekeeping or a new phone'),
                         style: sub(p.textSecondary)),
                     trailing: const Icon(Icons.chevron_right_rounded),
                     onTap: () => openBackupScreen(context),
@@ -72,8 +73,8 @@ class DataSettingsSection extends StatelessWidget {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.ios_share_rounded),
-                  title: const Text('Export workouts (CSV)'),
-                  subtitle: Text('For a spreadsheet, or Strong, Hevy and other apps',
+                  title: Text(tr('Export workouts (CSV)')),
+                  subtitle: Text(tr('For a spreadsheet, or Strong, Hevy and other apps'),
                       style: sub(p.textSecondary)),
                   onTap: () => showExportSheet(context),
                 ),
@@ -81,26 +82,26 @@ class DataSettingsSection extends StatelessWidget {
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.download_rounded),
                   title: const Text(kImportLabel),
-                  subtitle: Text('Bring your workout history (CSV)', style: sub(p.textSecondary)),
+                  subtitle: Text(tr('Bring your workout history (CSV)'), style: sub(p.textSecondary)),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => openWorkoutImport(context),
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.playlist_add_rounded),
-                  title: const Text('Add a shared routine'),
-                  subtitle: Text('From a message or a ${SharedRoutine.extension} file',
+                  title: Text(tr('Add a shared routine')),
+                  subtitle: Text(tr('From a message or a {0} file', [SharedRoutine.extension]),
                       style: sub(p.textSecondary)),
                   onTap: () => showAddSharedRoutine(context),
                 ),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.restore_from_trash_outlined),
-                  title: const Text('Recently deleted'),
+                  title: Text(tr('Recently deleted')),
                   subtitle: Text(
                     deleted == 0
-                        ? 'Deleted workouts stay here for $days days'
-                        : '${plural(deleted, 'workout')} · kept for $days days',
+                        ? tr('Deleted workouts stay here for {0} days', [days])
+                        : tr('{0} · kept for {1} days', [plural(deleted, 'workout'), days]),
                     style: sub(p.textSecondary),
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
@@ -110,9 +111,9 @@ class DataSettingsSection extends StatelessWidget {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.delete_forever_outlined, color: p.dangerText),
-                  title: Text('Erase all data on this phone',
+                  title: Text(tr('Erase all data on this phone'),
                       style: TextStyle(color: p.dangerText, fontWeight: FontWeight.w600)),
-                  subtitle: Text('Workouts, routines, exercises, photos and settings',
+                  subtitle: Text(tr('Workouts, routines, exercises, photos and settings'),
                       style: sub(p.textSecondary)),
                   onTap: () => eraseAllData(context),
                 ),
@@ -166,14 +167,13 @@ class _ExportSheetState extends State<_ExportSheet> {
       }
       nav.pop();
       messenger.showSnackBar(SnackBar(
-          content: Text('Exported ${plural(export.workouts, 'workout')}, '
-              '${plural(export.rows, 'row')}.')));
+          content: Text(tr('Exported {0}, {1}.', [plural(export.workouts, 'workout'), plural(export.rows, 'row')]))));
     } catch (e) {
       debugPrint('Export failed: $e');
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = 'Couldn\'t export your workouts. Try again.';
+          _error = tr('Couldn\'t export your workouts. Try again.');
         });
       }
     }
@@ -185,18 +185,16 @@ class _ExportSheetState extends State<_ExportSheet> {
     final finished = context.select<HistoryStore, int>((h) => h.sessions.length);
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final description = switch (_format) {
-      CsvFormat.full => 'Every detail, one row per set: set types, sides, RPE and effort, '
-          'and exact times. Best for a spreadsheet or a backup.',
-      CsvFormat.strong => 'Strong\'s layout, which Strong, Hevy and most other apps import. '
-          'Weights are in ${unit.label}.',
+      CsvFormat.full => tr('Every detail, one row per set: set types, sides, RPE and effort, and exact times. Best for a spreadsheet or a backup.'),
+      CsvFormat.strong => tr('Strong\'s layout, which Strong, Hevy and most other apps import. Weights are in {0}.', [unit.label]),
     };
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Export workouts', style: Theme.of(context).textTheme.titleLarge),
+          Text(tr('Export workouts'), style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
-          Text('Every finished workout, as a CSV file you can save or send.',
+          Text(tr('Every finished workout, as a CSV file you can save or send.'),
               style: context.secondaryText),
           const SizedBox(height: AppSpacing.lg),
           GlassSegmented<CsvFormat>(
@@ -210,8 +208,8 @@ class _ExportSheetState extends State<_ExportSheet> {
           const SizedBox(height: AppSpacing.md),
           Text(
             finished == 0
-                ? 'Nothing to export yet: finish a workout first.'
-                : '${plural(finished, 'finished workout')} will be exported.',
+                ? tr('Nothing to export yet: finish a workout first.')
+                : tr('{0} will be exported.', [plural(finished, 'finished workout')]),
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
           if (_error != null) ...[
@@ -221,7 +219,7 @@ class _ExportSheetState extends State<_ExportSheet> {
           const SizedBox(height: AppSpacing.xl),
           PrimaryButton(
             key: _button,
-            label: 'Export CSV',
+            label: tr('Export CSV'),
             icon: Icons.ios_share_rounded,
             loading: _busy,
             onPressed: finished == 0 ? null : _export,
@@ -268,13 +266,12 @@ Future<void> eraseAllData(BuildContext context) async {
   try {
     await eraser.eraseAll();
   } on EraseIncompleteException catch (e) {
-    incomplete = 'Your workouts and settings were erased, but some files couldn\'t be '
-        'removed (${e.failedSteps.join(', ')}). Erase again from Settings to finish.';
+    incomplete = tr('Your workouts and settings were erased, but some files couldn\'t be removed ({0}). Erase again from Settings to finish.', [e.failedSteps.join(', ')]);
   } catch (e) {
     debugPrint('Erase failed: $e');
     nav.pop(); // the progress indicator
     messenger.showSnackBar(
-        const SnackBar(content: Text('Couldn\'t erase your data. Nothing was deleted.')));
+        SnackBar(content: Text(tr('Couldn\'t erase your data. Nothing was deleted.'))));
     return;
   }
   settings.reload();
@@ -287,9 +284,9 @@ Future<void> eraseAllData(BuildContext context) async {
     await showDialog<void>(
       context: root,
       builder: (ctx) => AlertDialog(
-        title: const Text('Almost erased'),
+        title: Text(tr('Almost erased')),
         content: Text(incomplete!),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('OK')))],
       ),
     );
   }
@@ -324,7 +321,7 @@ class _EraseConfirmDialogState extends State<_EraseConfirmDialog> {
     final hasAccount = context.select<AccountController, bool>((a) => a.accountUid != null);
     final backsUp = context.select<AccountController, bool>((a) => a.backupEnabled);
     return AlertDialog(
-      title: const Text('Erase all data?'),
+      title: Text(tr('Erase all data?')),
       content: SizedBox(
         width: kFormMaxWidth,
         child: SingleChildScrollView(
@@ -332,21 +329,19 @@ class _EraseConfirmDialogState extends State<_EraseConfirmDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
-                'This deletes every workout, routine, custom exercise, goal, photo and '
-                'setting on this phone, Recently deleted included. It can\'t be undone.',
+              Text(
+                tr('This deletes every workout, routine, custom exercise, goal, photo and setting on this phone, Recently deleted included. It can\'t be undone.'),
               ),
               if (hasAccount) ...[
                 const SizedBox(height: AppSpacing.sm),
-                const Text('Your account isn\'t touched: nothing in it is deleted.'),
+                Text(tr('Your account isn\'t touched: nothing in it is deleted.')),
                 if (backsUp) ...[
                   const SizedBox(height: AppSpacing.sm),
-                  const Text('While you\'re signed in, this phone downloads your backup again '
-                      'afterwards. To keep it empty, sign out first.'),
+                  Text(tr('While you\'re signed in, this phone downloads your backup again afterwards. To keep it empty, sign out first.')),
                 ],
               ],
               const SizedBox(height: AppSpacing.sm),
-              Text('Want a copy? Back up to a file first (Back up and restore).',
+              Text(tr('Want a copy? Back up to a file first (Back up and restore).'),
                   style: TextStyle(color: p.textSecondary)),
               const SizedBox(height: AppSpacing.md),
               TextField(
@@ -356,8 +351,8 @@ class _EraseConfirmDialogState extends State<_EraseConfirmDialog> {
                 enableSuggestions: false,
                 textCapitalization: TextCapitalization.characters,
                 textInputAction: TextInputAction.done,
-                decoration: const InputDecoration(
-                  labelText: 'Type ${_EraseConfirmDialog.word} to confirm',
+                decoration: InputDecoration(
+                  labelText: tr('Type {0} to confirm', [_EraseConfirmDialog.word]),
                 ),
                 onChanged: (_) => setState(() {}),
                 onSubmitted: (_) {
@@ -371,12 +366,12 @@ class _EraseConfirmDialogState extends State<_EraseConfirmDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),
-          child: Text('Cancel', style: TextStyle(color: p.textSecondary)),
+          child: Text(tr('Cancel'), style: TextStyle(color: p.textSecondary)),
         ),
         TextButton(
           onPressed: _confirmed ? () => Navigator.pop(context, true) : null,
           child: Text(
-            'Erase everything',
+            tr('Erase everything'),
             style: TextStyle(
               color: _confirmed ? p.dangerText : p.textDisabled,
               fontWeight: FontWeight.w700,

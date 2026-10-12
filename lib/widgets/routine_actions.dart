@@ -9,6 +9,7 @@ import '../state/routine_sections_store.dart';
 import '../state/routine_store.dart';
 import 'rename_sheet.dart';
 import 'undo_snack.dart';
+import '../l10n/l10n.dart';
 
 /// A routine's own actions outside the builder (owner feedback, UX round
 /// 1): Rename from its ⋯, and Delete from its ⋯, a swipe or the builder,
@@ -25,14 +26,14 @@ Future<void> renameRoutine(BuildContext context, Routine routine) async {
   final messenger = ScaffoldMessenger.of(context);
   final name = await showRenameSheet(
     context,
-    title: 'Rename routine',
-    label: 'Routine name',
+    title: tr('Rename routine'),
+    label: tr('Routine name'),
     initial: routine.name,
     problem: RoutineNames.problem,
     save: (name) => store.rename(routine.id, name),
-    failed: "Couldn't rename the routine. Try again.",
+    failed: tr('Couldn\'t rename the routine. Try again.'),
   );
-  if (name != null) _say(messenger, 'Renamed "${routine.name}" to "$name".');
+  if (name != null) _say(messenger, tr('Renamed "{0}" to "{1}".', [routine.name, name]));
 }
 
 /// Deletes [routine] at once (its ⋯ › Delete, a swipe, the builder's
@@ -57,15 +58,15 @@ Future<void> deleteRoutineWithUndo(
     await history.reread(removed.sessions.keys);
     showUndoSnack(
       m,
-      'Deleted "${routine.name}".',
+      tr('Deleted "{0}".', [routine.name]),
       undo: () async {
         await store.restore(removed);
         await history.reread(removed.sessions.keys);
       },
-      failed: "Couldn't bring back ${routine.name}. Try again.",
+      failed: tr('Couldn\'t bring back {0}. Try again.', [routine.name]),
     );
   } catch (e) {
     debugPrint('Delete routine ${routine.id}: $e');
-    _say(m, "Couldn't delete ${routine.name}. Try again.");
+    _say(m, tr('Couldn\'t delete {0}. Try again.', [routine.name]));
   }
 }

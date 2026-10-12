@@ -10,6 +10,7 @@ import '../../theme/app_theme.dart';
 import '../buttons.dart';
 import '../common.dart';
 import '../exercise_details_sheet.dart';
+import '../../l10n/l10n.dart';
 
 /// The exercise's sticky note, edited mid-workout (H12): the card's note
 /// line and its ⋮ menu open it. It saves as the lifter types, as the
@@ -76,14 +77,14 @@ class _NotesSheetState extends State<_NotesSheet> {
     // Whatever the debounce hadn't saved yet; a failure is told once the
     // sheet is gone.
     final last = _text.text.trim() != _saved ? _save() : null;
-    final name = _library.find(widget.exerciseId)?.name ?? 'this exercise';
+    final name = _library.find(widget.exerciseId)?.displayName ?? tr('this exercise');
     final messenger = _messenger;
     if (_text.text.trim().isEmpty) {
       offerClearedNoteUndo(messenger, _library, widget.exerciseId, before: _opened, saved: last ?? _writes);
     }
     last?.then((ok) {
       if (!ok && messenger != null && messenger.mounted) {
-        messenger.showSnackBar(SnackBar(content: Text('Couldn\'t save your notes for $name.')));
+        messenger.showSnackBar(SnackBar(content: Text(tr('Couldn\'t save your notes for {0}.', [name]))));
       }
     });
     _text.dispose();
@@ -126,16 +127,16 @@ class _NotesSheetState extends State<_NotesSheet> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final exercise = context.watch<LibraryStore>().find(widget.exerciseId);
-    final name = exercise?.name ?? 'Exercise';
+    final name = exercise?.displayName ?? tr('Exercise');
     // Scrolls with the keyboard up, or at large text.
     return SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Notes for $name', style: Theme.of(context).textTheme.titleLarge),
+          Text(tr('Notes for {0}', [name]), style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
-          Text('Seat height, grip, cues: they show every time you do it.', style: context.secondaryText),
+          Text(tr('Seat height, grip, cues: they show every time you do it.'), style: context.secondaryText),
           const SizedBox(height: AppSpacing.md),
           TextField(
             controller: _text,
@@ -143,16 +144,16 @@ class _NotesSheetState extends State<_NotesSheet> {
             minLines: 3,
             maxLines: 6,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(hintText: 'Add a note'),
+            decoration: InputDecoration(hintText: tr('Add a note')),
           ),
           if (_failed) ...[
             const SizedBox(height: AppSpacing.sm),
-            const InlineError('Couldn\'t save your notes. They\'ll save again as you type.'),
+            InlineError(tr('Couldn\'t save your notes. They\'ll save again as you type.')),
           ],
           const SizedBox(height: AppSpacing.sm),
           if (exercise != null)
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: TextButton.icon(
                 style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                 onPressed: () {
@@ -160,11 +161,11 @@ class _NotesSheetState extends State<_NotesSheet> {
                   widget.onDetails();
                 },
                 icon: Icon(Icons.tune_rounded, size: 18, color: p.accentText),
-                label: Text('Single side and machine photo', style: TextStyle(color: p.accentText)),
+                label: Text(tr('Single side and machine photo'), style: TextStyle(color: p.accentText)),
               ),
             ),
           const SizedBox(height: AppSpacing.sm),
-          PrimaryButton(label: 'Done', onPressed: () => Navigator.pop(context)),
+          PrimaryButton(label: tr('Done'), onPressed: () => Navigator.pop(context)),
         ],
       ),
     );

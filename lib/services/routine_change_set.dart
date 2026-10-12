@@ -17,6 +17,7 @@ import '../state/history_store.dart';
 import '../state/routine_store.dart';
 import 'pr_service.dart';
 import 'supersets.dart';
+import '../l10n/l10n.dart';
 
 /// One exercise of a workout as its set table stood at the finish: what
 /// the stored sets alone can't tell (rows the lifter added, removed or
@@ -1298,7 +1299,7 @@ class RoutineFromSession {
   /// that name (ignoring case and spaces at the ends).
   static String uniqueName(String base, Iterable<String> taken) {
     final names = {for (final t in taken) t.trim().toLowerCase()};
-    final name = base.trim().isEmpty ? 'Workout' : base.trim();
+    final name = base.trim().isEmpty ? tr('Workout') : base.trim();
     if (!names.contains(name.toLowerCase())) return name;
     for (var n = 2;; n++) {
       final candidate = '$name ($n)';

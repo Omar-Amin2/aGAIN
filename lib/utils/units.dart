@@ -1,4 +1,6 @@
 import '../config/training_limits.dart';
+import '../l10n/l10n.dart';
+
 export '../l10n/l10n.dart' show plural;
 
 enum WeightUnit {
@@ -44,7 +46,7 @@ String formatPlateWeight(double v) {
 
 /// 12500 -> "12.5k"
 String formatCompact(double v) {
-  if (v >= 1000000) return '${formatNumber(v / 1000000)}M';
+  if (v >= 1000000) return tr('{0}M', [formatNumber(v / 1000000)]);
   if (v >= 1000) return '${formatNumber(v / 1000)}k';
   return formatNumber(v);
 }
@@ -57,14 +59,14 @@ String formatWorkoutLength(int seconds) {
   if (seconds <= 0) return '—';
   final minutes = (seconds / 60).round();
   if (minutes < 60) return '$minutes min';
-  return '${minutes ~/ 60}h ${(minutes % 60).toString().padLeft(2, '0')}m';
+  return tr('{0}h {1}m', [minutes ~/ 60, (minutes % 60).toString().padLeft(2, '0')]);
 }
 
 String formatDuration(int seconds) {
   final h = seconds ~/ 3600;
   final m = (seconds % 3600) ~/ 60;
   final s = seconds % 60;
-  if (h > 0) return '${h}h ${m.toString().padLeft(2, '0')}m';
+  if (h > 0) return tr('{0}h {1}m', [h, m.toString().padLeft(2, '0')]);
   return '$m:${s.toString().padLeft(2, '0')}';
 }
 

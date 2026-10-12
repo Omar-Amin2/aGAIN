@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../models/program.dart';
 import '../models/routine.dart';
+import '../l10n/l10n.dart';
 
 /// What a section of the Routines tab holds.
 enum RoutineSectionKind {
@@ -200,19 +201,19 @@ abstract final class FolderNames {
   /// which may keep its name in another case.
   static String? problem(String raw, Iterable<String> existing, {String? renaming}) {
     final name = clean(raw);
-    if (name.isEmpty) return 'Give the folder a name.';
+    if (name.isEmpty) return tr('Give the folder a name.');
     if (same(name, RoutineSection.mineTitle)) {
-      return '"${RoutineSection.mineTitle}" holds the routines in no folder. Pick another name.';
+      return tr('"{0}" holds the routines in no folder. Pick another name.', [RoutineSection.mineTitle]);
     }
     // Kept as it is in its section's key, so its collapse state and an
     // empty folder fit a Hive key (RoutineSection.folderKey).
     if (name.runes.length > maxLength ||
         utf8.encode(name).length > RoutineSection.maxFolderKeyBytes) {
-      return 'That name is too long.';
+      return tr('That name is too long.');
     }
     for (final other in existing) {
       if (renaming != null && other == renaming) continue;
-      if (same(other, name)) return 'You already have a folder called "$other".';
+      if (same(other, name)) return tr('You already have a folder called "{0}".', [other]);
     }
     return null;
   }
@@ -228,11 +229,11 @@ abstract final class ProgramNames {
   /// Why [raw] can't name a program; null when it can.
   static String? problem(String raw) {
     final name = FolderNames.clean(raw);
-    if (name.isEmpty) return 'Give the program a name.';
+    if (name.isEmpty) return tr('Give the program a name.');
     if (FolderNames.same(name, RoutineSection.mineTitle)) {
-      return '"${RoutineSection.mineTitle}" holds the routines in no folder. Pick another name.';
+      return tr('"{0}" holds the routines in no folder. Pick another name.', [RoutineSection.mineTitle]);
     }
-    if (name.runes.length > maxLength) return 'That name is too long.';
+    if (name.runes.length > maxLength) return tr('That name is too long.');
     return null;
   }
 }
@@ -242,7 +243,7 @@ abstract final class RoutineNames {
   /// Why [raw] can't name a routine; null when it can. Routines may share
   /// a name: a copy and its original do until one is renamed.
   static String? problem(String raw) =>
-      FolderNames.clean(raw).isEmpty ? 'Give the routine a name.' : null;
+      FolderNames.clean(raw).isEmpty ? tr('Give the routine a name.') : null;
 
   /// "[base] N" for the smallest N from [from] that none of [taken] is
   /// called (case and spaces not counting): what a new routine is called

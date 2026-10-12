@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 
 import 'app_routes.dart';
 import 'config/app_info.dart';
+import 'l10n/l10n.dart';
 import 'screens/main_shell.dart';
 import 'screens/onboarding/onboarding_frame.dart';
 import 'screens/welcome_screen.dart';
@@ -30,7 +32,14 @@ class WorkoutTrackerApp extends StatelessWidget {
     final presetId = context.select<SettingsController, String>((s) => s.palette.id);
     final backdrop = context.select<SettingsController, BackdropStyle>((s) => s.backdrop);
     final themeMode = context.select<SettingsController, ThemeMode>((s) => s.themeMode);
+    // Its key is the language: switching it builds every screen again, so
+    // each string is read in the new one (Settings › Language).
+    final language = context.select<SettingsController, AppLanguage>((s) => s.language);
     return MaterialApp(
+      key: ValueKey(language),
+      locale: L10n.locale,
+      supportedLocales: L10n.supportedLocales,
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       title: AppInfo.name,
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(AppPalettes.resolve(presetId, Brightness.light), backdrop: backdrop),

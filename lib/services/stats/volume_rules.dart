@@ -5,6 +5,7 @@ import '../../models/exercise.dart';
 import '../../models/exercise_tracking.dart';
 import '../../models/set_entry.dart';
 import '../../models/set_type.dart';
+import '../../l10n/l10n.dart';
 
 /// How much a set adds to training volume (logging.md §17), now that an
 /// exercise knows how it is logged (schema v6's `tracking`,
@@ -94,11 +95,11 @@ class VolumeRules {
     final share = '${(e.bodyweightFactor * 100).round()}%';
     return switch (e.tracking) {
       ExerciseTracking.bodyweight => e.bodyweightFactor > 0
-          ? 'Counts $share of your body weight plus added weight'
-          : 'Counts only added weight: your body weight isn\'t the load here',
+          ? tr('Counts {0} of your body weight plus added weight', [share])
+          : tr('Counts only added weight: your body weight isn\'t the load here'),
       ExerciseTracking.assisted => e.bodyweightFactor > 0
-          ? 'Counts $share of your body weight minus the assistance'
-          : 'Counts no volume: your body weight isn\'t the load here',
+          ? tr('Counts {0} of your body weight minus the assistance', [share])
+          : tr('Counts no volume: your body weight isn\'t the load here'),
       _ => null,
     };
   }

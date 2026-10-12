@@ -10,6 +10,7 @@ import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import 'buttons.dart';
 import 'glass.dart';
+import '../l10n/l10n.dart';
 
 /// Wraps a Pro-only control or panel.
 ///
@@ -116,8 +117,8 @@ class _LockedControl extends StatelessWidget {
     void open() => ProScreen.push(context, feature: feature);
     return Semantics(
       button: true,
-      label: '${feature.title}, Pro',
-      onTapHint: 'see Pro',
+      label: tr('{0}, Pro', [feature.title]),
+      onTapHint: tr('see Pro'),
       onTap: open,
       excludeSemantics: true,
       child: Stack(
@@ -130,7 +131,7 @@ class _LockedControl extends StatelessWidget {
               child: InkWell(borderRadius: BorderRadius.circular(AppRadii.md), onTap: open),
             ),
           ),
-          const Positioned(top: 6, right: 6, child: IgnorePointer(child: ProBadge())),
+          const PositionedDirectional(top: 6, end: 6, child: IgnorePointer(child: ProBadge())),
         ],
       ),
     );
@@ -143,17 +144,17 @@ class ProBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: 'Pro',
+    label: tr('Pro'),
     excludeSemantics: true,
     child: DecoratedBox(
       decoration: BoxDecoration(
         color: PlateColors.yellow,
         borderRadius: BorderRadius.circular(AppRadii.pill),
       ),
-      child: const Padding(
+      child: Padding(
         padding: EdgeInsets.symmetric(horizontal: 7, vertical: 2),
         child: Text(
-          'PRO',
+          tr('PRO'),
           style: TextStyle(
             color: PlateColors.rubber,
             fontSize: 11,
@@ -197,7 +198,7 @@ class ProLockedPanel extends StatelessWidget {
           for (final point in feature.points) ProPoint(point),
           const SizedBox(height: AppSpacing.sm),
           GlassButton(
-            label: 'See what Pro adds',
+            label: tr('See what Pro adds'),
             icon: Icons.arrow_forward_rounded,
             expand: true,
             onPressed: () => ProScreen.push(context, feature: feature),
@@ -293,7 +294,7 @@ class _ProTrendsTileState extends State<ProTrendsTile> {
             ),
           ),
           IconButton(
-            tooltip: 'Not now',
+            tooltip: tr('Not now'),
             icon: Icon(Icons.close_rounded, color: p.textSecondary),
             onPressed: () {
               setState(() => _dismissed = true);
@@ -330,8 +331,7 @@ class ProPreviewBanner extends StatelessWidget {
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Text(
-                'Your Pro preview ends ${DateFormat.EEEE().format(end)}. '
-                'Nothing you made will be locked.',
+                tr('Your Pro preview ends {0}. Nothing you made will be locked.', [DateFormat.EEEE().format(end)]),
                 style: TextStyle(color: p.textPrimary, height: 1.35),
               ),
             ),

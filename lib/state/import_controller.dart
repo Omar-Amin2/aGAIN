@@ -10,6 +10,7 @@ import '../utils/units.dart';
 import 'history_store.dart';
 import 'library_store.dart';
 import 'routine_store.dart';
+import '../l10n/l10n.dart';
 
 /// Where the import flow is.
 enum ImportStage {
@@ -142,7 +143,7 @@ class ImportController extends ChangeNotifier {
       picked = await _picker.pickDocument();
     } catch (e) {
       debugPrint('Import: picker failed: $e');
-      _error = 'Couldn\'t open that file. Try again, or save it to your phone first.';
+      _error = tr('Couldn\'t open that file. Try again, or save it to your phone first.');
       _datesNotEnglish = false;
       _changed();
       return;
@@ -170,7 +171,7 @@ class ImportController extends ChangeNotifier {
       _stage = ImportStage.start;
     } catch (e) {
       debugPrint('Import: reading $name failed: $e');
-      _error = 'Couldn\'t read that file. Check that it is a CSV export, then try again.';
+      _error = tr('Couldn\'t read that file. Check that it is a CSV export, then try again.');
       _stage = ImportStage.start;
     }
     _changed();
@@ -269,8 +270,7 @@ class ImportController extends ChangeNotifier {
       _stage = ImportStage.done;
     } catch (e) {
       debugPrint('Import failed: $e');
-      _error = 'The import stopped with an error. What was imported before it is kept, and '
-          'you can undo it below.';
+      _error = tr('The import stopped with an error. What was imported before it is kept, and you can undo it below.');
       _datesNotEnglish = false;
       _stage = ImportStage.start;
     }

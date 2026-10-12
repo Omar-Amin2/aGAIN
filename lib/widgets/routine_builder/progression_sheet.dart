@@ -11,25 +11,26 @@ import '../../theme/app_theme.dart';
 import '../../utils/units.dart';
 import '../buttons.dart';
 import '../common.dart';
+import '../../l10n/l10n.dart';
 
 /// What the builder calls an item's rule (levels doc §9.4's picker): Auto
 /// is no rule of its own, the lifter's level's when it runs.
 String progressionRuleName(ProgressionRule? rule) => switch (rule) {
-      null => 'Auto',
-      ProgressionRule.linear => 'Linear',
-      ProgressionRule.doubleProgression => 'Rep range',
-      ProgressionRule.rpe => 'RPE',
-      ProgressionRule.topSet => 'Top set',
-      ProgressionRule.none => 'Off',
+      null => tr('Auto'),
+      ProgressionRule.linear => tr('Linear'),
+      ProgressionRule.doubleProgression => tr('Rep range'),
+      ProgressionRule.rpe => tr('RPE'),
+      ProgressionRule.topSet => tr('Top set'),
+      ProgressionRule.none => tr('Off'),
     };
 
 /// What [rule] does, in a sentence.
 String progressionRuleDetail(ProgressionRule rule) => switch (rule) {
-      ProgressionRule.linear => 'Adds weight each workout you get every rep.',
-      ProgressionRule.doubleProgression => 'Adds reps up to the top of the range, then weight.',
-      ProgressionRule.rpe => 'Moves the weight by how hard your hardest set felt.',
-      ProgressionRule.topSet => 'Works as RPE for now.',
-      ProgressionRule.none => 'No suggestions for this exercise.',
+      ProgressionRule.linear => tr('Adds weight each workout you get every rep.'),
+      ProgressionRule.doubleProgression => tr('Adds reps up to the top of the range, then weight.'),
+      ProgressionRule.rpe => tr('Moves the weight by how hard your hardest set felt.'),
+      ProgressionRule.topSet => tr('Works as RPE for now.'),
+      ProgressionRule.none => tr('No suggestions for this exercise.'),
     };
 
 /// The rule and the target RPE on one line: "RPE @ 8", "Auto".
@@ -39,7 +40,7 @@ String progressionSummary(ProgressionRule? rule, double? targetRpe) =>
 /// [progressionSummary] for a screen reader: "RPE, target RPE 8".
 String spokenProgression(ProgressionRule? rule, double? targetRpe) => targetRpe == null
     ? progressionRuleName(rule)
-    : '${progressionRuleName(rule)}, target RPE ${formatNumber(targetRpe)}';
+    : tr('{0}, target RPE {1}', [progressionRuleName(rule), formatNumber(targetRpe)]);
 
 /// The rule [draft] follows with no rule of its own, at the lifter's level
 /// now (`ProgressionService.resolveRule`, §4.4).
@@ -88,8 +89,8 @@ class _ProgressionSheet extends StatelessWidget {
       builder: (context, _) {
         final auto = autoRuleOf(draft, exercise, training);
         final autoDetail = auto == ProgressionRule.none
-            ? "Your level's choice: no suggestions on routines you make."
-            : "Your level's choice: ${progressionRuleName(auto)}. ${progressionRuleDetail(auto)}";
+            ? tr('Your level\'s choice: no suggestions on routines you make.')
+            : tr('Your level\'s choice: {0}. {1}', [progressionRuleName(auto), progressionRuleDetail(auto)]);
         Widget option(ProgressionRule? rule, String detail) => _RuleOption(
               title: progressionRuleName(rule),
               detail: detail,
@@ -102,9 +103,9 @@ class _ProgressionSheet extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Progression', style: Theme.of(context).textTheme.titleLarge),
+              Text(tr('Progression'), style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 2),
-              Text(exercise.name, style: context.secondaryText),
+              Text(exercise.displayName, style: context.secondaryText),
               const SizedBox(height: AppSpacing.md),
               option(null, autoDetail),
               for (final rule in [
@@ -119,7 +120,7 @@ class _ProgressionSheet extends StatelessWidget {
               const SizedBox(height: AppSpacing.lg),
               Semantics(
                 header: true,
-                child: const Text('Target RPE', style: TextStyle(fontWeight: FontWeight.w600)),
+                child: Text(tr('Target RPE'), style: TextStyle(fontWeight: FontWeight.w600)),
               ),
               const SizedBox(height: AppSpacing.sm),
               Wrap(
@@ -128,14 +129,14 @@ class _ProgressionSheet extends StatelessWidget {
                 children: [
                   for (final v in [null, ...targetRpeChoices])
                     Semantics(
-                      label: v == null ? 'No target RPE' : 'Target RPE ${formatNumber(v)}',
+                      label: v == null ? tr('No target RPE') : tr('Target RPE {0}', [formatNumber(v)]),
                       excludeSemantics: true,
                       inMutuallyExclusiveGroup: true,
                       selected: rpe == v,
                       button: true,
                       onTap: () => draft.setTargetRpe(v),
                       child: GlassChip(
-                        label: v == null ? 'None' : formatNumber(v),
+                        label: v == null ? tr('None') : formatNumber(v),
                         selected: rpe == v,
                         onTap: () => draft.setTargetRpe(v),
                       ),
@@ -144,12 +145,11 @@ class _ProgressionSheet extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                'RPE aims for it (8 with none). Rep range adds weight only when your sets felt this '
-                'hard or easier (9 with none).',
+                tr('RPE aims for it (8 with none). Rep range adds weight only when your sets felt this hard or easier (9 with none).'),
                 style: TextStyle(color: p.textSecondary, fontSize: 13),
               ),
               const SizedBox(height: AppSpacing.lg),
-              PrimaryButton(label: 'Done', onPressed: () => Navigator.pop(context)),
+              PrimaryButton(label: tr('Done'), onPressed: () => Navigator.pop(context)),
             ],
           ),
         );
@@ -231,7 +231,7 @@ Future<bool?> showHiddenRuleSheet(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Progression', style: Theme.of(ctx).textTheme.titleLarge),
+            Text(tr('Progression'), style: Theme.of(ctx).textTheme.titleLarge),
             const SizedBox(height: 2),
             Text(exerciseName, style: ctx.secondaryText),
             const SizedBox(height: AppSpacing.md),
@@ -241,18 +241,18 @@ Future<bool?> showHiddenRuleSheet(
               style: const TextStyle(fontSize: 15),
             ),
             const SizedBox(height: AppSpacing.sm),
-            Text('It stays as it is when you save.', style: TextStyle(color: p.textSecondary, fontSize: 14)),
+            Text(tr('It stays as it is when you save.'), style: TextStyle(color: p.textSecondary, fontSize: 14)),
             const SizedBox(height: AppSpacing.sm),
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: Semantics(
                 button: true,
-                label: 'Change progression rules in Training settings',
+                label: tr('Change progression rules in Training settings'),
                 onTap: () => Navigator.pop(ctx, true),
                 excludeSemantics: true,
                 child: TextButton(
                   onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('Change in Training settings'),
+                  child: Text(tr('Change in Training settings')),
                 ),
               ),
             ),

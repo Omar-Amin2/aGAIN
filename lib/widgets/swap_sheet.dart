@@ -14,6 +14,7 @@ import '../utils/units.dart';
 import 'buttons.dart';
 import 'common.dart';
 import 'custom_exercise_actions.dart' show ExerciseHolder;
+import '../l10n/l10n.dart';
 
 /// "Replace exercise", the card's ⋮ menu's second entry (hevy-reference H10,
 /// §2.10; the roadmap's "Switch exercise", §4.9): the exercises that train
@@ -51,8 +52,8 @@ Future<Exercise?> showSwapSheet(
     alreadyAdded: inWorkout,
     holder: ExerciseHolder.workout,
     single: true,
-    title: 'Replace ${exercise.name}',
-    action: 'Replace with',
+    title: tr('Replace {0}', [exercise.displayName]),
+    action: tr('Replace with'),
   );
   return picked?.firstOrNull;
 }
@@ -81,12 +82,11 @@ class _SwapSheet extends StatelessWidget {
   String get _what {
     if (preview.inPlace) {
       return routineExercise
-          ? 'Its sets, rest and targets carry over to the new exercise.'
-          : 'Its sets and rest carry over to the new exercise.';
+          ? tr('Its sets, rest and targets carry over to the new exercise.')
+          : tr('Its sets and rest carry over to the new exercise.');
     }
     final logged = preview.logged;
-    return '${plural(logged, 'logged set')} stay${logged == 1 ? 's' : ''} on ${exercise.name}. '
-        'The new exercise goes below it with ${plural(preview.moving, 'set')}.';
+    return tr('{0} stay{1} on {2}. The new exercise goes below it with {3}.', [plural(logged, 'logged set'), logged == 1 ? 's' : '', exercise.displayName, plural(preview.moving, 'set')]);
   }
 
   @override
@@ -106,8 +106,8 @@ class _SwapSheet extends StatelessWidget {
     final narrowed = SwapGroups.swapsFor(exercise.id, EquipmentAccess.gym).length > allowed.length;
     final where = switch (equipment) {
       EquipmentAccess.gym => null,
-      EquipmentAccess.dumbbells => 'with dumbbells',
-      EquipmentAccess.none => 'without equipment',
+      EquipmentAccess.dumbbells => tr('with dumbbells'),
+      EquipmentAccess.none => tr('without equipment'),
     };
 
     return SingleChildScrollView(
@@ -115,7 +115,7 @@ class _SwapSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Replace ${exercise.name}', style: Theme.of(context).textTheme.titleLarge),
+          Text(tr('Replace {0}', [exercise.displayName]), style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
           Text(_what, style: context.secondaryText),
           const SizedBox(height: AppSpacing.md),
@@ -123,7 +123,7 @@ class _SwapSheet extends StatelessWidget {
             Semantics(
               header: true,
               child: Text(
-                where != null && narrowed ? 'Same movement · ${group.name} · $where' : 'Same movement · ${group.name}',
+                where != null && narrowed ? tr('Same movement · {0} · {1}', [group.name, where]) : tr('Same movement · {0}', [group.name]),
                 style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700),
               ),
             ),
@@ -135,14 +135,14 @@ class _SwapSheet extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
               child: Text(
                 group == null
-                    ? 'No like-for-like swap for ${exercise.name} yet.'
-                    : 'Nothing else for this movement${where == null ? '' : ' $where'}.',
+                    ? tr('No like-for-like swap for {0} yet.', [exercise.displayName])
+                    : tr('Nothing else for this movement{0}.', [where == null ? '' : ' $where']),
                 style: context.secondaryText,
               ),
             ),
           const SizedBox(height: AppSpacing.md),
           GlassButton(
-            label: 'Search all exercises',
+            label: tr('Search all exercises'),
             icon: Icons.search_rounded,
             expand: true,
             onPressed: () => Navigator.pop(context, const _SwapChoice.searchAll()),
@@ -150,7 +150,7 @@ class _SwapSheet extends StatelessWidget {
           if (routineExercise) ...[
             const SizedBox(height: AppSpacing.sm),
             Text(
-              'When you finish, you choose whether the routine keeps the new exercise.',
+              tr('When you finish, you choose whether the routine keeps the new exercise.'),
               style: TextStyle(color: p.textSecondary, fontSize: 13),
             ),
           ],
@@ -180,13 +180,13 @@ class _OptionRow extends StatelessWidget {
           enabled: !inWorkout,
           leading: ExerciseThumb(exercise: exercise, size: 44, excludeFromSemantics: true),
           title: Text(
-            exercise.name,
+            exercise.displayName,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
           ),
           subtitle: Text(
-            inWorkout ? 'In this workout' : '${exercise.equipmentType} · ${exercise.muscleGroup}',
+            inWorkout ? tr('In this workout') : '${exercise.displayEquipment} · ${exercise.displayMuscle}',
             style: TextStyle(color: p.textSecondary, fontSize: 13),
           ),
           trailing: inWorkout ? null : Icon(Icons.chevron_right_rounded, color: p.textSecondary),

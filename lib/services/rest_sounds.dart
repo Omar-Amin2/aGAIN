@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../l10n/l10n.dart';
 
 /// The sound at the end of a rest (Settings › Rest timer › Sound, hevy-reference
 /// H22). It plays only through the alert's notification channel (Android) or
@@ -128,8 +129,8 @@ class RestChannels {
   /// The alert with the app away: heads-up and on the lock screen.
   static AndroidNotificationChannel alarm(RestAlertSound s) => AndroidNotificationChannel(
         alarmId(s),
-        'Rest timer',
-        description: 'Tells you when rest between sets is over. Sound: ${s.sound.label}.',
+        tr('Rest timer'),
+        description: tr('Tells you when rest between sets is over. Sound: {0}.', [s.sound.label]),
         importance: Importance.high,
         playSound: s.sound.plays,
         sound: _resource(s.sound),
@@ -139,8 +140,8 @@ class RestChannels {
   /// The alert with the app in front: the sound only.
   static AndroidNotificationChannel inApp(RestSound s) => AndroidNotificationChannel(
         inAppId(s),
-        'Rest timer (in the app)',
-        description: 'The sound when rest is over while the app is open. Sound: ${s.label}.',
+        tr('Rest timer (in the app)'),
+        description: tr('The sound when rest is over while the app is open. Sound: {0}.', [s.label]),
         playSound: s.plays,
         sound: _resource(s),
         enableVibration: false,

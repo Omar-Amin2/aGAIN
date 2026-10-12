@@ -4,6 +4,7 @@ import '../../models/set_entry.dart';
 import '../../models/set_type.dart';
 import '../../utils/csv.dart';
 import '../../utils/units.dart';
+import '../../l10n/l10n.dart';
 
 /// The two CSV layouts "Export workouts" offers.
 enum CsvFormat {
@@ -16,8 +17,8 @@ enum CsvFormat {
   strong;
 
   String get label => switch (this) {
-        full => 'Full',
-        strong => 'Strong-compatible',
+        full => tr('Full'),
+        strong => tr('Strong-compatible'),
       };
 }
 
@@ -260,7 +261,7 @@ class WorkoutCsv {
     final minutes = (seconds / 60).round();
     final h = minutes ~/ 60, m = minutes % 60;
     if (h == 0) return '${m}m';
-    return m == 0 ? '${h}h' : '${h}h ${m}m';
+    return m == 0 ? '${h}h' : tr('{0}h {1}m', [h, m]);
   }
 
   static String _two(int n) => n.toString().padLeft(2, '0');

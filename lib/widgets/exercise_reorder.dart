@@ -13,6 +13,7 @@ import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import 'common.dart' show ExerciseThumb;
 import 'superset_tag.dart';
+import '../l10n/l10n.dart';
 
 /// One exercise as the compact reorder list shows it: a line with its
 /// thumbnail, name and [detail] ("3 sets", "1 of 3 sets logged"), and its
@@ -173,7 +174,7 @@ class ExerciseReorderHostState extends State<ExerciseReorderHost> with SingleTic
     if (from < 0) return;
     final to = (from + by).clamp(0, widget.entries.length - 1);
     if (to == from) return;
-    final name = widget.entries[from].exercise.name;
+    final name = widget.entries[from].exercise.displayName;
     widget.onMove(from, to);
     HapticFeedback.selectionClick();
     // Once the cards are rebuilt in their new order: its card in view where
@@ -187,7 +188,7 @@ class ExerciseReorderHostState extends State<ExerciseReorderHost> with SingleTic
         final view = View.maybeOf(context);
         if (view != null) {
           SemanticsService.sendAnnouncement(
-              view, '$name moved to ${landed + 1} of ${widget.entries.length}', Directionality.of(context));
+              view, tr('{0} moved to {1} of {2}', [name, landed + 1, widget.entries.length]), Directionality.of(context));
         }
       })
       ..ensureVisualUpdate();
@@ -412,7 +413,7 @@ class _ReorderHandleState extends State<ReorderHandle> with AutomaticKeepAliveCl
     final host = scope.host;
     return Semantics(
       container: true,
-      label: 'Drag to move ${widget.name}',
+      label: tr('Drag to move {0}', [widget.name]),
       customSemanticsActions: ReorderActions.of(context, widget.entry),
       child: CallbackShortcuts(
         bindings: {
@@ -886,10 +887,10 @@ class _LineBody extends StatelessWidget {
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Semantics(
-                label: [entry.exercise.name, ?superset?.spoken, entry.detail].join(', '),
+                label: [entry.exercise.displayName, ?superset?.spoken, entry.detail].join(', '),
                 excludeSemantics: true,
                 child: Text(
-                  entry.exercise.name,
+                  entry.exercise.displayName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),

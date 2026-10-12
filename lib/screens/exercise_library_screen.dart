@@ -8,6 +8,7 @@ import '../widgets/buttons.dart';
 import '../widgets/custom_exercise_actions.dart' show ExerciseHolder, ExerciseHolderScope;
 import '../widgets/glass.dart';
 import 'exercise_library_view.dart';
+import '../l10n/l10n.dart';
 
 /// Opens the library to pick exercises (the named route [AppRoutes.library]
 /// in pick mode) and completes with the ones picked, or null if the lifter
@@ -110,11 +111,11 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
 
   String get _pickLabel {
     if (widget.single) {
-      return _selected.isEmpty ? 'Select an exercise' : '${widget.action ?? 'Use'} ${_selected.single.name}';
+      return _selected.isEmpty ? tr('Select an exercise') : '${widget.action ?? 'Use'} ${_selected.single.displayName}';
     }
     return _selected.isEmpty
-        ? 'Select exercises'
-        : 'Add ${_selected.length} exercise${_selected.length == 1 ? '' : 's'}';
+        ? tr('Select exercises')
+        : tr('Add {0} exercise{1}', [_selected.length, _selected.length == 1 ? '' : 's']);
   }
 
   @override
@@ -127,11 +128,11 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
   Widget _screen(BuildContext context) {
     return GlassScaffold(
       appBar: AppBar(
-        title: Text(widget.pickMode ? widget.title ?? 'Add exercises' : 'Exercises'),
+        title: Text(widget.pickMode ? widget.title ?? tr('Add exercises') : tr('Exercises')),
         actions: [
           IconButton(
             icon: Icon(AppIcons.add),
-            tooltip: 'New exercise',
+            tooltip: tr('New exercise'),
             onPressed: () => _view.currentState?.createCustom(),
           ),
           const SizedBox(width: AppSpacing.xs),

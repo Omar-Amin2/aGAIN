@@ -237,10 +237,11 @@ void main() {
 
     expect(ExerciseSearch.words('ضغط صدر بالدمبل'), ['ضغط', 'صدر', 'بالدمبل']);
     expect(ExerciseSearch.words('Développé Couché'), ['développé', 'couché']);
-    expect(found('صدر'), ['ar']);
-    expect(found('ضغط صدر'), ['ar']);
-    expect(found('ب'), ['ar'], reason: 'a word prefix in Arabic, as in English');
-    expect(found('ضَغط'), ['ar'], reason: 'short vowels typed or not, the word is the same');
+    // The library's Bench Press has an Arabic name too (P8 l10n): both match.
+    expect(found('صدر'), containsAll(['ar', 'seed-bench-press']));
+    expect(found('ضغط صدر بالدمبل').first, 'ar', reason: 'the exact name first');
+    expect(found('بالدم'), containsAll(['ar', 'seed-bicep-curl']), reason: 'a word prefix in Arabic, as in English');
+    expect(found('ضَغط'), contains('ar'), reason: 'short vowels typed or not, the word is the same');
     expect(found('développé'), ['fr']);
     expect(found('DÉVEL'), ['fr']);
     expect(found('é'), isEmpty, reason: 'no word starts with é: no match, not every exercise');
@@ -250,7 +251,15 @@ void main() {
     expect(names('-'), isEmpty);
     expect(names('!!'), isEmpty);
     expect(names(' '), isNotEmpty, reason: 'only spaces is still browsing');
-    expect(store.search(query: 'ب'), isEmpty, reason: 'the bundled library is all English');
+    expect(store.search(query: 'ـ'), isEmpty, reason: 'a tatweel alone is no letter');
+  });
+
+  test("the common lifts are found by their Arabic names, however the alef and ta marbuta are typed", () {
+    List<String> ids(String q) => store.search(query: q).map((e) => e.id).toList();
+    expect(ids('سكوات خلفي').first, 'seed-back-squat');
+    expect(ids('ضغط فوق الراس').first, 'seed-overhead-press', reason: 'ا for أ');
+    expect(ids('سمانه'), isNotEmpty, reason: 'ه for ة');
+    expect(ids('Back Squat').first, 'seed-back-squat', reason: 'English still finds it, in any language');
   });
 
   test('archived exercises are hidden unless asked for', () {

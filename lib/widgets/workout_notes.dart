@@ -8,6 +8,7 @@ import '../theme/app_theme.dart';
 import 'buttons.dart';
 import 'common.dart';
 import 'undo_snack.dart';
+import '../l10n/l10n.dart';
 
 /// Saves a workout's notes (null clears them): null when saved, else what
 /// to tell the lifter.
@@ -43,7 +44,7 @@ Future<String?> saveHistoryNotes(HistoryStore history, String sessionId, String?
     return null;
   } catch (e) {
     debugPrint('Couldn\'t save the notes of $sessionId: $e');
-    return 'Couldn\'t save the note. Please try again.';
+    return tr('Couldn\'t save the note. Please try again.');
   }
 }
 
@@ -95,7 +96,7 @@ class WorkoutNotesTile extends StatelessWidget {
               Expanded(
                 child: Semantics(
                   header: true,
-                  child: Text('Notes',
+                  child: Text(tr('Notes'),
                       style: TextStyle(color: p.textSecondary, fontSize: 13, fontWeight: FontWeight.w600)),
                 ),
               ),
@@ -103,8 +104,8 @@ class WorkoutNotesTile extends StatelessWidget {
                 TextButton(
                   style: TextButton.styleFrom(minimumSize: const Size(48, 48), foregroundColor: p.accentText),
                   onPressed: onEdit,
-                  child: const Text('Edit',
-                      semanticsLabel: 'Edit workout note', style: TextStyle(fontWeight: FontWeight.w700)),
+                  child: Text(tr('Edit'),
+                      semanticsLabel: tr('Edit workout note'), style: TextStyle(fontWeight: FontWeight.w700)),
                 )
               else
                 const SizedBox(height: 40),
@@ -183,7 +184,7 @@ class _WorkoutNotesSheetState extends State<_WorkoutNotesSheet> {
       return;
     }
     if (messenger == null || !messenger.mounted) return;
-    showUndoSnack(messenger, 'Workout note cleared.', undo: () async {
+    showUndoSnack(messenger, tr('Workout note cleared.'), undo: () async {
       final error = await save(before);
       if (error != null) throw StateError(error);
     });
@@ -224,9 +225,9 @@ class _WorkoutNotesSheetState extends State<_WorkoutNotesSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Workout note', style: Theme.of(context).textTheme.titleLarge),
+          Text(tr('Workout note'), style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
-          Text('Only for this workout. A note for an exercise goes on its card, and shows every time.',
+          Text(tr('Only for this workout. A note for an exercise goes on its card, and shows every time.'),
               style: context.secondaryText),
           const SizedBox(height: AppSpacing.md),
           TextField(
@@ -235,14 +236,14 @@ class _WorkoutNotesSheetState extends State<_WorkoutNotesSheet> {
             minLines: 3,
             maxLines: 8,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(hintText: 'How it went, what to change next time'),
+            decoration: InputDecoration(hintText: tr('How it went, what to change next time')),
           ),
           if (_error case final error?) ...[
             const SizedBox(height: AppSpacing.sm),
             InlineError(error),
           ],
           const SizedBox(height: AppSpacing.lg),
-          PrimaryButton(label: 'Done', onPressed: _saving ? null : _done),
+          PrimaryButton(label: tr('Done'), onPressed: _saving ? null : _done),
         ],
       ),
     );

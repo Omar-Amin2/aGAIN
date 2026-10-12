@@ -16,6 +16,7 @@ import '../models/set_plan.dart';
 import '../services/prefill_policy.dart';
 import '../state/routine_store.dart';
 import '../utils/units.dart';
+import '../l10n/l10n.dart';
 
 /// One exercise of a planned day: an [ItemTemplate] with its exercise
 /// found, its weight in what the lifter can load and its rest in range.
@@ -63,11 +64,11 @@ class PlannedItem {
     if (plan != null && plan.usesTrainingMax) {
       final top = plan.sets.fold(0.0, (m, s) => (s.percent ?? 0) > m ? s.percent! : m);
       final tm = trainingMaxKg;
-      return tm == null ? 'Up to ${formatNumber(top)}% of your max' : 'Up to ${unit.format(PrefillPolicy.snap(tm * top / 100, unit))}';
+      return tm == null ? tr('Up to {0}% of your max', [formatNumber(top)]) : tr('Up to {0}', [unit.format(PrefillPolicy.snap(tm * top / 100, unit))]);
     }
     if (weightKg > 0) return unit.format(weightKg);
-    if (TrainingLimits.stepFor(exercise, unit) == null) return 'Bodyweight';
-    return 'Your working weight';
+    if (TrainingLimits.stepFor(exercise, unit) == null) return tr('Bodyweight');
+    return tr('Your working weight');
   }
 }
 

@@ -13,6 +13,7 @@ import '../utils/units.dart';
 import 'adaptive.dart';
 import 'common.dart';
 import 'effort_picker.dart';
+import '../l10n/l10n.dart';
 
 /// The places that aren't tabs: the shell's end drawer, opened from the
 /// avatar on Home and at the foot of the tablet rail.
@@ -45,8 +46,8 @@ class MainDrawer extends StatelessWidget {
     if (!opened) {
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(
-            content: Text('Couldn\'t open the feedback form. Check your connection and try again.')));
+        ..showSnackBar(SnackBar(
+            content: Text(tr('Couldn\'t open the feedback form. Check your connection and try again.'))));
     }
   }
 
@@ -104,7 +105,7 @@ class MainDrawer extends StatelessWidget {
                   style: AppType.title(26, color: p.textPrimary),
                 ),
                 Text(
-                  workouts == 0 ? 'No workouts yet' : '${plural(workouts, 'workout')} logged',
+                  workouts == 0 ? tr('No workouts yet') : '${plural(workouts, 'workout')} logged',
                   style: context.secondaryText,
                 ),
               ],
@@ -112,47 +113,47 @@ class MainDrawer extends StatelessWidget {
           ),
           ListTile(
             leading: Icon(AppIcons.photos),
-            title: const Text('Progress photos'),
+            title: Text(tr('Progress photos')),
             onTap: () =>
                 _go(context, () => Navigator.of(context).pushNamed(AppRoutes.progressPhotos)),
           ),
           // Body weight and the tape measurements (logging.md §16.2).
           ListTile(
             leading: Icon(AppIcons.measures),
-            title: const Text('Measures'),
+            title: Text(tr('Measures')),
             onTap: () => _go(context, () => Navigator.of(context).pushNamed(AppRoutes.body)),
           ),
           ListTile(
             leading: Icon(AppIcons.library),
-            title: const Text('Exercises'),
+            title: Text(tr('Exercises')),
             onTap: () => _go(context, onOpenExercises),
           ),
           ListTile(
             leading: Icon(AppIcons.effortGuide),
             title: Text(switch (scale) {
-              EffortScale.rir => 'RIR guide',
-              EffortScale.simple => 'Effort guide',
-              _ => 'RPE guide',
+              EffortScale.rir => tr('RIR guide'),
+              EffortScale.simple => tr('Effort guide'),
+              _ => tr('RPE guide'),
             }),
             onTap: () => _go(context, () => showEffortGuide(context, scale)),
           ),
           ListTile(
             leading: Icon(AppIcons.settings),
-            title: const Text('Settings'),
+            title: Text(tr('Settings')),
             onTap: () => _go(context, () => Navigator.of(context).pushNamed(AppRoutes.settings)),
           ),
           const Divider(indent: AppSpacing.lg, endIndent: AppSpacing.lg),
           ListTile(
             leading: Icon(AppIcons.about),
-            title: const Text('About & licences'),
-            subtitle: const Text('Credits and open-source licences'),
+            title: Text(tr('About & licences')),
+            subtitle: Text(tr('Credits and open-source licences')),
             onTap: () => _go(context, () => _showAbout(context)),
           ),
           if (AppInfo.feedbackUrl case final url?)
             ListTile(
               leading: Icon(AppIcons.feedback),
-              title: const Text('Send feedback'),
-              subtitle: const Text('What works, what doesn\'t, what\'s missing'),
+              title: Text(tr('Send feedback')),
+              subtitle: Text(tr('What works, what doesn\'t, what\'s missing')),
               onTap: () {
                 final messenger = ScaffoldMessenger.of(context);
                 _go(context, () => sendFeedback(messenger, url));

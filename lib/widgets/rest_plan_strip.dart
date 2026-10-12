@@ -10,6 +10,7 @@ import '../utils/units.dart';
 import 'buttons.dart';
 import 'common.dart';
 import 'session/duration_sheet.dart' show spokenDuration;
+import '../l10n/l10n.dart';
 
 /// The per-set rest widgets the workout's rest sheet and the routine
 /// builder share (roadmap §3.8): one box per "rest after set k" and a
@@ -18,7 +19,7 @@ import 'session/duration_sheet.dart' show spokenDuration;
 /// one-line summary ([restSummary]).
 
 /// "2:00", or "Off".
-String restText(int seconds) => seconds <= RestLimits.off ? 'Off' : formatDuration(seconds);
+String restText(int seconds) => seconds <= RestLimits.off ? tr('Off') : formatDuration(seconds);
 
 /// [restText] as a screen reader says it: "3 minutes", "1 minute 30
 /// seconds", "off".
@@ -32,10 +33,10 @@ const restPresets = [RestLimits.off, ...RestLimits.presets];
 /// "Rest 2:00 · 2 custom" or "Rest off" (roadmap §3.8, hevy-reference H9).
 /// [short] leaves "Rest" out, for large text: "2:00 · 2 custom".
 String restSummary(RestPlan plan, int sets, {bool short = false}) {
-  final value = plan.defaultSeconds <= RestLimits.off ? (short ? 'Off' : 'off') : formatDuration(plan.defaultSeconds);
-  final base = short ? value : 'Rest $value';
+  final value = plan.defaultSeconds <= RestLimits.off ? (short ? tr('Off') : 'off') : formatDuration(plan.defaultSeconds);
+  final base = short ? value : tr('Rest {0}', [value]);
   final custom = plan.customCount(sets);
-  return custom == 0 ? base : '$base · $custom custom';
+  return custom == 0 ? base : tr('{0} · {1} custom', [base, custom]);
 }
 
 /// Which box of a [RestPlanStrip]: the rest after working set [set], or
@@ -328,13 +329,13 @@ class RestPlanStrip extends StatelessWidget {
   }) {
     final k = slot.set;
     final what = switch (k) {
-      null => 'Rest before the next exercise',
-      1 when sets <= 1 => 'Rest after every set',
-      _ => 'Rest after set $k',
+      null => tr('Rest before the next exercise'),
+      1 when sets <= 1 => tr('Rest after every set'),
+      _ => tr('Rest after set {0}', [k]),
     };
     final kind = switch (style) {
-      RestBoxStyle.standard => sets <= 1 ? 'the default' : 'the default for every set',
-      RestBoxStyle.ghost => k == null ? 'from Settings' : 'same as set 1',
+      RestBoxStyle.standard => sets <= 1 ? tr('the default') : tr('the default for every set'),
+      RestBoxStyle.ghost => k == null ? tr('from Settings') : tr('same as set 1'),
       RestBoxStyle.custom => 'custom',
     };
     return [what, spokenRest(seconds), kind, if (done) 'done', if (next) 'next'].join(', ');
@@ -358,8 +359,8 @@ class RestPlanStrip extends StatelessWidget {
             final highlighted = slot == upNext;
             return RestBox(
               label: switch (k) {
-                null => 'Next',
-                1 when sets <= 1 => 'Every set',
+                null => tr('Next'),
+                1 when sets <= 1 => tr('Every set'),
                 _ => 'after $k',
               },
               labelIcon: k == null ? Icons.arrow_forward_rounded : null,
@@ -512,7 +513,7 @@ class _RestPickerState extends State<_RestPicker> {
             ),
           ],
           const SizedBox(height: AppSpacing.lg),
-          PrimaryButton(label: 'Done', onPressed: () => Navigator.pop(context, RestPick.seconds(_seconds))),
+          PrimaryButton(label: tr('Done'), onPressed: () => Navigator.pop(context, RestPick.seconds(_seconds))),
         ],
       ),
     );

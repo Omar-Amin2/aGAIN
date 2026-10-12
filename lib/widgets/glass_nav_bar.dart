@@ -102,8 +102,15 @@ class _GlassNavBarState extends State<GlassNavBar>
     _glideTo(index, velocity: velocity);
   }
 
+  /// Right to left (Arabic) the tabs' row runs the other way: slot 0 is
+  /// the last tab.
+  bool get _rtl => Directionality.of(context) == TextDirection.rtl;
+
+  /// A tab index as a slot from the left, and back (the same both ways).
+  double _slot(double index) => _rtl ? widget.items.length - 1 - index : index;
+
   double _indexAt(double dx) =>
-      ((dx - _pad) / _itemWidth - 0.5).clamp(0.0, widget.items.length - 1.0);
+      _slot(((dx - _pad) / _itemWidth - 0.5).clamp(0.0, widget.items.length - 1.0));
 
   void _onDragStart(DragStartDetails d) {
     _dragging = true;
@@ -120,7 +127,7 @@ class _GlassNavBarState extends State<GlassNavBar>
 
   void _onDragEnd(DragEndDetails d) {
     _dragging = false;
-    final v = d.velocity.pixelsPerSecond.dx / _itemWidth;
+    final v = (_rtl ? -1 : 1) * d.velocity.pixelsPerSecond.dx / _itemWidth;
     // Project a little along the fling so a flick carries to the next tab.
     final target = (_pos.value + v * 0.08).round().clamp(
       0,
@@ -183,7 +190,7 @@ class _GlassNavBarState extends State<GlassNavBar>
     final lensW = _itemWidth * (1 + 0.12 * lift + 0.28 * speed);
     final lensH =
         (GlassNavBar.barHeight - _pad * 2) * (1 + 0.16 * lift - 0.08 * speed);
-    final centerX = _pad + (pos + 0.5) * _itemWidth;
+    final centerX = _pad + (_slot(pos) + 0.5) * _itemWidth;
     final lensRect = Rect.fromCenter(
       center: Offset(centerX, GlassNavBar.barHeight / 2),
       width: lensW,
@@ -401,7 +408,7 @@ class GlassNavRail extends StatelessWidget {
       builder: (context, constraints) => Padding(
         // Top-aligned under the screen title, like iPadOS/Material rails;
         // at the top when the window is too short for that.
-        padding: EdgeInsets.fromLTRB(
+        padding: EdgeInsetsDirectional.fromSTEB(
           AppSpacing.lg,
           constraints.maxHeight < shortHeight ? AppSpacing.lg : 96,
           0,

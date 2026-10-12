@@ -20,6 +20,7 @@ import '../utils/units.dart';
 import '../utils/validators.dart';
 import 'import/exercise_matcher.dart';
 import 'routine_sections.dart';
+import '../l10n/l10n.dart';
 
 /// Why shared text or a file isn't a routine this app can add.
 class RoutineShareException implements Exception {
@@ -108,15 +109,15 @@ class SharedExercise {
     final warmup = warmupSets > 0 ? '${plural(warmupSets, 'warm-up')} + ' : '';
     final kg = weightKg ?? 0;
     final weight = kg > 0 ? ' at ${formatNumber(unit.fromKg(kg))} ${unit.label}' : '';
-    final rest = restSeconds == 0 ? 'no rest' : 'rest ${formatDuration(restSeconds)}';
+    final rest = restSeconds == 0 ? tr('no rest') : 'rest ${formatDuration(restSeconds)}';
     final plan = setPlan;
     if (plan != null) {
       final top = plan.sets.map((s) => s.percent ?? 0).fold(0.0, (a, b) => a > b ? a : b);
       final tm = trainingMaxKg;
       final load = top <= 0
           ? weight
-          : ' at ${formatNumber(top)}%${tm == null ? '' : ' of ${formatNumber(unit.fromKg(tm))} ${unit.label}'}';
-      return '$warmup${plural(plan.length, 'set')} of ${plan.repsSummary}$load, $rest';
+          : tr(' at {0}%{1}', [formatNumber(top), tm == null ? '' : ' of ${formatNumber(unit.fromKg(tm))} ${unit.label}']);
+      return tr('{0}{1} of {2}{3}, {4}', [warmup, plural(plan.length, 'set'), plan.repsSummary, load, rest]);
     }
     final what = reps > 0
         ? range

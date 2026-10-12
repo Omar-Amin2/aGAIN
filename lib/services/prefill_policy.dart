@@ -6,6 +6,7 @@ import '../models/set_entry.dart';
 import '../models/set_type.dart';
 import '../utils/units.dart';
 import 'previous_performance.dart';
+import '../l10n/l10n.dart';
 
 /// Where a set's pre-filled values come from (`settings.prefillFrom`).
 enum PrefillFrom {
@@ -21,8 +22,8 @@ enum PrefillFrom {
 
 /// [from] as Settings names it.
 String prefillFromLabel(PrefillFrom from) => switch (from) {
-      PrefillFrom.lastTime => 'Last time',
-      PrefillFrom.routineTarget => 'Routine targets',
+      PrefillFrom.lastTime => tr('Last time'),
+      PrefillFrom.routineTarget => tr('Routine targets'),
     };
 
 /// Which rule of [PrefillPolicy.seedFor] produced a draft.

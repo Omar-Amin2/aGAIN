@@ -61,6 +61,7 @@ import 'state/rest_store.dart';
 import 'state/routine_sections_store.dart';
 import 'state/routine_store.dart';
 import 'state/session_layout_store.dart';
+import 'l10n/l10n.dart';
 import 'state/settings_controller.dart';
 import 'state/sync_controller.dart';
 import 'state/training_profile.dart';
@@ -155,6 +156,8 @@ Future<void> main() async {
 
   final training = TrainingProfile(prefs);
   // Listens to the profile: the effort scale follows the level until picked.
+  // Both languages' date names, before the first DateFormat.
+  await L10n.init();
   final settings = SettingsController(prefs,
       defaultWeekStart: await WeekStart.deviceDefault(), training: training);
   // The alerts start with Settings' sound (its channels exist before any

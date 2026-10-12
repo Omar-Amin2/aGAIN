@@ -21,6 +21,7 @@ import '../../widgets/buttons.dart';
 import '../../widgets/common.dart';
 import '../../widgets/glass.dart';
 import 'import_mapping_sheet.dart';
+import '../../l10n/l10n.dart';
 
 /// The line onboarding (P5) and Settings use to offer the import.
 const kImportPrompt = 'Coming from Strong or Hevy?';
@@ -72,11 +73,11 @@ class _ImportView extends StatelessWidget {
       canPop: !importing && !reviewing,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        if (importing) showSnack(context, 'Stop the import first.');
+        if (importing) showSnack(context, tr('Stop the import first.'));
         if (reviewing) c.reset();
       },
       child: GlassScaffold(
-        appBar: AppBar(title: const Text('Import workouts')),
+        appBar: AppBar(title: Text(tr('Import workouts'))),
         body: Column(
           children: [
             Expanded(
@@ -87,7 +88,7 @@ class _ImportView extends StatelessWidget {
                   child: switch (c.stage) {
                     ImportStage.start => const _StartView(),
                     ImportStage.reading => _BusyView(
-                        label: 'Reading ${c.fileName ?? 'the file'}…',
+                        label: tr('Reading {0}…', [c.fileName ?? 'the file']),
                       ),
                     ImportStage.review => const _ReviewView(),
                     ImportStage.importing => const _ProgressView(),
@@ -132,20 +133,17 @@ Future<void> showEnglishExportHelp(BuildContext context) => showGlassSheet<void>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Export in English', style: Theme.of(ctx).textTheme.titleLarge),
+              Text(tr('Export in English'), style: Theme.of(ctx).textTheme.titleLarge),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                  'Hevy writes the dates in your phone\'s language ("22 déc. 2025"), and this '
-                  'import reads English months only. Your workouts are fine; the file just '
-                  'needs English dates.',
+                  tr('Hevy writes the dates in your phone\'s language ("22 déc. 2025"), and this import reads English months only. Your workouts are fine; the file just needs English dates.'),
                   style: _secondary(ctx)),
-              step(1, 'Open your phone\'s Settings and set its language to English for now '
-                  '(iPhone: General › Language & Region; Android: System › Languages).'),
-              step(2, 'Open Hevy and export your workouts again from its settings.'),
-              step(3, 'Come back here and choose the new file.'),
-              step(4, 'Set your phone\'s language back. Your imported workouts keep their dates.'),
+              step(1, tr('Open your phone\'s Settings and set its language to English for now (iPhone: General › Language & Region; Android: System › Languages).')),
+              step(2, tr('Open Hevy and export your workouts again from its settings.')),
+              step(3, tr('Come back here and choose the new file.')),
+              step(4, tr('Set your phone\'s language back. Your imported workouts keep their dates.')),
               const SizedBox(height: AppSpacing.lg),
-              PrimaryButton(label: 'Got it', onPressed: () => Navigator.pop(ctx)),
+              PrimaryButton(label: tr('Got it'), onPressed: () => Navigator.pop(ctx)),
             ],
           ),
         );
@@ -195,17 +193,14 @@ class _StartView extends StatelessWidget {
             children: [
               Text(kImportPrompt, style: AppType.title(24, color: p.textPrimary)),
               const SizedBox(height: AppSpacing.xs),
-              Text('Bring your history with you: every workout, set, RPE and note. '
-                  'It stays on this phone.', style: _secondary(context)),
+              Text(tr('Bring your history with you: every workout, set, RPE and note. It stays on this phone.'), style: _secondary(context)),
               const SizedBox(height: AppSpacing.sm),
-              step(1, 'In Strong or Hevy, export your workouts as a CSV file '
-                  '(you\'ll find it in that app\'s settings).'),
-              step(2, 'Save the file to your phone, or to Drive or iCloud.'),
-              step(3, 'Choose it below. You\'ll see how each exercise is matched before '
-                  'anything is saved.'),
+              step(1, tr('In Strong or Hevy, export your workouts as a CSV file (you\'ll find it in that app\'s settings).')),
+              step(2, tr('Save the file to your phone, or to Drive or iCloud.')),
+              step(3, tr('Choose it below. You\'ll see how each exercise is matched before anything is saved.')),
               const SizedBox(height: AppSpacing.lg),
               PrimaryButton(
-                label: 'Choose CSV file',
+                label: tr('Choose CSV file'),
                 icon: Icons.file_open_outlined,
                 onPressed: c.pickFile,
               ),
@@ -217,19 +212,18 @@ class _StartView extends StatelessWidget {
                     alignment: AlignmentDirectional.centerStart,
                     child: TextButton.icon(
                       icon: const Icon(Icons.help_outline_rounded, size: 20),
-                      label: const Text('How to export in English'),
+                      label: Text(tr('How to export in English')),
                       onPressed: () => showEnglishExportHelp(context),
                     ),
                   ),
               ],
               const SizedBox(height: AppSpacing.md),
-              Text('Also reads this app\'s own full CSV export. Importing a file again '
-                  'only adds what\'s new.', style: _secondary(context, 12.5)),
+              Text(tr('Also reads this app\'s own full CSV export. Importing a file again only adds what\'s new.'), style: _secondary(context, 12.5)),
             ],
           ),
         ),
         if (c.batches.isNotEmpty) ...[
-          const SectionLabel('Earlier imports'),
+          SectionLabel(tr('Earlier imports')),
           for (final b in c.batches) ...[
             _BatchTile(summary: b),
             const SizedBox(height: AppSpacing.sm),
@@ -261,13 +255,13 @@ class _BatchTile extends StatelessWidget {
               children: [
                 Text(
                     summary.workouts == 0 && summary.batch.updateLog != null
-                        ? 'From $source · ${plural(summary.batch.updateLog!.addedSetIds.length, 'set')} added'
-                        : 'From $source · ${plural(summary.workouts, 'workout')}',
+                        ? tr('From {0} · {1} added', [source, plural(summary.batch.updateLog!.addedSetIds.length, 'set')])
+                        : tr('From {0} · {1}', [source, plural(summary.workouts, 'workout')]),
                     style: const TextStyle(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 2),
                 Text(
                   [
-                    'Imported $when',
+                    tr('Imported {0}', [when]),
                     if (range.isNotEmpty) range,
                     ?summary.batch.fileName,
                   ].join(' · '),
@@ -278,7 +272,7 @@ class _BatchTile extends StatelessWidget {
           ),
           const SizedBox(width: AppSpacing.sm),
           GlassButton(
-            label: 'Undo',
+            label: tr('Undo'),
             icon: Icons.undo_rounded,
             onPressed: c.busy ? null : () => _confirmUndo(context, summary.batch.id, source),
           ),
@@ -294,11 +288,9 @@ Future<void> _confirmUndo(BuildContext context, String batchId, String source) a
   final messenger = ScaffoldMessenger.of(context);
   final ok = await confirmDialog(
     context,
-    title: 'Undo this import?',
-    message: 'This removes the workouts it added from $source, the sets it added to workouts '
-        'imported before, and the exercises and routines it created that nothing else uses. '
-        'Workouts you logged here stay.',
-    confirmLabel: 'Undo import',
+    title: tr('Undo this import?'),
+    message: tr('This removes the workouts it added from {0}, the sets it added to workouts imported before, and the exercises and routines it created that nothing else uses. Workouts you logged here stay.', [source]),
+    confirmLabel: tr('Undo import'),
   );
   if (!ok) return;
   final result = await c.undo(batchId);
@@ -306,9 +298,8 @@ Future<void> _confirmUndo(BuildContext context, String batchId, String source) a
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
         content: Text(result.workouts == 0 && result.setsRemoved > 0
-            ? 'Import undone: ${plural(result.setsRemoved, 'set')} taken out of '
-                '${plural(result.workoutsReverted, 'workout')}.'
-            : 'Import undone: ${plural(result.workouts, 'workout')} removed.')));
+            ? tr('Import undone: {0} taken out of {1}.', [plural(result.setsRemoved, 'set'), plural(result.workoutsReverted, 'workout')])
+            : tr('Import undone: {0} removed.', [plural(result.workouts, 'workout')]))));
 }
 
 class _BusyView extends StatelessWidget {
@@ -363,42 +354,36 @@ class _ReviewView extends StatelessWidget {
               const SizedBox(height: AppSpacing.sm),
               Text(
                 fresh.isEmpty
-                    ? 'Everything in this file is already on this phone.'
+                    ? tr('Everything in this file is already on this phone.')
                     : '${plural(fresh.length, 'new workout')} · ${plural(preview.newSets, 'set')}'
                         '${range.isEmpty ? '' : ' · $range'}',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               if (preview.duplicates > 0 && fresh.isNotEmpty)
-                Text('${plural(preview.duplicates, 'workout')} already here will be left alone.',
+                Text(tr('{0} already here will be left alone.', [plural(preview.duplicates, 'workout')]),
                     style: _secondary(context, 13)),
               if (preview.updates.isNotEmpty)
                 Text(
-                    '${plural(preview.updates.length, 'workout')} already here will get '
-                    '${plural(preview.updateSets, 'timed or distance set')} an earlier version '
-                    'kept in the notes.',
+                    tr('{0} already here will get {1} an earlier version kept in the notes.', [plural(preview.updates.length, 'workout'), plural(preview.updateSets, 'timed or distance set')]),
                     style: _secondary(context, 13)),
               if (preview.setsKeptInNotes > 0)
                 Text(
-                    '${plural(preview.setsKeptInNotes, 'set')} with only a weight (no reps, time or '
-                    'distance) will be kept in the workouts\' notes.',
+                    tr('{0} with only a weight (no reps, time or distance) will be kept in the workouts\' notes.', [plural(preview.setsKeptInNotes, 'set')]),
                     style: _secondary(context, 13)),
               if (preview.workoutsWithoutSets > 0)
                 Text(
-                    '${plural(preview.workoutsWithoutSets, 'workout')} with only weights logged '
-                    '(${plural(preview.setsInWorkoutsWithoutSets, 'set')}) can\'t be imported: a set '
-                    'needs reps, a time or a distance.',
+                    tr('{0} with only weights logged ({1}) can\'t be imported: a set needs reps, a time or a distance.', [plural(preview.workoutsWithoutSets, 'workout'), plural(preview.setsInWorkoutsWithoutSets, 'set')]),
                     style: _secondary(context, 13)),
               if (parsed.skipped.total > 0)
                 Text(
-                    '${plural(parsed.skipped.total, 'row')} aren\'t sets (rest timers, notes) '
-                    'or couldn\'t be read.',
+                    tr('{0} aren\'t sets (rest timers, notes) or couldn\'t be read.', [plural(parsed.skipped.total, 'row')]),
                     style: _secondary(context, 13)),
             ],
           ),
         ),
         if (fresh.isNotEmpty && parsed.needsWeightUnit) const _UnitPanel(),
         if (preview.items.isNotEmpty) ...[
-          SectionLabel('Exercises (${preview.items.length})'),
+          SectionLabel(tr('Exercises ({0})', [preview.items.length])),
           SizedBox(
             height: 48,
             child: ListView(
@@ -406,19 +391,19 @@ class _ReviewView extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 4),
               children: [
                 GlassChip(
-                  label: 'All (${preview.items.length})',
+                  label: tr('All ({0})', [preview.items.length]),
                   selected: c.filter == ImportFilter.all,
                   onTap: () => c.setFilter(ImportFilter.all),
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 GlassChip(
-                  label: 'Needs check (${c.countOf(MatchStatus.check)})',
+                  label: tr('Needs check ({0})', [c.countOf(MatchStatus.check)]),
                   selected: c.filter == ImportFilter.check,
                   onTap: () => c.setFilter(ImportFilter.check),
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 GlassChip(
-                  label: 'New (${c.countOf(MatchStatus.create)})',
+                  label: tr('New ({0})', [c.countOf(MatchStatus.create)]),
                   selected: c.filter == ImportFilter.create,
                   onTap: () => c.setFilter(ImportFilter.create),
                 ),
@@ -429,7 +414,7 @@ class _ReviewView extends StatelessWidget {
           if (items.isEmpty)
             Padding(
               padding: const EdgeInsets.all(AppSpacing.cardInset),
-              child: Text('Nothing to check here.', style: _secondary(context)),
+              child: Text(tr('Nothing to check here.'), style: _secondary(context)),
             ),
           for (final item in items) ...[
             _ItemTile(item: item),
@@ -456,14 +441,13 @@ class _UnitPanel extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('Were these weights in kg or lb?',
+            Text(tr('Were these weights in kg or lb?'),
                 style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 2),
             Text(
               sample == null
-                  ? 'The file doesn\'t say. Distances follow: km with kg, miles with lb.'
-                  : 'The file doesn\'t say. For example: ${sample.exercise}, '
-                      '${formatNumber(sample.set.weight!)} × ${sample.set.reps}.',
+                  ? tr('The file doesn\'t say. Distances follow: km with kg, miles with lb.')
+                  : tr('The file doesn\'t say. For example: {0}, {1} × {2}.', [sample.exercise, formatNumber(sample.set.weight!), sample.set.reps]),
               style: _secondary(context, 13),
             ),
             const SizedBox(height: AppSpacing.md),
@@ -489,9 +473,9 @@ class _StatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final (label, icon, color) = switch (status) {
-      MatchStatus.matched => ('Matched', Icons.check_circle_outline_rounded, p.successText),
-      MatchStatus.check => ('Check', Icons.help_outline_rounded, p.warningText),
-      MatchStatus.create => ('New', Icons.add_circle_outline_rounded, p.textSecondary),
+      MatchStatus.matched => (tr('Matched'), Icons.check_circle_outline_rounded, p.successText),
+      MatchStatus.check => (tr('Check'), Icons.help_outline_rounded, p.warningText),
+      MatchStatus.create => (tr('New'), Icons.add_circle_outline_rounded, p.textSecondary),
     };
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -516,8 +500,8 @@ class _ItemTile extends StatelessWidget {
     final target = c.targetOf(item);
     final choice = c.choiceFor(item);
     final destination = switch (choice) {
-      CreateExercise(:final spec) => 'New exercise · ${spec.muscleGroup} · ${spec.equipment}',
-      UseExercise() => target?.name ?? 'Exercise',
+      CreateExercise(:final spec) => tr('New exercise · {0} · {1}', [spec.muscleGroup, spec.equipment]),
+      UseExercise() => target?.name ?? tr('Exercise'),
     };
     return GlassPanel(
       radius: AppRadii.md,
@@ -525,12 +509,11 @@ class _ItemTile extends StatelessWidget {
       onTap: () => showImportMappingSheet(context, item),
       child: Semantics(
         button: true,
-        label: '${item.name}, ${plural(item.sets, 'set')}, imports as $destination, '
-            '${switch (status) {
+        label: tr('{0}, {1}, imports as {2}, {3}', [item.name, plural(item.sets, 'set'), destination, switch (status) {
           MatchStatus.matched => 'matched',
           MatchStatus.check => 'needs a check',
           MatchStatus.create => 'new exercise',
-        }}',
+        }]),
         excludeSemantics: true,
         child: Row(
           children: [
@@ -579,12 +562,12 @@ class _RoutinesPanel extends StatelessWidget {
     final routines = c.preview?.routines ?? const <RoutineSuggestion>[];
     final names = [
       for (final r in routines)
-        r.existingRoutineId == null ? r.title : '${r.title} (your routine)',
+        r.existingRoutineId == null ? r.title : tr('{0} (your routine)', [r.title]),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionLabel('Routines'),
+        SectionLabel(tr('Routines')),
         GlassPanel(
           padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.cardInset, vertical: AppSpacing.xs),
@@ -594,10 +577,9 @@ class _RoutinesPanel extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               value: c.createRoutines,
               onChanged: c.setCreateRoutines,
-              title: const Text('Create routines from your frequent workouts'),
+              title: Text(tr('Create routines from your frequent workouts')),
               subtitle: Text(
-                '${names.join(', ')}. Each is built from the latest workout with that title, '
-                'and those workouts are filed under it.',
+                tr('{0}. Each is built from the latest workout with that title, and those workouts are filed under it.', [names.join(', ')]),
                 style: _secondary(context, 12.5),
               ),
             ),
@@ -622,19 +604,19 @@ class _ImportBar extends StatelessWidget {
       child: fresh == 0 && adds > 0
           // Only sets for workouts already here (a re-import).
           ? PrimaryButton(
-              label: 'Add ${plural(adds, 'set')}',
+              label: tr('Add {0}', [plural(adds, 'set')]),
               icon: Icons.download_rounded,
               onPressed: c.startImport,
             )
           : fresh == 0
           ? GlassButton(
-              label: 'Choose another file',
+              label: tr('Choose another file'),
               icon: Icons.file_open_outlined,
               expand: true,
               onPressed: c.pickFile,
             )
           : PrimaryButton(
-              label: 'Import ${plural(fresh, 'workout')}',
+              label: tr('Import {0}', [plural(fresh, 'workout')]),
               icon: Icons.download_rounded,
               onPressed: c.startImport,
             ),
@@ -652,8 +634,8 @@ class _ProgressView extends StatelessWidget {
     final c = context.watch<ImportController>();
     final fraction = c.total == 0 ? null : c.done / c.total;
     final label = c.stopping
-        ? 'Stopping after this batch…'
-        : 'Imported ${c.done} of ${plural(c.total, 'workout')}…';
+        ? tr('Stopping after this batch…')
+        : tr('Imported {0} of {1}…', [c.done, plural(c.total, 'workout')]);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.xl),
@@ -662,7 +644,7 @@ class _ProgressView extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Semantics(
-              label: 'Import progress',
+              label: tr('Import progress'),
               value: fraction == null ? null : '${(fraction * 100).round()}%',
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(AppRadii.pill),
@@ -673,7 +655,7 @@ class _ProgressView extends StatelessWidget {
             Text(label, textAlign: TextAlign.center, style: _secondary(context)),
             const SizedBox(height: AppSpacing.xl),
             GlassButton(
-              label: 'Stop',
+              label: tr('Stop'),
               icon: Icons.stop_rounded,
               onPressed: c.stopping ? null : c.stop,
             ),
@@ -703,33 +685,29 @@ class _DoneView extends StatelessWidget {
     // Not left out: written into the notes, which History shows.
     final keptInNotes = r.setsKeptInNotes == 0
         ? null
-        : '${plural(r.setsKeptInNotes, 'weight-only set')} kept in the workout\'s notes '
-            '(open the workout in History to see them).';
+        : tr('{0} kept in the workout\'s notes (open the workout in History to see them).', [plural(r.setsKeptInNotes, 'weight-only set')]);
     final added = r.workoutsUpdated == 0
         ? null
-        : '${plural(r.setsAdded + r.setsFilled, 'timed or distance set')} added to '
-            '${plural(r.workoutsUpdated, 'workout')} already here.';
+        : tr('{0} added to {1} already here.', [plural(r.setsAdded + r.setsFilled, 'timed or distance set'), plural(r.workoutsUpdated, 'workout')]);
     final skipped = <String>[
-      if (r.duplicates > 0) '${plural(r.duplicates, 'workout')} already on this phone',
-      if (r.parseSkips.notSets > 0) '${plural(r.parseSkips.notSets, 'row')} of rest timers or notes',
-      if (r.parseSkips.empty > 0) '${plural(r.parseSkips.empty, 'row')} with nothing logged',
+      if (r.duplicates > 0) tr('{0} already on this phone', [plural(r.duplicates, 'workout')]),
+      if (r.parseSkips.notSets > 0) tr('{0} of rest timers or notes', [plural(r.parseSkips.notSets, 'row')]),
+      if (r.parseSkips.empty > 0) tr('{0} with nothing logged', [plural(r.parseSkips.empty, 'row')]),
       if (r.parseSkips.badDates > 0)
-        '${plural(r.parseSkips.badDates, 'row')} with a date that couldn\'t be read '
-            '("${r.parseSkips.firstBadDate}")',
+        tr('{0} with a date that couldn\'t be read ("{1}")', [plural(r.parseSkips.badDates, 'row'), r.parseSkips.firstBadDate]),
       if (r.workoutsWithoutSets > 0)
-        '${plural(r.workoutsWithoutSets, 'workout')} with only weights logged '
-            '(${plural(r.setsInWorkoutsWithoutSets, 'set')}): a set needs reps, a time or a distance',
+        tr('{0} with only weights logged ({1}): a set needs reps, a time or a distance', [plural(r.workoutsWithoutSets, 'workout'), plural(r.setsInWorkoutsWithoutSets, 'set')]),
       if (r.setsOutOfRange > 0)
-        '${plural(r.setsOutOfRange, 'set')} over 999 reps, 2000 kg, a day or 1,000 km (likely typos)',
-      if (r.rpeDropped > 0) '${plural(r.rpeDropped, 'RPE')} outside 1–10, left out',
+        tr('{0} over 999 reps, 2000 kg, a day or 1,000 km (likely typos)', [plural(r.setsOutOfRange, 'set')]),
+      if (r.rpeDropped > 0) tr('{0} outside 1–10, left out', [plural(r.rpeDropped, 'RPE')]),
     ];
     final title = c.undone
-        ? 'Import undone'
+        ? tr('Import undone')
         : r.workouts == 0 && r.workoutsUpdated > 0
-            ? 'Updated ${plural(r.workoutsUpdated, 'workout')}'
+            ? tr('Updated {0}', [plural(r.workoutsUpdated, 'workout')])
             : r.workouts == 0
-                ? 'Nothing new to import'
-                : 'Imported ${plural(r.workouts, 'workout')}';
+                ? tr('Nothing new to import')
+                : tr('Imported {0}', [plural(r.workouts, 'workout')]);
     return ListView(
       padding: const EdgeInsets.fromLTRB(AppSpacing.gutter, 0, AppSpacing.gutter, AppSpacing.xl),
       children: [
@@ -746,11 +724,11 @@ class _DoneView extends StatelessWidget {
                 Text(lines.join(' · '), style: const TextStyle(fontWeight: FontWeight.w600)),
               if (r.cancelled && !c.undone) ...[
                 const SizedBox(height: AppSpacing.sm),
-                Text('Stopped before the end. Import the same file again to add the rest.',
+                Text(tr('Stopped before the end. Import the same file again to add the rest.'),
                     style: _secondary(context)),
               ],
               if (r.routinesLinked > 0 && !c.undone)
-                Text('Workouts filed under ${plural(r.routinesLinked, 'routine')} you already had.',
+                Text(tr('Workouts filed under {0} you already had.', [plural(r.routinesLinked, 'routine')]),
                     style: _secondary(context, 13)),
               if (added != null && !c.undone) ...[
                 const SizedBox(height: AppSpacing.xs),
@@ -764,7 +742,7 @@ class _DoneView extends StatelessWidget {
           ),
         ),
         if (skipped.isNotEmpty && !c.undone) ...[
-          SectionLabel('Left out (${r.skippedRows + r.duplicates})'),
+          SectionLabel(tr('Left out ({0})', [r.skippedRows + r.duplicates])),
           GlassPanel(
             padding: const EdgeInsets.all(AppSpacing.cardInset),
             child: Column(
@@ -781,14 +759,14 @@ class _DoneView extends StatelessWidget {
         ],
         const SizedBox(height: AppSpacing.xl),
         PrimaryButton(
-          label: 'Done',
+          label: tr('Done'),
           icon: Icons.check_rounded,
           onPressed: () => Navigator.of(context).maybePop(),
         ),
         if (r.batchId != null && !c.undone) ...[
           const SizedBox(height: AppSpacing.md),
           GlassButton(
-            label: 'Undo import',
+            label: tr('Undo import'),
             icon: Icons.undo_rounded,
             expand: true,
             onPressed: c.busy

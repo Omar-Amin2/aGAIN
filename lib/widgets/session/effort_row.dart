@@ -8,6 +8,7 @@ import '../../theme/app_palette.dart';
 import '../common.dart';
 import '../effort_picker.dart';
 import 'set_labels.dart';
+import '../../l10n/l10n.dart';
 
 /// The set dock's effort row (P3 item 3): rates the set logged last, in the
 /// scale chosen in Settings (`settings.effortScale`), labelled "Effort ·
@@ -27,16 +28,16 @@ class EffortRow extends StatelessWidget {
     final String caption;
     final String chipName;
     if (last == null) {
-      caption = 'Rate after logging';
-      chipName = 'the next set';
+      caption = tr('Rate after logging');
+      chipName = tr('the next set');
     } else {
       final row = (setNumber: last.entry.setNumber, side: last.entry.side);
       final shown = rowName(last.exercise, row);
       chipName = rowName(last.exercise, row, spoken: true);
       // Named by exercise once the focus has moved on to another one.
       caption = identical(last.exercise, c.focusedExercise)
-          ? 'Effort · $shown'
-          : 'Effort · ${last.exercise.exercise.name}, $shown';
+          ? tr('Effort · {0}', [shown])
+          : tr('Effort · {0}, {1}', [last.exercise.exercise.displayName, shown]);
     }
 
     Future<void> rate(double? rpe, Effort? effort) async {

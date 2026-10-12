@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/workout_session.dart';
+import '../l10n/l10n.dart';
 
 /// A finished workout as Apple Health (or, later, Health Connect) keeps it:
 /// a strength-training session from [start] to [end].
@@ -76,7 +77,7 @@ class NoHealthExporter implements HealthExporter {
   const NoHealthExporter();
 
   @override
-  String get name => 'Health';
+  String get name => tr('Health');
 
   @override
   Future<bool> isAvailable() async => false;
@@ -98,7 +99,7 @@ class ChannelHealthExporter implements HealthExporter {
   final MethodChannel _channel;
 
   @override
-  String get name => 'Apple Health';
+  String get name => tr('Apple Health');
 
   @override
   Future<bool> isAvailable() => _call('isAvailable');
@@ -131,7 +132,7 @@ class FakeHealthExporter implements HealthExporter {
   int accessRequests = 0;
 
   @override
-  String get name => 'Apple Health';
+  String get name => tr('Apple Health');
 
   @override
   Future<bool> isAvailable() async => available;

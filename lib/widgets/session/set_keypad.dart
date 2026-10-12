@@ -22,6 +22,7 @@ import '../common.dart';
 import '../effort_picker.dart';
 import 'set_labels.dart';
 import 'set_table.dart';
+import '../../l10n/l10n.dart';
 
 /// The workout's keypad (roadmap P8, hevy-reference §2.19: Strong's custom
 /// keypad beats Hevy's system one): digits, ".", ⌫, −/+ the field's step,
@@ -223,20 +224,20 @@ class _SetKeypadState extends State<SetKeypad> {
     switch (_field) {
       case SetField.weight:
         value = Validators.parseDouble(t) ?? -1;
-        if (value < 0) problem = 'Enter a number';
-        if (value > Validators.maxWeight) problem = 'Too large';
+        if (value < 0) problem = tr('Enter a number');
+        if (value > Validators.maxWeight) problem = tr('Too large');
       case SetField.reps:
         value = int.tryParse(t) ?? 0;
-        if (value < 1) problem = 'At least 1 rep';
-        if (value > Validators.maxCount) problem = 'At most ${Validators.maxCount} reps';
+        if (value < 1) problem = tr('At least 1 rep');
+        if (value > Validators.maxCount) problem = tr('At most {0} reps', [Validators.maxCount]);
       case SetField.time:
         value = _secondsOf(t);
-        if (value < 1) problem = 'At least 1 second';
-        if (value > _maxHold) problem = _maxHold > 10800 ? 'At most 24 hours' : 'At most 3 hours';
+        if (value < 1) problem = tr('At least 1 second');
+        if (value > _maxHold) problem = _maxHold > 10800 ? tr('At most 24 hours') : tr('At most 3 hours');
       case SetField.distance:
         value = Validators.parseDouble(t) ?? -1;
-        if (value < 0) problem = 'Enter a number';
-        if (metersFrom(value.toDouble(), _unit) > ExerciseTracking.maxDistanceM) problem = 'At most 1,000 km';
+        if (value < 0) problem = tr('Enter a number');
+        if (metersFrom(value.toDouble(), _unit) > ExerciseTracking.maxDistanceM) problem = tr('At most 1,000 km');
     }
     if (problem != null) {
       setState(() => _error = problem);
@@ -335,7 +336,7 @@ class _SetKeypadState extends State<SetKeypad> {
     final entry = _entry;
     final scale = context.select<SettingsController, EffortScale>((s) => s.effortScale);
     final name = capitalized(rowName(widget.item, _row));
-    final barbell = ex.equipmentType == 'Barbell' && _field == SetField.weight && ex.tracking.usesWeight;
+    final barbell = ex.displayEquipment == 'Barbell' && _field == SetField.weight && ex.tracking.usesWeight;
     final typedKg = _field == SetField.weight && _typed != null
         ? unit.toKg(Validators.parseDouble(_typed!) ?? 0)
         : _values.weightKg;
@@ -346,13 +347,13 @@ class _SetKeypadState extends State<SetKeypad> {
 
     String label(SetField f) => switch (f) {
           SetField.weight => switch (ex.tracking) {
-              ExerciseTracking.assisted => 'Assistance (${unit.label})',
-              ExerciseTracking.weightReps => 'Weight (${unit.label})',
-              _ => 'Added (${unit.label})',
+              ExerciseTracking.assisted => tr('Assistance ({0})', [unit.label]),
+              ExerciseTracking.weightReps => tr('Weight ({0})', [unit.label]),
+              _ => tr('Added ({0})', [unit.label]),
             },
-          SetField.reps => 'Reps',
-          SetField.time => 'Time',
-          SetField.distance => 'Distance (${distanceUnitLabel(unit)})',
+          SetField.reps => tr('Reps'),
+          SetField.time => tr('Time'),
+          SetField.distance => tr('Distance ({0})', [distanceUnitLabel(unit)]),
         };
 
     Widget key(String text, {VoidCallback? onTap, String? semantic, IconData? icon, bool accent = false}) {
@@ -400,8 +401,8 @@ class _SetKeypadState extends State<SetKeypad> {
 
     final stepName = switch (_field) {
       SetField.weight => '${formatNumber(unit.step)} ${unit.label}',
-      SetField.reps => '1 rep',
-      SetField.time => ex.tracking == ExerciseTracking.cardio ? '1 minute' : '5 seconds',
+      SetField.reps => tr('1 rep'),
+      SetField.time => ex.tracking == ExerciseTracking.cardio ? tr('1 minute') : tr('5 seconds'),
       SetField.distance => '0.1 ${distanceUnitLabel(unit)}',
     };
     final rpeKey = entry != null && scale != EffortScale.off;
@@ -422,7 +423,7 @@ class _SetKeypadState extends State<SetKeypad> {
             children: [
               Expanded(
                 child: Text(
-                  '$name · ${ex.name}',
+                  '$name · ${ex.displayName}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: p.textSecondary, fontWeight: FontWeight.w600),
@@ -430,7 +431,7 @@ class _SetKeypadState extends State<SetKeypad> {
               ),
               Semantics(
                 button: true,
-                label: 'Hide keypad',
+                label: tr('Hide keypad'),
                 excludeSemantics: true,
                 onTap: _hide,
                 child: InkResponse(
@@ -481,26 +482,26 @@ class _SetKeypadState extends State<SetKeypad> {
             key('1', onTap: () => _key('1')),
             key('2', onTap: () => _key('2')),
             key('3', onTap: () => _key('3')),
-            key('−', onTap: () => _step(-1), semantic: 'Minus $stepName', icon: Icons.remove_rounded),
+            key('−', onTap: () => _step(-1), semantic: tr('Minus {0}', [stepName]), icon: Icons.remove_rounded),
           ]),
           Row(children: [
             key('4', onTap: () => _key('4')),
             key('5', onTap: () => _key('5')),
             key('6', onTap: () => _key('6')),
-            key('+', onTap: () => _step(1), semantic: 'Plus $stepName', icon: Icons.add_rounded),
+            key('+', onTap: () => _step(1), semantic: tr('Plus {0}', [stepName]), icon: Icons.add_rounded),
           ]),
           Row(children: [
             key('7', onTap: () => _key('7')),
             key('8', onTap: () => _key('8')),
             key('9', onTap: () => _key('9')),
-            key(scale == EffortScale.rir ? 'RIR' : 'RPE',
-                onTap: rpeKey ? _rate : null, semantic: 'Rate ${rowName(widget.item, _row)}'),
+            key(scale == EffortScale.rir ? tr('RIR') : tr('RPE'),
+                onTap: rpeKey ? _rate : null, semantic: tr('Rate {0}', [rowName(widget.item, _row)])),
           ]),
           Row(children: [
-            key('.', onTap: _decimal ? () => _key('.') : null, semantic: 'Decimal point'),
+            key('.', onTap: _decimal ? () => _key('.') : null, semantic: tr('Decimal point')),
             key('0', onTap: () => _key('0')),
-            key('⌫', onTap: _backspace, semantic: 'Delete', icon: Icons.backspace_outlined),
-            key(last && lastRow ? 'Done' : 'Next', onTap: _next, accent: true),
+            key('⌫', onTap: _backspace, semantic: tr('Delete'), icon: Icons.backspace_outlined),
+            key(last && lastRow ? tr('Done') : tr('Next'), onTap: _next, accent: true),
           ]),
         ],
       ),
@@ -600,7 +601,7 @@ class _RateSheetState extends State<_RateSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Rate ${widget.setName}', style: Theme.of(context).textTheme.titleLarge),
+        Text(tr('Rate {0}', [widget.setName]), style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: AppSpacing.md),
         EffortPicker(
           scale: widget.scale,

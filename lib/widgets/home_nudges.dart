@@ -14,6 +14,7 @@ import '../theme/app_theme.dart';
 import 'backup_nudge.dart';
 import 'buttons.dart';
 import 'glass.dart';
+import '../l10n/l10n.dart';
 
 /// Home's one nudge card (P3's caps, [NudgeQueue]): of the cards that apply
 /// now, in priority order, the one the queue allows today.
@@ -107,12 +108,12 @@ class LevelPickCard extends StatelessWidget {
               children: [
                 Icon(Icons.tune_rounded, color: p.accentText),
                 const SizedBox(width: AppSpacing.sm),
-                const Expanded(
-                  child: Text('Pick your level',
+                Expanded(
+                  child: Text(tr('Pick your level'),
                       style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                 ),
                 IconButton(
-                  tooltip: 'Keep Intermediate',
+                  tooltip: tr('Keep Intermediate'),
                   icon: Icon(Icons.close_rounded, color: p.textSecondary),
                   onPressed: training.dismissLegacyIntro,
                 ),
@@ -121,9 +122,7 @@ class LevelPickCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(right: AppSpacing.md),
               child: Text(
-                "You're on Intermediate: the app works as it always has. New to lifting? "
-                'Beginner keeps each screen simple and starts you on a plan. Your routines '
-                "and history don't change.",
+                tr('You\'re on Intermediate: the app works as it always has. New to lifting? Beginner keeps each screen simple and starts you on a plan. Your routines and history don\'t change.'),
                 style: TextStyle(color: p.textSecondary),
               ),
             ),
@@ -131,7 +130,7 @@ class LevelPickCard extends StatelessWidget {
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: GlassButton(
-                label: 'Choose my level',
+                label: tr('Choose my level'),
                 icon: Icons.tune_rounded,
                 // Opened first: answering removes this card (and its
                 // context) from Home.

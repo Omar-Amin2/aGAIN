@@ -28,6 +28,7 @@ import '../utils/units.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
+import '../l10n/l10n.dart';
 
 /// The line Welcome and onboarding's plan page use to offer a restore.
 const kRestorePrompt = 'Restore from a backup';
@@ -52,9 +53,9 @@ Future<void> openBackupScreen(BuildContext context,
   await showDialog<void>(
     context: nav.context,
     builder: (ctx) => AlertDialog(
-      title: const Text('Almost restored'),
+      title: Text(tr('Almost restored')),
       content: Text(incomplete),
-      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('OK')))],
     ),
   );
 }
@@ -68,7 +69,7 @@ class _Restored {
 
 /// "Last backup: Tue, Oct 6, 2026", or null before the first.
 String? lastBackupLabel(DateTime? at) =>
-    at == null ? null : 'Last backup: ${DateFormat('EEE, MMM d, y').format(at)}';
+    at == null ? null : tr('Last backup: {0}', [DateFormat('EEE, MMM d, y').format(at)]);
 
 enum _Stage { overview, checking, preview, restoring }
 
@@ -162,12 +163,12 @@ class _BackupScreenState extends State<BackupScreen> {
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(
             content: Text(outcome == ShareOutcome.shared
-                ? 'Backed up $what.'
+                ? tr('Backed up {0}.', [what])
                 // The platform can't say where it went.
-                : 'Backup file of $what handed over. Check that it was saved.')));
+                : tr('Backup file of {0} handed over. Check that it was saved.', [what]))));
     } catch (e) {
       debugPrint('Backup failed: $e');
-      if (mounted) _backupError = 'Couldn\'t make the backup. Try again.';
+      if (mounted) _backupError = tr('Couldn\'t make the backup. Try again.');
     } finally {
       if (mounted) setState(() => _backingUp = false);
     }
@@ -181,7 +182,7 @@ class _BackupScreenState extends State<BackupScreen> {
       picked = await picker.pickDocument();
     } catch (e) {
       debugPrint('Backup picker: $e');
-      if (mounted) setState(() => _restoreError = 'Couldn\'t open that file. Try again.');
+      if (mounted) setState(() => _restoreError = tr('Couldn\'t open that file. Try again.'));
       return;
     }
     if (picked == null || !mounted) return;
@@ -194,7 +195,7 @@ class _BackupScreenState extends State<BackupScreen> {
       await _inspect(await file.readAsBytes(), p.basename(file.path));
     } on FileSystemException catch (e) {
       debugPrint('Safety copy: $e');
-      if (mounted) setState(() => _restoreError = 'Couldn\'t open that safety copy.');
+      if (mounted) setState(() => _restoreError = tr('Couldn\'t open that safety copy.'));
     }
   }
 
@@ -221,7 +222,7 @@ class _BackupScreenState extends State<BackupScreen> {
       if (mounted) {
         setState(() {
           _stage = _Stage.overview;
-          _restoreError = 'Couldn\'t read that file. Nothing on this phone was changed.';
+          _restoreError = tr('Couldn\'t read that file. Nothing on this phone was changed.');
         });
       }
     }
@@ -233,13 +234,11 @@ class _BackupScreenState extends State<BackupScreen> {
     final ok = await confirmDialog(
       context,
       title: mode == RestoreMode.merge
-          ? 'Add the backup to this phone?'
-          : 'Replace this phone\'s data?',
+          ? tr('Add the backup to this phone?')
+          : tr('Replace this phone\'s data?'),
       message: mode == RestoreMode.merge
-          ? 'The backup\'s workouts, routines, exercises and goals that this phone doesn\'t '
-              'have are added; what\'s here stays as it is. A safety copy is saved first.'
-          : 'Workouts, routines, exercises, goals, settings and photos on this phone are '
-              'replaced by the backup\'s. A safety copy of what\'s here now is saved first.',
+          ? tr('The backup\'s workouts, routines, exercises and goals that this phone doesn\'t have are added; what\'s here stays as it is. A safety copy is saved first.')
+          : tr('Workouts, routines, exercises, goals, settings and photos on this phone are replaced by the backup\'s. A safety copy of what\'s here now is saved first.'),
       confirmLabel: mode.label,
       destructive: mode == RestoreMode.replace,
     );
@@ -274,8 +273,7 @@ class _BackupScreenState extends State<BackupScreen> {
         await _service.restore(preview);
       }
     } on RestoreIncompleteException catch (e) {
-      incomplete = 'Your workouts and routines were restored, but not everything else '
-          '(${e.failedSteps.join(', ')}). Restore the backup again to finish.';
+      incomplete = tr('Your workouts and routines were restored, but not everything else ({0}). Restore the backup again to finish.', [e.failedSteps.join(', ')]);
     } catch (e) {
       debugPrint('Restore failed: $e');
       if (mounted) {
@@ -283,9 +281,8 @@ class _BackupScreenState extends State<BackupScreen> {
           _stage = _Stage.preview;
           _restoreError = switch (e) {
             BackupException() => e.message,
-            SafetyCopyFailedException() => 'Couldn\'t save a safety copy of this phone\'s data '
-                'first, so nothing was restored. Free some space and try again.',
-            _ => 'Couldn\'t restore the backup. Nothing on this phone was changed.',
+            SafetyCopyFailedException() => tr('Couldn\'t save a safety copy of this phone\'s data first, so nothing was restored. Free some space and try again.'),
+            _ => tr('Couldn\'t restore the backup. Nothing on this phone was changed.'),
           };
         });
       }
@@ -309,11 +306,10 @@ class _BackupScreenState extends State<BackupScreen> {
     if (incomplete != null) return;
     final when = DateFormat('EEE, MMM d, y').format(preview.createdAt);
     final text = merged == null
-        ? 'Restored the backup from $when.'
+        ? tr('Restored the backup from {0}.', [when])
         : merged.count('workouts') + merged.count('routines') == 0
-            ? 'Nothing to add: this phone already had everything in the backup from $when.'
-            : 'Added ${plural(merged.count('workouts'), 'workout')} and '
-                '${plural(merged.count('routines'), 'routine')} from the backup of $when.';
+            ? tr('Nothing to add: this phone already had everything in the backup from {0}.', [when])
+            : tr('Added {0} and {1} from the backup of {2}.', [plural(merged.count('workouts'), 'workout'), plural(merged.count('routines'), 'routine'), when]);
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(text)));
@@ -334,7 +330,7 @@ class _BackupScreenState extends State<BackupScreen> {
       },
       child: GlassScaffold(
         appBar: AppBar(
-          title: Text(_stage == _Stage.preview ? 'Restore this backup?' : 'Back up and restore'),
+          title: Text(_stage == _Stage.preview ? tr('Restore this backup?') : tr('Back up and restore')),
           // Nothing leaves while a backup is checked or restored.
           automaticallyImplyLeading: !busy,
         ),
@@ -347,14 +343,14 @@ class _BackupScreenState extends State<BackupScreen> {
                   key: ValueKey(_stage),
                   child: switch (_stage) {
                     _Stage.overview => _overview(context),
-                    _Stage.checking => const _Busy(label: 'Checking the backup…'),
+                    _Stage.checking => _Busy(label: tr('Checking the backup…')),
                     _Stage.preview => _PreviewView(
                         preview: _preview!,
                         error: _restoreError,
                         mode: _mode,
                         onMode: (m) => setState(() => _mode = m),
                       ),
-                    _Stage.restoring => const _Busy(label: 'Restoring…'),
+                    _Stage.restoring => _Busy(label: tr('Restoring…')),
                   },
                 ),
               ),
@@ -379,19 +375,16 @@ class _BackupScreenState extends State<BackupScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Back up', style: AppType.title(22, color: p.textPrimary)),
+              Text(tr('Back up'), style: AppType.title(22, color: p.textPrimary)),
               const SizedBox(height: AppSpacing.sm),
-              const Text(
-                'One file with everything on this phone: workouts (Recently deleted too), '
-                'routines, exercises, goals, settings, favourites, machine photos and progress '
-                'photos. Save it to Drive or Files, or send it to yourself, then restore it '
-                'here or on a new phone.',
+              Text(
+                tr('One file with everything on this phone: workouts (Recently deleted too), routines, exercises, goals, settings, favourites, machine photos and progress photos. Save it to Drive or Files, or send it to yourself, then restore it here or on a new phone.'),
               ),
               const SizedBox(height: AppSpacing.md),
               _Counts(workouts: workouts, routines: routines),
               ValueListenableBuilder<DateTime?>(
                 valueListenable: _service.lastBackupAt,
-                builder: (_, at, _) => Text(lastBackupLabel(at) ?? 'No backup from this phone yet',
+                builder: (_, at, _) => Text(lastBackupLabel(at) ?? tr('No backup from this phone yet'),
                     style: TextStyle(color: p.textSecondary)),
               ),
               if (_backupError != null) ...[
@@ -401,7 +394,7 @@ class _BackupScreenState extends State<BackupScreen> {
               const SizedBox(height: AppSpacing.lg),
               PrimaryButton(
                 key: _backupButton,
-                label: 'Back up to a file',
+                label: tr('Back up to a file'),
                 icon: Icons.save_alt_rounded,
                 loading: _backingUp,
                 onPressed: _backingUp ? null : _backUp,
@@ -414,12 +407,10 @@ class _BackupScreenState extends State<BackupScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Restore', style: AppType.title(22, color: p.textPrimary)),
+              Text(tr('Restore'), style: AppType.title(22, color: p.textPrimary)),
               const SizedBox(height: AppSpacing.sm),
-              const Text(
-                'Replaces what\'s on this phone with a backup file, or adds what it has that '
-                'this phone doesn\'t. You see what it holds before anything changes, and a '
-                'safety copy of what\'s here is saved first.',
+              Text(
+                tr('Replaces what\'s on this phone with a backup file, or adds what it has that this phone doesn\'t. You see what it holds before anything changes, and a safety copy of what\'s here is saved first.'),
               ),
               if (_restoreError != null) ...[
                 const SizedBox(height: AppSpacing.md),
@@ -427,18 +418,17 @@ class _BackupScreenState extends State<BackupScreen> {
               ],
               const SizedBox(height: AppSpacing.lg),
               GlassButton(
-                label: 'Choose a backup file',
+                label: tr('Choose a backup file'),
                 icon: Icons.folder_open_rounded,
                 expand: true,
                 onPressed: _backingUp ? null : _chooseFile,
               ),
               if (_safetyCopies.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.lg),
-                const Text('Safety copies on this phone',
+                Text(tr('Safety copies on this phone'),
                     style: TextStyle(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 2),
-                Text('Saved before each restore. The newest '
-                    '${BackupService.safetyCopiesKept} are kept.',
+                Text(tr('Saved before each restore. The newest {0} are kept.', [BackupService.safetyCopiesKept]),
                     style: TextStyle(color: p.textSecondary, fontSize: 13)),
                 Material(
                   type: MaterialType.transparency,
@@ -458,11 +448,10 @@ class _BackupScreenState extends State<BackupScreen> {
               ],
               if (_weeklyCopies.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.lg),
-                const Text('Weekly copies on this phone',
+                Text(tr('Weekly copies on this phone'),
                     style: TextStyle(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 2),
-                Text('Made once a week; the newest ${BackupService.weeklyCopiesKept} are kept. '
-                    'They stay on this phone, so they don\'t replace a backup file.',
+                Text(tr('Made once a week; the newest {0} are kept. They stay on this phone, so they don\'t replace a backup file.', [BackupService.weeklyCopiesKept]),
                     style: TextStyle(color: p.textSecondary, fontSize: 13)),
                 Material(
                   type: MaterialType.transparency,
@@ -491,14 +480,14 @@ class _BackupScreenState extends State<BackupScreen> {
   static String _safetyLabel(File f) {
     final at = BackupFormat.timeOf(p.basename(f.path));
     if (at == null) return p.basename(f.path);
-    return 'Before the restore of ${DateFormat('MMM d, y, HH:mm').format(at)}';
+    return tr('Before the restore of {0}', [DateFormat('MMM d, y, HH:mm').format(at)]);
   }
 
   /// "Copy of Tue, Oct 6, 2026", from the file's name.
   static String _weeklyLabel(File f) {
     final at = BackupFormat.timeOf(p.basename(f.path));
     if (at == null) return p.basename(f.path);
-    return 'Copy of ${DateFormat('EEE, MMM d, y').format(at)}';
+    return tr('Copy of {0}', [DateFormat('EEE, MMM d, y').format(at)]);
   }
 }
 
@@ -587,7 +576,7 @@ class _PreviewView extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(
               AppSpacing.cardInset, 0, AppSpacing.cardInset, AppSpacing.md),
-          child: Text('Backup from $when${preview.fileName == null ? '' : '\n${preview.fileName}'}',
+          child: Text(tr('Backup from {0}{1}', [when, preview.fileName == null ? '' : '\n${preview.fileName}']),
               style: TextStyle(color: p.textSecondary)),
         ),
         GlassPanel(
@@ -597,9 +586,9 @@ class _PreviewView extends StatelessWidget {
               Row(
                 children: [
                   const Expanded(child: SizedBox()),
-                  SizedBox(width: 76, child: Text('Backup', textAlign: TextAlign.end, style: head)),
+                  SizedBox(width: 76, child: Text(tr('Backup'), textAlign: TextAlign.end, style: head)),
                   SizedBox(
-                      width: 92, child: Text('This phone', textAlign: TextAlign.end, style: head)),
+                      width: 92, child: Text(tr('This phone'), textAlign: TextAlign.end, style: head)),
                 ],
               ),
               for (final (label, backup, current) in _rows())
@@ -639,33 +628,28 @@ class _PreviewView extends StatelessWidget {
         if (mode == RestoreMode.replace)
           _Note(
             icon: Icons.swap_horiz_rounded,
-            text: 'Replace: this phone\'s workouts, routines, exercises, goals, settings and '
-                'photos become the backup\'s. A safety copy of what\'s here now is saved '
-                'first, so you can go back.',
+            text: tr('Replace: this phone\'s workouts, routines, exercises, goals, settings and photos become the backup\'s. A safety copy of what\'s here now is saved first, so you can go back.'),
           )
         else
           _Note(
             icon: Icons.merge_rounded,
-            text: 'Merge: the backup\'s workouts, routines, exercises, goals and photos that '
-                'this phone doesn\'t have are added. Everything here stays as it is, your '
-                'settings included. A safety copy is saved first.',
+            text: tr('Merge: the backup\'s workouts, routines, exercises, goals and photos that this phone doesn\'t have are added. Everything here stays as it is, your settings included. A safety copy is saved first.'),
           ),
         if (preview.replacesWorkoutInProgress && mode == RestoreMode.replace)
           _Note(
             icon: Icons.warning_amber_rounded,
             color: p.dangerText,
-            text: 'The workout you haven\'t finished on this phone will be replaced too.',
+            text: tr('The workout you haven\'t finished on this phone will be replaced too.'),
           ),
         if (preview.kept.isNotEmpty)
           _Note(
             icon: Icons.info_outline_rounded,
-            text: 'Not in this backup, so this phone keeps its own: ${preview.kept.join(', ')}.',
+            text: tr('Not in this backup, so this phone keeps its own: {0}.', [preview.kept.join(', ')]),
           ),
         if (preview.skipped.isNotEmpty)
           _Note(
             icon: Icons.info_outline_rounded,
-            text: 'Made with a newer version of the app, so left out: '
-                '${preview.skipped.join(', ')}.',
+            text: tr('Made with a newer version of the app, so left out: {0}.', [preview.skipped.join(', ')]),
           ),
         if (error != null) ...[
           const SizedBox(height: AppSpacing.md),
@@ -715,12 +699,12 @@ class _RestoreBar extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: GlassButton(label: 'Another file', expand: true, onPressed: onAnother),
+            child: GlassButton(label: tr('Another file'), expand: true, onPressed: onAnother),
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: GlassButton(
-              label: mode == RestoreMode.merge ? 'Merge' : 'Restore',
+              label: mode == RestoreMode.merge ? tr('Merge') : tr('Restore'),
               icon: mode == RestoreMode.merge
                   ? Icons.merge_rounded
                   : Icons.settings_backup_restore_rounded,

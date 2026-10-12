@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 
 import '../models/workout_session.dart';
 import '../services/stats_service.dart';
+import '../l10n/l10n.dart';
 
 enum HistoryPeriod { day, week, month }
 
@@ -48,16 +49,16 @@ String _label(DateTime k, HistoryPeriod period, DateTime now, int firstWeekday) 
     case HistoryPeriod.day:
       final today = DateTime(now.year, now.month, now.day);
       final diff = today.difference(k).inDays;
-      if (diff == 0) return 'Today';
-      if (diff == 1) return 'Yesterday';
+      if (diff == 0) return tr('Today');
+      if (diff == 1) return tr('Yesterday');
       return DateFormat(k.year == now.year ? 'EEE, MMM d' : 'EEE, MMM d, y').format(k);
     case HistoryPeriod.week:
       final thisWeek = StatsService.startOfWeek(now, firstWeekday: firstWeekday);
-      if (k == thisWeek) return 'This week';
-      if (k == DateTime(thisWeek.year, thisWeek.month, thisWeek.day - 7)) return 'Last week';
-      return 'Week of ${DateFormat(k.year == now.year ? 'MMM d' : 'MMM d, y').format(k)}';
+      if (k == thisWeek) return tr('This week');
+      if (k == DateTime(thisWeek.year, thisWeek.month, thisWeek.day - 7)) return tr('Last week');
+      return tr('Week of {0}', [DateFormat(k.year == now.year ? 'MMM d' : 'MMM d, y').format(k)]);
     case HistoryPeriod.month:
-      if (k.year == now.year && k.month == now.month) return 'This month';
+      if (k.year == now.year && k.month == now.month) return tr('This month');
       return DateFormat('MMMM y').format(k);
   }
 }
@@ -67,8 +68,8 @@ String relativeDay(DateTime d, {DateTime? now}) {
   final today = DateTime(n.year, n.month, n.day);
   final day = DateTime(d.year, d.month, d.day);
   final diff = today.difference(day).inDays;
-  if (diff == 0) return 'Today';
-  if (diff == 1) return 'Yesterday';
+  if (diff == 0) return tr('Today');
+  if (diff == 1) return tr('Yesterday');
   if (diff < 7) return DateFormat('EEEE').format(d);
   return DateFormat(d.year == n.year ? 'MMM d' : 'MMM d, y').format(d);
 }
@@ -77,7 +78,7 @@ String relativeDay(DateTime d, {DateTime? now}) {
 /// "Last done yesterday", "Last done Tue" within the week, "Last done
 /// Mar 3" before that, and "Not done yet" for null.
 String lastDoneLabel(DateTime? d, {DateTime? now}) {
-  if (d == null) return 'Not done yet';
+  if (d == null) return tr('Not done yet');
   final n = now ?? DateTime.now();
   final when = switch (calendarDaysBetween(d, n)) {
     <= 0 => 'today',
@@ -85,7 +86,7 @@ String lastDoneLabel(DateTime? d, {DateTime? now}) {
     < 7 => DateFormat.E().format(d),
     _ => DateFormat(d.year == n.year ? 'MMM d' : 'MMM d, y').format(d),
   };
-  return 'Last done $when';
+  return tr('Last done {0}', [when]);
 }
 
 /// Calendar days from [from] to [to] (both as dates), counted in UTC so a

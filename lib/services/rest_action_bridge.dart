@@ -12,6 +12,7 @@ import '../config/rest_limits.dart';
 import '../state/rest_store.dart';
 import '../state/rest_timer_controller.dart' show RestSnapshot;
 import 'rest_alert_service.dart';
+import '../l10n/l10n.dart';
 
 /// The lock screen's rest buttons (hevy-reference §2.12; roadmap P7): on the
 /// Android countdown (1115) Complete set, +15 and Skip, and on iOS's
@@ -372,7 +373,7 @@ class RestActionPort {
   /// Registers the port, replacing a mapping an earlier engine left.
   void open() {
     if (_port != null) return;
-    final port = ReceivePort('rest actions');
+    final port = ReceivePort(tr('rest actions'));
     port.listen(_receive);
     IsolateNameServer.removePortNameMapping(restActionPortName);
     if (!IsolateNameServer.registerPortWithName(port.sendPort, restActionPortName)) {

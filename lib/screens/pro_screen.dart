@@ -17,6 +17,7 @@ import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/pro_gate.dart';
 import 'free_promise_screen.dart';
+import '../l10n/l10n.dart';
 
 /// Pro: what it adds, what stays free, the plans with the store's own
 /// prices, the free 14-day preview, restore and manage.
@@ -75,7 +76,7 @@ class _ProScreenState extends State<ProScreen> {
   }
 
   bool get _ios => Theme.of(context).platform == TargetPlatform.iOS;
-  String get _store => _ios ? 'the App Store' : 'Google Play';
+  String get _store => _ios ? tr('the App Store') : tr('Google Play');
 
   Future<void> _openManage() async {
     final pro = context.read<ProController>();
@@ -88,7 +89,7 @@ class _ProScreenState extends State<ProScreen> {
     } catch (_) {
       ok = false;
     }
-    if (!ok) _snack(messenger, 'Open $_store to manage your subscription.');
+    if (!ok) _snack(messenger, tr('Open {0} to manage your subscription.', [_store]));
   }
 
   Future<void> _buy(PlanOffer offer) async {
@@ -115,11 +116,10 @@ class _ProScreenState extends State<ProScreen> {
     if (notice == ProNotice.cancelOldSubscription) {
       final manage = await confirmDialog(
         context,
-        title: 'Cancel your subscription',
+        title: tr('Cancel your subscription'),
         message:
-            "You have Pro for life now, but your subscription still renews. Cancel it in "
-            "$_store so you aren't charged again.",
-        confirmLabel: 'Manage subscription',
+            tr('You have Pro for life now, but your subscription still renews. Cancel it in {0} so you aren\'t charged again.', [_store]),
+        confirmLabel: tr('Manage subscription'),
         destructive: false,
       );
       if (manage && mounted) await _openManage();
@@ -127,14 +127,14 @@ class _ProScreenState extends State<ProScreen> {
     }
     if (!mounted) return;
     final text = switch (notice) {
-      ProNotice.purchased => 'Welcome to Pro. Thank you!',
-      ProNotice.restored => 'Purchases restored.',
+      ProNotice.purchased => tr('Welcome to Pro. Thank you!'),
+      ProNotice.restored => tr('Purchases restored.'),
       ProNotice.nothingToRestore =>
-        'No purchases found for this ${_ios ? 'Apple ID' : 'Google account'}.',
-      ProNotice.pending => 'Payment pending. Pro unlocks when $_store confirms it.',
+        tr('No purchases found for this {0}.', [_ios ? 'Apple ID' : 'Google account']),
+      ProNotice.pending => tr('Payment pending. Pro unlocks when {0} confirms it.', [_store]),
       ProNotice.previewStarted =>
-        'Pro preview started. It ends on ${_date(pro.previewEndsAt)}, with nothing to cancel.',
-      ProNotice.previewAlreadyUsed => 'This account has already used its free preview.',
+        tr('Pro preview started. It ends on {0}, with nothing to cancel.', [_date(pro.previewEndsAt)]),
+      ProNotice.previewAlreadyUsed => tr('This account has already used its free preview.'),
       ProNotice.cancelOldSubscription => '',
     };
     _snack(ScaffoldMessenger.of(context), text);
@@ -144,18 +144,18 @@ class _ProScreenState extends State<ProScreen> {
 
   /// One sentence per failure; null shows nothing.
   String _messageFor(BillingErrorCode code, {required bool testStore}) => switch (code) {
-    BillingErrorCode.network => 'Connect to the internet to see prices and buy.',
+    BillingErrorCode.network => tr('Connect to the internet to see prices and buy.'),
     BillingErrorCode.storeUnavailable =>
       testStore
-          ? "Purchases aren't available in this version of the app."
-          : 'Purchases need $_store on this phone.',
-    BillingErrorCode.storeProblem => '$_store had a problem. Try again in a moment.',
+          ? tr('Purchases aren\'t available in this version of the app.')
+          : tr('Purchases need {0} on this phone.', [_store]),
+    BillingErrorCode.storeProblem => tr('{0} had a problem. Try again in a moment.', [_store]),
     BillingErrorCode.notAllowed =>
-      "This ${_ios ? 'Apple ID' : 'Google account'} can't make purchases.",
-    BillingErrorCode.alreadyOwned => 'You already own this. Tap Restore purchases.',
-    BillingErrorCode.productUnavailable => "This plan isn't available right now.",
-    BillingErrorCode.notConfigured => "Purchases aren't set up yet. Try again later.",
-    BillingErrorCode.unknown => 'Something went wrong. Try again.',
+      tr('This {0} can\'t make purchases.', [_ios ? 'Apple ID' : 'Google account']),
+    BillingErrorCode.alreadyOwned => tr('You already own this. Tap Restore purchases.'),
+    BillingErrorCode.productUnavailable => tr('This plan isn\'t available right now.'),
+    BillingErrorCode.notConfigured => tr('Purchases aren\'t set up yet. Try again later.'),
+    BillingErrorCode.unknown => tr('Something went wrong. Try again.'),
   };
 
   @override
@@ -164,7 +164,7 @@ class _ProScreenState extends State<ProScreen> {
     final feature = _featureArg(context);
     final source = pro.source;
     return GlassScaffold(
-      appBar: AppBar(title: const Text('Pro')),
+      appBar: AppBar(title: Text(tr('Pro'))),
       body: ListView(
         padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xxl),
         children: [
@@ -183,40 +183,38 @@ class _ProScreenState extends State<ProScreen> {
                   _StatusPanel(store: _store, onManage: _openManage),
                 if (pro.simulatesSales) ...[
                   const SizedBox(height: AppSpacing.md),
-                  const _Note(
+                  _Note(
                     icon: Icons.science_outlined,
-                    text: 'Test store: purchases here are simulated and nothing is charged.',
+                    text: tr('Test store: purchases here are simulated and nothing is charged.'),
                   ),
                 ] else if (!pro.salesOpen) ...[
                   const SizedBox(height: AppSpacing.md),
-                  const _Note(
+                  _Note(
                     icon: Icons.construction_rounded,
                     text:
-                        "Pro isn't on sale yet: its features are still being built. "
-                        'Everything you use today stays free.',
+                        tr('Pro isn\'t on sale yet: its features are still being built. Everything you use today stays free.'),
                   ),
                 ],
-                const SectionLabel('What Pro adds'),
+                SectionLabel(tr('What Pro adds')),
                 for (final f in ProFeature.values) ...[
                   _FeatureRow(feature: f, highlighted: f == feature),
                   const SizedBox(height: AppSpacing.sm),
                 ],
                 Text(
-                  'Later: photo sync across phones, and an AI coach with a monthly allowance '
-                  '(lifetime included).',
+                  tr('Later: photo sync across phones, and an AI coach with a monthly allowance (lifetime included).'),
                   style: TextStyle(color: context.palette.textSecondary, fontSize: 13),
                 ),
-                if (source != ProSource.lifetime) ...[const SectionLabel('Plans'), _plans(pro)],
+                if (source != ProSource.lifetime) ...[SectionLabel(tr('Plans')), _plans(pro)],
                 if (!pro.hasPurchase) _previewSection(pro),
                 const SectionLabel(FreePromise.headline),
                 const FreePromisePanel(),
                 Align(
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerStart,
                   child: TextButton.icon(
                     onPressed: () => FreePromiseScreen.push(context),
                     style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                     icon: const Icon(Icons.verified_user_outlined, size: 18),
-                    label: const Text('The free promise on its own page'),
+                    label: Text(tr('The free promise on its own page')),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
@@ -229,7 +227,7 @@ class _ProScreenState extends State<ProScreen> {
                             dimension: 20,
                             child: CircularProgressIndicator.adaptive(strokeWidth: 2.4),
                           )
-                        : const Text('Restore purchases'),
+                        : Text(tr('Restore purchases')),
                   ),
                 ),
               ],
@@ -260,7 +258,7 @@ class _ProScreenState extends State<ProScreen> {
               const SizedBox(height: AppSpacing.sm),
               Text(
                 code == BillingErrorCode.network
-                    ? 'Connect to the internet to see prices.'
+                    ? tr('Connect to the internet to see prices.')
                     : _messageFor(code, testStore: pro.isTestStore),
                 textAlign: TextAlign.center,
                 style: TextStyle(color: p.textPrimary, height: 1.35),
@@ -268,7 +266,7 @@ class _ProScreenState extends State<ProScreen> {
               if (code != BillingErrorCode.storeUnavailable) ...[
                 const SizedBox(height: AppSpacing.md),
                 GlassButton(
-                  label: 'Try again',
+                  label: tr('Try again'),
                   icon: Icons.refresh_rounded,
                   onPressed: pro.loadOffers,
                 ),
@@ -296,7 +294,7 @@ class _ProScreenState extends State<ProScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (offers.isEmpty)
-          Text("No plans are for sale right now.", style: TextStyle(color: p.textSecondary)),
+          Text(tr('No plans are for sale right now.'), style: TextStyle(color: p.textSecondary)),
         for (final offer in shown) ...[
           _PlanCard(
             offer: offer,
@@ -306,7 +304,7 @@ class _ProScreenState extends State<ProScreen> {
           ),
           if (offer.plan == ProPlan.yearly && prepaid != null && !_showPrepaid)
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: TextButton(
                 style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
                 onPressed: pro.isBusy
@@ -315,7 +313,7 @@ class _ProScreenState extends State<ProScreen> {
                         _showPrepaid = true;
                         _selected = ProPlan.yearlyPrepaid;
                       }),
-                child: const Text('Prefer to pay once with no auto-renew?'),
+                child: Text(tr('Prefer to pay once with no auto-renew?')),
               ),
             )
           else
@@ -342,19 +340,18 @@ class _ProScreenState extends State<ProScreen> {
   }
 
   static String _buyLabel(ProPlan plan) => switch (plan) {
-    ProPlan.yearly => 'Subscribe yearly',
-    ProPlan.monthly => 'Subscribe monthly',
-    ProPlan.yearlyPrepaid => 'Pay for 12 months',
-    ProPlan.lifetime => 'Buy lifetime',
+    ProPlan.yearly => tr('Subscribe yearly'),
+    ProPlan.monthly => tr('Subscribe monthly'),
+    ProPlan.yearlyPrepaid => tr('Pay for 12 months'),
+    ProPlan.lifetime => tr('Buy lifetime'),
   };
 
   String _finePrint(ProPlan plan) => switch (plan) {
     ProPlan.yearly || ProPlan.monthly =>
-      'Paid through $_store. It renews automatically until you cancel, and you can '
-          'cancel anytime in $_store.',
+      tr('Paid through {0}. It renews automatically until you cancel, and you can cancel anytime in {1}.', [_store, _store]),
     ProPlan.yearlyPrepaid =>
-      'One payment through $_store for 12 months. It never renews by itself.',
-    ProPlan.lifetime => 'One payment through $_store. No subscription, nothing renews.',
+      tr('One payment through {0} for 12 months. It never renews by itself.', [_store]),
+    ProPlan.lifetime => tr('One payment through {0}. No subscription, nothing renews.', [_store]),
   };
 
   Widget _previewSection(ProController pro) {
@@ -362,13 +359,12 @@ class _ProScreenState extends State<ProScreen> {
     if (pro.previewActive) return const SizedBox.shrink();
     final String text;
     if (!pro.salesOpen) {
-      text = 'A free 14-day preview opens when the first Pro feature ships.';
+      text = tr('A free 14-day preview opens when the first Pro feature ships.');
     } else if (pro.previewUsed) {
-      text = "You've used your free 14-day preview.";
+      text = tr('You\'ve used your free 14-day preview.');
     } else {
       text =
-          'No card, nothing to cancel: it simply ends after 14 days and can never turn '
-          'into a charge. Once per ${pro.userId == null ? 'phone' : 'account'}.';
+          tr('No card, nothing to cancel: it simply ends after 14 days and can never turn into a charge. Once per {0}.', [pro.userId == null ? 'phone' : 'account']);
     }
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.xl),
@@ -377,7 +373,7 @@ class _ProScreenState extends State<ProScreen> {
         children: [
           if (pro.canStartPreview)
             GlassButton(
-              label: pro.busy == ProTask.preview ? 'Starting…' : 'Try Pro free for 14 days',
+              label: pro.busy == ProTask.preview ? tr('Starting…') : tr('Try Pro free for 14 days'),
               icon: Icons.hourglass_top_rounded,
               expand: true,
               onPressed: pro.isBusy ? null : _preview,
@@ -421,13 +417,12 @@ class _Intro extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Optional extras',
+                  tr('Optional extras'),
                   style: TextStyle(color: p.textPrimary, fontSize: 17, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Everything you use today stays free. Pro adds depth for lifters who '
-                  'want it, and pays for the app. No ads, ever.',
+                  tr('Everything you use today stays free. Pro adds depth for lifters who want it, and pays for the app. No ads, ever.'),
                   style: TextStyle(color: p.textSecondary, height: 1.35),
                 ),
               ],
@@ -452,7 +447,7 @@ class _FeatureHighlight extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${feature.title} is part of Pro',
+            tr('{0} is part of Pro', [feature.title]),
             style: TextStyle(color: p.textPrimary, fontSize: 17, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: AppSpacing.xs),
@@ -461,7 +456,7 @@ class _FeatureHighlight extends StatelessWidget {
           for (final point in feature.points) ProPoint(point),
           if (!feature.isAvailable)
             Text(
-              "It isn't in the app yet.",
+              tr('It isn\'t in the app yet.'),
               style: TextStyle(color: p.textSecondary, fontSize: 13),
             ),
         ],
@@ -484,26 +479,24 @@ class _StatusPanel extends StatelessWidget {
     String date(DateTime? d) => d == null ? '' : DateFormat.yMMMd().format(d);
     final (String title, String body) = switch (pro.source) {
       ProSource.lifetime => (
-        'Pro for life',
-        'Thank you. Lifetime includes every Pro feature that runs on your phone, now and '
-            'later.',
+        tr('Pro for life'),
+        tr('Thank you. Lifetime includes every Pro feature that runs on your phone, now and later.'),
       ),
       ProSource.subscription => (
         switch (s?.plan) {
-          ProPlan.monthly => 'Pro, monthly',
-          ProPlan.yearlyPrepaid => 'Pro, 12 months prepaid',
-          _ => 'Pro, yearly',
+          ProPlan.monthly => tr('Pro, monthly'),
+          ProPlan.yearlyPrepaid => tr('Pro, 12 months prepaid'),
+          _ => tr('Pro, yearly'),
         },
         s?.expiresAt != null && s!.expiresAt!.isBefore(now)
-            ? "Waiting for $store to confirm your renewal. You keep Pro meanwhile."
+            ? tr('Waiting for {0} to confirm your renewal. You keep Pro meanwhile.', [store])
             : (s?.willRenew ?? false)
-            ? 'Renews on ${date(s?.expiresAt)}. Cancel anytime in $store.'
-            : "Ends on ${date(s?.expiresAt)}. It won't renew.",
+            ? tr('Renews on {0}. Cancel anytime in {1}.', [date(s?.expiresAt), store])
+            : tr('Ends on {0}. It won\'t renew.', [date(s?.expiresAt)]),
       ),
       ProSource.preview => (
-        'Pro preview',
-        'Ends on ${date(pro.previewEndsAt)}. Nothing you make will be locked when it ends, '
-            'and there is nothing to cancel.',
+        tr('Pro preview'),
+        tr('Ends on {0}. Nothing you make will be locked when it ends, and there is nothing to cancel.', [date(pro.previewEndsAt)]),
       ),
       ProSource.none => ('', ''),
     };
@@ -531,8 +524,7 @@ class _StatusPanel extends StatelessWidget {
             Semantics(
               liveRegion: true,
               child: Text(
-                'Payment problem: update your payment method in $store. You keep Pro '
-                'meanwhile.',
+                tr('Payment problem: update your payment method in {0}. You keep Pro meanwhile.', [store]),
                 style: TextStyle(color: p.accentText, height: 1.35),
               ),
             ),
@@ -540,7 +532,7 @@ class _StatusPanel extends StatelessWidget {
           if (pro.source == ProSource.subscription) ...[
             const SizedBox(height: AppSpacing.md),
             GlassButton(
-              label: 'Manage subscription',
+              label: tr('Manage subscription'),
               icon: Icons.open_in_new_rounded,
               expand: true,
               onPressed: onManage,
@@ -605,7 +597,7 @@ class _FeatureRow extends StatelessWidget {
                       style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700),
                     ),
                     if (!feature.isAvailable)
-                      Text('Coming soon', style: TextStyle(color: p.textSecondary, fontSize: 12)),
+                      Text(tr('Coming soon'), style: TextStyle(color: p.textSecondary, fontSize: 12)),
                   ],
                 ),
                 const SizedBox(height: 2),
@@ -637,15 +629,15 @@ class _PlanCard extends StatelessWidget {
     final p = context.palette;
     final (String name, String per, String detail) = switch (offer.plan) {
       ProPlan.yearly => (
-        'Yearly',
-        '/ year',
+        tr('Yearly'),
+        tr('/ year'),
         offer.pricePerMonthString != null
-            ? 'About ${offer.pricePerMonthString} a month. Renews every year.'
-            : 'Renews every year. Cancel anytime.',
+            ? tr('About {0} a month. Renews every year.', [offer.pricePerMonthString])
+            : tr('Renews every year. Cancel anytime.'),
       ),
-      ProPlan.monthly => ('Monthly', '/ month', 'Renews every month. Cancel anytime.'),
-      ProPlan.yearlyPrepaid => ('12 months, paid once', '', 'No auto-renew. Top up when it ends.'),
-      ProPlan.lifetime => ('Lifetime', 'once', 'Pay once. Pro for good, honoured forever.'),
+      ProPlan.monthly => (tr('Monthly'), tr('/ month'), tr('Renews every month. Cancel anytime.')),
+      ProPlan.yearlyPrepaid => (tr('12 months, paid once'), '', tr('No auto-renew. Top up when it ends.')),
+      ProPlan.lifetime => (tr('Lifetime'), 'once', tr('Pay once. Pro for good, honoured forever.')),
     };
     return Semantics(
       inMutuallyExclusiveGroup: true,
@@ -679,7 +671,7 @@ class _PlanCard extends StatelessWidget {
                           style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700),
                         ),
                         if (current)
-                          Text('Your plan', style: TextStyle(color: p.accentText, fontSize: 12)),
+                          Text(tr('Your plan'), style: TextStyle(color: p.accentText, fontSize: 12)),
                       ],
                     ),
                     const SizedBox(height: 2),

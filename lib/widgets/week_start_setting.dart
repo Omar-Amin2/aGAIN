@@ -6,6 +6,7 @@ import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/week_start.dart';
 import 'common.dart';
+import '../l10n/l10n.dart';
 
 /// Settings' "Week starts on" row: Saturday, Sunday or Monday, for History's
 /// weeks, Trends' weekly volume and weekly goals.
@@ -19,9 +20,9 @@ class WeekStartSetting extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text('Week starts on', style: TextStyle(fontWeight: FontWeight.w600)),
+        Text(tr('Week starts on'), style: TextStyle(fontWeight: FontWeight.w600)),
         const SizedBox(height: 2),
-        Text('For History, weekly volume and weekly goals.',
+        Text(tr('For History, weekly volume and weekly goals.'),
             style: TextStyle(color: p.textSecondary, fontSize: 13)),
         const SizedBox(height: AppSpacing.sm),
         LayoutBuilder(builder: (context, c) {

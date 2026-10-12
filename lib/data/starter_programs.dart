@@ -12,6 +12,7 @@ library;
 
 import '../models/experience_level.dart';
 import '../models/set_plan.dart';
+import '../l10n/l10n.dart';
 
 /// One exercise of a program day.
 class ItemTemplate {
@@ -162,22 +163,22 @@ abstract final class _Wendler {
   /// One week: squat, bench, deadlift and press days, each with one
   /// assistance lift.
   static List<RoutineTemplate> days(String week, List<PlannedSet> sets) => [
-        RoutineTemplate('5/3/1 $week Squat', [
+        RoutineTemplate(tr('5/3/1 {0} Squat', [week]), [
           main('seed-back-squat', sets),
           const ItemTemplate('seed-leg-press', 3, 10, rest: 90),
           const ItemTemplate('seed-cable-crunch', 3, 12, rest: 60),
         ]),
-        RoutineTemplate('5/3/1 $week Bench', [
+        RoutineTemplate(tr('5/3/1 {0} Bench', [week]), [
           main('seed-bench-press', sets),
           const ItemTemplate('seed-tricep-pushdown', 3, 12, rest: 90),
           const ItemTemplate('fedb-One-Arm_Dumbbell_Row', 3, 10, rest: 90),
         ]),
-        RoutineTemplate('5/3/1 $week Deadlift', [
+        RoutineTemplate(tr('5/3/1 {0} Deadlift', [week]), [
           main('fedb-Barbell_Deadlift', sets),
           const ItemTemplate('fedb-Romanian_Deadlift', 3, 8, rest: 120),
           const ItemTemplate('seed-cable-crunch', 3, 12, rest: 60),
         ]),
-        RoutineTemplate('5/3/1 $week Press', [
+        RoutineTemplate(tr('5/3/1 {0} Press', [week]), [
           main('seed-overhead-press', sets),
           const ItemTemplate('fedb-Pullups', 3, 8, rest: 120),
           const ItemTemplate('fedb-Face_Pull', 3, 15, rest: 60),
@@ -501,19 +502,17 @@ abstract final class StarterPrograms {
     id: 'fixed_531',
     code: 'F1',
     name: '5/3/1',
-    blurb: "Wendler's classic: four main lifts, three sets each from your training max, the "
-        'last one as many reps as you can. Three weeks building, one deload.',
-    howItProgresses: 'Each week the percentages climb; beat your reps on the "+" set. After the '
-        'deload, raise your training maxes (about 2.5 kg upper, 5 kg lower) and go again.',
+    blurb: tr('Wendler\'s classic: four main lifts, three sets each from your training max, the last one as many reps as you can. Three weeks building, one deload.'),
+    howItProgresses: tr('Each week the percentages climb; beat your reps on the "+" set. After the deload, raise your training maxes (about 2.5 kg upper, 5 kg lower) and go again.'),
     level: ExperienceLevel.intermediate,
     equipment: EquipmentAccess.gym,
     rule: ProgressionRule.none,
     restSeconds: 120,
     days: [
-      ..._Wendler.days('W1', _Wendler.week1),
-      ..._Wendler.days('W2', _Wendler.week2),
-      ..._Wendler.days('W3', _Wendler.week3),
-      ..._Wendler.days('Deload', _Wendler.deload),
+      ..._Wendler.days(tr('W1'), _Wendler.week1),
+      ..._Wendler.days(tr('W2'), _Wendler.week2),
+      ..._Wendler.days(tr('W3'), _Wendler.week3),
+      ..._Wendler.days(tr('Deload'), _Wendler.deload),
     ],
   );
 
@@ -524,31 +523,29 @@ abstract final class StarterPrograms {
     id: 'fixed_gzclp',
     code: 'F2',
     name: 'GZCLP',
-    blurb: 'Heavy triples on one lift, volume tens on another and high-rep back work, '
-        'four days rotating.',
-    howItProgresses: 'Add weight to T1 and T2 when you hit every set; the "+" sets show how '
-        'much is left in the tank.',
+    blurb: tr('Heavy triples on one lift, volume tens on another and high-rep back work, four days rotating.'),
+    howItProgresses: tr('Add weight to T1 and T2 when you hit every set; the "+" sets show how much is left in the tank.'),
     level: ExperienceLevel.intermediate,
     equipment: EquipmentAccess.gym,
     rule: ProgressionRule.none,
     restSeconds: 120,
     days: [
-      RoutineTemplate('GZCLP Day 1', [
+      RoutineTemplate(tr('GZCLP Day 1'), [
         _Gzcl.tier('seed-back-squat', _Gzcl.t1, 180),
         _Gzcl.tier('seed-bench-press', _Gzcl.t2, 120),
         _Gzcl.tier('seed-lat-pulldown', _Gzcl.t3, 60),
       ]),
-      RoutineTemplate('GZCLP Day 2', [
+      RoutineTemplate(tr('GZCLP Day 2'), [
         _Gzcl.tier('seed-overhead-press', _Gzcl.t1, 180),
         _Gzcl.tier('fedb-Barbell_Deadlift', _Gzcl.t2, 120),
         _Gzcl.tier('fedb-One-Arm_Dumbbell_Row', _Gzcl.t3, 60),
       ]),
-      RoutineTemplate('GZCLP Day 3', [
+      RoutineTemplate(tr('GZCLP Day 3'), [
         _Gzcl.tier('seed-bench-press', _Gzcl.t1, 180),
         _Gzcl.tier('seed-back-squat', _Gzcl.t2, 120),
         _Gzcl.tier('seed-lat-pulldown', _Gzcl.t3, 60),
       ]),
-      RoutineTemplate('GZCLP Day 4', [
+      RoutineTemplate(tr('GZCLP Day 4'), [
         _Gzcl.tier('fedb-Barbell_Deadlift', _Gzcl.t1, 180),
         _Gzcl.tier('seed-overhead-press', _Gzcl.t2, 120),
         _Gzcl.tier('fedb-One-Arm_Dumbbell_Row', _Gzcl.t3, 60),

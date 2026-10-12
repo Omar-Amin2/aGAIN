@@ -8,6 +8,7 @@ import '../../theme/app_theme.dart';
 import '../buttons.dart';
 import '../common.dart';
 import '../rest_plan_strip.dart';
+import '../../l10n/l10n.dart';
 
 /// The card's rest sheet, "Rest for Bench Press" (roadmap §3.9, H9): the
 /// rest after each set (a stepper and the quick picks), then, for a
@@ -57,16 +58,16 @@ class _RestSheet extends StatelessWidget {
     if (k == 1) {
       final was = routine?.defaultSeconds;
       if (was == null || was == def) return null;
-      return (label: 'As in $routineName (${restText(was)})', write: was);
+      return (label: tr('As in {0} ({1})', [routineName, restText(was)]), write: was);
     }
     final own = k == null ? plan.nextSeconds : plan.overrideFor(k);
     final theirs = k == null ? routine?.nextSeconds : routine?.overrideFor(k);
     if (theirs != null && own != theirs) {
-      return (label: 'As in $routineName (${restText(theirs)})', write: theirs);
+      return (label: tr('As in {0} ({1})', [routineName, restText(theirs)]), write: theirs);
     }
     if (own == null) return null;
-    if (k == null) return (label: 'Use app setting (${restText(nextFallback ?? def)})', write: null);
-    return (label: 'Same as set 1 (${restText(def)})', write: null);
+    if (k == null) return (label: tr('Use app setting ({0})', [restText(nextFallback ?? def)]), write: null);
+    return (label: tr('Same as set 1 ({0})', [restText(def)]), write: null);
   }
 
   Future<void> _edit(BuildContext context, ActiveSessionController c, RestSlot slot) async {
@@ -78,14 +79,14 @@ class _RestSheet extends StatelessWidget {
     final pick = await showRestPicker(
       context,
       title: switch (k) {
-        null => 'Rest before the next exercise',
-        1 => 'Rest after each set',
-        _ => 'Rest after set $k',
+        null => tr('Rest before the next exercise'),
+        1 => tr('Rest after each set'),
+        _ => tr('Rest after set {0}', [k]),
       },
       subtitle: switch (k) {
-        null => 'After the last set of ${item.exercise.name}, and any extra sets.',
-        1 => 'Sets without a rest of their own take this one.',
-        _ => 'Only after set $k of ${item.exercise.name}.',
+        null => tr('After the last set of {0}, and any extra sets.', [item.exercise.displayName]),
+        1 => tr('Sets without a rest of their own take this one.'),
+        _ => tr('Only after set {0} of {1}.', [k, item.exercise.displayName]),
       },
       seconds: RestPlanStrip.valueOf(slot, plan, nextFallback: nextFallback),
       resetLabel: reset?.label,
@@ -118,17 +119,17 @@ class _RestSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Rest for ${item.exercise.name}', style: Theme.of(context).textTheme.titleLarge),
+          Text(tr('Rest for {0}', [item.exercise.displayName]), style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
-          Text('Starts by itself after each set you log.', style: context.secondaryText),
+          Text(tr('Starts by itself after each set you log.'), style: context.secondaryText),
           const SizedBox(height: AppSpacing.lg),
-          heading('Every set'),
+          heading(tr('Every set')),
           Center(
             child: RestStepper(
               seconds: item.restSeconds,
               size: 40,
               allowOff: true,
-              subject: item.exercise.name,
+              subject: item.exercise.displayName,
               onChanged: (v) => c.setRest(item, v),
             ),
           ),
@@ -138,7 +139,7 @@ class _RestSheet extends StatelessWidget {
           // resolver's rule 8), so only routine exercises get the boxes.
           if (routine) ...[
             const SizedBox(height: AppSpacing.lg),
-            heading('After each set'),
+            heading(tr('After each set')),
             RestPlanStrip(
               plan: item.rest,
               sets: sets,
@@ -151,12 +152,12 @@ class _RestSheet extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
           Text(
             routine && !c.isFreeform
-                ? 'Applies to this workout. You can save it to ${c.title} when you finish.'
-                : 'Applies to this workout.',
+                ? tr('Applies to this workout. You can save it to {0} when you finish.', [c.title])
+                : tr('Applies to this workout.'),
             style: TextStyle(color: p.textSecondary, fontSize: 13),
           ),
           const SizedBox(height: AppSpacing.lg),
-          PrimaryButton(label: 'Done', onPressed: () => Navigator.pop(context)),
+          PrimaryButton(label: tr('Done'), onPressed: () => Navigator.pop(context)),
         ],
       ),
     );

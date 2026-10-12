@@ -15,6 +15,7 @@ import 'adaptive.dart';
 import 'buttons.dart';
 import 'common.dart';
 import 'undo_snack.dart';
+import '../l10n/l10n.dart';
 
 /// The Routines tab's folders (hevy-reference H15, §3.1): the sheets behind
 /// New folder (the tab's Create › Folder, and Move to folder's own row), a
@@ -40,8 +41,8 @@ Future<MadeFolder?> showNewFolderSheet(BuildContext context, {Set<String> moving
 
 /// What New folder made, for its snackbar.
 String _madeText(MadeFolder made) => made.moved.isEmpty
-    ? 'Made the folder "${made.name}".'
-    : 'Made "${made.name}" with ${plural(made.moved.length, 'routine')}.';
+    ? tr('Made the folder "{0}".', [made.name])
+    : tr('Made "{0}" with {1}.', [made.name, plural(made.moved.length, 'routine')]);
 
 /// A folder's ⋯ › Rename.
 Future<void> showRenameFolderSheet(BuildContext context, String folder) =>
@@ -75,7 +76,7 @@ Future<void> showMoveToFolderSheet(BuildContext context, Routine routine) async 
     _say(
         messenger,
         made.moved.length == 1 && made.moved.contains(routine.id)
-            ? 'Moved ${routine.name} to ${made.name}.'
+            ? tr('Moved {0} to {1}.', [routine.name, made.name])
             : _madeText(made));
     return;
   }
@@ -94,11 +95,11 @@ Future<void> moveRoutines(BuildContext context, List<Routine> routines, String? 
     _say(
         messenger,
         routines.length == 1
-            ? 'Moved ${routines.single.name} to $where.'
-            : 'Moved ${plural(routines.length, 'routine')} to $where.');
+            ? tr('Moved {0} to {1}.', [routines.single.name, where])
+            : tr('Moved {0} to {1}.', [plural(routines.length, 'routine'), where]));
   } catch (e) {
     debugPrint('Move to folder: $e');
-    _say(messenger, 'Couldn\'t move it. Try again.');
+    _say(messenger, tr('Couldn\'t move it. Try again.'));
   }
 }
 
@@ -115,14 +116,14 @@ Future<void> deleteFolderWithUndo(BuildContext context, String folder) async {
     removed = await folders.deleteForUndo(folder);
   } catch (e) {
     debugPrint('Delete folder: $e');
-    _say(messenger, 'Couldn\'t delete the folder. Try again.');
+    _say(messenger, tr('Couldn\'t delete the folder. Try again.'));
     return;
   }
   showUndoSnack(
     messenger,
-    count == 0 ? 'Deleted "$folder".' : 'Deleted "$folder". Its routines are in ${RoutineSection.mineTitle}.',
+    count == 0 ? tr('Deleted "{0}".', [folder]) : tr('Deleted "{0}". Its routines are in {1}.', [folder, RoutineSection.mineTitle]),
     undo: () => folders.restore(removed),
-    failed: 'Couldn\'t bring the folder back. Try again.',
+    failed: tr('Couldn\'t bring the folder back. Try again.'),
   );
 }
 
@@ -145,7 +146,7 @@ Future<void> newRoutineInFolder(BuildContext context, String? folder) async {
     await folders.move([made.id], folder);
   } catch (e) {
     debugPrint('New routine in folder: $e');
-    _say(messenger, 'Saved ${made.name}, but couldn\'t put it in $folder.');
+    _say(messenger, tr('Saved {0}, but couldn\'t put it in {1}.', [made.name, folder]));
   }
 }
 
@@ -165,13 +166,13 @@ class _NameField extends StatelessWidget {
         textCapitalization: TextCapitalization.sentences,
         textInputAction: TextInputAction.done,
         inputFormatters: [LengthLimitingTextInputFormatter(FolderNames.maxLength)],
-        decoration: InputDecoration(labelText: 'Folder name', errorText: error, errorMaxLines: 3),
+        decoration: InputDecoration(labelText: tr('Folder name'), errorText: error, errorMaxLines: 3),
         onSubmitted: (_) => onSubmitted(),
       );
 }
 
 /// Where a routine is now: "In Summer", "In My routines".
-String _whereIs(Routine r) => 'In ${r.folder ?? RoutineSection.mineTitle}';
+String _whereIs(Routine r) => tr('In {0}', [r.folder ?? RoutineSection.mineTitle]);
 
 /// The lifter's routines as rows to tick, each saying where it is now.
 class _RoutineChecklist extends StatelessWidget {
@@ -255,7 +256,7 @@ class _NewFolderSheetState extends State<_NewFolderSheet> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _failed = 'Couldn\'t make the folder. Try again.';
+          _failed = tr('Couldn\'t make the folder. Try again.');
         });
       }
     }
@@ -271,19 +272,18 @@ class _NewFolderSheetState extends State<_NewFolderSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('New folder', style: Theme.of(context).textTheme.titleLarge),
+          Text(tr('New folder'), style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
           Text(
-              'Group routines the way you train: a block, a split, a gym. Folders just '
-              "group them; a program's routines take turns as Up next on Home.",
+              tr('Group routines the way you train: a block, a split, a gym. Folders just group them; a program\'s routines take turns as Up next on Home.'),
               style: context.secondaryText),
           const SizedBox(height: AppSpacing.md),
           _NameField(
               controller: _name, error: _typed ? problem : null, onSubmitted: _create),
           if (movable.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.lg),
-            Text('Move routines into it', style: Theme.of(context).textTheme.titleSmall),
-            Text('Optional. You can add them later from the folder\'s ⋯.',
+            Text(tr('Move routines into it'), style: Theme.of(context).textTheme.titleSmall),
+            Text(tr('Optional. You can add them later from the folder\'s ⋯.'),
                 style: context.secondaryText),
             _RoutineChecklist(
               routines: movable,
@@ -300,8 +300,8 @@ class _NewFolderSheetState extends State<_NewFolderSheet> {
           const SizedBox(height: AppSpacing.lg),
           PrimaryButton(
             label: _ticked.isEmpty
-                ? 'Make folder'
-                : 'Make folder with ${plural(_ticked.length, 'routine')}',
+                ? tr('Make folder')
+                : tr('Make folder with {0}', [plural(_ticked.length, 'routine')]),
             icon: Icons.create_new_folder_outlined,
             loading: _busy,
             onPressed: problem == null && !_busy ? _create : null,
@@ -350,13 +350,13 @@ class _RenameFolderSheetState extends State<_RenameFolderSheet> {
     try {
       final name = await folders.rename(widget.folder, _name.text);
       nav.pop();
-      _say(messenger, 'Renamed "${widget.folder}" to "$name".');
+      _say(messenger, tr('Renamed "{0}" to "{1}".', [widget.folder, name]));
     } catch (e) {
       debugPrint('Rename folder: $e');
       if (mounted) {
         setState(() {
           _busy = false;
-          _failed = 'Couldn\'t rename the folder. Try again.';
+          _failed = tr('Couldn\'t rename the folder. Try again.');
         });
       }
     }
@@ -373,7 +373,7 @@ class _RenameFolderSheetState extends State<_RenameFolderSheet> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Rename folder', style: Theme.of(context).textTheme.titleLarge),
+              Text(tr('Rename folder'), style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: AppSpacing.md),
               _NameField(controller: _name, error: problem, onSubmitted: _save),
               if (_failed != null) ...[
@@ -382,7 +382,7 @@ class _RenameFolderSheetState extends State<_RenameFolderSheet> {
               ],
               const SizedBox(height: AppSpacing.lg),
               PrimaryButton(
-                label: 'Save',
+                label: tr('Save'),
                 loading: _busy,
                 onPressed: problem == null && !_busy ? _save : null,
               ),
@@ -429,7 +429,7 @@ class _AddToFolderSheetState extends State<_AddToFolderSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Add to ${widget.folder ?? RoutineSection.mineTitle}',
+          Text(tr('Add to {0}', [widget.folder ?? RoutineSection.mineTitle]),
               style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: AppSpacing.md),
           GlassButton(
@@ -442,7 +442,7 @@ class _AddToFolderSheetState extends State<_AddToFolderSheet> {
           ),
           if (others.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.lg),
-            Text('Or move routines here', style: Theme.of(context).textTheme.titleSmall),
+            Text(tr('Or move routines here'), style: Theme.of(context).textTheme.titleSmall),
             _RoutineChecklist(
               routines: others,
               ticked: _ticked,
@@ -452,7 +452,7 @@ class _AddToFolderSheetState extends State<_AddToFolderSheet> {
             ),
             const SizedBox(height: AppSpacing.lg),
             PrimaryButton(
-              label: _ticked.isEmpty ? 'Move routines' : 'Move ${plural(_ticked.length, 'routine')}',
+              label: _ticked.isEmpty ? tr('Move routines') : tr('Move {0}', [plural(_ticked.length, 'routine')]),
               icon: Icons.drive_file_move_outline,
               loading: _busy,
               onPressed: _ticked.isEmpty || _busy ? null : _move,
@@ -461,8 +461,8 @@ class _AddToFolderSheetState extends State<_AddToFolderSheet> {
             const SizedBox(height: AppSpacing.sm),
             Text(
                 mine
-                    ? 'None of your routines are in a folder.'
-                    : 'All your own routines are in this folder already.',
+                    ? tr('None of your routines are in a folder.')
+                    : tr('All your own routines are in this folder already.'),
                 style: context.secondaryText),
           ],
         ],
@@ -496,7 +496,7 @@ class _ReorderFoldersSheetState extends State<_ReorderFoldersSheet> {
       if (mounted) {
         setState(() {
           _names = folders.names;
-          _failed = 'Couldn\'t save the order. Try again.';
+          _failed = tr('Couldn\'t save the order. Try again.');
         });
       }
     }
@@ -518,11 +518,10 @@ class _ReorderFoldersSheetState extends State<_ReorderFoldersSheet> {
         header: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Reorder folders', style: Theme.of(context).textTheme.titleLarge),
+            Text(tr('Reorder folders'), style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
             Text(
-                'Drag a folder by its handle. Programs stay above them, '
-                '${RoutineSection.mineTitle} below.',
+                tr('Drag a folder by its handle. Programs stay above them, {0} below.', [RoutineSection.mineTitle]),
                 style: context.secondaryText),
             const SizedBox(height: AppSpacing.sm),
           ],
@@ -535,11 +534,11 @@ class _ReorderFoldersSheetState extends State<_ReorderFoldersSheet> {
               InlineError(_failed!),
             ],
             const SizedBox(height: AppSpacing.md),
-            PrimaryButton(label: 'Done', onPressed: () => Navigator.pop(context)),
+            PrimaryButton(label: tr('Done'), onPressed: () => Navigator.pop(context)),
             const SizedBox(height: AppSpacing.xs),
             Center(
               child: AdaptiveTextButton(
-                  label: 'Sort A–Z', onPressed: sorted ? null : () => _save(const [])),
+                  label: tr('Sort A–Z'), onPressed: sorted ? null : () => _save(const [])),
             ),
           ],
         ),
@@ -562,7 +561,7 @@ class _ReorderFoldersSheetState extends State<_ReorderFoldersSheet> {
             trailing: ReorderableDragStartListener(
               index: i,
               child: Semantics(
-                label: 'Drag to move $name',
+                label: tr('Drag to move {0}', [name]),
                 child: SizedBox.square(
                   dimension: 48,
                   child: Icon(Icons.drag_indicator_rounded, color: p.textTertiary),
@@ -615,12 +614,12 @@ class _MoveToFolderSheet extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Move ${routine.name}',
+            Text(tr('Move {0}', [routine.name]),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text('Now in ${current ?? RoutineSection.mineTitle}.', style: context.secondaryText),
+            Text(tr('Now in {0}.', [current ?? RoutineSection.mineTitle]), style: context.secondaryText),
             const SizedBox(height: AppSpacing.sm),
             if (current != null)
               row(Icons.folder_off_outlined, RoutineSection.mineTitle, count(null),
@@ -628,7 +627,7 @@ class _MoveToFolderSheet extends StatelessWidget {
             for (final name in folders.names)
               if (name != current)
                 row(Icons.folder_outlined, name, count(name), _Destination.folder(name)),
-            row(Icons.create_new_folder_outlined, 'New folder', null, const _Destination.create()),
+            row(Icons.create_new_folder_outlined, tr('New folder'), null, const _Destination.create()),
           ],
         ),
       ),

@@ -18,6 +18,7 @@ import 'buttons.dart';
 import 'common.dart';
 import 'progress_photo_image.dart';
 import 'undo_snack.dart';
+import '../l10n/l10n.dart';
 
 /// What [showMeasurementSheet] did: saved [measurement] (new or corrected),
 /// or, with [deleted], asked for it to be deleted (the caller deletes it,
@@ -73,14 +74,14 @@ void announceMeasurementSaved(BuildContext context, MeasurementSheetResult resul
   final photos = context.read<ProgressPhotoStore>();
   showUndoSnack(
     ScaffoldMessenger.of(context),
-    '$saved. Its photo was unlinked.',
+    tr('{0}. Its photo was unlinked.', [saved]),
     undo: () async {
       // A link made since (another photo picked) wins; a photo deleted
       // since has nothing to link.
       if (photos.photoForMeasurement(m.id) != null || photos.find(unlinked) == null) return;
       await photos.linkMeasurement(m.id, unlinked);
     },
-    failed: 'Couldn\'t link the photo again. Try again.',
+    failed: tr('Couldn\'t link the photo again. Try again.'),
   );
 }
 
@@ -97,15 +98,15 @@ Future<void> deleteMeasurementWithUndo(BuildContext context, BodyMeasurement m) 
     debugPrint('Measures: delete failed: $e');
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('Couldn\'t delete the measurement. Try again.')));
+      ..showSnackBar(SnackBar(content: Text(tr('Couldn\'t delete the measurement. Try again.'))));
     return;
   }
   if (!messenger.mounted) return;
   showUndoSnack(
     messenger,
-    '${m.kind.label} entry deleted',
+    tr('{0} entry deleted', [m.kind.label]),
     undo: () => body.restore(m),
-    failed: 'Couldn\'t put the measurement back. Try again.',
+    failed: tr('Couldn\'t put the measurement back. Try again.'),
   );
 }
 
@@ -160,25 +161,25 @@ class _MeasurementFormState extends State<MeasurementForm> {
     final editing = widget.editing;
     if (editing != null && editing.kind == _kind && text == _initialText) return editing.value;
     if (text.isEmpty) {
-      _valueError = 'Enter the ${_kind.label.toLowerCase()}';
+      _valueError = tr('Enter the {0}', [_kind.label.toLowerCase()]);
       return null;
     }
     final shown = Validators.parseDouble(text);
     if (shown == null) {
-      _valueError = 'Enter a number';
+      _valueError = tr('Enter a number');
       return null;
     }
     if (shown <= 0) {
-      _valueError = 'Must be above 0';
+      _valueError = tr('Must be above 0');
       return null;
     }
     final stored = _kind.fromDisplay(shown, _unit);
     if (_kind == MeasurementKind.bodyFat && stored > MeasurementKind.maxBodyFat) {
-      _valueError = 'Body fat is at most ${formatNumber(MeasurementKind.maxBodyFat)}%';
+      _valueError = tr('Body fat is at most {0}%', [formatNumber(MeasurementKind.maxBodyFat)]);
       return null;
     }
     if (!_kind.accepts(stored)) {
-      _valueError = 'Too large';
+      _valueError = tr('Too large');
       return null;
     }
     return stored;
@@ -203,7 +204,7 @@ class _MeasurementFormState extends State<MeasurementForm> {
       firstDate: DateTime(2000),
       lastDate: today,
       currentDate: now,
-      helpText: 'When was it measured?',
+      helpText: tr('When was it measured?'),
     );
     if (picked == null || !mounted) return;
     setState(() => _day = picked);
@@ -255,7 +256,7 @@ class _MeasurementFormState extends State<MeasurementForm> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = 'Couldn\'t save the measurement. Try again.';
+          _error = tr('Couldn\'t save the measurement. Try again.');
         });
       }
       return;
@@ -284,7 +285,7 @@ class _MeasurementFormState extends State<MeasurementForm> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(_editing ? 'Edit measurement' : 'Log measurement', style: t.titleLarge),
+          Text(_editing ? tr('Edit measurement') : tr('Log measurement'), style: t.titleLarge),
           const SizedBox(height: AppSpacing.md),
           Wrap(
             spacing: AppSpacing.sm,
@@ -318,9 +319,9 @@ class _MeasurementFormState extends State<MeasurementForm> {
           ),
           const SizedBox(height: AppSpacing.sm),
           _ChangeRow(
-            label: 'Date',
+            label: tr('Date'),
             value: DateFormat.yMMMd().format(_day),
-            action: 'Change date',
+            action: tr('Change date'),
             onPressed: _saving ? null : _pickDay,
           ),
           if (offerPhoto) ...[
@@ -342,9 +343,9 @@ class _MeasurementFormState extends State<MeasurementForm> {
             enabled: !_saving,
             maxLength: 140,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              labelText: 'Note (optional)',
-              hintText: 'e.g. Morning, before breakfast',
+            decoration: InputDecoration(
+              labelText: tr('Note (optional)'),
+              hintText: tr('e.g. Morning, before breakfast'),
             ),
           ),
           if (_error != null) ...[
@@ -353,7 +354,7 @@ class _MeasurementFormState extends State<MeasurementForm> {
           ],
           const SizedBox(height: AppSpacing.md),
           PrimaryButton(
-            label: _editing ? 'Save changes' : 'Save',
+            label: _editing ? tr('Save changes') : tr('Save'),
             loading: _saving,
             onPressed: _save,
           ),
@@ -361,7 +362,7 @@ class _MeasurementFormState extends State<MeasurementForm> {
             const SizedBox(height: AppSpacing.sm),
             Center(
               child: AdaptiveTextButton(
-                label: 'Delete entry',
+                label: tr('Delete entry'),
                 isDestructiveAction: true,
                 onPressed: _saving
                     ? null
@@ -439,9 +440,9 @@ class _PhotoRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Progress photo', style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                Text(tr('Progress photo'), style: TextStyle(color: p.textSecondary, fontSize: 13)),
                 Text(
-                  photo == null ? 'None' : DateFormat.yMMMd().format(photo.takenAt),
+                  photo == null ? tr('None') : DateFormat.yMMMd().format(photo.takenAt),
                   style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600, fontSize: 16),
                 ),
               ],
@@ -452,8 +453,8 @@ class _PhotoRow extends StatelessWidget {
     );
     final buttons = Wrap(
       children: [
-        if (photo != null) AdaptiveTextButton(label: 'Remove photo', onPressed: onRemove),
-        AdaptiveTextButton(label: photo == null ? 'Add photo' : 'Change photo', onPressed: onChoose),
+        if (photo != null) AdaptiveTextButton(label: tr('Remove photo'), onPressed: onRemove),
+        AdaptiveTextButton(label: photo == null ? tr('Add photo') : tr('Change photo'), onPressed: onChoose),
       ],
     );
     if (isLargeText(context)) {
@@ -482,7 +483,7 @@ class _PhotoPicker extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Choose a progress photo', style: t.titleLarge),
+        Text(tr('Choose a progress photo'), style: t.titleLarge),
         const SizedBox(height: AppSpacing.md),
         Flexible(
           child: LayoutBuilder(builder: (context, constraints) {
@@ -505,7 +506,7 @@ class _PhotoPicker extends StatelessWidget {
                 return Semantics(
                   button: true,
                   selected: selected,
-                  label: 'Progress photo, $date${sameDay ? ', the same day' : ''}',
+                  label: tr('Progress photo, {0}{1}', [date, sameDay ? ', the same day' : '']),
                   onTap: () => Navigator.of(context).pop(photo.id),
                   excludeSemantics: true,
                   child: ClipRRect(
@@ -514,7 +515,7 @@ class _PhotoPicker extends StatelessWidget {
                       fit: StackFit.expand,
                       children: [
                         ProgressPhotoImage(photo: photo, cacheWidth: cacheWidth),
-                        PhotoDateCaption(sameDay ? 'Same day' : date),
+                        PhotoDateCaption(sameDay ? tr('Same day') : date),
                         if (selected)
                           DecoratedBox(
                             decoration: BoxDecoration(

@@ -21,6 +21,7 @@ import '../widgets/glass.dart';
 import '../widgets/program_sheets.dart';
 import '../widgets/undo_snack.dart';
 import 'routine_builder_screen.dart';
+import '../l10n/l10n.dart';
 
 /// What a button that opens the editor on a new program says (owner
 /// feedback, UX round 2: one name for one action).
@@ -94,9 +95,9 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
       _daysPerWeek = program.daysPerWeek;
     } else {
       final taken = [for (final p in store.programs) p.name];
-      final name = taken.any((t) => FolderNames.same(t, 'My program'))
-          ? RoutineNames.suggest('My program', taken, from: 2)
-          : 'My program';
+      final name = taken.any((t) => FolderNames.same(t, tr('My program')))
+          ? RoutineNames.suggest(tr('My program'), taken, from: 2)
+          : tr('My program');
       _name = TextEditingController(text: name)
         ..selection = TextSelection(baseOffset: 0, extentOffset: name.length);
       _days = [];
@@ -139,7 +140,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
     final store = context.read<RoutineStore>();
     final before = {for (final r in store.routines) r.id};
     final saves = store.saveCount;
-    final name = RoutineNames.suggest('Day', [
+    final name = RoutineNames.suggest(tr('Day'), [
       for (final r in store.routines) r.name,
     ], from: _dayRoutines(store).length + 1);
     await openRoutineBuilder(context, name: name);
@@ -168,7 +169,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
     _changed(() => _days.removeAt(at));
     _undo.show(
       ScaffoldMessenger.of(context),
-      'Took "${day.name}" out. It stays in your routines.',
+      tr('Took "{0}" out. It stays in your routines.', [day.name]),
       margin: _aboveSave(),
       undo: () async {
         if (!mounted || _days.contains(day.id)) return;
@@ -185,7 +186,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
 
   String? _problem(RoutineStore store) =>
       ProgramNames.problem(_name.text) ??
-      (_dayRoutines(store).isEmpty ? 'Add at least one day.' : null);
+      (_dayRoutines(store).isEmpty ? tr('Add at least one day.') : null);
 
   Future<void> _save() async {
     final store = context.read<RoutineStore>();
@@ -209,7 +210,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
         final first = store
             .find(days.firstWhere((id) => store.itemsFor(id).isNotEmpty, orElse: () => days.first))
             ?.name;
-        _say(messenger, '$name is your plan.${first == null ? '' : ' Up next: $first.'}');
+        _say(messenger, tr('{0} is your plan.{1}', [name, first == null ? '' : ' Up next: $first.']));
       } else {
         await store.updateProgram(
           program.copyWith(
@@ -219,7 +220,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
           days,
         );
         _undo.dismiss();
-        _say(messenger, 'Saved $name.');
+        _say(messenger, tr('Saved {0}.', [name]));
       }
       _dirty = false;
       nav.pop();
@@ -229,8 +230,8 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
         setState(() {
           _saving = false;
           _failed = _isEdit
-              ? "Couldn't save the program. Try again."
-              : "Couldn't start the program. Try again.";
+              ? tr('Couldn\'t save the program. Try again.')
+              : tr('Couldn\'t start the program. Try again.');
         });
       }
     }
@@ -271,13 +272,13 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
     final made = [for (final id in _made) ?store.find(id)];
     final discard = await confirmDialog(
       context,
-      title: _isEdit ? 'Discard changes?' : 'Discard this program?',
+      title: _isEdit ? tr('Discard changes?') : tr('Discard this program?'),
       message: [
-        _isEdit ? "Your edits to this program haven't been saved." : "It hasn't been started.",
-        if (made.length == 1) '${made.single.name} stays in ${RoutineSection.mineTitle}.',
-        if (made.length > 1) 'The routines you made stay in ${RoutineSection.mineTitle}.',
+        _isEdit ? tr('Your edits to this program haven\'t been saved.') : tr('It hasn\'t been started.'),
+        if (made.length == 1) tr('{0} stays in {1}.', [made.single.name, RoutineSection.mineTitle]),
+        if (made.length > 1) tr('The routines you made stay in {0}.', [RoutineSection.mineTitle]),
       ].join(' '),
-      confirmLabel: 'Discard',
+      confirmLabel: tr('Discard'),
     );
     if (discard && mounted) {
       _dirty = false;
@@ -302,12 +303,12 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
       child: GlassScaffold(
         maxWidth: kFormMaxWidth,
         appBar: AppBar(
-          title: Text(_isEdit ? 'Edit program' : 'New program'),
+          title: Text(_isEdit ? tr('Edit program') : tr('New program')),
           actions: [
             if (_isEdit)
               IconButton(
                 icon: Icon(AppIcons.delete),
-                tooltip: 'Delete program',
+                tooltip: tr('Delete program'),
                 color: p.dangerText,
                 onPressed: _saving ? null : _delete,
               ),
@@ -328,14 +329,13 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
             children: [
               if (!_isEdit) ...[
                 Text(
-                  'Pick the routines you do in turn. Up next on Home goes through them in '
-                  'order, then starts again. Folders just group routines.',
+                  tr('Pick the routines you do in turn. Up next on Home goes through them in order, then starts again. Folders just group routines.'),
                   style: context.secondaryText,
                 ),
                 Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: AdaptiveTextButton(
-                    label: 'Or browse starter plans',
+                    label: tr('Or browse starter plans'),
                     onPressed: _starterPlan,
                   ),
                 ),
@@ -352,11 +352,11 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
                 onChanged: (_) => _changed(() {}),
                 style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
                 decoration: InputDecoration(
-                  labelText: 'Program name',
+                  labelText: tr('Program name'),
                   errorText: ProgramNames.problem(_name.text),
                   errorMaxLines: 3,
                   suffixIcon: IconButton(
-                    tooltip: 'Rename program',
+                    tooltip: tr('Rename program'),
                     icon: const Icon(Icons.edit_outlined),
                     onPressed: _editName,
                   ),
@@ -370,9 +370,9 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
                 ),
               ],
               SectionLabel(
-                'Days (${days.length})',
+                tr('Days ({0})', [days.length]),
                 trailing: days.length > 1
-                    ? Text('Drag to reorder', style: TextStyle(color: p.textTertiary, fontSize: 12))
+                    ? Text(tr('Drag to reorder'), style: TextStyle(color: p.textTertiary, fontSize: 12))
                     : null,
               ),
               Padding(
@@ -384,8 +384,8 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
                 ),
                 child: Text(
                   days.isEmpty
-                      ? 'Each day is a routine. Make a new one or add routines you have.'
-                      : 'Up next goes in this order, then round again.',
+                      ? tr('Each day is a routine. Make a new one or add routines you have.')
+                      : tr('Up next goes in this order, then round again.'),
                   style: context.secondaryText,
                 ),
               ),
@@ -435,8 +435,8 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
               ] else if (!_isEdit && days.isNotEmpty) ...[
                 Text(
                   [
-                    'Up next follows it.',
-                    if (ends != null) '${ends.name} ends; its workouts stay in your routines.',
+                    tr('Up next follows it.'),
+                    if (ends != null) tr('{0} ends; its workouts stay in your routines.', [ends.name]),
                   ].join(' '),
                   textAlign: TextAlign.center,
                   style: context.secondaryText,
@@ -444,7 +444,7 @@ class _ProgramEditorScreenState extends State<ProgramEditorScreen> {
                 const SizedBox(height: AppSpacing.sm),
               ],
               PrimaryButton(
-                label: _isEdit ? 'Save changes' : 'Start program',
+                label: _isEdit ? tr('Save changes') : tr('Start program'),
                 icon: _isEdit ? Icons.check_rounded : Icons.play_arrow_rounded,
                 loading: _saving,
                 onPressed: problem == null && !_saving ? _save : null,
@@ -474,13 +474,13 @@ class _DaysPerWeek extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Days a week', style: Theme.of(context).textTheme.titleSmall),
-        Text('Optional. Up next goes by order, not by weekday.', style: context.secondaryText),
+        Text(tr('Days a week'), style: Theme.of(context).textTheme.titleSmall),
+        Text(tr('Optional. Up next goes by order, not by weekday.'), style: context.secondaryText),
         const SizedBox(height: AppSpacing.xs),
         Wrap(
           spacing: AppSpacing.xs,
           children: [
-            GlassChip(label: 'Not set', selected: value == null, onTap: () => onChanged(null)),
+            GlassChip(label: tr('Not set'), selected: value == null, onTap: () => onChanged(null)),
             for (var n = 1; n <= Program.maxDaysPerWeek; n++)
               Semantics(
                 label: plural(n, 'day'),
@@ -512,13 +512,13 @@ class _AddDayButtons extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final make = GlassButton(
-      label: 'New routine',
+      label: tr('New routine'),
       icon: Icons.add_rounded,
       expand: true,
       onPressed: onNew,
     );
     final pick = GlassButton(
-      label: 'Add routines',
+      label: tr('Add routines'),
       icon: Icons.playlist_add_rounded,
       expand: true,
       onPressed: onPick,
@@ -564,7 +564,7 @@ class _DayTile extends StatelessWidget {
     final store = context.watch<RoutineStore>();
     final library = context.watch<LibraryStore>();
     final items = store.itemsFor(day.id);
-    final names = items.map((i) => library.find(i.exerciseId)?.name).whereType<String>().join(', ');
+    final names = items.map((i) => library.find(i.exerciseId)?.displayName).whereType<String>().join(', ');
     return GlassPanel(
       blur: false,
       padding: const EdgeInsets.fromLTRB(
@@ -593,7 +593,7 @@ class _DayTile extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
               child: Semantics(
-                label: 'Day $number',
+                label: tr('Day {0}', [number]),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -605,7 +605,7 @@ class _DayTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      names.isEmpty ? 'No exercises yet' : names,
+                      names.isEmpty ? tr('No exercises yet') : names,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: p.textSecondary, fontSize: 13),
@@ -616,7 +616,7 @@ class _DayTile extends StatelessWidget {
             ),
           ),
           IconButton(
-            tooltip: 'Remove ${day.name} from the program',
+            tooltip: tr('Remove {0} from the program', [day.name]),
             icon: Icon(Icons.remove_circle_outline_rounded, color: p.textSecondary),
             onPressed: onRemove,
           ),
@@ -657,12 +657,12 @@ class _PickDaysSheetState extends State<_PickDaysSheet> {
     // A day taken out of this program while editing it: still its day
     // until Save.
     if (widget.program case final edited? when r.programId == edited.id) {
-      return 'Taken out of ${edited.name}';
+      return tr('Taken out of {0}', [edited.name]);
     }
     if (store.findProgram(r.programId) case final p? when !store.isOwn(r)) {
-      return 'Day ${(r.programDay ?? 0) + 1} of ${p.name}';
+      return tr('Day {0} of {1}', [(r.programDay ?? 0) + 1, p.name]);
     }
-    return 'In ${r.folder ?? RoutineSection.mineTitle}';
+    return tr('In {0}', [r.folder ?? RoutineSection.mineTitle]);
   }
 
   @override
@@ -684,14 +684,14 @@ class _PickDaysSheetState extends State<_PickDaysSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Add routines', style: Theme.of(context).textTheme.titleLarge),
+          Text(tr('Add routines'), style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
           Text(
             others.isNotEmpty
-                ? 'They move into the program, as its next days.'
+                ? tr('They move into the program, as its next days.')
                 : store.routines.isEmpty
-                ? 'You have no routines yet. Make a new one instead.'
-                : 'Every routine you have is a day already. Make a new one instead.',
+                ? tr('You have no routines yet. Make a new one instead.')
+                : tr('Every routine you have is a day already. Make a new one instead.'),
             style: context.secondaryText,
           ),
           if (others.isNotEmpty)
@@ -717,7 +717,7 @@ class _PickDaysSheetState extends State<_PickDaysSheet> {
             ),
           const SizedBox(height: AppSpacing.lg),
           PrimaryButton(
-            label: picked.isEmpty ? 'Add days' : 'Add ${plural(picked.length, 'day')}',
+            label: picked.isEmpty ? tr('Add days') : tr('Add {0}', [plural(picked.length, 'day')]),
             icon: Icons.playlist_add_rounded,
             onPressed: picked.isEmpty ? null : () => Navigator.of(context).pop(picked),
           ),

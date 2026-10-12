@@ -8,6 +8,7 @@ import '../widgets/glass.dart';
 import 'backup_screen.dart' show kRestorePrompt, openBackupScreen;
 import 'import/workout_import_screen.dart' show kImportPrompt, openWorkoutImport;
 import 'onboarding/onboarding_frame.dart';
+import '../l10n/l10n.dart';
 
 /// Screen 1: first-run landing. No account: "Start training" opens three
 /// questions and a plan (`screens/onboarding/`), and Skip on any of them
@@ -34,41 +35,40 @@ class WelcomeScreen extends StatelessWidget {
                   const Spacer(),
                   const BarbellHero(height: 96),
                   const SizedBox(height: AppSpacing.xl),
-                  Text('Workout\nTracker',
+                  Text(tr('Workout\nTracker'),
                       style: AppType.title(64, color: p.textPrimary)
                           .copyWith(height: 0.92)),
                   const SizedBox(height: AppSpacing.md),
                   Text(
-                    'Plan routines, log every set in a tap, and see your '
-                    'strength climb.',
+                    tr('Plan routines, log every set in a tap, and see your strength climb.'),
                     style: t.bodyLarge?.copyWith(color: p.textSecondary),
                   ),
                   const SizedBox(height: AppSpacing.xxl),
-                  const GlassPanel(
+                  GlassPanel(
                     child: Column(
                       children: [
-                        _Feature(PlateColors.red, 'Build routines',
-                            'Set target sets, reps and weight for every exercise.'),
+                        _Feature(PlateColors.red, tr('Build routines'),
+                            tr('Set target sets, reps and weight for every exercise.')),
                         SizedBox(height: AppSpacing.lg),
-                        _Feature(PlateColors.blue, 'Log fast',
-                            'Sets are pre-filled, and a rest timer runs between them.'),
+                        _Feature(PlateColors.blue, tr('Log fast'),
+                            tr('Sets are pre-filled, and a rest timer runs between them.')),
                         SizedBox(height: AppSpacing.lg),
-                        _Feature(PlateColors.yellow, 'See progress',
-                            'Weight lifted, personal records and estimated one-rep max.'),
+                        _Feature(PlateColors.yellow, tr('See progress'),
+                            tr('Weight lifted, personal records and estimated one-rep max.')),
                       ],
                     ),
                   ),
                   const Spacer(),
                   const SizedBox(height: AppSpacing.xl),
                   PrimaryButton(
-                    label: 'Start training',
+                    label: tr('Start training'),
                     // The questions open over this screen; once they are
                     // done, AppGate swaps it for the tabs.
                     onPressed: () => startOnboarding(context),
                   ),
                   const SizedBox(height: AppSpacing.md),
                   Text(
-                    'No account needed. Your workouts stay on this phone.',
+                    tr('No account needed. Your workouts stay on this phone.'),
                     textAlign: TextAlign.center,
                     style: t.bodyMedium?.copyWith(color: p.textSecondary),
                   ),

@@ -238,7 +238,7 @@ class HorizontalBars extends StatelessWidget {
       final lead = leading == null
           ? const <Widget>[]
           : [ExcludeSemantics(child: leading), const SizedBox(width: AppSpacing.sm)];
-      final value = Text(valueLabel(d.value), textAlign: TextAlign.right, style: AppType.numeral(17));
+      final value = Text(valueLabel(d.value), textAlign: TextAlign.end, style: AppType.numeral(17));
       final label = Text(d.label, style: TextStyle(color: p.textSecondary, fontSize: 13));
       final status = note == null ? null : Text(note, style: TextStyle(color: p.textTertiary, fontSize: 11.5));
       final content = stacked

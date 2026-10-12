@@ -5,6 +5,7 @@ import '../config/training_limits.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/units.dart';
+import '../l10n/l10n.dart';
 
 /// A plate as loaded on one sleeve.
 class Plate {
@@ -96,8 +97,8 @@ String plateSummary(double totalKg, WeightUnit unit) {
   final bar = formatPlateWeight(load.barWeight);
   if (load.isEmptyBar) {
     return unit.fromKg(totalKg) < load.barWeight - 1e-6
-        ? 'Lighter than the $bar ${unit.label} bar'
-        : 'Empty bar ($bar ${unit.label})';
+        ? tr('Lighter than the {0} {1} bar', [bar, unit.label])
+        : tr('Empty bar ({0} {1})', [bar, unit.label]);
   }
   final counts = <double, int>{};
   for (final p in load.perSide) {
@@ -132,9 +133,8 @@ class BarbellLoadout extends StatelessWidget {
     final load = PlateMath.load(weightKg, unit);
     final perSide = load.perSide.fold<double>(0, (s, x) => s + x.weight);
     final caption = load.isEmptyBar
-        ? 'Empty bar (${formatNumber(load.barWeight)} ${unit.label})'
-        : '${formatPlateWeight(perSide)} ${unit.label} a side on a ${formatNumber(load.barWeight)} ${unit.label} bar'
-            '${load.unloadable > 0 ? ', plus ${formatPlateWeight(load.unloadable)} ${unit.label} in micro plates' : ''}';
+        ? tr('Empty bar ({0} {1})', [formatNumber(load.barWeight), unit.label])
+        : tr('{0} {1} a side on a {2} {3} bar{4}', [formatPlateWeight(perSide), unit.label, formatNumber(load.barWeight), unit.label, load.unloadable > 0 ? ', plus ${formatPlateWeight(load.unloadable)} ${unit.label} in micro plates' : '']);
 
     return Semantics(
       label: 'Barbell: $caption',

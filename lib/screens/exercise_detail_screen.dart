@@ -49,6 +49,7 @@ import '../widgets/next_time_list.dart';
 import '../widgets/session_tile.dart';
 import '../widgets/undo_snack.dart';
 import '../widgets/volume_context.dart';
+import '../l10n/l10n.dart';
 
 /// The exercise detail's tabs (hevy-reference H18).
 enum ExerciseDetailTab {
@@ -136,8 +137,8 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
     if (exercise == null) {
       // Deleted or merged meanwhile (its menu pops the screen as it goes).
       return GlassScaffold(
-        appBar: AppBar(title: const Text('Exercise')),
-        body: const Center(child: Text('This exercise is no longer in your library.')),
+        appBar: AppBar(title: Text(tr('Exercise'))),
+        body: Center(child: Text(tr('This exercise is no longer in your library.'))),
       );
     }
     return DefaultTabController(
@@ -145,7 +146,7 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
       initialIndex: widget.initialTab.index,
       child: GlassScaffold(
         appBar: AppBar(
-          title: Text(exercise.name),
+          title: Text(exercise.displayName),
           actions: [
             FavoriteButton(exercise: exercise),
             if (exercise.isCustom)
@@ -301,8 +302,8 @@ class _SummaryTabState extends State<_SummaryTab> {
           const SizedBox(height: AppSpacing.md),
           EmptyState(
             icon: Icons.show_chart_rounded,
-            title: 'No sets of it yet',
-            message: 'Log ${e.name} in a workout and its chart, records and set records show here.',
+            title: tr('No sets of it yet'),
+            message: tr('Log {0} in a workout and its chart, records and set records show here.', [e.displayName]),
           ),
         ] else ...[
           const SizedBox(height: AppSpacing.md),
@@ -363,9 +364,9 @@ class _SummaryTabState extends State<_SummaryTab> {
     if (records.isEmpty) return const [];
     return [
       SectionLabel(
-        'Personal records',
+        tr('Personal records'),
         trailing: IconButton(
-          tooltip: 'How records are counted',
+          tooltip: tr('How records are counted'),
           icon: Icon(Icons.help_outline_rounded, color: p.textSecondary),
           onPressed: () => _explainRecords(context, stats.exercise, strength),
         ),
@@ -419,33 +420,28 @@ class _SummaryTabState extends State<_SummaryTab> {
           final p = ctx.palette;
           final body = TextStyle(color: p.textSecondary, fontSize: 15, height: 1.4);
           final lines = [
-            'Your best of each, and the day you first reached it. Working and failure sets '
-                'count; warm-ups and drop sets don\'t.',
+            tr('Your best of each, and the day you first reached it. Working and failure sets count; warm-ups and drop sets don\'t.'),
             if (e.tracking.usesWeight)
-              'Weights are as you logged them: per dumbbell, and for bodyweight work the '
-                  'weight you added.',
+              tr('Weights are as you logged them: per dumbbell, and for bodyweight work the weight you added.'),
             if (e.tracking.countsForVolume)
-              'Session volume is reps × weight over the workout\'s sets, counting your body '
-                  'weight on the day where it is the load, and both dumbbells when the weight '
-                  'is per dumbbell.',
+              tr('Session volume is reps × weight over the workout\'s sets, counting your body weight on the day where it is the load, and both dumbbells when the weight is per dumbbell.'),
             if (strength && e.tracking == ExerciseTracking.weightReps)
-              'The estimated 1RM is the Epley formula: weight × (1 + reps ÷ 30), from your '
-                  'best set.',
+              tr('The estimated 1RM is the Epley formula: weight × (1 + reps ÷ 30), from your best set.'),
           ];
           return SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('How records are counted', style: Theme.of(ctx).textTheme.titleLarge),
+                Text(tr('How records are counted'), style: Theme.of(ctx).textTheme.titleLarge),
                 const SizedBox(height: 2),
-                Text(e.name, style: TextStyle(color: p.textSecondary, fontSize: 13)),
+                Text(e.displayName, style: TextStyle(color: p.textSecondary, fontSize: 13)),
                 for (final line in lines) ...[
                   const SizedBox(height: AppSpacing.md),
                   Text(line, style: body),
                 ],
                 const SizedBox(height: AppSpacing.lg),
-                PrimaryButton(label: 'Got it', onPressed: () => Navigator.pop(ctx)),
+                PrimaryButton(label: tr('Got it'), onPressed: () => Navigator.pop(ctx)),
               ],
             ),
           );
@@ -530,7 +526,7 @@ class _NextTimeSectionState extends State<_NextTimeSection> with AutomaticKeepAl
       // What the suggestion reads off the exercise: its step comes from the
       // equipment (and for a barbell whether it is lower body), its own
       // step, and how it is tracked. Edit… on this page changes them.
-      Object.hash(e.equipmentType, e.stepEquipment, e.isLowerBody, e.weightStepKg, e.tracking),
+      Object.hash(e.displayEquipment, e.stepEquipment, e.isLowerBody, e.weightStepKg, e.tracking),
       Object.hash(settings.level, settings.unit, settings.suggestOwnRoutines, settings.autoApply,
           settings.effortScale, settings.steps),
     );
@@ -552,13 +548,13 @@ class _NextTimeSectionState extends State<_NextTimeSection> with AutomaticKeepAl
         final seen = <String, int>{};
         for (final (r, i) in items) {
           final n = seen.update(r.id, (k) => k + 1, ifAbsent: () => 1);
-          routineOf[i.id] = copies[r.id]! > 1 ? '${r.name} ($n of ${copies[r.id]})' : r.name;
+          routineOf[i.id] = copies[r.id]! > 1 ? tr('{0} ({1} of {2})', [r.name, n, copies[r.id]]) : r.name;
         }
         return Padding(
           padding: const EdgeInsets.only(top: AppSpacing.sm),
           child: NextTimeList(
             entries: [for (final (_, e) in entries) e],
-            titleOf: (e) => routineOf[e.item.id] ?? widget.exercise.name,
+            titleOf: (e) => routineOf[e.item.id] ?? widget.exercise.displayName,
             today: false,
           ),
         );
@@ -610,15 +606,15 @@ class _Header extends StatelessWidget {
     final text = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(e.name, style: Theme.of(context).textTheme.titleLarge),
+        Text(e.displayName, style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: AppSpacing.xs),
         Wrap(
           spacing: 10,
           runSpacing: 2,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            MuscleTag(e.muscleGroup),
-            Text(e.equipmentType, style: context.secondaryText),
+            MuscleTag(e.displayMuscle),
+            Text(e.displayEquipment, style: context.secondaryText),
             if (e.level case final level?)
               Text(level[0].toUpperCase() + level.substring(1), style: context.secondaryText),
             if (e.tracking != ExerciseTracking.weightReps)
@@ -662,7 +658,7 @@ class _MusclesPanel extends StatelessWidget {
           MuscleMap(
             shades: shadesForExercise(primary, secondary),
             height: 170,
-            semanticLabel: 'Muscles worked. ${lines.join('. ')}.',
+            semanticLabel: tr('Muscles worked. {0}.', [lines.join('. ')]),
           ),
           const SizedBox(height: AppSpacing.md),
           // The map's label already reads them.
@@ -674,8 +670,8 @@ class _MusclesPanel extends StatelessWidget {
                   Text(l, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600)),
                 const SizedBox(height: AppSpacing.sm),
                 MuscleMapLegend(items: [
-                  if (primary.isNotEmpty) (MuscleShade.full, 'Primary'),
-                  if (secondary.isNotEmpty) (MuscleShade.light, 'Secondary'),
+                  if (primary.isNotEmpty) (MuscleShade.full, tr('Primary')),
+                  if (secondary.isNotEmpty) (MuscleShade.light, tr('Secondary')),
                 ]),
               ],
             ),
@@ -735,7 +731,7 @@ class _ChartCard extends StatelessWidget {
             SizedBox(
               height: SparkLine.minHeight,
               child: Center(
-                child: Text('No workouts with it in ${range.spoken}.',
+                child: Text(tr('No workouts with it in {0}.', [range.spoken]),
                     textAlign: TextAlign.center, style: context.secondaryText),
               ),
             )
@@ -777,7 +773,7 @@ class _ChartCard extends StatelessWidget {
           if (metrics.length > 1)
             Semantics(
               container: true,
-              label: 'Chart',
+              label: tr('Chart'),
               explicitChildNodes: true,
               child: Wrap(
                 spacing: AppSpacing.sm,
@@ -801,10 +797,10 @@ class _ChartCard extends StatelessWidget {
 
   /// "+12.5 kg since Aug 10", or how many workouts the range holds.
   String _changeLine() {
-    if (points.length == 1) return 'One workout in ${range.spoken}';
+    if (points.length == 1) return tr('One workout in {0}', [range.spoken]);
     final change = points.last.value - points.first.value;
     if (metric.format(change.abs(), unit) == metric.format(0, unit)) {
-      return 'No change since ${_short(points.first.date)}';
+      return tr('No change since {0}', [_short(points.first.date)]);
     }
     final sign = change < 0 ? '−' : '+';
     return '$sign${metric.format(change.abs(), unit)} since ${_short(points.first.date)}';
@@ -818,10 +814,7 @@ class _ChartCard extends StatelessWidget {
         ? values.reduce((a, b) => a < b ? a : b)
         : values.reduce((a, b) => a > b ? a : b);
     final first = points.first, last = points.last;
-    return '$label over ${range.spoken}, ${plural(points.length, 'workout')}: '
-        'from ${metric.format(first.value, unit)} on ${_short(first.date)} '
-        'to ${metric.format(last.value, unit)} on ${_short(last.date)}, '
-        'best ${metric.format(best, unit)}';
+    return tr('{0} over {1}, {2}: from {3} on {4} to {5} on {6}, best {7}', [label, range.spoken, plural(points.length, 'workout'), metric.format(first.value, unit), _short(first.date), metric.format(last.value, unit), _short(last.date), metric.format(best, unit)]);
   }
 }
 
@@ -842,7 +835,7 @@ class _SetRecords extends StatelessWidget {
   final bool bodyweight;
 
   String _load(double kg) {
-    if (bodyweight) return kg <= PrService.epsilonKg ? 'Body weight' : '+${unit.format(kg)}';
+    if (bodyweight) return kg <= PrService.epsilonKg ? tr('Body weight') : '+${unit.format(kg)}';
     return unit.format(kg);
   }
 
@@ -856,12 +849,11 @@ class _SetRecords extends StatelessWidget {
       child: Material(
         type: MaterialType.transparency,
         child: ExpansionTile(
-          title: const Text('Set records', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+          title: Text(tr('Set records'), style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
           subtitle: Text(
             rows.any((r) => r.isEstimate)
-                ? 'Your heaviest for at least each number of reps. Grey rows are estimates '
-                    'from your best set.'
-                : 'Your heaviest for at least each number of reps.',
+                ? tr('Your heaviest for at least each number of reps. Grey rows are estimates from your best set.')
+                : tr('Your heaviest for at least each number of reps.'),
             style: context.secondaryText,
           ),
           expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
@@ -882,10 +874,10 @@ class _SetRecords extends StatelessWidget {
     final String spoken;
     if (r.isEstimate) {
       detail = 'est.';
-      spoken = '$reps: about ${_load(r.loadKg)}, estimated';
+      spoken = tr('{0}: about {1}, estimated', [reps, _load(r.loadKg)]);
     } else {
       final when = date == null ? '' : _short(date);
-      detail = from != null && from > r.reps ? 'from $from reps · $when' : when;
+      detail = from != null && from > r.reps ? tr('from {0} reps · {1}', [from, when]) : when;
       spoken = '$reps: ${_load(r.loadKg)}${from != null && from > r.reps ? ', a set of $from reps' : ''}, $when';
     }
     final color = r.isEstimate ? p.textTertiary : p.textPrimary;
@@ -909,7 +901,7 @@ class _SetRecords extends StatelessWidget {
               ),
               Flexible(
                 child: Text(detail,
-                    textAlign: TextAlign.right,
+                    textAlign: TextAlign.end,
                     style: TextStyle(
                         color: p.textTertiary,
                         fontSize: 12,
@@ -943,8 +935,8 @@ class _HistoryTab extends StatelessWidget {
         children: [
           EmptyState(
             icon: Icons.history_rounded,
-            title: 'Not in a workout yet',
-            message: 'Each workout you log ${exercise.name} in shows here, with its sets.',
+            title: tr('Not in a workout yet'),
+            message: tr('Each workout you log {0} in shows here, with its sets.', [exercise.displayName]),
           ),
         ],
       );
@@ -984,7 +976,7 @@ class _SessionCard extends StatelessWidget {
     return MergeSemantics(
       child: Semantics(
         button: true,
-        hint: 'Opens the workout',
+        hint: tr('Opens the workout'),
         child: GlassPanel(
           radius: AppRadii.md,
           padding: const EdgeInsets.all(AppSpacing.cardInset),
@@ -1015,7 +1007,7 @@ class _SessionCard extends StatelessWidget {
                         ),
                       Expanded(child: Text(setSummary(s, exercise, unit))),
                       if (s.rpe != null)
-                        Text('RPE ${formatNumber(s.rpe!)}', style: TextStyle(color: p.textSecondary, fontSize: 13))
+                        Text(tr('RPE {0}', [formatNumber(s.rpe!)]), style: TextStyle(color: p.textSecondary, fontSize: 13))
                       else if (s.effort != null)
                         Text(s.effort!.label, style: TextStyle(color: p.textSecondary, fontSize: 13)),
                     ],
@@ -1047,7 +1039,7 @@ void offerClearedNoteUndo(
   required Future<bool> saved,
 }) {
   if (messenger == null || before.trim().isEmpty) return;
-  final name = library.find(exerciseId)?.name ?? 'this exercise';
+  final name = library.find(exerciseId)?.displayName ?? tr('this exercise');
   saved.then((ok) {
     if (!ok || !messenger.mounted) return;
     // After the frame the sheet or screen closes in: no snackbar while the
@@ -1055,7 +1047,7 @@ void offerClearedNoteUndo(
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // The exercise gone meanwhile (merged, deleted): no note to put back.
       if (!messenger.mounted || library.find(exerciseId) == null) return;
-      showUndoSnack(messenger, 'Cleared the note for $name', undo: () async {
+      showUndoSnack(messenger, tr('Cleared the note for {0}', [name]), undo: () async {
         final e = library.find(exerciseId);
         if (e == null) return;
         await library.setDetails(exerciseId, notes: before, isUnilateral: e.isUnilateral, weakerSide: e.weakerSide);
@@ -1168,12 +1160,12 @@ class _HowToTabState extends State<_HowToTab> {
           before: _opened, saved: last ?? Future.value(true));
     }
     if (last != null) {
-      final name = _library.find(widget.exerciseId)?.name ?? 'this exercise';
+      final name = _library.find(widget.exerciseId)?.displayName ?? tr('this exercise');
       final messenger = _messenger;
       last.then((ok) {
         // Not when the whole app went away with the screen.
         if (!ok && messenger != null && messenger.mounted) {
-          messenger.showSnackBar(SnackBar(content: Text('Couldn\'t save your notes for $name.')));
+          messenger.showSnackBar(SnackBar(content: Text(tr('Couldn\'t save your notes for {0}.', [name]))));
         }
       });
     }
@@ -1271,12 +1263,12 @@ class _HowToTabState extends State<_HowToTab> {
         // deleted this one).
         _photoUndo.dismiss();
         final previous = await _library.replacePhoto(widget.exerciseId, path);
-        if (previous != null) _offerPhotoUndo(previous, path, 'Photo replaced');
+        if (previous != null) _offerPhotoUndo(previous, path, tr('Photo replaced'));
       }
     } on PhotoException catch (e) {
       if (mounted) await _explain(e.failure);
     } catch (_) {
-      if (mounted) _photoError = 'Couldn\'t save the photo. Please try again.';
+      if (mounted) _photoError = tr('Couldn\'t save the photo. Please try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1293,9 +1285,9 @@ class _HowToTabState extends State<_HowToTab> {
     try {
       _photoUndo.dismiss();
       final previous = await _library.replacePhoto(widget.exerciseId, null);
-      if (previous != null) _offerPhotoUndo(previous, null, 'Photo removed');
+      if (previous != null) _offerPhotoUndo(previous, null, tr('Photo removed'));
     } catch (_) {
-      if (mounted) _photoError = 'Couldn\'t remove the photo. Please try again.';
+      if (mounted) _photoError = tr('Couldn\'t remove the photo. Please try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1321,29 +1313,27 @@ class _HowToTabState extends State<_HowToTab> {
       message,
       undo: () => library.restorePhoto(exerciseId, previous, replacedBy: replacedBy),
       commit: () => library.forgetPhoto(previous),
-      failed: 'Couldn\'t put the photo back. Try again.',
+      failed: tr('Couldn\'t put the photo back. Try again.'),
     );
   }
 
   Future<void> _explain(PhotoFailure f) {
     final (title, body) = switch (f) {
       PhotoFailure.cameraDenied => (
-          'Camera access is off',
-          'To photograph a machine, allow camera access for ${AppInfo.name} in '
-              'your phone\'s Settings. You can still choose a photo from your library.'
+          tr('Camera access is off'),
+          tr('To photograph a machine, allow camera access for {0} in your phone\'s Settings. You can still choose a photo from your library.', [AppInfo.name])
         ),
       PhotoFailure.libraryDenied => (
-          'Photo access is off',
-          'To attach an existing photo, allow photo library access for '
-              '${AppInfo.name} in your phone\'s Settings (Limited access is fine).'
+          tr('Photo access is off'),
+          tr('To attach an existing photo, allow photo library access for {0} in your phone\'s Settings (Limited access is fine).', [AppInfo.name])
         ),
       PhotoFailure.cameraUnavailable => (
-          'No camera available',
-          'This device has no usable camera. Choose a photo from your library instead.'
+          tr('No camera available'),
+          tr('This device has no usable camera. Choose a photo from your library instead.')
         ),
       PhotoFailure.unknown => (
-          'Couldn\'t open photos',
-          'Something went wrong opening the picker. Please try again.'
+          tr('Couldn\'t open photos'),
+          tr('Something went wrong opening the picker. Please try again.')
         ),
     };
     return showDialog<void>(
@@ -1352,7 +1342,7 @@ class _HowToTabState extends State<_HowToTab> {
         title: Text(title),
         content: Text(body),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('OK'))),
         ],
       ),
     );
@@ -1374,7 +1364,7 @@ class _HowToTabState extends State<_HowToTab> {
       children: [
         Icon(Icons.photo_camera_outlined, size: 40, color: p.textTertiary),
         const SizedBox(height: 8),
-        Text('No photo yet', style: TextStyle(color: p.textTertiary)),
+        Text(tr('No photo yet'), style: TextStyle(color: p.textTertiary)),
       ],
     );
 
@@ -1390,7 +1380,7 @@ class _HowToTabState extends State<_HowToTab> {
           const SizedBox(height: AppSpacing.md),
         ],
         if (!hasDemo && tips.isEmpty) ...[
-          Text('No how-to for this exercise yet. Your own notes and setup go below.',
+          Text(tr('No how-to for this exercise yet. Your own notes and setup go below.'),
               style: context.secondaryText),
           const SizedBox(height: AppSpacing.md),
         ],
@@ -1400,10 +1390,10 @@ class _HowToTabState extends State<_HowToTab> {
         ),
         if (_sideFailed) ...[
           const SizedBox(height: AppSpacing.sm),
-          const InlineError('Couldn\'t save the single-side setting. Try again.'),
+          InlineError(tr('Couldn\'t save the single-side setting. Try again.')),
         ],
         const SizedBox(height: AppSpacing.xl),
-        Text('Notes', style: AppType.title(22, color: p.textPrimary)),
+        Text(tr('Notes'), style: AppType.title(22, color: p.textPrimary)),
         const SizedBox(height: AppSpacing.sm),
         TextField(
           controller: _notes,
@@ -1411,12 +1401,12 @@ class _HowToTabState extends State<_HowToTab> {
           maxLines: 5,
           textCapitalization: TextCapitalization.sentences,
           decoration: InputDecoration(
-            hintText: 'Cues, seat settings, what to do when you stall…',
-            helperText: 'Saves automatically',
-            errorText: _notesFailed ? 'Couldn\'t save your notes.' : null,
+            hintText: tr('Cues, seat settings, what to do when you stall…'),
+            helperText: tr('Saves automatically'),
+            errorText: _notesFailed ? tr('Couldn\'t save your notes.') : null,
             suffixIcon: _notesFailed
                 ? IconButton(
-                    tooltip: 'Try saving the notes again',
+                    tooltip: tr('Try saving the notes again'),
                     icon: const Icon(Icons.refresh_rounded),
                     onPressed: _saveNotes,
                   )
@@ -1433,7 +1423,7 @@ class _HowToTabState extends State<_HowToTab> {
         ),
         if (_VolumeSection.applies(exercise)) ...[
           const SizedBox(height: AppSpacing.xl),
-          Text('Volume', style: AppType.title(22, color: p.textPrimary)),
+          Text(tr('Volume'), style: AppType.title(22, color: p.textPrimary)),
           const SizedBox(height: AppSpacing.sm),
           _VolumeSection(
             exercise: exercise,
@@ -1442,14 +1432,14 @@ class _HowToTabState extends State<_HowToTab> {
           ),
           if (_volumeFailed) ...[
             const SizedBox(height: AppSpacing.sm),
-            const InlineError('Couldn\'t save that. Try again.'),
+            InlineError(tr('Couldn\'t save that. Try again.')),
           ],
         ],
         const SizedBox(height: AppSpacing.xl),
-        Text('Machine photo', style: AppType.title(22, color: p.textPrimary)),
+        Text(tr('Machine photo'), style: AppType.title(22, color: p.textPrimary)),
         const SizedBox(height: 4),
         Text(
-          'Photograph the machine or its seat and pin settings so you can set it up fast next time.',
+          tr('Photograph the machine or its seat and pin settings so you can set it up fast next time.'),
           style: context.secondaryText,
         ),
         const SizedBox(height: AppSpacing.md),
@@ -1468,7 +1458,7 @@ class _HowToTabState extends State<_HowToTab> {
                     ? Image.file(
                         file,
                         fit: BoxFit.cover,
-                        semanticLabel: 'Machine photo for ${exercise.name}',
+                        semanticLabel: tr('Machine photo for {0}', [exercise.displayName]),
                         // Its file gone meanwhile (set aside by a Remove whose
                         // Undo is showing): the empty box, not an error.
                         errorBuilder: (_, _, _) => noPhoto,
@@ -1482,7 +1472,7 @@ class _HowToTabState extends State<_HowToTab> {
             if (photos.cameraSupported) ...[
               Expanded(
                 child: GlassButton(
-                  label: 'Take photo',
+                  label: tr('Take photo'),
                   icon: Icons.photo_camera_rounded,
                   expand: true,
                   onPressed: _busy ? null : () => _pick(ImageSource.camera),
@@ -1492,7 +1482,7 @@ class _HowToTabState extends State<_HowToTab> {
             ],
             Expanded(
               child: GlassButton(
-                label: 'From library',
+                label: tr('From library'),
                 icon: Icons.photo_library_outlined,
                 expand: true,
                 onPressed: _busy ? null : () => _pick(ImageSource.gallery),
@@ -1503,7 +1493,7 @@ class _HowToTabState extends State<_HowToTab> {
         if (file != null) ...[
           const SizedBox(height: AppSpacing.md),
           GlassButton(
-            label: 'Remove photo',
+            label: tr('Remove photo'),
             icon: Icons.delete_outline_rounded,
             color: p.dangerText,
             expand: true,
@@ -1533,7 +1523,7 @@ class _FormTips extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('Form tips', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+          Text(tr('Form tips'), style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
           const SizedBox(height: AppSpacing.sm),
           for (final t in tips)
             Padding(
@@ -1580,21 +1570,21 @@ class _SideSection extends StatelessWidget {
             child: SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
               activeTrackColor: p.success,
-              title: const Text('Single side', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
-              subtitle: Text('One arm or leg at a time', style: TextStyle(color: p.textSecondary, fontSize: 13)),
+              title: Text(tr('Single side'), style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+              subtitle: Text(tr('One arm or leg at a time'), style: TextStyle(color: p.textSecondary, fontSize: 13)),
               value: exercise.isUnilateral,
               onChanged: (v) => onChanged(v, v ? exercise.weakerSide : null),
             ),
           ),
           if (exercise.isUnilateral) ...[
-            Text('Start with your weaker side', style: TextStyle(color: p.textSecondary, fontSize: 13)),
+            Text(tr('Start with your weaker side'), style: TextStyle(color: p.textSecondary, fontSize: 13)),
             const SizedBox(height: AppSpacing.sm),
             Padding(
               padding: const EdgeInsets.only(right: AppSpacing.sm),
               child: GlassSegmented<Side?>(
                 values: const [Side.left, Side.right, null],
                 selected: exercise.weakerSide,
-                labelOf: (s) => s?.label ?? 'Not sure',
+                labelOf: (s) => s?.label ?? tr('Not sure'),
                 onChanged: (s) => onChanged(true, s),
               ),
             ),
@@ -1620,7 +1610,7 @@ class _VolumeSection extends StatelessWidget {
   /// The chips' shares (§17.2).
   static const factors = [0.0, 0.5, 0.65, 1.0];
 
-  static bool _perDumbbell(Exercise e) => e.equipmentType == 'Dumbbell' || e.loadCount == 2;
+  static bool _perDumbbell(Exercise e) => e.displayEquipment == 'Dumbbell' || e.loadCount == 2;
 
   /// Whether it has anything to show for [e].
   static bool applies(Exercise e) =>
@@ -1643,9 +1633,9 @@ class _VolumeSection extends StatelessWidget {
               child: SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
                 activeTrackColor: p.success,
-                title: const Text('Weight is per dumbbell',
+                title: Text(tr('Weight is per dumbbell'),
                     style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
-                subtitle: Text('Counts it twice in volume. Records stay per dumbbell.',
+                subtitle: Text(tr('Counts it twice in volume. Records stay per dumbbell.'),
                     style: TextStyle(color: p.textSecondary, fontSize: 13)),
                 value: e.loadCount == 2,
                 onChanged: onPerDumbbell,
@@ -1660,14 +1650,14 @@ class _VolumeSection extends StatelessWidget {
             if (!counted)
               Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.xs, right: AppSpacing.sm),
-                child: Text('Your body weight isn\'t counted now: Settings › Body profile.',
+                child: Text(tr('Your body weight isn\'t counted now: Settings › Body profile.'),
                     style: context.secondaryText),
               ),
             if (e.isCustom) ...[
               const SizedBox(height: AppSpacing.sm),
               Semantics(
                 container: true,
-                label: 'Share of your body weight',
+                label: tr('Share of your body weight'),
                 explicitChildNodes: true,
                 child: Wrap(
                   spacing: AppSpacing.sm,

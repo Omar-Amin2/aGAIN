@@ -5,6 +5,7 @@ import '../services/supersets.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import 'common.dart' show ExerciseThumb, showGlassSheet;
+import '../l10n/l10n.dart';
 
 /// A superset's pill (hevy-reference §2.3, §2.11) on the group's colour
 /// ([AppPalette.supersetColor]): a card's says which member it is,
@@ -57,7 +58,7 @@ class SupersetPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return Semantics(
-      label: group ? '${tag.label}, ${tag.members} exercises' : tag.spoken,
+      label: group ? tr('{0}, {1} exercises', [tag.label, tag.members]) : tag.spoken,
       excludeSemantics: true,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: hPadding, vertical: 2),
@@ -184,7 +185,7 @@ Future<int?> showSupersetSheet(
                           // InkWell's.
                           child: Semantics(
                             button: true,
-                            label: [o.exercise.name, if (o.tag != null) o.tag!.label, o.detail].join(', '),
+                            label: [o.exercise.displayName, if (o.tag != null) o.tag!.label, o.detail].join(', '),
                             onTap: () => Navigator.pop(ctx, i),
                             excludeSemantics: true,
                             child: InkWell(
@@ -201,7 +202,7 @@ Future<int?> showSupersetSheet(
                                         child: Column(
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
-                                            Text(o.exercise.name,
+                                            Text(o.exercise.displayName,
                                                 maxLines: 2,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),

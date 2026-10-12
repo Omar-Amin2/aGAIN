@@ -8,6 +8,7 @@ import '../../utils/units.dart';
 import '../pr_service.dart';
 import '../stats_service.dart';
 import 'volume_rules.dart';
+import '../../l10n/l10n.dart';
 
 /// What a metric's values are.
 enum MetricKind {
@@ -84,32 +85,32 @@ enum ExerciseMetric {
 
   /// The chip's name, for an exercise logged by [tracking].
   String chipLabel(ExerciseTracking tracking) => switch (this) {
-        heaviest => tracking.weightIsOptional ? 'Added weight' : 'Heaviest weight',
+        heaviest => tracking.weightIsOptional ? tr('Added weight') : tr('Heaviest weight'),
         e1rm => 'e1RM',
-        bestSetVolume => 'Best set volume',
-        sessionVolume => 'Session volume',
-        sessionReps => tracking == ExerciseTracking.weightReps ? 'Reps' : 'Session reps',
-        mostReps => 'Most reps',
-        longestTime => tracking == ExerciseTracking.cardio ? 'Longest time' : 'Best time',
-        sessionTime => 'Session time',
-        longestDistance => 'Longest distance',
-        sessionDistance => 'Session distance',
-        bestPace => 'Best pace',
+        bestSetVolume => tr('Best set volume'),
+        sessionVolume => tr('Session volume'),
+        sessionReps => tracking == ExerciseTracking.weightReps ? tr('Reps') : tr('Session reps'),
+        mostReps => tr('Most reps'),
+        longestTime => tracking == ExerciseTracking.cardio ? tr('Longest time') : tr('Best time'),
+        sessionTime => tr('Session time'),
+        longestDistance => tr('Longest distance'),
+        sessionDistance => tr('Session distance'),
+        bestPace => tr('Best pace'),
       };
 
   /// The record's name in the Personal records list.
   String recordLabel(ExerciseTracking tracking) => switch (this) {
-        heaviest => tracking.weightIsOptional ? 'Most added weight' : 'Heaviest weight',
-        e1rm => 'Best estimated 1RM',
-        bestSetVolume => 'Best set volume',
-        sessionVolume => 'Best session volume',
-        sessionReps => 'Most reps in a workout',
-        mostReps => 'Most reps in a set',
-        longestTime => tracking == ExerciseTracking.cardio ? 'Longest time' : 'Longest hold',
-        sessionTime => 'Most time in a workout',
-        longestDistance => 'Longest distance',
-        sessionDistance => 'Most distance in a workout',
-        bestPace => 'Best pace',
+        heaviest => tracking.weightIsOptional ? tr('Most added weight') : tr('Heaviest weight'),
+        e1rm => tr('Best estimated 1RM'),
+        bestSetVolume => tr('Best set volume'),
+        sessionVolume => tr('Best session volume'),
+        sessionReps => tr('Most reps in a workout'),
+        mostReps => tr('Most reps in a set'),
+        longestTime => tracking == ExerciseTracking.cardio ? tr('Longest time') : tr('Longest hold'),
+        sessionTime => tr('Most time in a workout'),
+        longestDistance => tr('Longest distance'),
+        sessionDistance => tr('Most distance in a workout'),
+        bestPace => tr('Best pace'),
       };
 
   /// The chips an exercise logged by [tracking] can show, in order

@@ -23,6 +23,7 @@ import '../export/csv_export_service.dart' show BackgroundRunner;
 import 'exercise_matcher.dart';
 import 'imported_workout.dart';
 import 'workout_csv_parser.dart';
+import '../../l10n/l10n.dart';
 
 /// What to do with one exercise name from the file.
 sealed class ExerciseChoice {
@@ -603,7 +604,7 @@ class ImportService {
             name: spec.name.trim().isEmpty ? item.name : spec.name.trim(),
             muscleGroup:
                 MuscleGroups.all.contains(spec.muscleGroup) ? spec.muscleGroup : MuscleGroups.chest,
-            equipmentType: EquipmentTypes.all.contains(spec.equipment) ? spec.equipment : 'Other',
+            equipmentType: EquipmentTypes.all.contains(spec.equipment) ? spec.equipment : tr('Other'),
             isCustom: true,
             tracking: spec.tracking,
           );

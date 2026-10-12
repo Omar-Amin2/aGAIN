@@ -9,6 +9,7 @@ import '../../state/active_session_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../utils/set_format.dart';
 import '../../utils/units.dart';
+import '../../l10n/l10n.dart';
 
 /// How a set is named in copy. "set 2" counts normal sets only, the way the
 /// SET column numbers them (H3); the other kinds go by name ("warm-up",
@@ -28,7 +29,7 @@ String spokenSetName(SessionExercise item, int setNumber) => item.typeOf(setNumb
 String rowName(SessionExercise item, SetRowKey row, {bool spoken = false}) {
   final name = spoken ? spokenSetName(item, row.setNumber) : setName(item, row.setNumber);
   final side = row.side;
-  return side == null ? name : '$name, ${side.label.toLowerCase()} side';
+  return side == null ? name : tr('{0}, {1} side', [name, side.label.toLowerCase()]);
 }
 
 /// [text] with its first letter in capitals: "Set 2".
@@ -83,8 +84,7 @@ String spokenSet(SetEntry s, WeightUnit unit,
     {EffortScale scale = EffortScale.rpe, ExerciseTracking tracking = ExerciseTracking.weightReps}) {
   if (s.actualReps > 0 && tracking == ExerciseTracking.weightReps) {
     final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
-    return '${unit.format(s.actualWeight, withUnit: false)} $unitName '
-        'for ${s.actualReps} rep${s.actualReps == 1 ? '' : 's'}${spokenRating(s, scale: scale) ?? ''}';
+    return tr('{0} {1} for {2} rep{3}{4}', [unit.format(s.actualWeight, withUnit: false), unitName, s.actualReps, s.actualReps == 1 ? '' : 's', spokenRating(s, scale: scale) ?? '']);
   }
   final e = Exercise(id: s.exerciseId, name: '', muscleGroup: '', equipmentType: '', tracking: tracking);
   return '${spokenSetSummary(s, e, unit)}${spokenRating(s, scale: scale) ?? ''}';
@@ -96,7 +96,7 @@ String spokenSet(SetEntry s, WeightUnit unit,
 /// when unrated.
 String? formatRating(SetEntry s, {EffortScale scale = EffortScale.rpe}) {
   final rpe = s.rpe;
-  if (rpe != null) return scale == EffortScale.rir ? '${_rir(rpe)} RIR' : '@${formatRpe(rpe)}';
+  if (rpe != null) return scale == EffortScale.rir ? tr('{0} RIR', [_rir(rpe)]) : '@${formatRpe(rpe)}';
   return s.effort?.label;
 }
 
@@ -105,9 +105,9 @@ String? formatRating(SetEntry s, {EffortScale scale = EffortScale.rpe}) {
 String? spokenRating(SetEntry s, {EffortScale scale = EffortScale.rpe}) {
   final rpe = s.rpe;
   if (rpe != null) {
-    if (scale != EffortScale.rir) return ', RPE ${formatRpe(rpe)}';
+    if (scale != EffortScale.rir) return tr(', RPE {0}', [formatRpe(rpe)]);
     final rir = _rir(rpe);
-    return ', ${rir == '4+' ? '4 or more' : rir} reps in reserve';
+    return tr(', {0} reps in reserve', [rir == '4+' ? '4 or more' : rir]);
   }
   final effort = s.effort;
   return effort == null ? null : ', ${effort.label.toLowerCase()}';

@@ -18,6 +18,7 @@ import 'buttons.dart';
 import 'common.dart';
 import 'exercise_merge_sheet.dart';
 import 'undo_snack.dart';
+import '../l10n/l10n.dart';
 
 /// A screen that keeps exercise ids in memory while it is open: a workout
 /// (its cards) or the routine builder (its unsaved cards). A details sheet
@@ -94,7 +95,7 @@ class _CustomExerciseMenuState extends State<CustomExerciseMenu> {
       context: context,
       builder: (ctx) => AlertDialog(
         content: Text(message),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('OK')))],
       ),
     );
   }
@@ -128,7 +129,7 @@ class _CustomExerciseMenuState extends State<CustomExerciseMenu> {
   Future<void> _setHidden(bool hidden) {
     final library = context.read<LibraryStore>();
     return _run(() => library.setHidden(_exercise.id, hidden),
-        hidden ? 'Couldn\'t hide the exercise. Try again.' : 'Couldn\'t show the exercise. Try again.');
+        hidden ? tr('Couldn\'t hide the exercise. Try again.') : tr('Couldn\'t show the exercise. Try again.'));
   }
 
   /// Delete, with Undo rather than a question first (owner feedback, UX
@@ -147,7 +148,7 @@ class _CustomExerciseMenuState extends State<CustomExerciseMenu> {
     try {
       usage = await library.usage(exercise.id);
     } catch (e) {
-      await _fail('Couldn\'t delete the exercise. Try again.');
+      await _fail(tr('Couldn\'t delete the exercise. Try again.'));
       return;
     }
     if (!mounted) return;
@@ -162,16 +163,16 @@ class _CustomExerciseMenuState extends State<CustomExerciseMenu> {
     } catch (e) {
       debugPrint('Custom exercise: $e');
       if (mounted) setState(() => _busy = false);
-      await _fail('Couldn\'t delete the exercise. Try again.');
+      await _fail(tr('Couldn\'t delete the exercise. Try again.'));
       return;
     }
     closing?.call();
     nav.pop(); // the exercise's page: its exercise is going
     showUndoSnack(
       messenger,
-      'Deleted ${exercise.name}',
+      tr('Deleted {0}', [exercise.displayName]),
       undo: () => library.setHidden(exercise.id, wasHidden),
-      failed: 'Couldn\'t bring ${exercise.name} back. Try again.',
+      failed: tr('Couldn\'t bring {0} back. Try again.', [exercise.displayName]),
       commit: () async {
         try {
           await library.deleteCustom(exercise.id);
@@ -198,20 +199,18 @@ class _CustomExerciseMenuState extends State<CustomExerciseMenu> {
     try {
       usage = await library.usage(from.id);
     } catch (e) {
-      await _fail('Couldn\'t merge the exercise. Try again.');
+      await _fail(tr('Couldn\'t merge the exercise. Try again.'));
       return;
     }
     if (!mounted) return;
     final what = usage.isUsed
-        ? 'Everything that uses ${from.name} (${CustomExerciseMenu.describeUsage(usage)}) '
-            'moves to ${into.name}, and ${from.name} is deleted.'
-        : 'Nothing uses ${from.name} yet. It is deleted, and an import that names it uses '
-            '${into.name} instead.';
+        ? tr('Everything that uses {0} ({1}) moves to {2}, and {3} is deleted.', [from.displayName, CustomExerciseMenu.describeUsage(usage), into.displayName, from.displayName])
+        : tr('Nothing uses {0} yet. It is deleted, and an import that names it uses {1} instead.', [from.displayName, into.displayName]);
     final ok = await confirmDialog(
       context,
-      title: 'Merge into ${into.name}?',
-      message: '$what This can\'t be undone.',
-      confirmLabel: 'Merge',
+      title: tr('Merge into {0}?', [into.displayName]),
+      message: tr('{0} This can\'t be undone.', [what]),
+      confirmLabel: tr('Merge'),
     );
     if (!ok || !mounted) return;
     setState(() => _busy = true);
@@ -219,13 +218,12 @@ class _CustomExerciseMenuState extends State<CustomExerciseMenu> {
       await library.mergeCustom(from.id, into.id);
     } on ExerciseInWorkoutException {
       if (mounted) setState(() => _busy = false);
-      await _fail('Your unfinished workout uses ${from.name}. Finish or discard it first, '
-          'then merge.');
+      await _fail(tr('Your unfinished workout uses {0}. Finish or discard it first, then merge.', [from.displayName]));
       return;
     } catch (e) {
       debugPrint('Merge: $e');
       if (mounted) setState(() => _busy = false);
-      await _fail('Couldn\'t merge the exercise. Try again.');
+      await _fail(tr('Couldn\'t merge the exercise. Try again.'));
       return;
     }
     // They still hold the merged exercise's id.
@@ -234,23 +232,22 @@ class _CustomExerciseMenuState extends State<CustomExerciseMenu> {
     nav.pop(); // the exercise's page: its exercise is gone
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('Merged ${from.name} into ${into.name}.')));
+      ..showSnackBar(SnackBar(content: Text(tr('Merged {0} into {1}.', [from.displayName, into.displayName]))));
   }
 
   /// Deleting is blocked while something uses it: say what, and offer to
   /// hide it instead (or, when it is hidden already, just say so).
   Future<void> _offerHide(ExerciseReferences usage) async {
-    final title = 'Can\'t delete ${_exercise.name}';
-    final where = 'It\'s used in ${CustomExerciseMenu.describeUsage(usage)}.';
+    final title = tr('Can\'t delete {0}', [_exercise.displayName]);
+    final where = tr('It\'s used in {0}.', [CustomExerciseMenu.describeUsage(usage)]);
     if (_exercise.isArchived) {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text(title),
-          content: Text('$where It stays hidden from the library and the picker, '
-              'and your history keeps it.'),
+          content: Text(tr('{0} It stays hidden from the library and the picker, and your history keeps it.', [where])),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('OK'))),
           ],
         ),
       );
@@ -259,9 +256,8 @@ class _CustomExerciseMenuState extends State<CustomExerciseMenu> {
     final hide = await confirmDialog(
       context,
       title: title,
-      message: '$where Hide it instead: it leaves the library and the picker, '
-          'and your history keeps it.',
-      confirmLabel: 'Hide it',
+      message: tr('{0} Hide it instead: it leaves the library and the picker, and your history keeps it.', [where]),
+      confirmLabel: tr('Hide it'),
       destructive: false,
     );
     if (hide && mounted) await _setHidden(true);
@@ -284,20 +280,20 @@ class _CustomExerciseMenuState extends State<CustomExerciseMenu> {
           ),
         );
     return PopupMenuButton<_Action>(
-      tooltip: 'More for ${_exercise.name}',
+      tooltip: tr('More for {0}', [_exercise.displayName]),
       enabled: !_busy,
       icon: const Icon(Icons.more_vert_rounded),
       color: Color.alphaBlend(p.glassFillStrong, p.base),
       onSelected: _choose,
       itemBuilder: (_) => [
-        item(_Action.edit, Icons.edit_outlined, 'Edit…'),
-        if (free) item(_Action.merge, Icons.merge_rounded, 'Merge into…'),
+        item(_Action.edit, Icons.edit_outlined, tr('Edit…')),
+        if (free) item(_Action.merge, Icons.merge_rounded, tr('Merge into…')),
         hidden
-            ? item(_Action.show, Icons.visibility_outlined, 'Show in library')
-            : item(_Action.hide, Icons.visibility_off_outlined, 'Hide from library'),
+            ? item(_Action.show, Icons.visibility_outlined, tr('Show in library'))
+            : item(_Action.hide, Icons.visibility_off_outlined, tr('Hide from library')),
         if (free) ...[
           const PopupMenuDivider(),
-          item(_Action.delete, Icons.delete_outline_rounded, 'Delete', color: p.dangerText),
+          item(_Action.delete, Icons.delete_outline_rounded, tr('Delete'), color: p.dangerText),
         ],
       ],
     );
@@ -315,9 +311,8 @@ class CustomExerciseNote extends StatelessWidget {
   Widget build(BuildContext context) {
     final lines = [
       if (exercise.isArchived)
-        'Hidden: it isn\'t in the library or the exercise picker, but your history and '
-            'routines still show it.',
-      if (holder != null) 'Merge or delete it ${holder!.whenFree}.',
+        tr('Hidden: it isn\'t in the library or the exercise picker, but your history and routines still show it.'),
+      if (holder != null) tr('Merge or delete it {0}.', [holder!.whenFree]),
     ];
     if (lines.isEmpty) return const SizedBox.shrink();
     return Padding(
@@ -345,14 +340,14 @@ class MainMuscleField extends StatelessWidget {
       initialValue: value,
       isExpanded: true,
       dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
-      decoration: const InputDecoration(
-        labelText: 'Main muscle (optional)',
-        helperText: 'Hard sets per muscle and the muscle map count it here.',
+      decoration: InputDecoration(
+        labelText: tr('Main muscle (optional)'),
+        helperText: tr('Hard sets per muscle and the muscle map count it here.'),
         helperMaxLines: 3,
       ),
-      hint: const Text('Not set'),
+      hint: Text(tr('Not set')),
       items: [
-        const DropdownMenuItem<Muscle?>(value: null, child: Text('Not set')),
+        DropdownMenuItem<Muscle?>(value: null, child: Text(tr('Not set'))),
         for (final m in muscles) DropdownMenuItem<Muscle?>(value: m, child: Text(m.label)),
       ],
       onChanged: onChanged,
@@ -380,8 +375,8 @@ class TrackingField extends StatelessWidget {
       isExpanded: true,
       dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
       decoration: InputDecoration(
-        labelText: 'Logged as',
-        helperText: changing ? 'Sets you already logged stay as they were.' : null,
+        labelText: tr('Logged as'),
+        helperText: changing ? tr('Sets you already logged stay as they were.') : null,
         helperMaxLines: 2,
       ),
       items: [
@@ -409,8 +404,8 @@ class EditCustomExerciseForm extends StatefulWidget {
 class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
   final _form = GlobalKey<FormState>();
   late final _name = TextEditingController(text: widget.exercise.name);
-  late String _group = widget.exercise.muscleGroup;
-  late String _equipment = widget.exercise.equipmentType;
+  late String _group = widget.exercise.displayMuscle;
+  late String _equipment = widget.exercise.displayEquipment;
 
   /// Its first primary muscle (an imported exercise may list several);
   /// saved only when the lifter changes it.
@@ -431,11 +426,11 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
   }
 
   String? _validateName(String? v) {
-    final required = Validators.required(v, 'Name');
+    final required = Validators.required(v, tr('Name'));
     if (required != null) return required;
     final clash =
         context.read<LibraryStore>().customNamed(v!, exceptId: widget.exercise.id);
-    if (clash != null) return 'You already have an exercise called ${clash.name}.';
+    if (clash != null) return tr('You already have an exercise called {0}.', [clash.displayName]);
     return null;
   }
 
@@ -450,10 +445,9 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
         _libraryNameAccepted != name) {
       final ok = await confirmDialog(
         context,
-        title: 'The library has a ${same.name}',
-        message: 'Yours and the library\'s will look the same in the exercise picker. '
-            'Use the name anyway?',
-        confirmLabel: 'Use it',
+        title: tr('The library has a {0}', [same.displayName]),
+        message: tr('Yours and the library\'s will look the same in the exercise picker. Use the name anyway?'),
+        confirmLabel: tr('Use it'),
         destructive: false,
       );
       if (!ok || !mounted) return;
@@ -477,7 +471,7 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = 'You already have an exercise called ${e.existing.name}.';
+          _error = tr('You already have an exercise called {0}.', [e.existing.displayName]);
         });
       }
     } catch (e) {
@@ -485,7 +479,7 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = 'Couldn\'t save the exercise. Try again.';
+          _error = tr('Couldn\'t save the exercise. Try again.');
         });
       }
     }
@@ -496,17 +490,17 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
     final p = context.palette;
     // An imported exercise may carry a value the lists don't (kept, so
     // saving never changes what wasn't touched).
-    final groups = {...MuscleGroups.all, widget.exercise.muscleGroup}.toList();
-    final equipment = {...EquipmentTypes.all, widget.exercise.equipmentType}.toList();
+    final groups = {...MuscleGroups.all, widget.exercise.displayMuscle}.toList();
+    final equipment = {...EquipmentTypes.all, widget.exercise.displayEquipment}.toList();
     return SingleChildScrollView(
       child: Form(
         key: _form,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Edit exercise', style: Theme.of(context).textTheme.titleLarge),
+            Text(tr('Edit exercise'), style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
-            Text('Your workouts, routines and goals with it keep it.',
+            Text(tr('Your workouts, routines and goals with it keep it.'),
                 style: context.secondaryText),
             const SizedBox(height: AppSpacing.lg),
             TextFormField(
@@ -515,7 +509,7 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
               textCapitalization: TextCapitalization.words,
               textInputAction: TextInputAction.done,
               inputFormatters: [LengthLimitingTextInputFormatter(LibraryStore.maxNameLength)],
-              decoration: const InputDecoration(labelText: 'Name'),
+              decoration: InputDecoration(labelText: tr('Name')),
               validator: _validateName,
               onFieldSubmitted: (_) => _save(),
             ),
@@ -523,7 +517,7 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
             DropdownButtonFormField<String>(
               initialValue: _group,
               dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
-              decoration: const InputDecoration(labelText: 'Muscle group'),
+              decoration: InputDecoration(labelText: tr('Muscle group')),
               items: [for (final g in groups) DropdownMenuItem(value: g, child: Text(g))],
               onChanged: (v) => setState(() => _group = v!),
             ),
@@ -531,7 +525,7 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
             DropdownButtonFormField<String>(
               initialValue: _equipment,
               dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
-              decoration: const InputDecoration(labelText: 'Equipment'),
+              decoration: InputDecoration(labelText: tr('Equipment')),
               items: [for (final e in equipment) DropdownMenuItem(value: e, child: Text(e))],
               onChanged: (v) => setState(() => _equipment = v!),
             ),
@@ -544,7 +538,7 @@ class _EditCustomExerciseFormState extends State<EditCustomExerciseForm> {
               InlineError(_error!),
             ],
             const SizedBox(height: AppSpacing.xl),
-            PrimaryButton(label: 'Save', loading: _saving, onPressed: _save),
+            PrimaryButton(label: tr('Save'), loading: _saving, onPressed: _save),
           ],
         ),
       ),

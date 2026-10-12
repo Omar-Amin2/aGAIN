@@ -9,6 +9,7 @@ import '../../state/training_profile.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/glass.dart';
+import '../../l10n/l10n.dart';
 
 /// Onboarding's pages: three questions, then the plan.
 const kOnboardingSteps = 4;
@@ -65,7 +66,7 @@ class OnboardingFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = 'Step ${step + 1} of $kOnboardingSteps';
+    final label = tr('Step {0} of {1}', [step + 1, kOnboardingSteps]);
     return GlassScaffold(
       maxWidth: maxWidth,
       appBar: AppBar(
@@ -73,7 +74,7 @@ class OnboardingFrame extends StatelessWidget {
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: AppSpacing.sm),
-            child: AdaptiveTextButton(label: 'Skip', onPressed: () => skipOnboarding(context)),
+            child: AdaptiveTextButton(label: tr('Skip'), onPressed: () => skipOnboarding(context)),
           ),
         ],
         bottom: PreferredSize(

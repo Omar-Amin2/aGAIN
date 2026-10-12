@@ -9,6 +9,7 @@ import 'active_session_controller.dart';
 import 'rest_store.dart';
 import 'rest_timer_controller.dart';
 import 'settings_controller.dart';
+import '../l10n/l10n.dart';
 
 /// What workout [c]'s lock-screen card shows now ([WorkoutCard]), with
 /// [rest] its rest timer; null when it shows none: a workout typed in after
@@ -49,7 +50,7 @@ WorkoutCard? workoutCardFor(ActiveSessionController c, {RestTimerController? res
     final target = '${values.reps} × ${unit.format(values.weightKg)}';
     headline = focus.exercise.name;
     detail = '${_setLabel(focus, row)} · $target';
-    restOver = 'Time for ${_setName(focus, row)} · $target';
+    restOver = tr('Time for {0} · {1}', [_setName(focus, row), target]);
     group = c.supersetOf(focus)?.cardLabel;
   } else if (done) {
     final note = RestOngoing.workoutDone();
@@ -128,12 +129,12 @@ String _setLabel(SessionExercise e, SetRowKey row) {
     case SetType.normal || SetType.warmup:
       final k = _rowsOf(e, type, n);
       final of = _rowsOf(e, type, e.rowCount);
-      final name = type == SetType.normal ? 'Set' : 'Warm-up';
+      final name = type == SetType.normal ? tr('Set') : tr('Warm-up');
       label = k <= of ? '$name $k of $of' : '$name $k';
     case SetType.drop:
-      label = 'Drop set';
+      label = tr('Drop set');
     case SetType.failure:
-      label = 'Failure set';
+      label = tr('Failure set');
   }
   final side = row.side;
   return side == null ? label : '$label, ${side.label.toLowerCase()}';
@@ -146,8 +147,8 @@ String _setName(SessionExercise e, SetRowKey row) {
   final name = switch (type) {
     SetType.normal => 'set ${_rowsOf(e, type, n)}',
     SetType.warmup => 'warm-up ${_rowsOf(e, type, n)}',
-    SetType.drop => 'the drop set',
-    SetType.failure => 'the failure set',
+    SetType.drop => tr('the drop set'),
+    SetType.failure => tr('the failure set'),
   };
   final side = row.side;
   return side == null ? name : '$name, ${side.label.toLowerCase()}';

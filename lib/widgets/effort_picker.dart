@@ -6,6 +6,7 @@ import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import 'buttons.dart';
 import 'common.dart';
+import '../l10n/l10n.dart';
 
 /// One set's effort rating in [scale]'s terms: RPE chips 6–10 with a ½
 /// modifier, RIR chips 0–4+ (stored as RPE 10 − RIR), or Easy/Good/Hard
@@ -95,8 +96,7 @@ class _EffortPickerState extends State<EffortPicker> {
             else
               _chip(
                 label: _half || (rpe != null && rpe == v + 0.5) ? '$v½' : '$v',
-                semantic: 'RPE for ${widget.setName}: '
-                    '${_half || (rpe != null && rpe == v + 0.5) ? '$v.5' : '$v'}',
+                semantic: tr('RPE for {0}: {1}', [widget.setName, _half || (rpe != null && rpe == v + 0.5) ? '$v.5' : '$v']),
                 selected: _half ? rpe == v + 0.5 : rpe != null && (rpe == v || rpe == v + 0.5),
                 onTap: () {
                   // The selected chip clears the rating.
@@ -106,7 +106,7 @@ class _EffortPickerState extends State<EffortPicker> {
               ),
           _chip(
             label: '½',
-            semantic: 'Half a point higher',
+            semantic: tr('Half a point higher'),
             selected: _half,
             toggle: true,
             onTap: () => setState(() => _half = !_half),
@@ -117,7 +117,7 @@ class _EffortPickerState extends State<EffortPicker> {
           for (final r in const [0, 1, 2, 3, 4])
             _chip(
               label: r == 4 ? '4+' : '$r',
-              semantic: 'Reps in reserve for ${widget.setName}: ${r == 4 ? '4 or more' : '$r'}',
+              semantic: tr('Reps in reserve for {0}: {1}', [widget.setName, r == 4 ? '4 or more' : '$r']),
               selected: rpe != null && (r == 4 ? 10 - rpe >= 4 : 10 - rpe == r),
               onTap: () {
                 final selected = rpe != null && (r == 4 ? 10 - rpe >= 4 : 10 - rpe == r);
@@ -130,7 +130,7 @@ class _EffortPickerState extends State<EffortPicker> {
           for (final e in Effort.values)
             _chip(
               label: e.label,
-              semantic: 'Effort for ${widget.setName}: ${e.label}',
+              semantic: tr('Effort for {0}: {1}', [widget.setName, e.label]),
               selected: widget.effort == e,
               onTap: () => _pick(null, widget.effort == e ? null : e),
             ),
@@ -187,9 +187,9 @@ class _EffortPickerState extends State<EffortPicker> {
 
 /// The ⓘ's tooltip for [scale]: "What is RPE?".
 String effortInfoTooltip(EffortScale scale) => switch (scale) {
-      EffortScale.rir => 'What is RIR?',
-      EffortScale.simple => 'What do the ratings mean?',
-      _ => 'What is RPE?',
+      EffortScale.rir => tr('What is RIR?'),
+      EffortScale.simple => tr('What do the ratings mean?'),
+      _ => tr('What is RPE?'),
     };
 
 class _EffortChip extends StatelessWidget {
@@ -285,7 +285,7 @@ Future<void> showEffortGuide(BuildContext context, EffortScale scale) {
               width: 64,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: Text(value, style: AppType.numeral(24, color: p.accentLarge)),
               ),
             ),
@@ -294,9 +294,9 @@ Future<void> showEffortGuide(BuildContext context, EffortScale scale) {
         ),
       );
   final title = switch (scale) {
-    EffortScale.rir => 'RIR: how many reps were left?',
-    EffortScale.simple => 'How did that set feel?',
-    _ => 'RPE: how hard was that set?',
+    EffortScale.rir => tr('RIR: how many reps were left?'),
+    EffortScale.simple => tr('How did that set feel?'),
+    _ => tr('RPE: how hard was that set?'),
   };
   final rows = scale == EffortScale.simple
       ? [
@@ -325,7 +325,7 @@ Future<void> showEffortGuide(BuildContext context, EffortScale scale) {
           const SizedBox(height: AppSpacing.lg),
           ...rows,
           const SizedBox(height: AppSpacing.lg),
-          PrimaryButton(label: 'Got it', onPressed: () => Navigator.pop(ctx)),
+          PrimaryButton(label: tr('Got it'), onPressed: () => Navigator.pop(ctx)),
         ],
       ),
     ),

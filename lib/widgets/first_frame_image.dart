@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart' show AssetBundle, rootBundle;
+import '../l10n/l10n.dart';
 
 /// The first frame of an image, as a still: a GIF or animated WebP shown
 /// without playing, as a list thumbnail or with Reduce Motion on. A still
@@ -29,7 +30,7 @@ class FirstFrameImage extends ImageProvider<FirstFrameImage> {
   ImageStreamCompleter loadImage(FirstFrameImage key, ImageDecoderCallback decode) =>
       OneFrameImageStreamCompleter(
         _load(decode),
-        informationCollector: () => [DiagnosticsProperty<ImageProvider>('Image provider', this)],
+        informationCollector: () => [DiagnosticsProperty<ImageProvider>(tr('Image provider'), this)],
       );
 
   Future<ImageInfo> _load(ImageDecoderCallback decode) async {

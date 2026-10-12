@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import '../config/training_limits.dart';
 import '../utils/units.dart';
+import '../l10n/ar_exercises.dart';
+import '../l10n/l10n.dart';
 import 'exercise_tracking.dart';
 
 /// Muscle groups used for library filtering and trend breakdowns.
@@ -39,7 +41,7 @@ enum Side {
   left,
   right;
 
-  String get label => this == Side.left ? 'Left' : 'Right';
+  String get label => this == Side.left ? tr('Left') : tr('Right');
 
   static Side? fromName(String? name) =>
       name == null ? null : Side.values.firstWhere((s) => s.name == name);
@@ -75,6 +77,15 @@ class Exercise {
   final String name;
   final String muscleGroup;
   final String equipmentType;
+
+  /// [name] as the app shows it: in Arabic when the app is ([arExerciseNames]
+  /// has the library's common ones); a custom exercise as the lifter wrote
+  /// it. Stored, exported and matched by [name] alone.
+  String get displayName => !L10n.isArabic || isCustom ? name : arExerciseNames[id] ?? name;
+
+  /// [muscleGroup] and [equipmentType] in the app's language.
+  String get displayMuscle => tr(muscleGroup);
+  String get displayEquipment => tr(equipmentType);
 
   /// Path of the machine photo *relative to the app documents directory*
   /// (absolute paths break on iOS when the app container moves on update).

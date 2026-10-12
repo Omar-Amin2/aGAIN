@@ -17,6 +17,7 @@ import '../utils/units.dart';
 import 'buttons.dart';
 import 'common.dart';
 import 'glass.dart';
+import '../l10n/l10n.dart';
 
 /// The app's sync controller, or null where none is provided (a screen
 /// pumped on its own in a test).
@@ -36,38 +37,37 @@ String syncStatusLine(SyncController sync, {DateTime? now}) {
   final waiting = sync.pending == 0 ? null : '${plural(sync.pending, 'change')} waiting';
   switch (sync.status) {
     case BackupStatus.off:
-      return 'Backup is off';
+      return tr('Backup is off');
     case BackupStatus.needsSignIn:
-      return 'Backup paused: sign in again';
+      return tr('Backup paused: sign in again');
     case BackupStatus.needsChoice:
-      return "Backup paused: choose what happens to this phone's workouts";
+      return tr('Backup paused: choose what happens to this phone\'s workouts');
     case BackupStatus.held:
-      return 'Backup paused for a moment';
+      return tr('Backup paused for a moment');
     case BackupStatus.syncing:
       final p = sync.progress;
       if (p != null && p.phase == SyncPhase.downloading && sync.firstSyncPending) {
-        return 'Downloading your workouts… ${_count(p.done)}';
+        return tr('Downloading your workouts… {0}', [_count(p.done)]);
       }
       if (p != null && p.phase == SyncPhase.uploading && (p.total ?? 0) > 1) {
-        return 'Backing up ${_count(p.done)} of ${_count(p.total!)}…';
+        return tr('Backing up {0} of {1}…', [_count(p.done), _count(p.total!)]);
       }
-      return 'Backing up…';
+      return tr('Backing up…');
     case BackupStatus.upToDate:
       if (sync.rejected > 0) {
-        return "${plural(sync.rejected, 'change')} couldn't back up yet. "
-            "Check the phone's date and time";
+        return tr('{0} couldn\'t back up yet. Check the phone\'s date and time', [plural(sync.rejected, 'change')]);
       }
       if (sync.lastOutcome == SyncOutcome.budgetExhausted && waiting != null) {
-        return '$waiting, the rest backs up tomorrow';
+        return tr('{0}, the rest backs up tomorrow', [waiting]);
       }
       final last = sync.lastSyncedAt;
-      return last == null ? 'Backing up soon' : 'Backed up · ${backedUpAgo(last, at)}';
+      return last == null ? tr('Backing up soon') : tr('Backed up · {0}', [backedUpAgo(last, at)]);
     case BackupStatus.waiting:
       return switch (sync.lastOutcome) {
-        SyncOutcome.offline when waiting != null => '$waiting, will back up when online',
-        SyncOutcome.offline => 'Offline. Backs up when online',
-        SyncOutcome.quotaExceeded => '${waiting ?? 'Nothing waiting'}. Backup is busy, trying again soon',
-        _ => '${waiting ?? 'Nothing waiting'}. Backup hit a problem and will try again',
+        SyncOutcome.offline when waiting != null => tr('{0}, will back up when online', [waiting]),
+        SyncOutcome.offline => tr('Offline. Backs up when online'),
+        SyncOutcome.quotaExceeded => tr('{0}. Backup is busy, trying again soon', [waiting ?? 'Nothing waiting']),
+        _ => tr('{0}. Backup hit a problem and will try again', [waiting ?? 'Nothing waiting']),
       };
   }
 }
@@ -75,9 +75,9 @@ String syncStatusLine(SyncController sync, {DateTime? now}) {
 /// "just now", "5 min ago", "3 h ago", "yesterday", "on Oct 2".
 String backedUpAgo(DateTime last, DateTime now) {
   final d = now.difference(last);
-  if (d < const Duration(minutes: 1)) return 'just now';
-  if (d < const Duration(hours: 1)) return '${d.inMinutes} min ago';
-  if (d < const Duration(hours: 24) && last.day == now.day) return '${d.inHours} h ago';
+  if (d < const Duration(minutes: 1)) return tr('just now');
+  if (d < const Duration(hours: 1)) return tr('{0} min ago', [d.inMinutes]);
+  if (d < const Duration(hours: 24) && last.day == now.day) return tr('{0} h ago', [d.inHours]);
   final yesterday = DateTime(now.year, now.month, now.day - 1);
   if (!last.isBefore(yesterday)) return 'yesterday';
   return 'on ${DateFormat.MMMd().format(last)}';
@@ -138,32 +138,32 @@ class _SyncFeedbackState extends State<SyncFeedback> {
         if (live?.minimised(sessionId) != null) live!.end();
         closeWorkoutScreen(Navigator.of(context), sessionId);
         _snack(deleted
-            ? 'This workout was deleted on another phone.'
-            : 'This workout continued on another phone. Its sets are saved.');
+            ? tr('This workout was deleted on another phone.')
+            : tr('This workout continued on another phone. Its sets are saved.'));
       case RoutinesUpdatedNotice(:final names):
         _snack(names.length == 1
-            ? "'${names.single}' was updated from your other phone."
-            : '${plural(names.length, 'routine')} were updated from your other phone.');
+            ? tr('\'{0}\' was updated from your other phone.', [names.single])
+            : tr('{0} were updated from your other phone.', [plural(names.length, 'routine')]));
       case ConsentNeededNotice():
         _snack(
-          "Backup is paused: we've updated what it covers. Review it to keep backing up.",
-          action: SnackBarAction(label: 'Review', onPressed: () => AccountScreen.push(context)),
+          tr('Backup is paused: we\'ve updated what it covers. Review it to keep backing up.'),
+          action: SnackBarAction(label: tr('Review'), onPressed: () => AccountScreen.push(context)),
         );
       case BackupTurnedOffNotice():
-        _snack('Backup was turned off on another phone. Your workouts stay on this phone.');
+        _snack(tr('Backup was turned off on another phone. Your workouts stay on this phone.'));
       case DuplicateRoutinesNotice(:final count):
         final sync = _sync;
         if (sync == null) return;
         _snack(
           count == 1
-              ? 'A routine is here twice after joining your account. Remove the copy?'
-              : '${plural(count, 'routine')} are here twice after joining your account. Remove the copies?',
+              ? tr('A routine is here twice after joining your account. Remove the copy?')
+              : tr('{0} are here twice after joining your account. Remove the copies?', [plural(count, 'routine')]),
           action: SnackBarAction(
-            label: 'Remove',
+            label: tr('Remove'),
             onPressed: () async {
               final removed = await sync.removeDuplicateRoutines();
               if (mounted && removed > 0) {
-                _snack('Removed ${plural(removed, 'duplicate routine')}. Their workouts are kept.');
+                _snack(tr('Removed {0}. Their workouts are kept.', [plural(removed, 'duplicate routine')]));
               }
             },
           ),
@@ -188,7 +188,7 @@ class SyncTroubleButton extends StatelessWidget {
       padding: const EdgeInsets.only(right: AppSpacing.sm),
       child: GlassIconButton(
         icon: Icons.cloud_off_rounded,
-        tooltip: "Backup hasn't worked for a day",
+        tooltip: tr('Backup hasn\'t worked for a day'),
         color: context.palette.textSecondary,
         onPressed: () => AccountScreen.push(context),
       ),
@@ -215,12 +215,11 @@ class SyncStatusPanel extends StatelessWidget {
     };
     final detail = switch (status) {
       BackupStatus.upToDate when sync.pending > 0 && sync.rejected == 0 =>
-        '${plural(sync.pending, 'change')} waiting to go up.',
+        tr('{0} waiting to go up.', [plural(sync.pending, 'change')]),
       BackupStatus.needsChoice =>
-        "This phone's workouts were backed up to a different account. Choose what happens to "
-            'them before this account backs up the phone.',
+        tr('This phone\'s workouts were backed up to a different account. Choose what happens to them before this account backs up the phone.'),
       BackupStatus.waiting || BackupStatus.upToDate =>
-        'Your workouts are always saved on this phone first, so nothing waits on the network.',
+        tr('Your workouts are always saved on this phone first, so nothing waits on the network.'),
       _ => null,
     };
     return Semantics(
@@ -259,20 +258,20 @@ class SyncStatusPanel extends StatelessWidget {
             ],
             if (status == BackupStatus.needsChoice)
               Align(
-                alignment: Alignment.centerRight,
+                alignment: AlignmentDirectional.centerEnd,
                 child: TextButton(
                   onPressed: () => showOwnerChoiceSheet(context),
                   style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                  child: const Text('Choose'),
+                  child: Text(tr('Choose')),
                 ),
               )
             else if (status == BackupStatus.upToDate || status == BackupStatus.waiting)
               Align(
-                alignment: Alignment.centerRight,
+                alignment: AlignmentDirectional.centerEnd,
                 child: TextButton(
                   onPressed: sync.syncNow,
                   style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                  child: const Text('Back up now'),
+                  child: Text(tr('Back up now')),
                 ),
               ),
           ],
@@ -318,14 +317,13 @@ class _FirstSyncSheetState extends State<_FirstSyncSheet> {
     }
     final uploading = progress?.phase == SyncPhase.uploading;
     final line = failed
-        ? "Backup can't reach your account right now. Your workouts are safe on this phone "
-              "and back up once you're online."
+        ? tr('Backup can\'t reach your account right now. Your workouts are safe on this phone and back up once you\'re online.')
         : switch (progress) {
             SyncProgress(phase: SyncPhase.downloading, :final done) =>
-              'Downloading your workouts… ${_count(done)}',
+              tr('Downloading your workouts… {0}', [_count(done)]),
             SyncProgress(phase: SyncPhase.uploading, :final done, :final total) =>
-              'Backing up ${_count(done)} of ${_count(total ?? done)} changes…',
-            _ => 'Getting your backup ready…',
+              tr('Backing up {0} of {1} changes…', [_count(done), _count(total ?? done)]),
+            _ => tr('Getting your backup ready…'),
           };
     return Semantics(
       liveRegion: true,
@@ -333,7 +331,7 @@ class _FirstSyncSheetState extends State<_FirstSyncSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Setting up your backup', style: Theme.of(context).textTheme.titleLarge),
+          Text(tr('Setting up your backup'), style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: AppSpacing.md),
           Text(line, style: TextStyle(color: p.textSecondary, height: 1.35)),
           const SizedBox(height: AppSpacing.lg),
@@ -345,15 +343,15 @@ class _FirstSyncSheetState extends State<_FirstSyncSheet> {
             ),
           const SizedBox(height: AppSpacing.md),
           Text(
-            'You can keep using the app meanwhile.',
+            tr('You can keep using the app meanwhile.'),
             style: TextStyle(color: p.textSecondary, fontSize: 13),
           ),
           Align(
-            alignment: Alignment.centerRight,
+            alignment: AlignmentDirectional.centerEnd,
             child: TextButton(
               onPressed: () => Navigator.of(context).pop(),
               style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-              child: Text(failed ? 'OK' : 'Hide'),
+              child: Text(failed ? tr('OK') : tr('Hide')),
             ),
           ),
         ],
@@ -381,10 +379,9 @@ Future<void> showOwnerChoiceSheet(BuildContext context) async {
   if (choice) {
     final ok = await confirmDialog(
       context,
-      title: "Erase this phone's workouts?",
-      message: 'Workouts, routines, exercises and goals on this phone are deleted, then this '
-          'account downloads. Progress photos stay. This can\'t be undone.',
-      confirmLabel: 'Erase',
+      title: tr('Erase this phone\'s workouts?'),
+      message: tr('Workouts, routines, exercises and goals on this phone are deleted, then this account downloads. Progress photos stay. This can\'t be undone.'),
+      confirmLabel: tr('Erase'),
     );
     if (!ok) return;
     live?.end();
@@ -395,12 +392,12 @@ Future<void> showOwnerChoiceSheet(BuildContext context) async {
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
         content: Text(choice
-            ? "This phone's workouts were erased. Your account is downloading."
-            : "This phone's workouts are joining your account."),
+            ? tr('This phone\'s workouts were erased. Your account is downloading.')
+            : tr('This phone\'s workouts are joining your account.')),
       ));
   } catch (e) {
     debugPrint('Owner choice failed: $e');
-    messenger.showSnackBar(const SnackBar(content: Text('That didn\'t work. Nothing changed; try again.')));
+    messenger.showSnackBar(SnackBar(content: Text(tr('That didn\'t work. Nothing changed; try again.'))));
   }
 }
 
@@ -412,35 +409,34 @@ class _OwnerChoiceSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final who = email ?? 'this account';
+    final who = email ?? tr('this account');
     return SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text("This phone has another account's workouts", style: Theme.of(context).textTheme.titleLarge),
+          Text(tr('This phone has another account\'s workouts'), style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: AppSpacing.md),
           Text(
-            'They were backed up to a different account. Choose what happens to them before '
-            '$who backs up this phone.',
+            tr('They were backed up to a different account. Choose what happens to them before {0} backs up this phone.', [who]),
             style: const TextStyle(height: 1.35),
           ),
           if (pending > 0) ...[
             const SizedBox(height: AppSpacing.sm),
             Text(
-              "${plural(pending, 'change')} on this phone never reached that account.",
+              tr('{0} on this phone never reached that account.', [plural(pending, 'change')]),
               style: TextStyle(color: p.textSecondary, height: 1.35),
             ),
           ],
           const SizedBox(height: AppSpacing.xl),
           PrimaryButton(
-            label: 'Merge them into $who',
+            label: tr('Merge them into {0}', [who]),
             icon: Icons.merge_rounded,
             onPressed: () => Navigator.pop(context, false),
           ),
           const SizedBox(height: AppSpacing.md),
           GlassButton(
-            label: 'Erase them from this phone',
+            label: tr('Erase them from this phone'),
             icon: Icons.delete_outline_rounded,
             color: p.dangerText,
             expand: true,
@@ -451,11 +447,11 @@ class _OwnerChoiceSheet extends StatelessWidget {
             child: TextButton(
               onPressed: () => Navigator.pop(context),
               style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-              child: Text('Not now', style: TextStyle(color: p.textSecondary)),
+              child: Text(tr('Not now'), style: TextStyle(color: p.textSecondary)),
             ),
           ),
           Text(
-            'Until you choose, this phone doesn\'t back up.',
+            tr('Until you choose, this phone doesn\'t back up.'),
             textAlign: TextAlign.center,
             style: TextStyle(color: p.textSecondary, fontSize: 13),
           ),

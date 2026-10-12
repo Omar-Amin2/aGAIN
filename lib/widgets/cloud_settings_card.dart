@@ -10,6 +10,7 @@ import '../theme/app_palette.dart';
 import 'glass.dart';
 import 'legal_link.dart';
 import 'sync_widgets.dart';
+import '../l10n/l10n.dart';
 
 /// Settings › Backup and Pro: the two ways into the optional account and
 /// Pro (user-initiated, so allowed from the first launch; roadmap §5.3),
@@ -26,17 +27,17 @@ class CloudSettingsCard extends StatelessWidget {
   /// (money.md §3.7: "Backed up · just now", "12 changes waiting, will back
   /// up when online").
   static String backupSummary(AccountController account, [SyncController? sync, DateTime? now]) {
-    final who = account.user?.email ?? account.user?.label ?? 'Signed in';
+    final who = account.user?.email ?? account.user?.label ?? tr('Signed in');
     return switch (account.status) {
       AccountStatus.signedIn when sync?.status == BackupStatus.needsChoice =>
         '$who. ${syncStatusLine(sync!, now: now)}',
       AccountStatus.signedIn when account.consentOutdated && !account.hasConsent =>
-        '$who. Backup paused: review what it covers',
-      AccountStatus.signedIn when !account.backupEnabled => '$who. Backup is off',
+        tr('{0}. Backup paused: review what it covers', [who]),
+      AccountStatus.signedIn when !account.backupEnabled => tr('{0}. Backup is off', [who]),
       AccountStatus.signedIn when sync != null => '$who. ${syncStatusLine(sync, now: now)}',
       AccountStatus.signedIn => who,
-      AccountStatus.needsReauth => 'Sign in again to resume backup',
-      _ => 'Free and optional',
+      AccountStatus.needsReauth => tr('Sign in again to resume backup'),
+      _ => tr('Free and optional'),
     };
   }
 
@@ -63,22 +64,22 @@ class CloudSettingsCard extends StatelessWidget {
           children: [
             row(
               Icons.cloud_sync_outlined,
-              'Back up & sync',
+              tr('Back up & sync'),
               summary,
               () => AccountScreen.push(context),
             ),
             Divider(color: p.glassBorder, height: 1),
             row(
               Icons.workspace_premium_outlined,
-              'Pro',
-              'What Pro adds, and what stays free',
+              tr('Pro'),
+              tr('What Pro adds, and what stays free'),
               () => ProScreen.push(context),
             ),
             Divider(color: p.glassBorder, height: 1),
             row(
               Icons.privacy_tip_outlined,
-              'Privacy policy',
-              'What backup stores, and how to delete your account',
+              tr('Privacy policy'),
+              tr('What backup stores, and how to delete your account'),
               () => openLegalPage(context, LegalLinks.privacyPolicy, open: openUrl),
             ),
           ],

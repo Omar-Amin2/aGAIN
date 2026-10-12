@@ -18,6 +18,7 @@ import '../widgets/glass.dart';
 import '../widgets/progress_photo_image.dart';
 import '../widgets/undo_snack.dart';
 import 'progress_photo_compare_screen.dart';
+import '../l10n/l10n.dart';
 
 /// Progress photos (the named route `/progress-photos`, from the drawer): a
 /// grid of the lifter's photos, newest first, that follows the Hive box.
@@ -94,13 +95,11 @@ class _ProgressPhotosScreenState extends State<ProgressPhotosScreen> {
       // either, so say so rather than show an empty page.
       body = ListView(
         padding: const EdgeInsets.all(AppSpacing.lg),
-        children: const [
+        children: [
           EmptyState(
             icon: Icons.sd_card_alert_outlined,
-            title: 'Photos can\'t be opened right now',
-            message: 'The app couldn\'t read its list of progress photos, so adding '
-                'is off until it can: a photo added now would be lost. Your photos '
-                'are still on the phone. Close the app fully and open it again.',
+            title: tr('Photos can\'t be opened right now'),
+            message: tr('The app couldn\'t read its list of progress photos, so adding is off until it can: a photo added now would be lost. Your photos are still on the phone. Close the app fully and open it again.'),
           ),
         ],
       );
@@ -112,11 +111,9 @@ class _ProgressPhotosScreenState extends State<ProgressPhotosScreen> {
           // icon is small, so the empty page offers the action too.
           EmptyState(
             icon: AppIcons.camera,
-            title: 'No progress photos yet',
-            message: 'Take one every few weeks, in the same spot and light: '
-                'changes the mirror hides show up side by side. They stay in '
-                'the app, not in your photo gallery.',
-            actionLabel: ios ? 'Add photos' : null,
+            title: tr('No progress photos yet'),
+            message: tr('Take one every few weeks, in the same spot and light: changes the mirror hides show up side by side. They stay in the app, not in your photo gallery.'),
+            actionLabel: ios ? tr('Add photos') : null,
             onAction: ios ? () => addProgressPhotos(context) : null,
           ),
         ],
@@ -125,25 +122,25 @@ class _ProgressPhotosScreenState extends State<ProgressPhotosScreen> {
       body = _PhotoGrid(
         photos: photos,
         store: store,
-        header: '${plural(photos.length, 'photo')} · kept in the app, not in your gallery',
+        header: tr('{0} · kept in the app, not in your gallery', [plural(photos.length, 'photo')]),
         onTap: (photo) => openProgressPhoto(context, photo.id),
       );
     }
     return GlassScaffold(
       appBar: AppBar(
-        title: const Text('Progress photos'),
+        title: Text(tr('Progress photos')),
         // iOS puts the add action in the bar; Android has the button below.
         actions: [
           if (canAdd && photos.length >= 2)
             IconButton(
               icon: Icon(AppIcons.compare),
-              tooltip: 'Compare photos',
+              tooltip: tr('Compare photos'),
               onPressed: _startPicking,
             ),
           if (ios && canAdd)
             IconButton(
               icon: Icon(AppIcons.add),
-              tooltip: 'Add photos',
+              tooltip: tr('Add photos'),
               onPressed: () => addProgressPhotos(context),
             ),
           const SizedBox(width: AppSpacing.xs),
@@ -155,7 +152,7 @@ class _ProgressPhotosScreenState extends State<ProgressPhotosScreen> {
               builder: (context) => FloatingActionButton.extended(
                 onPressed: () => addProgressPhotos(context),
                 icon: Icon(AppIcons.addPhoto),
-                label: const Text('Add photos'),
+                label: Text(tr('Add photos')),
               ),
             ),
       body: body,
@@ -167,15 +164,15 @@ class _ProgressPhotosScreenState extends State<ProgressPhotosScreen> {
   Widget _pick(
       BuildContext context, ProgressPhotoStore store, List<ProgressPhoto> photos, List<String> picked) {
     final title = switch (picked.length) {
-      0 => 'Pick 2 photos',
-      1 => 'Pick 1 more',
-      _ => '2 photos picked',
+      0 => tr('Pick 2 photos'),
+      1 => tr('Pick 1 more'),
+      _ => tr('2 photos picked'),
     };
     return GlassScaffold(
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.close_rounded),
-          tooltip: 'Stop comparing',
+          tooltip: tr('Stop comparing'),
           onPressed: _stopPicking,
         ),
         title: Text(title),
@@ -183,7 +180,7 @@ class _ProgressPhotosScreenState extends State<ProgressPhotosScreen> {
       bottom: Padding(
         padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.lg),
         child: PrimaryButton(
-          label: 'Compare',
+          label: tr('Compare'),
           icon: AppIcons.compare,
           onPressed: picked.length == 2 ? () => _compare(picked) : null,
         ),
@@ -191,7 +188,7 @@ class _ProgressPhotosScreenState extends State<ProgressPhotosScreen> {
       body: _PhotoGrid(
         photos: photos,
         store: store,
-        header: 'Pick two to see them side by side, each with its nearest weigh-in.',
+        header: tr('Pick two to see them side by side, each with its nearest weigh-in.'),
         picked: picked,
         onTap: (photo) => _toggle(photo.id),
       ),
@@ -296,8 +293,7 @@ class _PhotoTile extends StatelessWidget {
       button: true,
       image: true,
       selected: picking ? picked : null,
-      label: 'Progress photo, ${_date(photo.takenAt)}${note == null ? '' : ', $note'}'
-          '${missing ? ', file missing' : ''}',
+      label: tr('Progress photo, {0}{1}{2}', [_date(photo.takenAt), note == null ? '' : ', $note', missing ? ', file missing' : '']),
       // The label replaces the InkWell's node, so the tap is given here too:
       // without it a screen reader hears a button it can't activate.
       onTap: onTap,
@@ -354,11 +350,11 @@ Future<void> addProgressPhotos(BuildContext context) async {
   final source = photos.cameraSupported
       ? await showAdaptiveChooser<_Source>(
           context,
-          title: 'Add progress photos',
+          title: tr('Add progress photos'),
           options: [
-            ChooserOption(value: _Source.camera, label: 'Take a photo', icon: AppIcons.camera),
+            ChooserOption(value: _Source.camera, label: tr('Take a photo'), icon: AppIcons.camera),
             ChooserOption(
-                value: _Source.library, label: 'Choose from library', icon: AppIcons.gallery),
+                value: _Source.library, label: tr('Choose from library'), icon: AppIcons.gallery),
           ],
         )
       : _Source.library;
@@ -368,14 +364,14 @@ Future<void> addProgressPhotos(BuildContext context) async {
         ? await _fromCamera(photos, store)
         : await _fromLibrary(context, photos, store);
     if (added.count > 0 && context.mounted) {
-      final what = added.count == 1 ? 'Photo added' : 'Added ${plural(added.count, 'photo')}';
-      showSnack(context, added.capped ? '$what, the most at once' : what);
+      final what = added.count == 1 ? tr('Photo added') : tr('Added {0}', [plural(added.count, 'photo')]);
+      showSnack(context, added.capped ? tr('{0}, the most at once', [what]) : what);
     }
   } on PhotoException catch (e) {
     if (context.mounted) await _explain(context, e.failure);
   } catch (e) {
     debugPrint('Progress photos: adding failed: $e');
-    if (context.mounted) showSnack(context, 'Couldn\'t add the photo. Try again.');
+    if (context.mounted) showSnack(context, tr('Couldn\'t add the photo. Try again.'));
   }
 }
 
@@ -405,8 +401,8 @@ Future<_Added> _fromLibrary(
     firstDate: DateTime(2000),
     lastDate: today,
     currentDate: now,
-    helpText: picked.length == 1 ? 'When was it taken?' : 'When were these taken?',
-    confirmText: 'Add',
+    helpText: picked.length == 1 ? tr('When was it taken?') : tr('When were these taken?'),
+    confirmText: tr('Add'),
   );
   if (day == null) return (count: 0, capped: false);
   // A past day is stored at midday, clear of either midnight.
@@ -418,22 +414,20 @@ Future<_Added> _fromLibrary(
 Future<void> _explain(BuildContext context, PhotoFailure failure) {
   final (title, body) = switch (failure) {
     PhotoFailure.cameraDenied => (
-        'Camera access is off',
-        'To take a progress photo, allow camera access for ${AppInfo.name} in your '
-            'phone\'s Settings. You can still choose photos from your library.'
+        tr('Camera access is off'),
+        tr('To take a progress photo, allow camera access for {0} in your phone\'s Settings. You can still choose photos from your library.', [AppInfo.name])
       ),
     PhotoFailure.libraryDenied => (
-        'Photo access is off',
-        'To add photos from your library, allow photo access for ${AppInfo.name} in '
-            'your phone\'s Settings (Limited access is fine).'
+        tr('Photo access is off'),
+        tr('To add photos from your library, allow photo access for {0} in your phone\'s Settings (Limited access is fine).', [AppInfo.name])
       ),
     PhotoFailure.cameraUnavailable => (
-        'No camera available',
-        'This device has no usable camera. Choose photos from your library instead.'
+        tr('No camera available'),
+        tr('This device has no usable camera. Choose photos from your library instead.')
       ),
     PhotoFailure.unknown => (
-        'Couldn\'t open photos',
-        'Something went wrong opening the picker. Please try again.'
+        tr('Couldn\'t open photos'),
+        tr('Something went wrong opening the picker. Please try again.')
       ),
   };
   return showDialog<void>(
@@ -443,7 +437,7 @@ Future<void> _explain(BuildContext context, PhotoFailure failure) {
       content: Text(body),
       actions: [
         AdaptiveTextButton.dialogAction(
-          label: 'OK',
+          label: tr('OK'),
           isDefaultAction: true,
           onPressed: () => Navigator.pop(ctx),
         ),
@@ -486,11 +480,11 @@ class _PhotoViewer extends StatelessWidget {
         kPhotoDeletedMessage,
         undo: () => store.restore(photo),
         commit: () => store.purge(photo),
-        failed: 'Couldn\'t bring the photo back. Try again.',
+        failed: tr('Couldn\'t bring the photo back. Try again.'),
       );
     } catch (e) {
       debugPrint('Progress photos: delete failed: $e');
-      messenger.showSnackBar(const SnackBar(content: Text('Couldn\'t delete the photo. Try again.')));
+      messenger.showSnackBar(SnackBar(content: Text(tr('Couldn\'t delete the photo. Try again.'))));
     }
   }
 
@@ -513,7 +507,7 @@ class _PhotoViewer extends StatelessWidget {
             actions: [
               IconButton(
                 icon: Icon(AppIcons.delete),
-                tooltip: 'Delete photo',
+                tooltip: tr('Delete photo'),
                 onPressed: () => _delete(context),
               ),
               const SizedBox(width: AppSpacing.xs),
@@ -536,7 +530,7 @@ class _PhotoViewer extends StatelessWidget {
                             child: Image.file(
                               file,
                               fit: BoxFit.contain,
-                              semanticLabel: 'Progress photo, $date',
+                              semanticLabel: tr('Progress photo, {0}', [date]),
                               errorBuilder: (_, _, _) => const MissingPhoto(),
                             ),
                           ),
@@ -555,14 +549,14 @@ class _PhotoViewer extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        note ?? 'No note',
+                        note ?? tr('No note'),
                         style: note == null
                             ? context.secondaryText
                             : TextStyle(color: p.textPrimary, fontSize: 15),
                       ),
                     ),
                     AdaptiveTextButton(
-                      label: note == null ? 'Add note' : 'Edit note',
+                      label: note == null ? tr('Add note') : tr('Edit note'),
                       onPressed: () => showGlassSheet<void>(
                         context,
                         builder: (_) => _NoteForm(photo: photo),
@@ -607,10 +601,10 @@ class _NoteFormState extends State<_NoteForm> {
       nav.pop();
       // A note cleared comes back with Undo.
       if (before.isNotEmpty && _note.text.trim().isEmpty) {
-        showUndoSnack(messenger, 'Note cleared', undo: () => store.setNote(widget.photo.id, before));
+        showUndoSnack(messenger, tr('Note cleared'), undo: () => store.setNote(widget.photo.id, before));
       }
     } catch (_) {
-      if (mounted) setState(() => _error = 'Couldn\'t save the note. Try again.');
+      if (mounted) setState(() => _error = tr('Couldn\'t save the note. Try again.'));
     }
   }
 
@@ -620,16 +614,16 @@ class _NoteFormState extends State<_NoteForm> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Note', style: Theme.of(context).textTheme.titleLarge),
+          Text(tr('Note'), style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: AppSpacing.lg),
           TextField(
             controller: _note,
             autofocus: true,
             maxLength: 140,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              labelText: 'Note',
-              hintText: 'e.g. End of cut, morning, same lighting',
+            decoration: InputDecoration(
+              labelText: tr('Note'),
+              hintText: tr('e.g. End of cut, morning, same lighting'),
             ),
             onSubmitted: (_) => _save(),
           ),
@@ -638,7 +632,7 @@ class _NoteFormState extends State<_NoteForm> {
             InlineError(_error!),
           ],
           const SizedBox(height: AppSpacing.lg),
-          PrimaryButton(label: 'Save note', onPressed: _save),
+          PrimaryButton(label: tr('Save note'), onPressed: _save),
         ],
       ),
     );

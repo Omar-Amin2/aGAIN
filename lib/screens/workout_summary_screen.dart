@@ -45,6 +45,7 @@ import '../widgets/session/pr_toast.dart';
 import '../widgets/session_tile.dart';
 import '../widgets/volume_context.dart';
 import '../widgets/workout_notes.dart';
+import '../l10n/l10n.dart';
 
 /// The workout summary (roadmap P3 item 7, Lab 2's result screen): it takes
 /// the finished workout's place, so Back and Done both go Home.
@@ -341,7 +342,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
       }
       // Those moved before stay moved, with their Undo.
       setState(() => _targets = TargetsLineState.updated);
-      showSnack(context, "Couldn't update the other targets. Please try again later.");
+      showSnack(context, tr('Couldn\'t update the other targets. Please try again later.'));
     }
   }
 
@@ -358,13 +359,13 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
       if (!mounted) return;
       setState(() => _targets = TargetsLineState.undone);
       if (view != null) {
-        unawaited(SemanticsService.sendAnnouncement(view, 'Targets back as they were', TextDirection.ltr));
+        unawaited(SemanticsService.sendAnnouncement(view, tr('Targets back as they were'), TextDirection.ltr));
       }
     } catch (e) {
       debugPrint('Targets of ${routine.id} not put back: $e');
       if (!mounted) return;
       setState(() => _targets = TargetsLineState.updated);
-      showSnack(context, "Couldn't undo the targets. Please try again.");
+      showSnack(context, tr('Couldn\'t undo the targets. Please try again.'));
     }
   }
 
@@ -397,7 +398,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: summary == null
-              ? const [_Headline(title: 'Workout saved', subtitle: null, number: null)]
+              ? [_Headline(title: tr('Workout saved'), subtitle: null, number: null)]
               : [
                   _Headline(
                     title: sessionTitle(context, summary.session),
@@ -448,7 +449,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                     const SizedBox(height: AppSpacing.xl),
                     LevelUpCard(
                       readiness: readiness,
-                      nameOf: (id) => context.read<LibraryStore>().find(id)?.name ?? 'Exercise',
+                      nameOf: (id) => context.read<LibraryStore>().find(id)?.displayName ?? tr('Exercise'),
                     ),
                   ],
                   if (_levelUp == null) const LateRestAlertsCard(),
@@ -462,7 +463,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
           AppSpacing.lg,
           AppSpacing.md,
         ),
-        child: PrimaryButton(label: 'Done', icon: Icons.check_rounded, onPressed: _done),
+        child: PrimaryButton(label: tr('Done'), icon: Icons.check_rounded, onPressed: _done),
       ),
     );
   }
@@ -510,7 +511,7 @@ class _Headline extends StatelessWidget {
         children: [
           if (number != null)
             Text(
-              'Workout #$number',
+              tr('Workout #{0}', [number]),
               style: TextStyle(color: p.accentText, fontWeight: FontWeight.w700, fontSize: 14),
             ),
           Text(title, style: AppType.title(32, color: p.textPrimary)),
@@ -541,7 +542,7 @@ class _ScoreHero extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Semantics(
-            label: 'Score ${score.score} percent. ${bandLabel(band)}. $sets done.',
+            label: tr('Score {0} percent. {1}. {2} done.', [score.score, bandLabel(band), sets]),
             excludeSemantics: true,
             child: Column(
               children: [
@@ -626,8 +627,8 @@ class _Stats extends StatelessWidget {
     final vsLast = change == null
         ? null
         : change == 0
-        ? 'Same as last time'
-        : '${change > 0 ? '+' : '−'}${change.abs()}% vs last time';
+        ? tr('Same as last time')
+        : tr('{0}{1}% vs last time', [change > 0 ? '+' : '−', change.abs()]);
     // Three tiles side by side while their words fit; one under another
     // for large text, so "Duration" never breaks mid-word.
     final wide = MediaQuery.textScalerOf(context).scale(10) > 13.5;
@@ -635,19 +636,19 @@ class _Stats extends StatelessWidget {
       _Stat(
         icon: Icons.timer_outlined,
         value: formatWorkoutLength(summary.session.durationSeconds),
-        label: 'Duration',
+        label: tr('Duration'),
         wide: wide,
       ),
       _Stat(
         icon: Icons.format_list_numbered_rounded,
         value: '${summary.sets}',
-        label: 'Sets',
+        label: tr('Sets'),
         wide: wide,
       ),
       _Stat(
         icon: Icons.fitness_center_rounded,
         value: formatCompact(unit.fromKg(summary.volume)),
-        label: 'Volume (${unit.label})',
+        label: tr('Volume ({0})', [unit.label]),
         note: vsLast,
         wide: wide,
       ),
@@ -731,7 +732,7 @@ class _Stat extends StatelessWidget {
                 children: [
                   Icon(icon, size: 18, color: p.textSecondary),
                   const SizedBox(height: AppSpacing.xs),
-                  FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: number),
+                  FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: number),
                   ...words,
                 ],
               ),
@@ -755,7 +756,7 @@ class _Records extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionLabel(
-          records.length == 1 ? 'Personal record' : '${records.length} personal records',
+          records.length == 1 ? tr('Personal record') : tr('{0} personal records', [records.length]),
         ),
         for (final r in records) ...[
           const SizedBox(height: AppSpacing.sm),
@@ -764,8 +765,7 @@ class _Records extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.md),
             child: Semantics(
               label:
-                  'Personal record, ${library.find(r.exerciseId)?.name ?? 'Exercise'}: '
-                  '${spokenRecord(r.hit, unit)}${r.others > 0 ? ', and ${plural(r.others, 'more record')}' : ''}',
+                  tr('Personal record, {0}: {1}{2}', [library.find(r.exerciseId)?.displayName ?? 'Exercise', spokenRecord(r.hit, unit), r.others > 0 ? ', and ${plural(r.others, 'more record')}' : '']),
               excludeSemantics: true,
               child: Row(
                 children: [
@@ -776,7 +776,7 @@ class _Records extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          library.find(r.exerciseId)?.name ?? 'Exercise',
+                          library.find(r.exerciseId)?.displayName ?? tr('Exercise'),
                           style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700),
                         ),
                         Text(
@@ -855,7 +855,7 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
       if (!mounted) return;
       setState(() {
         _state = _ChangeSetState.open;
-        _error = 'Couldn\'t update ${_routine.name}. Please try again.';
+        _error = tr('Couldn\'t update {0}. Please try again.', [_routine.name]);
       });
     }
   }
@@ -867,7 +867,7 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
     final from = c.fromRest;
     final to = c.toRest;
     if (from == null || to == null || from.withSet(1, to.defaultSeconds) == to) {
-      return '$ex: rest ${rest(c.to!)} (was ${rest(c.from!)})';
+      return tr('{0}: rest {1} (was {2})', [ex, rest(c.to!), rest(c.from!)]);
     }
     String plan(RestPlan p) {
       final custom = p.customCount(RestLimits.max);
@@ -879,7 +879,7 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
       ].join(' · ');
     }
 
-    return '$ex: rest ${plan(to)} (was ${plan(from)})';
+    return tr('{0}: rest {1} (was {2})', [ex, plan(to), plan(from)]);
   }
 
   /// "Supersets: Bench Press + Seated Cable Row (was none)", or "No
@@ -889,8 +889,8 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
     String list(List<List<String>> groups) => groups.map((g) => g.map(name).join(' + ')).join('; ');
     final to = c.toSupersets ?? const [];
     final from = c.fromSupersets ?? const [];
-    final now = to.isEmpty ? 'No supersets' : 'Supersets: ${list(to)}';
-    return '$now (was ${from.isEmpty ? 'none' : list(from)})';
+    final now = to.isEmpty ? tr('No supersets') : 'Supersets: ${list(to)}';
+    return tr('{0} (was {1})', [now, from.isEmpty ? 'none' : list(from)]);
   }
 
   /// "Back Squat: 4 sets (was 3)". Words, not an arrow: the app's font
@@ -902,22 +902,21 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
     return switch (c.kind) {
       RoutineChangeKind.added => () {
         final a = c.added!;
-        return 'Add $ex: ${a.targetSets} × ${a.targetReps} · ${unit.format(a.targetWeight)}';
+        return tr('Add {0}: {1} × {2} · {3}', [ex, a.targetSets, a.targetReps, unit.format(a.targetWeight)]);
       }(),
-      RoutineChangeKind.setCount => '$ex: ${plural(c.to!, 'set')} (was ${c.from})',
-      RoutineChangeKind.warmups => '$ex: ${plural(c.to!, 'warm-up')} (was ${c.from})',
+      RoutineChangeKind.setCount => tr('{0}: {1} (was {2})', [ex, plural(c.to!, 'set'), c.from]),
+      RoutineChangeKind.warmups => tr('{0}: {1} (was {2})', [ex, plural(c.to!, 'warm-up'), c.from]),
       RoutineChangeKind.target =>
-        '$ex: ${load(c.toReps!, c.toWeightKg!)} (was ${load(c.fromReps!, c.fromWeightKg!)})',
+        tr('{0}: {1} (was {2})', [ex, load(c.toReps!, c.toWeightKg!), load(c.fromReps!, c.fromWeightKg!)]),
       RoutineChangeKind.rest => _describeRest(ex, c, rest),
-      RoutineChangeKind.order => 'Exercise order: ${c.order!.map(name).join(', ')}',
+      RoutineChangeKind.order => tr('Exercise order: {0}', [c.order!.map(name).join(', ')]),
       RoutineChangeKind.superset => _describeSupersets(c, name),
       // A hold or a run planned by its time and distance (schema v6, once
       // the workout logs time): "5 km in 25:30", in the lifter's unit.
-      RoutineChangeKind.replace => 'Replace $ex with ${name(c.replacedBy!)}: '
-          '${c.toReps == 0 && (c.toDurationSeconds != null || c.toDistanceM != null) ? [
+      RoutineChangeKind.replace => tr('Replace {0} with {1}: {2}', [ex, name(c.replacedBy!), c.toReps == 0 && (c.toDurationSeconds != null || c.toDistanceM != null) ? [
               if (c.toDistanceM case final m?) formatDistance(m, unit),
               if (c.toDurationSeconds case final t?) formatDuration(t),
-            ].join(' in ') : load(c.toReps!, c.toWeightKg!)}',
+            ].join(' in ') : load(c.toReps!, c.toWeightKg!)]),
     };
   }
 
@@ -926,7 +925,7 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
     final p = context.palette;
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final library = context.watch<LibraryStore>();
-    String name(String id) => library.find(id)?.name ?? 'Exercise';
+    String name(String id) => library.find(id)?.displayName ?? tr('Exercise');
     final changes = widget.changes.changes;
 
     if (_state == _ChangeSetState.updated || _state == _ChangeSetState.kept) {
@@ -945,8 +944,8 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
               Expanded(
                 child: Text(
                   updated
-                      ? '${_routine.name} updated · ${plural(_saved, 'change')} saved'
-                      : '${_routine.name} kept as it was',
+                      ? tr('{0} updated · {1} saved', [_routine.name, plural(_saved, 'change')])
+                      : tr('{0} kept as it was', [_routine.name]),
                   style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
                 ),
               ),
@@ -980,11 +979,11 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
                 iconColor: p.textPrimary,
                 collapsedIconColor: p.textPrimary,
                 title: Text(
-                  'Update ${_routine.name}?',
+                  tr('Update {0}?', [_routine.name]),
                   style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700, fontSize: 17),
                 ),
                 subtitle: Text(
-                  '${plural(changes.length, 'change')} · ${_selected.length} selected · Details',
+                  tr('{0} · {1} selected · Details', [plural(changes.length, 'change'), _selected.length]),
                   style: TextStyle(color: p.textSecondary),
                 ),
                 children: [
@@ -1006,7 +1005,7 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
                       // chalk where the plate yellow is 1.6:1.
                       title: Text(_describe(c, name, unit), style: TextStyle(color: p.textPrimary)),
                       subtitle: Text(
-                        c.explicit ? 'Changed in this workout' : 'Most of today\'s sets',
+                        c.explicit ? tr('Changed in this workout') : tr('Most of today\'s sets'),
                         style: TextStyle(color: p.textSecondary, fontSize: 13),
                       ),
                     ),
@@ -1027,7 +1026,7 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
                           ),
                           Expanded(
                             child: Text(
-                              '${name(s.exerciseId)} skipped · stays in the routine',
+                              tr('{0} skipped · stays in the routine', [name(s.exerciseId)]),
                               style: TextStyle(color: p.textSecondary),
                             ),
                           ),
@@ -1052,13 +1051,13 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
                           widget.onSaved?.call();
                         },
                   style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                  child: Text('Keep original', style: TextStyle(color: p.textSecondary)),
+                  child: Text(tr('Keep original'), style: TextStyle(color: p.textSecondary)),
                 ),
                 FilledButton.tonal(
                   onPressed: saving || _selected.isEmpty ? null : _update,
                   style: summaryActionStyle(p),
                   child: Text(
-                    'Update ${_routine.name}',
+                    tr('Update {0}', [_routine.name]),
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
@@ -1101,7 +1100,7 @@ class _SaveAsRoutineCardState extends State<_SaveAsRoutineCard> {
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: Text(
-                      'Saved as routine “${saved.name}”',
+                      tr('Saved as routine “{0}”', [saved.name]),
                       style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
                     ),
                   ),

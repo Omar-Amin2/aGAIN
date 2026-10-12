@@ -16,6 +16,7 @@ import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/session_tile.dart';
+import '../l10n/l10n.dart';
 
 /// Opens History › Recently deleted.
 Future<void> openRecentlyDeleted(BuildContext context) => Navigator.of(context)
@@ -33,7 +34,7 @@ class RecentlyDeletedScreen extends StatelessWidget {
     final p = context.palette;
     final deleted = context.watch<HistoryStore>().recentlyDeleted;
     return GlassScaffold(
-      appBar: AppBar(title: const Text('Recently deleted')),
+      appBar: AppBar(title: Text(tr('Recently deleted'))),
       body: ListView(
         padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xxl),
         children: [
@@ -42,9 +43,8 @@ class RecentlyDeletedScreen extends StatelessWidget {
             child: deleted.isEmpty
                 ? EmptyState(
                     icon: Icons.delete_outline_rounded,
-                    title: 'Nothing here',
-                    message: 'Workouts you delete from History stay here for $_days days, '
-                        'so you can put them back.',
+                    title: tr('Nothing here'),
+                    message: tr('Workouts you delete from History stay here for {0} days, so you can put them back.', [_days]),
                   )
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -53,8 +53,7 @@ class RecentlyDeletedScreen extends StatelessWidget {
                         padding: const EdgeInsets.fromLTRB(
                             AppSpacing.cardInset, 0, AppSpacing.cardInset, AppSpacing.md),
                         child: Text(
-                          'Deleted workouts stay here for $_days days, then they are removed '
-                          'for good. Restore one to put it back in History and Trends.',
+                          tr('Deleted workouts stay here for {0} days, then they are removed for good. Restore one to put it back in History and Trends.', [_days]),
                           style: TextStyle(color: p.textSecondary),
                         ),
                       ),
@@ -80,8 +79,8 @@ class _DeletedTile extends StatelessWidget {
   static String _countdown(DateTime deletedAt, DateTime now) {
     final left = deletedAt.add(SessionRepository.deletedRetention).difference(now);
     final days = (left.inMinutes / Duration.minutesPerDay).ceil();
-    if (days <= 1) return 'Removed within a day';
-    return 'Removed in $days days';
+    if (days <= 1) return tr('Removed within a day');
+    return tr('Removed in {0} days', [days]);
   }
 
   Future<void> _restore(BuildContext context) async {
@@ -91,15 +90,15 @@ class _DeletedTile extends StatelessWidget {
     await history.restoreSession(session.id);
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('$title is back in History.')));
+      ..showSnackBar(SnackBar(content: Text(tr('{0} is back in History.', [title]))));
   }
 
   Future<void> _deleteNow(BuildContext context) async {
     final ok = await confirmDialog(
       context,
-      title: 'Delete for good?',
-      message: 'This workout and its sets are removed now. This can\'t be undone.',
-      confirmLabel: 'Delete',
+      title: tr('Delete for good?'),
+      message: tr('This workout and its sets are removed now. This can\'t be undone.'),
+      confirmLabel: tr('Delete'),
     );
     if (!ok || !context.mounted) return;
     await context.read<HistoryStore>().deleteForever(session.id);
@@ -136,7 +135,7 @@ class _DeletedTile extends StatelessWidget {
             children: [
               Expanded(
                 child: GlassButton(
-                  label: 'Restore',
+                  label: tr('Restore'),
                   icon: Icons.restore_rounded,
                   expand: true,
                   onPressed: () => _restore(context),
@@ -145,7 +144,7 @@ class _DeletedTile extends StatelessWidget {
               const SizedBox(width: AppSpacing.sm),
               GlassIconButton(
                 icon: Icons.delete_forever_outlined,
-                tooltip: 'Delete $title for good',
+                tooltip: tr('Delete {0} for good', [title]),
                 color: p.dangerText,
                 onPressed: () => _deleteNow(context),
               ),

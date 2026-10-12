@@ -8,6 +8,7 @@ import '../theme/app_theme.dart';
 import '../utils/units.dart';
 import 'buttons.dart';
 import 'glass.dart';
+import '../l10n/l10n.dart';
 
 /// Home's suggestion to save a backup file (logging.md §12.4), for
 /// [workouts] workouts that live only on the phone. × closes it for 30
@@ -37,12 +38,12 @@ class BackupNudgeCard extends StatelessWidget {
               children: [
                 Icon(Icons.backup_outlined, color: p.accentText),
                 const SizedBox(width: AppSpacing.sm),
-                const Expanded(
-                  child: Text('Back up your workouts',
+                Expanded(
+                  child: Text(tr('Back up your workouts'),
                       style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                 ),
                 IconButton(
-                  tooltip: 'Not now',
+                  tooltip: tr('Not now'),
                   icon: Icon(Icons.close_rounded, color: p.textSecondary),
                   onPressed: backup.dismissNudge,
                 ),
@@ -51,8 +52,7 @@ class BackupNudgeCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(right: AppSpacing.md),
               child: Text(
-                '${plural(workouts, 'workout')} live only on this phone. Save one backup '
-                'file to Drive or Files, and a new phone gets them all back.',
+                tr('{0} live only on this phone. Save one backup file to Drive or Files, and a new phone gets them all back.', [plural(workouts, 'workout')]),
                 style: TextStyle(color: p.textSecondary),
               ),
             ),
@@ -60,7 +60,7 @@ class BackupNudgeCard extends StatelessWidget {
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: GlassButton(
-                label: 'Back up',
+                label: tr('Back up'),
                 icon: Icons.save_alt_rounded,
                 onPressed: () => openBackupScreen(context),
               ),

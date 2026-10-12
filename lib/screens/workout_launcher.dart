@@ -27,6 +27,7 @@ import '../state/training_profile.dart';
 import '../state/workout_hooks.dart';
 import '../utils/units.dart';
 import 'active_session_screen.dart';
+import '../l10n/l10n.dart';
 
 /// Navigators with a workout being opened: a second tap on Start (or
 /// Resume) before the first workout's screen is up does nothing, so one
@@ -190,7 +191,7 @@ Future<_Opened?> _start(
   } catch (_) {
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('Couldn\'t start the workout.')));
+      ..showSnackBar(SnackBar(content: Text(tr('Couldn\'t start the workout.'))));
     return null;
   }
 }

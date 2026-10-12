@@ -11,6 +11,7 @@ import '../../utils/units.dart';
 import '../../utils/validators.dart';
 import '../../widgets/buttons.dart';
 import '../../widgets/common.dart';
+import '../../l10n/l10n.dart';
 
 /// The review step for one exercise name: pick a suggestion, search the
 /// library, or create a new exercise. The choice is remembered as an alias
@@ -63,7 +64,7 @@ class _ImportMappingSheetState extends State<ImportMappingSheet> {
     final spec = current is CreateExercise ? current.spec : widget.item.match.suggestion;
     _name = TextEditingController(text: spec.name);
     _group = MuscleGroups.all.contains(spec.muscleGroup) ? spec.muscleGroup : MuscleGroups.chest;
-    _equipment = EquipmentTypes.all.contains(spec.equipment) ? spec.equipment : 'Other';
+    _equipment = EquipmentTypes.all.contains(spec.equipment) ? spec.equipment : tr('Other');
     switch (current) {
       case UseExercise(:final exerciseId):
         _exerciseId = exerciseId;
@@ -113,7 +114,7 @@ class _ImportMappingSheetState extends State<ImportMappingSheet> {
     final unit = sample?.weightUnit ?? widget.weightUnit;
     final example = sample == null
         ? ''
-        : ' · e.g. ${formatNumber(sample.weight!)}${unit == null ? '' : ' ${unit.label}'} × ${sample.reps}';
+        : tr(' · e.g. {0}{1} × {2}', [formatNumber(sample.weight!), unit == null ? '' : ' ${unit.label}', sample.reps]);
 
     Widget option(Exercise e) => _OptionTile(
           title: e.name,
@@ -135,19 +136,18 @@ class _ImportMappingSheetState extends State<ImportMappingSheet> {
             children: [
               Text(item.name, style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 2),
-              Text('${plural(item.sets, 'set')} in this file$example',
+              Text(tr('{0} in this file{1}', [plural(item.sets, 'set'), example]),
                   style: TextStyle(color: p.textSecondary)),
               if (item.match.isAssisted) ...[
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  'Its weight is assistance. On an ordinary exercise it would count as added '
-                  'weight, so keep it as its own exercise unless you have an assisted one.',
+                  tr('Its weight is assistance. On an ordinary exercise it would count as added weight, so keep it as its own exercise unless you have an assisted one.'),
                   style: TextStyle(color: p.warningText, fontSize: 13),
                 ),
               ],
               if (suggestions.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.lg),
-                const Text('Suggestions', style: TextStyle(fontWeight: FontWeight.w700)),
+                Text(tr('Suggestions'), style: TextStyle(fontWeight: FontWeight.w700)),
                 for (final e in suggestions) option(e),
               ],
               const SizedBox(height: AppSpacing.md),
@@ -156,12 +156,12 @@ class _ImportMappingSheetState extends State<ImportMappingSheet> {
                 onChanged: (_) => setState(() {}),
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
-                  hintText: 'Search the library',
+                  hintText: tr('Search the library'),
                   prefixIcon: const Icon(Icons.search_rounded),
                   suffixIcon: query.isEmpty
                       ? null
                       : IconButton(
-                          tooltip: 'Clear',
+                          tooltip: tr('Clear'),
                           icon: const Icon(Icons.close_rounded),
                           onPressed: () => setState(_search.clear),
                         ),
@@ -170,13 +170,13 @@ class _ImportMappingSheetState extends State<ImportMappingSheet> {
               if (query.isNotEmpty && results.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-                  child: Text('No exercises match.', style: TextStyle(color: p.textSecondary)),
+                  child: Text(tr('No exercises match.'), style: TextStyle(color: p.textSecondary)),
                 ),
               for (final e in results) option(e),
               const SizedBox(height: AppSpacing.sm),
               _OptionTile(
-                title: 'Create a new exercise',
-                subtitle: 'Yours to edit, rename or hide later',
+                title: tr('Create a new exercise'),
+                subtitle: tr('Yours to edit, rename or hide later'),
                 selected: _create,
                 icon: Icons.add_circle_outline_rounded,
                 onTap: () => setState(() => _create = true),
@@ -186,15 +186,15 @@ class _ImportMappingSheetState extends State<ImportMappingSheet> {
                 TextFormField(
                   controller: _name,
                   textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(labelText: 'Name'),
-                  validator: (v) => Validators.required(v, 'Name'),
+                  decoration: InputDecoration(labelText: tr('Name')),
+                  validator: (v) => Validators.required(v, tr('Name')),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 DropdownButtonFormField<String>(
                   initialValue: _group,
                   isExpanded: true,
                   dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
-                  decoration: const InputDecoration(labelText: 'Muscle group'),
+                  decoration: InputDecoration(labelText: tr('Muscle group')),
                   items: [
                     for (final g in MuscleGroups.all) DropdownMenuItem(value: g, child: Text(g)),
                   ],
@@ -205,7 +205,7 @@ class _ImportMappingSheetState extends State<ImportMappingSheet> {
                   initialValue: _equipment,
                   isExpanded: true,
                   dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
-                  decoration: const InputDecoration(labelText: 'Equipment'),
+                  decoration: InputDecoration(labelText: tr('Equipment')),
                   items: [
                     for (final e in EquipmentTypes.all) DropdownMenuItem(value: e, child: Text(e)),
                   ],
@@ -214,7 +214,7 @@ class _ImportMappingSheetState extends State<ImportMappingSheet> {
               ],
               const SizedBox(height: AppSpacing.xl),
               PrimaryButton(
-                label: 'Use this',
+                label: tr('Use this'),
                 icon: Icons.check_rounded,
                 onPressed: _create || _exerciseId != null ? _save : null,
               ),

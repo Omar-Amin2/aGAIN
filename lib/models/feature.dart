@@ -1,3 +1,4 @@
+import '../l10n/l10n.dart';
 /// A part of the app that a lifter's experience level shows or hides
 /// (roadmap §4.3). Each level is a preset of these
 /// (`LevelPresets.flags`); the lifter can override any one in Training
@@ -50,33 +51,33 @@ enum Feature {
 
   /// Its name in Training settings.
   String get title => switch (this) {
-        restControls => 'Rest controls',
-        builderAdvanced => 'Advanced targets',
-        setTypePicker => 'Set types',
-        strengthCharts => 'Strength charts',
-        formCues => 'Form tips',
-        autoApplyProgression => 'Automatic weight increases',
+        restControls => tr('Rest controls'),
+        builderAdvanced => tr('Advanced targets'),
+        setTypePicker => tr('Set types'),
+        strengthCharts => tr('Strength charts'),
+        formCues => tr('Form tips'),
+        autoApplyProgression => tr('Automatic weight increases'),
       };
 
   /// What it shows, under [title] in Training settings.
   String get description => switch (this) {
-        restControls => "Rest per exercise and per set, and changing a workout's rest from its card",
-        builderAdvanced => 'Rep ranges, the progression rule and target RPE in the routine builder',
-        setTypePicker => "Tap a set's number to mark it warm-up, drop or failure",
-        strengthCharts => 'Muscle-group and estimated 1RM charts in Trends',
-        formCues => 'A one-line cue and "More tips" on each exercise in a workout',
-        autoApplyProgression => 'Your next workout starts at the new weight, with Undo',
+        restControls => tr('Rest per exercise and per set, and changing a workout\'s rest from its card'),
+        builderAdvanced => tr('Rep ranges, the progression rule and target RPE in the routine builder'),
+        setTypePicker => tr('Tap a set\'s number to mark it warm-up, drop or failure'),
+        strengthCharts => tr('Muscle-group and estimated 1RM charts in Trends'),
+        formCues => tr('A one-line cue and "More tips" on each exercise in a workout'),
+        autoApplyProgression => tr('Your next workout starts at the new weight, with Undo'),
       };
 
   /// What a level change shows or hides, in the switch sheet's lists ("You'll
   /// see: rep ranges, RPE, rest per exercise…").
   String get shortName => switch (this) {
-        restControls => 'rest per exercise',
-        builderAdvanced => 'rep ranges, RPE',
-        setTypePicker => 'set types',
-        strengthCharts => 'strength charts',
-        formCues => 'form tips',
-        autoApplyProgression => 'automatic weight increases',
+        restControls => tr('rest per exercise'),
+        builderAdvanced => tr('rep ranges, RPE'),
+        setTypePicker => tr('set types'),
+        strengthCharts => tr('strength charts'),
+        formCues => tr('form tips'),
+        autoApplyProgression => tr('automatic weight increases'),
       };
 
   /// The feature stored as [value]; null for anything else, such as a flag

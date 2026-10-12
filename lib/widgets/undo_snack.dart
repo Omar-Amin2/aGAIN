@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../l10n/l10n.dart';
 
 /// How long an Undo snackbar stays up, unless a screen reader is on.
 const kUndoDuration = Duration(seconds: 5);
@@ -88,7 +89,7 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> _showUndoSnack(
       duration: kUndoDuration,
       persist: reader,
       action: SnackBarAction(
-        label: 'Undo',
+        label: tr('Undo'),
         onPressed: () async {
           tapped = true;
           try {
@@ -277,7 +278,7 @@ class _UndoBannerState extends State<UndoBanner> {
                   widget.onUndo();
                   widget.onDone();
                 },
-                child: const Text('Undo', style: TextStyle(fontWeight: FontWeight.w700)),
+                child: Text(tr('Undo'), style: TextStyle(fontWeight: FontWeight.w700)),
               ),
             ],
           ),

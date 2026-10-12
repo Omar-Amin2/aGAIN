@@ -14,6 +14,7 @@ import 'common.dart';
 import 'feature_gate.dart';
 import 'rest_plan_strip.dart';
 import 'session/set_labels.dart';
+import '../l10n/l10n.dart';
 
 /// What the rest panel above the set dock shows (roadmap §3.9, with
 /// hevy-reference H7: nothing while idle, and with rest timers off nothing
@@ -115,7 +116,7 @@ bool _stacked(BuildContext context) => MediaQuery.textScalerOf(context).scale(10
 String? _upNext(ActiveSessionController c) {
   final f = c.focusedExercise;
   if (f == null || c.workoutComplete) return null;
-  return '${f.exercise.name} ${rowName(f, c.currentRowOf(f))}';
+  return '${f.exercise.displayName} ${rowName(f, c.currentRowOf(f))}';
 }
 
 /// The countdown's size (H7's `numeral(40)`), the same past zero, so the
@@ -163,16 +164,16 @@ class _Running extends StatelessWidget {
         // their ±15 changes this rest only.
         context.feature(Feature.restControls);
     final left = rest.remainingSeconds;
-    final idleCaption = rest.title == null ? 'Resting' : 'Rest after ${rest.title}';
+    final idleCaption = rest.title == null ? tr('Resting') : tr('Rest after {0}', [rest.title]);
     final caption = shown != null ? 'Next: $shown' : idleCaption;
     final spokenCaption = next != null ? 'Next: $next' : idleCaption;
-    final kept = 'Keep ${restText(rest.totalSeconds)}';
+    final kept = tr('Keep {0}', [restText(rest.totalSeconds)]);
 
     // A node of its own, so a screen reader still has the countdown when
     // "Keep" (a button around it) is offered.
     final time = Semantics(
       container: true,
-      label: 'Resting, ${spokenRest(left)} left. $spokenCaption',
+      label: tr('Resting, {0} left. {1}', [spokenRest(left), spokenCaption]),
       excludeSemantics: true,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -180,7 +181,7 @@ class _Running extends StatelessWidget {
         children: [
           FittedBox(
             fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: Text(formatDuration(left), maxLines: 1, style: AppType.numeral(_timeSize, color: p.accentLarge)),
           ),
           if (!canKeep)
@@ -198,7 +199,7 @@ class _Running extends StatelessWidget {
         : Semantics(
             container: true,
             button: true,
-            label: '$kept for this workout',
+            label: tr('{0} for this workout', [kept]),
             onTap: () => _keep(context, rest),
             child: InkWell(
               onTap: () => _keep(context, rest),
@@ -239,15 +240,15 @@ class _Running extends StatelessWidget {
     final buttons = [
       RestBarButton(
         label: '−${RestLimits.step}',
-        semanticLabel: '${RestLimits.step} seconds less rest',
+        semanticLabel: tr('{0} seconds less rest', [RestLimits.step]),
         onTap: () => rest.adjust(-RestLimits.step),
       ),
       RestBarButton(
         label: '+${RestLimits.step}',
-        semanticLabel: '${RestLimits.step} seconds more rest',
+        semanticLabel: tr('{0} seconds more rest', [RestLimits.step]),
         onTap: () => rest.adjust(RestLimits.step),
       ),
-      RestBarButton(label: 'Skip', semanticLabel: 'Skip rest', onTap: rest.skip, emphasized: true),
+      RestBarButton(label: tr('Skip'), semanticLabel: tr('Skip rest'), onTap: rest.skip, emphasized: true),
     ];
     if (_stacked(context)) {
       return Column(
@@ -287,9 +288,9 @@ class _Overtime extends StatelessWidget {
     final rest = context.watch<RestTimerController>();
     final up = context.select<ActiveSessionController, String?>(_upNext);
     final over = rest.overtimeSeconds;
-    final go = up == null ? 'Go' : 'Go · $up';
+    final go = up == null ? tr('Go') : tr('Go · {0}', [up]);
     final text = Semantics(
-      label: 'Rest over ${spokenRest(over)} ago. $go',
+      label: tr('Rest over {0} ago. {1}', [spokenRest(over), go]),
       excludeSemantics: true,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -297,7 +298,7 @@ class _Overtime extends StatelessWidget {
         children: [
           FittedBox(
             fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: Text('+${formatDuration(over)}',
                 maxLines: 1, style: AppType.numeral(_timeSize, color: p.successText)),
           ),
@@ -313,7 +314,7 @@ class _Overtime extends StatelessWidget {
       children: [
         Expanded(child: text),
         const SizedBox(width: AppSpacing.xs),
-        RestBarButton(label: 'Done', semanticLabel: 'Done resting', onTap: rest.skip, emphasized: true),
+        RestBarButton(label: tr('Done'), semanticLabel: tr('Done resting'), onTap: rest.skip, emphasized: true),
       ],
     );
   }
@@ -330,18 +331,18 @@ class _WorkoutDone extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('All sets done',
+        Text(tr('All sets done'),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700, fontSize: 16)),
-        Text('Finish when you\'re ready.',
+        Text(tr('Finish when you\'re ready.'),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(color: p.textSecondary, fontSize: 12.5, height: 1.2)),
       ],
     );
     final glyph = SizedBox.square(dimension: 44, child: Icon(Icons.check_circle_rounded, color: p.success, size: 28));
-    final finish = RestBarButton(label: 'Finish', semanticLabel: 'Finish workout', onTap: onFinish, emphasized: true);
+    final finish = RestBarButton(label: tr('Finish'), semanticLabel: tr('Finish workout'), onTap: onFinish, emphasized: true);
     if (_stacked(context)) {
       return Column(
         mainAxisSize: MainAxisSize.min,
@@ -380,15 +381,15 @@ class _CompactRest extends StatelessWidget {
         children: [
           Expanded(
             child: Semantics(
-              label: 'Rest over ${spokenRest(over)} ago',
+              label: tr('Rest over {0} ago', [spokenRest(over)]),
               excludeSemantics: true,
-              child: Text('Go · +${formatDuration(over)}',
+              child: Text(tr('Go · +{0}', [formatDuration(over)]),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppType.numeral(24, color: p.successText)),
             ),
           ),
-          RestBarButton(label: 'Done', semanticLabel: 'Done resting', onTap: rest.skip, emphasized: true),
+          RestBarButton(label: tr('Done'), semanticLabel: tr('Done resting'), onTap: rest.skip, emphasized: true),
         ],
       );
     }
@@ -397,12 +398,12 @@ class _CompactRest extends StatelessWidget {
       children: [
         RestBarButton(
           label: '−${RestLimits.step}',
-          semanticLabel: '${RestLimits.step} seconds less rest',
+          semanticLabel: tr('{0} seconds less rest', [RestLimits.step]),
           onTap: () => rest.adjust(-RestLimits.step),
         ),
         Expanded(
           child: Semantics(
-            label: 'Resting, ${spokenRest(left)} left',
+            label: tr('Resting, {0} left', [spokenRest(left)]),
             excludeSemantics: true,
             child: FittedBox(
               fit: BoxFit.scaleDown,
@@ -412,11 +413,11 @@ class _CompactRest extends StatelessWidget {
         ),
         RestBarButton(
           label: '+${RestLimits.step}',
-          semanticLabel: '${RestLimits.step} seconds more rest',
+          semanticLabel: tr('{0} seconds more rest', [RestLimits.step]),
           onTap: () => rest.adjust(RestLimits.step),
         ),
         const SizedBox(width: 6),
-        RestBarButton(label: 'Skip', semanticLabel: 'Skip rest', onTap: rest.skip, emphasized: true),
+        RestBarButton(label: tr('Skip'), semanticLabel: tr('Skip rest'), onTap: rest.skip, emphasized: true),
       ],
     );
   }
@@ -450,7 +451,7 @@ class RestProgressLine extends StatelessWidget {
       child: SizedBox(
         height: thickness,
         child: Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: FractionallySizedBox(
             widthFactor: progress,
             heightFactor: 1,

@@ -6,6 +6,7 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../common.dart';
 import 'set_labels.dart';
+import '../../l10n/l10n.dart';
 
 /// What the set-type sheet chose: a type, or to remove the set.
 sealed class SetTypeChoice {
@@ -82,7 +83,7 @@ class _SetTypeSheetState extends State<_SetTypeSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Set type', style: Theme.of(context).textTheme.titleLarge),
+          Text(tr('Set type'), style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 2),
           Text(capitalized(widget.setName), style: context.secondaryText),
           const SizedBox(height: AppSpacing.md),
@@ -108,9 +109,9 @@ class _SetTypeSheetState extends State<_SetTypeSheet> {
                   width: 44,
                   child: Center(child: Text('+', style: AppType.numeral(22, color: p.accentText))),
                 ),
-                title: Text('As many as possible',
+                title: Text(tr('As many as possible'),
                     style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600, fontSize: 16)),
-                subtitle: Text('The set\'s reps are the fewest: "5+"', style: context.secondaryText),
+                subtitle: Text(tr('The set\'s reps are the fewest: "5+"'), style: context.secondaryText),
                 trailing: amrap ? Icon(Icons.check_rounded, color: p.accentText) : null,
                 onTap: () => Navigator.pop(context, const ToggleAmrapChoice()),
               ),
@@ -131,7 +132,7 @@ class _SetTypeSheetState extends State<_SetTypeSheet> {
                       child: Icon(Icons.close_rounded, color: p.dangerText),
                     ),
                     Expanded(
-                      child: Text('Remove set',
+                      child: Text(tr('Remove set'),
                           style: TextStyle(
                               color: p.dangerText, fontWeight: FontWeight.w700, fontSize: 16)),
                     ),
@@ -214,7 +215,7 @@ class _TypeRow extends StatelessWidget {
               ),
             ),
             IconButton(
-              tooltip: 'About $title',
+              tooltip: tr('About {0}', [title]),
               icon: Icon(
                 explained ? Icons.help_rounded : Icons.help_outline_rounded,
                 size: 20,

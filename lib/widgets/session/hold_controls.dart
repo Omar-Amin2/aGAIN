@@ -9,6 +9,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/set_format.dart';
 import 'session_actions.dart';
 import 'set_dock.dart';
+import '../../l10n/l10n.dart';
 
 /// A running hold's time against its target, "0:23 / 0:45", redrawn each
 /// second (logging.md §14.2): the TIME cell of the row it runs on, so it is
@@ -35,7 +36,7 @@ class HoldClock extends StatelessWidget {
         final color = reached ? p.successText : p.textPrimary;
         return Semantics(
           liveRegion: false,
-          label: 'Holding',
+          label: tr('Holding'),
           value: '${spokenTime(held)} of ${spokenTime(run.targetSeconds)}${run.isPaused ? ', paused' : ''}',
           excludeSemantics: true,
           child: FittedBox(
@@ -105,8 +106,8 @@ class HoldActions extends StatelessWidget {
               undo,
               const SizedBox(width: AppSpacing.sm),
               _SecondaryButton(
-                label: running ? 'Cancel' : 'Log without timer',
-                semanticLabel: running ? 'Cancel the hold of $rowName' : 'Log $rowName without timer',
+                label: running ? tr('Cancel') : tr('Log without timer'),
+                semanticLabel: running ? tr('Cancel the hold of {0}', [rowName]) : tr('Log {0} without timer', [rowName]),
                 onPressed: running
                     ? () {
                         c.cancelHold(item);
@@ -119,9 +120,9 @@ class HoldActions extends StatelessWidget {
                 child: LogSetButton(
                   // The time held, in view when the card has scrolled away.
                   label: running
-                      ? 'Done · ${formatClock(run.elapsedSeconds(clock.now()))}'
-                      : 'Start ${formatClock(targetSeconds)} hold',
-                  exercise: item.exercise.name,
+                      ? tr('Done · {0}', [formatClock(run.elapsedSeconds(clock.now()))])
+                      : tr('Start {0} hold', [formatClock(targetSeconds)]),
+                  exercise: item.exercise.displayName,
                   icon: running ? Icons.check_rounded : Icons.timer_outlined,
                   onPressed: running ? () => finishHold(context, item) : () => startHold(context, item),
                 ),

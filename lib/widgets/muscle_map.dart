@@ -6,6 +6,7 @@ import '../models/muscle.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import 'figure_shapes.dart';
+import '../l10n/l10n.dart';
 
 /// How strongly the map marks a muscle. Two marks that differ in pattern,
 /// not only in colour: solid and striped (and the legend and the label say
@@ -85,7 +86,7 @@ class MuscleMap extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: AppSpacing.xs),
-              Text(back ? 'Back' : 'Front', style: TextStyle(color: p.textSecondary, fontSize: 13)),
+              Text(back ? tr('Back') : tr('Front'), style: TextStyle(color: p.textSecondary, fontSize: 13)),
             ],
           ),
         );

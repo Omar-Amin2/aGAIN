@@ -1,0 +1,7 @@
+name: workout_tracker_l10n_tool
+description: Wraps the app's English UI strings in tr() and lists them for translation (P8 l10n). A dev tool, not part of the app.
+publish_to: none
+environment:
+  sdk: ^3.8.0
+dependencies:
+  analyzer: 10.1.0

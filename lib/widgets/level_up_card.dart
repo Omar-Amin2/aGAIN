@@ -18,6 +18,7 @@ import '../theme/app_theme.dart';
 import '../utils/units.dart';
 import 'glass.dart';
 import 'next_time_list.dart' show summaryActionStyle;
+import '../l10n/l10n.dart';
 
 /// "Leg Press", "Leg Press and Bench Press", "Squat, Row and Bench Press".
 String _names(List<String> names) => switch (names.length) {
@@ -36,19 +37,19 @@ String _pace(LevelReadiness r) => '${plural(r.workouts, 'workout')} in ${plural(
 /// your sets." [nameOf] names a lift by id.
 String levelUpEvidence(LevelReadiness r, {required String Function(String exerciseId) nameOf}) {
   if (r.from != ExperienceLevel.beginner) {
-    return '${_pace(r)}, with an RPE on ${(r.rpeShare * 100).round()}% of your sets.';
+    return tr('{0}, with an RPE on {1}% of your sets.', [_pace(r), (r.rpeShare * 100).round()]);
   }
   if (r.stalledEnough) {
     final lifts = r.stalled.take(3).map(nameOf).toList();
     final more = r.stalled.length - lifts.length;
     final who = more > 0 ? '${lifts.join(', ')} and ${plural(more, 'more lift')}' : _names(lifts);
-    return '${_pace(r)}, and $who missed their reps ${LevelAdvisor.stallStreak} workouts in a row.';
+    return tr('{0}, and {1} missed their reps {2} workouts in a row.', [_pace(r), who, LevelAdvisor.stallStreak]);
   }
   final controls = [
     for (final f in r.controls) f.title.toLowerCase(),
-    if (r.ratesInRpe) 'RPE ratings',
+    if (r.ratesInRpe) tr('RPE ratings'),
   ];
-  return '${_pace(r)}, and you turned on ${_names(controls)} yourself.';
+  return tr('{0}, and you turned on {1} yourself.', [_pace(r), _names(controls)]);
 }
 
 /// Training settings' readiness line (§4.9, §4.10), for every level but
@@ -56,29 +57,24 @@ String levelUpEvidence(LevelReadiness r, {required String Function(String exerci
 /// far there is to go, "Toward Intermediate: 3 of 6 weeks · 8 of 12
 /// workouts · 1 of 2 lifts stalled".
 String levelReadinessLine(LevelReadiness r, {required String Function(String exerciseId) nameOf}) {
-  if (r.ready) return 'Ready for ${r.to.label}: ${levelUpEvidence(r, nameOf: nameOf)}';
+  if (r.ready) return tr('Ready for {0}: {1}', [r.to.label, levelUpEvidence(r, nameOf: nameOf)]);
   final parts = [
     if (r.weeks < r.weeksNeeded) '${r.weeks} of ${plural(r.weeksNeeded, 'week')}',
     if (r.workouts < r.workoutsNeeded) '${r.workouts} of ${plural(r.workoutsNeeded, 'workout')}',
     if (!r.signalMet)
       r.from == ExperienceLevel.beginner
-          ? '${r.stalled.length} of ${LevelAdvisor.stalledLifts} lifts stalled'
+          ? tr('{0} of {1} lifts stalled', [r.stalled.length, LevelAdvisor.stalledLifts])
           : r.workingSets == 0
-              ? 'no sets in the last 4 weeks'
-              : 'RPE on ${r.rpeSets} of ${plural(r.workingSets, 'set')} in 4 weeks (half needed)',
+              ? tr('no sets in the last 4 weeks')
+              : tr('RPE on {0} of {1} in 4 weeks (half needed)', [r.rpeSets, plural(r.workingSets, 'set')]),
   ];
-  return 'Toward ${r.to.label}: ${parts.join(' · ')}';
+  return tr('Toward {0}: {1}', [r.to.label, parts.join(' · ')]);
 }
 
 /// What the rule asks, under the line.
 String levelRuleText(LevelReadiness r) => r.from == ExperienceLevel.beginner
-    ? '${r.to.label} fits after ${LevelAdvisor.beginnerWeeks} weeks and '
-        '${LevelAdvisor.beginnerWorkouts} workouts, once ${LevelAdvisor.stalledLifts} lifts stall '
-        '(short of their reps ${LevelAdvisor.stallStreak} workouts in a row) or you turn on '
-        '${LevelAdvisor.manualControls} of its controls. You switch when you want; it never happens by itself.'
-    : '${r.to.label} fits after ${LevelAdvisor.intermediateWeeks} weeks and '
-        '${LevelAdvisor.intermediateWorkouts} workouts, once half your sets in the last 4 weeks have an RPE. '
-        'You switch when you want; it never happens by itself.';
+    ? tr('{0} fits after {1} weeks and {2} workouts, once {3} lifts stall (short of their reps {4} workouts in a row) or you turn on {5} of its controls. You switch when you want; it never happens by itself.', [r.to.label, LevelAdvisor.beginnerWeeks, LevelAdvisor.beginnerWorkouts, LevelAdvisor.stalledLifts, LevelAdvisor.stallStreak, LevelAdvisor.manualControls])
+    : tr('{0} fits after {1} weeks and {2} workouts, once half your sets in the last 4 weeks have an RPE. You switch when you want; it never happens by itself.', [r.to.label, LevelAdvisor.intermediateWeeks, LevelAdvisor.intermediateWorkouts]);
 
 /// The summary's level-up card (`Nudge.levelUp`, §4.10): why the lifter
 /// looks ready, what the next level shows, and [Not now] (no card for 28
@@ -151,7 +147,7 @@ class _LevelUpCardState extends State<LevelUpCard> {
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Text(
-                  'Not now, then. Settings › Training shows how close you are to ${r.to.label}.',
+                  tr('Not now, then. Settings › Training shows how close you are to {0}.', [r.to.label]),
                   style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
                 ),
               ),
@@ -163,8 +159,8 @@ class _LevelUpCardState extends State<LevelUpCard> {
     final training = context.read<TrainingProfile>();
     final shown = LevelChange.between(r.from, r.to, overrides: training.overrides).shown;
     final adds = shown.isEmpty
-        ? 'See what changes before you switch.'
-        : '${r.to.label} adds ${_names([for (final f in shown) f.shortName])}.';
+        ? tr('See what changes before you switch.')
+        : tr('{0} adds {1}.', [r.to.label, _names([for (final f in shown) f.shortName])]);
     final busy = _state == _LevelUpState.switching;
     return GlassPanel(
       radius: AppRadii.md,
@@ -180,7 +176,7 @@ class _LevelUpCardState extends State<LevelUpCard> {
                 child: Semantics(
                   header: true,
                   child: Text(
-                    'Ready for ${r.to.label}?',
+                    tr('Ready for {0}?', [r.to.label]),
                     style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700, fontSize: 17),
                   ),
                 ),
@@ -191,7 +187,7 @@ class _LevelUpCardState extends State<LevelUpCard> {
           Text(levelUpEvidence(r, nameOf: widget.nameOf), style: TextStyle(color: p.textSecondary)),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            "$adds Your routines and history don't change.",
+            tr('{0} Your routines and history don\'t change.', [adds]),
             style: TextStyle(color: p.textSecondary),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -204,12 +200,12 @@ class _LevelUpCardState extends State<LevelUpCard> {
               TextButton(
                 onPressed: busy ? null : _notNow,
                 style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                child: Text('Not now', style: TextStyle(color: p.textSecondary)),
+                child: Text(tr('Not now'), style: TextStyle(color: p.textSecondary)),
               ),
               FilledButton.tonal(
                 onPressed: busy ? null : _preview,
                 style: summaryActionStyle(p),
-                child: const Text('Preview & switch', style: TextStyle(fontWeight: FontWeight.w700)),
+                child: Text(tr('Preview & switch'), style: TextStyle(fontWeight: FontWeight.w700)),
               ),
             ],
           ),

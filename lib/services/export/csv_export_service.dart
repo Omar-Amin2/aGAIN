@@ -11,6 +11,7 @@ import '../../models/exercise_tracking.dart';
 import '../../models/set_entry.dart';
 import '../../utils/units.dart';
 import 'workout_csv.dart';
+import '../../l10n/l10n.dart';
 
 /// Runs [computation] somewhere else and returns its result: `Isolate.run`
 /// in the app; tests pass one that runs it in place (work on another
@@ -96,7 +97,7 @@ class CsvExportService {
               for (final MapEntry(key: (id, _), value: sets) in byCard.entries)
                 ExportExercise(
                   id: id,
-                  name: exercises[id]?['name'] as String? ?? 'Exercise',
+                  name: exercises[id]?['name'] as String? ?? tr('Exercise'),
                   muscleGroup: exercises[id]?['muscle_group'] as String? ?? '',
                   equipment: exercises[id]?['equipment_type'] as String? ?? '',
                   tracking: ExerciseTracking.fromDbName(exercises[id]?['tracking']) ??

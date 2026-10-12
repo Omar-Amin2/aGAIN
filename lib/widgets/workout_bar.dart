@@ -33,6 +33,7 @@ import '../utils/set_format.dart' show formatClock;
 import 'session/duration_sheet.dart' show TickingBuilder, spokenDuration;
 import 'session_tile.dart' show sessionTitle;
 import 'undo_snack.dart';
+import '../l10n/l10n.dart';
 
 /// The workout-in-progress bar (hevy-reference §1.4 and H11; owner
 /// feedback, UX round 2: "when I start a workout and press the button on
@@ -342,18 +343,18 @@ class _BarBody extends StatelessWidget {
     final lockScreenSet = shown.controller == null && history.awaitsLockScreenSet(shown.id);
     final sets = shown.setCount(history);
     final saved = lockScreenSet
-        ? 'Set from the lock screen waiting'
+        ? tr('Set from the lock screen waiting')
         : sets == 0
-            ? 'No sets yet'
+            ? tr('No sets yet')
             : '${plural(sets, 'set')} saved';
     final day = relativeDay(session.date, now: now);
-    final started = day == 'Today' ? null : 'Started ${day == 'Yesterday' ? 'yesterday' : day}';
+    final started = day == 'Today' ? null : tr('Started {0}', [day == 'Yesterday' ? 'yesterday' : day]);
 
     final spoken = [
-      'Workout in progress, $title, ${_spokenMinutes(seconds)}${paused ? ', paused' : ''}',
-      if (resting) 'resting, ${spokenDuration(rest.remainingSeconds)} left',
-      if (restOver) 'rest over',
-      if (lockScreenSet) 'Your set from the lock screen is logged when you resume' else saved.toLowerCase(),
+      tr('Workout in progress, {0}, {1}{2}', [title, _spokenMinutes(seconds), paused ? ', paused' : '']),
+      if (resting) tr('resting, {0} left', [spokenDuration(rest.remainingSeconds)]),
+      if (restOver) tr('rest over'),
+      if (lockScreenSet) tr('Your set from the lock screen is logged when you resume') else saved.toLowerCase(),
       ?started?.toLowerCase(),
     ].join(', ');
     final label = hint ? '$spoken. ${WorkoutInProgressBar.hint}' : spoken;
@@ -365,7 +366,7 @@ class _BarBody extends StatelessWidget {
         style: secondary,
         children: [
           TextSpan(
-            text: paused ? 'Paused ${formatDuration(seconds)}' : formatDuration(seconds),
+            text: paused ? tr('Paused {0}', [formatDuration(seconds)]) : formatDuration(seconds),
             style: TextStyle(
               color: paused ? p.accentText : p.textSecondary,
               fontWeight: paused ? FontWeight.w700 : null,
@@ -374,14 +375,14 @@ class _BarBody extends StatelessWidget {
           ),
           if (resting)
             TextSpan(
-              text: ' · Rest ${formatClock(rest.remainingSeconds)}',
+              text: tr(' · Rest {0}', [formatClock(rest.remainingSeconds)]),
               style: TextStyle(
                   color: p.accentText,
                   fontWeight: FontWeight.w700,
                   fontFeatures: const [FontFeature.tabularFigures()]),
             ),
           if (restOver)
-            TextSpan(text: ' · Rest over', style: TextStyle(color: p.successText, fontWeight: FontWeight.w700)),
+            TextSpan(text: tr(' · Rest over'), style: TextStyle(color: p.successText, fontWeight: FontWeight.w700)),
           // At large text one short line: the time, then the rest while
           // there is one, else what is saved (all of it is read out).
           if (!large || !(resting || restOver)) TextSpan(text: ' · $saved'),
@@ -399,7 +400,7 @@ class _BarBody extends StatelessWidget {
         : Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Resume', style: TextStyle(color: p.accentText, fontWeight: FontWeight.w700, fontSize: 14)),
+              Text(tr('Resume'), style: TextStyle(color: p.accentText, fontWeight: FontWeight.w700, fontSize: 14)),
               Icon(Icons.keyboard_arrow_up_rounded, color: p.accentText, size: 20),
             ],
           );
@@ -479,8 +480,8 @@ class _BarBody extends StatelessWidget {
                       label: label,
                       // VoiceOver reads the hint; TalkBack says "Double tap
                       // to resume" from the tap's own hint.
-                      hint: AppPlatform.isIOS ? 'Double tap to resume' : null,
-                      onTapHint: 'resume',
+                      hint: AppPlatform.isIOS ? tr('Double tap to resume') : null,
+                      onTapHint: tr('resume'),
                       onTap: open,
                       excludeSemantics: true,
                       child: InkWell(
@@ -499,7 +500,7 @@ class _BarBody extends StatelessWidget {
                   GlassIconButton(
                     key: WorkoutInProgressBar.discardKey,
                     icon: AppIcons.delete,
-                    tooltip: 'Discard workout',
+                    tooltip: tr('Discard workout'),
                     color: p.dangerText,
                     size: 40,
                     onPressed: () => _discard(context, shown),
@@ -539,10 +540,9 @@ class _ElsewhereBody extends StatelessWidget {
     final hooks = _hooksOf(context);
     final ok = await confirmDialog(
       context,
-      title: 'Continue here?',
-      message: 'This phone takes over the workout. The other phone closes it the next time '
-          'it syncs, and its sets are kept.',
-      confirmLabel: 'Continue here',
+      title: tr('Continue here?'),
+      message: tr('This phone takes over the workout. The other phone closes it the next time it syncs, and its sets are kept.'),
+      confirmLabel: tr('Continue here'),
       destructive: false,
     );
     if (!ok || !context.mounted) return;
@@ -551,7 +551,7 @@ class _ElsewhereBody extends StatelessWidget {
       await history.applyFinished(session.id);
     } catch (e) {
       debugPrint('Continue here failed: $e');
-      if (context.mounted) showSnack(context, 'Couldn\'t take over the workout. Try again.');
+      if (context.mounted) showSnack(context, tr('Couldn\'t take over the workout. Try again.'));
       return;
     }
     final now = history.sessionById(session.id);
@@ -586,7 +586,7 @@ class _ElsewhereBody extends StatelessWidget {
                   Expanded(
                     child: Semantics(
                       container: true,
-                      label: 'Workout in progress on another phone, $title, ${plural(sets, 'set')} so far',
+                      label: tr('Workout in progress on another phone, {0}, {1} so far', [title, plural(sets, 'set')]),
                       excludeSemantics: true,
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -604,11 +604,11 @@ class _ElsewhereBody extends StatelessWidget {
                                 child: Icon(Icons.devices_rounded, size: 14, color: p.textSecondary),
                               ),
                               Flexible(
-                                child: Text('In progress on another phone',
+                                child: Text(tr('In progress on another phone'),
                                     maxLines: 1, overflow: TextOverflow.ellipsis, style: secondary),
                               ),
                               Flexible(
-                                child: Text(' · ${plural(sets, 'set')} so far',
+                                child: Text(tr(' · {0} so far', [plural(sets, 'set')]),
                                     maxLines: 1, overflow: TextOverflow.ellipsis, style: secondary),
                               ),
                             ],
@@ -618,7 +618,7 @@ class _ElsewhereBody extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
-                  GlassButton(label: 'Continue here', height: 44, onPressed: () => _continueHere(context)),
+                  GlassButton(label: tr('Continue here'), height: 44, onPressed: () => _continueHere(context)),
                 ],
               ),
             ),
@@ -632,7 +632,7 @@ class _ElsewhereBody extends StatelessWidget {
 /// [seconds] to the minute, as the bar is read: "12 minutes", "1 hour 5
 /// minutes", "under a minute".
 String _spokenMinutes(int seconds) =>
-    seconds < 60 ? 'under a minute' : spokenDuration(seconds - seconds % 60);
+    seconds < 60 ? tr('under a minute') : spokenDuration(seconds - seconds % 60);
 
 /// The bar's Discard: [DiscardWorkoutSheet] asks, then the workout leaves
 /// the bar at once with Undo; it is deleted (its sets, tables, rest edits
@@ -670,7 +670,7 @@ Future<void> _discard(BuildContext context, _Shown shown) async {
 
   showUndoSnack(
     messenger,
-    'Discarded $title.',
+    tr('Discarded {0}.', [title]),
     undo: restore,
     commit: () async {
       final now = live.kept;
@@ -688,7 +688,7 @@ Future<void> _discard(BuildContext context, _Shown shown) async {
         restore();
         messenger
           ..hideCurrentSnackBar()
-          ..showSnackBar(const SnackBar(content: Text('Couldn\'t discard the workout. Try again.')));
+          ..showSnackBar(SnackBar(content: Text(tr('Couldn\'t discard the workout. Try again.'))));
         return;
       }
       // Gone from the database: gone from the app at once, whatever the
@@ -702,7 +702,7 @@ Future<void> _discard(BuildContext context, _Shown shown) async {
       // opens a workout that is gone) and launch's rest check drops a rest
       // whose workout isn't open.
       await _tidy('tables', () => settings.sessionLayouts.clear(id));
-      await _tidy('rest edits', () => settings.rest.clearSessionPlan(id));
+      await _tidy(tr('rest edits'), () => settings.rest.clearSessionPlan(id));
       // A rest an earlier run left for it, whose alarm launch kept.
       await _tidy('rest', () async {
         if (settings.rest.loadSnapshot()?.sessionId == id) {
@@ -738,15 +738,15 @@ class DiscardWorkoutSheet extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Discard $title?', style: Theme.of(context).textTheme.titleLarge),
+          Text(tr('Discard {0}?', [title]), style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            sets == 0 ? 'Nothing is logged in it yet.' : 'Its ${plural(sets, 'logged set')} will be deleted.',
+            sets == 0 ? tr('Nothing is logged in it yet.') : tr('Its {0} will be deleted.', [plural(sets, 'logged set')]),
             style: context.secondaryText,
           ),
           const SizedBox(height: AppSpacing.lg),
           GlassButton(
-            label: 'Discard workout',
+            label: tr('Discard workout'),
             icon: AppIcons.delete,
             color: p.dangerText,
             expand: true,
@@ -755,7 +755,7 @@ class DiscardWorkoutSheet extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           Center(
             child: AdaptiveTextButton(
-              label: 'Cancel',
+              label: tr('Cancel'),
               onPressed: () => Navigator.of(context).pop(),
             ),
           ),

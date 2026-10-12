@@ -31,6 +31,7 @@ import '../program_picker_screen.dart';
 import '../routine_builder_screen.dart';
 import '../workout_launcher.dart';
 import 'onboarding_frame.dart';
+import '../../l10n/l10n.dart';
 
 /// Onboarding's last page (`'/onboarding/plan'`, arguments `{'answers':
 /// Map}`): the plan the answers recommend, the units, the rest buzz, and
@@ -228,7 +229,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
       if (mounted) setState(() => _busy = false);
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(const SnackBar(content: Text("Couldn't set up your plan. Try again.")));
+        ..showSnackBar(SnackBar(content: Text(tr('Couldn\'t set up your plan. Try again.'))));
       return;
     }
     if (!mounted) return;
@@ -282,17 +283,15 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
         Semantics(
           header: true,
           child: Text(
-            program == null ? 'Your log, your way' : 'Your plan',
+            program == null ? tr('Your log, your way') : tr('Your plan'),
             style: AppType.title(30, color: p.textPrimary),
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
         Text(
           program == null
-              ? 'You run your own program. Log a workout now, build your routine, or '
-                    'pick one of ours to follow.'
-              : 'Picked for your answers. Every workout is ready to log: tap a set when '
-                    "it's done.",
+              ? tr('You run your own program. Log a workout now, build your routine, or pick one of ours to follow.')
+              : tr('Picked for your answers. Every workout is ready to log: tap a set when it\'s done.'),
           style: context.secondaryText,
         ),
         const SizedBox(height: AppSpacing.lg),
@@ -304,7 +303,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
             unit: _unit,
             asked: _asked,
           ),
-        const SectionLabel('Weights in'),
+        SectionLabel(tr('Weights in')),
         GlassSegmented<WeightUnit>(
           values: WeightUnit.values,
           selected: _unit,
@@ -322,12 +321,12 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
             child: SwitchListTile.adaptive(
               value: _buzz,
               onChanged: (on) => setState(() => _buzz = on),
-              title: const Text(
-                'Buzz me when rest is over',
+              title: Text(
+                tr('Buzz me when rest is over'),
                 style: TextStyle(fontWeight: FontWeight.w600),
               ),
               subtitle: Text(
-                'A notification when your rest ends, even with the phone locked.',
+                tr('A notification when your rest ends, even with the phone locked.'),
                 style: context.secondaryText,
               ),
             ),
@@ -349,7 +348,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
       // Equal weight: starting now and starting later are both a fine
       // first step.
       GlassButton(
-        label: first == null ? 'Start' : 'Start $first',
+        label: first == null ? tr('Start') : tr('Start {0}', [first]),
         icon: Icons.play_arrow_rounded,
         expand: true,
         height: 54,
@@ -357,7 +356,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
       ),
       const SizedBox(height: AppSpacing.md),
       GlassButton(
-        label: "I'll start at the gym",
+        label: tr('I\'ll start at the gym'),
         icon: Icons.event_available_rounded,
         expand: true,
         height: 54,
@@ -368,9 +367,9 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
         alignment: WrapAlignment.center,
         spacing: AppSpacing.lg,
         children: [
-          AdaptiveTextButton(label: 'Other plans', onPressed: _busy ? null : _pickProgram),
+          AdaptiveTextButton(label: tr('Other plans'), onPressed: _busy ? null : _pickProgram),
           AdaptiveTextButton(
-            label: _asked ? 'Change answers' : 'Back to my own log',
+            label: _asked ? tr('Change answers') : tr('Back to my own log'),
             onPressed: _busy
                 ? null
                 : _asked
@@ -417,7 +416,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
       spacing: AppSpacing.lg,
       children: [
         AdaptiveTextButton(
-          label: 'Change answers',
+          label: tr('Change answers'),
           onPressed: _busy ? null : () => restartOnboarding(context),
         ),
         AdaptiveTextButton(label: kRestorePrompt, onPressed: _busy ? null : _restore),
@@ -452,8 +451,8 @@ class _ProgramCard extends StatelessWidget {
     final minutes = first == null ? 0 : (first.estimate.inSeconds / 300).round() * 5;
     final facts = [
       plural(days.length, 'workout'),
-      if (asked) '$daysPerWeek days a week',
-      if (minutes > 0) 'about $minutes min',
+      if (asked) tr('{0} days a week', [daysPerWeek]),
+      if (minutes > 0) tr('about {0} min', [minutes]),
     ].join(' · ');
     return GlassPanel(
       child: Column(
@@ -477,7 +476,7 @@ class _ProgramCard extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: Text(item.exercise.name)),
+                    Expanded(child: Text(item.exercise.displayName)),
                     const SizedBox(width: AppSpacing.sm),
                     Flexible(
                       child: Text(
@@ -492,12 +491,12 @@ class _ProgramCard extends StatelessWidget {
           ] else ...[
             const SizedBox(height: AppSpacing.md),
             Text(
-              "This plan's exercises aren't in your library.",
+              tr('This plan\'s exercises aren\'t in your library.'),
               style: TextStyle(color: p.dangerText),
             ),
           ],
           const SizedBox(height: AppSpacing.lg),
-          const Text('How it progresses', style: TextStyle(fontWeight: FontWeight.w700)),
+          Text(tr('How it progresses'), style: TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: AppSpacing.xs),
           Text(program.howItProgresses, style: context.secondaryText),
           const SizedBox(height: AppSpacing.lg),
@@ -505,8 +504,8 @@ class _ProgramCard extends StatelessWidget {
             children: [
               ExcludeSemantics(child: Icon(Icons.favorite_rounded, size: 18, color: p.accentText)),
               const SizedBox(width: AppSpacing.sm),
-              const Expanded(
-                child: Text('Free, always', style: TextStyle(fontWeight: FontWeight.w700)),
+              Expanded(
+                child: Text(tr('Free, always'), style: TextStyle(fontWeight: FontWeight.w700)),
               ),
             ],
           ),
@@ -529,7 +528,7 @@ class _DownloadingLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mb = frames * _bytesPerFrame / (1024 * 1024);
-    final size = mb < 1 ? '<1 MB' : '~${mb.round()} MB';
+    final size = mb < 1 ? tr('<1 MB') : tr('~{0} MB', [mb.round()]);
     return Semantics(
       liveRegion: true,
       child: Row(
@@ -541,7 +540,7 @@ class _DownloadingLine extends StatelessWidget {
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
-            child: Text('Downloading how-to pictures ($size)', style: context.secondaryText),
+            child: Text(tr('Downloading how-to pictures ({0})', [size]), style: context.secondaryText),
           ),
         ],
       ),

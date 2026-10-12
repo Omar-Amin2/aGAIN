@@ -1,3 +1,4 @@
+import '../l10n/l10n.dart';
 /// What kind of set an entry is (`set_entries.set_type`). The stored names
 /// match Hevy's export.
 ///
@@ -28,19 +29,19 @@ enum SetType {
   }
 
   String get label => switch (this) {
-        normal => 'Working',
-        warmup => 'Warm-up',
-        drop => 'Drop',
-        failure => 'Failure',
+        normal => tr('Working'),
+        warmup => tr('Warm-up'),
+        drop => tr('Drop'),
+        failure => tr('Failure'),
       };
 
   /// The letter shown instead of the set number; null for normal sets,
   /// which show their working-set ordinal.
   String? get badge => switch (this) {
         normal => null,
-        warmup => 'W',
-        drop => 'D',
-        failure => 'F',
+        warmup => tr('W'),
+        drop => tr('D'),
+        failure => tr('F'),
       };
 
   /// Counts as a working set: toward the routine's target sets, the "done"

@@ -8,6 +8,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/validators.dart';
 import '../common.dart';
 import '../keyboard_dismiss.dart';
+import '../../l10n/l10n.dart';
 
 /// How a routine exercise counts its reps: one number, or a range.
 enum RepsMode { fixed, range }
@@ -83,13 +84,13 @@ class _RepsModeSheet extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Reps', style: Theme.of(context).textTheme.titleLarge),
+          Text(tr('Reps'), style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 2),
           Text(exerciseName, style: context.secondaryText),
           const SizedBox(height: AppSpacing.md),
-          option(RepsMode.fixed, 'Reps', 'One count for every set, like 8.'),
-          option(RepsMode.range, 'Rep range',
-              'A range like 8–12: add reps up to the top, then add weight.'),
+          option(RepsMode.fixed, tr('Reps'), tr('One count for every set, like 8.')),
+          option(RepsMode.range, tr('Rep range'),
+              tr('A range like 8–12: add reps up to the top, then add weight.')),
         ],
       ),
     );
@@ -119,29 +120,28 @@ Future<bool?> showHiddenRangeSheet(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Rep range', style: Theme.of(ctx).textTheme.titleLarge),
+            Text(tr('Rep range'), style: Theme.of(ctx).textTheme.titleLarge),
             const SizedBox(height: 2),
             Text(exerciseName, style: ctx.secondaryText),
             const SizedBox(height: AppSpacing.md),
-            Text('Each set aims for $from–$to reps: add reps up to $to, then add weight.',
+            Text(tr('Each set aims for {0}–{1} reps: add reps up to {2}, then add weight.', [from, to, to]),
                 style: const TextStyle(fontSize: 15)),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              'It stays as it is when you save. Typing reps changes its bottom, and more '
-              'than $to makes it one count.',
+              tr('It stays as it is when you save. Typing reps changes its bottom, and more than {0} makes it one count.', [to]),
               style: body,
             ),
             const SizedBox(height: AppSpacing.sm),
             Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: Semantics(
                 button: true,
-                label: 'Change rep ranges in Training settings',
+                label: tr('Change rep ranges in Training settings'),
                 onTap: () => Navigator.pop(ctx, true),
                 excludeSemantics: true,
                 child: TextButton(
                   onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('Change in Training settings'),
+                  child: Text(tr('Change in Training settings')),
                 ),
               ),
             ),
@@ -224,9 +224,9 @@ class _RepRangeDialogState extends State<_RepRangeDialog> {
 
   static String? _count(String text) {
     final n = int.tryParse(text.trim());
-    if (n == null) return 'Whole number';
-    if (n < 1) return 'At least 1';
-    if (n > Validators.maxCount) return 'Too large';
+    if (n == null) return tr('Whole number');
+    if (n < 1) return tr('At least 1');
+    if (n > Validators.maxCount) return tr('Too large');
     return null;
   }
 
@@ -235,7 +235,7 @@ class _RepRangeDialogState extends State<_RepRangeDialog> {
     var toError = _count(_to.text);
     final from = int.tryParse(_from.text.trim());
     final to = int.tryParse(_to.text.trim());
-    if (fromError == null && toError == null && to! <= from!) toError = 'More than $from';
+    if (fromError == null && toError == null && to! <= from!) toError = tr('More than {0}', [from]);
     setState(() {
       _fromError = fromError;
       _toError = toError;
@@ -273,20 +273,20 @@ class _RepRangeDialogState extends State<_RepRangeDialog> {
       content: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(child: field('From', _from, _fromFocus, _fromError)),
+          Expanded(child: field(tr('From'), _from, _fromFocus, _fromError)),
           const Padding(
             padding: EdgeInsets.fromLTRB(AppSpacing.sm, 20, AppSpacing.sm, 0),
             child: Text('–', style: TextStyle(fontSize: 18)),
           ),
           Expanded(
-            child: field('To', _to, _toFocus, _toError,
+            child: field(tr('To'), _to, _toFocus, _toError,
                 autofocus: true, action: TextInputAction.done),
           ),
         ],
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        TextButton(onPressed: _submit, child: const Text('Set')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+        TextButton(onPressed: _submit, child: Text(tr('Set'))),
       ],
     );
   }

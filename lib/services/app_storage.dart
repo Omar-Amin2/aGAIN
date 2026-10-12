@@ -8,6 +8,7 @@ import 'data_eraser.dart';
 import 'export/csv_export_service.dart';
 import 'routine_share.dart';
 import 'temporary_files.dart';
+import '../l10n/l10n.dart';
 
 /// Which of Android's own backups carry a [StoredData.autoBackupPath].
 enum AutoBackupScope {
@@ -280,17 +281,17 @@ abstract final class AppStorage {
     eraser
       ..addStep('exports', exports.clear)
       ..addStep('backups', backup.clear)
-      ..addStep('shared routines', routineFiles.clear)
+      ..addStep(tr('shared routines'), routineFiles.clear)
       // What plugins copied there: shared and picked files.
-      ..addStep('temporary files', temporaryFiles.clear)
+      ..addStep(tr('temporary files'), temporaryFiles.clear)
       ..addStep(favoritesStep, favorites.clear)
       ..addStep(progressPhotosStep, progressPhotos.clear)
       ..addStep(routineSectionsStep, routineSections.clear);
     backup
       ..addSection(JsonBackupSection(
         id: FavoritesStore.boxName,
-        label: 'Favourite exercises',
-        countLabel: 'Favourites',
+        label: tr('Favourite exercises'),
+        countLabel: tr('Favourites'),
         read: () async => favorites.toJson(),
         validate: FavoritesStore.parse,
         write: (json) => favorites.replaceAll(FavoritesStore.parse(json)),
@@ -299,8 +300,8 @@ abstract final class AppStorage {
       ))
       ..addSection(DirectoryBackupSection(
         id: progressPhotoFilesSection,
-        label: 'Progress photo images',
-        countLabel: 'Progress photo images',
+        label: tr('Progress photo images'),
+        countLabel: tr('Progress photo images'),
         directory: () async => progressPhotos.directory,
         // With the box in memory the records below can't be restored, so
         // the images aren't either: the phone's own stay with their records.
@@ -308,8 +309,8 @@ abstract final class AppStorage {
       ))
       ..addSection(JsonBackupSection(
         id: ProgressPhotoStore.boxName,
-        label: 'Progress photos',
-        countLabel: 'Progress photos',
+        label: tr('Progress photos'),
+        countLabel: tr('Progress photos'),
         read: () async => progressPhotos.toJson(),
         validate: ProgressPhotoStore.parse,
         write: (json) => progressPhotos.replaceAll(ProgressPhotoStore.parse(json)),
@@ -318,8 +319,8 @@ abstract final class AppStorage {
       ))
       ..addSection(JsonBackupSection(
         id: RoutineSectionsStore.boxName,
-        label: 'Routine sections',
-        countLabel: 'Collapsed or opened sections',
+        label: tr('Routine sections'),
+        countLabel: tr('Collapsed or opened sections'),
         read: () async => routineSections.toJson(),
         validate: RoutineSectionsStore.parse,
         write: (json) => routineSections.replaceAll(RoutineSectionsStore.parse(json)),

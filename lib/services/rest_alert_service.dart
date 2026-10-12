@@ -11,6 +11,7 @@ import '../config/app_info.dart';
 import '../config/rest_limits.dart';
 import 'rest_action_bridge.dart';
 import 'rest_sounds.dart';
+import '../l10n/l10n.dart';
 
 export 'rest_action_bridge.dart' show RestAction, RestActionKind, RestActionTarget;
 export 'rest_sounds.dart' show RestAlertSound, RestSound;
@@ -51,13 +52,13 @@ class RestEndAlert {
   /// zero, so it has no +15 or Skip.
   final bool canComplete;
 
-  String get title => 'Rest over';
+  String get title => tr('Rest over');
 
   String get body => next != null
       ? 'Next: $next'
       : exercise != null
-          ? 'Next set of $exercise.'
-          : 'Time for your next set.';
+          ? tr('Next set of {0}.', [exercise])
+          : tr('Time for your next set.');
 
   @override
   bool operator ==(Object other) =>
@@ -103,14 +104,14 @@ class RestOngoing {
   /// The lock screen's Complete set logged the workout's last set while the
   /// app was away (design/rest.md §11.1's "Workout done").
   factory RestOngoing.workoutDone() =>
-      const RestOngoing.note(title: 'All sets done', body: 'Open ${AppInfo.name} to finish the workout.');
+      RestOngoing.note(title: tr('All sets done'), body: tr('Open {0} to finish the workout.', [AppInfo.name]));
 
   /// The lock screen's Complete set was taken while the app wasn't there to
   /// log it: it is logged when the app opens (Android's countdown,
   /// `restActionFallback`; the iOS card says the same,
   /// `WorkoutCard.savedHeadline`).
   factory RestOngoing.setSaved() =>
-      const RestOngoing.note(title: 'Set saved', body: 'It\'s logged when you open ${AppInfo.name}, with your next rest.');
+      RestOngoing.note(title: tr('Set saved'), body: tr('It\'s logged when you open {0}, with your next rest.', [AppInfo.name]));
 
   /// The countdown of a rest after [exercise] with [next] to come
   /// ("Resting · Bench Press", "Next: Bench Press · Set 3 · 8 × 60 kg"),
@@ -128,8 +129,8 @@ class RestOngoing {
   }) =>
       RestOngoing(
         endsAt: endsAt,
-        title: exercise == null ? 'Resting' : 'Resting · $exercise',
-        body: next == null ? 'Your next set is up when this ends.' : 'Next: $next',
+        title: exercise == null ? tr('Resting') : tr('Resting · {0}', [exercise]),
+        body: next == null ? tr('Your next set is up when this ends.') : 'Next: $next',
         target: target,
         overtime: overtime,
         canComplete: next != null && completable,
@@ -161,7 +162,7 @@ class RestOngoing {
       : [
           if (canComplete) (RestActionKind.complete, RestActionKind.complete.label),
           if (!overtime) (RestActionKind.plus15, RestActionKind.plus15.label),
-          (RestActionKind.skip, overtime ? 'Done' : RestActionKind.skip.label),
+          (RestActionKind.skip, overtime ? tr('Done') : RestActionKind.skip.label),
         ];
 
   @override
@@ -537,8 +538,8 @@ class PluginNotificationsGateway implements NotificationsGateway {
   @override
   Future<void> preview({required int id, required RestAlertSound sound}) => _plugin.show(
         id: id,
-        title: 'Rest over',
-        body: 'This is how the end of a rest sounds: ${sound.sound.label}.',
+        title: tr('Rest over'),
+        body: tr('This is how the end of a rest sounds: {0}.', [sound.sound.label]),
         notificationDetails: NotificationDetails(
           android: _androidDetails(RestChannels.inApp(sound.sound), inApp: true),
           iOS: _darwinDetails(sound, inApp: true),

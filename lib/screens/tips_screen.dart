@@ -11,6 +11,7 @@ import '../widgets/adaptive.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
+import '../l10n/l10n.dart';
 
 /// Settings › Tips & gestures (owner, 11 Oct): every first-time tip in one
 /// list, whether they show, and "Show tips again". Route
@@ -22,14 +23,14 @@ class TipsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     const body = _TipsBody();
     if (!AppPlatform.isIOS) {
-      return GlassScaffold(appBar: AppBar(title: const Text('Tips & gestures')), body: body);
+      return GlassScaffold(appBar: AppBar(title: Text(tr('Tips & gestures'))), body: body);
     }
     final p = context.palette;
     return CupertinoPageScaffold(
       backgroundColor: p.base,
       navigationBar: CupertinoNavigationBar(
         leading: const MergeSemantics(child: CupertinoNavigationBarBackButton()),
-        middle: const Text('Tips & gestures'),
+        middle: Text(tr('Tips & gestures')),
         transitionBetweenRoutes: false,
         backgroundColor: p.base.withValues(alpha: 0.7),
         border: Border(bottom: BorderSide(color: p.glassBorder, width: 0.5)),
@@ -74,7 +75,7 @@ class _TipsBody extends StatelessWidget {
               ],
             ),
           ),
-          const SectionLabel('First-time tips'),
+          SectionLabel(tr('First-time tips')),
           GlassPanel(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -84,20 +85,20 @@ class _TipsBody extends StatelessWidget {
                   child: SwitchListTile.adaptive(
                     contentPadding: EdgeInsets.zero,
                     activeTrackColor: p.success,
-                    title: const Text('Show tips', style: TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: Text('One at a time, where each gesture is used, once.', style: context.secondaryText),
+                    title: Text(tr('Show tips'), style: TextStyle(fontWeight: FontWeight.w600)),
+                    subtitle: Text(tr('One at a time, where each gesture is used, once.'), style: context.secondaryText),
                     value: tips.enabled,
                     onChanged: tips.setEnabled,
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 GlassButton(
-                  label: 'Show tips again',
+                  label: tr('Show tips again'),
                   icon: Icons.replay_rounded,
                   expand: true,
                   onPressed: () async {
                     await tips.showAgain();
-                    if (context.mounted) showSnack(context, 'Tips will show again.');
+                    if (context.mounted) showSnack(context, tr('Tips will show again.'));
                   },
                 ),
               ],

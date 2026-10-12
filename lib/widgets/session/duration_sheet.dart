@@ -12,6 +12,7 @@ import '../../utils/set_format.dart';
 import '../../utils/units.dart';
 import '../buttons.dart';
 import '../common.dart';
+import '../../l10n/l10n.dart';
 
 /// Rebuilds [builder] every second, so a running clock ticks without the
 /// rest of the screen rebuilding.
@@ -80,13 +81,13 @@ class PausedBanner extends StatelessWidget {
             builder: (_) {
               final paused = c.openPauseSeconds;
               return Semantics(
-                label: 'Workout paused for ${spokenDuration(paused)}. Logging a set resumes it.',
+                label: tr('Workout paused for {0}. Logging a set resumes it.', [spokenDuration(paused)]),
                 excludeSemantics: true,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Paused · ${formatClock(paused)}',
+                    Text(tr('Paused · {0}', [formatClock(paused)]),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -96,7 +97,7 @@ class PausedBanner extends StatelessWidget {
                           fontFeatures: const [FontFeature.tabularFigures()],
                         )),
                     if (!large)
-                      Text('Logging a set resumes the clock.',
+                      Text(tr('Logging a set resumes the clock.'),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: p.textSecondary, fontSize: 12.5)),
@@ -108,8 +109,8 @@ class PausedBanner extends StatelessWidget {
         ),
         const SizedBox(width: AppSpacing.sm),
         _TonalButton(
-          label: large ? null : 'Resume',
-          semanticLabel: 'Resume workout',
+          label: large ? null : tr('Resume'),
+          semanticLabel: tr('Resume workout'),
           icon: Icons.play_arrow_rounded,
           onPressed: c.resumeFromPause,
         ),
@@ -155,7 +156,7 @@ class _DurationSheetState extends State<_DurationSheet> {
     final picked = await showTimePicker(
       context: context,
       initialTime: initial,
-      helpText: 'Workout started at',
+      helpText: tr('Workout started at'),
     );
     if (picked == null || picked == initial || !mounted) return;
     final error = await c.changeStart(startFromPickedTime(picked, startedAt: c.startedAt, now: clock.now()));
@@ -180,15 +181,15 @@ class _DurationSheetState extends State<_DurationSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Duration', style: Theme.of(context).textTheme.titleLarge),
+          Text(tr('Duration'), style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
-          Text('Time working out. Pauses and long time away don\'t count.', style: context.secondaryText),
+          Text(tr('Time working out. Pauses and long time away don\'t count.'), style: context.secondaryText),
           const SizedBox(height: AppSpacing.lg),
           TickingBuilder(builder: (_) {
             final active = c.activeSeconds;
             final off = c.pausedSecondsNow;
             return Semantics(
-              label: 'Active time ${spokenDuration(active)}${paused ? ', paused' : ''}',
+              label: tr('Active time {0}{1}', [spokenDuration(active), paused ? ', paused' : '']),
               excludeSemantics: true,
               child: Column(
                 children: [
@@ -199,7 +200,7 @@ class _DurationSheetState extends State<_DurationSheet> {
                   ),
                   if (off > 0)
                     Text(
-                      '${formatDuration(off)} paused or away, not counted',
+                      tr('{0} paused or away, not counted', [formatDuration(off)]),
                       textAlign: TextAlign.center,
                       style: context.secondaryText,
                     ),
@@ -210,7 +211,7 @@ class _DurationSheetState extends State<_DurationSheet> {
           const SizedBox(height: AppSpacing.lg),
           Semantics(
             button: true,
-            label: 'Started at $started. Change',
+            label: tr('Started at {0}. Change', [started]),
             onTap: _pickStart,
             excludeSemantics: true,
             child: InkWell(
@@ -222,7 +223,7 @@ class _DurationSheetState extends State<_DurationSheet> {
                   children: [
                     Icon(Icons.schedule_rounded, color: p.accent, size: 20),
                     const SizedBox(width: AppSpacing.md),
-                    const Expanded(child: Text('Started at', style: TextStyle(fontWeight: FontWeight.w600))),
+                    Expanded(child: Text(tr('Started at'), style: TextStyle(fontWeight: FontWeight.w600))),
                     Text(started,
                         style: TextStyle(
                           color: p.textPrimary,
@@ -241,7 +242,7 @@ class _DurationSheetState extends State<_DurationSheet> {
           ],
           const SizedBox(height: AppSpacing.lg),
           GlassButton(
-            label: paused ? 'Resume workout' : 'Pause workout',
+            label: paused ? tr('Resume workout') : tr('Pause workout'),
             icon: paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
             expand: true,
             height: 52,

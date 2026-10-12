@@ -1,6 +1,8 @@
 import '../models/exercise.dart';
 import '../models/set_entry.dart';
 import '../models/workout_session.dart';
+import '../l10n/ar_catalog.dart';
+import '../l10n/ar_exercises.dart';
 
 /// How the library lists what it finds (the sort sheet).
 enum LibrarySort {
@@ -73,9 +75,17 @@ class ExerciseUsage {
 /// much the lifter uses the exercise.
 class ExerciseSearch {
   ExerciseSearch(Iterable<Exercise> exercises)
-      : _entries = [for (final e in exercises) _Entry(e)];
+      : _entries = [for (final e in exercises) _Entry(e)],
+        _arabic = {
+          for (final e in exercises)
+            if (!e.isCustom && arExerciseNames.containsKey(e.id)) e.id: _Entry(e, as: arExerciseNames[e.id]),
+        };
 
   final List<_Entry> _entries;
+
+  /// The library's common exercises under their Arabic names too (P8 l10n),
+  /// so either script finds them in either language.
+  final Map<String, _Entry> _arabic;
 
   /// Gym shorthand, typed → meant. Whole words only: "db" is Dumbbell, but
   /// "dbl" is just a prefix. Keys of two words win over one ("pec deck"
@@ -132,11 +142,18 @@ class ExerciseSearch {
       .replaceAll("'", '')
       .replaceAll('’', '')
       .replaceAll(_marks, '')
+      // Arabic as people type it: any alef, ta marbuta as ha, alef
+      // maqsura as ya, no tatweel.
+      .replaceAll(_alef, 'ا')
+      .replaceAll('ة', 'ه')
+      .replaceAll('ى', 'ي')
+      .replaceAll('ـ', '')
       .split(_separators)
       .where((w) => w.isNotEmpty)
       .toList();
 
   static final _marks = RegExp(r'\p{Mn}', unicode: true);
+  static final _alef = RegExp('[أإآٱ]');
   static final _separators = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
 
   /// A word without its plural ending, so a search and a name meet halfway:
@@ -227,17 +244,21 @@ class ExerciseSearch {
       } else {
         for (final q in queries) {
           final s = entry.match(q);
-          if (s != null && (best == null || s > best)) best = s;
+          if (s != null && (best == null || s > best)) best = s - 5 * entry.name.length;
+        }
+        if (_arabic[e.id] case final ar?) {
+          final s = ar.match(queries.first);
+          if (s != null && (best == null || s - 5 * ar.name.length > best)) best = s - 5 * ar.name.length;
         }
         if (best == null) continue;
-        best += entry.kindBias - 5 * entry.name.length;
+        best += entry.kindBias;
       }
       final boosted = sort == LibrarySort.relevance && (boost?.contains(e.id) ?? false);
       scored.add((e, best + _usageScore(usage[e.id]) + (boosted ? boostScore : 0)));
     }
 
     int byName((Exercise, int) a, (Exercise, int) b) =>
-        a.$1.name.toLowerCase().compareTo(b.$1.name.toLowerCase());
+        a.$1.displayName.toLowerCase().compareTo(b.$1.displayName.toLowerCase());
     int byScore((Exercise, int) a, (Exercise, int) b) {
       final c = b.$2.compareTo(a.$2);
       return c != 0 ? c : byName(a, b);
@@ -286,9 +307,12 @@ class _Query {
 
 /// One exercise as the search sees it, precomputed.
 class _Entry {
-  _Entry(this.exercise)
-      : name = ExerciseSearch.words(exercise.name),
-        meta = ExerciseSearch.words('${exercise.muscleGroup} ${exercise.equipmentType}') {
+  /// [as], a name to search it by in place of its own (its Arabic one).
+  _Entry(this.exercise, {String? as})
+      : name = ExerciseSearch.words(as ?? exercise.name),
+        // The muscle and equipment in Arabic too: "صدر" finds the chest's.
+        meta = ExerciseSearch.words('${exercise.muscleGroup} ${exercise.equipmentType} '
+            '${arCatalog[exercise.muscleGroup] ?? ''} ${arCatalog[exercise.equipmentType] ?? ''}') {
     nameStems = [for (final w in name) ExerciseSearch.stem(w)];
     metaStems = [for (final w in meta) ExerciseSearch.stem(w)];
     compact = name.join();

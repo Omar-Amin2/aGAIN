@@ -19,6 +19,7 @@ import '../utils/units.dart';
 import 'common.dart';
 import 'glass.dart';
 import 'suggestion_chip.dart';
+import '../l10n/l10n.dart';
 
 /// The summary's action buttons: a tonal button on the glass, as the change
 /// set's Update.
@@ -52,11 +53,11 @@ class NextTimeList extends StatelessWidget {
   Widget build(BuildContext context) {
     final library = context.watch<LibraryStore>();
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
-    String name(String id) => library.find(id)?.name ?? 'Exercise';
+    String name(String id) => library.find(id)?.displayName ?? tr('Exercise');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionLabel('Next time'),
+        SectionLabel(tr('Next time')),
         GlassPanel(
           radius: AppRadii.md,
           padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.sm, AppSpacing.md, AppSpacing.sm),
@@ -114,7 +115,7 @@ class _NextTimeRow extends StatelessWidget {
     final reason = progressionReasonText(s.reason, unit, nameOf: nameOf, today: today, assisted: s.assisted);
     // The reason says what changes, in words: "↑" isn't read well.
     return Semantics(
-      label: '$name next time: $plan. $reason',
+      label: tr('{0} next time: {1}. {2}', [name, plan, reason]),
       excludeSemantics: true,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
@@ -186,23 +187,23 @@ class TargetsLine extends StatelessWidget {
 
   /// "Targets updated: Leg Press 45 kg, Lat Pulldown 30 kg".
   static String updatedText(List<TargetUpdate> updates, WeightUnit unit, String Function(String) nameOf) =>
-      'Targets updated: ${updates.map((u) => '${nameOf(u.exerciseId)} ${unit.format(u.toKg)}').join(', ')}';
+      tr('Targets updated: {0}', [updates.map((u) => '${nameOf(u.exerciseId)} ${unit.format(u.toKg)}').join(', ')]);
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final library = context.watch<LibraryStore>();
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
-    String name(String id) => library.find(id)?.name ?? 'Exercise';
+    String name(String id) => library.find(id)?.displayName ?? tr('Exercise');
     final (IconData icon, Color color, String text) = switch (state) {
-      TargetsLineState.saving => (Icons.sync_rounded, p.textSecondary, 'Updating the targets…'),
+      TargetsLineState.saving => (Icons.sync_rounded, p.textSecondary, tr('Updating the targets…')),
       TargetsLineState.updated => (Icons.check_circle_rounded, p.successText, updatedText(updates, unit, name)),
-      TargetsLineState.undone => (Icons.undo_rounded, p.textSecondary, 'Targets kept as they were'),
-      TargetsLineState.failed => (Icons.error_outline_rounded, p.dangerText, "Couldn't update the targets"),
+      TargetsLineState.undone => (Icons.undo_rounded, p.textSecondary, tr('Targets kept as they were')),
+      TargetsLineState.failed => (Icons.error_outline_rounded, p.dangerText, tr('Couldn\'t update the targets')),
     };
     final (String? action, VoidCallback? onAction, String? spoken) = switch (state) {
-      TargetsLineState.updated => ('Undo', onUndo, 'Undo the target updates'),
-      TargetsLineState.failed => ('Try again', onRetry, 'Try updating the targets again'),
+      TargetsLineState.updated => (tr('Undo'), onUndo, tr('Undo the target updates')),
+      TargetsLineState.failed => (tr('Try again'), onRetry, tr('Try updating the targets again')),
       _ => (null, null, null),
     };
     final button = action == null
@@ -279,8 +280,8 @@ class OwnRoutineSuggestionsCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   answer
-                      ? 'Suggestions are on for your own routines. Change it in Settings › Training.'
-                      : 'No suggestions on your own routines. Turn them on in Settings › Training.',
+                      ? tr('Suggestions are on for your own routines. Change it in Settings › Training.')
+                      : tr('No suggestions on your own routines. Turn them on in Settings › Training.'),
                   style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
                 ),
               ),
@@ -298,15 +299,13 @@ class OwnRoutineSuggestionsCard extends StatelessWidget {
           Semantics(
             header: true,
             child: Text(
-              'Want weight suggestions on your own routines?',
+              tr('Want weight suggestions on your own routines?'),
               style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700, fontSize: 17),
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'After each workout of $routineName and the other routines you build or import, '
-            'the next weight for every lift is worked out from how it went, as programs do. '
-            'Nothing changes until you use it.',
+            tr('After each workout of {0} and the other routines you build or import, the next weight for every lift is worked out from how it went, as programs do. Nothing changes until you use it.', [routineName]),
             style: TextStyle(color: p.textSecondary),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -319,12 +318,12 @@ class OwnRoutineSuggestionsCard extends StatelessWidget {
               TextButton(
                 onPressed: () => onAnswer(false),
                 style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                child: Text('No thanks', style: TextStyle(color: p.textSecondary)),
+                child: Text(tr('No thanks'), style: TextStyle(color: p.textSecondary)),
               ),
               FilledButton.tonal(
                 onPressed: () => onAnswer(true),
                 style: summaryActionStyle(p),
-                child: const Text('Turn on', style: TextStyle(fontWeight: FontWeight.w700)),
+                child: Text(tr('Turn on'), style: TextStyle(fontWeight: FontWeight.w700)),
               ),
             ],
           ),
