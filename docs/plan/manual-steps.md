@@ -2410,7 +2410,10 @@ backstop):
   connector (`mcp`) and `deleteUserData`. Then `curl -i -X POST https://againgym.web.app/mcp` → 401.
 - [x] Firebase console → Authentication → Sign-in method → Apple → Enable (13 Oct) (iOS only, no Services ID).
 - [x] Firebase → Project settings → General: display name and public-facing name "aGAIN" (13 Oct).
-- [ ] `~/.shorebird/bin/shorebird login`, then Claude runs `shorebird init` and the 1.0.0 (2) releases.
+- [ ] **Shorebird (over-the-air updates), postponed by Omar on 13 Oct.** Installed at ~/.shorebird.
+  To turn on: `~/.shorebird/bin/shorebird login`, then `shorebird init`, then build store releases
+  with `shorebird release android` / `shorebird release ios` instead of `flutter build`. Only builds
+  made that way can be patched; anything shipped before needs a store update first.
 - [ ] Play → App content → Content ratings (accepts IARC's terms).
 - [ ] App Store Connect → App Privacy → Publish (filled 13 Oct; the button attests the answers).
 - [x] App Review contact (Omar Amin, +201026944889, omaricoo2004@gmail.com, as Masareefy), notes, copyright "2026 Omar Amin" (13 Oct).
