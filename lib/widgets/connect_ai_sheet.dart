@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../config/app_info.dart';
 import '../services/cloud/mcp_pairing.dart';
 import '../state/account_controller.dart';
 import '../theme/app_palette.dart';
@@ -110,7 +111,7 @@ class _ConnectAiSheetState extends State<_ConnectAiSheet> {
                 ),
               ])),
               const SizedBox(height: AppSpacing.md),
-              step(2, 'When it opens Workout Tracker\'s page, get a code here and type it there.'),
+              step(2, 'When it opens ${AppInfo.name}\'s page, get a code here and type it there.'),
               if (code != null) ...[
                 box(Row(children: [
                   Expanded(
