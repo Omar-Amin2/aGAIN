@@ -108,16 +108,17 @@ dev_dependencies:
   # Fake time for the rest timer's 200 ms ticker and its 5-minute overtime.
   fake_async: ^1.3.3
   # Generates the launcher icons from assets/icon/ (see below); run
-  # `dart run flutter_launcher_icons` after tool/art/app_icon.py.
+  # `dart run flutter_launcher_icons` after tool/art/app_icon_neon.py.
   flutter_launcher_icons: ^0.14.4
   # A fake video platform for the video demo's widget test.
   video_player_platform_interface: ^6.9.0
 
-# The app icon: a red competition plate loaded on a bar, drawn by
-# tool/art/app_icon.py. `dart run flutter_launcher_icons` writes the Android
-# mipmaps (legacy, adaptive and Android 13 themed) and the iOS AppIcon set
-# (with iOS 18's dark and tinted icons). It also rewrites a build setting in
-# ios/Runner.xcodeproj/project.pbxproj
+# The app icon: Omar's AGAIN wordmark on black with red light streaks (14 Oct
+# 2026), made from assets/icon/source/again_neon.png by
+# tool/art/app_icon_neon.py. `dart run flutter_launcher_icons` writes the
+# Android mipmaps (legacy, adaptive and Android 13 themed) and the iOS AppIcon
+# set (with iOS 18's dark and tinted icons). It also rewrites a build setting
+# in ios/Runner.xcodeproj/project.pbxproj
 # (ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS); restore that
 # line to YES after running it.
 flutter_launcher_icons:
@@ -125,13 +126,14 @@ flutter_launcher_icons:
   ios: true
   image_path: assets/icon/app_icon.png
   remove_alpha_ios: true
-  background_color_ios: "#1E2124"
+  background_color_ios: "#060505"
   image_path_ios_dark_transparent: assets/icon/app_icon_ios_dark.png
   image_path_ios_tinted_grayscale: assets/icon/app_icon_ios_dark.png
   desaturate_tinted_to_grayscale_ios: true
-  adaptive_icon_background: "#1E2124"
+  # The streaks, in the middle 72 dp a launcher shows.
+  adaptive_icon_background: assets/icon/app_icon_background.png
   adaptive_icon_foreground: assets/icon/app_icon_foreground.png
-  # The art already sits inside the 66 dp safe circle.
+  # The wordmark already sits inside the 66 dp safe circle.
   adaptive_icon_foreground_inset: 0
   adaptive_icon_monochrome: assets/icon/app_icon_monochrome.png
 
@@ -151,7 +153,7 @@ flutter:
     # Browse-by-muscle art (white masks the app tints), drawn by
     # tool/art/muscle_art.py; 2.0x/ and 3.0x/ variants are picked up too.
     - assets/images/muscles/
-    # The app icon, small, for the About dialog (tool/art/app_icon.py).
+    # The app icon, small, for the About dialog (tool/art/app_icon_neon.py).
     - assets/images/app_mark.png
     # The starter programs' demo frames (start and end, 480 px WebP), so
     # the beginner path shows its how-to pictures offline. Made by

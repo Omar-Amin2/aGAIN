@@ -92,7 +92,11 @@ void main() {
   });
 
   test('the icon art is 1024 px, and the opaque one has no alpha', () {
+    // Made from Omar's artwork by tool/art/app_icon_neon.py (14 Oct).
+    expect(File('assets/icon/source/again_neon.png').existsSync(), isTrue);
     expect(_png('assets/icon/app_icon.png'), (1024, 1024, 2));
+    expect(_png('assets/icon/app_icon_background.png'), (1024, 1024, 2));
+    expect(_png('assets/icon/play_icon_512.png'), (512, 512, 2), reason: 'the Play listing wants 512 px');
     for (final name in ['app_icon_foreground', 'app_icon_monochrome', 'app_icon_ios_dark']) {
       final (w, h, type) = _png('assets/icon/$name.png');
       expect((w, h), (1024, 1024), reason: name);
@@ -104,10 +108,11 @@ void main() {
     final adaptive = File('$_res/mipmap-anydpi-v26/ic_launcher.xml').readAsStringSync();
     expect(adaptive, contains('@drawable/ic_launcher_foreground'));
     expect(adaptive, contains('<monochrome>'), reason: 'Android 13 themed icons');
-    expect(File('$_res/values/colors.xml').readAsStringSync(), contains('#1E2124'));
+    expect(adaptive, contains('@drawable/ic_launcher_background'), reason: 'the streaks, an image');
     for (final density in ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
       expect(File('$_res/mipmap-$density/ic_launcher.png').existsSync(), isTrue, reason: density);
       expect(File('$_res/drawable-$density/ic_launcher_foreground.png').existsSync(), isTrue);
+      expect(File('$_res/drawable-$density/ic_launcher_background.png').existsSync(), isTrue);
     }
   });
 
