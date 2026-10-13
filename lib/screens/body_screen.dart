@@ -19,6 +19,7 @@ import '../widgets/charts.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/measurement_sheet.dart';
+import 'nutrition_screen.dart';
 import 'progress_photos_screen.dart';
 import '../l10n/l10n.dart';
 
@@ -37,7 +38,8 @@ Future<void> openBodyScreen(BuildContext context, {MeasurementKind? kind}) =>
 /// entry logged with a progress photo shows a photo button that opens it.
 /// "Log measurement" adds one (the floating button on Android, the bar's +
 /// on iOS). Values show in Settings' unit, kg or lb and cm or in, and are
-/// stored metric (§16.4).
+/// stored metric (§16.4). Above it all, the nutrition targets' card
+/// ([NutritionTargetsCard]), which follows the latest weigh-in.
 class BodyScreen extends StatefulWidget {
   const BodyScreen({super.key, this.initialKind = MeasurementKind.weight});
 
@@ -107,6 +109,8 @@ class _BodyScreenState extends State<BodyScreen> {
                       actionLabel: ios ? tr('Log measurement') : null,
                       onAction: ios ? _log : null,
                     ),
+                    const SizedBox(height: AppSpacing.lg),
+                    const NutritionTargetsCard(),
                   ],
                 )
               // The history follows the photo box too: a photo linked or
@@ -134,6 +138,8 @@ class _BodyScreenState extends State<BodyScreen> {
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, 0),
           sliver: SliverList.list(children: [
+            const NutritionTargetsCard(),
+            const SizedBox(height: AppSpacing.md),
             _ChartCard(
               kind: _kind,
               history: history,

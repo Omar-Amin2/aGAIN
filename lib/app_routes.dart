@@ -8,6 +8,7 @@ import 'widgets/custom_exercise_actions.dart' show ExerciseHolder;
 import 'screens/body_screen.dart';
 import 'screens/exercise_detail_screen.dart';
 import 'screens/exercise_library_screen.dart';
+import 'screens/nutrition_screen.dart';
 import 'screens/onboarding/onboarding_question_page.dart';
 import 'screens/onboarding/plan_preview_page.dart';
 import 'screens/program_editor_screen.dart';
@@ -38,11 +39,13 @@ import 'widgets/adaptive.dart';
 /// | [programEditor] | `{'program': Program?}` (none for a new one) | |
 /// | [progressPhotos] | none | |
 /// | [body] | `{'kind': MeasurementKind?}` (the chart to open on; body weight by default) | |
+/// | [nutrition] | `{'onboarding': bool?}` (onboarding's optional last step) | |
 /// | [workoutSummary] | `{'sessionId': String, 'plan': SessionPlan?}` | |
 ///
 /// Callers use the typed helpers next to each screen ([openRoutineBuilder],
 /// [openProgramEditor],
 /// [pickExercises], [openTrainingSettings], [pickProgram], [openBodyScreen],
+/// [openNutrition],
 /// [openExerciseDetail],
 /// [WorkoutSummaryScreen.arguments], `startOnboarding`) rather than
 /// building the maps themselves. The onboarding pages read their own
@@ -75,6 +78,9 @@ abstract final class AppRoutes {
 
   /// Measures: body weight and the tape measurements (logging.md §16.2).
   static const body = '/body';
+
+  /// Daily calorie and macro targets from the body profile (owner, 13 Oct).
+  static const nutrition = '/nutrition';
   static const workoutSummary = WorkoutSummaryScreen.routeName;
 
   static final Map<String, WidgetBuilder> table = {
@@ -112,6 +118,7 @@ abstract final class AppRoutes {
         ProgramEditorScreen(program: _arguments(context)['program'] as Program?),
     progressPhotos: (_) => const ProgressPhotosScreen(),
     body: (context) => BodyScreen.fromArguments(_arguments(context)),
+    nutrition: (context) => NutritionScreen.fromArguments(_arguments(context)),
     // The screen reads its arguments itself, once, when it opens.
     workoutSummary: (_) => const WorkoutSummaryScreen(),
   };

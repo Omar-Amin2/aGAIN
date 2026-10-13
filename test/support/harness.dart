@@ -72,6 +72,7 @@ import 'package:workout_tracker/services/routine_share.dart';
 import 'package:workout_tracker/services/screen_awake.dart';
 import 'package:workout_tracker/services/temporary_files.dart';
 import 'package:workout_tracker/services/upsell_policy.dart';
+import 'package:workout_tracker/state/nutrition_profile.dart';
 import 'package:workout_tracker/state/account_controller.dart';
 import 'package:workout_tracker/state/account_links.dart';
 import 'package:workout_tracker/state/active_session_controller.dart';
@@ -829,6 +830,9 @@ Future<AppHarness> pumpApp(
     if (onboarded) SettingsController.displayNameKey: testLifterName,
     // First-time tips off unless a test turns them on (tips_test).
     Tips.enabledKey: false,
+    // Onboarding's optional nutrition step off unless a test turns it on
+    // (nutrition_screen_test).
+    NutritionProfile.offeredKey: true,
     ...prefs,
   });
   final sharedPrefs = await SharedPreferences.getInstance();

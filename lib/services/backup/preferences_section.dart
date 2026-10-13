@@ -33,7 +33,9 @@ class PreferencePolicy {
   ///   level-up prompt's state (`levelUp.*`, the last switch down too:
   ///   shown at most twice per level for the lifter, not per phone)
   ///   (`TrainingProfile`);
-  /// - `profile.*`: the lifter's name.
+  /// - `profile.*`: the lifter's name, and what the nutrition targets
+  ///   asked (`profile.nutrition.*`: sex, birth year, activity, goal, the
+  ///   calories and protein set by hand) (`NutritionProfile`).
   ///
   /// Left out on purpose:
   /// - `rest.*` (`RestStore`): whether this phone showed its notification
@@ -56,6 +58,8 @@ class PreferencePolicy {
   ///   (`session.compactDock`) and an open workout's tables
   ///   (`session.order.<id>`, `SessionLayoutStore`). A restored unfinished
   ///   workout comes back as its routine and sets have it;
+  /// - `home.*`: the routine picked for Up next on this phone
+  ///   (`home.upNextPick`, `UpNextPickStore`);
   /// - `nudge.*`: which nudge this phone showed today, the ones waiting
   ///   for a screen, and whether the workout bar's first-time line has shown
   ///   (`NudgeQueue`).

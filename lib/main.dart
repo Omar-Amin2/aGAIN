@@ -397,6 +397,8 @@ List<SingleChildWidget> appProviders({
       Provider.value(value: progressPhotos),
       Provider.value(value: routineSections),
       ChangeNotifierProvider.value(value: settings),
+      // The nutrition targets' answers, kept with Settings' preferences.
+      ChangeNotifierProvider.value(value: settings.nutrition),
       ChangeNotifierProvider.value(value: training),
       ChangeNotifierProvider.value(value: library),
       ChangeNotifierProvider.value(value: routines),
