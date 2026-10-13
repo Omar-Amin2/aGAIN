@@ -5,6 +5,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/screens/exercise_library_screen.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
@@ -69,37 +70,47 @@ void main() {
     });
   });
 
-  testWidgets('iOS Settings: a Cupertino page and nav bar, and SnackBars still show',
+  testWidgets('iOS Settings: the app\'s own AppBar with ‹, no Cupertino bar, and SnackBars show',
       (tester) async {
+    // Cupertino's bar made Settings look like another app (owner, 13 Oct).
     await pumpApp(tester);
     await openSettings(tester);
-    expect(find.byType(CupertinoPageScaffold), findsOneWidget);
-    expect(
-        find.descendant(
-            of: find.byType(CupertinoNavigationBar), matching: find.text('Settings')),
-        findsOneWidget);
-    expect(find.byType(AppBar), findsNothing);
-    expect(find.byType(CupertinoNavigationBarBackButton), findsOneWidget);
+    expect(find.byType(CupertinoPageScaffold), findsNothing);
+    expect(find.byType(CupertinoNavigationBar), findsNothing);
+    final bar = find.byType(AppBar);
+    expect(find.descendant(of: bar, matching: find.text('Settings')), findsOneWidget);
+    expect(find.descendant(of: bar, matching: find.byIcon(Icons.arrow_back_ios_rounded)), findsOneWidget);
 
-    // Body profile's Save confirms with a SnackBar, which needs the
-    // Material Scaffold nested inside the Cupertino page.
+    // Body profile's Save confirms with a SnackBar.
     await tester.tap(find.text(SettingsGroup.body.title));
     await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byType(AppBar), matching: find.text(SettingsGroup.body.title)), findsOneWidget);
     final save = find.text('Save profile');
     await tester.ensureVisible(save);
     await tester.pumpAndSettle();
     await tester.tap(save);
     await tester.pumpAndSettle();
-    final snack = find.widgetWithText(SnackBar, 'Body profile saved.');
-    expect(snack, findsOneWidget);
-    expect(find.descendant(of: find.byType(CupertinoPageScaffold), matching: snack), findsOneWidget);
+    expect(find.widgetWithText(SnackBar, 'Body profile saved.'), findsOneWidget);
 
     for (var i = 0; i < 2; i++) {
-      await tester.tap(find.byType(CupertinoNavigationBarBackButton).hitTestable().first);
+      await tester.pageBack();
       await tester.pumpAndSettle();
     }
     expect(find.byType(SettingsScreen), findsNothing);
     expect(find.byType(HomeScreen), findsOneWidget);
+  }, variant: ios);
+
+  testWidgets('iOS Tips and Training: the same AppBar as Settings', (tester) async {
+    await pumpApp(tester);
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    for (final route in [AppRoutes.tips, AppRoutes.trainingSettings]) {
+      nav.pushNamed(route);
+      await tester.pumpAndSettle();
+      expect(find.byType(CupertinoNavigationBar), findsNothing, reason: route);
+      expect(find.byType(AppBar), findsOneWidget, reason: route);
+      nav.pop();
+      await tester.pumpAndSettle();
+    }
   }, variant: ios);
 
   testWidgets('Android Settings: an AppBar with a back arrow, no Cupertino page', (tester) async {
@@ -112,14 +123,6 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsNothing);
-  });
-
-  testWidgets('debugIsIOS alone switches Settings to the Cupertino page', (tester) async {
-    await pumpApp(tester);
-    AppPlatform.debugIsIOS = true;
-    await openSettings(tester);
-    expect(find.byType(CupertinoPageScaffold), findsOneWidget);
-    expect(find.byType(AppBar), findsNothing);
   });
 
   group('Routines: the "New …" action', () {

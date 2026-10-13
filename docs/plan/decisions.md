@@ -13187,3 +13187,16 @@ All four `ProFeature`s now work and are in `ProFeature.shipped`. Each shows only
 - **The side menu is gone.** It mixed places, a guide and Settings. Settings is a gear on Home and the
   tablet rail. Measures and Progress photos are on Trends' body card ("Measures", "Photos"). Exercises
   is the Routines tab's own page. The effort guide, feedback and About are in Settings › Help & about.
+
+## Settings uses the app's own bar on iOS (owner, 13 Oct)
+
+Omar: Settings "doesn't feel like part of the app maybe because of the appbar". On
+iOS, Settings, Settings › Training and Tips & gestures had Cupertino's navigation
+bar (a small centred SF title, a tinted "‹ Back" and a frosted strip with a hairline)
+while every other pushed screen has the themed `AppBar` (the 26 pt title on the left,
+transparent until scrolled under, the platform's ‹). Now all three use the `AppBar`
+everywhere: `SettingsPageScaffold`, `TipsScreen`, `TrainingSettingsScreen`. This also
+retires the bar-to-bar hero workaround (`transitionBetweenRoutes: false`). It
+supersedes the P2 note above that made iOS Settings a `CupertinoPageScaffold`, and
+keeps the older rule that one Cupertino screen looks bolted on. Swipe-back is
+unchanged: the theme's iOS page transition handles it.

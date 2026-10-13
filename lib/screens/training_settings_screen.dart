@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -113,28 +112,7 @@ class TrainingSettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final body = _TrainingBody(focus: focus);
-    if (!AppPlatform.isIOS) {
-      return GlassScaffold(appBar: AppBar(title: Text(tr('Training'))), body: body);
-    }
-    final p = context.palette;
-    return CupertinoPageScaffold(
-      backgroundColor: p.base,
-      navigationBar: CupertinoNavigationBar(
-        // One node: the SDK's back button puts its label on a child of the
-        // node that takes the tap.
-        leading: const MergeSemantics(child: CupertinoNavigationBarBackButton()),
-        middle: Text(tr('Training')),
-        // Settings' bar has the same explicit back button. A bar-to-bar
-        // flight builds both outside their routes, where the button asserts
-        // it can pop, so this page slides in whole instead.
-        transitionBetweenRoutes: false,
-        backgroundColor: p.base.withValues(alpha: 0.7),
-        border: Border(bottom: BorderSide(color: p.glassBorder, width: 0.5)),
-      ),
-      // CupertinoPageScaffold provides no Material, which list tiles paint
-      // on, and no Scaffold for SnackBars to appear in.
-      child: GlassScaffold(body: body),
-    );
+    return GlassScaffold(appBar: AppBar(title: Text(tr('Training'))), body: body);
   }
 }
 

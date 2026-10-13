@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -47,8 +46,8 @@ import '../l10n/l10n.dart';
 /// [SettingsGroup]. The app needs no account: backup is a choice, made
 /// from Account & backup.
 ///
-/// Each platform gets its own chrome ([SettingsPageScaffold]): an [AppBar]
-/// on Android, a [CupertinoNavigationBar] on iOS.
+/// Every page has the app's own [AppBar] ([SettingsPageScaffold]), on iOS
+/// too: Cupertino's bar made Settings look like another app (owner, 13 Oct).
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
@@ -132,38 +131,14 @@ class _GroupRow extends StatelessWidget {
   }
 }
 
-/// A Settings page's chrome: an [AppBar] on Android, a translucent
-/// [CupertinoNavigationBar] on iOS; the body is the same.
+/// A Settings page's chrome: the [AppBar] every pushed screen has.
 class SettingsPageScaffold extends StatelessWidget {
   const SettingsPageScaffold({super.key, required this.title, required this.child});
   final String title;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    if (!AppPlatform.isIOS) {
-      return GlassScaffold(appBar: AppBar(title: Text(title)), body: child);
-    }
-    final p = context.palette;
-    return CupertinoPageScaffold(
-      backgroundColor: p.base,
-      navigationBar: CupertinoNavigationBar(
-        // One node: the SDK's back button puts its label on a child of the
-        // node that takes the tap.
-        leading: const MergeSemantics(child: CupertinoNavigationBarBackButton()),
-        // No hero flight between Settings' pages: the flying bar's back
-        // button has no route under it (MaterialPageRoute, not Cupertino's).
-        transitionBetweenRoutes: false,
-        middle: Text(title),
-        // Translucent, so the bar blurs the backdrop behind it like glass.
-        backgroundColor: p.base.withValues(alpha: 0.7),
-        border: Border(bottom: BorderSide(color: p.glassBorder, width: 0.5)),
-      ),
-      // CupertinoPageScaffold provides no Material, which list tiles and
-      // text fields paint on, and no Scaffold for SnackBars to appear in.
-      child: GlassScaffold(body: child),
-    );
-  }
+  Widget build(BuildContext context) => GlassScaffold(appBar: AppBar(title: Text(title)), body: child);
 }
 
 /// One group's page.

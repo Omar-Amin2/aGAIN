@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -7,7 +6,6 @@ import '../state/settings_controller.dart';
 import '../state/tips.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
-import '../widgets/adaptive.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
@@ -22,21 +20,7 @@ class TipsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const body = _TipsBody();
-    if (!AppPlatform.isIOS) {
-      return GlassScaffold(appBar: AppBar(title: Text(tr('Tips & gestures'))), body: body);
-    }
-    final p = context.palette;
-    return CupertinoPageScaffold(
-      backgroundColor: p.base,
-      navigationBar: CupertinoNavigationBar(
-        leading: const MergeSemantics(child: CupertinoNavigationBarBackButton()),
-        middle: Text(tr('Tips & gestures')),
-        transitionBetweenRoutes: false,
-        backgroundColor: p.base.withValues(alpha: 0.7),
-        border: Border(bottom: BorderSide(color: p.glassBorder, width: 0.5)),
-      ),
-      child: const GlassScaffold(body: body),
-    );
+    return GlassScaffold(appBar: AppBar(title: Text(tr('Tips & gestures'))), body: body);
   }
 }
 

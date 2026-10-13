@@ -426,11 +426,11 @@ void main() {
       await _back();
     });
 
-    await _step('Settings: SegmentedButton<ThemeMode>, the Chalk palette${_ios ? ', CupertinoPageScaffold' : ''}',
+    await _step('Settings: SegmentedButton<ThemeMode>, the Chalk palette, the AppBar',
         () async {
       await _drawerItem('Settings');
       await _waitFor(find.byType(SettingsScreen));
-      if (_ios) expect(find.byType(CupertinoNavigationBar), findsOneWidget);
+      expect(find.byType(AppBar), findsWidgets);
       await _tap(find.text('Light'));
       expect(Theme.of(_t.element(find.byType(SettingsScreen))).brightness, Brightness.light);
       await _tap(find.text('Dark'));
