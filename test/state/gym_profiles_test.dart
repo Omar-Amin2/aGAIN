@@ -95,7 +95,6 @@ void main() {
   });
 
   testWidgets('with Pro: add a gym by name, then switch back in one tap',
-      skip: true, // TODO(13 Oct): the rename sheet's Save doesn't save in this test yet; unit tests cover addGym.
       (tester) async {
     final app = await pumpApp(tester, proOnSale: true);
     app.billing.grantLifetime();
@@ -106,6 +105,8 @@ void main() {
     await tester.tap(add);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).last, 'Club');
+    // Save turns on once the sheet has redrawn with a name.
+    await tester.pump();
     await tester.tap(find.text('Save').last);
     await tester.pumpAndSettle();
     expect(app.training.gyms.map((g) => g.name), ['My gym', 'Club']);
