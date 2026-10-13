@@ -65,7 +65,7 @@ Already done from the CLI:
 
 Still to do:
 
-- [ ] **Release signing keys for Google sign-in** (P7, when the upload key and Play App
+- [x] **Release signing keys for Google sign-in** (done 13 Oct for com.againgym.app: the upload key 9E:02:…:2C:D8 and the Play App Signing key 6A:50:3D:…:60:DE are on the "aGAIN Android" Firebase app) (P7, when the upload key and Play App
   Signing exist). Add the SHA-1 and SHA-256 of the upload key **and** of the Play App
   Signing key (Play Console → Test and release → App integrity):
   `firebase apps:android:sha:create 1:564199385688:android:8f873870b6c14ad58af82d <sha> -P workout-tracker-csen1114`.

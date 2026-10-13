@@ -1,0 +1,7 @@
+aGAIN 1.0.0 (4), the first beta.
+- Log a workout: start an empty one or a routine, add sets, and finish. The rest timer and the lock-screen card follow along.
+- Routines and the starter programs (Routines tab), with your plates and gyms in Settings › Workout.
+- Trends: strength, volume, records, body weight; Measures and Photos from the body card.
+- Settings is in six groups behind the gear on Home.
+- No account is needed. Backup to your own account is optional (Settings › Account & backup).
+Tell us what felt slow, confusing or broken: againapp.support@gmail.com, or take a screenshot and send it from TestFlight.
