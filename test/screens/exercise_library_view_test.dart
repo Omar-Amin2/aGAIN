@@ -80,6 +80,23 @@ Future<void> search(WidgetTester tester, String text) async {
 
 void main() {
   group('browsing', () {
+    testWidgets('Recent\'s Clear empties it, history kept; the next exercise done comes back', (tester) async {
+      final app = await pumpApp(tester);
+      await logExercises(app, ['seed-leg-press'], ago: const Duration(days: 1));
+      await openExercises(tester);
+      expect(find.text('Recent'), findsOneWidget);
+      await tester.tap(find.text('Clear'));
+      await tester.pumpAndSettle();
+      expect(find.text('Recent'), findsNothing);
+      expect(app.history.sessions, hasLength(1), reason: 'only the list is cleared');
+
+      // A minute on: pumping moves the test's clock ahead of the wall clock.
+      await logExercises(app, ['seed-lat-pulldown'], ago: const Duration(minutes: -1));
+      await tester.pumpAndSettle();
+      expect(find.text('Recent'), findsOneWidget);
+      expect(namesInOrder(tester, ['Lat Pulldown']), ['Lat Pulldown']);
+    });
+
     testWidgets('Recent first, then Browse by muscle with counts, then every exercise', (
       tester,
     ) async {

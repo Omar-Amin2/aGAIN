@@ -25,8 +25,81 @@ Future<T?> showGlassSheet<T>(
     useSafeArea: true,
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black54,
-    builder: (ctx) => GlassSheet(showClose: showClose, child: builder(ctx)),
+    builder: (ctx) => SheetPullToClose(child: GlassSheet(showClose: showClose, child: builder(ctx))),
   );
+}
+
+/// A sheet's content that scrolls closes like the sheet itself (owner, 13
+/// Oct: dragging down at the top "scrolls up into nothing"). Inside it,
+/// scrolling stops at the ends instead of bouncing, so content that fits
+/// leaves the drag to the sheet; and a drag down from the top of a
+/// scrolled list moves the whole sheet with the finger: let go past
+/// [closeAfter], or with a flick, and it closes ([Navigator.maybePop]),
+/// otherwise it settles back.
+class SheetPullToClose extends StatefulWidget {
+  const SheetPullToClose({super.key, required this.child});
+  final Widget child;
+
+  /// How far it is pulled before letting go closes it.
+  static const closeAfter = 96.0;
+
+  /// A flick down at least this fast closes it too (logical px/s).
+  static const flick = 700.0;
+
+  @override
+  State<SheetPullToClose> createState() => _SheetPullToCloseState();
+}
+
+class _SheetPullToCloseState extends State<SheetPullToClose> with SingleTickerProviderStateMixin {
+  late final AnimationController _settle = AnimationController(vsync: this, duration: const Duration(milliseconds: 180))
+    ..addListener(() => setState(() => _pull = _from * (1 - Curves.easeOut.transform(_settle.value))));
+  double _pull = 0;
+  double _from = 0;
+  bool _closing = false;
+
+  @override
+  void dispose() {
+    _settle.dispose();
+    super.dispose();
+  }
+
+  bool _onScroll(ScrollNotification n) {
+    if (_closing || n.metrics.axis != Axis.vertical) return false;
+    if (n is OverscrollNotification && n.dragDetails != null && n.overscroll < 0 && n.metrics.pixels <= n.metrics.minScrollExtent) {
+      _settle.stop();
+      setState(() => _pull -= n.overscroll);
+    } else if (n is ScrollUpdateNotification && n.dragDetails != null && _pull > 0 && (n.scrollDelta ?? 0) > 0) {
+      setState(() => _pull = (_pull - n.scrollDelta!).clamp(0.0, double.infinity));
+    } else if (n is ScrollEndNotification && _pull > 0) {
+      final velocity = n.dragDetails?.primaryVelocity ?? 0;
+      if (_pull >= SheetPullToClose.closeAfter || velocity >= SheetPullToClose.flick) {
+        _closing = true;
+        Navigator.maybePop(context).then((popped) {
+          if (!popped && mounted) {
+            _closing = false;
+            _release();
+          }
+        });
+      } else {
+        _release();
+      }
+    }
+    return false;
+  }
+
+  void _release() {
+    _from = _pull;
+    _settle.forward(from: 0);
+  }
+
+  @override
+  Widget build(BuildContext context) => NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(physics: const ClampingScrollPhysics(), overscroll: false),
+          child: Transform.translate(offset: Offset(0, _pull), child: widget.child),
+        ),
+      );
 }
 
 /// The panel [showGlassSheet] puts its content in: rounded glass, inset

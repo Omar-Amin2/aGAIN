@@ -67,6 +67,7 @@ import 'state/sync_controller.dart';
 import 'state/training_profile.dart';
 import 'state/workout_live_activity.dart';
 import 'state/workout_hooks.dart';
+import 'theme/app_palette.dart';
 import 'utils/week_start.dart';
 
 Future<void> main() async {
@@ -412,8 +413,10 @@ List<SingleChildWidget> appProviders({
             // Its "Next: …" follows the level's fresh drafts too (P5a).
             training: context.read<TrainingProfile>(),
             alerts: restAlerts,
-            // And, on iOS, its lock-screen card.
-            liveActivities: liveActivities),
+            // And, on iOS, its lock-screen card, in the app's theme.
+            liveActivities: liveActivities,
+            themeId: () => AppPalettes.forPro(context.read<SettingsController>().palette.id,
+                hasPro: pro.isPro)),
         dispose: (_, live) => live.dispose(),
       ),
       ChangeNotifierProvider.value(value: goals),

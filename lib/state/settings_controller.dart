@@ -88,6 +88,7 @@ class SettingsController extends ChangeNotifier {
   static const _kCompactRestBar = 'settings.compactRestBar';
   static const _kWeekStart = 'settings.weekStart';
   static const _kPrefillFrom = 'settings.prefillFrom';
+  static const _kRecentClearedAt = 'settings.recentExercisesClearedAt';
   static const languageKey = 'settings.language';
 
   /// Whether bodyweight work counts the lifter's body weight in volume
@@ -185,6 +186,21 @@ class SettingsController extends ChangeNotifier {
 
   /// The Android lock-screen countdown while resting with the app away.
   bool get restLockScreen => _restLockScreen;
+
+  /// When the exercise library's Recent was last cleared: it lists only
+  /// exercises done since (the history itself is untouched). Null if never.
+  DateTime? get recentExercisesClearedAt {
+    final ms = _prefs.getInt(_kRecentClearedAt);
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  /// Empties the library's Recent until the next exercise is done.
+  Future<void> clearRecentExercises() async {
+    // Whole seconds: a workout's date is stored to the second.
+    final now = clock.now().millisecondsSinceEpoch;
+    await _prefs.setInt(_kRecentClearedAt, now - now % 1000);
+    notifyListeners();
+  }
 
   Future<void> setRestLockScreen(bool on) async {
     _restLockScreen = on;

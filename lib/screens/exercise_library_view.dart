@@ -12,6 +12,7 @@ import '../state/favorites_store.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/routine_store.dart';
+import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
@@ -263,6 +264,8 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
     final store = context.watch<LibraryStore>();
     final usage = _usageFrom(context.watch<HistoryStore>(), context.watch<RoutineStore>());
     final favorites = context.read<FavoritesStore>();
+    // Recent's Clear redraws the page.
+    context.select<SettingsController, DateTime?>((s) => s.recentExercisesClearedAt);
     final beginner = context.select<TrainingProfile, bool>(
         (t) => t.effectiveLevel == ExperienceLevel.beginner);
     final beginnerOn = _beginnerOn(beginner);
@@ -414,11 +417,14 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
     final ownOn = _beginnerOn(beginner, ownList: true);
     bool inOwnTiles(Exercise e) => !ownOn || friendly.contains(e.id);
     // "Recently used" lists them first anyway.
+    // Since Recent was last cleared (its Clear).
+    final cleared = context.read<SettingsController>().recentExercisesClearedAt;
     final recent = _sort == LibrarySort.recent
         ? const <Exercise>[]
         : ([
             for (final MapEntry(:key, :value) in usage.entries)
-              if (value.lastUsed != null) (store.find(key), value.lastUsed!),
+              if (value.lastUsed case final used? when cleared == null || !used.isBefore(cleared))
+                (store.find(key), used),
           ]..sort((a, b) => b.$2.compareTo(a.$2)))
             .map((r) => r.$1)
             .whereType<Exercise>()
@@ -453,7 +459,15 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
       if (beginnerOn)
         SliverToBoxAdapter(child: _beginnerLine(all.length, visible.length)),
       if (recent.isNotEmpty) ...[
-        SliverToBoxAdapter(child: SectionLabel(tr('Recent'))),
+        SliverToBoxAdapter(
+          child: SectionLabel(
+            tr('Recent'),
+            trailing: AdaptiveTextButton(
+              label: tr('Clear'),
+              onPressed: () => context.read<SettingsController>().clearRecentExercises(),
+            ),
+          ),
+        ),
         _rows(recent, width),
       ],
       SliverToBoxAdapter(child: SectionLabel(tr('Browse by muscle'))),

@@ -17,8 +17,9 @@ import WidgetKit
 /// `WorkoutCardViews.swift`): Complete set, −15, +15 and Skip, which act
 /// without opening the app.
 ///
-/// Every state is said in words as well as by the accent colour (the app's
-/// plate yellow, its gold shade on a light lock screen), and the text uses
+/// Every state is said in words as well as by the accent colour (the theme
+/// the lifter chose, a readable shade of it on a light lock screen; plate
+/// yellow on a card from an older build), and the text uses
 /// the system's styles, so it follows Dynamic Type (up to what fits the
 /// lock screen's height) and both appearances. The views are in
 /// `WorkoutCardViews.swift`, which RunnerTests lays out too.
@@ -31,7 +32,7 @@ struct WorkoutLiveActivity: Widget {
       let card = CardModel(context: context)
       return DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
-          CardStatusLabel(card: card, accent: CardColors.yellow)
+          CardStatusLabel(card: card, accent: CardColors.accent(.dark, card.state))
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
         }
         DynamicIslandExpandedRegion(.trailing) {
@@ -49,7 +50,7 @@ struct WorkoutLiveActivity: Widget {
         }
       } compactLeading: {
         Image(systemName: card.status.symbol)
-          .foregroundStyle(CardColors.yellow)
+          .foregroundStyle(CardColors.accent(.dark, card.state))
           .accessibilityLabel(card.status.text)
       } compactTrailing: {
         CardClock(card: card)
@@ -67,7 +68,7 @@ struct WorkoutLiveActivity: Widget {
           .minimumScaleFactor(0.5)
       }
       .widgetURL(URL(string: context.attributes.link))
-      .keylineTint(CardColors.yellow)
+      .keylineTint(CardColors.accent(.dark, card.state))
     }
   }
 }

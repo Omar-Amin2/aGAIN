@@ -411,5 +411,10 @@
   "Raise your training maxes for the next one: about {0} on upper-body lifts, {1} on lower.": "ارفع حدودك التدريبية القصوى للدورة التالية: نحو {0} في تمارين الجزء العلوي، و{1} في السفلي.",
   "Review the training maxes": "راجع الحدود التدريبية القصوى",
   "Logged with {0}": "سُجّل بـ{0}",
-  "{0}, {1}": "{0}، {1}"
+  "{0}, {1}": "{0}، {1}",
+  "Copied": "تم النسخ",
+  "Copy the address": "انسخ العنوان",
+  "Address copied.": "تم نسخ العنوان.",
+  "Copy the code": "انسخ الرمز",
+  "Code copied.": "تم نسخ الرمز."
 }

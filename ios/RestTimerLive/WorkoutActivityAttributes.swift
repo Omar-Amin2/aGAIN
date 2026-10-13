@@ -54,6 +54,13 @@ struct WorkoutActivityAttributes: ActivityAttributes {
     /// "Set saved", "It's logged when you open …".
     var savedHeadline: String?
     var savedDetail: String?
+    /// The theme's accent (0xAARRGGBB, Dart's `WorkoutCardColors`): for a
+    /// dark lock screen and the island, and for a light one, each with the
+    /// text on it. Nil (a card from an older build) draws the plate yellow.
+    var accentDark: Int?
+    var onAccentDark: Int?
+    var accentLight: Int?
+    var onAccentLight: Int?
 
     /// Counting down: a rest under way that isn't paused.
     var isResting: Bool { restEnd != nil && restPausedLeft == nil }

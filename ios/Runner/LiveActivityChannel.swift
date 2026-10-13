@@ -308,7 +308,11 @@ extension WorkoutActivityAttributes.ContentState {
       skipTarget: map["skipTarget"] as? String,
       canComplete: (map["canComplete"] as? Bool) ?? false,
       savedHeadline: map["savedHeadline"] as? String,
-      savedDetail: map["savedDetail"] as? String)
+      savedDetail: map["savedDetail"] as? String,
+      accentDark: (map["accentDark"] as? NSNumber)?.intValue,
+      onAccentDark: (map["onAccentDark"] as? NSNumber)?.intValue,
+      accentLight: (map["accentLight"] as? NSNumber)?.intValue,
+      onAccentLight: (map["onAccentLight"] as? NSNumber)?.intValue)
   }
 
   private static func date(_ value: Any?) -> Date? {
