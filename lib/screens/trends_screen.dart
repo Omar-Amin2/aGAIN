@@ -536,15 +536,23 @@ class _Parts {
         label: SectionLabel(
           tr('Body weight'),
           // Measures and the progress photos live here (owner, 13 Oct: the
-          // side menu that held them is gone).
-          trailing: Wrap(
-            children: [
-              AdaptiveTextButton(label: tr('Measures'), onPressed: () => openBodyScreen(context)),
-              AdaptiveTextButton(
-                label: tr('Photos'),
-                onPressed: () => Navigator.of(context).pushNamed(AppRoutes.progressPhotos),
-              ),
-            ],
+          // side menu that held them is gone). Photos keep the "Free for
+          // now" badge the side menu showed; on a narrow phone it drops to a
+          // second line under them.
+          trailing: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.6),
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                AdaptiveTextButton(label: tr('Measures'), onPressed: () => openBodyScreen(context)),
+                AdaptiveTextButton(
+                  label: tr('Photos'),
+                  onPressed: () => Navigator.of(context).pushNamed(AppRoutes.progressPhotos),
+                ),
+                const EarlyAccessBadge(),
+              ],
+            ),
           ),
         ),
         // Paired, the panel stretches to its neighbour's height by itself.

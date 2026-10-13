@@ -16,6 +16,7 @@ import 'package:workout_tracker/widgets/adaptive.dart';
 import 'package:workout_tracker/widgets/undo_snack.dart';
 
 import '../support/fonts.dart';
+import 'package:workout_tracker/widgets/pro_gate.dart';
 import '../support/harness.dart';
 import '../support/navigation.dart';
 
@@ -112,7 +113,7 @@ void main() {
   setUpAll(loadAppFonts);
   tearDown(() => AppPlatform.debugIsIOS = null);
 
-  testWidgets('from the drawer: an app bar, an empty grid and an Add photos button',
+  testWidgets('from Trends: an app bar, an empty grid and an Add photos button',
       (tester) async {
     await _open(tester);
     expect(find.widgetWithText(AppBar, 'Progress photos'), findsOneWidget);
@@ -120,6 +121,35 @@ void main() {
     expect(find.widgetWithText(FloatingActionButton, 'Add photos'), findsOneWidget);
     expect(find.text('Add photos'), findsOneWidget, reason: 'one way to add, not two');
     expect(find.byTooltip('Add photos'), findsNothing, reason: 'Android adds from the button');
+  });
+
+  group('Trends\' body card: Photos says it is free for now', () {
+    for (final width in [320.0, 390.0, 430.0]) {
+      testWidgets('at $width dp: PRO and "Free for now" beside Photos, no overflow', (tester) async {
+        await tester.binding.setSurfaceSize(Size(width, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await pumpApp(tester);
+        final shell = find.byWidgetPredicate((w) => w.runtimeType.toString() == 'MainShell');
+        await tester.tap(find.descendant(of: shell, matching: find.text('Trends')).last);
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(find.text('Photos'), 300, scrollable: find.byType(Scrollable).last);
+        await tester.pumpAndSettle();
+        expect(find.byType(EarlyAccessBadge), findsOneWidget);
+        expect(find.text('Free for now'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('once Pro is on sale: the PRO badge alone', (tester) async {
+      await pumpApp(tester, proOnSale: true);
+      final shell = find.byWidgetPredicate((w) => w.runtimeType.toString() == 'MainShell');
+      await tester.tap(find.descendant(of: shell, matching: find.text('Trends')).last);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Photos'), 300, scrollable: find.byType(Scrollable).last);
+      await tester.pumpAndSettle();
+      expect(find.byType(EarlyAccessBadge), findsOneWidget);
+      expect(find.text('Free for now'), findsNothing);
+    });
   });
 
   testWidgets('a box that couldn\'t be opened: no way to add, and the page says why',
