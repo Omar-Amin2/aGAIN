@@ -60,7 +60,6 @@ import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/state/training_profile.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/level_up_card.dart';
-import 'package:workout_tracker/widgets/main_drawer.dart';
 import 'package:workout_tracker/widgets/next_time_list.dart';
 import 'package:workout_tracker/widgets/session/effort_row.dart';
 import 'package:workout_tracker/widgets/session/exercise_card.dart';
@@ -153,15 +152,14 @@ Future<void> _tab(String label) =>
     _tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text(label)));
 
 Future<void> _trainingSettings() async {
-  final avatar = find.byTooltip('Open navigation menu');
+  final avatar = find.byTooltip('Settings');
   if (avatar.evaluate().isEmpty) {
     await _tab('Home');
     await _t.scrollUntilVisible(avatar, -300,
         scrollable: find.descendant(of: find.byType(HomeScreen), matching: find.byType(Scrollable)).first);
   }
   await _tap(avatar);
-  await _waitFor(find.byType(MainDrawer));
-  await _tap(find.descendant(of: find.byType(MainDrawer), matching: find.text('Settings')));
+  
   await _waitFor(find.byType(SettingsScreen));
   await _tap(find.byType(TrainingSettingsEntry));
   await _waitFor(find.byType(TrainingSettingsScreen));

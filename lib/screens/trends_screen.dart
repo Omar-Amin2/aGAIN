@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../app_routes.dart';
 import '../models/body_measurement.dart';
 import '../models/exercise.dart';
 import '../models/exercise_tracking.dart';
@@ -41,6 +42,7 @@ import '../widgets/undo_snack.dart';
 import '../widgets/volume_context.dart';
 import 'body_screen.dart';
 import 'exercise_detail_screen.dart';
+import 'insights_plus_screen.dart';
 import 'workout_launcher.dart';
 import '../l10n/l10n.dart';
 
@@ -533,7 +535,17 @@ class _Parts {
   _Card body(BuildContext context) => _Card(
         label: SectionLabel(
           tr('Body weight'),
-          trailing: AdaptiveTextButton(label: tr('Measures'), onPressed: () => openBodyScreen(context)),
+          // Measures and the progress photos live here (owner, 13 Oct: the
+          // side menu that held them is gone).
+          trailing: Wrap(
+            children: [
+              AdaptiveTextButton(label: tr('Measures'), onPressed: () => openBodyScreen(context)),
+              AdaptiveTextButton(
+                label: tr('Photos'),
+                onPressed: () => Navigator.of(context).pushNamed(AppRoutes.progressPhotos),
+              ),
+            ],
+          ),
         ),
         // Paired, the panel stretches to its neighbour's height by itself.
         body: (_) => const _BodySummary(),
@@ -831,6 +843,7 @@ class _Tabs extends StatelessWidget {
                         parts.weekly(context).stacked,
                         if (parts.strengthCharts) parts.muscles(context).stacked,
                         parts.body(context).stacked,
+                        _insightsPlus,
                       ]),
                 page(parts.liftsPage(context, sideBySide: liftsSideBySide)),
                 page([_goals(compactTitle: true).stacked]),
@@ -842,6 +855,9 @@ class _Tabs extends StatelessWidget {
     );
   }
 }
+
+/// Insights+ (Pro), at the end of Overview once Pro is on sale.
+const _insightsPlus = InsightsPlusRow(margin: EdgeInsets.only(bottom: AppSpacing.md));
 
 /// From 840 dp: everything on one page, the cards paired in rows.
 class _Dashboard extends StatelessWidget {
@@ -872,6 +888,7 @@ class _Dashboard extends StatelessWidget {
                     parts.weekly(context).stacked,
                     _pair(parts.bestSets(context), goals),
                     parts.body(context).stacked,
+                    _insightsPlus,
                   ]
                 : [
                     parts.statTiles,
@@ -887,6 +904,7 @@ class _Dashboard extends StatelessWidget {
                       parts.records(context).stacked,
                       parts.body(context).stacked,
                     ],
+                    _insightsPlus,
                   ],
             ],
           ),

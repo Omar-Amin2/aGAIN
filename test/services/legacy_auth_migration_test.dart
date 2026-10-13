@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/db/database_helper.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
@@ -195,8 +196,10 @@ void main() {
     expect(find.text('Legs'), findsWidgets);
     expect(app.training.level, ExperienceLevel.intermediate);
 
-    await openSettings(tester);
+    await openSettingsGroup(tester, SettingsGroup.account);
     expect(find.widgetWithText(TextField, 'Sam Lifter'), findsOneWidget);
+    await leaveSettings(tester);
+    await openSettingsGroup(tester, SettingsGroup.workout);
     expect(find.text('2:00'), findsNWidgets(2), reason: 'big lifts and the rest keep 2:00');
     expect(find.text('Log out'), findsNothing);
   });

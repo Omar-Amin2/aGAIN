@@ -35,11 +35,9 @@ final _now = FakeClock.defaultStart;
 
 NavigatorState _nav(WidgetTester tester) => Navigator.of(tester.element(find.byType(MainShell)));
 
-/// Opens Measures from the drawer, as a lifter would.
+/// Opens Measures from Trends' body card, as a lifter would.
 Future<void> _openFromDrawer(WidgetTester tester) async {
-  await openDrawer(tester);
-  await tester.tap(find.descendant(of: find.byType(Drawer), matching: find.text('Measures')));
-  await tester.pumpAndSettle();
+  await openFromTrendsBody(tester, 'Measures');
   expect(find.byType(BodyScreen), findsOneWidget);
 }
 
@@ -508,7 +506,7 @@ void main() {
         'and the row opens Measures', (tester) async {
       await FakeClock().run(() async {
         final app = await pumpApp(tester);
-        await openSettings(tester);
+        await openSettingsGroup(tester, SettingsGroup.body);
         final row = find.text('Body weight');
         await tester.ensureVisible(row);
         await tester.pumpAndSettle();
@@ -526,7 +524,7 @@ void main() {
         expect(find.byType(BodyScreen), findsOneWidget);
         await tester.pageBack();
         await tester.pumpAndSettle();
-        expect(find.byType(SettingsScreen), findsOneWidget);
+        expect(find.byType(SettingsGroupScreen), findsOneWidget);
       });
     });
 
@@ -534,7 +532,7 @@ void main() {
         (tester) async {
       final app = await pumpApp(tester,
           seed: (db) => db.insert('user_profile', const UserProfile(heightCm: 175, weightKg: 80).toMap()));
-      await openSettings(tester);
+      await openSettingsGroup(tester, SettingsGroup.body);
       await tester.ensureVisible(find.text('Body weight'));
       await tester.pumpAndSettle();
       expect(find.text('80 kg · from your profile'), findsOneWidget);

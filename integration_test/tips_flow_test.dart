@@ -32,7 +32,7 @@ import 'package:workout_tracker/state/routine_store.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/state/tips.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
-import 'package:workout_tracker/widgets/main_drawer.dart';
+import 'package:workout_tracker/widgets/settings_button.dart';
 import 'package:workout_tracker/widgets/tip_card.dart';
 import 'package:workout_tracker/widgets/workout_bar.dart';
 
@@ -160,8 +160,7 @@ Future<void> _pass(String mode) async {
 
   await _step('$mode: Settings › Tips & gestures', () async {
     await _tab('Home');
-    await _tap(find.byType(MenuAvatarButton));
-    await _tap(find.descendant(of: find.byType(Drawer), matching: find.text('Settings')));
+    await _tap(find.byType(SettingsButton));
     await _waitFor(find.byType(SettingsScreen));
     await _tap(find.text('Tips & gestures'));
     await _waitFor(find.byType(TipsScreen));

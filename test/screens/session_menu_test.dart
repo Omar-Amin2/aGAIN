@@ -397,7 +397,7 @@ void main() {
     await leaveSummary(tester);
 
     Navigator.of(tester.element(find.byType(MainShell)))
-        .push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()))
+        .push(MaterialPageRoute<void>(builder: (_) => const SettingsGroupScreen(group: SettingsGroup.workout)))
         .ignore();
     await tester.pumpAndSettle();
     final row = find.text('Routine targets');

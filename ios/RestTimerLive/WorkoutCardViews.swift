@@ -20,6 +20,30 @@ enum CardColors {
   /// Text on the accent: black on the yellow, white on the gold (both well
   /// over 4.5:1).
   static func onAccent(_ scheme: ColorScheme) -> Color { scheme == .dark ? .black : .white }
+
+  /// The theme's accent the app sent with [state] (Settings › Theme), or
+  /// the plate yellow for a card without one. The island is dark in either
+  /// appearance, so it takes the dark one.
+  @available(iOS 16.1, *)
+  static func accent(_ scheme: ColorScheme, _ state: WorkoutActivityAttributes.ContentState) -> Color {
+    let argb = scheme == .dark ? state.accentDark : state.accentLight
+    return argb.map(color) ?? accent(scheme)
+  }
+
+  @available(iOS 16.1, *)
+  static func onAccent(_ scheme: ColorScheme, _ state: WorkoutActivityAttributes.ContentState) -> Color {
+    let argb = scheme == .dark ? state.onAccentDark : state.onAccentLight
+    return argb.map(color) ?? onAccent(scheme)
+  }
+
+  static func color(_ argb: Int) -> Color {
+    Color(
+      .sRGB,
+      red: Double((argb >> 16) & 0xFF) / 255,
+      green: Double((argb >> 8) & 0xFF) / 255,
+      blue: Double(argb & 0xFF) / 255,
+      opacity: Double((argb >> 24) & 0xFF) / 255)
+  }
 }
 
 /// The card's state and words, worked out once for every view of it.
@@ -259,7 +283,7 @@ struct WorkoutCardContent: View {
   static func largestText(buttons: Bool) -> DynamicTypeSize { buttons ? .xLarge : .xxLarge }
 
   var body: some View {
-    let accent = CardColors.accent(scheme)
+    let accent = CardColors.accent(scheme, card.state)
     let buttons = card.showsButtons
     VStack(alignment: .leading, spacing: 6) {
       VStack(alignment: .leading, spacing: buttons ? 4 : 8) {
@@ -304,7 +328,7 @@ struct WorkoutCardContent: View {
       }
       .accessibilityElement(children: .combine)
       if #available(iOS 17.0, *), buttons {
-        CardButtons(card: card, accent: accent, onAccent: CardColors.onAccent(scheme))
+        CardButtons(card: card, accent: accent, onAccent: CardColors.onAccent(scheme, card.state))
       }
     }
     .padding(.horizontal, 16)
@@ -327,12 +351,13 @@ struct CardIslandBottom: View {
       VStack(alignment: .leading, spacing: 4) {
         CardLines(card: card, detailLines: 1)
         if !card.showsButtons {
-          CardProgress(card: card, accent: CardColors.yellow)
+          CardProgress(card: card, accent: CardColors.accent(.dark, card.state))
         }
       }
       .accessibilityElement(children: .combine)
       if #available(iOS 17.0, *), card.showsButtons {
-        CardButtons(card: card, accent: CardColors.yellow, onAccent: .black)
+        CardButtons(
+          card: card, accent: CardColors.accent(.dark, card.state), onAccent: CardColors.onAccent(.dark, card.state))
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)

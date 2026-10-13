@@ -149,9 +149,13 @@ Builds without a RevenueCat key use the test store (`FakeBilling`). It sells not
 release builds. The identifiers below must match `lib/services/billing/billing_config.dart`
 exactly, and the prices must match `lib/config/pricing.dart`.
 
-- [ ] **Owner decision on Tier C prices.** Egypt lifetime is EGP 2,499.99 (about $48),
-  while the other Tier C markets keep a lifetime of about $19.99. Confirm both before
-  setting store prices (see decisions.md, cloud-c-billing).
+- [x] **Egypt lifetime** is the founders price EGP 2,999.99 (owner, 12 Oct; in `pricing.dart`
+  13 Oct). After the 3-month founders window: about $69.99 and EGP 3,999.99. The other Tier C
+  markets keep a lifetime of about $19.99, and Tier B about $29.99, until decided.
+- [ ] **When both stores sell Pro, start the founders window:** build with
+  `--dart-define=FOUNDERS_OPENS=<that day, yyyy-mm-dd>` (the Pro screen then shows "Founders price
+  until …", and a lifetime bought inside it shows "Founder"). Three months later, raise the
+  lifetime price by hand in both stores (Play and App Store), never back down.
 - [ ] **Ship at least two Pro features first** (roadmap §5.3 item 4). Add them to
   `ProFeature.shipped` in `lib/config/pro_features.dart`. Until then a real store build
   sells nothing and offers no preview.
@@ -175,7 +179,7 @@ exactly, and the prices must match `lib/config/pricing.dart`.
   - the In-App Purchase capability on the Runner target in Xcode;
   - the Small Business Program.
 - [ ] **RevenueCat project** (free up to $2.5K monthly tracked revenue):
-  - add the Android app (`com.csen1114.workout_tracker`) with a Play service-account JSON
+  - add the Android app (`com.againgym.app`) with a Play service-account JSON
     that has the financial permissions;
   - add the iOS app with an App Store Connect in-app purchase key;
   - entitlement `pro`, attached to every product above;

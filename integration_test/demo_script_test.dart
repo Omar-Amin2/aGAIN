@@ -36,7 +36,7 @@ import 'package:workout_tracker/theme/layout.dart';
 import 'package:workout_tracker/widgets/adaptive.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/history_calendar.dart';
-import 'package:workout_tracker/widgets/main_drawer.dart';
+import 'package:workout_tracker/widgets/settings_button.dart';
 import 'package:workout_tracker/widgets/muscle_grid.dart';
 import 'package:workout_tracker/widgets/workout_bar.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
@@ -106,7 +106,7 @@ Future<void> _tab(String label) => _tap(find.descendant(
 /// The avatar that opens the drawer: at the rail's foot on a tablet, in
 /// Home's header on a phone.
 Future<void> _openDrawer() async {
-  final avatar = find.byTooltip('Open navigation menu');
+  final avatar = find.byTooltip('Settings');
   if (avatar.evaluate().isEmpty) {
     await _tab('Home');
     // Home's list may be scrolled past its header.
@@ -114,12 +114,26 @@ Future<void> _openDrawer() async {
         scrollable: find.descendant(of: find.byType(HomeScreen), matching: find.byType(Scrollable)).first);
   }
   await _tap(avatar);
-  await _waitFor(find.byType(MainDrawer));
+  await _waitFor(find.byType(SettingsScreen));
 }
 
+/// Where the side menu's places are now (owner, 13 Oct): Settings from
+/// the gear, Measures and Progress photos on Trends' body card, the guides
+/// and About in Settings › Help & about.
 Future<void> _drawerItem(String label) async {
-  await _openDrawer();
-  await _tap(find.descendant(of: find.byType(MainDrawer), matching: find.text(label)));
+  switch (label) {
+    case 'Settings':
+      await _openDrawer();
+    case 'Measures' || 'Progress photos':
+      await _tab('Trends');
+      final button = find.text(label == 'Measures' ? 'Measures' : 'Photos');
+      await _t.scrollUntilVisible(button, 300, scrollable: find.byType(Scrollable).last);
+      await _tap(button.last);
+    default:
+      await _openDrawer();
+      await _tap(find.text(SettingsGroup.help.title));
+      await _tap(find.text(label));
+  }
 }
 
 /// [a] and [b] are section titles side by side, on one line.
@@ -169,7 +183,7 @@ void main() {
         () async {
       if (_rail) {
         expect(find.byType(NavigationRail), findsOneWidget);
-        expect(find.descendant(of: find.byType(NavigationRail), matching: find.byType(MenuAvatarButton)),
+        expect(find.descendant(of: find.byType(NavigationRail), matching: find.byType(SettingsButton)),
             findsOneWidget);
       } else {
         expect(find.byType(GlassNavBar), findsOneWidget);

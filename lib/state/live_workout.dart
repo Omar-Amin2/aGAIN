@@ -98,12 +98,13 @@ class LiveWorkout {
     TrainingProfile? training,
     RestAlerts? alerts,
     LiveActivityService? liveActivities,
+    String Function()? themeId,
   })  : _layouts = layouts,
         _settings = settings,
         _training = training,
         _alerts = alerts,
         _cards = liveActivities,
-        _card = liveActivities == null ? null : WorkoutLiveActivity(liveActivities, settings: settings) {
+        _card = liveActivities == null ? null : WorkoutLiveActivity(liveActivities, settings: settings, themeId: themeId) {
     _history.addListener(_onHistory);
     // The unit is in the rest's "Next: …" too, and so are the level's
     // values for a row with nothing to go by.

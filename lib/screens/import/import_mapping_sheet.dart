@@ -64,7 +64,7 @@ class _ImportMappingSheetState extends State<ImportMappingSheet> {
     final spec = current is CreateExercise ? current.spec : widget.item.match.suggestion;
     _name = TextEditingController(text: spec.name);
     _group = MuscleGroups.all.contains(spec.muscleGroup) ? spec.muscleGroup : MuscleGroups.chest;
-    _equipment = EquipmentTypes.all.contains(spec.equipment) ? spec.equipment : tr('Other');
+    _equipment = EquipmentTypes.all.contains(spec.equipment) ? spec.equipment : 'Other';
     switch (current) {
       case UseExercise(:final exerciseId):
         _exerciseId = exerciseId;

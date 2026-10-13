@@ -14,12 +14,12 @@ void main() {
       expect(Pricing.listPrice(ProPlan.yearlyPrepaid, 'US'), isNull);
     });
 
-    test('Egypt / Tier C, with lifetime at EGP 2,499.99', () {
+    test('Egypt / Tier C, with lifetime at EGP 2,999.99', () {
       expect(Pricing.tierFor('EG'), PriceTier.c);
       expect(Pricing.listPrice(ProPlan.monthly, 'EG')!.format(), 'EGP 39.99');
       expect(Pricing.listPrice(ProPlan.yearly, 'EG')!.format(), 'EGP 299.99');
       expect(Pricing.listPrice(ProPlan.yearlyPrepaid, 'EG')!.format(), 'EGP 299.99');
-      expect(Pricing.listPrice(ProPlan.lifetime, 'EG')!.format(), 'EGP 2,499.99');
+      expect(Pricing.listPrice(ProPlan.lifetime, 'EG')!.format(), 'EGP 2,999.99');
     });
 
     test('Tier B as dollar equivalents', () {
@@ -35,7 +35,7 @@ void main() {
       expect(Pricing.tierFor(null), PriceTier.a);
       expect(Pricing.tierFor('XX'), PriceTier.a);
       expect(Pricing.tierFor('eg'), PriceTier.c);
-      expect(Pricing.listPrice(ProPlan.lifetime, 'eg')!.format(), 'EGP 2,499.99');
+      expect(Pricing.listPrice(ProPlan.lifetime, 'eg')!.format(), 'EGP 2,999.99');
     });
 
     test('prepaid is sold only in Egypt and India, at the yearly price', () {
@@ -52,14 +52,14 @@ void main() {
 
     test('formats dollars and pounds', () {
       expect(const Money('USD', 4999).format(), r'$49.99');
-      expect(const Money('EGP', 249999).format(), 'EGP 2,499.99');
+      expect(const Money('EGP', 299999).format(), 'EGP 2,999.99');
     });
   });
 
   test("the store's own price string always wins", () {
     expect(
-      Pricing.display(ProPlan.lifetime, storePrice: 'E£2,499.99', countryCode: 'EG'),
-      'E£2,499.99',
+      Pricing.display(ProPlan.lifetime, storePrice: 'E£2,999.99', countryCode: 'EG'),
+      'E£2,999.99',
     );
     expect(Pricing.display(ProPlan.yearly, storePrice: '  ', countryCode: 'EG'), 'EGP 299.99');
     expect(Pricing.display(ProPlan.yearly, countryCode: 'US'), r'$19.99');
@@ -89,6 +89,41 @@ void main() {
     test('the Play package name matches the Android application id', () {
       final gradle = File('android/app/build.gradle.kts').readAsStringSync();
       expect(gradle, contains('applicationId = "${BillingConfig.androidPackageName}"'));
+    });
+  });
+
+  group('founders window (owner, 12 Oct)', () {
+    tearDown(() => Founders.opensAt = null);
+
+    test('not open before Pro goes on sale: the founders lifetime is the list price', () {
+      Founders.opensAt = null;
+      expect(Founders.endsAt, isNull);
+      expect(Founders.openAt(DateTime(2027)), isFalse);
+      expect(Pricing.listPrice(ProPlan.lifetime, 'EG', at: DateTime(2027))!.format(), 'EGP 2,999.99');
+      expect(Pricing.listPrice(ProPlan.lifetime, 'US', at: DateTime(2027))!.format(), r'$49.99');
+    });
+
+    test('three months from the day both stores sell it, then lifetime rises for good', () {
+      Founders.opensAt = DateTime(2026, 11, 1);
+      expect(Founders.endsAt, DateTime(2027, 2, 1));
+      expect(Founders.openAt(DateTime(2026, 10, 31)), isFalse);
+      expect(Founders.openAt(DateTime(2026, 11, 1)), isTrue);
+      expect(Founders.openAt(DateTime(2027, 1, 31, 23)), isTrue);
+      expect(Founders.openAt(DateTime(2027, 2, 1)), isFalse);
+      final during = DateTime(2026, 12, 15), after = DateTime(2027, 2, 2);
+      expect(Pricing.listPrice(ProPlan.lifetime, 'EG', at: during)!.format(), 'EGP 2,999.99');
+      expect(Pricing.listPrice(ProPlan.lifetime, 'EG', at: after)!.format(), 'EGP 3,999.99');
+      expect(Pricing.listPrice(ProPlan.lifetime, 'US', at: after)!.format(), r'$69.99');
+      expect(Pricing.listPrice(ProPlan.lifetime, 'TR', at: after)!.format(), r'$29.99',
+          reason: 'tiers B and C keep theirs until the owner names new ones');
+      expect(Pricing.listPrice(ProPlan.yearly, 'EG', at: after)!.format(), 'EGP 299.99');
+    });
+
+    test('a lifetime bought inside the window makes a Founder', () {
+      Founders.opensAt = DateTime(2026, 11, 1);
+      expect(Founders.isFounder(DateTime(2026, 11, 20)), isTrue);
+      expect(Founders.isFounder(DateTime(2027, 3, 1)), isFalse);
+      expect(Founders.isFounder(null), isFalse);
     });
   });
 }

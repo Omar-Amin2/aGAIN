@@ -17,7 +17,8 @@ import 'package:workout_tracker/screens/onboarding/onboarding_question_page.dart
 import 'package:workout_tracker/screens/onboarding/plan_preview_page.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
 import 'package:workout_tracker/services/document_picker.dart';
-import 'package:workout_tracker/widgets/main_drawer.dart';
+import 'package:workout_tracker/screens/settings_screen.dart';
+import 'package:workout_tracker/widgets/help_links.dart';
 
 import '../support/harness.dart';
 import '../support/navigation.dart';
@@ -189,31 +190,30 @@ void main() {
     setUp(() {
       opened.clear();
       opens = true;
-      MainDrawer.openUrl = (u) async {
+      HelpLinks.openUrl = (u) async {
         opened.add(u);
         return opens;
       };
     });
     tearDown(() {
       AppInfo.debugFeedbackUrl = null;
-      MainDrawer.openUrl = (u) async => false;
+      HelpLinks.openUrl = (u) async => false;
     });
 
     testWidgets('no form in this build: no row, rather than one going nowhere', (tester) async {
       await pumpApp(tester);
-      await openDrawer(tester);
+      await openSettingsGroup(tester, SettingsGroup.help);
       expect(find.text('Send feedback'), findsNothing);
     });
 
-    testWidgets('opens the form in the browser and closes the drawer', (tester) async {
+    testWidgets('Settings › Help opens the form in the browser', (tester) async {
       AppInfo.debugFeedbackUrl = Uri.parse('https://forms.gle/feedback-test');
       await pumpApp(tester);
-      await openDrawer(tester);
+      await openSettingsGroup(tester, SettingsGroup.help);
       expect(find.text('What works, what doesn\'t, what\'s missing'), findsOneWidget);
       await tester.tap(find.text('Send feedback'));
       await tester.pumpAndSettle();
       expect(opened, [Uri.parse('https://forms.gle/feedback-test')]);
-      expect(find.byType(MainDrawer), findsNothing);
       expect(find.textContaining('Couldn\'t open the feedback form'), findsNothing);
     });
 
@@ -221,14 +221,13 @@ void main() {
       AppInfo.debugFeedbackUrl = Uri.parse('https://forms.gle/feedback-test');
       opens = false;
       await pumpApp(tester);
-      await openDrawer(tester);
+      await openSettingsGroup(tester, SettingsGroup.help);
       await tester.tap(find.text('Send feedback'));
       await tester.pumpAndSettle();
       expect(find.text('Couldn\'t open the feedback form. Check your connection and try again.'),
           findsOneWidget);
       // A launcher that throws says the same.
-      MainDrawer.openUrl = (u) async => throw StateError('no browser');
-      await openDrawer(tester);
+      HelpLinks.openUrl = (u) async => throw StateError('no browser');
       await tester.tap(find.text('Send feedback'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Couldn\'t open the feedback form'), findsOneWidget);

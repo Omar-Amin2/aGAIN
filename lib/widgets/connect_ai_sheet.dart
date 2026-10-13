@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
@@ -34,9 +37,39 @@ class _ConnectAiSheetState extends State<_ConnectAiSheet> {
   String? _error;
   bool _busy = false;
 
-  Future<void> _copy(String text, String said) async {
+  /// What was just copied ('address' or 'code'): its button shows a tick and
+  /// "Copied" for [_copiedFor]. A snackbar would sit behind the sheet.
+  String? _copied;
+  Timer? _copiedTimer;
+  static const _copiedFor = Duration(seconds: 2);
+
+  @override
+  void dispose() {
+    _copiedTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy(String what, String text, String said) async {
     await Clipboard.setData(ClipboardData(text: text));
-    if (mounted) showSnack(context, said);
+    if (!mounted) return;
+    HapticFeedback.lightImpact();
+    SemanticsService.sendAnnouncement(View.of(context), said, Directionality.of(context));
+    setState(() => _copied = what);
+    _copiedTimer?.cancel();
+    _copiedTimer = Timer(_copiedFor, () {
+      if (mounted) setState(() => _copied = null);
+    });
+  }
+
+  Widget _copyButton(String what, String tooltip, String text, String said) {
+    final p = context.palette;
+    final done = _copied == what;
+    return TextButton.icon(
+      onPressed: () => _copy(what, text, said),
+      icon: Icon(done ? Icons.check_rounded : Icons.copy_rounded, color: done ? p.successText : null),
+      label: Text(done ? tr('Copied') : tr('Copy'),
+          style: TextStyle(color: done ? p.successText : null), semanticsLabel: done ? said : tooltip),
+    );
   }
 
   Future<void> _getCode() async {
@@ -103,11 +136,7 @@ class _ConnectAiSheetState extends State<_ConnectAiSheet> {
                   child: SelectableText(McpConnect.serverUrl,
                       style: const TextStyle(fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()])),
                 ),
-                IconButton(
-                  tooltip: 'Copy the address',
-                  icon: const Icon(Icons.copy_rounded),
-                  onPressed: () => _copy(McpConnect.serverUrl, 'Address copied.'),
-                ),
+                _copyButton('address', tr('Copy the address'), McpConnect.serverUrl, tr('Address copied.')),
               ])),
               const SizedBox(height: AppSpacing.md),
               step(2, tr('When it opens {0}\'s page, get a code here and type it there.', [AppInfo.name])),
@@ -120,11 +149,7 @@ class _ConnectAiSheetState extends State<_ConnectAiSheet> {
                       child: Text(code.code, style: AppType.numeral(32, color: p.textPrimary)),
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'Copy the code',
-                    icon: const Icon(Icons.copy_rounded),
-                    onPressed: () => _copy(code.code, 'Code copied.'),
-                  ),
+                  _copyButton('code', tr('Copy the code'), code.code, tr('Code copied.')),
                 ])),
                 const SizedBox(height: 4),
                 Text(tr('Works once, for 10 minutes.'), style: TextStyle(fontSize: 13, color: p.textSecondary)),

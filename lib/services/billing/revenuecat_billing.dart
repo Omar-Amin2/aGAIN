@@ -192,6 +192,7 @@ class RevenueCatBilling implements Billing {
       productId: e.productIdentifier,
       plan: BillingConfig.planForProduct(e.productIdentifier, basePlan: e.productPlanIdentifier),
       managementUrl: info.managementURL,
+      purchasedAt: DateTime.tryParse(e.originalPurchaseDate),
     );
   }
 

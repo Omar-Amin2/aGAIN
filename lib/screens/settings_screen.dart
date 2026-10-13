@@ -6,11 +6,15 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../config/app_info.dart';
+import '../config/pro_features.dart';
 import '../db/repositories/profile_repository.dart';
 import '../models/body_measurement.dart';
+import '../models/experience_level.dart';
 import '../models/user_profile.dart';
 import '../services/prefill_policy.dart';
 import '../state/body_store.dart';
+import '../state/pro_controller.dart';
 import '../state/settings_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
@@ -22,38 +26,123 @@ import '../widgets/adaptive.dart';
 import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
+import '../widgets/effort_picker.dart';
+import '../widgets/help_links.dart';
 import '../widgets/cloud_settings_card.dart';
 import '../widgets/glass.dart';
 import '../widgets/health_settings.dart';
 import '../widgets/measurement_sheet.dart';
+import '../widgets/pro_gate.dart';
 import '../widgets/rest_timer_settings.dart';
 import '../widgets/week_start_setting.dart';
 import 'body_screen.dart';
+import 'pro_screen.dart';
 import 'data_settings.dart';
 import 'tips_screen.dart';
 import 'training_settings_screen.dart';
 import '../l10n/l10n.dart';
 
-/// Screen 10: your name, the optional backup and Pro, the rest timer
-/// ([RestTimerSettings]), appearance (light or dark, preset, background),
-/// units, week start, how sets are rated and pre-filled, the body (body
-/// weight, which opens Measures, and height), and
-/// Apple Health (opt-in, where the phone has it), and your data (export,
-/// import, backup files, Recently deleted, erase).
-/// The app needs no account: backup is a choice, made from here.
+/// Screen 10: Settings, as six groups (owner, 13 Oct: one long page was
+/// "cluttered and hard to reach things"). Each opens its own page:
+/// [SettingsGroup]. The app needs no account: backup is a choice, made
+/// from Account & backup.
 ///
-/// Each platform gets its own chrome: an [AppBar] on Android, a
-/// [CupertinoNavigationBar] on iOS. The body is the same.
+/// Each platform gets its own chrome ([SettingsPageScaffold]): an [AppBar]
+/// on Android, a [CupertinoNavigationBar] on iOS.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
+
+  /// Opens [group]'s page.
+  static Future<void> openGroup(BuildContext context, SettingsGroup group) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(
+        settings: RouteSettings(name: '/settings/${group.name}'),
+        builder: (_) => SettingsGroupScreen(group: group),
+      ));
+
+  @override
+  Widget build(BuildContext context) {
+    final name = context.select<SettingsController, String>((s) => s.displayName);
+    return SettingsPageScaffold(
+      title: tr('Settings'),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.xxl),
+        children: [
+          for (final group in SettingsGroup.values) ...[
+            _GroupRow(group: group, detail: group == SettingsGroup.account && name.isNotEmpty ? name : null),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Settings' groups, in the order the hub lists them.
+enum SettingsGroup {
+  account('Account & backup', 'Your name, backup and Pro', Icons.person_outline_rounded),
+  workout('Workout', 'Training, rest timer, units, pre-fill', Icons.fitness_center_rounded),
+  appearance('Appearance', 'Mode, theme, background, language', Icons.palette_outlined),
+  body('Body & health', 'Height, body weight, Apple Health', Icons.monitor_weight_outlined),
+  data('Your data', 'Export, import, backups, Recently deleted', Icons.folder_outlined),
+  help('Help & about', 'Tips, the effort guide, feedback', Icons.help_outline_rounded);
+
+  const SettingsGroup(this._title, this._summary, this.icon);
+  final String _title;
+  final String _summary;
+  final IconData icon;
+
+  String get title => tr(_title);
+  String get summary => tr(_summary);
+}
+
+class _GroupRow extends StatelessWidget {
+  const _GroupRow({required this.group, this.detail});
+  final SettingsGroup group;
+
+  /// In place of the summary (the lifter's name on Account).
+  final String? detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return GlassPanel(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+      onTap: () => SettingsScreen.openGroup(context, group),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          children: [
+            Icon(group.icon, color: p.accentText),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(group.title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                  Text(detail ?? group.summary, style: context.secondaryText),
+                ],
+              ),
+            ),
+            ExcludeSemantics(child: Icon(Icons.chevron_right_rounded, color: p.textSecondary)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A Settings page's chrome: an [AppBar] on Android, a translucent
+/// [CupertinoNavigationBar] on iOS; the body is the same.
+class SettingsPageScaffold extends StatelessWidget {
+  const SettingsPageScaffold({super.key, required this.title, required this.child});
+  final String title;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
     if (!AppPlatform.isIOS) {
-      return GlassScaffold(
-        appBar: AppBar(title: Text(tr('Settings'))),
-        body: const _SettingsBody(),
-      );
+      return GlassScaffold(appBar: AppBar(title: Text(title)), body: child);
     }
     final p = context.palette;
     return CupertinoPageScaffold(
@@ -62,211 +151,243 @@ class SettingsScreen extends StatelessWidget {
         // One node: the SDK's back button puts its label on a child of the
         // node that takes the tap.
         leading: const MergeSemantics(child: CupertinoNavigationBarBackButton()),
-        middle: Text(tr('Settings')),
+        // No hero flight between Settings' pages: the flying bar's back
+        // button has no route under it (MaterialPageRoute, not Cupertino's).
+        transitionBetweenRoutes: false,
+        middle: Text(title),
         // Translucent, so the bar blurs the backdrop behind it like glass.
         backgroundColor: p.base.withValues(alpha: 0.7),
         border: Border(bottom: BorderSide(color: p.glassBorder, width: 0.5)),
       ),
       // CupertinoPageScaffold provides no Material, which list tiles and
       // text fields paint on, and no Scaffold for SnackBars to appear in.
-      child: const GlassScaffold(body: _SettingsBody()),
+      child: GlassScaffold(body: child),
     );
   }
 }
 
-class _SettingsBody extends StatelessWidget {
-  const _SettingsBody();
+/// One group's page.
+class SettingsGroupScreen extends StatelessWidget {
+  const SettingsGroupScreen({super.key, required this.group});
+  final SettingsGroup group;
+
+  @override
+  Widget build(BuildContext context) => SettingsPageScaffold(
+        title: group.title,
+        child: ListView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.xxl),
+          children: switch (group) {
+            SettingsGroup.account => [
+                const _NameCard(),
+                // Optional, and only when the lifter asks: no account is
+                // needed anywhere, and Pro never comes up by itself here.
+                SectionLabel(tr('Backup and Pro')),
+                const CloudSettingsCard(),
+              ],
+            SettingsGroup.workout => [
+                // Level, equipment, gyms, steps and the level switches.
+                const TrainingSettingsEntry(),
+                // Rest between sets: the switch, the times, the alert and
+                // what the phone allows it (roadmap §3.12).
+                SectionLabel(tr('Rest timer')),
+                const RestTimerSettings(),
+                SectionLabel(tr('Logging')),
+                const _LoggingCard(),
+              ],
+            SettingsGroup.appearance => [const _AppearanceCard(), SectionLabel(tr('Language')), const _LanguageCard()],
+            SettingsGroup.body => const [
+                _BodyProfileCard(),
+                // Opt-in, and only where the phone has a health store.
+                HealthSettingsSection(),
+              ],
+            // Files on this phone: export, import, backup to a file,
+            // Recently deleted and the erase. Never paywalled.
+            SettingsGroup.data => const [DataSettingsSection()],
+            SettingsGroup.help => const [_HelpCard()],
+          },
+        ),
+      );
+}
+
+/// Light or dark, the theme (and Pro's looks once on sale), the background.
+class _AppearanceCard extends StatelessWidget {
+  const _AppearanceCard();
 
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsController>();
     final brightness = Theme.of(context).brightness;
-    return ListView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.only(top: AppSpacing.sm, bottom: AppSpacing.xxl),
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-          child: AdaptiveSplit(
-            breakpoint: 820,
-            start: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const _NameCard(),
-                const SizedBox(height: AppSpacing.md),
-                // Level, equipment, steps and the six level switches.
-                const TrainingSettingsEntry(),
-
-                // Optional, and only when the lifter asks: no account is
-                // needed anywhere, and Pro never comes up by itself here.
-                SectionLabel(tr('Backup and Pro')),
-                const CloudSettingsCard(),
-
-                // Rest between sets: the switch, the times, the alert and
-                // what the phone allows it (roadmap §3.12).
-                SectionLabel(tr('Rest timer')),
-                const RestTimerSettings(),
-
-                SectionLabel(tr('Appearance')),
-                GlassPanel(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        tr('Mode'),
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      GlassSegmented<ThemeMode>(
-                        values: const [ThemeMode.system, ThemeMode.light, ThemeMode.dark],
-                        selected: settings.themeMode,
-                        labelOf: (m) => switch (m) {
-                          ThemeMode.system => tr('System'),
-                          ThemeMode.light => tr('Light'),
-                          ThemeMode.dark => tr('Dark'),
-                        },
-                        iconOf: (m) => switch (m) {
-                          ThemeMode.system => AppIcons.systemMode,
-                          ThemeMode.light => AppIcons.lightMode,
-                          ThemeMode.dark => AppIcons.darkMode,
-                        },
-                        onChanged: settings.setThemeMode,
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      Text(
-                        tr('Theme'),
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      Row(
-                        children: [
-                          for (final preset in AppPalettes.all) ...[
-                            Expanded(
-                              child: _ThemeSwatch(
-                                // As it looks in the mode on screen now.
-                                palette: AppPalettes.resolve(preset.id, brightness),
-                                selected: preset.id == settings.palette.id,
-                                onTap: () => settings.setPalette(preset),
-                              ),
-                            ),
-                            if (preset != AppPalettes.all.last)
-                              const SizedBox(width: AppSpacing.sm),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      Text(
-                        tr('Background'),
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      SizedBox(
-                        // Swatch, gap and a label line, which grows with
-                        // the text size (up to 200%).
-                        height: math.max(
-                            136, 104 + 6 + MediaQuery.textScalerOf(context).scale(12.5 * 1.6)),
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: BackdropStyle.values.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(width: AppSpacing.sm),
-                          itemBuilder: (_, i) {
-                            final style = BackdropStyle.values[i];
-                            return _BackdropSwatch(
-                              style: style,
-                              selected: style == settings.backdrop,
-                              onTap: () => settings.setBackdrop(style),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
+    final pro = context.watch<ProController>();
+    // The look on screen: a Pro one only with Pro (AppPalettes.forPro).
+    final shownTheme = AppPalettes.forPro(settings.palette.id, hasPro: pro.isPro);
+    return GlassPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            tr('Mode'),
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          GlassSegmented<ThemeMode>(
+            values: const [ThemeMode.system, ThemeMode.light, ThemeMode.dark],
+            selected: settings.themeMode,
+            labelOf: (m) => switch (m) {
+              ThemeMode.system => tr('System'),
+              ThemeMode.light => tr('Light'),
+              ThemeMode.dark => tr('Dark'),
+            },
+            iconOf: (m) => switch (m) {
+              ThemeMode.system => AppIcons.systemMode,
+              ThemeMode.light => AppIcons.lightMode,
+              ThemeMode.dark => AppIcons.darkMode,
+            },
+            onChanged: settings.setThemeMode,
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Text(
+            tr('Theme'),
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: [
+              for (final preset in AppPalettes.all) ...[
+                Expanded(
+                  child: _ThemeSwatch(
+                    // As it looks in the mode on screen now.
+                    palette: AppPalettes.resolve(preset.id, brightness),
+                    selected: preset.id == shownTheme,
+                    onTap: () => settings.setPalette(preset),
                   ),
                 ),
+                if (preset != AppPalettes.all.last)
+                  const SizedBox(width: AppSpacing.sm),
+              ],
+            ],
+          ),
+          // Pro's looks, once Pro is on sale (nothing to show a
+          // dead end for before). Without Pro, a tap opens Pro.
+          if (pro.salesOpen) ...[
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              children: [
+                Text(tr('Pro looks'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                const SizedBox(width: AppSpacing.sm),
+                const ProBadge(),
               ],
             ),
-            end: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            const SizedBox(height: AppSpacing.md),
+            Row(
               children: [
-                SectionLabel(tr('Preferences')),
-                GlassPanel(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        tr('Language'),
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      GlassSegmented<AppLanguage>(
-                        values: AppLanguage.values,
-                        selected: settings.language,
-                        // Each language in its own words, so it can be found
-                        // from either.
-                        labelOf: (l) => switch (l) {
-                          AppLanguage.system => tr('Phone'),
-                          AppLanguage.english => tr('English'),
-                          AppLanguage.arabic => 'العربية',
-                        },
-                        onChanged: settings.setLanguage,
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      Text(
-                        tr('Weight units'),
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      GlassSegmented<WeightUnit>(
-                        values: WeightUnit.values,
-                        selected: settings.unit,
-                        labelOf: (u) => u == WeightUnit.kg
-                            ? tr('Kilograms (kg)')
-                            : tr('Pounds (lb)'),
-                        onChanged: settings.setUnit,
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      const WeekStartSetting(),
-                      // "Rate each set" is in Training (above), with its
-                      // level default, its reset and its count: one place
-                      // for it in Settings (owner feedback, UX round 2).
-                      const SizedBox(height: AppSpacing.lg),
-                      Text(
-                        tr('Pre-fill sets from'),
-                        style: TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        tr('What a routine\'s sets start at: your last workout, or its targets.'),
-                        style: TextStyle(fontSize: 13),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      GlassSegmented<PrefillFrom>(
-                        values: PrefillFrom.values,
-                        selected: settings.prefillFrom,
-                        labelOf: prefillFromLabel,
-                        onChanged: settings.setPrefillFrom,
-                      ),
-                    ],
+                for (final preset in AppPalettes.pro) ...[
+                  Expanded(
+                    child: _ThemeSwatch(
+                      palette: AppPalettes.resolve(preset.id, brightness),
+                      selected: preset.id == shownTheme,
+                      onTap: () => pro.isPro
+                          ? settings.setPalette(preset)
+                          : ProScreen.push(context, feature: ProFeature.themes),
+                    ),
                   ),
-                ),
-                SectionLabel(tr('Body profile')),
-                const _BodyProfileCard(),
-
-                // Opt-in, and only where the phone has a health store.
-                const HealthSettingsSection(),
-
-                // Where the gestures Hevy and Strong hide are (owner, 11 Oct).
-                SectionLabel(tr('Help')),
-                const _TipsRow(),
-
-                // Files on this phone: export, import, backup to a file,
-                // Recently deleted and the erase. Never paywalled.
-                const DataSettingsSection(),
+                  const SizedBox(width: AppSpacing.sm),
+                ],
+                // The free row's third column, so swatches line up.
+                const Spacer(),
               ],
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            tr('Background'),
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          SizedBox(
+            // Swatch, gap and a label line, which grows with
+            // the text size (up to 200%).
+            height: math.max(
+                136, 104 + 6 + MediaQuery.textScalerOf(context).scale(12.5 * 1.6)),
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: BackdropStyle.values.length,
+              separatorBuilder: (_, _) =>
+                  const SizedBox(width: AppSpacing.sm),
+              itemBuilder: (_, i) {
+                final style = BackdropStyle.values[i];
+                return _BackdropSwatch(
+                  style: style,
+                  selected: style == settings.backdrop,
+                  onTap: () => settings.setBackdrop(style),
+                );
+              },
             ),
           ),
-        ),
-      ],
+        ],
+      ),
+    );
+  }
+}
+
+class _LanguageCard extends StatelessWidget {
+  const _LanguageCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = context.watch<SettingsController>();
+    return GlassPanel(
+      child: GlassSegmented<AppLanguage>(
+        values: AppLanguage.values,
+        selected: settings.language,
+        // Each language in its own words, so it can be found from either.
+        labelOf: (l) => switch (l) {
+          AppLanguage.system => tr('Phone'),
+          AppLanguage.english => tr('English'),
+          AppLanguage.arabic => 'العربية',
+        },
+        onChanged: settings.setLanguage,
+      ),
+    );
+  }
+}
+
+/// Weight units, the week's first day, and what sets pre-fill from. "Rate
+/// each set" is in Training, with its level default (owner, UX round 2).
+class _LoggingCard extends StatelessWidget {
+  const _LoggingCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = context.watch<SettingsController>();
+    return GlassPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(tr('Weight units'), style: const TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: AppSpacing.sm),
+          GlassSegmented<WeightUnit>(
+            values: WeightUnit.values,
+            selected: settings.unit,
+            labelOf: (u) => u == WeightUnit.kg ? tr('Kilograms (kg)') : tr('Pounds (lb)'),
+            onChanged: settings.setUnit,
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          const WeekStartSetting(),
+          const SizedBox(height: AppSpacing.lg),
+          Text(tr('Pre-fill sets from'), style: const TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 2),
+          Text(tr('What a routine\'s sets start at: your last workout, or its targets.'),
+              style: const TextStyle(fontSize: 13)),
+          const SizedBox(height: AppSpacing.sm),
+          GlassSegmented<PrefillFrom>(
+            values: PrefillFrom.values,
+            selected: settings.prefillFrom,
+            labelOf: prefillFromLabel,
+            onChanged: settings.setPrefillFrom,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -612,23 +733,48 @@ class _BackdropSwatch extends StatelessWidget {
 }
 
 /// Settings' "Tips & gestures": opens the list of first-time tips.
-class _TipsRow extends StatelessWidget {
-  const _TipsRow();
+/// Help & about: the tips, the effort guide (in the scale sets are rated
+/// in, RPE when off), the credits and licences, and the feedback form.
+class _HelpCard extends StatelessWidget {
+  const _HelpCard();
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final chosen = context.select<SettingsController, EffortScale>((s) => s.effortScale);
+    final scale = chosen == EffortScale.off ? EffortScale.rpe : chosen;
+    Widget row(IconData icon, String title, String? subtitle, VoidCallback onTap) => ListTile(
+          minTileHeight: 56,
+          leading: Icon(icon, color: p.accentText),
+          title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+          subtitle: subtitle == null ? null : Text(subtitle, style: context.secondaryText),
+          trailing: Icon(Icons.chevron_right_rounded, color: p.textSecondary),
+          onTap: onTap,
+        );
     return GlassPanel(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
       child: Material(
         type: MaterialType.transparency,
-        child: ListTile(
-          minTileHeight: 56,
-          leading: Icon(Icons.lightbulb_outline_rounded, color: p.accentText),
-          title: Text(tr('Tips & gestures'), style: TextStyle(fontWeight: FontWeight.w600)),
-          subtitle: Text(tr('Swipes, taps and menus that are easy to miss'), style: context.secondaryText),
-          trailing: Icon(Icons.chevron_right_rounded, color: p.textSecondary),
-          onTap: () => openTipsScreen(context),
+        child: Column(
+          children: [
+            row(Icons.lightbulb_outline_rounded, tr('Tips & gestures'),
+                tr('Swipes, taps and menus that are easy to miss'), () => openTipsScreen(context)),
+            row(
+              AppIcons.effortGuide,
+              switch (scale) {
+                EffortScale.rir => tr('RIR guide'),
+                EffortScale.simple => tr('Effort guide'),
+                _ => tr('RPE guide'),
+              },
+              tr('What each rating means'),
+              () => showEffortGuide(context, scale),
+            ),
+            if (AppInfo.feedbackUrl case final url?)
+              row(AppIcons.feedback, tr('Send feedback'), tr('What works, what doesn\'t, what\'s missing'),
+                  () => HelpLinks.sendFeedback(ScaffoldMessenger.of(context), url)),
+            row(AppIcons.about, tr('About & licences'), tr('Credits and open-source licences'),
+                () => HelpLinks.showAbout(context)),
+          ],
         ),
       ),
     );

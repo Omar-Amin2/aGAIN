@@ -59,11 +59,11 @@ Future<void> _seedWorkout(Database db, {int sets = 2, bool custom = false}) asyn
   }
 }
 
-/// Avatar, then the drawer's Settings (`support/navigation.dart`).
-Future<void> _openSettings(WidgetTester tester) => openSettings(tester);
+/// Settings › Your data (`support/navigation.dart`).
+Future<void> _openSettings(WidgetTester tester) => openSettingsGroup(tester, SettingsGroup.data);
 
 Future<void> _tapRow(WidgetTester tester, String text) async {
-  await tester.ensureVisible(find.text(text));
+  await revealInSettings(tester, find.text(text));
   await tester.pumpAndSettle();
   await tester.tap(find.text(text));
   await tester.pumpAndSettle();
@@ -169,12 +169,13 @@ void main() {
 
     testWidgets('Settings\' name and body profile fields', (tester) async {
       await pumpApp(tester, size: const Size(1024, 768));
-      await _openSettings(tester);
-      for (final label in ['Your name', 'Height (cm)']) {
+      for (final (group, label) in [(SettingsGroup.account, 'Your name'), (SettingsGroup.body, 'Height (cm)')]) {
+        await openSettingsGroup(tester, group);
         final field = find.widgetWithText(TextField, label);
         await tester.ensureVisible(field);
         await tester.pumpAndSettle();
         expect(tester.getSize(field).width, lessThanOrEqualTo(kFormMaxWidth), reason: label);
+        if (group == SettingsGroup.account) await leaveSettings(tester);
       }
       // The Save button sits with its fields, not across the card.
       final save = find.widgetWithText(PrimaryButton, 'Save profile');
@@ -388,7 +389,7 @@ void main() {
       await tester.pump();
       expect(erase().onPressed, isNotNull, reason: 'any case, spaces trimmed');
       await tester.tap(find.text('Erase everything'));
-      await _pumpUntil(tester, () => find.byType(SettingsScreen).evaluate().isEmpty);
+      await _pumpUntil(tester, () => find.byType(SettingsGroupScreen, skipOffstage: false).evaluate().isEmpty);
       await tester.pumpAndSettle();
 
       expect(find.byType(WelcomeScreen), findsOneWidget);
@@ -434,7 +435,7 @@ void main() {
       await tester.enterText(find.byType(TextField).last, 'ERASE');
       await tester.pump();
       await tester.tap(find.text('Erase everything'));
-      await _pumpUntil(tester, () => find.byType(SettingsScreen).evaluate().isEmpty);
+      await _pumpUntil(tester, () => find.byType(SettingsGroupScreen, skipOffstage: false).evaluate().isEmpty);
       await tester.pumpAndSettle();
 
       expect(find.byType(WelcomeScreen), findsOneWidget);
@@ -465,7 +466,7 @@ void main() {
       await tester.enterText(find.byType(TextField).last, 'ERASE');
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(find.byType(SettingsGroupScreen, skipOffstage: false), findsOneWidget);
       expect(app.history.sessions, hasLength(1));
       expect(app.prefs.getKeys(), isNotEmpty);
     });
@@ -663,7 +664,7 @@ void main() {
 
   testWidgets('Week starts on saves the day', (tester) async {
     final app = await pumpApp(tester);
-    await _openSettings(tester);
+    await openSettingsGroup(tester, SettingsGroup.workout);
     await _tapRow(tester, 'Saturday');
     expect(app.settings.weekStart, DateTime.saturday);
     expect(app.prefs.getInt('settings.weekStart'), DateTime.saturday);
@@ -680,9 +681,11 @@ void main() {
       await _seedWorkout(db);
       await db.update('workout_sessions', {'deleted_at': DateTime.now().millisecondsSinceEpoch});
     });
+    await openSettingsGroup(tester, SettingsGroup.workout);
+    await revealInSettings(tester, find.text('Week starts on'));
+    await leaveSettings(tester);
     await _openSettings(tester);
-    for (final row in ['Week starts on', 'Export workouts (CSV)', 'Recently deleted',
-      'Erase all data on this phone']) {
+    for (final row in ['Export workouts (CSV)', 'Recently deleted', 'Erase all data on this phone']) {
       await tester.ensureVisible(find.text(row));
       await tester.pumpAndSettle();
     }

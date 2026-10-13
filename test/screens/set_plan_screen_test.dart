@@ -3,6 +3,7 @@
 // and Settings' opt-in to Apple Health with the workout it saves on Finish.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/data/starter_programs.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
@@ -139,7 +140,7 @@ void main() {
     testWidgets('Settings shows the switch only where Health is; on asks the system', (tester) async {
       final health = FakeHealthExporter();
       final app = await pumpApp(tester, health: health);
-      await openSettings(tester);
+      await openSettingsGroup(tester, SettingsGroup.body);
       final row = find.text('Save workouts to Apple Health');
       await tester.ensureVisible(row);
       await tester.pumpAndSettle();
@@ -154,7 +155,7 @@ void main() {
 
     testWidgets('a refusal leaves it off and says where to allow it', (tester) async {
       final app = await pumpApp(tester, health: FakeHealthExporter(grants: false));
-      await openSettings(tester);
+      await openSettingsGroup(tester, SettingsGroup.body);
       final row = find.text('Save workouts to Apple Health');
       await tester.ensureVisible(row);
       await tester.pumpAndSettle();
@@ -166,7 +167,7 @@ void main() {
 
     testWidgets('no Health on this phone, or none in this build: no row', (tester) async {
       await pumpApp(tester, health: FakeHealthExporter(available: false));
-      await openSettings(tester);
+      await openSettingsGroup(tester, SettingsGroup.body);
       expect(find.text('Save workouts to Apple Health'), findsNothing);
       expect(find.text('Apple Health'), findsNothing);
     });

@@ -9,6 +9,7 @@ import 'l10n/l10n.dart';
 import 'screens/main_shell.dart';
 import 'screens/onboarding/onboarding_frame.dart';
 import 'screens/welcome_screen.dart';
+import 'state/pro_controller.dart';
 import 'state/settings_controller.dart';
 import 'state/training_profile.dart';
 import 'theme/app_palette.dart';
@@ -29,7 +30,11 @@ class WorkoutTrackerApp extends StatelessWidget {
   Widget build(BuildContext context) {
     // Only what the theme is built from: typing a name in Settings mustn't
     // rebuild the whole app.
-    final presetId = context.select<SettingsController, String>((s) => s.palette.id);
+    // A Pro look shows with Pro; without it, Competition, and the choice is
+    // kept for when Pro comes back (roadmap §5.1, "When Pro ends").
+    final hasPro = context.select<ProController, bool>((p) => p.isPro);
+    final presetId = AppPalettes.forPro(
+        context.select<SettingsController, String>((s) => s.palette.id), hasPro: hasPro);
     final backdrop = context.select<SettingsController, BackdropStyle>((s) => s.backdrop);
     final themeMode = context.select<SettingsController, ThemeMode>((s) => s.themeMode);
     // Its key is the language: switching it builds every screen again, so

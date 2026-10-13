@@ -846,7 +846,6 @@ class _SetRecords extends StatelessWidget {
     return GlassPanel(
       padding: EdgeInsets.zero,
       radius: AppRadii.md,
-      shadow: false,
       child: Material(
         type: MaterialType.transparency,
         child: ExpansionTile(

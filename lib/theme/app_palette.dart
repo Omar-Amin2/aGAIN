@@ -123,13 +123,21 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// where the yellow is 1.6:1.
   Color get selectionEdge => brightness == Brightness.dark ? accent : accentText;
 
-  /// Soft outer shadow under glass panels, and the stronger one under the
-  /// floating tab bar and rail. On chalk the dark palettes' black would
-  /// read as a grey slab, so it is fainter there.
-  Color get shadow =>
-      brightness == Brightness.dark ? const Color(0x40000000) : const Color(0x1A000000);
+  /// The faint light along the top of a glass panel, its depth (no shadow
+  /// under it). On chalk the fill is near white already, so it is brighter.
+  Color get sheen =>
+      brightness == Brightness.dark ? const Color(0x12FFFFFF) : const Color(0x99FFFFFF);
+
+  /// The halo around what floats over the page (the tab bar and rail, the
+  /// workout bar), close to it rather than a box under it. On chalk the
+  /// dark palettes' black would read as a grey slab, so it is fainter there.
   Color get barShadow =>
-      brightness == Brightness.dark ? const Color(0x66000000) : const Color(0x26000000);
+      brightness == Brightness.dark ? const Color(0x59000000) : const Color(0x1F000000);
+
+  /// [barShadow] as the floating bars draw it: all around, hugging the edge.
+  List<BoxShadow> get floatShadow => [
+        BoxShadow(color: barShadow, blurRadius: 14, offset: const Offset(0, 3), blurStyle: BlurStyle.outer),
+      ];
 
   /// A muscle group's plate color for tags, chart bars and thumbnail rims.
   /// The white 5 kg plate vanishes on chalk, so light palettes use steel
@@ -324,8 +332,65 @@ class AppPalettes {
 
   static const all = [competition, bluePlate, garage];
 
+  /// Pro's extra looks (ProFeature.themes): a 10 kg green plate, and black
+  /// iron with a white plate. Shown once Pro is on sale; without Pro the app
+  /// keeps the lifter's choice and shows Competition ([forPro]).
+  static const greenPlate = AppPalette(
+    id: 'green',
+    name: 'Green plate',
+    brightness: Brightness.dark,
+    base: Color(0xFF18201B),
+    texture: Color.fromRGBO(235, 255, 242, 0.09),
+    glassFill: Color.fromRGBO(235, 255, 242, 0.07),
+    glassFillStrong: Color.fromRGBO(235, 255, 242, 0.14),
+    glassBorder: Color.fromRGBO(235, 255, 242, 0.14),
+    controlBorder: _controlBorder,
+    // PlateColors.green darkened until white text on it is 5:1.
+    primary: Color(0xFF1F7A45),
+    onPrimary: Colors.white,
+    accent: PlateColors.yellow,
+    accentText: PlateColors.yellow,
+    successText: _greenText,
+    textPrimary: _text,
+    textSecondary: _textSecondary,
+    textTertiary: _textTertiary,
+    textDisabled: _textDisabled,
+    dangerText: _dangerText,
+  );
+
+  static const blackIron = AppPalette(
+    id: 'iron',
+    name: 'Black iron',
+    brightness: Brightness.dark,
+    base: Color(0xFF121315),
+    texture: Color.fromRGBO(255, 255, 255, 0.08),
+    glassFill: Color.fromRGBO(255, 255, 255, 0.06),
+    glassFillStrong: Color.fromRGBO(255, 255, 255, 0.13),
+    glassBorder: Color.fromRGBO(255, 255, 255, 0.13),
+    controlBorder: _controlBorder,
+    primary: PlateColors.white,
+    onPrimary: Color(0xFF17191C),
+    accent: PlateColors.yellow,
+    accentText: PlateColors.yellow,
+    successText: _greenText,
+    textPrimary: _text,
+    textSecondary: _textSecondary,
+    textTertiary: _textTertiary,
+    textDisabled: _textDisabled,
+    dangerText: _dangerText,
+  );
+
+  static const pro = [greenPlate, blackIron];
+
+  /// Whether [id] is one of Pro's looks.
+  static bool isPro(String? id) => pro.any((p) => p.id == id);
+
+  /// The preset to show for the chosen [id]: a Pro look only with Pro, else
+  /// Competition; the choice itself is kept for when Pro comes back.
+  static String forPro(String id, {required bool hasPro}) => isPro(id) && !hasPro ? competition.id : id;
+
   static AppPalette byId(String? id) =>
-      all.firstWhere((p) => p.id == id, orElse: () => competition);
+      [...all, ...pro].firstWhere((p) => p.id == id, orElse: () => competition);
 
   // Chalk: the light palette (`ux.md` §3). Every preset keeps its plate
   // colors; surfaces and text are shared. Ratios are checked by
@@ -444,9 +509,55 @@ class AppPalettes {
 
   static const chalk = [competitionChalk, bluePlateChalk, garageChalk];
 
+  static const greenPlateChalk = AppPalette(
+    id: 'green',
+    name: 'Green plate',
+    brightness: Brightness.light,
+    base: _chalk,
+    texture: _chalkTexture,
+    glassFill: _chalkFill,
+    glassFillStrong: _chalkFillStrong,
+    glassBorder: _chalkBorder,
+    controlBorder: _chalkControlBorder,
+    primary: Color(0xFF1B6E3E),
+    onPrimary: Colors.white,
+    accent: PlateColors.yellow,
+    accentText: _goldText,
+    successText: _chalkGreenText,
+    textPrimary: _ink,
+    textSecondary: _inkSecondary,
+    textTertiary: _inkTertiary,
+    textDisabled: _inkDisabled,
+    dangerText: _chalkDanger,
+  );
+
+  static const blackIronChalk = AppPalette(
+    id: 'iron',
+    name: 'Black iron',
+    brightness: Brightness.light,
+    base: _chalk,
+    texture: _chalkTexture,
+    glassFill: _chalkFill,
+    glassFillStrong: _chalkFillStrong,
+    glassBorder: _chalkBorder,
+    controlBorder: _chalkControlBorder,
+    primary: PlateColors.rubber,
+    onPrimary: Colors.white,
+    accent: PlateColors.yellow,
+    accentText: _goldText,
+    successText: _chalkGreenText,
+    textPrimary: _ink,
+    textSecondary: _inkSecondary,
+    textTertiary: _inkTertiary,
+    textDisabled: _inkDisabled,
+    dangerText: _chalkDanger,
+  );
+
+  static const proChalk = [greenPlateChalk, blackIronChalk];
+
   /// The preset [id] (Competition when unknown) in [brightness].
   static AppPalette resolve(String? id, Brightness brightness) {
-    final presets = brightness == Brightness.dark ? all : chalk;
+    final presets = brightness == Brightness.dark ? [...all, ...pro] : [...chalk, ...proChalk];
     return presets.firstWhere((p) => p.id == id, orElse: () => presets.first);
   }
 }

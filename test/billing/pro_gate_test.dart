@@ -233,6 +233,9 @@ void main() {
           .listSync(recursive: true)
           .whereType<File>()
           .where((f) => f.path.endsWith('.dart') && forbidden.hasMatch(f.path))
+          // Progress photos moved to Pro before launch (owner, 12 Oct): once Pro
+          // is on sale, Add photos opens Pro there; the photos taken stay free.
+          .where((f) => !f.path.endsWith('progress_photos_screen.dart'))
           .toList();
       final names = files.map((f) => f.uri.pathSegments.last).toSet();
       expect(
@@ -246,7 +249,7 @@ void main() {
           'backup_screen.dart',
           'recently_deleted_screen.dart',
           'workout_import_screen.dart',
-          'progress_photos_screen.dart',
+          'progress_photo_compare_screen.dart',
         ]),
       );
       final upsell = RegExp(

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/screens/training_settings_screen.dart';
+import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
@@ -176,14 +178,16 @@ void main() {
 
   testWidgets('Settings chooses the scale, in one place: Training', (tester) async {
     final app = await pumpApp(tester);
-    // P2's shell: Settings is in the drawer.
-    await openSettings(tester);
+    // Settings › Workout (owner, 13 Oct: Settings in groups).
+    await openSettingsGroup(tester, SettingsGroup.workout);
     expect(app.settings.effortScale, EffortScale.rpe, reason: 'RPE until chosen');
     // UX round 2 (one home per action): "Rate each set" is in Training,
     // with its level default, not in Preferences too, where P3 had it and
     // P5 had added Training's beside it. Pre-fill stays in Preferences.
     expect(find.text('Rate each set'), findsNothing);
+    await revealInSettings(tester, find.text('Pre-fill sets from'));
     expect(find.text('Pre-fill sets from'), findsOneWidget);
+    await revealInSettings(tester, find.byType(TrainingSettingsEntry), delta: -200);
     // The Training entry says it holds it.
     final semantics = tester.ensureSemantics();
     expect(tester.getSemantics(find.bySemanticsLabel(RegExp(r'^Training, '))).hint,

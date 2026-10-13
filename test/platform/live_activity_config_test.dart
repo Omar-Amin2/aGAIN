@@ -116,7 +116,8 @@ void main() {
     for (final method in ['supported', 'enabled', 'start', 'update', 'end', 'running', 'takeLink', 'openSettings']) {
       expect(channel, contains('"$method"'), reason: method);
     }
-    final card = WorkoutCard(sessionId: 's', workout: 'w', headline: 'h', clockStart: DateTime(2026));
+    final card = WorkoutCard(
+        sessionId: 's', workout: 'w', headline: 'h', clockStart: DateTime(2026), colors: WorkoutCardColors.of('blue'));
     final swiftKeys = {for (final m in RegExp(r'map\["(\w+)"\]').allMatches(channel)) m.group(1)!};
     expect(swiftKeys, card.stateMap().keys.toSet(), reason: 'every field Dart sends is read, and only those');
     for (final key in card.stateMap().keys) {

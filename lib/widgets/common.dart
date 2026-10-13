@@ -217,7 +217,6 @@ class GlassSegmented<T> extends StatelessWidget {
     final onChanged = this.onChanged;
     return GlassPanel(
       radius: AppRadii.md,
-      shadow: false,
       // The segments' own tap padding makes the 4 dp above and below.
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: SegmentedButton<T>(

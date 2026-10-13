@@ -13106,3 +13106,84 @@ out as routines once Pro is on sale. Tests: `test/screens/program_share_test.dar
   program editor, an exercise, Pro, the free promise and a live workout in Arabic at 390 and 360 dp,
   and fails on any English word left (outside names) or any overflow. `catalog_test.dart` fails on a
   `tr('…')` literal or counted noun without Arabic.
+
+## Pro prices in the app, and sales only with a real store (13 Oct)
+
+- `pricing.dart`: Egypt lifetime EGP 2,999.99, the founders price. `Founders` holds the window:
+  three months from `FOUNDERS_OPENS` (a build-time date, set once both stores sell Pro); the Pro
+  screen shows its last day under Lifetime, never a countdown. After it the list price is $69.99 /
+  EGP 3,999.99 (tiers B and C unchanged until decided). `StoreEntitlement.purchasedAt` (RevenueCat's
+  original purchase date) makes a lifetime bought inside the window a Founder ("Pro for life ·
+  Founder").
+- `ProController.salesOpen` now also needs a real store: a release build without a RevenueCat key
+  (the test store) keeps purchases and the 14-day preview closed even once Pro features ship, since
+  nothing could be bought after the preview. Debug builds still simulate sales for QA.
+
+## Free for now, then Pro: the gates (13 Oct)
+
+Until Pro is on sale (`ProController.salesOpen`), the early-access features stay free, with "Free
+for now". Once it is, `earlyAccessUsable` is false for a free lifter and:
+- **Advanced programs:** PHUL, 5/3/1 and GZCLP show PRO in Starter plans and open Pro; onboarding
+  and the level switch don't offer them (`StarterPrograms.recommend(withPro:)`). A program already
+  started keeps running.
+- **Measurements:** the sheet logs body weight and waist; the other kinds read "Chest · Pro" and
+  open Pro. Logged measurements stay visible and editable.
+- **Progress photos:** Add photos opens Pro; the photos taken stay visible, comparable and
+  exportable. The progress photos screen is no longer on the upsell-free list (the photos moved to
+  Pro on 12 Oct); every other free-data screen still is.
+- **Not built yet:** progress-photo backup, and limiting live sync to one phone for free lifters
+  (needs a device registry in the sync engine). Both must exist before Pro is sold with those
+  lines on the Pro screen.
+
+## Pro's four features, built (13 Oct)
+
+All four `ProFeature`s now work and are in `ProFeature.shipped`. Each shows only once Pro is on sale
+(`salesOpen`, which still needs a store key in the build), so nothing that launched free moves behind Pro.
+- **Extra looks:** Green plate and Black iron, light and dark (`AppPalettes.pro`). Settings shows "Pro
+  looks" on sale; without Pro a tap opens Pro. When Pro ends the app draws Competition and keeps the
+  choice. Alternative app icons wait for the final icon.
+- **Gym profiles:** Settings › Training › Gyms: each gym keeps its equipment and dumbbell and stack
+  steps (`GymProfile`, at most 10); a chip switches. Today's equipment is the first gym.
+- **Insights+** (`InsightsPlusScreen`, from the end of Trends' Overview):
+  - RPE-adjusted e1RM: Epley on reps + (10 − RPE), at most 4 in reserve; plain Epley without an RPE.
+  - Plateaus: a lift with no new best adjusted e1RM for 4+ weeks, done 4+ times since and within
+    the last two weeks.
+  - Weekly set targets per muscle (`TrainingProfile.setTargets`, 1–40), against this week's hard
+    sets.
+  - A custom chart of any weighted lift: adjusted or plain e1RM, heaviest, or weight lifted; 3M, 1Y
+    or All, or this year against last.
+  - A monthly report (workouts, time, weight, sets, records, new bests) shared as text.
+  - Trends' own charts are unchanged and free. A free lifter who reaches the screen sees what it
+    does, never their data.
+- **Periodized blocks:**
+  - **A2 Strength Wave** (`StarterPrograms.strengthWave`, Pro from the start: `ProPrograms`, not in
+    `all` or any recommendation). Four weeks of squat, bench, deadlift and press days. Each main
+    lift does a top set (75, 80, then 85%+ of the training max), then back-off fives: 3, 4, then 5
+    sets. Accessories go from 3 sets to 4. Week 4 deloads at 50–55%. It is listed under
+    "Periodized blocks" in Starter plans once Pro is on sale, and shared as a note like PHUL.
+  - **The training max raise** (`TrainingMaxRaise`): on a running program's ⋯ ("Raise training
+    maxes", on sale), and as a "Cycle done" card in Routines for a Pro lifter once every deload day
+    (all planned sets at 60% or less) is done since the last raise. Wendler's rule is +2.5 kg (5 lb)
+    upper and +5 kg (10 lb) lower; lower means the lift's top muscle is a leg, hip or lower-back
+    muscle. A lift whose last "+" set fell short keeps its max. Each lift can be stepped in the
+    sheet, and the new max goes to every day of the lift. Free 5/3/1 is unchanged: the builder's
+    line still sets a max by hand.
+- Still not built: progress-photo backup and one-phone sync for free lifters (see above).
+
+## Depth, Settings in groups, no side menu (owner, 13 Oct)
+
+- **Depth:** glass panels have no shadow any more. A soft 30 px shadow pushed 10 px down read as a second,
+  dimmer box under every card, and Omar found it looked off everywhere. A panel now has a faint sheen
+  along its top (`AppPalette.sheen`), the light catching the rim of the glass, and keeps its 1 px edge.
+  What floats over the page (the tab bar and rail, the workout bar) keeps a halo that hugs it
+  (`floatShadow`: 14 px, 3 px down).
+- **Settings** was one long page. It is now six groups, each its own page (`SettingsGroup`):
+  - **Account & backup:** name, backup, Pro.
+  - **Workout:** Training, the rest timer, units, week start, pre-fill.
+  - **Appearance:** mode, theme, Pro looks, background, language.
+  - **Body & health:** body profile, Apple Health.
+  - **Your data:** export, import, backup files, Recently deleted, erase, Connect an AI app.
+  - **Help & about:** tips, the effort guide, feedback, About & licences.
+- **The side menu is gone.** It mixed places, a guide and Settings. Settings is a gear on Home and the
+  tablet rail. Measures and Progress photos are on Trends' body card ("Measures", "Photos"). Exercises
+  is the Routines tab's own page. The effort guide, feedback and About are in Settings › Help & about.

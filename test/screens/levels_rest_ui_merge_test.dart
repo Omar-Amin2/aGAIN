@@ -10,6 +10,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/data/starter_programs.dart';
 import 'package:workout_tracker/models/experience_level.dart';
@@ -120,7 +121,7 @@ void main() {
     expect(find.byType(RestPermissionCard), findsNothing);
     await discardFromList(tester, confirm: false);
 
-    await openSettings(tester);
+    await openSettingsGroup(tester, SettingsGroup.workout);
     final alertSwitch = find.descendant(
         of: find.byType(RestTimerSettings),
         matching: find.widgetWithText(SwitchListTile, 'Alert when rest ends'));
@@ -130,8 +131,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(app.settings.restAlerts, isTrue);
     expect(app.alerts.permissionRequests, 1, reason: 'asked in context, through the same flow');
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    await backOrLeaveSettings(tester);
 
     unawaited(startWorkout(tester.element(find.byType(MainShell)), routine: app.routines.routines.first));
     await tester.pumpAndSettle();
@@ -236,8 +236,7 @@ void main() {
       await tester.tap(tile);
       await tester.pumpAndSettle();
       expect(app.training.isOn(Feature.restControls), isTrue);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+      await backOrLeaveSettings(tester);
 
       // Back in the builder, its edit kept: P4's rest row on every card.
       expect(find.byType(RoutineBuilderScreen), findsOneWidget);
@@ -326,8 +325,7 @@ void main() {
       await tester.tap(tile);
       await tester.pumpAndSettle();
       expect(app.training.isOn(Feature.builderAdvanced), isTrue);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+      await backOrLeaveSettings(tester);
 
       // Back in the builder, its edit kept: the REPS header chooses a range.
       expect(find.byType(RoutineBuilderScreen), findsOneWidget);
@@ -439,8 +437,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+      await backOrLeaveSettings(tester);
       return text;
     }
 
@@ -451,33 +448,30 @@ void main() {
 
       // Nothing set: Settings shows Advanced's defaults, and the switch sheet
       // says what a Beginner's would be.
-      await openSettings(tester);
+      await openSettingsGroup(tester, SettingsGroup.workout);
       expect(valueRow('Big lifts, 3 minutes, change'), findsOneWidget);
       expect(valueRow('Other exercises, 2 minutes, change'), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+      await backOrLeaveSettings(tester);
       expect(await restLineFor(tester, 'Beginner'), 'Rest for new exercises: 1:30.');
 
       // Big lifts set in Settings: the sheet keeps it and moves only the other.
-      await openSettings(tester);
+      await openSettingsGroup(tester, SettingsGroup.workout);
       await pick(tester, 'Big lifts, 3 minutes, change', '2:00');
       expect(app.prefs.getInt('training.restCompoundSeconds'), 120);
       expect(app.training.ownRest, (compound: 120, other: null));
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+      await backOrLeaveSettings(tester);
       expect(await restLineFor(tester, 'Beginner'),
           'Rest for new exercises: 2:00 after big lifts, 1:30 after the rest.');
 
       // As a Beginner, Settings' one value is the "other" rest, with the big
       // lifts' own noted; setting it sets both, and then no level moves it.
       await app.training.setLevel(ExperienceLevel.beginner);
-      await openSettings(tester);
+      await openSettingsGroup(tester, SettingsGroup.workout);
       expect(valueRow('Default rest, 1 minute 30 seconds, change'), findsOneWidget);
       expect(find.text('Big lifts rest 2:00. Changing this sets both.'), findsOneWidget);
       await pick(tester, 'Default rest, 1 minute 30 seconds, change', '1:00');
       expect((app.training.restCompoundSeconds, app.training.restOtherSeconds), (60, 60));
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+      await backOrLeaveSettings(tester);
       expect(await restLineFor(tester, 'Advanced'), isNull, reason: "the lifter's own rest stays");
       semantics.dispose();
     });

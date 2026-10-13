@@ -14,7 +14,6 @@ import 'package:workout_tracker/screens/program_picker_screen.dart';
 import 'package:workout_tracker/widgets/pro_gate.dart';
 
 import '../support/harness.dart';
-import '../support/navigation.dart';
 
 void main() {
   test('the advanced programs are real starter programs, and only they are marked', () {
@@ -37,12 +36,5 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(ProgramPickerScreen), findsOneWidget);
     expect(find.byType(EarlyAccessBadge), findsNWidgets(3));
-  });
-
-  testWidgets('the drawer marks Progress photos', (tester) async {
-    await pumpApp(tester);
-    await openDrawer(tester);
-    final row = find.ancestor(of: find.text('Progress photos'), matching: find.byType(ListTile));
-    expect(find.descendant(of: row, matching: find.byType(EarlyAccessBadge)), findsOneWidget);
   });
 }

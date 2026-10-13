@@ -35,7 +35,8 @@ import '../l10n/l10n.dart';
 ///   a rest runs. None while the workout is paused (Android's countdown is
 ///   down then too). And what the card says when it follows a tap by itself
 ///   ([RestOngoing.setSaved]).
-WorkoutCard? workoutCardFor(ActiveSessionController c, {RestTimerController? rest, required WeightUnit unit}) {
+WorkoutCard? workoutCardFor(ActiveSessionController c,
+    {RestTimerController? rest, required WeightUnit unit, WorkoutCardColors? colors}) {
   if (c.loggedFor != null) return null;
   final done = c.workoutComplete;
   final focus = done ? null : c.focusedExercise;
@@ -105,6 +106,7 @@ WorkoutCard? workoutCardFor(ActiveSessionController c, {RestTimerController? res
     canComplete: canComplete && target != null,
     savedHeadline: saved?.title,
     savedDetail: saved?.body,
+    colors: colors,
   );
 }
 
@@ -216,13 +218,19 @@ Future<Set<String>> keepCardTaps(
 /// away. Coming back to the app starts a card that couldn't start while it
 /// was away.
 class WorkoutLiveActivity {
-  WorkoutLiveActivity(this._service, {SettingsController? settings}) : _settings = settings {
+  WorkoutLiveActivity(this._service, {SettingsController? settings, String Function()? themeId})
+      : _settings = settings,
+        _themeId = themeId {
     _on = _lockScreenOn;
     _lifecycle = AppLifecycleListener(onResume: _service.onForeground);
   }
 
   final LiveActivityService _service;
   final SettingsController? _settings;
+
+  /// The theme the app is drawn in (a Pro look falls back without Pro);
+  /// Settings' choice when not given.
+  final String Function()? _themeId;
   late final AppLifecycleListener _lifecycle;
 
   ActiveSessionController? _c;
@@ -295,7 +303,11 @@ class WorkoutLiveActivity {
     final c = _c;
     if (c == null || !on) return _service.show(null);
     try {
-      _service.show(workoutCardFor(c, rest: _rest, unit: _settings?.unit ?? WeightUnit.kg));
+      final theme = _themeId?.call() ?? _settings?.palette.id;
+      _service.show(workoutCardFor(c,
+          rest: _rest,
+          unit: _settings?.unit ?? WeightUnit.kg,
+          colors: theme == null ? null : WorkoutCardColors.of(theme)));
     } catch (e) {
       // The card keeps what it showed; the next change tries again.
       debugPrint('Couldn\'t work out the Live Activity: $e');

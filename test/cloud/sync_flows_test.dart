@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
@@ -43,7 +44,7 @@ SetEntry _set(String id, String session, {int number = 1}) => SetEntry(
 
 void main() {
   Future<void> openAccount(WidgetTester tester) async {
-    await openSettings(tester);
+    await openSettingsGroup(tester, SettingsGroup.account);
     await tester.tap(find.text('Back up & sync'));
     await tester.pumpAndSettle();
     expect(find.byType(AccountScreen), findsOneWidget);

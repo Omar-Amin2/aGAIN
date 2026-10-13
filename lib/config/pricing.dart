@@ -103,13 +103,20 @@ abstract final class Pricing {
     ProPlan.lifetime: Money('USD', 2999),
   };
 
-  /// Egypt, in Egyptian pounds. Lifetime is the owner's EGP 2,499.99.
+  /// Egypt, in Egyptian pounds. Lifetime is the owner's founders price,
+  /// EGP 2,999.99 (12 Oct).
   static const egyptPrices = {
     ProPlan.monthly: Money('EGP', 3999),
     ProPlan.yearly: Money('EGP', 29999),
     ProPlan.yearlyPrepaid: Money('EGP', 29999),
-    ProPlan.lifetime: Money('EGP', 249999),
+    ProPlan.lifetime: Money('EGP', 299999),
   };
+
+  /// Lifetime once the founders window has closed ([Founders]): about
+  /// $69.99 and EGP 3,999.99 (owner, 12 Oct). Tiers B and C keep theirs
+  /// until the owner names new ones.
+  static const lifetimeAfterFoundersTierA = Money('USD', 6999);
+  static const lifetimeAfterFoundersEgypt = Money('EGP', 399999);
 
   /// The rest of Tier C (IN, PK, NG, BD), as US-dollar equivalents
   /// (money.md §1.3). The override names only Egypt's lifetime, so these
@@ -137,9 +144,13 @@ abstract final class Pricing {
 
   /// The list price of [plan] in [countryCode], or null when the plan isn't
   /// sold there.
-  static Money? listPrice(ProPlan plan, String? countryCode) {
+  static Money? listPrice(ProPlan plan, String? countryCode, {DateTime? at}) {
     final c = countryCode?.toUpperCase();
     if (!plansFor(c).contains(plan)) return null;
+    if (plan == ProPlan.lifetime && at != null && Founders.closedAt(at)) {
+      if (c == 'EG') return lifetimeAfterFoundersEgypt;
+      if (tierFor(c) == PriceTier.a) return lifetimeAfterFoundersTierA;
+    }
     final sheet = c == 'EG'
         ? egyptPrices
         : switch (tierFor(c)) {
@@ -154,9 +165,46 @@ abstract final class Pricing {
   /// What to show for a price: the store's own string whenever there is one
   /// (it has the right currency, tax and format for the user's store
   /// account), and the list price only when there isn't.
-  static String? display(ProPlan plan, {String? storePrice, String? countryCode}) {
+  static String? display(ProPlan plan, {String? storePrice, String? countryCode, DateTime? at}) {
     final store = storePrice?.trim();
     if (store != null && store.isNotEmpty) return store;
-    return listPrice(plan, countryCode)?.format();
+    return listPrice(plan, countryCode, at: at)?.format();
   }
+}
+
+/// The founders lifetime (owner, 12 Oct; decisions.md "Founders lifetime"):
+/// lifetime sells at its founders price for [months] months from the day
+/// Pro goes on sale on both stores, then rises for good. The window has a
+/// real end date, shown on the Pro screen; there is no countdown and no
+/// "only N left". A lifetime bought inside it makes a Founder.
+abstract final class Founders {
+  /// How long the window stays open.
+  static const months = 3;
+
+  /// The day Pro went on sale on both stores, passed at build time
+  /// (`--dart-define=FOUNDERS_OPENS=2026-11-01`) once both stores sell it;
+  /// null until then, while the window hasn't started.
+  static DateTime? opensAt = DateTime.tryParse(const String.fromEnvironment('FOUNDERS_OPENS'));
+
+  /// The first day after the window, or null before it opens.
+  static DateTime? get endsAt {
+    final o = opensAt;
+    return o == null ? null : DateTime(o.year, o.month + months, o.day);
+  }
+
+  /// Whether the founders price is on at [now]: from the day sales open
+  /// until [endsAt]. Before sales open nothing is sold.
+  static bool openAt(DateTime now) {
+    final o = opensAt, end = endsAt;
+    return o != null && end != null && !now.isBefore(o) && now.isBefore(end);
+  }
+
+  /// Whether the window has closed by [now].
+  static bool closedAt(DateTime now) {
+    final end = endsAt;
+    return end != null && !now.isBefore(end);
+  }
+
+  /// Whether a lifetime bought at [purchasedAt] was a founders purchase.
+  static bool isFounder(DateTime? purchasedAt) => purchasedAt != null && openAt(purchasedAt);
 }

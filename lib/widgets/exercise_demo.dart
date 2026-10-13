@@ -581,7 +581,6 @@ class _HowTo extends StatelessWidget {
     return GlassPanel(
       padding: EdgeInsets.zero,
       radius: AppRadii.md,
-      shadow: false,
       // The tile's ink paints on the nearest Material, which the panel's
       // fill would hide.
       child: Material(

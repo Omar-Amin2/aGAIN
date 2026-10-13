@@ -21,6 +21,7 @@ class StoreEntitlement {
     this.productId,
     this.plan,
     this.managementUrl,
+    this.purchasedAt,
   }) : assert(source != ProSource.preview, 'the store never grants the preview');
 
   /// The store has no active Pro for this customer.
@@ -58,6 +59,10 @@ class StoreEntitlement {
   /// Where to manage or cancel, from the store.
   final String? managementUrl;
 
+  /// When the customer first bought it (the store's original purchase
+  /// date): a lifetime bought in the founders window makes a Founder.
+  final DateTime? purchasedAt;
+
   bool get isActive => source != ProSource.none;
 
   Map<String, Object?> toJson() => {
@@ -70,6 +75,7 @@ class StoreEntitlement {
     'productId': productId,
     'plan': plan?.name,
     'managementUrl': managementUrl,
+    'purchasedAt': purchasedAt?.millisecondsSinceEpoch,
   };
 
   /// Throws [FormatException] on anything malformed.
@@ -96,6 +102,7 @@ class StoreEntitlement {
       productId: json['productId'] as String?,
       plan: ProPlan.values.where((p) => p.name == json['plan']).firstOrNull,
       managementUrl: json['managementUrl'] as String?,
+      purchasedAt: time('purchasedAt'),
     );
   }
 
@@ -110,7 +117,8 @@ class StoreEntitlement {
       other.customerId == customerId &&
       other.productId == productId &&
       other.plan == plan &&
-      other.managementUrl == managementUrl;
+      other.managementUrl == managementUrl &&
+      other.purchasedAt == purchasedAt;
 
   @override
   int get hashCode => Object.hash(
@@ -123,6 +131,7 @@ class StoreEntitlement {
     productId,
     plan,
     managementUrl,
+    purchasedAt,
   );
 
   @override

@@ -67,7 +67,7 @@ Future<void> _seedWorkout(Database db, {bool custom = false}) async {
 }
 
 /// Avatar, then the drawer's Settings (`support/navigation.dart`).
-Future<void> _openSettings(WidgetTester tester) => openSettings(tester);
+Future<void> _openSettings(WidgetTester tester) => openSettingsGroup(tester, SettingsGroup.data);
 
 Future<void> _tapRow(WidgetTester tester, String text) async {
   await tester.ensureVisible(find.text(text));
@@ -168,7 +168,7 @@ void main() {
       await _pumpUntil(tester, () => find.byType(BackupScreen).evaluate().isEmpty);
       await tester.pumpAndSettle();
 
-      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(find.byType(SettingsGroupScreen, skipOffstage: false), findsOneWidget);
       expect(find.textContaining('Restored the backup from'), findsOneWidget);
       expect(app.settings.themeMode, ThemeMode.light, reason: "the backup's Mode");
       expect(app.history.sessions.map((s) => s.id), ['s']);

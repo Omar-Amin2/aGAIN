@@ -4,9 +4,12 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../config/pro_features.dart';
 import '../models/body_measurement.dart';
 import '../models/progress_photo.dart';
 import '../state/body_store.dart';
+import '../screens/pro_screen.dart';
+import '../state/pro_controller.dart';
 import '../state/progress_photo_store.dart';
 import '../state/settings_controller.dart';
 import '../theme/app_palette.dart';
@@ -123,7 +126,12 @@ class MeasurementForm extends StatefulWidget {
 }
 
 class _MeasurementFormState extends State<MeasurementForm> {
-  late MeasurementKind _kind = widget.kind;
+  /// Once Pro is on sale, a free lifter logs only body weight and waist;
+  /// what they logged before stays editable ([EarlyAccess]).
+  late final bool _proLocked = !context.read<ProController>().earlyAccessUsable;
+
+  late MeasurementKind _kind =
+      _proLocked && !_editing && EarlyAccess.isProMeasurement(widget.kind) ? MeasurementKind.weight : widget.kind;
   late final WeightUnit _unit = context.read<SettingsController>().unit;
 
   /// The value as the sheet opened with it, to tell an untouched value
@@ -280,7 +288,7 @@ class _MeasurementFormState extends State<MeasurementForm> {
     final photos = context.read<ProgressPhotoStore>();
     final last = body.latest(_kind);
     final unitLabel = _kind.displayUnit(_unit);
-    final offerPhoto = photos.canSave && photos.length > 0;
+    final offerPhoto = photos.canSave && photos.length > 0 && !_proLocked;
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -291,14 +299,21 @@ class _MeasurementFormState extends State<MeasurementForm> {
             spacing: AppSpacing.sm,
             children: [
               for (final k in MeasurementKind.values)
-                GlassChip(
-                  label: k.label,
-                  selected: k == _kind,
-                  onTap: _saving ? null : () => setState(() {
-                    _kind = k;
-                    _valueError = null;
-                  }),
-                ),
+                if (_proLocked && !_editing && EarlyAccess.isProMeasurement(k))
+                  GlassChip(
+                    label: tr('{0} · Pro', [k.label]),
+                    selected: false,
+                    onTap: _saving ? null : () => ProScreen.push(context),
+                  )
+                else
+                  GlassChip(
+                    label: k.label,
+                    selected: k == _kind,
+                    onTap: _saving ? null : () => setState(() {
+                      _kind = k;
+                      _valueError = null;
+                    }),
+                  ),
             ],
           ),
           const SizedBox(height: AppSpacing.md),

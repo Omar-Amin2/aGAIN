@@ -41,7 +41,6 @@ import 'package:workout_tracker/state/rest_store.dart';
 import 'package:workout_tracker/state/rest_timer_controller.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
-import 'package:workout_tracker/widgets/main_drawer.dart';
 import 'package:workout_tracker/widgets/rest_alert_cards.dart';
 import 'package:workout_tracker/widgets/rest_plan_strip.dart';
 import 'package:workout_tracker/widgets/rest_timer_bar.dart';
@@ -153,14 +152,14 @@ Finder _sessionCard(String exercise) =>
 Finder get _restRow => find.bySemanticsLabel(RegExp(r'^Rest .*, change$'));
 
 Future<void> _openDrawer() async {
-  final avatar = find.byTooltip('Open navigation menu');
+  final avatar = find.byTooltip('Settings');
   if (avatar.evaluate().isEmpty) {
     await _tab('Home');
     await _t.scrollUntilVisible(avatar, -300,
         scrollable: find.descendant(of: find.byType(HomeScreen), matching: find.byType(Scrollable)).first);
   }
   await _tap(avatar);
-  await _waitFor(find.byType(MainDrawer));
+  await _waitFor(find.byType(SettingsScreen));
 }
 
 /// Taps the dock's Log once and lets the set land.
@@ -335,7 +334,6 @@ Future<void> _pass(String mode) async {
 
   await _step('$mode: Settings › Rest timer', () async {
     await _openDrawer();
-    await _tap(find.descendant(of: find.byType(MainDrawer), matching: find.text('Settings')));
     await _waitFor(find.byType(SettingsScreen));
     final list = find.descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable)).first;
     await _scrollTo(find.text('Rest timer').first, list);

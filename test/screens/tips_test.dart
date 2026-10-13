@@ -3,6 +3,7 @@
 // off with one switch, and listed in Settings › Tips & gestures.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
@@ -80,7 +81,7 @@ void main() {
 
   testWidgets('Settings › Tips & gestures lists every tip; Show tips off, then Show tips again', (tester) async {
     final app = await pumpApp(tester, prefs: {..._on, Tips.seenKey: ['swipeSet']});
-    await openSettings(tester);
+    await openSettingsGroup(tester, SettingsGroup.help);
     final row = find.text('Tips & gestures');
     await tester.ensureVisible(row);
     await tester.pumpAndSettle();

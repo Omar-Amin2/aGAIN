@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -61,7 +62,20 @@ void main() {
     showConnectAi(tester.element(find.text(kConnectAiLabel)), pairing: pairing).ignore();
     await tester.pumpAndSettle();
     expect(find.text(McpConnect.serverUrl), findsOneWidget);
-    expect(find.byTooltip('Copy the address'), findsOneWidget);
+    // Copying says so on the button itself: a snackbar would sit behind the sheet.
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String?;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.tap(find.text('Copy'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Copied'), findsOneWidget);
+    expect(copied, McpConnect.serverUrl);
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Copied'), findsNothing);
 
     await tester.tap(find.text('Get a code'));
     await tester.pumpAndSettle();

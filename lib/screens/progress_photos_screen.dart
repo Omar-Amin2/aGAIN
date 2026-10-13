@@ -16,6 +16,8 @@ import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/progress_photo_image.dart';
 import '../widgets/undo_snack.dart';
+import '../state/pro_controller.dart';
+import 'pro_screen.dart';
 import 'progress_photo_compare_screen.dart';
 import '../l10n/l10n.dart';
 
@@ -343,7 +345,12 @@ enum _Source { camera, library }
 /// "Add photos": asks camera or library, then adds what the lifter picks.
 /// The camera's shot is dated now; a pick from the library gets one date
 /// for the whole batch, asked with [showDatePicker].
+///
+/// Once Pro is on sale, adding a photo is Pro ([EarlyAccess]): a free
+/// lifter's tap opens Pro, and the photos they took stay theirs to see,
+/// compare and export.
 Future<void> addProgressPhotos(BuildContext context) async {
+  if (!context.read<ProController>().earlyAccessUsable) return ProScreen.push(context);
   final photos = context.read<PhotoService>();
   final store = context.read<ProgressPhotoStore>();
   final source = photos.cameraSupported

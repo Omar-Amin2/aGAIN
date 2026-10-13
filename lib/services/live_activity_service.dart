@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../theme/app_palette.dart';
 import 'rest_action_bridge.dart';
 
 /// The iOS lock-screen card of a workout in progress (roadmap P8, pulled
@@ -46,7 +48,11 @@ class WorkoutCard {
     this.canComplete = false,
     this.savedHeadline,
     this.savedDetail,
+    this.colors,
   });
+
+  /// The theme's colours for the card; null draws the plate yellow.
+  final WorkoutCardColors? colors;
 
   /// The workout this card is for: one card per workout.
   final String sessionId;
@@ -149,6 +155,7 @@ class WorkoutCard {
         'canComplete': canComplete,
         'savedHeadline': savedHeadline,
         'savedDetail': savedDetail,
+        ...?colors?.toMap(),
       };
 
   @override
@@ -170,11 +177,12 @@ class WorkoutCard {
       other.skipTarget == skipTarget &&
       other.canComplete == canComplete &&
       other.savedHeadline == savedHeadline &&
-      other.savedDetail == savedDetail;
+      other.savedDetail == savedDetail &&
+      other.colors == colors;
 
   @override
   int get hashCode => Object.hash(sessionId, workout, headline, detail, group, restOver, restStart, restEnd,
-      restPausedLeft, clockStart, clockPausedAt, done, target, skipTarget, canComplete, savedHeadline, savedDetail);
+      restPausedLeft, clockStart, clockPausedAt, done, target, skipTarget, canComplete, savedHeadline, savedDetail, colors);
 
   @override
   String toString() => 'WorkoutCard($headline · ${detail ?? '-'}${resting ? ' · resting to $restEnd' : ''})';
@@ -764,3 +772,66 @@ class LiveActivityService {
 }
 
 enum _Updated { yes, gone, failed }
+
+/// The card's accent in the theme the lifter chose (Settings › Theme): the
+/// theme's plate colour (Competition red, Blue plate blue, Garage yellow…),
+/// for a dark lock screen and the Dynamic Island, and a shade of it for a
+/// light lock screen. Each reads at 4.5:1 or more as text on its ground
+/// (the card's status line is in it), and [onDark] / [onLight] is the text
+/// on a button filled with it.
+@immutable
+class WorkoutCardColors {
+  const WorkoutCardColors({required this.dark, required this.onDark, required this.light, required this.onLight});
+
+  /// The colours for palette [id] (`AppPalette.id`).
+  factory WorkoutCardColors.of(String id) {
+    final dark = readable(AppPalettes.resolve(id, Brightness.dark).primary, const Color(0xFF000000));
+    final light = readable(AppPalettes.resolve(id, Brightness.light).primary, const Color(0xFFFFFFFF));
+    return WorkoutCardColors(dark: dark, onDark: textOn(dark), light: light, onLight: textOn(light));
+  }
+
+  final Color dark, onDark, light, onLight;
+
+  /// The contrast ratio of two colours (WCAG).
+  static double contrast(Color a, Color b) {
+    final la = a.computeLuminance(), lb = b.computeLuminance();
+    return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+  }
+
+  /// [c], lightened or darkened in steps until it reads at 4.5:1 on [ground].
+  static Color readable(Color c, Color ground) {
+    var hsl = HSLColor.fromColor(c);
+    final lighter = ground.computeLuminance() < 0.5;
+    while (contrast(hsl.toColor(), ground) < 4.5) {
+      final l = hsl.lightness + (lighter ? 0.02 : -0.02);
+      if (l < 0 || l > 1) break;
+      hsl = hsl.withLightness(l);
+    }
+    return hsl.toColor();
+  }
+
+  /// Black or white, whichever reads better on [fill].
+  static Color textOn(Color fill) =>
+      contrast(fill, const Color(0xFF000000)) >= contrast(fill, const Color(0xFFFFFFFF))
+          ? const Color(0xFF000000)
+          : const Color(0xFFFFFFFF);
+
+  /// As `ContentState` reads them: 0xAARRGGBB.
+  Map<String, Object?> toMap() => {
+        'accentDark': dark.toARGB32(),
+        'onAccentDark': onDark.toARGB32(),
+        'accentLight': light.toARGB32(),
+        'onAccentLight': onLight.toARGB32(),
+      };
+
+  @override
+  bool operator ==(Object other) =>
+      other is WorkoutCardColors &&
+      other.dark == dark &&
+      other.onDark == onDark &&
+      other.light == light &&
+      other.onLight == onLight;
+
+  @override
+  int get hashCode => Object.hash(dark, onDark, light, onLight);
+}

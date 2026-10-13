@@ -10,7 +10,7 @@ import '../theme/layout.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
-import '../widgets/main_drawer.dart';
+import '../widgets/settings_button.dart';
 import '../widgets/workout_bar.dart';
 import '../widgets/sync_widgets.dart';
 import 'history_screen.dart';
@@ -32,9 +32,9 @@ enum AppTab {
 }
 
 /// Tab container: floating glass tab bar on phones, a glass
-/// [NavigationRail] from 600 dp. The [MainDrawer] (end drawer) holds the
-/// places that aren't tabs; the Routines tab gets a floating "New …"
-/// button on Android.
+/// [NavigationRail] from 600 dp. Settings is a gear ([SettingsButton]) on
+/// Home and the rail; the Routines tab gets a floating "New …" button on
+/// Android.
 ///
 /// A workout open but not on screen (minimised, or left open when the app
 /// was closed) has the workout-in-progress bar ([WorkoutInProgressBar],
@@ -127,11 +127,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     if (i != _index) setState(() => _index = i);
   }
 
-  void _openExercises() {
-    _routines.show(RoutinesSection.exercises);
-    _select(AppTab.routines.index);
-  }
-
   @override
   Widget build(BuildContext context) {
     final rail = context.useNavRail;
@@ -139,7 +134,6 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     // What a sync reports (a workout continued elsewhere, a routine
     // overwritten) shows over whatever is open, from here.
     return SyncFeedback(child: GlassScaffold(
-      endDrawer: MainDrawer(onOpenExercises: _openExercises),
       floatingActionButton: _index == AppTab.routines.index && RoutinesFab.shown
           ? RoutinesFab(controller: _routines)
           : null,
@@ -148,7 +142,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
               items: items,
               index: _index,
               onChanged: _select,
-              trailing: const MenuAvatarButton(size: 40),
+              trailing: const SettingsButton(),
             )
           : null,
       body: IndexedStack(

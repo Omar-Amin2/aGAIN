@@ -488,7 +488,7 @@ class _StatusPanel extends StatelessWidget {
     String date(DateTime? d) => d == null ? '' : DateFormat.yMMMd().format(d);
     final (String title, String body) = switch (pro.source) {
       ProSource.lifetime => (
-        tr('Pro for life'),
+        Founders.isFounder(s?.purchasedAt) ? tr('Pro for life · Founder') : tr('Pro for life'),
         tr('Thank you. Lifetime includes every Pro feature that runs on your phone, now and later.'),
       ),
       ProSource.subscription => (
@@ -646,7 +646,14 @@ class _PlanCard extends StatelessWidget {
       ),
       ProPlan.monthly => (tr('Monthly'), tr('/ month'), tr('Renews every month. Cancel anytime.')),
       ProPlan.yearlyPrepaid => (tr('12 months, paid once'), '', tr('No auto-renew. Top up when it ends.')),
-      ProPlan.lifetime => (tr('Lifetime'), tr('once'), tr('Pay once. Pro for good, honoured forever.')),
+      ProPlan.lifetime => (
+        tr('Lifetime'),
+        tr('once'),
+        // The founders window's real end date (decisions.md); no countdown.
+        Founders.openAt(context.read<ProController>().now)
+            ? tr('Founders price until {0}. Pay once, Pro for good.', [DateFormat.yMMMd().format(Founders.endsAt!.subtract(const Duration(days: 1)))])
+            : tr('Pay once. Pro for good, honoured forever.'),
+      ),
     };
     return Semantics(
       inMutuallyExclusiveGroup: true,

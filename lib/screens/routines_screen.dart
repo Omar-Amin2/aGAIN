@@ -18,6 +18,7 @@ import '../state/tips.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_grouping.dart';
+import '../state/pro_controller.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/ask_ai_sheet.dart';
 import '../widgets/buttons.dart';
@@ -29,6 +30,7 @@ import '../widgets/routine_actions.dart';
 import '../widgets/routine_folder_sheets.dart';
 import '../widgets/routine_share_sheets.dart';
 import '../widgets/tip_card.dart';
+import '../widgets/training_max_raise_sheet.dart';
 import 'exercise_library_view.dart';
 import 'program_editor_screen.dart';
 import 'routine_builder_screen.dart';
@@ -624,10 +626,15 @@ class _RoutineListState extends State<_RoutineList> {
                           );
                         },
                       );
+            final program = section.program;
             return sides(
               SliverMainAxisGroup(
                 key: _groups.putIfAbsent(section.key, GlobalKey.new),
-                slivers: [header, ?body],
+                slivers: [
+                  header,
+                  if (program != null && !collapsed) SliverToBoxAdapter(child: CycleDoneCard(program: program)),
+                  ?body,
+                ],
               ),
             );
           }
@@ -985,7 +992,7 @@ class _DashedBorder extends CustomPainter {
   bool shouldRepaint(_DashedBorder old) => old.color != color || old.radius != radius;
 }
 
-enum _SectionAction { details, share, rename, edit, end, again, delete }
+enum _SectionAction { details, share, raise, rename, edit, end, again, delete }
 
 /// A section's header: "▾ Starter Full Body · 2", what the section is
 /// (the plan running, when an ended one ended), and its ⋯: for a program,
@@ -1172,6 +1179,9 @@ class _ProgramMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final raisable = program.isActive &&
+        context.select<ProController, bool>((c) => c.salesOpen) &&
+        usesTrainingMax(context, program, listen: true);
     return PopupMenuButton<_SectionAction>(
       tooltip: tr('{0} options', [program.name]),
       icon: Icon(AppIcons.more, color: p.textSecondary),
@@ -1183,6 +1193,7 @@ class _ProgramMenu extends StatelessWidget {
       onSelected: (a) => switch (a) {
         _SectionAction.details => showProgramDetails(context, program),
         _SectionAction.share => shareProgram(context, program),
+        _SectionAction.raise => openTrainingMaxRaise(context, program),
         _SectionAction.rename => renameProgram(context, program),
         _SectionAction.edit => openProgramEditor(context, program: program),
         _SectionAction.end => confirmEndProgram(context, program),
@@ -1192,6 +1203,8 @@ class _ProgramMenu extends StatelessWidget {
       itemBuilder: (_) => [
         PopupMenuItem(value: _SectionAction.details, child: Text(tr('Program details'))),
         if (shareable) PopupMenuItem(value: _SectionAction.share, child: Text(tr('Share'))),
+        // Pro's periodized blocks, once Pro is on sale; Pro opens without it.
+        if (raisable) PopupMenuItem(value: _SectionAction.raise, child: Text(tr('Raise training maxes'))),
         PopupMenuItem(value: _SectionAction.rename, child: Text(tr('Rename'))),
         PopupMenuItem(value: _SectionAction.edit, child: Text(tr('Edit days'))),
         if (program.isActive)

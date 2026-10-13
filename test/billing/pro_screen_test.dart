@@ -37,7 +37,7 @@ class _Store extends FakeBilling {
         pricePerMonthString: 'E£25.00',
       ),
       PlanOffer(id: r'$rc_monthly', plan: ProPlan.monthly, priceString: 'E£39.99'),
-      PlanOffer(id: r'$rc_lifetime', plan: ProPlan.lifetime, priceString: 'E£2,499.99'),
+      PlanOffer(id: r'$rc_lifetime', plan: ProPlan.lifetime, priceString: 'E£2,999.99'),
       PlanOffer(id: 'yearly_prepaid', plan: ProPlan.yearlyPrepaid, priceString: 'E£299.99'),
     ];
   }
@@ -127,7 +127,7 @@ void main() {
     await open(tester);
     expect(find.text('E£299.99'), findsOneWidget);
     expect(find.text('E£39.99'), findsOneWidget);
-    expect(find.text('E£2,499.99'), findsOneWidget);
+    expect(find.text('E£2,999.99'), findsOneWidget);
     expect(find.textContaining('E£25.00'), findsOneWidget);
     // Our list prices never appear when the store gave its own.
     expect(find.textContaining('EGP'), findsNothing);
@@ -163,11 +163,12 @@ void main() {
     }
   });
 
-  testWidgets('a Pro badge opens it on its feature, marked as not built yet', (tester) async {
+  testWidgets('a Pro badge opens it on its feature; every feature is built (13 Oct)', (tester) async {
     await open(tester, feature: ProFeature.periodizedBlocks);
     expect(find.text('Periodized blocks is part of Pro'), findsOneWidget);
-    expect(find.text("It isn't in the app yet."), findsOneWidget);
-    expect(find.text('Coming soon'), findsNWidgets(ProFeature.values.length));
+    expect(find.text("It isn't in the app yet."), findsNothing);
+    expect(find.text('Coming soon', skipOffstage: false), findsNothing);
+    expect(ProFeature.shipped, ProFeature.values.toSet());
   });
 
   testWidgets('buying lifetime ends on "Pro for life"', (tester) async {

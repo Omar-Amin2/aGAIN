@@ -1,6 +1,5 @@
 import '../models/exercise.dart';
 import '../utils/units.dart';
-import '../l10n/l10n.dart';
 
 /// Library exercises filed under equipment whose weight step doesn't fit
 /// how they are done, keyed by exercise id: the equipment whose step they
@@ -113,7 +112,7 @@ abstract final class TrainingLimits {
 
   /// The bar the plate maths loads and warm-ups never go below: a
   /// barbell's [startWeight] (20 kg, 45 lb).
-  static double barWeight(WeightUnit unit) => startWeight(tr('Barbell'), unit);
+  static double barWeight(WeightUnit unit) => startWeight('Barbell', unit);
 
   /// A starter program's start weight for [exercise], [kg] as the program
   /// lists it, in what a lifter on [unit] can load, returned in kg (the

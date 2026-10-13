@@ -40,6 +40,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/config/app_info.dart';
 import 'package:workout_tracker/db/demo_seeder.dart';
@@ -64,7 +65,7 @@ import 'package:workout_tracker/state/routine_store.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/widgets/adaptive.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
-import 'package:workout_tracker/widgets/main_drawer.dart';
+import 'package:workout_tracker/widgets/help_links.dart';
 import 'package:workout_tracker/widgets/workout_bar.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
 
@@ -198,7 +199,7 @@ Future<void> _routineMenu(String routine, String item) async {
 String? _folderOf(String name) => _routines.routines.firstWhere((r) => r.name == name).folder;
 
 Future<void> _openDrawer() async {
-  final avatar = find.byTooltip('Open navigation menu');
+  final avatar = find.byTooltip('Settings');
   if (avatar.evaluate().isEmpty) {
     await _tab('Home');
     await _t.scrollUntilVisible(
@@ -209,7 +210,7 @@ Future<void> _openDrawer() async {
     );
   }
   await _tap(avatar);
-  await _waitFor(find.byType(MainDrawer));
+  await _waitFor(find.byType(SettingsScreen));
 }
 
 Future<void> _pass(String mode) async {
@@ -452,8 +453,8 @@ Future<void> _pass(String mode) async {
     var opens = false;
     final url = Uri.parse('https://forms.gle/p7b-feedback');
     AppInfo.debugFeedbackUrl = url;
-    final real = MainDrawer.openUrl;
-    MainDrawer.openUrl = (u) async {
+    final real = HelpLinks.openUrl;
+    HelpLinks.openUrl = (u) async {
       opened.add(u);
       return opens;
     };
@@ -474,7 +475,7 @@ Future<void> _pass(String mode) async {
       expect(opened, [url, url]);
       expect(find.textContaining('Couldn\'t open the feedback form'), findsNothing);
     } finally {
-      MainDrawer.openUrl = real;
+      HelpLinks.openUrl = real;
       AppInfo.debugFeedbackUrl = null;
     }
   });
