@@ -1057,7 +1057,7 @@ void offerClearedNoteUndo(
   });
 }
 
-/// One-tap cues appended to the notes.
+/// One-tap cues appended to the notes (English; shown and added through tr).
 const _quickCues = [
   'Start with the weaker side',
   'Stuck? Slow, controlled reps before adding weight',
@@ -1418,7 +1418,9 @@ class _HowToTabState extends State<_HowToTab> {
           spacing: AppSpacing.sm,
           runSpacing: AppSpacing.sm,
           children: [
-            for (final cue in _quickCues) GlassChip.action(label: '+ $cue', onTap: () => _addCue(cue)),
+            // In the app's language, label and note alike: what it adds is
+            // the lifter's own note from then on.
+            for (final cue in _quickCues.map(tr)) GlassChip.action(label: '+ $cue', onTap: () => _addCue(cue)),
           ],
         ),
         if (_VolumeSection.applies(exercise)) ...[

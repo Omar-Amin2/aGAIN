@@ -890,7 +890,7 @@ class _FormCue extends StatelessWidget {
   static (String, List<String>)? tipsFor(Exercise e) {
     final own = FormCues.tipsFor(e.id);
     final all = [
-      for (final t in own.isNotEmpty ? own : e.instructions)
+      for (final t in own.isNotEmpty ? own : e.displayInstructions)
         if (t.trim().isNotEmpty) t.trim(),
     ];
     if (all.isEmpty) return null;

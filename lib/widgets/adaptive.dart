@@ -52,7 +52,7 @@ abstract final class AppIcons {
   static IconData get compare =>
       _ios ? CupertinoIcons.square_split_2x1 : Icons.compare_outlined;
   static IconData get library => _ios ? CupertinoIcons.book : Icons.menu_book_outlined;
-  static IconData get settings => _ios ? CupertinoIcons.settings : Icons.settings_outlined;
+  static IconData get settings => _ios ? CupertinoIcons.gear_solid : Icons.settings_rounded;
   static IconData get effortGuide => _ios ? CupertinoIcons.speedometer : Icons.speed_rounded;
   static IconData get about => _ios ? CupertinoIcons.info_circle : Icons.info_outline_rounded;
   static IconData get feedback =>

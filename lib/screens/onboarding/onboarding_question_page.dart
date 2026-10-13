@@ -113,10 +113,10 @@ class _OnboardingQuestionPageState extends State<OnboardingQuestionPage> {
         const SizedBox(height: AppSpacing.lg),
         Semantics(
           header: true,
-          child: Text(_question['title'] as String, style: AppType.title(30, color: p.textPrimary)),
+          child: Text(tr(_question['title'] as String), style: AppType.title(30, color: p.textPrimary)),
         ),
         const SizedBox(height: AppSpacing.sm),
-        Text(_question['detail'] as String, style: context.secondaryText),
+        Text(tr(_question['detail'] as String), style: context.secondaryText),
         const SizedBox(height: AppSpacing.xl),
         if (kind == 'chips')
           _DayChips(options: _options, picked: _picked, onPick: _pick)
@@ -127,8 +127,8 @@ class _OnboardingQuestionPageState extends State<OnboardingQuestionPage> {
             (o) => Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.md),
               child: OptionCard(
-                label: o['label'] as String,
-                detail: o['detail'] as String?,
+                label: tr(o['label'] as String),
+                detail: switch (o['detail']) { final String d => tr(d), _ => null },
                 selected: _picked == o['value'],
                 onTap: () => _pick(o['value']!),
               ),
@@ -333,8 +333,8 @@ class _OptionGrid extends StatelessWidget {
 
     var tallest = 0.0;
     for (final o in options) {
-      var h = measure(o['label'] as String, OptionCard.labelStyle);
-      if (o['detail'] case final String detail) h += 2 + measure(detail, context.secondaryText);
+      var h = measure(tr(o['label'] as String), OptionCard.labelStyle);
+      if (o['detail'] case final String detail) h += 2 + measure(tr(detail), context.secondaryText);
       if (h > tallest) tallest = h;
     }
     final height = tallest + OptionCard.chromeHeight + AppSpacing.sm;
@@ -359,8 +359,8 @@ class _OptionGrid extends StatelessWidget {
           children: [
             ...options.map(
               (o) => OptionCard(
-                label: o['label'] as String,
-                detail: o['detail'] as String?,
+                label: tr(o['label'] as String),
+                detail: switch (o['detail']) { final String d => tr(d), _ => null },
                 selected: picked == o['value'],
                 onTap: () => onPick(o['value']!),
               ),

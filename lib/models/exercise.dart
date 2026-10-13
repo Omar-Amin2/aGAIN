@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../config/training_limits.dart';
 import '../utils/units.dart';
 import '../l10n/ar_exercises.dart';
+import '../l10n/ar_instructions.dart';
 import '../l10n/l10n.dart';
 import 'exercise_tracking.dart';
 
@@ -103,6 +104,12 @@ class Exercise {
 
   /// Step-by-step how-to (library exercises).
   final List<String> instructions;
+
+  /// [instructions] as the app shows them: in Arabic when the app is and
+  /// [arInstructions] has them; otherwise as stored. A custom exercise's
+  /// steps stay as the lifter wrote them.
+  List<String> get displayInstructions =>
+      !L10n.isArabic || isCustom ? instructions : arInstructions[id] ?? instructions;
 
   /// Demo frames (start and end position), as paths in the exercise
   /// dataset; downloaded once and kept on the device by `DemoService`.

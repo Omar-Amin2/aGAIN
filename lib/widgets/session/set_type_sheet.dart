@@ -91,8 +91,8 @@ class _SetTypeSheetState extends State<_SetTypeSheet> {
             final type = r['type']! as SetType;
             return _TypeRow(
               type: type,
-              title: r['title']! as String,
-              help: r['help']! as String,
+              title: tr(r['title']! as String),
+              help: tr(r['help']! as String),
               checked: type == widget.current,
               explained: _explained == type,
               onPick: () => Navigator.pop(context, ChangeSetType(type)),

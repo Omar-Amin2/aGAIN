@@ -12,45 +12,9 @@ import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 
+import '../support/arabic_audit.dart';
 import '../support/harness.dart';
 import '../support/workouts.dart';
-
-/// Words that stay as they are in Arabic: names, units and formats.
-const _kept = {
-  'aGAIN', 'Pro', 'RPE', 'RIR', 'PR', 'PRs', 'kg', 'lb', 'lbs', 'km', 'mi', 'CSV', 'Strong', 'Hevy',
-  'ChatGPT', 'Claude', 'Gemini', 'MCP', 'PHUL', 'GZCLP', 'Insights', 'EZ', 'iOS', 'Android',
-  'Google', 'Apple', 'Dynamic', 'Island', 'Live', 'Activity', 'Health', 'Connect', 'iCloud',
-  'Drive', 'Samsung', 'Xiaomi', 'Oppo', 'Realme', 'Tecno', 'Infinix', 'itel', 'Phone', 'Master',
-  'Wear', 'Play', 'JSON', 'Firebase', 'Gmail', 'max', 'RM', 'PRO', 'wtroutine',
-  // Settings › Language names each language in its own words.
-  'English',
-};
-
-/// The lifter's own data in the seed, which stays as they typed it.
-const _theirs = {'Push', 'Pull', 'Legs', 'Lifter', 'Test'};
-
-/// Every text on screen with an English word outside [_kept] and [_theirs].
-List<String> _english(WidgetTester tester) {
-  final word = RegExp(r'[A-Za-z]{3,}');
-  final found = <String>{};
-  void check(String? text) {
-    if (text == null) return;
-    for (final m in word.allMatches(text)) {
-      if (!_kept.contains(m[0]) && !_theirs.contains(m[0])) {
-        found.add(text.replaceAll('\n', ' '));
-        return;
-      }
-    }
-  }
-
-  for (final e in find.byType(RichText).evaluate()) {
-    check((e.widget as RichText).text.toPlainText());
-  }
-  for (final e in find.byType(EditableText).evaluate()) {
-    check((e.widget as EditableText).controller.text);
-  }
-  return found.toList()..sort();
-}
 
 void main() {
   setUpAll(() async => L10n.init());
@@ -70,7 +34,7 @@ void main() {
 
     final report = <String, List<String>>{};
     void look(String screen) {
-      final english = _english(tester);
+      final english = englishOnScreen(tester);
       if (english.isNotEmpty) report[screen] = english;
     }
 
@@ -90,8 +54,8 @@ void main() {
       (AppRoutes.routineBuilder, {'routine': routines.first}),
       (AppRoutes.programEditor, null),
       (AppRoutes.exerciseDetail, {'exerciseId': 'seed-bench-press'}),
-      // How to is left out: the library's instructions stay English for now
-      // (decisions.md, "P8 l10n").
+      // How to, with its steps and form tips in Arabic (owner, 13 Oct).
+      (AppRoutes.exerciseDetail, {'exerciseId': 'seed-bench-press', 'tab': ExerciseDetailTab.howTo}),
       (AppRoutes.exerciseDetail, {'exerciseId': 'seed-bench-press', 'tab': ExerciseDetailTab.summary}),
       (AppRoutes.settings, null),
       (AppRoutes.trainingSettings, null),

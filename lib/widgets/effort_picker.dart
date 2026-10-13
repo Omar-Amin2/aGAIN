@@ -301,12 +301,12 @@ Future<void> showEffortGuide(BuildContext context, EffortScale scale) {
   final rows = scale == EffortScale.simple
       ? [
           ...simpleEffortGuide.map(
-              (r) => row(r['label']! as String, r['meaning']! as String)),
+              (r) => row(tr(r['label']! as String), tr(r['meaning']! as String))),
         ]
       : [
           ...rpeGuide.map((r) => row(
                 r[scale == EffortScale.rir ? 'rir' : 'rpe']! as String,
-                r['meaning']! as String,
+                tr(r['meaning']! as String),
               )),
         ];
   return showGlassSheet<void>(
@@ -319,7 +319,7 @@ Future<void> showEffortGuide(BuildContext context, EffortScale scale) {
           Text(title, style: Theme.of(ctx).textTheme.titleLarge),
           const SizedBox(height: 6),
           Text(
-            effortGuideIntro[scale.name] ?? '',
+            tr(effortGuideIntro[scale.name] ?? ''),
             style: TextStyle(color: p.textSecondary, fontSize: 15, height: 1.4),
           ),
           const SizedBox(height: AppSpacing.lg),

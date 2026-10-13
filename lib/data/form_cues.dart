@@ -11,6 +11,9 @@
 /// hurt?" sheet (P5b) says to stop and ask a professional.
 library;
 
+import '../l10n/ar_form_cues.dart';
+import '../l10n/l10n.dart';
+
 abstract final class FormCues {
   /// Cues by exercise id, the most important first.
   static const byExercise = <String, List<String>>{
@@ -348,8 +351,13 @@ abstract final class FormCues {
 
   /// The one line under the card's name; null when [exerciseId] has none
   /// (P5b then shows the library's first instruction).
-  static String? cueFor(String exerciseId) => byExercise[exerciseId]?.first;
+  static String? cueFor(String exerciseId) {
+    final tips = tipsFor(exerciseId);
+    return tips.isEmpty ? null : tips.first;
+  }
 
-  /// "More tips": every cue for [exerciseId], or none.
-  static List<String> tipsFor(String exerciseId) => byExercise[exerciseId] ?? const [];
+  /// "More tips": every cue for [exerciseId], or none; in Arabic, the
+  /// Arabic ones ([arFormCues]).
+  static List<String> tipsFor(String exerciseId) =>
+      (L10n.isArabic ? arFormCues[exerciseId] : null) ?? byExercise[exerciseId] ?? const [];
 }

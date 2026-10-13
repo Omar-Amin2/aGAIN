@@ -168,7 +168,7 @@ class _ExerciseDemoState extends State<ExerciseDemo> {
         if (hasDemo) _box(context, reduceMotion),
         if (widget.showSteps && e.instructions.isNotEmpty) ...[
           if (hasDemo) const SizedBox(height: AppSpacing.md),
-          _HowTo(steps: e.instructions, initiallyExpanded: widget.instructionsExpanded),
+          _HowTo(steps: e.displayInstructions, initiallyExpanded: widget.instructionsExpanded),
         ],
       ],
     );

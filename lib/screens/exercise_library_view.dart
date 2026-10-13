@@ -385,7 +385,7 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
   }
 
   Widget get _sortButton => AdaptiveTextButton(
-        label: tr('Sort: {0}', [_sort.label]),
+        label: tr('Sort: {0}', [tr(_sort.label)]),
         onPressed: _chooseSort,
       );
 

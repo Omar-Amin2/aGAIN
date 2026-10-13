@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Draws the app icon: a red 25 kg competition plate loaded on a bar, seen
-end on (the plate's face, its steel hub, and the bar's sleeve through it), on
-the app's graphite.
+"""Draws the app icon: an A whose crossbar is a loaded barbell, a red 25 kg
+and a blue 20 kg plate on each side (the outer one shorter, so the bar reads
+as a barbell), on the app's graphite with its soft top sheen. Flat, no
+shadows: chosen by Omar on 13 Oct 2026 ("4 yes").
 
     python3 tool/art/app_icon.py
     dart run flutter_launcher_icons
@@ -12,10 +13,10 @@ the iOS AppIcon set, as configured under `flutter_launcher_icons` in
 pubspec.yaml.
 
   app_icon.png             1024 px, opaque: iOS and Android's legacy icon
-  app_icon_foreground.png  the plate alone, inside the adaptive icon's 66 dp
+  app_icon_foreground.png  the mark alone, inside the adaptive icon's 66 dp
                            safe circle (of 108 dp), on transparent
   app_icon_monochrome.png  Android 13 themed icon: a white silhouette
-  app_icon_ios_dark.png    iOS 18 dark icon: the plate on transparent (the
+  app_icon_ios_dark.png    iOS 18 dark icon: the mark on transparent (the
                            system draws the background); also the source of
                            the tinted icon, desaturated by the tool
 
@@ -23,8 +24,9 @@ and assets/images/app_mark.png (48 px, with 2.0x/ and 3.0x/ variants), the
 full icon small enough to bundle for the About dialog.
 
 Colours are the app's own (lib/theme/app_palette.dart): PlateColors.red,
-PlateColors.steel and the Competition palette's base.
+PlateColors.blue, the Competition palette's base and its text colour.
 """
+import math
 import os
 import shutil
 import subprocess
@@ -35,113 +37,99 @@ OUT = os.path.join(ROOT, 'assets', 'icon')
 MARK = os.path.join(ROOT, 'assets', 'images')
 MARK_SIZE = 48  # logical pixels in the About dialog
 SIZE = 1024
-C = SIZE / 2
 
 GRAPHITE = '#1E2124'  # AppPalettes.competition.base
+CHALK = '#F2F1EC'     # the Competition palette's text
 RED = '#E0393E'       # PlateColors.red (25 kg)
-RED_DARK = '#B02A2F'  # the plate's raised lip and inner ring
-STEEL = '#9AA1A8'     # PlateColors.steel
-STEEL_DARK = '#737A81'
+BLUE = '#2F6FD6'      # PlateColors.blue (20 kg)
 
-# Radii as fractions of the plate's outer radius.
-RIM_IN = 0.925   # the raised lip
-RING_OUT = 0.50  # the raised ring around the hub
-RING_IN = 0.44
-HUB_OUT = 0.40   # the steel hub
-HUB_BEVEL = 0.365
-HOLE = 0.205     # the hub's hole, a little wider than the sleeve
-SLEEVE = 0.175   # the bar's 50 mm sleeve, end on
-SHAFT = 0.07     # the bar's shaft inside the sleeve
-
-
-def ring(r_out, r_in):
-    """An annulus as one even-odd path, so its middle is truly empty."""
-    def circle(r, sweep):
-        return (f'M {C - r:.2f},{C:.2f} a {r:.2f},{r:.2f} 0 1,{sweep} {2 * r:.2f},0 '
-                f'a {r:.2f},{r:.2f} 0 1,{sweep} {-2 * r:.2f},0 Z')
-    d = circle(r_out, 0) + (' ' + circle(r_in, 1) if r_in > 0 else '')
-    return d
+# The mark, drawn on a 1024 canvas around (512, 520).
+CX, CY = 512, 520
+A_PATH = 'M374 784 L482 326 Q512 232 542 326 L650 784'  # legs and a soft peak
+A_WIDTH = 90
+BAR_Y, BAR_X0, BAR_X1, BAR_WIDTH = 604, 166, 858, 46
+INNER = 318  # the red plates start just outside the A's legs
+GAP = 8      # between the red and blue plates
+PLATES = [   # inner to outer: (width, height, colour); pill-shaped
+    (76, 310, RED),
+    (50, 230, BLUE),
+]
 
 
-def plate(radius, shadow):
-    """The plate's shapes, with its outer edge at [radius] px."""
-    r = lambda f: f * radius  # noqa: E731
+def plates(colour=None):
+    """Both sides' plates as rounded rects, mirrored about the centre."""
     parts = []
-    if shadow:
-        parts.append(
-            f'<circle cx="{C}" cy="{C + r(0.035):.2f}" r="{radius:.2f}" fill="#000" '
-            'opacity="0.45" filter="url(#soft)"/>')
-    parts += [
-        f'<path d="{ring(r(1), r(HOLE))}" fill="{RED_DARK}" fill-rule="evenodd"/>',
-        f'<path d="{ring(r(RIM_IN), r(RING_OUT))}" fill="url(#face)" fill-rule="evenodd"/>',
-        f'<path d="{ring(r(HUB_OUT), r(HOLE))}" fill="url(#hub)" fill-rule="evenodd"/>',
-        f'<path d="{ring(r(HUB_BEVEL), r(HOLE + 0.03))}" fill="none" stroke="{STEEL_DARK}" '
-        f'stroke-width="{r(0.012):.2f}" opacity="0.7"/>',
-        # The dark gap between hub and sleeve, then the sleeve's end.
-        f'<path d="{ring(r(HOLE), r(SLEEVE))}" fill="{GRAPHITE}" fill-rule="evenodd"/>',
-        f'<path d="{ring(r(SLEEVE), r(SHAFT))}" fill="url(#sleeve)" fill-rule="evenodd"/>',
-        f'<circle cx="{C}" cy="{C}" r="{r(SHAFT):.2f}" fill="{STEEL_DARK}"/>',
-        # A soft highlight on the upper left of the face, where light falls.
-        f'<path d="{arc(r(0.80), 200, 262)}" fill="none" stroke="#FFFFFF" '
-        f'stroke-width="{r(0.07):.2f}" stroke-linecap="round" opacity="0.18"/>',
-    ]
-    return '\n'.join(parts)
+    left, right = INNER, SIZE - INNER
+    for w, h, c in PLATES:
+        y = BAR_Y - h / 2
+        fill = colour or c
+        for x in (left - w, right):
+            parts.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{w / 2}" fill="{fill}"/>')
+        left -= w + GAP
+        right += w + GAP
+    return parts
 
 
-def arc(r, start_deg, end_deg):
-    import math
-    a0, a1 = math.radians(start_deg), math.radians(end_deg)
-    x0, y0 = C + r * math.cos(a0), C + r * math.sin(a0)
-    x1, y1 = C + r * math.cos(a1), C + r * math.sin(a1)
-    return f'M {x0:.2f},{y0:.2f} A {r:.2f},{r:.2f} 0 0,1 {x1:.2f},{y1:.2f}'
+def mark(colour=None):
+    """The A and its loaded bar; [colour] paints every part one colour."""
+    chalk = colour or CHALK
+    return '\n'.join([
+        f'<path d="{A_PATH}" fill="none" stroke="{chalk}" stroke-width="{A_WIDTH}" '
+        'stroke-linecap="round" stroke-linejoin="round"/>',
+        f'<path d="M{BAR_X0} {BAR_Y} L{BAR_X1} {BAR_Y}" stroke="{chalk}" '
+        f'stroke-width="{BAR_WIDTH}" stroke-linecap="round"/>',
+        *plates(colour),
+    ])
 
 
-DEFS = f'''<defs>
-  <radialGradient id="face" cx="0.38" cy="0.32" r="0.75">
-    <stop offset="0" stop-color="#EA4B50"/><stop offset="1" stop-color="#D2343A"/>
-  </radialGradient>
-  <linearGradient id="hub" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="#C3C9CE"/><stop offset="0.55" stop-color="{STEEL}"/>
-    <stop offset="1" stop-color="{STEEL_DARK}"/>
+def extent():
+    """The mark's farthest point from (CX, CY), for fitting the safe circle."""
+    far = 0
+    for x, y in [(374, 784), (650, 784)]:  # the A's feet, with their round caps
+        far = max(far, math.hypot(x - CX, y - CY) + A_WIDTH / 2)
+    far = max(far, CY - 232 + A_WIDTH / 2)  # the peak
+    for x in (BAR_X0, BAR_X1):  # the bar's round ends
+        far = max(far, math.hypot(x - CX, BAR_Y - CY) + BAR_WIDTH / 2)
+    left = INNER
+    for w, h, _ in PLATES:  # each pill's round ends (the mark is symmetric)
+        x = left - w / 2
+        for y in (BAR_Y - h / 2 + w / 2, BAR_Y + h / 2 - w / 2):
+            far = max(far, math.hypot(x - CX, y - CY) + w / 2)
+        left -= w + GAP
+    return far
+
+
+def placed(body, scale):
+    """[body] scaled about the mark's centre and centred on the canvas."""
+    return (f'<g transform="translate({SIZE / 2} {SIZE / 2}) scale({scale:.4f}) '
+            f'translate({-CX} {-CY})">{body}</g>')
+
+
+DEFS = '''<defs>
+  <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.08"/>
+    <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0"/>
   </linearGradient>
-  <linearGradient id="sleeve" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="#E1E5E8"/><stop offset="1" stop-color="{STEEL}"/>
-  </linearGradient>
-  <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#272A2E"/><stop offset="1" stop-color="{GRAPHITE}"/>
-  </linearGradient>
-  <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
-    <feGaussianBlur stdDeviation="{SIZE * 0.022:.1f}"/>
-  </filter>
 </defs>'''
 
 
-def svg(body, background=None):
-    bg = f'<rect width="{SIZE}" height="{SIZE}" fill="{background}"/>' if background else ''
+def svg(body, background=False):
+    bg = (f'<rect width="{SIZE}" height="{SIZE}" fill="{GRAPHITE}"/>'
+          f'<rect width="{SIZE}" height="{SIZE}" fill="url(#sheen)"/>') if background else ''
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{SIZE}" height="{SIZE}" '
             f'viewBox="0 0 {SIZE} {SIZE}">{DEFS}{bg}{body}</svg>')
 
 
-def monochrome(radius):
-    """The loaded plate in white: face, hub and sleeve, split by gaps."""
-    r = lambda f: f * radius  # noqa: E731
-    return '\n'.join([
-        f'<path d="{ring(r(1), r(RING_OUT))}" fill="#FFF" fill-rule="evenodd"/>',
-        f'<path d="{ring(r(HUB_OUT + 0.02), r(HOLE + 0.01))}" fill="#FFF" fill-rule="evenodd"/>',
-        f'<path d="{ring(r(SLEEVE), r(SHAFT))}" fill="#FFF" fill-rule="evenodd"/>',
-    ])
-
-
-# The full icon's plate leaves a graphite margin the iOS mask can round off;
+# The full icon's mark leaves a graphite margin the iOS mask can round off;
 # the adaptive foreground fits the 66 dp safe circle of a 108 dp canvas.
-FULL = SIZE * 0.395
-SAFE = SIZE * 33 / 108 * 0.96
+FULL = 1.13
+SAFE = SIZE * 33 / 108 * 0.97 / extent()
 
 ICONS = {
-    'app_icon.png': svg(plate(FULL, shadow=True), background='url(#bg)'),
-    'app_icon_foreground.png': svg(plate(SAFE, shadow=False)),
-    'app_icon_monochrome.png': svg(monochrome(SAFE)),
-    'app_icon_ios_dark.png': svg(plate(FULL, shadow=False)),
+    'app_icon.png': svg(placed(mark(), FULL), background=True),
+    'app_icon_foreground.png': svg(placed(mark(), SAFE)),
+    'app_icon_monochrome.png': svg(placed(mark('#FFFFFF'), SAFE)),
+    'app_icon_ios_dark.png': svg(placed(mark(), FULL)),
 }
 
 

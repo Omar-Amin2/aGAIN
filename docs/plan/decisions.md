@@ -13200,3 +13200,24 @@ retires the bar-to-bar hero workaround (`transitionBetweenRoutes: false`). It
 supersedes the P2 note above that made iOS Settings a `CupertinoPageScaffold`, and
 keeps the older rule that one Cupertino screen looks bolted on. Swipe-back is
 unchanged: the theme's iOS page transition handles it.
+
+## A bigger gear; Arabic for the exercise text and the data screens (owner, 13 Oct)
+
+- **The Settings gear** is a 52 dp glass circle with a solid gear (`CupertinoIcons.gear_solid` /
+  `Icons.settings_rounded`), like the other header buttons (44 dp) but a step larger. Omar: it
+  "feels not seen and small" as a bare outline icon.
+- **Form tips in Arabic** (`lib/l10n/ar_form_cues.dart`): all 54 exercises, line for line.
+  `FormCues.tipsFor` / `cueFor` return them when the app is in Arabic.
+- **Step-by-step instructions in Arabic for the 95 core exercises** (the ones with Arabic
+  names: starter plans, swaps, demos). Source: `tool/l10n/ar/instructions/*.json`, built by
+  `tool/l10n/build_exercise_text.py` into `lib/l10n/ar_instructions.dart`;
+  `Exercise.displayInstructions` picks them (a custom exercise keeps the lifter's words).
+  Reps are "تكرار" and workouts "تمرين", as in the catalog.
+- **Data strings shown raw now go through `tr`**: onboarding's questions and answers, the
+  effort guide (RPE, RIR, simple) and its intros, the set-type sheet, the summary's bands
+  and "{0} of {1}", the library's sort label, and the How to tab's one-tap note cues (the
+  note they add is in the app's language). `test/l10n/data_strings_test.dart` fails on a
+  data line with no Arabic; `arabic_more_screens_test.dart` audits first launch, the
+  summary, Pro and Insights+ on sale, the starter plans, the library and a core exercise.
+- **Not yet (owner's choice): the other 781 library exercises** keep English names and
+  steps in Arabic. P8's "later pass" stays open for them.

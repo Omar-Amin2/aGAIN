@@ -534,7 +534,7 @@ class _ScoreHero extends StatelessWidget {
     final p = context.palette;
     final band = summaryBandFor(score.score);
     final size = (MediaQuery.sizeOf(context).height * 0.12).clamp(56.0, 120.0);
-    final sets = '${score.done} of ${plural(score.planned, 'planned set')}';
+    final sets = tr('{0} of {1}', [score.done, plural(score.planned, 'planned set')]);
     return GlassPanel(
       strong: true,
       padding: const EdgeInsets.all(AppSpacing.lg),
@@ -542,7 +542,7 @@ class _ScoreHero extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Semantics(
-            label: tr('Score {0} percent. {1}. {2} done.', [score.score, bandLabel(band), sets]),
+            label: tr('Score {0} percent. {1}. {2} done.', [score.score, tr(bandLabel(band)), sets]),
             excludeSemantics: true,
             child: Column(
               children: [
@@ -559,12 +559,12 @@ class _ScoreHero extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  bandLabel(band),
+                  tr(bandLabel(band)),
                   textAlign: TextAlign.center,
                   style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700, fontSize: 18),
                 ),
                 Text(
-                  '$sets done',
+                  tr('{0} done', [sets]),
                   textAlign: TextAlign.center,
                   style: TextStyle(color: p.textSecondary),
                 ),
