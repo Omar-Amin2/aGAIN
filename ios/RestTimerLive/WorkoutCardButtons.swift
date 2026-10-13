@@ -14,7 +14,9 @@ import UserNotifications
 // A tap goes to Dart (`LiveWorkout`, through `LiveActivityChannel`) when the
 // app's Flutter engine is up and listening, and Dart's answer says it took
 // it: Dart then moves the rest, logs the set, posts the rest-over alert and
-// updates the card itself, as for the notifications' buttons. Otherwise the
+// updates the card itself, as for the notifications' buttons. ±15 and Skip
+// move the card's countdown at once, before Dart answers, the same way
+// Dart will (`WorkoutCardTaps.handle`). Otherwise the
 // tap is kept in the App Group (`WorkoutCardTapQueue`, with an id and its
 // time) for Dart to take when it next runs, and the lock screen follows it
 // by itself (`WorkoutCardFallback`): ±15 moves the card's countdown and the
@@ -311,10 +313,24 @@ enum WorkoutCardTaps {
   /// RestTimerLive and before the app is up.
   static var deliver: ((WorkoutCardTap) async -> Bool)?
 
+  /// ±15 and Skip move the card at once, before Dart answers (owner,
+  /// 13 Oct: the countdown took a moment to follow, up to
+  /// `LiveActivityChannel.tapAnswerWithin` when the app was asleep). Dart
+  /// works the tap out the same way, from when it was tapped
+  /// (`RestTimerController.adjustFromCard`), so its update lands on the
+  /// same end. When Dart doesn't take it, the tap is kept and its alert
+  /// follows here, as before. Complete set waits for Dart: "Set saved"
+  /// shows once the set is.
   static func handle(_ tap: WorkoutCardTap) async {
+    var shown: WorkoutCardFallback.Shown?
+    if tap.action != .complete { shown = await WorkoutCardFallback.showAtOnce(tap) }
     if let deliver = deliver, await deliver(tap) { return }
     await MainActor.run { WorkoutCardTapQueue.append(tap) }
-    await WorkoutCardFallback.follow(tap)
+    if let shown = shown {
+      await WorkoutCardFallback.followAlert(of: shown)
+    } else {
+      await WorkoutCardFallback.follow(tap)
+    }
   }
 }
 
@@ -337,19 +353,40 @@ enum WorkoutCardFallback {
   static let alertId = "1114"
   static let payloadKey = "payload"
 
+  /// A tap the card followed: the rest it was on, and the card before and
+  /// after it.
+  struct Shown {
+    let rest: WorkoutCardRest
+    let before: WorkoutActivityAttributes.ContentState
+    let after: WorkoutActivityAttributes.ContentState
+  }
+
   static func follow(_ tap: WorkoutCardTap) async {
+    guard let shown = await showAtOnce(tap) else { return }
+    await followAlert(of: shown)
+  }
+
+  /// Moves the card as `tap` does, at once; nil when it doesn't apply (no
+  /// card for its workout, or the card moved on: Dart had the tap after
+  /// all, or a newer rest).
+  static func showAtOnce(_ tap: WorkoutCardTap) async -> Shown? {
     guard let rest = WorkoutCardRest(tap.rest),
           let card = Activity<WorkoutActivityAttributes>.activities.first(where: {
             $0.activityState != .ended && $0.activityState != .dismissed && $0.attributes.sessionId == rest.session
           })
-    else { return }
+    else { return nil }
     let before = card.content.state
-    // The card moved on (Dart had the tap after all, or a newer rest).
-    guard let after = before.following(tap) else { return }
+    guard let after = before.following(tap) else { return nil }
     await card.update(ActivityContent(state: after, staleDate: after.staleDate))
-    switch alertChange(from: before, to: after) {
-    case .move(let end): await moveAlert(of: rest, to: end)
-    case .takeDown: await takeAlertDown(of: rest)
+    return Shown(rest: rest, before: before, after: after)
+  }
+
+  /// The rest-over alert follows a tap the card followed and Dart didn't
+  /// take.
+  static func followAlert(of shown: Shown) async {
+    switch alertChange(from: shown.before, to: shown.after) {
+    case .move(let end): await moveAlert(of: shown.rest, to: end)
+    case .takeDown: await takeAlertDown(of: shown.rest)
     case .none: break
     }
   }
