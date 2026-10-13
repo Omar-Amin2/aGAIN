@@ -13232,3 +13232,29 @@ the wordmark at 82% of the width as in the tile. Android's adaptive icon has the
 background, in the middle 72 dp a launcher shows, and the wordmark as its foreground inside the
 66 dp safe circle. The themed (Android 13) and dark/tinted (iOS 18) icons are the wordmark alone.
 `play_icon_512.png` is the Play listing's icon. The App Store's comes from the build.
+
+## Chart window and looks (owner, 14 Oct)
+
+After comparing aGAIN with Hevy and Strong (Hevy limits free routines to 4, custom exercises to
+7 and graphs to 3 months; Strong limits routines to 3 and has no free graphs), Omar narrowed
+the free line before launch, while nothing is public yet:
+
+- **Charts reach back 4 months without Pro** (`FreeCharts.months`, a month past Hevy's 3,
+  since everything else stays free). `ChartRange` is 4M / 1Y / All; 1Y and All open Pro for
+  Insights+ (`ChartRangeControl`). In Trends the estimated 1RM progression and the weight by
+  muscle group start 4 months back, with `ChartWindowNote` under them. Records, goals, totals,
+  the weekly bars (8 weeks), hard sets and the history itself are never windowed. An exercise
+  opened from a workout or the routine builder says "Charts show the last 4 months." with no
+  mention of Pro (roadmap §5.3).
+- **Looks:** Competition with the Plate face and Plain backgrounds stays free.
+  Blue plate and Garage (`AppPalettes.earlyAccess`) and Rubber floor, Tread plate and Concrete
+  (`BackdropStyle.isPro`) join Green plate and Black iron as Pro's looks, each swatch with a
+  PRO badge. Without Pro the app shows Competition and Plate face, keeping the choice.
+- **Both work like the early-access features:** free until sales open
+  (`ProController.allTimeCharts`, `proLooksUsable`, both `!salesOpen || isPro`), then Pro.
+  `EarlyAccess.areas` lists them, and Settings says "Looks marked PRO are free until Pro goes
+  on sale." while sales are closed.
+- **Watch apps (planned) stay free**, as Hevy's and Strong's are. The warm-up ramp stays
+  free (Pro at both of them).
+- **Social:** no feed for now. Share cards and Year in Review first, then routine links, then
+  opt-in friends once there are users to see.

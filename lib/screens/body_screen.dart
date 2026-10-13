@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../app_routes.dart';
 import '../models/body_measurement.dart';
 import '../state/body_store.dart';
+import '../state/pro_controller.dart';
 import '../state/progress_photo_store.dart';
 import '../state/settings_controller.dart';
 import '../theme/app_palette.dart';
@@ -19,6 +20,7 @@ import '../widgets/charts.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/measurement_sheet.dart';
+import '../widgets/pro_gate.dart';
 import 'progress_photos_screen.dart';
 import '../l10n/l10n.dart';
 
@@ -53,7 +55,7 @@ class BodyScreen extends StatefulWidget {
 
 class _BodyScreenState extends State<BodyScreen> {
   late MeasurementKind _kind = widget.initialKind;
-  ChartRange _range = ChartRange.threeMonths;
+  ChartRange _range = ChartRange.fourMonths;
 
   Future<void> _log() async => _after(await showMeasurementSheet(context, kind: _kind), edited: false);
 
@@ -138,7 +140,9 @@ class _BodyScreenState extends State<BodyScreen> {
               kind: _kind,
               history: history,
               unit: unit,
-              range: _range,
+              // A year or all time only with Pro once it is on sale (FreeCharts).
+              range: chartRangeFor(_range,
+                  full: context.select<ProController, bool>((p) => p.allTimeCharts)),
               onRange: (r) => setState(() => _range = r),
               onLog: _log,
             ),
@@ -289,12 +293,7 @@ class _ChartCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: AppSpacing.md),
-          GlassSegmented<ChartRange>(
-            values: ChartRange.values,
-            selected: range,
-            labelOf: (r) => r.label,
-            onChanged: onRange,
-          ),
+          ChartRangeControl(selected: range, onChanged: onRange),
         ],
       ),
     );
@@ -305,7 +304,7 @@ class _ChartCard extends StatelessWidget {
   List<double> _positions(List<BodyMeasurement> shown, DateTime? from, DateTime now) =>
       chartPositions([for (final m in shown) m.measuredAt], from: from, now: now);
 
-  /// "−1.3 kg since Aug 19", "First entry in the last 3 months", or the
+  /// "−1.3 kg since Aug 19", "First entry in the last 4 months", or the
   /// latest entry's age when none is in range.
   String _changeLine(List<BodyMeasurement> shown, DateTime now) {
     if (shown.isEmpty) return tr('Latest entry before {0}', [range.spoken]);
@@ -314,7 +313,7 @@ class _ChartCard extends StatelessWidget {
     return '$change since ${_short(shown.first.measuredAt)}';
   }
 
-  /// The chart in words: "Body weight over the last 3 months, 4 entries:
+  /// The chart in words: "Body weight over the last 4 months, 4 entries:
   /// from 82.4 kg on Aug 19 to 81.1 kg on Sep 30, lowest 81.1 kg, highest
   /// 82.4 kg".
   String _spoken(List<BodyMeasurement> shown) {

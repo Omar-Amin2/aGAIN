@@ -7,12 +7,14 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../app_routes.dart';
+import '../config/pro_features.dart';
 import '../models/body_measurement.dart';
 import '../models/exercise.dart';
 import '../models/exercise_tracking.dart';
 import '../models/feature.dart';
 import '../models/goal.dart';
 import '../models/muscle.dart';
+import '../models/set_entry.dart';
 import '../models/workout_session.dart';
 import '../services/pr_service.dart';
 import '../services/stats/volume_rules.dart';
@@ -21,6 +23,7 @@ import '../state/body_store.dart';
 import '../state/goal_store.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
+import '../state/pro_controller.dart';
 import '../state/settings_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
@@ -144,8 +147,13 @@ class _TrendsScreenState extends State<TrendsScreen> {
     final history = context.watch<HistoryStore>();
     final library = context.watch<LibraryStore>();
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    // Without Pro (once on sale), charts reach back 4 months (FreeCharts);
+    // records, totals and goals always cover everything.
+    final fullCharts = context.select<ProController, bool>((p) => p.allTimeCharts);
+    final now = clock.now();
     final data = TrendsData.from(history, library,
-        now: clock.now(),
+        now: now,
+        chartsFrom: fullCharts ? null : ChartRange.fourMonths.start(now),
         firstWeekday: context.select<SettingsController, int>((s) => s.weekStart),
         // Bodyweight work counts the body weight of its day (logging.md §17).
         rules: context.watchVolumeRules());
@@ -155,6 +163,7 @@ class _TrendsScreenState extends State<TrendsScreen> {
       data: data,
       unit: unit,
       strengthCharts: context.feature(Feature.strengthCharts),
+      chartsFrom: data.chartsFrom,
       selectedId: selected,
       onSelect: (id) => setState(() => _exerciseId = id),
       metric: _metric,
@@ -189,13 +198,23 @@ class TrendsData {
     required this.history,
     required this.exercises,
     required this.thisWeekStart,
+    required this.chartsFrom,
   });
 
   /// Weeks start on [firstWeekday] (Settings' "Week starts on"). Volume
   /// follows [rules] (logging.md §17): bodyweight work counts the body
   /// weight of its day, a weight per dumbbell twice.
   factory TrendsData.from(HistoryStore history, LibraryStore library,
-      {required DateTime now, int firstWeekday = DateTime.monday, VolumeRules rules = VolumeRules.plain}) {
+      {required DateTime now,
+      int firstWeekday = DateTime.monday,
+      VolumeRules rules = VolumeRules.plain,
+      DateTime? chartsFrom}) {
+    final sessionDates = {for (final s in history.sessions) s.id: s.date};
+    bool charted(SetEntry s) {
+      final date = sessionDates[s.sessionId];
+      return chartsFrom == null || (date != null && !date.isBefore(chartsFrom));
+    }
+
     final prs = StatsService.personalRecords(
       sessions: history.sessions,
       setsBySession: history.setsBySession,
@@ -222,15 +241,20 @@ class TrendsData {
         firstWeekday: firstWeekday,
         rules: rules,
       ),
-      byGroup: StatsService.volumeByMuscleGroup(history.allSets, library.byId,
-          rules: rules, sessionDates: {for (final s in history.sessions) s.id: s.date}),
+      byGroup: StatsService.volumeByMuscleGroup([for (final s in history.allSets) if (charted(s)) s], library.byId,
+          rules: rules, sessionDates: sessionDates),
       names: {for (final r in prs.records) r.exerciseId: library.find(r.exerciseId)?.displayName ?? 'Exercise'},
       liftRecords: [for (final r in prs.records) if (hasE1rm(r)) r],
       history: history,
       exercises: library.byId,
       thisWeekStart: StatsService.startOfWeek(now, firstWeekday: firstWeekday),
+      chartsFrom: chartsFrom,
     );
   }
+
+  /// Where the long-range charts (the 1RM progression, weight by muscle
+  /// group) start: the free window's start without Pro, null for all time.
+  final DateTime? chartsFrom;
 
   /// The library, by id: what hard sets read muscles from, and the
   /// records rows' thumbnails (an exercise no longer in it has none).
@@ -296,11 +320,18 @@ class TrendsData {
 
   bool get isEmpty => sessions.isEmpty;
 
-  List<OneRepMaxPoint> progressionOf(String exerciseId) => StatsService.oneRepMaxProgression(
+  /// [exerciseId]'s estimated 1RM, workout by workout, from [chartsFrom].
+  List<OneRepMaxPoint> progressionOf(String exerciseId) {
+    final from = chartsFrom;
+    return [
+      for (final pt in StatsService.oneRepMaxProgression(
         exerciseId: exerciseId,
         sessions: history.sessions,
         setsBySession: history.setsBySession,
-      );
+      ))
+        if (from == null || !pt.date.isBefore(from)) pt,
+    ];
+  }
 }
 
 /// A week's label under its bar: "Oct 5".
@@ -312,6 +343,7 @@ class _Parts {
     required this.data,
     required this.unit,
     required this.strengthCharts,
+    required this.chartsFrom,
     required this.selectedId,
     required this.onSelect,
     required this.metric,
@@ -328,6 +360,9 @@ class _Parts {
   /// [Feature.strengthCharts]: the muscle and 1RM charts and the records,
   /// or "Best sets" in their place.
   final bool strengthCharts;
+
+  /// [TrendsData.chartsFrom]: non-null while the charts are windowed.
+  final DateTime? chartsFrom;
   final String? selectedId;
   final ValueChanged<String> onSelect;
   final WeeklyMetric metric;
@@ -499,7 +534,9 @@ class _Parts {
     if (muscleMetric == MuscleMetric.weight) {
       return _section(
         title: tr('Weight lifted by muscle group'),
-        caption: tr('All time, reps × weight over every working set, your body weight counted where it is the load'),
+        caption: chartsFrom == null
+            ? tr('All time, reps × weight over every working set, your body weight counted where it is the load')
+            : tr('The last {0} months, reps × weight over every working set, your body weight counted where it is the load', ['${FreeCharts.months}']),
         child: (_) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -512,6 +549,7 @@ class _Parts {
             ),
             const SizedBox(height: AppSpacing.sm),
             toggle,
+            const ChartWindowNote(),
           ],
         ),
       );
@@ -609,6 +647,7 @@ class _Parts {
             _progressCaption(progression),
             style: Theme.of(context).textTheme.bodySmall,
           ),
+          const ChartWindowNote(),
         ],
       ),
     );
@@ -616,7 +655,11 @@ class _Parts {
 
   /// "Latest 105 kg · +12.5 kg since Aug 10".
   String _progressCaption(List<OneRepMaxPoint> points) {
-    if (points.isEmpty) return tr('No weighted sets of this exercise yet.');
+    if (points.isEmpty) {
+      return chartsFrom == null
+          ? tr('No weighted sets of this exercise yet.')
+          : tr('No weighted sets of this exercise in the last {0} months.', ['${FreeCharts.months}']);
+    }
     final latest = tr('Latest {0}', [unit.format(points.last.value)]);
     if (points.length == 1) {
       return tr('{0} · first logged {1}', [latest, DateFormat.MMMd().format(points.first.date)]);

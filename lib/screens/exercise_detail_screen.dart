@@ -28,6 +28,7 @@ import '../state/active_session_controller.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/live_workout.dart';
+import '../state/pro_controller.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
@@ -46,6 +47,7 @@ import '../widgets/feature_gate.dart';
 import '../widgets/glass.dart';
 import '../widgets/muscle_map.dart';
 import '../widgets/next_time_list.dart';
+import '../widgets/pro_gate.dart';
 import '../widgets/session_tile.dart';
 import '../widgets/undo_snack.dart';
 import '../widgets/volume_context.dart';
@@ -174,7 +176,12 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
             Expanded(
               child: TabBarView(
                 children: [
-                  _KeepAlive(tab: ExerciseDetailTab.summary, child: _SummaryTab(exercise: exercise)),
+                  _KeepAlive(
+                    tab: ExerciseDetailTab.summary,
+                    // Pro never comes up from a workout or the routine
+                    // builder (roadmap §5.3).
+                    child: _SummaryTab(exercise: exercise, upsell: holder == null),
+                  ),
                   _KeepAlive(tab: ExerciseDetailTab.history, child: _HistoryTab(exercise: exercise)),
                   _KeepAlive(tab: ExerciseDetailTab.howTo, child: _HowToTab(exerciseId: exercise.id, exit: _exit)),
                 ],
@@ -266,8 +273,11 @@ const _pagePadding = EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacin
 // ---------------------------------------------------------------------------
 
 class _SummaryTab extends StatefulWidget {
-  const _SummaryTab({required this.exercise});
+  const _SummaryTab({required this.exercise, required this.upsell});
   final Exercise exercise;
+
+  /// Whether the chart's range may mention Pro ([ChartRangeControl]).
+  final bool upsell;
 
   @override
   State<_SummaryTab> createState() => _SummaryTabState();
@@ -334,11 +344,15 @@ class _SummaryTabState extends State<_SummaryTab> {
     if (metrics.isEmpty) return const SizedBox.shrink();
     final metric = metrics.contains(_metric) ? _metric! : metrics.first;
     final now = clock.now();
-    // Hevy's 3 months, unless nothing was done in them.
-    final range = _range ??
-        (ChartRange.threeMonths.includes(stats.sessions.first.session.date, now)
-            ? ChartRange.threeMonths
-            : ChartRange.all);
+    // The free 4 months, unless nothing was done in them; a year or all
+    // time only with Pro once it is on sale (FreeCharts).
+    final full = context.select<ProController, bool>((p) => p.allTimeCharts);
+    final range = chartRangeFor(
+        _range ??
+            (ChartRange.fourMonths.includes(stats.sessions.first.session.date, now)
+                ? ChartRange.fourMonths
+                : ChartRange.all),
+        full: full);
     final points = [
       for (final pt in stats.series(metric))
         if (range.includes(pt.date, now)) pt,
@@ -350,6 +364,7 @@ class _SummaryTabState extends State<_SummaryTab> {
       points: points,
       range: range,
       unit: unit,
+      upsell: widget.upsell,
       onMetric: (m) => setState(() => _metric = m),
       onRange: (r) => setState(() => _range = r),
     );
@@ -694,6 +709,7 @@ class _ChartCard extends StatelessWidget {
     required this.points,
     required this.range,
     required this.unit,
+    required this.upsell,
     required this.onMetric,
     required this.onRange,
   });
@@ -708,6 +724,9 @@ class _ChartCard extends StatelessWidget {
   final WeightUnit unit;
   final ValueChanged<ExerciseMetric> onMetric;
   final ValueChanged<ChartRange> onRange;
+
+  /// Whether the range may mention Pro ([ChartRangeControl.upsell]).
+  final bool upsell;
 
   /// The chart's numbers in the lifter's unit: what is drawn.
   double _display(double v) => switch (metric.kind) {
@@ -785,12 +804,7 @@ class _ChartCard extends StatelessWidget {
               ),
             ),
           const SizedBox(height: AppSpacing.sm),
-          GlassSegmented<ChartRange>(
-            values: ChartRange.values,
-            selected: range,
-            labelOf: (r) => r.label,
-            onChanged: onRange,
-          ),
+          ChartRangeControl(selected: range, onChanged: onRange, upsell: upsell),
         ],
       ),
     );
@@ -807,7 +821,7 @@ class _ChartCard extends StatelessWidget {
     return '$sign${metric.format(change.abs(), unit)} since ${_short(points.first.date)}';
   }
 
-  /// "Heaviest weight over the last 3 months, 6 workouts: from 80 kg on
+  /// "Heaviest weight over the last 4 months, 6 workouts: from 80 kg on
   /// Aug 10 to 100 kg on Oct 7, best 100 kg".
   String _spoken(String label) {
     final values = [for (final pt in points) pt.value];

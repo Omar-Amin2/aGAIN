@@ -1,12 +1,15 @@
 // Pro's extra looks (ProFeature.themes): Green plate and Black iron show in
-// Settings once Pro is on sale; with Pro they apply, without it a tap opens
-// Pro; and when Pro ends the app shows Competition while the choice is kept.
+// Settings once Pro is on sale; Blue plate, Garage and three backgrounds
+// launched free and join them then (owner, 14 Oct). With Pro they apply,
+// without it a tap opens Pro; and when Pro ends the app shows Competition
+// and Plate face while the choice is kept.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
+import 'package:workout_tracker/theme/backdrop.dart';
 
 import '../support/harness.dart';
 
@@ -26,6 +29,17 @@ Future<void> _tapLook(WidgetTester tester, String name) async {
   await tester.pumpAndSettle();
 }
 
+/// Taps the background [name] in the sideways list under "Background".
+Future<void> _tapBackdrop(WidgetTester tester, String name) async {
+  await tester.scrollUntilVisible(find.text('Background'), 200, scrollable: find.byType(Scrollable).first);
+  await tester.pumpAndSettle();
+  final row = find.ancestor(of: find.text('Plate face'), matching: find.byType(ListView)).first;
+  await tester.dragUntilVisible(find.text(name), row, const Offset(-150, 0));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(name));
+  await tester.pumpAndSettle();
+}
+
 /// The primary colour of the theme the app is drawn with now.
 Color _primary(WidgetTester tester) =>
     Theme.of(tester.element(find.byType(Scaffold).last)).extension<AppPalette>()!.primary;
@@ -36,9 +50,19 @@ void main() {
     expect(AppPalettes.isPro('competition'), isFalse);
     expect(AppPalettes.forPro('green', hasPro: true), 'green');
     expect(AppPalettes.forPro('green', hasPro: false), 'competition');
-    expect(AppPalettes.forPro('garage', hasPro: false), 'garage');
+    expect(AppPalettes.forPro('garage', hasPro: false), 'competition');
+    expect(AppPalettes.forPro('blue', hasPro: false), 'competition');
+    expect(AppPalettes.forPro('competition', hasPro: false), 'competition');
     expect(AppPalettes.byId('iron'), same(AppPalettes.blackIron));
     expect(AppPalettes.resolve('iron', Brightness.light), same(AppPalettes.blackIronChalk));
+  });
+
+  test('only Plate face and Plain are free backgrounds', () {
+    expect({for (final s in BackdropStyle.values) if (!s.isPro) s},
+        {BackdropStyle.plateStamp, BackdropStyle.plain});
+    expect(BackdropStyle.concrete.forPro(hasPro: false), BackdropStyle.plateStamp);
+    expect(BackdropStyle.concrete.forPro(hasPro: true), BackdropStyle.concrete);
+    expect(BackdropStyle.plain.forPro(hasPro: false), BackdropStyle.plain);
   });
 
   testWidgets('before Pro is on sale, Settings shows no Pro looks', (tester) async {
@@ -46,6 +70,45 @@ void main() {
     await _openSettings(tester);
     expect(find.text('Pro looks', skipOffstage: false), findsNothing);
     expect(find.text('Green plate', skipOffstage: false), findsNothing);
+  });
+
+  testWidgets('before Pro is on sale, Garage and Concrete are free for now', (tester) async {
+    final app = await pumpApp(tester);
+    await _openSettings(tester);
+    expect(find.text('Looks marked PRO are free until Pro goes on sale.', skipOffstage: false),
+        findsOneWidget);
+    await _tapLook(tester, 'Garage');
+    await _tapBackdrop(tester, 'Concrete');
+    expect(find.byType(ProScreen), findsNothing);
+    expect(app.settings.palette.id, 'garage');
+    expect(app.settings.backdrop, BackdropStyle.concrete);
+    expect(_primary(tester), anyOf(AppPalettes.garage.primary, AppPalettes.garageChalk.primary));
+  });
+
+  testWidgets('on sale, a free lifter\'s tap on Garage or Concrete opens Pro and changes nothing',
+      (tester) async {
+    final app = await pumpApp(tester, proOnSale: true);
+    await _openSettings(tester);
+    expect(find.text('Looks marked PRO are free until Pro goes on sale.', skipOffstage: false),
+        findsNothing);
+    await _tapLook(tester, 'Garage');
+    expect(find.byType(ProScreen), findsOneWidget);
+    expect(app.settings.palette.id, 'competition');
+    Navigator.of(tester.element(find.byType(ProScreen))).pop();
+    await tester.pumpAndSettle();
+    await _tapBackdrop(tester, 'Concrete');
+    expect(find.byType(ProScreen), findsOneWidget);
+    expect(app.settings.backdrop, BackdropStyle.plateStamp);
+  });
+
+  testWidgets('on sale, a background chosen while free shows as Plate face, and is kept',
+      (tester) async {
+    final app = await pumpApp(tester, proOnSale: true);
+    await app.settings.setBackdrop(BackdropStyle.concrete);
+    await tester.pumpAndSettle();
+    final shown = Theme.of(tester.element(find.byType(Scaffold).last)).extension<AppBackdrop>()!.style;
+    expect(shown, BackdropStyle.plateStamp);
+    expect(app.settings.backdrop, BackdropStyle.concrete, reason: 'kept for when Pro comes in');
   });
 
   testWidgets('on sale, a free lifter\'s tap on a Pro look opens Pro and changes nothing',
