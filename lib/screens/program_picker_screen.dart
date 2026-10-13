@@ -88,6 +88,7 @@ class _ProgramPickerScreenState extends State<ProgramPickerScreen> {
     // Onboarding never shows Pro (roadmap §5.3): once sales open, a free
     // lifter isn't offered the Pro programs there.
     final usable = context.select<ProController, bool>((p) => p.earlyAccessUsable);
+    final salesOpen = context.select<ProController, bool>((p) => p.salesOpen);
     bool offered(ProgramTemplate t) =>
         !widget.onboarding || usable || !EarlyAccess.advancedPrograms.contains(t.id);
     final recommended = _recommended.where(offered).toList();
@@ -130,6 +131,11 @@ class _ProgramPickerScreenState extends State<ProgramPickerScreen> {
                 for (final t in rest)
                   if (t.level == level) _PlanTile(template: t, showPro: !widget.onboarding),
               ],
+              // Pro's blocks, once Pro is on sale; never in onboarding.
+              if (salesOpen && !widget.onboarding) ...[
+                SectionLabel(tr(ProFeature.periodizedBlocks.title)),
+                for (final t in StarterPrograms.proOnly) _PlanTile(template: t, showPro: true),
+              ],
             ],
           ],
         ),
@@ -155,9 +161,12 @@ class _PlanTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final early = showPro && EarlyAccess.advancedPrograms.contains(template.id);
+    // Pro from the start (A2): its PRO badge, and Pro without it.
+    final proOnly = showPro && ProPrograms.ids.contains(template.id);
     // Once Pro is on sale, a free lifter sees what a Pro plan is and opens
     // Pro from it; the plans they already started keep running.
-    final locked = early && !context.select<ProController, bool>((p) => p.earlyAccessUsable);
+    final locked = (early && !context.select<ProController, bool>((p) => p.earlyAccessUsable)) ||
+        (proOnly && !context.select<ProController, bool>((p) => p.isPro));
     final facts =
         '${template.level.label} · ${placeLabel(template.equipment)} · '
         '${plural(template.days.length, 'workout')}';
@@ -168,7 +177,9 @@ class _PlanTile extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: GlassPanel(
-        onTap: () => locked ? ProScreen.push(context) : Navigator.of(context).pop(template),
+        onTap: () => locked
+            ? ProScreen.push(context, feature: proOnly ? ProFeature.periodizedBlocks : null)
+            : Navigator.of(context).pop(template),
         child: Semantics(
           button: true,
           label: '${tr(template.name)}. $facts. '
@@ -187,9 +198,9 @@ class _PlanTile extends StatelessWidget {
                         tr(template.name),
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
                       ),
-                      if (early) ...[
+                      if (early || proOnly) ...[
                         const SizedBox(height: 4),
-                        const EarlyAccessBadge(),
+                        if (proOnly) const ProBadge() else const EarlyAccessBadge(),
                       ],
                       const SizedBox(height: 2),
                       Text(

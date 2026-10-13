@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,6 +12,7 @@ import '../models/exercise.dart';
 import '../models/experience_level.dart';
 import '../models/feature.dart';
 import '../models/gym_profile.dart';
+import '../models/muscle.dart';
 
 /// How the lifter trains: their experience level, the features it shows
 /// ([isOn]), whether they are past Welcome, the rest defaults for new
@@ -55,6 +58,8 @@ class TrainingProfile extends ChangeNotifier {
   static final _kEffortScale = _k('effortScale');
   static final _kGyms = _k('gyms');
   static final _kActiveGym = _k('activeGym');
+  static final _kSetTargets = _k('setTargets');
+  static String _kMaxRaised(String programId) => _k('maxRaised.$programId');
 
   /// The level-up prompt's state (roadmap §4.10): `training.levelUp.*`.
   static final _levelUpPrefix = _k('levelUp.');
@@ -334,6 +339,54 @@ class TrainingProfile extends ChangeNotifier {
     } else {
       await _prefs.setString(_kGyms, GymProfile.encodeList(left));
     }
+    notifyListeners();
+  }
+
+  // ---- weekly set targets (Pro's Insights+) ---------------------------------------
+
+  /// The most hard sets a week a target can ask of one muscle.
+  static const maxSetTarget = 40;
+
+  /// The lifter's own hard sets a week per muscle (Insights+); empty until
+  /// one is set. A stored muscle this build doesn't know is skipped.
+  Map<MuscleBucket, int> get setTargets {
+    try {
+      final raw = jsonDecode(_prefs.getString(_kSetTargets) ?? '{}');
+      if (raw is! Map) return const {};
+      return {
+        for (final b in MuscleBucket.muscles)
+          if (raw[b.name] case final int n when n > 0 && n <= maxSetTarget) b: n,
+      };
+    } on FormatException {
+      return const {};
+    }
+  }
+
+  /// Sets [bucket]'s target to [sets] a week; null or 0 removes it. Throws
+  /// [RangeError] past [maxSetTarget].
+  Future<void> setSetTarget(MuscleBucket bucket, int? sets) async {
+    if (sets != null) RangeError.checkValueInInterval(sets, 0, maxSetTarget, 'sets');
+    final next = {
+      for (final MapEntry(:key, :value) in setTargets.entries)
+        if (key != bucket) key.name: value,
+      if (sets != null && sets > 0) bucket.name: sets,
+    };
+    if (next.isEmpty) {
+      await _prefs.remove(_kSetTargets);
+    } else {
+      await _prefs.setString(_kSetTargets, jsonEncode(next));
+    }
+    notifyListeners();
+  }
+
+  // ---- training max raises (Pro's periodized blocks) ------------------------------
+
+  /// When program [programId]'s training maxes were last raised for a new
+  /// cycle; null if never.
+  DateTime? trainingMaxRaisedAt(String programId) => _time(_kMaxRaised(programId));
+
+  Future<void> markTrainingMaxRaised(String programId, {DateTime? at}) async {
+    await _prefs.setInt(_kMaxRaised(programId), (at ?? clock.now()).millisecondsSinceEpoch);
     notifyListeners();
   }
 

@@ -43,11 +43,12 @@ Future<void> shareFolder(BuildContext context, String folder) =>
 /// A program's ⋯ › Share (owner, 13 Oct; free): its days as one message or
 /// one file each, as a folder's go, each carrying the program it is a day
 /// of, so whoever adds them can run it as a program of their own. A Pro
-/// starter program ([EarlyAccess.advancedPrograms]) goes as a note naming
+/// starter program ([EarlyAccess.advancedPrograms], [ProPrograms]) goes as a note naming
 /// it instead: the other person starts it from the app, so Pro's programs
 /// aren't handed over as routines.
 Future<void> shareProgram(BuildContext context, Program program) => showGlassSheet<void>(context,
-    builder: (_) => EarlyAccess.advancedPrograms.contains(program.templateId)
+    builder: (_) => EarlyAccess.advancedPrograms.contains(program.templateId) ||
+            ProPrograms.ids.contains(program.templateId)
         ? _ShareProProgramSheet(program: program)
         : _ShareFolderSheet(folder: program.name, program: program));
 

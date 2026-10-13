@@ -41,6 +41,7 @@ import '../widgets/undo_snack.dart';
 import '../widgets/volume_context.dart';
 import 'body_screen.dart';
 import 'exercise_detail_screen.dart';
+import 'insights_plus_screen.dart';
 import 'workout_launcher.dart';
 import '../l10n/l10n.dart';
 
@@ -831,6 +832,7 @@ class _Tabs extends StatelessWidget {
                         parts.weekly(context).stacked,
                         if (parts.strengthCharts) parts.muscles(context).stacked,
                         parts.body(context).stacked,
+                        _insightsPlus,
                       ]),
                 page(parts.liftsPage(context, sideBySide: liftsSideBySide)),
                 page([_goals(compactTitle: true).stacked]),
@@ -842,6 +844,9 @@ class _Tabs extends StatelessWidget {
     );
   }
 }
+
+/// Insights+ (Pro), at the end of Overview once Pro is on sale.
+const _insightsPlus = InsightsPlusRow(margin: EdgeInsets.only(bottom: AppSpacing.md));
 
 /// From 840 dp: everything on one page, the cards paired in rows.
 class _Dashboard extends StatelessWidget {
@@ -872,6 +877,7 @@ class _Dashboard extends StatelessWidget {
                     parts.weekly(context).stacked,
                     _pair(parts.bestSets(context), goals),
                     parts.body(context).stacked,
+                    _insightsPlus,
                   ]
                 : [
                     parts.statTiles,
@@ -887,6 +893,7 @@ class _Dashboard extends StatelessWidget {
                       parts.records(context).stacked,
                       parts.body(context).stacked,
                     ],
+                    _insightsPlus,
                   ],
             ],
           ),

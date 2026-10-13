@@ -163,11 +163,12 @@ void main() {
     }
   });
 
-  testWidgets('a Pro badge opens it on its feature, marked as not built yet', (tester) async {
+  testWidgets('a Pro badge opens it on its feature; every feature is built (13 Oct)', (tester) async {
     await open(tester, feature: ProFeature.periodizedBlocks);
     expect(find.text('Periodized blocks is part of Pro'), findsOneWidget);
-    expect(find.text("It isn't in the app yet."), findsOneWidget);
-    expect(find.text('Coming soon'), findsNWidgets(ProFeature.values.length));
+    expect(find.text("It isn't in the app yet."), findsNothing);
+    expect(find.text('Coming soon', skipOffstage: false), findsNothing);
+    expect(ProFeature.shipped, ProFeature.values.toSet());
   });
 
   testWidgets('buying lifetime ends on "Pro for life"', (tester) async {

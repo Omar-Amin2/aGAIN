@@ -1,0 +1,168 @@
+// Pro's periodized blocks: A2 Strength Wave (a four-week block whose volume
+// climbs, then a deload) and the training max raised after a cycle, by
+// Wendler's rule: 2.5 kg upper, 5 kg lower, kept when the last "+" set
+// missed its reps.
+import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/config/pro_features.dart';
+import 'package:workout_tracker/data/starter_programs.dart';
+import 'package:workout_tracker/db/repositories/exercise_repository.dart';
+import 'package:workout_tracker/db/repositories/program_repository.dart';
+import 'package:workout_tracker/db/repositories/routine_repository.dart';
+import 'package:workout_tracker/models/exercise.dart';
+import 'package:workout_tracker/models/experience_level.dart';
+import 'package:workout_tracker/models/routine.dart';
+import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/services/program_installer.dart';
+import 'package:workout_tracker/services/training_max_raise.dart';
+import 'package:workout_tracker/state/routine_store.dart';
+import 'package:workout_tracker/utils/units.dart';
+
+import '../support/harness.dart';
+
+void main() {
+  group('A2 Strength Wave', () {
+    final wave = StarterPrograms.strengthWave;
+
+    test('Pro from the start: never in the free list or a recommendation; found by id', () {
+      expect(ProPrograms.ids, contains(wave.id));
+      expect(StarterPrograms.all, isNot(contains(wave)));
+      for (final level in ExperienceLevel.values) {
+        expect(StarterPrograms.recommend(level, 4, EquipmentAccess.gym), isNot(contains(wave)));
+      }
+      expect(StarterPrograms.byId('pro_strength_wave'), same(wave));
+    });
+
+    test('four weeks of four days: a top set, back-off sets that climb, a deload', () {
+      expect(wave.days, hasLength(16));
+      expect(wave.trainingMaxLifts,
+          ['seed-back-squat', 'seed-bench-press', 'fedb-Barbell_Deadlift', 'seed-overhead-press']);
+      int sets(int day) => wave.days[day].items.first.plan!.length;
+      expect([sets(0), sets(4), sets(8), sets(12)], [4, 5, 6, 3], reason: 'the volume ramps, then deloads');
+      final w3 = wave.days[8].items.first.plan!;
+      expect((w3.first.percent, w3.first.amrap), (85, true), reason: "week 3's top set as many as possible");
+      expect(wave.days[12].items.first.plan!.every((s) => s.percent! <= TrainingMaxRaise.deloadTopPercent), isTrue);
+      expect(wave.days[4].items[1].sets, 4, reason: 'accessories go from 3 sets to 4');
+    });
+  });
+
+  group('the training max raise', () {
+    late Map<String, Exercise> library;
+    late RoutineStore store;
+    late List<Routine> days;
+    final sessions = <WorkoutSession>[];
+    final sets = <String, List<SetEntry>>{};
+
+    setUp(() async {
+      sessions.clear();
+      sets.clear();
+      final db = await openTestDatabase(library: bundledLibrary);
+      library = {for (final e in await ExerciseRepository(db.db).getAll()) e.id: e};
+      store = RoutineStore(RoutineRepository(db.db), programs: ProgramRepository(db.db));
+      await store.load();
+      final installed = await ProgramInstaller(routines: store, findExercise: (id) => library[id], prefetch: (_) async {})
+          .install(StarterPrograms.fiveThreeOne, WeightUnit.kg, now: DateTime(2026, 9, 1), trainingMaxes: {
+        'seed-back-squat': 120,
+        'seed-bench-press': 80,
+        'fedb-Barbell_Deadlift': 150,
+        'seed-overhead-press': 50,
+      });
+      days = installed.days;
+    });
+
+    Routine day(String name) => days.singleWhere((r) => r.name == name);
+
+    void log(Routine routine, DateTime date, {Map<int, int> repsBySet = const {}}) {
+      final id = 's${sessions.length}';
+      sessions.add(WorkoutSession(id: id, date: date, durationSeconds: 3000, routineId: routine.id));
+      final main = store.itemsFor(routine.id).first;
+      sets[id] = [
+        for (var k = 1; k <= main.targetSets; k++)
+          SetEntry(
+            id: '$id-$k',
+            sessionId: id,
+            exerciseId: main.exerciseId,
+            actualReps: repsBySet[k] ?? 5,
+            actualWeight: 60,
+            setNumber: k,
+          ),
+      ];
+    }
+
+    List<RaiseLift> propose(WeightUnit unit) => TrainingMaxRaise.propose(
+          routines: days,
+          itemsFor: store.itemsFor,
+          sessions: sessions,
+          setsBySession: sets,
+          findExercise: (id) => library[id],
+          unit: unit,
+        );
+
+    test('upper lifts go up 2.5 kg, lower 5 kg; in lb, 5 and 10', () {
+      expect(TrainingMaxRaise.isLower(library['seed-back-squat']), isTrue);
+      expect(TrainingMaxRaise.isLower(library['fedb-Barbell_Deadlift']), isTrue);
+      expect(TrainingMaxRaise.isLower(library['seed-bench-press']), isFalse);
+      expect({for (final l in propose(WeightUnit.kg)) l.exerciseId: l.nextKg}, {
+        'seed-back-squat': 125,
+        'seed-bench-press': 82.5,
+        'fedb-Barbell_Deadlift': 155,
+        'seed-overhead-press': 52.5,
+      });
+      final bench = propose(WeightUnit.lb).firstWhere((l) => l.exerciseId == 'seed-bench-press');
+      expect(WeightUnit.lb.fromKg(bench.nextKg - bench.currentKg), closeTo(5, 1e-9));
+    });
+
+    test('a last "+" set short of its reps keeps that lift\'s training max', () {
+      // W1 Bench: 5, 5, 5+ planned; the + set got 3. A deload after it has no + set.
+      log(day('5/3/1 W1 Bench'), DateTime(2026, 9, 3), repsBySet: {3: 3});
+      log(day('5/3/1 Deload Bench'), DateTime(2026, 9, 24));
+      // W3 Squat: 5, 3, 1+; the + set got 4.
+      log(day('5/3/1 W3 Squat'), DateTime(2026, 9, 17), repsBySet: {3: 4});
+      final byId = {for (final l in propose(WeightUnit.kg)) l.exerciseId: l};
+      expect((byId['seed-bench-press']!.nextKg, byId['seed-bench-press']!.missedReps), (80, true));
+      expect((byId['seed-back-squat']!.nextKg, byId['seed-back-squat']!.missedReps), (125, false));
+    });
+
+    test('the cycle is done once every deload day was done since the last raise', () {
+      final since = DateTime(2026, 9, 1);
+      bool done() => TrainingMaxRaise.cycleDone(
+          routines: days, itemsFor: store.itemsFor, sessions: sessions, since: since);
+      expect(TrainingMaxRaise.deloadDays(days, store.itemsFor).map((r) => r.name),
+          ['5/3/1 Deload Squat', '5/3/1 Deload Bench', '5/3/1 Deload Deadlift', '5/3/1 Deload Press']);
+      for (final (i, name) in ['Squat', 'Bench', 'Deadlift'].indexed) {
+        log(day('5/3/1 Deload $name'), DateTime(2026, 9, 25 + i));
+      }
+      expect(done(), isFalse);
+      log(day('5/3/1 Deload Press'), DateTime(2026, 9, 28));
+      expect(done(), isTrue);
+      expect(
+          TrainingMaxRaise.cycleDone(
+              routines: days, itemsFor: store.itemsFor, sessions: sessions, since: DateTime(2026, 9, 29)),
+          isFalse,
+          reason: 'raised since');
+    });
+
+    test('applying writes the new max to every day of the lift, nothing else', () async {
+      final changes = TrainingMaxRaise.apply(
+          routines: days, itemsFor: store.itemsFor, lifts: {'seed-back-squat': 125, 'seed-bench-press': 80});
+      expect(changes.keys.map((r) => r.name).toSet(),
+          {'5/3/1 W1 Squat', '5/3/1 W2 Squat', '5/3/1 W3 Squat', '5/3/1 Deload Squat'});
+      for (final MapEntry(key: r, value: items) in changes.entries) {
+        await store.save(r, items);
+      }
+      expect(store.itemsFor(day('5/3/1 W2 Squat').id).first.trainingMaxKg, 125);
+      expect(store.itemsFor(day('5/3/1 W2 Squat').id)[1].trainingMaxKg, isNull, reason: 'an accessory has none');
+      expect(store.itemsFor(day('5/3/1 W2 Bench').id).first.trainingMaxKg, 80);
+    });
+
+    test('Strength Wave installs with its training maxes, and its deload ends a cycle', () async {
+      await store.endProgram(store.activeProgram!.id);
+      final wave = await ProgramInstaller(routines: store, findExercise: (id) => library[id], prefetch: (_) async {})
+          .install(StarterPrograms.strengthWave, WeightUnit.kg, trainingMaxes: {'seed-bench-press': 100});
+      final w3 = wave.days.singleWhere((r) => r.name == 'Wave W3 Bench');
+      expect(store.itemsFor(w3.id).first.trainingMaxKg, 100);
+      expect(TrainingMaxRaise.deloadDays(wave.days, store.itemsFor).map((r) => r.name),
+          ['Wave Deload Squat', 'Wave Deload Bench', 'Wave Deload Deadlift', 'Wave Deload Press']);
+    });
+  });
+}

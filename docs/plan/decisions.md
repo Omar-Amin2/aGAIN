@@ -13134,3 +13134,38 @@ for now". Once it is, `earlyAccessUsable` is false for a free lifter and:
 - **Not built yet:** progress-photo backup, and limiting live sync to one phone for free lifters
   (needs a device registry in the sync engine). Both must exist before Pro is sold with those
   lines on the Pro screen.
+
+## Pro's four features, built (13 Oct)
+
+All four `ProFeature`s now work and are in `ProFeature.shipped`. Each shows only once Pro is on sale
+(`salesOpen`, which still needs a store key in the build), so nothing that launched free moves behind Pro.
+- **Extra looks:** Green plate and Black iron, light and dark (`AppPalettes.pro`). Settings shows "Pro
+  looks" on sale; without Pro a tap opens Pro. When Pro ends the app draws Competition and keeps the
+  choice. Alternative app icons wait for the final icon.
+- **Gym profiles:** Settings › Training › Gyms: each gym keeps its equipment and dumbbell and stack
+  steps (`GymProfile`, at most 10); a chip switches. Today's equipment is the first gym.
+- **Insights+** (`InsightsPlusScreen`, from the end of Trends' Overview):
+  - RPE-adjusted e1RM: Epley on reps + (10 − RPE), at most 4 in reserve; plain Epley without an RPE.
+  - Plateaus: a lift with no new best adjusted e1RM for 4+ weeks, done 4+ times since and within
+    the last two weeks.
+  - Weekly set targets per muscle (`TrainingProfile.setTargets`, 1–40), against this week's hard
+    sets.
+  - A custom chart of any weighted lift: adjusted or plain e1RM, heaviest, or weight lifted; 3M, 1Y
+    or All, or this year against last.
+  - A monthly report (workouts, time, weight, sets, records, new bests) shared as text.
+  - Trends' own charts are unchanged and free. A free lifter who reaches the screen sees what it
+    does, never their data.
+- **Periodized blocks:**
+  - **A2 Strength Wave** (`StarterPrograms.strengthWave`, Pro from the start: `ProPrograms`, not in
+    `all` or any recommendation). Four weeks of squat, bench, deadlift and press days. Each main
+    lift does a top set (75, 80, then 85%+ of the training max), then back-off fives: 3, 4, then 5
+    sets. Accessories go from 3 sets to 4. Week 4 deloads at 50–55%. It is listed under
+    "Periodized blocks" in Starter plans once Pro is on sale, and shared as a note like PHUL.
+  - **The training max raise** (`TrainingMaxRaise`): on a running program's ⋯ ("Raise training
+    maxes", on sale), and as a "Cycle done" card in Routines for a Pro lifter once every deload day
+    (all planned sets at 60% or less) is done since the last raise. Wendler's rule is +2.5 kg (5 lb)
+    upper and +5 kg (10 lb) lower; lower means the lift's top muscle is a leg, hip or lower-back
+    muscle. A lift whose last "+" set fell short keeps its max. Each lift can be stepped in the
+    sheet, and the new max goes to every day of the lift. Free 5/3/1 is unchanged: the builder's
+    line still sets a max by hand.
+- Still not built: progress-photo backup and one-phone sync for free lifters (see above).

@@ -205,6 +205,72 @@ abstract final class _Gzcl {
       ItemTemplate(id, sets.length, sets.first.reps, plan: sets, rest: rest, rule: ProgressionRule.none);
 }
 
+/// A2 Strength Wave's weeks (Pro's periodized blocks, roadmap §5.1
+/// `top_set`): a heavy top set of the main lift, then back-off sets of
+/// five whose number climbs each week (the volume ramp), the top set
+/// heavier each week and as many reps as possible in week 3; week 4
+/// deloads (every set at 60% or less, so `TrainingMaxRaise` knows the
+/// cycle is done). Accessories go from 3 sets to 4.
+abstract final class _Wave {
+  static const week1 = [
+    PlannedSet(reps: 5, percent: 75),
+    PlannedSet(reps: 5, percent: 65),
+    PlannedSet(reps: 5, percent: 65),
+    PlannedSet(reps: 5, percent: 65),
+  ];
+  static const week2 = [
+    PlannedSet(reps: 4, percent: 80),
+    PlannedSet(reps: 5, percent: 67.5),
+    PlannedSet(reps: 5, percent: 67.5),
+    PlannedSet(reps: 5, percent: 67.5),
+    PlannedSet(reps: 5, percent: 67.5),
+  ];
+  static const week3 = [
+    PlannedSet(reps: 3, percent: 85, amrap: true),
+    PlannedSet(reps: 5, percent: 70),
+    PlannedSet(reps: 5, percent: 70),
+    PlannedSet(reps: 5, percent: 70),
+    PlannedSet(reps: 5, percent: 70),
+    PlannedSet(reps: 5, percent: 70),
+  ];
+  static const deload = [
+    PlannedSet(reps: 5, percent: 50),
+    PlannedSet(reps: 5, percent: 55),
+    PlannedSet(reps: 5, percent: 55),
+  ];
+
+  static ItemTemplate main(String id, List<PlannedSet> week) =>
+      ItemTemplate(id, week.length, week.first.reps, plan: week, rest: 180, rule: ProgressionRule.none);
+
+  /// One week: squat, bench, deadlift and press days, two accessories each.
+  static List<RoutineTemplate> days(String week, List<PlannedSet> sets, {required int accessorySets}) {
+    ItemTemplate acc(String id, int reps, int repsMax, int rest) =>
+        ItemTemplate(id, accessorySets, reps, repsMax: repsMax, rest: rest);
+    return [
+      RoutineTemplate(tr('Wave {0} Squat', [week]), [
+        main('seed-back-squat', sets),
+        acc('fedb-Romanian_Deadlift', 8, 10, 120),
+        acc('seed-cable-crunch', 10, 15, 60),
+      ]),
+      RoutineTemplate(tr('Wave {0} Bench', [week]), [
+        main('seed-bench-press', sets),
+        acc('fedb-One-Arm_Dumbbell_Row', 8, 12, 90),
+        acc('seed-tricep-pushdown', 10, 15, 60),
+      ]),
+      RoutineTemplate(tr('Wave {0} Deadlift', [week]), [
+        main('fedb-Barbell_Deadlift', sets),
+        acc('seed-leg-press', 10, 12, 90),
+        acc('fedb-Face_Pull', 12, 15, 60),
+      ]),
+      RoutineTemplate(tr('Wave {0} Press', [week]), [
+        main('seed-overhead-press', sets),
+        acc('seed-lat-pulldown', 8, 12, 90),
+        acc('fedb-Pullups', 5, 10, 120),
+      ]),
+    ];
+  }
+}
+
 /// The starter programs and how one is recommended.
 abstract final class StarterPrograms {
   /// **B1 Starter Full Body.** Machines first: most people who find a gym
@@ -554,6 +620,32 @@ abstract final class StarterPrograms {
     ],
   );
 
+  /// **A2 Strength Wave** (Pro's periodized blocks): four weeks of four
+  /// days, each main lift a top set and back-off sets from its training
+  /// max, the volume climbing for three weeks, then a deload. After the
+  /// deload, Routines offers the next cycle's training maxes (Pro).
+  static final strengthWave = ProgramTemplate(
+    id: 'pro_strength_wave',
+    code: 'A2',
+    name: 'Strength Wave',
+    blurb: tr('A four-week strength block: a heavy top set on each main lift, then back-off sets that add up week by week, and a deload to finish.'),
+    howItProgresses: tr('The top set gets heavier each week and the back-off sets more. After the deload, your training maxes go up and the next block starts.'),
+    level: ExperienceLevel.advanced,
+    equipment: EquipmentAccess.gym,
+    rule: ProgressionRule.none,
+    restSeconds: 120,
+    days: [
+      ..._Wave.days(tr('W1'), _Wave.week1, accessorySets: 3),
+      ..._Wave.days(tr('W2'), _Wave.week2, accessorySets: 4),
+      ..._Wave.days(tr('W3'), _Wave.week3, accessorySets: 4),
+      ..._Wave.days(tr('Deload'), _Wave.deload, accessorySets: 2),
+    ],
+  );
+
+  /// Programs that are Pro from the start ([ProPrograms]): listed in the
+  /// picker once Pro is on sale, never in [all] or a recommendation.
+  static final proOnly = [strengthWave];
+
   /// Every starter program, by level, the order "All plans" lists them;
   /// the fixed templates (5/3/1, GZCLP) last.
   static final all = [
@@ -572,7 +664,7 @@ abstract final class StarterPrograms {
   /// The program installed as [id] (`programs.template_id`); null for an id
   /// this build doesn't ship.
   static ProgramTemplate? byId(String? id) {
-    for (final t in all) {
+    for (final t in [...all, ...proOnly]) {
       if (t.id == id) return t;
     }
     return null;

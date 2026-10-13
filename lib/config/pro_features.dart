@@ -44,10 +44,11 @@ enum ProFeature {
   /// their own data (roadmap §5.1, "When Pro ends").
   final List<String> points;
 
-  /// Features that work in this build. None do yet: they ship in P9 with
-  /// the rest of Pro, and nothing is sold until at least two of them are
-  /// tested (roadmap §5.3 item 4).
-  static const Set<ProFeature> shipped = {};
+  /// Features that work in this build: all four (13 Oct), each tested
+  /// (roadmap §5.3 item 4). Sales still open only in a build given a store
+  /// key (`REVENUECAT_*_KEY`): without one the test store sells nothing
+  /// (`ProController.salesOpen`).
+  static const Set<ProFeature> shipped = {periodizedBlocks, insightsPlus, gymProfiles, themes};
 
   bool get isAvailable => shipped.contains(this);
 
@@ -132,4 +133,12 @@ abstract final class EarlyAccess {
   static const freeMeasurements = {MeasurementKind.weight, MeasurementKind.waist};
 
   static bool isProMeasurement(MeasurementKind kind) => !freeMeasurements.contains(kind);
+}
+
+/// Programs that are Pro from the start (Pro's periodized blocks, never
+/// free so nothing moves behind Pro later): offered once Pro is on sale.
+/// One already installed keeps running as ordinary routines if Pro ends.
+abstract final class ProPrograms {
+  /// `ProgramTemplate.id`s.
+  static const ids = {'pro_strength_wave'};
 }
