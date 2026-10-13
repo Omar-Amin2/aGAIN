@@ -67,6 +67,13 @@ void main() {
     expect(plist, matches(RegExp(r'<key>ITSAppUsesNonExemptEncryption</key>\s*<false/>')));
   });
 
+  test('the App Store upload checks pass: Health purpose strings, and the extension has a display name', () {
+    final plist = File('ios/Runner/Info.plist').readAsStringSync();
+    expect(plist, contains('<key>NSHealthShareUsageDescription</key>'));
+    expect(plist, contains('<key>NSHealthUpdateUsageDescription</key>'));
+    expect(File('ios/RestTimerLive/Info.plist').readAsStringSync(), contains('<key>CFBundleDisplayName</key>'));
+  });
+
   test('iOS offers Sign in with Apple next to Google (guideline 4.8)', () {
     expect(File('ios/Runner/Runner.entitlements').readAsStringSync(), contains('com.apple.developer.applesignin'));
     expect(SignInConfig.appleEnabled, isTrue);
