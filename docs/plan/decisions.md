@@ -13222,9 +13222,9 @@ unchanged: the theme's iOS page transition handles it.
 - **Not yet (owner's choice): the other 781 library exercises** keep English names and
   steps in Arabic. P8's "later pass" stays open for them.
 
-## The app icon: Omar's AGAIN neon wordmark (owner, 14 Oct)
+## The app icon: Omar's aGAIN neon wordmark (owner, 14 Oct)
 
-Omar's artwork (`assets/icon/source/again_neon.png`): AGAIN, A in white and GAIN in red with an
+Omar's artwork (`assets/icon/source/again_neon.png`): aGAIN, A in white and GAIN in red with an
 arrow in the A, on black with red light streaks. It replaces the plate-and-bar A. The artwork is a
 mockup (a rounded tile with a glowing frame on a black canvas), so `tool/art/app_icon_neon.py`
 makes the icon from the tile's inside, edge to edge (iOS and Android cut their own shape), with
@@ -13232,3 +13232,7 @@ the wordmark at 82% of the width as in the tile. Android's adaptive icon has the
 background, in the middle 72 dp a launcher shows, and the wordmark as its foreground inside the
 66 dp safe circle. The themed (Android 13) and dark/tinted (iOS 18) icons are the wordmark alone.
 `play_icon_512.png` is the Play listing's icon. The App Store's comes from the build.
+
+Casing stays **aGAIN** everywhere the name is written (owner, 13 Oct): app label, Info.plists,
+store text, legal pages, the MCP connect page. The icon draws it in capitals, but the red GAIN is
+what reads as aGAIN, so the icon needs no change.
