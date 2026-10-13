@@ -8,7 +8,7 @@ abstract final class AppInfo {
   /// `version` in pubspec.yaml (a test keeps them equal). Sync reports it in
   /// each phone's health document (`meta/device_*`), so the sync-health
   /// report (tool/sync_health) can tell versions apart.
-  static const version = '1.0.0+4';
+  static const version = '1.0.0+5';
 
   /// Where the bundled exercise library and its demo frames come from.
   static const exerciseDataCredit =
