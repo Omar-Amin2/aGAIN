@@ -10,14 +10,13 @@ import 'package:workout_tracker/db/repositories/session_repository.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
-import 'package:workout_tracker/screens/exercise_library_view.dart';
 import 'package:workout_tracker/screens/history_screen.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
-import 'package:workout_tracker/screens/routines_screen.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
-import 'package:workout_tracker/widgets/main_drawer.dart';
+import 'package:workout_tracker/widgets/settings_button.dart';
+import 'package:workout_tracker/screens/progress_photos_screen.dart';
 
 import '../support/harness.dart';
 import '../support/navigation.dart';
@@ -73,15 +72,15 @@ void main() {
       expect(shownTab(tester), 3);
       expect(tester.widget<NavigationRail>(rail).selectedIndex, 3);
 
-      await tester.tap(find.descendant(of: rail, matching: find.byType(MenuAvatarButton)));
+      await tester.tap(find.descendant(of: rail, matching: find.byType(SettingsButton)));
       await tester.pumpAndSettle();
-      expect(find.byType(MainDrawer), findsOneWidget, reason: 'Settings from any tab on a tablet');
+      expect(find.byType(SettingsScreen), findsOneWidget, reason: 'Settings from any tab on a tablet');
     });
   });
 
   for (final height in [420.0, 300.0]) {
-    testWidgets('a wide but short window (${height.round()} dp): the rail fits, and its avatar '
-        'still opens the drawer', (tester) async {
+    testWidgets('a wide but short window (${height.round()} dp): the rail fits, and its gear '
+        'still opens Settings', (tester) async {
       // A resized or split-screen tablet window. At 420 the capsule moves up
       // to fit; at 300 its tabs and avatar scroll inside it.
       await pumpApp(tester, size: Size(1280, height));
@@ -90,7 +89,7 @@ void main() {
       final rail =
           find.descendant(of: find.byType(GlassNavRail), matching: find.byType(NavigationRail));
       expect(tester.getRect(rail).bottom, lessThanOrEqualTo(height));
-      final avatar = find.descendant(of: rail, matching: find.byType(MenuAvatarButton));
+      final avatar = find.descendant(of: rail, matching: find.byType(SettingsButton));
       if (height < 400) {
         expect(tester.getRect(avatar).bottom, greaterThan(tester.getRect(rail).bottom),
             reason: 'below the fold until the rail is scrolled');
@@ -100,7 +99,7 @@ void main() {
       expect(tester.getRect(avatar).bottom, lessThanOrEqualTo(tester.getRect(rail).bottom));
       await tester.tap(avatar);
       await tester.pumpAndSettle();
-      expect(find.byType(MainDrawer), findsOneWidget);
+      expect(find.byType(SettingsScreen), findsOneWidget);
     });
   }
 
@@ -161,74 +160,75 @@ void main() {
     });
   });
 
-  group('the drawer', () {
-    testWidgets("opens from Home's avatar, with the lifter's name", (tester) async {
+  // Owner, 13 Oct: the side menu is gone. Settings is a gear on Home and
+  // the rail, in six groups; Measures and photos are in Trends, Exercises
+  // in Routines, the guides and About in Settings › Help & about.
+  group('Settings, from the gear', () {
+    testWidgets("Home's gear opens Settings: six groups, each its own page", (tester) async {
       await pumpApp(tester);
-      expect(find.byTooltip('Open navigation menu'), findsOneWidget);
-      await openDrawer(tester);
-      final drawer = find.byType(Drawer);
-      expect(find.descendant(of: drawer, matching: find.byType(CircleAvatar)), findsWidgets);
-      expect(find.descendant(of: drawer, matching: find.text(testLifterName)), findsOneWidget);
-      for (final item in ['Exercises', 'RPE guide', 'Settings', 'About & licences']) {
-        expect(find.descendant(of: drawer, matching: find.widgetWithText(ListTile, item)),
-            findsOneWidget, reason: item);
+      expect(find.byTooltip('Settings'), findsOneWidget);
+      await openSettings(tester);
+      for (final g in SettingsGroup.values) {
+        expect(find.text(g.title), findsOneWidget, reason: g.name);
       }
+      expect(find.text(testLifterName), findsOneWidget, reason: "Account shows the lifter's name");
+      await tester.tap(find.text(SettingsGroup.appearance.title));
+      await tester.pumpAndSettle();
+      expect(find.text('Theme'), findsOneWidget);
     });
 
-    testWidgets("the guide row opens the workout's effort guide, in the scale Settings rates in",
+    testWidgets("Help's guide row opens the workout's effort guide, in the scale Settings rates in",
         (tester) async {
       final app = await pumpApp(tester);
-      await openDrawer(tester);
+      await openSettingsGroup(tester, SettingsGroup.help);
       await tester.tap(find.text('RPE guide'));
       await tester.pumpAndSettle();
-      expect(find.byType(MainDrawer), findsNothing);
       expect(find.text('RPE: how hard was that set?'), findsOneWidget);
       await tester.tap(find.text('Got it'));
       await tester.pumpAndSettle();
 
       await app.settings.setEffortScale(EffortScale.rir);
-      await openDrawer(tester);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('RIR guide'));
       await tester.pumpAndSettle();
       expect(find.text('RIR: how many reps were left?'), findsOneWidget);
     });
 
-    testWidgets("doesn't open with a swipe from the edge (that's Android's back)", (tester) async {
+    testWidgets('no side menu, and a swipe from the edge opens nothing', (tester) async {
       await pumpApp(tester);
       final shell = tester.widget<Scaffold>(
           find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first);
-      expect(shell.endDrawerEnableOpenDragGesture, isFalse);
-      await tester.dragFrom(Offset(phoneSize.width - 2, 400), const Offset(-300, 0));
-      await tester.pumpAndSettle();
-      expect(find.byType(MainDrawer), findsNothing);
+      expect(shell.endDrawer, isNull);
+      expect(find.byTooltip('Open navigation menu'), findsNothing);
     });
 
     testWidgets('Settings opens over the tabs and comes back to them', (tester) async {
       await pumpApp(tester);
       await openSettings(tester);
-      expect(find.byType(MainDrawer), findsNothing, reason: 'the drawer closed first');
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.byType(SettingsScreen), findsNothing);
       expect(shownTab(tester), 0);
     });
 
-    testWidgets('Exercises shows the Routines tab on its Exercises page', (tester) async {
+    testWidgets("Trends' body card reaches Measures and Progress photos", (tester) async {
       await pumpApp(tester);
-      await openDrawer(tester);
-      await tester.tap(find.descendant(of: find.byType(Drawer), matching: find.text('Exercises')));
+      MainShell.goTo(
+          tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
+          AppTab.trends);
       await tester.pumpAndSettle();
-      expect(find.byType(MainDrawer), findsNothing);
-      expect(shownTab(tester), AppTab.routines.index);
-      final tabs = DefaultTabController.of(tester.element(find.byType(TabBarView)));
-      expect(tabs.index, RoutinesSection.exercises.index);
-      expect(find.byType(ExerciseLibraryView).hitTestable(), findsOneWidget);
+      final photos = find.text('Photos');
+      await tester.scrollUntilVisible(photos, 300, scrollable: find.byType(Scrollable).last);
+      expect(find.text('Measures'), findsWidgets);
+      await tester.tap(photos);
+      await tester.pumpAndSettle();
+      expect(find.byType(ProgressPhotosScreen), findsOneWidget);
     });
 
     testWidgets('About & licences credits free-exercise-db and lists it with the licences',
         (tester) async {
       await pumpApp(tester);
-      await openDrawer(tester);
+      await openSettingsGroup(tester, SettingsGroup.help);
       await tester.tap(find.text('About & licences'));
       await tester.pumpAndSettle();
       expect(find.byType(AboutDialog), findsOneWidget);

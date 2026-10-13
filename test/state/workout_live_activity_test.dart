@@ -358,7 +358,7 @@ void main() {
       await settle(tester, s.app);
       expect(phone.cards, hasLength(1), reason: 'minimised: still up');
 
-      await openSettings(tester);
+      await openSettingsGroup(tester, SettingsGroup.data);
       final erase = find.text('Erase all data on this phone');
       await tester.ensureVisible(erase);
       await tester.pumpAndSettle();
@@ -367,7 +367,7 @@ void main() {
       await tester.enterText(find.byType(TextField).last, 'ERASE');
       await tester.pump();
       await tester.tap(find.text('Erase everything'));
-      for (var i = 0; i < 200 && find.byType(SettingsScreen).evaluate().isNotEmpty; i++) {
+      for (var i = 0; i < 200 && find.byType(SettingsGroupScreen).evaluate().isNotEmpty; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
         await tester.pump(const Duration(milliseconds: 16));
       }
@@ -646,14 +646,13 @@ void main() {
       await tester.pumpAndSettle();
 
       // A pushed page: Settings.
-      await openSettings(tester);
+      await openSettingsGroup(tester, SettingsGroup.workout);
       phone.tap(id);
       await tester.pumpAndSettle();
       expect(find.byType(ActiveSessionScreen), findsNothing, reason: "the lifter's place there is kept");
-      expect(find.byType(SettingsScreen), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(find.byType(SettingsScreen), findsNothing);
+      expect(find.byType(SettingsGroupScreen), findsOneWidget);
+      await backOrLeaveSettings(tester);
+      expect(find.byType(SettingsGroupScreen), findsNothing);
 
       // A sheet over the tabs.
       unawaited(showModalBottomSheet<void>(

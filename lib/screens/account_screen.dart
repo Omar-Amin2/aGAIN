@@ -639,7 +639,6 @@ class _GoogleButton extends StatelessWidget {
           child: GlassPanel(
             radius: AppRadii.md,
             strong: true,
-            shadow: false,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             onTap: onPressed,
             child: Row(

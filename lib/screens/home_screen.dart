@@ -26,7 +26,7 @@ import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
 import '../widgets/home_nudges.dart';
-import '../widgets/main_drawer.dart';
+import '../widgets/settings_button.dart';
 import '../widgets/program_sheets.dart';
 import '../widgets/session_tile.dart';
 import '../widgets/volume_context.dart';
@@ -166,7 +166,7 @@ class _HomeScreenState extends State<HomeScreen> {
           title: firstName.isEmpty ? tr('Hello') : tr('Hi, {0}', [firstName]),
           subtitle: DateFormat('EEEE, MMMM d').format(now),
           // The cloud-off icon shows only after a day of failed backups.
-          actions: const [SyncTroubleButton(), MenuAvatarButton()],
+          actions: const [SyncTroubleButton(), SettingsButton()],
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),

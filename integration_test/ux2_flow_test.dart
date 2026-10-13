@@ -66,7 +66,6 @@ import 'package:workout_tracker/widgets/adaptive.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/glass_sheet.dart';
-import 'package:workout_tracker/widgets/main_drawer.dart';
 import 'package:workout_tracker/widgets/program_sheets.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
 import 'package:workout_tracker/widgets/workout_bar.dart';
@@ -251,15 +250,14 @@ Future<void> _minimise() async {
 
 Future<void> _openSettings() async {
   await _tab('Home');
-  final avatar = find.byTooltip('Open navigation menu');
+  final avatar = find.byTooltip('Settings');
   await _t.scrollUntilVisible(
     avatar,
     -300,
     scrollable: find.descendant(of: find.byType(HomeScreen), matching: find.byType(Scrollable)).first,
   );
   await _tap(avatar);
-  await _waitFor(find.byType(MainDrawer));
-  await _tap(find.descendant(of: find.byType(MainDrawer), matching: find.text('Settings')));
+  
   await _waitFor(find.byType(SettingsScreen));
   await _settle();
 }
@@ -486,7 +484,7 @@ Future<void> _pass(String mode) async {
     expect(find.text('See plans'), findsNothing);
     expect(_bar, findsNothing, reason: 'no workout open');
     await _shot('${mode}_11_home_freeform_name');
-    await _t.scrollUntilVisible(find.byTooltip('Open navigation menu'), -300, scrollable: home);
+    await _t.scrollUntilVisible(find.byTooltip('Settings'), -300, scrollable: home);
     await _settle();
   });
 

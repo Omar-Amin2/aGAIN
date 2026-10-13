@@ -201,19 +201,12 @@ class _GlassNavBarState extends State<GlassNavBar>
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        // Capsule: frosted glass with a soft shadow underneath.
+        // Capsule: frosted glass with a soft halo hugging it.
         Positioned.fill(
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: br,
-              boxShadow: [
-                BoxShadow(
-                  color: p.barShadow,
-                  blurRadius: 24,
-                  offset: const Offset(0, 10),
-                  blurStyle: BlurStyle.outer,
-                ),
-              ],
+              boxShadow: p.floatShadow,
             ),
             child: ClipRRect(
               borderRadius: br,
@@ -419,14 +412,7 @@ class GlassNavRail extends StatelessWidget {
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: br,
-              boxShadow: [
-                BoxShadow(
-                  color: p.barShadow,
-                  blurRadius: 24,
-                  offset: const Offset(0, 10),
-                  blurStyle: BlurStyle.outer,
-                ),
-              ],
+              boxShadow: p.floatShadow,
             ),
             child: ClipRRect(
               borderRadius: br,

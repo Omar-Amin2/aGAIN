@@ -17,10 +17,10 @@ void main() {
 
   testWidgets('Settings opens cleanly and the rest-alerts switch saves', (tester) async {
     final app = await pumpApp(tester);
-    await openSettings(tester); // Home's avatar, then the drawer
+    await openSettingsGroup(tester, SettingsGroup.workout);
     // A framework error (e.g. a ListTile painting under a glass fill) would
     // have failed the test by now.
-    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(find.byType(SettingsGroupScreen), findsOneWidget);
     expect(app.settings.restAlerts, isTrue);
 
     final alerts = find.widgetWithText(SwitchListTile, 'Alert when rest ends');
@@ -37,7 +37,7 @@ void main() {
     final app = await pumpApp(tester, onboarded: false);
     await skipOnboardingFromWelcome(tester);
     expect(find.text('Hello'), findsOneWidget);
-    await openSettings(tester);
+    await openSettingsGroup(tester, SettingsGroup.account);
 
     final field = find.widgetWithText(TextField, 'Your name');
     expect(tester.widget<TextField>(field).controller!.text, isEmpty);
@@ -46,12 +46,10 @@ void main() {
     expect(app.settings.displayName, 'Mona Adel');
     expect(app.prefs.getString('profile.displayName'), 'Mona Adel');
 
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    await leaveSettings(tester);
     expect(find.text('Hi, Mona'), findsOneWidget);
-    expect(find.text('MA'), findsOneWidget, reason: "the avatar's initials");
 
-    await openSettings(tester);
+    await openSettingsGroup(tester, SettingsGroup.account);
     await tester.enterText(find.widgetWithText(TextField, 'Your name'), '');
     await tester.pump();
     expect(app.prefs.containsKey('profile.displayName'), isFalse);
@@ -96,7 +94,7 @@ void main() {
 
   testWidgets('the default rest rows set big lifts and other exercises apart', (tester) async {
     final app = await pumpApp(tester);
-    await openSettings(tester);
+    await openSettingsGroup(tester, SettingsGroup.workout);
     expect(find.text('Log out'), findsNothing, reason: 'there is no account to leave');
 
     // Each opens the rest picker: its stepper, the presets and Done.
@@ -132,16 +130,15 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await pumpApp(tester, onboarded: false, size: const Size(360, 640));
     await skipOnboardingFromWelcome(tester);
-    await openSettings(tester);
-    for (final row in [
-      'Your name',
-      'Back up & sync',
-      'What Pro adds, and what stays free',
-      'Other exercises',
-      'Alert when rest ends',
+    for (final (group, rows) in [
+      (SettingsGroup.account, ['Your name', 'Back up & sync', 'What Pro adds, and what stays free']),
+      (SettingsGroup.workout, ['Other exercises', 'Alert when rest ends']),
     ]) {
-      await tester.ensureVisible(find.text(row));
-      await tester.pumpAndSettle();
+      await openSettingsGroup(tester, group);
+      for (final row in rows) {
+        await revealInSettings(tester, find.text(row));
+      }
+      if (group == SettingsGroup.account) await leaveSettings(tester);
     }
     expect(tester.getSize(find.bySemanticsLabel('Other exercises, 1 minute 30 seconds, change')).height,
         greaterThanOrEqualTo(48));

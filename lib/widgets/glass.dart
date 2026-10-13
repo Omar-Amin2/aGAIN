@@ -48,7 +48,6 @@ class GlassPanel extends StatelessWidget {
     this.onTap,
     this.onLongPress,
     this.strong = false,
-    this.shadow = true,
     this.blur = true,
     this.borderColor,
     this.contentMaxWidth,
@@ -68,7 +67,6 @@ class GlassPanel extends StatelessWidget {
 
   /// Brighter fill, for highlighted/selected surfaces.
   final bool strong;
-  final bool shadow;
 
   /// False for surfaces that repaint often, where a blur costs frames.
   final bool blur;
@@ -124,6 +122,20 @@ class GlassPanel extends StatelessWidget {
       );
     }
 
+    // Depth from light, not a shadow (owner, 13 Oct: the soft shadow read as
+    // a second, dimmer box under every card): a faint sheen along the top,
+    // light catching the rim of the glass, as the tab bar's bubble has.
+    content = DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: const Alignment(0, -0.35),
+          colors: [p.sheen, p.sheen.withValues(alpha: 0)],
+        ),
+      ),
+      child: content,
+    );
+
     final Widget card = Card(
       margin: EdgeInsets.zero,
       elevation: 0,
@@ -139,24 +151,9 @@ class GlassPanel extends StatelessWidget {
     );
     if (solid) return card;
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: br,
-        boxShadow: shadow
-            ? [
-                BoxShadow(
-                  color: p.shadow,
-                  blurRadius: 30,
-                  offset: const Offset(0, 10),
-                  blurStyle: BlurStyle.outer,
-                ),
-              ]
-            : null,
-      ),
-      child: ClipRRect(
-        borderRadius: br,
-        child: BackdropFilter.grouped(filter: glassFilter(), child: card),
-      ),
+    return ClipRRect(
+      borderRadius: br,
+      child: BackdropFilter.grouped(filter: glassFilter(), child: card),
     );
   }
 }

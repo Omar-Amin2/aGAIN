@@ -1,0 +1,22 @@
+import 'package:flutter/material.dart';
+
+import '../app_routes.dart';
+import '../l10n/l10n.dart';
+import '../theme/app_palette.dart';
+import 'adaptive.dart';
+
+/// The gear that opens Settings, on Home's header and at the foot of the
+/// tablet rail (owner, 13 Oct: in place of the side menu, whose other
+/// places moved where they belong: Measures and Progress photos to Trends,
+/// Exercises to Routines, the guides and About to Settings › Help).
+class SettingsButton extends StatelessWidget {
+  const SettingsButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: tr('Settings'),
+        onPressed: () => Navigator.of(context).pushNamed(AppRoutes.settings),
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        icon: Icon(AppIcons.settings, color: context.palette.textPrimary),
+      );
+}

@@ -762,7 +762,6 @@ class _LevelSwitchSheetState extends State<LevelSwitchSheet> {
       padding: const EdgeInsets.only(top: AppSpacing.sm),
       child: GlassPanel(
         padding: EdgeInsets.zero,
-        shadow: false,
         child: Material(
           type: MaterialType.transparency,
           child: CheckboxListTile.adaptive(

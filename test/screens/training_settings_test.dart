@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/widgets/rest_timer_settings.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/data/starter_programs.dart';
 import 'package:workout_tracker/models/experience_level.dart';
@@ -61,12 +62,12 @@ void main() {
   group("Settings' Training row", () {
     testWidgets('sits at the top, shows the level and opens /settings/training', (tester) async {
       final app = await pumpApp(tester, prefs: {'training.level': 'beginner'});
-      await openSettings(tester);
+      await openSettingsGroup(tester, SettingsGroup.workout);
       final entry = find.byType(TrainingSettingsEntry);
       expect(find.descendant(of: entry, matching: find.text('Training')), findsOneWidget);
       expect(find.descendant(of: entry, matching: find.text('Beginner')), findsOneWidget);
-      expect(tester.getTopLeft(entry).dy, lessThan(tester.getTopLeft(find.text('Appearance')).dy),
-          reason: 'near the top of Settings');
+      expect(tester.getTopLeft(entry).dy, lessThan(tester.getTopLeft(find.byType(RestTimerSettings)).dy),
+          reason: 'at the top of Settings › Workout');
 
       await tester.tap(entry);
       await tester.pumpAndSettle();
@@ -78,7 +79,7 @@ void main() {
       await app.training.setFlag(Feature.restControls, true);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(find.byType(SettingsGroupScreen), findsOneWidget);
       expect(find.descendant(of: entry, matching: find.text('Beginner · 1 custom')), findsOneWidget);
     });
 
@@ -87,19 +88,19 @@ void main() {
     // asserts (seen on the iPhone simulator at the P5a verification).
     testWidgets('on iOS, Settings › Training and back push and pop without an error', (tester) async {
       await pumpApp(tester, prefs: {'training.level': 'beginner'});
-      await openSettings(tester);
+      await openSettingsGroup(tester, SettingsGroup.workout);
       await tester.tap(find.byType(TrainingSettingsEntry));
       await tester.pumpAndSettle();
       expect(find.byType(TrainingSettingsScreen), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(find.byType(TrainingSettingsScreen), findsNothing);
-      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(find.byType(SettingsGroupScreen), findsOneWidget);
     }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
 
     testWidgets('no level chosen reads as Intermediate', (tester) async {
       await pumpApp(tester);
-      await openSettings(tester);
+      await openSettingsGroup(tester, SettingsGroup.workout);
       expect(find.descendant(of: find.byType(TrainingSettingsEntry), matching: find.text('Intermediate')),
           findsOneWidget);
     });

@@ -13,6 +13,7 @@ import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
+import 'package:workout_tracker/screens/training_settings_screen.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
 import 'package:workout_tracker/services/rest_permission_flow.dart';
 import 'package:workout_tracker/services/rest_sounds.dart';
@@ -70,9 +71,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// Settings, scrolled to the section's top.
+  /// Settings › Workout, scrolled to the section's top.
   Future<void> openRestSettings(WidgetTester tester) async {
-    await openSettings(tester);
+    await openSettingsGroup(tester, SettingsGroup.workout);
     await reveal(tester, inSection(find.text('Rest timer')));
   }
 
@@ -352,8 +353,7 @@ void main() {
       expect(await flow.run(), RestPermissionOutcome.alreadyAsked);
 
       // The first workout's card doesn't ask again.
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+      await leaveSettings(tester);
       unawaited(startWorkout(tester.element(find.byType(MainShell)), routine: testRoutine));
       await tester.pumpAndSettle();
       expect(find.byType(ActiveSessionScreen), findsOneWidget);
@@ -731,8 +731,7 @@ void main() {
       expect(s.app.prefs.containsKey(RestStore.activeKey), isFalse, reason: 'no rest to restore');
 
       // Back in the workout: no rest, and the next set starts none.
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+      await leaveSettings(tester);
       unawaited(resumeWorkout(tester.element(find.byType(MainShell)), s.app.history.inProgress.single));
       await tester.pumpAndSettle();
       expect(s.rest.phase, RestPhase.idle);
@@ -912,15 +911,14 @@ void main() {
     }
   });
 
-  testWidgets('Settings › Rest timer sits above Appearance', (tester) async {
+  testWidgets('Settings › Workout: Training, then the rest timer, then logging', (tester) async {
     await pumpApp(tester);
-    await openSettings(tester);
-    final list = find.descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable)).first;
-    await tester.scrollUntilVisible(find.text('Appearance'), 300, scrollable: list);
-    await tester.pumpAndSettle();
+    await openSettingsGroup(tester, SettingsGroup.workout);
     final rest = tester.getTopLeft(find.byType(RestTimerSettings)).dy;
-    final appearance = tester.getTopLeft(find.text('Appearance')).dy;
-    expect(rest, lessThan(appearance));
+    expect(tester.getTopLeft(find.byType(TrainingSettingsEntry)).dy, lessThan(rest));
     expect(find.text('Rest timer'), findsNWidgets(2), reason: 'the section title and its switch');
+    final list = find.descendant(of: find.byType(SettingsGroupScreen), matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(find.text('Logging'), 300, scrollable: list);
+    expect(tester.getTopLeft(find.text('Logging')).dy, greaterThan(tester.getTopLeft(find.byType(RestTimerSettings)).dy));
   });
 }

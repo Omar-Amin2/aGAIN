@@ -78,9 +78,7 @@ Future<(AppHarness, FakeImagePicker)> _open(WidgetTester tester) async {
   final picker = FakeImagePicker();
   addTearDown(() => picker.dir.deleteSync(recursive: true));
   final app = await pumpApp(tester, imagePicker: picker);
-  await openDrawer(tester);
-  await tester.tap(find.descendant(of: find.byType(Drawer), matching: find.text('Progress photos')));
-  await tester.pumpAndSettle();
+  await openFromTrendsBody(tester, 'Photos');
   expect(find.byType(ProgressPhotosScreen), findsOneWidget);
   return (app, picker);
 }
@@ -127,9 +125,7 @@ void main() {
   testWidgets('a box that couldn\'t be opened: no way to add, and the page says why',
       (tester) async {
     await pumpApp(tester, photoBoxOpens: false);
-    await openDrawer(tester);
-    await tester.tap(find.descendant(of: find.byType(Drawer), matching: find.text('Progress photos')));
-    await tester.pumpAndSettle();
+    await openFromTrendsBody(tester, 'Photos');
     expect(find.text('Photos can\'t be opened right now'), findsOneWidget);
     expect(find.byType(FloatingActionButton), findsNothing);
     expect(find.text('Add photos'), findsNothing);
@@ -137,9 +133,7 @@ void main() {
     AppPlatform.debugIsIOS = true;
     await tester.pumpWidget(const SizedBox());
     await pumpApp(tester, photoBoxOpens: false);
-    await openDrawer(tester);
-    await tester.tap(find.descendant(of: find.byType(Drawer), matching: find.text('Progress photos')));
-    await tester.pumpAndSettle();
+    await openFromTrendsBody(tester, 'Photos');
     expect(find.byTooltip('Add photos'), findsNothing, reason: 'no + in the iOS bar either');
     expect(find.text('Add photos'), findsNothing);
   });

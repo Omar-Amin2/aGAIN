@@ -21,6 +21,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' show Database;
+import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/db/repositories/routine_repository.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
 import 'package:workout_tracker/main.dart' show linkRestSoundToSettings;
@@ -381,8 +382,11 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final semantics = tester.ensureSemantics();
     final app = await pumpApp(tester, size: const Size(360, 640), prefs: {'training.level': 'beginner'});
-    await openSettings(tester);
+    await openSettingsGroup(tester, SettingsGroup.workout);
+    expect(find.bySemanticsLabel(RegExp('^Training, Beginner')), findsOneWidget);
     final section = find.byType(RestTimerSettings);
+    expect(tester.getTopLeft(find.byType(TrainingSettingsEntry)).dy,
+        lessThan(tester.getTopLeft(section).dy), reason: 'Training first, the rest timer below');
     Finder inSection(Finder f) => find.descendant(of: section, matching: f);
     final rows = [
       find.byType(TrainingSettingsEntry),
@@ -399,10 +403,7 @@ void main() {
       expect(rect.left, greaterThanOrEqualTo(0), reason: '$f');
       expect(rect.right, lessThanOrEqualTo(360), reason: '$f');
     }
-    expect(find.bySemanticsLabel(RegExp('^Training, Beginner')), findsOneWidget);
     expect(inSection(find.text('Big lifts')), findsNothing, reason: 'restControls is off for a Beginner');
-    expect(tester.getTopLeft(find.byType(TrainingSettingsEntry)).dy,
-        lessThan(tester.getTopLeft(section).dy), reason: 'Training under the name card, Rest timer below');
     // The sound picker opens and closes at this size too.
     await tester.ensureVisible(find.bySemanticsLabel("Sound, Phone's default, change"));
     await tester.pumpAndSettle();

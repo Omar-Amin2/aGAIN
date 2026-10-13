@@ -8,6 +8,7 @@ import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/free_promise_screen.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
+import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 
@@ -117,6 +118,7 @@ void main() {
     for (final (name, screen) in <(String, Widget)>[
       ('Pro', const ProScreen()),
       ('Free promise', const FreePromiseScreen()),
+      for (final g in SettingsGroup.values) ('Settings › ${g.name}', SettingsGroupScreen(group: g)),
     ]) {
       nav.push(MaterialPageRoute<void>(builder: (_) => screen));
       await tester.pumpAndSettle();

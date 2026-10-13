@@ -53,7 +53,6 @@ import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/widgets/exercise_thumb.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/glass_sheet.dart';
-import 'package:workout_tracker/widgets/main_drawer.dart';
 import 'package:workout_tracker/widgets/measurement_sheet.dart';
 import 'package:workout_tracker/widgets/muscle_map.dart';
 import 'package:workout_tracker/widgets/muscle_pictogram.dart';
@@ -140,7 +139,7 @@ Future<void> _tab(String label) =>
     _tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text(label)));
 
 Future<void> _openDrawer() async {
-  final avatar = find.byTooltip('Open navigation menu');
+  final avatar = find.byTooltip('Settings');
   if (avatar.evaluate().isEmpty) {
     await _tab('Home');
     await _t.scrollUntilVisible(
@@ -151,12 +150,26 @@ Future<void> _openDrawer() async {
     );
   }
   await _tap(avatar);
-  await _waitFor(find.byType(MainDrawer));
+  await _waitFor(find.byType(SettingsScreen));
 }
 
-Future<void> _drawerItem(String title) async {
-  await _openDrawer();
-  await _tapInPlace(find.descendant(of: find.byType(MainDrawer), matching: find.text(title)));
+/// Where the side menu's places are now (owner, 13 Oct): Settings from
+/// the gear, Measures and Progress photos on Trends' body card, the guides
+/// and About in Settings › Help & about.
+Future<void> _drawerItem(String label) async {
+  switch (label) {
+    case 'Settings':
+      await _openDrawer();
+    case 'Measures' || 'Progress photos':
+      await _tab('Trends');
+      final button = find.text(label == 'Measures' ? 'Measures' : 'Photos');
+      await _t.scrollUntilVisible(button, 300, scrollable: find.byType(Scrollable).last);
+      await _tapInPlace(button.last);
+    default:
+      await _openDrawer();
+      await _tapInPlace(find.text(SettingsGroup.help.title));
+      await _tapInPlace(find.text(label));
+  }
 }
 
 /// The vertical list on screen inside [of] (tab views keep their other

@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../app_routes.dart';
 import '../models/body_measurement.dart';
 import '../models/exercise.dart';
 import '../models/exercise_tracking.dart';
@@ -534,7 +535,17 @@ class _Parts {
   _Card body(BuildContext context) => _Card(
         label: SectionLabel(
           tr('Body weight'),
-          trailing: AdaptiveTextButton(label: tr('Measures'), onPressed: () => openBodyScreen(context)),
+          // Measures and the progress photos live here (owner, 13 Oct: the
+          // side menu that held them is gone).
+          trailing: Wrap(
+            children: [
+              AdaptiveTextButton(label: tr('Measures'), onPressed: () => openBodyScreen(context)),
+              AdaptiveTextButton(
+                label: tr('Photos'),
+                onPressed: () => Navigator.of(context).pushNamed(AppRoutes.progressPhotos),
+              ),
+            ],
+          ),
         ),
         // Paired, the panel stretches to its neighbour's height by itself.
         body: (_) => const _BodySummary(),

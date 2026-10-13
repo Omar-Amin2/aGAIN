@@ -83,6 +83,8 @@ void main() {
 
     // Body profile's Save confirms with a SnackBar, which needs the
     // Material Scaffold nested inside the Cupertino page.
+    await tester.tap(find.text(SettingsGroup.body.title));
+    await tester.pumpAndSettle();
     final save = find.text('Save profile');
     await tester.ensureVisible(save);
     await tester.pumpAndSettle();
@@ -92,8 +94,10 @@ void main() {
     expect(snack, findsOneWidget);
     expect(find.descendant(of: find.byType(CupertinoPageScaffold), matching: snack), findsOneWidget);
 
-    await tester.tap(find.byType(CupertinoNavigationBarBackButton));
-    await tester.pumpAndSettle();
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.byType(CupertinoNavigationBarBackButton).hitTestable().first);
+      await tester.pumpAndSettle();
+    }
     expect(find.byType(SettingsScreen), findsNothing);
     expect(find.byType(HomeScreen), findsOneWidget);
   }, variant: ios);

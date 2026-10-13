@@ -13169,3 +13169,21 @@ All four `ProFeature`s now work and are in `ProFeature.shipped`. Each shows only
     sheet, and the new max goes to every day of the lift. Free 5/3/1 is unchanged: the builder's
     line still sets a max by hand.
 - Still not built: progress-photo backup and one-phone sync for free lifters (see above).
+
+## Depth, Settings in groups, no side menu (owner, 13 Oct)
+
+- **Depth:** glass panels have no shadow any more. A soft 30 px shadow pushed 10 px down read as a second,
+  dimmer box under every card, and Omar found it looked off everywhere. A panel now has a faint sheen
+  along its top (`AppPalette.sheen`), the light catching the rim of the glass, and keeps its 1 px edge.
+  What floats over the page (the tab bar and rail, the workout bar) keeps a halo that hugs it
+  (`floatShadow`: 14 px, 3 px down).
+- **Settings** was one long page. It is now six groups, each its own page (`SettingsGroup`):
+  - **Account & backup:** name, backup, Pro.
+  - **Workout:** Training, the rest timer, units, week start, pre-fill.
+  - **Appearance:** mode, theme, Pro looks, background, language.
+  - **Body & health:** body profile, Apple Health.
+  - **Your data:** export, import, backup files, Recently deleted, erase, Connect an AI app.
+  - **Help & about:** tips, the effort guide, feedback, About & licences.
+- **The side menu is gone.** It mixed places, a guide and Settings. Settings is a gear on Home and the
+  tablet rail. Measures and Progress photos are on Trends' body card ("Measures", "Photos"). Exercises
+  is the Routines tab's own page. The effort guide, feedback and About are in Settings › Help & about.

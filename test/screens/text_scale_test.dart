@@ -21,7 +21,7 @@ import 'package:workout_tracker/screens/workout_launcher.dart';
 import 'package:workout_tracker/state/rest_store.dart';
 import 'package:workout_tracker/widgets/exercise_details_sheet.dart';
 import 'package:workout_tracker/widgets/history_calendar.dart';
-import 'package:workout_tracker/widgets/main_drawer.dart';
+import 'package:workout_tracker/widgets/settings_button.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
 
 import '../support/fonts.dart';
@@ -94,11 +94,11 @@ void main() {
         await toEnd();
       }
     }
-    // The drawer and Settings, from Home's avatar at the top.
+    // Settings, from Home's gear at the top.
     await tester.tap(find.text('Home').last);
     await tester.pumpAndSettle();
     await tester.dragUntilVisible(
-        find.byType(MenuAvatarButton), find.byType(Scrollable).first, const Offset(0, 300));
+        find.byType(SettingsButton), find.byType(Scrollable).first, const Offset(0, 300));
     await tester.pumpAndSettle();
     await openSettings(tester);
     final settings = tester.state<ScrollableState>(

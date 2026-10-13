@@ -60,7 +60,7 @@ void main() {
   testWidgets("Settings: 'Back up & sync' opens the app's account, 'Pro' opens Pro",
       (tester) async {
     final app = await pumpApp(tester);
-    await openSettings(tester);
+    await openSettingsGroup(tester, SettingsGroup.account);
     expect(find.text('Log out'), findsNothing, reason: 'there is no local account');
     expect(find.text('Cloud sync & AI coach — Phase 4'), findsNothing);
     expect(find.text('Free and optional'), findsOneWidget);
@@ -77,7 +77,7 @@ void main() {
 
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(find.byType(SettingsGroupScreen), findsOneWidget);
 
     final pro = find.text('Pro');
     await tester.ensureVisible(pro);
@@ -95,14 +95,13 @@ void main() {
     expect(find.text("Backup isn't available right now"), findsNothing,
         reason: 'nothing is said until the lifter asks');
 
-    await openSettings(tester);
+    await openSettingsGroup(tester, SettingsGroup.account);
     await tester.tap(find.text('Back up & sync'));
     await tester.pumpAndSettle();
     expect(find.text("Backup isn't available right now"), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    await leaveSettings(tester);
     expect(find.text('Hi, Test'), findsOneWidget);
     expect(app.pro.isPro, isFalse);
     expect(app.billing.configured, isTrue, reason: 'Pro does not depend on the account');
@@ -120,7 +119,7 @@ void main() {
     expect(app.pro.userId, uid);
     expect(app.billing.customerId, uid, reason: "the store's logIn");
 
-    await openSettings(tester);
+    await openSettingsGroup(tester, SettingsGroup.account);
     // No consent on this phone yet: signed in, but nothing backs up.
     expect(find.text('mona@example.com. Backup is off'), findsOneWidget);
     await tester.tap(find.text('Back up & sync'));
@@ -204,7 +203,7 @@ void main() {
 
     testWidgets('with Settings, or any screen, over the tabs: nothing at all', (tester) async {
       final app = await pumpApp(tester);
-      await openSettings(tester);
+      await openSettingsGroup(tester, SettingsGroup.account);
       app.billing.grantLifetime();
 
       await leaveAndReturn(tester);

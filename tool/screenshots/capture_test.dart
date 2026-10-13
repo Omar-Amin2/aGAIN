@@ -23,7 +23,7 @@ import 'package:workout_tracker/screens/workout_launcher.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
-import 'package:workout_tracker/widgets/main_drawer.dart';
+import 'package:workout_tracker/widgets/settings_button.dart';
 import 'package:workout_tracker/widgets/muscle_grid.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
 
@@ -193,7 +193,7 @@ void main() {
     await _shot(tester, '09_trends');
     await _tab(tester, AppTab.home);
 
-    await tester.tap(find.byType(MenuAvatarButton).first);
+    await tester.tap(find.byType(SettingsButton).first);
     await tester.pumpAndSettle();
     await _shot(tester, '13_drawer');
     await tester.tap(find.descendant(of: find.byType(Drawer), matching: find.text('Settings')));
@@ -413,7 +413,7 @@ void main() {
   testWidgets('About, with the app icon', (tester) async {
     await _app(tester, AppPalettes.competition);
     await _precache(tester, [const AssetImage('assets/images/app_mark.png')]);
-    await tester.tap(find.byType(MenuAvatarButton).first);
+    await tester.tap(find.byType(SettingsButton).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('About & licences'));
     await tester.pumpAndSettle();

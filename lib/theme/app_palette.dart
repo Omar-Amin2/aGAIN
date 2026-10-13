@@ -123,13 +123,21 @@ class AppPalette extends ThemeExtension<AppPalette> {
   /// where the yellow is 1.6:1.
   Color get selectionEdge => brightness == Brightness.dark ? accent : accentText;
 
-  /// Soft outer shadow under glass panels, and the stronger one under the
-  /// floating tab bar and rail. On chalk the dark palettes' black would
-  /// read as a grey slab, so it is fainter there.
-  Color get shadow =>
-      brightness == Brightness.dark ? const Color(0x40000000) : const Color(0x1A000000);
+  /// The faint light along the top of a glass panel, its depth (no shadow
+  /// under it). On chalk the fill is near white already, so it is brighter.
+  Color get sheen =>
+      brightness == Brightness.dark ? const Color(0x12FFFFFF) : const Color(0x99FFFFFF);
+
+  /// The halo around what floats over the page (the tab bar and rail, the
+  /// workout bar), close to it rather than a box under it. On chalk the
+  /// dark palettes' black would read as a grey slab, so it is fainter there.
   Color get barShadow =>
-      brightness == Brightness.dark ? const Color(0x66000000) : const Color(0x26000000);
+      brightness == Brightness.dark ? const Color(0x59000000) : const Color(0x1F000000);
+
+  /// [barShadow] as the floating bars draw it: all around, hugging the edge.
+  List<BoxShadow> get floatShadow => [
+        BoxShadow(color: barShadow, blurRadius: 14, offset: const Offset(0, 3), blurStyle: BlurStyle.outer),
+      ];
 
   /// A muscle group's plate color for tags, chart bars and thumbnail rims.
   /// The white 5 kg plate vanishes on chalk, so light palettes use steel

@@ -454,7 +454,7 @@ class _BarBody extends StatelessWidget {
       key: WorkoutInProgressBar.barKey,
       decoration: BoxDecoration(
         borderRadius: br,
-        boxShadow: [BoxShadow(color: p.barShadow, blurRadius: 24, offset: const Offset(0, 10), blurStyle: BlurStyle.outer)],
+        boxShadow: p.floatShadow,
       ),
       child: ClipRRect(
         borderRadius: br,
@@ -567,7 +567,7 @@ class _ElsewhereBody extends StatelessWidget {
       key: WorkoutInProgressBar.barKey,
       decoration: BoxDecoration(
         borderRadius: br,
-        boxShadow: [BoxShadow(color: p.barShadow, blurRadius: 24, offset: const Offset(0, 10), blurStyle: BlurStyle.outer)],
+        boxShadow: p.floatShadow,
       ),
       child: ClipRRect(
         borderRadius: br,

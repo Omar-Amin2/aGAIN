@@ -3,14 +3,18 @@
 // Pro; and when Pro ends the app shows Competition while the choice is kept.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 
 import '../support/harness.dart';
 
+/// Settings › Appearance.
 Future<void> _openSettings(WidgetTester tester) async {
   tester.state<NavigatorState>(find.byType(Navigator).first).pushNamed(AppRoutes.settings);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(SettingsGroup.appearance.title));
   await tester.pumpAndSettle();
 }
 

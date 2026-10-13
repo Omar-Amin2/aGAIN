@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
@@ -109,7 +110,7 @@ void main() {
 
   testWidgets("Settings' Mode control switches and saves the mode", (tester) async {
     final app = await pumpApp(tester);
-    await openSettings(tester);
+    await openSettingsGroup(tester, SettingsGroup.appearance);
 
     final segments = find.byType(SegmentedButton<ThemeMode>);
     expect(segments, findsOneWidget);

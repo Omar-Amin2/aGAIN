@@ -21,7 +21,6 @@ import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/services/program_installer.dart';
 import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
-import 'package:workout_tracker/widgets/main_drawer.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
@@ -297,16 +296,20 @@ void main() {
     semantics.dispose();
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
-  testWidgets('the drawer, with Send feedback, meets them', (tester) async {
+  testWidgets('Settings and its Help page, with Send feedback, meet them', (tester) async {
     AppInfo.debugFeedbackUrl = Uri.parse('https://forms.gle/feedback-test');
     addTearDown(() => AppInfo.debugFeedbackUrl = null);
     final semantics = tester.ensureSemantics();
     await pumpApp(tester);
-    await openDrawer(tester);
+    await openSettings(tester);
     for (final g in all) {
       await expectLater(tester, meetsGuideline(g), reason: g.description);
     }
-    expect(find.byType(MainDrawer), findsOneWidget);
+    await tester.tap(find.text(SettingsGroup.help.title));
+    await tester.pumpAndSettle();
+    for (final g in all) {
+      await expectLater(tester, meetsGuideline(g), reason: g.description);
+    }
     expect(find.text('Send feedback'), findsOneWidget);
     semantics.dispose();
   });

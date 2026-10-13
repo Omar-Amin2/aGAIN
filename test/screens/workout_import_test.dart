@@ -10,6 +10,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/screens/import/import_mapping_sheet.dart';
 import 'package:workout_tracker/screens/import/workout_import_screen.dart';
@@ -38,7 +39,7 @@ Future<int> _count(Database db, String table) async =>
 
 /// Opens the import screen from Settings › Data.
 Future<void> _openImport(WidgetTester tester) async {
-  await openSettings(tester);
+  await openSettingsGroup(tester, SettingsGroup.data);
   await tester.ensureVisible(find.text('Import from Strong or Hevy'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('Import from Strong or Hevy'));
@@ -158,8 +159,7 @@ void main() {
     await _tap(tester, find.text('Import 2 workouts'));
     await _tap(tester, find.text('Done'));
     // Out of Settings (its header has scrolled away).
-    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
-    await tester.pumpAndSettle();
+    await leaveSettings(tester);
     await tester.tap(find.text('History'));
     await tester.pumpAndSettle();
     expect(find.descendant(of: find.byType(SessionTile), matching: find.text('Upper')),
@@ -180,8 +180,7 @@ void main() {
     expect(find.textContaining('kept in the workout\'s notes', skipOffstage: false), findsNothing);
     expect(find.textContaining('Left out'), findsOneWidget, reason: 'the empty plank row');
     await _tap(tester, find.text('Done'));
-    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
-    await tester.pumpAndSettle();
+    await leaveSettings(tester);
     await tester.tap(find.text('History'));
     await tester.pumpAndSettle();
     await _tap(tester, find.descendant(of: find.byType(SessionTile), matching: find.text('Legs')));
@@ -207,8 +206,7 @@ void main() {
     await _tap(tester, find.text('Import 1 workout'));
     expect(app.history.sessions.single.durationSeconds, 0);
     await _tap(tester, find.text('Done'));
-    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
-    await tester.pumpAndSettle();
+    await leaveSettings(tester);
     await tester.tap(find.text('History'));
     await tester.pumpAndSettle();
     final tile = find.byType(SessionTile);

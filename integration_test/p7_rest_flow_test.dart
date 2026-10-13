@@ -58,7 +58,6 @@ import 'package:workout_tracker/theme/app_theme.dart';
 import 'package:workout_tracker/utils/app_platform.dart';
 import 'package:workout_tracker/widgets/glass.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
-import 'package:workout_tracker/widgets/main_drawer.dart';
 import 'package:workout_tracker/widgets/rest_alert_cards.dart';
 import 'package:workout_tracker/widgets/rest_timer_bar.dart';
 import 'package:workout_tracker/widgets/rest_timer_settings.dart';
@@ -176,7 +175,7 @@ Finder _routineCard(String name) => find.ancestor(
 );
 
 Future<void> _openDrawer() async {
-  final avatar = find.byTooltip('Open navigation menu');
+  final avatar = find.byTooltip('Settings');
   if (avatar.evaluate().isEmpty) {
     await _tab('Home');
     await _t.scrollUntilVisible(
@@ -186,12 +185,11 @@ Future<void> _openDrawer() async {
     );
   }
   await _tap(avatar);
-  await _waitFor(find.byType(MainDrawer));
+  await _waitFor(find.byType(SettingsScreen));
 }
 
 Future<void> _openSettings() async {
   await _openDrawer();
-  await _tap(find.descendant(of: find.byType(MainDrawer), matching: find.text('Settings')));
   await _waitFor(find.byType(SettingsScreen));
 }
 

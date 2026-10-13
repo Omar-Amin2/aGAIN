@@ -1,22 +1,65 @@
-// Getting around the app as a lifter would, for tests that need a screen
-// behind the drawer.
+// Getting around the app as a lifter would, for tests that need Settings.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
-import 'package:workout_tracker/widgets/main_drawer.dart';
+import 'package:workout_tracker/widgets/settings_button.dart';
 
-/// Opens the drawer from the first avatar button (Home's header, or the
-/// tablet rail's).
-Future<void> openDrawer(WidgetTester tester) async {
-  await tester.tap(find.byType(MenuAvatarButton).first);
-  await tester.pumpAndSettle();
-  expect(find.byType(MainDrawer), findsOneWidget);
-}
-
-/// Opens Settings the way the app does: avatar, then Settings in the drawer.
+/// Opens Settings the way the app does: the gear on Home (or the rail).
 Future<void> openSettings(WidgetTester tester) async {
-  await openDrawer(tester);
-  await tester.tap(find.descendant(of: find.byType(Drawer), matching: find.text('Settings')));
+  await tester.tap(find.byType(SettingsButton).first);
   await tester.pumpAndSettle();
   expect(find.byType(SettingsScreen), findsOneWidget);
+}
+
+/// Opens Settings, then [group]'s page.
+Future<void> openSettingsGroup(WidgetTester tester, SettingsGroup group) async {
+  await openSettings(tester);
+  await tester.tap(find.text(group.title));
+  await tester.pumpAndSettle();
+  expect(find.byType(SettingsGroupScreen), findsOneWidget);
+}
+
+/// Back out of Settings, however deep, to the tabs.
+Future<void> leaveSettings(WidgetTester tester) async {
+  while (find.byType(SettingsGroupScreen).evaluate().isNotEmpty || find.byType(SettingsScreen).evaluate().isNotEmpty) {
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+  }
+}
+
+/// Scrolls the Settings page open now until [target] shows: a long page
+/// (Workout) builds its lower cards only when scrolled near.
+Future<void> revealInSettings(WidgetTester tester, Finder target, {double delta = 200}) async {
+  if (find.byType(SettingsGroupScreen).evaluate().isEmpty && find.byType(SettingsScreen).evaluate().isEmpty) {
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+    return;
+  }
+  final page = find.byType(SettingsGroupScreen).evaluate().isNotEmpty
+      ? find.byType(SettingsGroupScreen)
+      : find.byType(SettingsScreen);
+  await tester.scrollUntilVisible(target, delta,
+      scrollable: find.descendant(of: page, matching: find.byType(Scrollable)).first);
+  await tester.pumpAndSettle();
+}
+
+/// Trends, then [button] on its body card ('Measures' or 'Photos'), as a
+/// lifter reaches Measures and Progress photos.
+Future<void> openFromTrendsBody(WidgetTester tester, String button) async {
+  final shell = find.byWidgetPredicate((w) => w.runtimeType.toString() == 'MainShell');
+  await tester.tap(find.descendant(of: shell, matching: find.text('Trends')).last);
+  await tester.pumpAndSettle();
+  final target = find.text(button);
+  await tester.scrollUntilVisible(target, 300, scrollable: find.byType(Scrollable).last);
+  await tester.pumpAndSettle();
+  await tester.tap(target.last);
+  await tester.pumpAndSettle();
+}
+
+/// Back once, or, from a Settings page, out of Settings altogether (it is
+/// two pages deep now: the hub, then a group).
+Future<void> backOrLeaveSettings(WidgetTester tester) async {
+  if (find.byType(SettingsGroupScreen).evaluate().isNotEmpty) return leaveSettings(tester);
+  await tester.pageBack();
+  await tester.pumpAndSettle();
 }
