@@ -35,7 +35,7 @@ FOLLOW A PLAN
 • Deloads and calibration when a lift stalls
 
 SEE PROGRESS
-• Charts for every lift with no time limit, PRs and goals
+• Charts for every lift over the last 4 months, all-time PRs and goals (a year and all time with Pro)
 • Body weight and waist history; more measurements and progress photos (Pro, free for now)
 • Plate math and a warm-up ramp built in
 

@@ -32,10 +32,13 @@ class WorkoutTrackerApp extends StatelessWidget {
     // rebuild the whole app.
     // A Pro look shows with Pro; without it, Competition, and the choice is
     // kept for when Pro comes back (roadmap §5.1, "When Pro ends").
-    final hasPro = context.select<ProController, bool>((p) => p.isPro);
+    // Until Pro goes on sale every look is free (ProController.proLooksUsable).
+    final hasPro = context.select<ProController, bool>((p) => p.proLooksUsable);
     final presetId = AppPalettes.forPro(
         context.select<SettingsController, String>((s) => s.palette.id), hasPro: hasPro);
-    final backdrop = context.select<SettingsController, BackdropStyle>((s) => s.backdrop);
+    final backdrop = context
+        .select<SettingsController, BackdropStyle>((s) => s.backdrop)
+        .forPro(hasPro: hasPro);
     final themeMode = context.select<SettingsController, ThemeMode>((s) => s.themeMode);
     // Its key is the language: switching it builds every screen again, so
     // each string is read in the new one (Settings › Language).

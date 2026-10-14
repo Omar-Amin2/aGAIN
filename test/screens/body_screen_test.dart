@@ -141,7 +141,7 @@ void main() {
       expect(find.text('No measurements yet'), findsNothing);
       expect(find.text('82.4 kg'), findsNWidgets(2), reason: 'the headline and the row');
       expect(find.text('Today'), findsOneWidget);
-      expect(find.text('One entry in the last 3 months'), findsOneWidget);
+      expect(find.text('One entry in the last 4 months'), findsOneWidget);
       expect(find.descendant(of: _row(m.id), matching: find.text('Jan 5, 2026')), findsOneWidget);
       expect(tester.widget<SparkLine>(find.byType(SparkLine)).values, [82.4]);
     });
@@ -318,7 +318,7 @@ void main() {
     });
   });
 
-  testWidgets('the chart: by date over 3M, 1Y or All, with its change and description',
+  testWidgets('the chart: by date over 4M, 1Y or All, with its change and description',
       (tester) async {
     final semantics = tester.ensureSemantics();
     await FakeClock().run(() async {
@@ -332,7 +332,7 @@ void main() {
       ]);
       await _open(tester);
       List<double> values() => tester.widget<SparkLine>(find.byType(SparkLine)).values;
-      expect(values(), [83, 82, 81.5], reason: '3M by default');
+      expect(values(), [83, 82, 81.5], reason: '4M by default');
       expect(find.text('−1.5 kg since Nov 5, 2025'), findsOneWidget);
       // §16.2's change over 30 days, against the weigh-in of Dec 5.
       expect(find.text('−0.5 kg in 30 days'), findsOneWidget);
@@ -341,7 +341,7 @@ void main() {
       expect(positions[1] - positions[0], closeTo(positions[2] - positions[1], 0.02),
           reason: 'a month apart each');
       expect(
-          find.bySemanticsLabel(RegExp(r'^Body weight over the last 3 months, 3 entries: from 83 kg '
+          find.bySemanticsLabel(RegExp(r'^Body weight over the last 4 months, 3 entries: from 83 kg '
               r'on Nov 5, 2025 to 81.5 kg on Jan 5, lowest 81.5 kg, highest 83 kg$')),
           findsOneWidget);
 
@@ -362,8 +362,8 @@ void main() {
       await _open(tester, kind: MeasurementKind.waist);
       expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Waist')).selected, isTrue,
           reason: "the route's kind");
-      expect(find.text('No waist entries in the last 3 months.'), findsOneWidget);
-      expect(find.text('Latest entry before the last 3 months'), findsOneWidget);
+      expect(find.text('No waist entries in the last 4 months.'), findsOneWidget);
+      expect(find.text('Latest entry before the last 4 months'), findsOneWidget);
       expect(find.text('88 cm'), findsNWidgets(2));
       expect(find.byType(SparkLine), findsNothing);
     });

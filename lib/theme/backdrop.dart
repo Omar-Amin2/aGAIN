@@ -21,6 +21,16 @@ enum BackdropStyle {
   final String _description;
   String get description => tr(_description);
 
+  /// The free backgrounds (owner, 14 Oct): the default and plain. The
+  /// others launched free and are Pro once it goes on sale (`EarlyAccess`).
+  static const free = {plateStamp, plain};
+
+  bool get isPro => !free.contains(this);
+
+  /// The style to show for the chosen one: a Pro one only with [hasPro],
+  /// else the default; the choice itself is kept for when Pro comes back.
+  BackdropStyle forPro({required bool hasPro}) => isPro && !hasPro ? plateStamp : this;
+
   static BackdropStyle byName(String? name) => BackdropStyle.values
       .firstWhere((s) => s.name == name, orElse: () => BackdropStyle.plateStamp);
 }

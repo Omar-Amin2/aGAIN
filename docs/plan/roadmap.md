@@ -1129,20 +1129,22 @@ The installer always writes explicit rules. **Intermediate and Advanced users ge
 
 *Revised by the owner on 12 Oct 2026, before launch (nothing was published yet): advanced programs, extra body measurements, progress photos, multi-device sync and photo backup moved to Pro. See decisions.md, "Free vs Pro, revised before launch".*
 
+*Revised again on 14 Oct 2026, still before launch, after comparing with Hevy and Strong: charts are free over the last 4 months (Hevy's free window is 3; a year and all time join Insights+), and only Competition with the Plate face and Plain backgrounds stays free (Blue plate, Garage and three backgrounds join Pro's looks). Both launch free and move to Pro when sales open, as the early-access features do. See decisions.md, "Chart window and looks".*
+
 | Area | Free forever | Pro (optional, ships in P9) |
 |---|---|---|
 | Logging | Unlimited sets, set types, effort (RPE/RIR/simple), left/right, previous values, PR flags, pause, notes, machine photos | — |
 | Routines and programs | Unlimited routines and custom exercises; the beginner and intermediate starter programs (B1–B4, I1–I3) | **Advanced programs:** A1 PHUL and the fixed-percentage 5/3/1 and GZCLP templates. **Periodized multi-week blocks:** automatic training-max adjustment, mesocycle volume ramps, deload weeks (A2 Strength Wave, `top_set`) |
 | Progression | Everything `ProgressionService` does: linear, double and RPE rules, deloads, calibration, return from a break, "Why?" | — |
 | Rest timer | Everything in §3 (per-set rest, before-next, lock-screen countdown, later lock-screen actions) | — |
-| Analytics | Every chart in Trends with no time window, PRs, goals, and later hard sets per muscle, the rep-max table to 20 and the **left/right imbalance trend** | **Insights+:** custom charts (any metric × exercise × range, year over year), RPE-adjusted e1RM, plateau alerts, personal weekly set targets, monthly shareable report |
+| Analytics | Every chart over the last **4 months** (a year and all time are Insights+), all-time PRs and records, goals, and later hard sets per muscle, the rep-max table to 20 and the **left/right imbalance trend** | **Insights+:** every chart over a year or all time, custom charts (any metric × exercise × range, year over year), RPE-adjusted e1RM, plateau alerts, personal weekly set targets, monthly shareable report |
 | Tools | Plate math, warm-up ramp, one gym's equipment steps | Several gym equipment profiles |
 | Body | Bodyweight and waist history | Every other body measurement; progress photos and side-by-side compare |
 | Data | CSV export, Strong/Hevy import, backup file, Recently deleted, account, **automatic cloud backup of one phone and restore onto a new one**, account deletion | **Live sync between several devices**; progress-photo backup |
-| Look | 3 themes × 5 backdrops, light and dark | Extra themes and alternative app icons |
+| Look | Competition with the Plate face and Plain backgrounds, light and dark | Blue plate, Garage, Green plate and Black iron; Rubber floor, Tread plate and Concrete backgrounds; alternative app icons |
 | Later, server-backed | — | An AI chat coach with a monthly allowance (lifetime owners included) |
 
-**When Pro ends:** nothing is deleted or blurred. Blocks and installed advanced programs continue as ordinary routines. Recorded measurements and photos stay visible and exportable; only adding new Pro-only measurements and photos stops. Sync falls back to backing up the one phone the lifter keeps. Insights+ shows a list of what it can do, never a blurred copy of your own data. The theme falls back to the default, and the chosen id is kept.
+**When Pro ends:** nothing is deleted or blurred. Blocks and installed advanced programs continue as ordinary routines. Recorded measurements and photos stay visible and exportable; only adding new Pro-only measurements and photos stops. Sync falls back to backing up the one phone the lifter keeps. Insights+ shows a list of what it can do, never a blurred copy of your own data. Charts go back to the last 4 months; records and the history itself still cover everything. The theme and background fall back to the defaults, and the chosen ones are kept.
 
 ### 5.2 Prices (proposal; set by hand per country and always display the store's own price string)
 

@@ -8,7 +8,10 @@ import '../services/upsell_policy.dart';
 import '../state/pro_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
+import 'adaptive.dart';
 import 'buttons.dart';
+import 'charts.dart';
+import 'common.dart';
 import 'glass.dart';
 import '../l10n/l10n.dart';
 
@@ -363,6 +366,86 @@ class ProPreviewBanner extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// [range] as a chart may show it: a year or all time only with
+/// `ProController.allTimeCharts` ([full]), else the free 4 months.
+ChartRange chartRangeFor(ChartRange range, {required bool full}) =>
+    full || !range.isPro ? range : ChartRange.fourMonths;
+
+/// The 4M / 1Y / All choice under a chart (`FreeCharts`). With
+/// `ProController.allTimeCharts` it is a plain choice. Without, a year and
+/// all time open Pro for Insights+, with a line saying so; where Pro never
+/// shows ([upsell] false: an exercise opened from a workout or the routine
+/// builder, roadmap §5.3) the choice gives way to "Last 4 months".
+class ChartRangeControl extends StatelessWidget {
+  const ChartRangeControl({
+    super.key,
+    required this.selected,
+    required this.onChanged,
+    this.upsell = true,
+  });
+
+  final ChartRange selected;
+  final ValueChanged<ChartRange> onChanged;
+  final bool upsell;
+
+  @override
+  Widget build(BuildContext context) {
+    final full = context.select<ProController, bool>((p) => p.allTimeCharts);
+    final shown = chartRangeFor(selected, full: full);
+    final control = GlassSegmented<ChartRange>(
+      values: ChartRange.values,
+      selected: shown,
+      labelOf: (r) => r.label,
+      onChanged: (r) => full || !r.isPro
+          ? onChanged(r)
+          : ProScreen.push(context, feature: ProFeature.insightsPlus),
+    );
+    if (full) return control;
+    final window = tr('Charts show the last {0} months.', ['${FreeCharts.months}']);
+    if (!upsell) return Text(window, style: context.secondaryText);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        control,
+        const SizedBox(height: AppSpacing.xs),
+        Text('$window ${tr('A year and all time come with Pro.')}',
+            style: Theme.of(context).textTheme.bodySmall),
+      ],
+    );
+  }
+}
+
+/// Under a long-range chart in Trends while charts are windowed
+/// (`ProController.allTimeCharts` false): how far back it reaches, and a
+/// way to see Pro. Nothing otherwise. Trends only: Pro never shows in a
+/// workout (roadmap §5.3).
+class ChartWindowNote extends StatelessWidget {
+  const ChartWindowNote({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    if (context.select<ProController, bool>((p) => p.allTimeCharts)) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.xs),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: AppSpacing.xs,
+        children: [
+          Text(
+            '${tr('Charts show the last {0} months.', ['${FreeCharts.months}'])} '
+            '${tr('A year and all time come with Pro.')}',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          AdaptiveTextButton(
+            label: tr('See Pro'),
+            onPressed: () => ProScreen.push(context, feature: ProFeature.insightsPlus),
+          ),
+        ],
       ),
     );
   }
