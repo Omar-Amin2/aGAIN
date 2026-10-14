@@ -65,6 +65,9 @@ Build 6 carries the nutrition targets, Up next Change, the faster lock-screen ca
   - Crash Data and Device ID: not linked to the user, Analytics (Crashlytics).
 - [x] **Content rights** set 15 Oct, at Omar's word (App Information): "contains third-party content and I have
       the rights to use it". The exercise library is from a public-domain dataset.
+- [x] **Product page header and search image** (iOS 27 creative asset, 15 Oct): one 16:9
+      5244 × 2950 image (`appstore_universal` from `frame_screenshots.py`; the 21:9 upload
+      stalled twice in App Store Connect), in the draft submission with the version.
 - [ ] *Omar*: Add for Review, then Submit (version 1.0.0, build 6, release manually or
       automatically after approval).
 

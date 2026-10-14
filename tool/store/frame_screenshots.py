@@ -268,6 +268,42 @@ def feature_graphic():
     return canvas.convert('RGB')
 
 
+def creative(size):
+    """The App Store's creative assets (iOS 27): the product page header
+    (21:9) and the search results image (3:2). No words (the App Store lays
+    the name and icon over the header's lower part, and pricing isn't
+    allowed): three phones, the lock screen in front, on the streaks."""
+    W, H = size
+    canvas = panorama((W, round(H * 1.6)), 1).crop((0, 0, W, H)).convert('RGBA')
+    spec = DEVICES['iphone']
+    # The phones fit the middle 21:9 band, so a 16:9 universal image works as
+    # the header (cropped to 21:9) and in search (cropped to 3:2).
+    front_w = round(min(H * 0.36, W * 9 / 21 * 0.36))
+    side_w = round(front_w * 0.86)
+    phones = [
+        (Image.open(os.path.join(RAW, 'phone_1_workout.png')).convert('RGB'), side_w, -1),
+        (Image.open(os.path.join(RAW, 'phone_3_trends.png')).convert('RGB'), side_w, 1),
+        (lock_screen((1290, 2796)), front_w, 0),
+    ]
+    top = round((H - front_w * 2.3) / 2) if W / H < 2 else round(H * 0.07)
+    glow(canvas, (W / 2 - front_w * 1.6, top, W / 2 + front_w * 1.6, top + front_w * 2.3), 130)
+    for screen, w, side in phones:
+        body = device(screen, w, spec, False)
+        x = round(W / 2 - w / 2 + side * front_w * 1.05)
+        y = top + (round(front_w * 0.14) if side else 0)
+        canvas.alpha_composite(body, (x, y))
+    # Fade the lower part to black for the name and icon the App Store adds.
+    fade = Image.new('L', (W, H), 0)
+    fd = ImageDraw.Draw(fade)
+    start = round(H * 0.62)
+    for yy in range(start, H):
+        fd.line([(0, yy), (W, yy)], fill=round(235 * ((yy - start) / (H - start)) ** 1.3))
+    shade = Image.new('RGBA', (W, H), BLACK + (0,))
+    shade.putalpha(fade)
+    canvas.alpha_composite(shade)
+    return canvas.convert('RGB')
+
+
 def lines_left(draw, rows, fnt, x0, y, gap):
     for row in rows:
         x = x0
@@ -292,6 +328,9 @@ def main():
             raw = None if shot is None else os.path.join(RAW, f"{spec['raw']}_{shot}.png")
             frame(i, raw, rows, sub, spec, strip, name == 'ipad').save(os.path.join(OUT, f'{name}_{i + 1}.png'))
     feature_graphic().save(os.path.join(OUT, 'feature_graphic.png'))
+    creative((3840, 1646)).save(os.path.join(OUT, 'appstore_header_3840x1646.png'))
+    creative((3840, 2560)).save(os.path.join(OUT, 'appstore_search_3840x2560.png'))
+    creative((5244, 2950)).save(os.path.join(OUT, 'appstore_universal_5244x2950.png'))
     print(f'wrote {OUT}')
 
 
