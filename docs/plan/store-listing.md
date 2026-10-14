@@ -8,7 +8,7 @@ aGAIN: Workout Tracker Gym Log
 
 ## Play short description (80) / App Store subtitle (30)
 
-- Play: `Log sets fast, follow proven programs and watch every lift go up. No ads.`
+- Play: `Log sets fast, follow proven programs and watch every lift go up.` (15 Oct: "No ads" dropped, Play flags it as promotional in the short description)
 - App Store subtitle: `Log sets. Follow programs.`
 
 ## App Store promotional text (170)

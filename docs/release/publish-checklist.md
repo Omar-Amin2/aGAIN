@@ -1,4 +1,4 @@
-# Publishing aGAIN 1.0.0: what's left (15 Oct)
+# Publishing aGAIN 1.0.0: what's left (updated 15 Oct, night)
 
 The one list for getting the app public on both stores. Tick items here as they're done;
 the long development checklists stay in `docs/plan/manual-steps.md`, the listing text in
@@ -17,7 +17,8 @@ signs or submits, archives and production steps the permission check refuses).
 - [x] In the app: Sign in with Apple (required since Google sign-in is offered), account
       deletion, Health usage text, `ITSAppUsesNonExemptEncryption = false`.
 - [x] TestFlight: build 4 in the Public testers group, public link
-      https://testflight.apple.com/join/8M6Qvyw4.
+      https://testflight.apple.com/join/8M6Qvyw4. **Still waiting for Apple's beta review**
+      (submitted 13 Oct; external testers can't install until it passes).
 - [x] Play: app, App content, Data safety, declarations, store listing text, new icon;
       build 4 on internal testing; Play App Signing SHA-1 on Firebase.
 - [x] Default look black, matching the icon; launch screens black.
@@ -38,16 +39,17 @@ Build 6 carries the nutrition targets, Up next Change, the faster lock-screen ca
   cd ~/Developer/aGAIN-main/ios && set -a && source ~/.appstoreconnect/motomart.env && set +a && xcodebuild -exportArchive -archivePath /tmp/aGAIN-6.xcarchive -exportOptionsPlist ExportOptions.plist -exportPath /tmp/aGAIN-export-6 -allowProvisioningUpdates -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8 -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID
   ```
 
-- [ ] *Claude*: once processed, add build 6 to Public testers with `docs/release/testflight-6.txt`
-      and submit it for beta review (prepare `tool/store/testflight-go.mjs` with build 6's id;
-      *Omar* runs it).
+- [ ] *Omar*, once App Store Connect has processed build 6: `node tool/store/testflight-build.mjs 6`
+      (What to Test, Public testers, beta review; one build waits in beta review at a time, so
+      if build 4 is still waiting it says so).
 - [ ] *Omar*: Play AAB, `cd ~/Developer/aGAIN-main && flutter build appbundle --release`,
       then drag `build/app/outputs/bundle/release/app-release.aab` into the internal-testing
       release in Play Console. *Claude* fills the release notes; *Omar* clicks Save and publish.
 
 ## App Store, before Submit
 
-- [ ] *Claude*: **screenshots** on the black look, calm and dark, phone close to the words:
+- [x] *Claude*: **screenshots** uploaded (15 Oct): 8 iPhone 6.9" and 7 iPad 13", made by
+      `tool/store/screenshots_test.dart` and `tool/store/frame_screenshots.py`:
   - iPhone 6.9" (1320 × 2868 or 1290 × 2796), 3 to 10. Required.
   - iPad 13" (2064 × 2752), 3 to 10. Required, because the app runs on iPad.
 - [ ] *Claude*: attach build 6 to version 1.0.0.
@@ -65,11 +67,10 @@ Build 6 carries the nutrition targets, Up next Change, the faster lock-screen ca
 
 ## Google Play, before production
 
-- [ ] *Omar* approves, *Claude* uploads: **feature graphic** 1024 × 500
-      (`docs/release/feature_graphic_draft.png`).
-- [ ] *Claude*: **phone screenshots**, 2 to 8 at 9:16 (the same set as the iPhone ones, reframed).
-- [ ] *Claude*: reword the **short description**: Play flags "No ads" as promotional. Keep
-      `docs/plan/store-listing.md` in step.
+- [ ] *Omar* approves, *Claude* uploads: **feature graphic** 1024 × 500, redone in the
+      screenshots' style (`docs/release/feature_graphic_draft.png`, 15 Oct).
+- [x] *Claude*: **phone screenshots**: the same 8 at 9:16 (1080 × 1920), saved as a draft (15 Oct).
+- [x] *Claude*: **short description** reworded without "No ads" (15 Oct), saved as a draft.
 - [ ] *Claude*: finish Play's last setup task ("Set up your store listing") once the above are in.
 - [ ] *Omar*: **closed test**: a closed-testing release with build 6, **12 testers opted in
       for 14 days** (a personal developer account's rule), then apply for production and

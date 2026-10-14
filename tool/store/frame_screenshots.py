@@ -249,6 +249,35 @@ def frame(index, raw, rows, sub, spec, strip, ipad):
     return canvas.convert('RGB')
 
 
+def feature_graphic():
+    """Play's 1024 x 500 banner in the same style: the streaks, the wordmark
+    and the hook on the left, the lock-screen card's phone on the right."""
+    W, H = 1024, 500
+    canvas = panorama((W, H * 2), 1).crop((0, 0, W, H)).convert('RGBA')
+    mark = neon.wordmark(neon.load())
+    mw = 400
+    mark = mark.resize((mw, round(mark.height * mw / mark.width)), Image.LANCZOS)
+    canvas.alpha_composite(mark, (60, 70))
+    d = ImageDraw.Draw(canvas, 'RGBA')
+    y = lines_left(d, ['Unlimited routines.', '[Free.]'], font('BigShouldersDisplay-ExtraBold.ttf', 64), 64, 70 + mark.height + 26, 66)
+    d.text((64, y + 8), 'No ads. No account. No limits.', font=font('Barlow-Medium.ttf', 26), fill=SOFT)
+    spec = DEVICES['iphone']
+    body = device(lock_screen((1290, 2796)), 330, spec, False)
+    glow(canvas, (560, 40, 1000, 520), 120)
+    canvas.alpha_composite(body, (630, 46))
+    return canvas.convert('RGB')
+
+
+def lines_left(draw, rows, fnt, x0, y, gap):
+    for row in rows:
+        x = x0
+        for i, part in enumerate(row.replace(']', '[').split('[')):
+            draw.text((x, y), part, font=fnt, fill=RED if i % 2 else WHITE)
+            x += draw.textlength(part, font=fnt)
+        y += gap
+    return y
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for name, spec in DEVICES.items():
@@ -262,6 +291,7 @@ def main():
         for i, (shot, rows, sub) in enumerate(frames):
             raw = None if shot is None else os.path.join(RAW, f"{spec['raw']}_{shot}.png")
             frame(i, raw, rows, sub, spec, strip, name == 'ipad').save(os.path.join(OUT, f'{name}_{i + 1}.png'))
+    feature_graphic().save(os.path.join(OUT, 'feature_graphic.png'))
     print(f'wrote {OUT}')
 
 
