@@ -13271,3 +13271,11 @@ buttons and yellow highlights are unchanged (7% white over black reads as a clea
 over graphite). The iOS launch screen (it was white) and Android's launch and window background
 (`@color/app_black`) use the same black, so the app doesn't open on a white flash.
 `test/theme/default_black_test.dart` pins all three.
+
+## Old screenshots and scripts removed (owner, 15 Oct)
+
+`docs/devices/` (434 MB of before/after screenshots from the P2–UX3 rounds), the superseded
+barbell icon script `tool/art/app_icon.py` and the old capture scripts in `tool/screenshots/`
+(they drove the removed side menu) are deleted. Paths to `docs/devices/...` in this file and
+in `design/ux.md` refer to git history before this commit; the flow tests still write their
+screenshots there, now ignored by git.
