@@ -27,6 +27,11 @@ RAW = os.path.join(ROOT, 'build', 'store_shots')
 OUT = os.path.join(RAW, 'framed')
 FONTS = os.path.join(ROOT, 'assets', 'fonts')
 ICON = os.path.join(ROOT, 'assets', 'icon', 'app_icon.png')
+# The lock-screen card (Live Activity) as iOS drew it: an iPhone 17 Pro
+# simulator, Push Day's bench press resting after set 2 (15 Oct). The lock
+# screen around it is drawn here, on the icon's art.
+CARD = os.path.join(ROOT, 'tool', 'store', 'source', 'live_activity_card.png')
+SYSTEM_FONTS = '/System/Library/Fonts'
 BLACK = (10, 10, 11)
 WHITE = (242, 241, 236)
 SOFT = (242, 241, 236, 175)
@@ -38,6 +43,7 @@ RED = (224, 57, 62)
 # exercises, progress. None = the closing list.
 FRAMES = [
     ('1_workout', ['Unlimited routines.', '[Free.]'], 'No ads. No account. No limits.'),
+    ('lock', ['Rest timer on your', '[lock screen.]'], 'Complete a set without unlocking'),
     ('5_library', ['876 exercises.', 'Add your own, [free.]'], 'Custom exercises, as many as you want'),
     ('3_trends', ['Watch every lift', '[go up.]'], 'Records, volume and strength over time'),
     ('7_programs', ['Train with a', '[proven plan.]'], '10 starter programs, or build your own'),
@@ -159,6 +165,63 @@ def closing(canvas, spec, top_y):
         y += px * 1.9
 
 
+def lock_screen(size):
+    """An iPhone lock screen at [size]: the icon's streaks as the wallpaper,
+    the date and clock, and the real Live Activity card."""
+    W, H = size
+    # Red light streaks on black, as in the icon: soft diagonal bands with a
+    # brighter core, lower right to upper left.
+    wall = Image.new('RGB', size, BLACK)
+    glow_layer = Image.new('RGB', size, (0, 0, 0))
+    g = ImageDraw.Draw(glow_layer)
+    for x0, width, bright in ((0.55, 0.20, 150), (0.95, 0.12, 200), (1.35, 0.26, 120), (0.15, 0.08, 90)):
+        a, b = W * x0, W * (x0 + width)
+        g.polygon([(a, 0), (b, 0), (b - H * 0.55, H), (a - H * 0.55, H)], fill=(bright, 18, 22))
+    glow_layer = glow_layer.filter(ImageFilter.GaussianBlur(W * 0.05))
+    core = Image.new('RGB', size, (0, 0, 0))
+    c = ImageDraw.Draw(core)
+    for x0 in (0.62, 1.0):
+        a = W * x0
+        c.line([(a, 0), (a - H * 0.55, H)], fill=(255, 70, 70), width=round(W * 0.006))
+    core = core.filter(ImageFilter.GaussianBlur(W * 0.006))
+    arr = np.asarray(wall).astype(np.float64) + np.asarray(glow_layer) * 0.8 + np.asarray(core) * 0.7
+    # Darker at the top behind the clock and at the bottom behind the card.
+    shade = 0.35 + 0.65 * np.sin(np.linspace(0, np.pi, H)) ** 1.5
+    arr = np.clip(arr * shade[:, None, None], 0, 255)
+    wall = Image.fromarray(arr.astype(np.uint8), 'RGB').convert('RGBA')
+    d = ImageDraw.Draw(wall, 'RGBA')
+    date_font = ImageFont.truetype(os.path.join(SYSTEM_FONTS, 'SFNS.ttf'), round(W * 0.042))
+    try:
+        date_font.set_variation_by_name('Semibold')
+    except Exception:
+        pass
+    clock_font = ImageFont.truetype(os.path.join(SYSTEM_FONTS, 'SFNSRounded.ttf'), round(W * 0.27))
+    try:
+        clock_font.set_variation_by_name('Semibold')
+    except Exception:
+        pass
+    date = 'Thursday, October 15'
+    d.text(((W - d.textlength(date, font=date_font)) / 2, H * 0.075), date, font=date_font, fill=(255, 255, 255, 225))
+    clock = '9:41'
+    d.text(((W - d.textlength(clock, font=clock_font)) / 2, H * 0.085), clock, font=clock_font, fill=(255, 255, 255, 235))
+    card = Image.open(CARD).convert('RGB')
+    card = card.crop((4, 4, card.width - 4, card.height - 4))  # clear of the capture's edge
+    # The card's glass let the simulator's blue and green wallpaper through;
+    # its dark pixels go neutral so it sits on this wallpaper instead.
+    px = np.asarray(card).astype(np.float64)
+    dark = (px.max(axis=2) < 90)[..., None]
+    grey = px.mean(axis=2, keepdims=True).repeat(3, axis=2) * 0.85
+    card = Image.fromarray(np.where(dark, grey, px).astype(np.uint8), 'RGB')
+    cw = round(W * 0.925)
+    card = card.resize((cw, round(card.height * cw / card.width)), Image.LANCZOS)
+    m = Image.new('L', card.size, 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, card.width - 1, card.height - 1), round(cw * 0.058), fill=255)
+    wall.paste(card, ((W - cw) // 2, round(H * 0.62)), m)
+    bw = round(W * 0.36)
+    d.rounded_rectangle(((W - bw) / 2, H * 0.985, (W + bw) / 2, H * 0.985 + W * 0.012), W * 0.006, fill=(255, 255, 255, 230))
+    return wall.convert('RGB')
+
+
 def frame(index, raw, rows, sub, spec, strip, ipad):
     W, H = spec['size']
     canvas = strip.crop((index * W, 0, (index + 1) * W, H)).convert('RGBA')
@@ -175,7 +238,7 @@ def frame(index, raw, rows, sub, spec, strip, ipad):
     if raw is None:
         closing(canvas, spec, y + tp * 0.2)
         return canvas.convert('RGB')
-    screen = Image.open(raw).convert('RGB')
+    screen = lock_screen((1290, 2796)) if raw.endswith('_lock.png') else Image.open(raw).convert('RGB')
     width = round(W * spec['dev'])
     body = device(screen, width, spec, ipad)
     x = (W - width) // 2
@@ -187,12 +250,14 @@ def frame(index, raw, rows, sub, spec, strip, ipad):
 def main():
     os.makedirs(OUT, exist_ok=True)
     for name, spec in DEVICES.items():
-        strip = panorama(spec['size'], len(FRAMES))
+        # iPads get no lock-screen card frame (the capture is an iPhone's).
+        frames = [f for f in FRAMES if not (name == 'ipad' and f[0] == 'lock')]
+        strip = panorama(spec['size'], len(frames))
         probe = ImageDraw.Draw(Image.new('RGB', (1, 1)))
         big = font('BigShouldersDisplay-ExtraBold.ttf', spec['title'])
-        widest = max(probe.textlength(r.replace('[', '').replace(']', ''), font=big) for _, rows, _ in FRAMES for r in rows)
+        widest = max(probe.textlength(r.replace('[', '').replace(']', ''), font=big) for _, rows, _ in frames for r in rows)
         spec['fit'] = min(spec['title'], int(spec['title'] * spec['size'][0] * 0.86 / widest))
-        for i, (shot, rows, sub) in enumerate(FRAMES):
+        for i, (shot, rows, sub) in enumerate(frames):
             raw = None if shot is None else os.path.join(RAW, f"{spec['raw']}_{shot}.png")
             frame(i, raw, rows, sub, spec, strip, name == 'ipad').save(os.path.join(OUT, f'{name}_{i + 1}.png'))
     print(f'wrote {OUT}')
