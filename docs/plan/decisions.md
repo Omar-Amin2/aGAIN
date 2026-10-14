@@ -13262,3 +13262,12 @@ the free line before launch, while nothing is public yet:
   free (Pro at both of them).
 - **Social:** no feed for now. Share cards and Year in Review first, then routine links, then
   opt-in friends once there are users to see.
+
+## The default look is black (owner, 15 Oct)
+
+The icon is red and white on near-black (#060505), and Competition's graphite (#1E2124) didn't
+match it. Since Competition is now the only free look, its base became **#0A0A0B**; cards, red
+buttons and yellow highlights are unchanged (7% white over black reads as a clearer card than
+over graphite). The iOS launch screen (it was white) and Android's launch and window background
+(`@color/app_black`) use the same black, so the app doesn't open on a white flash.
+`test/theme/default_black_test.dart` pins all three.
