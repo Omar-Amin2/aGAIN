@@ -39,7 +39,9 @@ Build 6 carries the nutrition targets, Up next Change, the faster lock-screen ca
   cd ~/Developer/aGAIN-main/ios && set -a && source ~/.appstoreconnect/motomart.env && set +a && xcodebuild -exportArchive -archivePath /tmp/aGAIN-6.xcarchive -exportOptionsPlist ExportOptions.plist -exportPath /tmp/aGAIN-export-6 -allowProvisioningUpdates -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8 -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID
   ```
 
-- [ ] *Omar*, once App Store Connect has processed build 6: `node tool/store/testflight-build.mjs 6`
+- [x] Build 6 in Public testers with its What to Test (15 Oct). **Its beta review waits for
+      build 4's to finish**; then run `node tool/store/testflight-build.mjs 6` again to submit it.
+- [ ] (was) *Omar*, once App Store Connect has processed build 6: `node tool/store/testflight-build.mjs 6`
       (What to Test, Public testers, beta review; one build waits in beta review at a time, so
       if build 4 is still waiting it says so).
 - [ ] *Omar*: Play AAB, `cd ~/Developer/aGAIN-main && flutter build appbundle --release`,
@@ -52,7 +54,7 @@ Build 6 carries the nutrition targets, Up next Change, the faster lock-screen ca
       `tool/store/screenshots_test.dart` and `tool/store/frame_screenshots.py`:
   - iPhone 6.9" (1320 × 2868 or 1290 × 2796), 3 to 10. Required.
   - iPad 13" (2064 × 2752), 3 to 10. Required, because the app runs on iPad.
-- [ ] *Claude*: attach build 6 to version 1.0.0.
+- [x] Build 6 attached to version 1.0.0 (15 Oct). Release is set to automatic after approval.
 - [x] *Omar*: **App Privacy**: published 13 Oct (Name, Email, User ID, Fitness, Health linked;
       Device ID, Crash Data not linked; no tracking). For the record, the answers:
       Matches Play's Data safety and the privacy policy:
