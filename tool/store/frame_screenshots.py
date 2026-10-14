@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Turns the raw screens from tool/store/screenshots_test.dart into the store
 screenshots: the icon's red light streaks running across the whole set as one
-panorama, a red eyebrow, a two-line headline in Big Shoulders with one red
-word, and the screen in a drawn iPhone or iPad running off the bottom edge.
-The first frame sells what the others charge for (unlimited routines and
-exercises, free); the last lists what stays free.
+panorama, a two-line headline in Big Shoulders with one red word and one
+quiet line under it, and the screen in a drawn iPhone or iPad running off
+the bottom edge. The first three (all App Store search shows) carry the
+reasons to choose aGAIN; the last lists what stays free.
 
     flutter test tool/store/screenshots_test.dart
     python3 tool/store/frame_screenshots.py   (needs Pillow and numpy)
@@ -32,17 +32,19 @@ WHITE = (242, 241, 236)
 SOFT = (242, 241, 236, 175)
 RED = (224, 57, 62)
 
-# (raw screen, eyebrow, headline lines; [word] is red). None = the closing list.
+# (raw screen, headline lines with the [word] in red, the quiet line under
+# it). App Store search shows the first three side by side, so they carry the
+# reasons to choose aGAIN, one message each: free and unlimited, your own
+# exercises, progress. None = the closing list.
 FRAMES = [
-    ('1_workout', 'FREE  ·  NO LIMITS', ['Unlimited routines.', '[Free.] For real.']),
-    ('5_library', 'UNLIMITED CUSTOM EXERCISES', ['876 exercises.', 'Add [your own.]']),
-    ('3_trends', 'PROGRESS YOU CAN SEE', ['Watch every', 'lift [go up.]']),
-    ('7_programs', '10 STARTER PROGRAMS', ['Train with a', '[proven plan.]']),
-    ('2_home', 'YOUR PLAN, TODAY', ['Always know', "[what's next.]"]),
-    ('6_nutrition', 'NUTRITION TARGETS', ['Calories and', 'protein, [sorted.]']),
-    (None, 'NO ADS  ·  NO ACCOUNT NEEDED', ['The essentials,', '[free forever.]']),
+    ('1_workout', ['Unlimited routines.', '[Free.]'], 'No ads. No account. No limits.'),
+    ('5_library', ['876 exercises.', 'Add your own, [free.]'], 'Custom exercises, as many as you want'),
+    ('3_trends', ['Watch every lift', '[go up.]'], 'Records, volume and strength over time'),
+    ('7_programs', ['Train with a', '[proven plan.]'], '10 starter programs, or build your own'),
+    ('2_home', ['Always know', "[what's next.]"], 'Home picks your next workout'),
+    ('6_nutrition', ['Calories and', 'protein, [sorted.]'], 'Daily targets from your measurements'),
+    (None, ['The essentials,', '[free forever.]'], 'Everything below stays free'),
 ]
-PILLS = ['Unlimited routines', 'Unlimited exercises', 'No ads', 'No account']
 FREE_LIST = [
     'Unlimited routines and folders',
     'Unlimited custom exercises',
@@ -58,8 +60,8 @@ FREE_LIST = [
 
 # canvas, device width share, headline px, top margin share, bezel share.
 DEVICES = {
-    'iphone': dict(raw='phone', size=(1290, 2796), dev=0.80, title=150, top=0.065, bezel=0.034, radius=0.15),
-    'ipad': dict(raw='ipad', size=(2064, 2752), dev=0.78, title=168, top=0.06, bezel=0.022, radius=0.045),
+    'iphone': dict(raw='phone', size=(1290, 2796), dev=0.88, title=176, top=0.075, bezel=0.03, radius=0.15),
+    'ipad': dict(raw='ipad', size=(2064, 2752), dev=0.84, title=184, top=0.07, bezel=0.02, radius=0.045),
 }
 
 
@@ -131,28 +133,6 @@ def lines(draw, rows, fnt, cx, y, gap):
     return y
 
 
-def eyebrow(draw, text, cx, y, px):
-    f = font('Barlow-SemiBold.ttf', px)
-    spaced = ' '.join(text)  # letter-spacing
-    w = draw.textlength(spaced, font=f)
-    draw.text((cx - w / 2, y), spaced, font=f, fill=RED)
-
-
-def pills(canvas, labels, cx, y, px):
-    draw = ImageDraw.Draw(canvas, 'RGBA')
-    f = font('Barlow-SemiBold.ttf', px)
-    pad, gap, h = px * 0.8, px * 0.45, px * 2.0
-    rows = [labels]
-    for row in rows:
-        widths = [draw.textlength(t, font=f) + 2 * pad for t in row]
-        x = cx - (sum(widths) + gap * (len(row) - 1)) / 2
-        for t, w in zip(row, widths):
-            draw.rounded_rectangle((x, y, x + w, y + h), h / 2, fill=(14, 14, 15, 235), outline=RED + (255,), width=3)
-            draw.text((x + pad, y + (h - px * 1.2) / 2), t, font=f, fill=WHITE)
-            x += w + gap
-        y += h + gap
-
-
 def closing(canvas, spec, top_y):
     W, H = canvas.size
     draw = ImageDraw.Draw(canvas, 'RGBA')
@@ -163,7 +143,9 @@ def closing(canvas, spec, top_y):
     ImageDraw.Draw(m).rounded_rectangle((0, 0, s - 1, s - 1), round(s * 0.225), fill=255)
     glow(canvas, ((W - s * 1.6) / 2, top_y - s * 0.3, (W + s * 1.6) / 2, top_y + s * 1.3), 90)
     canvas.paste(icon, ((W - s) // 2, round(top_y)), m)
-    px = round(spec['title'] * 0.42)
+    # The list's size, smaller if it would run past the bottom.
+    room = H - top_y - s - H * 0.05
+    px = round(min(spec['title'] * 0.42, room / (2.2 + 1.9 * len(FREE_LIST))))
     f = font('Barlow-Medium.ttf', px)
     y = top_y + s + px * 2.2
     col = max(draw.textlength(t, font=f) for t in FREE_LIST) + px * 1.8
@@ -177,19 +159,19 @@ def closing(canvas, spec, top_y):
         y += px * 1.9
 
 
-def frame(index, raw, eyebrow_text, rows, spec, strip, ipad):
+def frame(index, raw, rows, sub, spec, strip, ipad):
     W, H = spec['size']
     canvas = strip.crop((index * W, 0, (index + 1) * W, H)).convert('RGBA')
     draw = ImageDraw.Draw(canvas, 'RGBA')
     top = round(H * spec['top'])
-    tp = spec['title']
-    eyebrow(draw, eyebrow_text, W / 2, top, round(tp * 0.24))
-    y = lines(draw, rows, font('BigShouldersDisplay-ExtraBold.ttf', tp), W / 2, top + tp * 0.5, tp * 1.02)
-    y += tp * 0.45
-    if index == 0:
-        px = round(tp * (0.22 if ipad else 0.2))
-        pills(canvas, PILLS, W / 2, y - tp * 0.1, px)
-        y += px * 2.6
+    # The headline's size, smaller when a line would come within 7% of an
+    # edge; every frame of a set then uses the smallest, so they match.
+    tp = spec['fit']
+    y = lines(draw, rows, font('BigShouldersDisplay-ExtraBold.ttf', tp), W / 2, top, tp * 1.02)
+    sp = round(tp * 0.3)
+    small = font('Barlow-Medium.ttf', sp)
+    draw.text(((W - draw.textlength(sub, font=small)) / 2, y + tp * 0.12), sub, font=small, fill=SOFT)
+    y += tp * 0.12 + sp * 2.6
     if raw is None:
         closing(canvas, spec, y + tp * 0.2)
         return canvas.convert('RGB')
@@ -206,9 +188,13 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     for name, spec in DEVICES.items():
         strip = panorama(spec['size'], len(FRAMES))
-        for i, (shot, brow, rows) in enumerate(FRAMES):
+        probe = ImageDraw.Draw(Image.new('RGB', (1, 1)))
+        big = font('BigShouldersDisplay-ExtraBold.ttf', spec['title'])
+        widest = max(probe.textlength(r.replace('[', '').replace(']', ''), font=big) for _, rows, _ in FRAMES for r in rows)
+        spec['fit'] = min(spec['title'], int(spec['title'] * spec['size'][0] * 0.86 / widest))
+        for i, (shot, rows, sub) in enumerate(FRAMES):
             raw = None if shot is None else os.path.join(RAW, f"{spec['raw']}_{shot}.png")
-            frame(i, raw, brow, rows, spec, strip, name == 'ipad').save(os.path.join(OUT, f'{name}_{i + 1}.png'))
+            frame(i, raw, rows, sub, spec, strip, name == 'ipad').save(os.path.join(OUT, f'{name}_{i + 1}.png'))
     print(f'wrote {OUT}')
 
 
