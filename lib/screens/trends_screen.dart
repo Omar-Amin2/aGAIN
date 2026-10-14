@@ -123,6 +123,9 @@ enum HardSetPeriod {
 /// height. Lifts (the 1RM chart and the records) sits side by side when
 /// Trends is wider than it is tall, where height is short, and stacked
 /// otherwise.
+/// The tallest the weekly bars grow when they fill a paired card.
+const _maxBarsHeight = 320.0;
+
 class TrendsScreen extends StatefulWidget {
   const TrendsScreen({super.key});
 
@@ -501,9 +504,17 @@ class _Parts {
                   ),
           ),
           const SizedBox(height: AppSpacing.md),
-          // Filling, the bars grow with the card it is paired with.
+          // Filling, the bars grow with the card it is paired with, up to
+          // [_maxBarsHeight]: beside the muscle map on an iPad that card is
+          // about 1,000 dp tall, and the bars stretched into pillars. Past
+          // it the room stays under the chips.
           if (fill)
-            Expanded(child: SimpleBarChart.fill(data: bars, valueLabel: _barLabel, semanticLabel: chartLabel))
+            Flexible(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: _maxBarsHeight),
+                child: SimpleBarChart.fill(data: bars, valueLabel: _barLabel, semanticLabel: chartLabel),
+              ),
+            )
           else
             SimpleBarChart(data: bars, valueLabel: _barLabel, semanticLabel: chartLabel),
           const SizedBox(height: AppSpacing.sm),

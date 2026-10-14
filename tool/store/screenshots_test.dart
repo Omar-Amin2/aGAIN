@@ -22,6 +22,7 @@ import 'package:workout_tracker/screens/nutrition_screen.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/widgets/backup_nudge.dart';
+import 'package:workout_tracker/widgets/program_sheets.dart';
 
 import '../../test/support/fonts.dart';
 import '../../test/support/harness.dart';
@@ -53,6 +54,11 @@ Future<void> _loadIcons() async {
 }
 
 Future<void> _shot(WidgetTester tester, String name) async {
+  // Images (exercise thumbnails) decode off the test's fake clock.
+  for (var i = 0; i < 3; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
   await tester.pump(const Duration(milliseconds: 300));
   final element = tester.binding.rootElement!;
   await tester.runAsync(() async {
@@ -79,6 +85,7 @@ Future<AppHarness> _app(WidgetTester tester, Size size, double ratio) async {
   final app = await pumpApp(tester,
       size: size,
       prefs: {'settings.theme': AppPalettes.competition.id, 'settings.themeMode': 'dark', 'profile.displayName': 'Sam'},
+      librarySeed: bundledLibrary,
       seed: (db) => DemoSeeder(db).seedIfEmpty());
   view();
   await tester.pumpAndSettle();
@@ -105,6 +112,17 @@ Future<void> _all(WidgetTester tester, String device, Size size, double ratio) a
   await _shot(tester, '${device}_3_trends');
   await _tab(tester, AppTab.routines);
   await _shot(tester, '${device}_4_routines');
+  await tester.tap(find.text('Exercises').first);
+  await tester.pumpAndSettle();
+  await _shot(tester, '${device}_5_library');
+  await tester.tap(find.text('Routines').first);
+  await tester.pumpAndSettle();
+  // The starter plans, as Browse starter plans opens them.
+  choosePlan(tester.element(find.byType(MainShell, skipOffstage: false))).ignore();
+  await tester.pumpAndSettle();
+  await _shot(tester, '${device}_7_programs');
+  _nav(tester).popUntil((r) => r.isFirst);
+  await tester.pumpAndSettle();
   await _tab(tester, AppTab.home);
 
   // Nutrition targets, filled in.

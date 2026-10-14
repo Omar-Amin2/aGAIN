@@ -269,6 +269,14 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('on an iPad the weekly bars stop growing beside the tall muscle map', (tester) async {
+    await _openTrends(tester, size: const Size(1032, 1376));
+    final chart = find.bySemanticsLabel(RegExp('^Weight lifted per week, last 8 weeks'));
+    expect(chart, findsOneWidget);
+    expect(tester.getSize(chart).height, lessThanOrEqualTo(320));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a tablet held sideways shows the lift as chart and records side by side',
       (tester) async {
     await _openTrends(tester, size: const Size(1366, 1024));
