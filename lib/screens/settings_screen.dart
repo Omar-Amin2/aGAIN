@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
+import '../state/nutrition_profile.dart';
+import 'nutrition_screen.dart' show openNutrition;
 import '../config/app_info.dart';
 import '../config/pro_features.dart';
 import '../db/repositories/profile_repository.dart';
@@ -539,6 +541,8 @@ class _BodyProfileCardState extends State<_BodyProfileCard> {
             const _BodyWeightRow(),
             const _BodyweightVolumeSwitch(),
             const Divider(height: AppSpacing.xl),
+            const _NutritionRow(),
+            const Divider(height: AppSpacing.xl),
             TextFormField(
               controller: _height,
               enabled: _loaded,
@@ -555,6 +559,50 @@ class _BodyProfileCardState extends State<_BodyProfileCard> {
               onPressed: _save,
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Nutrition targets · 2,450 kcal · 165 g protein": opens Nutrition
+/// targets, or offers them while they aren't set up.
+class _NutritionRow extends StatelessWidget {
+  const _NutritionRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final setUp = context.select<NutritionProfile, bool>((n) => n.isSetUp);
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadii.sm),
+          onTap: () => openNutrition(context),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(tr('Nutrition targets'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                      Text(
+                        setUp
+                            ? tr('Calories and macros from your measurements')
+                            : tr('Not set up'),
+                        style: context.secondaryText,
+                      ),
+                    ],
+                  ),
+                ),
+                ExcludeSemantics(child: Icon(Icons.chevron_right_rounded, color: p.textSecondary)),
+              ],
+            ),
+          ),
         ),
       ),
     );

@@ -2,7 +2,7 @@
 // rotate in Up next ("Starter Full Body · workout 1 of 2", "5 exercises ·
 // about 25 min"); a Beginner gets the weekly-goal bar, "Train without a
 // plan" as a link and a starter-plan card, Intermediate and Advanced the
-// Change sheet and the Freeform button. No "Rest day is a good idea".
+// Freeform button; every level the Change sheet. No "Rest day is a good idea".
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/data/starter_programs.dart';
@@ -130,12 +130,12 @@ void main() {
   });
 
   group('Beginner', () {
-    testWidgets('no Change; freeform is a link, named as everywhere else (UX round 2: it was "Train '
-        'without a plan")', (tester) async {
+    testWidgets('Change too (owner, 13 Oct); freeform is a link, named as everywhere else (UX round '
+        '2: it was "Train without a plan")', (tester) async {
       final app = await pumpAt(tester, 'beginner');
       await savePushPullLegs(app);
       await tester.pumpAndSettle();
-      expect(find.text('Change'), findsNothing);
+      expect(onHome(find.widgetWithText(TextButton, 'Change')), findsOneWidget);
       expect(find.widgetWithText(OutlinedButton, 'Start freeform workout'), findsNothing);
       expect(find.text('Train without a plan'), findsNothing);
       final link = onHome(find.widgetWithText(TextButton, 'Start freeform workout'));

@@ -14,6 +14,7 @@ import '../state/library_store.dart';
 import '../state/routine_store.dart';
 import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
+import '../state/up_next_pick.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/layout.dart';
@@ -43,10 +44,11 @@ import '../l10n/l10n.dart';
 /// way is the workout bar's, above the tab bar on every tab (UX round 2),
 /// not a banner here.
 ///
-/// By level (roadmap §4.9): a Beginner gets no Change sheet (the plan says
-/// what's next), a weekly-goal bar for this week, freeform as a link, and a
-/// card to pick a starter plan while none is running. Intermediate and
-/// Advanced keep the Change sheet and freeform as a button. Each action is
+/// By level (roadmap §4.9): a Beginner gets a weekly-goal bar for this
+/// week, freeform as a link, and a card to pick a starter plan while none
+/// is running; Intermediate and Advanced get freeform as a button. Every
+/// level has the Change sheet (owner, 13 Oct: Beginners had none, so it
+/// seemed to disappear). Each action is
 /// named as everywhere else (owner feedback, UX round 2): "Start freeform
 /// workout", "Create a routine", "Browse starter plans".
 class HomeScreen extends StatefulWidget {
@@ -57,27 +59,30 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  /// The routine picked with "Change", the newest finished workout when it
+  /// The routine picked with "Change" ([UpNextPickStore], saved so it
+  /// outlives the app being closed), the newest finished workout when it
   /// was picked, and the program running then: finishing another workout,
   /// or starting (or ending) a program, brings the rotation back. A new
   /// program then starts on its first day, as its start said (the merge's
   /// review: a pick from before it had kept Up next on another day).
-  String? _pickedId;
-  String? _pickedAfter;
-  String? _pickedInProgram;
-
-  NextWorkout? _upNext(RoutineStore routines, HistoryStore history, Set<String> withExercises,
-      {required bool canChange}) {
-    // Another program running than at the pick: the pick goes for good, so
-    // ending that program doesn't bring it back either.
-    if (_pickedId != null && _pickedInProgram != routines.activeProgram?.id) _pickedId = null;
-    final picked = canChange ? routines.find(_pickedId) : null;
-    if (picked != null && withExercises.contains(picked.id) &&
-        _pickedAfter == history.sessions.firstOrNull?.id) {
-      return NextWorkout(
-        routine: picked,
-        lastDone: NextWorkout.lastDoneByRoutine(history.sessions)[picked.id],
-      );
+  NextWorkout? _upNext(RoutineStore routines, HistoryStore history, Set<String> withExercises) {
+    final store = context.read<SettingsController>().upNextPick;
+    final pick = store.read();
+    if (pick != null) {
+      final picked = routines.find(pick.routineId);
+      if (picked != null &&
+          withExercises.contains(picked.id) &&
+          pick.programId == routines.activeProgram?.id &&
+          pick.afterSessionId == history.sessions.firstOrNull?.id) {
+        return NextWorkout(
+          routine: picked,
+          lastDone: NextWorkout.lastDoneByRoutine(history.sessions)[picked.id],
+        );
+      }
+      // Moved on (another workout, another program, the routine gone or
+      // emptied): the pick goes for good, so undoing that doesn't bring it
+      // back either.
+      store.clear();
     }
     return NextWorkout.resolve(
       routines: routines.routines,
@@ -92,6 +97,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _change(Routine current, Set<String> withExercises) async {
     final routines = context.read<RoutineStore>();
     final history = context.read<HistoryStore>();
+    final store = context.read<SettingsController>().upNextPick;
     final chosen = await showGlassSheet<Routine>(
       context,
       builder: (_) => _ChangeSheet(
@@ -104,11 +110,12 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     if (chosen == null || !mounted) return;
-    setState(() {
-      _pickedId = chosen.id;
-      _pickedAfter = history.sessions.firstOrNull?.id;
-      _pickedInProgram = routines.activeProgram?.id;
-    });
+    await store.save(UpNextPick(
+      routineId: chosen.id,
+      afterSessionId: history.sessions.firstOrNull?.id,
+      programId: routines.activeProgram?.id,
+    ));
+    if (mounted) setState(() {});
   }
 
   @override
@@ -126,7 +133,7 @@ class _HomeScreenState extends State<HomeScreen> {
       for (final r in routines.routines)
         if (routines.itemsFor(r.id).isNotEmpty) r.id,
     };
-    final next = _upNext(routines, history, withExercises, canChange: !beginner);
+    final next = _upNext(routines, history, withExercises);
     final recent = history.sessions.take(5).toList();
     final firstWeekday = context.select<SettingsController, int>((s) => s.weekStart);
     final weekStart = StatsService.startOfWeek(now, firstWeekday: firstWeekday);
@@ -215,8 +222,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     children: [
                       SectionLabel(
                         tr('Up next'),
-                        trailing: !beginner &&
-                                next != null &&
+                        // Every level (owner, 13 Oct): a Beginner's plan
+                        // says what's next, but they can still swap a day.
+                        trailing: next != null &&
                                 !next.needsExercises &&
                                 withExercises.length > 1
                             ? AdaptiveTextButton(

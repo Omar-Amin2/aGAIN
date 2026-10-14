@@ -5,6 +5,7 @@ import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/state/up_next_pick.dart';
 
 import '../support/harness.dart';
 import '../support/workouts.dart';
@@ -56,6 +57,28 @@ void main() {
     await logFinished(app, push, ago: const Duration(minutes: 90));
     await tester.pumpAndSettle();
     expect(upNext('Pull'), findsOneWidget);
+  });
+
+  testWidgets('a "Change" pick is saved, so it outlives the app being closed (owner, 13 Oct)',
+      (tester) async {
+    final app = await pumpApp(tester);
+    await savePushPullLegs(app);
+    await tester.pumpAndSettle();
+    expect(upNext('Push'), findsOneWidget, reason: 'nothing done yet: the first routine');
+
+    await tester.tap(find.widgetWithText(TextButton, 'Change'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(RadioListTile<String>, 'Legs'));
+    await tester.pumpAndSettle();
+    expect(upNext('Legs'), findsOneWidget);
+    expect(app.prefs.getString(UpNextPickStore.key), isNotNull);
+
+    // A new Home (the app opened again) reads it back.
+    await tester.pumpWidget(const SizedBox());
+    final again = await pumpApp(tester, prefs: {UpNextPickStore.key: app.prefs.getString(UpNextPickStore.key)!});
+    await savePushPullLegs(again);
+    await tester.pumpAndSettle();
+    expect(upNext('Legs'), findsOneWidget);
   });
 
   testWidgets('a program started after a "Change" starts on its first day, as its start says (merge review)',

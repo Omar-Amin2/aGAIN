@@ -13,6 +13,7 @@ import '../../services/program_installer.dart';
 import '../../services/rest_permission_flow.dart';
 import '../../state/goal_store.dart';
 import '../../state/library_store.dart';
+import '../../state/nutrition_profile.dart';
 import '../../state/routine_store.dart';
 import '../../state/settings_controller.dart';
 import '../../state/training_profile.dart';
@@ -27,6 +28,7 @@ import '../../widgets/glass.dart';
 import '../../widgets/program_sheets.dart' show kBrowseStarterPlansLabel;
 import '../backup_screen.dart' show kRestorePrompt, openBackupScreen;
 import '../import/workout_import_screen.dart' show kImportLabel, openWorkoutImport;
+import '../nutrition_screen.dart' show openNutrition;
 import '../program_picker_screen.dart';
 import '../routine_builder_screen.dart';
 import '../workout_launcher.dart';
@@ -48,7 +50,8 @@ import '../../l10n/l10n.dart';
 /// changes, and a snackbar says so), adds a weekly goal of the days
 /// answered unless there is one (not for Advanced), asks for rest alerts if
 /// the switch is on, finishes onboarding at the answered level, goes back
-/// to the tabs and opens the workout. An experienced lifter's own way
+/// to the tabs and opens the workout. Before finishing, it offers the
+/// nutrition targets once, as an optional last step (Skip goes on). An experienced lifter's own way
 /// (an empty workout, their routine) leaves the ask to the first workout.
 /// Nothing here mentions a price.
 ///
@@ -240,6 +243,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
     if (!mounted) return;
     // Asked here, so the prompt is answered before the plan's first rest.
     await _settleAlerts(ask: true);
+    await _offerNutrition();
     await training.completeOnboarding(level: _level);
     nav.popUntil((r) => r.isFirst);
     if (now && navContext.mounted) unawaited(startWorkout(navContext, routine: installed.first));
@@ -258,9 +262,19 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
     await _saveAnswers();
     if (!mounted) return;
     await _settleAlerts(ask: false);
+    await _offerNutrition();
     await training.completeOnboarding(level: _level);
     nav.popUntil((r) => r.isFirst);
     if (navContext.mounted) then(navContext);
+  }
+
+  /// The last, optional step (owner, 13 Oct): daily calorie and macro
+  /// targets, offered once. Skip, Back and Continue all go on.
+  Future<void> _offerNutrition() async {
+    if (!mounted) return;
+    final nutrition = context.read<NutritionProfile>();
+    if (nutrition.offered || nutrition.isSetUp) return;
+    await openNutrition(context, onboarding: true);
   }
 
   /// "Restore from a backup": a restore finishes onboarding (the backup's

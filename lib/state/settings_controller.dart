@@ -15,6 +15,8 @@ import 'rest_store.dart';
 import 'session_layout_store.dart';
 import 'tips.dart';
 import 'training_profile.dart';
+import 'nutrition_profile.dart';
+import 'up_next_pick.dart';
 import '../l10n/l10n.dart';
 
 /// Local app preferences: theme preset, light or dark, backdrop, weight
@@ -75,6 +77,7 @@ class SettingsController extends ChangeNotifier {
   /// Reads the preferences again, e.g. after "Erase all data" cleared them.
   void reload() {
     _read();
+    nutrition.reload();
     notifyListeners();
   }
 
@@ -359,6 +362,14 @@ class SettingsController extends ChangeNotifier {
 
   /// The first-time tips and Settings' "Show tips" (owner, 11 Oct).
   late final Tips tips = Tips(_prefs);
+
+  /// The routine picked with Home's "Change", kept until the rotation
+  /// moves on. It reads prefs on each call.
+  late final UpNextPickStore upNextPick = UpNextPickStore(_prefs);
+
+  /// What the nutrition targets ask beyond the body profile (owner,
+  /// 13 Oct). It reads prefs on each call; [reload] tells its listeners.
+  late final NutritionProfile nutrition = NutritionProfile(_prefs);
 
   /// The preset, as its dark variant; the app shows it through
   /// `AppPalettes.resolve` in the brightness [themeMode] picks.
