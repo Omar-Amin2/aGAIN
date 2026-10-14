@@ -14,7 +14,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/db/demo_seeder.dart';
 import 'package:workout_tracker/db/repositories/profile_repository.dart';
 import 'package:workout_tracker/models/user_profile.dart';
@@ -133,12 +132,22 @@ Future<void> _all(WidgetTester tester, String device, Size size, double ratio) a
   final legs = app.routines.routines.firstWhere((r) => r.name == 'Leg Day');
   startWorkout(tester.element(find.byType(MainShell)), routine: legs).ignore();
   await tester.pumpAndSettle();
+  // The rest-alert permission card is answered once on a phone; answer it.
+  final notNow = find.text('Not now');
+  if (notNow.evaluate().isNotEmpty) {
+    await tester.tap(notNow.first);
+    await tester.pumpAndSettle();
+  }
   await tester.tap(find.text('Log set 1').first);
   await tester.pump();
   await tester.tap(find.bySemanticsLabel('RPE for set 1: 8').first);
   await tester.pump();
   await tester.tap(find.text('Log set 2').first);
   await tester.pump(const Duration(seconds: 12));
+  // Frames for what the last tap started (the dock, the rest bar).
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
   await _shot(tester, '${device}_1_workout');
 }
 
