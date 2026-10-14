@@ -10,8 +10,8 @@ reasons to choose aGAIN; the last lists what stays free.
     python3 tool/store/frame_screenshots.py   (needs Pillow and numpy)
 
 writes build/store_shots/framed/{iphone,ipad}_N.png at the App Store sizes
-(iPhone 6.9"/6.7": 1290 x 2796, iPad 13": 2064 x 2752). Play takes the
-iPhone set as its phone screenshots.
+(iPhone 6.9"/6.7": 1290 x 2796, iPad 13": 2064 x 2752) and play_N.png for
+Google Play's phone screenshots (9:16, as Play allows no more than 2:1).
 """
 import os
 import sys
@@ -67,6 +67,8 @@ FREE_LIST = [
 # canvas, device width share, headline px, top margin share, bezel share.
 DEVICES = {
     'iphone': dict(raw='phone', size=(1290, 2796), dev=0.88, title=176, top=0.075, bezel=0.03, radius=0.15),
+    # Play: no taller than 2:1, so the iPhone set at 9:16.
+    'play': dict(raw='phone', size=(1290, 2293), dev=0.80, title=170, top=0.07, bezel=0.03, radius=0.15),
     'ipad': dict(raw='ipad', size=(2064, 2752), dev=0.84, title=184, top=0.07, bezel=0.02, radius=0.045),
 }
 
@@ -216,7 +218,7 @@ def lock_screen(size):
     card = card.resize((cw, round(card.height * cw / card.width)), Image.LANCZOS)
     m = Image.new('L', card.size, 0)
     ImageDraw.Draw(m).rounded_rectangle((0, 0, card.width - 1, card.height - 1), round(cw * 0.058), fill=255)
-    wall.paste(card, ((W - cw) // 2, round(H * 0.62)), m)
+    wall.paste(card, ((W - cw) // 2, round(H * 0.5)), m)
     bw = round(W * 0.36)
     d.rounded_rectangle(((W - bw) / 2, H * 0.985, (W + bw) / 2, H * 0.985 + W * 0.012), W * 0.006, fill=(255, 255, 255, 230))
     return wall.convert('RGB')
