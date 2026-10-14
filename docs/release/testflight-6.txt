@@ -1,0 +1,8 @@
+aGAIN 1.0.0 (6).
+- A black look, like the new icon.
+- Nutrition targets: daily calories and protein from your measurements (Measures, or Settings › Body & health).
+- Up next on Home: Change works at every level, and your pick stays after closing the app.
+- The lock-screen card's ±15 and Skip move the timer at once.
+- Charts: the last 4 months; a year and all time, and more looks, are marked PRO and free for now.
+- Arabic: form tips, exercise steps and more screens translated.
+Tell us what felt slow, confusing or broken: againapp.support@gmail.com, or take a screenshot and send it from TestFlight.
