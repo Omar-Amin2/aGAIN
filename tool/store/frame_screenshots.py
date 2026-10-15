@@ -167,7 +167,7 @@ def closing(canvas, spec, top_y):
         y += px * 1.9
 
 
-def lock_screen(size):
+def lock_screen(size, card_at=0.5):
     """An iPhone lock screen at [size]: the icon's streaks as the wallpaper,
     the date and clock, and the real Live Activity card."""
     W, H = size
@@ -218,7 +218,7 @@ def lock_screen(size):
     card = card.resize((cw, round(card.height * cw / card.width)), Image.LANCZOS)
     m = Image.new('L', card.size, 0)
     ImageDraw.Draw(m).rounded_rectangle((0, 0, card.width - 1, card.height - 1), round(cw * 0.058), fill=255)
-    wall.paste(card, ((W - cw) // 2, round(H * 0.5)), m)
+    wall.paste(card, ((W - cw) // 2, round(H * card_at)), m)
     bw = round(W * 0.36)
     d.rounded_rectangle(((W - bw) / 2, H * 0.985, (W + bw) / 2, H * 0.985 + W * 0.012), W * 0.006, fill=(255, 255, 255, 230))
     return wall.convert('RGB')
@@ -276,21 +276,24 @@ def creative(size):
     W, H = size
     canvas = panorama((W, round(H * 1.6)), 1).crop((0, 0, W, H)).convert('RGBA')
     spec = DEVICES['iphone']
-    # The phones fit the middle 21:9 band, so a 16:9 universal image works as
-    # the header (cropped to 21:9) and in search (cropped to 3:2).
-    front_w = round(min(H * 0.36, W * 9 / 21 * 0.36))
-    side_w = round(front_w * 0.86)
+    # Shown at phone width, a whole phone is too small to read, so the phones
+    # are large and run off the bottom: the top half of each screen shows,
+    # inside the middle 21:9 band (what the header keeps of a 16:9 image).
+    band = min(H, W * 9 / 21)
+    band_top = (H - band) / 2
+    front_w = round(W * (0.27 if W / H < 2 else 0.2))
+    side_w = round(front_w * 0.88)
     phones = [
         (Image.open(os.path.join(RAW, 'phone_1_workout.png')).convert('RGB'), side_w, -1),
         (Image.open(os.path.join(RAW, 'phone_3_trends.png')).convert('RGB'), side_w, 1),
-        (lock_screen((1290, 2796)), front_w, 0),
+        (lock_screen((1290, 2796), card_at=0.3), front_w, 0),
     ]
-    top = round((H - front_w * 2.3) / 2) if W / H < 2 else round(H * 0.07)
-    glow(canvas, (W / 2 - front_w * 1.6, top, W / 2 + front_w * 1.6, top + front_w * 2.3), 130)
+    top = round(band_top + band * 0.05)
+    glow(canvas, (W / 2 - front_w * 1.4, top, W / 2 + front_w * 1.4, H), 130)
     for screen, w, side in phones:
         body = device(screen, w, spec, False)
-        x = round(W / 2 - w / 2 + side * front_w * 1.05)
-        y = top + (round(front_w * 0.14) if side else 0)
+        x = round(W / 2 - w / 2 + side * front_w * 0.98)
+        y = top + (round(front_w * 0.12) if side else 0)
         canvas.alpha_composite(body, (x, y))
     # Fade the lower part to black for the name and icon the App Store adds.
     fade = Image.new('L', (W, H), 0)
