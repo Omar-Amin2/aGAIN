@@ -97,6 +97,25 @@ Build 6 carries the nutrition targets, Up next Change, the faster lock-screen ca
   "free for now" until sales open (`docs/plan/manual-steps.md`, Billing and Pro).
 - Arabic for the other 781 library exercises (core 95 done): later, per Omar.
 
+## Ideas for 1.0.1: say what the name means (15 Oct, waiting on Omar's pick)
+
+Nothing in the app or the listings explains the name yet. The idea: progress comes from doing
+the same lifts **again**, and each time you **gain** a little; the red GAIN inside aGAIN shows
+it. Omar to choose the places and approve the wording; then build with tests and Arabic, and
+record it in `docs/plan/decisions.md`. Drafts, best first:
+
+1. **Welcome screen**, one line under the logo: *"Lift again. Gain every time."*
+2. **New personal record** message: *"Again, and heavier: +2.5 kg on Bench."*
+3. **About & licences**, a short paragraph: *"Why aGAIN? Strength comes from showing up
+   again, and every session is a chance to gain a little. The red GAIN is the point: it's
+   inside every again."*
+4. **Store and website**: open the description with it; promotional text such as *"Every rep
+   again is a gain."*
+
+Timing: promotional text can change any time without review. The description is locked while
+1.0.0 is in review (next update). Items 1–3 need a new build, after 1.0.0 is approved, since
+changing the build now would pull the submission out of review.
+
 ## After launch
 
 - [ ] Disable the old hosting site (not the live `againgym.web.app`); *Omar* runs it.
