@@ -1,4 +1,7 @@
-# Publishing aGAIN 1.0.0: what's left (updated 15 Oct, night)
+# Publishing aGAIN 1.0.0: what's left (updated 15 Oct, morning)
+
+**Status:** 1.0.0 (build 6) **submitted to App Review on 15 Oct**, waiting for review.
+It releases automatically once approved. Google Play still needs its closed test.
 
 The one list for getting the app public on both stores. Tick items here as they're done;
 the long development checklists stay in `docs/plan/manual-steps.md`, the listing text in
@@ -10,7 +13,8 @@ signs or submits, archives and production steps the permission check refuses).
 ## Already done
 
 - [x] App Store: name, subtitle, description, keywords, promotional text, category, age
-      rating 4+, copyright, price free, all countries, privacy and support URLs.
+      rating (questionnaire answered for 4+; App Store Connect shows 9+ in most countries
+      under Apple's newer ratings), copyright, price free, all countries, privacy and support URLs.
 - [x] App Store review contact and notes (no login needed; where backup, Health and account
       deletion are; nothing to buy). Settings paths fixed to Account & backup › Back up & sync.
 - [x] App Store version renamed 1.0 → **1.0.0** to match the builds.
@@ -28,7 +32,7 @@ signs or submits, archives and production steps the permission check refuses).
 Build 6 carries the nutrition targets, Up next Change, the faster lock-screen card, the
 4-month free charts and Pro looks, and the black look. Builds 4 and 5 don't.
 
-- [ ] *Omar*: archive and export 1.0.0 (6) (Claude has run `flutter build ios --release` in
+- [x] *Omar*: archive and export 1.0.0 (6), uploaded 15 Oct (Claude has run `flutter build ios --release` in
       aGAIN-main first, as for build 5):
 
   ```bash
@@ -39,11 +43,10 @@ Build 6 carries the nutrition targets, Up next Change, the faster lock-screen ca
   cd ~/Developer/aGAIN-main/ios && set -a && source ~/.appstoreconnect/motomart.env && set +a && xcodebuild -exportArchive -archivePath /tmp/aGAIN-6.xcarchive -exportOptionsPlist ExportOptions.plist -exportPath /tmp/aGAIN-export-6 -allowProvisioningUpdates -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8 -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID
   ```
 
-- [x] Build 6 in Public testers with its What to Test (15 Oct). **Its beta review waits for
-      build 4's to finish**; then run `node tool/store/testflight-build.mjs 6` again to submit it.
-- [ ] (was) *Omar*, once App Store Connect has processed build 6: `node tool/store/testflight-build.mjs 6`
-      (What to Test, Public testers, beta review; one build waits in beta review at a time, so
-      if build 4 is still waiting it says so).
+- [x] Build 6 in Public testers with its What to Test (15 Oct). Build 4 is still waiting for
+      beta review (15 Oct), so build 6 can't be sent yet; once build 4 clears, run
+      `node tool/store/testflight-build.mjs 6`. (If the App Store approves 1.0.0 first,
+      TestFlight matters less: testers can install from the store.)
 - [ ] *Omar*: Play AAB, `cd ~/Developer/aGAIN-main && flutter build appbundle --release`,
       then drag `build/app/outputs/bundle/release/app-release.aab` into the internal-testing
       release in Play Console. *Claude* fills the release notes; *Omar* clicks Save and publish.
@@ -67,9 +70,14 @@ Build 6 carries the nutrition targets, Up next Change, the faster lock-screen ca
       the rights to use it". The exercise library is from a public-domain dataset.
 - [x] **Product page header and search image** (iOS 27 creative asset, 15 Oct): one 16:9
       5244 × 2950 image (`appstore_universal` from `frame_screenshots.py`; the 21:9 upload
-      stalled twice in App Store Connect), in the draft submission with the version.
-- [ ] *Omar*: Add for Review, then Submit (version 1.0.0, build 6, release manually or
-      automatically after approval).
+      stalled twice in App Store Connect), set in the version's own Header slot with "Use
+      header asset in search results". It must not also sit in a separate draft submission:
+      that blocks Add for Review ("already included in another submission").
+- [x] *Omar*: **Regulated medical device declaration** (App Information): **No**. Required
+      for Health & Fitness apps in the EU/EEA, UK and US; Add for Review is blocked without it.
+- [x] *Omar*: Add for Review, then Submit (15 Oct). Release: automatic after approval.
+- [ ] Apple's review. If rejected, read the message in App Store Connect › App Review and fix
+      in a new build or reply there.
 
 ## Google Play, before production
 
