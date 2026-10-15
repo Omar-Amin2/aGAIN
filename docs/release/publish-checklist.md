@@ -43,10 +43,9 @@ Build 6 carries the nutrition targets, Up next Change, the faster lock-screen ca
   cd ~/Developer/aGAIN-main/ios && set -a && source ~/.appstoreconnect/motomart.env && set +a && xcodebuild -exportArchive -archivePath /tmp/aGAIN-6.xcarchive -exportOptionsPlist ExportOptions.plist -exportPath /tmp/aGAIN-export-6 -allowProvisioningUpdates -authenticationKeyPath ~/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8 -authenticationKeyID $ASC_KEY_ID -authenticationKeyIssuerID $ASC_ISSUER_ID
   ```
 
-- [x] Build 6 in Public testers with its What to Test (15 Oct). Build 4 is still waiting for
-      beta review (15 Oct), so build 6 can't be sent yet; once build 4 clears, run
-      `node tool/store/testflight-build.mjs 6`. (If the App Store approves 1.0.0 first,
-      TestFlight matters less: testers can install from the store.)
+- [x] Build 6 in Public testers with its What to Test (15 Oct). Build 4 passed beta review on
+      15 Oct (external testers can install it); build 6 sent for beta review the same day.
+      Testers get build 6 automatically once it passes.
 - [ ] *Omar*: Play AAB, `cd ~/Developer/aGAIN-main && flutter build appbundle --release`,
       then drag `build/app/outputs/bundle/release/app-release.aab` into the internal-testing
       release in Play Console. *Claude* fills the release notes; *Omar* clicks Save and publish.
