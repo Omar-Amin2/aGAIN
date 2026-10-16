@@ -14,8 +14,10 @@ void dismissKeyboard() => FocusManager.instance.primaryFocus?.unfocus();
 ///   shows "Set" and runs it instead.
 ///
 /// The bar's height is added to the keyboard inset seen by the app, so
-/// screens resize and fields scroll clear of it.
-class KeyboardDismissScope extends StatelessWidget {
+/// screens resize and fields scroll clear of it. A field with its own key
+/// to close the keyboard (a search's Search key) leaves it out
+/// ([barless]): there it only takes room from the results.
+class KeyboardDismissScope extends StatefulWidget {
   const KeyboardDismissScope({super.key, required this.child});
   final Widget child;
 
@@ -25,11 +27,58 @@ class KeyboardDismissScope extends StatelessWidget {
   /// keyboard. Fields set it while focused and clear it when they lose focus.
   static final doneAction = ValueNotifier<VoidCallback?>(null);
 
+  /// The focused field's node when it wants no bar: fields set it as they
+  /// take focus and clear it as they go. Number pads and notes keep the
+  /// bar, having no key of their own to close.
+  static final barless = ValueNotifier<FocusNode?>(null);
+
+  @override
+  State<KeyboardDismissScope> createState() => _KeyboardDismissScopeState();
+}
+
+class _KeyboardDismissScopeState extends State<KeyboardDismissScope> {
+  /// Whether the bar is left out. Kept as the keyboard closes (the field
+  /// lost focus, the inset still shrinking) until it is down or another
+  /// field takes focus: the bar would otherwise flash back, 44 dp of
+  /// relayout during the close.
+  bool _hide = false;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_focusChanged);
+    KeyboardDismissScope.barless.addListener(_focusChanged);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_focusChanged);
+    KeyboardDismissScope.barless.removeListener(_focusChanged);
+    super.dispose();
+  }
+
+  void _focusChanged() {
+    final primary = FocusManager.instance.primaryFocus;
+    final bool hide;
+    if (primary != null && primary == KeyboardDismissScope.barless.value) {
+      hide = true;
+    } else if (primary?.context?.findAncestorStateOfType<EditableTextState>() != null) {
+      hide = false;
+    } else {
+      return;
+    }
+    if (hide != _hide && mounted) setState(() => _hide = hide);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final child = widget.child;
     final mq = MediaQuery.of(context);
     final keyboard = mq.viewInsets.bottom;
-    final showBar = keyboard > 0 && Theme.of(context).platform == TargetPlatform.iOS;
+    // Down, with no barless field waiting for it to come up: the next
+    // keyboard decides afresh.
+    if (keyboard == 0 && FocusManager.instance.primaryFocus != KeyboardDismissScope.barless.value) _hide = false;
+    final showBar = keyboard > 0 && !_hide && Theme.of(context).platform == TargetPlatform.iOS;
 
     Widget content = GestureDetector(
       // Only background taps reach here; fields and buttons win their own.
@@ -46,7 +95,7 @@ class KeyboardDismissScope extends StatelessWidget {
       children: [
         MediaQuery(
           data: mq.copyWith(
-            viewInsets: mq.viewInsets.copyWith(bottom: keyboard + barHeight),
+            viewInsets: mq.viewInsets.copyWith(bottom: keyboard + KeyboardDismissScope.barHeight),
           ),
           child: content,
         ),
@@ -54,7 +103,7 @@ class KeyboardDismissScope extends StatelessWidget {
           left: 0,
           right: 0,
           bottom: keyboard,
-          height: barHeight,
+          height: KeyboardDismissScope.barHeight,
           child: const _DoneBar(),
         ),
       ],

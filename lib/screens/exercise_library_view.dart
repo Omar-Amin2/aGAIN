@@ -28,6 +28,7 @@ import '../widgets/common.dart';
 import '../widgets/custom_exercise_actions.dart';
 import '../widgets/favorite_button.dart';
 import '../widgets/glass.dart';
+import '../widgets/keyboard_dismiss.dart';
 import '../widgets/muscle_grid.dart';
 import '../widgets/undo_snack.dart';
 import 'exercise_detail_screen.dart';
@@ -528,10 +529,17 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
             child: _noMatch(store, favorites, beginnerHidden: beginnerOn ? total : 0)),
       ];
     }
+    // The keyboard up: the count on a short line, so the results get what
+    // the keyboard leaves (on a small phone, under one row otherwise); the
+    // beginner line, when it shows, already counts them. The window's
+    // inset: a Scaffold above takes the keyboard out of the body's
+    // MediaQuery, and resizes the body, which rebuilds this list.
+    final typing = View.of(context).viewInsets.bottom > 0;
     return [
       if (beginnerOn) SliverToBoxAdapter(child: _beginnerLine(results.length, total)),
-      SliverToBoxAdapter(
-          child: _ListHeader(plural(results.length, 'exercise'), sort: _sortButton)),
+      if (!typing || !beginnerOn)
+        SliverToBoxAdapter(
+            child: _ListHeader(plural(results.length, 'exercise'), sort: _sortButton, compact: typing)),
       _rows(results, width),
     ];
   }
@@ -660,7 +668,11 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
 /// node for screen readers: the whole 52 dp bar is the field, named
 /// "Search" (the hint names it only while it is empty). The clear button
 /// sits over the bar rather than in it, so it stays its own button.
-class _LibrarySearchBar extends StatelessWidget {
+///
+/// Its keyboard has a Search key to close it, so iOS's Done bar is left
+/// out ([KeyboardDismissScope.barless]): in the picker those 44 dp are a
+/// row of results.
+class _LibrarySearchBar extends StatefulWidget {
   const _LibrarySearchBar({
     required this.controller,
     required this.hint,
@@ -674,7 +686,43 @@ class _LibrarySearchBar extends StatelessWidget {
   final VoidCallback onClear;
 
   @override
+  State<_LibrarySearchBar> createState() => _LibrarySearchBarState();
+}
+
+class _LibrarySearchBarState extends State<_LibrarySearchBar> {
+  final _focus = FocusNode(debugLabel: 'library search');
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(_registerBarless);
+  }
+
+  @override
+  void dispose() {
+    final barless = KeyboardDismissScope.barless;
+    if (barless.value == _focus) {
+      // The tree is locked while this unmounts, so the scope can't rebuild yet.
+      scheduleMicrotask(() {
+        if (barless.value == _focus) barless.value = null;
+      });
+    }
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _registerBarless() {
+    final barless = KeyboardDismissScope.barless;
+    if (_focus.hasFocus) {
+      barless.value = _focus;
+    } else if (barless.value == _focus) {
+      barless.value = null;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
     final typed = controller.text.isNotEmpty;
     return Stack(
       alignment: AlignmentDirectional.centerEnd,
@@ -684,12 +732,13 @@ class _LibrarySearchBar extends StatelessWidget {
             label: tr('Search'),
             child: SearchBar(
               controller: controller,
-              hintText: hint,
+              focusNode: _focus,
+              hintText: widget.hint,
               leading: Icon(Icons.search_rounded, color: context.palette.textSecondary),
               // Room for the clear button on top.
               trailing: [if (typed) const SizedBox(width: 36)],
               textInputAction: TextInputAction.search,
-              onChanged: (_) => onChanged(),
+              onChanged: (_) => widget.onChanged(),
             ),
           ),
         ),
@@ -699,7 +748,7 @@ class _LibrarySearchBar extends StatelessWidget {
             child: IconButton(
               tooltip: tr('Clear search'),
               icon: const Icon(Icons.close_rounded),
-              onPressed: onClear,
+              onPressed: widget.onClear,
             ),
           ),
       ],
@@ -710,12 +759,22 @@ class _LibrarySearchBar extends StatelessWidget {
 /// A [SectionLabel] with the sort button on its line, or on the next line
 /// when both don't fit (large text on a small phone).
 class _ListHeader extends StatelessWidget {
-  const _ListHeader(this.title, {required this.sort});
+  const _ListHeader(this.title, {required this.sort, this.compact = false});
   final String title;
   final Widget sort;
 
+  /// While the keyboard is up: the title alone, small, with little room
+  /// around it (about 26 dp, not 80); the sort is there once it is down.
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
+    if (compact) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(AppSpacing.cardInset, AppSpacing.xs, AppSpacing.cardInset, AppSpacing.xs),
+        child: Text(title, style: context.secondaryText),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(
           AppSpacing.cardInset, AppSpacing.xl, AppSpacing.cardInset, AppSpacing.sm),

@@ -430,6 +430,28 @@ void main() {
       expect(find.text('Delete'), findsOneWidget);
     });
 
+    // Typing with the keyboard up, on a small phone: what is between the
+    // chips and the keyboard goes to the results.
+    testWidgets('typing: no disabled button above the keyboard, the count on a short line', (tester) async {
+      await pumpApp(tester);
+      unawaited(openPicker(tester));
+      await tester.pumpAndSettle();
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300 * 3);
+      addTearDown(tester.view.resetViewInsets);
+      await search(tester, 'press');
+      expect(find.text('Select exercises'), findsNothing);
+      expect(find.text('4 exercises'), findsOneWidget, reason: 'still counted');
+      expect(find.textContaining('Sort:'), findsNothing, reason: 'once the keyboard is down');
+
+      await tester.tap(find.text('Leg Press'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add 1 exercise'), findsOneWidget, reason: 'back once something is picked');
+
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Sort:'), findsOneWidget);
+    });
+
     testWidgets('no favorites yet: the picker points at ⓘ, its rows having no ☆, and Clear filters goes back',
         (tester) async {
       await pumpApp(tester);
