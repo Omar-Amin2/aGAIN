@@ -520,5 +520,7 @@
   "No workouts logged yet. Finished workouts show up here.": "لا تمارين مسجلة بعد. تظهر هنا التمارين التي تنهيها.",
   "Hidden. Starter plans stay in Routines › Create.": "أُخفيت البطاقة. الخطط الجاهزة باقية في الروتينات › إنشاء.",
   "Next in {0}": "التالي في {0}",
-  "Next in order": "التالي بالترتيب"
+  "Next in order": "التالي بالترتيب",
+  "Your unsaved changes go too. Undo brings back the routine as it was last saved.": "ستُحذف تغييراتك غير المحفوظة أيضًا. التراجع يُعيد الروتين كما حُفظ آخر مرة.",
+  "In this routine": "في هذا الروتين"
 }

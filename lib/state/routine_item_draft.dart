@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../config/rest_limits.dart';
 import '../models/exercise.dart';
+import '../models/exercise_tracking.dart';
 import '../models/experience_level.dart';
 import '../models/rest_plan.dart';
 import '../models/routine_exercise.dart';
@@ -69,6 +70,47 @@ RoutineExercise newRoutineItem(
     orderInRoutine: 0,
     restSeconds: RestLimits.clamp(restSeconds),
   );
+}
+
+/// [item] with [to] in place of its exercise (the builder's ⋮ "Replace
+/// exercise"): its id, sets, warm-ups, rest plan, superset, rule and target
+/// RPE kept, its weight [fresh]'s, the new exercise's own as Add gives it
+/// ([newRoutineItem]; never the old exercise's 160 kg on a goblet squat,
+/// p5b3). Planned the way [to] is logged, as the workout's switch does: a
+/// reps item to a hold or a run aims at [fresh]'s time (and distance), a
+/// timed one keeps its own; a timed item to an exercise done by reps gets
+/// [fresh]'s reps. Reps to reps keep the reps, range and set plan. The
+/// training max goes: a barbell's max says nothing about the dumbbell's.
+RoutineExercise replacedRoutineItem(RoutineExercise item, Exercise to, {required RoutineExercise fresh}) {
+  final target = item.copyWith(
+    exerciseId: to.id,
+    targetWeight: fresh.targetWeight,
+    trainingMaxKg: () => null,
+  );
+  final timedSlot = item.targetReps <= 0;
+  if (!to.tracking.usesReps) {
+    final hold = to.tracking == ExerciseTracking.duration;
+    final seconds = timedSlot ? item.targetDurationSeconds : null;
+    final metres = timedSlot && !hold ? item.targetDistanceM : null;
+    final kept = seconds != null || metres != null;
+    return target.copyWith(
+      targetReps: 0,
+      targetRepsMax: () => null,
+      targetDurationSeconds: () => kept ? seconds : fresh.targetDurationSeconds,
+      targetDistanceM: () => kept ? metres : fresh.targetDistanceM,
+      // A plan is reps set by set.
+      setPlan: () => null,
+    );
+  }
+  if (timedSlot) {
+    return target.copyWith(
+      targetReps: math.max(1, fresh.targetReps),
+      targetRepsMax: () => fresh.targetRepsMax,
+      targetDurationSeconds: () => null,
+      targetDistanceM: () => null,
+    );
+  }
+  return target;
 }
 
 /// The rows of a [RoutineItemDraft] (and its set plan), kept to undo a

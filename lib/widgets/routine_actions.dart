@@ -13,7 +13,8 @@ import '../l10n/l10n.dart';
 
 /// A routine's own actions outside the builder (owner feedback, UX round
 /// 1): Rename from its ⋯, and Delete from its ⋯, a swipe or the builder,
-/// with Undo instead of a confirm.
+/// with Undo instead of a confirm (the builder asks only when it has edits
+/// not saved, which Undo can't bring back).
 
 void _say(ScaffoldMessengerState messenger, String text) => messenger
   ..hideCurrentSnackBar()
