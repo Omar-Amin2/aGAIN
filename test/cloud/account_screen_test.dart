@@ -14,6 +14,7 @@ import 'package:workout_tracker/theme/app_theme.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
 
 import '../support/contrast.dart';
+import '../support/fonts.dart';
 
 void main() {
   late FakeAuthService auth;
@@ -244,6 +245,24 @@ void main() {
     expect(find.textContaining('Verify your email'), findsOneWidget);
     expect(find.textContaining('Account created'), findsOneWidget);
     expect(account.hasConsent, isTrue);
+  });
+
+  testWidgets("the email check's failures show by the card, once", (tester) async {
+    auth
+      ..addAccount(email: 'sam@example.com', password: 'secret123')
+      ..signInAs('sam@example.com');
+    await open(tester, consent: true);
+    for (final (button, code) in [
+      ('Resend email', AuthErrorCode.network),
+      ("I've verified", AuthErrorCode.tooManyRequests),
+    ]) {
+      auth.failNext(code);
+      await tapVisible(tester, find.text(button));
+      // In a snackbar, not under the consent panel too.
+      expect(find.text(AccountController.messageFor(code)!), findsOneWidget, reason: button);
+      expect(find.descendant(of: find.byType(SnackBar), matching: find.text(AccountController.messageFor(code)!)),
+          findsOneWidget, reason: button);
+    }
   });
 
   testWidgets('sign in with a wrong password shows a friendly error', (tester) async {
@@ -707,5 +726,28 @@ void main() {
         handle.dispose();
       });
     }
+  });
+
+  group('with the real fonts', () {
+    // The test font draws every glyph as a square: at 200% the consent box
+    // alone would be taller than the screen.
+    setUpAll(loadAppFonts);
+
+    testWidgets('signed in without the tick: one tap brings the box into view, even at 200% text', (tester) async {
+      auth.googleEmail = 'lee@gmail.com';
+      final account = await open(tester, size: const Size(320, 568), textScale: 2.0);
+      await tapVisible(tester, find.text('Continue with Google'));
+      expect(account.backupEnabled, isFalse);
+      await tapVisible(tester, find.text('Review and agree'));
+      final box = tester.getRect(find.byType(CheckboxListTile));
+      final view = tester.getRect(find.byType(ListView));
+      expect(box.top, greaterThanOrEqualTo(view.top));
+      expect(box.bottom, lessThanOrEqualTo(view.bottom), reason: 'the box itself, not the top of its panel');
+      await tester.tap(find.byType(Checkbox));
+      await tester.pumpAndSettle();
+      expect(account.backupEnabled, isTrue);
+      expect(find.text('Review and agree'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

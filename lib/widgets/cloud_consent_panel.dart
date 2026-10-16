@@ -29,6 +29,8 @@ class CloudConsentPanel extends StatelessWidget {
     this.onAgreedChanged,
     this.errorText,
     this.onOpenPrivacyPolicy,
+    this.agreementKey,
+    this.agreementFocus,
   });
 
   final bool? agreed;
@@ -43,6 +45,13 @@ class CloudConsentPanel extends StatelessWidget {
 
   /// Opens the hosted privacy policy; null hides the link.
   final VoidCallback? onOpenPrivacyPolicy;
+
+  /// On the agreement's row, so a screen can scroll the box itself into
+  /// view: the paragraphs above it are taller than the screen at large text.
+  final Key? agreementKey;
+
+  /// The box's focus, which a screen moves to it after scrolling there.
+  final FocusNode? agreementFocus;
 
   @override
   Widget build(BuildContext context) {
@@ -92,6 +101,8 @@ class CloudConsentPanel extends StatelessWidget {
             Divider(color: p.glassBorder),
             if (agreed != null) ...[
               CheckboxListTile.adaptive(
+                key: agreementKey,
+                focusNode: agreementFocus,
                 contentPadding: EdgeInsets.zero,
                 controlAffinity: ListTileControlAffinity.leading,
                 // P2's checkbox colours (the theme's), spelled out: the
