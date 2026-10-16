@@ -634,12 +634,8 @@ class _ElsewhereBody extends StatelessWidget {
 String _spokenMinutes(int seconds) =>
     seconds < 60 ? tr('under a minute') : spokenDuration(seconds - seconds % 60);
 
-/// The bar's Discard: [DiscardWorkoutSheet] asks, then the workout leaves
-/// the bar at once with Undo; it is deleted (its sets, tables, rest edits
-/// and rest with it) once the snackbar closes without Undo. Its rest stops
-/// counting meanwhile, so no alert goes off for a workout on its way out;
-/// Undo starts it again. If the app is closed first the workout is still
-/// open, never lost: the bar shows it again.
+/// The bar's Discard: [DiscardWorkoutSheet] asks, then
+/// [discardOpenWorkout].
 Future<void> _discard(BuildContext context, _Shown shown) async {
   final live = context.read<LiveWorkout>();
   final history = context.read<HistoryStore>();
@@ -654,6 +650,36 @@ Future<void> _discard(BuildContext context, _Shown shown) async {
     builder: (_) => DiscardWorkoutSheet(title: title, sets: shown.setCount(history)),
   );
   if (ok != true) return;
+  discardOpenWorkout(
+    live: live,
+    history: history,
+    repo: repo,
+    settings: settings,
+    alerts: alerts,
+    messenger: messenger,
+    id: id,
+    title: title,
+  );
+}
+
+/// Discards open workout [id] (the bar's Discard, and the workout list's
+/// once it has gone back to the tabs): it leaves the bar at once with Undo,
+/// and is deleted (its sets, tables, rest edits and rest with it) once the
+/// snackbar closes without Undo. Its rest stops counting meanwhile, so no
+/// alert goes off for a workout on its way out; Undo starts it again. If
+/// the app is closed first the workout is still open, never lost: the bar
+/// shows it again. What it needs is read before, as the screen asking may
+/// be gone by then.
+void discardOpenWorkout({
+  required LiveWorkout live,
+  required HistoryStore history,
+  required SessionRepository repo,
+  required SettingsController settings,
+  required RestAlerts alerts,
+  required ScaffoldMessengerState messenger,
+  required String id,
+  required String title,
+}) {
   // Still open? (An erase or a restore may have ended it meanwhile.)
   final kept = live.kept;
   final isKept = kept != null && kept.session.id == id;

@@ -11,6 +11,7 @@ import 'package:workout_tracker/widgets/common.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
+import '../support/workout_bar.dart';
 
 void main() {
   // Real glyph widths, for the layout check.
@@ -247,24 +248,24 @@ void main() {
     expect(s.app.history.sessions.single.isFinished, isTrue);
   });
 
-  testWidgets('a failed discard keeps the workout open, and discarding again works',
+  testWidgets('a failed discard brings the workout back on the bar, and discarding again works',
       (tester) async {
     late FlakySessionRepository repo;
     final s = await pumpSession(tester, sessionRepository: (db) => repo = FlakySessionRepository(db));
     await tester.tap(find.text('Log set 1'));
     await tester.pump();
-
-    Future<void> discard() => discardFromList(tester);
+    s.rest.skip();
 
     repo.failDelete = true;
-    await discard();
-    expect(find.text('Couldn\'t discard the workout. Please try again.'), findsOneWidget);
-    expect(find.byType(ActiveSessionScreen), findsOneWidget, reason: 'the workout stays open');
+    await discardFromList(tester);
+    expect(find.text('Couldn\'t discard the workout. Try again.'), findsOneWidget);
+    expect(find.byType(ActiveSessionScreen), findsNothing);
+    expect(workoutBar, findsOneWidget, reason: 'the workout is still open, on the bar');
     expect(await s.app.sessions.getAllSets(), hasLength(1), reason: 'nothing was deleted');
 
     repo.failDelete = false;
-    await discard();
-    expect(find.byType(ActiveSessionScreen), findsNothing);
+    await discardFromBar(tester);
+    expect(workoutBar, findsNothing);
     expect(await s.app.sessions.getSessions(), isEmpty);
   });
 
@@ -274,8 +275,8 @@ void main() {
     await tester.pump();
 
     await discardFromList(tester, confirm: false);
-    expect(find.text('Discard this workout?'), findsOneWidget);
-    expect(find.text('Its 1 logged set will be deleted.'), findsOneWidget, reason: "as the bar's discard says it");
+    expect(find.text('Discard Legs?'), findsOneWidget, reason: "the bar's question");
+    expect(find.text('Its 1 logged set will be deleted.'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(find.byType(ActiveSessionScreen), findsOneWidget, reason: 'Cancel keeps it');

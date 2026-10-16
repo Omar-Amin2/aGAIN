@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +9,7 @@ import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 
 import '../config/rest_limits.dart';
+import '../db/repositories/session_repository.dart';
 import '../models/exercise.dart';
 import '../services/health_exporter.dart';
 import '../services/rest_permission_flow.dart';
@@ -39,9 +41,11 @@ import '../widgets/session/past_workout_finish_sheet.dart';
 import '../widgets/session/pr_toast.dart';
 import '../widgets/session/session_actions.dart';
 import '../widgets/session/set_dock.dart';
+import '../widgets/session/set_keypad.dart';
 import '../widgets/tip_card.dart';
 import '../widgets/session/workout_settings_sheet.dart';
 import '../widgets/volume_context.dart';
+import '../widgets/workout_bar.dart' show DiscardWorkoutSheet, discardOpenWorkout;
 import '../widgets/workout_notes.dart';
 import 'exercise_library_screen.dart';
 import 'workout_summary_screen.dart';
@@ -91,6 +95,10 @@ class ActiveSessionScreen extends StatefulWidget {
   /// tests).
   static const notesKey = ValueKey('workout-notes');
 
+  /// How long after the last log the dock's "Finish workout", which takes
+  /// Log's place, ignores a tap.
+  static const dockFinishGuard = Duration(seconds: 1);
+
   @override
   State<ActiveSessionScreen> createState() => _ActiveSessionScreenState();
 }
@@ -132,6 +140,26 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   /// The exercise the dock showed last, to bring a newly focused card into
   /// view.
   SessionExercise? _shownFocus;
+
+  /// Its current row the dock showed last, to keep the next one in view as
+  /// the exercise goes on ([_followRow]); null for none.
+  SetRowKey? _shownRow;
+
+  /// [_followRow] waits for the frame (or for the keypad to go) on this
+  /// exercise; null when nothing is waiting.
+  SessionExercise? _followFor;
+
+  /// Taps on the list are held for a moment after it jumps under the finger
+  /// (reduced motion): a quick second tap on a ✓ would land on the row
+  /// moved there and log it, and a double tap never logs twice (logging.md
+  /// B4). An animated scroll holds them itself while it runs.
+  final _tapsHeld = ValueNotifier(false);
+  Timer? _tapsTimer;
+
+  /// The list is moving by [_scrollTo]'s animation (the newest is
+  /// [_scrollRun]), not the lifter's finger.
+  bool _scrolling = false;
+  int _scrollRun = 0;
 
   /// Saving or discarding is under way; Finish shows a spinner meanwhile.
   bool _closing = false;
@@ -181,6 +209,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     // screen reader is told; the hold carries on until Done.
     _c.holds.onTargetReached = _onHoldTarget;
     _shownFocus = _c.focusedExercise;
+    _shownRow = _shownFocus == null ? null : _c.currentRowOf(_shownFocus!);
     WidgetsBinding.instance.addObserver(this);
     // The lock screen's rest buttons act on this workout now, and the taps
     // kept while the app was closed are replayed after the first frame.
@@ -195,6 +224,17 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
         if (mounted) _excludeTimeAway();
       }));
     });
+    // A workout opened again, from the bar or rebuilt after the app was
+    // closed, opens where the lifter was: the focused exercise's current
+    // row in view, at once, not the top of the list. A first card with
+    // nothing logged stays under the rest-alert card and the tip (§3.12).
+    if (kept != null || _c.hasEntries) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final f = _c.focusedExercise;
+        if (!mounted || f == null || (identical(f, _c.exercises.firstOrNull) && !_c.hasEntries)) return;
+        _revealMember(f, animate: false);
+      });
+    }
   }
 
   void _onHoldTarget(HoldRun<SessionExercise, SetRowKey> run) {
@@ -214,6 +254,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     _c.removeListener(_onSessionChanged);
     _awake?.release(this);
     _toaster.dispose();
+    _tapsTimer?.cancel();
+    _tapsHeld.dispose();
     _scroll.dispose();
     if (!_kept) {
       _rest.dispose();
@@ -245,6 +287,59 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     }
   }
 
+  /// A tablet turned, a split screen or a fold: the window's width changed,
+  /// the cards go from one column to two or back, and the offset as it was
+  /// would land far from the lifter's exercise. The card at the top of the
+  /// view stays where it was. Not for the keyboard or insets (the width is
+  /// the same), so the workout note stays by its keyboard.
+  @override
+  void didChangeMetrics() {
+    final view = View.maybeOf(context);
+    if (view == null || !_scroll.hasClients) return;
+    // MediaQuery still has the old size: it follows on the next build.
+    if ((view.physicalSize.width / view.devicePixelRatio - MediaQuery.sizeOf(context).width).abs() < 1) return;
+    final position = _scroll.position;
+    if (position.pixels <= position.minScrollExtent) return;
+    // A drag under way shows the reorder lines over the cards: they keep it.
+    final first = _c.exercises.firstOrNull;
+    final host = first == null ? null : GlobalObjectKey(first).currentContext;
+    if (host?.findAncestorStateOfType<ExerciseReorderHostState>()?.reordering ?? false) return;
+    // Taken now, from the layout still in place.
+    (SessionExercise, double)? anchor;
+    for (final e in _c.exercises) {
+      final box = _cardBox(e);
+      final top = box == null ? null : _offsetOf(box);
+      if (box == null || top == null) continue;
+      if (top + box.size.height > position.pixels) {
+        anchor = (e, top - position.pixels);
+        break;
+      }
+    }
+    if (anchor == null) return;
+    final (card, gap) = anchor;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final box = _cardBox(card);
+      final top = box == null ? null : _offsetOf(box);
+      if (top == null) {
+        final f = _c.focusedExercise;
+        if (f != null) _revealMember(f, animate: false);
+        return;
+      }
+      final p = _scroll.position;
+      p.jumpTo((top - gap).clamp(p.minScrollExtent, p.maxScrollExtent));
+    });
+  }
+
+  /// [e]'s card's render box, if laid out.
+  RenderBox? _cardBox(SessionExercise e) {
+    final box = GlobalObjectKey(e).currentContext?.findRenderObject();
+    return box is RenderBox && box.attached && box.hasSize ? box : null;
+  }
+
+  /// The list offset that puts [box]'s top at the top of the view.
+  double? _offsetOf(RenderBox box) => RenderAbstractViewport.maybeOf(box)?.getOffsetToReveal(box, 0).offset;
+
   /// Leaves out the time the phone was put away, if it was long, with a
   /// passive note (no undo: the time wasn't spent working out).
   void _excludeTimeAway() {
@@ -274,7 +369,9 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
 
   /// Pausing the workout pauses its rest; resuming (or logging, which
   /// resumes) carries it on. When the focus moves to another exercise (its
-  /// sets are done), its card scrolls into view if it isn't already.
+  /// sets are done), its card scrolls into view if it isn't already; when
+  /// it moves on to the same exercise's next row, that row is kept above
+  /// the dock ([_followRow]).
   void _onSessionChanged() {
     final paused = _c.isPaused;
     if (paused != _pausedBefore) {
@@ -282,9 +379,18 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
       paused ? _rest.pause() : _rest.resume();
     }
     final focus = _c.focusedExercise;
-    if (identical(focus, _shownFocus)) return;
+    final row = focus == null ? null : _c.currentRowOf(focus);
+    if (identical(focus, _shownFocus)) {
+      if (focus != null && row != _shownRow) {
+        _shownRow = row;
+        _scheduleFollow(focus);
+      }
+      return;
+    }
     final before = _shownFocus;
     _shownFocus = focus;
+    _shownRow = row;
+    _followFor = null;
     if (focus == null) return;
     // Smart superset scrolling (hevy-reference §2.8): on to the next
     // member of the round, or back to the first.
@@ -308,14 +414,70 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
       if (top >= position.pixels && top <= position.pixels + position.viewportDimension * 0.6) {
         return;
       }
-      final target = top.clamp(position.minScrollExtent, position.maxScrollExtent);
-      if (MediaQuery.disableAnimationsOf(context)) {
-        position.jumpTo(target);
-      } else {
-        position.animateTo(target,
-            duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
-      }
+      _scrollTo(position, top.clamp(position.minScrollExtent, position.maxScrollExtent));
     });
+  }
+
+  /// [_followRow] on [e] after this frame, once the row is laid out.
+  void _scheduleFollow(SessionExercise e) {
+    final waiting = _followFor != null;
+    _followFor = e;
+    if (!waiting) WidgetsBinding.instance.addPostFrameCallback(_follow);
+  }
+
+  void _follow(Duration _) {
+    final e = _followFor;
+    if (!mounted || e == null) return;
+    // The keypad sits over the dock and the list's end, so what is in view
+    // is known once it has gone: the row is followed then.
+    if (SetKeypad.isOpen) {
+      WidgetsBinding.instance.addPostFrameCallback(_follow);
+      return;
+    }
+    _followFor = null;
+    if (identical(_c.focusedExercise, e)) _followRow(e);
+  }
+
+  /// Keeps [e]'s current row in view as it moves on within the exercise (a
+  /// single-side one has two lines a set): when the row has gone under the
+  /// dock, the list scrolls up just enough, or to the set's top when it is
+  /// taller than the room above the dock (large text). Nothing while the
+  /// lifter is scrolling, nor for a row above the view: Undo and a row
+  /// tapped put it there on purpose.
+  void _followRow(SessionExercise e) {
+    final card = GlobalObjectKey(e).currentContext;
+    if (card == null || !card.mounted || !_scroll.hasClients) return;
+    final position = _scroll.position;
+    if (position.isScrollingNotifier.value && !_scrolling) return;
+    final row = _rowBox(card, e);
+    final top = row == null ? null : _offsetOf(row);
+    if (row == null || top == null) return;
+    // The dock floats over the list's end: the list's own bottom padding.
+    final visible = position.viewportDimension - MediaQuery.paddingOf(card).bottom;
+    final bottom = top + row.size.height;
+    if (bottom <= position.pixels + visible) return;
+    final target = row.size.height + AppSpacing.md > visible ? top - AppSpacing.sm : bottom + AppSpacing.md - visible;
+    _scrollTo(position, target.clamp(position.minScrollExtent, position.maxScrollExtent));
+  }
+
+  /// Scrolls the list to [target]: at once with reduced motion or without
+  /// [animate], the list's taps held a moment after a jump while logging.
+  void _scrollTo(ScrollPosition position, double target, {bool animate = true}) {
+    if ((target - position.pixels).abs() < 1) return;
+    if (animate && !MediaQuery.disableAnimationsOf(context)) {
+      _scrolling = true;
+      final run = ++_scrollRun;
+      // Ends early when a drag takes over: the lifter's scrolling again.
+      position
+          .animateTo(target, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic)
+          .whenComplete(() => _scrolling = _scrolling && run != _scrollRun);
+      return;
+    }
+    position.jumpTo(target);
+    if (!animate) return;
+    _tapsHeld.value = true;
+    _tapsTimer?.cancel();
+    _tapsTimer = Timer(const Duration(milliseconds: 300), () => _tapsHeld.value = false);
   }
 
   /// Brings superset member [e]'s card into view once the round moves to
@@ -323,8 +485,9 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   /// down the list, its current row above the dock. Nothing moves when its
   /// current row is in view already (the card wholly, if the row isn't
   /// built), so a row tapped on another member never jumps away. No
-  /// animation with reduced motion.
-  void _revealMember(SessionExercise e) {
+  /// animation with reduced motion, nor without [animate] (a workout
+  /// opened again).
+  void _revealMember(SessionExercise e, {bool animate = true}) {
     final card = GlobalObjectKey(e).currentContext;
     final box = card?.findRenderObject();
     if (card == null || box is! RenderBox || !box.attached || !_scroll.hasClients) return;
@@ -344,13 +507,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
       final rowBottom = rowTop! + row.size.height;
       if (rowBottom > target + visible) target = rowBottom + AppSpacing.md - visible;
     }
-    target = target.clamp(position.minScrollExtent, position.maxScrollExtent);
-    if ((target - position.pixels).abs() < 1) return;
-    if (MediaQuery.disableAnimationsOf(context)) {
-      position.jumpTo(target);
-    } else {
-      position.animateTo(target, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
-    }
+    _scrollTo(position, target.clamp(position.minScrollExtent, position.maxScrollExtent), animate: animate);
   }
 
   /// The render box of [e]'s current row in its [card], if built.
@@ -434,8 +591,14 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   /// With nothing logged there is nothing to save: the workout is
   /// discarded without a question (roadmap P3 item 8). Otherwise the
   /// dialog says how many planned sets weren't logged; unlogged sets are
-  /// never filled in for the lifter.
-  Future<void> _finish() async {
+  /// never filled in for the lifter. The dock's "Finish workout"
+  /// ([fromDock]) shows only once every planned set is in, so it asks
+  /// nothing: the summary comes next with the totals, which the question
+  /// only said again. It takes Log's place, so a tap within
+  /// [ActiveSessionScreen.dockFinishGuard] of the last log (a double tap on
+  /// the last set's Log) is ignored; with a screen reader it still asks,
+  /// since nothing reads out the label Log changed to.
+  Future<void> _finish({bool fromDock = false}) async {
     if (_closing) return;
     if (!_c.hasEntries) {
       await _close(save: false);
@@ -459,6 +622,14 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
       await _close(save: true, length: length);
       return;
     }
+    // Read at the tap: a last set whose write failed takes it back.
+    if (fromDock && _c.workoutComplete && !MediaQuery.accessibleNavigationOf(context)) {
+      final last = _c.lastLogged?.entry.loggedAt;
+      if (last != null && clock.now().difference(last) < ActiveSessionScreen.dockFinishGuard) return;
+      HapticFeedback.mediumImpact();
+      await _close(save: true);
+      return;
+    }
     final ok = await confirmDialog(
       context,
       title: tr('Finish workout?'),
@@ -470,22 +641,54 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     await _close(save: true);
   }
 
-  /// The list's Discard workout (H11), confirmed: its sets are deleted.
-  /// With nothing logged there is nothing to lose, so no question.
+  /// The list's Discard workout (H11). With nothing logged there is
+  /// nothing to lose, so no question. Otherwise it asks as the bar's
+  /// Discard does ([DiscardWorkoutSheet]), and is as safe: back to the
+  /// tabs, the workout leaves at once with Undo and is deleted once that
+  /// runs out ([discardOpenWorkout]; it was deleted at once, with no way
+  /// back, over decisions.md's "kept as questions").
   Future<void> _discard() async {
     if (_closing) return;
-    if (_c.hasEntries) {
-      final ok = await confirmDialog(
-        context,
-        title: tr('Discard this workout?'),
-        // As the workout bar's discard says it, with the count.
-        message: tr('Its {0} will be deleted.',
-            [plural(StatsService.loggedCount(_c.exercises.expand((e) => e.sets)), 'logged set')]),
-        confirmLabel: tr('Discard'),
-      );
-      if (!ok || !mounted) return;
+    if (!_c.hasEntries) {
+      await _close(save: false);
+      return;
     }
-    await _close(save: false);
+    final title = workoutTitle(_c);
+    final ok = await showGlassSheet<bool>(
+      context,
+      builder: (_) =>
+          DiscardWorkoutSheet(title: title, sets: StatsService.loggedCount(_c.exercises.expand((e) => e.sets))),
+    );
+    if (ok != true || !mounted || _closing || _minimised) return;
+    final live = _live;
+    // Without a keeper (a test without the app) it goes at once.
+    if (live == null) {
+      await _close(save: false);
+      return;
+    }
+    final history = context.read<HistoryStore>();
+    final repo = context.read<SessionRepository>();
+    final alerts = context.read<RestAlerts>();
+    final messenger = ScaffoldMessenger.of(context);
+    final id = _c.session.id;
+    _closing = true;
+    _minimised = true;
+    // Out of the bar's sight before it is kept, so the bar never shows it
+    // (or its first-time line) as this screen goes.
+    live.setDiscarding(id, on: true);
+    live.keep(_c, _rest);
+    _kept = true;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    discardOpenWorkout(
+      live: live,
+      history: history,
+      repo: repo,
+      settings: _settings,
+      alerts: alerts,
+      messenger: messenger,
+      id: id,
+      title: title,
+    );
   }
 
   /// The header's chevron and the system Back (H11): back to the tabs
@@ -560,7 +763,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
           context,
           save
               ? tr('Couldn\'t save. Your sets are safe, try again.')
-              : tr('Couldn\'t discard the workout. Please try again.'),
+              : tr('Couldn\'t discard the workout. Try again.'),
         );
       }
       return;
@@ -634,6 +837,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
                 Expanded(
                   child: _ExerciseList(
                     scroll: _scroll,
+                    tapsHeld: _tapsHeld,
                     onAddExercise: _addExercise,
                     onSettings: () => showWorkoutSettings(context, _c),
                     onDiscard: _discard,
@@ -649,7 +853,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
           // glass; snackbars (Undo) sit above it, never over Log.
           navigationBar: AbsorbPointer(
             absorbing: _closing,
-            child: _BottomBar(onFinish: _finish),
+            child: _BottomBar(onFinish: _finish, onDockFinish: () => _finish(fromDock: true)),
           ),
         ),
       ),
@@ -911,10 +1115,13 @@ class _DurationButton extends StatelessWidget {
 /// keyboard up, just above the keys, or always with "Compact rest bar"
 /// on; the dock, behind the keyboard anyway, stays mounted.
 class _BottomBar extends StatelessWidget {
-  const _BottomBar({required this.onFinish});
+  const _BottomBar({required this.onFinish, required this.onDockFinish});
 
   /// "All sets done"'s Finish.
   final VoidCallback onFinish;
+
+  /// The dock's "Finish workout", every planned set in.
+  final VoidCallback onDockFinish;
 
   @override
   Widget build(BuildContext context) {
@@ -959,7 +1166,7 @@ class _BottomBar extends StatelessWidget {
                       offstage: typing,
                       child: Padding(
                         padding: EdgeInsets.only(top: panel ? 0 : 6),
-                        child: SetDock(onFinish: onFinish),
+                        child: SetDock(onFinish: onDockFinish),
                       ),
                     ),
                 ],
@@ -983,12 +1190,16 @@ class _BottomBar extends StatelessWidget {
 class _ExerciseList extends StatefulWidget {
   const _ExerciseList({
     required this.scroll,
+    required this.tapsHeld,
     required this.onAddExercise,
     required this.onSettings,
     required this.onDiscard,
     required this.onReordered,
   });
   final ScrollController scroll;
+
+  /// The list's taps are held for a moment after it jumped under the finger.
+  final ValueNotifier<bool> tapsHeld;
 
   /// Picks exercises to add at the end, or after the one given; [reveal]
   /// scrolls to the first one added.
@@ -1159,7 +1370,11 @@ class _ExerciseListState extends State<_ExerciseList> {
       },
       onSettled: widget.onReordered,
       padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.lg),
-      child: NotificationListener<ScrollEndNotification>(onNotification: _onScrollEnd, child: list),
+      child: ValueListenableBuilder<bool>(
+        valueListenable: widget.tapsHeld,
+        builder: (_, held, child) => IgnorePointer(ignoring: held, child: child),
+        child: NotificationListener<ScrollEndNotification>(onNotification: _onScrollEnd, child: list),
+      ),
     );
   }
 }

@@ -276,8 +276,11 @@ Future<void> _discardWorkout() async {
   await _skipRest();
   await _t.scrollUntilVisible(find.text('Discard workout'), 300, scrollable: _sessionList);
   await _tap(find.text('Discard workout'));
-  if (find.text('Discard this workout?').evaluate().isNotEmpty) {
-    await _tap(find.text('Discard').last);
+  // With sets: the bar's question, then its Undo (F191).
+  if (find.text('Discard workout').evaluate().length > 1) {
+    await _tap(find.text('Discard workout').last);
+    await _waitGone(find.byType(ActiveSessionScreen));
+    await _waitGone(find.textContaining('Discarded '));
   }
   await _waitGone(find.byType(ActiveSessionScreen));
   await _settle();

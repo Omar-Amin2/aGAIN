@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
+import 'package:workout_tracker/screens/active_session_screen.dart';
+import 'package:workout_tracker/screens/workout_summary_screen.dart';
 import 'package:workout_tracker/widgets/rest_timer_bar.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
 
@@ -166,29 +168,90 @@ void main() {
   });
 
   testWidgets('the final set: no rest, "All sets done" and Finish', (tester) async {
-    final s = await pumpSession(tester);
-    for (var n = 1; n <= 3; n++) {
-      await tester.tap(find.text('Log set $n'));
+    await FakeClock().run(() async {
+      final s = await pumpSession(tester);
+      for (var n = 1; n <= 3; n++) {
+        await tester.tap(find.text('Log set $n'));
+        await tester.pump();
+      }
+      expect(s.rest.isActive, isFalse);
+      expect(workoutDone, findsOneWidget);
+      expect(find.text('All sets done'), findsOneWidget);
+
+      // An exercise added after makes it false again (§3.15).
+      s.controller.addExercise(s.app.library.find('seed-leg-press')!);
       await tester.pump();
+      expect(workoutDone, findsNothing);
+      await s.controller.removeExercise(s.controller.exercises.last);
+      await tester.pump();
+      expect(workoutDone, findsOneWidget);
+
+      // One Finish (owner, 12 Oct): the dock's Log has become it, not "Log set 4".
+      expect(find.descendant(of: workoutDone, matching: find.text('Finish')), findsNothing);
+      expect(find.text('Log set 4'), findsNothing);
+      // Every set is in: no question, the summary has the totals.
+      await tester.pump(ActiveSessionScreen.dockFinishGuard);
+      await tester.tap(find.text('Finish workout'));
+      await tester.pumpAndSettle();
+      expect(find.text('Finish workout?'), findsNothing);
+      expect(find.byType(WorkoutSummaryScreen), findsOneWidget);
+      expect(s.app.history.sessions.single.isFinished, isTrue);
+    });
+  });
+
+  group("the dock's Finish workout", () {
+    Future<SessionHarness> allLogged(WidgetTester tester) async {
+      final s = await pumpSession(tester);
+      for (var n = 1; n <= 3; n++) {
+        await tester.tap(find.text('Log set $n'));
+        await tester.pump();
+        s.rest.skip();
+        await tester.pump();
+      }
+      expect(find.text('Finish workout'), findsOneWidget);
+      return s;
     }
-    expect(s.rest.isActive, isFalse);
-    expect(workoutDone, findsOneWidget);
-    expect(find.text('All sets done'), findsOneWidget);
 
-    // An exercise added after makes it false again (§3.15).
-    s.controller.addExercise(s.app.library.find('seed-leg-press')!);
-    await tester.pump();
-    expect(workoutDone, findsNothing);
-    await s.controller.removeExercise(s.controller.exercises.last);
-    await tester.pump();
-    expect(workoutDone, findsOneWidget);
+    testWidgets('a double tap on the last set\'s Log logs it and leaves the workout open', (tester) async {
+      await FakeClock().run(() async {
+        final s = await pumpSession(tester);
+        for (var n = 1; n <= 2; n++) {
+          await tester.tap(find.text('Log set $n'));
+          await tester.pump();
+          s.rest.skip();
+          await tester.pump();
+        }
+        await tester.tap(find.text('Log set 3'));
+        await tester.pump();
+        await tester.tap(find.byType(LogSetButton));
+        await tester.pumpAndSettle();
+        expect(find.byType(ActiveSessionScreen), findsOneWidget);
+        expect(find.text('Finish workout'), findsOneWidget);
+        expect(s.controller.exercises.single.sets, hasLength(3));
+      });
+    });
 
-    // One Finish (owner, 12 Oct): the dock's Log has become it, not "Log set 4".
-    expect(find.descendant(of: workoutDone, matching: find.text('Finish')), findsNothing);
-    expect(find.text('Log set 4'), findsNothing);
-    await tester.tap(find.text('Finish workout'));
-    await tester.pumpAndSettle();
-    expect(find.text('Finish workout?'), findsOneWidget, reason: "the header's Finish");
+    testWidgets("the header's Finish still asks, every set in or not", (tester) async {
+      await FakeClock().run(() async {
+        await allLogged(tester);
+        await tester.pump(ActiveSessionScreen.dockFinishGuard);
+        await tester.tap(find.text('Finish'));
+        await tester.pumpAndSettle();
+        expect(find.text('Finish workout?'), findsOneWidget);
+      });
+    });
+
+    testWidgets('with a screen reader it still asks', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(accessibleNavigation: true);
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      await FakeClock().run(() async {
+        await allLogged(tester);
+        await tester.pump(ActiveSessionScreen.dockFinishGuard);
+        await tester.tap(find.text('Finish workout'));
+        await tester.pumpAndSettle();
+        expect(find.text('Finish workout?'), findsOneWidget);
+      });
+    });
   });
 
   testWidgets('overtime: green "Go · set 2" counting up with Done; the next set or five minutes clear it',
