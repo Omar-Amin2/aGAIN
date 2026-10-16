@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app.dart';
 import 'package:workout_tracker/app_routes.dart';
+import 'package:workout_tracker/data/starter_programs.dart';
 import 'package:workout_tracker/db/demo_seeder.dart';
 import 'package:workout_tracker/screens/account_screen.dart';
 import 'package:workout_tracker/screens/backup_screen.dart';
@@ -11,6 +12,7 @@ import 'package:workout_tracker/screens/data_settings.dart';
 import 'package:workout_tracker/screens/exercise_library_screen.dart';
 import 'package:workout_tracker/screens/exercise_library_view.dart';
 import 'package:workout_tracker/screens/free_promise_screen.dart';
+import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/import/workout_import_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
@@ -18,8 +20,11 @@ import 'package:workout_tracker/screens/recently_deleted_screen.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
+import 'package:workout_tracker/services/program_installer.dart';
 import 'package:workout_tracker/state/rest_store.dart';
+import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/exercise_details_sheet.dart';
+import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/history_calendar.dart';
 import 'package:workout_tracker/widgets/settings_button.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
@@ -252,5 +257,20 @@ void main() {
     final welcome = tester.state<ScrollableState>(find.byType(Scrollable).first);
     welcome.position.jumpTo(welcome.position.maxScrollExtent);
     await tester.pumpAndSettle();
+  }, variant: platforms);
+
+  testWidgets("at 200% Up next's Start is on screen with no scroll, on a 390 × 844 phone (F16)",
+      (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final app = await pumpApp(tester, librarySeed: bundledLibrary, prefs: {'training.level': 'beginner'});
+    await ProgramInstaller(routines: app.routines, findExercise: app.library.find)
+        .install(StarterPrograms.starterFullBody, WeightUnit.kg);
+    await tester.pumpAndSettle();
+    Finder onHome(Finder f) => find.descendant(of: find.byType(HomeScreen), matching: f);
+    expect(onHome(find.text('Starter Full Body · workout 1 of 2')), findsOneWidget, reason: 'its program line too');
+    final start = tester.getRect(onHome(find.text('Start workout')));
+    expect(start.bottom, lessThan(tester.getRect(find.byType(GlassNavBar)).top));
+    expect(onHome(find.textContaining('Leg Press')), findsNothing, reason: 'no exercise list at large text');
   }, variant: platforms);
 }

@@ -33,8 +33,9 @@ enum AppTab {
 
 /// Tab container: floating glass tab bar on phones, a glass
 /// [NavigationRail] from 600 dp. Settings is a gear ([SettingsButton]) on
-/// Home and the rail; the Routines tab gets a floating "New …" button on
-/// Android.
+/// Home's header on a phone and at the foot of the rail on a tablet (only
+/// there, so a tablet's Home has one gear); the Routines tab gets a
+/// floating "New …" button on Android.
 ///
 /// A workout open but not on screen (minimised, or left open when the app
 /// was closed) has the workout-in-progress bar ([WorkoutInProgressBar],

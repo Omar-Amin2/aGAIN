@@ -5,7 +5,10 @@ import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/state/up_next_pick.dart';
+import 'package:workout_tracker/widgets/glass_nav_bar.dart';
+import 'package:workout_tracker/widgets/settings_button.dart';
 
 import '../support/harness.dart';
 import '../support/workouts.dart';
@@ -157,5 +160,65 @@ void main() {
     final shell = tester.widget<IndexedStack>(
         find.descendant(of: find.byType(MainShell), matching: find.byType(IndexedStack)));
     expect(shell.index, AppTab.history.index);
+  });
+
+  testWidgets('the Change sheet marks what Up next would be; picking it again drops the pick (F20)',
+      (tester) async {
+    final app = await pumpApp(tester);
+    final [push, pull, legs] = await savePushPullLegs(app);
+    await logFinished(app, push, ago: const Duration(days: 3));
+    await logFinished(app, pull, ago: const Duration(days: 1));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(TextButton, 'Change'));
+    await tester.pumpAndSettle();
+    // The lifter's own rotation, not a program: "in order".
+    expect(find.text('Next in order · Not done yet · 1 exercise'), findsOneWidget);
+    await tester.tap(find.widgetWithText(RadioListTile<String>, 'Push'));
+    await tester.pumpAndSettle();
+    expect(upNext('Push'), findsOneWidget);
+    expect(app.prefs.getString(UpNextPickStore.key), isNotNull);
+
+    // The pick is selected, and Legs still says it is the rotation's.
+    await tester.tap(find.widgetWithText(TextButton, 'Change'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<RadioGroup<String>>(find.byType(RadioGroup<String>)).groupValue, push.id);
+    expect(find.text('Next in order · Not done yet · 1 exercise'), findsOneWidget);
+    await tester.tap(find.widgetWithText(RadioListTile<String>, 'Legs'));
+    await tester.pumpAndSettle();
+    expect(upNext(legs.name), findsOneWidget);
+    expect(app.prefs.getString(UpNextPickStore.key), isNull, reason: 'back to the rotation, no pick');
+  });
+
+  testWidgets('a tap on the Up next card opens its routine; only Start starts (F23)', (tester) async {
+    final app = await pumpApp(tester);
+    final [push, pull, _] = await savePushPullLegs(app);
+    await logFinished(app, push, ago: const Duration(days: 3));
+    await logFinished(app, pull, ago: const Duration(days: 1));
+    await tester.pumpAndSettle();
+
+    await tester.tap(upNext('Legs'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<RoutineBuilderScreen>(find.byType(RoutineBuilderScreen)).routine?.id, 'legs');
+    expect(find.byType(ActiveSessionScreen), findsNothing, reason: 'a tap on the card never starts');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Start workout'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RoutineBuilderScreen), findsNothing);
+    expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller.session.routineId,
+        'legs');
+  });
+
+  testWidgets("a tablet's Home has one gear, the rail's; Recent activity says nothing of \"above\" (F283, F284)",
+      (tester) async {
+    final app = await pumpApp(tester, size: const Size(1180, 820));
+    await savePushPullLegs(app);
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsButton), findsOneWidget);
+    expect(find.descendant(of: find.byType(GlassNavRail), matching: find.byType(SettingsButton)), findsOneWidget);
+    // Beside Up next, not under it: the wording doesn't say where.
+    expect(find.text('No workouts logged yet. Finished workouts show up here.'), findsOneWidget);
   });
 }

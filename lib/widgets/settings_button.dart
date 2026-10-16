@@ -5,10 +5,11 @@ import '../l10n/l10n.dart';
 import 'adaptive.dart';
 import 'buttons.dart';
 
-/// The gear that opens Settings, on Home's header and at the foot of the
-/// tablet rail (owner, 13 Oct: in place of the side menu, whose other
-/// places moved where they belong: Measures and Progress photos to Trends,
-/// Exercises to Routines, the guides and About to Settings › Help).
+/// The gear that opens Settings, on Home's header on a phone and at the
+/// foot of the tablet rail (owner, 13 Oct: in place of the side menu, whose
+/// other places moved where they belong: Measures and Progress photos to
+/// Trends, Exercises to Routines, the guides and About to Settings › Help).
+/// One gear on a screen: beside the rail, Home's header has none.
 class SettingsButton extends StatelessWidget {
   const SettingsButton({super.key});
 
