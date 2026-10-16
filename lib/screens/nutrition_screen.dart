@@ -17,9 +17,11 @@ import '../theme/app_theme.dart';
 import '../theme/layout.dart';
 import '../utils/units.dart';
 import '../utils/validators.dart';
+import '../widgets/adaptive.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
+import '../widgets/undo_snack.dart';
 import '../l10n/l10n.dart';
 
 /// Opens Nutrition targets ([AppRoutes.nutrition]). With [onboarding] it is
@@ -70,6 +72,12 @@ class _NutritionScreenState extends State<NutritionScreen> {
   final _calories = TextEditingController();
   final _protein = TextEditingController();
 
+  /// Where Save scrolls when an answer is missing ([_firstProblem]).
+  final _sexKey = GlobalKey();
+  final _yearKey = GlobalKey();
+  final _heightKey = GlobalKey();
+  final _weightKey = GlobalKey();
+
   NutritionSex? _sex;
   late ActivityLevel _activity;
   late NutritionGoal _goal;
@@ -80,6 +88,10 @@ class _NutritionScreenState extends State<NutritionScreen> {
   double? _weightShownKg;
   bool _loaded = false;
   bool _saving = false;
+
+  /// Once a Save failed: the Sex chips say so while none is picked, and
+  /// each field's error goes as it is fixed.
+  bool _tried = false;
 
   @override
   void initState() {
@@ -166,6 +178,15 @@ class _NutritionScreenState extends State<NutritionScreen> {
     return null;
   }
 
+  String? _heightError(String? v) =>
+      _rangeError(v, NutritionCalculator.minHeightCm, NutritionCalculator.maxHeightCm);
+
+  String? _weightError(String? v, WeightUnit unit) => _rangeError(
+        v,
+        unit.fromKg(NutritionCalculator.minWeightKg).roundToDouble(),
+        unit.fromKg(NutritionCalculator.maxWeightKg).roundToDouble(),
+      );
+
   String? _rangeError(String? v, double min, double max) {
     final n = Validators.parseDouble(v ?? '');
     if (n == null) return tr('Enter a number');
@@ -179,15 +200,55 @@ class _NutritionScreenState extends State<NutritionScreen> {
     return Validators.wholeNumber(t, min: min, max: max);
   }
 
+  /// The first answer Save can't take, top to bottom: where it is and what
+  /// the snackbar says. One fixed sentence each, never one built from parts:
+  /// Arabic orders and joins them differently. Null when only the hand-set
+  /// calories or protein are off, which sit just above the button.
+  (GlobalKey, String)? _firstProblem(WeightUnit unit) {
+    if (_sex == null) return (_sexKey, tr('Pick male or female: the estimate differs by it.'));
+    if (_ageError(_birthYear.text) != null) {
+      return (_yearKey, _birthYear.text.trim().isEmpty ? tr('Add your birth year.') : tr('Check your birth year.'));
+    }
+    if (_heightError(_height.text) != null) {
+      return (_heightKey, _height.text.trim().isEmpty ? tr('Add your height.') : tr('Check your height.'));
+    }
+    if (_weightError(_weight.text, unit) != null) {
+      return (_weightKey, _weight.text.trim().isEmpty ? tr('Add your weight.') : tr('Check your weight.'));
+    }
+    return null;
+  }
+
+  /// Scrolls [key]'s answer into view, as the routine builder's Save does
+  /// (decisions.md, ux.md: name the problem, then show it), at once under
+  /// reduced motion. Focus stays put: the number pad (and iOS's bar over
+  /// it) would cover the other errors and the snackbar.
+  void _reveal(GlobalKey key) {
+    final target = key.currentContext;
+    if (target == null) return;
+    Scrollable.ensureVisible(
+      target,
+      alignment: 0.1,
+      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
+  }
+
   Future<void> _save() async {
     FocusScope.of(context).unfocus();
-    if (_sex == null) {
-      showSnack(context, tr('Pick male or female: the estimate differs by it.'));
+    final unit = context.read<SettingsController>().unit;
+    // Every error shows at once, not one per press; the first is named and
+    // scrolled to, since the fields sit a screen above the button.
+    final fieldsOk = _form.currentState!.validate();
+    if (_sex == null || !fieldsOk) {
+      setState(() => _tried = true);
+      final problem = _firstProblem(unit);
+      if (problem != null) {
+        showSnack(context, problem.$2);
+        _reveal(problem.$1);
+      }
       return;
     }
-    if (!_form.currentState!.validate()) return;
     setState(() => _saving = true);
-    final unit = context.read<SettingsController>().unit;
     final nutrition = context.read<NutritionProfile>();
     final body = context.read<BodyStore>();
     final profiles = context.read<ProfileRepository>();
@@ -227,10 +288,41 @@ class _NutritionScreenState extends State<NutritionScreen> {
     if (mounted) Navigator.of(context).pop();
   }
 
+  /// "Turn off targets", with the app's Undo (UX round 1: "an undo for
+  /// removing anything"), which puts every answer back as it was.
   Future<void> _turnOff() async {
-    await context.read<NutritionProfile>().clear();
+    final nutrition = context.read<NutritionProfile>();
+    // A second tap while the first runs would snapshot nothing and pop twice.
+    if (_saving || !nutrition.isSetUp) return;
+    setState(() => _saving = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final (sex, year, activity, goal, calories, protein) = (
+      nutrition.sex!,
+      nutrition.birthYear!,
+      nutrition.activity,
+      nutrition.goal,
+      nutrition.customCalories,
+      nutrition.customProteinG,
+    );
+    await nutrition.clear();
     if (!mounted) return;
-    showSnack(context, tr('Nutrition targets turned off.'));
+    showUndoSnack(
+      messenger,
+      tr('Nutrition targets turned off.'),
+      undo: () async {
+        // Targets set up since win.
+        if (nutrition.isSetUp) return;
+        await nutrition.save(
+          sex: sex,
+          birthYear: year,
+          activity: activity,
+          goal: goal,
+          customCalories: calories,
+          customProteinG: protein,
+        );
+      },
+      failed: tr('Couldn\'t save your targets. Try again.'),
+    );
     Navigator.of(context).pop();
   }
 
@@ -255,6 +347,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
         ),
         body: Form(
           key: _form,
+          autovalidateMode: _tried ? AutovalidateMode.onUserInteraction : AutovalidateMode.disabled,
           // Not a lazy list: every field stays built, so Save validates them
           // all, scrolled off or not.
           child: SingleChildScrollView(
@@ -290,16 +383,28 @@ class _NutritionScreenState extends State<NutritionScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(tr('Sex'), style: const TextStyle(fontWeight: FontWeight.w600)),
-                      const SizedBox(height: AppSpacing.xs),
-                      _Choices<NutritionSex>(
-                        values: NutritionSex.values,
-                        selected: _sex,
-                        label: (s) => tr(s.label),
-                        onSelected: (s) => setState(() => _sex = s),
+                      Column(
+                        key: _sexKey,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(tr('Sex'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                          const SizedBox(height: AppSpacing.xs),
+                          _Choices<NutritionSex>(
+                            values: NutritionSex.values,
+                            selected: _sex,
+                            label: (s) => tr(s.label),
+                            onSelected: (s) => setState(() => _sex = s),
+                          ),
+                          // Chips show no error of their own.
+                          if (_tried && _sex == null) ...[
+                            const SizedBox(height: AppSpacing.xs),
+                            InlineError(tr('Pick one')),
+                          ],
+                        ],
                       ),
                       const SizedBox(height: AppSpacing.md),
                       TextFormField(
+                        key: _yearKey,
                         controller: _birthYear,
                         keyboardType: TextInputType.number,
                         inputFormatters: digits,
@@ -309,16 +414,17 @@ class _NutritionScreenState extends State<NutritionScreen> {
                       ),
                       const SizedBox(height: AppSpacing.md),
                       TextFormField(
+                        key: _heightKey,
                         controller: _height,
                         enabled: _loaded,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         inputFormatters: decimal,
                         decoration: InputDecoration(labelText: tr('Height (cm)')),
-                        validator: (v) =>
-                            _rangeError(v, NutritionCalculator.minHeightCm, NutritionCalculator.maxHeightCm),
+                        validator: _heightError,
                       ),
                       const SizedBox(height: AppSpacing.md),
                       TextFormField(
+                        key: _weightKey,
                         controller: _weight,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         inputFormatters: decimal,
@@ -326,11 +432,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
                           labelText: tr('Body weight ({0})', [unit.label]),
                           helperText: tr('A new weight is logged in Measures too.'),
                         ),
-                        validator: (v) => _rangeError(
-                          v,
-                          unit.fromKg(NutritionCalculator.minWeightKg).roundToDouble(),
-                          unit.fromKg(NutritionCalculator.maxWeightKg).roundToDouble(),
-                        ),
+                        validator: (v) => _weightError(v, unit),
                       ),
                       if (bodyFat != null) ...[
                         const SizedBox(height: AppSpacing.sm),
@@ -410,8 +512,13 @@ class _NutritionScreenState extends State<NutritionScreen> {
                   loading: _saving,
                   onPressed: _save,
                 ),
-                if (setUp && !widget.onboarding) ...[
+                // Onboarding's way past a step the lifter doesn't want, beside
+                // the header's Skip (every page has one there).
+                if (widget.onboarding) ...[
                   const SizedBox(height: AppSpacing.sm),
+                  Center(child: AdaptiveTextButton(label: tr('Skip for now'), onPressed: _saving ? null : _skip)),
+                ] else if (setUp) ...[
+                  const SizedBox(height: AppSpacing.lg),
                   Center(
                     child: TextButton(onPressed: _saving ? null : _turnOff, child: Text(tr('Turn off targets'))),
                   ),

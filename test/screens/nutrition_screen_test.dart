@@ -88,6 +88,30 @@ void main() {
     expect(app.settings.nutrition.isSetUp, isFalse);
   });
 
+  testWidgets("Turn off targets has the app's Undo, which puts every answer back", (tester) async {
+    final app = await pumpApp(tester);
+    await ProfileRepository(app.db.db).save(const UserProfile(heightCm: 170));
+    await app.settings.nutrition.save(
+      sex: NutritionSex.female,
+      birthYear: 1990,
+      activity: ActivityLevel.light,
+      goal: NutritionGoal.gain,
+      customCalories: 2300,
+      customProteinG: 140,
+    );
+    unawaited(_nav(tester).pushNamed(AppRoutes.nutrition));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('Turn off targets'));
+    expect(find.byType(NutritionScreen), findsNothing);
+    final n = app.settings.nutrition;
+    expect(n.isSetUp, isFalse);
+    expect(find.text('Nutrition targets turned off.'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect((n.isSetUp, n.sex, n.birthYear, n.activity, n.goal, n.customCalories, n.customProteinG),
+        (true, NutritionSex.female, 1990, ActivityLevel.light, NutritionGoal.gain, 2300, 140));
+  });
+
   testWidgets('says what is missing instead of saving', (tester) async {
     final app = await pumpApp(tester);
     unawaited(_nav(tester).pushNamed(AppRoutes.nutrition));
@@ -99,8 +123,38 @@ void main() {
     await tester.enterText(_field('Birth year'), '${DateTime(2026).year - 10}');
     await _tap(tester, find.text('Save targets'));
     expect(find.text('Targets are for 16 and older'), findsOneWidget);
+    expect(find.text('Check your birth year.'), findsOneWidget);
     expect(find.byType(NutritionScreen), findsOneWidget);
     expect(app.settings.nutrition.isSetUp, isFalse);
+  });
+
+  testWidgets('a failed Save shows every error at once and scrolls to the first', (tester) async {
+    await pumpApp(tester, size: const Size(360, 640));
+    unawaited(_nav(tester).pushNamed(AppRoutes.nutrition));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('Save targets'));
+    expect(find.text('Pick male or female: the estimate differs by it.'), findsOneWidget);
+    expect(find.text('Pick one'), findsOneWidget, reason: 'under the chips, which show no error');
+    expect(find.text('Enter a year, like 1995'), findsOneWidget, reason: 'the fields too, in the same press');
+    expect(find.text('Enter a number'), findsNWidgets(2));
+    ScaffoldMessenger.of(tester.element(find.byType(NutritionScreen))).removeCurrentSnackBar();
+
+    await _tap(tester, find.widgetWithText(ChoiceChip, 'Male'));
+    expect(find.text('Pick one'), findsNothing);
+    await _tap(tester, find.text('Save targets'));
+    expect(find.text('Add your birth year.'), findsOneWidget);
+    // Scrolled back up to it, below the app bar and above the fold.
+    final field = tester.getRect(_field('Birth year'));
+    final view = tester.getRect(find.byType(Scrollable).first);
+    expect(field.top, greaterThanOrEqualTo(view.top));
+    expect(field.bottom, lessThanOrEqualTo(view.bottom));
+    expect(FocusManager.instance.primaryFocus?.context?.widget, isNot(isA<EditableText>()),
+        reason: 'no keyboard over the other errors');
+
+    // Fixed as it is typed, once a Save has failed.
+    await tester.enterText(_field('Birth year'), '1990');
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a year, like 1995'), findsNothing);
   });
 
   testWidgets('onboarding offers it once, last; Skip finishes onboarding', (tester) async {
@@ -128,6 +182,41 @@ void main() {
     await tester.ensureVisible(find.text('Continue'));
 
     await tap(find.text('Skip'));
+    expect(find.byType(NutritionScreen), findsNothing);
+    expect(find.byType(MainShell), findsOneWidget);
+    expect(app.training.isOnboarded, isTrue);
+    expect(app.settings.nutrition.offered, isTrue);
+    expect(app.settings.nutrition.isSetUp, isFalse);
+  });
+
+  testWidgets('onboarding: Skip for now, under Continue, finishes it too', (tester) async {
+    final app = await pumpApp(
+      tester,
+      onboarded: false,
+      librarySeed: bundledLibrary,
+      prefs: {NutritionProfile.offeredKey: false},
+    );
+    Future<void> tap(Finder f) async {
+      await tester.ensureVisible(f);
+      await tester.pumpAndSettle();
+      await tester.tap(f);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.text('Start training'));
+    await tap(find.text("I've got the basics"));
+    await tap(find.text('4'));
+    await tap(find.text('Full gym'));
+    await tap(find.text("I'll start at the gym"));
+    expect(find.byType(NutritionScreen), findsOneWidget);
+    expect(find.text('Turn off targets'), findsNothing);
+    await tester.ensureVisible(find.text('Skip for now'));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.text('Skip for now')).top, greaterThan(tester.getRect(find.text('Continue')).bottom),
+        reason: 'under the main button');
+
+    await tap(find.text('Skip for now'));
     expect(find.byType(NutritionScreen), findsNothing);
     expect(find.byType(MainShell), findsOneWidget);
     expect(app.training.isOnboarded, isTrue);

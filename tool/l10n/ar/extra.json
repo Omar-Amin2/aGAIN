@@ -523,5 +523,13 @@
   "{0} apart": "الفارق بينهما {0}",
   ", the same day": "، في اليوم نفسه",
   ", file missing": "، الملف مفقود",
-  "Delete {0}": "حذف {0}"
+  "Delete {0}": "حذف {0}",
+  "Add your birth year.": "أضف سنة ميلادك.",
+  "Check your birth year.": "راجع سنة ميلادك.",
+  "Add your height.": "أضف طولك.",
+  "Check your height.": "راجع طولك.",
+  "Add your weight.": "أضف وزنك.",
+  "Check your weight.": "راجع وزنك.",
+  "Pick one": "اختر واحدًا",
+  "Skip for now": "تخطَّ الآن"
 }
