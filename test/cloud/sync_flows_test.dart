@@ -292,4 +292,63 @@ void main() {
     expect(find.byType(AccountScreen), findsOneWidget);
     expect(find.textContaining('changes waiting, will back up when online'), findsOneWidget);
   });
+
+  testWidgets("a lost sign-in: Settings' hub says so at once, Home's icon after a day", (tester) async {
+    final app = await pumpApp(tester, seed: _seedFinished);
+    await signIn(tester, app);
+    app.auth.expireSession();
+    await tester.pumpAndSettle();
+    expect(app.sync.status, BackupStatus.needsSignIn);
+    expect(find.byIcon(Icons.cloud_off_rounded), findsNothing, reason: 'not on Home at once');
+
+    // The hub's Account row, without opening the group.
+    await openSettings(tester);
+    expect(find.text('Sign in again to resume backup'), findsOneWidget);
+    expect(find.byIcon(Icons.error_outline_rounded), findsOneWidget);
+    await leaveSettings(tester);
+
+    await tester.pump(const Duration(hours: 23));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.cloud_off_rounded), findsNothing);
+    await tester.pump(const Duration(hours: 1, minutes: 15));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Backup paused: sign in again'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.cloud_off_rounded));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountScreen), findsOneWidget);
+    expect(find.text('Sign in again to resume backup'), findsOneWidget);
+  });
+
+  testWidgets('"Not now" on the merge-or-erase choice: the hub says backup is paused, Home after a day',
+      (tester) async {
+    final app = await pumpApp(tester, seed: _seedFinished);
+    await app.syncEngine.attach('someone-else');
+    await signIn(tester, app);
+    await openAccount(tester);
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await leaveSettings(tester);
+    expect(find.byIcon(Icons.cloud_off_rounded), findsNothing, reason: 'the lifter chose to wait');
+
+    const paused = "Backup paused: choose what happens to this phone's workouts";
+    await openSettings(tester);
+    expect(find.text(paused), findsOneWidget);
+    await leaveSettings(tester);
+    await tester.pump(const Duration(hours: 24, minutes: 15));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip(paused), findsOneWidget);
+
+    // Merging ends it everywhere.
+    await tester.tap(find.byIcon(Icons.cloud_off_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Merge them into $syncEmail'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.cloud_off_rounded), findsNothing);
+    await openSettings(tester);
+    expect(find.text(paused), findsNothing);
+  });
 }

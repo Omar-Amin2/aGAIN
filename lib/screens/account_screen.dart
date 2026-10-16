@@ -202,7 +202,8 @@ class _SignedOutViewState extends State<_SignedOutView> {
   final _password = TextEditingController();
   final _passwordFocus = FocusNode();
 
-  var _mode = _EmailMode.create;
+  /// Sign in after a lost sign-in: the app knows there is an account.
+  late var _mode = widget.reauth ? _EmailMode.signIn : _EmailMode.create;
   var _obscure = true;
   var _errorSpot = _ErrorSpot.email;
   late bool _agreed;
@@ -215,7 +216,13 @@ class _SignedOutViewState extends State<_SignedOutView> {
   @override
   void initState() {
     super.initState();
-    _followConsent(context.read<AccountController>());
+    final account = context.read<AccountController>();
+    _followConsent(account);
+    // A password account's email, filled in; never a Google or Apple one's
+    // (Apple's "Hide my email" is an address the lifter never typed).
+    if (widget.reauth && account.accountProviders.contains(SignInProvider.password)) {
+      _email.text = account.accountEmail ?? '';
+    }
   }
 
   /// The tick shows the consent on file. When that changes under the form
@@ -309,7 +316,19 @@ class _SignedOutViewState extends State<_SignedOutView> {
             name: _name.text,
           )
         : await account.signInWithEmail(email: _email.text, password: _password.text);
-    if (!ok) return;
+    if (!ok) {
+      if (mounted && _creating && account.errorCode == AuthErrorCode.emailInUse) {
+        // A returning lifter: Sign in, keeping the email and the password
+        // they typed, so one tap finishes. Not through _setMode, which
+        // would clear the message saying so.
+        setState(() {
+          _mode = _EmailMode.signIn;
+          _errorSpot = _ErrorSpot.email;
+        });
+        _passwordFocus.requestFocus();
+      }
+      return;
+    }
     TextInput.finishAutofillContext();
     _snack(
       messenger,
@@ -335,7 +354,11 @@ class _SignedOutViewState extends State<_SignedOutView> {
 
   void _setMode(_EmailMode mode) {
     context.read<AccountController>().clearError();
-    setState(() => _mode = mode);
+    setState(() {
+      _mode = mode;
+      // Signing in needs no tick.
+      if (mode == _EmailMode.signIn) _consentError = false;
+    });
   }
 
   Future<void> _useWithoutAccount() async {
@@ -370,7 +393,10 @@ class _SignedOutViewState extends State<_SignedOutView> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (widget.reauth)
-                _ReauthBanner(onUseWithoutAccount: busy ? null : _useWithoutAccount)
+                _ReauthBanner(
+                  ways: account.accountProviders,
+                  onUseWithoutAccount: busy ? null : _useWithoutAccount,
+                )
               else
                 const _Intro(),
               SectionLabel(tr('Your data')),
@@ -400,6 +426,17 @@ class _SignedOutViewState extends State<_SignedOutView> {
                   style: TextStyle(color: p.textSecondary, fontSize: 13, height: 1.35),
                 ),
               ],
+              // The way out of Create account a tap away, right under the
+              // tick's error: a returning lifter needs no tick to sign in.
+              if (_creating)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: busy ? null : () => _setMode(_EmailMode.signIn),
+                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                    child: Text(tr('Sign in instead')),
+                  ),
+                ),
               const SizedBox(height: AppSpacing.xl),
               // Apple first where it is offered: App Store guideline 4.8 and
               // Apple's design rules want it at least as prominent as Google.
@@ -538,8 +575,10 @@ class _SignedOutViewState extends State<_SignedOutView> {
 /// "Sign in again to resume backup" (money.md §3.3): the sign-in ended
 /// without the user signing out. Nothing is lost; backup waits.
 class _ReauthBanner extends StatelessWidget {
-  const _ReauthBanner({required this.onUseWithoutAccount});
+  const _ReauthBanner({required this.ways, required this.onUseWithoutAccount});
 
+  /// How the lifter signed in to that account, to say so.
+  final Set<SignInProvider> ways;
   final VoidCallback? onUseWithoutAccount;
 
   @override
@@ -568,6 +607,10 @@ class _ReauthBanner extends StatelessWidget {
                         tr('Your sign-in ended, so backup is paused. Your workouts are safe on this phone and will back up once you sign in.'),
                         style: TextStyle(color: p.textSecondary, height: 1.35),
                       ),
+                      if (_waysLine(ways) case final line?) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(line, style: TextStyle(color: p.textPrimary, height: 1.35)),
+                      ],
                     ],
                   ),
                 ),
@@ -1293,6 +1336,17 @@ class _ConsentNeeded extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "You signed in with Google.", for a lost sign-in; null when the phone
+/// doesn't know how.
+String? _waysLine(Set<SignInProvider> ways) {
+  final names = [
+    if (ways.contains(SignInProvider.password)) tr('email'),
+    if (ways.contains(SignInProvider.google)) tr('Google'),
+    if (ways.contains(SignInProvider.apple)) tr('Apple'),
+  ];
+  return names.isEmpty ? null : tr('You signed in with {0}.', [listAnd(names)]);
 }
 
 /// "Signed in with Google", "Signed in with email and Apple", …

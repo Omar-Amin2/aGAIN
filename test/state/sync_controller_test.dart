@@ -229,7 +229,72 @@ void main() {
       expect(phone.account.status, AccountStatus.needsReauth);
       expect(phone.sync.status, BackupStatus.needsSignIn);
       expect(syncStatusLine(phone.sync), 'Backup paused: sign in again');
+      expect(syncAttentionLine(phone.sync), 'Sign in again to resume backup');
       expect(await phone.engine.boundAccount(), isNotNull, reason: 'nothing is let go of meanwhile');
+    });
+  });
+
+  testWidgets('a lost sign-in waits for the lifter: on Home after a day, across a relaunch', (tester) async {
+    remote = testRemote();
+    final phone = await SyncPhone.open('A', remote: remote, prefs: prefs);
+    try {
+      await phone.signIn(tester);
+      await settle(tester);
+      expect(phone.sync.needsAttention, isFalse);
+      phone.auth.expireSession();
+      await settle(tester);
+      expect(phone.sync.needsAttention, isTrue);
+      expect(phone.sync.showsTrouble, isFalse, reason: 'backup is off, so it never counts as failing');
+      expect(phone.sync.showsPaused, isFalse, reason: 'not at once');
+      expect(prefs.getInt(SyncController.kPausedSince), isNotNull);
+    } finally {
+      await phone.close();
+    }
+    await tester.pump(const Duration(hours: 23));
+    // The app opens again: the account is starting, then still signed out.
+    final again = await SyncPhone.open('A', remote: remote, prefs: prefs);
+    try {
+      await settle(tester);
+      expect(again.account.status, AccountStatus.needsReauth);
+      expect(again.sync.showsPaused, isFalse);
+      await tester.pump(const Duration(hours: 1, minutes: 10));
+      await settle(tester);
+      expect(again.sync.showsPaused, isTrue, reason: 'the day counts from the first launch that saw it');
+
+      await again.signIn(tester);
+      await settle(tester);
+      expect(again.sync.needsAttention, isFalse);
+      expect(again.sync.showsPaused, isFalse);
+      expect(prefs.getInt(SyncController.kPausedSince), isNull);
+    } finally {
+      await again.close();
+    }
+  });
+
+  testWidgets('a newer consent text waits for the lifter, once the account has been asked', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'consent.version': 1,
+      'consent.cloudAt': clock.now().millisecondsSinceEpoch,
+    });
+    prefs = await SharedPreferences.getInstance();
+    await withPhone(tester, (phone) async {
+      await settle(tester); // the account's first event: signed out
+      expect(await drive(tester, phone.account.signInWithEmail(email: syncEmail, password: syncPassword)), isTrue);
+      await settle(tester);
+      expect(phone.account.consentOutdated, isTrue);
+      expect(phone.sync.status, BackupStatus.off);
+      expect(phone.sync.needsAttention, isTrue);
+      expect(syncAttentionLine(phone.sync), 'Backup paused: review what it covers');
+      expect(phone.sync.showsPaused, isFalse);
+      await tester.pump(const Duration(hours: 24, minutes: 5));
+      await settle(tester);
+      expect(phone.sync.showsPaused, isTrue);
+
+      await phone.account.recordConsent(bodyData: false);
+      await settle(tester);
+      expect(phone.sync.needsAttention, isFalse);
+      expect(phone.sync.pausedSince, isNull);
+      expect(phone.sync.showsPaused, isFalse);
     });
   });
 

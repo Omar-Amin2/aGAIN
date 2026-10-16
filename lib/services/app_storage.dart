@@ -232,8 +232,8 @@ abstract final class AppStorage {
   /// included. The rest's alarm, outside the preferences, is `main`'s
   /// `RestStore.eraseStep`.
   static const keptPreferences = {
-    'account.': 'AccountController: the account this phone backs up to, and a cloud erase '
-        'the lifter asked for that has not finished',
+    'account.': 'AccountController: the account this phone backs up to (its id, email and ways '
+        'in), and a cloud erase the lifter asked for that has not finished',
     'consent.': 'CloudConsentStore: the agreement of the account, which stays signed in',
     'pro.': 'EntitlementCache: the purchase and the once-only preview, which live with the '
         'store',

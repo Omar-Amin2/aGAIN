@@ -497,6 +497,62 @@ void main() {
     expect(find.text('Free, and optional'), findsOneWidget);
   });
 
+  testWidgets('a lost sign-in of a password account opens on Sign in, its email filled in', (tester) async {
+    auth
+      ..addAccount(email: 'sam@example.com', password: 'secret123', emailVerified: true)
+      ..signInAs('sam@example.com');
+    final account = await open(tester, consent: true);
+    auth.expireSession();
+    await tester.pumpAndSettle();
+    expect(account.status, AccountStatus.needsReauth);
+    expect(find.text('You signed in with email.'), findsOneWidget);
+    expect(field('Name (optional)'), findsNothing, reason: 'Sign in, not Create account');
+    expect(tester.widget<TextFormField>(field('Email')).controller!.text, 'sam@example.com');
+    expect(find.text('Forgot password?'), findsOneWidget);
+
+    await tester.enterText(field('Password'), 'secret123');
+    await tapVisible(tester, primary);
+    expect(account.status, AccountStatus.signedIn);
+  });
+
+  testWidgets('a lost Google sign-in says so and fills in no email', (tester) async {
+    auth.googleEmail = 'lee@gmail.com';
+    final account = await open(tester, consent: true);
+    await tapVisible(tester, find.text('Continue with Google'));
+    expect(account.status, AccountStatus.signedIn);
+    auth.expireSession();
+    await tester.pumpAndSettle();
+    expect(find.text('You signed in with Google.'), findsOneWidget);
+    expect(tester.widget<TextFormField>(field('Email')).controller!.text, isEmpty);
+  });
+
+  testWidgets('Create account for an email that has one: Sign in, the email and password kept', (tester) async {
+    auth.addAccount(email: 'sam@example.com', password: 'secret123');
+    final account = await open(tester);
+    await tester.enterText(field('Email'), 'sam@example.com');
+    await tester.enterText(field('Password'), 'secret123');
+    await agree(tester);
+    await tapVisible(tester, primary);
+    expect(find.text(AccountController.messageFor(AuthErrorCode.emailInUse)!), findsOneWidget);
+    expect(field('Name (optional)'), findsNothing, reason: 'now in sign-in mode');
+    expect(tester.widget<TextFormField>(field('Email')).controller!.text, 'sam@example.com');
+
+    await tapVisible(tester, primary);
+    expect(account.status, AccountStatus.signedIn, reason: 'one tap on Sign in finishes');
+  });
+
+  testWidgets("'Sign in instead' is a tap from the tick's error, and needs no tick", (tester) async {
+    await open(tester);
+    await tester.enterText(field('Email'), 'sam@example.com');
+    await tester.enterText(field('Password'), 'secret123');
+    await tapVisible(tester, primary);
+    expect(find.text(AccountController.consentRequiredMessage), findsOneWidget);
+    await tapVisible(tester, find.text('Sign in instead'));
+    expect(field('Name (optional)'), findsNothing);
+    expect(find.text(AccountController.consentRequiredMessage), findsNothing);
+    expect(find.text('Sign in instead'), findsNothing);
+  });
+
   testWidgets('the screen speaks of the backup it runs, never of a later update', (tester) async {
     await open(tester);
     expect(find.textContaining('keeps your phones in sync'), findsOneWidget);
@@ -535,6 +591,15 @@ void main() {
     auth.googleEmail = 'a.really.long.address.for.testing@example.com';
     await tapVisible(tester, find.text('Continue with Google'));
     expect(find.text('Account'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, -2000));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    // A lost sign-in: the banner with how the lifter signed in.
+    auth.expireSession();
+    await tester.pumpAndSettle();
+    expect(find.text('You signed in with Google.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await tester.drag(find.byType(ListView), const Offset(0, -2000));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

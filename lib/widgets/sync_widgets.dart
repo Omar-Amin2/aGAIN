@@ -174,20 +174,48 @@ class _SyncFeedbackState extends State<SyncFeedback> {
   Widget build(BuildContext context) => widget.child;
 }
 
+/// What only the lifter can do to resume backup ([SyncController.needsAttention]),
+/// for Settings' hub row; null when nothing is asked of them.
+String? syncAttentionLine(SyncController sync) {
+  if (!sync.needsAttention) return null;
+  return switch (sync.status) {
+    BackupStatus.needsSignIn => tr('Sign in again to resume backup'),
+    BackupStatus.needsChoice => tr('Backup paused: choose what happens to this phone\'s workouts'),
+    // Signed in with an older agreement: status is `off` here, so not
+    // syncStatusLine's "Backup is off".
+    _ => tr('Backup paused: review what it covers'),
+  };
+}
+
 /// Home's small cloud-off icon: shown only once backup has failed for a day
-/// with changes waiting (money.md §3.7). Opens Back up & sync.
+/// with changes waiting, or has waited a day for the lifter (signed out by
+/// itself, the merge-or-erase choice, a newer consent text: money.md §3.7).
+/// Opens Back up & sync.
 class SyncTroubleButton extends StatelessWidget {
   const SyncTroubleButton({super.key});
 
+  /// The icon's tooltip, or null for no icon. One string per state, so the
+  /// button doesn't rebuild on every progress tick.
+  static String? _reason(SyncController sync) {
+    if (sync.showsPaused) {
+      return switch (sync.status) {
+        BackupStatus.needsSignIn => tr('Backup paused: sign in again'),
+        BackupStatus.needsChoice => syncStatusLine(sync),
+        _ => tr('Backup paused: review what it covers'),
+      };
+    }
+    return sync.showsTrouble ? tr('Backup hasn\'t worked for a day') : null;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final trouble = context.select<SyncController?, bool>((s) => s?.showsTrouble ?? false);
-    if (!trouble) return const SizedBox.shrink();
+    final reason = context.select<SyncController?, String?>((s) => s == null ? null : _reason(s));
+    if (reason == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(right: AppSpacing.sm),
       child: GlassIconButton(
         icon: Icons.cloud_off_rounded,
-        tooltip: tr('Backup hasn\'t worked for a day'),
+        tooltip: reason,
         color: context.palette.textSecondary,
         onPressed: () => AccountScreen.push(context),
       ),

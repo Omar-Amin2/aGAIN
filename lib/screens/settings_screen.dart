@@ -17,6 +17,7 @@ import '../services/prefill_policy.dart';
 import '../state/body_store.dart';
 import '../state/pro_controller.dart';
 import '../state/settings_controller.dart';
+import '../state/sync_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/layout.dart';
@@ -35,6 +36,7 @@ import '../widgets/health_settings.dart';
 import '../widgets/measurement_sheet.dart';
 import '../widgets/pro_gate.dart';
 import '../widgets/rest_timer_settings.dart';
+import '../widgets/sync_widgets.dart';
 import '../widgets/week_start_setting.dart';
 import 'body_screen.dart';
 import 'pro_screen.dart';
@@ -63,13 +65,21 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final name = context.select<SettingsController, String>((s) => s.displayName);
+    // Backup waiting for the lifter shows here, not only a level down
+    // (decisions.md: "Settings shows where the account stands"). A select,
+    // so sync's progress doesn't rebuild the hub.
+    final attention = context.select<SyncController?, String?>((s) => s == null ? null : syncAttentionLine(s));
     return SettingsPageScaffold(
       title: tr('Settings'),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.xxl),
         children: [
           for (final group in SettingsGroup.values) ...[
-            _GroupRow(group: group, detail: group == SettingsGroup.account && name.isNotEmpty ? name : null),
+            _GroupRow(
+              group: group,
+              detail: group != SettingsGroup.account ? null : attention ?? (name.isNotEmpty ? name : null),
+              warning: group == SettingsGroup.account && attention != null,
+            ),
             const SizedBox(height: AppSpacing.sm),
           ],
         ],
@@ -97,11 +107,14 @@ enum SettingsGroup {
 }
 
 class _GroupRow extends StatelessWidget {
-  const _GroupRow({required this.group, this.detail});
+  const _GroupRow({required this.group, this.detail, this.warning = false});
   final SettingsGroup group;
 
   /// In place of the summary (the lifter's name on Account).
   final String? detail;
+
+  /// [detail] is something to do (backup waits for the lifter): marked.
+  final bool warning;
 
   @override
   Widget build(BuildContext context) {
@@ -121,7 +134,20 @@ class _GroupRow extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(group.title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
-                  Text(detail ?? group.summary, style: context.secondaryText),
+                  if (warning)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1),
+                          child: Icon(Icons.error_outline_rounded, size: 16, color: p.warningText),
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                        Expanded(child: Text(detail ?? group.summary, style: context.secondaryText)),
+                      ],
+                    )
+                  else
+                    Text(detail ?? group.summary, style: context.secondaryText),
                 ],
               ),
             ),

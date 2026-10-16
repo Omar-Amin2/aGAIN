@@ -514,5 +514,9 @@
   "Your goal": "هدفك",
   "kcal": "سعر",
   "{0} g": "{0} جم",
-  "{0} · daily": "{0} · يوميًا"
+  "{0} · daily": "{0} · يوميًا",
+  "Backup paused: review what it covers": "النسخ الاحتياطي متوقف مؤقتًا: راجع ما يشمله",
+  "This email already has an account. Enter its password to sign in.": "لهذا البريد الإلكتروني حساب بالفعل. أدخل كلمة المرور لتسجيل الدخول.",
+  "Sign in instead": "سجّل الدخول بدلًا من ذلك",
+  "You signed in with {0}.": "سجّلت الدخول عبر {0}."
 }
