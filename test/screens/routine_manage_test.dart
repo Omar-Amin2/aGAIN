@@ -5,6 +5,7 @@
 // focused and selected); Delete from the ⋯, a swipe or the builder, with no
 // confirm and an Undo that brings the routine back exactly; history
 // untouched.
+import 'package:flutter/cupertino.dart' show CupertinoAlertDialog;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/models/routine.dart';
@@ -191,8 +192,12 @@ void main() {
     await openRoutinesTab(tester);
     await tester.tap(find.text('Legs'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Delete routine'));
+    // In the bar's ⋯, not beside its +.
+    await tester.tap(find.descendant(of: find.byType(AppBar), matching: find.byTooltip('More')));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete routine'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete Legs?'), findsNothing, reason: 'nothing unsaved: no question');
     expect(find.byType(RoutineBuilderScreen), findsNothing);
     expect(app.routines.find('legs'), isNull);
     expect(find.text('Deleted "Legs".'), findsOneWidget);
@@ -200,6 +205,60 @@ void main() {
     await tester.pumpAndSettle();
     expect(card('Legs'), findsOneWidget);
   });
+
+  testWidgets("the builder's Delete with unsaved edits asks first; Undo brings back the saved routine",
+      (tester) async {
+    final app = await pumpApp(tester);
+    await fill(app);
+    await openRoutinesTab(tester);
+    await tester.tap(find.text('Legs'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Routine name'), 'Legs B');
+    await tester.pump();
+    Future<void> delete() async {
+      await tester.tap(find.descendant(of: find.byType(AppBar), matching: find.byTooltip('More')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete routine'));
+      await tester.pumpAndSettle();
+    }
+
+    await delete();
+    expect(find.text('Delete Legs?'), findsOneWidget);
+    expect(find.text('Your unsaved changes go too. Undo brings back the routine as it was last saved.'),
+        findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RoutineBuilderScreen), findsOneWidget);
+    expect(nameField(tester).controller.text, 'Legs B', reason: 'the edit stays');
+    expect(app.routines.find('legs'), isNotNull);
+
+    await delete();
+    await tester.tap(find.text('Delete').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(RoutineBuilderScreen), findsNothing);
+    expect(app.routines.find('legs'), isNull);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(app.routines.find('legs')!.name, 'Legs', reason: 'as it was last saved');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets("iOS: the builder's Delete with unsaved edits asks in a Cupertino dialog", (tester) async {
+    final app = await pumpApp(tester);
+    await fill(app);
+    await openRoutinesTab(tester);
+    await tester.tap(find.text('Legs'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Routine name'), 'Legs B');
+    await tester.pump();
+    await tester.tap(find.descendant(of: find.byType(AppBar), matching: find.byTooltip('More')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete routine'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+    await tester.tap(find.text('Delete').last);
+    await tester.pumpAndSettle();
+    expect(app.routines.find('legs'), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets("deleting the running program's last day ends it; Undo runs it again", (
     tester,

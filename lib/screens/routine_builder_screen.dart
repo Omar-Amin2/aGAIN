@@ -100,6 +100,9 @@ class RoutineBuilderScreen extends StatefulWidget {
   State<RoutineBuilderScreen> createState() => _RoutineBuilderScreenState();
 }
 
+/// The bar's ⋯.
+enum _BarAction { delete }
+
 class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
   static const _uuid = Uuid();
 
@@ -609,9 +612,20 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
 
   /// Delete, with Undo on the screen underneath rather than a confirm
   /// ([deleteRoutineWithUndo]): its workouts stay, and Undo brings the
-  /// routine back as it was saved (edits not saved here go with it).
+  /// routine back as it was saved. With edits not saved here it asks first,
+  /// as Back's "Discard changes?" does: Undo can't bring those back, where
+  /// the confirm stays (decisions.md, "nothing can bring it back").
   Future<void> _delete() async {
     final store = context.read<RoutineStore>();
+    if (_dirty) {
+      final ok = await confirmDialog(
+        context,
+        title: tr('Delete {0}?', [(store.find(widget.routine!.id) ?? widget.routine!).name]),
+        message: tr('Your unsaved changes go too. Undo brings back the routine as it was last saved.'),
+        confirmLabel: tr('Delete'),
+      );
+      if (!ok || !mounted) return;
+    }
     final routine = store.find(widget.routine!.id) ?? widget.routine!;
     final messenger = ScaffoldMessenger.of(context);
     final nav = Navigator.of(context);
@@ -743,12 +757,32 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
               tooltip: tr('Add exercises'),
               onPressed: () => _addExercises(reveal: true),
             ),
+            // Delete in a ⋯, not beside the +: a slip off "+" only opens
+            // the menu.
             if (_isEdit)
-              IconButton(
-                icon: Icon(AppIcons.delete),
-                tooltip: tr('Delete routine'),
-                color: p.dangerText,
-                onPressed: _delete,
+              PopupMenuButton<_BarAction>(
+                tooltip: tr('More'),
+                icon: Icon(AppIcons.more),
+                color: Color.alphaBlend(p.glassFillStrong, p.base),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadii.sm),
+                  side: BorderSide(color: p.glassBorder),
+                ),
+                onSelected: (a) => switch (a) {
+                  _BarAction.delete => _delete(),
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    value: _BarAction.delete,
+                    child: Row(
+                      children: [
+                        Icon(AppIcons.delete, size: 20, color: p.dangerText),
+                        const SizedBox(width: AppSpacing.md),
+                        Flexible(child: Text(tr('Delete routine'), style: TextStyle(color: p.dangerText))),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             const SizedBox(width: AppSpacing.xs),
           ],

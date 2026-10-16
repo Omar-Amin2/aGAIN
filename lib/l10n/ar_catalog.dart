@@ -2145,6 +2145,7 @@ const arCatalog = <String, String>{
   'Your sign-in has expired. Sign in again.': 'انتهت صلاحية تسجيل دخولك. سجّل الدخول مجددًا.',
   'Your training maxes': 'حدودك التدريبية',
   'Your unfinished workout uses {0}. Finish or discard it first, then merge.': 'تمرينك غير المكتمل يستخدم {0}. أنهِه أو تجاهله أولًا، ثم ادمج.',
+  'Your unsaved changes go too. Undo brings back the routine as it was last saved.': 'ستُحذف تغييراتك غير المحفوظة أيضًا. التراجع يُعيد الروتين كما حُفظ آخر مرة.',
   'Your weight is found: next time starts at {0}.': 'وُجد وزنك: المرة القادمة تبدأ بـ {0}.',
   'Your working weight': 'وزنك المعتاد',
   'Your workout history stays either way.': 'سجل تمارينك يبقى في الحالتين.',
