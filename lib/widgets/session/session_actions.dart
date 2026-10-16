@@ -56,7 +56,7 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
     if (records.isEmpty) {
       HapticFeedback.lightImpact();
     } else {
-      celebrateRecords(context, item, records, side: entry.side);
+      celebrateRecords(context, item, entry, records, check: outcome.recordCheck);
     }
     if (outcome.resumed) _announce(context, tr('Workout resumed'));
   }
@@ -64,16 +64,30 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
   if (error != null && context.mounted) showSnack(context, error);
 }
 
-/// A personal record: the heavy haptic, the toast and the announcement
-/// (roadmap P3 item 5, H6). No banner: the toast is an overlay and takes no
-/// room from the set table.
-void celebrateRecords(BuildContext context, SessionExercise item, List<PrHit> records, {Side? side}) {
-  HapticFeedback.heavyImpact();
+/// A personal record [records] of [entry]: the heavy haptic, the toast and
+/// the announcement (roadmap P3 item 5, H6). No banner: the toast is an
+/// overlay and takes no room from the set table.
+///
+/// A record that looks like a slip of the keypad ([check],
+/// [ActiveSessionController.recordCheck]) is asked about instead (F267): a
+/// light haptic, and the toast and the announcement say how to fix it: the
+/// dock's Undo while it can still take the set back, else the set itself
+/// (always for a [corrected] set, which Undo would take back whole).
+void celebrateRecords(BuildContext context, SessionExercise item, SetEntry entry, List<PrHit> records,
+    {String? check, bool corrected = false}) {
+  final c = context.read<ActiveSessionController>();
+  final undo = !corrected && c.undoable?.entry.id == entry.id;
+  final fix = check == null ? null : '$check ${undo ? tr('Undo it if so.') : tr('Tap the set to fix it.')}';
+  fix == null ? HapticFeedback.heavyImpact() : HapticFeedback.lightImpact();
   final unit = context.read<SettingsController>().unit;
-  context.read<PrToaster?>()?.show(context, exercise: item.exercise, records: records, unit: unit, side: side);
+  final side = entry.side;
+  context
+      .read<PrToaster?>()
+      ?.show(context, exercise: item.exercise, records: records, unit: unit, side: side, check: fix);
   // A single-side set's record names its side, as the toast does.
   final what = side == null ? item.exercise.displayName : tr('{0}, {1}', [item.exercise.displayName, side.sideName]);
-  _announce(context, tr('Personal record, {0}: {1}', [what, spokenRecord(records.first, unit)]));
+  final record = tr('Personal record, {0}: {1}', [what, spokenRecord(records.first, unit)]);
+  _announce(context, fix == null ? record : '$record. $fix');
 }
 
 /// A logged set corrected on the keypad (F263): its medal appearing is
@@ -83,10 +97,11 @@ void celebrateRecords(BuildContext context, SessionExercise item, List<PrHit> re
 /// correction that adds a kind to a set already a record is not celebrated
 /// again, and other sets whose medal moves with it move silently.
 void celebrateCorrection(BuildContext context, SessionExercise item, SetEntry entry, {required bool wasRecord}) {
+  final c = context.read<ActiveSessionController>();
   final isRecord = item.prEntryIds.contains(entry.id);
   if (!wasRecord && isRecord) {
-    celebrateRecords(context, item, context.read<ActiveSessionController>().recordsOf(item, entry.id),
-        side: entry.side);
+    final check = c.recordCheck(item, entry.id, fromKg: entry.actualWeight, fromReps: entry.actualReps);
+    celebrateRecords(context, item, entry, c.recordsOf(item, entry.id), check: check, corrected: true);
   } else if (wasRecord && !isRecord) {
     final name = rowName(item, (setNumber: entry.setNumber, side: entry.side), spoken: true);
     _announce(context, tr('{0}: no longer a personal record', [capitalized(name)]));

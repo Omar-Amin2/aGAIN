@@ -160,6 +160,56 @@ void main() {
       expect(announced(tester), contains('Set 1: no longer a personal record'));
     });
 
+    testWidgets('a record far above the best is asked about, not cheered: Undo while it is live (F267)',
+        (tester) async {
+      final haptics = recordHaptics(tester);
+      final s = await pumpSession(tester, beforeStart: (app) => lastWeek(app, [(100, 5), (100, 5)]));
+      final squat = s.controller.exercises.single;
+
+      // A doubled 0: 1000 for 100.
+      s.controller.updateDraft(squat, weight: 1000);
+      await tester.pump();
+      await tester.tap(find.byType(LogSetButton));
+      await tester.pump();
+      expect(find.byType(PrMedal), findsOneWidget, reason: 'it is still the best, until fixed');
+      expect(haptics, isNot(contains('HapticFeedbackType.heavyImpact')));
+      expect(haptics, contains('HapticFeedbackType.lightImpact'));
+      expect(find.text('Typo? Your best was 100 kg. Undo it if so.'), findsOneWidget);
+      expect(announced(tester).where((m) => m.endsWith('Typo? Your best was 100 kg. Undo it if so.')), hasLength(1));
+      await tester.pumpAndSettle(PrToast.hold + PrToast.slide * 2);
+
+      // A real record keeps its cheer.
+      haptics.clear();
+      s.controller.updateDraft(squat, weight: 1005);
+      await tester.pump();
+      await tester.tap(find.byType(LogSetButton));
+      await tester.pump();
+      expect(haptics, contains('HapticFeedbackType.heavyImpact'));
+      expect(find.textContaining('Typo?'), findsNothing);
+    });
+
+    testWidgets('a set corrected to a slip of its value is asked about, fixed on the set (F267)', (tester) async {
+      final haptics = recordHaptics(tester);
+      final s = await pumpSession(tester, beforeStart: (app) => lastWeek(app, [(100, 5), (100, 5)]));
+      await tester.tap(find.byType(LogSetButton));
+      await tester.pump();
+      haptics.clear();
+      Finder key(String label) => find.descendant(of: find.byType(SetKeypad), matching: find.text(label));
+
+      // 5 reps corrected to 55: set volume is a record, the reps a slip.
+      await tester.tap(find.bySemanticsLabel('Set 1 reps'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('5').last); // the last: the field reads 5 too
+      await tester.tap(key('5').last);
+      await tester.tap(find.bySemanticsLabel('Hide keypad'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(s.controller.exercises.single.sets.first.actualReps, 55);
+      expect(haptics, isNot(contains('HapticFeedbackType.heavyImpact')));
+      expect(find.text('Typo? Check the reps. Tap the set to fix it.'), findsOneWidget,
+          reason: "Undo would take the whole set back, not the correction");
+    });
+
     testWidgets("PREVIOUS's long press reads the best from the records", (tester) async {
       await pumpSession(tester, beforeStart: (app) => lastWeek(app, [(100, 5), (90, 8)]));
       await tester.longPress(find.textContaining('100 × 5').first);

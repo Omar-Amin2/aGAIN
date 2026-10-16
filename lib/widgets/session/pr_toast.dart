@@ -47,13 +47,15 @@ class PrToaster {
 
   /// Toasts [records] (headline records, the one to name first first) of
   /// [exercise] in the overlay above [context], set on [side] of a
-  /// single-side set. Nothing for no records.
+  /// single-side set. Nothing for no records. [check] asks about a record
+  /// that looks like a slip of the keypad (F267).
   void show(
     BuildContext context, {
     required Exercise exercise,
     required List<PrHit> records,
     required WeightUnit unit,
     Side? side,
+    String? check,
   }) {
     if (_disposed || records.isEmpty) return;
     final overlay = Overlay.maybeOf(context);
@@ -66,6 +68,7 @@ class PrToaster {
         records: records,
         unit: unit,
         side: side,
+        check: check,
         onDone: () {
           if (identical(_entry, entry)) _remove();
         },
@@ -101,6 +104,7 @@ class PrToast extends StatefulWidget {
     required this.unit,
     required this.onDone,
     this.side,
+    this.check,
   });
 
   final Exercise exercise;
@@ -111,6 +115,10 @@ class PrToast extends StatefulWidget {
 
   /// Headline records, the one to name first first.
   final List<PrHit> records;
+
+  /// "Typo? Your best was 100 kg. Undo it if so.": a record that looks like
+  /// a slip of the keypad is asked about under it (F267).
+  final String? check;
   final WeightUnit unit;
 
   /// Called once it has gone.
@@ -204,6 +212,11 @@ class _PrToastState extends State<PrToast> with SingleTickerProviderStateMixin {
                         style: TextStyle(
                             color: p.recordText, fontWeight: FontWeight.w700, fontSize: 13.5),
                       ),
+                      if (widget.check case final check?)
+                        Text(check,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600, fontSize: 13)),
                     ],
                   ),
                 ),

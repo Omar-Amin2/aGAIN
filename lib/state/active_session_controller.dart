@@ -556,6 +556,7 @@ class LogOutcome {
     required this.saved,
     this.records = const [],
     this.resumed = false,
+    this.recordCheck,
   });
 
   /// The new entry, or null when the values were invalid and nothing was
@@ -587,6 +588,10 @@ class LogOutcome {
 
   /// [records] (roadmap §3.9's name).
   List<PrHit> get prHits => records;
+
+  /// What the toast asks about [records] instead of cheering them, when they
+  /// look like a slip of the keypad ([ActiveSessionController.recordCheck]).
+  final String? recordCheck;
 
   /// The workout was paused, and logging resumed it.
   final bool resumed;
@@ -1822,6 +1827,47 @@ class ActiveSessionController extends ChangeNotifier {
     final hits = [...?e.prHits[entryId]?.where((h) => h.kind.headline)]
       ..sort((a, b) => a.kind.index.compareTo(b.kind.index));
     return hits;
+  }
+
+  /// What a record of entry [entryId] of [e] is asked about instead of
+  /// cheered (F267), or null for a record that looks real. A value far
+  /// beyond anything the lifter has done is likelier a slip on the keypad
+  /// (a doubled 0) than a lift, and once saved it is a best no later set
+  /// beats. Suspect is:
+  /// - a weight or e1RM at least twice the best before it and at least 20
+  ///   kg (or 4 of the exercise's steps, if less) above it, so a beginner's
+  ///   5 to 8 kg dumbbells, or a first set that was light, is no "Typo?";
+  /// - a bodyweight record's reps at least twice the best before, plus 5;
+  /// - a weight or reps that is a keypad slip ([TrainingLimits.isKeypadSlip])
+  ///   of what was typed over ([fromKg], [fromReps]: the row as planned, or
+  ///   the set before a correction), of last time's set, or of the best.
+  String? recordCheck(SessionExercise e, String entryId, {double? fromKg, int? fromReps}) {
+    final records = recordsOf(e, entryId);
+    final entry = e.sets.where((s) => s.id == entryId).firstOrNull;
+    if (records.isEmpty || entry == null) return null;
+    final ex = exerciseOf(e);
+    final unit = unitFor(ex);
+    final step = TrainingLimits.stepFor(ex, WeightUnit.kg) ?? TrainingLimits.fineStep(WeightUnit.kg);
+    PrHit? hit(PrKind kind) => e.prHits[entryId]?.where((h) => h.kind == kind).firstOrNull;
+    bool far(PrHit? h) => h != null && h.value >= 2 * h.previous && h.value - h.previous >= math.min(20, 4 * step);
+    final weight = hit(PrKind.weight), e1rm = hit(PrKind.e1rm), reps = hit(PrKind.reps);
+    if (far(weight)) return tr('Typo? Your best was {0}.', [unit.format(weight!.previous)]);
+    if (far(e1rm)) return tr('Typo? Your best e1RM was {0}.', [unit.format(e1rm!.previous)]);
+    if (reps != null && reps.value >= 2 * reps.previous + 5) {
+      return tr('Typo? Your best was {0}.', [plural(reps.previous.round(), 'rep')]);
+    }
+    final last = e.previous?.sets.where((s) => s.setNumber == entry.setNumber && s.side == entry.side).firstOrNull;
+    bool slip(double typed, List<double?> from) =>
+        typed > 0 && from.any((v) => v != null && TrainingLimits.isKeypadSlip(typed, v));
+    double? shown(double? kg) => kg == null || kg <= 0 ? null : unit.fromKg(kg);
+    if (slip(unit.fromKg(entry.actualWeight), [shown(fromKg), shown(last?.actualWeight), shown(weight?.previous)])) {
+      return tr('Typo? Check the weight.');
+    }
+    if (slip(entry.actualReps.toDouble(),
+        [fromReps?.toDouble(), last?.actualReps.toDouble(), reps?.previous])) {
+      return tr('Typo? Check the reps.');
+    }
+    return null;
   }
 
   /// The heaviest [e] has done for at least [minReps] reps in finished
@@ -3248,6 +3294,8 @@ class ActiveSessionController extends ChangeNotifier {
       effort: pending?.effort,
     );
     if (e._pendingRating?.row == row) e._pendingRating = null;
+    // What the lifter typed over, for [recordCheck]: the row as planned.
+    final typedOver = e._edits[row] == null ? null : _seed(e, row, ex, plan: e.progression, withEdit: false);
     final wasFocused = focusedExercise;
     if (wasFocused != null) _focusBefore[entry.id] = (wasFocused, currentRowOf(wasFocused));
     e.sets.add(entry);
@@ -3256,6 +3304,8 @@ class ActiveSessionController extends ChangeNotifier {
     _rateTargetId = entry.id;
     _recomputePrs(e);
     final records = recordsOf(e, entry.id);
+    final check =
+        records.isEmpty ? null : recordCheck(e, entry.id, fromKg: typedOver?.weightKg, fromReps: typedOver?.reps);
     final edit = e._edits.remove(row);
     _inFlight.add(e);
     _advanceFrom(e, row, ex);
@@ -3283,6 +3333,7 @@ class ActiveSessionController extends ChangeNotifier {
       decision: decision,
       records: records,
       resumed: resumed,
+      recordCheck: check,
       saved: stored.then((ok) {
         if (ok) return null;
         final i = e.sets.indexWhere((s) => s.id == entry.id);

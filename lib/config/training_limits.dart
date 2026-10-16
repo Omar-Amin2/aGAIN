@@ -139,6 +139,25 @@ abstract final class TrainingLimits {
   /// a shelf by the weights it has ([workoutStep]).
   static double fineStep(WeightUnit unit) => unit == WeightUnit.kg ? 2.5 : 5;
 
+  /// Whether [typed] reads as [from] with a slip of the keypad (F267): ten
+  /// times it (100 as 1000), or one of its digits typed twice (5 as 55,
+  /// 62.5 as 622.5). Both in the unit the lifter types in.
+  static bool isKeypadSlip(double typed, double from) {
+    if (from <= 0 || typed <= from) return false;
+    if ((typed - from * 10).abs() < 0.01) return true;
+    String digits(double v) {
+      final r = (v * 100).round() / 100;
+      return r == r.roundToDouble() ? '${r.round()}' : '$r';
+    }
+
+    final a = digits(typed), b = digits(from);
+    if (a.length != b.length + 1) return false;
+    for (var i = 0; i < b.length; i++) {
+      if (b[i] != '.' && a == '${b.substring(0, i + 1)}${b.substring(i)}') return true;
+    }
+    return false;
+  }
+
   /// The workout's ± on [exercise]'s weight (the set dock's steppers, the
   /// keypad's −/+), in [unit]: the smallest real change on its equipment
   /// (owner, 16 Oct; it was the [fineStep] for every exercise).
