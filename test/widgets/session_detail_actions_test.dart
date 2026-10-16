@@ -105,6 +105,23 @@ void main() {
     expect(app.history.sessions.single.routineId, routine.id);
     expect(find.text('Saved as routine “Workout Sep 28”'), findsOneWidget);
     expect(find.byType(TextField), findsNothing, reason: 'the sheet closed');
+    // Said in the workout's sheet, in view (a snackbar would be under it),
+    // and not offered again from it.
+    expect(
+        find.descendant(of: find.byType(BottomSheet), matching: find.text('Saved as routine “Workout Sep 28”'))
+            .hitTestable(),
+        findsOneWidget);
+    expect(find.text('Save as routine'), findsNothing);
+    expect(find.text('Repeat workout'), findsOneWidget);
+  });
+
+  testWidgets('Repeat and Save as routine come first, above the sets; Delete workout last', (tester) async {
+    final app = await pumpApp(tester);
+    await openDetail(tester, await pastWorkout(app));
+    final sets = find.textContaining(RegExp(r'^Set \d'));
+    expect(tester.getTopLeft(find.text('Repeat workout')).dy, lessThan(tester.getTopLeft(sets.first).dy));
+    expect(find.text('Repeat workout').hitTestable(), findsOneWidget, reason: 'in view as the sheet opens');
+    expect(tester.getTopLeft(find.text('Delete workout')).dy, greaterThan(tester.getTopLeft(sets.last).dy));
   });
 
   testWidgets('an exercise on two cards (an import\'s, or the same exercise twice) repeats as two cards',

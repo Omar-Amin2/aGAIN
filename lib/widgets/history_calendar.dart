@@ -317,12 +317,18 @@ class _Day extends StatelessWidget {
     );
   }
 
-  void _open(BuildContext context) {
+  /// The day's workout, or a list of its workouts to pick from. The list
+  /// closes before the workout's sheet opens: under it, the list would
+  /// cover a Delete's Undo snackbar and keep listing a workout deleted or
+  /// moved to another day.
+  Future<void> _open(BuildContext context) async {
     if (sessions.length == 1) {
-      showSessionDetail(context, sessions.single);
+      await showSessionDetail(context, sessions.single);
       return;
     }
-    showGlassSheet<void>(
+    // The navigator outlives the sheet.
+    final host = Navigator.of(context).context;
+    final picked = await showGlassSheet<WorkoutSession>(
       context,
       builder: (ctx) => Column(
         mainAxisSize: MainAxisSize.min,
@@ -330,10 +336,11 @@ class _Day extends StatelessWidget {
         children: [
           Text(DateFormat.MMMMEEEEd().format(day), style: Theme.of(ctx).textTheme.titleLarge),
           const SizedBox(height: AppSpacing.md),
-          for (final s in sessions) SessionTile(session: s, showDay: false),
+          for (final s in sessions) SessionTile(session: s, showDay: false, onTap: () => Navigator.pop(ctx, s)),
         ],
       ),
     );
+    if (picked != null && host.mounted) await showSessionDetail(host, picked);
   }
 
   @override

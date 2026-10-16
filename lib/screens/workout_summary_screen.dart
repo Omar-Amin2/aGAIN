@@ -1086,27 +1086,12 @@ class _SaveAsRoutineCardState extends State<_SaveAsRoutineCard> {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
     final saved = _saved;
     return GlassPanel(
       radius: AppRadii.md,
       child: saved == null
           ? SaveAsRoutineForm(session: widget.session, onSaved: (r) => setState(() => _saved = r))
-          : Semantics(
-              liveRegion: true,
-              child: Row(
-                children: [
-                  Icon(Icons.check_circle_rounded, color: p.successText),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Text(
-                      tr('Saved as routine “{0}”', [saved.name]),
-                      style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          : SavedAsRoutineLine(routine: saved),
     );
   }
 }

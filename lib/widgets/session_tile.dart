@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -7,6 +10,7 @@ import 'package:provider/provider.dart';
 import '../db/repositories/session_repository.dart';
 import '../models/exercise.dart';
 import '../models/exercise_tracking.dart';
+import '../models/routine.dart';
 import '../models/experience_level.dart';
 import '../models/set_entry.dart';
 import '../models/workout_session.dart';
@@ -30,8 +34,10 @@ import 'adaptive.dart';
 import 'buttons.dart';
 import 'common.dart';
 import 'effort_picker.dart';
+import 'exercise_details_sheet.dart' show openExerciseDetail;
 import 'glass.dart';
 import 'save_as_routine.dart';
+import 'session/set_table.dart' show SetTable;
 import 'superset_tag.dart';
 import 'undo_snack.dart';
 import 'volume_context.dart';
@@ -48,10 +54,14 @@ String sessionTitle(BuildContext context, WorkoutSession s) {
 }
 
 class SessionTile extends StatelessWidget {
-  const SessionTile({super.key, required this.session, this.showDay = true});
+  const SessionTile({super.key, required this.session, this.showDay = true, this.onTap});
 
   final WorkoutSession session;
   final bool showDay;
+
+  /// What a tap does instead of opening the workout's sheet here (the
+  /// calendar's list of a day's workouts closes first, then opens it).
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -69,7 +79,7 @@ class SessionTile extends StatelessWidget {
       child: GlassPanel(
         radius: AppRadii.md,
         padding: const EdgeInsets.all(AppSpacing.cardInset),
-        onTap: () => showSessionDetail(context, session),
+        onTap: onTap ?? () => showSessionDetail(context, session),
         child: Row(
           children: [
             Container(
@@ -117,19 +127,25 @@ class SessionTile extends StatelessWidget {
   }
 }
 
-Future<void> showSessionDetail(BuildContext context, WorkoutSession session) {
+/// The workout's sheet. [fromExerciseId] is the exercise whose page opened
+/// it (its History tab): that exercise's heading closes the sheet, back to
+/// its page, rather than opening a second copy of it.
+Future<void> showSessionDetail(BuildContext context, WorkoutSession session, {String? fromExerciseId}) {
   return showGlassSheet<void>(
     context,
-    builder: (ctx) => _SessionDetail(session: session),
+    builder: (ctx) => _SessionDetail(session: session, fromExerciseId: fromExerciseId),
   );
 }
 
 class _SessionDetail extends StatefulWidget {
-  const _SessionDetail({required this.session});
+  const _SessionDetail({required this.session, this.fromExerciseId});
 
   /// The workout as it was when the sheet opened; the sheet follows the
   /// stored one (a changed date) while it is open.
   final WorkoutSession session;
+
+  /// See [showSessionDetail].
+  final String? fromExerciseId;
 
   @override
   State<_SessionDetail> createState() => _SessionDetailState();
@@ -143,15 +159,84 @@ class _SessionDetailState extends State<_SessionDetail> {
   RemovedHistorySet? _removed;
 
   /// The notes just cleared from this sheet's notes sheet, whose Undo shows
-  /// here too; the newer of the two Undos is the one shown.
+  /// here too; the newest of these Undos is the one shown.
   String? _clearedNotes;
+
+  /// A set as it was before a change kept when its sheet closed without
+  /// Save, whose Undo shows here too.
+  SetEntry? _changed;
+
+  /// The routine this workout was just saved as, from this sheet.
+  Routine? _savedAs;
+
+  /// The entries of sets swiped away and not yet deleted in the store: out
+  /// of the tree on the swipe's own frame, as a dismissed Dismissible must
+  /// be (decisions.md, the workout's swipe).
+  final _hiding = <String>{};
+
+  /// Swipe deletes, one after another: each renumbers the card's later sets
+  /// from the store's numbers as the one before left them.
+  Future<void> _swipes = Future.value();
+
+  /// A set swiped away, as the workout's and the builder's are: deleted with
+  /// the same Undo in this sheet as the edit sheet's Delete set. Not offered
+  /// on the workout's only set, which would take the workout with it.
+  void _swipeDelete(List<SetEntry> group) {
+    final history = context.read<HistoryStore>();
+    final ids = {for (final s in group) s.id};
+    setState(() => _hiding.addAll(ids));
+    _swipes = _swipes.then((_) async {
+      try {
+        // By id: an earlier swipe may have renumbered it.
+        final current = history.setsFor(group.first.sessionId);
+        final now = current.where((s) => s.id == group.first.id).firstOrNull;
+        if (now == null || current.every((s) => ids.contains(s.id))) return;
+        final removed = await history.deleteSet(now);
+        if (!mounted) return;
+        setState(() {
+          _removed = removed;
+          _changed = null;
+          _clearedNotes = null;
+        });
+      } catch (e) {
+        debugPrint('Swipe set delete: $e');
+        if (mounted) setState(() => _dateError = tr('Couldn\'t delete the set. Try again.'));
+      } finally {
+        // Undo brings the same ids back.
+        if (mounted) setState(() => _hiding.removeAll(ids));
+      }
+    });
+  }
 
   /// Correct or delete [set]; a delete offers Undo in this sheet.
   Future<void> _edit(SetEntry set, WeightUnit unit, Exercise? exercise) async {
-    final removed = await _editSet(context, set, unit, exercise);
+    final removed = await _editSet(
+      context,
+      set,
+      unit,
+      exercise,
+      onClosedChange: (before, saved) async {
+        try {
+          await saved;
+          if (!mounted) return;
+          setState(() {
+            _changed = before;
+            _removed = null;
+            _clearedNotes = null;
+          });
+        } catch (e) {
+          debugPrint('Set kept on close: $e');
+          if (mounted) setState(() => _dateError = tr('Couldn\'t save the set. Try again.'));
+        }
+      },
+      onClosedProblem: (message) {
+        if (mounted) setState(() => _dateError = message);
+      },
+    );
     if (removed != null && mounted) {
       setState(() {
         _removed = removed;
+        _changed = null;
         _clearedNotes = null;
       });
     }
@@ -169,6 +254,7 @@ class _SessionDetailState extends State<_SessionDetail> {
         setState(() {
           _clearedNotes = previous;
           _removed = null;
+          _changed = null;
         });
       },
     );
@@ -212,6 +298,45 @@ class _SessionDetailState extends State<_SessionDetail> {
     });
   }
 
+  /// [entries] (a card's, in set-number order) a set at a time.
+  static List<List<SetEntry>> _bySet(List<SetEntry> entries) {
+    final groups = <List<SetEntry>>[];
+    for (final s in entries) {
+      if (groups.isNotEmpty && groups.last.first.setNumber == s.setNumber) {
+        groups.last.add(s);
+      } else {
+        groups.add([s]);
+      }
+    }
+    return groups;
+  }
+
+  /// [child] (set [group]'s rows), swiped toward the start to delete it when
+  /// [swipe]: the workout's red, its bin at the end edge, and "Delete set"
+  /// for a screen reader.
+  Widget _swipeable(List<SetEntry> group, {required bool swipe, required Widget child}) {
+    if (!swipe) return child;
+    final p = context.palette;
+    return Dismissible(
+      key: ValueKey(group.first.id),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: AlignmentDirectional.centerEnd,
+        padding: const EdgeInsetsDirectional.only(end: 16),
+        color: p.danger.withValues(alpha: 0.3),
+        child: Icon(Icons.delete_outline_rounded, color: p.dangerText),
+      ),
+      onDismissed: (_) => _swipeDelete(group),
+      child: Semantics(
+        container: true,
+        customSemanticsActions: {
+          CustomSemanticsAction(label: tr('Delete set')): () => _swipeDelete(group),
+        },
+        child: child,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -219,7 +344,11 @@ class _SessionDetailState extends State<_SessionDetail> {
     final library = context.watch<LibraryStore>();
     final history = context.watch<HistoryStore>();
     final session = history.find(widget.session.id) ?? widget.session;
-    final sets = history.setsFor(session.id);
+    final sets = [
+      for (final s in history.setsFor(session.id))
+        if (!_hiding.contains(s.id)) s,
+    ];
+    final canSwipe = session.isFinished && !session.isDeleted;
     // One block per card, in the order they were done: the same exercise
     // twice is two blocks, each numbered from 1; a superset's blocks
     // together in a bracket (logging.md §15.5).
@@ -235,43 +364,48 @@ class _SessionDetailState extends State<_SessionDetail> {
       // The exercise's own unit (its KG header in the workout), else
       // Settings'.
       final shownIn = exercise?.unitOverride ?? unit;
+      // One width for the block's "Set N" labels, the widest one's in this
+      // language and text size ("المجموعة 10" is wider than 48 dp): a label
+      // never wraps, and the values line up from row to row.
+      final widest = entries.map((e) => e.setNumber).fold(1, math.max);
+      final labelWidth = math.max(48.0, _SetRow.labelWidthOf(context, tr('Set {0}', [widest])) + 8);
       return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SizedBox(height: AppSpacing.md),
-            _ExerciseHeading(exercise: exercise),
+            _ExerciseHeading(
+              exercise: exercise,
+              // Its page (Summary: its chart and records), as from a
+              // workout's card, the library and Trends.
+              onOpen: exercise == null
+                  ? null
+                  : exercise.id == widget.fromExerciseId
+                      ? () => Navigator.pop(context)
+                      : () => openExerciseDetail(context, exercise),
+            ),
             const SizedBox(height: 6),
-            for (final s in entries)
-              InkWell(
-                borderRadius: BorderRadius.circular(AppRadii.sm),
-                onTap: () => _edit(s, shownIn, exercise),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 48,
-                        child: Text(tr('Set {0}', [s.setNumber]), style: TextStyle(color: p.textTertiary, fontSize: 13)),
-                      ),
-                      if (s.side != null)
-                        SizedBox(
-                          width: 44,
-                          child: Text(s.side!.label, style: TextStyle(color: p.textSecondary, fontSize: 13)),
-                        ),
-                      Expanded(
+            // A set at a time (both sides of a single-side one together),
+            // swiped away as in the workout.
+            for (final group in _bySet(entries))
+              _swipeable(
+                group,
+                swipe: canSwipe && group.length < sets.length,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final s in group)
+                      _SetRow(
+                        label: tr('Set {0}', [s.setNumber]),
+                        labelWidth: labelWidth,
+                        side: s.side,
                         // "100 kg × 5", "12 reps", "0:45", "5 km · 25:00".
-                        child: Text(exercise == null
+                        value: exercise == null
                             ? '${shownIn.format(s.actualWeight)} × ${s.actualReps}'
-                            : setSummary(s, exercise, shownIn)),
+                            : setSummary(s, exercise, shownIn),
+                        effort: s.rpe != null ? tr('RPE {0}', [formatNumber(s.rpe!)]) : s.effort?.label,
+                        onTap: () => _edit(s, shownIn, exercise),
                       ),
-                      if (s.rpe != null)
-                        Text(tr('RPE {0}', [formatNumber(s.rpe!)]), style: TextStyle(color: p.textSecondary, fontSize: 13))
-                      else if (s.effort != null)
-                        Text(s.effort!.label, style: TextStyle(color: p.textSecondary, fontSize: 13)),
-                      const SizedBox(width: 6),
-                      Icon(Icons.edit_outlined, size: 16, color: p.textTertiary),
-                    ],
-                  ),
+                  ],
                 ),
               ),
           ],
@@ -289,6 +423,7 @@ class _SessionDetailState extends State<_SessionDetail> {
       i += tag.members - 1;
     }
 
+    final repeat = !(context.read<LiveWorkout?>()?.onScreen ?? false);
     final content = SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -305,7 +440,54 @@ class _SessionDetailState extends State<_SessionDetail> {
                 : null,
           ),
           if (_dateError != null) InlineError(_dateError!),
-          const SizedBox(height: 2),
+          // Do it again, or keep it as a plan (roadmap P3 item 13), at the
+          // top: under a long workout's sets they were a screen away. Not
+          // again while a workout's screen is up under this sheet (opened
+          // from an exercise's History in a workout): a second workout
+          // screen would stack on the first, and the lock screen's
+          // actions follow one at a time (`LiveWorkout`). Once saved as a
+          // routine, the sheet says so in place of the button: the screen's
+          // snackbar would be under this sheet.
+          if (session.isFinished) ...[
+            const SizedBox(height: AppSpacing.md),
+            if (repeat || _savedAs == null)
+              Row(
+                children: [
+                  if (repeat)
+                    Expanded(
+                      child: GlassButton(
+                        label: tr('Repeat workout'),
+                        icon: Icons.replay_rounded,
+                        expand: true,
+                        onPressed: () {
+                          // The navigator outlives this sheet.
+                          final host = Navigator.of(context).context;
+                          Navigator.pop(context);
+                          startWorkout(host, repeat: session);
+                        },
+                      ),
+                    ),
+                  if (repeat && _savedAs == null) const SizedBox(width: AppSpacing.md),
+                  if (_savedAs == null)
+                    Expanded(
+                      child: GlassButton(
+                        label: tr('Save as routine'),
+                        icon: Icons.bookmark_add_outlined,
+                        expand: true,
+                        onPressed: () async {
+                          final routine = await showSaveAsRoutineSheet(context, session);
+                          if (routine != null && mounted) setState(() => _savedAs = routine);
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            if (_savedAs case final saved?) ...[
+              if (repeat) const SizedBox(height: AppSpacing.md),
+              SavedAsRoutineLine(routine: saved),
+            ],
+          ],
+          const SizedBox(height: AppSpacing.md),
           Text(tr('Tap a set to correct it.'), style: Theme.of(context).textTheme.bodySmall),
           // The lifter's notes, and an import's (the other app's workout and
           // exercise notes, sets this version can't store): editable on a
@@ -320,42 +502,6 @@ class _SessionDetailState extends State<_SessionDetail> {
           const SizedBox(height: AppSpacing.md),
           ...blocks,
           const SizedBox(height: AppSpacing.xl),
-          // Do it again, or keep it as a plan (roadmap P3 item 13). Not
-          // again while a workout's screen is up under this sheet (opened
-          // from an exercise's History in a workout): a second workout
-          // screen would stack on the first, and the lock screen's
-          // actions follow one at a time (`LiveWorkout`).
-          if (session.isFinished) ...[
-            Row(
-              children: [
-                if (!(context.read<LiveWorkout?>()?.onScreen ?? false)) ...[
-                  Expanded(
-                    child: GlassButton(
-                      label: tr('Repeat workout'),
-                      icon: Icons.replay_rounded,
-                      expand: true,
-                      onPressed: () {
-                        // The navigator outlives this sheet.
-                        final host = Navigator.of(context).context;
-                        Navigator.pop(context);
-                        startWorkout(host, repeat: session);
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                ],
-                Expanded(
-                  child: GlassButton(
-                    label: tr('Save as routine'),
-                    icon: Icons.bookmark_add_outlined,
-                    expand: true,
-                    onPressed: () => showSaveAsRoutineSheet(context, session),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.md),
-          ],
           GlassButton(
             label: tr('Delete workout'),
             icon: Icons.delete_outline_rounded,
@@ -391,9 +537,26 @@ class _SessionDetailState extends State<_SessionDetail> {
     );
     final removed = _removed;
     final cleared = _clearedNotes;
+    final changed = _changed;
     return UndoBannerSlot(
       // In view at the sheet's bottom edge, however far it is scrolled.
-      banner: removed != null
+      banner: changed != null
+          ? UndoBanner(
+              key: ObjectKey(changed),
+              message: tr('Set {0} of {1} changed', [changed.setNumber, library.find(changed.exerciseId)?.displayName ?? tr('the exercise')]),
+              onUndo: () async {
+                try {
+                  await history.updateSet(changed);
+                } catch (e) {
+                  debugPrint('Undo set change: $e');
+                  if (mounted) setState(() => _dateError = tr('Couldn\'t put the set back. Try again.'));
+                }
+              },
+              onDone: () {
+                if (mounted && identical(_changed, changed)) setState(() => _changed = null);
+              },
+            )
+          : removed != null
           ? UndoBanner(
               key: ObjectKey(removed),
               // A single-side set goes whole (HistoryStore.deleteSet): it says so.
@@ -423,6 +586,94 @@ class _SessionDetailState extends State<_SessionDetail> {
                 )
               : null,
       child: content,
+    );
+  }
+}
+
+/// One set in History's workout: "Set 2", its side, what it holds and its
+/// effort, tapped to correct it. A 48 dp row, as the workout's
+/// ([SetTable.rowHeight]); at large text its label and side go on a line
+/// above the value, which one line at 200% can't hold beside them.
+class _SetRow extends StatelessWidget {
+  const _SetRow({
+    required this.label,
+    required this.labelWidth,
+    required this.side,
+    required this.value,
+    required this.effort,
+    required this.onTap,
+  });
+
+  final String label;
+
+  /// The block's label column ([labelWidthOf] its widest label).
+  final double labelWidth;
+  final Side? side;
+  final String value;
+
+  /// "RPE 8" or the effort's word; null when none was given.
+  final String? effort;
+  final VoidCallback onTap;
+
+  static const _labelStyle = TextStyle(fontSize: 13);
+
+  /// How wide [label] is on one line, at the text size and in the language
+  /// of [context].
+  static double labelWidthOf(BuildContext context, String label) {
+    final painter = TextPainter(
+      text: TextSpan(text: label, style: DefaultTextStyle.of(context).style.merge(_labelStyle)),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = painter.width.ceilToDouble();
+    painter.dispose();
+    return width;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final small = _labelStyle.copyWith(color: p.textSecondary);
+    final tail = [
+      if (effort != null) Text(effort!, style: small),
+      const SizedBox(width: 6),
+      Icon(Icons.edit_outlined, size: 16, color: p.textTertiary),
+    ];
+    final Widget row;
+    if (isLargeText(context)) {
+      row = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(side == null ? label : '$label · ${side!.label}', style: _labelStyle.copyWith(color: p.textTertiary)),
+          Row(children: [Expanded(child: Text(value)), ...tail]),
+        ],
+      );
+    } else {
+      row = Row(
+        children: [
+          SizedBox(
+            width: labelWidth,
+            child: Text(label, maxLines: 1, softWrap: false, style: _labelStyle.copyWith(color: p.textTertiary)),
+          ),
+          if (side != null)
+            SizedBox(width: 44, child: Text(side!.label, maxLines: 1, softWrap: false, style: small)),
+          Expanded(child: Text(value)),
+          ...tail,
+        ],
+      );
+    }
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppRadii.sm),
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: SetTable.rowHeight),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Align(alignment: AlignmentDirectional.centerStart, child: row),
+        ),
+      ),
     );
   }
 }
@@ -463,22 +714,39 @@ class _SupersetBracket extends StatelessWidget {
 }
 
 /// An exercise's name over its sets, beside its thumbnail; "Exercise" for
-/// one no longer in the library.
+/// one no longer in the library. The whole row is one 48 dp target that
+/// opens the exercise ([onOpen]), labelled for a screen reader, with a
+/// chevron that tells it from the set rows' pencils.
 class _ExerciseHeading extends StatelessWidget {
-  const _ExerciseHeading({required this.exercise});
+  const _ExerciseHeading({required this.exercise, this.onOpen});
   final Exercise? exercise;
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
     final e = exercise;
     final name = Text(e?.displayName ?? tr('Exercise'), style: const TextStyle(fontWeight: FontWeight.w700));
     if (e == null) return name;
-    return Row(
-      children: [
-        ExerciseThumb(exercise: e, size: 32, excludeFromSemantics: true),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(child: name),
-      ],
+    return Semantics(
+      button: true,
+      label: tr('Details for {0}', [e.displayName]),
+      excludeSemantics: true,
+      onTap: onOpen,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadii.sm),
+        onTap: onOpen,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            children: [
+              ExerciseThumb(exercise: e, size: 32, excludeFromSemantics: true),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(child: name),
+              if (onOpen != null) Icon(Icons.chevron_right_rounded, size: 18, color: context.palette.textTertiary),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -505,11 +773,26 @@ class _DateLine extends StatelessWidget {
 }
 
 /// Correct or delete a set in a finished workout. Completes with the set
-/// deleted, when it was (and its workout stays).
-Future<RemovedHistorySet?> _editSet(BuildContext context, SetEntry set, WeightUnit unit, Exercise? exercise) {
+/// deleted, when it was (and its workout stays). A change kept as the sheet
+/// closed without Save goes to [onClosedChange] (the set as it was, and the
+/// write), or why it couldn't be kept to [onClosedProblem].
+Future<RemovedHistorySet?> _editSet(
+  BuildContext context,
+  SetEntry set,
+  WeightUnit unit,
+  Exercise? exercise, {
+  void Function(SetEntry before, Future<void> saved)? onClosedChange,
+  ValueChanged<String>? onClosedProblem,
+}) {
   return showGlassSheet<RemovedHistorySet>(
     context,
-    builder: (_) => _EditSetForm(set: set, unit: unit, exercise: exercise),
+    builder: (_) => _EditSetForm(
+      set: set,
+      unit: unit,
+      exercise: exercise,
+      onClosedChange: onClosedChange,
+      onClosedProblem: onClosedProblem,
+    ),
   );
 }
 
@@ -517,10 +800,20 @@ Future<RemovedHistorySet?> _editSet(BuildContext context, SetEntry set, WeightUn
 /// time (a hold), a distance and a time (a run). A set logged before its
 /// exercise's tracking changed shows what it holds (logging.md §14.6).
 class _EditSetForm extends StatefulWidget {
-  const _EditSetForm({required this.set, required this.unit, this.exercise});
+  const _EditSetForm({
+    required this.set,
+    required this.unit,
+    this.exercise,
+    this.onClosedChange,
+    this.onClosedProblem,
+  });
   final SetEntry set;
   final WeightUnit unit;
   final Exercise? exercise;
+
+  /// See [_editSet].
+  final void Function(SetEntry before, Future<void> saved)? onClosedChange;
+  final ValueChanged<String>? onClosedProblem;
 
   @override
   State<_EditSetForm> createState() => _EditSetFormState();
@@ -538,6 +831,29 @@ class _EditSetFormState extends State<_EditSetForm> {
   late double? _rpe = widget.set.rpe;
   late Effort? _effort = widget.set.effort;
 
+  /// The fields as the sheet opened, to tell a change from none.
+  late final _opened = _values;
+  (String, String, String, String, double?, Effort?) get _values =>
+      (_reps.text, _weight.text, _time.text, _distance.text, _rpe, _effort);
+
+  /// Save or Delete ran: nothing is left to keep when the sheet closes.
+  bool _finished = false;
+
+  /// Read while the sheet is up, for the save as it closes.
+  late HistoryStore _history;
+
+  @override
+  void initState() {
+    super.initState();
+    _opened; // before any typing
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _history = context.read<HistoryStore>();
+  }
+
   /// The set has two sides (a single-side exercise's L and R rows).
   bool get _bothSides => context
       .read<HistoryStore>()
@@ -554,13 +870,60 @@ class _EditSetFormState extends State<_EditSetForm> {
     return own.usesReps ? ExerciseTracking.duration : own;
   }
 
+  /// Closed with the X, a drag or a tap outside: a changed value is kept,
+  /// as the workout's keypad and its notes sheets keep theirs (one rule for
+  /// closing a sheet; the owner, 12 Oct: "writing weights doesn't save
+  /// automatically"). The workout's sheet offers its Undo, or says why it
+  /// couldn't be kept.
   @override
   void dispose() {
+    if (!_finished && _values != _opened) {
+      final problem = _problem();
+      if (problem != null) {
+        // After this frame: the tree is locked while the sheet goes.
+        final say = widget.onClosedProblem;
+        final message = tr('Set {0} not changed: {1}', [widget.set.setNumber, problem]);
+        if (say != null) Future.microtask(() => say(message));
+      } else {
+        widget.onClosedChange?.call(widget.set, _history.updateSet(_edited()));
+      }
+    }
     _reps.dispose();
     _weight.dispose();
     _time.dispose();
     _distance.dispose();
     super.dispose();
+  }
+
+  /// What the fields' checks say, the first that fails; null when the set
+  /// can be saved. The form's own validators, run without the form (gone by
+  /// the time the sheet's state is).
+  String? _problem() {
+    final t = _tracking;
+    return [
+      if (t.usesDistance) _checkDistance(_distance.text),
+      if (t.usesDuration) _checkTime(_time.text),
+      if (t.usesReps) Validators.positiveInt(_reps.text),
+      if (t.usesWeight)
+        t.weightIsOptional && _weight.text.trim().isEmpty ? null : Validators.nonNegativeDouble(_weight.text),
+    ].nonNulls.firstOrNull;
+  }
+
+  /// The set with the fields' values.
+  SetEntry _edited() {
+    final t = _tracking;
+    final seconds = t.usesDuration ? _parseTime(_time.text) : null;
+    final km = t.usesDistance ? Validators.parseDouble(_distance.text) : null;
+    return widget.set.copyWith(
+      actualReps: t.usesReps ? int.parse(_reps.text.trim()) : 0,
+      actualWeight: t.usesWeight && _weight.text.trim().isNotEmpty
+          ? widget.unit.toKg(Validators.parseDouble(_weight.text)!)
+          : 0,
+      durationSeconds: () => seconds != null && seconds > 0 ? seconds : null,
+      distanceM: () => km != null && km > 0 ? metersFrom(km, widget.unit) : null,
+      rpe: () => _rpe,
+      effort: () => _effort,
+    );
   }
 
   /// "45", "1:30" or "1:02:03" as seconds; null when it isn't a time.
@@ -574,19 +937,13 @@ class _EditSetFormState extends State<_EditSetForm> {
     if (!_form.currentState!.validate()) return;
     final history = context.read<HistoryStore>();
     final nav = Navigator.of(context);
-    final t = _tracking;
-    final seconds = t.usesDuration ? _parseTime(_time.text) : null;
-    final km = t.usesDistance ? Validators.parseDouble(_distance.text) : null;
-    await history.updateSet(widget.set.copyWith(
-      actualReps: t.usesReps ? int.parse(_reps.text.trim()) : 0,
-      actualWeight: t.usesWeight && _weight.text.trim().isNotEmpty
-          ? widget.unit.toKg(Validators.parseDouble(_weight.text)!)
-          : 0,
-      durationSeconds: () => seconds != null && seconds > 0 ? seconds : null,
-      distanceM: () => km != null && km > 0 ? metersFrom(km, widget.unit) : null,
-      rpe: () => _rpe,
-      effort: () => _effort,
-    ));
+    _finished = true;
+    try {
+      await history.updateSet(_edited());
+    } catch (_) {
+      _finished = false;
+      rethrow;
+    }
     nav.pop();
   }
 
@@ -623,6 +980,7 @@ class _EditSetFormState extends State<_EditSetForm> {
     final history = context.read<HistoryStore>();
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    _finished = true;
     final removed = await history.deleteSet(widget.set);
     if (!removed.workout) {
       nav.pop(removed);

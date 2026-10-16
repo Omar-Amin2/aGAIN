@@ -92,7 +92,8 @@ Future<void> openExerciseDetail(
 ///
 /// The bar holds the ★ and, for an exercise the lifter made, its ⋮ (Edit,
 /// Merge, Hide, Delete). It opens from the library and the picker (ⓘ),
-/// Trends' records, and in a workout from the card's name (Summary) or its
+/// Trends' records, History's workout sheet (an exercise's heading, on
+/// Summary), and in a workout from the card's name (Summary) or its
 /// thumbnail (How to).
 class ExerciseDetailScreen extends StatefulWidget {
   const ExerciseDetailScreen({
@@ -986,7 +987,7 @@ class _SessionCard extends StatelessWidget {
         child: GlassPanel(
           radius: AppRadii.md,
           padding: const EdgeInsets.all(AppSpacing.cardInset),
-          onTap: () => showSessionDetail(context, session),
+          onTap: () => showSessionDetail(context, session, fromExerciseId: exercise.id),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
