@@ -111,4 +111,17 @@ void main() {
     await f.noteLateAlert();
     expect(nudges.isRequested(Nudge.lateRestAlerts), isFalse, reason: 'one card');
   });
+
+  test('a blocked alert is remembered and asks for one card after the workout, as a late one', () async {
+    final f = flow();
+    expect(f.blockedAlertSeen, isFalse);
+    await f.noteBlockedAlert();
+    expect(f.blockedAlertSeen, isTrue);
+    expect(nudges.isRequested(Nudge.blockedRestAlerts), isTrue);
+    expect(nudges.mayShow(NudgeScreen.activeSession, Nudge.blockedRestAlerts), isFalse, reason: 'never mid-set');
+
+    await nudges.resolve(Nudge.blockedRestAlerts);
+    await f.noteBlockedAlert();
+    expect(nudges.isRequested(Nudge.blockedRestAlerts), isFalse, reason: 'once per install');
+  });
 }

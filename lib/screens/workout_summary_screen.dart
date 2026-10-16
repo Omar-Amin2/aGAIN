@@ -239,6 +239,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
     final nudges = context.read<SettingsController>().nudges;
     final candidates = [
       if (nudges.isRequested(Nudge.lateRestAlerts)) Nudge.lateRestAlerts,
+      if (nudges.isRequested(Nudge.blockedRestAlerts)) Nudge.blockedRestAlerts,
       Nudge.levelUp,
     ];
     return nudges.pick(NudgeScreen.workoutSummary, candidates).contains(Nudge.levelUp) ? readiness : null;
@@ -452,7 +453,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                       nameOf: (id) => context.read<LibraryStore>().find(id)?.displayName ?? tr('Exercise'),
                     ),
                   ],
-                  if (_levelUp == null) const LateRestAlertsCard(),
+                  if (_levelUp == null) ...[const LateRestAlertsCard(), const BlockedRestAlertsCard()],
                 ],
         ),
       ),

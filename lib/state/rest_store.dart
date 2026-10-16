@@ -85,6 +85,7 @@ class RestStore implements RestSnapshotStore {
   static const exactAskedKey = 'rest.exactAsked';
   static const lateAlertSeenKey = 'rest.lateAlertSeen';
   static const permissionDeclinedKey = 'rest.permissionDeclined';
+  static const blockedAlertSeenKey = 'rest.blockedAlertSeen';
   static const generationKey = 'rest.generation';
   static const actionQueueKey = 'rest.actionQueue';
 
@@ -390,6 +391,11 @@ class RestStore implements RestSnapshotStore {
   /// Whether a rest alert was found running late on this phone.
   bool get lateAlertSeen => _prefs.getBool(lateAlertSeenKey) ?? false;
   Future<void> markLateAlertSeen() => _prefs.setBool(lateAlertSeenKey, true);
+
+  /// Whether a rest has ended in silence on this phone, its alert blocked
+  /// in the phone's settings: the card that says so shows once.
+  bool get blockedAlertSeen => _prefs.getBool(blockedAlertSeenKey) ?? false;
+  Future<void> markBlockedAlertSeen() => _prefs.setBool(blockedAlertSeenKey, true);
 }
 
 /// Stops whatever rest is on this phone, for "Erase all data" and a

@@ -386,6 +386,36 @@ void main() {
     });
   });
 
+  test('back after a rest ran out with notifications blocked: its alert never came, and that is said once', () {
+    inFakeTime((async) {
+      var alertsOn = true;
+      final t = make(alertsEnabled: () => alertsOn);
+      var blocked = 0;
+      t.rest.onBlockedAlert = () => blocked++;
+      t.alerts.notificationsShown = false;
+      void awayFor(int rest, int seconds) {
+        t.rest.start(rest, title: 'Bench Press');
+        t.rest.onLifecycle(AppLifecycleState.paused);
+        async.elapse(Duration(seconds: seconds));
+        t.rest.onLifecycle(AppLifecycleState.resumed);
+        async.flushMicrotasks();
+      }
+
+      awayFor(60, 90);
+      expect(blocked, 1);
+      awayFor(60, 30);
+      expect(blocked, 1, reason: 'still counting down: nothing missed yet');
+      alertsOn = false;
+      awayFor(60, 90);
+      expect(blocked, 1, reason: 'Settings wants no alert: nothing missed');
+      alertsOn = true;
+      t.alerts.notificationsShown = true;
+      awayFor(60, 90);
+      expect(blocked, 1, reason: 'allowed: the alert came');
+      t.rest.dispose();
+    });
+  });
+
   test('resumed after endsAt gives overtime with no haptic, and drops the alert after the late check', () {
     inFakeTime((async) {
       final t = make();

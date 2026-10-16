@@ -155,4 +155,21 @@ class RestPermissionFlow {
       debugPrint('Couldn\'t note the late rest alert: $e');
     }
   }
+
+  /// Whether a rest has ended in silence on this phone, its alert blocked.
+  bool get blockedAlertSeen => _store.blockedAlertSeen;
+
+  /// A rest ran out while the app was away with notifications blocked, so
+  /// its alert never came (found when the app came back): remembered, and
+  /// the card that says so asked for once, after the workout
+  /// ([Nudge.blockedRestAlerts]), as a late one is; never mid-set.
+  Future<void> noteBlockedAlert() async {
+    if (_store.blockedAlertSeen) return;
+    try {
+      await _store.markBlockedAlertSeen();
+      await _nudges?.request(Nudge.blockedRestAlerts);
+    } catch (e) {
+      debugPrint('Couldn\'t note the blocked rest alert: $e');
+    }
+  }
 }

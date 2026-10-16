@@ -536,5 +536,9 @@
   "This rest is now {0} too.": "هذه الراحة الآن {0} أيضًا.",
   "No rest now for {0}.": "لا راحة الآن لـ {0}.",
   "Rest skipped · {0} left": "تم تخطي الراحة · تبقّى {0}",
-  "Undo the skip: {0} left": "تراجع عن التخطي: تبقّى {0}"
+  "Undo the skip: {0} left": "تراجع عن التخطي: تبقّى {0}",
+  "Notifications are off, so rest alerts won't sound, in the app or with the phone locked. Settings › Rest timer can turn them on.": "الإشعارات متوقفة، فلن تُسمع تنبيهات الراحة، لا في التطبيق ولا والهاتف مقفل. يمكنك تشغيلها من الإعدادات › مؤقت الراحة.",
+  "Rest alerts were blocked on this phone.": "تنبيهات الراحة محظورة على هذا الهاتف.",
+  "Notifications for {0} are off in the phone's settings, so a rest ended without its sound.": "إشعارات {0} متوقفة في إعدادات الهاتف، فانتهت راحة دون صوتها.",
+  "Turn off rest alerts": "إيقاف تنبيهات الراحة"
 }

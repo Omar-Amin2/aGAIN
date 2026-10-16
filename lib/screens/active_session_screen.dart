@@ -162,6 +162,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
           vibrateEnabled: () => _settings.restVibrate,
           store: rests,
           onLateAlert: context.read<RestPermissionFlow?>()?.noteLateAlert,
+          onBlockedAlert: context.read<RestPermissionFlow?>()?.noteBlockedAlert,
         )
           // A rest the app was closed on, if it was this workout's.
           ..restore(rests.loadSnapshot()));

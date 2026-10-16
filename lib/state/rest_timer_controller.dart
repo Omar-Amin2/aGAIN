@@ -233,6 +233,7 @@ class RestTimerController extends ChangeNotifier {
     RestAnnouncer? announce,
     bool Function()? vibrateEnabled,
     this.onLateAlert,
+    this.onBlockedAlert,
   })  : _alertsEnabled = alertsEnabled ?? _always,
         _lockScreenEnabled = lockScreenEnabled ?? _always,
         _vibrateEnabled = vibrateEnabled ?? _always,
@@ -274,6 +275,11 @@ class RestTimerController extends ChangeNotifier {
   /// The rest's end alert was still waiting well after it was due
   /// (found on resume): the phone holds alerts back.
   VoidCallback? onLateAlert;
+
+  /// A rest ran out while the app was away, its end alert wanted, and the
+  /// phone has notifications blocked (found on resume): the alert never
+  /// came.
+  VoidCallback? onBlockedAlert;
 
   RestPhase _phase = RestPhase.idle;
   DateTime? _startedAt;
@@ -753,8 +759,14 @@ class RestTimerController extends ChangeNotifier {
       case AppLifecycleState.resumed:
         if (_visible) return;
         _visible = true;
+        final end = _endsAt;
+        final missed = _endAlert != null &&
+            _pausedLeft == null &&
+            end != null &&
+            !clock.now().isBefore(end) &&
+            _alertsEnabled();
         _catchUp();
-        unawaited(alerts?.refreshPermissions());
+        _checkBlocked(missed);
       case AppLifecycleState.inactive || AppLifecycleState.detached:
         break;
     }
@@ -780,6 +792,18 @@ class RestTimerController extends ChangeNotifier {
     }
     _sync();
     _notifyIfShownChanged();
+  }
+
+  /// Reads the permissions again (they may have changed while away); when
+  /// a rest ran out meanwhile with its alert wanted ([missed]) and
+  /// notifications are blocked, says so ([onBlockedAlert]). Not on a null
+  /// answer: the service couldn't say.
+  void _checkBlocked(bool missed) {
+    final a = alerts;
+    if (a == null) return;
+    unawaited(a.refreshPermissions().then((status) {
+      if (missed && status.notifications == false && !_disposed) onBlockedAlert?.call();
+    }, onError: (Object e) => debugPrint('Couldn\'t read the rest alert permissions: $e')));
   }
 
   void _checkLate(DateTime end) {

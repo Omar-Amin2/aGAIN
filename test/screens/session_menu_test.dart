@@ -151,6 +151,27 @@ void main() {
       expect(s.controller.draftOf(s.controller.exercises.single).weightKg, 120,
           reason: 'a value the lifter set stays');
     });
+
+    testWidgets("Workout settings say when the phone blocks rest alerts, with a way to its settings",
+        (tester) async {
+      final s = await pumpSession(tester);
+      s.alerts.notificationsShown = false;
+      final settings = find.text('Workout settings');
+      await tester.scrollUntilVisible(settings, 300, scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(settings);
+      await tester.pumpAndSettle();
+      await tester.tap(settings);
+      await tester.pumpAndSettle();
+      const line = "Blocked in the phone's settings, so rest alerts won't show.";
+      expect(find.text(line), findsOneWidget);
+      expect(find.text('Even with the phone locked'), findsNothing);
+      s.alerts.notificationsShown = true;
+      await tester.tap(find.text('Open settings'));
+      await tester.pumpAndSettle();
+      expect(s.alerts.settingsOpened, 1);
+      expect(find.text(line), findsNothing, reason: 'read again: allowed now');
+      expect(find.text('Even with the phone locked'), findsOneWidget);
+    });
   });
 
   group('the ⋮ menu (H10)', () {

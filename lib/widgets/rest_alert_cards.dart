@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../config/app_info.dart';
 import '../services/nudge_queue.dart';
+import '../services/rest_alert_service.dart' show RestAlerts;
 import '../services/rest_permission_flow.dart';
 import '../state/settings_controller.dart';
 import '../theme/app_palette.dart';
@@ -14,9 +15,10 @@ import 'common.dart';
 import 'glass.dart';
 import '../l10n/l10n.dart';
 
-/// The two cards about rest alerts (roadmap §3.12): asking for them before
-/// the first set ([RestPermissionCard]), and explaining late ones after the
-/// workout ([LateRestAlertsCard]).
+/// The cards about rest alerts (roadmap §3.12): asking for them before
+/// the first set ([RestPermissionCard]), and explaining late ones
+/// ([LateRestAlertsCard]) and blocked ones ([BlockedRestAlertsCard]) after
+/// the workout.
 
 /// "Hear when rest is over, even with your phone locked." at the top of a
 /// workout, before any set is logged (the screen takes it away with the
@@ -102,7 +104,8 @@ class _RestPermissionCardState extends State<RestPermissionCard> {
         if (!mounted) return;
         if (outcome == RestPermissionOutcome.denied) {
           setState(() => _step = _Step.none);
-          showSnack(context, tr('Notifications are off, so rest alerts won\'t show with the phone locked.'));
+          // Both platforms' in-app sound is a notification too (H22).
+          showSnack(context, tr('Notifications are off, so rest alerts won\'t sound, in the app or with the phone locked. Settings › Rest timer can turn them on.'));
           return;
         }
         if (outcome == RestPermissionOutcome.granted) {
@@ -429,6 +432,115 @@ class _LateRestAlertsCardState extends State<LateRestAlertsCard> {
               ),
             ),
           ],
+        ],
+      ),
+    );
+    return Padding(padding: const EdgeInsets.only(top: AppSpacing.xl), child: card);
+  }
+}
+
+/// "Rest alerts were blocked on this phone." on the workout summary, once
+/// per install, after a rest ran out while the app was away with
+/// notifications blocked in the phone's settings, so its alert never came
+/// and the lifter may think the timer broke ([RestPermissionFlow.noteBlockedAlert]
+/// asked [NudgeQueue] for it; never in the workout, and not on a day a late
+/// alert's card shows). [Open settings] goes to the app's notification page;
+/// [Turn off rest alerts] is for a lifter who chose silence. Shown once: it
+/// is resolved when it appears, and it is the day's one nudge.
+class BlockedRestAlertsCard extends StatefulWidget {
+  const BlockedRestAlertsCard({super.key});
+
+  @override
+  State<BlockedRestAlertsCard> createState() => _BlockedRestAlertsCardState();
+}
+
+class _BlockedRestAlertsCardState extends State<BlockedRestAlertsCard> {
+  bool _visible = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final nudges = context.read<SettingsController>().nudges;
+    // The late alert's card first: one card a day.
+    if (!nudges.isRequested(Nudge.blockedRestAlerts) ||
+        nudges.isRequested(Nudge.lateRestAlerts) ||
+        !nudges.mayShow(NudgeScreen.workoutSummary, Nudge.blockedRestAlerts)) {
+      return;
+    }
+    _visible = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        await nudges.recordShown(NudgeScreen.workoutSummary, Nudge.blockedRestAlerts);
+        await nudges.resolve(Nudge.blockedRestAlerts);
+      } catch (e) {
+        debugPrint('Couldn\'t record the blocked-alert card: $e');
+      }
+    });
+  }
+
+  Future<void> _openSettings() async {
+    try {
+      await context.read<RestAlerts?>()?.openNotificationSettings();
+    } catch (e) {
+      debugPrint('Couldn\'t open the notification settings: $e');
+    }
+  }
+
+  Future<void> _turnOff() async {
+    await context.read<SettingsController>().setRestAlerts(false);
+    if (mounted) setState(() => _visible = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_visible) return const SizedBox.shrink();
+    final p = context.palette;
+    final card = GlassPanel(
+      padding: const EdgeInsets.fromLTRB(AppSpacing.cardInset, AppSpacing.sm, AppSpacing.xs, AppSpacing.cardInset),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.notifications_off_outlined, color: p.warningText),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(tr('Rest alerts were blocked on this phone.'),
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+              ),
+              IconButton(
+                tooltip: tr('Close'),
+                icon: Icon(Icons.close_rounded, color: p.textSecondary),
+                onPressed: () => setState(() => _visible = false),
+              ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: AppSpacing.md),
+            child: Text(
+              tr('Notifications for {0} are off in the phone\'s settings, so a rest ended without its sound.',
+                  [AppInfo.name]),
+              style: TextStyle(color: p.textSecondary, fontSize: 13.5),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              GlassButton(
+                label: tr('Open settings'),
+                icon: Icons.settings_outlined,
+                color: p.accentText,
+                onPressed: _openSettings,
+              ),
+              TextButton(
+                onPressed: _turnOff,
+                style: TextButton.styleFrom(foregroundColor: p.textSecondary, minimumSize: const Size(48, 48)),
+                child: Text(tr('Turn off rest alerts')),
+              ),
+            ],
+          ),
         ],
       ),
     );

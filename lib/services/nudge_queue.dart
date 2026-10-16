@@ -16,6 +16,10 @@ enum Nudge {
   /// "Rest alerts were late on this phone" (P4), after a workout.
   lateRestAlerts,
 
+  /// "Rest alerts were blocked on this phone": a rest ran out while away
+  /// with notifications blocked, so its alert never came; after a workout.
+  blockedRestAlerts,
+
   /// The level-up suggestion (P5), on the summary only.
   levelUp,
 

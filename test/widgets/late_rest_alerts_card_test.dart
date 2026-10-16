@@ -69,6 +69,41 @@ void main() {
     });
   });
 
+  testWidgets('blocked notifications: a rest that ran out while away says so once, after the workout', (tester) async {
+    const blocked = 'Rest alerts were blocked on this phone.';
+    final time = FakeClock();
+    await time.run(() async {
+      final s = await pumpSession(tester);
+      s.alerts.notificationsShown = false;
+      await tester.tap(find.text('Log set 1'));
+      await tester.pump();
+      for (final state in [AppLifecycleState.hidden, AppLifecycleState.paused]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      time.advance(const Duration(minutes: 3));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      await tester.pump();
+      expect(s.app.prefs.getBool(RestStore.blockedAlertSeenKey), isTrue);
+      expect(s.app.settings.nudges.isRequested(Nudge.blockedRestAlerts), isTrue);
+      expect(find.text(blocked), findsNothing, reason: 'never in the workout');
+      s.rest.skip();
+
+      await finish(tester);
+      await tester.scrollUntilVisible(find.text(blocked), 300, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      expect(s.app.settings.nudges.isRequested(Nudge.blockedRestAlerts), isFalse, reason: 'shown, so resolved');
+      await tester.tap(find.text('Open settings'));
+      await tester.pumpAndSettle();
+      expect(s.alerts.settingsOpened, 1);
+      await tester.tap(find.text('Turn off rest alerts'));
+      await tester.pumpAndSettle();
+      expect(s.app.settings.restAlerts, isFalse, reason: 'for a lifter who chose silence');
+      expect(find.text(blocked), findsNothing);
+      await leaveSummary(tester);
+    });
+  });
+
   testWidgets('exact alarms allowed: no button; after another nudge today it waits', (tester) async {
     final s = await pumpSession(tester);
     await s.app.settings.nudges.request(Nudge.lateRestAlerts);
