@@ -759,5 +759,10 @@
   "Its first replies are usually questions. Come back with the one that has the routines; you see every routine before anything is added.": "ردوده الأولى عادةً أسئلة. ارجع بالرد الذي فيه الروتينات؛ سترى كل روتين قبل إضافة أي شيء.",
   "Subscribed while signed in? Sign in to get Pro back.": "اشتركت وأنت مسجّل الدخول؟ سجّل الدخول لاستعادة Pro.",
   "{0} (copy)": "{0} (نسخة)",
-  "Saved \"{0}\" in {1}.": "حُفظ \"{0}\" في {1}."
+  "Saved \"{0}\" in {1}.": "حُفظ \"{0}\" في {1}.",
+  "A routine is here twice after joining your account.": "روتين مكرر بعد الانضمام إلى حسابك.",
+  "{0} are here twice after joining your account.": "{0} مكررة بعد الانضمام إلى حسابك.",
+  "{0} is here twice. Removing the copy keeps the one started {1}.": "{0} موجود مرتين. حذف النسخة يُبقي الذي بدأ في {1}.",
+  "Keep them": "أبقِها",
+  "Remove copies": "احذف النسخ"
 }

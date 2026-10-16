@@ -16,6 +16,7 @@ import '../theme/app_theme.dart';
 import 'buttons.dart';
 import 'common.dart';
 import 'glass.dart';
+import 'undo_snack.dart';
 import '../l10n/l10n.dart';
 
 /// The app's sync controller, or null where none is provided (a screen
@@ -161,12 +162,7 @@ class _SyncFeedbackState extends State<SyncFeedback> {
               : tr('{0} are here twice after joining your account. Remove the copies?', [plural(count, 'routine')]),
           action: SnackBarAction(
             label: tr('Remove'),
-            onPressed: () async {
-              final removed = await sync.removeDuplicateRoutines();
-              if (mounted && removed > 0) {
-                _snack(tr('Removed {0}. Their workouts are kept.', [plural(removed, 'duplicate routine')]));
-              }
-            },
+            onPressed: () => removeDuplicatesWithUndo(context, sync),
           ),
         );
     }
@@ -187,6 +183,91 @@ String? syncAttentionLine(SyncController sync) {
     // syncStatusLine's "Backup is off".
     _ => tr('Backup paused: review what it covers'),
   };
+}
+
+/// Removes what a merge left there twice ([SyncController.removeDuplicateRoutines]),
+/// with Undo (owner, UX round 1: an undo for removing anything).
+Future<void> removeDuplicatesWithUndo(BuildContext context, SyncController sync) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final removed = await sync.removeDuplicateRoutines();
+  if (removed.count == 0) return;
+  showUndoSnack(
+    messenger,
+    tr('Removed {0}. Their workouts are kept.', [plural(removed.count, 'duplicate routine')]),
+    undo: () => sync.restoreDuplicates(removed.undo),
+    // Sent once Undo has gone: a copy put back after its deletion reached
+    // the account would lose to it.
+    commit: sync.syncNow,
+  );
+}
+
+/// What a merge left there twice, while the offer is open; null otherwise.
+String? duplicatesLine(SyncController sync) {
+  if (!sync.offersDuplicates) return null;
+  final n = sync.duplicateCount;
+  final lines = [
+    if (n == 1)
+      tr('A routine is here twice after joining your account.')
+    else if (n > 1)
+      tr('{0} are here twice after joining your account.', [plural(n, 'routine')]),
+    for (final group in sync.duplicatePrograms())
+      tr('{0} is here twice. Removing the copy keeps the one started {1}.',
+          [group.first.name, DateFormat.yMMMd().format(group.first.startedAt)]),
+  ];
+  return lines.isEmpty ? null : lines.join('\n');
+}
+
+/// The offer to remove what joining an account left there twice, kept open
+/// after its snackbar (which the next snackbar anywhere replaces): on the
+/// Routines tab, where the copies are, and on the account screen. Not part
+/// of [SyncStatusPanel], a live region that would read its buttons out on
+/// every status change.
+class DuplicatesPanel extends StatelessWidget {
+  const DuplicatesPanel({super.key, this.padding = EdgeInsets.zero});
+
+  /// Around the panel, when it shows.
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final line = context.select<SyncController?, String?>((s) => s == null ? null : duplicatesLine(s));
+    if (line == null) return const SizedBox.shrink();
+    final p = context.palette;
+    final sync = context.read<SyncController>();
+    return Padding(
+      padding: padding,
+      child: GlassPanel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.copy_all_rounded, color: p.textSecondary, size: 22),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(child: Text(line, style: TextStyle(color: p.textPrimary, height: 1.35))),
+              ],
+            ),
+            Wrap(
+              alignment: WrapAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: sync.dismissDuplicates,
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  child: Text(tr('Keep them'), style: TextStyle(color: p.textSecondary)),
+                ),
+                TextButton(
+                  onPressed: () => removeDuplicatesWithUndo(context, sync),
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  child: Text(tr('Remove copies')),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// Home's small cloud-off icon: shown only once backup has failed for a day

@@ -4,7 +4,9 @@ import 'package:clock/clock.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../db/repositories/routine_repository.dart';
 import '../db/repositories/session_repository.dart';
+import '../models/program.dart';
 import '../models/routine.dart';
 import '../models/routine_exercise.dart';
 import '../models/workout_session.dart';
@@ -191,6 +193,8 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     _lastSyncedAt = _readTime(kLastSyncedAt);
     _failingSince = _readTime(kFailingSince);
     _pausedSince = _readTime(kPausedSince);
+    _duplicatesOffered = _prefs?.getBool(kDuplicatesOffered) ?? false;
+    _duplicateProgramIds = {...?_prefs?.getStringList(kDuplicatePrograms)};
     _bodyPurgeFor = _prefs?.getString(kBodyPurgePending);
   }
 
@@ -234,6 +238,14 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
   /// ms), so a day of it shows across relaunches. Cleared by "Erase all
   /// data", never in a backup.
   static const kPausedSince = 'sync.pausedSince';
+
+  /// The offer to remove what a merge left there twice stays open, across
+  /// launches, until the lifter removes them or keeps them, or none are left
+  /// ([offersDuplicates]). Cleared by "Erase all data", never in a backup.
+  static const kDuplicatesOffered = 'sync.duplicatesOffered';
+
+  /// The programs that offer counts as copies of each other ([duplicatePrograms]).
+  static const kDuplicatePrograms = 'sync.duplicatePrograms';
 
   /// The account whose cloud body data still has to be erased (the
   /// body-data switch was turned off and the erase hasn't finished). Under
@@ -310,6 +322,13 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
   /// The last attach merged data this phone had: once it has synced, look
   /// for routines that are now there twice.
   bool _checkDuplicates = false;
+  bool _duplicatesOffered = false;
+  Set<String> _duplicateProgramIds = const {};
+
+  /// The programs this phone had when it merged: a starter program there
+  /// twice counts as a copy only when one came from here and one from the
+  /// account (installed on both phones), not when the lifter ran it twice.
+  Set<String> _programsHere = const {};
 
   Timer? _periodic;
   Timer? _afterSet;
@@ -432,6 +451,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     _started = true;
     WidgetsBinding.instance.addObserver(this);
     account.addListener(_onAccount);
+    _routines.addListener(_onRoutines);
     final network = _network;
     if (network != null) {
       unawaited(network.isOnline().then((on) => _online ??= on));
@@ -684,6 +704,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     _firstSyncPending = true;
     _attachCount++;
     _checkDuplicates = merged;
+    if (merged) _programsHere = {for (final p in _routines.programs) p.id};
     if (_syncing) {
       _inFirstRun = true;
     } else {
@@ -756,8 +777,15 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     _announce(report);
     if (_checkDuplicates && report.outcome == SyncOutcome.synced) {
       _checkDuplicates = false;
-      final n = duplicateRoutines().fold<int>(0, (sum, group) => sum + group.length - 1);
+      final n = duplicateCount;
       if (n > 0) _notice(DuplicateRoutinesNotice(n));
+      final programs = {
+        for (final g in _programGroups(null))
+          if (g.any((p) => _programsHere.contains(p.id)) && g.any((p) => !_programsHere.contains(p.id)))
+            for (final p in g) p.id,
+      };
+      // Kept open past the snackbar, which the next one replaces for good.
+      if (n > 0 || programs.isNotEmpty) await _offerDuplicates(true, programs: programs);
     }
   }
 
@@ -899,6 +927,47 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     _request(SyncDirection.both);
   }
 
+  /// Whether the offer to remove what the last merge left there twice is
+  /// open ([kDuplicatesOffered]): the Routines tab and the account screen
+  /// show it, counted afresh ([duplicateCount], [duplicatePrograms]), so a
+  /// copy deleted by hand or a later sync never leaves a wrong number. Only
+  /// after a merge: two identical routines filed in different folders on
+  /// purpose are never offered otherwise.
+  bool get offersDuplicates => _duplicatesOffered;
+
+  /// The routines [removeDuplicateRoutines] would remove.
+  int get duplicateCount => duplicateRoutines().fold<int>(0, (sum, group) => sum + group.length - 1);
+
+  /// Keeps both copies: the offer closes.
+  Future<void> dismissDuplicates() => _offerDuplicates(false);
+
+  Future<void> _offerDuplicates(bool on, {Set<String> programs = const {}}) async {
+    if (_duplicatesOffered == on) return;
+    _duplicatesOffered = on;
+    _duplicateProgramIds = on ? programs : const {};
+    _notify();
+    final prefs = _prefs;
+    if (prefs == null) return;
+    if (on) {
+      await prefs.setBool(kDuplicatesOffered, true);
+      await prefs.setStringList(kDuplicatePrograms, programs.toList());
+    } else {
+      await prefs.remove(kDuplicatesOffered);
+      await prefs.remove(kDuplicatePrograms);
+    }
+  }
+
+  /// While the offer is open, the routines changing may end it: the copies
+  /// deleted by hand, edited apart, or removed on another phone.
+  void _onRoutines() {
+    if (!_duplicatesOffered || !_routines.loaded) return;
+    if (duplicateCount == 0 && duplicatePrograms().isEmpty) {
+      unawaited(_offerDuplicates(false));
+    } else {
+      _notify();
+    }
+  }
+
   /// Routines that are there more than once with the same name and
   /// exercises (in the same program day, if any): each group oldest first,
   /// the one kept.
@@ -929,23 +998,90 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     return [for (final k in keys) '$k=${m[k]}'].join(',');
   }
 
-  /// Removes the routines [duplicateRoutines] found, keeping the oldest of
-  /// each; their workouts move to the one kept. Returns how many went.
-  Future<int> removeDuplicateRoutines() async {
+  /// Starter programs there twice, as installing one on both phones leaves
+  /// them (onboarding, then joining the account): the same template, not
+  /// one the lifter made, with the same days. Each install draws its own
+  /// program id, so their days never match as [duplicateRoutines]; and a
+  /// trained copy's targets have moved on, so the days match by name and
+  /// place, not exercises. Only those the offer was made for: one copy from
+  /// this phone, one from the account. Each group: the one kept first, the
+  /// copy with the most finished workouts (the lifter's real plan), else
+  /// the oldest.
+  List<List<Program>> duplicatePrograms() => _duplicatesOffered ? _programGroups(_duplicateProgramIds) : const [];
+
+  /// [duplicatePrograms] among [among] (null: every program).
+  List<List<Program>> _programGroups(Set<String>? among) {
+    final groups = <String, List<Program>>{};
+    for (final p in _routines.programs) {
+      if (p.isCustom || (among != null && !among.contains(p.id))) continue;
+      final days = _routines.routinesIn(p.id);
+      if (days.isEmpty) continue;
+      final key = [p.templateId, for (final d in days) '${d.programDay}:${d.name}'].join('\u0000');
+      groups.putIfAbsent(key, () => []).add(p);
+    }
+    int done(Program p) {
+      final days = {for (final d in _routines.routinesIn(p.id)) d.id};
+      return _history.sessions.where((s) => days.contains(s.routineId)).length;
+    }
+
+    return [
+      for (final g in groups.values)
+        if (g.length > 1)
+          g..sort((a, b) {
+            final byDone = done(b).compareTo(done(a));
+            if (byDone != 0) return byDone;
+            final byAge = a.startedAt.compareTo(b.startedAt);
+            return byAge != 0 ? byAge : a.id.compareTo(b.id);
+          }),
+    ];
+  }
+
+  /// Removes the copies [duplicateRoutines] and [duplicatePrograms] found,
+  /// keeping the first of each; their workouts move to the one kept (a
+  /// program's, day by day). A program copy that was running hands that to
+  /// the one kept: the merge's load ended every program but the newest,
+  /// which is usually the fresh copy. The offer closes. Returns how many
+  /// routines went, and what [restoreDuplicates] puts back (Undo; the
+  /// workouts stay with the one kept). Nothing is sent yet: a restored row
+  /// keeps its old version, which loses to a deletion already in the
+  /// account, so the caller syncs once Undo has gone ([removeDuplicatesWithUndo]).
+  Future<({int count, List<RemovedRoutines> undo})> removeDuplicateRoutines() async {
     var removed = 0;
+    final undo = <RemovedRoutines>[];
+    final programs = duplicatePrograms();
     for (final group in duplicateRoutines()) {
       final keep = group.first;
       for (final dup in group.skip(1)) {
         await _sessions.relinkRoutine(dup.id, keep.id);
-        await _routines.delete(dup.id);
+        undo.add(await _routines.delete(dup.id));
         removed++;
       }
     }
-    if (removed > 0) {
-      await _history.load();
-      _request(SyncDirection.pushOnly);
+    for (final group in programs) {
+      final keep = group.first;
+      final keepDays = {for (final d in _routines.routinesIn(keep.id)) d.programDay: d.id};
+      for (final dup in group.skip(1)) {
+        for (final day in _routines.routinesIn(dup.id)) {
+          final to = keepDays[day.programDay];
+          if (to != null) await _sessions.relinkRoutine(day.id, to);
+          removed++;
+        }
+        undo.add(await _routines.deleteProgram(dup.id, withRoutines: true));
+        if (dup.isActive) await _routines.resumeProgram(keep.id);
+      }
     }
-    return removed;
+    await _offerDuplicates(false);
+    if (removed > 0) await _history.load();
+    return (count: removed, undo: undo);
+  }
+
+  /// Undo for [removeDuplicateRoutines]: the copies come back, a program
+  /// copy running again as it was.
+  Future<void> restoreDuplicates(List<RemovedRoutines> removed) async {
+    for (final r in removed.reversed) {
+      await _routines.restore(r);
+    }
+    await _history.load();
   }
 
   // ---- helpers --------------------------------------------------------------------
@@ -1005,6 +1141,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     if (_started) {
       WidgetsBinding.instance.removeObserver(this);
       account.removeListener(_onAccount);
+      _routines.removeListener(_onRoutines);
     }
     _stopTimers();
     _pausedTimer?.cancel();

@@ -31,6 +31,7 @@ import '../widgets/program_sheets.dart';
 import '../widgets/routine_actions.dart';
 import '../widgets/routine_folder_sheets.dart';
 import '../widgets/routine_share_sheets.dart';
+import '../widgets/sync_widgets.dart';
 import '../widgets/tip_card.dart';
 import '../widgets/training_max_raise_sheet.dart';
 import 'exercise_library_view.dart';
@@ -728,6 +729,9 @@ class _RoutineListState extends State<_RoutineList> {
 
           final programsFirst = programSections.isNotEmpty;
           final slivers = [
+            // What joining an account left here twice, offered for removal
+            // until done or kept (sync's DuplicatesPanel).
+            sides(const SliverToBoxAdapter(child: DuplicatesPanel(padding: EdgeInsets.only(top: AppSpacing.sm)))),
             // A first-time tip (owner, 11 Oct), once there is a routine to
             // try it on.
             if (routines.isNotEmpty)

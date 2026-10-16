@@ -1266,6 +1266,7 @@ class _SignedInView extends StatelessWidget {
                   const SyncStatusPanel(),
                   const SizedBox(height: AppSpacing.md),
                 ],
+                const DuplicatesPanel(padding: EdgeInsets.only(bottom: AppSpacing.md)),
               ],
               _ConsentSection(
                 account: account,
