@@ -518,5 +518,11 @@
   "Backup paused: review what it covers": "النسخ الاحتياطي متوقف مؤقتًا: راجع ما يشمله",
   "This email already has an account. Enter its password to sign in.": "لهذا البريد الإلكتروني حساب بالفعل. أدخل كلمة المرور لتسجيل الدخول.",
   "Sign in instead": "سجّل الدخول بدلًا من ذلك",
-  "You signed in with {0}.": "سجّلت الدخول عبر {0}."
+  "You signed in with {0}.": "سجّلت الدخول عبر {0}.",
+  "The AI app works on your backed-up copy, so backup has to be on. It's free.": "يعمل تطبيق الذكاء الاصطناعي على نسختك الاحتياطية، لذا يجب أن يكون النسخ الاحتياطي مفعّلًا. وهو مجاني.",
+  "Sign in again": "سجّل الدخول مجددًا",
+  "Turn on backup": "فعّل النسخ الاحتياطي",
+  "Your backup hasn't reached the server yet. Open Back up & sync, back up now, then try again.": "لم تصل نسختك الاحتياطية إلى الخادم بعد. افتح النسخ الاحتياطي والمزامنة، وانسخ احتياطيًا الآن، ثم حاول مرة أخرى.",
+  "Your sign-in has expired. Sign in again, then get a code.": "انتهت صلاحية تسجيل دخولك. سجّل الدخول مجددًا، ثم احصل على رمز.",
+  "Open Back up & sync": "افتح النسخ الاحتياطي والمزامنة"
 }
