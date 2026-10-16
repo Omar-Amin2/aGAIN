@@ -187,6 +187,25 @@ void main() {
       expect(find.text('Add warm-up sets'), findsNothing, reason: 'the ramp is in');
     });
 
+    testWidgets("Replace and the unit row don't share ⇄; the card's ⋮ is the platform's own (F187)", (tester) async {
+      await pumpSession(tester);
+      expect(find.descendant(of: find.byTooltip('Options for Back Squat'), matching: find.byIcon(Icons.more_vert_rounded)),
+          findsOneWidget, reason: '⋮ on Android');
+      await openMenu(tester, 'Back Squat');
+      Finder rowIcon(String label) => find.descendant(
+          of: find.ancestor(of: find.text(label), matching: find.byType(ListTile)), matching: find.byType(Icon));
+      final replace = tester.widget<Icon>(rowIcon('Replace exercise')).icon;
+      final unit = tester.widget<Icon>(rowIcon('Use lb for this exercise')).icon;
+      expect(replace, isNot(unit));
+      expect(unit, Icons.swap_horiz_rounded, reason: "the KG header's ⇄, full size");
+    });
+
+    testWidgets("the card's ⋮ is ⋯ on iOS, as a routine's is (F187)", (tester) async {
+      await pumpSession(tester);
+      expect(find.descendant(of: find.byTooltip('Options for Back Squat'), matching: find.byIcon(Icons.more_horiz_rounded)),
+          findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
     testWidgets('a note added mid-workout shows on the card and is kept', (tester) async {
       final s = await pumpSession(tester);
       await openMenu(tester, 'Back Squat');

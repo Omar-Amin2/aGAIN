@@ -24,6 +24,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/set_format.dart';
 import '../../utils/units.dart';
 import '../../utils/validators.dart';
+import '../adaptive.dart' show AppIcons;
 import '../barbell.dart';
 import '../common.dart';
 import '../exercise_details_sheet.dart';
@@ -569,7 +570,7 @@ class _Header extends StatelessWidget {
         IconButton(
           tooltip: tr('Options for {0}', [exercise.displayName]),
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-          icon: Icon(Icons.more_vert_rounded, color: p.textSecondary),
+          icon: Icon(AppIcons.more, color: p.textSecondary),
           onPressed: onMenu,
         ),
       ],

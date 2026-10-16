@@ -26,6 +26,7 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/set_format.dart';
 import '../../utils/units.dart';
+import '../adaptive.dart' show AppIcons;
 import '../barbell.dart';
 import '../common.dart';
 import '../exercise_demo.dart';
@@ -552,7 +553,7 @@ class _CardHeader extends StatelessWidget {
             child: IconButton(
               tooltip: tr('Options for {0}', [item.exercise.displayName]),
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              icon: Icon(Icons.more_vert_rounded, color: p.textSecondary),
+              icon: Icon(AppIcons.more, color: p.textSecondary),
               onPressed: onMenu,
             ),
           ),

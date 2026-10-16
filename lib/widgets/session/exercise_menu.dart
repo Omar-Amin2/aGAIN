@@ -67,14 +67,15 @@ Future<ExerciseMenuChoice?> showExerciseMenu(
                 _MoreTips(tips: tips, onHowTo: hasDemo ? () => Navigator.pop(ctx, ExerciseMenuChoice.howTo) : null),
               if (canReorder) row(ExerciseMenuChoice.reorder, Icons.swap_vert_rounded, tr('Reorder exercises')),
               if (item.switchedTo == null)
-                row(ExerciseMenuChoice.replace, Icons.swap_horiz_rounded, tr('Replace exercise')),
+                row(ExerciseMenuChoice.replace, Icons.find_replace_rounded, tr('Replace exercise')),
               if (supersetLabel != null) row(ExerciseMenuChoice.superset, Icons.link_rounded, supersetLabel),
               if (canLeaveSuperset)
                 row(ExerciseMenuChoice.leaveSuperset, Icons.link_off_rounded, tr('Remove from superset')),
               if (canAddWarmups)
                 row(ExerciseMenuChoice.addWarmups, Icons.whatshot_outlined, tr('Add warm-up sets')),
               row(ExerciseMenuChoice.notes, Icons.sticky_note_2_outlined, hasNotes ? tr('Exercise notes') : tr('Add a note')),
-              // The KG header's switch, full size (hevy-reference §2.3).
+              // The KG header's switch, full size (hevy-reference §2.3), so it keeps the header's ⇄; Replace has its
+              // own glyph, so the sheet never shows one icon for two actions (F187).
               if (switchUnitTo != null)
                 row(ExerciseMenuChoice.unit, Icons.swap_horiz_rounded,
                     tr('Use {0} for this exercise', [switchUnitTo == WeightUnit.kg ? 'kg' : 'lb'])),
