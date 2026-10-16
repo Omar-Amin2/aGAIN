@@ -885,7 +885,10 @@ class _EditSetFormState extends State<_EditSetForm> {
         final message = tr('Set {0} not changed: {1}', [widget.set.setNumber, problem]);
         if (say != null) Future.microtask(() => say(message));
       } else {
-        widget.onClosedChange?.call(widget.set, _history.updateSet(_edited()));
+        final history = _history;
+        final edited = _edited();
+        // After this frame: the tree is locked while the sheet goes.
+        widget.onClosedChange?.call(widget.set, Future.microtask(() => history.updateSet(edited)));
       }
     }
     _reps.dispose();

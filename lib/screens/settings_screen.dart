@@ -25,7 +25,6 @@ import '../utils/units.dart';
 import '../utils/validators.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/barbell.dart';
-import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/effort_picker.dart';
 import '../widgets/help_links.dart';
@@ -478,7 +477,9 @@ class _ThemeSwatch extends StatelessWidget {
 
 /// The body profile: body weight, logged as measurements ("Body weight
 /// 82.4 kg · Oct 1 · Log", logging.md §16.3), and the height, saved on the
-/// single-row `user_profile` table. The profile's old weight is no longer
+/// single-row `user_profile` table as the field is left (focus moves on,
+/// or the page closes), as the name saves as it is typed: no Save button to
+/// forget beside a switch that saves at once. The profile's old weight is no longer
 /// edited here: it stays only as the timeline's fallback (§16.1).
 class _BodyProfileCard extends StatefulWidget {
   const _BodyProfileCard();
@@ -490,14 +491,24 @@ class _BodyProfileCard extends StatefulWidget {
 class _BodyProfileCardState extends State<_BodyProfileCard> {
   final _form = GlobalKey<FormState>();
   final _height = TextEditingController();
+  final _heightFocus = FocusNode();
   UserProfile _profile = const UserProfile();
   bool _loaded = false;
-  bool _saving = false;
+  late ProfileRepository _repo;
 
   @override
   void initState() {
     super.initState();
+    _heightFocus.addListener(() {
+      if (!_heightFocus.hasFocus) _saveHeight();
+    });
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _repo = context.read<ProfileRepository>();
   }
 
   Future<void> _load() async {
@@ -510,21 +521,28 @@ class _BodyProfileCardState extends State<_BodyProfileCard> {
 
   @override
   void dispose() {
+    // Left with Back while the field had focus.
+    _saveHeight();
+    _heightFocus.dispose();
     _height.dispose();
     super.dispose();
   }
 
-  Future<void> _save() async {
-    FocusScope.of(context).unfocus();
-    if (!_form.currentState!.validate()) return;
-    final h = _height.text.trim().isEmpty ? null : Validators.parseDouble(_height.text);
-    setState(() => _saving = true);
+  /// Saves the height when it changed and is valid (an invalid one stays
+  /// unsaved, its error showing; an empty field saves none).
+  Future<void> _saveHeight() async {
+    if (!_loaded) return;
+    final text = _height.text.trim();
+    if (Validators.optionalPositiveDouble(text, max: 300) != null) return;
+    final h = text.isEmpty ? null : Validators.parseDouble(text);
+    if (h == _profile.heightCm) return;
     // The weight read is saved back as it was.
     _profile = UserProfile(heightCm: h, weightKg: _profile.weightKg);
-    await context.read<ProfileRepository>().save(_profile);
-    if (!mounted) return;
-    setState(() => _saving = false);
-    showSnack(context, tr('Body profile saved.'));
+    try {
+      await _repo.save(_profile);
+    } catch (e) {
+      debugPrint('Height not saved: $e');
+    }
   }
 
   @override
@@ -545,18 +563,14 @@ class _BodyProfileCardState extends State<_BodyProfileCard> {
             const Divider(height: AppSpacing.xl),
             TextFormField(
               controller: _height,
+              focusNode: _heightFocus,
               enabled: _loaded,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: formatter,
+              textInputAction: TextInputAction.done,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
               decoration: InputDecoration(labelText: tr('Height (cm)')),
               validator: (v) => Validators.optionalPositiveDouble(v, max: 300),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            PrimaryButton(
-              label: tr('Save profile'),
-              height: 48,
-              loading: _saving,
-              onPressed: _save,
             ),
           ],
         ),

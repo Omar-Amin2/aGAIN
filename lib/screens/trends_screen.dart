@@ -1504,6 +1504,11 @@ class _GoalCard extends StatelessWidget {
   }
 }
 
+/// A new goal set up and closed without Save (in memory only, one per
+/// [GoalStore]), brought back when the sheet opens again: closing never
+/// drops it, and never adds it.
+final _goalDrafts = Expando<({GoalType type, String? exerciseId, String value, double perWeek})>('goal drafts');
+
 /// Opens the goal sheet: a new goal, or [goal] to edit.
 Future<void> showGoalForm(BuildContext context, {Goal? goal}) =>
     showGlassSheet<void>(context, builder: (_) => _GoalForm(goal: goal));
@@ -1521,14 +1526,16 @@ class _GoalForm extends StatefulWidget {
 class _GoalFormState extends State<_GoalForm> {
   final _form = GlobalKey<FormState>();
   final _value = TextEditingController();
-  late GoalType _type = widget.goal?.type ?? GoalType.weeklySessionCount;
-  late String? _exerciseId = widget.goal?.targetExerciseId;
+  late final _draft = widget.goal == null ? _goalDrafts[context.read<GoalStore>()] : null;
+  late GoalType _type = _draft?.type ?? widget.goal?.type ?? GoalType.weeklySessionCount;
+  late String? _exerciseId = _draft == null ? widget.goal?.targetExerciseId : _draft.exerciseId;
 
   /// The weekly target: whole workouts, from one a week to every day. A
   /// slider can't land on 0 or a fraction, which the database refuses.
-  late double _perWeek = widget.goal?.type == GoalType.weeklySessionCount
-      ? widget.goal!.targetValue.roundToDouble().clamp(minPerWeek, _maxPerWeek)
-      : 3;
+  late double _perWeek = _draft?.perWeek ??
+      (widget.goal?.type == GoalType.weeklySessionCount
+          ? widget.goal!.targetValue.roundToDouble().clamp(minPerWeek, _maxPerWeek)
+          : 3);
 
   static const double minPerWeek = 1;
   static const double maxPerWeek = 7;
@@ -1544,20 +1551,93 @@ class _GoalFormState extends State<_GoalForm> {
   String? _error;
   String? _exerciseError;
 
+  /// The fields as the sheet opened, to tell a change from none.
+  late final (GoalType, String?, String, double) _opened;
+  (GoalType, String?, String, double) get _fields => (_type, _exerciseId, _value.text, _perWeek);
+
+  /// Save closed the sheet: nothing is left to keep.
+  bool _closed = false;
+
+  /// Read while the sheet is up, for what closing it keeps.
+  late GoalStore _store;
+  late WeightUnit _unit;
+  ScaffoldMessengerState? _messenger;
+
   @override
   void initState() {
     super.initState();
     final goal = widget.goal;
-    if (goal != null && goal.type == GoalType.targetOneRepMax) {
+    if (_draft != null) {
+      _value.text = _draft.value;
+    } else if (goal != null && goal.type == GoalType.targetOneRepMax) {
       final unit = context.read<SettingsController>().unit;
       _value.text = formatNumber(unit.fromKg(goal.targetValue));
     }
+    _opened = _fields;
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _store = context.read<GoalStore>();
+    _unit = context.read<SettingsController>().unit;
+    _messenger = ScaffoldMessenger.maybeOf(context);
+  }
+
+  /// Closed with the X, a drag or a tap outside: a goal's edit is saved,
+  /// with Undo, as the workout's keypad and notes keep theirs (one rule for
+  /// closing a sheet); a new goal is kept for the next time ([_goalDrafts]).
+  @override
   void dispose() {
+    final goal = widget.goal;
+    if (!_closed) {
+      if (goal == null) {
+        _goalDrafts[_store] = _fields == _opened && _draft == null
+            ? null
+            : (type: _type, exerciseId: _exerciseId, value: _value.text, perWeek: _perWeek);
+      } else if (_fields != _opened) {
+        _keepEdit(goal);
+      }
+    }
     _value.dispose();
     super.dispose();
+  }
+
+  /// Saves [goal] as the fields left it, with Undo; or says why it can't be.
+  void _keepEdit(Goal goal) {
+    final messenger = _messenger;
+    if (messenger == null) return;
+    final isOneRm = _type == GoalType.targetOneRepMax;
+    final problem = isOneRm ? (_exerciseId == null ? tr('Choose an exercise') : _validateTarget(_value.text)) : null;
+    if (problem != null) {
+      final message = tr('Goal not changed: {0}', [problem]);
+      // After this frame: the tree is locked while the sheet goes.
+      Future.microtask(() {
+        if (!messenger.mounted) return;
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(message)));
+      });
+      return;
+    }
+    final store = _store;
+    final edited = Goal(
+      id: goal.id,
+      type: _type,
+      targetValue: isOneRm ? _unit.toKg(Validators.parseDouble(_value.text)!) : _perWeek.roundToDouble(),
+      targetExerciseId: isOneRm ? _exerciseId : null,
+    );
+    // After this frame: the tree is locked while the sheet goes.
+    Future.microtask(() => store.update(edited)).then((_) {
+      if (!messenger.mounted) return;
+      showUndoSnack(messenger, tr('Goal saved'), undo: () => store.update(goal));
+    }, onError: (Object e) {
+      debugPrint('Goal save on close failed: $e');
+      if (!messenger.mounted) return;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(tr('Couldn\'t save the goal. Try again.'))));
+    });
   }
 
   Future<void> _save() async {
@@ -1587,6 +1667,8 @@ class _GoalFormState extends State<_GoalForm> {
           targetExerciseId: _exerciseId,
         ));
       }
+      _closed = true;
+      if (editing == null) _goalDrafts[_store] = null;
       nav.pop();
     } catch (_) {
       if (mounted) {

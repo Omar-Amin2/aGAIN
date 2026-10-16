@@ -224,6 +224,43 @@ void main() {
     });
   });
 
+  testWidgets('closing the sheet keeps what was typed: a correction is saved with Undo, a new entry waits',
+      (tester) async {
+    await FakeClock().run(() async {
+      final app = await pumpApp(tester);
+      await _seedWeights(app, [(83, _now.subtract(const Duration(days: 1)))]);
+      await _open(tester);
+      final m = app.body.measurements.single;
+      await _tap(tester, _row(m.id));
+      await tester.enterText(_valueField, '82.5');
+      // The dimmed area above the sheet, as a tap to hide the keyboard lands.
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(find.byType(MeasurementForm), findsNothing);
+      expect(app.body.find(m.id)!.value, 82.5);
+      expect(find.text('Body weight saved'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(app.body.find(m.id)!.value, 83);
+
+      // A new one is never logged by closing; it waits for the next time.
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      await tester.enterText(_valueField, '81');
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(app.body.measurements, hasLength(1));
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(_valueField).controller!.text, '81');
+      await _enterAndSave(tester, '81');
+      expect(app.body.measurements, hasLength(2));
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(_valueField).controller!.text, '', reason: 'saved: nothing waits');
+    });
+  });
+
   testWidgets('swipe to delete, with Undo; and Delete entry in the sheet', (tester) async {
     await FakeClock().run(() async {
       final app = await pumpApp(tester);
@@ -532,7 +569,7 @@ void main() {
       });
     });
 
-    testWidgets("saving the height keeps the profile's old weight and logs no weigh-in",
+    testWidgets("the height saves as the page is left, keeping the profile's old weight and logging no weigh-in",
         (tester) async {
       final app = await pumpApp(tester,
           seed: (db) => db.insert('user_profile', const UserProfile(heightCm: 175, weightKg: 80).toMap()));
@@ -540,10 +577,14 @@ void main() {
       await tester.ensureVisible(find.text('Body weight'));
       await tester.pumpAndSettle();
       expect(find.text('80 kg · from your profile'), findsOneWidget);
+      expect(find.text('Save profile'), findsNothing, reason: 'nothing to forget to tap');
       final height = find.widgetWithText(TextFormField, 'Height (cm)');
+      await tester.enterText(height, '400');
+      await tester.pump();
+      expect(find.text('Too large'), findsOneWidget, reason: 'the error shows in place');
       await tester.enterText(height, '176');
-      await _tap(tester, find.text('Save profile'));
-      expect(find.text('Body profile saved.'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       final row = (await app.db.db.query('user_profile')).single;
       expect((row['height_cm'], row['weight_kg']), (176.0, 80.0));
       expect(app.body.isEmpty, isTrue);

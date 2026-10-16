@@ -524,5 +524,9 @@
   "Couldn't delete the set. Try again.": "تعذّر حذف المجموعة. حاول مجددًا.",
   "Set {0} not changed: {1}": "لم تتغير المجموعة {0}: {1}",
   "Set {0} of {1} changed": "عُدّلت المجموعة {0} من {1}",
-  "Couldn't save the set. Try again.": "تعذّر حفظ المجموعة. حاول مجددًا."
+  "Couldn't save the set. Try again.": "تعذّر حفظ المجموعة. حاول مجددًا.",
+  "{0} not changed: {1}": "لم يتغير {0}: {1}",
+  "Goal not changed: {0}": "لم يتغير الهدف: {0}",
+  "Goal saved": "حُفظ الهدف",
+  "Not renamed: {0}": "لم تتغير التسمية: {0}"
 }
