@@ -37,6 +37,7 @@ import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/glass_sheet.dart';
 import 'package:workout_tracker/widgets/rest_timer_bar.dart';
+import 'package:workout_tracker/widgets/session/set_dock.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
 import 'package:workout_tracker/widgets/workout_bar.dart';
 
@@ -409,6 +410,49 @@ void main() {
       await resumeFromBar(tester);
       expect(tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller, same(c));
       expect(find.text('Log set 1'), findsOneWidget);
+    });
+
+    ScrollPosition listPosition(WidgetTester tester) => tester
+        .state<ScrollableState>(find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)))
+        .position;
+
+    testWidgets("Resume opens where the lifter was: the fifth exercise's current row in view above the dock, "
+        'not the top of the list', (tester) async {
+      const ids = [
+        'seed-back-squat',
+        'seed-leg-press',
+        'seed-bench-press',
+        'seed-lat-pulldown',
+        'seed-overhead-press',
+        'seed-bicep-curl',
+      ];
+      final s = await pumpSession(tester, size: const Size(360, 640), items: [
+        for (final (i, id) in ids.indexed)
+          testRoutineItems.single.copyWith(id: 'item-$i', exerciseId: id, targetSets: 3, orderInRoutine: i),
+      ]);
+      final c = s.controller;
+      c.logRow(c.exercises.first, (setNumber: 1, side: null));
+      c.focusRow(c.exercises[4], (setNumber: 1, side: null));
+      await tester.pumpAndSettle();
+      await minimise(tester);
+      await resumeFromBar(tester);
+      expect(listPosition(tester).pixels, greaterThan(0));
+      final row = find.descendant(
+          of: find.byKey(GlobalObjectKey(c.exercises[4])), matching: find.bySemanticsLabel('Mark set 1 done'));
+      final rect = tester.getRect(row);
+      final list = tester.getRect(find.byType(ListView));
+      expect(rect.top, greaterThanOrEqualTo(list.top), reason: 'below the header');
+      expect(rect.bottom, lessThanOrEqualTo(tester.getTopLeft(find.byType(DockSurface)).dy), reason: 'above the dock');
+    });
+
+    testWidgets('an empty workout kept on its first exercise opens at the top, the rest-alert card in view',
+        (tester) async {
+      await pumpSession(tester, firstWorkout: true);
+      expect(find.textContaining('Hear when rest is over'), findsOneWidget);
+      await minimise(tester);
+      await resumeFromBar(tester);
+      expect(listPosition(tester).pixels, 0);
+      expect(find.textContaining('Hear when rest is over'), findsOneWidget);
     });
   });
 
