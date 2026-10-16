@@ -647,6 +647,63 @@ void main() {
       expect(find.text('Back up your workouts'), findsNothing);
     });
 
+    /// On an empty phone, a copy of 12 workouts made by [copy] (the workouts
+    /// then gone from this phone again), restored from Back up and restore
+    /// by [open]; then back on Home.
+    Future<void> restoreTwelve(WidgetTester tester, AppHarness app,
+        {required Future<File> Function() copy, required Future<void> Function() open}) async {
+      await seedWorkouts(app.db.db, 12);
+      await tester.runAsync(copy);
+      await app.db.db.delete('set_entries');
+      await app.db.db.delete('workout_sessions');
+      await _openBackup(tester);
+      await open();
+      await _pumpUntil(tester, () => find.text('Restore this backup?').evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(GlassButton, 'Restore'));
+      await _pumpUntil(tester, () => find.byType(BackupScreen).evaluate().isEmpty);
+      await leaveSettings(tester);
+      expect(app.history.sessions, hasLength(12));
+    }
+
+    testWidgets('restoring a picked file leaves Home without the card: its workouts are in it',
+        (tester) async {
+      final app = await pumpApp(tester);
+      await restoreTwelve(tester, app, copy: () async {
+        final backup = await app.backup.createBackup();
+        app.picker.next = PickedDocument(name: 'b.wtbackup', bytes: await backup.file.readAsBytes());
+        return backup.file;
+      }, open: () => tester.tap(find.text('Choose a backup file')));
+      expect(find.text('Back up your workouts'), findsNothing);
+      expect(app.prefs.getString(NudgeQueue.kLastShown), isNull, reason: "the day's slot is still free");
+      expect(app.backup.lastBackupAt.value, isNull, reason: 'this phone made no file');
+    });
+
+    testWidgets("restoring a weekly copy still shows it: that copy stays on this phone", (tester) async {
+      final app = await pumpApp(tester);
+      await restoreTwelve(tester, app, copy: () async => (await app.backup.writeWeeklyCopyIfDue())!,
+          open: () async {
+        await _pumpUntil(tester,
+            () => find.text('Weekly copies on this phone', skipOffstage: false).evaluate().isNotEmpty);
+        await tester.scrollUntilVisible(find.textContaining('Copy of '), 200,
+            scrollable: find.byType(Scrollable).first);
+        await tester.tap(find.textContaining('Copy of '));
+      });
+      expect(find.text('Back up your workouts'), findsOneWidget);
+    });
+
+    testWidgets("with Back up & sync working, Home doesn't say they live only on this phone",
+        (tester) async {
+      final app = await pumpApp(tester, seed: (db) => seedWorkouts(db, 10));
+      expect(find.text('Back up your workouts'), findsOneWidget);
+      await app.account.recordConsent(bodyData: false);
+      app.auth.addAccount(email: 'mona@example.com', password: 'secret123', displayName: 'Mona');
+      app.auth.signInAs('mona@example.com');
+      await tester.pumpAndSettle();
+      expect(app.sync.lastSyncedAt, isNotNull);
+      expect(find.text('Back up your workouts'), findsNothing);
+    });
+
     testWidgets('fewer than 10 workouts: no nudge', (tester) async {
       await pumpApp(tester, seed: (db) => seedWorkouts(db, 9));
       expect(find.text('Back up your workouts'), findsNothing);

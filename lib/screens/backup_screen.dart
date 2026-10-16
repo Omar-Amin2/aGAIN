@@ -136,6 +136,11 @@ class _BackupScreenState extends State<BackupScreen> {
   /// nothing to back up and the screen is about restoring.
   bool? _hasData;
 
+  /// The preview is of a file from elsewhere (picked, or opened from
+  /// another app), not of a safety or weekly copy on this phone: restoring
+  /// it puts every workout here in a file (`BackupService.markCoveredByFile`).
+  bool _fromOutsideFile = false;
+
   /// The overview's error, scrolled to once shown: a file can be refused
   /// with the list scrolled anywhere (at 200% "Choose a backup file" sits
   /// far down), or as the screen opens on a file from another app.
@@ -149,6 +154,7 @@ class _BackupScreenState extends State<BackupScreen> {
     _loadSafetyCopies();
     _loadHasData();
     if (widget.file case final file?) {
+      _fromOutsideFile = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _inspect(file.bytes, file.name);
       });
@@ -247,11 +253,13 @@ class _BackupScreenState extends State<BackupScreen> {
       return;
     }
     if (picked == null || !mounted) return;
+    _fromOutsideFile = true;
     await _inspect(picked.bytes, picked.name);
   }
 
   Future<void> _openSafetyCopy(File file) async {
     setState(() => _restoreError = null);
+    _fromOutsideFile = false;
     try {
       await _inspect(await file.readAsBytes(), p.basename(file.path));
     } on FileSystemException catch (e) {
@@ -359,6 +367,12 @@ class _BackupScreenState extends State<BackupScreen> {
       return;
     }
 
+    // Every workout here is now in that file: Home's "live only on this
+    // phone" would be false. Before the stores reload, so Home's first
+    // build after this screen never shows it.
+    if (_fromOutsideFile && (mode == RestoreMode.replace || preview.currentCount('workouts') == 0)) {
+      await _service.markCoveredByFile();
+    }
     if (mode == RestoreMode.replace) {
       // The workouts it was for were replaced: a rest left by an earlier
       // run goes too (the minimised workout's went with `end` above).
