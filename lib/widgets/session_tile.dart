@@ -261,7 +261,7 @@ class _SessionDetailState extends State<_SessionDetail> {
                       Expanded(
                         // "100 kg × 5", "12 reps", "0:45", "5 km · 25:00".
                         child: Text(exercise == null
-                            ? '${s.actualReps} × ${shownIn.format(s.actualWeight)}'
+                            ? '${shownIn.format(s.actualWeight)} × ${s.actualReps}'
                             : setSummary(s, exercise, shownIn)),
                       ),
                       if (s.rpe != null)
@@ -362,12 +362,18 @@ class _SessionDetailState extends State<_SessionDetail> {
             color: p.dangerText,
             expand: true,
             onPressed: () async {
-              final ok = await confirmDialog(
-                context,
-                title: tr('Delete workout?'),
-                message: tr('It moves to Recently deleted, where you can restore it for {0} days.', [SessionRepository.deletedRetention.inDays]),
-              );
-              if (!ok || !context.mounted) return;
+              // A finished workout goes with no question first (owner, UX
+              // round 1: Undo and Recently deleted are the ways back). One
+              // not finished would be deleted for good
+              // (HistoryStore.deleteSession), so that one still asks.
+              if (!session.isFinished || session.isDeleted) {
+                final ok = await confirmDialog(
+                  context,
+                  title: tr('Delete workout?'),
+                  message: tr('It moves to Recently deleted, where you can restore it for {0} days.', [SessionRepository.deletedRetention.inDays]),
+                );
+                if (!ok || !context.mounted) return;
+              }
               final history = context.read<HistoryStore>();
               final messenger = ScaffoldMessenger.of(context);
               Navigator.pop(context);
@@ -390,7 +396,14 @@ class _SessionDetailState extends State<_SessionDetail> {
       banner: removed != null
           ? UndoBanner(
               key: ObjectKey(removed),
-              message: tr('Set {0} of {1} deleted', [removed.entries.first.setNumber, library.find(removed.entries.first.exerciseId)?.displayName ?? 'the exercise']),
+              // A single-side set goes whole (HistoryStore.deleteSet): it says so.
+              message: () {
+                final n = removed.entries.first.setNumber;
+                final name = library.find(removed.entries.first.exerciseId)?.displayName ?? tr('the exercise');
+                return removed.entries.length > 1
+                    ? tr('Set {0} of {1} deleted (both sides)', [n, name])
+                    : tr('Set {0} of {1} deleted', [n, name]);
+              }(),
               onUndo: () => _undo(removed),
               onDone: () {
                 if (mounted && identical(_removed, removed)) setState(() => _removed = null);
@@ -525,6 +538,13 @@ class _EditSetFormState extends State<_EditSetForm> {
   late double? _rpe = widget.set.rpe;
   late Effort? _effort = widget.set.effort;
 
+  /// The set has two sides (a single-side exercise's L and R rows).
+  bool get _bothSides => context
+      .read<HistoryStore>()
+      .setsFor(widget.set.sessionId)
+      .where((s) => s.card == widget.set.card && s.setNumber == widget.set.setNumber)
+      .length > 1;
+
   /// How this set was logged: by reps, or by its time and distance.
   ExerciseTracking get _tracking {
     final own = widget.exercise?.tracking ?? ExerciseTracking.weightReps;
@@ -617,6 +637,31 @@ class _EditSetFormState extends State<_EditSetForm> {
     );
   }
 
+  /// One of the set's fields: a tap selects what it holds, so the first
+  /// key replaces the old value (as the workout's keypad does); Next goes
+  /// on to the next field, and Done on the last saves (Android's keyboard;
+  /// iOS's number pad has the app's Done bar instead).
+  Widget _field(
+    TextEditingController c, {
+    required bool last,
+    required TextInputType keyboardType,
+    required List<TextInputFormatter> formatters,
+    required String label,
+    String? hint,
+    required FormFieldValidator<String> validator,
+  }) {
+    return TextFormField(
+      controller: c,
+      keyboardType: keyboardType,
+      inputFormatters: formatters,
+      textInputAction: last ? TextInputAction.done : TextInputAction.next,
+      onTap: () => c.selection = TextSelection(baseOffset: 0, extentOffset: c.text.length),
+      onFieldSubmitted: last ? (_) => _save() : null,
+      decoration: InputDecoration(labelText: label, hintText: hint),
+      validator: validator,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -624,6 +669,51 @@ class _EditSetFormState extends State<_EditSetForm> {
     final digits = [FilteringTextInputFormatter.allow(RegExp(r'[0-9]'))];
     final decimal = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))];
     final tracking = _tracking;
+    // In the workout's order (its dock and table, and the row tapped: "100 kg
+    // × 5"): the load first where it is part of the set (weight × reps,
+    // assisted); else the set's own value first and the optional added
+    // weight after it, as the dock has "Reps · Add weight".
+    final weightFirst = tracking.usesReps && !tracking.weightIsOptional;
+    Widget weight(bool last) => _field(
+          _weight,
+          last: last,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          formatters: decimal,
+          label: switch (tracking) {
+            ExerciseTracking.assisted => tr('Assistance ({0})', [widget.unit.label]),
+            ExerciseTracking.weightReps => tr('Weight ({0})', [widget.unit.label]),
+            _ => tr('Added weight ({0})', [widget.unit.label]),
+          },
+          validator: tracking.weightIsOptional
+              ? (v) => (v?.trim().isEmpty ?? true) ? null : Validators.nonNegativeDouble(v)
+              : Validators.nonNegativeDouble,
+        );
+    Widget reps(bool last) => _field(_reps,
+        last: last,
+        keyboardType: TextInputType.number,
+        formatters: digits,
+        label: tr('Reps'),
+        validator: (v) => Validators.positiveInt(v));
+    final fields = <Widget Function(bool last)>[
+      if (tracking.usesDistance)
+        (last) => _field(_distance,
+            last: last,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            formatters: decimal,
+            label: tr('Distance ({0})', [distanceUnitLabel(widget.unit)]),
+            validator: _checkDistance),
+      if (tracking.usesDuration)
+        (last) => _field(_time,
+            last: last,
+            keyboardType: TextInputType.datetime,
+            formatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9:]'))],
+            label: tr('Time'),
+            hint: '1:30',
+            validator: _checkTime),
+      if (tracking.usesWeight && weightFirst) weight,
+      if (tracking.usesReps) reps,
+      if (tracking.usesWeight && !weightFirst) weight,
+    ];
     return SingleChildScrollView(
       child: Form(
         key: _form,
@@ -631,63 +721,20 @@ class _EditSetFormState extends State<_EditSetForm> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              tr('Set {0}{1}', [widget.set.setNumber, widget.set.side == null ? '' : ', ${widget.set.side!.label.toLowerCase()} side']),
+              switch (widget.set.side) {
+                null => tr('Set {0}', [widget.set.setNumber]),
+                Side.left => tr('Set {0}, left side', [widget.set.setNumber]),
+                Side.right => tr('Set {0}, right side', [widget.set.setNumber]),
+              },
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: AppSpacing.lg),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (tracking.usesDistance) ...[
-                  Expanded(
-                    child: TextFormField(
-                      controller: _distance,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      inputFormatters: decimal,
-                      decoration: InputDecoration(labelText: tr('Distance ({0})', [distanceUnitLabel(widget.unit)])),
-                      validator: _checkDistance,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                ],
-                if (tracking.usesDuration)
-                  Expanded(
-                    child: TextFormField(
-                      controller: _time,
-                      keyboardType: TextInputType.datetime,
-                      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9:]'))],
-                      decoration: InputDecoration(labelText: tr('Time'), hintText: '1:30'),
-                      validator: _checkTime,
-                    ),
-                  ),
-                if (tracking.usesReps)
-                  Expanded(
-                    child: TextFormField(
-                      controller: _reps,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: digits,
-                      decoration: InputDecoration(labelText: tr('Reps')),
-                      validator: (v) => Validators.positiveInt(v),
-                    ),
-                  ),
-                if (tracking.usesWeight) ...[
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: TextFormField(
-                      controller: _weight,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      inputFormatters: decimal,
-                      decoration: InputDecoration(
-                          labelText: '${switch (tracking) {
-                        ExerciseTracking.assisted => 'Assistance',
-                        ExerciseTracking.weightReps => 'Weight',
-                        _ => 'Added weight',
-                      }} (${widget.unit.label})'),
-                      validator: tracking.weightIsOptional
-                          ? (v) => (v?.trim().isEmpty ?? true) ? null : Validators.nonNegativeDouble(v)
-                          : Validators.nonNegativeDouble,
-                    ),
-                  ),
+                for (final (i, f) in fields.indexed) ...[
+                  if (i > 0) const SizedBox(width: AppSpacing.md),
+                  Expanded(child: f(i == fields.length - 1)),
                 ],
               ],
             ),
@@ -711,7 +758,9 @@ class _EditSetFormState extends State<_EditSetForm> {
             PrimaryButton(label: tr('Save set'), onPressed: _save),
             const SizedBox(height: AppSpacing.md),
             GlassButton(
-              label: tr('Delete set'),
+              // Both sides of a single-side set go (HistoryStore.deleteSet),
+              // as in the workout: the button says so, not only the title's side.
+              label: _bothSides ? tr('Delete set {0} (both sides)', [widget.set.setNumber]) : tr('Delete set'),
               icon: Icons.delete_outline_rounded,
               color: p.dangerText,
               expand: true,

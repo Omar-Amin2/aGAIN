@@ -9,9 +9,11 @@ import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/goal.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/insights_plus_screen.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/screens/workout_summary_screen.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
+import 'package:workout_tracker/widgets/common.dart';
 
 import '../support/arabic_audit.dart';
 import '../support/harness.dart';
@@ -88,6 +90,39 @@ void main() {
     nav.pop();
     await tester.pumpAndSettle();
     expect(report, isEmpty, reason: 'English left on screen in Arabic:\n${lines()}');
+  });
+
+  // The weekday initials are Arabic letters even when wrong (the article's
+  // alef on all seven), so englishOnScreen can't catch them: checked here.
+  for (final (first, initial) in [(DateTime.monday, 'ن'), (DateTime.saturday, 'س')]) {
+    testWidgets('the calendar\'s weekday initials are seven different letters, from the week\'s first ($initial)',
+        (tester) async {
+      final app = await pumpApp(tester, prefs: {..._arabic, 'settings.weekStart': first});
+      await logFinished(app, null, ago: const Duration(days: 2));
+      MainShell.goTo(
+          tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
+          AppTab.history);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('التقويم'));
+      await tester.pumpAndSettle();
+      final grid = find.byType(GridView).first;
+      final header = find.descendant(
+          of: find.ancestor(of: grid, matching: find.byType(Column)).first, matching: find.byType(Row)).first;
+      final initials = [
+        for (final t in tester.widgetList<Text>(find.descendant(of: header, matching: find.byType(Text)))) t.data,
+      ];
+      expect(initials, hasLength(7));
+      expect(initials.toSet(), hasLength(7), reason: 'one letter per weekday: $initials');
+      expect(initials.first, initial);
+    });
+  }
+
+  testWidgets("a question's default Delete is Arabic too", (tester) async {
+    await pumpApp(tester, prefs: _arabic);
+    confirmDialog(tester.element(find.byType(MainShell)), title: 'x', message: 'y').ignore();
+    await tester.pumpAndSettle();
+    expect(find.text('حذف'), findsOneWidget);
+    expect(find.text('Delete'), findsNothing);
   });
 
   testWidgets('the exercise library and a library exercise show Arabic', (tester) async {
