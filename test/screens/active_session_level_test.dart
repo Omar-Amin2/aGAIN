@@ -17,6 +17,7 @@ import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
+import 'package:workout_tracker/screens/training_settings_screen.dart';
 import 'package:workout_tracker/services/demo_media.dart';
 import 'package:workout_tracker/services/demo_service.dart';
 import 'package:workout_tracker/services/prefill_policy.dart';
@@ -490,6 +491,29 @@ void main() {
       await tester.pumpAndSettle();
       final e = s.controller.exercises.single;
       expect(_rows(s.controller, e), [(5, 105.0), (5, 105.0), (5, 105.0)]);
+    });
+
+    testWidgets('"Why?" leads to using suggestions automatically, the switch marked; not once it is on (F234)',
+        (tester) async {
+      await pumpSession(tester, size: _wide, items: [_squatLinear], beforeStart: _squatHistory);
+      await tester.tap(find.text('Try 105 kg × 5 (+5)'));
+      await tester.pumpAndSettle();
+      final link = find.widgetWithText(TextButton, 'Use suggestions automatically');
+      expect(tester.getSize(link).height, greaterThanOrEqualTo(48));
+      await tester.tap(link);
+      await tester.pumpAndSettle();
+      expect(find.byType(TrainingSettingsScreen), findsOneWidget, reason: 'over the workout');
+      expect(find.widgetWithText(SwitchListTile, 'Use suggestions automatically'), findsOneWidget);
+    });
+
+    testWidgets("a Beginner's Why? after Undo has no link: it is on already", (tester) async {
+      await pumpSession(tester, size: _wide, prefs: _beginner, beforeStart: _squatHistory);
+      await tester.tap(find.text('Undo'));
+      await tester.pump();
+      await tester.tap(find.text('Try 105 kg × 5 (+5)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Use 105 kg × 5'), findsOneWidget);
+      expect(find.text('Use suggestions automatically'), findsNothing);
     });
 
     testWidgets('never done: "Pick a weight you could lift for 10–12 reps with about 2 left."', (tester) async {

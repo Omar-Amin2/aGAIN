@@ -103,6 +103,36 @@ void main() {
       expect((used.text, used.actionLabel), ('↑ 5 kg · Why?', 'Undo'));
     });
 
+    test('a return from a break says it eases in, not that it dropped (F236)', () {
+      final away = _workout(_squat, 90, [5, 5, 5], daysAgo: 28);
+      // A Beginner's, applied: the cause in every form; the rows have the number.
+      final b = _copy(_plan(_squat, item, away), _squat);
+      expect((b.text, b.stacked, b.short, b.actionLabel),
+          ('Easing in ↓ 10 kg · Why?', 'Easing in ↓ 10 kg\nWhy?', 'Easing in', 'Undo'));
+      expect(b.icon, Icons.history_rounded, reason: "not a deload's arrow");
+      // An Intermediate's, before Use: about as wide as "Try 80 kg × 5".
+      final i = _copy(_plan(_squat, item, away, level: ExperienceLevel.intermediate), _squat);
+      expect((i.text, i.compact, i.short, i.stacked, i.actionLabel),
+          ('Ease in 80 kg × 5 (4 weeks off)', 'Ease in 80 kg × 5', 'Easing in', null, 'Use'));
+      expect(i.spoken, contains("It's been 4 weeks. Easing in at 90%: 80 kg."));
+      // Reps mode: the same again, and still easing in, with Use.
+      final pushUps = _item(_pushUps, rule: ProgressionRule.doubleProgression, reps: 8, max: 15, kg: 0);
+      final reps = _copy(
+          _plan(_pushUps, pushUps, _workout(_pushUps, 0, [10, 10, 10], daysAgo: 28),
+              level: ExperienceLevel.intermediate),
+          _pushUps);
+      expect((reps.text, reps.short, reps.actionLabel), ('Ease in 3 × 8 (4 weeks off)', 'Easing in', 'Use'));
+      expect(_copy(_plan(_pushUps, pushUps, _workout(_pushUps, 0, [10, 10, 10], daysAgo: 28)), _pushUps).text,
+          'Easing in · Why?');
+      // Advanced: the rule as usual, the weeks off in the sentence and for a
+      // screen reader; the plan alone on a phone.
+      final a = _copy(
+          _plan(_squat, item, _workout(_squat, 90, [5, 5, 5], daysAgo: 42), level: ExperienceLevel.advanced),
+          _squat);
+      expect((a.text, a.compact, a.stacked), ('Try 95 kg × 5 (+5) · 6 weeks off', 'Try 95 kg × 5', null));
+      expect(a.spoken, endsWith("It's been 6 weeks since you last did it. Ease in if you need to."));
+    });
+
     test('no button when it would change no row still to do', () {
       expect(_copy(_plan(_squat, item, hit), _squat, canToggle: false).actionLabel, isNull);
       expect(_copy(_plan(_squat, item, hit, level: ExperienceLevel.intermediate), _squat, canToggle: false)

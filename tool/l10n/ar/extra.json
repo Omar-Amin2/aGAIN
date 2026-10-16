@@ -529,5 +529,20 @@
   "Pick a weight or pin\nfor {0}": "اختر وزنًا أو مسمارًا\nلـ {0}",
   "Pick a weight you could lift for {0} with about 2 left.": "اختر وزنًا تستطيع رفعه {0} مع بقاء حوالي 2.",
   "Aim for {0}, stopping with about 2 left.": "استهدف {0}، وتوقف مع بقاء حوالي 2.",
-  "Pick a weight or pin for {0}.": "اختر وزنًا أو مسمارًا لـ {0}."
+  "Pick a weight or pin for {0}.": "اختر وزنًا أو مسمارًا لـ {0}.",
+  "Ease in {0} ({1} off)": "ابدأ تدريجيًا بـ {0} (انقطاع {1})",
+  "Ease in {0}": "ابدأ تدريجيًا بـ {0}",
+  "Easing in {0} · Why?": "بداية تدريجية {0} · لماذا؟",
+  "Easing in · Why?": "بداية تدريجية · لماذا؟",
+  "Easing in": "بداية تدريجية",
+  "Easing in {0}\nWhy?": "بداية تدريجية {0}\nلماذا؟",
+  "Easing in\nWhy?": "بداية تدريجية\nلماذا؟",
+  " · {0} off": " · انقطاع {0}",
+  "It's been {0} since you last did it. Ease in if you need to.": "مرّت {0} منذ آخر مرة أديته فيها. ابدأ تدريجيًا إن احتجت.",
+  "with more help": "بمساعدة أكثر",
+  "at {0}%": "بنسبة {0}%",
+  "Use suggestions automatically": "استخدم الاقتراحات تلقائيًا",
+  "suggestions used automatically": "استخدام الاقتراحات تلقائيًا",
+  "Workouts start at the suggested weight and reps, with Undo, and finishing updates your routine's targets, with Undo.": "تبدأ التمارين بالوزن والتكرارات المقترحة، مع إمكانية التراجع، وإنهاء التمرين يحدّث أهداف روتينك، مع إمكانية التراجع.",
+  "With Easy / Good / Hard, a first workout finds your weight from your ratings.": "مع سهل / جيد / صعب، يجد أول تمرين وزنك من تقييماتك."
 }
