@@ -7,8 +7,11 @@ import 'package:workout_tracker/config/pro_features.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/services/billing/billing.dart';
 import 'package:workout_tracker/services/billing/entitlement_cache.dart';
+import 'package:workout_tracker/services/billing/entitlements.dart';
 import 'package:workout_tracker/services/billing/fake_billing.dart';
+import 'package:workout_tracker/services/cloud/fake_auth_service.dart';
 import 'package:workout_tracker/services/upsell_policy.dart';
+import 'package:workout_tracker/state/account_controller.dart';
 import 'package:workout_tracker/state/pro_controller.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
@@ -16,6 +19,7 @@ import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/glass.dart';
 
 import '../support/contrast.dart';
+import '../support/fonts.dart';
 
 /// A store whose price strings differ from our list prices, to prove the
 /// screen shows the store's own strings.
@@ -64,6 +68,7 @@ void main() {
     double textScale = 1,
     bool? featuresReady,
     AppPalette palette = AppPalettes.competition,
+    AccountController? account,
   }) async {
     tester.view.physicalSize = size * 3;
     tester.view.devicePixelRatio = 3;
@@ -77,8 +82,11 @@ void main() {
     );
     addTearDown(pro.dispose);
     await tester.pumpWidget(
-      ChangeNotifierProvider.value(
-        value: pro,
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: pro),
+          if (account != null) ChangeNotifierProvider.value(value: account),
+        ],
         child: MaterialApp(
           theme: buildAppTheme(palette),
           builder: (context, child) => MediaQuery(
@@ -223,6 +231,47 @@ void main() {
     expect(find.text('No purchases found for this Google account.'), findsOneWidget);
   });
 
+  testWidgets('Restore purchases sits right under the plans, above the preview and the free promise',
+      (tester) async {
+    await open(tester);
+    double top(Finder f) => tester.getTopLeft(f).dy;
+    final restore = top(find.text('Restore purchases'));
+    expect(restore, greaterThan(top(find.widgetWithText(PrimaryButton, 'Subscribe yearly'))));
+    expect(restore, lessThan(top(find.text('Try Pro free for 14 days'))));
+    expect(restore, lessThan(top(find.text(FreePromise.headline))));
+  });
+
+  testWidgets('signed out, a subscriber is pointed to signing in, not to a restore', (tester) async {
+    final auth = FakeAuthService();
+    addTearDown(auth.dispose);
+    final account = AccountController(
+      auth: auth,
+      cloudReady: () async => true,
+      eraser: FakeCloudDataEraser(),
+      prefs: prefs,
+    );
+    addTearDown(account.dispose);
+    await account.start();
+    await tester.pump();
+    expect(account.status, AccountStatus.signedOut);
+    await open(tester, account: account);
+    expect(find.text('Subscribed while signed in? Sign in to get Pro back.'), findsOneWidget);
+  });
+
+  testWidgets("a lifetime owner finds it at the end; offline, its failure shows by it", (tester) async {
+    store.grantLifetime();
+    final pro = await open(tester);
+    await pro.refresh();
+    await tester.pumpAndSettle();
+    expect(pro.source, ProSource.lifetime);
+    store.online = false;
+    expect(tester.getTopLeft(find.text('Restore purchases')).dy,
+        greaterThan(tester.getTopLeft(find.text('The free promise on its own page')).dy));
+    await tapVisible(tester, find.text('Restore purchases'));
+    expect(find.text('Connect to the internet to see prices and buy.'), findsOneWidget,
+        reason: 'no plans here to show it under');
+  });
+
   testWidgets('a cancelled purchase shows nothing; a failure shows one line', (tester) async {
     await open(tester);
     store.nextPurchaseStatus = PurchaseStatus.cancelled;
@@ -326,5 +375,25 @@ void main() {
         handle.dispose();
       });
     }
+  });
+
+  group('with the real fonts', () {
+    setUpAll(loadAppFonts);
+
+    testWidgets('plan cards at 200% text on a 360 dp phone: each name on one line, the price under it',
+        (tester) async {
+      await open(tester, size: const Size(360, 640), textScale: 2.0);
+      for (final name in ['Yearly', 'Monthly', 'Lifetime']) {
+        await tester.ensureVisible(find.text(name));
+        await tester.pumpAndSettle();
+        // 14 px at 200%: one line is under two of them.
+        expect(tester.getSize(find.text(name)).height, lessThan(2 * 28), reason: name);
+      }
+      final lifetime = find.ancestor(of: find.text('Lifetime'), matching: find.byType(GlassPanel)).first;
+      expect(tester.getSize(lifetime).height, lessThan(260));
+      expect(tester.getTopLeft(find.text('E£2,999.99')).dy, greaterThan(tester.getTopLeft(find.text('Lifetime')).dy),
+          reason: 'under the name, not beside it');
+      expect(tester.takeException(), isNull);
+    }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
   });
 }

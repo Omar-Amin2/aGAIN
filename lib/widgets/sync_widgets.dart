@@ -33,7 +33,7 @@ SyncController? maybeSync(BuildContext context, {bool listen = true}) {
 /// back up when online", "Backup paused: sign in again".
 String syncStatusLine(SyncController sync, {DateTime? now}) {
   final at = now ?? clock.now();
-  final waiting = sync.pending == 0 ? null : '${plural(sync.pending, 'change')} waiting';
+  final waiting = sync.pending == 0 ? null : tr('{0} waiting', [plural(sync.pending, 'change')]);
   switch (sync.status) {
     case BackupStatus.off:
       return tr('Backup is off');
@@ -65,21 +65,23 @@ String syncStatusLine(SyncController sync, {DateTime? now}) {
       return switch (sync.lastOutcome) {
         SyncOutcome.offline when waiting != null => tr('{0}, will back up when online', [waiting]),
         SyncOutcome.offline => tr('Offline. Backs up when online'),
-        SyncOutcome.quotaExceeded => tr('{0}. Backup is busy, trying again soon', [waiting ?? 'Nothing waiting']),
-        _ => tr('{0}. Backup hit a problem and will try again', [waiting ?? 'Nothing waiting']),
+        SyncOutcome.quotaExceeded => tr('{0}. Backup is busy, trying again soon', [waiting ?? tr('Nothing waiting')]),
+        _ => tr('{0}. Backup hit a problem and will try again', [waiting ?? tr('Nothing waiting')]),
       };
   }
 }
 
-/// "just now", "5 min ago", "3 h ago", "yesterday", "on Oct 2".
+/// "just now", "5 minutes ago", "3 hours ago", "yesterday", "Oct 2", in
+/// the app's language: counted with Arabic's dual and 3-10 plural, and the
+/// date without an "on" that would need a key of its own.
 String backedUpAgo(DateTime last, DateTime now) {
   final d = now.difference(last);
   if (d < const Duration(minutes: 1)) return tr('just now');
-  if (d < const Duration(hours: 1)) return tr('{0} min ago', [d.inMinutes]);
-  if (d < const Duration(hours: 24) && last.day == now.day) return tr('{0} h ago', [d.inHours]);
+  if (d < const Duration(hours: 1)) return tr('{0} ago', [plural(d.inMinutes, 'minute')]);
+  if (d < const Duration(hours: 24) && last.day == now.day) return tr('{0} ago', [plural(d.inHours, 'hour')]);
   final yesterday = DateTime(now.year, now.month, now.day - 1);
-  if (!last.isBefore(yesterday)) return 'yesterday';
-  return 'on ${DateFormat.MMMd().format(last)}';
+  if (!last.isBefore(yesterday)) return tr('yesterday');
+  return DateFormat.MMMd().format(last);
 }
 
 String _count(int n) => NumberFormat.decimalPattern().format(n);

@@ -5,6 +5,7 @@
 // Firebase.
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -14,6 +15,7 @@ import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/account_screen.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
+import 'package:workout_tracker/services/billing/entitlements.dart';
 import 'package:workout_tracker/state/sync_controller.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/sync_widgets.dart';
@@ -154,6 +156,37 @@ void main() {
     expect(find.text('Signed out. Your workouts are still on this phone.'), findsOneWidget);
     expect(app.history.sessions.map((w) => w.id), ['done']);
     expect(await app.syncEngine.boundAccount(), isNull);
+  });
+
+  testWidgets('signing out says a subscription stays with the account', (tester) async {
+    final app = await pumpApp(tester);
+    await signIn(tester, app);
+    app.billing.grantSubscription(endsAt: clock.now().add(const Duration(days: 30)));
+    await app.pro.refresh();
+    await tester.pumpAndSettle();
+    expect(app.pro.source, ProSource.subscription);
+    await openAccount(tester);
+    await tapVisible(tester, find.widgetWithText(GlassButton, 'Sign out'));
+    expect(find.textContaining('Your Pro subscription stays with your account'), findsOneWidget);
+    await tester.tap(find.widgetWithText(PrimaryButton, 'Sign out'));
+    await tester.pumpAndSettle();
+    expect(find.text('Signed out. Your workouts are still on this phone. Sign in again to get Pro back.'),
+        findsOneWidget);
+    expect(app.pro.isPro, isFalse, reason: 'it went with the account (money.md §2.5)');
+  });
+
+  testWidgets('a lifetime purchase stays on the phone, so signing out says nothing of Pro', (tester) async {
+    final app = await pumpApp(tester);
+    await signIn(tester, app);
+    app.billing.grantLifetime();
+    await app.pro.refresh();
+    await tester.pumpAndSettle();
+    await openAccount(tester);
+    await tapVisible(tester, find.widgetWithText(GlassButton, 'Sign out'));
+    expect(find.textContaining('Your Pro subscription'), findsNothing);
+    await tester.tap(find.widgetWithText(PrimaryButton, 'Sign out'));
+    await tester.pumpAndSettle();
+    expect(find.text('Signed out. Your workouts are still on this phone.'), findsOneWidget);
   });
 
   group("a phone holding another account's workouts", () {

@@ -25,13 +25,17 @@ import '../l10n/l10n.dart';
 
 /// Why shared text or a file isn't a routine this app can add.
 class RoutineShareException implements Exception {
-  const RoutineShareException(this.message, {this.tooNew = false});
+  const RoutineShareException(this.message, {this.tooNew = false, this.noRoutine = false});
 
-  /// For the lifter.
+  /// For the lifter, in English: the key of its Arabic (`tr(message)`).
   final String message;
 
   /// Made by a newer version of the app.
   final bool tooNew;
+
+  /// No routine in it at all (not a damaged one): for Ask your AI, the AI's
+  /// questions pasted before its plan.
+  final bool noRoutine;
 
   @override
   String toString() => 'RoutineShareException($message)';
@@ -418,7 +422,7 @@ class SharedRoutine {
       throw text.startsWith('{') || text.startsWith('[')
           ? const RoutineShareException('This file isn\'t a shared routine.')
           : const RoutineShareException('No shared routine here. Paste the whole message, '
-              'or choose the .wtroutine file.');
+              'or choose the .wtroutine file.', noRoutine: true);
     }
     final routines = <Map<String, Object?>>[];
     void collect(Object? v, Map<String, Object?> outer) {

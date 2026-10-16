@@ -6,8 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../config/app_info.dart';
-import '../screens/account_screen.dart' show AccountScreen, kCloudBackupLabel;
-import '../screens/settings_screen.dart' show SettingsGroup, settingsPath;
+import '../screens/account_screen.dart';
 import '../services/cloud/mcp_pairing.dart';
 import '../state/account_controller.dart';
 import '../theme/app_palette.dart';
@@ -19,7 +18,8 @@ import '../l10n/l10n.dart';
 /// Settings › Data › Connect an AI app ([McpConnect]): the server's address
 /// to add as a connector in the AI app, and a pairing code for its sign-in
 /// page. Needs the backup on: the AI reads and writes the backed-up copy,
-/// which reaches this phone when it syncs.
+/// which reaches this phone when it syncs. With it off, the sheet opens Back
+/// up & sync above itself, and shows the steps once the lifter is back.
 Future<void> showConnectAi(BuildContext context, {McpPairing? pairing}) =>
     showGlassSheet<void>(context, builder: (_) => _ConnectAiSheet(pairing: pairing ?? McpPairing()));
 
@@ -37,6 +37,10 @@ class _ConnectAiSheet extends StatefulWidget {
 class _ConnectAiSheetState extends State<_ConnectAiSheet> {
   PairingCode? _code;
   String? _error;
+
+  /// The refusal is about the backup (off on the server, or the sign-in
+  /// expired): Back up & sync is offered under it.
+  bool _errorOpensBackup = false;
   bool _busy = false;
 
   /// What was just copied ('address' or 'code'): its button shows a tick and
@@ -74,28 +78,31 @@ class _ConnectAiSheetState extends State<_ConnectAiSheet> {
     );
   }
 
-  /// "Settings › Account & backup › Back up & sync", where backup is turned on.
-  static String get _backupPath => settingsPath(SettingsGroup.account, kCloudBackupLabel);
-
   Future<void> _getCode() async {
     final account = context.read<AccountController>();
     setState(() {
       _busy = true;
       _error = null;
+      _errorOpensBackup = false;
     });
     try {
       final code = await widget.pairing.request(await account.idToken());
       if (mounted) setState(() => _code = code);
     } on McpPairingException catch (e) {
       if (mounted) {
-        setState(() => _error = switch (e.error) {
-              // No Settings page is called "Backup": the path is built from
-              // the group's title, and Turn on cloud backup below goes there.
-              McpPairingError.backupOff => tr('Your backup is off. Turn it on in {0}, then try again.', [_backupPath]),
-              McpPairingError.signedOut => tr('Sign in again in {0}, then try again.', [_backupPath]),
-              McpPairingError.network => tr('Couldn\'t reach the server. Check your connection and try again.'),
-              McpPairingError.other => tr('Couldn\'t get a code. Try again.'),
-            });
+        setState(() {
+          _error = switch (e.error) {
+            // This phone has backup on, so the server's copy has no agreement
+            // yet: the first backup hasn't got there (offline), or another
+            // phone turned backup off.
+            McpPairingError.backupOff =>
+              tr('Your backup hasn\'t reached the server yet. Open Back up & sync, back up now, then try again.'),
+            McpPairingError.signedOut => tr('Your sign-in has expired. Sign in again, then get a code.'),
+            McpPairingError.network => tr('Couldn\'t reach the server. Check your connection and try again.'),
+            McpPairingError.other => tr('Couldn\'t get a code. Try again.'),
+          };
+          _errorOpensBackup = e.error == McpPairingError.backupOff || e.error == McpPairingError.signedOut;
+        });
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -105,7 +112,7 @@ class _ConnectAiSheetState extends State<_ConnectAiSheet> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final ready = context.select<AccountController, bool>((a) => a.backupEnabled);
+    final (ready, status) = context.select<AccountController, (bool, AccountStatus)>((a) => (a.backupEnabled, a.status));
     final code = _code;
     Widget box(Widget child) => Container(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
@@ -135,15 +142,19 @@ class _ConnectAiSheetState extends State<_ConnectAiSheet> {
                 style: context.secondaryText),
             const SizedBox(height: AppSpacing.lg),
             if (!ready) ...[
-              InlineError(tr('Turn on backup first ({0}): the AI app works on your backed-up copy, which reaches this phone when it syncs.', [_backupPath])),
-              const SizedBox(height: AppSpacing.md),
-              // Over this sheet; `ready` follows the account, so the steps
-              // show once the lifter comes back with backup on.
-              GlassButton(
-                label: tr('Turn on cloud backup'),
-                icon: Icons.cloud_sync_outlined,
-                onPressed: () => AccountScreen.push(context),
-              ),
+              // Not an error: a step to take, and the button that takes it.
+              Text(tr('The AI app works on your backed-up copy, so backup has to be on. It\'s free.'),
+                  style: context.secondaryText),
+              // Without the cloud this launch, Back up & sync can't turn it on.
+              if (status != AccountStatus.unavailable) ...[
+                const SizedBox(height: AppSpacing.md),
+                GlassButton(
+                  label: status == AccountStatus.needsReauth ? tr('Sign in again') : tr('Turn on backup'),
+                  icon: Icons.cloud_sync_outlined,
+                  expand: true,
+                  onPressed: () => AccountScreen.push(context),
+                ),
+              ],
             ] else ...[
               step(1, tr('In the AI app, add a custom connector with this address:')),
               box(Row(children: [
@@ -159,7 +170,7 @@ class _ConnectAiSheetState extends State<_ConnectAiSheet> {
                 box(Row(children: [
                   Expanded(
                     child: Semantics(
-                      label: 'Code ${code.code.split('').join(' ')}',
+                      label: tr('Code {0}', [code.code.split('').join(' ')]),
                       excludeSemantics: true,
                       child: Text(code.code, style: AppType.numeral(32, color: p.textPrimary)),
                     ),
@@ -172,6 +183,15 @@ class _ConnectAiSheetState extends State<_ConnectAiSheet> {
               ],
               if (_error != null) ...[
                 InlineError(_error!),
+                if (_errorOpensBackup)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton(
+                      onPressed: () => AccountScreen.push(context),
+                      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                      child: Text(tr('Open Back up & sync')),
+                    ),
+                  ),
                 const SizedBox(height: AppSpacing.sm),
               ],
               GlassButton(
