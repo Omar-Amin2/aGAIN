@@ -116,6 +116,12 @@ class AccountController extends ChangeNotifier {
   /// [AccountStatus.needsReauth], not a sign-out.
   static const kAccountUid = 'account.uid';
 
+  /// That account's email and ways in (a comma list of [SignInProvider]
+  /// names), kept with [kAccountUid] so a lost sign-in can say how the
+  /// lifter signed in, and fill in a password account's email.
+  static const kAccountEmail = 'account.email';
+  static const kAccountProviders = 'account.providers';
+
   /// Consent was withdrawn for this uid but its cloud copy isn't erased yet.
   static const kCloudErasePending = 'account.cloudErasePending';
 
@@ -160,6 +166,8 @@ class AccountController extends ChangeNotifier {
 
   /// The account this phone's backup belongs to ([kAccountUid]).
   String? _accountUid;
+  String? _accountEmail;
+  Set<SignInProvider> _accountProviders = const {};
 
   /// The user is signing out or deleting: a null user is expected.
   bool _leaving = false;
@@ -182,6 +190,10 @@ class AccountController extends ChangeNotifier {
   /// The account this phone's backup belongs to: the signed-in user, or the
   /// one to sign in again with ([AccountStatus.needsReauth]).
   String? get accountUid => _accountUid;
+
+  /// That account's email and ways in, as last signed in ([kAccountEmail]).
+  String? get accountEmail => _accountEmail;
+  Set<SignInProvider> get accountProviders => _accountProviders;
 
   /// Consent was withdrawn, but the cloud copy isn't erased yet (the erase
   /// was interrupted); [finishCloudErase] finishes it.
@@ -247,6 +259,9 @@ class AccountController extends ChangeNotifier {
     _consentStore = CloudConsentStore(prefs);
     _consent = _consentStore!.read();
     _accountUid = prefs.getString(kAccountUid);
+    _accountEmail = prefs.getString(kAccountEmail);
+    final ways = (prefs.getString(kAccountProviders) ?? '').split(',');
+    _accountProviders = {for (final p in SignInProvider.values) if (ways.contains(p.name)) p};
     bool ready;
     try {
       ready = await (retrying ? (_cloudRetry ?? _cloudReady) : _cloudReady)();
@@ -285,6 +300,17 @@ class AccountController extends ChangeNotifier {
       if (_accountUid != user.uid) {
         _accountUid = user.uid;
         unawaited(_prefs?.setString(kAccountUid, user.uid));
+      }
+      // Whenever they change, not only with the uid: Google linked to a
+      // password account later is a new way in.
+      final email = user.email;
+      if (_accountEmail != email) {
+        _accountEmail = email;
+        unawaited(email == null ? _prefs?.remove(kAccountEmail) : _prefs?.setString(kAccountEmail, email));
+      }
+      if (!setEquals(_accountProviders, user.providers)) {
+        _accountProviders = {...user.providers};
+        unawaited(_prefs?.setString(kAccountProviders, [for (final p in _accountProviders) p.name].join(',')));
       }
     } else {
       // Signed out by the user, or never signed in: a guest. Otherwise the
@@ -666,7 +692,11 @@ class AccountController extends ChangeNotifier {
 
   Future<void> _forgetAccount() async {
     _accountUid = null;
+    _accountEmail = null;
+    _accountProviders = const {};
     await _prefs?.remove(kAccountUid);
+    await _prefs?.remove(kAccountEmail);
+    await _prefs?.remove(kAccountProviders);
   }
 
   /// Sign-out goes ahead even if the engine can't be stopped: the database
@@ -748,7 +778,8 @@ class AccountController extends ChangeNotifier {
   static String? messageFor(AuthErrorCode code, {String? email, String? via}) => switch (code) {
     AuthErrorCode.invalidCredentials =>
       tr('That email and password don\'t match. Check them, or reset your password.'),
-    AuthErrorCode.emailInUse => tr('An account with this email already exists. Sign in instead.'),
+    // The screen has switched to Sign in, the email and password kept.
+    AuthErrorCode.emailInUse => tr('This email already has an account. Enter its password to sign in.'),
     AuthErrorCode.invalidEmail => tr('That email address doesn\'t look right.'),
     AuthErrorCode.weakPassword =>
       tr('Choose a longer password: at least {0} characters.', [minPasswordLength]),

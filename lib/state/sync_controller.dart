@@ -190,6 +190,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
        _bodyDataOnPhone = bodyDataOnPhone {
     _lastSyncedAt = _readTime(kLastSyncedAt);
     _failingSince = _readTime(kFailingSince);
+    _pausedSince = _readTime(kPausedSince);
     _bodyPurgeFor = _prefs?.getString(kBodyPurgePending);
   }
 
@@ -216,8 +217,9 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
   /// How long after a set is stored the push goes (so a burst is one push).
   final Duration afterSetDelay;
 
-  /// How long sync must fail, with changes waiting, before Home shows its
-  /// cloud-off icon ([showsTrouble]).
+  /// How long sync must fail, with changes waiting, or wait for the lifter
+  /// ([needsAttention]), before Home shows its cloud-off icon ([showsTrouble],
+  /// [showsPaused]).
   final Duration troubleAfter;
 
   /// When the last sync went through (epoch ms; this phone's bookkeeping,
@@ -227,6 +229,11 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
   /// Since when every sync has failed (epoch ms), so a day of failures
   /// shows across relaunches.
   static const kFailingSince = 'sync.failingSince';
+
+  /// Since when backup has waited for the lifter ([needsAttention]; epoch
+  /// ms), so a day of it shows across relaunches. Cleared by "Erase all
+  /// data", never in a backup.
+  static const kPausedSince = 'sync.pausedSince';
 
   /// The account whose cloud body data still has to be erased (the
   /// body-data switch was turned off and the erase hasn't finished). Under
@@ -278,6 +285,11 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
   SyncOutcome? _lastOutcome;
   DateTime? _lastSyncedAt;
   DateTime? _failingSince;
+  DateTime? _pausedSince;
+
+  /// Wakes Home once a pause has lasted [troubleAfter]: nothing else
+  /// notifies while backup is off.
+  Timer? _pausedTimer;
   int _pending = 0;
   int _rejected = 0;
 
@@ -373,6 +385,28 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
         since != null &&
         _pending > 0 &&
         _now().difference(since) >= troubleAfter;
+  }
+
+  /// Backup waits for something only the lifter can do: sign in again
+  /// (nothing else says so), choose what happens to another account's
+  /// workouts ("Not now" leaves it), or agree to a newer consent text
+  /// (asked once, by a snackbar). Not while the account's agreement is
+  /// being looked up: another phone's may still arrive. Settings' hub says
+  /// it at once; Home after [troubleAfter] ([showsPaused]).
+  bool get needsAttention =>
+      account.needsReauth ||
+      status == BackupStatus.needsChoice ||
+      (account.isSignedIn && account.consentOutdated && _consentCheck != ConsentCheck.checking);
+
+  /// Since when [needsAttention] has held; null when it doesn't.
+  DateTime? get pausedSince => _pausedSince;
+
+  /// Home's cloud-off icon for [needsAttention], after the same day as a
+  /// failure (money.md §3.7): a "Not now" or a missed snackbar puts no nag
+  /// on Home at once, but weeks of silence end after a day.
+  bool get showsPaused {
+    final since = _pausedSince;
+    return needsAttention && since != null && _now().difference(since) >= troubleAfter;
   }
 
   /// The engine's start-up step (critic E9), before anything prunes or
@@ -932,7 +966,37 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _notify() {
-    if (!_disposed) notifyListeners();
+    if (_disposed) return;
+    _followAttention();
+    notifyListeners();
+  }
+
+  /// Keeps [pausedSince] with [needsAttention]: set the first time it holds,
+  /// cleared once it doesn't (signed in again, merged or erased, agreed,
+  /// signed out). Left alone while that isn't known yet: the account
+  /// starting, its agreement being looked up, or this launch's first sync
+  /// not back yet to say whether the phone holds another account's data.
+  void _followAttention() {
+    if (!_started) return;
+    if (needsAttention) {
+      final since = _pausedSince;
+      if (since == null) {
+        _pausedSince = _now();
+        unawaited(_writeTime(kPausedSince, _pausedSince));
+      }
+      final left = troubleAfter - _now().difference(_pausedSince!);
+      if (left > Duration.zero && !(_pausedTimer?.isActive ?? false)) _pausedTimer = Timer(left, _notify);
+      return;
+    }
+    final unknown = account.status == AccountStatus.starting ||
+        account.status == AccountStatus.unavailable ||
+        (account.isSignedIn && account.consentOutdated) ||
+        (account.backupEnabled && _lastOutcome == null);
+    if (unknown || _pausedSince == null) return;
+    _pausedSince = null;
+    _pausedTimer?.cancel();
+    _pausedTimer = null;
+    unawaited(_writeTime(kPausedSince, null));
   }
 
   @override
@@ -943,6 +1007,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
       account.removeListener(_onAccount);
     }
     _stopTimers();
+    _pausedTimer?.cancel();
     _afterSet?.cancel();
     _networkSub?.cancel();
     _notices.close();

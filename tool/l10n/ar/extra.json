@@ -558,5 +558,9 @@
   "All time, reps × weight over every working set; body weight not counted, as set in Settings › Body & health": "كل الأوقات، التكرارات × الوزن عبر كل مجموعة أساسية؛ ولا يُحسب وزن الجسم، كما ضُبط في الإعدادات › الجسم والصحة",
   "Your body weight isn't counted now: Settings › Body & health.": "وزن جسمك لا يُحسب الآن: الإعدادات › الجسم والصحة.",
   "Finish your first workout to see weight lifted, personal records and estimated 1RM here.": "أنهِ أول تمرين لترى هنا الأوزان المرفوعة والأرقام القياسية وأقصى تكرار تقديري.",
-  "Off: no rest starts by itself. The hourglass in a workout still starts one, which alerts as set below.": "إيقاف: لا تبدأ راحة تلقائيًا. الساعة الرملية في التمرين ما زالت تبدأ واحدة، وتنبّه كما هو مضبوط أدناه."
+  "Off: no rest starts by itself. The hourglass in a workout still starts one, which alerts as set below.": "إيقاف: لا تبدأ راحة تلقائيًا. الساعة الرملية في التمرين ما زالت تبدأ واحدة، وتنبّه كما هو مضبوط أدناه.",
+  "Backup paused: review what it covers": "النسخ الاحتياطي متوقف مؤقتًا: راجع ما يشمله",
+  "This email already has an account. Enter its password to sign in.": "لهذا البريد الإلكتروني حساب بالفعل. أدخل كلمة المرور لتسجيل الدخول.",
+  "Sign in instead": "سجّل الدخول بدلًا من ذلك",
+  "You signed in with {0}.": "سجّلت الدخول عبر {0}."
 }
