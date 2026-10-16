@@ -129,22 +129,44 @@ class _SaveAsRoutineFormState extends State<SaveAsRoutineForm> {
   }
 }
 
-/// History's "Save as routine": the form in a sheet, closed with a snack
-/// once the routine is saved.
-Future<void> showSaveAsRoutineSheet(BuildContext context, WorkoutSession session) {
-  final messenger = ScaffoldMessenger.of(context);
-  return showGlassSheet<void>(
+/// "Saved as routine “Push”" with its check: where the form was, once the
+/// routine is saved (the summary's card, History's workout), and read out
+/// as it shows.
+class SavedAsRoutineLine extends StatelessWidget {
+  const SavedAsRoutineLine({super.key, required this.routine});
+
+  final Routine routine;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Semantics(
+      liveRegion: true,
+      child: Row(
+        children: [
+          Icon(Icons.check_circle_rounded, color: p.successText),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Text(
+              tr('Saved as routine “{0}”', [routine.name]),
+              style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// History's "Save as routine": the form in a sheet, which closes with the
+/// routine once it is saved (null when closed without saving). The workout's
+/// sheet under it says so ([SavedAsRoutineLine]): a snackbar would be under
+/// both sheets.
+Future<Routine?> showSaveAsRoutineSheet(BuildContext context, WorkoutSession session) {
+  return showGlassSheet<Routine>(
     context,
     builder: (ctx) => SingleChildScrollView(
-      child: SaveAsRoutineForm(
-        session: session,
-        onSaved: (routine) {
-          Navigator.pop(ctx);
-          messenger
-            ..hideCurrentSnackBar()
-            ..showSnackBar(SnackBar(content: Text(tr('Saved as routine “{0}”', [routine.name]))));
-        },
-      ),
+      child: SaveAsRoutineForm(session: session, onSaved: (routine) => Navigator.pop(ctx, routine)),
     ),
   );
 }

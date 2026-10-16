@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../db/repositories/session_repository.dart';
 import '../models/exercise.dart';
 import '../models/exercise_tracking.dart';
+import '../models/routine.dart';
 import '../models/experience_level.dart';
 import '../models/set_entry.dart';
 import '../models/workout_session.dart';
@@ -51,10 +52,14 @@ String sessionTitle(BuildContext context, WorkoutSession s) {
 }
 
 class SessionTile extends StatelessWidget {
-  const SessionTile({super.key, required this.session, this.showDay = true});
+  const SessionTile({super.key, required this.session, this.showDay = true, this.onTap});
 
   final WorkoutSession session;
   final bool showDay;
+
+  /// What a tap does instead of opening the workout's sheet here (the
+  /// calendar's list of a day's workouts closes first, then opens it).
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -72,7 +77,7 @@ class SessionTile extends StatelessWidget {
       child: GlassPanel(
         radius: AppRadii.md,
         padding: const EdgeInsets.all(AppSpacing.cardInset),
-        onTap: () => showSessionDetail(context, session),
+        onTap: onTap ?? () => showSessionDetail(context, session),
         child: Row(
           children: [
             Container(
@@ -148,6 +153,9 @@ class _SessionDetailState extends State<_SessionDetail> {
   /// The notes just cleared from this sheet's notes sheet, whose Undo shows
   /// here too; the newer of the two Undos is the one shown.
   String? _clearedNotes;
+
+  /// The routine this workout was just saved as, from this sheet.
+  Routine? _savedAs;
 
   /// Correct or delete [set]; a delete offers Undo in this sheet.
   Future<void> _edit(SetEntry set, WeightUnit unit, Exercise? exercise) async {
@@ -276,6 +284,7 @@ class _SessionDetailState extends State<_SessionDetail> {
       i += tag.members - 1;
     }
 
+    final repeat = !(context.read<LiveWorkout?>()?.onScreen ?? false);
     final content = SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -292,7 +301,54 @@ class _SessionDetailState extends State<_SessionDetail> {
                 : null,
           ),
           if (_dateError != null) InlineError(_dateError!),
-          const SizedBox(height: 2),
+          // Do it again, or keep it as a plan (roadmap P3 item 13), at the
+          // top: under a long workout's sets they were a screen away. Not
+          // again while a workout's screen is up under this sheet (opened
+          // from an exercise's History in a workout): a second workout
+          // screen would stack on the first, and the lock screen's
+          // actions follow one at a time (`LiveWorkout`). Once saved as a
+          // routine, the sheet says so in place of the button: the screen's
+          // snackbar would be under this sheet.
+          if (session.isFinished) ...[
+            const SizedBox(height: AppSpacing.md),
+            if (repeat || _savedAs == null)
+              Row(
+                children: [
+                  if (repeat)
+                    Expanded(
+                      child: GlassButton(
+                        label: tr('Repeat workout'),
+                        icon: Icons.replay_rounded,
+                        expand: true,
+                        onPressed: () {
+                          // The navigator outlives this sheet.
+                          final host = Navigator.of(context).context;
+                          Navigator.pop(context);
+                          startWorkout(host, repeat: session);
+                        },
+                      ),
+                    ),
+                  if (repeat && _savedAs == null) const SizedBox(width: AppSpacing.md),
+                  if (_savedAs == null)
+                    Expanded(
+                      child: GlassButton(
+                        label: tr('Save as routine'),
+                        icon: Icons.bookmark_add_outlined,
+                        expand: true,
+                        onPressed: () async {
+                          final routine = await showSaveAsRoutineSheet(context, session);
+                          if (routine != null && mounted) setState(() => _savedAs = routine);
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            if (_savedAs case final saved?) ...[
+              if (repeat) const SizedBox(height: AppSpacing.md),
+              SavedAsRoutineLine(routine: saved),
+            ],
+          ],
+          const SizedBox(height: AppSpacing.md),
           Text(tr('Tap a set to correct it.'), style: Theme.of(context).textTheme.bodySmall),
           // The lifter's notes, and an import's (the other app's workout and
           // exercise notes, sets this version can't store): editable on a
@@ -307,42 +363,6 @@ class _SessionDetailState extends State<_SessionDetail> {
           const SizedBox(height: AppSpacing.md),
           ...blocks,
           const SizedBox(height: AppSpacing.xl),
-          // Do it again, or keep it as a plan (roadmap P3 item 13). Not
-          // again while a workout's screen is up under this sheet (opened
-          // from an exercise's History in a workout): a second workout
-          // screen would stack on the first, and the lock screen's
-          // actions follow one at a time (`LiveWorkout`).
-          if (session.isFinished) ...[
-            Row(
-              children: [
-                if (!(context.read<LiveWorkout?>()?.onScreen ?? false)) ...[
-                  Expanded(
-                    child: GlassButton(
-                      label: tr('Repeat workout'),
-                      icon: Icons.replay_rounded,
-                      expand: true,
-                      onPressed: () {
-                        // The navigator outlives this sheet.
-                        final host = Navigator.of(context).context;
-                        Navigator.pop(context);
-                        startWorkout(host, repeat: session);
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                ],
-                Expanded(
-                  child: GlassButton(
-                    label: tr('Save as routine'),
-                    icon: Icons.bookmark_add_outlined,
-                    expand: true,
-                    onPressed: () => showSaveAsRoutineSheet(context, session),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.md),
-          ],
           GlassButton(
             label: tr('Delete workout'),
             icon: Icons.delete_outline_rounded,
