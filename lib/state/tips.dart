@@ -14,7 +14,10 @@ enum Tip {
   previous(Icons.history_rounded, "Tap PREVIOUS to copy last time's set."),
   routineMenu(Icons.more_horiz_rounded,
       "A routine's three-dot menu renames, deletes or moves it. Or hold its handle and drag it into a folder."),
-  pastDay(Icons.event_available_rounded, 'Tap an empty past day to log a past workout.');
+  pastDay(Icons.event_available_rounded, 'Tap an empty past day to log a past workout.'),
+  // Added after the others: the seen list stores tips by name.
+  best(Icons.emoji_events_outlined, 'Hold PREVIOUS to see your best at those reps.'),
+  pause(Icons.timer_outlined, "Tap the workout's name or timer at the top to pause it or change when you started.");
 
   const Tip(this.icon, this.text);
 
@@ -22,7 +25,7 @@ enum Tip {
   final String text;
 
   /// The workout's, in the order they show (one at a time).
-  static const workout = [swipeSet, setType, previous, cardMenu];
+  static const workout = [swipeSet, setType, previous, best, cardMenu, pause];
 }
 
 /// Which tips were seen, and Settings' "Show tips" switch.

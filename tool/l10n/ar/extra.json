@@ -514,5 +514,7 @@
   "Your goal": "هدفك",
   "kcal": "سعر",
   "{0} g": "{0} جم",
-  "{0} · daily": "{0} · يوميًا"
+  "{0} · daily": "{0} · يوميًا",
+  "Hold PREVIOUS to see your best at those reps.": "اضغط مطولًا على السابق لترى أفضل أداء لك بهذا العدد من التكرارات.",
+  "Tap the workout's name or timer at the top to pause it or change when you started.": "اضغط اسم التمرين أو المؤقت في الأعلى لإيقافه مؤقتًا أو لتغيير وقت البدء."
 }

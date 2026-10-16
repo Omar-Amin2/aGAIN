@@ -1314,7 +1314,9 @@ class _ExerciseListState extends State<_ExerciseList> {
           TipSlot(
             candidates: [
               for (final t in Tip.workout)
-                if (t != Tip.previous || c.exercises.any((e) => e.previous != null)) t,
+                if ((t != Tip.previous && t != Tip.best) || c.exercises.any((e) => e.previous != null))
+                  // Pausing a past workout typed in afterwards means nothing.
+                  if (t != Tip.pause || c.loggedFor == null) t,
             ],
             hidden: resting ||
                 // The rest-alert card asking (its first step): it goes first.
