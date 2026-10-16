@@ -77,6 +77,11 @@ class PlanPreviewPage extends StatefulWidget {
 }
 
 class _PlanPreviewPageState extends State<PlanPreviewPage> {
+  /// The window height from which the two Start buttons are pinned under
+  /// the page: every phone (they are portrait only); a split screen or a
+  /// foldable's cover screen keeps them in the scroll, never one of them.
+  static const _pinFrom = 560.0;
+
   bool _read = false;
   late ExperienceLevel _level;
 
@@ -344,11 +349,27 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
             sessions: sessions,
             now: DateTime.now(),
           )?.routine;
+    // The two ways to start, on the first screenful (Q2's Continue is
+    // pinned the same way), not under the card, the units and the switch.
+    final pin = (program != null || next != null) && MediaQuery.sizeOf(context).height >= _pinFrom;
     return OnboardingFrame(
       step: kOnboardingSteps - 1,
       // Not mid-install: a program would be left on a lifter who skipped.
       onSkip: _skip,
       skipEnabled: !_busy,
+      bottom: pin
+          ? Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.gutter,
+                AppSpacing.sm,
+                AppSpacing.gutter,
+                AppSpacing.lg,
+              ),
+              child: program != null
+                  ? _programPair(program, days, gap: AppSpacing.sm)
+                  : _routinePair(next!, gap: AppSpacing.sm),
+            )
+          : null,
       children: [
         Semantics(
           header: true,
@@ -418,36 +439,67 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
         ],
         const SizedBox(height: AppSpacing.xl),
         if (program != null)
-          ..._programActions(program, days, ownRoutines: own.isNotEmpty)
+          ..._programActions(program, days, ownRoutines: own.isNotEmpty, pinned: pin)
         else if (next != null)
-          ..._routineActions(next)
+          ..._routineActions(next, pinned: pin)
         else
           ..._ownActions(),
       ],
     );
   }
 
-  List<Widget> _programActions(ProgramTemplate program, List<PlannedDay> days, {required bool ownRoutines}) {
-    final first = days.isEmpty ? null : tr(days.first.name);
-    return [
-      // Equal weight: starting now and starting later are both a fine
-      // first step.
-      GlassButton(
-        label: first == null ? tr('Start') : tr('Start {0}', [first]),
-        icon: Icons.play_arrow_rounded,
-        expand: true,
-        height: 54,
-        onPressed: first == null || _busy ? null : () => _startProgram(program, now: true),
-      ),
-      const SizedBox(height: AppSpacing.md),
+  /// Start now and start at the gym, [gap] apart, pinned or in the scroll:
+  /// one builder, so the two copies can't drift apart. Equal weight:
+  /// starting now and starting later are both a fine first step.
+  Widget _startPair({
+    required String start,
+    required VoidCallback? onStart,
+    required VoidCallback? onLater,
+    required double gap,
+  }) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      GlassButton(label: start, icon: Icons.play_arrow_rounded, expand: true, height: 54, onPressed: onStart),
+      SizedBox(height: gap),
       GlassButton(
         label: tr('I\'ll start at the gym'),
         icon: Icons.event_available_rounded,
         expand: true,
         height: 54,
-        onPressed: first == null || _busy ? null : () => _startProgram(program, now: false),
+        onPressed: onLater,
       ),
-      const SizedBox(height: AppSpacing.md),
+    ],
+  );
+
+  Widget _programPair(ProgramTemplate program, List<PlannedDay> days, {required double gap}) {
+    final first = days.isEmpty ? null : tr(days.first.name);
+    return _startPair(
+      start: first == null ? tr('Start') : tr('Start {0}', [first]),
+      onStart: first == null || _busy ? null : () => _startProgram(program, now: true),
+      onLater: first == null || _busy ? null : () => _startProgram(program, now: false),
+      gap: gap,
+    );
+  }
+
+  /// [next] of the lifter's own routines now or at the gym (no program, so
+  /// Up next stays theirs).
+  Widget _routinePair(Routine next, {required double gap}) => _startPair(
+    start: tr('Start {0}', [next.name]),
+    onStart: _busy ? null : () => _ownWay((nav) => unawaited(startWorkout(nav, routine: next))),
+    onLater: _busy ? null : () => _ownWay((_) {}),
+    gap: gap,
+  );
+
+  /// The plan's links, under its Start pair unless that is [pinned].
+  List<Widget> _programActions(
+    ProgramTemplate program,
+    List<PlannedDay> days, {
+    required bool ownRoutines,
+    required bool pinned,
+  }) {
+    return [
+      if (!pinned) ...[_programPair(program, days, gap: AppSpacing.md), const SizedBox(height: AppSpacing.md)],
       Wrap(
         alignment: WrapAlignment.center,
         spacing: AppSpacing.lg,
@@ -472,26 +524,10 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
     ];
   }
 
-  /// The lifter's own routines: [next] now or at the gym (no program, so
-  /// Up next stays theirs), and the rest behind links.
-  List<Widget> _routineActions(Routine next) => [
-    // Equal weight, as a plan's two.
-    GlassButton(
-      label: tr('Start {0}', [next.name]),
-      icon: Icons.play_arrow_rounded,
-      expand: true,
-      height: 54,
-      onPressed: _busy ? null : () => _ownWay((nav) => unawaited(startWorkout(nav, routine: next))),
-    ),
-    const SizedBox(height: AppSpacing.md),
-    GlassButton(
-      label: tr('I\'ll start at the gym'),
-      icon: Icons.event_available_rounded,
-      expand: true,
-      height: 54,
-      onPressed: _busy ? null : () => _ownWay((_) {}),
-    ),
-    const SizedBox(height: AppSpacing.md),
+  /// The lifter's own routines: their Start pair (unless [pinned]), and
+  /// the rest behind links.
+  List<Widget> _routineActions(Routine next, {required bool pinned}) => [
+    if (!pinned) ...[_routinePair(next, gap: AppSpacing.md), const SizedBox(height: AppSpacing.md)],
     Wrap(
       alignment: WrapAlignment.center,
       spacing: AppSpacing.lg,

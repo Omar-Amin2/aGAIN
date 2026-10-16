@@ -224,7 +224,8 @@ void main() {
       _noPricing('the plan page');
       expect(_taps, 4);
       await _shot('05_plan');
-      await _t.scrollUntilVisible(find.text("I'll start at the gym"), 200,
+      // The Start pair is pinned under the page; its links are what scroll.
+      await _t.scrollUntilVisible(find.text('Change answers'), 200,
           scrollable: find.descendant(of: find.byType(PlanPreviewPage), matching: find.byType(Scrollable)).first);
       await _settle();
       await _shot('05b_plan_bottom');

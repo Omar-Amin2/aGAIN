@@ -657,6 +657,29 @@ void main() {
         isNotNull);
   });
 
+  testWidgets('the plan pins both Start buttons on a phone, and keeps them together when short',
+      (tester) async {
+    for (final (size, pinned) in [(const Size(360, 640), true), (const Size(360, 520), false)]) {
+      await fresh(tester, size: size);
+      final tap = _Taps(tester);
+      await tap(find.text('Start training'));
+      await tap(find.text("I'm new"));
+      await tap(find.text('3'));
+      await tap(find.text('Full gym'));
+      final scroll =
+          find.descendant(of: find.byType(PlanPreviewPage), matching: find.byType(SingleChildScrollView));
+      bool scrolls(String text) => find.descendant(of: scroll, matching: find.text(text)).evaluate().isNotEmpty;
+      expect(scrolls('Start Full Body A'), !pinned, reason: '$size');
+      expect(scrolls("I'll start at the gym"), !pinned, reason: 'never one without the other');
+      expect(scrolls('Change answers'), isTrue, reason: 'the links stay in the page');
+      if (pinned) {
+        expect(find.text('Start Full Body A').hitTestable(), findsOneWidget, reason: 'no scroll to reach it');
+        expect(find.text("I'll start at the gym").hitTestable(), findsOneWidget);
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('every page lays out at 200% text on a 360 × 640 phone, cards 72 dp and up',
       (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 2;
