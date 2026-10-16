@@ -93,6 +93,30 @@ void main() {
     expect(app.routines.itemsFor('legs'), hasLength(1), reason: 'nothing else changed');
   });
 
+  testWidgets('a new name typed and the sheet closed without Save is kept, with Undo; a blank one isn\'t',
+      (tester) async {
+    final app = await pumpApp(tester);
+    await fill(app);
+    await openRoutinesTab(tester);
+    await routineMenu(tester, 'Legs', 'Rename');
+    await tester.enterText(find.widgetWithText(TextField, 'Routine name'), 'Leg day');
+    // The dimmed area above the sheet, as a tap to hide the keyboard lands.
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('Rename routine'), findsNothing);
+    expect(app.routines.find('legs')!.name, 'Leg day');
+    expect(find.text('Renamed "Legs" to "Leg day".'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(app.routines.find('legs')!.name, 'Legs');
+
+    await routineMenu(tester, 'Legs', 'Rename');
+    await tester.enterText(find.widgetWithText(TextField, 'Routine name'), '  ');
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(app.routines.find('legs')!.name, 'Legs');
+  });
+
   testWidgets('the builder: a new routine is "Routine N", focused with its name selected; the '
       'pencil focuses the name of one being edited', (tester) async {
     final app = await pumpApp(tester);

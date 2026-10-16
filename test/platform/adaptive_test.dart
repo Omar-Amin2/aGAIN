@@ -81,16 +81,16 @@ void main() {
     expect(find.descendant(of: bar, matching: find.text('Settings')), findsOneWidget);
     expect(find.descendant(of: bar, matching: find.byIcon(Icons.arrow_back_ios_rounded)), findsOneWidget);
 
-    // Body profile's Save confirms with a SnackBar.
+    // Body & health opens in the app's bar too, and its height saves as
+    // the page is left.
     await tester.tap(find.text(SettingsGroup.body.title));
     await tester.pumpAndSettle();
     expect(find.descendant(of: find.byType(AppBar), matching: find.text(SettingsGroup.body.title)), findsOneWidget);
-    final save = find.text('Save profile');
-    await tester.ensureVisible(save);
+    final height = find.widgetWithText(TextFormField, 'Height (cm)');
+    await tester.ensureVisible(height);
     await tester.pumpAndSettle();
-    await tester.tap(save);
-    await tester.pumpAndSettle();
-    expect(find.widgetWithText(SnackBar, 'Body profile saved.'), findsOneWidget);
+    await tester.enterText(height, '180');
+    await tester.pump();
 
     for (var i = 0; i < 2; i++) {
       await tester.pageBack();

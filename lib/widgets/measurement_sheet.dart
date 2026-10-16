@@ -140,6 +140,12 @@ Future<void> deleteMeasurementWithUndo(BuildContext context, BodyMeasurement m) 
   );
 }
 
+/// A new entry typed and closed without Save (in memory only, one per
+/// [BodyStore]), brought back when the sheet opens again on its kind:
+/// closing never drops what was typed, and never logs it either (the sheet
+/// starts empty "so Save can't log a copy by accident").
+final _logDrafts = Expando<({MeasurementKind kind, String value, String note, DateTime day})>('measurement drafts');
+
 /// The sheet's form. Public for the tests; open it with
 /// [showMeasurementSheet].
 class MeasurementForm extends StatefulWidget {
@@ -172,11 +178,14 @@ class _MeasurementFormState extends State<MeasurementForm> {
   late final String _initialText = widget.editing == null
       ? ''
       : formatNumber(widget.editing!.kind.toDisplay(widget.editing!.value, _unit));
-  late final _value = TextEditingController(text: _initialText);
-  late final _note = TextEditingController(text: widget.editing?.note ?? '');
+  late final _draft = widget.editing == null && _logDrafts[context.read<BodyStore>()]?.kind == _kind
+      ? _logDrafts[context.read<BodyStore>()]
+      : null;
+  late final _value = TextEditingController(text: _draft?.value ?? _initialText);
+  late final _note = TextEditingController(text: _draft?.note ?? widget.editing?.note ?? '');
 
   /// The day picked, at the moment it is stored ([_moment]).
-  late DateTime _day = widget.editing?.measuredAt ?? clock.now();
+  late DateTime _day = _draft?.day ?? widget.editing?.measuredAt ?? clock.now();
 
   /// The photo it is linked to; [_photoTouched] once the lifter changed it.
   late String? _photoId =
@@ -204,13 +213,98 @@ class _MeasurementFormState extends State<MeasurementForm> {
     _unbindDone = bindKeyboardDone([_valueFocus], KeyboardDoneAction(tr('Save'), _save));
   }
 
+  /// Save or Delete entry closed the sheet: nothing is left to keep.
+  bool _closed = false;
+
+  /// Read while the sheet is up, for what closing it keeps.
+  late BodyStore _body;
+  late ProgressPhotoStore _photos;
+  ScaffoldMessengerState? _messenger;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _body = context.read<BodyStore>();
+    _photos = context.read<ProgressPhotoStore>();
+    _messenger = ScaffoldMessenger.maybeOf(context);
+  }
+
+  /// Closed with the X, a drag or a tap outside: an entry's correction is
+  /// saved, with Undo, as the workout's keypad and notes keep theirs (one
+  /// rule for closing a sheet); a new entry's typing is kept for the next
+  /// time the sheet opens ([_logDrafts]).
   @override
   void dispose() {
+    final editing = widget.editing;
+    if (!_closed) {
+      if (editing == null) {
+        _logDrafts[_body] = _value.text.trim().isEmpty && _note.text.trim().isEmpty
+            ? null
+            : (kind: _kind, value: _value.text, note: _note.text, day: _day);
+      } else {
+        _keepCorrection(editing);
+      }
+    }
     _unbindDone();
     _valueFocus.dispose();
     _value.dispose();
     _note.dispose();
     super.dispose();
+  }
+
+  /// Saves [editing] as the fields left it, when they changed it, and says
+  /// so with Undo; or, when the value can't be saved, says why.
+  void _keepCorrection(BodyMeasurement editing) {
+    final changed = _value.text != _initialText ||
+        _kind != editing.kind ||
+        _note.text != (editing.note ?? '') ||
+        !DateUtils.isSameDay(_day, editing.measuredAt) ||
+        _photoTouched;
+    final messenger = _messenger;
+    if (!changed || messenger == null) return;
+    final value = _parse();
+    if (value == null) {
+      final message = tr('{0} not changed: {1}', [editing.kind.label, _valueError]);
+      // After this frame: the tree is locked while the sheet goes.
+      Future.microtask(() {
+        if (!messenger.mounted) return;
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(message)));
+      });
+      return;
+    }
+    final saved = editing.copyWith(kind: _kind, value: value, measuredAt: _moment, note: () => _note.text);
+    final body = _body;
+    final photos = _photos;
+    final touched = _photoTouched && photos.canSave;
+    // Read only once touched: before that it is read from the tree, gone now.
+    final photoId = touched ? _photoId : null;
+    final linkedBefore = photos.photoForMeasurement(editing.id)?.id;
+    // After this frame: the tree is locked while the sheet goes.
+    Future.microtask(() async {
+      try {
+        await body.update(saved);
+        if (touched) await photos.linkMeasurement(saved.id, photoId);
+      } catch (e) {
+        debugPrint('Measures: save on close failed: $e');
+        if (!messenger.mounted) return;
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(tr('Couldn\'t save the measurement. Try again.'))));
+        return;
+      }
+      if (!messenger.mounted) return;
+      showUndoSnack(
+        messenger,
+        measurementSavedMessage(saved, edited: true),
+        undo: () async {
+          await body.update(editing);
+          if (touched) await photos.linkMeasurement(editing.id, linkedBefore);
+        },
+        failed: tr('Couldn\'t put the measurement back. Try again.'),
+      );
+    });
   }
 
   /// The value to store, or null with [_valueError] set.
@@ -381,6 +475,8 @@ class _MeasurementFormState extends State<MeasurementForm> {
       _valueFocus.requestFocus();
       return;
     }
+    _closed = true;
+    if (widget.editing == null) _logDrafts[_body] = null;
     nav.pop(MeasurementSheetResult.saved(saved, unlinkedPhotoId: unlinked, earlier: [..._another]));
   }
 
@@ -505,7 +601,10 @@ class _MeasurementFormState extends State<MeasurementForm> {
                 isDestructiveAction: true,
                 onPressed: _saving
                     ? null
-                    : () => Navigator.of(context).pop(MeasurementSheetResult.deleted(widget.editing!)),
+                    : () {
+                        _closed = true;
+                        Navigator.of(context).pop(MeasurementSheetResult.deleted(widget.editing!));
+                      },
               ),
             ),
           ],

@@ -38,6 +38,7 @@ const arNouns = <String, ArNoun>{
   'minute': ArNoun('دقيقة', 'دقيقتان', 'دقائق', feminine: true),
   'hour': ArNoun('ساعة', 'ساعتان', 'ساعات', feminine: true),
   'goal': ArNoun('هدف', 'هدفان', 'أهداف'),
+  'custom setting': ArNoun('إعداد مخصص', 'إعدادان مخصصان', 'إعدادات مخصصة'),
   'finished workout': ArNoun('تمرين مكتمل', 'تمرينان مكتملان', 'تمارين مكتملة'),
   'duplicate routine': ArNoun('روتين مكرر', 'روتينان مكرران', 'روتينات مكررة'),
   'record': ArNoun('رقم قياسي', 'رقمان قياسيان', 'أرقام قياسية'),

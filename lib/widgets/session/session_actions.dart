@@ -221,7 +221,7 @@ Future<void> addToSuperset(BuildContext context, SessionExercise item) async {
     context,
     title: own == null ? tr('Superset {0} with…', [item.exercise.displayName]) : tr('Add to {0}', [own.label]),
     message: own != null
-        ? tr('Done in turn with {0}, a set of each, then rest.', [[item.exercise.displayName, ...others].join(' and ')])
+        ? tr('Done in turn with {0}, a set of each, then rest.', [listAnd([item.exercise.displayName, ...others])])
         : candidates.any((x) => x.supersetGroup != null)
             ? tr('Done in turn, a set of each, then rest. Pick one in a superset to make a circuit.')
             : tr('Done in turn, a set of each, then rest.'),

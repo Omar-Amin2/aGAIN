@@ -180,9 +180,8 @@ void main() {
         expect(tester.getSize(field).width, lessThanOrEqualTo(kFormMaxWidth), reason: label);
         if (group == SettingsGroup.account) await leaveSettings(tester);
       }
-      // The Save button sits with its fields, not across the card.
-      final save = find.widgetWithText(PrimaryButton, 'Save profile');
-      expect(tester.getSize(save).width, lessThanOrEqualTo(kFormMaxWidth));
+      // The height sits with the card's other fields, not across it.
+      expect(tester.getSize(find.widgetWithText(TextField, 'Height (cm)')).width, lessThanOrEqualTo(kFormMaxWidth));
     });
   });
 
