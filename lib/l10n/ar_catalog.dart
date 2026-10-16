@@ -867,6 +867,7 @@ const arCatalog = <String, String>{
   'Home': 'الرئيسية',
   'How active are you?': 'ما مدى نشاطك؟',
   'How did that set feel?': 'كيف كان شعورك في تلك المجموعة؟',
+  'How far a suggested weight moves, and the workout\'s − and +.': 'كم يتحرك الوزن المقترح، وزرّا − و+ في التمرين.',
   'How far a suggested weight moves.': 'كم يتحرك الوزن المقترح.',
   'How it moves': 'كيف يتحرك',
   'How it progresses': 'كيف تتدرج',

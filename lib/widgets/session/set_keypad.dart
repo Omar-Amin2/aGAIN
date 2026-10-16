@@ -5,6 +5,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/training_limits.dart';
 import '../../models/exercise.dart';
 import '../../models/exercise_tracking.dart';
 import '../../models/experience_level.dart';
@@ -12,6 +13,7 @@ import '../../models/set_entry.dart';
 import '../../state/active_session_controller.dart';
 import '../../state/library_store.dart';
 import '../../state/settings_controller.dart';
+import '../../state/training_profile.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/set_format.dart';
@@ -240,13 +242,15 @@ class _SetKeypadState extends State<SetKeypad> {
     return text == '0' ? '' : text;
   }
 
-  /// The field's −/+ step: the weight's (2.5 kg or 5 lb), a rep, 5 s for
-  /// a hold and a minute for a run, 0.1 km or mi.
+  /// The field's −/+ step: the weight's, as the dock's
+  /// ([TrainingLimits.nudge]: a 2 kg rack, a 5 kg pin, a bar's 2.5 kg), a
+  /// rep, 5 s for a hold and a minute for a run, 0.1 km or mi.
   void _step(int direction) {
     HapticFeedback.selectionClick();
     final v = _values;
     final num next = switch (_field) {
-      SetField.weight => math.max(0.0, _unit.fromKg(v.weightKg) + direction * _unit.step),
+      SetField.weight => _unit.fromKg(TrainingLimits.nudge(_exercise, _unit, v.weightKg, direction,
+          prefs: context.read<TrainingProfile>().steps)),
       SetField.reps => math.max(1, v.reps + direction),
       SetField.time => math.max(
           1, v.seconds + direction * (_exercise.tracking == ExerciseTracking.cardio ? 60 : 5)),
@@ -453,8 +457,9 @@ class _SetKeypadState extends State<SetKeypad> {
       );
     }
 
+    final steps = context.select<TrainingProfile, StepPrefs>((t) => t.steps);
     final stepName = switch (_field) {
-      SetField.weight => '${formatNumber(unit.step)} ${unit.label}',
+      SetField.weight => '${formatNumber(TrainingLimits.workoutStep(ex, unit, prefs: steps))} ${unit.label}',
       SetField.reps => tr('1 rep'),
       SetField.time => ex.tracking == ExerciseTracking.cardio ? tr('1 minute') : tr('5 seconds'),
       SetField.distance => '0.1 ${distanceUnitLabel(unit)}',

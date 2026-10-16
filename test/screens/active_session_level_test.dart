@@ -265,14 +265,14 @@ void main() {
         await tester.pump();
         expect(c.draftOf(e).weightKg, 45);
 
-        // The dock's + (the fine 2.5 kg step).
+        // The dock's + (one 5 kg pin on the stack).
         await tester.tap(find.bySemanticsLabel('Increase Weight (kg)'));
         await tester.pump();
-        expect(c.draftOf(e).weightKg, 47.5);
+        expect(c.draftOf(e).weightKg, 50);
         expect(find.text('Your numbers from here'), findsOneWidget);
         await tester.tap(_effort('Hard'));
         await tester.pump();
-        expect(_rows(c, e).skip(1), [(10, 47.5), (10, 45.0)], reason: 'the lifter leads; Hard moves nothing');
+        expect(_rows(c, e).skip(1), [(10, 50.0), (10, 45.0)], reason: 'the lifter leads; Hard moves nothing');
 
         // Why? says so.
         await tester.tap(find.text('Your numbers from here'));

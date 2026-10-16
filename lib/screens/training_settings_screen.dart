@@ -545,7 +545,7 @@ class _HowYouTrain extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.lg),
           Text(tr('Weight steps'), style: heading),
-          Text(tr('How far a suggested weight moves.'), style: caption),
+          Text(tr('How far a suggested weight moves, and the workout\'s − and +.'), style: caption),
           const SizedBox(height: AppSpacing.sm),
           if (unit == WeightUnit.kg) ...[
             _StepRow(

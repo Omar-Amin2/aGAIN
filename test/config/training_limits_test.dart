@@ -84,11 +84,65 @@ void main() {
   });
 
   group('steps', () {
-    test("the workout's ± stays 2.5 kg / 5 lb for every exercise, as before levels", () {
+    test("the workout's ± on a bar stays 2.5 kg / 5 lb, upper or lower body", () {
       expect(TrainingLimits.fineStep(kg), 2.5);
       expect(TrainingLimits.fineStep(lb), 5);
       expect(kg.step, TrainingLimits.fineStep(kg));
       expect(lb.step, TrainingLimits.fineStep(lb));
+      final squat = lift('Back Squat', 'Barbell', muscle: MuscleGroups.legs);
+      final curl = lift('EZ Bar Curl', 'EZ bar', muscle: MuscleGroups.arms);
+      for (final bar in [squat, curl]) {
+        expect(TrainingLimits.workoutStep(bar, kg), 2.5, reason: bar.name);
+        expect(TrainingLimits.workoutStep(bar, lb), 5, reason: bar.name);
+      }
+      expect(TrainingLimits.nudge(squat, kg, 100, 1), 102.5, reason: 'microloading, not the 5 kg jump');
+      expect(TrainingLimits.nudge(squat, kg, 101, -1), 98.5, reason: 'no snapping on a bar');
+      expect(lb.fromKg(TrainingLimits.nudge(squat, lb, lb.toKg(225), 1)), closeTo(230, 1e-9));
+    });
+
+    group("the workout's ± on a rack, a stack or a shelf goes to the next weight there", () {
+      const egypt = StepPrefs(dumbbellKg: 2.0);
+      final dumbbell = lift('Dumbbell Bench Press', 'Dumbbell');
+      final cable = lift('Cable Row', 'Cable', muscle: MuscleGroups.back);
+      final kettlebell = lift('Kettlebell Swing', 'Kettlebell', muscle: MuscleGroups.legs);
+
+      test('a 2 kg dumbbell rack: 12 to 14 or 10; an off-grid 13 to 14 or 12', () {
+        expect(TrainingLimits.workoutStep(dumbbell, kg, prefs: egypt), 2);
+        expect(TrainingLimits.nudge(dumbbell, kg, 12, 1, prefs: egypt), 14);
+        expect(TrainingLimits.nudge(dumbbell, kg, 12, -1, prefs: egypt), 10);
+        expect(TrainingLimits.nudge(dumbbell, kg, 13, 1, prefs: egypt), 14);
+        expect(TrainingLimits.nudge(dumbbell, kg, 13, -1, prefs: egypt), 12);
+        expect(TrainingLimits.nudge(dumbbell, kg, 2, -1, prefs: egypt), 0, reason: 'never below 0');
+        expect(TrainingLimits.nudge(dumbbell, kg, 12, 1), 12.5, reason: 'the default 2.5 kg rack');
+      });
+
+      test('a 5 kg stack: 40 to 45 or 35; a kettlebell shelf: 16 to 20', () {
+        expect(TrainingLimits.nudge(cable, kg, 40, 1), 45);
+        expect(TrainingLimits.nudge(cable, kg, 40, -1), 35);
+        expect(TrainingLimits.nudge(cable, kg, 42.5, 1), 45);
+        expect(TrainingLimits.nudge(cable, kg, 40, 1, prefs: const StepPrefs(machineKg: 2.5)), 42.5);
+        expect(TrainingLimits.nudge(kettlebell, kg, 16, 1), 20);
+        expect(TrainingLimits.nudge(kettlebell, kg, 16, -1), 12);
+      });
+
+      test('in lb a stack and a kettlebell keep 5 lb, as dumbbells do', () {
+        for (final ex in [dumbbell, cable, kettlebell]) {
+          expect(TrainingLimits.workoutStep(ex, lb, prefs: egypt), 5, reason: ex.name);
+        }
+        expect(lb.fromKg(TrainingLimits.nudge(cable, lb, lb.toKg(100), 1)), closeTo(105, 1e-9));
+        expect(lb.fromKg(TrainingLimits.nudge(cable, lb, lb.toKg(102), -1)), closeTo(100, 1e-9));
+      });
+
+      test("an exercise's own step moves exactly that, and added weight the fine step", () {
+        final own = dumbbell.copyWith(weightStepKg: () => 1.0);
+        expect(TrainingLimits.workoutStep(own, kg, prefs: egypt), 1);
+        expect(TrainingLimits.nudge(own, kg, 12.5, 1, prefs: egypt), 13.5, reason: 'no snapping');
+        final dip = Exercise(
+            id: 'x-dip', name: 'Dip', muscleGroup: MuscleGroups.chest, equipmentType: 'Bodyweight',
+            tracking: ExerciseTracking.bodyweight);
+        expect(TrainingLimits.workoutStep(dip, kg), 2.5);
+        expect(TrainingLimits.nudge(dip, kg, 10, 1), 12.5);
+      });
     });
 
     test('the table by equipment, in kg and lb', () {
