@@ -543,5 +543,9 @@
   "{0}: {1}": "{0}: {1}",
   "a set of {0}": "مجموعة من {0}",
   "{0} demo": "عرض {0}",
-  "No favorites yet. Open an exercise with ⓘ and tap its ☆ to keep it here.": "لا مفضلة بعد. افتح تمرينًا بـ ⓘ واضغط ☆ فيه لتحتفظ به هنا."
+  "No favorites yet. Open an exercise with ⓘ and tap its ☆ to keep it here.": "لا مفضلة بعد. افتح تمرينًا بـ ⓘ واضغط ☆ فيه لتحتفظ به هنا.",
+  "Your 1 custom setting goes back to what {0} shows. Routines and history don't change.": "إعدادك المخصص الوحيد يعود إلى ما يعرضه {0}. الروتينات والسجل لا يتغيران.",
+  "Your {0} custom settings go back to what {1} shows. Routines and history don't change.": "إعداداتك المخصصة ({0}) تعود إلى ما يعرضه {1}. الروتينات والسجل لا يتغيران.",
+  "1 custom setting: it stays when you switch level.": "إعداد مخصص واحد: يبقى عند تغيير المستوى.",
+  "{0} custom settings: they stay when you switch level.": "إعدادات مخصصة ({0}): تبقى عند تغيير المستوى."
 }
