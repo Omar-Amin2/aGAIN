@@ -753,21 +753,14 @@ class _ChartCard extends StatelessWidget {
             ),
             Text(_changeLine(), style: context.secondaryText),
             const SizedBox(height: AppSpacing.md),
-            SparkLine(
+            // The same chart as Trends' 1RM ([RangedSparkLine]).
+            RangedSparkLine(
+              dates: [for (final pt in points) pt.date],
               values: [for (final pt in points) _display(pt.value)],
-              positions: chartPositions([for (final pt in points) pt.date], from: range.start(now), now: now),
+              range: range,
+              now: now,
+              formatDate: _short,
               semanticLabel: _spoken(label),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            ExcludeSemantics(
-              child: Row(
-                children: [
-                  Text(_short(range.start(now) ?? points.first.date),
-                      style: Theme.of(context).textTheme.bodySmall),
-                  const Spacer(),
-                  Text(_short(now), style: Theme.of(context).textTheme.bodySmall),
-                ],
-              ),
             ),
           ],
           const SizedBox(height: AppSpacing.md),

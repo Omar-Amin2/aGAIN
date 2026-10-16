@@ -547,5 +547,6 @@
   "A muscle an exercise also works counts half a set.": "العضلة التي يعمل عليها التمرين ثانويًا تُحسب نصف مجموعة.",
   "Last: {0}": "آخر قياس: {0}",
   "{0} logged": "سُجّل {0}",
-  "{0} saved": "حُفظ {0}"
+  "{0} saved": "حُفظ {0}",
+  "Estimated one-rep max for {0} over {1} in {2}: from {3} to {4}": "أقصى تكرار تقديري لـ {0} خلال {1} في {2}: من {3} إلى {4}"
 }

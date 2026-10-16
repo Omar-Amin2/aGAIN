@@ -680,6 +680,7 @@ const arCatalog = <String, String>{
   'Est. 1RM': 'أقصى تكرار تقديري',
   'Est. 1RM, RPE-adjusted': 'أقصى تكرار تقديري، معدّل بـRPE',
   'Estimated 1RM progression': 'تطور أقصى تكرار تقديري',
+  'Estimated one-rep max for {0} over {1} in {2}: from {3} to {4}': 'أقصى تكرار تقديري لـ {0} خلال {1} في {2}: من {3} إلى {4}',
   'Estimated one-rep max for {0} over {1}: from {2} to {3}': 'أقصى تكرار تقديري لـ {0} خلال {1}: من {2} إلى {3}',
   'Even with the phone locked': 'حتى والهاتف مقفل',
   'Every chart in Trends with no time limit, PRs, goals and the left/right balance trend': 'كل رسوم الاتجاهات بلا حد زمني، والأرقام القياسية، والأهداف، واتجاه التوازن بين اليمين واليسار',

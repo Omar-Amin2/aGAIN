@@ -434,6 +434,76 @@ class SparkLine extends StatelessWidget {
   }
 }
 
+/// A [SparkLine] of the points in a [ChartRange], placed by date from the
+/// range's start (or the first point, for all time) to [now], with the two
+/// ends' dates under it: Trends' 1RM chart and an exercise's page draw a
+/// lift the same way. [dates] and [values] are in range, oldest first; with
+/// none, [emptyText] stands in the line's place, as tall. [fill] fills a
+/// bounded height, as [SparkLine.fill] does.
+///
+/// The date row follows the reading direction, as the line does: right to
+/// left, the start date is on the right, under the oldest point.
+class RangedSparkLine extends StatelessWidget {
+  const RangedSparkLine({
+    super.key,
+    required this.dates,
+    required this.values,
+    required this.range,
+    required this.now,
+    required this.formatDate,
+    this.semanticLabel,
+    this.emptyText,
+    this.fill = false,
+  }) : assert(dates.length == values.length);
+
+  final List<DateTime> dates;
+  final List<double> values;
+  final ChartRange range;
+  final DateTime now;
+  final String Function(DateTime) formatDate;
+  final String? semanticLabel;
+
+  /// What shows with no point in range.
+  final String? emptyText;
+  final bool fill;
+
+  @override
+  Widget build(BuildContext context) {
+    final small = Theme.of(context).textTheme.bodySmall;
+    if (dates.isEmpty) {
+      final empty = Center(
+        child: Text(emptyText ?? '', textAlign: TextAlign.center, style: context.secondaryText),
+      );
+      return fill
+          ? ConstrainedBox(constraints: const BoxConstraints(minHeight: SparkLine.minHeight), child: empty)
+          : SizedBox(height: SparkLine.minHeight, child: empty);
+    }
+    final positions = chartPositions(dates, from: range.start(now), now: now);
+    final line = fill
+        ? Expanded(child: SparkLine.fill(values: values, positions: positions, semanticLabel: semanticLabel))
+        : SparkLine(values: values, positions: positions, semanticLabel: semanticLabel);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min,
+      children: [
+        line,
+        const SizedBox(height: AppSpacing.xs),
+        // The line says it all to a screen reader.
+        ExcludeSemantics(
+          child: Row(
+            children: [
+              // Large text in a half-width card wraps rather than overflows.
+              Flexible(child: Text(formatDate(range.start(now) ?? dates.first), style: small)),
+              const Spacer(),
+              Flexible(child: Text(formatDate(now), textAlign: TextAlign.end, style: small)),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _SparkPainter extends CustomPainter {
   _SparkPainter(this.values, this.color, this.grid, this.positions);
 
