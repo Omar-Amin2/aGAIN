@@ -216,6 +216,10 @@ class HealthExport {
   /// access is off, false when the store said no. The summary's quiet line.
   final unsent = ValueNotifier<Map<String, bool>>(const {});
 
+  /// Set once the lifter's earlier workouts all went ([backfill]), so the
+  /// offer doesn't come back: [sentKey] keeps only the newest [keep] ids.
+  static const backfilledKey = 'health.backfilled';
+
   AppLifecycleListener? _lifecycle;
   bool _retrying = false;
 
@@ -224,6 +228,8 @@ class HealthExport {
   static const keep = 200;
 
   bool get enabled => _prefs.getBool(enabledKey) ?? false;
+
+  bool get backfilled => _prefs.getBool(backfilledKey) ?? false;
 
   /// Turns it on (asking for access first; off again when refused) or off.
   /// Off forgets the workouts still waiting: none goes after the lifter
@@ -288,6 +294,28 @@ class HealthExport {
   void retryOnResume(Iterable<WorkoutSession> Function() finished) {
     _lifecycle ??= AppLifecycleListener(onResume: () => unawaited(retry(finished())));
     unawaited(retry(finished()));
+  }
+
+  /// Of [finished] (History's, newest first), the workouts that never went:
+  /// from before the switch, or while it was off. Imported ones are left
+  /// out, since the other app may have saved them to Health already.
+  List<WorkoutSession> earlier(Iterable<WorkoutSession> finished) {
+    final gone = {..._sent, for (final w in _pending) w.id};
+    return [for (final s in finished) if (!s.isImported && !gone.contains(s.id)) s];
+  }
+
+  /// Sends [workouts] (the [earlier] ones, when the lifter asks: F276) one
+  /// at a time, [onEach] after each, and stops at the first that fails
+  /// (access off, the store said no) for the lifter to try again. Returns
+  /// how many went; once all did, the offer is done ([backfilled]).
+  Future<int> backfill(List<HealthWorkout> workouts, {void Function(int done)? onEach}) async {
+    var done = 0;
+    for (final w in workouts) {
+      if (!enabled || !await _save(w)) break;
+      onEach?.call(++done);
+    }
+    if (done == workouts.length) await _prefs.setBool(backfilledKey, true);
+    return done;
   }
 
   List<String> get _sent => _prefs.getStringList(sentKey) ?? const [];

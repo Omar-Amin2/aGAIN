@@ -233,6 +233,36 @@ void main() {
       expect(s.app.prefs.getStringList(HealthExport.pendingKey), hasLength(1), reason: 'it waits to go');
     });
 
+    testWidgets('on means from now on; earlier workouts go when asked, imported ones left out (F276)', (tester) async {
+      final health = FakeHealthExporter();
+      final app = await pumpApp(tester, health: health, prefs: {HealthExport.enabledKey: true});
+      for (final (id, days, imported) in [('old', 30, false), ('older', 60, false), ('hevy', 90, true)]) {
+        final date = DateTime(2026, 9, 1).subtract(Duration(days: days));
+        await app.sessions.insertSession(WorkoutSession(
+          id: id,
+          date: date,
+          durationSeconds: 3600,
+          name: 'Legs',
+          finishedAt: date.add(const Duration(hours: 1)),
+          importSource: imported ? 'hevy' : null,
+        ));
+        await app.sessions.insertSet(SetEntry(
+            id: '$id-1', sessionId: id, exerciseId: 'seed-back-squat', actualReps: 5, actualWeight: 100, setNumber: 1, loggedAt: date));
+      }
+      await app.history.load();
+      await openSettingsGroup(tester, SettingsGroup.body);
+      expect(find.textContaining('Each workout you finish from now on'), findsOneWidget);
+      final offer = find.text('Add your earlier workouts (2)');
+      await tester.ensureVisible(offer);
+      await tester.pumpAndSettle();
+      await tester.tap(offer);
+      await tester.pumpAndSettle();
+      expect(health.saved.map((w) => (w.id, w.title)), [('older', 'Legs'), ('old', 'Legs')], reason: 'oldest first');
+      expect(find.text('Added 2 workouts to Apple Health.'), findsOneWidget);
+      expect(find.textContaining('Add your earlier workouts'), findsNothing, reason: 'offered once');
+      expect(app.prefs.getBool(HealthExport.backfilledKey), isTrue);
+    });
+
     testWidgets('with the switch off, Finish sends nothing', (tester) async {
       final health = FakeHealthExporter();
       final s = await pumpSession(tester, health: health);

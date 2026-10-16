@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../config/app_info.dart';
+import '../models/workout_session.dart';
 import '../services/health_exporter.dart';
+import '../state/history_store.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import 'common.dart';
 import 'glass.dart';
+import 'session_tile.dart' show sessionTitle;
 import '../l10n/l10n.dart';
 
 /// Settings' "Save workouts to Apple Health" (roadmap P8, opt-in): shown
@@ -28,6 +31,12 @@ class _HealthSettingsSectionState extends State<HealthSettingsSection> with Widg
   /// Whether the app may write now: read on opening and on each return to
   /// the app (from the Health app, say). Null until known.
   bool? _canWrite;
+
+  /// The earlier workouts going: how many went, of how many.
+  (int, int)? _adding;
+
+  /// How many the last [_addEarlier] added.
+  int? _added;
 
   @override
   void initState() {
@@ -88,30 +97,80 @@ class _HealthSettingsSectionState extends State<HealthSettingsSection> with Widg
         GlassPanel(
           child: Material(
             type: MaterialType.transparency,
-            child: SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              activeTrackColor: p.success,
-              title: Text(tr('Save workouts to {0}', [health.exporter.name]),
-                  style: const TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: health.enabled && _canWrite == false
-                  // A warning, not an error: nothing is lost, what finishes
-                  // meanwhile waits here.
-                  ? Text(
-                      tr('Access is off in the Health app, so workouts wait here. Allow it: Sharing › Apps › {0}.',
-                          [AppInfo.name]),
-                      style: context.secondaryText.copyWith(color: p.warningText),
-                    )
-                  : Text(
-                      tr('Each workout you finish, with its time, as strength training. Your sets stay in the app.'),
-                      style: context.secondaryText,
-                    ),
-              value: health.enabled,
-              onChanged: _busy ? null : _toggle,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  activeTrackColor: p.success,
+                  title: Text(tr('Save workouts to {0}', [health.exporter.name]),
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: health.enabled && _canWrite == false
+                      // A warning, not an error: nothing is lost, what finishes
+                      // meanwhile waits here.
+                      ? Text(
+                          tr('Access is off in the Health app, so workouts wait here. Allow it: Sharing › Apps › {0}.',
+                              [AppInfo.name]),
+                          style: context.secondaryText.copyWith(color: p.warningText),
+                        )
+                      // "From now on": History from before goes only when
+                      // asked, below (F276).
+                      : Text(
+                          tr('Each workout you finish from now on, with its time, as strength training. '
+                              'Your sets stay in the app.'),
+                          style: context.secondaryText,
+                        ),
+                  value: health.enabled,
+                  onChanged: _busy ? null : _toggle,
+                ),
+                if (health.enabled && _canWrite == true) ..._earlier(context, health),
+              ],
             ),
           ),
         ),
       ],
     );
+  }
+
+  /// "Add your earlier workouts (24)": History from before the switch, when
+  /// the lifter asks, and offered until it all went (F276). Then how many
+  /// went, while the page is open.
+  List<Widget> _earlier(BuildContext context, HealthExport health) {
+    final adding = _adding;
+    final earlier = adding != null || health.backfilled
+        ? const <WorkoutSession>[]
+        : health.earlier(context.read<HistoryStore>().sessions);
+    return [
+      if (_added case final n? when n > 0 && adding == null)
+        Text(tr('Added {0} to {1}.', [plural(n, 'workout'), health.exporter.name]), style: context.secondaryText),
+      if (adding != null || earlier.isNotEmpty)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(tr('Add your earlier workouts ({0})', [adding?.$2 ?? earlier.length])),
+          subtitle: adding == null ? null : Text(tr('{0} of {1}', [adding.$1, adding.$2]), style: context.secondaryText),
+          trailing: adding == null
+              ? const Icon(Icons.add_rounded)
+              : const SizedBox.square(dimension: 20, child: CircularProgressIndicator.adaptive(strokeWidth: 2)),
+          onTap: adding == null ? () => _addEarlier(earlier) : null,
+        ),
+    ];
+  }
+
+  Future<void> _addEarlier(List<WorkoutSession> earlier) async {
+    final workouts = [
+      // Oldest first, as they happened, each under History's title. Health
+      // keeps no sets or volume (AppDelegate's saveWorkout), so none here.
+      for (final s in earlier.reversed) HealthWorkout.of(s, title: sessionTitle(context, s)),
+    ];
+    setState(() => _adding = (0, workouts.length));
+    final done = await _health!.backfill(workouts, onEach: (n) {
+      if (mounted) setState(() => _adding = (n, workouts.length));
+    });
+    if (!mounted) return;
+    setState(() {
+      _adding = null;
+      _added = done;
+    });
   }
 }
 
