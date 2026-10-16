@@ -10,6 +10,7 @@ import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/set_plan.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/program_picker_screen.dart';
+import 'package:workout_tracker/screens/workout_summary_screen.dart';
 import 'package:workout_tracker/services/health_exporter.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
@@ -193,6 +194,43 @@ void main() {
       final session = s.app.history.sessions.single;
       expect((saved.id, saved.title, saved.sets, saved.volumeKg), (session.id, 'Legs', 1, 500.0));
       expect(saved.start, session.date);
+    });
+
+    testWidgets('access turned off in the Health app: the switch stays on and says so, until it is back (F274)',
+        (tester) async {
+      final health = FakeHealthExporter(grants: false);
+      await pumpApp(tester, health: health, prefs: {HealthExport.enabledKey: true});
+      await openSettingsGroup(tester, SettingsGroup.body);
+      final warning = find.textContaining('Access is off in the Health app');
+      await tester.ensureVisible(warning);
+      await tester.pumpAndSettle();
+      final row = find.ancestor(of: find.text('Save workouts to Apple Health'), matching: find.byType(SwitchListTile));
+      expect(tester.widget<SwitchListTile>(row).value, isTrue, reason: 'on, so saving picks up again');
+      health.grants = true;
+      for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      for (final state in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+      expect(warning, findsNothing);
+      expect(find.textContaining('Each workout you finish'), findsOneWidget);
+    });
+
+    testWidgets("a workout that didn't reach Health says so, quietly, on its summary (F274)", (tester) async {
+      final health = FakeHealthExporter(grants: false);
+      final s = await pumpSession(tester, health: health, prefs: {HealthExport.enabledKey: true});
+      await tester.tap(find.text('Log set 1'));
+      await tester.pump();
+      s.rest.skip();
+      await tester.tap(find.text('Finish'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Finish').last);
+      await tester.pumpAndSettle();
+      expect(find.byType(WorkoutSummaryScreen), findsOneWidget);
+      expect(find.textContaining('Not saved to Apple Health yet: access is off'), findsOneWidget);
+      expect(s.app.prefs.getStringList(HealthExport.pendingKey), hasLength(1), reason: 'it waits to go');
     });
 
     testWidgets('with the switch off, Finish sends nothing', (tester) async {

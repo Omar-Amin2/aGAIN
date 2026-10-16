@@ -773,5 +773,8 @@
   "DELETE": "حذف",
   "Back up first": "انسخ احتياطيًا أولًا",
   "No backup yet": "لا نسخة احتياطية بعد",
-  "Height, body weight, nutrition, {0}": "الطول ووزن الجسم والتغذية و{0}"
+  "Height, body weight, nutrition, {0}": "الطول ووزن الجسم والتغذية و{0}",
+  "Access is off in the Health app, so workouts wait here. Allow it: Sharing › Apps › {0}.": "الوصول متوقف في تطبيق الصحة، فتنتظر التمارين هنا. اسمح به: المشاركة › التطبيقات › {0}.",
+  "Not saved to {0} yet: access is off. Allow it in the Health app (Sharing › Apps › {1}), then come back.": "لم يُحفظ في {0} بعد: الوصول متوقف. اسمح به من تطبيق الصحة (المشاركة › التطبيقات › {1})، ثم عُد إلى هنا.",
+  "Not saved to {0} yet. It goes the next time you open the app.": "لم يُحفظ في {0} بعد. سيُرسل في المرة القادمة التي تفتح فيها التطبيق."
 }

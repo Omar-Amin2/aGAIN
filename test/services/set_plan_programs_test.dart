@@ -2,6 +2,8 @@
 // the training max, snapped to the plates; GZCLP's reps at the weight the
 // usual rules give), the installer writes the plans with the lifter's
 // training maxes, and finished workouts go to Apple Health once, opt-in.
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workout_tracker/data/starter_programs.dart';
@@ -238,6 +240,39 @@ void main() {
       expect(await health.send(workout), isFalse);
       exporter.available = true;
       expect(await health.send(workout), isTrue, reason: 'not marked sent when it failed');
+    });
+
+    test('a save that fails waits, and goes at the next retry as History has it then (F274)', () async {
+      await health.setEnabled(true);
+      exporter.grants = false; // access turned off in the Health app
+      expect(await health.send(workout), isFalse);
+      expect(health.unsent.value, {'w1': true}, reason: 'access is off: the summary says so');
+      expect(prefs.getStringList(HealthExport.pendingKey), hasLength(1));
+      await health.retry(const []);
+      expect(prefs.getStringList(HealthExport.pendingKey), isNull, reason: 'gone from History, or in Recently deleted');
+      expect(await health.send(workout), isFalse);
+      exporter.grants = true;
+      // Moved to the day before in History meanwhile: it goes as moved.
+      final moved = DateTime(2026, 10, 11, 18);
+      await health.retry([WorkoutSession(id: 'w1', date: moved, durationSeconds: 3600, finishedAt: moved)]);
+      final saved = exporter.saved.single;
+      expect((saved.id, saved.title, saved.start, saved.end), ('w1', 'Leg Day', moved, moved.add(const Duration(hours: 1))));
+      expect(prefs.getStringList(HealthExport.pendingKey), isNull);
+      expect(health.unsent.value, isEmpty);
+      expect(await health.send(workout), isFalse, reason: 'sent: not twice');
+    });
+
+    test('a workout History has yet to read back waits; turning it off forgets what waits', () async {
+      await health.setEnabled(true);
+      await health.later(workout);
+      expect(exporter.saved, isEmpty, reason: 'not tried yet');
+      expect(HealthWorkout.fromMap(jsonDecode(prefs.getStringList(HealthExport.pendingKey)!.single) as Map<String, Object?>).toMap(),
+          workout.toMap());
+      await health.setEnabled(false);
+      expect(prefs.getStringList(HealthExport.pendingKey), isNull);
+      await health.setEnabled(true);
+      await health.retry([WorkoutSession(id: 'w1', date: workout.start, durationSeconds: 3600, finishedAt: workout.end)]);
+      expect(exporter.saved, isEmpty);
     });
 
     test('the sent list keeps the newest ids only', () async {

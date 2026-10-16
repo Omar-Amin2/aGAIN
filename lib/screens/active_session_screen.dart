@@ -787,6 +787,10 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
       final stored = history.sessions.where((s) => s.id == sessionId).firstOrNull;
       if (stored != null) {
         unawaited(health.send(HealthWorkout.of(stored, title: healthTitle, sets: healthSets, volumeKg: healthVolume)));
+      } else {
+        // History couldn't read it back: it waits, and goes as History has
+        // it at the next launch (F274).
+        unawaited(health.later(HealthWorkout.of(_c.session, title: healthTitle, sets: healthSets, volumeKg: healthVolume)));
       }
     }
     messenger.hideCurrentSnackBar();

@@ -78,9 +78,15 @@ import flutter_local_notifications
 /// - `requestAccess`: the system's sheet, the first time; true when the app
 ///   may save workouts. iOS asks once: after a refusal it answers false at
 ///   once, and the switch is in the Health app (Sharing › Apps).
+/// - `canWrite`: whether the app may save workouts now. False once the
+///   lifter turned it off in the Health app; Settings says so, and what
+///   finishes meanwhile waits in Dart until it is back.
 /// - `saveWorkout` {id, title, start, end, sets, volumeKg}: an `HKWorkout` of
 ///   traditional strength training from start to end (milliseconds since
-///   1970), its id as `HKMetadataKeyExternalUUID`. True once saved.
+///   1970), its id as `HKMetadataKeyExternalUUID`. True once saved, or when
+///   this app saved that id before (Dart sends again what it didn't hear
+///   back about). An app reads its own samples without read access, so this
+///   stays write-only (no NSHealthShareUsageDescription, p8d).
 final class HealthChannel {
   private let channel: FlutterMethodChannel
   private lazy var store = HKHealthStore()
@@ -105,6 +111,8 @@ final class HealthChannel {
     switch call.method {
     case "isAvailable":
       result(HKHealthStore.isHealthDataAvailable())
+    case "canWrite":
+      result(HKHealthStore.isHealthDataAvailable() && canWrite)
     case "requestAccess":
       guard HKHealthStore.isHealthDataAvailable() else { return result(false) }
       store.requestAuthorization(toShare: [HKObjectType.workoutType()], read: nil) { _, _ in
@@ -122,21 +130,39 @@ final class HealthChannel {
       let end = Date(timeIntervalSince1970: endMs / 1000)
       var metadata: [String: Any] = [HKMetadataKeyExternalUUID: id]
       if let title = args["title"] as? String, !title.isEmpty { metadata["WorkoutTrackerTitle"] = title }
-      let configuration = HKWorkoutConfiguration()
-      configuration.activityType = .traditionalStrengthTraining
-      let builder = HKWorkoutBuilder(healthStore: store, configuration: configuration, device: .local())
-      builder.beginCollection(withStart: start) { began, _ in
-        guard began else { return reply(false) }
-        builder.addMetadata(metadata) { _, _ in
-          builder.endCollection(withEnd: end) { ended, _ in
-            guard ended else { return reply(false) }
-            builder.finishWorkout { workout, _ in reply(workout != nil) }
+      saved(id) { already in
+        if already { return reply(true) }
+        let configuration = HKWorkoutConfiguration()
+        configuration.activityType = .traditionalStrengthTraining
+        let builder = HKWorkoutBuilder(healthStore: self.store, configuration: configuration, device: .local())
+        builder.beginCollection(withStart: start) { began, _ in
+          guard began else { return reply(false) }
+          builder.addMetadata(metadata) { _, _ in
+            builder.endCollection(withEnd: end) { ended, _ in
+              guard ended else { return reply(false) }
+              builder.finishWorkout { workout, _ in reply(workout != nil) }
+            }
           }
         }
       }
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  /// Whether this app already saved a workout with [id] as its
+  /// `HKMetadataKeyExternalUUID`. A failed query answers false: a second
+  /// copy is better than none.
+  private func saved(_ id: String, then: @escaping (Bool) -> Void) {
+    let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+      HKQuery.predicateForObjects(from: HKSource.default()),
+      HKQuery.predicateForObjects(withMetadataKey: HKMetadataKeyExternalUUID, allowedValues: [id]),
+    ])
+    let query = HKSampleQuery(sampleType: HKObjectType.workoutType(), predicate: predicate, limit: 1,
+                              sortDescriptors: nil) { _, samples, _ in
+      then(!(samples ?? []).isEmpty)
+    }
+    store.execute(query)
   }
 }
 

@@ -1,5 +1,9 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/workout_session.dart';
@@ -56,6 +60,16 @@ class HealthWorkout {
         'sets': sets,
         'volumeKg': volumeKg,
       };
+
+  /// [toMap] read back: a workout waiting to go ([HealthExport.pendingKey]).
+  factory HealthWorkout.fromMap(Map<String, Object?> m) => HealthWorkout(
+        id: m['id']! as String,
+        title: m['title'] as String? ?? '',
+        start: DateTime.fromMillisecondsSinceEpoch((m['start']! as num).toInt()),
+        end: DateTime.fromMillisecondsSinceEpoch((m['end']! as num).toInt()),
+        sets: (m['sets'] as num? ?? 0).toInt(),
+        volumeKg: (m['volumeKg'] as num? ?? 0).toDouble(),
+      );
 }
 
 /// Where finished workouts can be saved for the phone's health app (roadmap
@@ -72,7 +86,13 @@ abstract class HealthExporter {
   /// once); true when it may.
   Future<bool> requestAccess();
 
+  /// Whether the app may write workouts now: false once the lifter turned
+  /// access off in the Health app, which the switch alone can't show.
+  Future<bool> canWrite();
+
   /// Saves [workout]; false when it couldn't (no access, the store said no).
+  /// True as well when it is there already, so sending it again after a
+  /// save that wasn't recorded here adds no second copy.
   Future<bool> save(HealthWorkout workout);
 }
 
@@ -88,6 +108,9 @@ class NoHealthExporter implements HealthExporter {
 
   @override
   Future<bool> requestAccess() async => false;
+
+  @override
+  Future<bool> canWrite() async => false;
 
   @override
   Future<bool> save(HealthWorkout workout) async => false;
@@ -110,6 +133,9 @@ class ChannelHealthExporter implements HealthExporter {
 
   @override
   Future<bool> requestAccess() => _call('requestAccess');
+
+  @override
+  Future<bool> canWrite() => _call('canWrite');
 
   @override
   Future<bool> save(HealthWorkout workout) => _call('saveWorkout', workout.toMap());
@@ -148,16 +174,22 @@ class FakeHealthExporter implements HealthExporter {
   }
 
   @override
+  Future<bool> canWrite() async => available && grants;
+
+  @override
   Future<bool> save(HealthWorkout workout) async {
     if (!available || !grants) return false;
-    saved.add(workout);
+    if (!saved.any((w) => w.id == workout.id)) saved.add(workout);
     return true;
   }
 }
 
 /// The lifter's opt-in and the workouts already sent (roadmap P8): each
 /// finished workout goes to the health app once, and only while the
-/// switch is on.
+/// switch is on. One that doesn't go (access turned off in the Health app,
+/// the store said no, the app closed first) waits in [pendingKey] and goes
+/// at the next launch or return to the app: a workout is finished once, so
+/// "the next finish of that workout" (p8d) never came.
 class HealthExport {
   HealthExport(this._prefs, this.exporter) {
     // Asked once, at launch: a phone doesn't gain or lose its health store
@@ -176,6 +208,17 @@ class HealthExport {
   static const enabledKey = 'health.export';
   static const sentKey = 'health.sent';
 
+  /// Workouts still to go, each [HealthWorkout.toMap] as JSON: written
+  /// before the save, taken off once it is in Health.
+  static const pendingKey = 'health.pending';
+
+  /// The workouts that didn't reach Health this run, by id: true when
+  /// access is off, false when the store said no. The summary's quiet line.
+  final unsent = ValueNotifier<Map<String, bool>>(const {});
+
+  AppLifecycleListener? _lifecycle;
+  bool _retrying = false;
+
   /// How many sent ids are kept: enough that a workout finished again (a
   /// past one, or after a crash) isn't sent twice.
   static const keep = 200;
@@ -183,30 +226,107 @@ class HealthExport {
   bool get enabled => _prefs.getBool(enabledKey) ?? false;
 
   /// Turns it on (asking for access first; off again when refused) or off.
-  /// Returns whether it is on.
+  /// Off forgets the workouts still waiting: none goes after the lifter
+  /// said stop. Returns whether it is on.
   Future<bool> setEnabled(bool on) async {
     if (on && !await exporter.requestAccess()) {
       await _prefs.setBool(enabledKey, false);
       return false;
     }
     await _prefs.setBool(enabledKey, on);
+    if (!on) {
+      await _prefs.remove(pendingKey);
+      unsent.value = const {};
+    }
     return on;
   }
 
   /// Sends [workout] when the switch is on and it wasn't sent before.
-  /// Returns whether it was sent now. Never throws: Health is a copy.
+  /// Returns whether it was sent now; when it wasn't, it waits for [retry].
+  /// Never throws: Health is a copy.
   Future<bool> send(HealthWorkout workout) async {
-    if (!enabled) return false;
-    final sent = _prefs.getStringList(sentKey) ?? const [];
-    if (sent.contains(workout.id)) return false;
+    if (!enabled || _sent.contains(workout.id)) return false;
+    await later(workout);
+    return _save(workout);
+  }
+
+  /// Keeps [workout] to send at the next [retry], without trying now: a
+  /// finished workout History couldn't read back yet.
+  Future<void> later(HealthWorkout workout) async {
+    if (!enabled || _sent.contains(workout.id)) return;
+    final pending = _pending..removeWhere((w) => w.id == workout.id);
+    await _setPending([...pending, workout]);
+  }
+
+  /// Sends the workouts waiting, oldest first, each as History has it now
+  /// ([finished]: its finished workouts), so a date or length changed
+  /// meanwhile goes as changed. One that is gone or in Recently deleted is
+  /// dropped; the first that fails stops the rest until next time.
+  Future<void> retry(Iterable<WorkoutSession> finished) async {
+    if (!enabled || _retrying) return;
+    final pending = _pending;
+    if (pending.isEmpty) return;
+    _retrying = true;
     try {
-      if (!await exporter.save(workout)) return false;
+      final byId = {for (final s in finished) s.id: s};
+      for (final w in pending) {
+        final s = byId[w.id];
+        if (s == null || _sent.contains(w.id)) {
+          await _setPending(_pending..removeWhere((p) => p.id == w.id));
+          continue;
+        }
+        if (!await _save(HealthWorkout.of(s, title: w.title, sets: w.sets, volumeKg: w.volumeKg))) break;
+      }
+    } finally {
+      _retrying = false;
+    }
+  }
+
+  /// [retry] now and each time the app comes back to the front: once the
+  /// lifter allows access again in the Health app, what waited follows
+  /// without another workout. [finished] gives History's finished workouts.
+  void retryOnResume(Iterable<WorkoutSession> Function() finished) {
+    _lifecycle ??= AppLifecycleListener(onResume: () => unawaited(retry(finished())));
+    unawaited(retry(finished()));
+  }
+
+  List<String> get _sent => _prefs.getStringList(sentKey) ?? const [];
+
+  List<HealthWorkout> get _pending {
+    final out = <HealthWorkout>[];
+    for (final raw in _prefs.getStringList(pendingKey) ?? const <String>[]) {
+      try {
+        out.add(HealthWorkout.fromMap((jsonDecode(raw) as Map).cast<String, Object?>()));
+      } catch (_) {
+        // Not one this version wrote: dropped with the next write.
+      }
+    }
+    return out;
+  }
+
+  Future<void> _setPending(List<HealthWorkout> pending) => pending.isEmpty
+      ? _prefs.remove(pendingKey)
+      : _prefs.setStringList(pendingKey, [for (final w in pending) jsonEncode(w.toMap())]);
+
+  /// Saves [workout]: on success marks it sent and stops it waiting; on a
+  /// failure keeps why for the summary.
+  Future<bool> _save(HealthWorkout workout) async {
+    bool ok;
+    try {
+      ok = await exporter.save(workout);
     } catch (e) {
       debugPrint('Health export of ${workout.id}: $e');
+      ok = false;
+    }
+    if (!ok) {
+      final accessOff = !await exporter.canWrite().catchError((Object _) => false);
+      unsent.value = {...unsent.value, workout.id: accessOff};
       return false;
     }
-    final next = [...sent, workout.id];
+    final next = [..._sent, workout.id];
     await _prefs.setStringList(sentKey, next.length > keep ? next.sublist(next.length - keep) : next);
+    await _setPending(_pending..removeWhere((w) => w.id == workout.id));
+    if (unsent.value.containsKey(workout.id)) unsent.value = {...unsent.value}..remove(workout.id);
     return true;
   }
 }
