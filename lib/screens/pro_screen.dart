@@ -9,6 +9,7 @@ import '../services/billing/billing.dart';
 import '../services/billing/billing_config.dart';
 import '../services/billing/entitlements.dart';
 import '../services/upsell_policy.dart';
+import '../state/account_controller.dart';
 import '../state/pro_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
@@ -99,7 +100,7 @@ class _ProScreenState extends State<ProScreen> {
     if (mounted) await _tellNotice(pro);
   }
 
-  Future<void> _restore() async {
+  Future<void> _restorePurchases() async {
     final pro = context.read<ProController>();
     await pro.restore();
     if (mounted) await _tellNotice(pro);
@@ -213,7 +214,10 @@ class _ProScreenState extends State<ProScreen> {
                   tr('Also in Pro: live sync between several phones and progress-photo backup, and later an AI coach with a monthly allowance (lifetime included).'),
                   style: TextStyle(color: context.palette.textSecondary, fontSize: 13),
                 ),
-                if (source != ProSource.lifetime) ...[SectionLabel(tr('Plans')), _plans(pro)],
+                // Restore right under the plans, where "You already own
+                // this. Tap Restore purchases." points; a lifetime owner has
+                // nothing to buy, and finds it at the end.
+                if (source != ProSource.lifetime) ...[SectionLabel(tr('Plans')), _plans(pro), _restore(pro)],
                 if (!pro.hasPurchase) _previewSection(pro),
                 SectionLabel(tr(FreePromise.headline)),
                 const FreePromisePanel(),
@@ -226,19 +230,7 @@ class _ProScreenState extends State<ProScreen> {
                     label: Text(tr('The free promise on its own page')),
                   ),
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                Center(
-                  child: TextButton(
-                    onPressed: pro.isBusy ? null : _restore,
-                    style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                    child: pro.busy == ProTask.restore
-                        ? const SizedBox.square(
-                            dimension: 20,
-                            child: CircularProgressIndicator.adaptive(strokeWidth: 2.4),
-                          )
-                        : Text(tr('Restore purchases')),
-                  ),
-                ),
+                if (source == ProSource.lifetime) ...[const SizedBox(height: AppSpacing.sm), _restore(pro)],
               ],
             ),
           ),
@@ -344,6 +336,48 @@ class _ProScreenState extends State<ProScreen> {
             style: TextStyle(color: p.textSecondary, fontSize: 13, height: 1.35),
           ),
         ],
+      ],
+    );
+  }
+
+  /// Whether [_plans] shows the buy button, and with it [ProController.error].
+  bool _plansShowError(ProController pro) =>
+      pro.source != ProSource.lifetime &&
+      pro.offersState == OffersState.ready &&
+      ([ProPlan.yearly, ProPlan.monthly, ProPlan.lifetime].any((p) => pro.offerFor(p) != null) ||
+          (_showPrepaid && pro.offerFor(ProPlan.yearlyPrepaid) != null));
+
+  /// Restore purchases, never by itself (money.md §2.5), with its failure
+  /// when the plans aren't there to show it (offline, a lifetime owner).
+  Widget _restore(ProController pro) {
+    final error = pro.error;
+    // A guest restore moves a purchase to this phone's anonymous customer
+    // (money.md: "Transfer to new App User ID"): a subscription bought
+    // while signed in comes back by signing in instead.
+    final signedOut = context.select<AccountController?, bool>((a) => a?.status == AccountStatus.signedOut);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Center(
+          child: TextButton(
+            onPressed: pro.isBusy ? null : _restorePurchases,
+            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+            child: pro.busy == ProTask.restore
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator.adaptive(strokeWidth: 2.4),
+                  )
+                : Text(tr('Restore purchases')),
+          ),
+        ),
+        if (error != null && pro.busy == null && !_plansShowError(pro))
+          _ErrorText(_messageFor(error, testStore: pro.isTestStore)),
+        if (signedOut && pro.salesOpen && pro.source != ProSource.lifetime)
+          Text(
+            tr('Subscribed while signed in? Sign in to get Pro back.'),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: context.palette.textSecondary, fontSize: 13, height: 1.35),
+          ),
       ],
     );
   }
@@ -657,6 +691,20 @@ class _PlanCard extends StatelessWidget {
             : tr('Pay once. Pro for good, honoured forever.'),
       ),
     };
+    // Exactly what the store says.
+    final price = Text(
+      offer.priceString,
+      style: TextStyle(
+        color: p.textPrimary,
+        fontWeight: FontWeight.w700,
+        fontSize: 16,
+      ),
+    );
+    final period = per.isEmpty ? null : Text(per, style: TextStyle(color: p.textSecondary, fontSize: 12));
+    // Above 130% text the price goes under the name: beside it, a long store
+    // price ("EGP 2,999.99" is about 190 dp at 200%) left the name a sliver,
+    // broken mid-word.
+    final large = isLargeText(context);
     return Semantics(
       inMutuallyExclusiveGroup: true,
       selected: selected,
@@ -670,6 +718,7 @@ class _PlanCard extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
           onTap: onTap,
           child: Row(
+            crossAxisAlignment: large ? CrossAxisAlignment.start : CrossAxisAlignment.center,
             children: [
               Icon(
                 selected ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
@@ -692,28 +741,26 @@ class _PlanCard extends StatelessWidget {
                           Text(tr('Your plan'), style: TextStyle(color: p.accentText, fontSize: 12)),
                       ],
                     ),
+                    if (large) ...[
+                      const SizedBox(height: 2),
+                      Wrap(
+                        spacing: AppSpacing.xs,
+                        crossAxisAlignment: WrapCrossAlignment.end,
+                        children: [price, ?period],
+                      ),
+                    ],
                     const SizedBox(height: 2),
                     Text(detail, style: TextStyle(color: p.textSecondary, fontSize: 13)),
                   ],
                 ),
               ),
-              const SizedBox(width: AppSpacing.sm),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  // Exactly what the store says.
-                  Text(
-                    offer.priceString,
-                    style: TextStyle(
-                      color: p.textPrimary,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 16,
-                    ),
-                  ),
-                  if (per.isNotEmpty)
-                    Text(per, style: TextStyle(color: p.textSecondary, fontSize: 12)),
-                ],
-              ),
+              if (!large) ...[
+                const SizedBox(width: AppSpacing.sm),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [price, ?period],
+                ),
+              ],
             ],
           ),
         ),

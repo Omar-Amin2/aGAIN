@@ -1747,6 +1747,7 @@ const arCatalog = <String, String>{
   'Stuck? Slow, controlled reps before adding weight': 'متوقّف عن التقدّم؟ عدّات بطيئة متحكَّم بها قبل زيادة الوزن',
   'Subscribe monthly': 'اشترك شهريًا',
   'Subscribe yearly': 'اشترك سنويًا',
+  'Subscribed while signed in? Sign in to get Pro back.': 'اشتركت وأنت مسجّل الدخول؟ سجّل الدخول لاستعادة Pro.',
   'Suggested: {0}, {1}. {2}': 'مقترح: {0}، {1}. {2}',
   'Suggestions': 'اقتراحات',
   'Suggestions are on for your own routines. Change it in Settings › Training.': 'الاقتراحات مفعّلة لروتيناتك الخاصة. غيّر ذلك من الإعدادات › التدريب.',

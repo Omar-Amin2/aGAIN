@@ -551,5 +551,6 @@
   "That's not the plan yet. Answer the AI's questions there. When it writes your routines in a code box, copy that whole answer.": "هذه ليست الخطة بعد. أجب عن أسئلة الذكاء الاصطناعي هناك. عندما يكتب روتيناتك في مربع كود، انسخ تلك الإجابة كاملة.",
   "The AI's plan has a mistake the app can't read. Ask it to write the code again, as the prompt shows.": "في خطة الذكاء الاصطناعي خطأ لا يستطيع التطبيق قراءته. اطلب منه كتابة الكود مرة أخرى، كما يوضح الطلب.",
   "When it writes the plan, copy its whole answer": "عندما يكتب الخطة، انسخ إجابته كاملة",
-  "Its first replies are usually questions. Come back with the one that has the routines; you see every routine before anything is added.": "ردوده الأولى عادةً أسئلة. ارجع بالرد الذي فيه الروتينات؛ سترى كل روتين قبل إضافة أي شيء."
+  "Its first replies are usually questions. Come back with the one that has the routines; you see every routine before anything is added.": "ردوده الأولى عادةً أسئلة. ارجع بالرد الذي فيه الروتينات؛ سترى كل روتين قبل إضافة أي شيء.",
+  "Subscribed while signed in? Sign in to get Pro back.": "اشتركت وأنت مسجّل الدخول؟ سجّل الدخول لاستعادة Pro."
 }
