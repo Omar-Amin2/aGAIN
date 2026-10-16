@@ -17,6 +17,7 @@ import 'tips.dart';
 import 'training_profile.dart';
 import 'nutrition_profile.dart';
 import 'up_next_pick.dart';
+import 'plan_card.dart';
 import '../l10n/l10n.dart';
 
 /// Local app preferences: theme preset, light or dark, backdrop, weight
@@ -366,6 +367,10 @@ class SettingsController extends ChangeNotifier {
   /// The routine picked with Home's "Change", kept until the rotation
   /// moves on. It reads prefs on each call.
   late final UpNextPickStore upNextPick = UpNextPickStore(_prefs);
+
+  /// Whether Home's compact plan card was hidden. It reads prefs on each
+  /// call.
+  late final PlanCardStore planCard = PlanCardStore(_prefs);
 
   /// What the nutrition targets ask beyond the body profile (owner,
   /// 13 Oct). It reads prefs on each call; [reload] tells its listeners.

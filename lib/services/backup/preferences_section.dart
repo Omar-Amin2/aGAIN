@@ -59,7 +59,8 @@ class PreferencePolicy {
   ///   (`session.order.<id>`, `SessionLayoutStore`). A restored unfinished
   ///   workout comes back as its routine and sets have it;
   /// - `home.*`: the routine picked for Up next on this phone
-  ///   (`home.upNextPick`, `UpNextPickStore`);
+  ///   (`home.upNextPick`, `UpNextPickStore`) and whether its plan card
+  ///   was hidden (`home.planCardHidden`, `PlanCardStore`);
   /// - `nudge.*`: which nudge this phone showed today, the ones waiting
   ///   for a screen, and whether the workout bar's first-time line has shown
   ///   (`NudgeQueue`).

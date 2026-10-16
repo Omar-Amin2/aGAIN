@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
+import 'package:workout_tracker/models/goal.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/insights_plus_screen.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
@@ -105,6 +106,27 @@ void main() {
       nav.pop();
       await tester.pumpAndSettle();
     }
+    expect(report, isEmpty, reason: 'English left on screen in Arabic:\n${lines()}');
+  });
+
+  testWidgets("a Beginner's Home shows Arabic: the plan cards and this week's bar (F205)", (tester) async {
+    // No data: the large plan card leads.
+    await pumpApp(tester, prefs: {..._arabic, 'training.level': 'beginner'});
+    expect(find.text('ابدأ بخطة'), findsOneWidget);
+    await look(tester, 'Beginner Home, fresh install');
+    await tester.pumpWidget(const SizedBox());
+
+    // Their own routines, no plan: the compact card and the weekly bar.
+    final app = await pumpApp(tester, prefs: {..._arabic, 'training.level': 'beginner'});
+    final [push, _, _] = await savePushPullLegs(app);
+    await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 1);
+    await logFinished(app, push, ago: const Duration(minutes: 90));
+    await tester.pumpAndSettle();
+    expect(find.text('ابدأ بخطة'), findsOneWidget);
+    await look(tester, 'Beginner Home, own routines');
+    // "of" is two letters, under the audit's word length.
+    expect(find.textContaining(' of '), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('^هذا الأسبوع: .*، تم بلوغ الهدف\$')), findsOneWidget);
     expect(report, isEmpty, reason: 'English left on screen in Arabic:\n${lines()}');
   });
 }
