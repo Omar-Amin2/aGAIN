@@ -33,7 +33,12 @@ import '../../l10n/l10n.dart';
 /// A set that breaks a headline record gets a heavy haptic, the PR toast
 /// (H6) and an announcement; its SET cell shows the medal. Logging while
 /// paused resumes the workout, which a screen reader is told.
+///
+/// With the keypad up, what it holds typed is saved first, so the set is
+/// what the keypad shows; out of range, it keeps its message and nothing is
+/// logged. A keypad on the row logged then closes (F24).
 Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}) async {
+  if (!SetKeypad.commitTyped()) return;
   final c = context.read<ActiveSessionController>();
   final rest = context.read<RestTimerController>();
   // Null while the previous set is still saving, or for a row already
@@ -43,6 +48,7 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
   final entry = outcome.entry;
   final records = outcome.records;
   if (entry != null) {
+    SetKeypad.closeOn(item, (setNumber: entry.setNumber, side: entry.side));
     if (records.isEmpty) {
       HapticFeedback.lightImpact();
     } else {

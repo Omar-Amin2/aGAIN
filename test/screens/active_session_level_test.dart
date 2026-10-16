@@ -233,6 +233,18 @@ void main() {
         s.rest.skip();
       });
 
+      testWidgets('a dock folded by hand keeps its effort row while finding the weight (F235)', (tester) async {
+        final s = await pumpSession(tester,
+            size: _wider, prefs: {..._beginner, 'session.compactDock': true}, items: const [_legPress]);
+        expect(find.byType(EffortRow), findsOneWidget, reason: 'the picks are what move the weight');
+        await tester.tap(find.text('Log set 1'));
+        await tester.pump();
+        await tester.tap(_effort('Easy'));
+        await tester.pump();
+        expect(find.text('Finding your weight. Next set: 45 kg.'), findsOneWidget);
+        s.rest.skip();
+      });
+
       testWidgets('a barbell: "Finding your weight. Start with 100 kg."', (tester) async {
         await pumpSession(tester, size: _wider, prefs: _beginner);
         expect(find.text('Finding your weight. Start with 100 kg.'), findsOneWidget);

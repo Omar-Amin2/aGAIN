@@ -38,6 +38,7 @@ import '../widgets/session/past_workout_finish_sheet.dart';
 import '../widgets/session/pr_toast.dart';
 import '../widgets/session/session_actions.dart';
 import '../widgets/session/set_dock.dart';
+import '../widgets/session/set_keypad.dart';
 import '../widgets/tip_card.dart';
 import '../widgets/session/workout_settings_sheet.dart';
 import '../widgets/volume_context.dart';
@@ -648,7 +649,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
           // glass; snackbars (Undo) sit above it, never over Log.
           navigationBar: AbsorbPointer(
             absorbing: _closing,
-            child: _BottomBar(onFinish: _finish),
+            child: ListenableBuilder(listenable: SetKeypad.changes, builder: (_, _) => _BottomBar(onFinish: _finish)),
           ),
         ),
       ),
@@ -908,7 +909,10 @@ class _DurationButton extends StatelessWidget {
 /// × 640 phone (§7.6), with the rest's progress line over the glass's top
 /// edge (H7). A rest is Hevy's one line (H7's compact form) with a text
 /// keyboard up, just above the keys, or always with "Compact rest bar"
-/// on; the dock, behind the keyboard anyway, stays mounted.
+/// on; the dock, behind the keyboard anyway, stays mounted. Under the
+/// workout's keypad ([SetKeypad.isOpen]) the dock folds to its Log row and
+/// a rest is that one line (F24); the bar keeps its safe-area inset, which
+/// the keypad above it doesn't get.
 class _BottomBar extends StatelessWidget {
   const _BottomBar({required this.onFinish});
 
@@ -931,7 +935,8 @@ class _BottomBar extends StatelessWidget {
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
     final typing = keyboard > 0;
     final resting = RestTimerBar.isRest(state);
-    final compact = typing || oneLine;
+    final keypad = SetKeypad.isOpen;
+    final compact = typing || oneLine || keypad;
     // With the dock up, its Log has become "Finish workout": one Finish.
     final bar = RestTimerBar(state: state, onFinish: hasFocus ? null : onFinish, compact: compact);
     // One tree in every case, so the dock keeps its place in it (and
@@ -948,17 +953,18 @@ class _BottomBar extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (paused && !typing) const Padding(padding: EdgeInsets.only(top: 6), child: PausedBanner()),
+                  if (paused && !typing && !keypad)
+                    const Padding(padding: EdgeInsets.only(top: 6), child: PausedBanner()),
                   if (compact && resting)
                     Padding(padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs), child: bar)
-                  else if (!typing && panel)
+                  else if (!typing && !keypad && panel)
                     bar,
                   if (hasFocus)
                     Offstage(
                       offstage: typing,
                       child: Padding(
-                        padding: EdgeInsets.only(top: panel ? 0 : 6),
-                        child: SetDock(onFinish: onFinish),
+                        padding: EdgeInsets.only(top: panel && (resting || !keypad) ? 0 : 6),
+                        child: SetDock(onFinish: onFinish, folded: keypad),
                       ),
                     ),
                 ],
@@ -1141,6 +1147,8 @@ class _ExerciseListState extends State<_ExerciseList> {
         const _WorkoutNote(),
         const SizedBox(height: AppSpacing.md),
         _ListEndActions(onSettings: widget.onSettings, onDiscard: widget.onDiscard),
+        // The keypad's height, while it is up over the dock (F24).
+        const SetKeypadRoom(),
       ],
     );
     // Always there, so the list keeps its element (and its scroll). A long

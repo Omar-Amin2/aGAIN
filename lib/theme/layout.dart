@@ -52,6 +52,12 @@ extension AdaptiveContext on BuildContext {
 /// of fields to `GlassPanel.contentMaxWidth` (Settings).
 const double kFormMaxWidth = 480;
 
+/// The widest the workout's set dock and its keypad grow, in dp, for the
+/// same reason: on a tablet a full-width dock put a stepper's − and + half
+/// the screen apart. The keypad over the dock is as wide (Material's sheet
+/// default), so their edges meet. Phones are narrower.
+const double kDockMaxWidth = 640;
+
 /// Lays children out in as many equal columns as fit [minItemWidth], so card
 /// lists become grids on tablets and stay single-column on phones.
 class AdaptiveColumns extends StatelessWidget {

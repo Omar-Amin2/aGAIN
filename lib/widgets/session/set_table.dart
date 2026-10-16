@@ -416,6 +416,18 @@ class _RowLine extends StatelessWidget {
             width: 3,
             child: ColoredBox(color: p.selectionEdge),
           ),
+        // Ringed while the keypad types into it, which after Next need not
+        // be the current row (F163).
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ListenableBuilder(
+              listenable: SetKeypad.changes,
+              builder: (context, _) => SetKeypad.editing(row.token, row.key.side)
+                  ? DecoratedBox(decoration: BoxDecoration(border: Border.all(color: p.selectionEdge, width: 2)))
+                  : const SizedBox.shrink(),
+            ),
+          ),
+        ),
       ],
     );
   }
