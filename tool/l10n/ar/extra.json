@@ -781,5 +781,10 @@
   "Deleted {0} and its {1}.": "حُذف {0} ومعه {1}.",
   "Deleted {0}. Its routines are yours now, each in its folder or {1}.": "حُذف {0}. روتيناته لك الآن، كلٌّ في مجلده أو في {1}.",
   "Start or edit them here; Start again picks up where you left off. To file one in a folder, use its ⋯ › Move to folder, which takes it out of the program.": "ابدأها أو عدّلها من هنا؛ \"ابدأ من جديد\" يكمل من حيث توقفت. لوضع أحدها في مجلد، استخدم ⋯ › نقل إلى مجلد، وهذا يُخرجه من البرنامج.",
-  "It leaves {0}. Start again won't include it.": "سيخرج من {0}. ولن يشمله \"ابدأ من جديد\"."
+  "It leaves {0}. Start again won't include it.": "سيخرج من {0}. ولن يشمله \"ابدأ من جديد\".",
+  "{0}+ reps": "{0}+ تكرارات",
+  "{0}, at least {0}, as many as possible": "{0}، {0} على الأقل، أقصى تكرارات ممكنة",
+  "At least the set's reps, then as many as you can with good form": "تكرارات المجموعة على الأقل، ثم أكبر عدد ممكن بأداء سليم",
+  "{0}+: {1}": "{0}+: {1}",
+  "A + set fell short of its reps, so it stays.": "لم تبلغ إحدى مجموعات + تكراراتها، لذا يبقى كما هو."
 }

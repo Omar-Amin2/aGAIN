@@ -2393,8 +2393,9 @@ class ActiveSessionController extends ChangeNotifier {
         : partner != null
             ? tr('{0}, both sides', [name])
             : '$name$listComma${row.side!.label.toLowerCase()}';
-    final label = draftLabel(values, ex.tracking, shownUnit);
-    final other = partner == null ? label : draftLabel(partner.values, ex.tracking, shownUnit);
+    final amrap = isAmrap(f, row);
+    final label = draftLabel(values, ex.tracking, shownUnit, amrap: amrap);
+    final other = partner == null ? label : draftLabel(partner.values, ex.tracking, shownUnit, amrap: amrap);
     return '${withExercise ? '${f.exercise.displayName} · ' : ''}$set · '
         '${other == label ? label : '$label$listComma$other'}';
   }
@@ -2419,16 +2420,26 @@ class ActiveSessionController extends ChangeNotifier {
     return (row: other, values: values);
   }
 
+  /// Whether [row] of [e] is its set plan's "+" set (5/3/1's "5+", P8): as
+  /// many reps as possible, its reps the fewest.
+  bool isAmrap(SessionExercise e, SetRowKey row) {
+    final slot = e.slotFor(row.setNumber, side: row.side);
+    return slot.setClass == SetClass.work && (e.target?.setPlan?.forSet(slot.ordinal)?.amrap ?? false);
+  }
+
   /// A row's values as the rest bar and the lock screen name them: "8 × 60
-  /// kg", "12 reps", "+10 kg × 8", "−20 kg × 8", "0:45", "5 km · 25:00".
-  static String draftLabel(DraftSeed v, ExerciseTracking tracking, WeightUnit unit) {
+  /// kg", "12 reps", "+10 kg × 8", "−20 kg × 8", "0:45", "5 km · 25:00";
+  /// an [amrap] set's reps as their fewest, "5+ × 85 kg" (F248).
+  static String draftLabel(DraftSeed v, ExerciseTracking tracking, WeightUnit unit, {bool amrap = false}) {
     final weighted = v.weightKg > PrService.epsilonKg;
+    final reps = amrap ? '${v.reps}+' : '${v.reps}';
+    final repsOnly = amrap ? tr('{0}+ reps', [v.reps]) : plural(v.reps, 'rep');
     return switch (tracking) {
-      ExerciseTracking.weightReps => '${v.reps} × ${unit.format(v.weightKg)}',
+      ExerciseTracking.weightReps => '$reps × ${unit.format(v.weightKg)}',
       ExerciseTracking.bodyweight =>
-        weighted ? '+${unit.format(v.weightKg)} × ${v.reps}' : plural(v.reps, 'rep'),
+        weighted ? '+${unit.format(v.weightKg)} × $reps' : repsOnly,
       ExerciseTracking.assisted =>
-        weighted ? '−${unit.format(v.weightKg)} × ${v.reps}' : plural(v.reps, 'rep'),
+        weighted ? '−${unit.format(v.weightKg)} × $reps' : repsOnly,
       ExerciseTracking.duration =>
         weighted ? '${formatDuration(v.seconds)} · +${unit.format(v.weightKg)}' : formatDuration(v.seconds),
       ExerciseTracking.cardio => [
@@ -2443,12 +2454,16 @@ class ActiveSessionController extends ChangeNotifier {
   /// hold or a run planned by its time or distance with 0 reps (schema v6;
   /// the workout logs reps until `TimedSets` is on). The lock screen then
   /// offers no Complete set for it (`LiveWorkout`). False when nothing is
-  /// left to do.
+  /// left to do, and for a set plan's "+" set ([isAmrap], F248): it would
+  /// log its fewest reps, and the count the lifter must give is the point
+  /// of the set.
   bool get nextUpLoggable {
     final f = focusedExercise;
     if (f == null || workoutComplete) return false;
     final ex = exerciseOf(f);
-    return logRefusal(rowValues(f, currentRowOf(f, exercise: ex), exercise: ex), tracking: ex.tracking) == null;
+    final row = currentRowOf(f, exercise: ex);
+    if (isAmrap(f, row)) return false;
+    return logRefusal(rowValues(f, row, exercise: ex), tracking: ex.tracking) == null;
   }
 
   /// The most reps, kilograms and hold seconds a set logs (logging.md

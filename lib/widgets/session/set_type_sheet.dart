@@ -45,15 +45,18 @@ Future<SetTypeChoice?> showSetTypeSheet(
   required String setName,
   bool full = true,
   bool? amrap,
+  bool amrapFixed = false,
 }) {
   return showGlassSheet<SetTypeChoice>(
     context,
-    builder: (ctx) => _SetTypeSheet(current: current, setName: setName, full: full, amrap: amrap),
+    builder: (ctx) =>
+        _SetTypeSheet(current: current, setName: setName, full: full, amrap: amrap, amrapFixed: amrapFixed),
   );
 }
 
 class _SetTypeSheet extends StatefulWidget {
-  const _SetTypeSheet({required this.current, required this.setName, required this.full, this.amrap});
+  const _SetTypeSheet(
+      {required this.current, required this.setName, required this.full, this.amrap, this.amrapFixed = false});
 
   final SetType current;
   final String setName;
@@ -62,6 +65,10 @@ class _SetTypeSheet extends StatefulWidget {
   /// A set plan's working set: whether it is "as many as possible", offered
   /// as a switch after the types; null hides it.
   final bool? amrap;
+
+  /// [amrap] is shown, not offered: the workout's sheet says what a "+" set
+  /// is, and the routine's plan decides it (F248).
+  final bool amrapFixed;
 
   @override
   State<_SetTypeSheet> createState() => _SetTypeSheetState();
@@ -111,9 +118,10 @@ class _SetTypeSheetState extends State<_SetTypeSheet> {
                 ),
                 title: Text(tr('As many as possible'),
                     style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600, fontSize: 16)),
-                subtitle: Text(tr('The set\'s reps are the fewest: "5+"'), style: context.secondaryText),
-                trailing: amrap ? Icon(Icons.check_rounded, color: p.accentText) : null,
-                onTap: () => Navigator.pop(context, const ToggleAmrapChoice()),
+                subtitle: Text(tr('At least the set\'s reps, then as many as you can with good form'),
+                    style: context.secondaryText),
+                trailing: amrap && !widget.amrapFixed ? Icon(Icons.check_rounded, color: p.accentText) : null,
+                onTap: widget.amrapFixed ? null : () => Navigator.pop(context, const ToggleAmrapChoice()),
               ),
             ),
           const SizedBox(height: AppSpacing.xs),

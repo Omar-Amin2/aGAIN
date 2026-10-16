@@ -12,6 +12,7 @@ import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/set_type.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/services/program_installer.dart';
 import 'package:workout_tracker/services/training_max_raise.dart';
@@ -72,11 +73,23 @@ void main() {
 
     Routine day(String name) => days.singleWhere((r) => r.name == name);
 
-    void log(Routine routine, DateTime date, {Map<int, int> repsBySet = const {}}) {
+    /// [routine]'s main lift logged on [date], working set k with
+    /// [repsBySet]'s reps (5 by default), after [warmups] warm-up rows.
+    void log(Routine routine, DateTime date, {Map<int, int> repsBySet = const {}, int warmups = 0}) {
       final id = 's${sessions.length}';
       sessions.add(WorkoutSession(id: id, date: date, durationSeconds: 3000, routineId: routine.id));
       final main = store.itemsFor(routine.id).first;
       sets[id] = [
+        for (var w = 1; w <= warmups; w++)
+          SetEntry(
+            id: '$id-w$w',
+            sessionId: id,
+            exerciseId: main.exerciseId,
+            actualReps: 5,
+            actualWeight: 20,
+            setNumber: w,
+            setType: SetType.warmup,
+          ),
         for (var k = 1; k <= main.targetSets; k++)
           SetEntry(
             id: '$id-$k',
@@ -84,18 +97,19 @@ void main() {
             exerciseId: main.exerciseId,
             actualReps: repsBySet[k] ?? 5,
             actualWeight: 60,
-            setNumber: k,
+            setNumber: warmups + k,
           ),
       ];
     }
 
-    List<RaiseLift> propose(WeightUnit unit) => TrainingMaxRaise.propose(
+    List<RaiseLift> propose(WeightUnit unit, {DateTime? since}) => TrainingMaxRaise.propose(
           routines: days,
           itemsFor: store.itemsFor,
           sessions: sessions,
           setsBySession: sets,
           findExercise: (id) => library[id],
           unit: unit,
+          since: since,
         );
 
     test('upper lifts go up 2.5 kg, lower 5 kg; in lb, 5 and 10', () {
@@ -121,6 +135,23 @@ void main() {
       final byId = {for (final l in propose(WeightUnit.kg)) l.exerciseId: l};
       expect((byId['seed-bench-press']!.nextKg, byId['seed-bench-press']!.missedReps), (80, true));
       expect((byId['seed-back-squat']!.nextKg, byId['seed-back-squat']!.missedReps), (125, false));
+    });
+
+    test('a W1 "+" set short behind warm-ups keeps the max, though W3\'s 1+ came after (F254)', () {
+      // Warm-ups at the top push the 5+ set to row 6: it is still working set 3.
+      log(day('5/3/1 W1 Bench'), DateTime(2026, 9, 3), repsBySet: {3: 3}, warmups: 3);
+      log(day('5/3/1 W2 Bench'), DateTime(2026, 9, 10), repsBySet: {3: 6});
+      log(day('5/3/1 W3 Bench'), DateTime(2026, 9, 17), repsBySet: {3: 4});
+      final bench = propose(WeightUnit.kg).firstWhere((l) => l.exerciseId == 'seed-bench-press');
+      expect((bench.nextKg, bench.missedReps), (80, true));
+      expect(bench.plusSets,
+          const [PlusSet(planned: 5, done: 3), PlusSet(planned: 3, done: 6), PlusSet(planned: 1, done: 4)]);
+
+      // A cycle since the last raise leaves the old miss out.
+      final next =
+          propose(WeightUnit.kg, since: DateTime(2026, 9, 5)).firstWhere((l) => l.exerciseId == 'seed-bench-press');
+      expect((next.nextKg, next.missedReps), (82.5, false));
+      expect(next.plusSets, hasLength(2));
     });
 
     test('the cycle is done once every deload day was done since the last raise', () {

@@ -4,14 +4,17 @@ import '../models/routine.dart';
 import '../models/routine_exercise.dart';
 import '../models/set_entry.dart';
 import '../models/workout_session.dart';
+import '../models/set_type.dart';
 import '../utils/units.dart';
+import 'previous_performance.dart';
 import 'stats_service.dart';
 
 /// Pro's periodized blocks: the training max raised after a cycle (5/3/1's
 /// four lifts, or any program whose loads are shares of a training max).
 /// Wendler's rule: about 2.5 kg (5 lb) on an upper-body lift and 5 kg
-/// (10 lb) on a lower-body one, unless the last "+" set missed its reps, in
-/// which case the training max stays. The free program's text says the
+/// (10 lb) on a lower-body one, unless a "+" set of the cycle missed its
+/// reps, in which case the training max stays (F254: it was the last "+"
+/// set only, which for 5/3/1 is W3's 1+, never missed). The free program's text says the
 /// same and the builder's line still changes it by hand (decisions.md,
 /// "P8": "An automatic raise belongs to Pro's periodized blocks").
 abstract final class TrainingMaxRaise {
@@ -43,8 +46,9 @@ abstract final class TrainingMaxRaise {
       unit == WeightUnit.kg ? (lower ? 5 : 2.5) : unit.toKg(lower ? 10 : 5);
 
   /// The lifts of [routines] (one program's days) with a training max, each
-  /// with its next one. A lift whose last "+" set missed its reps keeps its
-  /// training max.
+  /// with its next one and its "+" sets since [since] (the last raise, or
+  /// when the program started; every session when null). A lift with a "+"
+  /// set that missed its reps keeps its training max.
   static List<RaiseLift> propose({
     required List<Routine> routines,
     required List<RoutineExercise> Function(String routineId) itemsFor,
@@ -52,6 +56,7 @@ abstract final class TrainingMaxRaise {
     required Map<String, List<SetEntry>> setsBySession,
     required Exercise? Function(String id) findExercise,
     required WeightUnit unit,
+    DateTime? since,
   }) {
     // Each lift's training max, the highest when the days differ.
     final current = <String, double>{};
@@ -63,36 +68,44 @@ abstract final class TrainingMaxRaise {
       }
     }
     final byId = {for (final r in routines) r.id: r};
-    final recent = [
+    final cycle = [
       for (final s in sessions)
-        if (!s.isDeleted && byId.containsKey(s.routineId)) s,
-    ]..sort((a, b) => b.date.compareTo(a.date));
+        if (!s.isDeleted && byId.containsKey(s.routineId) && (since == null || s.date.isAfter(since))) s,
+    ]..sort((a, b) => a.date.compareTo(b.date));
 
-    // Whether the lift's last logged "+" set (in a session of these days)
-    // fell short of its reps; null when there is none yet.
-    bool? missed(String exerciseId) {
-      for (final s in recent) {
-        for (final item in itemsFor(s.routineId!)) {
-          final plan = item.setPlan;
-          if (item.exerciseId != exerciseId || plan == null) continue;
-          final k = plan.sets.lastIndexWhere((p) => p.amrap);
-          if (k < 0) continue;
-          for (final e in setsBySession[s.id] ?? const <SetEntry>[]) {
-            if (e.exerciseId == exerciseId && e.setNumber == k + 1 && e.setType.countsForPr) {
-              return e.actualReps < plan.sets[k].reps;
-            }
-          }
-        }
-      }
-      return null;
-    }
+    // The lift's logged "+" sets in the cycle, oldest first: each found as
+    // its card's k-th working set (warm-ups added at the top move the set
+    // numbers, not the working sets), on its own card (a second card of
+    // the lift, FSL or BBB, doesn't stand in).
+    List<PlusSet> plusSets(String exerciseId) => [
+          for (final s in cycle)
+            for (final item in itemsFor(s.routineId!))
+              if (item.exerciseId == exerciseId && item.setPlan != null)
+                for (final (k, planned) in item.setPlan!.sets.indexed)
+                  if (planned.amrap)
+                    if (entryAt([
+                      for (final e in setsBySession[s.id] ?? const <SetEntry>[])
+                        if (e.exerciseId == exerciseId &&
+                            e.occurrence == (RoutineExercise.occurrences(itemsFor(s.routineId!))[item.id] ?? 0))
+                          e,
+                    ], SetClass.work, k + 1)
+                        case final e? when e.setType.countsForPr)
+                      PlusSet(planned: planned.reps, done: e.actualReps),
+        ];
 
     return [
       for (final MapEntry(key: id, value: tm) in current.entries)
         () {
-          final short = missed(id) ?? false;
+          final plus = plusSets(id);
+          final short = plus.any((p) => p.short);
           final step = stepKg(isLower(findExercise(id)), unit);
-          return RaiseLift(exerciseId: id, currentKg: tm, nextKg: short ? tm : tm + step, missedReps: short, stepKg: step);
+          return RaiseLift(
+              exerciseId: id,
+              currentKg: tm,
+              nextKg: short ? tm : tm + step,
+              missedReps: short,
+              stepKg: step,
+              plusSets: plus);
         }(),
     ];
   }
@@ -150,6 +163,23 @@ abstract final class TrainingMaxRaise {
   }
 }
 
+/// A "+" set of the cycle: its planned reps (the fewest) and the reps done.
+class PlusSet {
+  const PlusSet({required this.planned, required this.done});
+  final int planned;
+  final int done;
+  bool get short => done < planned;
+
+  @override
+  bool operator ==(Object other) => other is PlusSet && other.planned == planned && other.done == done;
+
+  @override
+  int get hashCode => Object.hash(planned, done);
+
+  @override
+  String toString() => '$planned+: $done';
+}
+
 /// A lift's training max now and next ([TrainingMaxRaise.propose]).
 class RaiseLift {
   const RaiseLift({
@@ -158,17 +188,27 @@ class RaiseLift {
     required this.nextKg,
     required this.missedReps,
     required this.stepKg,
+    this.plusSets = const [],
   });
   final String exerciseId;
   final double currentKg;
   final double nextKg;
 
-  /// The last "+" set fell short, so [nextKg] is [currentKg].
+  /// A "+" set of the cycle fell short, so [nextKg] is [currentKg].
   final bool missedReps;
 
   /// One step up or down in the sheet: the raise for this lift.
   final double stepKg;
 
-  RaiseLift withNext(double kg) =>
-      RaiseLift(exerciseId: exerciseId, currentKg: currentKg, nextKg: kg, missedReps: missedReps, stepKg: stepKg);
+  /// The cycle's "+" sets, oldest first: what decides the raise, shown
+  /// under it.
+  final List<PlusSet> plusSets;
+
+  RaiseLift withNext(double kg) => RaiseLift(
+      exerciseId: exerciseId,
+      currentKg: currentKg,
+      nextKg: kg,
+      missedReps: missedReps,
+      stepKg: stepKg,
+      plusSets: plusSets);
 }
