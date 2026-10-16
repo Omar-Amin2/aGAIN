@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:workout_tracker/screens/account_screen.dart';
 import 'package:workout_tracker/screens/data_settings.dart';
 import 'package:workout_tracker/services/cloud/mcp_pairing.dart';
 import 'package:workout_tracker/widgets/connect_ai_sheet.dart';
@@ -92,8 +93,12 @@ void main() {
     await pumpApp(tester);
     showConnectAi(tester.element(find.byType(GlassNavBar)), pairing: McpPairing(client: MockClient((_) async => fail('no call')))).ignore();
     await tester.pumpAndSettle();
-    expect(find.textContaining('Turn on backup first'), findsOneWidget);
+    expect(find.textContaining('Turn on backup first (Settings › Account & backup › Back up & sync)'), findsOneWidget);
     expect(find.text('Get a code'), findsNothing);
+    // One tap to where backup is turned on, over the sheet.
+    await tester.tap(find.text('Turn on cloud backup'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AccountScreen), findsOneWidget);
   });
 
   testWidgets("the server's refusals read as what to do", (tester) async {
@@ -107,8 +112,8 @@ void main() {
     showConnectAi(tester.element(find.byType(GlassNavBar)), pairing: pairing).ignore();
     await tester.pumpAndSettle();
     for (final (code, said) in [
-      (403, 'Your backup is off. Turn it on in Settings › Backup, then try again.'),
-      (401, 'Sign in again in Settings › Backup, then try again.'),
+      (403, 'Your backup is off. Turn it on in Settings › Account & backup › Back up & sync, then try again.'),
+      (401, 'Sign in again in Settings › Account & backup › Back up & sync, then try again.'),
       (0, "Couldn't reach the server. Check your connection and try again."),
       (500, "Couldn't get a code. Try again."),
     ]) {

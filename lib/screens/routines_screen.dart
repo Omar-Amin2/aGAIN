@@ -425,7 +425,7 @@ class _RoutineListState extends State<_RoutineList> {
         ]);
       }
     } catch (_) {
-      if (mounted) showSnack(context, tr('Couldn\'t save the new order.'));
+      if (mounted) showSnack(context, tr('Couldn\'t save the order. Try again.'));
     }
   }
 

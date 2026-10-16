@@ -25,6 +25,7 @@ import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/adaptive.dart';
+import 'package:workout_tracker/widgets/program_sheets.dart' show ProgramPreviewSheet;
 
 import '../support/contrast.dart';
 import '../support/fonts.dart';
@@ -321,6 +322,31 @@ void main() {
       await tapLevel(tester, 'Beginner');
       expect(find.byType(CheckboxListTile), findsNothing, reason: 'B1 is running already');
     });
+    // Training can't offer it again (the level is already Beginner, so the
+    // switch sheet won't open): Try again is that plan's own start.
+    testWidgets("an install that fails says so, and Try again is that plan's preview and start", (tester) async {
+      // No bundled library: none of B3's exercises is there, so it can't install.
+      final app = await pumpApp(tester, prefs: {'training.level': 'advanced', 'training.equipment': 'none'});
+      await openTraining(tester);
+      await tapLevel(tester, 'Beginner');
+      await tester.ensureVisible(offer('No-Equipment Starter'));
+      await tester.tap(offer('No-Equipment Starter'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Switch to Beginner'));
+      await tester.tap(find.text('Switch to Beginner'));
+      await tester.pumpAndSettle();
+      expect(app.training.level, ExperienceLevel.beginner);
+      expect(app.routines.programs, isEmpty);
+      expect(
+          find.text("You're on Beginner now. No-Equipment Starter couldn't be set up. Or add it from Routines › "
+              'Create › Starter plan.'),
+          findsOneWidget);
+      expect(find.textContaining('Settings ›'), findsNothing, reason: 'Training has no way to start it');
+      await tester.tap(find.widgetWithText(SnackBarAction, 'Try again'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProgramPreviewSheet), findsOneWidget);
+    });
+
     testWidgets("the unticked box's edge is 3:1 on the glass card in dark mode (every palette)",
         (tester) async {
       final app = await pumpApp(tester, librarySeed: bundledLibrary, prefs: {'training.level': 'advanced'});
@@ -617,6 +643,13 @@ void main() {
       await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 5);
       await openTraining(tester);
       expect(find.textContaining('Your weekly goal of 5 workouts is your own'), findsOneWidget);
+      // Trends' goal form, here: a link to the Trends tab can't switch tabs
+      // from a pushed page.
+      await tester.tap(find.widgetWithText(AdaptiveTextButton, 'Edit weekly goal'));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit goal'), findsOneWidget);
+      await tester.tapAt(const Offset(20, 20)); // the barrier
+      await tester.pumpAndSettle();
       await tester.drag(find.byType(Slider), const Offset(600, 0));
       await tester.pumpAndSettle();
       expect(app.training.daysPerWeek, 6);

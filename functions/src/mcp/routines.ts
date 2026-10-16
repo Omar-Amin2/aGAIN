@@ -68,7 +68,7 @@ export class Account {
     const consent = head?.consent as Data | undefined;
     if (typeof consent?.version !== 'number' || typeof consent?.cloudAt !== 'number') {
       throw new ToolError(
-        'Backup is off for this account. Turn it on in the aGAIN app (Settings › Backup), then try again.',
+        'Backup is off for this account. Turn it on in the aGAIN app (Settings › Account & backup › Back up & sync), then try again.',
       );
     }
   }

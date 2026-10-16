@@ -8,13 +8,14 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/experience_level.dart';
-import '../screens/training_settings_screen.dart' show LevelChange, confirmLevelSwitch;
+import '../screens/training_settings_screen.dart' show LevelChange, confirmLevelSwitch, openTrainingSettings;
 import '../services/level_advisor.dart';
 import '../services/nudge_queue.dart';
 import '../state/settings_controller.dart';
 import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
+import 'adaptive.dart';
 import 'glass.dart';
 import 'next_time_list.dart' show summaryActionStyle;
 import '../l10n/l10n.dart';
@@ -132,22 +133,36 @@ class _LevelUpCardState extends State<LevelUpCard> {
     // its job.
     if (_state == _LevelUpState.switched) return const SizedBox.shrink();
     if (_state == _LevelUpState.snoozed) {
+      // Training settings is one tap away, not a path to find (it sits
+      // under Settings › Workout since the 13 Oct regroup).
       return GlassPanel(
         radius: AppRadii.md,
-        child: Semantics(
-          liveRegion: true,
-          child: Row(
-            children: [
-              Icon(Icons.schedule_rounded, color: p.textSecondary),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Text(
-                  tr('Not now, then. Settings › Training shows how close you are to {0}.', [r.to.label]),
-                  style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.schedule_rounded, color: p.textSecondary),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      tr('Not now, then. Training settings shows how close you are to {0}.', [r.to.label]),
+                      style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
+                    ),
+                  ),
                 ),
+              ],
+            ),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: AdaptiveTextButton(
+                label: tr('Open Training settings'),
+                onPressed: () => openTrainingSettings(context),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       );
     }

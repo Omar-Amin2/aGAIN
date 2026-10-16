@@ -191,7 +191,8 @@ Future<_Opened?> _start(
   } catch (_) {
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(tr('Couldn\'t start the workout.'))));
+      // The Start just tapped is still there to try again with.
+      ..showSnackBar(SnackBar(content: Text(tr('Couldn\'t start the workout. Try again.'))));
     return null;
   }
 }

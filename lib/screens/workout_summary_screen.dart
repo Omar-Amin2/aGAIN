@@ -340,9 +340,23 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
         setState(() => _targets = TargetsLineState.failed);
         return;
       }
-      // Those moved before stay moved, with their Undo.
+      // Those moved before stay moved, with their Undo. The line has no
+      // retry in this state, so the snackbar has it: a retry from here
+      // merges both batches (before = what moved), and Undo covers both.
       setState(() => _targets = TargetsLineState.updated);
-      showSnack(context, tr('Couldn\'t update the other targets. Please try again later.'));
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text(tr('Couldn\'t update the other targets.')),
+          duration: const Duration(seconds: 10),
+          persist: MediaQuery.accessibleNavigationOf(context),
+          action: SnackBarAction(
+            label: tr('Try again'),
+            onPressed: () {
+              if (mounted && _targets == TargetsLineState.updated) unawaited(_applyTargets(updates));
+            },
+          ),
+        ));
     }
   }
 

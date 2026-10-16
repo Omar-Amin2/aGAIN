@@ -24,6 +24,13 @@ import '../widgets/google_mark.dart';
 import '../widgets/legal_link.dart';
 import '../widgets/sync_widgets.dart';
 import '../l10n/l10n.dart';
+import 'backup_screen.dart' show openBackupScreen;
+import 'settings_screen.dart';
+
+/// The account's name everywhere it is offered: Settings' row and this
+/// screen's title, which stays the same signed in or out (it used to turn
+/// into "Account" the moment a sign-in went through).
+const kCloudBackupLabel = 'Back up & sync';
 
 /// Back up & sync: the optional account (guest-first; the app never needs
 /// one). Signed out it offers Google and email with the backup consent;
@@ -93,7 +100,7 @@ class _AccountScreenState extends State<AccountScreen> {
     );
     return GlassScaffold(
       appBar: AppBar(
-        title: Text(status == AccountStatus.signedIn ? tr('Account') : tr('Back up & sync')),
+        title: Text(tr(kCloudBackupLabel)),
       ),
       body: AnimatedSwitcher(
         duration: const Duration(milliseconds: 250),
@@ -115,6 +122,42 @@ class _AccountScreenState extends State<AccountScreen> {
 void _snack(ScaffoldMessengerState messenger, String message) => messenger
   ..hideCurrentSnackBar()
   ..showSnackBar(SnackBar(content: Text(message)));
+
+/// [message], and when it is the account's "couldn't remove the workouts on
+/// this phone", a way to where they are erased (Settings › Your data).
+void _snackAfterLeaving(ScaffoldMessengerState messenger, NavigatorState nav, String message) {
+  if (message != AccountController.signOutEraseFailedMessage &&
+      message != AccountController.localEraseFailedMessage) {
+    return _snack(messenger, message);
+  }
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      content: Text(tr(message)),
+      duration: const Duration(seconds: 10),
+      persist: MediaQuery.accessibleNavigationOf(nav.context),
+      action: SnackBarAction(
+        label: tr('Open Your data'),
+        onPressed: () => SettingsScreen.openGroup(nav.context, SettingsGroup.data),
+      ),
+    ));
+}
+
+/// The file backup, for a guest or when the account can't start: it needs
+/// no account, and lives under Settings › Your data, away from this screen.
+class _FileBackupLink extends StatelessWidget {
+  const _FileBackupLink();
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: TextButton.icon(
+      style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+      icon: const Icon(Icons.save_alt_rounded),
+      label: Text(tr('Save a backup file instead')),
+      onPressed: () => openBackupScreen(context),
+    ),
+  );
+}
 
 /// The privacy policy, in the browser (or the screen's [AccountScreen.openUrl]).
 Future<void> _openPrivacyPolicy(BuildContext context) => openLegalPage(
@@ -167,6 +210,9 @@ class _Unavailable extends StatelessWidget {
                   icon: Icons.refresh_rounded,
                   onPressed: () => context.read<AccountController>().retry(),
                 ),
+                // The one backup left while the account can't start.
+                const SizedBox(height: AppSpacing.sm),
+                const _FileBackupLink(),
               ],
             ),
           ),
@@ -518,6 +564,9 @@ class _SignedOutViewState extends State<_SignedOutView> {
                 textAlign: TextAlign.center,
                 style: TextStyle(color: p.textSecondary, fontSize: 13),
               ),
+              // A guest who came here for "backup" (Account & backup) and
+              // wants a copy without an account. Not after a lost sign-in.
+              if (!widget.reauth) const _FileBackupLink(),
             ],
           ),
         ),
@@ -860,6 +909,7 @@ class _SignedInView extends StatelessWidget {
     final sync = maybeSync(context, listen: false);
     final live = context.read<LiveWorkout?>();
     final messenger = ScaffoldMessenger.of(context);
+    final nav = Navigator.of(context);
     final choice = await showGlassSheet<_SignOutChoice>(
       context,
       builder: (_) => _SignOutSheet(sync: account.canEraseLocalData ? sync : null),
@@ -878,8 +928,9 @@ class _SignedInView extends StatelessWidget {
       live?.end();
     }
     if (await account.signOut(eraseLocalData: remove)) {
-      _snack(
+      _snackAfterLeaving(
         messenger,
+        nav,
         account.error ??
             (remove
                 ? tr('Signed out. The workouts on this phone were removed; they are in your account.')
@@ -892,6 +943,7 @@ class _SignedInView extends StatelessWidget {
   Future<void> _delete(BuildContext context) async {
     final account = context.read<AccountController>();
     final messenger = ScaffoldMessenger.of(context);
+    final nav = Navigator.of(context);
     account.clearError();
     final choice = await showGlassSheet<_DeleteChoice>(
       context,
@@ -908,8 +960,9 @@ class _SignedInView extends StatelessWidget {
     for (var attempt = 0; attempt < 3; attempt++) {
       final result = await account.deleteAccount(eraseLocalData: choice.eraseLocal);
       if (result == DeleteResult.deleted) {
-        _snack(
+        _snackAfterLeaving(
           messenger,
+          nav,
           account.error ??
               (choice.eraseLocal
                   ? tr('Account deleted, and the workouts on this phone were removed.')

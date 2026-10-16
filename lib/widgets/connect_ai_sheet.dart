@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../config/app_info.dart';
+import '../screens/account_screen.dart' show AccountScreen, kCloudBackupLabel;
+import '../screens/settings_screen.dart' show SettingsGroup, settingsPath;
 import '../services/cloud/mcp_pairing.dart';
 import '../state/account_controller.dart';
 import '../theme/app_palette.dart';
@@ -72,6 +74,9 @@ class _ConnectAiSheetState extends State<_ConnectAiSheet> {
     );
   }
 
+  /// "Settings › Account & backup › Back up & sync", where backup is turned on.
+  static String get _backupPath => settingsPath(SettingsGroup.account, kCloudBackupLabel);
+
   Future<void> _getCode() async {
     final account = context.read<AccountController>();
     setState(() {
@@ -84,8 +89,10 @@ class _ConnectAiSheetState extends State<_ConnectAiSheet> {
     } on McpPairingException catch (e) {
       if (mounted) {
         setState(() => _error = switch (e.error) {
-              McpPairingError.backupOff => tr('Your backup is off. Turn it on in Settings › Backup, then try again.'),
-              McpPairingError.signedOut => tr('Sign in again in Settings › Backup, then try again.'),
+              // No Settings page is called "Backup": the path is built from
+              // the group's title, and Turn on cloud backup below goes there.
+              McpPairingError.backupOff => tr('Your backup is off. Turn it on in {0}, then try again.', [_backupPath]),
+              McpPairingError.signedOut => tr('Sign in again in {0}, then try again.', [_backupPath]),
               McpPairingError.network => tr('Couldn\'t reach the server. Check your connection and try again.'),
               McpPairingError.other => tr('Couldn\'t get a code. Try again.'),
             });
@@ -128,7 +135,15 @@ class _ConnectAiSheetState extends State<_ConnectAiSheet> {
                 style: context.secondaryText),
             const SizedBox(height: AppSpacing.lg),
             if (!ready) ...[
-              InlineError(tr('Turn on backup first (Settings › Backup): the AI app works on your backed-up copy, which reaches this phone when it syncs.')),
+              InlineError(tr('Turn on backup first ({0}): the AI app works on your backed-up copy, which reaches this phone when it syncs.', [_backupPath])),
+              const SizedBox(height: AppSpacing.md),
+              // Over this sheet; `ready` follows the account, so the steps
+              // show once the lifter comes back with backup on.
+              GlassButton(
+                label: tr('Turn on cloud backup'),
+                icon: Icons.cloud_sync_outlined,
+                onPressed: () => AccountScreen.push(context),
+              ),
             ] else ...[
               step(1, tr('In the AI app, add a custom connector with this address:')),
               box(Row(children: [

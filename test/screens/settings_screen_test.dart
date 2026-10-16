@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/screens/history_screen.dart';
@@ -143,6 +145,29 @@ void main() {
     expect(tester.getSize(find.bySemanticsLabel('Other exercises, 1 minute 30 seconds, change')).height,
         greaterThanOrEqualTo(48));
     // A RenderFlex overflow would have failed the test by now.
+  });
+
+  // The 13 Oct regroup left "Settings › Training", "› Backup", "› Data" and
+  // "› Body profile" in the copy, none of them a page. Every path the app
+  // writes must start at a real group (settingsPath builds them).
+  test("every 'Settings › …' in the app's copy names a Settings group", () {
+    final groups = {for (final g in SettingsGroup.values) g.title};
+    // The phone's own Settings, in the rest alert's help.
+    const phone = {'Apps', 'Battery', 'Notifications'};
+    final path = RegExp(r"Settings › ([^'\n]*)");
+    final stale = <String>[];
+    for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {
+      if (!f.path.endsWith('.dart') || f.path.contains('lib/l10n/')) continue;
+      for (final line in f.readAsLinesSync()) {
+        if (line.trimLeft().startsWith('//')) continue;
+        for (final m in path.allMatches(line)) {
+          final rest = m[1]!;
+          if (![...groups, ...phone].any(rest.startsWith)) stale.add('${f.path}: Settings › $rest');
+        }
+      }
+    }
+    expect(stale, isEmpty);
+    expect(settingsPath(SettingsGroup.data, 'Add a shared routine'), 'Settings › Your data › Add a shared routine');
   });
 
   testWidgets("Language's first choice is System, as Mode's is", (tester) async {

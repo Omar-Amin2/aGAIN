@@ -30,11 +30,13 @@ import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/effort_picker.dart' show showEffortGuide;
 import '../widgets/pro_gate.dart';
+import '../widgets/program_sheets.dart' show startPlan;
 import '../widgets/rename_sheet.dart';
 import '../widgets/glass.dart';
 import '../widgets/level_up_card.dart';
 import '../l10n/l10n.dart';
 import 'pro_screen.dart';
+import 'trends_screen.dart' show showGoalForm;
 import '../config/pro_features.dart';
 
 /// Opens Training settings (`'/settings/training'`), scrolled to [focus]'s
@@ -58,6 +60,12 @@ Future<bool> confirmLevelSwitch(BuildContext context, ExperienceLevel to) async 
   final settings = context.read<SettingsController>();
   final from = training.effectiveLevel;
   if (to == from) return false;
+  // Taken now: the summary's level-up card can be gone by the time an
+  // install fails.
+  final messenger = ScaffoldMessenger.of(context);
+  final nav = Navigator.of(context);
+  // A screen reader's snackbar with an action waits for it (undo_snack).
+  final reader = MediaQuery.accessibleNavigationOf(context);
   final change = LevelChange.between(from, to,
       overrides: training.overrides,
       effortPicked: settings.effortScalePicked,
@@ -90,8 +98,24 @@ Future<bool> confirmLevelSwitch(BuildContext context, ExperienceLevel to) async 
     showSnack(context, tr('You\'re on {0} now, with {1} in your routines.', [to.label, program.name]));
   } catch (e) {
     debugPrint('${program.id} not started: $e');
-    if (!context.mounted) return true;
-    showSnack(context, tr('You\'re on {0} now. {1} couldn\'t be set up; try again from Settings › Training.', [to.label, program.name]));
+    // Training can't offer it again: the level is already this one, so the
+    // switch sheet (the only offer) won't open. Try again is that plan's own
+    // preview and install (startPlan), which says how it went.
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(tr('You\'re on {0} now. {1} couldn\'t be set up. Or add it from Routines › Create › Starter plan.',
+            [to.label, program.name])),
+        duration: const Duration(seconds: 10),
+        persist: reader,
+        action: SnackBarAction(
+          label: tr('Try again'),
+          onPressed: () {
+            final at = context.mounted ? context : nav.context;
+            if (at.mounted) unawaited(startPlan(at, program));
+          },
+        ),
+      ));
   }
   return true;
 }
@@ -542,10 +566,20 @@ class _HowYouTrain extends StatelessWidget {
           ),
           Text(
             ownGoal
-                ? tr('For the plans that fit. Your weekly goal of {0} is your own: change it in Trends.', [plural(goal.targetValue.round(), 'workout')])
+                ? tr('For the plans that fit. Your weekly goal of {0} is your own.', [plural(goal.targetValue.round(), 'workout')])
                 : tr('For your weekly goal and the plans that fit it.'),
             style: caption,
           ),
+          // Trends' own goal form, here: a link to the Trends tab can't
+          // switch tabs from a pushed page.
+          if (ownGoal)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: AdaptiveTextButton(
+                label: tr('Edit weekly goal'),
+                onPressed: () => showGoalForm(context, goal: goal),
+              ),
+            ),
           // One node: "Days a week, 4 days a week". The values are given
           // here because CupertinoSlider (iOS) ignores the label and
           // semanticFormatterCallback and reads a percentage; a value set

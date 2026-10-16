@@ -31,6 +31,7 @@ import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/exercise_library_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/services/demo_media.dart';
 import 'package:workout_tracker/services/demo_service.dart';
 import 'package:workout_tracker/services/photo_service.dart';
@@ -783,7 +784,13 @@ void main() {
       await _open(tester, app, 'pullup', tab: ExerciseDetailTab.howTo);
       await tester.scrollUntilVisible(find.textContaining('isn\'t counted now'), 300,
           scrollable: _list);
-      expect(find.textContaining('Settings › Body profile'), findsOneWidget);
+      // One tap to the switch (Settings › Body & health), not a path.
+      final link = find.text('Count it in Body & health');
+      await tester.scrollUntilVisible(link, 300, scrollable: _list);
+      await tester.tap(link);
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsGroupScreen), findsOneWidget);
+      expect(find.text('Count body weight in volume'), findsOneWidget);
     });
   });
 

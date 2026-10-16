@@ -80,11 +80,13 @@ class SettingsScreen extends StatelessWidget {
 
 /// Settings' groups, in the order the hub lists them.
 enum SettingsGroup {
-  account('Account & backup', 'Your name, backup and Pro', Icons.person_outline_rounded),
+  // Which backup is where, from the hub: the account's copy in the cloud
+  // here, the file (no account needed) under Your data.
+  account('Account & backup', 'Your name, cloud backup and Pro', Icons.person_outline_rounded),
   workout('Workout', 'Level, rating sets, units, week start, pre-fill, rest timer', Icons.fitness_center_rounded),
   appearance('Appearance', 'Mode, theme, background, language', Icons.palette_outlined),
   body('Body & health', 'Height, body weight, Apple Health', Icons.monitor_weight_outlined),
-  data('Your data', 'Export, import, backups, Recently deleted', Icons.folder_outlined),
+  data('Your data', 'Backup files, export, import, Recently deleted', Icons.folder_outlined),
   help('Help & about', 'Tips, the effort guide, feedback', Icons.help_outline_rounded);
 
   const SettingsGroup(this._title, this._summary, this.icon);
@@ -95,6 +97,13 @@ enum SettingsGroup {
   String get title => tr(_title);
   String get summary => tr(_summary);
 }
+
+/// "Settings › Your data › Add a shared routine": a place in Settings as the
+/// lifter reads it, built from the group's own title (and [row]'s), so a
+/// renamed group can't leave a path behind it (the 13 Oct regroup did).
+/// '›' mirrors itself in Arabic.
+String settingsPath(SettingsGroup group, [String? row]) =>
+    [tr('Settings'), group.title, if (row != null) tr(row)].join(' › ');
 
 class _GroupRow extends StatelessWidget {
   const _GroupRow({required this.group, this.detail});
@@ -159,7 +168,7 @@ class SettingsGroupScreen extends StatelessWidget {
                 const _NameCard(),
                 // Optional, and only when the lifter asks: no account is
                 // needed anywhere, and Pro never comes up by itself here.
-                SectionLabel(tr('Backup and Pro')),
+                SectionLabel(tr('Cloud backup and Pro')),
                 const CloudSettingsCard(),
               ],
             SettingsGroup.workout => [

@@ -8,10 +8,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/data/rep_presets.dart';
+import 'package:workout_tracker/models/feature.dart';
 import 'package:workout_tracker/models/routine.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/routine_builder_screen.dart';
+import 'package:workout_tracker/screens/training_settings_screen.dart';
 import 'package:workout_tracker/widgets/routine_builder/reps_presets_sheet.dart';
 
 import '../support/builder.dart';
@@ -125,5 +127,16 @@ void main() {
     await tester.pumpAndSettle();
     final row = await saved(tester, app);
     expect((row['target_reps'], row['target_reps_max']), (12, null));
+  });
+
+  testWidgets("a Beginner's link opens Training on Advanced targets, with the sheet closed", (tester) async {
+    await open(tester, prefs: {'training.level': 'beginner'});
+    await choose(tester, 'Change in Training settings');
+    expect(find.byType(RepsPresetSheet), findsNothing, reason: 'it would still hide them on the way back');
+    final screen = find.byType(TrainingSettingsScreen);
+    expect(screen, findsOneWidget);
+    expect(tester.widget<TrainingSettingsScreen>(screen).focus, Feature.builderAdvanced);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
   });
 }

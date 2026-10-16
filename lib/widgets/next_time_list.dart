@@ -9,6 +9,7 @@ library;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../screens/training_settings_screen.dart' show openTrainingSettings;
 import '../services/next_time.dart';
 import '../services/progression_service.dart';
 import '../state/library_store.dart';
@@ -16,6 +17,7 @@ import '../state/settings_controller.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/units.dart';
+import 'adaptive.dart';
 import 'common.dart';
 import 'glass.dart';
 import 'suggestion_chip.dart';
@@ -268,26 +270,40 @@ class OwnRoutineSuggestionsCard extends StatelessWidget {
     final p = context.palette;
     final answer = this.answer;
     if (answer != null) {
+      // Where to change it is one tap, not a path to find (Training sits
+      // under Settings › Workout since the 13 Oct regroup). At large text
+      // the link goes under the words.
+      final link = AdaptiveTextButton(
+        label: tr('Change in Training settings'),
+        onPressed: () => openTrainingSettings(context),
+      );
+      final line = Row(
+        children: [
+          Icon(answer ? Icons.check_circle_rounded : Icons.do_not_disturb_on_outlined,
+              color: answer ? p.successText : p.textSecondary),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                answer
+                    ? tr('Suggestions are on for your own routines.')
+                    : tr('No suggestions on your own routines.'),
+                style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+          if (!isLargeText(context)) link,
+        ],
+      );
       return GlassPanel(
         radius: AppRadii.md,
-        child: Semantics(
-          liveRegion: true,
-          child: Row(
-            children: [
-              Icon(answer ? Icons.check_circle_rounded : Icons.do_not_disturb_on_outlined,
-                  color: answer ? p.successText : p.textSecondary),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Text(
-                  answer
-                      ? tr('Suggestions are on for your own routines. Change it in Settings › Training.')
-                      : tr('No suggestions on your own routines. Turn them on in Settings › Training.'),
-                  style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
-          ),
-        ),
+        child: isLargeText(context)
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [line, Align(alignment: AlignmentDirectional.centerEnd, child: link)],
+              )
+            : line,
       );
     }
     return GlassPanel(

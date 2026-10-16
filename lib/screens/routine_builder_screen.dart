@@ -563,7 +563,8 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
       _undo.dismiss();
       nav.pop();
     } catch (_) {
-      if (mounted) _notice(tr('Couldn\'t save the routine.'));
+      // The screen stays, every edit on it and Save working again.
+      if (mounted) _notice(tr('Couldn\'t save the routine. Your changes are still here. Try again.'));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
