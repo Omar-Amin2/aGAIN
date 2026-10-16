@@ -17,6 +17,7 @@ import '../../state/training_profile.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/units.dart';
+import '../../widgets/adaptive.dart';
 import '../../widgets/buttons.dart';
 import '../../widgets/common.dart';
 import '../../widgets/glass.dart';
@@ -74,7 +75,7 @@ class _ImportView extends StatelessWidget {
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (importing) showSnack(context, tr('Stop the import first.'));
-        if (reviewing) c.reset();
+        if (reviewing) _backToStart(context, c);
       },
       child: GlassScaffold(
         appBar: AppBar(title: Text(tr('Import workouts'))),
@@ -106,6 +107,23 @@ class _ImportView extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Back from the review: to the start page, after asking when the lifter
+/// picked matches, which only an import keeps (as the routine builder asks
+/// before dropping edits).
+Future<void> _backToStart(BuildContext context, ImportController c) async {
+  final changed = c.changedCount;
+  if (changed > 0) {
+    final ok = await confirmDialog(
+      context,
+      title: tr('Discard your matches?'),
+      message: tr('The exercise matches you changed ({0}) aren\'t saved until you import.', [plural(changed, 'exercise')]),
+      confirmLabel: tr('Discard'),
+    );
+    if (!ok || !context.mounted || c.stage != ImportStage.review) return;
+  }
+  c.reset();
 }
 
 /// The steps for exporting again with English dates: Hevy writes its
@@ -613,12 +631,13 @@ class _ImportBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.watch<ImportController>();
+    final p = context.palette;
     final fresh = c.preview?.importable ?? 0;
     final adds = c.preview?.updateSets ?? 0;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-          AppSpacing.gutter, AppSpacing.sm, AppSpacing.gutter, AppSpacing.md),
-      child: fresh == 0 && adds > 0
+    // A guess the lifter never opened imports as guessed, PRs and all: said
+    // where the import starts, with the way to look (no confirm: ux1a).
+    final guesses = fresh > 0 || adds > 0 ? c.countOf(MatchStatus.check) : 0;
+    final Widget button = fresh == 0 && adds > 0
           // Only sets for workouts already here (a re-import).
           ? PrimaryButton(
               label: tr('Add {0}', [plural(adds, 'set')]),
@@ -636,7 +655,35 @@ class _ImportBar extends StatelessWidget {
               label: tr('Import {0}', [plural(fresh, 'workout')]),
               icon: Icons.download_rounded,
               onPressed: c.startImport,
+            );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          AppSpacing.gutter, AppSpacing.sm, AppSpacing.gutter, AppSpacing.md),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (guesses > 0)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(bottom: AppSpacing.xs),
+              child: Row(
+                children: [
+                  Icon(Icons.help_outline_rounded, size: 18, color: p.warningText),
+                  const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: Text(tr('Best guesses: {0}', [plural(guesses, 'exercise')]),
+                        style: TextStyle(color: p.warningText, fontWeight: FontWeight.w600)),
+                  ),
+                  AdaptiveTextButton(
+                    label: tr('Review'),
+                    onPressed: c.filter == ImportFilter.check ? null : () => c.setFilter(ImportFilter.check),
+                  ),
+                ],
+              ),
             ),
+          button,
+        ],
+      ),
     );
   }
 }
@@ -758,6 +805,28 @@ class _DoneView extends StatelessWidget {
             ],
           ),
         ),
+        // The guesses taken as they were, while Undo is still a tap away: a
+        // wrong one put years of sets on another exercise.
+        if (c.guessed.isNotEmpty && !c.undone && r.batchId != null) ...[
+          SectionLabel(tr('Imported with a best guess ({0})', [c.guessed.length])),
+          GlassPanel(
+            padding: const EdgeInsets.all(AppSpacing.cardInset),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (item, target) in c.guessed)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Text(tr('{0} → {1}', [item.name, target?.displayName ?? tr('Exercise')]),
+                        style: _secondary(context)),
+                  ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(tr('If one is wrong, undo the import and pick its match.'),
+                    style: _secondary(context, 12.5)),
+              ],
+            ),
+          ),
+        ],
         if (skipped.isNotEmpty && !c.undone) ...[
           SectionLabel(tr('Left out ({0})', [r.skippedRows + r.duplicates])),
           GlassPanel(

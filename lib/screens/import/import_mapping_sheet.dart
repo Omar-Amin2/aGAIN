@@ -13,9 +13,14 @@ import '../../widgets/buttons.dart';
 import '../../widgets/common.dart';
 import '../../l10n/l10n.dart';
 
-/// The review step for one exercise name: pick a suggestion, search the
-/// library, or create a new exercise. The choice is remembered as an alias
-/// when the import runs.
+/// The review step for one exercise name: pick a suggestion or a library
+/// search result (one tap: the sheet closes with it, as the merge picker
+/// does, so a drag down never drops a pick), or create a new exercise
+/// ("Use this" under its form). The choice is remembered as an alias when
+/// the import runs.
+///
+/// A tap on the exercise already chosen counts too: it is how a guess
+/// ("Check") is confirmed as it is.
 Future<void> showImportMappingSheet(BuildContext context, ImportItem item) async {
   final c = context.read<ImportController>();
   final choice = await showGlassSheet<ExerciseChoice>(
@@ -81,16 +86,12 @@ class _ImportMappingSheetState extends State<ImportMappingSheet> {
   }
 
   void _save() {
-    if (_create) {
-      if (!_form.currentState!.validate()) return;
-      Navigator.pop(
-        context,
-        CreateExercise(widget.item.match.suggestion
-            .copyWith(name: _name.text.trim(), muscleGroup: _group, equipment: _equipment)),
-      );
-    } else if (_exerciseId != null) {
-      Navigator.pop(context, UseExercise(_exerciseId!));
-    }
+    if (!_form.currentState!.validate()) return;
+    Navigator.pop(
+      context,
+      CreateExercise(widget.item.match.suggestion
+          .copyWith(name: _name.text.trim(), muscleGroup: _group, equipment: _equipment)),
+    );
   }
 
   @override
@@ -122,10 +123,7 @@ class _ImportMappingSheetState extends State<ImportMappingSheet> {
               ? tr('{0} · {1} · yours', [e.displayMuscle, e.displayEquipment])
               : '${e.displayMuscle} · ${e.displayEquipment}',
           selected: !_create && _exerciseId == e.id,
-          onTap: () => setState(() {
-            _create = false;
-            _exerciseId = e.id;
-          }),
+          onTap: () => Navigator.pop(context, UseExercise(e.id)),
         );
 
     return SingleChildScrollView(
@@ -181,6 +179,7 @@ class _ImportMappingSheetState extends State<ImportMappingSheet> {
                 subtitle: tr('Yours to edit, rename or hide later'),
                 selected: _create,
                 icon: Icons.add_circle_outline_rounded,
+                expands: true,
                 onTap: () => setState(() => _create = true),
               ),
               if (_create) ...[
@@ -213,13 +212,9 @@ class _ImportMappingSheetState extends State<ImportMappingSheet> {
                   ],
                   onChanged: (v) => setState(() => _equipment = v!),
                 ),
+                const SizedBox(height: AppSpacing.lg),
+                PrimaryButton(label: tr('Use this'), icon: Icons.check_rounded, onPressed: _save),
               ],
-              const SizedBox(height: AppSpacing.xl),
-              PrimaryButton(
-                label: tr('Use this'),
-                icon: Icons.check_rounded,
-                onPressed: _create || _exerciseId != null ? _save : null,
-              ),
             ],
           ),
         ),
@@ -228,7 +223,10 @@ class _ImportMappingSheetState extends State<ImportMappingSheet> {
   }
 }
 
-/// One choice of the sheet, like a radio button: one is selected at a time.
+/// One choice of the sheet: a button, not a radio (its tap closes the sheet,
+/// even on the one already chosen), the current choice ticked at its end.
+/// With [expands], the row that opens the create form instead (ticked once
+/// open, its "Use this" under the form).
 class _OptionTile extends StatelessWidget {
   const _OptionTile({
     required this.title,
@@ -236,6 +234,7 @@ class _OptionTile extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.icon,
+    this.expands = false,
   });
 
   final String title;
@@ -243,24 +242,25 @@ class _OptionTile extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
   final IconData? icon;
+  final bool expands;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     return Semantics(
-      inMutuallyExclusiveGroup: true,
+      button: true,
       selected: selected,
       child: ListTile(
         contentPadding: EdgeInsets.zero,
         minTileHeight: 48,
-        leading: Icon(
-          selected
-              ? Icons.radio_button_checked_rounded
-              : (icon ?? Icons.radio_button_unchecked_rounded),
-          color: selected ? p.accentText : p.textTertiary,
-        ),
+        leading: icon == null ? null : Icon(icon, color: selected ? p.accentText : p.textTertiary),
         title: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
         subtitle: Text(subtitle, style: TextStyle(color: p.textSecondary, fontSize: 12.5)),
+        trailing: selected
+            ? Icon(Icons.check_rounded, color: p.accentText)
+            : expands
+                ? Icon(Icons.expand_more_rounded, color: p.textTertiary)
+                : null,
         onTap: onTap,
       ),
     );

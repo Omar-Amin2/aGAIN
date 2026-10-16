@@ -564,5 +564,10 @@
   "needs a check": "يحتاج مراجعة",
   "new exercise": "تمرين جديد",
   "{0} created": "تم إنشاء {0}",
-  "{0} · {1} · yours": "{0} · {1} · من إنشائك"
+  "{0} · {1} · yours": "{0} · {1} · من إنشائك",
+  "Best guesses: {0}": "تخمينات: {0}",
+  "Imported with a best guess ({0})": "استُورد بتخمين ({0})",
+  "If one is wrong, undo the import and pick its match.": "إن كان أحدها خطأ، تراجع عن الاستيراد واختر مطابقته.",
+  "Discard your matches?": "تجاهل المطابقات التي اخترتها؟",
+  "The exercise matches you changed ({0}) aren't saved until you import.": "مطابقات التمارين التي غيّرتها ({0}) لا تُحفظ حتى تستورد."
 }
