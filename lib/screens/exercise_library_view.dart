@@ -130,6 +130,9 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
       _muscle != null || _equipment != null || _favoritesOnly || _customOnly || _hiddenOnly;
   bool get _browsing => _query.isEmpty && !_filtered;
 
+  /// Back to the top of the list: a re-tap of the Routines tab on this page.
+  void scrollToTop() => scrollListToTop(context, _scroll);
+
   /// Changes what is listed, from the top.
   void _update(VoidCallback change) {
     setState(change);

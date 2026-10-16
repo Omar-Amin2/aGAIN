@@ -10,6 +10,7 @@ import 'package:workout_tracker/db/repositories/session_repository.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/screens/body_screen.dart';
 import 'package:workout_tracker/screens/history_screen.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
@@ -209,6 +210,28 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(SettingsScreen), findsNothing);
       expect(shownTab(tester), 0);
+    });
+
+    testWidgets("Android's Back on another tab goes to Home first, then leaves the app (F19)", (tester) async {
+      await pumpApp(tester);
+      await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Trends')));
+      await tester.pumpAndSettle();
+      expect(shownTab(tester), 3);
+      expect(await tester.binding.handlePopRoute(), isTrue, reason: 'the shell took it');
+      await tester.pumpAndSettle();
+      expect(shownTab(tester), 0);
+      // Nothing took it: the system's Back, which leaves the app.
+      expect(await tester.binding.handlePopRoute(), isFalse);
+    });
+
+    testWidgets('Back over the tabs closes only the screen pushed over them (F19)', (tester) async {
+      await pumpApp(tester);
+      await openFromTrendsBody(tester, 'Measures');
+      expect(find.byType(BodyScreen), findsOneWidget);
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.byType(BodyScreen), findsNothing);
+      expect(shownTab(tester), 3, reason: 'still on Trends');
     });
 
     testWidgets("Trends' body card reaches Measures and Progress photos", (tester) async {

@@ -384,6 +384,19 @@ Future<bool> confirmDialog(
   return ok ?? false;
 }
 
+/// Back to the top of [controller]'s list (a re-tap of the tab it is on):
+/// animated, or at once with reduced motion. Only the controller's own
+/// jumpTo and animateTo, which a controller several pages share (Trends'
+/// three) allows.
+void scrollListToTop(BuildContext context, ScrollController controller) {
+  if (!controller.hasClients) return;
+  if (MediaQuery.disableAnimationsOf(context)) {
+    controller.jumpTo(0);
+  } else {
+    controller.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
+  }
+}
+
 void showSnack(BuildContext context, String message) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()

@@ -8,6 +8,7 @@ import '../state/live_workout.dart';
 import '../state/pro_controller.dart';
 import '../theme/layout.dart';
 import '../widgets/adaptive.dart';
+import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/glass_nav_bar.dart';
 import '../widgets/settings_button.dart';
@@ -45,6 +46,19 @@ enum AppTab {
 /// clear of it. It is the one way back into the workout and to discard
 /// it: Home's and History's banners, and History's badge, went with it.
 ///
+/// Android's Back on Routines, History or Trends goes to Home first; from
+/// Home it leaves the app (the start tab first, as most bottom-tab apps
+/// do). Screens pushed over the tabs pop first as ever. Should the shell's
+/// route ever get a drawer or a persistent bottom sheet, its open state has
+/// to go into the [PopScope]'s `canPop`: a blocked pop is decided before
+/// the route's local history, so Back wouldn't close it.
+///
+/// A tap on the tab already shown scrolls it to its top (Routines: the
+/// page shown, Routines or Exercises), as most apps do. Each tab's list is
+/// its own [PrimaryScrollController], so iOS's tap on the status bar
+/// scrolls only the tab shown. Never from a drag of the tab bar's lens, nor
+/// from [MainShell.goTo].
+///
 /// When the app comes back from the background to the tabs, Pro asks the
 /// store again (a renewal or refund made elsewhere) and lets it show a
 /// billing problem. Never while a workout, or any other screen, is open over
@@ -64,6 +78,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   int _index = 0;
   final _routines = RoutinesTabController();
 
+  /// Each tab's lists, in [AppTab] order (their [PrimaryScrollController]).
+  final _scrolls = [for (final _ in AppTab.values) ScrollController()];
+
   /// The app really left the screen (paused or hidden). A system prompt,
   /// such as the notification permission, or Control Center only makes it
   /// inactive, and coming back from that isn't a return from the background.
@@ -79,6 +96,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _routines.dispose();
+    for (final c in _scrolls) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -128,45 +148,83 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     if (i != _index) setState(() => _index = i);
   }
 
+  /// A tab tapped: another one shows, the one shown goes to its top.
+  void _tap(int i) => i == _index ? _reselect(i) : _select(i);
+
+  void _reselect(int i) {
+    if (i == AppTab.routines.index && _routines.section.value == RoutinesSection.exercises) {
+      // The Exercises page keeps its own list.
+      _routines.library.currentState?.scrollToTop();
+    } else {
+      scrollListToTop(context, _scrolls[i]);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final rail = context.useNavRail;
     final items = _items();
-    // What a sync reports (a workout continued elsewhere, a routine
-    // overwritten) shows over whatever is open, from here.
-    return SyncFeedback(child: GlassScaffold(
-      floatingActionButton: _index == AppTab.routines.index && RoutinesFab.shown
-          ? RoutinesFab(controller: _routines)
-          : null,
-      sideRail: rail
-          ? GlassNavRail(
-              items: items,
-              index: _index,
-              onChanged: _select,
-              trailing: const SettingsButton(),
-            )
-          : null,
-      body: IndexedStack(
-        index: _index,
-        children: [
-          const HomeScreen(),
-          RoutinesScreen(controller: _routines),
-          const HistoryScreen(),
-          const TrendsScreen(),
-        ],
-      ),
-      // The workout bar sits in the bottom bar's slot, so the body's bottom
-      // padding counts it; beside the rail it is the slot's only content
-      // (nothing while no workout is open).
-      navigationBar: rail
-          ? const WorkoutInProgressBar(alone: true)
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const WorkoutInProgressBar(),
-                GlassNavBar(items: items, index: _index, onChanged: _select),
-              ],
-            ),
-    ));
+    final tabs = [
+      const HomeScreen(),
+      RoutinesScreen(controller: _routines),
+      const HistoryScreen(),
+      const TrendsScreen(),
+    ];
+    // Back on another tab goes to Home first (see the class doc).
+    return PopScope(
+      canPop: _index == AppTab.home.index,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _select(AppTab.home.index);
+      },
+      // What a sync reports (a workout continued elsewhere, a routine
+      // overwritten) shows over whatever is open, from here.
+      child: SyncFeedback(child: PrimaryScrollController(
+        // The status bar's tap (iOS) scrolls the tab shown.
+        controller: _scrolls[_index],
+        child: GlassScaffold(
+          floatingActionButton: _index == AppTab.routines.index && RoutinesFab.shown
+              ? RoutinesFab(controller: _routines)
+              : null,
+          // The rail scrolls in a short window: on its own controller, not
+          // the tab's.
+          sideRail: rail
+              ? PrimaryScrollController.none(
+                  child: GlassNavRail(
+                    items: items,
+                    index: _index,
+                    onChanged: _tap,
+                    trailing: const SettingsButton(),
+                  ),
+                )
+              : null,
+          body: IndexedStack(
+            index: _index,
+            children: [
+              for (var i = 0; i < tabs.length; i++)
+                PrimaryScrollController(controller: _scrolls[i], child: tabs[i]),
+            ],
+          ),
+          // The workout bar sits in the bottom bar's slot, so the body's bottom
+          // padding counts it; beside the rail it is the slot's only content
+          // (nothing while no workout is open).
+          navigationBar: PrimaryScrollController.none(
+            child: rail
+                ? const WorkoutInProgressBar(alone: true)
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const WorkoutInProgressBar(),
+                      GlassNavBar(
+                        items: items,
+                        index: _index,
+                        onChanged: _select,
+                        onReselect: () => _reselect(_index),
+                      ),
+                    ],
+                  ),
+          ),
+        ),
+      )),
+    );
   }
 }
