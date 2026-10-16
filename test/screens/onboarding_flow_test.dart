@@ -30,6 +30,7 @@ import 'package:workout_tracker/services/demo_service.dart';
 import 'package:workout_tracker/services/program_installer.dart';
 import 'package:workout_tracker/state/nutrition_profile.dart';
 import 'package:workout_tracker/utils/units.dart';
+import 'package:workout_tracker/widgets/program_sheets.dart' show TrainingMaxSheet;
 import 'package:workout_tracker/widgets/rest_alert_cards.dart';
 
 import '../support/harness.dart';
@@ -261,6 +262,45 @@ void main() {
     expect(find.byType(RoutineBuilderScreen), findsOneWidget);
     expect(app.training.level, ExperienceLevel.advanced);
     expect(app.routines.programs, isEmpty);
+  });
+
+  testWidgets('5/3/1 from onboarding asks for its training maxes; backing out starts nothing',
+      (tester) async {
+    final app = await fresh(tester);
+    final tap = _Taps(tester);
+    await tap(find.text('Start training'));
+    await tap(find.text("I'm experienced"));
+    await tap(find.text('Browse starter plans'));
+    await tap(find.text('Show all ${StarterPrograms.all.length} plans'));
+    await tap(find.text('5/3/1'));
+    expect(find.text('Start 5/3/1 W1 Squat'), findsOneWidget);
+    await tap(find.text('Start 5/3/1 W1 Squat'));
+    expect(find.byType(TrainingMaxSheet), findsOneWidget);
+    Navigator.of(tester.element(find.byType(TrainingMaxSheet))).pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(PlanPreviewPage), findsOneWidget);
+    expect(app.routines.routines, isEmpty);
+    expect(app.training.isOnboarded, isFalse);
+
+    await tap(find.text('Start 5/3/1 W1 Squat'));
+    for (var i = 0; i < StarterPrograms.fiveThreeOne.trainingMaxLifts.length; i++) {
+      await tester.tap(find.descendant(of: find.byType(TrainingMaxSheet), matching: find.text('Set')).first);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '100');
+      await tester.tap(find.widgetWithText(TextButton, 'Set'));
+      await tester.pumpAndSettle();
+    }
+    await tester.ensureVisible(find.text('Start 5/3/1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start 5/3/1'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ActiveSessionScreen), findsOneWidget);
+    expect(app.training.isOnboarded, isTrue);
+    final days = app.routines.routinesIn(app.routines.activeProgram!.id);
+    expect(days.first.name, '5/3/1 W1 Squat');
+    for (final day in days.take(4)) {
+      expect(app.routines.itemsFor(day.id).first.trainingMaxKg, 100, reason: day.name);
+    }
   });
 
   testWidgets('Skip on any page keeps the answers: no program, goal or prompt, on Home', (tester) async {

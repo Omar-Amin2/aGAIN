@@ -62,26 +62,8 @@ Future<InstalledProgram?> startPlan(BuildContext context, ProgramTemplate templa
     builder: (_) => ProgramPreviewSheet(template: template, unit: unit),
   );
   if (start != true || !context.mounted) return null;
-  // 5/3/1 plans its loads from training maxes: asked for here.
-  var maxes = const <String, double>{};
-  if (template.trainingMaxLifts.isNotEmpty) {
-    final history = context.read<HistoryStore>();
-    final records = StatsService.personalRecords(sessions: history.sessions, setsBySession: history.setsBySession);
-    final given = await showGlassSheet<Map<String, double>>(
-      context,
-      builder: (_) => TrainingMaxSheet(
-        template: template,
-        unit: unit,
-        suggested: {
-          for (final r in records.records)
-            if (template.trainingMaxLifts.contains(r.exerciseId) && r.bestOneRepMax > 0)
-              r.exerciseId: TrainingMaxSheet.fromOneRepMax(r.bestOneRepMax, unit),
-        },
-      ),
-    );
-    if (given == null || !context.mounted) return null;
-    maxes = given;
-  }
+  final maxes = await askTrainingMaxes(context, template, unit);
+  if (maxes == null || !context.mounted) return null;
   final messenger = ScaffoldMessenger.of(context);
   void snack(String text) => messenger
     ..hideCurrentSnackBar()
@@ -100,6 +82,29 @@ Future<InstalledProgram?> startPlan(BuildContext context, ProgramTemplate templa
     snack(tr('Couldn\'t start {0}. Try again.', [tr(template.name)]));
     return null;
   }
+}
+
+/// 5/3/1 plans its loads from training maxes: [TrainingMaxSheet] asks for
+/// [template]'s, in [unit], suggested from the lifter's history. Starting
+/// the plan from Home, the Routines page or onboarding's plan page asks the
+/// same. Completes with them in kg, `const {}` for a plan without any, or
+/// null when the lifter backed out (start nothing).
+Future<Map<String, double>?> askTrainingMaxes(BuildContext context, ProgramTemplate template, WeightUnit unit) {
+  if (template.trainingMaxLifts.isEmpty) return Future.value(const <String, double>{});
+  final history = context.read<HistoryStore>();
+  final records = StatsService.personalRecords(sessions: history.sessions, setsBySession: history.setsBySession);
+  return showGlassSheet<Map<String, double>>(
+    context,
+    builder: (_) => TrainingMaxSheet(
+      template: template,
+      unit: unit,
+      suggested: {
+        for (final r in records.records)
+          if (template.trainingMaxLifts.contains(r.exerciseId) && r.bestOneRepMax > 0)
+            r.exerciseId: TrainingMaxSheet.fromOneRepMax(r.bestOneRepMax, unit),
+      },
+    ),
+  );
 }
 
 /// "End program": asks first, then ends [program]. Its days stay in the

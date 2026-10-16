@@ -25,7 +25,7 @@ import '../../widgets/adaptive.dart';
 import '../../widgets/buttons.dart';
 import '../../widgets/common.dart';
 import '../../widgets/glass.dart';
-import '../../widgets/program_sheets.dart' show kBrowseStarterPlansLabel;
+import '../../widgets/program_sheets.dart' show askTrainingMaxes, kBrowseStarterPlansLabel;
 import '../backup_screen.dart' show kRestorePrompt, openBackupScreen;
 import '../import/workout_import_screen.dart' show kImportLabel, openWorkoutImport;
 import '../nutrition_screen.dart' show openNutrition;
@@ -219,7 +219,8 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
   }
 
   /// Installs [program] and finishes onboarding; with [now], opens its
-  /// first workout.
+  /// first workout. A plan from training maxes (5/3/1) asks for them first,
+  /// as from Home, in the unit shown; backing out starts nothing.
   Future<void> _startProgram(ProgramTemplate program, {required bool now}) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -228,9 +229,15 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
     final navContext = nav.context;
     final messenger = ScaffoldMessenger.of(context);
     final training = context.read<TrainingProfile>();
+    final maxes = await askTrainingMaxes(context, program, _unit);
+    if (!mounted) return;
+    if (maxes == null) {
+      setState(() => _busy = false);
+      return;
+    }
     final InstalledProgram installed;
     try {
-      installed = await _installer().install(program, _unit);
+      installed = await _installer().install(program, _unit, trainingMaxes: maxes);
     } catch (e) {
       debugPrint('Plan not set up: $e');
       if (mounted) setState(() => _busy = false);
