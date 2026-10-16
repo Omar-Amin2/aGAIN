@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/widgets/session/set_keypad.dart';
@@ -106,6 +107,27 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Hide keypad'));
     await tester.pumpAndSettle();
     expect(squat.draftReps, 5, reason: "set 2's own reps");
+  });
+
+  testWidgets("keypad: on a set's first side the last field's key is Done, so Log logs that side (F243)",
+      (tester) async {
+    final s = await pumpSession(tester);
+    await s.app.library.setDetails('seed-back-squat', isUnilateral: true, weakerSide: Side.left);
+    await tester.pump();
+    final squat = s.controller.exercises.single;
+    await tester.tap(find.bySemanticsLabel('Reps').first);
+    await tester.pumpAndSettle();
+    expect(key('Done'), findsOneWidget);
+    await tester.tap(key('8'));
+    await tester.tap(key('Done'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SetKeypad), findsNothing);
+    expect(s.controller.currentRowOf(squat), (setNumber: 1, side: Side.left), reason: 'still the side typed');
+    await tester.tap(find.text('Log set 1, left side'));
+    await tester.pump();
+    expect(squat.entryFor((setNumber: 1, side: Side.left))?.actualReps, 8);
+    expect(s.controller.rowValues(squat, (setNumber: 1, side: Side.right)).reps, 8, reason: 'the other side copies it');
+    s.rest.skip();
   });
 
   testWidgets('keypad: an untouched weight in lb does not drift', (tester) async {

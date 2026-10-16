@@ -5,12 +5,14 @@ import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/training_limits.dart';
 import '../../models/exercise_tracking.dart';
 import '../../models/set_entry.dart';
 import '../../services/prefill_policy.dart';
 import '../../state/active_session_controller.dart';
 import '../../state/library_store.dart';
 import '../../state/settings_controller.dart';
+import '../../state/training_profile.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/layout.dart';
@@ -114,11 +116,11 @@ class SetDock extends StatelessWidget {
       isCurrent: true,
     );
 
-    double heavier(double kg) => unit.toKg(unit.fromKg(kg) + unit.step);
-    double lighter(double kg) {
-      final next = unit.fromKg(kg) - unit.step;
-      return next <= 0 ? 0 : unit.toKg(next);
-    }
+    // The equipment's smallest real change: a 2 kg rack, a 5 kg pin, the
+    // bar's 2.5 kg ([TrainingLimits.workoutStep]).
+    final steps = context.select<TrainingProfile, StepPrefs>((t) => t.steps);
+    double heavier(double kg) => TrainingLimits.nudge(ex, unit, kg, 1, prefs: steps);
+    double lighter(double kg) => TrainingLimits.nudge(ex, unit, kg, -1, prefs: steps);
 
     // Read at the tap, so two taps before a rebuild step twice.
     DraftSeed now() => c.draftOf(e, exercise: ex);

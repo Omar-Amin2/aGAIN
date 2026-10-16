@@ -55,7 +55,7 @@ class RestEndAlert {
   String get title => tr('Rest over');
 
   String get body => next != null
-      ? 'Next: $next'
+      ? tr('Next: {0}', [next])
       : exercise != null
           ? tr('Next set of {0}.', [exercise])
           : tr('Time for your next set.');
@@ -130,7 +130,7 @@ class RestOngoing {
       RestOngoing(
         endsAt: endsAt,
         title: exercise == null ? tr('Resting') : tr('Resting · {0}', [exercise]),
-        body: next == null ? tr('Your next set is up when this ends.') : 'Next: $next',
+        body: next == null ? tr('Your next set is up when this ends.') : tr('Next: {0}', [next]),
         target: target,
         overtime: overtime,
         canComplete: next != null && completable,

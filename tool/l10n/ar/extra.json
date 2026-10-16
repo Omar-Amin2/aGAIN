@@ -562,5 +562,11 @@
   "Backup paused: review what it covers": "النسخ الاحتياطي متوقف مؤقتًا: راجع ما يشمله",
   "This email already has an account. Enter its password to sign in.": "لهذا البريد الإلكتروني حساب بالفعل. أدخل كلمة المرور لتسجيل الدخول.",
   "Sign in instead": "سجّل الدخول بدلًا من ذلك",
-  "You signed in with {0}.": "سجّلت الدخول عبر {0}."
+  "You signed in with {0}.": "سجّلت الدخول عبر {0}.",
+  "How far a suggested weight moves, and the workout's − and +.": "كم يتحرك الوزن المقترح، وزرّا − و+ في التمرين.",
+  "Next: {0}": "التالي: {0}",
+  "after {0}": "بعد {0}",
+  "{0} deleted": "تم حذف {0}",
+  "{0} removed": "تمت إزالة {0}",
+  "{0}, both sides": "{0}، الجانبان"
 }

@@ -704,7 +704,7 @@ class SupersetChange {
   List<int?> _afterGroups = const [];
 
   /// "Bench Press left Superset A."
-  String get message => tr('{0} left {1}.', [exercise.exercise.name, tag.label]);
+  String get message => tr('{0} left {1}.', [exercise.exercise.displayName, tag.label]);
 
   SupersetChange _done(ActiveSessionController c) {
     _afterOrder = [...c.exercises];
@@ -935,6 +935,11 @@ class ActiveSessionController extends ChangeNotifier {
   /// Bumped per rating, by entry id, so a failed rating only rolls back if
   /// no newer one has replaced it.
   final Map<String, int> _ratingVersions = {};
+
+  /// Ratings the effort row copied to a single-side set's other side
+  /// ([rateSet]), by the entry rated: the side it went to and the rating
+  /// that side had before, so undoing the entry rated takes the copy back.
+  final Map<String, ({String id, double? rpe, Effort? effort})> _mirrored = {};
 
   /// The rating last known to be in the database, by entry id, for entries
   /// that have been rated. A failed rating rolls back to it, not to what was
@@ -2365,16 +2370,51 @@ class ActiveSessionController extends ChangeNotifier {
   /// "Bench Press · Set 3 · 8 × 60 kg" (the focused row and the values it
   /// shows), or "Set 3 · 8 × 60 kg" without [withExercise]. Null when
   /// nothing is left to do.
-  String? nextUpLabel(WeightUnit unit, {bool withExercise = true}) {
+  ///
+  /// A single-side set the lock screen's Complete set logs whole
+  /// ([wholeSetPartner]) is named whole, "Set 3, both sides", with the
+  /// other side's values too when they differ; [perSide] names the side
+  /// the dock is on instead ("Set 3, right"), for the in-app rest bar,
+  /// which shows the dock that logs side by side.
+  String? nextUpLabel(WeightUnit unit, {bool withExercise = true, bool perSide = false}) {
     final f = focusedExercise;
     if (f == null || workoutComplete) return null;
     final ex = exerciseOf(f);
     final row = currentRowOf(f, exercise: ex);
     final values = rowValues(f, row, exercise: ex);
-    final name = f.nameOf(row.setNumber);
-    final side = row.side == null ? '' : ', ${row.side!.label.toLowerCase()}';
-    return '${withExercise ? '${f.exercise.name} · ' : ''}${name[0].toUpperCase()}${name.substring(1)}$side · '
-        '${draftLabel(values, ex.tracking, ex.unitOverride ?? unit)}';
+    final shownUnit = ex.unitOverride ?? unit;
+    final raw = f.nameOf(row.setNumber);
+    final name = '${raw[0].toUpperCase()}${raw.substring(1)}';
+    final partner = perSide ? null : wholeSetPartner(f, exercise: ex);
+    final set = row.side == null
+        ? name
+        : partner != null
+            ? tr('{0}, both sides', [name])
+            : '$name$listComma${row.side!.label.toLowerCase()}';
+    final label = draftLabel(values, ex.tracking, shownUnit);
+    final other = partner == null ? label : draftLabel(partner.values, ex.tracking, shownUnit);
+    return '${withExercise ? '${f.exercise.displayName} · ' : ''}$set · '
+        '${other == label ? label : '$label$listComma$other'}';
+  }
+
+  /// The other side of [e]'s current set when the lock screen's Complete
+  /// set logs both (`LiveWorkout`; decisions.md, P7: a single-side set is
+  /// both its sides there): the current row has a side, the other side of
+  /// its set isn't logged, and what it would log after it passes
+  /// [logRefusal]. [values] are those: the row's own edit, else the side
+  /// before it, which it copies once that is logged (PrefillPolicy rule
+  /// 8). Null otherwise, so the label never says "both sides" when one is
+  /// logged.
+  ({SetRowKey row, DraftSeed values})? wholeSetPartner(SessionExercise e, {Exercise? exercise}) {
+    final ex = exercise ?? exerciseOf(e);
+    final row = currentRowOf(e, exercise: ex);
+    final side = row.side;
+    if (side == null) return null;
+    final other = (setNumber: row.setNumber, side: side == Side.left ? Side.right : Side.left);
+    if (e.isLogged(other) || e.isLogged(row)) return null;
+    final values = e._edits.containsKey(other) ? rowValues(e, other, exercise: ex) : rowValues(e, row, exercise: ex);
+    if (logRefusal(values, tracking: ex.tracking) != null) return null;
+    return (row: other, values: values);
   }
 
   /// A row's values as the rest bar and the lock screen name them: "8 × 60
@@ -2384,9 +2424,9 @@ class ActiveSessionController extends ChangeNotifier {
     return switch (tracking) {
       ExerciseTracking.weightReps => '${v.reps} × ${unit.format(v.weightKg)}',
       ExerciseTracking.bodyweight =>
-        weighted ? '+${unit.format(v.weightKg)} × ${v.reps}' : '${v.reps} rep${v.reps == 1 ? '' : 's'}',
+        weighted ? '+${unit.format(v.weightKg)} × ${v.reps}' : plural(v.reps, 'rep'),
       ExerciseTracking.assisted =>
-        weighted ? '−${unit.format(v.weightKg)} × ${v.reps}' : '${v.reps} rep${v.reps == 1 ? '' : 's'}',
+        weighted ? '−${unit.format(v.weightKg)} × ${v.reps}' : plural(v.reps, 'rep'),
       ExerciseTracking.duration =>
         weighted ? '${formatDuration(v.seconds)} · +${unit.format(v.weightKg)}' : formatDuration(v.seconds),
       ExerciseTracking.cardio => [
@@ -2475,7 +2515,7 @@ class ActiveSessionController extends ChangeNotifier {
   String? keepAdjusted(SessionExercise e, RestDecision decision, int seconds) {
     if (!exercises.contains(e)) return null;
     final s = RestLimits.clamp(seconds);
-    final name = e.exercise.name;
+    final name = e.exercise.displayName;
     final value = _restText(s);
     switch (decision.source) {
       case RestSource.setOverride:
@@ -2504,7 +2544,7 @@ class ActiveSessionController extends ChangeNotifier {
 
   /// "1:45", or "off".
   static String _restText(int seconds) =>
-      seconds == 0 ? 'off' : '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+      seconds == 0 ? tr('off') : '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
 
   /// The routine exercises whose rest this workout changed: offered at the
   /// finish, ticked, to save back (through [finalPlan] and the change set).
@@ -3182,7 +3222,7 @@ class ActiveSessionController extends ChangeNotifier {
       rpe: pending?.rpe,
       effort: pending?.effort,
     );
-    if (pending != null) e._pendingRating = null;
+    if (e._pendingRating?.row == row) e._pendingRating = null;
     final wasFocused = focusedExercise;
     if (wasFocused != null) _focusBefore[entry.id] = (wasFocused, currentRowOf(wasFocused));
     e.sets.add(entry);
@@ -3377,6 +3417,12 @@ class ActiveSessionController extends ChangeNotifier {
     final e = last.exercise;
     final entry = last.entry;
     final row = (setNumber: entry.setNumber, side: entry.side);
+    // A rating it gave the other side of its set goes back with it.
+    final copy = _mirrored.remove(entry.id);
+    final copied = copy == null ? null : e.sets.where((s) => s.id == copy.id).firstOrNull;
+    if (copy != null && copied != null && copied.rpe == entry.rpe && copied.effort == entry.effort) {
+      unawaited(rateEntry(e, copy.id, rpe: copy.rpe, effort: copy.effort));
+    }
     final order = _logOrder.remove(entry.id);
     e.sets.removeWhere((s) => s.id == entry.id);
     _recomputePrs(e);
@@ -3446,18 +3492,78 @@ class ActiveSessionController extends ChangeNotifier {
     return UndoneLog._(exercise: e, entry: entry, saved: saved);
   }
 
-  /// The rating picked for [row] of [e] before it is logged, or null.
+  /// The rating picked for [row] of [e] before it is logged, or null. A
+  /// single-side set's second side with no pick of its own takes the
+  /// rating its first side was logged with (F242): lifters feel one effort
+  /// for the set, so "pick, Log, Log" rates both sides, as the lock
+  /// screen's Complete set logs both.
   ({double? rpe, Effort? effort})? pendingRating(SessionExercise e, SetRowKey row) {
     final r = e._pendingRating;
-    return r == null || r.row != row ? null : (rpe: r.rpe, effort: r.effort);
+    if (r != null && r.row == row) return r.rpe == null && r.effort == null ? null : (rpe: r.rpe, effort: r.effort);
+    final first = _otherSide(e, row);
+    return first == null || (first.rpe == null && first.effort == null)
+        ? null
+        : (rpe: first.rpe, effort: first.effort);
   }
 
   /// Picks the rating [row] of [e] is logged with (the effort row before
-  /// Log): [rpe], or [effort] for the simple scale; both null clears it.
+  /// Log): [rpe], or [effort] for the simple scale; both null clears it. A
+  /// second side cleared stays cleared, rather than take its first side's
+  /// rating ([pendingRating]).
   void ratePending(SessionExercise e, SetRowKey row, {double? rpe, Effort? effort}) {
     assert(rpe == null || effort == null, 'A set is rated with RPE or effort, not both');
-    e._pendingRating = rpe == null && effort == null ? null : (row: row, rpe: rpe, effort: effort);
+    final cleared = rpe == null && effort == null;
+    e._pendingRating = cleared && _otherSide(e, row) == null ? null : (row: row, rpe: rpe, effort: effort);
     _changed([e]);
+  }
+
+  /// The other side of [row]'s set, logged; null for a row with no side.
+  SetEntry? _otherSide(SessionExercise e, SetRowKey row) {
+    final side = row.side;
+    if (side == null) return null;
+    return e.entryFor((setNumber: row.setNumber, side: side == Side.left ? Side.right : Side.left));
+  }
+
+  /// The logged other side of [entry]'s set when it follows [entry]'s
+  /// rating ([rateSet]): unrated, or rated as [entry] is now.
+  SetEntry? _followerOf(SessionExercise e, SetEntry entry) {
+    final other = _otherSide(e, (setNumber: entry.setNumber, side: entry.side));
+    if (other == null) return null;
+    final unrated = other.rpe == null && other.effort == null;
+    return unrated || (other.rpe == entry.rpe && other.effort == entry.effort) ? other : null;
+  }
+
+  /// Whether the effort row's rating of [row] of [e] rates both sides of
+  /// its set (F242), so it says "set 1, both sides": a pick for a first
+  /// side, which its second side takes when logged ([pendingRating]); a
+  /// logged side whose other side follows it ([rateSet]), or is still to
+  /// do with no pick of its own.
+  bool ratesBothSides(SessionExercise e, SetRowKey row) {
+    final side = row.side;
+    if (side == null) return false;
+    final other = (setNumber: row.setNumber, side: side == Side.left ? Side.right : Side.left);
+    final entry = e.entryFor(row);
+    if (entry == null) return !e.isLogged(other);
+    if (e.isLogged(other)) return _followerOf(e, entry) != null;
+    return e._pendingRating?.row != other;
+  }
+
+  /// The effort row's rating of a logged set ([rateEntry]), which rates the
+  /// set (F242): a single-side set's other side, logged, follows while it
+  /// is unrated or still has the rating this side had, so one tap rates
+  /// both and a change or a clear moves both; a side rated on its own keeps
+  /// its rating. A second side still to do takes it when logged
+  /// ([pendingRating]). The keypad's rate sheet names one side, and rates
+  /// only it.
+  Future<String?> rateSet(SessionExercise e, String entryId, {double? rpe, Effort? effort}) async {
+    final entry = e.sets.where((s) => s.id == entryId).firstOrNull;
+    final other = entry == null ? null : _followerOf(e, entry);
+    if (other != null) _mirrored.putIfAbsent(entryId, () => (id: other.id, rpe: other.rpe, effort: other.effort));
+    final errors = await Future.wait([
+      rateEntry(e, entryId, rpe: rpe, effort: effort),
+      if (other != null) rateEntry(e, other.id, rpe: rpe, effort: effort),
+    ]);
+    return errors.nonNulls.firstOrNull;
   }
 
   /// Rates the newest entry of [e] (the set just logged) with [rpe], or

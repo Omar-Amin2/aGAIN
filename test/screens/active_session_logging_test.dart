@@ -155,9 +155,10 @@ void main() {
 
     await tester.tap(find.text('Log set 1, right side'));
     await tester.pump();
-    expect(find.text('Effort · set 1, right side'), findsOneWidget);
+    // The left side takes the rating when logged (F242).
+    expect(find.text('Effort · set 1, both sides'), findsOneWidget);
     for (final r in ['6', '7', '8', '9', '10']) {
-      final size = tester.getSize(find.bySemanticsLabel('RPE for set 1, right side: $r'));
+      final size = tester.getSize(find.bySemanticsLabel('RPE for set 1, both sides: $r'));
       expect(size.height, greaterThanOrEqualTo(48), reason: 'chip $r is $size');
       expect(size.width, greaterThanOrEqualTo(44), reason: 'chip $r is $size');
     }

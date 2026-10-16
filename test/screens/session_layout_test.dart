@@ -346,7 +346,7 @@ void main() {
     expect(find.byKey(RestTimerBar.runningKey), findsNothing, reason: 'the other side comes straight after');
     await tester.tap(find.text('Log failure set, left side'));
     await tester.pump();
-    await tester.tap(find.bySemanticsLabel('RPE for failure set, left side: 8'));
+    await tester.tap(find.bySemanticsLabel('RPE for failure set, both sides: 8'));
     await tester.pump();
     expect(find.byKey(RestTimerBar.runningKey), findsOneWidget);
     expect(tester.getRect(find.byType(LogSetButton)).bottom, lessThanOrEqualTo(small.height));

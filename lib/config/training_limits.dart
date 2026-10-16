@@ -133,10 +133,59 @@ abstract final class TrainingLimits {
     return unit.toKg(lb);
   }
 
-  /// The workout's ± on the weight, and what a moved prefill snaps to: 2.5 kg
-  /// or 5 lb for every exercise and level, as before levels. Progression
-  /// moves by the equipment's step instead ([stepFor]).
+  /// What a moved prefill snaps to, and the workout's ± on a bar: 2.5 kg or
+  /// 5 lb, the smallest pair of plates. Progression moves by the
+  /// equipment's step instead ([stepFor]), and the ± on a rack, a stack or
+  /// a shelf by the weights it has ([workoutStep]).
   static double fineStep(WeightUnit unit) => unit == WeightUnit.kg ? 2.5 : 5;
+
+  /// The workout's ± on [exercise]'s weight (the set dock's steppers, the
+  /// keypad's −/+), in [unit]: the smallest real change on its equipment
+  /// (owner, 16 Oct; it was the [fineStep] for every exercise).
+  /// - Its own step ([Exercise.weightStepKg]), exactly.
+  /// - On a bar, or where [stepFor] is null (added weight on a bodyweight
+  ///   move or a hold), the [fineStep]: a pair of the smallest plates is
+  ///   finer than the bar's progression step (5 kg on a squat).
+  /// - On dumbbells, a stack or kettlebells, which come in fixed sizes, the
+  ///   equipment's [stepFor] with the lifter's [prefs] (a 2 kg rack, 5 kg
+  ///   pins, 4 kg bells). In lb a stack and a kettlebell keep 5 lb: pounds
+  ///   have no step setting, and stacks take 5 lb add-ons.
+  static double workoutStep(Exercise exercise, WeightUnit unit, {StepPrefs prefs = const StepPrefs()}) {
+    final own = exercise.weightStepKg;
+    if (own != null && own > 0) return _inUnit(own, unit);
+    if (!_onRack(exercise) || unit == WeightUnit.lb) return fineStep(unit);
+    return stepFor(exercise, unit, prefs: prefs) ?? fineStep(unit);
+  }
+
+  /// Whether the workout's ± lands on the weights [exercise]'s equipment
+  /// has ([nudge]): a dumbbell rack, a stack, a kettlebell shelf; not a
+  /// bar, an own step or added weight.
+  static bool _onRack(Exercise exercise) {
+    final own = exercise.weightStepKg;
+    if (own != null && own > 0) return false;
+    if (stepFor(exercise, WeightUnit.kg) == null) return false;
+    return switch (exercise.stepEquipment) {
+      'Dumbbell' || 'Kettlebell' || 'Machine' || 'Cable' => true,
+      _ => false,
+    };
+  }
+
+  /// [kg] moved one [workoutStep] up ([direction] 1) or down (−1), in kg
+  /// for [unit]. On a rack, a stack or a shelf it goes to the next weight
+  /// there, strictly above or below (12 → 14 on a 2 kg rack, an off-grid
+  /// 13 → 14 or 12); elsewhere exactly a step. Never below 0.
+  static double nudge(Exercise exercise, WeightUnit unit, double kg, int direction,
+      {StepPrefs prefs = const StepPrefs()}) {
+    final step = workoutStep(exercise, unit, prefs: prefs);
+    final w = unit.fromKg(kg);
+    final double next;
+    if (_onRack(exercise)) {
+      next = direction > 0 ? ((w + 1e-6) / step).ceil() * step : ((w - 1e-6) / step).floor() * step;
+    } else {
+      next = w + direction.sign * step;
+    }
+    return next <= 0 ? 0 : unit.toKg(next);
+  }
 
   /// How far [exercise]'s weight moves when progression adds or takes off
   /// weight, in [unit]; null for reps mode (bodyweight, band, other), where

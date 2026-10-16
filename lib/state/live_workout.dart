@@ -427,7 +427,7 @@ class LiveWorkout {
         }
       } while (_replayAgain && identical(_held?.controller, held.controller));
       if (logged > 0) {
-        held.notify?.call(tr('Logged {0} from the lock screen.', [logged == 1 ? '1 set' : '$logged sets']));
+        held.notify?.call(tr('Logged {0} from the lock screen.', [plural(logged, 'set')]));
       }
     } catch (e) {
       debugPrint('Couldn\'t replay the lock-screen taps: $e');
@@ -549,14 +549,12 @@ class LiveWorkout {
     // reps): no button was offered for it, and an older one logs nothing.
     if (!c.nextUpLoggable) return false;
     final at = replayed ? action.at : null;
+    // Read before the first side logs: the label said "both sides" for
+    // exactly this.
+    final other = c.wholeSetPartner(focus, exercise: exercise)?.row;
     final first = await _logOne(c, held.rest, focus, unit: unit, at: at);
     if (first == null) return false;
-    final other = c.currentRowOf(focus, exercise: exercise);
-    if (first.side != null &&
-        other.side != null &&
-        other.side != first.side &&
-        other.setNumber == first.setNumber &&
-        !focus.isLogged(other)) {
+    if (other != null && !focus.isLogged(other)) {
       await _logOne(c, held.rest, focus, row: other, unit: unit, at: at);
     }
     if (c.workoutComplete) held.rest.showWorkoutDone();

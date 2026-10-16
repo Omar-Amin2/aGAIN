@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
@@ -70,25 +71,34 @@ class _EffortRowState extends State<EffortRow> {
         justLogged == null && focused != null && row != null && !c.workoutComplete && !focused.isLogged(row);
     final last = justLogged ?? c.lastLogged;
     final String caption;
+    // The caption with the exercise's name left out, for when it is too
+    // long for its one line: the set and its side are never cut.
+    String? short;
     final String chipName;
     final double? rpe;
     final Effort? effort;
     final bool enabled;
+    // A single-side set is rated as one set where the rating reaches both
+    // sides (F242): "set 1, both sides".
+    String named(SessionExercise e, SetRowKey r, {bool spoken = false}) => c.ratesBothSides(e, r)
+        ? tr('{0}, both sides', [spoken ? spokenSetName(e, r.setNumber) : setName(e, r.setNumber)])
+        : rowName(e, r, spoken: spoken);
     if (upcoming) {
       final pick = c.pendingRating(focused, row);
-      caption = tr('Effort · {0}', [rowName(focused, row)]);
-      chipName = rowName(focused, row, spoken: true);
+      caption = tr('Effort · {0}', [named(focused, row)]);
+      chipName = named(focused, row, spoken: true);
       rpe = pick?.rpe;
       effort = pick?.effort;
       enabled = true;
     } else if (last != null) {
       final logged = (setNumber: last.entry.setNumber, side: last.entry.side);
-      final shown = rowName(last.exercise, logged);
-      chipName = rowName(last.exercise, logged, spoken: true);
+      final shown = named(last.exercise, logged);
+      chipName = named(last.exercise, logged, spoken: true);
       // Named by exercise once the focus has moved on to another one.
       caption = identical(last.exercise, focused)
           ? tr('Effort · {0}', [shown])
           : tr('Effort · {0}, {1}', [last.exercise.exercise.displayName, shown]);
+      if (!identical(last.exercise, focused)) short = tr('Effort · {0}', [shown]);
       rpe = last.entry.rpe;
       effort = last.entry.effort;
       enabled = true;
@@ -106,7 +116,7 @@ class _EffortRowState extends State<EffortRow> {
         return;
       }
       if (last == null) return;
-      final error = await c.rateEntry(last.exercise, last.entry.id, rpe: rpe, effort: effort);
+      final error = await c.rateSet(last.exercise, last.entry.id, rpe: rpe, effort: effort);
       if (error != null && context.mounted) showSnack(context, error);
     }
 
@@ -116,11 +126,21 @@ class _EffortRowState extends State<EffortRow> {
       // On narrow phones the ⓘ moves up next to the label, so every chip
       // keeps its 44 dp.
       final inline = EffortPicker.fitsInfo(scale, constraints.maxWidth);
+      final style = TextStyle(color: p.textSecondary, fontSize: 12, height: 1.2, fontWeight: FontWeight.w700);
+      // One line, so the dock keeps its height (decisions.md:3846).
+      final painter = TextPainter(
+        text: TextSpan(text: caption, style: DefaultTextStyle.of(context).style.merge(style)),
+        maxLines: 1,
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout(maxWidth: math.max(0, constraints.maxWidth - (inline ? 2 : 48)));
+      final tooLong = painter.didExceedMaxLines;
+      painter.dispose();
       final label = Text(
-        caption,
+        short != null && tooLong ? short : caption,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: p.textSecondary, fontSize: 12, height: 1.2, fontWeight: FontWeight.w700),
+        style: style,
       );
       return Column(
         mainAxisSize: MainAxisSize.min,

@@ -512,6 +512,88 @@ void main() {
     });
   });
 
+  group('a single-side set is rated as one set (F242)', () {
+    final right = row(1, Side.right);
+    final left = row(1, Side.left);
+
+    Future<ActiveSessionController> oneSide() {
+      library['seed-back-squat'] =
+          library['seed-back-squat']!.copyWith(isUnilateral: true, weakerSide: () => Side.right);
+      return start();
+    }
+
+    Future<void> log(ActiveSessionController c, SessionExercise e, SetRowKey r) async {
+      final outcome = c.logRow(e, r);
+      expect(outcome, isNotNull);
+      expect(await outcome!.saved, isNull);
+    }
+
+    List<double?> rpes(SessionExercise e) => [e.entryFor(right)!.rpe, e.entryFor(left)!.rpe];
+
+    test('pick, Log, Log: the second side takes the first side\'s rating', () async {
+      final c = await oneSide();
+      final squat = c.exercises.single;
+      expect(c.ratesBothSides(squat, right), isTrue);
+      c.ratePending(squat, right, rpe: 8);
+      await log(c, squat, right);
+      expect(c.pendingRating(squat, left), (rpe: 8.0, effort: null));
+      expect(c.ratesBothSides(squat, left), isFalse, reason: 'a pick there rates that side only');
+      await log(c, squat, left);
+      expect(rpes(squat), [8, 8]);
+      expect((await repo.getAllSets()).map((s) => s.rpe), [8, 8]);
+    });
+
+    test('a second side cleared stays cleared', () async {
+      final c = await oneSide();
+      final squat = c.exercises.single;
+      c.ratePending(squat, right, rpe: 8);
+      await log(c, squat, right);
+      c.ratePending(squat, left);
+      expect(c.pendingRating(squat, left), isNull);
+      await log(c, squat, left);
+      expect(rpes(squat), [8, null]);
+    });
+
+    test('rating a side follows to the other, logged side; a change or a clear moves both', () async {
+      final c = await oneSide();
+      final squat = c.exercises.single;
+      await log(c, squat, right);
+      await log(c, squat, left);
+      final id = squat.entryFor(left)!.id;
+      expect(c.ratesBothSides(squat, left), isTrue);
+      expect(await c.rateSet(squat, id, rpe: 8), isNull);
+      expect(rpes(squat), [8, 8]);
+      expect(await c.rateSet(squat, id, rpe: 9), isNull);
+      expect(rpes(squat), [9, 9]);
+      expect(await c.rateSet(squat, id), isNull);
+      expect(rpes(squat), [null, null]);
+      expect((await repo.getAllSets()).map((s) => s.rpe), [null, null]);
+    });
+
+    test('a side rated on its own keeps its rating', () async {
+      final c = await oneSide();
+      final squat = c.exercises.single;
+      await log(c, squat, right);
+      await log(c, squat, left);
+      await c.rateEntry(squat, squat.entryFor(right)!.id, rpe: 7);
+      expect(c.ratesBothSides(squat, left), isFalse);
+      await c.rateSet(squat, squat.entryFor(left)!.id, rpe: 9);
+      expect(rpes(squat), [7, 9]);
+    });
+
+    test("undoing the side rated takes back the rating it gave the other", () async {
+      final c = await oneSide();
+      final squat = c.exercises.single;
+      await log(c, squat, right);
+      await log(c, squat, left);
+      await c.rateSet(squat, squat.entryFor(left)!.id, rpe: 8);
+      expect(await c.undoLastLog()!.saved, isNull);
+      await c.idle;
+      expect(squat.entryFor(right)!.rpe, isNull);
+      expect(c.pendingRating(squat, left), (rpe: 8.0, effort: null), reason: 'the undone side keeps its pick');
+    });
+  });
+
   test('a single-side set goes to its other side next, whichever side came first', () async {
     library['seed-back-squat'] =
         library['seed-back-squat']!.copyWith(isUnilateral: true, weakerSide: () => Side.right);

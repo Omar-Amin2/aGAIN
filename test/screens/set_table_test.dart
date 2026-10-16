@@ -427,8 +427,8 @@ void main() {
     expect(find.bySemanticsLabel('Undo set 1'), findsOneWidget);
     await tester.pump(const Duration(seconds: 2));
     expect(find.bySemanticsLabel('Undo set 1'), findsNothing, reason: 'the window has closed');
-    expect(find.text('Effort · set 2'), findsOneWidget,
-        reason: 'past the Undo window the effort row moves on to the next set (owner, 12 Oct)');
+    expect(find.text('Effort · set 1'), findsOneWidget,
+        reason: 'past the Undo window the effort row stays on the set just done while its rest runs (F25)');
 
     await tester.tap(find.text('Log set 2'));
     await tester.pump();
