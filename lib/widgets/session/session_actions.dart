@@ -36,6 +36,9 @@ import '../../l10n/l10n.dart';
 Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}) async {
   final c = context.read<ActiveSessionController>();
   final rest = context.read<RestTimerController>();
+  // A row's ✓ on the hold it is timing is the dock's Done: its TIME cell
+  // shows the time held, so that is what it logs.
+  if (row != null && c.holds.isRunning(item, row)) c.stopHold(item);
   // Null while the previous set is still saving, or for a row already
   // logged: a double tap logs once.
   final outcome = logWithRest(c, rest, item, row: row, unit: context.read<SettingsController>().unit);

@@ -926,6 +926,12 @@ class ActiveSessionController extends ChangeNotifier {
   String? _undoableId;
   DateTime? _undoableAt;
 
+  /// The entry the last Log or ✓ logged, kept until the lifter moves on
+  /// (another row, a set or warm-ups added, a switch, a hold, Undo), never
+  /// because time passed: the effort row rates it while the rest its log
+  /// started counts down ([justDone]).
+  String? _rateTargetId;
+
   /// Bumped per rating, by entry id, so a failed rating only rolls back if
   /// no newer one has replaced it.
   final Map<String, int> _ratingVersions = {};
@@ -2009,6 +2015,7 @@ class ActiveSessionController extends ChangeNotifier {
     final wasFocused = identical(focus, e);
     // The lifter has moved on from the last log.
     _undoableId = null;
+    _rateTargetId = null;
     final SessionExercise x;
     if (e.sets.isEmpty) {
       final item = e.routineItem;
@@ -2967,6 +2974,7 @@ class ActiveSessionController extends ChangeNotifier {
         side: ex.isUnilateral ? SessionExercise.sidesInOrder(ex.weakerSide).first : null,
       );
     _undoableId = null;
+    _rateTargetId = null;
     _setFocus(e);
     _reseed(e, ex);
     _changed([e]);
@@ -2979,6 +2987,7 @@ class ActiveSessionController extends ChangeNotifier {
     if (e.isLogged(row)) return;
     // The lifter has moved on from the last log.
     _undoableId = null;
+    _rateTargetId = null;
     e._current = row;
     _setFocus(e);
     _reseed(e, exercise);
@@ -3050,6 +3059,7 @@ class ActiveSessionController extends ChangeNotifier {
   void addSet(SessionExercise e, {Exercise? exercise}) {
     final ex = exercise ?? exerciseOf(e);
     _undoableId = null;
+    _rateTargetId = null;
     e
       .._padPlan()
       ..plan.add(SetType.normal)
@@ -3100,6 +3110,7 @@ class ActiveSessionController extends ChangeNotifier {
     }
     _timing.touch(now);
     _undoableId = null;
+    _rateTargetId = null;
     holds.start(e, row, rowValues(e, row, exercise: ex).seconds);
     _changed([e]);
     return row;
@@ -3138,7 +3149,10 @@ class ActiveSessionController extends ChangeNotifier {
     final tracking = ex.tracking;
     final error = logRefusal(values, tracking: tracking);
     if (error != null) return LogOutcome._(error: error, saved: Future.value(error));
-    // A hold running on this row is done: the set logs what it shows.
+    // Logged another way (Log without timer, the lock screen), a hold
+    // running on this row is dropped: the set logs the row's own time. The
+    // row's ✓ stops it first (`logSet`), as Done does, since its TIME cell
+    // shows the time held.
     if (holds.isRunning(e, row)) holds.cancel(e);
     // Before the set goes in, so it is exactly what [previewRest] showed.
     final (:decision, :rotation) = _decideWith(e, row, ex);
@@ -3174,6 +3188,7 @@ class ActiveSessionController extends ChangeNotifier {
     e.sets.add(entry);
     _logOrder[entry.id] = _nextLog++;
     _offerUndo(entry.id, now);
+    _rateTargetId = entry.id;
     _recomputePrs(e);
     final records = recordsOf(e, entry.id);
     final edit = e._edits.remove(row);
@@ -3212,6 +3227,7 @@ class ActiveSessionController extends ChangeNotifier {
         _logOrder.remove(entry.id);
         _focusBefore.remove(entry.id);
         if (_undoableId == entry.id) _undoableId = null;
+        if (_rateTargetId == entry.id) _rateTargetId = null;
         _recomputePrs(e);
         final back = (setNumber: failed.setNumber, side: failed.side);
         if (edit != null) e._edits[back] = edit;
@@ -3325,6 +3341,18 @@ class ActiveSessionController extends ChangeNotifier {
   /// When [undoable] runs out; null while there is nothing to undo.
   DateTime? get undoExpiresAt => undoable == null ? null : _undoableAt!.add(undoWindow);
 
+  /// The set the last Log or ✓ logged, however long ago, while it is still
+  /// the set logged last and the lifter hasn't moved on to another row
+  /// ([undoable] without its [undoWindow]). The effort row rates it while
+  /// the rest its log started counts down, so a set rated mid-rest is the
+  /// set just done, not the next one.
+  ({SessionExercise exercise, SetEntry entry})? get justDone {
+    final id = _rateTargetId;
+    if (id == null) return null;
+    final last = lastLogged;
+    return last != null && last.entry.id == id ? last : null;
+  }
+
   void _offerUndo(String entryId, DateTime at) {
     _undoableId = entryId;
     _undoableAt = at;
@@ -3345,6 +3373,7 @@ class ActiveSessionController extends ChangeNotifier {
     final last = undoable;
     if (last == null || _undoing.contains(last.exercise)) return null;
     _undoableId = null;
+    _rateTargetId = null;
     final e = last.exercise;
     final entry = last.entry;
     final row = (setNumber: entry.setNumber, side: entry.side);

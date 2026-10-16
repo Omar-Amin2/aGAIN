@@ -233,6 +233,23 @@ void main() {
         s.rest.skip();
       });
 
+      testWidgets('an Easy tapped mid-rest, after Undo has gone, still moves the next set up (F25)', (tester) async {
+        await FakeClock().run(() async {
+          final s = await pumpSession(tester, size: _wider, prefs: _beginner, items: const [_legPress]);
+          final c = s.controller;
+          final e = c.exercises.single;
+          await tester.tap(find.text('Log set 1'));
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 30));
+          expect(c.undoable, isNull);
+          await tester.tap(_effort('Easy'));
+          await tester.pump();
+          expect(e.sets.single.effort, Effort.easy, reason: 'set 1 is rated, not set 2');
+          expect(c.draftOf(e).weightKg, 45, reason: 'and calibration moved set 2');
+          s.rest.skip();
+        });
+      });
+
       testWidgets('a barbell: "Finding your weight. Start with 100 kg."', (tester) async {
         await pumpSession(tester, size: _wider, prefs: _beginner);
         expect(find.text('Finding your weight. Start with 100 kg.'), findsOneWidget);

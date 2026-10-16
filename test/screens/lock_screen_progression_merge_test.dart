@@ -159,44 +159,52 @@ void main() {
   testWidgets(
       'calibration: Complete set logs the weight the last rating found; rating that set moves the next ones as a dock set would',
       (tester) async {
-    final s = await pumpSession(tester, prefs: _beginner, items: const [_legPress]);
-    final c = s.controller;
-    final press = c.exercises.single;
-    expect(press.progression!.calibrating, isTrue);
-    Finder face(String label) => find.descendant(of: find.byType(EffortRow), matching: find.text(label));
+    await FakeClock().run(() async {
+      final s = await pumpSession(tester, prefs: _beginner, items: const [_legPress]);
+      final c = s.controller;
+      final press = c.exercises.single;
+      expect(press.progression!.calibrating, isTrue);
+      Finder face(String label) => find.descendant(of: find.byType(EffortRow), matching: find.text(label));
 
-    await tester.tap(find.text('Log set 1'));
-    await tester.pump();
-    expect(last(press), (10, 40.0));
-    await tester.tap(face('Easy'));
-    await tester.pumpAndSettle();
-    expect(press.progression!.calibration!.weightKg, 45);
+      await tester.tap(find.text('Log set 1'));
+      await tester.pump();
+      expect(last(press), (10, 40.0));
+      await tester.tap(face('Easy'));
+      await tester.pumpAndSettle();
+      expect(press.progression!.calibration!.weightKg, 45);
 
-    lifecycle(tester, leave);
-    expect(s.alerts.ongoing!.body, 'Next: Leg Press · Set 2 · 10 × 45 kg');
-    s.alerts.tapOngoing(RestActionKind.complete);
-    await tester.pump();
-    expect(last(press), (10, 45.0), reason: 'the calibrated draft');
-    expect(press.sets.last.effort, isNull, reason: 'the lock screen rates nothing');
-    lifecycle(tester, comeBack);
-    await tester.pumpAndSettle();
+      lifecycle(tester, leave);
+      expect(s.alerts.ongoing!.body, 'Next: Leg Press · Set 2 · 10 × 45 kg');
+      s.alerts.tapOngoing(RestActionKind.complete);
+      await tester.pump();
+      expect(last(press), (10, 45.0), reason: 'the calibrated draft');
+      expect(press.sets.last.effort, isNull, reason: 'the lock screen rates nothing');
+      lifecycle(tester, comeBack);
+      await tester.pumpAndSettle();
+      // Unlocked a while later, the rest still counting down: past Undo's
+      // 10 s, the effort row still rates the set just done (decisions.md,
+      // P7: rate a lock-screen set after unlocking).
+      await tester.pump(const Duration(seconds: 20));
+      expect(c.undoable, isNull);
+      expect(s.rest.isRunning, isTrue);
 
-    // Unrated, it moves nothing: set 3 is where set 1's Easy put it.
-    expect(c.rowValues(press, c.currentRowOf(press)).weightKg, 45);
-    // The effort row now rates the lock-screen set ("set 2"), and Easy
-    // moves set 3 on, as for a set logged on the dock.
-    expect(find.text('Effort · set 2'), findsOneWidget);
-    await tester.tap(face('Easy'));
-    await tester.pumpAndSettle();
-    expect(press.sets.last.effort, Effort.easy);
-    expect(c.rowValues(press, c.currentRowOf(press)).weightKg, 50);
-    lifecycle(tester, leave);
-    expect(s.alerts.ongoing!.body, 'Next: Leg Press · Set 3 · 10 × 50 kg');
-    s.alerts.tapOngoing(RestActionKind.complete);
-    await tester.pump();
-    expect(last(press), (10, 50.0));
-    lifecycle(tester, comeBack);
-    s.rest.skip();
+      // Unrated, it moves nothing: set 3 is where set 1's Easy put it.
+      expect(c.rowValues(press, c.currentRowOf(press)).weightKg, 45);
+      // The effort row now rates the lock-screen set ("set 2"), and Easy
+      // moves set 3 on, as for a set logged on the dock.
+      expect(find.text('Effort · set 2'), findsOneWidget);
+      await tester.tap(face('Easy'));
+      await tester.pumpAndSettle();
+      expect(press.sets.last.effort, Effort.easy);
+      expect(c.rowValues(press, c.currentRowOf(press)).weightKg, 50);
+      lifecycle(tester, leave);
+      expect(s.alerts.ongoing!.body, 'Next: Leg Press · Set 3 · 10 × 50 kg');
+      s.alerts.tapOngoing(RestActionKind.complete);
+      await tester.pump();
+      expect(last(press), (10, 50.0));
+      lifecycle(tester, comeBack);
+      s.rest.skip();
+    });
   });
 
   testWidgets(

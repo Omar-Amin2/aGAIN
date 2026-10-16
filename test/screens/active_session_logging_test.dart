@@ -6,6 +6,7 @@ import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
+import 'package:workout_tracker/state/rest_store.dart';
 import 'package:workout_tracker/widgets/common.dart';
 
 import '../support/fonts.dart';
@@ -18,7 +19,7 @@ void main() {
   Future<List<double?>> storedRpes(SessionHarness s) async =>
       [for (final e in await s.app.sessions.getAllSets()) e.rpe];
 
-  testWidgets('the effort row rates the set about to be logged, and the one just logged until Undo ends',
+  testWidgets('the effort row rates the set about to be logged, and the one just logged until its rest ends',
       (tester) async {
     final s = await pumpSession(tester);
     // Before Log, like the reps and weight (owner, 12 Oct).
@@ -55,6 +56,94 @@ void main() {
     await tester.tap(find.byTooltip('What is RPE?'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Tap a number right after a set to rate it'), findsOneWidget);
+  });
+
+  group('rating mid-rest, once Undo has gone (F25)', () {
+    const set2 = (setNumber: 2, side: null);
+
+    testWidgets('30 s into the rest it rates the set just done, not the next one', (tester) async {
+      await FakeClock().run(() async {
+        final s = await pumpSession(tester);
+        final c = s.controller;
+        await tester.tap(find.text('Log set 1'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 30));
+        expect(c.undoable, isNull, reason: 'past the 10 s Undo window');
+        expect(s.rest.isRunning, isTrue);
+        expect(find.text('Effort · set 1'), findsOneWidget);
+        await tester.tap(find.bySemanticsLabel('RPE for set 1: 8'));
+        await tester.pump();
+        expect(await storedRpes(s), [8]);
+        expect(c.pendingRating(c.exercises.single, set2), isNull);
+
+        // Once the countdown has run out it is the next set's pick.
+        await tester.pump(const Duration(seconds: 61));
+        expect(s.rest.isRunning, isFalse);
+        expect(find.text('Effort · set 2'), findsOneWidget);
+        s.rest.skip();
+      });
+    });
+
+    testWidgets("in the rest's overtime it pre-rates the next set, so rate-then-Log still works", (tester) async {
+      await FakeClock().run(() async {
+        final s = await pumpSession(tester);
+        await tester.tap(find.text('Log set 1'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 91));
+        expect(s.rest.isActive, isTrue, reason: 'overtime');
+        await tester.tap(find.bySemanticsLabel('RPE for set 2: 8'));
+        await tester.pump();
+        await tester.tap(find.text('Log set 2'));
+        await tester.pump();
+        expect(await storedRpes(s), [null, 8]);
+        s.rest.skip();
+      });
+    });
+
+    testWidgets('with no rest running, a tap after the Undo window pre-rates the next set, as before',
+        (tester) async {
+      await FakeClock().run(() async {
+        final s = await pumpSession(tester, prefs: {RestStore.timersEnabledKey: false});
+        final c = s.controller;
+        await tester.tap(find.text('Log set 1'));
+        await tester.pump();
+        expect(s.rest.isActive, isFalse);
+        await tester.pump(const Duration(seconds: 11));
+        expect(find.text('Effort · set 2'), findsOneWidget);
+        await tester.tap(find.bySemanticsLabel('RPE for set 2: 8'));
+        await tester.pump();
+        expect(await storedRpes(s), [null]);
+        expect(c.pendingRating(c.exercises.single, set2)?.rpe, 8);
+      });
+    });
+
+    testWidgets('another row picked mid-rest takes the rating; a weight stepped for the next set does not',
+        (tester) async {
+      await FakeClock().run(() async {
+        final s = await pumpSession(tester);
+        final c = s.controller;
+        final e = c.exercises.single;
+        await tester.tap(find.text('Log set 1'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 30));
+        // "Log, + 2.5 kg for the next set, then rate" still rates set 1.
+        await tester.tap(find.bySemanticsLabel('Increase Weight (kg)'));
+        await tester.pump();
+        expect(find.text('Effort · set 1'), findsOneWidget);
+        await tester.tap(find.bySemanticsLabel('RPE for set 1: 9'));
+        await tester.pump();
+        expect(await storedRpes(s), [9]);
+
+        c.focusRow(e, (setNumber: 3, side: null));
+        await tester.pump();
+        expect(find.text('Effort · set 3'), findsOneWidget, reason: 'the lifter moved on');
+        await tester.tap(find.bySemanticsLabel('RPE for set 3: 7'));
+        await tester.pump();
+        expect(await storedRpes(s), [9]);
+        expect(c.pendingRating(e, (setNumber: 3, side: null))?.rpe, 7);
+        s.rest.skip();
+      });
+    });
   });
 
   testWidgets('the effort row fits a 360 dp phone at text scale 1.3, single-side', (tester) async {
