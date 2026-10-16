@@ -550,5 +550,7 @@
   "Go back": "رجوع",
   "{0} on this phone isn't in this backup. Replace removes it; Merge keeps it.": "{0} على هذا الهاتف ليس في هذه النسخة الاحتياطية. الاستبدال يحذفه؛ والدمج يُبقيه.",
   "{0} on this phone aren't in this backup. Replace removes them; Merge keeps them.": "{0} على هذا الهاتف ليست في هذه النسخة الاحتياطية. الاستبدال يحذفها؛ والدمج يُبقيها.",
-  "Those already in your account come back at the next sync.": "ما كان منها في حسابك يعود مع المزامنة التالية."
+  "Those already in your account come back at the next sync.": "ما كان منها في حسابك يعود مع المزامنة التالية.",
+  "Nothing to back up yet": "لا شيء لنسخه احتياطيًا بعد",
+  "This phone has nothing yet, so it becomes the backup.": "لا شيء على هذا الهاتف بعد، فيصبح مطابقًا للنسخة الاحتياطية."
 }

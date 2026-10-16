@@ -68,6 +68,18 @@ Future<void> _seedWorkout(Database db, {bool custom = false}) async {
   }
 }
 
+/// A backup of a phone with the "Push" workout ([_seedWorkout]), after which
+/// this phone is emptied again: a new phone's restore.
+Future<Uint8List> _backupOfOneThenEmpty(WidgetTester tester, AppHarness app) async {
+  await _seedWorkout(app.db.db);
+  final backup = (await tester.runAsync(app.backup.createBackup))!;
+  final bytes = (await tester.runAsync(backup.file.readAsBytes))!;
+  for (final t in ['set_entries', 'workout_sessions', 'routine_exercises', 'routines']) {
+    await app.db.db.delete(t);
+  }
+  return bytes;
+}
+
 /// Avatar, then the drawer's Settings (`support/navigation.dart`).
 Future<void> _openSettings(WidgetTester tester) => openSettingsGroup(tester, SettingsGroup.data);
 
@@ -169,7 +181,7 @@ void main() {
             reason: hidden);
       }
 
-      await tester.tap(find.text('Restore'));
+      await tester.tap(find.widgetWithText(GlassButton, 'Replace'));
       await tester.pumpAndSettle();
       expect(find.text('Replace this phone\'s data?'), findsOneWidget);
       // The dialog's button; the Replace | Merge control is built of TextButtons too.
@@ -351,7 +363,7 @@ void main() {
       final app = await pumpApp(tester, seed: _seedWorkout);
       await pickBackup(tester, app, await backupThenLogOne(tester, app));
       expect(find.text(lostOne, skipOffstage: false), findsOneWidget);
-      await tester.tap(find.widgetWithText(GlassButton, 'Restore'));
+      await tester.tap(find.widgetWithText(GlassButton, 'Replace'));
       await tester.pumpAndSettle();
       expect(find.descendant(of: find.byType(AlertDialog), matching: find.textContaining(lostOne)),
           findsOneWidget, reason: 'the confirm says it too');
@@ -378,7 +390,7 @@ void main() {
     testWidgets('after a Replace, the snackbar\'s Go back opens the safety copy', (tester) async {
       final app = await pumpApp(tester, seed: _seedWorkout);
       await pickBackup(tester, app, await backupThenLogOne(tester, app));
-      await tester.tap(find.widgetWithText(GlassButton, 'Restore'));
+      await tester.tap(find.widgetWithText(GlassButton, 'Replace'));
       await tester.pumpAndSettle();
       await tester.tap(find.descendant(
           of: find.byType(AlertDialog), matching: find.widgetWithText(TextButton, 'Replace')));
@@ -393,6 +405,61 @@ void main() {
       Finder row(String label) => find.ancestor(of: find.text(label), matching: find.byType(Row)).first;
       expect(find.descendant(of: row('Workouts'), matching: find.text('2')), findsOneWidget,
           reason: 'the copy holds the workout logged since');
+    });
+
+    testWidgets('an empty phone: Restore first, nothing to back up, and no Replace | Merge or confirm',
+        (tester) async {
+      final app = await pumpApp(tester);
+      final old = await _backupOfOneThenEmpty(tester, app);
+      app.picker.next = PickedDocument(name: 'b.wtbackup', bytes: old);
+      await _openBackup(tester);
+      // Once the phone's counts are read.
+      await _pumpUntil(tester, () => find.text(kRestorePrompt).evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(find.text(kRestorePrompt), findsOneWidget, reason: 'the title');
+      expect(find.widgetWithText(PrimaryButton, 'Choose a backup file'), findsOneWidget);
+      expect(find.text('Nothing to back up yet'), findsOneWidget);
+      expect(tester.widget<GlassButton>(find.widgetWithText(GlassButton, 'Back up to a file')).onPressed,
+          isNull);
+      await tester.tap(find.text('Choose a backup file'));
+      await _pumpUntil(tester, () => find.text('Restore this backup?').evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(find.text('This phone has nothing yet, so it becomes the backup.'), findsOneWidget);
+      expect(find.text('Merge'), findsNothing);
+      await tester.tap(find.widgetWithText(GlassButton, 'Restore'));
+      await _pumpUntil(tester, () => find.byType(BackupScreen).evaluate().isEmpty);
+      await tester.pumpAndSettle();
+      expect(app.history.sessions.map((s) => s.id), ['s'], reason: 'restored, with no dialog');
+      expect((await tester.runAsync(app.backup.safetyCopies))!, hasLength(1), reason: 'still saved first');
+    });
+
+    testWidgets('from Welcome at 200% on 360 × 640, Choose a backup file is the main button, in view',
+        (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpApp(tester, onboarded: false, size: const Size(360, 640));
+      await tester.ensureVisible(find.text(kRestorePrompt));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(kRestorePrompt));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(PrimaryButton, 'Choose a backup file').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('a phone with only a weigh-in can back up, and its restore asks first', (tester) async {
+      final app = await pumpApp(tester);
+      final old = await _backupOfOneThenEmpty(tester, app);
+      await app.body.add(kind: MeasurementKind.weight, value: 82.4, measuredAt: _start);
+      app.picker.next = PickedDocument(name: 'b.wtbackup', bytes: old);
+      await _openBackup(tester);
+      expect(find.text('Back up and restore'), findsOneWidget);
+      expect(find.widgetWithText(PrimaryButton, 'Back up to a file'), findsOneWidget);
+      await tester.tap(find.text('Choose a backup file'));
+      await _pumpUntil(tester, () => find.text('Restore this backup?').evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(GlassButton, 'Replace'));
+      await tester.pumpAndSettle();
+      expect(find.text('Replace this phone\'s data?'), findsOneWidget);
     });
 
     testWidgets('weekly copies are listed and open like a backup', (tester) async {
@@ -479,7 +546,7 @@ void main() {
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
         await openPreview(tester, size: Size(width, 640));
         // Ellipsis is no RenderFlex overflow: the labels themselves are read.
-        for (final label in ['Another file', 'Restore']) {
+        for (final label in ['Another file', 'Replace']) {
           final text = find.descendant(of: find.byType(GlassButton), matching: find.text(label));
           expect(tester.renderObject<RenderParagraph>(text).didExceedMaxLines, isFalse, reason: label);
         }
@@ -489,7 +556,7 @@ void main() {
     testWidgets('a restore that fails says so above its button, in view', (tester) async {
       final app = await openPreview(tester);
       app.backup.addStep('fail', () async => throw StateError('no'), beforeRestore: true);
-      await tester.tap(find.widgetWithText(GlassButton, 'Restore'));
+      await tester.tap(find.widgetWithText(GlassButton, 'Replace'));
       await tester.pumpAndSettle();
       // The dialog's button (a CupertinoAlertDialog's on iOS), over the control.
       await tester.tap(find.text('Replace').last);

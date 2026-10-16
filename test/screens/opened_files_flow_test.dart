@@ -7,7 +7,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -159,9 +158,8 @@ void main() {
     await app.routines.load();
     files.open(files.at('phone.wtbackup', bytes));
     await _pumpUntil(tester, _previewShown);
+    // An empty phone: no Replace | Merge and nothing to confirm.
     await tester.tap(find.text('Restore'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.widgetWithText(TextButton, 'Replace')));
     await _pumpUntil(tester, () => find.byType(BackupScreen).evaluate().isEmpty);
     expect(find.byType(MainShell), findsOneWidget);
     expect(find.byType(WelcomeScreen), findsNothing);

@@ -314,7 +314,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.widgetWithText(GlassButton, 'Merge'));
       } else {
-        await tester.tap(find.text('Restore'));
+        await tester.tap(find.widgetWithText(GlassButton, 'Replace'));
       }
       await tester.pumpAndSettle();
       await tester.tap(find.descendant(
@@ -422,7 +422,7 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(find.widgetWithText(GlassButton, 'Merge'));
         } else {
-          await tester.tap(find.text('Restore'));
+          await tester.tap(find.widgetWithText(GlassButton, 'Replace'));
         }
         await tester.pumpAndSettle();
         await tester.tap(find.descendant(

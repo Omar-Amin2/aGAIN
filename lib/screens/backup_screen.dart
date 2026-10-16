@@ -36,17 +36,23 @@ const kRestorePrompt = 'Restore from a backup';
 /// Opens Settings › Data › Back up and restore (also Welcome's and the
 /// plan page's "Restore from a backup"). With [file] (a backup opened from
 /// another app) it is checked at once, as if chosen; with [safetyCopy] (a
-/// restore's Go back) that copy is.
+/// restore's Go back) that copy is. With [restoreFirst] (Welcome, the plan
+/// page, an opened file: the lifter came to restore) the Restore card comes
+/// first, its button the main one; an empty phone always gets it so.
 ///
 /// After a restore or a merge, [onRestored] runs once the screen has closed
 /// (the plan page pops the questions under it), and only then does a restore
 /// that couldn't finish say so in "Almost restored": shown by the screen
 /// itself, the dialog went with the routes popped after it, unread.
 Future<void> openBackupScreen(BuildContext context,
-    {PickedDocument? file, File? safetyCopy, void Function(NavigatorState nav)? onRestored}) async {
+    {PickedDocument? file,
+    File? safetyCopy,
+    bool restoreFirst = false,
+    void Function(NavigatorState nav)? onRestored}) async {
   final nav = Navigator.of(context);
   final restored = await nav.push(MaterialPageRoute<_Restored>(
-      builder: (_) => BackupScreen(file: file, safetyCopy: safetyCopy, offerGoBack: onRestored == null)));
+      builder: (_) => BackupScreen(
+          file: file, safetyCopy: safetyCopy, restoreFirst: restoreFirst, offerGoBack: onRestored == null)));
   if (restored == null) return;
   onRestored?.call(nav);
   final incomplete = restored.incomplete;
@@ -92,13 +98,18 @@ enum RestoreMode {
 /// one: pick it, see what it holds next to what this phone has (the dry
 /// run), then replace this phone's data, after a safety copy.
 class BackupScreen extends StatefulWidget {
-  const BackupScreen({super.key, this.file, this.safetyCopy, this.offerGoBack = true});
+  const BackupScreen(
+      {super.key, this.file, this.safetyCopy, this.restoreFirst = false, this.offerGoBack = true});
 
   /// A backup to check as the screen opens: one opened from another app.
   final PickedDocument? file;
 
   /// A safety copy to check as the screen opens: a restore's Go back.
   final File? safetyCopy;
+
+  /// The lifter came to restore: the Restore card first, with the main
+  /// button (also on a phone with nothing to back up).
+  final bool restoreFirst;
 
   /// Whether a restore's snackbar offers Go back. Not when the restore
   /// finishes onboarding (the plan page's): going back would leave an empty
@@ -120,6 +131,11 @@ class _BackupScreenState extends State<BackupScreen> {
   List<File> _weeklyCopies = const [];
   final _backupButton = GlobalKey();
 
+  /// Whether this phone has anything a backup would carry
+  /// ([BackupService.phoneHasData]); null until read. Without it, there is
+  /// nothing to back up and the screen is about restoring.
+  bool? _hasData;
+
   /// The overview's error, scrolled to once shown: a file can be refused
   /// with the list scrolled anywhere (at 200% "Choose a backup file" sits
   /// far down), or as the screen opens on a file from another app.
@@ -131,6 +147,7 @@ class _BackupScreenState extends State<BackupScreen> {
   void initState() {
     super.initState();
     _loadSafetyCopies();
+    _loadHasData();
     if (widget.file case final file?) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _inspect(file.bytes, file.name);
@@ -139,6 +156,16 @@ class _BackupScreenState extends State<BackupScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _openSafetyCopy(copy);
       });
+    }
+  }
+
+  Future<void> _loadHasData() async {
+    final service = _service;
+    try {
+      final has = await service.phoneHasData();
+      if (mounted) setState(() => _hasData = has);
+    } catch (e) {
+      debugPrint('Backup: $e');
     }
   }
 
@@ -264,7 +291,9 @@ class _BackupScreenState extends State<BackupScreen> {
     // What Replace takes for good, said again at the moment of commitment.
     final lost =
         replaceLossNote(preview, backsUp: context.read<AccountController?>()?.backupEnabled ?? false);
-    final ok = await confirmDialog(
+    // A phone with nothing on it has nothing to warn about: the safety copy
+    // is still saved.
+    final ok = preview.phoneIsEmpty || await confirmDialog(
       context,
       title: mode == RestoreMode.merge
           ? tr('Add the backup to this phone?')
@@ -389,7 +418,11 @@ class _BackupScreenState extends State<BackupScreen> {
       },
       child: GlassScaffold(
         appBar: AppBar(
-          title: Text(_stage == _Stage.preview ? tr('Restore this backup?') : tr('Back up and restore')),
+          title: Text(_stage == _Stage.preview
+              ? tr('Restore this backup?')
+              : _restoreFirst
+                  ? tr(kRestorePrompt)
+                  : tr('Back up and restore')),
           // Nothing leaves while a backup is checked or restored.
           automaticallyImplyLeading: !busy,
         ),
@@ -421,122 +454,154 @@ class _BackupScreenState extends State<BackupScreen> {
         ),
         bottom: _stage == _Stage.preview
             ? _RestoreBar(
-                mode: _mode, error: _restoreError, onRestore: _restore, onAnother: _chooseFile)
+                mode: _mode,
+                choice: !_preview!.phoneIsEmpty,
+                error: _restoreError,
+                onRestore: _restore,
+                onAnother: _chooseFile)
             : null,
       ),
     );
   }
 
+  /// The lifter came to restore, or there is nothing to back up.
+  bool get _restoreFirst => widget.restoreFirst || _hasData == false;
+
   Widget _overview(BuildContext context) {
     final p = context.palette;
     final workouts = context.select<HistoryStore, int>((h) => h.sessions.length);
     final routines = context.select<RoutineStore, int>((r) => r.routines.length);
+    final restoreFirst = _restoreFirst;
+    final empty = _hasData == false;
+    final backUp = GlassPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(tr('Back up'), style: AppType.title(22, color: p.textPrimary)),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            tr('One file with everything on this phone: workouts (Recently deleted too), routines, exercises, goals, settings, favourites, machine photos and progress photos. Save it to Drive or Files, or send it to yourself, then restore it here or on a new phone.'),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          if (empty)
+            Text(tr('Nothing to back up yet'), style: const TextStyle(fontWeight: FontWeight.w600))
+          else
+            _Counts(workouts: workouts, routines: routines),
+          ValueListenableBuilder<DateTime?>(
+            valueListenable: _service.lastBackupAt,
+            builder: (_, at, _) => Text(lastBackupLabel(at) ?? tr('No backup from this phone yet'),
+                style: TextStyle(color: p.textSecondary)),
+          ),
+          if (_backupError != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            InlineError(_backupError!),
+          ],
+          const SizedBox(height: AppSpacing.lg),
+          // The main button only when backing up is what the lifter came
+          // for; the key stays on whichever, for the iPad's share sheet.
+          if (restoreFirst)
+            GlassButton(
+              key: _backupButton,
+              label: tr('Back up to a file'),
+              icon: Icons.save_alt_rounded,
+              expand: true,
+              onPressed: _backingUp || empty ? null : _backUp,
+            )
+          else
+            PrimaryButton(
+              key: _backupButton,
+              label: tr('Back up to a file'),
+              icon: Icons.save_alt_rounded,
+              loading: _backingUp,
+              onPressed: _backingUp || empty ? null : _backUp,
+            ),
+        ],
+      ),
+    );
+    final restore = GlassPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(tr('Restore'), style: AppType.title(22, color: p.textPrimary)),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            tr('Replaces what\'s on this phone with a backup file, or adds what it has that this phone doesn\'t. You see what it holds before anything changes, and a safety copy of what\'s here is saved first.'),
+          ),
+          if (_restoreError != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            InlineError(_restoreError!, key: _restoreErrorKey),
+          ],
+          const SizedBox(height: AppSpacing.lg),
+          if (restoreFirst)
+            PrimaryButton(
+              label: tr('Choose a backup file'),
+              icon: Icons.folder_open_rounded,
+              onPressed: _backingUp ? null : _chooseFile,
+            )
+          else
+            GlassButton(
+              label: tr('Choose a backup file'),
+              icon: Icons.folder_open_rounded,
+              expand: true,
+              onPressed: _backingUp ? null : _chooseFile,
+            ),
+          if (_safetyCopies.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.lg),
+            Text(tr('Safety copies on this phone'),
+                style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 2),
+            Text(tr('Saved before each restore. The newest {0} are kept.', [BackupService.safetyCopiesKept]),
+                style: TextStyle(color: p.textSecondary, fontSize: 13)),
+            Material(
+              type: MaterialType.transparency,
+              child: Column(
+                children: [
+                  for (final f in _safetyCopies)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.history_rounded),
+                      title: Text(_safetyLabel(f)),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: _backingUp ? null : () => _openSafetyCopy(f),
+                    ),
+                ],
+              ),
+            ),
+          ],
+          if (_weeklyCopies.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.lg),
+            Text(tr('Weekly copies on this phone'),
+                style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 2),
+            Text(tr('Made once a week; the newest {0} are kept. They stay on this phone, so they don\'t replace a backup file.', [BackupService.weeklyCopiesKept]),
+                style: TextStyle(color: p.textSecondary, fontSize: 13)),
+            Material(
+              type: MaterialType.transparency,
+              child: Column(
+                children: [
+                  for (final f in _weeklyCopies)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.event_repeat_rounded),
+                      title: Text(_weeklyLabel(f)),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: _backingUp ? null : () => _openSafetyCopy(f),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
     return ListView(
       // A check that outlasts the switch's fade comes back where it was.
       key: const PageStorageKey('backup-overview'),
       padding: const EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.xxl),
       children: [
-        GlassPanel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(tr('Back up'), style: AppType.title(22, color: p.textPrimary)),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                tr('One file with everything on this phone: workouts (Recently deleted too), routines, exercises, goals, settings, favourites, machine photos and progress photos. Save it to Drive or Files, or send it to yourself, then restore it here or on a new phone.'),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              _Counts(workouts: workouts, routines: routines),
-              ValueListenableBuilder<DateTime?>(
-                valueListenable: _service.lastBackupAt,
-                builder: (_, at, _) => Text(lastBackupLabel(at) ?? tr('No backup from this phone yet'),
-                    style: TextStyle(color: p.textSecondary)),
-              ),
-              if (_backupError != null) ...[
-                const SizedBox(height: AppSpacing.md),
-                InlineError(_backupError!),
-              ],
-              const SizedBox(height: AppSpacing.lg),
-              PrimaryButton(
-                key: _backupButton,
-                label: tr('Back up to a file'),
-                icon: Icons.save_alt_rounded,
-                loading: _backingUp,
-                onPressed: _backingUp ? null : _backUp,
-              ),
-            ],
-          ),
-        ),
+        if (restoreFirst) restore else backUp,
         const SizedBox(height: AppSpacing.lg),
-        GlassPanel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(tr('Restore'), style: AppType.title(22, color: p.textPrimary)),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                tr('Replaces what\'s on this phone with a backup file, or adds what it has that this phone doesn\'t. You see what it holds before anything changes, and a safety copy of what\'s here is saved first.'),
-              ),
-              if (_restoreError != null) ...[
-                const SizedBox(height: AppSpacing.md),
-                InlineError(_restoreError!, key: _restoreErrorKey),
-              ],
-              const SizedBox(height: AppSpacing.lg),
-              GlassButton(
-                label: tr('Choose a backup file'),
-                icon: Icons.folder_open_rounded,
-                expand: true,
-                onPressed: _backingUp ? null : _chooseFile,
-              ),
-              if (_safetyCopies.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.lg),
-                Text(tr('Safety copies on this phone'),
-                    style: TextStyle(fontWeight: FontWeight.w600)),
-                const SizedBox(height: 2),
-                Text(tr('Saved before each restore. The newest {0} are kept.', [BackupService.safetyCopiesKept]),
-                    style: TextStyle(color: p.textSecondary, fontSize: 13)),
-                Material(
-                  type: MaterialType.transparency,
-                  child: Column(
-                    children: [
-                      for (final f in _safetyCopies)
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.history_rounded),
-                          title: Text(_safetyLabel(f)),
-                          trailing: const Icon(Icons.chevron_right_rounded),
-                          onTap: _backingUp ? null : () => _openSafetyCopy(f),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-              if (_weeklyCopies.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.lg),
-                Text(tr('Weekly copies on this phone'),
-                    style: TextStyle(fontWeight: FontWeight.w600)),
-                const SizedBox(height: 2),
-                Text(tr('Made once a week; the newest {0} are kept. They stay on this phone, so they don\'t replace a backup file.', [BackupService.weeklyCopiesKept]),
-                    style: TextStyle(color: p.textSecondary, fontSize: 13)),
-                Material(
-                  type: MaterialType.transparency,
-                  child: Column(
-                    children: [
-                      for (final f in _weeklyCopies)
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(Icons.event_repeat_rounded),
-                          title: Text(_weeklyLabel(f)),
-                          trailing: const Icon(Icons.chevron_right_rounded),
-                          onTap: _backingUp ? null : () => _openSafetyCopy(f),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
+        if (restoreFirst) backUp else restore,
       ],
     );
   }
@@ -684,20 +749,30 @@ class _PreviewView extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.cardInset),
-          child: GlassSegmented<RestoreMode>(
-            values: RestoreMode.values,
-            selected: mode,
-            labelOf: (m) => m.label,
-            onChanged: onMode,
+        // On an empty phone both ways end the same, so there is no choice:
+        // Replace (a merge would keep what a fresh phone has written).
+        if (preview.phoneIsEmpty)
+          _Note(
+            icon: Icons.settings_backup_restore_rounded,
+            text: tr('This phone has nothing yet, so it becomes the backup.'),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.cardInset),
+            child: GlassSegmented<RestoreMode>(
+              values: RestoreMode.values,
+              selected: mode,
+              labelOf: (m) => m.label,
+              onChanged: onMode,
+            ),
           ),
-        ),
         // Right under the choice it is about: the control above is the way
         // to keep them.
         if (lost != null)
           _Note(icon: Icons.warning_amber_rounded, color: p.dangerText, text: lost),
-        if (mode == RestoreMode.replace)
+        if (preview.phoneIsEmpty)
+          const SizedBox.shrink()
+        else if (mode == RestoreMode.replace)
           _Note(
             icon: Icons.swap_horiz_rounded,
             text: tr('Replace: this phone\'s workouts, routines, exercises, goals, measurements, settings and photos become the backup\'s. A safety copy of what\'s here now is saved first, so you can go back.'),
@@ -779,8 +854,16 @@ class _Note extends StatelessWidget {
 /// of the preview (as the import's error sits by its button).
 class _RestoreBar extends StatelessWidget {
   const _RestoreBar(
-      {required this.mode, required this.onRestore, required this.onAnother, this.error});
+      {required this.mode,
+      required this.onRestore,
+      required this.onAnother,
+      this.choice = true,
+      this.error});
   final RestoreMode mode;
+
+  /// Whether the preview offers Replace | Merge: the button is then named
+  /// as the choice, as the confirm's is. Without it, it is "Restore".
+  final bool choice;
   final String? error;
   final VoidCallback onRestore;
   final VoidCallback onAnother;
@@ -789,7 +872,7 @@ class _RestoreBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final restore = GlassButton(
-      label: mode == RestoreMode.merge ? tr('Merge') : tr('Restore'),
+      label: choice ? mode.label : tr('Restore'),
       icon: mode == RestoreMode.merge ? Icons.merge_rounded : Icons.settings_backup_restore_rounded,
       color: mode == RestoreMode.merge ? null : p.dangerText,
       expand: true,

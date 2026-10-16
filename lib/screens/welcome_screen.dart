@@ -80,7 +80,7 @@ class WelcomeScreen extends StatelessWidget {
                   ),
                   // A new phone, or the app installed again.
                   TextButton(
-                    onPressed: () => openBackupScreen(context),
+                    onPressed: () => openBackupScreen(context, restoreFirst: true),
                     child: Text(tr(kRestorePrompt), textAlign: TextAlign.center),
                   ),
                 ],

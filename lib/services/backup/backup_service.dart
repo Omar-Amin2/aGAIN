@@ -91,6 +91,10 @@ class BackupPreview {
 
   /// Restoring replaces a workout that is still open on this phone.
   bool get replacesWorkoutInProgress => currentCount('in_progress') > 0;
+
+  /// This phone holds nothing of the lifter's ([BackupService.holdsData]):
+  /// Replace and Merge end the same, and there is nothing to warn about.
+  bool get phoneIsEmpty => !sections.any((s) => BackupService.holdsData(s.current));
 }
 
 /// Restored, but some later step failed. The database (and every section
@@ -295,6 +299,22 @@ class BackupService {
     final at = now ?? clock.now();
     bool old(DateTime? t) => t == null || at.difference(t) >= nudgeAfter;
     return workouts >= nudgeMinWorkouts && old(lastBackupAt.value) && old(nudgeDismissedAt.value);
+  }
+
+  /// Whether [counts] (a section's [BackupSection.currentCounts]) hold
+  /// anything of the lifter's: a figure the restore preview lists, or a
+  /// workout in progress. Settings and Routines tab state don't count: a
+  /// fresh phone writes some at once.
+  static bool holdsData(List<BackupCount> counts) =>
+      counts.any((c) => (c.shown || c.key == 'in_progress') && c.value > 0);
+
+  /// Whether this phone has anything a backup would carry ([holdsData]):
+  /// without it, Back up has nothing to save.
+  Future<bool> phoneHasData() async {
+    for (final s in _sections) {
+      if (holdsData(await s.currentCounts())) return true;
+    }
+    return false;
   }
 
   /// Closes the nudge for [nudgeAfter].
