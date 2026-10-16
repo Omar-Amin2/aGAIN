@@ -250,20 +250,28 @@ void main() {
       expect(sent.first, 'w5');
     });
 
-    test("a workout's time: start to finish, or the length given to a past one", () {
+    test("a workout's time: its start for the length History shows, pauses and time away left out", () {
       final start = DateTime(2026, 10, 12, 18);
       final live = WorkoutSession(
           id: 'a', date: start, durationSeconds: 3000, pausedSeconds: 600, finishedAt: start.add(const Duration(minutes: 70)));
-      expect(HealthWorkout.of(live, title: 'Legs').end, start.add(const Duration(minutes: 70)));
+      expect(HealthWorkout.of(live, title: 'Legs').end, start.add(const Duration(minutes: 50)),
+          reason: 'the 10 minutes paused are not workout time');
+      final overnight = WorkoutSession(
+          id: 'c', date: start, durationSeconds: 3600, pausedSeconds: 13 * 3600, finishedAt: DateTime(2026, 10, 13, 8));
+      expect(HealthWorkout.of(overnight, title: 'Legs').end, start.add(const Duration(hours: 1)),
+          reason: 'finished the next morning: an hour, not 14');
       final past = WorkoutSession(
-          id: 'b', date: start, durationSeconds: 3600, finishedAt: DateTime(2026, 10, 14, 9));
-      expect(HealthWorkout.of(past, title: 'Legs', past: true).end, start.add(const Duration(hours: 1)),
-          reason: 'typed in two days later');
+          id: 'b', date: start, durationSeconds: 3600, pausedSeconds: 2400, finishedAt: DateTime(2026, 10, 14, 9));
+      expect(HealthWorkout.of(past, title: 'Legs').end, start.add(const Duration(hours: 1)),
+          reason: 'typed in two days later, away a while meanwhile: the length given');
+      final instant = WorkoutSession(id: 'd', date: start, durationSeconds: 0, finishedAt: start);
+      expect(HealthWorkout.of(instant, title: 'Legs').end, start.add(const Duration(seconds: HealthWorkout.minSeconds)),
+          reason: 'Health refuses one that ends as it starts');
       expect(HealthWorkout.of(live, title: 'Legs', sets: 12, volumeKg: 4200).toMap(), {
         'id': 'a',
         'title': 'Legs',
         'start': start.millisecondsSinceEpoch,
-        'end': start.add(const Duration(minutes: 70)).millisecondsSinceEpoch,
+        'end': start.add(const Duration(minutes: 50)).millisecondsSinceEpoch,
         'sets': 12,
         'volumeKg': 4200.0,
       });
