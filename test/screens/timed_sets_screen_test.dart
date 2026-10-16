@@ -161,6 +161,17 @@ void main() {
     expect(find.text('LB'), findsOneWidget);
     expect(find.text('220.5'), findsWidgets, reason: '100 kg in pounds');
     expect(s.controller.exercises.single.draftWeight, 100, reason: 'stored in kg, unchanged');
+    // A stray tap on the small header is said, with Undo (F34).
+    expect(find.text('Back Squat now in lb'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(s.app.library.find('seed-back-squat')!.unitOverride, isNull, reason: "Undo: Settings' unit again");
+    expect(find.text('KG'), findsOneWidget);
+    await tester.tap(find.text('KG'));
+    await tester.pumpAndSettle();
+    expect(find.text('LB'), findsOneWidget);
+    ScaffoldMessenger.of(tester.element(find.text('LB'))).removeCurrentSnackBar();
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Options for Back Squat').first);
     await tester.pumpAndSettle();
@@ -168,6 +179,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(s.app.library.find('seed-back-squat')!.unitOverride, isNull, reason: "back to Settings' unit");
     expect(find.text('KG'), findsOneWidget);
+    expect(find.text('Back Squat now in kg'), findsNothing, reason: 'the menu, a choice made on purpose, has no Undo');
   });
 
   testWidgets('the dock has no dotted underline under its values (owner, 12 Oct)', (tester) async {

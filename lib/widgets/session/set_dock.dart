@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../../config/training_limits.dart';
 import '../../models/exercise_tracking.dart';
+import '../../models/experience_level.dart';
 import '../../models/set_entry.dart';
 import '../../services/prefill_policy.dart';
 import '../../state/active_session_controller.dart';
@@ -22,6 +23,7 @@ import '../glass.dart';
 import 'effort_row.dart';
 import 'hold_controls.dart';
 import 'session_actions.dart';
+import 'set_keypad.dart';
 import 'set_labels.dart';
 import 'set_table.dart';
 import '../../l10n/l10n.dart';
@@ -51,7 +53,8 @@ class DockSurface extends StatelessWidget {
             child: Center(
               heightFactor: 1,
               child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: context.contentMaxWidth),
+                // On a tablet, no wider than the keypad over it.
+                constraints: BoxConstraints(maxWidth: math.min(context.contentMaxWidth, kDockMaxWidth)),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: AppSpacing.gutter),
                   child: child,
@@ -81,10 +84,15 @@ class DockSurface extends StatelessWidget {
 /// Log becomes "Finish workout" ([onFinish]) and the steppers step aside:
 /// an extra set is the table's "Add set" (owner, 12 Oct).
 class SetDock extends StatelessWidget {
-  const SetDock({super.key, this.onFinish});
+  const SetDock({super.key, this.onFinish, this.folded = false});
 
   /// The header's Finish; null leaves Log as it is.
   final VoidCallback? onFinish;
+
+  /// Folded under the keypad (F24), whatever [SettingsController.compactDock]
+  /// says, and never saved: the keypad shows the values and has the RPE
+  /// key, and Undo and Log keep their places. Its ⌃ puts the keypad away.
+  final bool folded;
 
   static const finishLabel = 'Finish workout';
 
@@ -99,7 +107,13 @@ class SetDock extends StatelessWidget {
     if (e == null) return const SizedBox.shrink();
     final ex = context.watch<LibraryStore>().find(e.exercise.id) ?? e.exercise;
     final settingsUnit = context.select<SettingsController, WeightUnit>((s) => s.unit);
-    final compact = context.select<SettingsController, bool>((s) => s.compactDock);
+    final saved = context.select<SettingsController, bool>((s) => s.compactDock);
+    final compact = folded || saved;
+    // Finding its weight moves on the Easy / Good / Hard picks alone, so
+    // the effort row stays in a dock folded by hand while it does (F235).
+    final calibrates = context.select<SettingsController, bool>((s) => s.effortScale == EffortScale.simple) &&
+        (e.progression?.calibrating ?? false);
+    final showEffort = !folded && (!saved || calibrates);
     final unit = ex.unitOverride ?? settingsUnit;
     final tracking = ex.tracking;
     final row = c.currentRowOf(e, exercise: ex);
@@ -230,11 +244,15 @@ class SetDock extends StatelessWidget {
 
     final fold = DockFoldButton(
       compact: compact,
-      onPressed: () => context.read<SettingsController>().setCompactDock(!compact),
+      onPressed: () {
+        if (folded) SetKeypad.hide();
+        if (!folded || saved) context.read<SettingsController>().setCompactDock(!saved);
+      },
     );
     // Folded, Log says what it will log: the steppers that showed it are
-    // away (a hold's Log already names its time).
-    final summary = compact && tracking != ExerciseTracking.duration
+    // away (a hold's Log already names its time). Not while the keypad over
+    // it holds digits typed into this row: Log saves those first.
+    final summary = compact && tracking != ExerciseTracking.duration && !SetKeypad.typingInto(e, row)
         ? setSummary(
             SetEntry(
               id: '',
@@ -256,7 +274,7 @@ class SetDock extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!compact) ...[const EffortRow(), const SizedBox(height: 6)],
+          if (showEffort) ...[const EffortRow(), const SizedBox(height: 6)],
           IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -284,9 +302,11 @@ class SetDock extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!compact) ...[
+        if (showEffort) ...[
           const EffortRow(),
-          const SizedBox(height: AppSpacing.xs),
+          SizedBox(height: compact ? 6 : AppSpacing.xs),
+        ],
+        if (!compact) ...[
           Row(
             children: [
               Expanded(child: first),

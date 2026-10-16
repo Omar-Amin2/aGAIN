@@ -410,7 +410,9 @@ class SessionExerciseCard extends StatelessWidget {
               unit: unit,
               tracking: exercise.tracking,
               showWeight: showsWeight(item, rows, exercise),
-              onUnitTap: exercise.tracking.usesWeight ? () => toggleExerciseUnit(context, exercise, settingsUnit) : null,
+              onUnitTap: exercise.tracking.usesWeight
+                  ? () => toggleExerciseUnit(context, exercise, settingsUnit, offerUndo: true)
+                  : null,
               liveTime: (row) => c.holds.isRunning(item, row.key) ? HoldClock(item: item) : null,
               effortScale: scale,
               onSelect: (row) => c.focusRow(item, row, exercise: exercise),
@@ -433,7 +435,7 @@ class SessionExerciseCard extends StatelessWidget {
                   ? plateSummary(c.rowValues(item, current, exercise: exercise).weightKg, unit)
                   : null,
             ),
-            if (barbell) _PlatesDrawing(item: item, current: current, exercise: exercise),
+            if (barbell) _PlatesDrawing(item: item, current: current, exercise: exercise, unit: unit),
           ],
         ),
       ),
@@ -1184,16 +1186,18 @@ class _PlatesToggle extends StatelessWidget {
 /// The loaded bar for the card's current row, when the lifter chose to
 /// see it.
 class _PlatesDrawing extends StatelessWidget {
-  const _PlatesDrawing({required this.item, required this.current, required this.exercise});
+  const _PlatesDrawing({required this.item, required this.current, required this.exercise, required this.unit});
   final SessionExercise item;
   final SetRowKey current;
   final Exercise exercise;
+
+  /// The card's unit, the exercise's own if it has one: the plates line's.
+  final WeightUnit unit;
 
   @override
   Widget build(BuildContext context) {
     final expanded = context.select<SettingsController, bool>((s) => s.platesExpanded);
     if (!expanded) return const SizedBox.shrink();
-    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final c = context.read<ActiveSessionController>();
     return Padding(
       padding: const EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.sm),

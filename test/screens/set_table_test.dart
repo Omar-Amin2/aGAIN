@@ -10,6 +10,7 @@ import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/theme/app_theme.dart';
+import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/barbell.dart';
 import 'package:workout_tracker/widgets/glass.dart';
 import 'package:workout_tracker/widgets/session/exercise_card.dart';
@@ -375,6 +376,15 @@ void main() {
     await tester.pump();
     expect(find.text('20 + 2×25 + 2×15 + 2×1.25'), findsOneWidget);
     expect(s.app.settings.platesExpanded, isTrue);
+  });
+
+  testWidgets("the bar is drawn in the exercise's own unit, as the plates line reads (F35)", (tester) async {
+    final s = await pumpSession(tester); // a kg app
+    await s.app.library.setUnitOverride('seed-back-squat', WeightUnit.lb);
+    await s.app.settings.setPlatesExpanded(true);
+    await tester.pumpAndSettle();
+    expect(find.byType(BarbellLoadout), findsOneWidget);
+    expect(find.textContaining('lb a side on a 45 lb bar'), findsOneWidget, reason: 'lb plates on a 45 lb bar');
   });
 
   testWidgets('Undo in the dock takes back the last set and its rest; Log stays put',
