@@ -4,8 +4,10 @@ import 'package:flutter/widgets.dart';
 
 import '../models/set_type.dart';
 import '../services/live_activity_service.dart';
+import '../services/rest_sounds.dart';
 import '../utils/units.dart';
 import 'active_session_controller.dart';
+import 'log_with_rest.dart' show restAfterComplete;
 import 'rest_store.dart';
 import 'rest_timer_controller.dart';
 import 'settings_controller.dart';
@@ -36,14 +38,16 @@ import '../l10n/l10n.dart';
 ///   which a live Complete set is checked against); −15, +15 and Skip while
 ///   a rest runs. None while the workout is paused (Android's countdown is
 ///   down then too). And what the card says when it follows a tap by itself
-///   ([RestOngoing.setSaved]).
+///   ([RestOngoing.setSaved]), and for a Complete set the rest it starts
+///   ([restAfterComplete]) and that rest's alert, so it is timed and
+///   alerted with the app away, or "All sets done" after the last set.
 /// - Its own words (the status line, the clock's caption, the buttons) in
 ///   the app's language ([WorkoutCardWords]), the exercise by its
 ///   `displayName`, and right to left in Arabic: every word comes from here
 ///   (decisions.md, la-a-card), in the language the app and the Android
 ///   notification use.
 WorkoutCard? workoutCardFor(ActiveSessionController c,
-    {RestTimerController? rest, required WeightUnit unit, WorkoutCardColors? colors}) {
+    {RestTimerController? rest, required WeightUnit unit, WorkoutCardColors? colors, RestAlertSound? alertSound}) {
   if (c.loggedFor != null) return null;
   final done = c.workoutComplete;
   final focus = done ? null : c.focusedExercise;
@@ -96,7 +100,15 @@ WorkoutCard? workoutCardFor(ActiveSessionController c,
       skipTarget = RestActionTarget(sessionId: c.session.id, generation: rest.generationAfterSkip, next: next);
     }
   }
-  final saved = canComplete && target != null ? RestOngoing.setSaved() : null;
+  // What its Complete set starts when the card follows it by itself (the
+  // app away): the next rest from the tap, with its alert in [alertSound]
+  // (null: Settings' alerts off), or "All sets done" after the last set.
+  final after = canComplete && target != null ? restAfterComplete(c) : null;
+  final afterSeconds = after?.seconds;
+  final saved = canComplete && target != null
+      ? ((after?.workoutDone ?? false) ? RestOngoing.workoutDone() : RestOngoing.setSaved())
+      : null;
+  final sound = alertSound?.sound;
   return WorkoutCard(
     sessionId: c.session.id,
     workout: c.title,
@@ -114,7 +126,15 @@ WorkoutCard? workoutCardFor(ActiveSessionController c,
     skipTarget: skipTarget,
     canComplete: canComplete && target != null,
     savedHeadline: saved?.title,
-    savedDetail: saved?.body,
+    savedDetail: afterSeconds == null ? saved?.body : RestOngoing.savedRestingBody,
+    afterSeconds: afterSeconds,
+    afterAlert: afterSeconds == null || sound == null
+        ? null
+        : {
+            'title': tr('Rest over'),
+            'body': tr('Time for your next set.'),
+            'sound': sound.iosFile ?? (sound.plays ? 'default' : ''),
+          },
     colors: colors,
     words: WorkoutCardWords.now(),
     rtl: L10n.isArabic,
@@ -317,10 +337,17 @@ class WorkoutLiveActivity {
     if (c == null || !on) return _service.show(null);
     try {
       final theme = _themeId?.call() ?? _settings?.palette.id;
+      final settings = _settings;
       _service.show(workoutCardFor(c,
           rest: _rest,
-          unit: _settings?.unit ?? WeightUnit.kg,
-          colors: theme == null ? null : WorkoutCardColors.of(theme)));
+          unit: settings?.unit ?? WeightUnit.kg,
+          colors: theme == null ? null : WorkoutCardColors.of(theme),
+          // Settings' alert switch, as the app's own alert follows it.
+          alertSound: settings == null
+              ? RestAlertSound.fallback
+              : settings.restAlerts
+                  ? settings.restAlertSound
+                  : null));
     } catch (e) {
       // The card keeps what it showed; the next change tries again.
       debugPrint('Couldn\'t work out the Live Activity: $e');

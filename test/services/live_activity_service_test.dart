@@ -311,6 +311,8 @@ void main() {
       savedDetail: "It's logged when you open aGAIN, with your next rest.",
       words: const WorkoutCardWords({'resting': 'راحة', 'complete': 'إكمال المجموعة'}),
       rtl: true,
+      afterSeconds: 120,
+      afterAlert: const {'title': 'Rest over', 'body': 'Time for your next set.', 'sound': 'default'},
     ).stateMap();
     expect(map, {
       'headline': 'Bench Press',
@@ -341,6 +343,9 @@ void main() {
       // The card's own words, and right to left for Arabic.
       'words': {'resting': 'راحة', 'complete': 'إكمال المجموعة'},
       'rtl': true,
+      // What its Complete set starts with the app away, and that rest's alert.
+      'afterSeconds': 120,
+      'afterAlert': {'title': 'Rest over', 'body': 'Time for your next set.', 'sound': 'default'},
     });
     expect(RestActionTarget.decode(map['target'] as String)!.endsAt, end);
     final paused = WorkoutCard(

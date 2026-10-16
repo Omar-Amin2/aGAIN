@@ -345,6 +345,43 @@ final class WorkoutCardTests: XCTestCase {
     XCTAssertNil(wordless.following(tap(.complete, on: wordless, at: t0)))
   }
 
+  /// The next rest the app worked out (Dart's `RestAfter`): counted down
+  /// from the tap, with no buttons, and its alert as Dart worded it.
+  func testCompleteSetCountsDownTheNextRestTheAppWorkedOut() throws {
+    let tapped = t0.addingTimeInterval(10)
+    let shown = savedResting(card(restEnd: t0.addingTimeInterval(60)))
+    let saved = try XCTUnwrap(shown.following(tap(.complete, on: shown, at: tapped)))
+    XCTAssertEqual(saved.headline, "Set saved")
+    XCTAssertEqual(saved.restStart, tapped)
+    XCTAssertEqual(saved.restEnd, tapped.addingTimeInterval(120))
+    XCTAssertTrue(saved.isResting)
+    XCTAssertEqual(saved.staleDate, tapped.addingTimeInterval(120), "says Rest over at its end")
+    XCTAssertEqual(saved.buttons(at: tapped, stale: false), [], "no rest of the app's to act on")
+    XCTAssertEqual(WorkoutCardFallback.alertChange(from: shown, to: saved), .move(tapped.addingTimeInterval(120)),
+                   "followAlert posts it anew instead (a Complete set)")
+
+    let content = WorkoutCardFallback.alertContent(try XCTUnwrap(saved.afterAlert))
+    XCTAssertEqual(content.title, "Rest over")
+    XCTAssertEqual(content.body, "Time for your next set.")
+    XCTAssertEqual(content.categoryIdentifier, "", "no Complete set on it")
+    XCTAssertTrue(content.userInfo.isEmpty, "no payload: nothing for a tap on it to act on")
+    XCTAssertNotNil(WorkoutCardFallback.alertContent(["title": "t", "body": "b", "sound": "rest_chime.caf"]).sound)
+    XCTAssertNil(WorkoutCardFallback.alertContent(["title": "t", "body": "b", "sound": ""]).sound, "no sound")
+
+    var none = shown
+    none.afterSeconds = nil
+    XCTAssertNil(try XCTUnwrap(none.following(tap(.complete, on: none, at: tapped))).restEnd, "no rest: the note")
+  }
+
+  /// [state] as Dart sends it when its Complete set starts a 2:00 rest.
+  func savedResting(_ state: State) -> State {
+    var s = state
+    s.afterSeconds = 120
+    s.afterAlert = ["title": "Rest over", "body": "Time for your next set.", "sound": "default"]
+    s.savedDetail = "It's logged when you open aGAIN. Your next set is up when this ends."
+    return s
+  }
+
   func testTheAlertMovesWithTheCardOrGoes() throws {
     let end = t0.addingTimeInterval(60)
     let shown = card(restEnd: end)
@@ -412,6 +449,8 @@ final class WorkoutCardTests: XCTestCase {
       ("resting, no buttons, a long name", longDetail),
       ("rest paused", card(restEnd: nil, pausedLeft: 42, clockPausedAt: t0)),
       ("all sets done", done),
+      // A Complete set followed with the app away: saved, and resting.
+      ("set saved, resting", savedResting(card(restEnd: end)).following(tap(.complete, on: card(restEnd: end), at: t0))!),
       // Arabic glyphs stand taller, and the card is right to left.
       ("Arabic, resting, four buttons, a superset", arabic(card(restEnd: end, group: "سوبرسِت A1"))),
       ("Arabic, rest paused", arabic(card(restEnd: nil, pausedLeft: 42, clockPausedAt: t0))),

@@ -53,6 +53,8 @@ class WorkoutCard {
     this.colors,
     this.words,
     this.rtl = false,
+    this.afterSeconds,
+    this.afterAlert,
   });
 
   /// The theme's colours for the card; null draws the plate yellow.
@@ -65,6 +67,17 @@ class WorkoutCard {
   /// The app is in Arabic: the card is laid out right to left (only the
   /// direction: the system's timers keep Western digits).
   final bool rtl;
+
+  /// The rest a Complete set the card follows by itself starts, from the
+  /// tap (`RestAfter`, worked out by the app); null for none: the card then
+  /// only says the set is kept.
+  final int? afterSeconds;
+
+  /// That rest's rest-over alert, which the card's fallback posts since the
+  /// app isn't there to: its `title`, `body` and `sound` (a bundled file,
+  /// `default` for the phone's, empty for none). Null with Settings' alert
+  /// switch off.
+  final Map<String, String>? afterAlert;
 
   /// The workout this card is for: one card per workout.
   final String sessionId;
@@ -170,6 +183,8 @@ class WorkoutCard {
         ...?colors?.toMap(),
         'words': words?.byKey,
         'rtl': rtl,
+        'afterSeconds': afterSeconds,
+        'afterAlert': afterAlert,
       };
 
   @override
@@ -194,12 +209,14 @@ class WorkoutCard {
       other.savedDetail == savedDetail &&
       other.colors == colors &&
       other.words == words &&
-      other.rtl == rtl;
+      other.rtl == rtl &&
+      other.afterSeconds == afterSeconds &&
+      mapEquals(other.afterAlert, afterAlert);
 
   @override
-  int get hashCode => Object.hash(sessionId, workout, headline, detail, group, restOver, restStart, restEnd,
+  int get hashCode => Object.hashAll([sessionId, workout, headline, detail, group, restOver, restStart, restEnd,
       restPausedLeft, clockStart, clockPausedAt, done, target, skipTarget, canComplete, savedHeadline, savedDetail, colors,
-      words, rtl);
+      words, rtl, afterSeconds, afterAlert?.length]);
 
   @override
   String toString() => 'WorkoutCard($headline · ${detail ?? '-'}${resting ? ' · resting to $restEnd' : ''})';

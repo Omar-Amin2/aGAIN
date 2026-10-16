@@ -186,8 +186,9 @@ class FakeLiveActivities implements LiveActivityGateway {
   /// worked out at the tap's time and only while the card still shows that
   /// rest: ±15 moves the countdown (up to [RestLimits.max] left; −15 down to
   /// zero is a Skip), Skip puts it between rests, Complete set says the set
-  /// is kept. (The Swift side also moves or takes down the pending rest-over
-  /// alert; that is the phone's, outside these tests.)
+  /// is kept and counts down the next rest the app worked out. (The Swift
+  /// side also moves, takes down or posts the rest-over alert; that is the
+  /// phone's, outside these tests.)
   void follow(RestAction tap) {
     final now = tap.at;
     for (final e in cards.entries.toList()) {
@@ -214,11 +215,15 @@ class FakeLiveActivities implements LiveActivityGateway {
           cards[e.key] = _copy(c, rest: false, target: c.skipTarget);
         case RestActionKind.complete:
           if (!c.canComplete || c.savedHeadline == null) continue;
+          // The next rest the app worked out, from the tap, with no buttons.
+          final after = c.afterSeconds;
           cards[e.key] = WorkoutCard(
             sessionId: c.sessionId,
             workout: c.workout,
             headline: c.savedHeadline!,
             detail: c.savedDetail,
+            restStart: after == null ? null : now,
+            restEnd: after == null ? null : now.add(Duration(seconds: after)),
             clockStart: c.clockStart,
             clockPausedAt: c.clockPausedAt,
           );

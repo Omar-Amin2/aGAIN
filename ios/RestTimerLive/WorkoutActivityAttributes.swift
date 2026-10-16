@@ -70,6 +70,14 @@ struct WorkoutActivityAttributes: ActivityAttributes {
     /// direction, never the locale: an Arabic locale would draw the system's
     /// timers in Arabic-Indic digits, and numbers stay Western (P8).
     var rtl: Bool?
+    /// What a Complete set the card follows by itself starts (Dart's
+    /// `RestAfter`, worked out by the app): the next rest's seconds, timed
+    /// from the tap. Nil for none: the card only says the set is kept.
+    var afterSeconds: Double?
+    /// That rest's rest-over alert, posted here since the app isn't there
+    /// to: `title`, `body` and `sound` (a bundled file, `default` for the
+    /// phone's, empty for none). Nil with Settings' alert switch off.
+    var afterAlert: [String: String]?
 
     /// The word Dart sent under `key`, or `english` without it.
     func word(_ key: String, _ english: String) -> String { words?[key] ?? english }

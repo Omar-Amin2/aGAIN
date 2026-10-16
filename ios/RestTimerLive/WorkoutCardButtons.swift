@@ -21,7 +21,8 @@ import UserNotifications
 // time) for Dart to take when it next runs, and the lock screen follows it
 // by itself (`WorkoutCardFallback`): ±15 moves the card's countdown and the
 // pending rest-over alert, Skip puts the card between rests and takes the
-// alert down, Complete set says the set is kept and takes the alert down.
+// alert down, Complete set says the set is kept, takes the alert down and
+// counts down the next rest the app worked out, with that rest's alert.
 // Dart's state wins once it runs again: it replays the kept taps through the
 // same checks, worked out from when they were tapped as here, and updates
 // the card from the workout.
@@ -142,7 +143,8 @@ extension WorkoutActivityAttributes.ContentState {
   ///   tap; −15 down to zero (or past it) is a Skip, as the app's −15 is.
   /// - Skip: between rests, the buttons on `skipTarget` (the generation
   ///   Dart's Skip moves to), so a Complete set tapped next isn't stale.
-  /// - Complete set: "Set saved", with no buttons.
+  /// - Complete set: "Set saved", with no buttons, and the next rest the app
+  ///   worked out (`afterSeconds`) counting down from the tap.
   func following(_ tap: WorkoutCardTap) -> Self? {
     guard let rest = WorkoutCardRest(tap.rest), let shown = WorkoutCardRest(target), shown.sameRest(as: rest)
     else { return nil }
@@ -173,6 +175,11 @@ extension WorkoutActivityAttributes.ContentState {
       state.target = nil
       state.skipTarget = nil
       state.canComplete = false
+      // Timed and alerted with the app away (`WorkoutCardFallback.followAlert`).
+      if let after = afterSeconds, after > 0 {
+        state.restStart = now
+        state.restEnd = now.addingTimeInterval(after)
+      }
       return state
     }
   }
@@ -369,9 +376,10 @@ enum WorkoutCardFallback {
   static let alertId = "1114"
   static let payloadKey = "payload"
 
-  /// A tap the card followed: the rest it was on, and the card before and
-  /// after it.
+  /// A tap the card followed: which, the rest it was on, and the card
+  /// before and after it.
   struct Shown {
+    let action: WorkoutCardAction
     let rest: WorkoutCardRest
     let before: WorkoutActivityAttributes.ContentState
     let after: WorkoutActivityAttributes.ContentState
@@ -394,12 +402,21 @@ enum WorkoutCardFallback {
     let before = card.content.state
     guard let after = before.following(tap) else { return nil }
     await card.update(ActivityContent(state: after, staleDate: after.staleDate))
-    return Shown(rest: rest, before: before, after: after)
+    return Shown(action: tap.action, rest: rest, before: before, after: after)
   }
 
   /// The rest-over alert follows a tap the card followed and Dart didn't
-  /// take.
+  /// take. A Complete set takes the ended rest's alert down and posts the
+  /// next rest's, with the words and sound Dart gave (`afterAlert`): with
+  /// no Complete set on it, since no rest of the app's is there to match.
   static func followAlert(of shown: Shown) async {
+    if shown.action == .complete {
+      await takeAlertDown(of: shown.rest)
+      if shown.after.isResting, let end = shown.after.restEnd, let alert = shown.after.afterAlert {
+        await postAlert(alert, at: end)
+      }
+      return
+    }
     switch alertChange(from: shown.before, to: shown.after) {
     case .move(let end): await moveAlert(of: shown.rest, to: end)
     case .takeDown: await takeAlertDown(of: shown.rest)
@@ -450,6 +467,34 @@ enum WorkoutCardFallback {
       try await center.add(UNNotificationRequest(identifier: alertId, content: content, trigger: trigger))
     } catch {
       NSLog("Rest alert not moved: \(error)")
+    }
+  }
+
+  /// `alert`'s content (Dart's `WorkoutCard.afterAlert`) as a notification:
+  /// the sound named, the phone's for `default`, none when empty.
+  static func alertContent(_ alert: [String: String]) -> UNMutableNotificationContent {
+    let content = UNMutableNotificationContent()
+    content.title = alert["title"] ?? "Rest over"
+    content.body = alert["body"] ?? ""
+    switch alert["sound"] ?? "default" {
+    case "": content.sound = nil
+    case "default": content.sound = .default
+    case let file: content.sound = UNNotificationSound(named: UNNotificationSoundName(file))
+    }
+    // Through a Focus, as Dart's own alert (Runner.entitlements).
+    content.interruptionLevel = .timeSensitive
+    return content
+  }
+
+  /// The next rest's alert (`alertId`, so Dart's own replaces it once it
+  /// runs), at `end`.
+  private static func postAlert(_ alert: [String: String], at end: Date) async {
+    let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, end.timeIntervalSinceNow), repeats: false)
+    do {
+      try await UNUserNotificationCenter.current().add(
+        UNNotificationRequest(identifier: alertId, content: alertContent(alert), trigger: trigger))
+    } catch {
+      NSLog("Next rest's alert not posted: \(error)")
     }
   }
 

@@ -84,10 +84,13 @@ void main() {
         reason: "the dock's words, which a live tap is checked against",
       );
       expect(card.skipTarget, isNull, reason: 'no rest to skip');
+      // What its Complete set starts with the app away: set 1's 1:30, timed
+      // and alerted on the card by itself.
       expect(
-        (card.savedHeadline, card.savedDetail),
-        ('Set saved', "It's logged when you open aGAIN, with your next rest."),
+        (card.savedHeadline, card.savedDetail, card.afterSeconds),
+        ('Set saved', "It's logged when you open aGAIN. Your next set is up when this ends.", 90),
       );
+      expect(card.afterAlert, {'title': 'Rest over', 'body': 'Time for your next set.', 'sound': 'default'});
 
       await tester.tap(find.text('Log set 1'));
       await settle(tester, s.app);
@@ -336,6 +339,8 @@ void main() {
       phone.keep(RestAction(kind: RestActionKind.complete, target: rest, at: tapped, id: 'k1'));
       expect(phone.card!.headline, 'Set saved');
       expect(phone.card!.buttonsAt(clock.now()), isEmpty);
+      expect(phone.card!.restEnd, tapped.add(const Duration(seconds: 90)),
+          reason: "set 2's rest the app worked out, counting down from the tap");
       await tester.pump(const Duration(seconds: 30));
 
       lifecycle(tester, comeBack);
