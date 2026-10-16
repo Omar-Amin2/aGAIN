@@ -6,11 +6,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
+import 'package:workout_tracker/models/experience_level.dart';
+import 'package:workout_tracker/models/feature.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/insights_plus_screen.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/screens/workout_summary_screen.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
+import 'package:workout_tracker/widgets/adaptive.dart';
 
 import '../support/arabic_audit.dart';
 import '../support/harness.dart';
@@ -86,6 +89,30 @@ void main() {
     await look(tester, 'starter plans, Pro on sale');
     nav.pop();
     await tester.pumpAndSettle();
+    expect(report, isEmpty, reason: 'English left on screen in Arabic:\n${lines()}');
+  });
+
+  // The main audit opens Training with nothing custom, so the count line
+  // reads "Everything follows …" and the reset dialog never opens.
+  testWidgets("Training's custom count and its reset dialog show Arabic, for 2 and for 1", (tester) async {
+    final app = await pumpApp(tester, prefs: _arabic);
+    await app.training.setFlag(Feature.formCues, true);
+    await app.settings.setEffortScale(EffortScale.rir);
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    nav.pushNamed(AppRoutes.trainingSettings);
+    await tester.pumpAndSettle();
+    final reset = find.widgetWithText(AdaptiveTextButton, tr('Reset to {0} defaults', [ExperienceLevel.intermediate.label]));
+    for (final count in [2, 1]) {
+      if (count == 1) await app.settings.clearEffortScale();
+      await tester.pumpAndSettle();
+      await look(tester, 'Training, $count custom');
+      await tester.ensureVisible(reset);
+      await tester.tap(reset);
+      await tester.pumpAndSettle();
+      await look(tester, 'the reset dialog, $count custom');
+      await tester.tap(find.text(tr('Cancel')));
+      await tester.pumpAndSettle();
+    }
     expect(report, isEmpty, reason: 'English left on screen in Arabic:\n${lines()}');
   });
 

@@ -400,6 +400,7 @@ void main() {
       expect(app.prefs.containsKey('training.flag.formCues'), isFalse,
           reason: 'back to the preset: the flag follows the level again');
       expect(app.training.overrides, {Feature.restControls: false});
+      expect(find.text('1 custom setting: it stays when you switch level.'), findsOneWidget);
 
       // A rating scale picked here counts as custom too.
       await tester.ensureVisible(segment<EffortScale>('RIR'));

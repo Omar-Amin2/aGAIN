@@ -514,5 +514,9 @@
   "Your goal": "هدفك",
   "kcal": "سعر",
   "{0} g": "{0} جم",
-  "{0} · daily": "{0} · يوميًا"
+  "{0} · daily": "{0} · يوميًا",
+  "Your 1 custom setting goes back to what {0} shows. Routines and history don't change.": "إعدادك المخصص الوحيد يعود إلى ما يعرضه {0}. الروتينات والسجل لا يتغيران.",
+  "Your {0} custom settings go back to what {1} shows. Routines and history don't change.": "إعداداتك المخصصة ({0}) تعود إلى ما يعرضه {1}. الروتينات والسجل لا يتغيران.",
+  "1 custom setting: it stays when you switch level.": "إعداد مخصص واحد: يبقى عند تغيير المستوى.",
+  "{0} custom settings: they stay when you switch level.": "إعدادات مخصصة ({0}): تبقى عند تغيير المستوى."
 }
