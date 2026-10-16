@@ -39,7 +39,9 @@ class HoldClock extends StatelessWidget {
         return Semantics(
           liveRegion: false,
           label: tr('Holding'),
-          value: '${spokenTime(held)} of ${spokenTime(run.targetSeconds)}${run.isPaused ? ', paused' : ''}',
+          value: run.isPaused
+              ? tr('{0} of {1}, paused', [spokenTime(held), spokenTime(run.targetSeconds)])
+              : tr('{0} of {1}', [spokenTime(held), spokenTime(run.targetSeconds)]),
           excludeSemantics: true,
           child: FittedBox(
             fit: BoxFit.scaleDown,

@@ -359,7 +359,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
       if (!mounted) return;
       setState(() => _targets = TargetsLineState.undone);
       if (view != null) {
-        unawaited(SemanticsService.sendAnnouncement(view, tr('Targets back as they were'), TextDirection.ltr));
+        unawaited(SemanticsService.sendAnnouncement(view, tr('Targets back as they were'), Directionality.of(context)));
       }
     } catch (e) {
       debugPrint('Targets of ${routine.id} not put back: $e');

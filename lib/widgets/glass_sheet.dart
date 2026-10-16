@@ -4,6 +4,7 @@ import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/layout.dart';
 import 'glass.dart';
+import '../l10n/l10n.dart';
 
 /// Modal bottom sheet rendered as a glass panel ([GlassSheet]): the
 /// grabber, a close (X) at the top trailing corner, and [builder]'s
@@ -194,7 +195,7 @@ class SheetCloseButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return IconButton(
-      tooltip: label,
+      tooltip: tr('Close'),
       constraints: const BoxConstraints.tightFor(width: target, height: target),
       padding: EdgeInsets.zero,
       onPressed: () => Navigator.maybePop(context),

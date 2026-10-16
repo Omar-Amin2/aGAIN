@@ -134,10 +134,10 @@ class BarbellLoadout extends StatelessWidget {
     final perSide = load.perSide.fold<double>(0, (s, x) => s + x.weight);
     final caption = load.isEmptyBar
         ? tr('Empty bar ({0} {1})', [formatNumber(load.barWeight), unit.label])
-        : tr('{0} {1} a side on a {2} {3} bar{4}', [formatPlateWeight(perSide), unit.label, formatNumber(load.barWeight), unit.label, load.unloadable > 0 ? ', plus ${formatPlateWeight(load.unloadable)} ${unit.label} in micro plates' : '']);
+        : tr('{0} {1} a side on a {2} {3} bar{4}', [formatPlateWeight(perSide), unit.label, formatNumber(load.barWeight), unit.label, load.unloadable > 0 ? tr(', plus {0} {1} in micro plates', [formatPlateWeight(load.unloadable), unit.label]) : '']);
 
     return Semantics(
-      label: 'Barbell: $caption',
+      label: tr('Barbell: {0}', [caption]),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

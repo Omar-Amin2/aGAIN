@@ -44,6 +44,10 @@ enum Side {
 
   String get label => this == Side.left ? tr('Left') : tr('Right');
 
+  /// "left side", as copy names a row's side: whole words, so Arabic can
+  /// say "الجانب الأيسر" rather than a noun after "side".
+  String get sideName => this == Side.left ? tr('left side') : tr('right side');
+
   static Side? fromName(String? name) =>
       name == null ? null : Side.values.firstWhere((s) => s.name == name);
 }

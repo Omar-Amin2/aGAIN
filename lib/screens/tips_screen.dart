@@ -49,10 +49,12 @@ class _TipsBody extends StatelessWidget {
                     children: [
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
-                        child: Icon(tip.icon, size: 22, color: p.accentText),
+                        child: Icon(tip.iconIn(Directionality.of(context)), size: 22, color: p.accentText),
                       ),
                       const SizedBox(width: AppSpacing.md),
-                      Expanded(child: Text(tr(tip.text), style: TextStyle(color: p.textPrimary, fontSize: 15))),
+                      Expanded(
+                          child: Text(tr(tip.textIn(Directionality.of(context))),
+                              style: TextStyle(color: p.textPrimary, fontSize: 15))),
                     ],
                   ),
                 ],

@@ -356,7 +356,7 @@ void main() {
 
     await tester.longPress(find.text('62.5 × 8 @8'));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('Best: 70 × 8 (1 Sep)'), findsOneWidget);
+    expect(find.text('Best: 70 × 8 (Sep 1)'), findsOneWidget);
     s.rest.skip();
   });
 

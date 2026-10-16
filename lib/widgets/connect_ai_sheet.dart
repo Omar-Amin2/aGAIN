@@ -144,7 +144,7 @@ class _ConnectAiSheetState extends State<_ConnectAiSheet> {
                 box(Row(children: [
                   Expanded(
                     child: Semantics(
-                      label: 'Code ${code.code.split('').join(' ')}',
+                      label: tr('Code {0}', [code.code.split('').join(' ')]),
                       excludeSemantics: true,
                       child: Text(code.code, style: AppType.numeral(32, color: p.textPrimary)),
                     ),

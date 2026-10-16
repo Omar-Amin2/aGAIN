@@ -201,7 +201,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     HapticFeedback.heavyImpact();
     final view = View.maybeOf(context);
     if (view != null) {
-      SemanticsService.sendAnnouncement(view, tr('{0}: target time reached', [run.card.exercise.displayName]), TextDirection.ltr);
+      SemanticsService.sendAnnouncement(
+          view, tr('{0}: target time reached', [run.card.exercise.displayName]), Directionality.of(context));
     }
   }
 
@@ -845,7 +846,7 @@ class _DurationButton extends StatelessWidget {
         final s = seconds();
         return Semantics(
           button: true,
-          label: tr('{0}. Duration {1}{2}. {3}', [title, spokenDuration(s), paused ? ', paused' : '', totals]),
+          label: tr('{0}. Duration {1}{2}. {3}', [title, spokenDuration(s), paused ? tr(', paused') : '', totals]),
           onTapHint: tr('Duration and pause'),
           onTap: onTap,
           excludeSemantics: true,

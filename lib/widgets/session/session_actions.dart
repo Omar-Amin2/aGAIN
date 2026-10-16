@@ -52,7 +52,7 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
     if (records.isEmpty) {
       HapticFeedback.lightImpact();
     } else {
-      _celebrate(context, item, records);
+      _celebrate(context, item, records, side: entry.side);
     }
     if (outcome.resumed) _announce(context, tr('Workout resumed'));
   }
@@ -63,11 +63,13 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
 /// A personal record: the heavy haptic, the toast and the announcement
 /// (roadmap P3 item 5, H6). No banner: the toast is an overlay and takes no
 /// room from the set table.
-void _celebrate(BuildContext context, SessionExercise item, List<PrHit> records) {
+void _celebrate(BuildContext context, SessionExercise item, List<PrHit> records, {Side? side}) {
   HapticFeedback.heavyImpact();
   final unit = context.read<SettingsController>().unit;
-  context.read<PrToaster?>()?.show(context, exercise: item.exercise, records: records, unit: unit);
-  _announce(context, tr('Personal record, {0}: {1}', [item.exercise.displayName, spokenRecord(records.first, unit)]));
+  context.read<PrToaster?>()?.show(context, exercise: item.exercise, records: records, unit: unit, side: side);
+  // A single-side set's record names its side, as the toast does.
+  final what = side == null ? item.exercise.displayName : tr('{0}, {1}', [item.exercise.displayName, side.sideName]);
+  _announce(context, tr('Personal record, {0}: {1}', [what, spokenRecord(records.first, unit)]));
 }
 
 void _announce(BuildContext context, String message) {
@@ -153,7 +155,7 @@ void removeSetWithUndo(BuildContext context, SessionExercise item, int setNumber
   if (removed == null) return;
   showUndoSnack(
     messenger,
-    removed.wasLogged ? '$name deleted' : '$name removed',
+    removed.wasLogged ? tr('{0} deleted', [name]) : tr('{0} removed', [name]),
     undo: () async {
       final error = await c.restoreSet(removed);
       if (error != null) _say(messenger, error);
@@ -233,7 +235,7 @@ Future<void> addToSuperset(BuildContext context, SessionExercise item) async {
   HapticFeedback.selectionClick();
   final tag = c.supersetOf(item);
   if (tag == null) return;
-  _announce(context, '${c.membersOf(item).map((x) => x.exercise.displayName).join(' and ')} are ${tag.label}');
+  _announce(context, tr('{0} are {1}', [listAnd([for (final x in c.membersOf(item)) x.exercise.displayName]), tag.label]));
 }
 
 /// The ⋮ menu's "Remove from superset": [item] leaves its group at once

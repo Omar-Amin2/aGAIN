@@ -187,7 +187,8 @@ void _announce(String message) {
   try {
     final dispatcher = WidgetsBinding.instance.platformDispatcher;
     final view = dispatcher.implicitView ?? dispatcher.views.firstOrNull;
-    if (view != null) unawaited(SemanticsService.sendAnnouncement(view, message, TextDirection.ltr));
+    final direction = L10n.isArabic ? TextDirection.rtl : TextDirection.ltr;
+    if (view != null) unawaited(SemanticsService.sendAnnouncement(view, message, direction));
   } catch (e) {
     debugPrint('Couldn\'t announce the end of rest: $e');
   }

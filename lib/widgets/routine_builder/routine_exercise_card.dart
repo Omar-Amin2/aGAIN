@@ -1185,7 +1185,7 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final name = capitalized(row.name);
-    final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
+    final unitName = unit == WeightUnit.kg ? tr('kilograms') : tr('pounds');
     final content = ColoredBox(
       color: SetTable.rowColor(p, logged: false, striped: striped),
       child: Row(
@@ -1210,7 +1210,8 @@ class _Row extends StatelessWidget {
             Expanded(
               child: _button(
                 label: tr('{0} weight', [name]),
-                value: '$weight $unitName${weightCaption == null ? '' : ', $weightCaption of the training max'}',
+                value: '${spokenWeight(weight, unit)}'
+                    '${weightCaption == null ? '' : tr(', {0} of the training max', [weightCaption])}',
                 onTap: onWeightTap ?? table.onWeight,
                 child: _value(context, weight, strong: true, caption: weightCaption),
               ),
@@ -1233,7 +1234,7 @@ class _Row extends StatelessWidget {
       direction: DismissDirection.endToStart,
       background: Container(
         alignment: AlignmentDirectional.centerEnd,
-        padding: const EdgeInsets.only(right: 16),
+        padding: const EdgeInsetsDirectional.only(end: 16),
         color: p.danger.withValues(alpha: 0.3),
         child: Icon(Icons.delete_outline_rounded, color: p.dangerText),
       ),
@@ -1241,7 +1242,7 @@ class _Row extends StatelessWidget {
       child: Semantics(
         container: true,
         customSemanticsActions: {
-          CustomSemanticsAction(label: 'Delete ${row.name}'): () => table.onRemove(row),
+          CustomSemanticsAction(label: tr('Delete {0}', [row.name])): () => table.onRemove(row),
         },
         child: content,
       ),
@@ -1439,7 +1440,7 @@ class _TimedRow extends StatelessWidget {
       direction: DismissDirection.endToStart,
       background: Container(
         alignment: AlignmentDirectional.centerEnd,
-        padding: const EdgeInsets.only(right: 16),
+        padding: const EdgeInsetsDirectional.only(end: 16),
         color: p.danger.withValues(alpha: 0.3),
         child: Icon(Icons.delete_outline_rounded, color: p.dangerText),
       ),
@@ -1447,7 +1448,7 @@ class _TimedRow extends StatelessWidget {
       child: Semantics(
         container: true,
         customSemanticsActions: {
-          CustomSemanticsAction(label: 'Delete ${row.name}'): () => table.onRemove(row),
+          CustomSemanticsAction(label: tr('Delete {0}', [row.name])): () => table.onRemove(row),
         },
         child: content,
       ),

@@ -631,7 +631,10 @@ class _EditSetFormState extends State<_EditSetForm> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              tr('Set {0}{1}', [widget.set.setNumber, widget.set.side == null ? '' : ', ${widget.set.side!.label.toLowerCase()} side']),
+              switch (widget.set.side) {
+                null => tr('Set {0}', [widget.set.setNumber]),
+                final side => tr('{0}, {1}', [tr('Set {0}', [widget.set.setNumber]), side.sideName]),
+              },
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: AppSpacing.lg),

@@ -21,7 +21,7 @@ String setName(SessionExercise item, int setNumber) => item.nameOf(setNumber);
 /// a warm-up keeps its place among the warm-ups ("warm-up 2"), so the rows
 /// of a ramp read apart.
 String spokenSetName(SessionExercise item, int setNumber) => item.typeOf(setNumber) == SetType.warmup
-    ? 'warm-up ${item.slotFor(setNumber).ordinal}'
+    ? tr('warm-up {0}', [item.slotFor(setNumber).ordinal])
     : setName(item, setNumber);
 
 /// [setName] of [row], with its side: "set 2, right side". [spoken] names
@@ -29,7 +29,7 @@ String spokenSetName(SessionExercise item, int setNumber) => item.typeOf(setNumb
 String rowName(SessionExercise item, SetRowKey row, {bool spoken = false}) {
   final name = spoken ? spokenSetName(item, row.setNumber) : setName(item, row.setNumber);
   final side = row.side;
-  return side == null ? name : tr('{0}, {1} side', [name, side.label.toLowerCase()]);
+  return side == null ? name : tr('{0}, {1}', [name, side.sideName]);
 }
 
 /// [text] with its first letter in capitals: "Set 2".
@@ -83,8 +83,8 @@ String formatPreviousSet(SetEntry s, WeightUnit unit,
 String spokenSet(SetEntry s, WeightUnit unit,
     {EffortScale scale = EffortScale.rpe, ExerciseTracking tracking = ExerciseTracking.weightReps}) {
   if (s.actualReps > 0 && tracking == ExerciseTracking.weightReps) {
-    final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
-    return tr('{0} {1} for {2} rep{3}{4}', [unit.format(s.actualWeight, withUnit: false), unitName, s.actualReps, s.actualReps == 1 ? '' : 's', spokenRating(s, scale: scale) ?? '']);
+    final load = spokenWeight(unit.format(s.actualWeight, withUnit: false), unit);
+    return '${tr('{0} for {1}', [load, plural(s.actualReps, 'rep')])}${spokenRating(s, scale: scale) ?? ''}';
   }
   final e = Exercise(id: s.exerciseId, name: '', muscleGroup: '', equipmentType: '', tracking: tracking);
   return '${spokenSetSummary(s, e, unit)}${spokenRating(s, scale: scale) ?? ''}';
@@ -110,7 +110,7 @@ String? spokenRating(SetEntry s, {EffortScale scale = EffortScale.rpe}) {
     return tr(', {0} reps in reserve', [rir == '4+' ? '4 or more' : rir]);
   }
   final effort = s.effort;
-  return effort == null ? null : ', ${effort.label.toLowerCase()}';
+  return effort == null ? null : tr(', {0}', [effort.label.toLowerCase()]);
 }
 
 /// Reps in reserve for [rpe], as the RIR chips name it: 6 or less is "4+".
