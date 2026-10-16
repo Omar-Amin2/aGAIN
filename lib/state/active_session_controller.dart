@@ -2365,16 +2365,51 @@ class ActiveSessionController extends ChangeNotifier {
   /// "Bench Press · Set 3 · 8 × 60 kg" (the focused row and the values it
   /// shows), or "Set 3 · 8 × 60 kg" without [withExercise]. Null when
   /// nothing is left to do.
-  String? nextUpLabel(WeightUnit unit, {bool withExercise = true}) {
+  ///
+  /// A single-side set the lock screen's Complete set logs whole
+  /// ([wholeSetPartner]) is named whole, "Set 3, both sides", with the
+  /// other side's values too when they differ; [perSide] names the side
+  /// the dock is on instead ("Set 3, right"), for the in-app rest bar,
+  /// which shows the dock that logs side by side.
+  String? nextUpLabel(WeightUnit unit, {bool withExercise = true, bool perSide = false}) {
     final f = focusedExercise;
     if (f == null || workoutComplete) return null;
     final ex = exerciseOf(f);
     final row = currentRowOf(f, exercise: ex);
     final values = rowValues(f, row, exercise: ex);
-    final name = f.nameOf(row.setNumber);
-    final side = row.side == null ? '' : '$listComma${row.side!.label.toLowerCase()}';
-    return '${withExercise ? '${f.exercise.displayName} · ' : ''}${name[0].toUpperCase()}${name.substring(1)}$side · '
-        '${draftLabel(values, ex.tracking, ex.unitOverride ?? unit)}';
+    final shownUnit = ex.unitOverride ?? unit;
+    final raw = f.nameOf(row.setNumber);
+    final name = '${raw[0].toUpperCase()}${raw.substring(1)}';
+    final partner = perSide ? null : wholeSetPartner(f, exercise: ex);
+    final set = row.side == null
+        ? name
+        : partner != null
+            ? tr('{0}, both sides', [name])
+            : '$name$listComma${row.side!.label.toLowerCase()}';
+    final label = draftLabel(values, ex.tracking, shownUnit);
+    final other = partner == null ? label : draftLabel(partner.values, ex.tracking, shownUnit);
+    return '${withExercise ? '${f.exercise.displayName} · ' : ''}$set · '
+        '${other == label ? label : '$label$listComma$other'}';
+  }
+
+  /// The other side of [e]'s current set when the lock screen's Complete
+  /// set logs both (`LiveWorkout`; decisions.md, P7: a single-side set is
+  /// both its sides there): the current row has a side, the other side of
+  /// its set isn't logged, and what it would log after it passes
+  /// [logRefusal]. [values] are those: the row's own edit, else the side
+  /// before it, which it copies once that is logged (PrefillPolicy rule
+  /// 8). Null otherwise, so the label never says "both sides" when one is
+  /// logged.
+  ({SetRowKey row, DraftSeed values})? wholeSetPartner(SessionExercise e, {Exercise? exercise}) {
+    final ex = exercise ?? exerciseOf(e);
+    final row = currentRowOf(e, exercise: ex);
+    final side = row.side;
+    if (side == null) return null;
+    final other = (setNumber: row.setNumber, side: side == Side.left ? Side.right : Side.left);
+    if (e.isLogged(other) || e.isLogged(row)) return null;
+    final values = e._edits.containsKey(other) ? rowValues(e, other, exercise: ex) : rowValues(e, row, exercise: ex);
+    if (logRefusal(values, tracking: ex.tracking) != null) return null;
+    return (row: other, values: values);
   }
 
   /// A row's values as the rest bar and the lock screen name them: "8 × 60

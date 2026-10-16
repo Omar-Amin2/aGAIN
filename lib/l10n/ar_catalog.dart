@@ -2426,6 +2426,7 @@ const arCatalog = <String, String>{
   '{0}, Pro': '{0}، Pro',
   '{0}, and you turned on {1} yourself.': '{0}، وفعّلت {1} بنفسك.',
   '{0}, and {1} missed their reps {2} workouts in a row.': '{0}، و{1} لم تحقق تكراراتها {2} تمارين متتالية.',
+  '{0}, both sides': '{0}، الجانبان',
   '{0}, change': '{0}، تغيير',
   '{0}, end position': '{0}، وضع النهاية',
   '{0}, for the last 8 weeks. The outlined bar is this week so far.': '{0}، لآخر 8 أسابيع. العمود المحدد هو هذا الأسبوع حتى الآن.',

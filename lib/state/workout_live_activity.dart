@@ -48,10 +48,21 @@ WorkoutCard? workoutCardFor(ActiveSessionController c,
     final exercise = c.exerciseOf(focus);
     final row = c.currentRowOf(focus, exercise: exercise);
     final values = c.rowValues(focus, row, exercise: exercise);
-    final target = '${values.reps} × ${unit.format(values.weightKg)}';
+    // A single-side set Complete set logs whole is named whole, as the
+    // countdown names it ([ActiveSessionController.nextUpLabel]).
+    final partner = c.wholeSetPartner(focus, exercise: exercise);
+    final shown = '${values.reps} × ${unit.format(values.weightKg)}';
+    final also = partner == null ? shown : '${partner.values.reps} × ${unit.format(partner.values.weightKg)}';
+    final target = also == shown ? shown : '$shown$listComma$also';
+    final SetRowKey whole = (setNumber: row.setNumber, side: null);
     headline = focus.exercise.name;
-    detail = '${_setLabel(focus, row)} · $target';
-    restOver = tr('Time for {0} · {1}', [_setName(focus, row), target]);
+    detail = partner == null
+        ? '${_setLabel(focus, row)} · $target'
+        : '${tr('{0}, both sides', [_setLabel(focus, whole)])} · $target';
+    restOver = tr('Time for {0} · {1}', [
+      partner == null ? _setName(focus, row) : tr('{0}, both sides', [_setName(focus, whole)]),
+      target,
+    ]);
     group = c.supersetOf(focus)?.cardLabel;
   } else if (done) {
     final note = RestOngoing.workoutDone();

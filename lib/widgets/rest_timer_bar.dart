@@ -151,13 +151,14 @@ class _Running extends StatelessWidget {
     final p = context.palette;
     final rest = context.watch<RestTimerController>();
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
-    final next = context.select<ActiveSessionController, String?>((c) => c.nextUpLabel(unit));
+    // Side by side, as the dock below logs it.
+    final next = context.select<ActiveSessionController, String?>((c) => c.nextUpLabel(unit, perSide: true));
     // On screen, the exercise's name only when the next set is another
     // exercise's: the room beside the buttons is short, and the set and its
     // load are what changes between sets of one exercise. A screen reader
     // gets it all.
     final shown = context.select<ActiveSessionController, String?>(
-        (c) => c.nextUpLabel(unit, withExercise: !identical(c.focusedExercise, rest.subject)));
+        (c) => c.nextUpLabel(unit, withExercise: !identical(c.focusedExercise, rest.subject), perSide: true));
     final subject = rest.subject;
     final canKeep = rest.adjusted &&
         _keepable(rest.decision) &&
