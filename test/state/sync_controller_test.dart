@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workout_tracker/db/repositories/body_measurement_repository.dart';
+import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/body_measurement.dart';
 import 'package:workout_tracker/services/cloud/auth_service.dart';
 import 'package:workout_tracker/services/cloud/fake_sync_remote.dart';
@@ -159,6 +160,13 @@ void main() {
       expect(phone.sync.lastOutcome, SyncOutcome.offline);
       expect(phone.sync.pending, 2, reason: 'the workout and its set');
       expect(syncStatusLine(phone.sync), '2 changes waiting, will back up when online');
+      // The line an Arabic lifter checks their data is safe by: no English in it.
+      L10n.apply(AppLanguage.arabic);
+      try {
+        expect(syncStatusLine(phone.sync), 'تغييران بانتظار الرفع، ستُنسخ عند الاتصال بالإنترنت');
+      } finally {
+        L10n.reset();
+      }
       expect(phone.sync.failingSince, isNotNull);
       expect(prefs.getInt(SyncController.kFailingSince), isNotNull);
 
@@ -193,6 +201,24 @@ void main() {
       expect(remote.docs(uid(phone), 'sets'), hasLength(1));
       expect(phone.sync.lastOutcome, SyncOutcome.synced);
     });
+  });
+
+  test('how long ago it backed up, in Arabic with no English word', () async {
+    await L10n.init();
+    final now = DateTime(2026, 10, 6, 18);
+    L10n.apply(AppLanguage.arabic);
+    addTearDown(L10n.reset);
+    expect(backedUpAgo(now.subtract(const Duration(seconds: 20)), now), isNot(matches(RegExp('[A-Za-z]'))));
+    expect(backedUpAgo(now.subtract(const Duration(minutes: 2)), now), 'منذ دقيقتان');
+    expect(backedUpAgo(now.subtract(const Duration(minutes: 5)), now), 'منذ 5 دقائق');
+    expect(backedUpAgo(now.subtract(const Duration(hours: 3)), now), 'منذ 3 ساعات');
+    expect(backedUpAgo(DateTime(2026, 10, 5, 9), now), 'أمس');
+    expect(backedUpAgo(DateTime(2026, 10, 2, 9), now), isNot(matches(RegExp('[A-Za-z]'))));
+    L10n.reset();
+    expect(backedUpAgo(now.subtract(const Duration(minutes: 5)), now), '5 minutes ago');
+    expect(backedUpAgo(now.subtract(const Duration(hours: 1)), now), '1 hour ago');
+    expect(backedUpAgo(DateTime(2026, 10, 5, 9), now), 'yesterday');
+    expect(backedUpAgo(DateTime(2026, 10, 2, 9), now), 'Oct 2');
   });
 
   testWidgets("Home's cloud-off icon: only after a day of failures with changes waiting", (tester) async {

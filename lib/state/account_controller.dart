@@ -788,7 +788,7 @@ class AccountController extends ChangeNotifier {
     AuthErrorCode.network => tr('No connection. Check your internet and try again.'),
     AuthErrorCode.requiresRecentLogin => tr('For your security, confirm it\'s you first.'),
     AuthErrorCode.accountExistsWithDifferentCredential =>
-      tr('{0} already has an account with a password. Sign in with your password and {1} will be linked to it.', [email ?? 'This email', via ?? 'Google']),
+      tr('{0} already has an account with a password. Sign in with your password and {1} will be linked to it.', [email ?? tr('This email'), via ?? tr('Google')]),
     AuthErrorCode.credentialInUse => tr('That Google account is linked to a different account.'),
     AuthErrorCode.userMismatch => tr('That\'s a different account. Use the one you\'re signed in with.'),
     AuthErrorCode.notAllowed => tr('This way of signing in isn\'t available. Try another one.'),

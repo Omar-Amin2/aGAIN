@@ -138,7 +138,7 @@ void main() {
   testWidgets('creating an account waits for the tick; signing in carries the agreement over', (tester) async {
     auth.googleEmail = 'lee@gmail.com';
     final account = await open(tester);
-    expect(find.textContaining('Already backing up on another phone?'), findsOneWidget);
+    expect(find.textContaining('Already have a backup?'), findsOneWidget);
 
     await tester.enterText(field('Email'), 'new@example.com');
     await tester.enterText(field('Password'), 'secret123');
@@ -574,7 +574,8 @@ void main() {
 
   testWidgets('the screen speaks of the backup it runs, never of a later update', (tester) async {
     await open(tester);
-    expect(find.textContaining('keeps your phones in sync'), findsOneWidget);
+    expect(find.textContaining('free cloud backup'), findsOneWidget);
+    expect(find.textContaining('in sync'), findsNothing, reason: 'syncing several phones is Pro');
     expect(find.textContaining('later update'), findsNothing);
 
     auth

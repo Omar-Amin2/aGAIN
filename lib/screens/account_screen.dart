@@ -423,7 +423,8 @@ class _SignedOutViewState extends State<_SignedOutView> {
               if (!widget.reauth) ...[
                 const SizedBox(height: AppSpacing.sm),
                 Text(
-                  tr('Already backing up on another phone? Just sign in: the agreement you gave there carries over.'),
+                  // Neither one phone nor several: true under either sync rule (decisions.md, 12 Oct).
+                  tr('Already have a backup? Just sign in: it comes back to this phone, and the agreement you gave carries over.'),
                   style: TextStyle(color: p.textSecondary, fontSize: 13, height: 1.35),
                 ),
               ],
@@ -653,7 +654,8 @@ class _Intro extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  tr('Your workouts already live on this phone. An account adds a free backup and keeps your phones in sync.'),
+                  // Live sync between several phones is Pro (decisions.md, 12 Oct).
+                  tr('Your workouts already live on this phone. An account adds a free cloud backup, and puts it back on a new phone.'),
                   style: TextStyle(color: p.textSecondary, height: 1.35),
                 ),
               ],
@@ -984,7 +986,6 @@ class _SignedInView extends StatelessWidget {
   Future<void> _openManage(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
     final platform = Theme.of(context).platform;
-    final ios = platform == TargetPlatform.iOS;
     final open =
         context.findAncestorWidgetOfExactType<AccountScreen>()?.openUrl ??
         (u) => launchUrl(u, mode: LaunchMode.externalApplication);
@@ -1009,7 +1010,7 @@ class _SignedInView extends StatelessWidget {
     if (!ok) {
       _snack(
         messenger,
-        tr('Open {0} to manage your subscription.', [ios ? 'the App Store' : 'Google Play']),
+        tr('Open {0} to manage your subscription.', [BillingConfig.storeName(platform)]),
       );
     }
   }
@@ -1865,8 +1866,11 @@ class _SignOutSheetState extends State<_SignOutSheet> {
         ? Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              // Whole sentences: English words passed into one would show in Arabic.
               Text(
-                tr('{0} {1} backed up yet, so the workouts on this phone can\'t be removed until {2}.', [plural(check.pending, 'change'), check.pending == 1 ? "hasn't" : "haven't", check.pending == 1 ? 'it has' : 'they have']),
+                check.pending == 1
+                    ? tr('{0} hasn\'t backed up yet, so the workouts on this phone can\'t be removed until it has.', [plural(1, 'change')])
+                    : tr('{0} haven\'t backed up yet, so the workouts on this phone can\'t be removed until they have.', [plural(check.pending, 'change')]),
                 style: TextStyle(color: p.textSecondary, height: 1.35),
               ),
               Align(

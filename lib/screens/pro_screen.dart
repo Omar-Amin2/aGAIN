@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../config/pricing.dart';
 import '../config/pro_features.dart';
 import '../services/billing/billing.dart';
+import '../services/billing/billing_config.dart';
 import '../services/billing/entitlements.dart';
 import '../services/upsell_policy.dart';
 import '../state/pro_controller.dart';
@@ -76,7 +77,7 @@ class _ProScreenState extends State<ProScreen> {
   }
 
   bool get _ios => Theme.of(context).platform == TargetPlatform.iOS;
-  String get _store => _ios ? tr('the App Store') : tr('Google Play');
+  String get _store => BillingConfig.storeName(Theme.of(context).platform);
 
   Future<void> _openManage() async {
     final pro = context.read<ProController>();
@@ -129,8 +130,9 @@ class _ProScreenState extends State<ProScreen> {
     final text = switch (notice) {
       ProNotice.purchased => tr('Welcome to Pro. Thank you!'),
       ProNotice.restored => tr('Purchases restored.'),
+      // Whole sentences per store: Arabic puts "this" after the noun.
       ProNotice.nothingToRestore =>
-        tr('No purchases found for this {0}.', [_ios ? 'Apple ID' : 'Google account']),
+        _ios ? tr('No purchases found for this Apple ID.') : tr('No purchases found for this Google account.'),
       ProNotice.pending => tr('Payment pending. Pro unlocks when {0} confirms it.', [_store]),
       ProNotice.previewStarted =>
         tr('Pro preview started. It ends on {0}, with nothing to cancel.', [_date(pro.previewEndsAt)]),
@@ -151,7 +153,7 @@ class _ProScreenState extends State<ProScreen> {
           : tr('Purchases need {0} on this phone.', [_store]),
     BillingErrorCode.storeProblem => tr('{0} had a problem. Try again in a moment.', [_store]),
     BillingErrorCode.notAllowed =>
-      tr('This {0} can\'t make purchases.', [_ios ? 'Apple ID' : 'Google account']),
+      _ios ? tr('This Apple ID can\'t make purchases.') : tr('This Google account can\'t make purchases.'),
     BillingErrorCode.alreadyOwned => tr('You already own this. Tap Restore purchases.'),
     BillingErrorCode.productUnavailable => tr('This plan isn\'t available right now.'),
     BillingErrorCode.notConfigured => tr('Purchases aren\'t set up yet. Try again later.'),
