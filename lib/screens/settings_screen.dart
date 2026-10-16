@@ -35,6 +35,7 @@ import '../widgets/health_settings.dart';
 import '../widgets/measurement_sheet.dart';
 import '../widgets/pro_gate.dart';
 import '../widgets/rest_timer_settings.dart';
+import '../widgets/session/workout_settings_sheet.dart' show keepScreenAwakeDetail, keepScreenAwakeTitle;
 import '../widgets/week_start_setting.dart';
 import 'body_screen.dart';
 import 'pro_screen.dart';
@@ -171,6 +172,9 @@ class SettingsGroupScreen extends StatelessWidget {
                 const RestTimerSettings(),
                 SectionLabel(tr('Logging')),
                 const _LoggingCard(),
+                // Also in the workout's own sheet.
+                SectionLabel(tr('During a workout')),
+                const _DuringWorkoutCard(),
               ],
             SettingsGroup.appearance => [const _AppearanceCard(), SectionLabel(tr('Language')), const _LanguageCard()],
             SettingsGroup.body => const [
@@ -364,6 +368,31 @@ class _LoggingCard extends StatelessWidget {
             onChanged: settings.setPrefillFrom,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// "Keep screen awake" (H22), as the Workout settings sheet has it: found
+/// here too, without starting a workout.
+class _DuringWorkoutCard extends StatelessWidget {
+  const _DuringWorkoutCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final settings = context.watch<SettingsController>();
+    return GlassPanel(
+      child: Material(
+        type: MaterialType.transparency,
+        child: SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          activeTrackColor: p.success,
+          title: Text(tr(keepScreenAwakeTitle), style: const TextStyle(fontWeight: FontWeight.w600)),
+          subtitle: Text(tr(keepScreenAwakeDetail), style: context.secondaryText),
+          value: settings.keepScreenAwake,
+          onChanged: settings.setKeepScreenAwake,
+        ),
       ),
     );
   }

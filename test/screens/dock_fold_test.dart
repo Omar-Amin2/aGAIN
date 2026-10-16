@@ -86,6 +86,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(compactDockTitle), findsOneWidget);
     expect(find.text(compactDockDetail), findsOneWidget);
+    // Under "This screen", at the sheet's end.
+    await tester.ensureVisible(find.text(compactDockTitle));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(compactDockTitle));
     await tester.pumpAndSettle();
     expect(s.app.settings.compactDock, isTrue);

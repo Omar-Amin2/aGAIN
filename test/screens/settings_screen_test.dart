@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/history_screen.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
+import 'package:workout_tracker/screens/workout_launcher.dart';
 import 'package:workout_tracker/screens/trends_screen.dart';
 import 'package:workout_tracker/state/training_profile.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
@@ -30,6 +35,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(app.settings.restAlerts, isFalse);
     expect(app.prefs.getBool('settings.restAlerts'), isFalse);
+  });
+
+  testWidgets('Keep screen awake is in Settings › Workout too: off, the next workout lets the screen sleep',
+      (tester) async {
+    final app = await pumpApp(tester);
+    await openSettingsGroup(tester, SettingsGroup.workout);
+    final awake = find.widgetWithText(SwitchListTile, 'Keep screen awake');
+    await revealInSettings(tester, awake);
+    await tester.tap(awake);
+    await tester.pumpAndSettle();
+    expect(app.settings.keepScreenAwake, isFalse);
+    expect(app.prefs.getBool('settings.keepScreenAwake'), isFalse);
+    await leaveSettings(tester);
+
+    await app.routines.save(testRoutine, testRoutineItems);
+    unawaited(startWorkout(tester.element(find.byType(MainShell)), routine: testRoutine));
+    await tester.pumpAndSettle();
+    expect(find.byType(ActiveSessionScreen), findsOneWidget);
+    expect(app.screenAwake.calls, isEmpty, reason: 'never kept on');
   });
 
   testWidgets("'Your name' is saved as it is typed and greets the lifter on Home",
@@ -142,6 +166,8 @@ void main() {
     }
     expect(tester.getSize(find.bySemanticsLabel('Other exercises, 1 minute 30 seconds, change')).height,
         greaterThanOrEqualTo(48));
+    // The page's last row.
+    await revealInSettings(tester, find.text('Keep screen awake'));
     // A RenderFlex overflow would have failed the test by now.
   });
 

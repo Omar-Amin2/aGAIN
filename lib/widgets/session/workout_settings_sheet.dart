@@ -13,14 +13,16 @@ import '../common.dart';
 import '../rest_timer_settings.dart';
 import '../../l10n/l10n.dart';
 
-/// The list's "Workout settings" (H11, Hevy's §2.15 sheet, scoped to ours):
-/// rest alerts (with what the phone allows them, never its prompt), how
-/// sets are rated, what rows pre-fill from, the plates on the bar, the
-/// one-line rest bar (H7's "Compact rest bar"), Rest timer's whole page
-/// (sound, vibration, the lock screen, the times) over the workout, the set
-/// dock folded to its Log row and keeping the screen awake (H22). They are
-/// the app's settings, the same as in Settings, and apply to this workout
-/// at once.
+/// The list's "Workout settings" (H11, Hevy's §2.15 sheet, scoped to ours),
+/// in two parts. First the app's settings, the same as in Settings: how
+/// sets are rated, what rows pre-fill from, rest alerts (with what the
+/// phone allows them, never its prompt), the one-line rest bar (H7's
+/// "Compact rest bar"), Rest timer's whole page (sound, vibration, the lock
+/// screen, the times) over the workout, and keeping the screen awake (H22,
+/// in Settings › Workout too). Then "This screen": the plates on the bar
+/// and the set dock folded to its Log row, how the workout screen was left
+/// (`session.*`, which a backup leaves out), each also switched where it
+/// is. All apply to this workout at once.
 Future<void> showWorkoutSettings(BuildContext context, ActiveSessionController c) => showGlassSheet<void>(
       context,
       builder: (_) => ChangeNotifierProvider.value(value: c, child: const _WorkoutSettings()),
@@ -35,6 +37,11 @@ const compactRestBarDetail = 'The rest as one line: −15, the time, +15, Skip';
 /// ⌄ / ⌃ switches it too.
 const compactDockTitle = 'Compact set controls';
 const compactDockDetail = 'Only Log and Undo at the bottom; ✓ in the table logs too';
+
+/// "Keep screen awake" (`settings.keepScreenAwake`), here and in Settings ›
+/// Workout.
+const keepScreenAwakeTitle = 'Keep screen awake';
+const keepScreenAwakeDetail = 'The screen stays on while a workout is open';
 
 class _WorkoutSettings extends StatelessWidget {
   const _WorkoutSettings();
@@ -104,13 +111,18 @@ class _WorkoutSettings extends StatelessWidget {
               settings.setRestAlerts),
           // Turned on here with notifications never allowed, it says so.
           const RestAlertStatusLine(),
-          toggle(tr('Draw the plates on the bar'), tr('On barbell lifts; off shows them as one line'),
-              settings.platesExpanded, settings.setPlatesExpanded),
           toggle(tr(compactRestBarTitle), tr(compactRestBarDetail), settings.compactRestBar, settings.setCompactRestBar),
           const _RestTimerRow(),
+          toggle(tr(keepScreenAwakeTitle), tr(keepScreenAwakeDetail), settings.keepScreenAwake,
+              settings.setKeepScreenAwake),
+          // Not in Settings: how this screen was left, each switched where
+          // it is too.
+          const SizedBox(height: AppSpacing.lg),
+          heading(tr('This screen'),
+              tr('Remembered on this phone. Tapping the plates, or the arrow beside Log, switches them too.')),
+          toggle(tr('Draw the plates on the bar'), tr('On barbell lifts; off shows them as one line'),
+              settings.platesExpanded, settings.setPlatesExpanded),
           toggle(tr(compactDockTitle), tr(compactDockDetail), settings.compactDock, settings.setCompactDock),
-          toggle(tr('Keep screen awake'), tr('The screen stays on while a workout is open'),
-              settings.keepScreenAwake, settings.setKeepScreenAwake),
           const SizedBox(height: AppSpacing.lg),
           PrimaryButton(label: tr('Done'), onPressed: () => Navigator.pop(context)),
         ],
