@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -27,6 +28,7 @@ import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/common.dart';
+import 'package:workout_tracker/widgets/glass.dart';
 
 import '../support/contrast.dart';
 import '../support/fonts.dart';
@@ -158,6 +160,14 @@ void main() {
       expect(find.descendant(of: row('Workouts'), matching: find.text('1')), findsOneWidget);
       expect(find.descendant(of: row('Workouts'), matching: find.text('0')), findsOneWidget);
       expect(find.descendant(of: row('Routines'), matching: find.text('2')), findsOneWidget);
+      // Measurements travel, so they have a row; counts that mean nothing to
+      // a lifter (preference keys, Routines tab state, image files) don't.
+      expect(find.descendant(of: row('Body measurements'), matching: find.text('1')), findsOneWidget);
+      expect(find.descendant(of: row('Body measurements'), matching: find.text('0')), findsOneWidget);
+      for (final hidden in ['Settings', 'Collapsed or opened sections', 'Progress photo images']) {
+        expect(find.descendant(of: find.byType(GlassPanel), matching: find.text(hidden)), findsNothing,
+            reason: hidden);
+      }
 
       await tester.tap(find.text('Restore'));
       await tester.pumpAndSettle();
@@ -337,7 +347,7 @@ void main() {
       await tester.tap(find.text('Choose a backup file'));
       await _pumpUntil(tester, () => find.byType(InlineError).evaluate().isNotEmpty);
       await tester.pumpAndSettle();
-      expect(find.textContaining('This file isn\'t a aGAIN backup.'), findsOneWidget);
+      expect(find.textContaining('This file isn\'t an aGAIN backup.'), findsOneWidget);
       expect(find.text('Back up and restore'), findsOneWidget, reason: 'still the start page');
       expect(app.history.sessions, hasLength(1));
       expect((await tester.runAsync(app.backup.safetyCopies))!, isEmpty);
@@ -366,6 +376,74 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Back up to a file'), findsOneWidget);
       // A RenderFlex overflow would have failed the test by now.
+    });
+
+    final platforms = TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS});
+    // Straight from the tabs: at 200% Settings' rows are far down its list.
+    Future<void> openFromShell(WidgetTester tester) async {
+      unawaited(openBackupScreen(tester.element(find.byType(MainShell))));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pumpAndSettle();
+    }
+
+    Future<AppHarness> openPreview(WidgetTester tester, {Size size = phoneSize}) async {
+      final app = await pumpApp(tester, size: size, seed: _seedWorkout);
+      final backup = (await tester.runAsync(app.backup.createBackup))!;
+      app.picker.next =
+          PickedDocument(name: 'b.wtbackup', bytes: (await tester.runAsync(backup.file.readAsBytes))!);
+      await openFromShell(tester);
+      // Built only once scrolled near: at 200% it is far down a lazy list.
+      await tester.scrollUntilVisible(find.text('Choose a backup file'), 200,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Choose a backup file'));
+      await _pumpUntil(tester, () => find.text('Restore this backup?').evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      return app;
+    }
+
+    for (final width in [360.0, 320.0]) {
+      testWidgets('at 200% on a ${width.toInt()} dp phone the bar\'s buttons stack, labels whole',
+          (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await openPreview(tester, size: Size(width, 640));
+        // Ellipsis is no RenderFlex overflow: the labels themselves are read.
+        for (final label in ['Another file', 'Restore']) {
+          final text = find.descendant(of: find.byType(GlassButton), matching: find.text(label));
+          expect(tester.renderObject<RenderParagraph>(text).didExceedMaxLines, isFalse, reason: label);
+        }
+      }, variant: platforms);
+    }
+
+    testWidgets('a restore that fails says so above its button, in view', (tester) async {
+      final app = await openPreview(tester);
+      app.backup.addStep('fail', () async => throw StateError('no'), beforeRestore: true);
+      await tester.tap(find.widgetWithText(GlassButton, 'Restore'));
+      await tester.pumpAndSettle();
+      // The dialog's button (a CupertinoAlertDialog's on iOS), over the control.
+      await tester.tap(find.text('Replace').last);
+      await _pumpUntil(tester, () => find.byType(InlineError).evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(find.text('Restore this backup?'), findsOneWidget, reason: 'still the preview');
+      expect(find.byType(InlineError).hitTestable(), findsOneWidget);
+      expect(find.text('Couldn\'t restore the backup. Nothing on this phone was changed.'), findsOneWidget);
+    }, variant: platforms);
+
+    testWidgets('at 200%, a refused file\'s error is scrolled into view', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final app = await pumpApp(tester, size: const Size(360, 640), seed: _seedWorkout);
+      app.picker.next = PickedDocument(name: 'x.csv', bytes: Uint8List.fromList([1, 2, 3]));
+      await openFromShell(tester);
+      // Built only once scrolled near: at 200% it is far down a lazy list.
+      await tester.scrollUntilVisible(find.text('Choose a backup file'), 200,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Choose a backup file'));
+      await _pumpUntil(tester, () => find.byType(InlineError).evaluate().isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(find.byType(InlineError).hitTestable(), findsOneWidget);
     });
   });
 

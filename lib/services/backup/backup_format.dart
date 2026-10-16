@@ -1,6 +1,7 @@
 import 'package:path/path.dart' as p;
 
 import '../../config/app_info.dart';
+import '../../l10n/l10n.dart';
 
 /// The `.wtbackup` file (logging.md §12): a zip holding `manifest.json`
 /// and each section's entries.
@@ -94,7 +95,10 @@ class BackupFormat {
   }
 }
 
-/// Why a file can't be restored. [message] is for the lifter.
+/// Why a file can't be restored. [message] is for the lifter, in the app's
+/// language: a getter, read on the main isolate where the screen shows it
+/// (the archive is read in `Isolate.run`, where the language was never
+/// set), each one literal so the catalog test sees it.
 sealed class BackupException implements Exception {
   const BackupException(this.detail);
 
@@ -112,8 +116,8 @@ class NotABackupException extends BackupException {
   const NotABackupException(super.detail);
 
   @override
-  String get message => 'This file isn\'t a ${AppInfo.name} backup. '
-      'Backups end in ${BackupFormat.extension}.';
+  String get message =>
+      tr('This file isn\'t an {0} backup. Backups end in {1}.', [AppInfo.name, BackupFormat.extension]);
 }
 
 /// One of our backups, but cut short or changed since it was made.
@@ -121,8 +125,7 @@ class BackupDamagedException extends BackupException {
   const BackupDamagedException(super.detail);
 
   @override
-  String get message => 'This backup is damaged, so it can\'t be restored. '
-      'Nothing on this phone was changed. Try another copy of it.';
+  String get message => tr('This backup is damaged, so it can\'t be restored. Nothing on this phone was changed. Try another copy of it.');
 }
 
 /// Made by a newer version of the app than this one.
@@ -130,8 +133,8 @@ class BackupTooNewException extends BackupException {
   const BackupTooNewException(super.detail);
 
   @override
-  String get message => 'This backup was made by a newer version of ${AppInfo.name}. '
-      'Update the app, then restore it.';
+  String get message =>
+      tr('This backup was made by a newer version of {0}. Update the app, then restore it.', [AppInfo.name]);
 }
 
 /// The backup read fine, but its data didn't fit this phone's database
@@ -145,7 +148,11 @@ class BackupRestoreFailedException extends BackupException {
   /// The row's id, when it has one.
   final String? rowId;
 
+  /// The table and row stay in [toString], for logs: a lifter can't act on
+  /// `set_entries (3f2a…)`, in English or Arabic.
   @override
-  String get message => 'The backup couldn\'t be restored: a row of $table'
-      '${rowId == null ? '' : ' ($rowId)'} doesn\'t fit. Nothing on this phone was changed.';
+  String get message => tr('Part of this backup doesn\'t fit this phone\'s data, so it wasn\'t restored. Nothing on this phone was changed.');
+
+  @override
+  String toString() => '$runtimeType: $table${rowId == null ? '' : ' ($rowId)'}: $detail';
 }

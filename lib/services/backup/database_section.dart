@@ -217,14 +217,18 @@ class DatabaseBackupSection implements BackupSection {
               'WHERE finished_at IS NOT NULL AND deleted_at IS NULL')),
       BackupCount('deleted', 'In Recently deleted',
           await count('SELECT COUNT(*) FROM workout_sessions WHERE deleted_at IS NOT NULL')),
+      // Not a row of the preview: its warning says it instead.
       BackupCount('in_progress', 'Workout in progress',
           await count('SELECT COUNT(*) FROM workout_sessions '
-              'WHERE finished_at IS NULL AND deleted_at IS NULL')),
+              'WHERE finished_at IS NULL AND deleted_at IS NULL'),
+          shown: false),
       BackupCount('sets', 'Sets', await count('SELECT COUNT(*) FROM set_entries')),
       BackupCount('routines', 'Routines', await count('SELECT COUNT(*) FROM routines')),
       BackupCount('custom_exercises', 'Custom exercises',
           await count('SELECT COUNT(*) FROM exercises WHERE is_custom = 1')),
       BackupCount('goals', 'Goals', await count('SELECT COUNT(*) FROM goals')),
+      BackupCount('measurements', 'Body measurements',
+          await count('SELECT COUNT(*) FROM body_measurements')),
     ];
   }
 
@@ -238,12 +242,14 @@ class DatabaseBackupSection implements BackupSection {
       BackupCount('deleted', 'In Recently deleted',
           count('workout_sessions', (r) => r['deleted_at'] != null)),
       BackupCount('in_progress', 'Workout in progress',
-          count('workout_sessions', (r) => r['finished_at'] == null && r['deleted_at'] == null)),
+          count('workout_sessions', (r) => r['finished_at'] == null && r['deleted_at'] == null),
+          shown: false),
       BackupCount('sets', 'Sets', count('set_entries')),
       BackupCount('routines', 'Routines', count('routines')),
       BackupCount('custom_exercises', 'Custom exercises',
           count('exercises', (r) => r['is_custom'] == 1)),
       BackupCount('goals', 'Goals', count('goals')),
+      BackupCount('measurements', 'Body measurements', count('body_measurements')),
     ];
   }
 
@@ -273,7 +279,31 @@ class DatabaseBackupSection implements BackupSection {
     };
     _checkLinks(tables, library);
     return PreparedSection(_countRows(tables), () => _restore(tables),
-        merge: () => _merge(tables));
+        merge: () => _merge(tables), removes: await _replaceRemoves(tables));
+  }
+
+  /// What a restore of [tables] takes off this phone for good: finished
+  /// workouts (not in Recently deleted) the backup has under neither their
+  /// id nor their import key (the key a merge matches by, so a Strong import
+  /// both hold under different ids isn't counted), and routines by id.
+  Future<List<BackupCount>> _replaceRemoves(Map<String, List<Map<String, Object?>>> tables) async {
+    String? key(Map<String, Object?> r) =>
+        r['import_key'] == null ? null : '${r['import_source']}\u0000${r['import_key']}';
+    final backup = tables['workout_sessions']!;
+    final ids = {for (final r in backup) r['id']};
+    final keys = {for (final r in backup) ?key(r)};
+    final workouts = await _db.query('workout_sessions',
+        columns: ['id', 'import_source', 'import_key'],
+        where: 'finished_at IS NOT NULL AND deleted_at IS NULL');
+    final routines = {for (final r in tables['routines']!) r['id']};
+    return [
+      BackupCount('workouts', 'Workouts',
+          workouts.where((r) => !ids.contains(r['id']) && !keys.contains(key(r))).length),
+      BackupCount('routines', 'Routines', [
+        for (final r in await _db.query('routines', columns: ['id']))
+          if (!routines.contains(r['id'])) r,
+      ].length),
+    ];
   }
 
   /// The backup's rows by table, every value checked against the registry:

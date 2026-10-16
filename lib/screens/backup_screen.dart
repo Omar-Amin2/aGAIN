@@ -110,6 +110,11 @@ class _BackupScreenState extends State<BackupScreen> {
   List<File> _weeklyCopies = const [];
   final _backupButton = GlobalKey();
 
+  /// The overview's error, scrolled to once shown: a file can be refused
+  /// with the list scrolled anywhere (at 200% "Choose a backup file" sits
+  /// far down), or as the screen opens on a file from another app.
+  final _restoreErrorKey = GlobalKey();
+
   BackupService get _service => context.read<BackupService>();
 
   @override
@@ -153,12 +158,11 @@ class _BackupScreenState extends State<BackupScreen> {
       final box = _backupButton.currentContext?.findRenderObject() as RenderBox?;
       final origin = box == null || !box.hasSize ? null : box.localToGlobal(Offset.zero) & box.size;
       final outcome = await sharer.shareFile(backup.file,
-          mimeType: BackupFormat.mimeType, subject: '${AppInfo.name} backup', origin: origin);
+          mimeType: BackupFormat.mimeType, subject: tr('{0} backup', [AppInfo.name]), origin: origin);
       // A closed sheet saved nothing: no date, no "Backed up".
       if (outcome == ShareOutcome.dismissed) return;
       await _service.markBackedUp(backup);
-      final what = '${plural(backup.count('workouts'), 'workout')} '
-          'and ${plural(backup.count('routines'), 'routine')}';
+      final what = listAnd([plural(backup.count('workouts'), 'workout'), plural(backup.count('routines'), 'routine')]);
       messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(
@@ -174,6 +178,22 @@ class _BackupScreenState extends State<BackupScreen> {
     }
   }
 
+  /// Shows [error] where the lifter is: in the preview's bar, or in the
+  /// overview's Restore card, scrolled into view.
+  void _showRestoreError(String error, {_Stage? stage}) {
+    setState(() {
+      _restoreError = error;
+      if (stage != null) _stage = stage;
+    });
+    if (_stage != _Stage.overview) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final at = _restoreErrorKey.currentContext;
+      if (at != null && at.mounted) {
+        Scrollable.ensureVisible(at, alignment: 0.3, duration: const Duration(milliseconds: 200));
+      }
+    });
+  }
+
   Future<void> _chooseFile() async {
     final picker = context.read<DocumentPicker>();
     setState(() => _restoreError = null);
@@ -182,7 +202,7 @@ class _BackupScreenState extends State<BackupScreen> {
       picked = await picker.pickDocument();
     } catch (e) {
       debugPrint('Backup picker: $e');
-      if (mounted) setState(() => _restoreError = tr('Couldn\'t open that file. Try again.'));
+      if (mounted) _showRestoreError(tr('Couldn\'t open that file. Try again.'));
       return;
     }
     if (picked == null || !mounted) return;
@@ -195,12 +215,15 @@ class _BackupScreenState extends State<BackupScreen> {
       await _inspect(await file.readAsBytes(), p.basename(file.path));
     } on FileSystemException catch (e) {
       debugPrint('Safety copy: $e');
-      if (mounted) setState(() => _restoreError = tr('Couldn\'t open that safety copy.'));
+      if (mounted) _showRestoreError(tr('Couldn\'t open that safety copy.'));
     }
   }
 
   Future<void> _inspect(Uint8List bytes, String name) async {
-    setState(() => _stage = _Stage.checking);
+    setState(() {
+      _stage = _Stage.checking;
+      _restoreError = null;
+    });
     try {
       final preview = await _service.inspect(bytes, fileName: name);
       if (!mounted) return;
@@ -211,19 +234,12 @@ class _BackupScreenState extends State<BackupScreen> {
       });
     } on BackupException catch (e) {
       debugPrint('Backup rejected: $e');
-      if (mounted) {
-        setState(() {
-          _stage = _Stage.overview;
-          _restoreError = e.message;
-        });
-      }
+      if (mounted) _showRestoreError(e.message, stage: _Stage.overview);
     } catch (e) {
       debugPrint('Backup check failed: $e');
       if (mounted) {
-        setState(() {
-          _stage = _Stage.overview;
-          _restoreError = tr('Couldn\'t read that file. Nothing on this phone was changed.');
-        });
+        _showRestoreError(tr('Couldn\'t read that file. Nothing on this phone was changed.'),
+            stage: _Stage.overview);
       }
     }
   }
@@ -237,8 +253,8 @@ class _BackupScreenState extends State<BackupScreen> {
           ? tr('Add the backup to this phone?')
           : tr('Replace this phone\'s data?'),
       message: mode == RestoreMode.merge
-          ? tr('The backup\'s workouts, routines, exercises and goals that this phone doesn\'t have are added; what\'s here stays as it is. A safety copy is saved first.')
-          : tr('Workouts, routines, exercises, goals, settings and photos on this phone are replaced by the backup\'s. A safety copy of what\'s here now is saved first.'),
+          ? tr('The backup\'s workouts, routines, exercises, goals and measurements that this phone doesn\'t have are added; what\'s here stays as it is. A safety copy is saved first.')
+          : tr('Workouts, routines, exercises, goals, measurements, settings and photos on this phone are replaced by the backup\'s. A safety copy of what\'s here now is saved first.'),
       confirmLabel: mode.label,
       destructive: mode == RestoreMode.replace,
     );
@@ -273,7 +289,7 @@ class _BackupScreenState extends State<BackupScreen> {
         await _service.restore(preview);
       }
     } on RestoreIncompleteException catch (e) {
-      incomplete = tr('Your workouts and routines were restored, but not everything else ({0}). Restore the backup again to finish.', [e.failedSteps.join(listComma)]);
+      incomplete = tr('Your workouts and routines were restored, but not everything else ({0}). Restore the backup again to finish.', [e.failedSteps.map(tr).join(listComma)]);
     } catch (e) {
       debugPrint('Restore failed: $e');
       if (mounted) {
@@ -346,9 +362,12 @@ class _BackupScreenState extends State<BackupScreen> {
                     _Stage.checking => _Busy(label: tr('Checking the backup…')),
                     _Stage.preview => _PreviewView(
                         preview: _preview!,
-                        error: _restoreError,
                         mode: _mode,
-                        onMode: (m) => setState(() => _mode = m),
+                        // A failed restore's error was about the other way.
+                        onMode: (m) => setState(() {
+                          _mode = m;
+                          _restoreError = null;
+                        }),
                       ),
                     _Stage.restoring => _Busy(label: tr('Restoring…')),
                   },
@@ -358,7 +377,8 @@ class _BackupScreenState extends State<BackupScreen> {
           ],
         ),
         bottom: _stage == _Stage.preview
-            ? _RestoreBar(mode: _mode, onRestore: _restore, onAnother: _chooseFile)
+            ? _RestoreBar(
+                mode: _mode, error: _restoreError, onRestore: _restore, onAnother: _chooseFile)
             : null,
       ),
     );
@@ -369,6 +389,8 @@ class _BackupScreenState extends State<BackupScreen> {
     final workouts = context.select<HistoryStore, int>((h) => h.sessions.length);
     final routines = context.select<RoutineStore, int>((r) => r.routines.length);
     return ListView(
+      // A check that outlasts the switch's fade comes back where it was.
+      key: const PageStorageKey('backup-overview'),
       padding: const EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.xxl),
       children: [
         GlassPanel(
@@ -414,7 +436,7 @@ class _BackupScreenState extends State<BackupScreen> {
               ),
               if (_restoreError != null) ...[
                 const SizedBox(height: AppSpacing.md),
-                InlineError(_restoreError!),
+                InlineError(_restoreError!, key: _restoreErrorKey),
               ],
               const SizedBox(height: AppSpacing.lg),
               GlassButton(
@@ -542,22 +564,21 @@ class _PreviewView extends StatelessWidget {
     required this.preview,
     required this.mode,
     required this.onMode,
-    this.error,
   });
 
   final BackupPreview preview;
-  final String? error;
   final RestoreMode mode;
   final ValueChanged<RestoreMode> onMode;
 
-  /// Rows of the comparison, the in-progress count left for the warning.
+  /// Rows of the comparison: the counts a lifter weighs up (the in-progress
+  /// one is left for the warning, settings and Routines tab state out).
   List<(String, int, int)> _rows() {
     final rows = <(String, int, int)>[];
     for (final s in preview.sections) {
       for (final c in s.backup) {
-        if (c.key == 'in_progress') continue;
+        if (!c.shown) continue;
         final current = s.current.where((x) => x.key == c.key).fold(0, (n, x) => n + x.value);
-        rows.add((c.label, c.value, current));
+        rows.add((tr(c.label), c.value, current));
       }
     }
     return rows;
@@ -628,12 +649,12 @@ class _PreviewView extends StatelessWidget {
         if (mode == RestoreMode.replace)
           _Note(
             icon: Icons.swap_horiz_rounded,
-            text: tr('Replace: this phone\'s workouts, routines, exercises, goals, settings and photos become the backup\'s. A safety copy of what\'s here now is saved first, so you can go back.'),
+            text: tr('Replace: this phone\'s workouts, routines, exercises, goals, measurements, settings and photos become the backup\'s. A safety copy of what\'s here now is saved first, so you can go back.'),
           )
         else
           _Note(
             icon: Icons.merge_rounded,
-            text: tr('Merge: the backup\'s workouts, routines, exercises, goals and photos that this phone doesn\'t have are added. Everything here stays as it is, your settings included. A safety copy is saved first.'),
+            text: tr('Merge: the backup\'s workouts, routines, exercises, goals, measurements and photos that this phone doesn\'t have are added. Everything here stays as it is, your settings included. A safety copy is saved first.'),
           ),
         if (preview.replacesWorkoutInProgress && mode == RestoreMode.replace)
           _Note(
@@ -644,17 +665,14 @@ class _PreviewView extends StatelessWidget {
         if (preview.kept.isNotEmpty)
           _Note(
             icon: Icons.info_outline_rounded,
-            text: tr('Not in this backup, so this phone keeps its own: {0}.', [preview.kept.join(listComma)]),
+            text: tr('Not in this backup, so this phone keeps its own: {0}.', [preview.kept.map(tr).join(listComma)]),
           ),
+        // Their ids are a newer build's, with no name this one can show.
         if (preview.skipped.isNotEmpty)
           _Note(
             icon: Icons.info_outline_rounded,
-            text: tr('Made with a newer version of the app, so left out: {0}.', [preview.skipped.join(listComma)]),
+            text: tr('Some data made by a newer version of the app was left out.'),
           ),
-        if (error != null) ...[
-          const SizedBox(height: AppSpacing.md),
-          InlineError(error!),
-        ],
       ],
     );
   }
@@ -684,35 +702,53 @@ class _Note extends StatelessWidget {
   }
 }
 
+/// Restore (or Merge) and Another file, with a failed restore's [error]
+/// above them: next to the button that failed, never off-screen at the end
+/// of the preview (as the import's error sits by its button).
 class _RestoreBar extends StatelessWidget {
-  const _RestoreBar({required this.mode, required this.onRestore, required this.onAnother});
+  const _RestoreBar(
+      {required this.mode, required this.onRestore, required this.onAnother, this.error});
   final RestoreMode mode;
+  final String? error;
   final VoidCallback onRestore;
   final VoidCallback onAnother;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final restore = GlassButton(
+      label: mode == RestoreMode.merge ? tr('Merge') : tr('Restore'),
+      icon: mode == RestoreMode.merge ? Icons.merge_rounded : Icons.settings_backup_restore_rounded,
+      color: mode == RestoreMode.merge ? null : p.dangerText,
+      expand: true,
+      onPressed: onRestore,
+    );
+    final another = GlassButton(label: tr('Another file'), expand: true, onPressed: onAnother);
     return Padding(
       padding:
           const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.md),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: GlassButton(label: tr('Another file'), expand: true, onPressed: onAnother),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: GlassButton(
-              label: mode == RestoreMode.merge ? tr('Merge') : tr('Restore'),
-              icon: mode == RestoreMode.merge
-                  ? Icons.merge_rounded
-                  : Icons.settings_backup_restore_rounded,
-              color: mode == RestoreMode.merge ? null : p.dangerText,
-              expand: true,
-              onPressed: onRestore,
+          if (error != null) ...[
+            InlineError(error!),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          // Large text: two half-width buttons cut their labels short, so
+          // they stack, the one that restores first.
+          if (isLargeText(context)) ...[
+            restore,
+            const SizedBox(height: AppSpacing.sm),
+            another,
+          ] else
+            Row(
+              children: [
+                Expanded(child: another),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(child: restore),
+              ],
             ),
-          ),
         ],
       ),
     );

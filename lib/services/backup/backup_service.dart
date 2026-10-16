@@ -70,7 +70,8 @@ class BackupPreview {
   final List<String> skipped;
 
   /// This app's sections that the backup doesn't have: the phone keeps its
-  /// own (labels).
+  /// own (English labels, shown through `tr`). Those whose counts the
+  /// preview doesn't list are left out.
   final List<String> kept;
 
   final List<PreparedSection> _prepared;
@@ -378,7 +379,9 @@ class BackupService {
       final info = listed[s.id];
       if (info == null) {
         if (s.isRequired) throw BackupDamagedException('no ${s.id} section');
-        kept.add(s.label);
+        // Named only when the preview would list what it holds: an older
+        // backup needn't say the phone keeps its Routines tab state.
+        if ((await s.currentCounts()).any((c) => c.shown)) kept.add(s.label);
         continue;
       }
       final version = info is Map<String, Object?> ? info['version'] : null;

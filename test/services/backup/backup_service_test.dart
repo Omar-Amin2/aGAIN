@@ -320,6 +320,9 @@ void main() {
       expect(preview.backupCount('deleted'), 1);
       expect(preview.backupCount('custom_exercises'), 1);
       expect(preview.currentCount('custom_exercises'), 2);
+      // Restored, so counted: the preview has a row for them.
+      expect(preview.backupCount('measurements'), 2);
+      expect(preview.currentCount('measurements'), 2);
       expect(preview.skipped, isEmpty);
       expect(preview.kept, isEmpty);
       final tombstones = await phone.db.query('sync_tombstones', orderBy: 'entity, entity_id');
@@ -485,6 +488,7 @@ void main() {
       expect(result.count('deleted'), 1, reason: "'binned'");
       expect(result.count('routines'), 1, reason: "'r2'; 'r' was here");
       expect(result.count('custom_exercises'), 1);
+      expect(result.count('measurements'), 2);
 
       // The phone's workout 's' and routine 'r' are as they were, with
       // their own sets and items.

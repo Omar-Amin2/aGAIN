@@ -2,15 +2,20 @@
 // first launch, the workout summary, Pro's screens once Pro is on sale, the
 // exercise library and a library exercise's page (owner, 13 Oct: "check the
 // rest of the app as well").
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
+import 'package:workout_tracker/screens/backup_screen.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/insights_plus_screen.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/screens/workout_summary_screen.dart';
+import 'package:workout_tracker/services/document_picker.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
+import 'package:workout_tracker/widgets/common.dart';
 
 import '../support/arabic_audit.dart';
 import '../support/harness.dart';
@@ -105,6 +110,39 @@ void main() {
       nav.pop();
       await tester.pumpAndSettle();
     }
+    expect(report, isEmpty, reason: 'English left on screen in Arabic:\n${lines()}');
+  });
+
+  testWidgets('back up and restore: a refused file and a backup\'s preview show Arabic', (tester) async {
+    final app = await pumpApp(tester, librarySeed: bundledLibrary, prefs: _arabic);
+    final routines = await savePushPullLegs(app);
+    await logFinished(app, routines.first, ago: const Duration(days: 1));
+    final backup = (await tester.runAsync(app.backup.createBackup))!;
+    final bytes = (await tester.runAsync(backup.file.readAsBytes))!;
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    nav.push(MaterialPageRoute<void>(builder: (_) => const BackupScreen()));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pumpAndSettle();
+    await look(tester, 'back up and restore');
+
+    Future<void> choose(PickedDocument file, Finder until) async {
+      app.picker.next = file;
+      await tester.ensureVisible(find.text(tr('Choose a backup file')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(tr('Choose a backup file')));
+      for (var i = 0; i < 300 && until.evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await tester.pumpAndSettle();
+    }
+
+    // The file names are the lifter's: made of words kept in Arabic.
+    await choose(PickedDocument(name: 'aGAIN.csv', bytes: Uint8List.fromList([1, 2, 3])),
+        find.byType(InlineError));
+    await look(tester, 'a refused file');
+    await choose(PickedDocument(name: 'aGAIN.wtbackup', bytes: bytes), find.text(tr('Restore this backup?')));
+    await look(tester, 'the restore preview');
     expect(report, isEmpty, reason: 'English left on screen in Arabic:\n${lines()}');
   });
 }
