@@ -38,8 +38,10 @@ Future<void> openBodyScreen(BuildContext context, {MeasurementKind? kind}) =>
 /// entry logged with a progress photo shows a photo button that opens it.
 /// "Log measurement" adds one (the floating button on Android, the bar's +
 /// on iOS). Values show in Settings' unit, kg or lb and cm or in, and are
-/// stored metric (§16.4). Above it all, the nutrition targets' card
-/// ([NutritionTargetsCard]), which follows the latest weigh-in.
+/// stored metric (§16.4). Under the chips, before the history, the
+/// nutrition targets ([NutritionTargetsCard]), which follow the latest
+/// weigh-in: below the chart most visits are for, and one short row while
+/// they aren't set up.
 class BodyScreen extends StatefulWidget {
   const BodyScreen({super.key, this.initialKind = MeasurementKind.weight});
 
@@ -138,8 +140,6 @@ class _BodyScreenState extends State<BodyScreen> {
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, 0),
           sliver: SliverList.list(children: [
-            const NutritionTargetsCard(),
-            const SizedBox(height: AppSpacing.md),
             _ChartCard(
               kind: _kind,
               history: history,
@@ -161,6 +161,8 @@ class _BodyScreenState extends State<BodyScreen> {
                 ],
               ),
             ),
+            const SizedBox(height: AppSpacing.md),
+            const NutritionTargetsCard(),
             if (history.isNotEmpty) SectionLabel(tr('{0} history', [_kind.label])),
           ]),
         ),

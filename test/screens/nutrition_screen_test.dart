@@ -38,7 +38,10 @@ void main() {
     await app.body.add(kind: MeasurementKind.weight, value: 80, measuredAt: DateTime(2026, 1, 1));
     unawaited(_nav(tester).pushNamed(AppRoutes.body));
     await tester.pumpAndSettle();
-    expect(find.text('Daily calories and macros from your measurements.'), findsOneWidget);
+    expect(find.descendant(of: find.byType(NutritionTargetsCard), matching: find.text('Not set up')), findsOneWidget);
+    // Under the chart and its chips, not over them.
+    expect(tester.getTopLeft(find.byType(NutritionTargetsCard)).dy,
+        greaterThan(tester.getBottomLeft(find.widgetWithText(ChoiceChip, 'Body weight')).dy));
 
     await _tap(tester, find.byType(NutritionTargetsCard));
     expect(find.byType(NutritionScreen), findsOneWidget);

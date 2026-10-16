@@ -391,8 +391,8 @@ void main() {
       final m = app.body.measurements.single;
       expect(app.progressPhotos.photoForMeasurement(m.id)!.id, photoId);
       final open = find.descendant(of: _row(m.id), matching: find.byTooltip('Open the progress photo'));
-      // The saved snackbar goes first: with the nutrition card above the
-      // chart, the row sits where it shows.
+      // The saved snackbar goes first: with the nutrition row above the
+      // history, the row sits where it shows.
       ScaffoldMessenger.of(tester.element(find.byType(BodyScreen))).removeCurrentSnackBar();
       await tester.pumpAndSettle();
       await _tap(tester, open);

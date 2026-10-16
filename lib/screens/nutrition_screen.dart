@@ -636,9 +636,10 @@ class _Macro extends StatelessWidget {
   }
 }
 
-/// Measures' and Settings' card: the targets, or a line offering them.
-/// Opens [NutritionScreen]. Height is read from the body profile each time
-/// the card is built.
+/// Measures' card (Settings has its own row): the targets, or, until they
+/// are set up, a one-line row offering them, so a lifter who doesn't track
+/// food isn't given a card over their history. Opens [NutritionScreen].
+/// Height is read from the body profile each time the card is built.
 class NutritionTargetsCard extends StatefulWidget {
   const NutritionTargetsCard({super.key});
 
@@ -670,6 +671,35 @@ class _NutritionTargetsCardState extends State<NutritionTargetsCard> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final nutrition = context.watch<NutritionProfile>();
+    final chevron = ExcludeSemantics(child: Icon(Icons.chevron_right_rounded, color: p.textSecondary));
+    if (!nutrition.isSetUp) {
+      // Never set up, or turned off: Settings' row, in a slim panel.
+      return Semantics(
+        button: true,
+        child: GlassPanel(
+          onTap: _open,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.cardInset, vertical: AppSpacing.xs),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(tr('Nutrition targets'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                      Text(tr('Not set up'), style: context.secondaryText),
+                    ],
+                  ),
+                ),
+                chevron,
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final body = context.watch<BodyStore>();
     final targets = nutrition.targetsFor(
       heightCm: _heightCm,
@@ -689,16 +719,11 @@ class _NutritionTargetsCardState extends State<NutritionTargetsCard> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(tr('Nutrition targets'), style: const TextStyle(fontWeight: FontWeight.w600)),
-                        Text(
-                          nutrition.isSetUp
-                              ? tr('Add your height and weight to see your targets.')
-                              : tr('Daily calories and macros from your measurements.'),
-                          style: context.secondaryText,
-                        ),
+                        Text(tr('Add your height and weight to see your targets.'), style: context.secondaryText),
                       ],
                     ),
             ),
-            ExcludeSemantics(child: Icon(Icons.chevron_right_rounded, color: p.textSecondary)),
+            chevron,
           ],
         ),
       ),
