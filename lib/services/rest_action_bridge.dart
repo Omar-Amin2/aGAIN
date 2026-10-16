@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:isolate';
 import 'dart:ui';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -285,11 +286,18 @@ Future<RestDelivery> deliverRestAction(
 ///   on a countdown not posted again yet; the stored rest notes the tap
 ///   ([RestSnapshot.taps]), so the replay, finding it taken, doesn't add it
 ///   again.
-/// - Complete set takes the alarm of the rest it ends down and swaps the
-///   countdown for a note that the set is kept: the next rest's length
-///   needs the workout, which only the app reads. Nothing for a rest whose
-///   next set can't be logged yet ([RestSnapshot.completable]): the replay
-///   would log nothing.
+/// - Complete set takes the alarm of the rest it ends down and says the
+///   set is kept. The next rest is the one the app worked out ahead and
+///   kept with the rest ([RestSnapshot.after]: the workout is only the
+///   app's to read): it counts down from the tap in the countdown's place,
+///   with no buttons, and its alarm is set ("Time for your next set."), each
+///   as Settings' switches say. With none to start (a superset's next
+///   member, a drop set next, or an older build's rest) the countdown's
+///   place says the set is kept; after the workout's last set, "All sets
+///   done". Nothing for a rest whose next set can't be logged yet
+///   ([RestSnapshot.completable]): the replay would log nothing. The replay
+///   then logs the set at the tap and starts the real rest from it, which
+///   replaces both.
 ///
 /// Skip and Complete set leave the stored rest as it is: the replay ends
 /// it.
@@ -359,9 +367,19 @@ Future<void> restActionFallback(
       // replay won't log.
       if (!snapshot.completable) break;
       // "Rest over" for a rest the set ended would only mislead.
-      service
-        ..setEnd(null)
-        ..setOngoing(RestOngoing.setSaved());
+      service.setEnd(null);
+      final after = snapshot.after;
+      final seconds = after?.seconds;
+      final ends = seconds == null || seconds <= 0 ? null : action.at.add(Duration(seconds: seconds));
+      if (after != null && after.workoutDone) {
+        service.setOngoing(store.lockScreenOn ? RestOngoing.workoutDone() : null);
+      } else if (ends != null && ends.isAfter(clock.now())) {
+        // The next set isn't known here: the alert names none.
+        if (store.alertsOn) service.setEnd(RestEndAlert(endsAt: ends, inApp: false));
+        service.setOngoing(store.lockScreenOn ? RestOngoing.savedResting(ends) : null);
+      } else {
+        service.setOngoing(RestOngoing.setSaved());
+      }
   }
   await service.settled;
 }

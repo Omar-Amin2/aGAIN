@@ -17,6 +17,7 @@ import '../state/hold_timer.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/live_workout.dart';
+import '../state/log_with_rest.dart' show restAfterComplete;
 import '../state/rest_timer_controller.dart';
 import '../state/settings_controller.dart';
 import '../state/tips.dart';
@@ -163,6 +164,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
           store: rests,
           onLateAlert: context.read<RestPermissionFlow?>()?.noteLateAlert,
           onBlockedAlert: context.read<RestPermissionFlow?>()?.noteBlockedAlert,
+          // The next rest, for a Complete set the app isn't there for.
+          afterComplete: () => restAfterComplete(_c),
         )
           // A rest the app was closed on, if it was this workout's.
           ..restore(rests.loadSnapshot()));

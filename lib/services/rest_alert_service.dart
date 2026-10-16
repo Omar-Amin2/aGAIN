@@ -120,6 +120,16 @@ class RestOngoing {
   factory RestOngoing.setSaved() =>
       RestOngoing.note(title: tr('Set saved'), body: tr('It\'s logged when you open {0}, with your next rest.', [AppInfo.name]));
 
+  /// [RestOngoing.setSaved], with the next rest the app worked out ahead
+  /// (`RestSnapshot.after`) counting down to [endsAt] from the tap: the set
+  /// is kept, and the rest timed and alerted, with the app away. No
+  /// buttons: there is no rest of the app's for them to act on yet.
+  factory RestOngoing.savedResting(DateTime endsAt) => RestOngoing(
+        endsAt: endsAt,
+        title: tr('Set saved · Resting'),
+        body: tr('It\'s logged when you open {0}. Your next set is up when this ends.', [AppInfo.name]),
+      );
+
   /// The countdown of a rest after [exercise] with [next] to come
   /// ("Resting · Bench Press", "Next: Bench Press · Set 3 · 8 × 60 kg"),
   /// worded in this one place for the timer and the background isolate.

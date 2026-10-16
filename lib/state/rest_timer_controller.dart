@@ -18,6 +18,14 @@ export '../services/rest_alert_service.dart'
 /// or not resting.
 enum RestPhase { idle, running, overtime }
 
+/// What the lock screen's Complete set starts when the app isn't there to
+/// log it (`restActionFallback`, the iOS card's fallback): the rest that
+/// logging the set it names would start ([seconds] above 0), the workout
+/// done ([workoutDone]), or neither (a superset's next member, a drop set
+/// next, a first side, timers off: no rest). Worked out ahead by the app,
+/// which has the workout, and kept with the rest.
+typedef RestAfter = ({int? seconds, bool workoutDone});
+
 /// A rest as it stands, kept in prefs (`rest.active`) so a workout reopened
 /// after the app was killed finds its rest (roadmap §3.4, §3.10).
 @immutable
@@ -32,6 +40,7 @@ class RestSnapshot {
     this.next,
     this.completable = true,
     this.taps = const [],
+    this.after,
   });
 
   static const version = 1;
@@ -72,6 +81,11 @@ class RestSnapshot {
   /// taken once; two taps are two, whatever the countdown showed.
   final List<int> taps;
 
+  /// What its Complete set starts with the app away ([RestAfter]); null
+  /// when the app didn't say (a snapshot from before it): the "Set saved"
+  /// note, as then.
+  final RestAfter? after;
+
   /// This rest with the lock screen's +15 tapped at [tappedAt] taken at
   /// [now], while no timer holds it (the app wasn't there): 15 s more, up to
   /// [RestLimits.max] left, as [RestTimerController.plus15FromLockScreen]
@@ -107,6 +121,7 @@ class RestSnapshot {
       next: next,
       completable: completable,
       taps: noted.length > maxTaps ? noted.sublist(noted.length - maxTaps) : noted,
+      after: after,
     );
   }
 
@@ -121,6 +136,8 @@ class RestSnapshot {
         'next': next,
         if (!completable) 'complete': false,
         if (taps.isNotEmpty) 'taps': taps,
+        // Only when known, so an older build's snapshot reads as before.
+        if (after case final a?) 'after': {if (a.seconds != null) 's': a.seconds, if (a.workoutDone) 'done': true},
       };
 
   /// Null when [json] isn't a snapshot this build can read.
@@ -134,6 +151,7 @@ class RestSnapshot {
     final title = json['title'];
     final next = json['next'];
     final taps = json['taps'];
+    final after = json['after'];
     if (session is! String || phase == null || phase == RestPhase.idle || total is! int) return null;
     if (endsAt is! int && paused is! int) return null;
     return RestSnapshot(
@@ -147,6 +165,9 @@ class RestSnapshot {
       completable: json['complete'] != false,
       // Left out when none was taken.
       taps: taps is List ? [for (final t in taps) if (t is int) t] : const [],
+      after: after is Map
+          ? (seconds: after['s'] is int ? after['s'] as int : null, workoutDone: after['done'] == true)
+          : null,
     );
   }
 }
@@ -234,7 +255,9 @@ class RestTimerController extends ChangeNotifier {
     bool Function()? vibrateEnabled,
     this.onLateAlert,
     this.onBlockedAlert,
-  })  : _alertsEnabled = alertsEnabled ?? _always,
+    RestAfter? Function()? afterComplete,
+  })  : _afterComplete = afterComplete,
+        _alertsEnabled = alertsEnabled ?? _always,
         _lockScreenEnabled = lockScreenEnabled ?? _always,
         _vibrateEnabled = vibrateEnabled ?? _always,
         _haptics = haptics,
@@ -268,6 +291,15 @@ class RestTimerController extends ChangeNotifier {
 
   /// `settings.restVibrate`: the buzz at zero in front.
   final bool Function() _vibrateEnabled;
+
+  /// What the lock screen's Complete set would start now ([RestAfter]),
+  /// from the workout: kept with the rest at each sync, for the lock screen
+  /// to follow by itself with the app away ([RestSnapshot.after]).
+  final RestAfter? Function()? _afterComplete;
+
+  /// [_afterComplete]'s answer when the rest was last kept: [updateNext]
+  /// keeps it again when it changed.
+  RestAfter? _afterKept;
   final RestHaptics _haptics;
   final RestSnapshotStore? _store;
   final RestAnnouncer _announcer;
@@ -698,7 +730,10 @@ class RestTimerController extends ChangeNotifier {
   /// it is: posting it again would cancel one that is running late. Nothing
   /// while idle: the next rest says it.
   void updateNext(String? next, {bool completable = true}) {
-    if (_disposed || _phase == RestPhase.idle || (next == _next && completable == _completable)) return;
+    if (_disposed || _phase == RestPhase.idle) return;
+    // What its Complete set starts can change with no new label (the rest
+    // sheet, Settings' rests): kept again then too.
+    if (next == _next && completable == _completable && _afterComplete?.call() == _afterKept) return;
     _next = next;
     _completable = completable;
     if (_phase == RestPhase.running && _pausedLeft == null) _endAlert = _countdownAlert();
@@ -902,6 +937,7 @@ class RestTimerController extends ChangeNotifier {
   RestSnapshot? _snapshot() {
     final id = sessionId;
     if (id == null || _phase == RestPhase.idle) return null;
+    _afterKept = _afterComplete?.call();
     return RestSnapshot(
       sessionId: id,
       phase: _phase,
@@ -912,6 +948,7 @@ class RestTimerController extends ChangeNotifier {
       next: _next,
       completable: _completable,
       taps: [..._taps],
+      after: _afterKept,
     );
   }
 

@@ -229,6 +229,24 @@ void main() {
     });
   });
 
+  test('what Complete set starts with the app away is kept with the rest, and again when only it changes', () {
+    inFakeTime((async) {
+      RestAfter? after = (seconds: 120, workoutDone: false);
+      final alerts = FakeRestAlerts();
+      final rest = RestTimerController(sessionId: 's1', alerts: alerts, store: store, afterComplete: () => after);
+      rest.start(90, next: 'Squat · Set 2 · 5 × 100 kg');
+      expect(store.loadSnapshot()!.after, (seconds: 120, workoutDone: false));
+      // The rest sheet set the next rest to 3:00: the label is the same.
+      after = (seconds: 180, workoutDone: false);
+      rest.updateNext('Squat · Set 2 · 5 × 100 kg');
+      expect(store.loadSnapshot()!.after, (seconds: 180, workoutDone: false));
+      after = (seconds: null, workoutDone: true);
+      rest.updateNext('Squat · Set 2 · 5 × 100 kg');
+      expect(store.loadSnapshot()!.after!.workoutDone, isTrue);
+      rest.dispose();
+    });
+  });
+
   test('the rest is timed from the tap, not from when it got started', () {
     inFakeTime((async) {
       final t = make();

@@ -540,5 +540,7 @@
   "Notifications are off, so rest alerts won't sound, in the app or with the phone locked. Settings › Rest timer can turn them on.": "الإشعارات متوقفة، فلن تُسمع تنبيهات الراحة، لا في التطبيق ولا والهاتف مقفل. يمكنك تشغيلها من الإعدادات › مؤقت الراحة.",
   "Rest alerts were blocked on this phone.": "تنبيهات الراحة محظورة على هذا الهاتف.",
   "Notifications for {0} are off in the phone's settings, so a rest ended without its sound.": "إشعارات {0} متوقفة في إعدادات الهاتف، فانتهت راحة دون صوتها.",
-  "Turn off rest alerts": "إيقاف تنبيهات الراحة"
+  "Turn off rest alerts": "إيقاف تنبيهات الراحة",
+  "Set saved · Resting": "حُفظت المجموعة · راحة",
+  "It's logged when you open {0}. Your next set is up when this ends.": "تُسجَّل عند فتح {0}. مجموعتك التالية تبدأ عند انتهاء هذا."
 }
