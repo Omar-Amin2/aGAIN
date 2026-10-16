@@ -135,6 +135,11 @@ class _TrendsScreenState extends State<TrendsScreen> {
   /// charts the strongest.
   String? _exerciseId;
 
+  /// How far back the 1RM chart reaches. Null until the lifter picks one:
+  /// then 3 months, or all time for a lift not done in them (as an
+  /// exercise's page). A range picked stays as the lift changes.
+  ChartRange? _range;
+
   /// What the weekly chart counts; volume until the lifter picks another.
   WeeklyMetric _metric = WeeklyMetric.volume;
 
@@ -162,6 +167,8 @@ class _TrendsScreenState extends State<TrendsScreen> {
       countsBodyweight: rules.countBodyweight,
       selectedId: selected,
       onSelect: (id) => setState(() => _exerciseId = id),
+      range: _range,
+      onRange: (r) => setState(() => _range = r),
       metric: _metric,
       onMetric: (m) => setState(() => _metric = m),
       muscleMetric: _muscleMetric,
@@ -320,6 +327,8 @@ class _Parts {
     required this.countsBodyweight,
     required this.selectedId,
     required this.onSelect,
+    required this.range,
+    required this.onRange,
     required this.metric,
     required this.onMetric,
     required this.muscleMetric,
@@ -340,6 +349,10 @@ class _Parts {
   final bool countsBodyweight;
   final String? selectedId;
   final ValueChanged<String> onSelect;
+
+  /// The 1RM chart's range; null picks it by the lift ([liftChart]).
+  final ChartRange? range;
+  final ValueChanged<ChartRange> onRange;
   final WeeklyMetric metric;
   final ValueChanged<WeeklyMetric> onMetric;
   final MuscleMetric muscleMetric;
@@ -633,10 +646,29 @@ class _Parts {
     final id = selectedId;
     final progression = id == null ? const <OneRepMaxPoint>[] : data.progressionOf(id);
     final name = id == null ? '' : data.names[id] ?? tr('Exercise');
-    final values = [for (final pt in progression) unit.fromKg(pt.value)];
-    final spoken = progression.isEmpty
+    // Placed by date over a range, with the dates under it, as the
+    // exercise's page draws it (ux.md's start/end dates): a two-month
+    // break looks like one, and two years of bench aren't 200 dots in a
+    // row.
+    final now = clock.now();
+    final range = this.range ??
+        (progression.isNotEmpty && ChartRange.threeMonths.includes(progression.last.date, now)
+            ? ChartRange.threeMonths
+            : ChartRange.all);
+    final shown = [for (final pt in progression) if (range.includes(pt.date, now)) pt];
+    final spoken = shown.isEmpty
         ? null
-        : tr('Estimated one-rep max for {0} over {1}: from {2} to {3}', [name, plural(progression.length, 'workout'), unit.format(progression.first.value), unit.format(progression.last.value)]);
+        : tr('Estimated one-rep max for {0} over {1} in {2}: from {3} to {4}', [name, plural(shown.length, 'workout'), range.spoken, unit.format(shown.first.value), unit.format(shown.last.value)]);
+    Widget chart(bool fill) => RangedSparkLine(
+          dates: [for (final pt in shown) pt.date],
+          values: [for (final pt in shown) unit.fromKg(pt.value)],
+          range: range,
+          now: now,
+          formatDate: _shortDate,
+          semanticLabel: spoken,
+          emptyText: progression.isEmpty ? null : tr('No workouts with it in {0}.', [range.spoken]),
+          fill: fill,
+        );
     return _section(
       title: tr('Estimated 1RM progression'),
       child: (fill) => Column(
@@ -649,28 +681,41 @@ class _Parts {
           ),
           const SizedBox(height: AppSpacing.lg),
           // Filling, the chart grows with the card it is paired with.
-          if (fill) Expanded(child: SparkLine.fill(values: values, semanticLabel: spoken))
-          else SparkLine(values: values, semanticLabel: spoken),
+          if (fill) Expanded(child: chart(true)) else chart(false),
           const SizedBox(height: AppSpacing.sm),
           Text(
-            _progressCaption(progression),
+            _progressCaption(progression, shown, range),
             style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          GlassSegmented<ChartRange>(
+            values: ChartRange.values,
+            selected: range,
+            labelOf: (r) => r.label,
+            onChanged: onRange,
           ),
         ],
       ),
     );
   }
 
-  /// "Latest 105 kg · +12.5 kg since Aug 10".
-  String _progressCaption(List<OneRepMaxPoint> points) {
+  /// "Oct 5", or "Oct 5, 2025" from another year.
+  static String _shortDate(DateTime d) =>
+      d.year == clock.now().year ? DateFormat.MMMd().format(d) : DateFormat.yMMMd().format(d);
+
+  /// "Latest 105 kg · +12.5 kg since Aug 10": the latest of all time, the
+  /// change over the [shown] points in [range].
+  String _progressCaption(List<OneRepMaxPoint> points, List<OneRepMaxPoint> shown, ChartRange range) {
     if (points.isEmpty) return tr('No weighted sets of this exercise yet.');
     final latest = tr('Latest {0}', [unit.format(points.last.value)]);
     if (points.length == 1) {
       return tr('{0} · first logged {1}', [latest, DateFormat.MMMd().format(points.first.date)]);
     }
-    final change = points.last.value - points.first.value;
+    if (shown.isEmpty) return latest;
+    if (shown.length == 1) return tr('{0} · {1}', [latest, tr('One workout in {0}', [range.spoken])]);
+    final change = shown.last.value - shown.first.value;
     final sign = change < 0 ? '−' : '+';
-    return tr('{0} · {1}{2} since {3}', [latest, sign, unit.format(change.abs()), DateFormat.MMMd().format(points.first.date)]);
+    return tr('{0} · {1}{2} since {3}', [latest, sign, unit.format(change.abs()), _shortDate(shown.first.date)]);
   }
 
   _Card records(BuildContext context) => _section(
@@ -1017,8 +1062,10 @@ class _Dashboard extends StatelessWidget {
 }
 
 /// The Body weight card: the latest weigh-in, its day and the change over
-/// 30 days ([recentChangeText], as Measures' card says it); the panel
-/// opens Measures. Before the first weigh-in it offers to log one.
+/// 30 days ([recentChangeText], as Measures' card says it), opening
+/// Measures, and Log beside it, as Settings' Body weight row has (the next
+/// weigh-in is one tap, not Measures and its +). Before the first weigh-in
+/// it offers to log one.
 class _BodySummary extends StatelessWidget {
   const _BodySummary();
 
@@ -1050,33 +1097,56 @@ class _BodySummary extends StatelessWidget {
     }
     final latest = weighIns.first;
     final change = recentChangeText(body.recentChange(kind, now: clock.now())!, unit);
-    return GlassPanel(
-      onTap: () => openBodyScreen(context),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.end,
-                  spacing: AppSpacing.sm,
+    // Two buttons side by side, not one inside the other: the weigh-in
+    // opens Measures, Log opens the sheet.
+    final info = MergeSemantics(
+      child: Semantics(
+        button: true,
+        hint: tr('Opens Measures'),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadii.sm),
+          onTap: () => openBodyScreen(context),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(kind.format(latest.value, unit), style: AppType.numeral(26, color: p.textPrimary)),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 3),
-                      child: Text(DateFormat.MMMd().format(latest.measuredAt), style: context.secondaryText),
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.end,
+                      spacing: AppSpacing.sm,
+                      children: [
+                        Text(kind.format(latest.value, unit), style: AppType.numeral(26, color: p.textPrimary)),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 3),
+                          child: Text(DateFormat.MMMd().format(latest.measuredAt), style: context.secondaryText),
+                        ),
+                      ],
                     ),
+                    Text(change, style: context.secondaryText),
                   ],
                 ),
-                Text(change, style: context.secondaryText),
-              ],
-            ),
+              ),
+              ExcludeSemantics(child: Icon(Icons.chevron_right_rounded, color: p.textSecondary)),
+            ],
           ),
-          ExcludeSemantics(child: Icon(Icons.chevron_right_rounded, color: p.textSecondary)),
-        ],
+        ),
       ),
+    );
+    // "Log" on screen, "Log body weight" to a screen reader among the cards.
+    final log = Semantics(
+      container: true,
+      button: true,
+      label: tr('Log body weight'),
+      onTap: () => _log(context),
+      excludeSemantics: true,
+      child: AdaptiveTextButton(label: tr('Log'), onPressed: () => _log(context)),
+    );
+    return GlassPanel(
+      child: isLargeText(context)
+          ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [info, log])
+          : Row(children: [Expanded(child: info), const SizedBox(width: AppSpacing.xs), log]),
     );
   }
 }

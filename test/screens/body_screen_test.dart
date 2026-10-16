@@ -6,6 +6,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -738,8 +739,49 @@ void main() {
       await tester.pumpAndSettle();
       await _tap(tester, find.widgetWithText(TextButton, 'Measures'));
       expect(find.byType(BodyScreen), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // Log beside it: the next weigh-in straight from Trends, on Body weight.
+      expect(find.bySemanticsLabel('Log body weight'), findsOneWidget, reason: 'not a bare "Log" among the cards');
+      await _tap(tester, find.widgetWithText(TextButton, 'Log'));
+      expect(find.byType(MeasurementForm), findsOneWidget);
+      expect(find.text('Body weight (kg)'), findsOneWidget);
+      // The iOS bar over the number pad saves the form, as Android's done
+      // key does, while the value has focus.
+      expect(KeyboardDismissScope.doneAction.value?.label, 'Save');
+      await tester.enterText(_valueField, '80.6');
+      KeyboardDismissScope.doneAction.value!.run();
+      await tester.pumpAndSettle();
+      expect(find.byType(MeasurementForm), findsNothing);
+      expect(find.text('Body weight logged'), findsOneWidget);
+      expect(app.body.history(MeasurementKind.weight), hasLength(4));
+      expect(KeyboardDismissScope.doneAction.value, isNull);
     });
   });
+
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets("Trends' Body weight card at 200% on a 360 dp ${platform.name} phone: Log under the weigh-in",
+        (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      try {
+        tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final app = await pumpApp(tester, size: const Size(360, 640));
+        await app.body.add(kind: MeasurementKind.weight, value: 81.2, measuredAt: DateTime.now());
+        await tester.tap(find.text('Trends').last);
+        await tester.pumpAndSettle();
+        final value = find.text('81.2 kg');
+        await tester.scrollUntilVisible(value, 300,
+            scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'no overflow');
+        expect(tester.getTopLeft(find.text('Log')).dy, greaterThan(tester.getBottomLeft(value).dy));
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+  }
 
   // The change says the day it is from unless that is about 30 days back.
   for (final (name, weights, line) in [
