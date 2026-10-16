@@ -11,6 +11,7 @@ import '../../models/goal.dart';
 import '../../services/demo_service.dart';
 import '../../services/program_installer.dart';
 import '../../services/rest_permission_flow.dart';
+import '../../services/training_max_raise.dart';
 import '../../state/goal_store.dart';
 import '../../state/library_store.dart';
 import '../../state/nutrition_profile.dart';
@@ -513,7 +514,7 @@ class _ProgramCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           Text(tr('How it progresses'), style: TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: AppSpacing.xs),
-          Text(tr(program.howItProgresses), style: context.secondaryText),
+          Text(TrainingMaxRaise.progressIn(program.howItProgresses, unit), style: context.secondaryText),
           const SizedBox(height: AppSpacing.lg),
           Row(
             children: [

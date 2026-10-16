@@ -807,5 +807,7 @@
   "{0} {1} added": "{0} {1} إضافية",
   "{0}: {1}, {2}": "{0}: {1}، {2}",
   "{0} distance": "مسافة {0}",
-  "{0} for {1}": "{0} لـ {1}"
+  "{0} for {1}": "{0} لـ {1}",
+  "Each week the percentages climb; beat your reps on the \"+\" set. After the deload, raise your training maxes (about {0} upper, {1} lower) and go again.": "كل أسبوع ترتفع النسب؛ حاول أن تتفوق على تكراراتك في مجموعة \"+\". بعد أسبوع التخفيف ارفع حدودك التدريبية (حوالي {0} للجزء العلوي و{1} للسفلي) وابدأ من جديد.",
+  "Keep these maxes": "إبقاء هذه الحدود"
 }

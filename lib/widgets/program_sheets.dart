@@ -9,6 +9,7 @@ import '../services/demo_service.dart';
 import '../services/program_installer.dart';
 import '../services/routine_sections.dart';
 import '../services/stats_service.dart';
+import '../services/training_max_raise.dart';
 import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/routine_store.dart';
@@ -360,7 +361,7 @@ class ProgramPreviewSheet extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           Text(tr('How it progresses'), style: TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: AppSpacing.xs),
-          Text(tr(template.howItProgresses), style: context.secondaryText),
+          Text(TrainingMaxRaise.progressIn(template.howItProgresses, unit), style: context.secondaryText),
           const SizedBox(height: AppSpacing.lg),
           Text(
             already
@@ -454,7 +455,8 @@ class ProgramDetailsSheet extends StatelessWidget {
             const SizedBox(height: AppSpacing.lg),
             Text(tr('How it progresses'), style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: AppSpacing.xs),
-            Text(tr(template.howItProgresses), style: context.secondaryText),
+            Text(TrainingMaxRaise.progressIn(template.howItProgresses, context.read<SettingsController>().unit),
+                style: context.secondaryText),
           ],
           const SizedBox(height: AppSpacing.lg),
           Text(
@@ -505,13 +507,28 @@ class _Line extends StatelessWidget {
 /// the best estimated 1RM, [fromOneRepMax]) and changed by a tap. Returns
 /// them in kg, or null when the lifter backs out.
 class TrainingMaxSheet extends StatefulWidget {
-  const TrainingMaxSheet({super.key, required this.template, required this.unit, this.suggested = const {}});
+  const TrainingMaxSheet({
+    super.key,
+    required this.template,
+    required this.unit,
+    this.suggested = const {},
+    this.lifts,
+    this.nextCycle = false,
+  });
 
   final ProgramTemplate template;
   final WeightUnit unit;
 
   /// Kilograms by exercise id.
   final Map<String, double> suggested;
+
+  /// The lifts asked for; [template]'s by default.
+  final List<String>? lifts;
+
+  /// The next cycle's maxes, from this cycle's ([suggested]): a free
+  /// lifter's "Cycle done" on the summary (F253), by hand where Pro's raise
+  /// proposes them.
+  final bool nextCycle;
 
   /// 90% of [oneRepMaxKg], rounded down to [unit]'s step: Wendler's
   /// training max.
@@ -547,16 +564,21 @@ class _TrainingMaxSheetState extends State<TrainingMaxSheet> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final library = context.read<LibraryStore>();
-    final lifts = widget.template.trainingMaxLifts;
+    final lifts = widget.lifts ?? widget.template.trainingMaxLifts;
     final ready = lifts.every((id) => (_maxes[id] ?? 0) > 0);
+    final unit = widget.unit;
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(tr('Your training maxes'), style: Theme.of(context).textTheme.titleLarge),
+          Text(widget.nextCycle ? tr('Next cycle') : tr('Your training maxes'),
+              style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
           Text(
-            tr('{0}\'s weights are percentages of these: about 90% of the most you can lift once. Start light; you can change them in each routine.', [tr(widget.template.name)]),
+            widget.nextCycle
+                ? tr('Raise your training maxes for the next one: about {0} on upper-body lifts, {1} on lower.',
+                    [for (final lower in [false, true]) unit.format(TrainingMaxRaise.stepKg(lower, unit))])
+                : tr('{0}\'s weights are percentages of these: about 90% of the most you can lift once. Start light; you can change them in each routine.', [tr(widget.template.name)]),
             style: TextStyle(color: p.textSecondary),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -568,7 +590,7 @@ class _TrainingMaxSheetState extends State<TrainingMaxSheet> {
                 minTileHeight: 56,
                 title: Text(library.find(id)?.displayName ?? id,
                     style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600)),
-                subtitle: widget.suggested.containsKey(id) && _maxes[id] == widget.suggested[id]
+                subtitle: !widget.nextCycle && widget.suggested.containsKey(id) && _maxes[id] == widget.suggested[id]
                     ? Text(tr('From your history'), style: TextStyle(color: p.textSecondary))
                     : null,
                 trailing: Text(
@@ -580,7 +602,11 @@ class _TrainingMaxSheetState extends State<TrainingMaxSheet> {
             ),
           const SizedBox(height: AppSpacing.lg),
           PrimaryButton(
-            label: ready ? tr('Start {0}', [tr(widget.template.name)]) : tr('Set every training max'),
+            label: !ready
+                ? tr('Set every training max')
+                : widget.nextCycle
+                    ? tr('Start the next cycle')
+                    : tr('Start {0}', [tr(widget.template.name)]),
             onPressed: ready ? () => Navigator.pop(context, Map<String, double>.of(_maxes)) : null,
           ),
         ],

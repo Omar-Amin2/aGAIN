@@ -614,6 +614,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     final store = context.read<RoutineStore>();
     final demos = context.read<DemoService>();
     final library = context.read<LibraryStore>();
+    final training = context.read<TrainingProfile>();
     final nav = Navigator.of(context);
 
     _form.currentState!.validate();
@@ -640,7 +641,12 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
         for (var i = 0; i < _drafts.length; i++)
           _drafts[i].toItem(routineId: routine.id, order: i, newId: _uuid.v4).copyWith(supersetGroup: () => null),
       ], _groups);
+      // A training max changed by hand starts the program's next cycle, as
+      // the raise does, so the summary's "Cycle done" stops asking (F253).
+      final before = {for (final i in store.itemsFor(routine.id)) i.exerciseId: i.trainingMaxKg};
+      final raised = items.any((i) => before[i.exerciseId] != null && i.trainingMaxKg != before[i.exerciseId]);
       await store.save(routine, items);
+      if (raised && routine.programId != null) await training.markTrainingMaxRaised(routine.programId!);
       demos.prefetch(items.map((i) => library.find(i.exerciseId)).whereType<Exercise>());
       _dirty = false;
       _undo.dismiss();

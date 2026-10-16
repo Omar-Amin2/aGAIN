@@ -43,6 +43,7 @@ import '../widgets/save_as_routine.dart';
 import '../widgets/session/pr_chip.dart';
 import '../widgets/session/pr_toast.dart';
 import '../widgets/session_tile.dart';
+import '../widgets/training_max_raise_sheet.dart' show CycleDoneLine;
 import '../widgets/volume_context.dart';
 import '../widgets/workout_notes.dart';
 import '../l10n/l10n.dart';
@@ -443,6 +444,7 @@ class _WorkoutSummaryScreenState extends State<WorkoutSummaryScreen> {
                               onRetry: () => _applyTargets(_pending),
                             ),
                     ),
+                  CycleDoneLine(routineId: summary.session.routineId),
                   if (_askOwnRoutines) ...[
                     const SizedBox(height: AppSpacing.xl),
                     OwnRoutineSuggestionsCard(
