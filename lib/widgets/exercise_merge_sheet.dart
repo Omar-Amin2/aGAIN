@@ -9,9 +9,9 @@ import '../theme/app_theme.dart';
 import 'common.dart';
 import '../l10n/l10n.dart';
 
-/// Picks the exercise to merge [from] into: the closest names first (the
-/// importer's matcher), then a search of the library. Returns null when
-/// the sheet is closed.
+/// Picks the exercise to merge [from] into: a search of the library, and
+/// under it the closest names (the importer's matcher) until something is
+/// typed. Returns null when the sheet is closed.
 Future<Exercise?> showMergeTargetSheet(BuildContext context, Exercise from) =>
     showGlassSheet<Exercise>(context, builder: (_) => _MergeTargetSheet(from: from));
 
@@ -82,12 +82,11 @@ class _MergeTargetSheetState extends State<_MergeTargetSheet> {
             Text(tr('Merge {0} into…', [from.displayName]), style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
             Text(tr('Pick the exercise to keep. It takes this one\'s history, routines and goals, and {0} is deleted.', [from.displayName]), style: context.secondaryText),
-            if (_suggestions.isNotEmpty) ...[
-              const SizedBox(height: AppSpacing.lg),
-              Text(tr('Closest names'), style: TextStyle(fontWeight: FontWeight.w700)),
-              for (final e in _suggestions) tile(e),
-            ],
             const SizedBox(height: AppSpacing.md),
+            // The field above the closest names, which give way to its
+            // results: with the keyboard up, results under five tiles were
+            // off the screen. Not focused at first, so the keyboard doesn't
+            // cover the names, the usual pick.
             TextField(
               controller: _search,
               onChanged: (_) => setState(() {}),
@@ -104,6 +103,11 @@ class _MergeTargetSheetState extends State<_MergeTargetSheet> {
                       ),
               ),
             ),
+            if (query.isEmpty && _suggestions.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(tr('Closest names'), style: TextStyle(fontWeight: FontWeight.w700)),
+              for (final e in _suggestions) tile(e),
+            ],
             if (query.isNotEmpty && results.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),

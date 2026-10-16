@@ -598,6 +598,28 @@ void main() {
           containsAll(['seed-bench-press', 'seed-seated-cable-row']));
     });
 
+    testWidgets('the merge search sits above the closest names, which give way to its results', (tester) async {
+      await pumpApp(tester, seed: (db) => _seedWorkout(db, custom: true));
+      await openExercise(tester, 'Meadows Row');
+      await tester.tap(find.byTooltip('More for Meadows Row'));
+      await tester.pumpAndSettle();
+      await _tapRow(tester, 'Merge into…');
+      final field = find.widgetWithText(TextField, 'Search the library');
+      expect(tester.widget<TextField>(field).autofocus, isFalse, reason: 'the keyboard would cover the names');
+      expect(tester.getTopLeft(field).dy, lessThan(tester.getTopLeft(find.text('Closest names')).dy));
+
+      await tester.enterText(field, 'bench');
+      await tester.pumpAndSettle();
+      expect(find.text('Closest names'), findsNothing);
+      final result = find.text('Barbell Bench Press');
+      expect(result, findsOneWidget);
+      expect(tester.getTopLeft(result).dy, greaterThan(tester.getTopLeft(field).dy));
+
+      await tester.tap(find.byTooltip('Clear'));
+      await tester.pumpAndSettle();
+      expect(find.text('Closest names'), findsOneWidget);
+    });
+
     testWidgets('in a workout, a custom exercise can\'t be merged or deleted', (tester) async {
       final s = await pumpSession(
         tester,
