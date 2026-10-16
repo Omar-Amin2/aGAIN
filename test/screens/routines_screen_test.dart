@@ -333,6 +333,37 @@ void main() {
           'legs');
     });
 
+    testWidgets("the card Home's Up next offers says so: the rotation, a Change pick, a program's next day",
+        (tester) async {
+      final app = await pumpApp(tester);
+      final [push, pull, legs] = await savePushPullLegs(app);
+      await logFinished(app, push, ago: const Duration(days: 1));
+      await openRoutinesTab(tester);
+      Finder marked(String name) => inCard(name, find.text('Up next'));
+      expect(marked('Pull'), findsOneWidget, reason: 'after Push, the lifter\'s own rotation');
+      expect(find.text('Up next'), findsOneWidget, reason: 'one card');
+
+      // Home's Change moves it on both tabs.
+      await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Home')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Change'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(RadioListTile<String>, 'Legs'));
+      await tester.pumpAndSettle();
+      await openRoutinesTab(tester);
+      expect(marked('Legs'), findsOneWidget);
+      expect(marked('Pull'), findsNothing);
+
+      // A program: its next day, which a workout of it moves on.
+      await app.routines.createProgram('PPL', [pull.id, push.id, legs.id]);
+      await tester.pumpAndSettle();
+      expect(marked('Pull'), findsOneWidget, reason: 'its first day');
+      await logFinished(app, app.routines.find(pull.id), ago: const Duration(minutes: 30)); // finished since it started
+      await tester.pumpAndSettle();
+      expect(marked('Push'), findsOneWidget);
+      expect(find.text('Up next'), findsOneWidget);
+    });
+
     testWidgets('a routine with no exercises offers to add some', (tester) async {
       final app = await pumpApp(tester);
       await app.routines.save(Routine(id: 'e', name: 'Empty', createdAt: DateTime(2026)), const []);

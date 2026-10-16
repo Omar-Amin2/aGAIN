@@ -14,7 +14,9 @@ import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/routine_sections_store.dart';
 import '../state/routine_store.dart';
+import '../state/settings_controller.dart';
 import '../state/tips.dart';
+import '../state/up_next_pick.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/date_grouping.dart';
@@ -400,8 +402,27 @@ class _RoutineListState extends State<_RoutineList> {
   /// on a move of the finger but not when the list scrolls under it.
   final _targetTitle = ValueNotifier<String?>(null);
 
+  /// Home's "Change" pick, which moves the card marked Up next: Home is
+  /// built beside this tab, so a pick there doesn't rebuild it otherwise.
+  UpNextPickStore? _picks;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final picks = context.read<SettingsController>().upNextPick;
+    if (picks != _picks) {
+      _picks?.removeListener(_picked);
+      _picks = picks..addListener(_picked);
+    }
+  }
+
+  void _picked() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    _picks?.removeListener(_picked);
     _targetTitle.dispose();
     super.dispose();
   }
@@ -552,7 +573,16 @@ class _RoutineListState extends State<_RoutineList> {
     final store = context.watch<RoutineStore>();
     final routines = store.routines;
     final sectionsStore = context.read<RoutineSectionsStore>();
-    final lastDone = NextWorkout.lastDoneByRoutine(context.watch<HistoryStore>().sessions);
+    final history = context.watch<HistoryStore>();
+    final lastDone = NextWorkout.lastDoneByRoutine(history.sessions);
+    // The card Home's Up next offers, the program's next day or the
+    // lifter's own rotation (Home clears a pick that no longer holds).
+    final withExercises = {
+      for (final r in routines)
+        if (store.itemsFor(r.id).isNotEmpty) r.id,
+    };
+    final offered = offeredNext(store, history, withExercises, pick: _picks?.read());
+    final upNext = offered == null || offered.needsExercises ? null : offered.routine.id;
     final bottomPadding = widget.bottomPadding;
     return LayoutBuilder(builder: (context, c) {
       // One column of cards, at most 720 wide; the margins still scroll.
@@ -623,7 +653,7 @@ class _RoutineListState extends State<_RoutineList> {
                                   background: const _SwipeToDelete(),
                                   onDismissed: (_) => deleteRoutineWithUndo(context, r),
                                   child: _RoutineCard(
-                                      routine: r, index: k, lastDone: lastDone[r.id]),
+                                      routine: r, index: k, lastDone: lastDone[r.id], upNext: r.id == upNext),
                                 ),
                               ),
                             ),
@@ -1234,13 +1264,16 @@ enum _RoutineAction { edit, rename, duplicate, share, move, delete }
 /// another folder); swipe left to delete; ⋯ for Edit, Rename, Duplicate,
 /// Share, Move to folder (the lifter's own routines) and Delete. Delete
 /// asks nothing: its workouts stay, and the snackbar's Undo brings the
-/// routine back as it was.
+/// routine back as it was. The one Home's Up next offers says "Up next"
+/// over its name, as Home's card does: starting another day of a program
+/// moves its rotation on from that day.
 class _RoutineCard extends StatelessWidget {
-  const _RoutineCard({required this.routine, required this.index, required this.lastDone});
+  const _RoutineCard({required this.routine, required this.index, required this.lastDone, this.upNext = false});
 
   final Routine routine;
   final int index;
   final DateTime? lastDone;
+  final bool upNext;
 
   Future<void> _duplicate(BuildContext context) async {
     try {
@@ -1280,6 +1313,11 @@ class _RoutineCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // Its own line, not a pill beside the one-line name:
+                      // it wraps at large text and mirrors in Arabic.
+                      if (upNext)
+                        Text(tr('Up next'),
+                            style: TextStyle(color: p.accentText, fontSize: 13, fontWeight: FontWeight.w700)),
                       Text(routine.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
