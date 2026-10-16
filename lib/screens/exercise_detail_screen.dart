@@ -804,7 +804,7 @@ class _ChartCard extends StatelessWidget {
       return tr('No change since {0}', [_short(points.first.date)]);
     }
     final sign = change < 0 ? '−' : '+';
-    return '$sign${metric.format(change.abs(), unit)} since ${_short(points.first.date)}';
+    return tr('{0}{1} since {2}', [sign, metric.format(change.abs(), unit), _short(points.first.date)]);
   }
 
   /// "Heaviest weight over the last 3 months, 6 workouts: from 80 kg on
@@ -873,12 +873,18 @@ class _SetRecords extends StatelessWidget {
     final String detail;
     final String spoken;
     if (r.isEstimate) {
-      detail = 'est.';
+      detail = tr('est.');
       spoken = tr('{0}: about {1}, estimated', [reps, _load(r.loadKg)]);
     } else {
       final when = date == null ? '' : _short(date);
       detail = from != null && from > r.reps ? tr('from {0} reps · {1}', [from, when]) : when;
-      spoken = '$reps: ${_load(r.loadKg)}${from != null && from > r.reps ? ', a set of $from reps' : ''}, $when';
+      // Arabic's dual and 3–10 plural for the set's reps; no trailing comma
+      // without a day.
+      spoken = [
+        tr('{0}: {1}', [reps, _load(r.loadKg)]),
+        if (from != null && from > r.reps) tr('a set of {0}', [plural(from, 'rep')]),
+        if (when.isNotEmpty) when,
+      ].join(listComma);
     }
     final color = r.isEstimate ? p.textTertiary : p.textPrimary;
     return Semantics(

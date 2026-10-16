@@ -117,8 +117,8 @@ class _ImportMappingSheetState extends State<ImportMappingSheet> {
         : tr(' · e.g. {0}{1} × {2}', [formatNumber(sample.weight!), unit == null ? '' : ' ${unit.label}', sample.reps]);
 
     Widget option(Exercise e) => _OptionTile(
-          title: e.name,
-          subtitle: '${e.muscleGroup} · ${e.equipmentType}${e.isCustom ? ' · yours' : ''}',
+          title: e.displayName,
+          subtitle: '${e.displayMuscle} · ${e.displayEquipment}${e.isCustom ? ' · ${tr('Custom')}' : ''}',
           selected: !_create && _exerciseId == e.id,
           onTap: () => setState(() {
             _create = false;

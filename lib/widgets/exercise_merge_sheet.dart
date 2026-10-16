@@ -66,7 +66,8 @@ class _MergeTargetSheetState extends State<_MergeTargetSheet> {
           contentPadding: EdgeInsets.zero,
           minTileHeight: 48,
           title: Text(e.displayName, maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text('${e.displayMuscle} · ${e.displayEquipment}${e.isCustom ? ' · yours' : ''}',
+          // The library's Custom badge, so the exercise has one name for it.
+          subtitle: Text('${e.displayMuscle} · ${e.displayEquipment}${e.isCustom ? ' · ${tr('Custom')}' : ''}',
               style: TextStyle(color: p.textSecondary, fontSize: 13)),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => Navigator.pop(context, e),
