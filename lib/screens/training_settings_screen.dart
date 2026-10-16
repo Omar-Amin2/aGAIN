@@ -32,6 +32,7 @@ import '../widgets/effort_picker.dart' show showEffortGuide;
 import '../widgets/pro_gate.dart';
 import '../widgets/program_sheets.dart' show startPlan;
 import '../widgets/rename_sheet.dart';
+import '../widgets/undo_snack.dart';
 import '../widgets/glass.dart';
 import '../widgets/level_up_card.dart';
 import '../l10n/l10n.dart';
@@ -611,6 +612,10 @@ class _HowYouTrain extends StatelessWidget {
           ],
           Text(tr('Equipment'), style: heading),
           Text(tr('Picks the plans and swaps that fit what you train with.'), style: caption),
+          // With gyms, what follows is the gym in use's: a switch above
+          // changes it, so the rows say whose they are.
+          if (training.gyms.where((g) => g.id == training.activeGymId).firstOrNull case final gym?)
+            Text(tr('{0}\'s equipment and steps.', [gym.name]), style: caption),
           const SizedBox(height: AppSpacing.sm),
           // The starter plans' names for them ("Full gym", not "Gym" beside
           // the gyms above). Three segments when the longest fits; chips
@@ -967,10 +972,11 @@ class TrainingSettingsEntry extends StatelessWidget {
 }
 
 /// Settings › Training › Gyms (Pro's gym profiles): one chip per gym, the
-/// one in use selected. Another gym's chip switches to it; the selected
-/// one renames it or forgets another; "Add a gym" keeps one more. Without
-/// Pro, all but the one in use open Pro. Today's equipment and steps belong
-/// to the gym in use.
+/// one in use selected. Another gym's chip switches to it in one tap
+/// (roadmap §5.1); "Manage gyms" (and the selected chip) renames or
+/// forgets any of them; "Add a gym" keeps one more. Without Pro, all but
+/// the one in use open Pro. Today's equipment and steps belong to the gym
+/// in use, and the Equipment caption says whose they are.
 class _GymsRow extends StatelessWidget {
   const _GymsRow();
 
@@ -1002,20 +1008,43 @@ class _GymsRow extends StatelessWidget {
     );
   }
 
-  Future<void> _edit(BuildContext context, GymProfile gym, List<GymProfile> all) async {
+  /// "Manage gyms": every gym, the one in use marked, then what to do with
+  /// the one picked (rename it, or forget it unless it is in use). Its
+  /// menu acts on the gym it opened from, not on others from the selected
+  /// chip. Each chooser closes before anything acts, so Forget's Undo
+  /// shows on this screen. Not Pro's: gyms stay readable after Pro ends
+  /// (money.md §1.2).
+  Future<void> _manage(BuildContext context) async {
     final training = context.read<TrainingProfile>();
-    final choice = await showAdaptiveChooser<String>(
+    final messenger = ScaffoldMessenger.of(context);
+    final all = training.gyms;
+    final active = training.activeGymId;
+    final id = await showAdaptiveChooser<String>(
+      context,
+      title: tr('Gyms'),
+      options: [
+        for (final g in all)
+          ChooserOption(
+            value: g.id,
+            label: g.name,
+            icon: Icons.fitness_center_rounded,
+            detail: g.id == active ? tr('In use') : null,
+          ),
+      ],
+    );
+    if (id == null || !context.mounted) return;
+    final gym = all.firstWhere((g) => g.id == id);
+    final action = await showAdaptiveChooser<String>(
       context,
       title: gym.name,
       options: [
-        ChooserOption(value: '', label: tr('Rename'), icon: Icons.edit_outlined),
-        for (final g in all)
-          if (g.id != gym.id)
-            ChooserOption(value: g.id, label: tr('Forget {0}', [g.name]), icon: Icons.delete_outline_rounded),
+        ChooserOption(value: 'rename', label: tr('Rename {0}', [gym.name]), icon: Icons.edit_outlined),
+        if (id != active)
+          ChooserOption(value: 'forget', label: tr('Forget {0}', [gym.name]), icon: Icons.delete_outline_rounded),
       ],
     );
-    if (choice == null || !context.mounted) return;
-    if (choice.isEmpty) {
+    if (action == null || !context.mounted) return;
+    if (action == 'rename') {
       await showRenameSheet(
         context,
         title: tr('Rename gym'),
@@ -1025,9 +1054,13 @@ class _GymsRow extends StatelessWidget {
         problem: (raw) => _problem(raw, all, except: gym.id),
         save: (name) => training.renameGym(gym.id, name),
       );
-    } else {
-      await training.removeGym(choice);
+      return;
     }
+    // Undo, not a confirm (owner, UX round 1: "an undo for removing
+    // anything"), and it puts back exactly what went: the whole list in
+    // its order and the gym in use.
+    await training.removeGym(id);
+    showUndoSnack(messenger, tr('Deleted "{0}".', [gym.name]), undo: () => training.restoreGyms(all, active));
   }
 
   @override
@@ -1062,13 +1095,14 @@ class _GymsRow extends StatelessWidget {
                   label: g.name,
                   selected: g.id == active,
                   onTap: g.id == active
-                      ? () => _edit(context, g, gyms)
+                      ? () => _manage(context)
                       : isPro
                           ? () => training.switchGym(g.id)
                           : () => ProScreen.push(context, feature: ProFeature.gymProfiles),
                 ),
             if (gyms.length < GymProfile.max)
               GlassChip.action(label: tr('Add a gym'), onTap: () => _add(context)),
+            if (gyms.isNotEmpty) GlassChip.action(label: tr('Manage gyms'), onTap: () => _manage(context)),
           ],
         ),
       ],

@@ -556,5 +556,9 @@
   "Couldn't start the workout. Try again.": "تعذّر بدء التمرين. حاول مجددًا.",
   "Couldn't save the routine. Your changes are still here. Try again.": "تعذّر حفظ الروتين. تعديلاتك ما زالت هنا. حاول مجددًا.",
   "Couldn't update the other targets.": "تعذّر تحديث الأهداف الأخرى.",
-  "Use {0} rest": "استخدم راحة {0}"
+  "Use {0} rest": "استخدم راحة {0}",
+  "Manage gyms": "إدارة الجيمات",
+  "In use": "قيد الاستخدام",
+  "Rename {0}": "إعادة تسمية {0}",
+  "{0}'s equipment and steps.": "معدات {0} وتدرجات أوزانه."
 }
