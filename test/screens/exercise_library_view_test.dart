@@ -419,6 +419,19 @@ void main() {
       expect(find.text('Delete'), findsOneWidget);
     });
 
+    testWidgets('no favorites yet: the picker points at ⓘ, its rows having no ☆, and Clear filters goes back',
+        (tester) async {
+      await pumpApp(tester);
+      unawaited(openPicker(tester));
+      await tester.pumpAndSettle();
+      await tapChip(tester, 'Favorites');
+      expect(find.text('No favorites yet. Open an exercise with ⓘ and tap its ☆ to keep it here.'), findsOneWidget);
+      await tester.tap(find.text('Clear filters'));
+      await tester.pumpAndSettle();
+      expect(find.text('Browse by muscle'), findsOneWidget);
+      expect(tester.widget<FilterChip>(find.widgetWithText(FilterChip, 'Favorites')).selected, isFalse);
+    });
+
     testWidgets('Recent respects alreadyAdded: shown, marked Added, not pickable', (tester) async {
       final app = await pumpApp(tester);
       await logExercises(app, ['seed-back-squat', 'seed-leg-press'], ago: const Duration(days: 1));
@@ -437,6 +450,32 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Add 1 exercise'), findsOneWidget);
     });
+  });
+
+  testWidgets('a search a filter hides offers Show all, not Create', (tester) async {
+    final app = await pumpApp(tester);
+    unawaited(openPicker(tester));
+    await tester.pumpAndSettle();
+    await tester.tap(tile('Chest'));
+    await tester.pumpAndSettle();
+    await search(tester, 'squat');
+    expect(find.text('No exercises match these filters.'), findsOneWidget);
+    expect(find.textContaining('Create'), findsNothing, reason: 'not a second Back Squat');
+    final everywhere = app.library.search(query: 'squat').length;
+    await tester.tap(find.text('Show all $everywhere'));
+    await tester.pumpAndSettle();
+    expect(find.text('Back Squat'), findsOneWidget);
+    expect(find.widgetWithText(FilterChip, 'All muscles'), findsOneWidget);
+    expect(find.text(everywhere == 1 ? '1 exercise' : '$everywhere exercises'), findsOneWidget);
+
+    // Nothing anywhere: Create, as before.
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pumpAndSettle();
+    await tester.tap(tile('Chest'));
+    await tester.pumpAndSettle();
+    await search(tester, 'zottman');
+    expect(find.text('No exercises match.'), findsOneWidget);
+    expect(find.text('Create "zottman"'), findsOneWidget);
   });
 
   testWidgets('a new exercise starts from the search and the filters', (tester) async {

@@ -1148,6 +1148,7 @@ const arCatalog = <String, String>{
   'No exercises match these filters.': 'لا تمارين تطابق هذه الفلاتر.',
   'No exercises match.': 'لا تمارين مطابقة.',
   'No exercises yet': 'لا تمارين بعد',
+  'No favorites yet. Open an exercise with ⓘ and tap its ☆ to keep it here.': 'لا مفضلة بعد. افتح تمرينًا بـ ⓘ واضغط ☆ فيه لتحتفظ به هنا.',
   'No favorites yet. Tap ☆ on an exercise to keep it here.': 'لا مفضلة بعد. اضغط ☆ على تمرين لتحتفظ به هنا.',
   'No hard sets in {0}.': 'لا مجموعات صعبة خلال {0}.',
   'No hard sets this week yet.': 'لا مجموعات صعبة هذا الأسبوع بعد.',
