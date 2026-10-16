@@ -13,6 +13,7 @@ import 'package:workout_tracker/widgets/session/duration_sheet.dart';
 import 'package:workout_tracker/widgets/session/pr_chip.dart';
 import 'package:workout_tracker/widgets/session/pr_toast.dart';
 import 'package:workout_tracker/widgets/session/set_dock.dart';
+import 'package:workout_tracker/widgets/session/set_keypad.dart';
 
 import '../support/fonts.dart';
 import '../support/harness.dart';
@@ -112,6 +113,51 @@ void main() {
       expect(find.byType(PrMedal), findsNothing);
       expect(haptics, ['HapticFeedbackType.lightImpact']);
       expect(announced(tester).where((m) => m.startsWith('Personal record')), isEmpty);
+    });
+
+    testWidgets('a logged set corrected into a record is celebrated; corrected back, the loss is announced (F263)',
+        (tester) async {
+      final haptics = recordHaptics(tester);
+      final s = await pumpSession(tester, beforeStart: (app) => lastWeek(app, [(100, 5), (100, 5)]));
+      final squat = s.controller.exercises.single;
+      Finder key(String label) => find.descendant(of: find.byType(SetKeypad), matching: find.text(label));
+      Future<void> correctReps(String reps) async {
+        await tester.tap(find.bySemanticsLabel('Set 1 reps'));
+        await tester.pumpAndSettle();
+        await tester.tap(key(reps));
+        await tester.tap(find.bySemanticsLabel('Hide keypad'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+
+      // Logged as planned, 100 × 5: a tie, no record.
+      await tester.tap(find.byType(LogSetButton));
+      await tester.pump();
+      expect(find.byType(PrMedal), findsNothing);
+      haptics.clear();
+      announced(tester);
+
+      // They got 7.
+      await correctReps('7');
+      expect(squat.sets.first.actualReps, 7);
+      expect(find.byType(PrMedal), findsOneWidget);
+      expect(haptics, contains('HapticFeedbackType.heavyImpact'));
+      expect(find.byType(PrToast), findsOneWidget);
+      expect(announced(tester).where((m) => m.startsWith('Personal record, Back Squat')), hasLength(1));
+      await tester.pumpAndSettle(PrToast.hold + PrToast.slide * 2);
+
+      // 8 adds nothing new to see: the medal was already there.
+      haptics.clear();
+      await correctReps('8');
+      expect(haptics, isNot(contains('HapticFeedbackType.heavyImpact')));
+      expect(find.byType(PrToast), findsNothing);
+      expect(announced(tester).where((m) => m.startsWith('Personal record')), isEmpty);
+
+      // Back to 5: the medal goes, and a screen reader is told.
+      await correctReps('5');
+      await tester.pumpAndSettle();
+      expect(find.byType(PrMedal), findsNothing);
+      expect(announced(tester), contains('Set 1: no longer a personal record'));
     });
 
     testWidgets("PREVIOUS's long press reads the best from the records", (tester) async {

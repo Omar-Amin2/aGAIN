@@ -2758,6 +2758,7 @@ const arCatalog = <String, String>{
   '{0}: about {1}, estimated': '{0}: حوالي {1}، تقديري',
   '{0}: at least how many reps': '{0}: على الأقل كم تكرارًا',
   '{0}: back to last time\'s numbers': '{0}: عاد إلى أرقام المرة السابقة',
+  '{0}: no longer a personal record': '{0}: لم يعد رقمًا قياسيًا',
   '{0}: progress photo, {1}': '{0}: صورة تقدم، {1}',
   '{0}: rest {1} (was {2})': '{0}: راحة {1} (كانت {2})',
   '{0}: suggestion in use': '{0}: الاقتراح مُستخدم',

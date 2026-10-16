@@ -826,5 +826,6 @@
   "Swipe a set right to delete it.": "اسحب المجموعة لليمين لحذفها.",
   "time": "الوقت",
   ", paused": "، متوقف مؤقتًا",
-  "Estimated one-rep max for {0} over {1} in {2}: from {3} to {4}": "أقصى تكرار تقديري لـ {0} خلال {1} في {2}: من {3} إلى {4}"
+  "Estimated one-rep max for {0} over {1} in {2}: from {3} to {4}": "أقصى تكرار تقديري لـ {0} خلال {1} في {2}: من {3} إلى {4}",
+  "{0}: no longer a personal record": "{0}: لم يعد رقمًا قياسيًا"
 }

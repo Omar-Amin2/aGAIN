@@ -24,6 +24,7 @@ import '../../utils/validators.dart';
 import '../barbell.dart';
 import '../common.dart';
 import '../effort_picker.dart';
+import 'session_actions.dart';
 import 'set_labels.dart';
 import 'set_table.dart';
 import '../../l10n/l10n.dart';
@@ -464,12 +465,14 @@ class _SetKeypadState extends State<SetKeypad> {
           reps: reps, weight: kg, seconds: seconds, metres: metres, exercise: _exercise, row: _row);
       return true;
     }
+    final wasRecord = item.prEntryIds.contains(entry.id);
     final error = await _c.correctSet(item, entry.id, reps: reps, weightKg: kg, seconds: seconds, metres: metres);
     if (!mounted) return error == null;
     if (error != null) {
       setState(() => _error = error);
       return false;
     }
+    celebrateCorrection(context, item, entry, wasRecord: wasRecord);
     setState(() {});
     return true;
   }

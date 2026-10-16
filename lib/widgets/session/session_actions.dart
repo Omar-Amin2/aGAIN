@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../config/rest_limits.dart';
 import '../../models/exercise.dart';
+import '../../models/set_entry.dart';
 import '../../models/set_type.dart';
 import '../../services/pr_service.dart';
 import '../../services/rest_resolver.dart';
@@ -55,7 +56,7 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
     if (records.isEmpty) {
       HapticFeedback.lightImpact();
     } else {
-      _celebrate(context, item, records, side: entry.side);
+      celebrateRecords(context, item, records, side: entry.side);
     }
     if (outcome.resumed) _announce(context, tr('Workout resumed'));
   }
@@ -66,13 +67,30 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
 /// A personal record: the heavy haptic, the toast and the announcement
 /// (roadmap P3 item 5, H6). No banner: the toast is an overlay and takes no
 /// room from the set table.
-void _celebrate(BuildContext context, SessionExercise item, List<PrHit> records, {Side? side}) {
+void celebrateRecords(BuildContext context, SessionExercise item, List<PrHit> records, {Side? side}) {
   HapticFeedback.heavyImpact();
   final unit = context.read<SettingsController>().unit;
   context.read<PrToaster?>()?.show(context, exercise: item.exercise, records: records, unit: unit, side: side);
   // A single-side set's record names its side, as the toast does.
   final what = side == null ? item.exercise.displayName : tr('{0}, {1}', [item.exercise.displayName, side.sideName]);
   _announce(context, tr('Personal record, {0}: {1}', [what, spokenRecord(records.first, unit)]));
+}
+
+/// A logged set corrected on the keypad (F263): its medal appearing is
+/// celebrated as a ✓ is ("log first, fix the reps after" is how AMRAP sets
+/// are often logged), and one taken away is announced, so a screen reader
+/// hears what the medal shows. Only the medal's coming or going counts: a
+/// correction that adds a kind to a set already a record is not celebrated
+/// again, and other sets whose medal moves with it move silently.
+void celebrateCorrection(BuildContext context, SessionExercise item, SetEntry entry, {required bool wasRecord}) {
+  final isRecord = item.prEntryIds.contains(entry.id);
+  if (!wasRecord && isRecord) {
+    celebrateRecords(context, item, context.read<ActiveSessionController>().recordsOf(item, entry.id),
+        side: entry.side);
+  } else if (wasRecord && !isRecord) {
+    final name = rowName(item, (setNumber: entry.setNumber, side: entry.side), spoken: true);
+    _announce(context, tr('{0}: no longer a personal record', [capitalized(name)]));
+  }
 }
 
 void _announce(BuildContext context, String message) {
