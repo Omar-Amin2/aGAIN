@@ -250,6 +250,24 @@ void main() {
         });
       });
 
+      testWidgets("the dock's reps − to the reps done, then Hard, steps the next sets down (F228)", (tester) async {
+        final s = await pumpSession(tester, size: _wider, prefs: _beginner, items: const [_legPress]);
+        final c = s.controller;
+        final e = c.exercises.single;
+        for (var i = 0; i < 2; i++) {
+          await tester.tap(find.bySemanticsLabel('Decrease Reps'));
+          await tester.pump();
+        }
+        await tester.tap(_effort('Hard'));
+        await tester.pump();
+        await tester.tap(find.text('Log set 1'));
+        await tester.pump();
+        expect((e.sets.single.actualReps, e.sets.single.effort), (8, Effort.hard));
+        expect(_rows(c, e).skip(1), [(10, 35.0), (10, 35.0)]);
+        expect(find.text('Finding your weight. Next set: 35 kg.'), findsOneWidget);
+        s.rest.skip();
+      });
+
       testWidgets('a barbell: "Finding your weight. Start with 100 kg."', (tester) async {
         await pumpSession(tester, size: _wider, prefs: _beginner);
         expect(find.text('Finding your weight. Start with 100 kg.'), findsOneWidget);
