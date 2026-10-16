@@ -936,6 +936,11 @@ class ActiveSessionController extends ChangeNotifier {
   /// no newer one has replaced it.
   final Map<String, int> _ratingVersions = {};
 
+  /// Ratings the effort row copied to a single-side set's other side
+  /// ([rateSet]), by the entry rated: the side it went to and the rating
+  /// that side had before, so undoing the entry rated takes the copy back.
+  final Map<String, ({String id, double? rpe, Effort? effort})> _mirrored = {};
+
   /// The rating last known to be in the database, by entry id, for entries
   /// that have been rated. A failed rating rolls back to it, not to what was
   /// on screen, which may have been another rating still being written.
@@ -3217,7 +3222,7 @@ class ActiveSessionController extends ChangeNotifier {
       rpe: pending?.rpe,
       effort: pending?.effort,
     );
-    if (pending != null) e._pendingRating = null;
+    if (e._pendingRating?.row == row) e._pendingRating = null;
     final wasFocused = focusedExercise;
     if (wasFocused != null) _focusBefore[entry.id] = (wasFocused, currentRowOf(wasFocused));
     e.sets.add(entry);
@@ -3412,6 +3417,12 @@ class ActiveSessionController extends ChangeNotifier {
     final e = last.exercise;
     final entry = last.entry;
     final row = (setNumber: entry.setNumber, side: entry.side);
+    // A rating it gave the other side of its set goes back with it.
+    final copy = _mirrored.remove(entry.id);
+    final copied = copy == null ? null : e.sets.where((s) => s.id == copy.id).firstOrNull;
+    if (copy != null && copied != null && copied.rpe == entry.rpe && copied.effort == entry.effort) {
+      unawaited(rateEntry(e, copy.id, rpe: copy.rpe, effort: copy.effort));
+    }
     final order = _logOrder.remove(entry.id);
     e.sets.removeWhere((s) => s.id == entry.id);
     _recomputePrs(e);
@@ -3481,18 +3492,78 @@ class ActiveSessionController extends ChangeNotifier {
     return UndoneLog._(exercise: e, entry: entry, saved: saved);
   }
 
-  /// The rating picked for [row] of [e] before it is logged, or null.
+  /// The rating picked for [row] of [e] before it is logged, or null. A
+  /// single-side set's second side with no pick of its own takes the
+  /// rating its first side was logged with (F242): lifters feel one effort
+  /// for the set, so "pick, Log, Log" rates both sides, as the lock
+  /// screen's Complete set logs both.
   ({double? rpe, Effort? effort})? pendingRating(SessionExercise e, SetRowKey row) {
     final r = e._pendingRating;
-    return r == null || r.row != row ? null : (rpe: r.rpe, effort: r.effort);
+    if (r != null && r.row == row) return r.rpe == null && r.effort == null ? null : (rpe: r.rpe, effort: r.effort);
+    final first = _otherSide(e, row);
+    return first == null || (first.rpe == null && first.effort == null)
+        ? null
+        : (rpe: first.rpe, effort: first.effort);
   }
 
   /// Picks the rating [row] of [e] is logged with (the effort row before
-  /// Log): [rpe], or [effort] for the simple scale; both null clears it.
+  /// Log): [rpe], or [effort] for the simple scale; both null clears it. A
+  /// second side cleared stays cleared, rather than take its first side's
+  /// rating ([pendingRating]).
   void ratePending(SessionExercise e, SetRowKey row, {double? rpe, Effort? effort}) {
     assert(rpe == null || effort == null, 'A set is rated with RPE or effort, not both');
-    e._pendingRating = rpe == null && effort == null ? null : (row: row, rpe: rpe, effort: effort);
+    final cleared = rpe == null && effort == null;
+    e._pendingRating = cleared && _otherSide(e, row) == null ? null : (row: row, rpe: rpe, effort: effort);
     _changed([e]);
+  }
+
+  /// The other side of [row]'s set, logged; null for a row with no side.
+  SetEntry? _otherSide(SessionExercise e, SetRowKey row) {
+    final side = row.side;
+    if (side == null) return null;
+    return e.entryFor((setNumber: row.setNumber, side: side == Side.left ? Side.right : Side.left));
+  }
+
+  /// The logged other side of [entry]'s set when it follows [entry]'s
+  /// rating ([rateSet]): unrated, or rated as [entry] is now.
+  SetEntry? _followerOf(SessionExercise e, SetEntry entry) {
+    final other = _otherSide(e, (setNumber: entry.setNumber, side: entry.side));
+    if (other == null) return null;
+    final unrated = other.rpe == null && other.effort == null;
+    return unrated || (other.rpe == entry.rpe && other.effort == entry.effort) ? other : null;
+  }
+
+  /// Whether the effort row's rating of [row] of [e] rates both sides of
+  /// its set (F242), so it says "set 1, both sides": a pick for a first
+  /// side, which its second side takes when logged ([pendingRating]); a
+  /// logged side whose other side follows it ([rateSet]), or is still to
+  /// do with no pick of its own.
+  bool ratesBothSides(SessionExercise e, SetRowKey row) {
+    final side = row.side;
+    if (side == null) return false;
+    final other = (setNumber: row.setNumber, side: side == Side.left ? Side.right : Side.left);
+    final entry = e.entryFor(row);
+    if (entry == null) return !e.isLogged(other);
+    if (e.isLogged(other)) return _followerOf(e, entry) != null;
+    return e._pendingRating?.row != other;
+  }
+
+  /// The effort row's rating of a logged set ([rateEntry]), which rates the
+  /// set (F242): a single-side set's other side, logged, follows while it
+  /// is unrated or still has the rating this side had, so one tap rates
+  /// both and a change or a clear moves both; a side rated on its own keeps
+  /// its rating. A second side still to do takes it when logged
+  /// ([pendingRating]). The keypad's rate sheet names one side, and rates
+  /// only it.
+  Future<String?> rateSet(SessionExercise e, String entryId, {double? rpe, Effort? effort}) async {
+    final entry = e.sets.where((s) => s.id == entryId).firstOrNull;
+    final other = entry == null ? null : _followerOf(e, entry);
+    if (other != null) _mirrored.putIfAbsent(entryId, () => (id: other.id, rpe: other.rpe, effort: other.effort));
+    final errors = await Future.wait([
+      rateEntry(e, entryId, rpe: rpe, effort: effort),
+      if (other != null) rateEntry(e, other.id, rpe: rpe, effort: effort),
+    ]);
+    return errors.nonNulls.firstOrNull;
   }
 
   /// Rates the newest entry of [e] (the set just logged) with [rpe], or
