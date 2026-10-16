@@ -224,7 +224,7 @@ class _Summary extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final days = calendarDaysBetween(before.takenAt, after.takenAt);
-    final apart = days == 0 ? tr('Taken the same day') : '${plural(days, 'day')} apart';
+    final apart = days == 0 ? tr('Taken the same day') : tr('{0} apart', [plural(days, 'day')]);
     final bw = beforeWeight, aw = afterWeight;
     final change = bw == null || aw == null || bw.id == aw.id
         ? null

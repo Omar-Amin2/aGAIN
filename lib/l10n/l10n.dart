@@ -73,7 +73,11 @@ String tr(String text, [List<Object?> args = const []]) {
 
 /// "3 sets": [n] and [noun] counted in the app's language (Arabic's dual and
 /// its 3–10 plural, [arPlural]).
-String plural(int n, String noun) => L10n._arabic ? arPlural(n, noun) : '$n $noun${n == 1 ? '' : 's'}';
+String plural(int n, String noun) =>
+    L10n._arabic ? arPlural(n, noun) : '$n ${n == 1 ? noun : _enPlurals[noun] ?? '${noun}s'}';
+
+/// English nouns [plural] counts that don't just add an s.
+const _enPlurals = {'entry': 'entries'};
 
 /// The separator of a list in a sentence: ", " or Arabic's "، ".
 String get listComma => L10n._arabic ? '، ' : ', ';

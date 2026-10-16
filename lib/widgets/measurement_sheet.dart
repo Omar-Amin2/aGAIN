@@ -60,7 +60,7 @@ Future<MeasurementSheetResult?> showMeasurementSheet(
 
 /// What a snackbar says after the sheet saved [m]: "Body weight logged".
 String measurementSavedMessage(BodyMeasurement m, {required bool edited}) =>
-    '${m.kind.label} ${edited ? 'saved' : 'logged'}';
+    edited ? tr('{0} saved', [m.kind.label]) : tr('{0} logged', [m.kind.label]);
 
 /// After the sheet saved [result]: "Body weight logged", or, when the save
 /// took the entry's progress photo off it, the app's Undo snackbar
@@ -327,7 +327,9 @@ class _MeasurementFormState extends State<MeasurementForm> {
             decoration: InputDecoration(
               labelText: '${_kind.label} ($unitLabel)',
               suffixText: unitLabel,
-              hintText: last == null || _editing ? null : 'Last: ${formatNumber(_kind.toDisplay(last.value, _unit))}',
+              hintText: last == null || _editing
+                  ? null
+                  : tr('Last: {0}', [formatNumber(_kind.toDisplay(last.value, _unit))]),
               errorText: _valueError,
             ),
             onSubmitted: (_) => _save(),
@@ -521,7 +523,7 @@ class _PhotoPicker extends StatelessWidget {
                 return Semantics(
                   button: true,
                   selected: selected,
-                  label: tr('Progress photo, {0}{1}', [date, sameDay ? ', the same day' : '']),
+                  label: tr('Progress photo, {0}{1}', [date, sameDay ? tr(', the same day') : '']),
                   onTap: () => Navigator.of(context).pop(photo.id),
                   excludeSemantics: true,
                   child: ClipRRect(
