@@ -51,8 +51,11 @@ const liveActivityDetail = 'Your exercise, the next set and the rest countdown o
 /// Settings › Rest timer (roadmap §3.12, above Appearance), in this order:
 ///
 /// 1. **Rest timer**, the master switch (`settings.restTimersEnabled`).
-///    Rows 2–7 are greyed out while it is off. Turned off mid-rest, the
-///    rest under way ends and its alert goes: a minimised workout's through
+///    Rows 2–4 are greyed out while it is off: with the timer off the
+///    hourglass always starts [RestLimits.fallback], so they change no rest.
+///    Rows 5–10 stay live, since a rest started by hand alerts, buzzes and
+///    shows on the lock screen as they say. Turned off mid-rest, the rest
+///    under way ends and its alert goes: a minimised workout's through
 ///    `LiveWorkout`, a rest an earlier run left through
 ///    [applyRestSwitchesToLeftRest].
 /// 2. **Default rest** for new routine exercises and freeform workouts:
@@ -78,8 +81,8 @@ const liveActivityDetail = 'Your exercise, the next set and the rest countdown o
 ///    opens Alarms & reminders ([RestPermissionFlow.requestExact]).
 /// 9. **The lock screen** (`settings.restLockScreen`). Android: the
 ///    "Lock-screen countdown", an ongoing notification with Complete set,
-///    +15 and Skip, greyed out with the timer off (it shows only while
-///    resting). iOS: the workout's "Live Activity" (P8), the card on the
+///    +15 and Skip, for a rest started by hand with the timer off too.
+///    iOS: the workout's "Live Activity" (P8), the card on the
 ///    lock screen and in the Dynamic Island with the exercise, the next set
 ///    and the rest countdown or the workout's time, and from iOS 17 Complete
 ///    set, −15, +15 and Skip; never greyed out, since it shows the workout with
@@ -199,7 +202,7 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
 
   Future<void> _setTimers(bool on) async {
     await context.read<SettingsController>().setRestTimersEnabled(on);
-    await _settleLeftRest();
+    await _settleLeftRest(timers: true);
   }
 
   Future<void> _setAlerts(bool on) async {
@@ -214,8 +217,10 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
 
   /// A rest an earlier run left (the app closed mid-rest, its workout not
   /// opened since) has no timer to follow the switches; a minimised one's
-  /// follows them through `LiveWorkout`.
-  Future<void> _settleLeftRest() async {
+  /// follows them through `LiveWorkout`. Only the timer switch itself
+  /// ([timers]) ends it: with the timer off, a rest left is one started by
+  /// hand, and the alert switch only takes its alarm down.
+  Future<void> _settleLeftRest({bool timers = false}) async {
     if (!mounted || (context.read<LiveWorkout?>()?.keeping ?? false)) return;
     final alerts = context.read<RestAlerts?>();
     if (alerts == null) return;
@@ -223,7 +228,7 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
     await applyRestSwitchesToLeftRest(
       alerts: alerts,
       store: settings.rest,
-      timersEnabled: settings.restTimersEnabled,
+      timersEnabled: timers ? settings.restTimersEnabled : true,
       alertsEnabled: settings.restAlerts,
     );
   }
@@ -287,7 +292,7 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
             title: tr('Rest timer'),
             subtitle: on
                 ? tr('Starts by itself after each set you log')
-                : tr('Off: no rest starts by itself. The hourglass in a workout still starts one.'),
+                : tr('Off: no rest starts by itself. The hourglass in a workout still starts one, which alerts as set below.'),
             value: on,
             onChanged: _setTimers,
           ),
@@ -368,19 +373,20 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
             ),
           gap(AppSpacing.sm),
 
-          // 5. The alert, and what the phone allows it.
+          // 5. The alert, and what the phone allows it. 5–10 stay live with
+          // the timer off: a rest started by hand uses them.
           _Switch(
             title: tr('Alert when rest ends'),
             subtitle: tr('Even with the phone locked'),
             value: alertsOn,
-            onChanged: on ? _setAlerts : null,
+            onChanged: _setAlerts,
           ),
-          if (on && alertsOn) _alertLine(settings),
+          if (alertsOn) _alertLine(settings),
 
           // 6. The sound at the end of a rest, and 7. vibration.
           _SoundRow(
             sound: settings.restSound,
-            enabled: on && alertsOn,
+            enabled: alertsOn,
             onTap: () => showRestSoundPicker(context),
           ),
           _Switch(
@@ -389,13 +395,13 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
                 ? tr('When rest is over, in the app and on the lock screen')
                 : tr('When rest is over in the app. With the phone locked, iOS follows its Sounds & Haptics settings.'),
             value: settings.restVibrate,
-            onChanged: on ? settings.setRestVibrate : null,
+            onChanged: settings.setRestVibrate,
           ),
 
           // 8. Exact timing: Android 12+, where the phone has the switch.
           if (android && exact != null) ...[
             gap(AppSpacing.sm),
-            _ExactRow(allowed: exact, enabled: on && alertsOn, busy: _busy, onAllow: _allowExact),
+            _ExactRow(allowed: exact, enabled: alertsOn, busy: _busy, onAllow: _allowExact),
           ],
 
           // 9. The lock screen: Android's countdown notification, iOS's
@@ -406,7 +412,7 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
               title: tr('Lock-screen countdown'),
               subtitle: tr('The time left, with Complete set, +15 and Skip'),
               value: settings.restLockScreen,
-              onChanged: on ? settings.setRestLockScreen : null,
+              onChanged: settings.setRestLockScreen,
             ),
           ] else if (ios) ...[
             gap(AppSpacing.sm),

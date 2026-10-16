@@ -431,8 +431,10 @@ class RestPick {
 /// The glass sheet a [RestBox] opens (roadmap §3.8): a stepper (Off below
 /// 0:15 when [allowOff]) and Done, the quick picks (one tap picks and
 /// closes), and, given [resetLabel] ("Same as set 1 (2:00)", "Use app
-/// setting"), a way back to what the box falls back to. Null when closed
-/// without a pick.
+/// setting"), a way back to what the box falls back to. Closed any other
+/// way (the X, a tap outside, a swipe, back), it keeps what the stepper
+/// shows, as the sheets it opens from apply their own stepper as it moves;
+/// null when the stepper ended where it started, so nothing is written.
 Future<RestPick?> showRestPicker(
   BuildContext context, {
   required String title,
@@ -440,17 +442,22 @@ Future<RestPick?> showRestPicker(
   String? subtitle,
   bool allowOff = true,
   String? resetLabel,
-}) {
-  return showGlassSheet<RestPick>(
+}) async {
+  final start = allowOff ? RestLimits.clamp(seconds) : seconds;
+  var stepped = start;
+  final pick = await showGlassSheet<RestPick>(
     context,
     builder: (ctx) => _RestPicker(
       title: title,
       subtitle: subtitle,
-      initial: seconds,
+      initial: start,
       allowOff: allowOff,
       resetLabel: resetLabel,
+      onStep: (v) => stepped = v,
     ),
   );
+  if (pick != null) return pick;
+  return stepped == start ? null : RestPick.seconds(stepped);
 }
 
 class _RestPicker extends StatefulWidget {
@@ -460,6 +467,7 @@ class _RestPicker extends StatefulWidget {
     required this.initial,
     required this.allowOff,
     required this.resetLabel,
+    required this.onStep,
   });
 
   final String title;
@@ -468,12 +476,15 @@ class _RestPicker extends StatefulWidget {
   final bool allowOff;
   final String? resetLabel;
 
+  /// The stepper moved: what closing without a pick keeps.
+  final ValueChanged<int> onStep;
+
   @override
   State<_RestPicker> createState() => _RestPickerState();
 }
 
 class _RestPickerState extends State<_RestPicker> {
-  late int _seconds = widget.allowOff ? RestLimits.clamp(widget.initial) : widget.initial;
+  late int _seconds = widget.initial;
 
   @override
   Widget build(BuildContext context) {
@@ -494,7 +505,10 @@ class _RestPickerState extends State<_RestPicker> {
               seconds: _seconds,
               size: 40,
               allowOff: widget.allowOff,
-              onChanged: (v) => setState(() => _seconds = v),
+              onChanged: (v) {
+                setState(() => _seconds = v);
+                widget.onStep(v);
+              },
             ),
           ),
           const SizedBox(height: AppSpacing.md),

@@ -504,6 +504,8 @@ class PluginNotificationsGateway implements NotificationsGateway {
         presentSound: sound.sound.plays,
         sound: sound.sound.iosFile,
         categoryIdentifier: category,
+        // Through a Focus. iOS ignores it without the Time Sensitive
+        // entitlement (Runner.entitlements).
         interruptionLevel: InterruptionLevel.timeSensitive,
       );
 

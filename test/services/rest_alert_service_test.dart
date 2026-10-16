@@ -318,4 +318,13 @@ void main() {
     expect(manifest, contains('android.permission.SCHEDULE_EXACT_ALARM'));
     expect(manifest, isNot(contains('android.permission.USE_EXACT_ALARM')));
   });
+
+  test('iOS has the Time Sensitive entitlement the rest-over alert asks for, so a Focus lets it through', () {
+    final entitlements = File('ios/Runner/Runner.entitlements').readAsStringSync();
+    expect(entitlements,
+        matches(RegExp(r'<key>com\.apple\.developer\.usernotifications\.time-sensitive</key>\s*<true/>')));
+    // The two go together: without the level the entitlement does nothing,
+    // and without the entitlement iOS ignores the level.
+    expect(File('lib/services/rest_alert_service.dart').readAsStringSync(), contains('InterruptionLevel.timeSensitive'));
+  });
 }

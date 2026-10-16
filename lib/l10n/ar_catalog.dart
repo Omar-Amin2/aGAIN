@@ -1249,6 +1249,7 @@ const arCatalog = <String, String>{
   'OK': 'حسنًا',
   'Off': 'إيقاف',
   'Off: alerts can be minutes late.': 'إيقاف: قد تتأخر التنبيهات دقائق.',
+  'Off: no rest starts by itself. The hourglass in a workout still starts one, which alerts as set below.': 'إيقاف: لا تبدأ راحة تلقائيًا. الساعة الرملية في التمرين ما زالت تبدأ واحدة، وتنبّه كما هو مضبوط أدناه.',
   'Off: no rest starts by itself. The hourglass in a workout still starts one.': 'إيقاف: لا تبدأ راحة تلقائيًا. الساعة الرملية في التمرين ما زالت تبدأ واحدة.',
   'Off: they stay here and keep working offline.': 'إيقاف: تبقى هنا وتعمل بدون إنترنت.',
   'Offline. Backs up when online': 'غير متصل. يُنسخ عند الاتصال',
