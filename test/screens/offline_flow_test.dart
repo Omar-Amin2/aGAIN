@@ -35,7 +35,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TrendsScreen), findsOneWidget);
     expect(find.text('Trends need a workout'), findsNothing);
-    expect(find.text('Sessions'), findsOneWidget);
+    expect(find.text('Workouts'), findsOneWidget);
     await tester.tap(find.text('Lifts'));
     await tester.pumpAndSettle();
     expect(find.text('Back Squat'), findsWidgets, reason: 'its PR row and the chart\'s picker');

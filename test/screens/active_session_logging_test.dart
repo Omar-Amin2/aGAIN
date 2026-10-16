@@ -185,6 +185,7 @@ void main() {
 
     await discardFromList(tester, confirm: false);
     expect(find.text('Discard this workout?'), findsOneWidget);
+    expect(find.text('Its 1 logged set will be deleted.'), findsOneWidget, reason: "as the bar's discard says it");
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(find.byType(ActiveSessionScreen), findsOneWidget, reason: 'Cancel keeps it');

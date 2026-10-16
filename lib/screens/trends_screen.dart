@@ -27,6 +27,7 @@ import '../theme/app_theme.dart';
 import '../theme/layout.dart';
 import '../utils/units.dart';
 import '../utils/validators.dart';
+import '../utils/week_start.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/buttons.dart';
 import '../widgets/charts.dart';
@@ -144,17 +145,19 @@ class _TrendsScreenState extends State<TrendsScreen> {
     final history = context.watch<HistoryStore>();
     final library = context.watch<LibraryStore>();
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    // Bodyweight work counts the body weight of its day (logging.md §17).
+    final rules = context.watchVolumeRules();
     final data = TrendsData.from(history, library,
         now: clock.now(),
         firstWeekday: context.select<SettingsController, int>((s) => s.weekStart),
-        // Bodyweight work counts the body weight of its day (logging.md §17).
-        rules: context.watchVolumeRules());
+        rules: rules);
     final selected =
         data.trackedIds.contains(_exerciseId) ? _exerciseId : data.trackedIds.firstOrNull;
     final parts = _Parts(
       data: data,
       unit: unit,
       strengthCharts: context.feature(Feature.strengthCharts),
+      countsBodyweight: rules.countBodyweight,
       selectedId: selected,
       onSelect: (id) => setState(() => _exerciseId = id),
       metric: _metric,
@@ -312,6 +315,7 @@ class _Parts {
     required this.data,
     required this.unit,
     required this.strengthCharts,
+    required this.countsBodyweight,
     required this.selectedId,
     required this.onSelect,
     required this.metric,
@@ -328,6 +332,10 @@ class _Parts {
   /// [Feature.strengthCharts]: the muscle and 1RM charts and the records,
   /// or "Best sets" in their place.
   final bool strengthCharts;
+
+  /// Settings' "Count body weight in volume", which the totals follow
+  /// ([VolumeRules.countBodyweight]): the captions say which way it is.
+  final bool countsBodyweight;
   final String? selectedId;
   final ValueChanged<String> onSelect;
   final WeeklyMetric metric;
@@ -343,7 +351,7 @@ class _Parts {
         icon: Icons.insights_rounded,
         title: tr('Trends need a workout'),
         message:
-            tr('Log your first session to see weight lifted, personal records and estimated 1RM here.'),
+            tr('Finish your first workout to see weight lifted, personal records and estimated 1RM here.'),
         actionLabel: tr(kStartFreeformLabel),
         onAction: () => startWorkout(context),
       );
@@ -360,7 +368,8 @@ class _Parts {
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: StatTile(
-              label: tr('Sessions'),
+              // The app's word for it, as Home's tile and History say.
+              label: tr('Workouts'),
               value: '${data.sessions.length}',
               icon: Icons.event_available_rounded,
             ),
@@ -426,8 +435,11 @@ class _Parts {
     final caption = switch (metric) {
       WeeklyMetric.duration => tr('Each workout from start to finish, added up'),
       // P3's counting: warm-ups are left out (SetType.countsForVolume);
-      // P8's: body weight where it is the load (VolumeRules).
-      WeeklyMetric.volume => tr('Reps × weight, added up over every working set (warm-ups left out; your body weight counted where it is the load)'),
+      // P8's: body weight where it is the load (VolumeRules), unless
+      // Settings turned that off.
+      WeeklyMetric.volume => countsBodyweight
+          ? tr('Reps × weight, added up over every working set (warm-ups left out; your body weight counted where it is the load)')
+          : tr('Reps × weight, added up over every working set (warm-ups left out; body weight not counted, as set in Settings › Body & health)'),
       WeeklyMetric.sets =>
         tr('Every working set logged (warm-ups left out), a left and right pair counted once'),
     };
@@ -499,7 +511,9 @@ class _Parts {
     if (muscleMetric == MuscleMetric.weight) {
       return _section(
         title: tr('Weight lifted by muscle group'),
-        caption: tr('All time, reps × weight over every working set, your body weight counted where it is the load'),
+        caption: countsBodyweight
+            ? tr('All time, reps × weight over every working set, your body weight counted where it is the load')
+            : tr('All time, reps × weight over every working set; body weight not counted, as set in Settings › Body & health'),
         child: (_) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1629,6 +1643,9 @@ class _GoalFormState extends State<_GoalForm> {
     final choices = _choices(context.watch<HistoryStore>(), context.watch<LibraryStore>());
     final isOneRm = _type == GoalType.targetOneRepMax;
     final perWeek = _perWeek.round();
+    // The goal counts from Settings' "Week starts on" (StatsService.goalProgress).
+    final first = context.select<SettingsController, int>((s) => s.weekStart);
+    final last = first == DateTime.monday ? DateTime.sunday : first - 1;
 
     return SingleChildScrollView(
       child: Form(
@@ -1726,7 +1743,9 @@ class _GoalFormState extends State<_GoalForm> {
                 switch (perWeek) {
                   7 => tr('Every day of the week.'),
                   > 7 => tr('More than one a day. New goals go up to 7.'),
-                  _ => tr('{0} of the 7 days, Monday to Sunday.', [perWeek]),
+                  // Workouts, not days: two in one day count twice.
+                  _ => tr('{0} a week, {1} to {2}.',
+                      [plural(perWeek, 'workout'), WeekStart.label(first), WeekStart.label(last)]),
                 },
                 style: Theme.of(context).textTheme.bodySmall,
               ),

@@ -57,7 +57,7 @@ void main() {
           ['Overview', 'Lifts', 'Goals']);
 
       // Overview: the totals, the weeks and the muscles; nothing of Lifts.
-      expect(find.text('Sessions'), findsOneWidget);
+      expect(find.text('Workouts'), findsOneWidget);
       expect(find.text('Weight lifted per week'), findsOneWidget);
       expect(find.byType(SparkLine), findsNothing);
 

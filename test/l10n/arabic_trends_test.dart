@@ -104,7 +104,7 @@ void main() {
     await tester.scrollUntilVisible(find.byType(MuscleMap), 300, scrollable: find.byType(Scrollable).first);
 
     final map = tester.widget<MuscleMap>(find.byType(MuscleMap));
-    expect(_english(map.semanticLabel!), isEmpty, reason: map.semanticLabel);
+    expect(_english(map.semanticLabel), isEmpty, reason: map.semanticLabel);
     final bars = tester.widget<HorizontalBars>(find.byType(HorizontalBars));
     for (final d in bars.data) {
       final spoken = bars.semanticsOf!(d);

@@ -12,6 +12,7 @@ import '../models/exercise.dart';
 import '../services/health_exporter.dart';
 import '../services/rest_permission_flow.dart';
 import '../services/screen_awake.dart';
+import '../services/stats_service.dart';
 import '../state/active_session_controller.dart';
 import '../state/hold_timer.dart';
 import '../state/history_store.dart';
@@ -477,7 +478,9 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
       final ok = await confirmDialog(
         context,
         title: tr('Discard this workout?'),
-        message: tr('All sets logged in this session will be deleted.'),
+        // As the workout bar's discard says it, with the count.
+        message: tr('Its {0} will be deleted.',
+            [plural(StatsService.loggedCount(_c.exercises.expand((e) => e.sets)), 'logged set')]),
         confirmLabel: tr('Discard'),
       );
       if (!ok || !mounted) return;
