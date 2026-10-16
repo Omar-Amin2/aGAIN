@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../models/progress_photo.dart';
@@ -106,4 +107,96 @@ class PhotoDateCaption extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// A sheet's pick of one of [photos], newest first, as a grid; the ones
+/// taken on [day] are marked "Same day". Pops the photo's id. Measures'
+/// sheet picks the photo a measurement was taken with, and the viewer's
+/// Compare the photo to compare with.
+class ProgressPhotoPicker extends StatelessWidget {
+  const ProgressPhotoPicker({
+    super.key,
+    required this.photos,
+    this.title,
+    this.day,
+    this.selectedId,
+    this.header,
+  });
+
+  final List<ProgressPhoto> photos;
+
+  /// "Choose a progress photo" unless told otherwise.
+  final String? title;
+  final DateTime? day;
+  final String? selectedId;
+
+  /// Between the title and the grid.
+  final Widget? header;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final t = Theme.of(context).textTheme;
+    const columns = 3;
+    const spacing = AppSpacing.sm;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(title ?? tr('Choose a progress photo'), style: t.titleLarge),
+        const SizedBox(height: AppSpacing.md),
+        if (header case final header?) ...[header, const SizedBox(height: AppSpacing.md)],
+        Flexible(
+          child: LayoutBuilder(builder: (context, constraints) {
+            final tile = (constraints.maxWidth - (columns - 1) * spacing) / columns;
+            final cacheWidth = (tile * MediaQuery.devicePixelRatioOf(context)).ceil();
+            return GridView.builder(
+              shrinkWrap: true,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                mainAxisSpacing: spacing,
+                crossAxisSpacing: spacing,
+                childAspectRatio: 3 / 4,
+              ),
+              itemCount: photos.length,
+              itemBuilder: (context, i) {
+                final photo = photos[i];
+                final date = DateFormat.yMMMd().format(photo.takenAt);
+                final sameDay = day != null && DateUtils.isSameDay(photo.takenAt, day);
+                final selected = photo.id == selectedId;
+                return Semantics(
+                  button: true,
+                  selected: selected,
+                  label: tr('Progress photo, {0}{1}', [date, sameDay ? tr(', the same day') : '']),
+                  onTap: () => Navigator.of(context).pop(photo.id),
+                  excludeSemantics: true,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        ProgressPhotoImage(photo: photo, cacheWidth: cacheWidth),
+                        PhotoDateCaption(sameDay ? tr('Same day') : date),
+                        if (selected)
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(AppRadii.md),
+                              border: Border.all(color: p.selectionEdge, width: 3),
+                            ),
+                          ),
+                        Material(
+                          type: MaterialType.transparency,
+                          child: InkWell(onTap: () => Navigator.of(context).pop(photo.id)),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            );
+          }),
+        ),
+      ],
+    );
+  }
 }

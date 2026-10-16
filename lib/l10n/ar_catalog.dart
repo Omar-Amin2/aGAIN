@@ -388,6 +388,8 @@ const arCatalog = <String, String>{
   'Compact set controls': 'أدوات مجموعات مختصرة',
   'Compare': 'مقارنة',
   'Compare photos': 'مقارنة الصور',
+  'Compare with': 'قارن مع',
+  'Compare with another photo': 'قارن مع صورة أخرى',
   'Competition': 'منافسات',
   'Concrete': 'خرسانة',
   'Confirm': 'تأكيد',

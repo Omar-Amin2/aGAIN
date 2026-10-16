@@ -538,5 +538,7 @@
   "{0} is Pro; this logs body weight.": "{0} من Pro؛ هذا يسجّل وزن الجسم.",
   "Logged for {0}: {1}": "سُجّل في {0}: {1}",
   "Save and add another": "حفظ وإضافة قياس آخر",
-  "Couldn't change the date. Try again.": "تعذّر تغيير التاريخ. حاول مجددًا."
+  "Couldn't change the date. Try again.": "تعذّر تغيير التاريخ. حاول مجددًا.",
+  "Compare with": "قارن مع",
+  "Compare with another photo": "قارن مع صورة أخرى"
 }

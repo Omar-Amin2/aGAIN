@@ -27,10 +27,10 @@ import '../l10n/l10n.dart';
 /// library with one date for the batch. They are copied into the app and
 /// never added to the phone's gallery.
 ///
-/// Compare (H21): the bar's compare button turns the grid into a pick of
-/// two, and "Compare" shows them side by side or as a before/after slider,
-/// each with its date and the nearest weigh-in
-/// ([ProgressPhotoCompareScreen]).
+/// Compare (H21): the bar's compare button, or Compare beside the header,
+/// turns the grid into a pick of two, and "Compare" shows them side by side
+/// or as a before/after slider, each with its date and the nearest weigh-in
+/// ([ProgressPhotoCompareScreen]). A photo's viewer compares it too.
 class ProgressPhotosScreen extends StatefulWidget {
   const ProgressPhotosScreen({super.key});
 
@@ -124,6 +124,9 @@ class _ProgressPhotosScreenState extends State<ProgressPhotosScreen> {
         photos: photos,
         store: store,
         header: tr('{0} · kept in the app, not in your gallery', [plural(photos.length, 'photo')]),
+        // Said in words, beside the bar's icon: comparing is what the
+        // photos are for.
+        headerAction: photos.length >= 2 ? AdaptiveTextButton(label: tr('Compare'), onPressed: _startPicking) : null,
         onTap: (photo) => openProgressPhoto(context, photo.id),
       );
     }
@@ -204,11 +207,15 @@ class _PhotoGrid extends StatelessWidget {
     required this.header,
     required this.onTap,
     this.picked,
+    this.headerAction,
   });
 
   final List<ProgressPhoto> photos;
   final ProgressPhotoStore store;
   final String header;
+
+  /// At the header's end (under it at large text).
+  final Widget? headerAction;
   final ValueChanged<ProgressPhoto> onTap;
 
   /// While picking two to compare: the ones picked.
@@ -232,7 +239,14 @@ class _PhotoGrid extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(
                 AppSpacing.cardInset + AppSpacing.xs, AppSpacing.md, AppSpacing.lg, AppSpacing.sm),
-            child: Text(header, style: context.secondaryText),
+            child: switch (headerAction) {
+              null => Text(header, style: context.secondaryText),
+              final action when isLargeText(context) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [Text(header, style: context.secondaryText), action],
+                ),
+              final action => Row(children: [Expanded(child: Text(header, style: context.secondaryText)), action]),
+            },
           ),
           Expanded(
             child: GridView.builder(
@@ -496,12 +510,30 @@ class _PhotoViewer extends StatelessWidget {
     }
   }
 
+  /// Compare from the photo on screen (Hevy's photo tap offers it): the
+  /// other one picked in a sheet, then the two side by side. The same from
+  /// the grid and from a measurement's photo, with no grid under it.
+  Future<void> _compare(BuildContext context, ProgressPhoto photo) async {
+    final store = context.read<ProgressPhotoStore>();
+    final other = await showGlassSheet<String>(
+      context,
+      builder: (_) => ProgressPhotoPicker(
+        photos: [for (final p in store.photos) if (p.id != photo.id) p],
+        title: tr('Compare with'),
+        day: photo.takenAt,
+      ),
+    );
+    if (other == null || !context.mounted) return;
+    await openPhotoCompare(context, photo.id, other);
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final store = context.read<ProgressPhotoStore>();
     return ValueListenableBuilder(
-      valueListenable: store.listenable(keys: [id]),
+      // Every photo, not just this one: Compare needs a second.
+      valueListenable: store.listenable(),
       builder: (context, _, _) {
         final photo = store.find(id);
         // Deleted: the page is on its way out.
@@ -513,6 +545,12 @@ class _PhotoViewer extends StatelessWidget {
           appBar: AppBar(
             title: Text(date),
             actions: [
+              if (store.length >= 2)
+                IconButton(
+                  icon: Icon(AppIcons.compare),
+                  tooltip: tr('Compare with another photo'),
+                  onPressed: () => _compare(context, photo),
+                ),
               IconButton(
                 icon: Icon(AppIcons.delete),
                 tooltip: tr('Delete photo'),

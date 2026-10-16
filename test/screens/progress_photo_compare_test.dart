@@ -20,6 +20,7 @@ import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/adaptive.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
+import 'package:workout_tracker/widgets/progress_photo_image.dart';
 
 import '../support/contrast.dart';
 import '../support/fonts.dart';
@@ -144,6 +145,63 @@ void main() {
     await tester.tap(find.text('Side by side'));
     await tester.pumpAndSettle();
     expect(find.byType(Slider), findsNothing);
+  });
+
+  testWidgets("the grid's header says Compare in words, and starts the pick", (tester) async {
+    final app = await pumpApp(tester);
+    await _photo(tester, app, DateTime(2026, 9, 1, 8));
+    await _openGrid(tester);
+    expect(find.widgetWithText(AdaptiveTextButton, 'Compare'), findsNothing, reason: 'one photo');
+    await _photo(tester, app, DateTime(2026, 9, 20, 8));
+    expect(find.text('2 photos · kept in the app, not in your gallery'), findsOneWidget, reason: 'its promise kept');
+    await tester.tap(find.widgetWithText(AdaptiveTextButton, 'Compare'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Pick 2 photos'), findsOneWidget);
+  });
+
+  testWidgets("a photo's viewer compares it with one picked, from the grid and from Measures", (tester) async {
+    final app = await _withPhotos(tester);
+    final [_, _, oldest] = _ids(app);
+    await _openGrid(tester);
+    await tester.tap(_tile(DateTime(2026, 9, 20)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Compare with another photo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Compare with'), findsOneWidget);
+    expect(find.descendant(of: find.byType(ProgressPhotoPicker), matching: find.bySemanticsLabel(RegExp('^Progress photo, '))),
+        findsNWidgets(2),
+        reason: 'the other two');
+    await tester.tap(find.bySemanticsLabel('Progress photo, Oct 1, 2026'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProgressPhotoCompareScreen), findsOneWidget);
+    expect(find.text('11 days apart · −0.6 kg body weight'), findsOneWidget);
+
+    // From a measurement's photo button: no grid under the viewer.
+    final weighIn = app.body.latest(MeasurementKind.weight)!;
+    await app.progressPhotos.linkMeasurement(weighIn.id, oldest);
+    Navigator.of(tester.element(find.byType(MainShell, skipOffstage: false))).popUntil((r) => r.isFirst);
+    await tester.pumpAndSettle();
+    unawaited(Navigator.of(tester.element(find.byType(MainShell))).pushNamed(AppRoutes.body));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Open the progress photo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Compare with another photo'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel(RegExp('^Progress photo, Sep 1, 2026')), findsNothing, reason: 'the one shown');
+    await tester.tap(find.bySemanticsLabel(RegExp('^Progress photo, Sep 20, 2026')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProgressPhotoCompareScreen), findsOneWidget);
+    expect(find.text('19 days apart · +0.6 kg body weight'), findsOneWidget, reason: 'its own linked weigh-in');
+  });
+
+  testWidgets("a photo's viewer has no Compare while it is the only one", (tester) async {
+    final app = await pumpApp(tester);
+    final only = await _photo(tester, app, DateTime(2026, 9, 1, 8));
+    openProgressPhoto(tester.element(find.byType(MainShell)), only);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Compare with another photo'), findsNothing);
+    await _photo(tester, app, DateTime(2026, 9, 2, 8));
+    expect(find.byTooltip('Compare with another photo'), findsOneWidget, reason: 'it follows the box');
   });
 
   testWidgets('right to left (Arabic): the line, the tags and the slider mirror together', (tester) async {
