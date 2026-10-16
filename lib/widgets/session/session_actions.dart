@@ -149,7 +149,7 @@ void removeSetWithUndo(BuildContext context, SessionExercise item, int setNumber
   if (removed == null) return;
   showUndoSnack(
     messenger,
-    removed.wasLogged ? '$name deleted' : '$name removed',
+    removed.wasLogged ? tr('{0} deleted', [name]) : tr('{0} removed', [name]),
     undo: () async {
       final error = await c.restoreSet(removed);
       if (error != null) _say(messenger, error);

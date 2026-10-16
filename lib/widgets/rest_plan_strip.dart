@@ -33,8 +33,10 @@ const restPresets = [RestLimits.off, ...RestLimits.presets];
 /// "Rest 2:00 · 2 custom" or "Rest off" (roadmap §3.8, hevy-reference H9).
 /// [short] leaves "Rest" out, for large text: "2:00 · 2 custom".
 String restSummary(RestPlan plan, int sets, {bool short = false}) {
-  final value = plan.defaultSeconds <= RestLimits.off ? (short ? tr('Off') : 'off') : formatDuration(plan.defaultSeconds);
-  final base = short ? value : tr('Rest {0}', [value]);
+  final off = plan.defaultSeconds <= RestLimits.off;
+  final value = off ? tr('Off') : formatDuration(plan.defaultSeconds);
+  // "Rest off" whole, so Arabic can word it (بدون راحة).
+  final base = short ? value : (off ? tr('Rest off') : tr('Rest {0}', [value]));
   final custom = plan.customCount(sets);
   return custom == 0 ? base : tr('{0} · {1} custom', [base, custom]);
 }
@@ -361,7 +363,7 @@ class RestPlanStrip extends StatelessWidget {
               label: switch (k) {
                 null => tr('Next'),
                 1 when sets <= 1 => tr('Every set'),
-                _ => 'after $k',
+                _ => tr('after {0}', [k]),
               },
               labelIcon: k == null ? Icons.arrow_forward_rounded : null,
               seconds: seconds,

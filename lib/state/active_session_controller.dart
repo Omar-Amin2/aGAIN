@@ -704,7 +704,7 @@ class SupersetChange {
   List<int?> _afterGroups = const [];
 
   /// "Bench Press left Superset A."
-  String get message => tr('{0} left {1}.', [exercise.exercise.name, tag.label]);
+  String get message => tr('{0} left {1}.', [exercise.exercise.displayName, tag.label]);
 
   SupersetChange _done(ActiveSessionController c) {
     _afterOrder = [...c.exercises];
@@ -2372,8 +2372,8 @@ class ActiveSessionController extends ChangeNotifier {
     final row = currentRowOf(f, exercise: ex);
     final values = rowValues(f, row, exercise: ex);
     final name = f.nameOf(row.setNumber);
-    final side = row.side == null ? '' : ', ${row.side!.label.toLowerCase()}';
-    return '${withExercise ? '${f.exercise.name} · ' : ''}${name[0].toUpperCase()}${name.substring(1)}$side · '
+    final side = row.side == null ? '' : '$listComma${row.side!.label.toLowerCase()}';
+    return '${withExercise ? '${f.exercise.displayName} · ' : ''}${name[0].toUpperCase()}${name.substring(1)}$side · '
         '${draftLabel(values, ex.tracking, ex.unitOverride ?? unit)}';
   }
 
@@ -2384,9 +2384,9 @@ class ActiveSessionController extends ChangeNotifier {
     return switch (tracking) {
       ExerciseTracking.weightReps => '${v.reps} × ${unit.format(v.weightKg)}',
       ExerciseTracking.bodyweight =>
-        weighted ? '+${unit.format(v.weightKg)} × ${v.reps}' : '${v.reps} rep${v.reps == 1 ? '' : 's'}',
+        weighted ? '+${unit.format(v.weightKg)} × ${v.reps}' : plural(v.reps, 'rep'),
       ExerciseTracking.assisted =>
-        weighted ? '−${unit.format(v.weightKg)} × ${v.reps}' : '${v.reps} rep${v.reps == 1 ? '' : 's'}',
+        weighted ? '−${unit.format(v.weightKg)} × ${v.reps}' : plural(v.reps, 'rep'),
       ExerciseTracking.duration =>
         weighted ? '${formatDuration(v.seconds)} · +${unit.format(v.weightKg)}' : formatDuration(v.seconds),
       ExerciseTracking.cardio => [
@@ -2475,7 +2475,7 @@ class ActiveSessionController extends ChangeNotifier {
   String? keepAdjusted(SessionExercise e, RestDecision decision, int seconds) {
     if (!exercises.contains(e)) return null;
     final s = RestLimits.clamp(seconds);
-    final name = e.exercise.name;
+    final name = e.exercise.displayName;
     final value = _restText(s);
     switch (decision.source) {
       case RestSource.setOverride:
@@ -2504,7 +2504,7 @@ class ActiveSessionController extends ChangeNotifier {
 
   /// "1:45", or "off".
   static String _restText(int seconds) =>
-      seconds == 0 ? 'off' : '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+      seconds == 0 ? tr('off') : '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
 
   /// The routine exercises whose rest this workout changed: offered at the
   /// finish, ticked, to save back (through [finalPlan] and the change set).

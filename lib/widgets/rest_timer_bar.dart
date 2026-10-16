@@ -167,8 +167,8 @@ class _Running extends StatelessWidget {
         context.feature(Feature.restControls);
     final left = rest.remainingSeconds;
     final idleCaption = rest.title == null ? tr('Resting') : tr('Rest after {0}', [rest.title]);
-    final caption = shown != null ? 'Next: $shown' : idleCaption;
-    final spokenCaption = next != null ? 'Next: $next' : idleCaption;
+    final caption = shown != null ? tr('Next: {0}', [shown]) : idleCaption;
+    final spokenCaption = next != null ? tr('Next: {0}', [next]) : idleCaption;
     final kept = tr('Keep {0}', [restText(rest.totalSeconds)]);
 
     // A node of its own, so a screen reader still has the countdown when
@@ -244,11 +244,13 @@ class _Running extends StatelessWidget {
         label: '−${RestLimits.step}',
         semanticLabel: tr('{0} seconds less rest', [RestLimits.step]),
         onTap: () => rest.adjust(-RestLimits.step),
+        ltr: true,
       ),
       RestBarButton(
         label: '+${RestLimits.step}',
         semanticLabel: tr('{0} seconds more rest', [RestLimits.step]),
         onTap: () => rest.adjust(RestLimits.step),
+        ltr: true,
       ),
       RestBarButton(label: tr('Skip'), semanticLabel: tr('Skip rest'), onTap: rest.skip, emphasized: true),
     ];
@@ -301,8 +303,11 @@ class _Overtime extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: AlignmentDirectional.centerStart,
+            // Left to right in Arabic too, or the sign lands after the time.
             child: Text('+${formatDuration(over)}',
-                maxLines: 1, style: AppType.numeral(_timeSize, color: p.successText)),
+                maxLines: 1,
+                textDirection: TextDirection.ltr,
+                style: AppType.numeral(_timeSize, color: p.successText)),
           ),
           // One line, so the panel keeps its height in every state.
           Text(go,
@@ -479,6 +484,7 @@ class RestBarButton extends StatelessWidget {
     required this.semanticLabel,
     required this.onTap,
     this.emphasized = false,
+    this.ltr = false,
   });
   final String label;
 
@@ -486,6 +492,10 @@ class RestBarButton extends StatelessWidget {
   final String semanticLabel;
   final VoidCallback onTap;
   final bool emphasized;
+
+  /// [label] reads left to right whatever the language: a signed number
+  /// ("−15", "+15"), which right to left would draw as "15−".
+  final bool ltr;
 
   @override
   Widget build(BuildContext context) {
@@ -511,6 +521,7 @@ class RestBarButton extends StatelessWidget {
             ),
             child: Text(label,
                 maxLines: 1,
+                textDirection: ltr ? TextDirection.ltr : null,
                 style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 13,
