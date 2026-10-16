@@ -50,10 +50,13 @@ import '../../l10n/l10n.dart';
 /// changes, and a snackbar says so), adds a weekly goal of the days
 /// answered unless there is one (not for Advanced), asks for rest alerts if
 /// the switch is on, finishes onboarding at the answered level, goes back
-/// to the tabs and opens the workout. Before finishing, it offers the
-/// nutrition targets once, as an optional last step (Skip goes on). An experienced lifter's own way
-/// (an empty workout, their routine) leaves the ask to the first workout.
-/// Nothing here mentions a price.
+/// to the tabs and opens the workout. "I'll start at the gym", which ends
+/// on Home, first offers the nutrition targets once, as an optional last
+/// step (Skip goes on). Nothing stands between a Start and its workout
+/// (roadmap §4.5's tap budget): the start-now and own-way paths leave the
+/// targets to Home's card after the first workout (`Nudge.nutrition`). An
+/// experienced lifter's own way (an empty workout, their routine) leaves
+/// the ask to the first workout. Nothing here mentions a price.
 ///
 /// Switching (P7): an experienced lifter's page also offers the Strong /
 /// Hevy import, which brings their history before they go on here, and
@@ -243,7 +246,9 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
     if (!mounted) return;
     // Asked here, so the prompt is answered before the plan's first rest.
     await _settleAlerts(ask: true);
-    await _offerNutrition();
+    // Only on the way to Home: nothing stands between "Start" and the
+    // workout (roadmap §4.5).
+    if (!now) await _offerNutrition();
     await training.completeOnboarding(level: _level);
     nav.popUntil((r) => r.isFirst);
     if (now && navContext.mounted) unawaited(startWorkout(navContext, routine: installed.first));
@@ -262,14 +267,15 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
     await _saveAnswers();
     if (!mounted) return;
     await _settleAlerts(ask: false);
-    await _offerNutrition();
     await training.completeOnboarding(level: _level);
     nav.popUntil((r) => r.isFirst);
     if (navContext.mounted) then(navContext);
   }
 
   /// The last, optional step (owner, 13 Oct): daily calorie and macro
-  /// targets, offered once. Skip, Back and Continue all go on.
+  /// targets, offered once. Skip, Back and Continue all go on. Only on
+  /// "I'll start at the gym": a path that opens a workout or the builder
+  /// leaves [NutritionProfile.offered] unset, for Home's card.
   Future<void> _offerNutrition() async {
     if (!mounted) return;
     final nutrition = context.read<NutritionProfile>();

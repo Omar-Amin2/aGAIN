@@ -267,6 +267,14 @@ class _NutritionScreenState extends State<NutritionScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // After "Step 4 of 4": says this one is extra, and skippable.
+                if (widget.onboarding) ...[
+                  Text(
+                    tr('Last step, optional'),
+                    style: TextStyle(color: context.palette.accentText, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                ],
                 Text(
                   widget.onboarding
                       ? tr(
@@ -410,6 +418,13 @@ class _NutritionScreenState extends State<NutritionScreen> {
                   loading: _saving,
                   onPressed: _save,
                 ),
+                // Continue needs every answer: the way on without them, as
+                // big as Continue (the bar's Skip is small, and on the left
+                // in Arabic).
+                if (widget.onboarding) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  GlassButton(label: tr('Skip for now'), expand: true, onPressed: _saving ? null : _skip),
+                ],
                 if (setUp && !widget.onboarding) ...[
                   const SizedBox(height: AppSpacing.sm),
                   Center(

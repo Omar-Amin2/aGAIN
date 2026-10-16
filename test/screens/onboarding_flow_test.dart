@@ -20,6 +20,7 @@ import 'package:workout_tracker/models/goal.dart';
 import 'package:workout_tracker/models/program.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/screens/nutrition_screen.dart';
 import 'package:workout_tracker/screens/onboarding/onboarding_question_page.dart';
 import 'package:workout_tracker/screens/onboarding/plan_preview_page.dart';
 import 'package:workout_tracker/screens/program_picker_screen.dart';
@@ -27,6 +28,7 @@ import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
 import 'package:workout_tracker/services/demo_service.dart';
 import 'package:workout_tracker/services/program_installer.dart';
+import 'package:workout_tracker/state/nutrition_profile.dart';
 import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/rest_alert_cards.dart';
 
@@ -55,6 +57,10 @@ class _FailingPrograms extends ProgramRepository {
   Future<void> enroll(Program program, List<ProgramDay> days) async =>
       throw StateError('disk full (test)');
 }
+
+/// Onboarding's nutrition step not yet offered, as on a real first launch
+/// (the harness turns it off): no Start may meet it (roadmap §4.5).
+const _nutritionToOffer = {NutritionProfile.offeredKey: false};
 
 /// The pricing words no onboarding page may show (roadmap §4.5).
 final _pricing = RegExp(r'pro\b|premium|trial|subscribe|upgrade', caseSensitive: false);
@@ -130,7 +136,7 @@ void main() {
   testWidgets('cold start to a logged set: 7 taps, no keyboard (the OS prompt faked)',
       (tester) async {
     final demos = _RecordingDemos();
-    final app = await fresh(tester, demos: demos);
+    final app = await fresh(tester, demos: demos, prefs: _nutritionToOffer);
     final tap = _Taps(tester);
     expect(find.byType(WelcomeScreen), findsOneWidget);
 
@@ -150,6 +156,7 @@ void main() {
     // The OS notification prompt, answered Allow by the fake.
     expect(app.alerts.permissionRequests, 1);
     tap.count++;
+    expect(find.byType(NutritionScreen), findsNothing, reason: 'the targets wait for Home');
     expect(find.byType(ActiveSessionScreen), findsOneWidget);
     final session = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
     final program = app.routines.activeProgram!;
@@ -171,11 +178,12 @@ void main() {
     expect(demos.calls.last, StarterPrograms.starterFullBody.exerciseIds,
         reason: "the installer prefetched the program's how-to pictures");
     expect(app.settings.unitChosen, isTrue);
+    expect(app.settings.nutrition.offered, isFalse, reason: "still to offer, on Home's card");
   });
 
   testWidgets('Experienced reaches the plan page in 2 taps; Start freeform workout is the 3rd',
       (tester) async {
-    final app = await fresh(tester);
+    final app = await fresh(tester, prefs: _nutritionToOffer);
     final tap = _Taps(tester);
     await tap(find.text('Start training'));
     await tap(find.text("I'm experienced"));
@@ -192,6 +200,7 @@ void main() {
     // P4's card asks before set 1 instead of the launcher before it opens.
     expect(app.alerts.permissionRequests, 0, reason: 'no prompt before the workout');
     expect(tap.count, 3);
+    expect(find.byType(NutritionScreen), findsNothing, reason: 'no form before the workout');
     expect(find.byType(ActiveSessionScreen), findsOneWidget);
     expect(find.byType(RestPermissionCard), findsOneWidget);
     expect(find.text('Hear when rest is over, even with your phone locked.'), findsOneWidget);
@@ -204,11 +213,12 @@ void main() {
     expect(app.training.isOnboarded, isTrue);
     expect(app.routines.routines, isEmpty);
     expect(app.goals.goals, isEmpty, reason: 'no weekly goal for Advanced');
+    expect(app.settings.nutrition.offered, isFalse);
   });
 
   testWidgets('Experienced with rest alerts off: an empty workout in 3 taps, no prompt',
       (tester) async {
-    final app = await fresh(tester, prefs: {'settings.restAlerts': false});
+    final app = await fresh(tester, prefs: {'settings.restAlerts': false, ..._nutritionToOffer});
     final tap = _Taps(tester);
     await tap(find.text('Start training'));
     await tap(find.text("I'm experienced"));
@@ -220,12 +230,13 @@ void main() {
   });
 
   testWidgets("Experienced: the plan page doesn't prompt; the first workout does", (tester) async {
-    final app = await fresh(tester);
+    final app = await fresh(tester, prefs: _nutritionToOffer);
     final tap = _Taps(tester);
     await tap(find.text('Start training'));
     await tap(find.text("I'm experienced"));
     await tap(find.text('Create a routine'), toBuilder: true);
     expect(find.byType(RoutineBuilderScreen), findsOneWidget);
+    expect(find.byType(NutritionScreen), findsNothing, reason: 'nothing before the builder either');
     expect(app.alerts.permissionRequests, 0, reason: 'no workout yet, no prompt');
     expect(app.settings.restAlerts, isTrue, reason: 'the switch was on');
     expect(app.settings.rest.permissionAsked, isFalse, reason: 'still to ask, in the first workout');
