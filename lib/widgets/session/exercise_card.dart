@@ -124,10 +124,14 @@ class SessionExerciseCard extends StatelessWidget {
   }
 
   Future<void> _pickType(BuildContext context, int setNumber) async {
+    // A "+" set says what it asks for (F248).
+    final amrap = context.read<ActiveSessionController>().isAmrap(item, (setNumber: setNumber, side: null));
     final choice = await showSetTypeSheet(
       context,
       current: item.typeOf(setNumber),
       setName: setName(item, setNumber),
+      amrap: amrap ? true : null,
+      amrapFixed: true,
     );
     if (!context.mounted) return;
     switch (choice) {

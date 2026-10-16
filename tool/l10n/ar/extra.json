@@ -521,5 +521,8 @@
   "{0} deleted": "تم حذف {0}",
   "{0} removed": "تمت إزالة {0}",
   "{0}, both sides": "{0}، الجانبان",
-  "Not today: {0} back to last time's numbers": "ليس اليوم: {0} بأرقام المرة السابقة"
+  "Not today: {0} back to last time's numbers": "ليس اليوم: {0} بأرقام المرة السابقة",
+  "{0}+ reps": "{0}+ تكرارات",
+  "{0}, at least {0}, as many as possible": "{0}، {0} على الأقل، أقصى تكرارات ممكنة",
+  "At least the set's reps, then as many as you can with good form": "تكرارات المجموعة على الأقل، ثم أكبر عدد ممكن بأداء سليم"
 }

@@ -11,6 +11,7 @@ import 'package:workout_tracker/models/set_plan.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/program_picker_screen.dart';
 import 'package:workout_tracker/services/health_exporter.dart';
+import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/program_sheets.dart';
@@ -57,6 +58,30 @@ void main() {
     expect(find.text('65%'), findsNothing, reason: 'a logged set shows what was done');
     expect(c.draftOf(c.exercises.single).weightKg, 75);
     s.rest.skip();
+  });
+
+  testWidgets('the "+" set reads as one on the dock and the lock screen, which offers no Complete set (F248)',
+      (tester) async {
+    final s = await pumpSession(tester, items: [_wendler]);
+    final c = s.controller;
+    for (final n in [1, 2]) {
+      await tester.tap(find.text('Log set $n'));
+      await tester.pump();
+    }
+    s.rest.skip();
+    await tester.pump();
+    expect(find.text('5+ reps'), findsOneWidget, reason: "the dock's reps say the set is as many as possible");
+    expect(tester.getSemantics(find.bySemanticsLabel('Reps')).value, '5, at least 5, as many as possible');
+    expect(c.nextUpLabel(WeightUnit.kg), 'Back Squat · Set 3 · 5+ × 85 kg');
+    expect(c.nextUpLoggable, isFalse, reason: 'one tap would log the fewest reps');
+
+    // The workout's set-type sheet says what the "+" asks, and changes nothing.
+    await tester.tap(find.bySemanticsLabel('Set 3, normal. Change set type'));
+    await tester.pumpAndSettle();
+    expect(find.text("At least the set's reps, then as many as you can with good form"), findsOneWidget);
+    await tester.tap(find.text('As many as possible'));
+    await tester.pumpAndSettle();
+    expect(find.text('As many as possible'), findsOneWidget, reason: 'not a switch here');
   });
 
   testWidgets('starting 5/3/1 asks for its training maxes, suggested from history', (tester) async {

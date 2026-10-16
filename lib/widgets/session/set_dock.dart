@@ -150,12 +150,15 @@ class SetDock extends StatelessWidget {
       );
     }
 
+    // A set plan's "+" set: its reps are the fewest, as many as possible
+    // (F248).
+    final amrap = c.isAmrap(e, row);
     Widget repsStepper() => DockStepper(
           label: tr('Reps'),
-          unitLabel: tr('reps'),
+          unitLabel: amrap ? tr('{0}+ reps', [r]) : tr('reps'),
           value: '$r',
           semanticLabel: tr('Reps'),
-          semanticValue: '$r',
+          semanticValue: amrap ? tr('{0}, at least {0}, as many as possible', [r]) : '$r',
           increasedValue: '${r + 1}',
           decreasedValue: r > 1 ? '${r - 1}' : null,
           onTapValue: () => editRowValue(context, e, data, SetField.reps),
@@ -249,6 +252,7 @@ class SetDock extends StatelessWidget {
             ex,
             unit)
         : null;
+    final shownSummary = summary != null && amrap && tracking == ExerciseTracking.weightReps ? '$summary+' : summary;
 
     final finish = onFinish;
     if (finish != null && c.workoutComplete) {
@@ -310,7 +314,9 @@ class SetDock extends StatelessWidget {
                 Expanded(
                   child: LogSetButton(
                     label: tr('Log {0}', [name]),
-                    exercise: summary == null ? e.exercise.displayName : '$summary · ${e.exercise.displayName}',
+                    exercise: shownSummary == null
+                        ? e.exercise.displayName
+                        : '$shownSummary · ${e.exercise.displayName}',
                     onPressed: () => logSet(context, e),
                   ),
                 ),

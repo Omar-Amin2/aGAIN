@@ -51,8 +51,10 @@ WorkoutCard? workoutCardFor(ActiveSessionController c,
     // A single-side set Complete set logs whole is named whole, as the
     // countdown names it ([ActiveSessionController.nextUpLabel]).
     final partner = c.wholeSetPartner(focus, exercise: exercise);
-    final shown = '${values.reps} × ${unit.format(values.weightKg)}';
-    final also = partner == null ? shown : '${partner.values.reps} × ${unit.format(partner.values.weightKg)}';
+    // A set plan's "+" set says so: "5+ × 85 kg" (F248).
+    final plus = c.isAmrap(focus, row) ? '+' : '';
+    final shown = '${values.reps}$plus × ${unit.format(values.weightKg)}';
+    final also = partner == null ? shown : '${partner.values.reps}$plus × ${unit.format(partner.values.weightKg)}';
     final target = also == shown ? shown : '$shown$listComma$also';
     final SetRowKey whole = (setNumber: row.setNumber, side: null);
     headline = focus.exercise.name;
