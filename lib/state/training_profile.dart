@@ -482,6 +482,20 @@ class TrainingProfile extends ChangeNotifier {
   ({int? compound, int? other}) get ownRest =>
       (compound: _rest(_kRestCompound), other: _rest(_kRestOther));
 
+  /// [effectiveLevel]'s rest defaults, after big lifts and after the rest:
+  /// what [restCompoundSeconds] and [restOtherSeconds] are until set.
+  ({int compound, int other}) get levelRest =>
+      (compound: _defaults.restCompoundSeconds, other: _defaults.restOtherSeconds);
+
+  /// Back to [levelRest]: both rest defaults follow the level again
+  /// (Settings' "Use {level} rest"). Training's reset never does this: rest
+  /// is Settings › Rest timer's (design/levels.md).
+  Future<void> clearRest() async {
+    await _prefs.remove(_kRestCompound);
+    await _prefs.remove(_kRestOther);
+    notifyListeners();
+  }
+
   /// Rest after a warm-up set.
   int get warmupRestSeconds => _rest(_kWarmupRest) ?? RestLimits.warmup;
 

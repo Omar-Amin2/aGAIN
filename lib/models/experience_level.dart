@@ -100,6 +100,14 @@ enum EquipmentAccess {
         none => needs == none,
       };
 
+  /// One name on every page: Training's control and the starter plans
+  /// ("None" alone read like "not set").
+  String get label => switch (this) {
+        gym => tr('Full gym'),
+        dumbbells => tr('Dumbbells'),
+        none => tr('No equipment'),
+      };
+
   static EquipmentAccess? fromName(Object? value) => _byName(values, value);
 }
 

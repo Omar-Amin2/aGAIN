@@ -434,6 +434,8 @@ class RoutineExerciseCard extends StatelessWidget {
         await _editRange(context);
       case RepsTyped():
         await _typeReps(context, advanced: advanced);
+      case RepsShowAdvanced():
+        await openTrainingSettings(context, focus: Feature.builderAdvanced);
       case null:
         break;
     }

@@ -385,8 +385,10 @@ void main() {
     await openSettingsGroup(tester, SettingsGroup.workout);
     expect(find.bySemanticsLabel(RegExp('^Training, Beginner')), findsOneWidget);
     final section = find.byType(RestTimerSettings);
+    // The rest timer is the page's last card, under units, weeks and
+    // pre-fill: built once scrolled near.
     expect(tester.getTopLeft(find.byType(TrainingSettingsEntry)).dy,
-        lessThan(tester.getTopLeft(section).dy), reason: 'Training first, the rest timer below');
+        lessThan(tester.getTopLeft(find.text('Weight units')).dy), reason: 'Training first, the rest timer below');
     Finder inSection(Finder f) => find.descendant(of: section, matching: f);
     final rows = [
       find.byType(TrainingSettingsEntry),
@@ -397,8 +399,7 @@ void main() {
       inSection(find.text('Vibrate')),
     ];
     for (final f in rows) {
-      await tester.ensureVisible(f);
-      await tester.pumpAndSettle();
+      await revealInSettings(tester, f);
       final rect = tester.getRect(f);
       expect(rect.left, greaterThanOrEqualTo(0), reason: '$f');
       expect(rect.right, lessThanOrEqualTo(360), reason: '$f');

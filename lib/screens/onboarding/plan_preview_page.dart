@@ -318,7 +318,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
             unit: _unit,
             asked: _asked,
           ),
-        SectionLabel(tr('Weights in')),
+        SectionLabel(tr('Weight units')),
         GlassSegmented<WeightUnit>(
           values: WeightUnit.values,
           selected: _unit,

@@ -45,6 +45,12 @@ class RepsOtherRange extends RepsPick {
   const RepsOtherRange();
 }
 
+/// A Beginner's "Change in Training settings": Training, on Advanced
+/// targets, once the sheet has closed.
+class RepsShowAdvanced extends RepsPick {
+  const RepsShowAdvanced();
+}
+
 /// The routine editor's reps (owner, 12 Oct): the common counts, ranges
 /// and schemes a tap away ([repCounts], [repRanges], [repSchemes]), set by
 /// set, or a number typed. Ranges, schemes with a range and plans set by
@@ -173,14 +179,30 @@ class RepsPresetSheet extends StatelessWidget {
             row(tr('Different reps each set'), tr('Set each working set on its own, like 10, 8, 6'),
                 () => pick(const RepsPerSet()), icon: Icons.format_list_numbered_rounded),
           row(tr('Type a number'), tr('Any count from 1 to 999'), () => pick(const RepsTyped()), icon: Icons.dialpad_rounded),
-          if (!advanced)
+          if (!advanced) ...[
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.sm),
               child: Text(
-                tr('Ranges, pyramids and different reps each set are in Settings › Training › Advanced targets.'),
+                tr('Ranges, pyramids and different reps each set come with Advanced targets.'),
                 style: TextStyle(color: p.textSecondary, fontSize: 13),
               ),
             ),
+            // The sheet closes first ([RepsShowAdvanced]): Training opened
+            // over it would come back to a sheet that still hides them.
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Semantics(
+                button: true,
+                label: tr('Turn on Advanced targets in Training settings'),
+                onTap: () => pick(const RepsShowAdvanced()),
+                excludeSemantics: true,
+                child: TextButton(
+                  onPressed: () => pick(const RepsShowAdvanced()),
+                  child: Text(tr('Change in Training settings')),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );

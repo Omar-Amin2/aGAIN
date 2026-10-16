@@ -35,6 +35,7 @@ import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/set_format.dart';
 import '../utils/units.dart';
+import '../widgets/adaptive.dart';
 import '../widgets/barbell.dart';
 import '../widgets/buttons.dart';
 import '../widgets/charts.dart';
@@ -50,6 +51,7 @@ import '../widgets/session_tile.dart';
 import '../widgets/undo_snack.dart';
 import '../widgets/volume_context.dart';
 import '../l10n/l10n.dart';
+import 'settings_screen.dart' show SettingsGroup, SettingsScreen;
 
 /// The exercise detail's tabs (hevy-reference H18).
 enum ExerciseDetailTab {
@@ -1658,12 +1660,21 @@ class _VolumeSection extends StatelessWidget {
               padding: const EdgeInsetsDirectional.only(top: AppSpacing.sm, end: AppSpacing.sm),
               child: Text(rule, style: TextStyle(color: p.textPrimary, fontSize: 15)),
             ),
-            if (!counted)
+            // The switch is one tap away (`counted` follows it, so the line
+            // goes once the lifter comes back with it on).
+            if (!counted) ...[
               Padding(
                 padding: const EdgeInsetsDirectional.only(top: AppSpacing.xs, end: AppSpacing.sm),
-                child: Text(tr('Your body weight isn\'t counted now: Settings › Body & health.'),
-                    style: context.secondaryText),
+                child: Text(tr('Your body weight isn\'t counted now.'), style: context.secondaryText),
               ),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: AdaptiveTextButton(
+                  label: tr('Count it in Body & health'),
+                  onPressed: () => SettingsScreen.openGroup(context, SettingsGroup.body),
+                ),
+              ),
+            ],
             if (e.isCustom) ...[
               const SizedBox(height: AppSpacing.sm),
               Semantics(

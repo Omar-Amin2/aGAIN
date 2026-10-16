@@ -12,7 +12,7 @@ import 'legal_link.dart';
 import 'sync_widgets.dart';
 import '../l10n/l10n.dart';
 
-/// Settings › Backup and Pro: the two ways into the optional account and
+/// Settings › Account & backup › Cloud backup and Pro: the two ways into the optional account and
 /// Pro (user-initiated, so allowed from the first launch; roadmap §5.3),
 /// and the privacy policy, which Play and the App Store want reachable in
 /// the app.
@@ -64,7 +64,7 @@ class CloudSettingsCard extends StatelessWidget {
           children: [
             row(
               Icons.cloud_sync_outlined,
-              tr('Back up & sync'),
+              tr(kCloudBackupLabel),
               summary,
               () => AccountScreen.push(context),
             ),
