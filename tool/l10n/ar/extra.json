@@ -521,5 +521,8 @@
   "a set of {0}": "مجموعة من {0}",
   "{0} demo": "عرض {0}",
   "No favorites yet. Open an exercise with ⓘ and tap its ☆ to keep it here.": "لا مفضلة بعد. افتح تمرينًا بـ ⓘ واضغط ☆ فيه لتحتفظ به هنا.",
-  "Recent cleared": "مُسحت قائمة الأخيرة"
+  "Recent cleared": "مُسحت قائمة الأخيرة",
+  "Keep picking": "متابعة الاختيار",
+  "Add {0}?": "إضافة {0}؟",
+  "Going back now discards your picks.": "الرجوع الآن يُلغي ما اخترته."
 }

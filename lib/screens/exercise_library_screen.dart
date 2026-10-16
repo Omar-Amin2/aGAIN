@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../app_routes.dart';
@@ -95,6 +96,9 @@ class ExerciseLibraryScreen extends StatefulWidget {
   State<ExerciseLibraryScreen> createState() => _ExerciseLibraryScreenState();
 }
 
+/// What backing out of the picker with picks does ([_ExerciseLibraryScreenState._askBeforeLeaving]).
+enum _Leave { stay, discard, add }
+
 class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
   final _view = GlobalKey<ExerciseLibraryViewState>();
   final List<Exercise> _selected = [];
@@ -123,10 +127,65 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
         : tr('Add {0} exercise{1}', [_selected.length, _selected.length == 1 ? '' : 's']);
   }
 
+  /// Back with exercises picked: add them, drop them, or stay. Nothing
+  /// else could bring the picks back (each one a search again), so it asks,
+  /// as the routine builder does before dropping its changes. Three
+  /// choices, since an iOS alert has no tap outside to stay; a dialog
+  /// closed some other way stays too.
+  Future<void> _askBeforeLeaving() async {
+    final picks = plural(_selected.length, 'exercise');
+    List<Widget> actions(BuildContext ctx) => [
+          AdaptiveTextButton.dialogAction(
+            label: tr('Keep picking'),
+            onPressed: () => Navigator.pop(ctx, _Leave.stay),
+          ),
+          AdaptiveTextButton.dialogAction(
+            label: tr('Discard'),
+            isDestructiveAction: true,
+            onPressed: () => Navigator.pop(ctx, _Leave.discard),
+          ),
+          AdaptiveTextButton.dialogAction(
+            label: tr('Add {0}', [picks]),
+            isDefaultAction: true,
+            onPressed: () => Navigator.pop(ctx, _Leave.add),
+          ),
+        ];
+    final title = Text(tr('Add {0}?', [picks]));
+    final message = Text(tr('Going back now discards your picks.'));
+    final choice = AppPlatform.isIOS
+        ? await showCupertinoDialog<_Leave>(
+            context: context,
+            builder: (ctx) => CupertinoAlertDialog(title: title, content: message, actions: actions(ctx)),
+          )
+        : await showDialog<_Leave>(
+            context: context,
+            builder: (ctx) => AlertDialog(title: title, content: message, actions: actions(ctx)),
+          );
+    if (!mounted) return;
+    switch (choice) {
+      // Null, as backing out with nothing picked: [pickExercises]' "backed out".
+      case _Leave.discard:
+        Navigator.of(context).pop();
+      case _Leave.add:
+        Navigator.of(context).pop(List<Exercise>.of(_selected));
+      case _Leave.stay || null:
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final holder = widget.holder ?? (widget.pickMode ? ExerciseHolder.workout : null);
-    final screen = _screen(context);
+    final screen = PopScope(
+      // One at a time (Replace) is a tap to pick again, so back just goes.
+      // While picks hold it, iOS's edge swipe doesn't start; the back
+      // button asks.
+      canPop: !widget.pickMode || widget.single || _selected.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _askBeforeLeaving();
+      },
+      child: _screen(context),
+    );
     return holder == null ? screen : ExerciseHolderScope(holder: holder, child: screen);
   }
 
