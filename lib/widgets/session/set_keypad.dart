@@ -334,7 +334,8 @@ class _SetKeypadState extends State<SetKeypad> {
   }
 
   /// Next: the row's next field, else the first field of the card's next
-  /// row (made current while it is to do), else Hide.
+  /// row (made current while it is to do), else Hide. On the first side of
+  /// a set still to do it is Done ([_beforeOtherSide]).
   Future<void> _next() async {
     if (!await _commit() || !mounted) return;
     final fields = _fields;
@@ -345,6 +346,10 @@ class _SetKeypadState extends State<SetKeypad> {
     }
     final ex = _exercise;
     final rows = widget.item.rowKeys(unilateral: ex.isUnilateral, weakerSide: ex.weakerSide);
+    if (_beforeOtherSide(rows)) {
+      _hide();
+      return;
+    }
     final at = rows.indexOf(_row);
     final after = at < 0 ? const <SetRowKey>[] : rows.skip(at + 1);
     final nextRow = after.where((r) => !widget.item.isLogged(r)).firstOrNull ?? after.firstOrNull;
@@ -357,6 +362,19 @@ class _SetKeypadState extends State<SetKeypad> {
       _row = nextRow;
       _field = _fields.first;
     });
+  }
+
+  /// [_row] is the first side of its set, still to do, with the other side
+  /// next in [rows]. Next would make that side current, still showing its
+  /// own numbers, and the dock's Log would log it in place of the side just
+  /// typed (F243). So the last field's key is Done there: the dock stays on
+  /// the side typed, and the other side copies it once it is logged.
+  bool _beforeOtherSide(List<SetRowKey> rows) {
+    if (_row.side == null || widget.item.isLogged(_row)) return false;
+    final i = rows.indexOf(_row);
+    if (i < 0 || i + 1 >= rows.length) return false;
+    final next = rows[i + 1];
+    return next.setNumber == _row.setNumber && next.side != _row.side && !widget.item.isLogged(next);
   }
 
   Future<void> _hide() async {
@@ -401,7 +419,7 @@ class _SetKeypadState extends State<SetKeypad> {
     final fields = _fields;
     final last = fields.indexOf(_field) == fields.length - 1;
     final rows = widget.item.rowKeys(unilateral: ex.isUnilateral, weakerSide: ex.weakerSide);
-    final lastRow = rows.isEmpty || rows.last == _row;
+    final lastRow = rows.isEmpty || rows.last == _row || _beforeOtherSide(rows);
 
     String label(SetField f) => switch (f) {
           SetField.weight => switch (ex.tracking) {
