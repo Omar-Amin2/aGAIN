@@ -28,6 +28,7 @@ import '../utils/units.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/buttons.dart';
 import '../widgets/common.dart';
+import '../widgets/effort_picker.dart' show showEffortGuide;
 import '../widgets/pro_gate.dart';
 import '../widgets/rename_sheet.dart';
 import '../widgets/glass.dart';
@@ -457,7 +458,7 @@ class _TrainingBodyState extends State<_TrainingBody> {
   }
 }
 
-/// Days a week, equipment, the gym's weight steps and how sets are rated.
+/// How sets are rated, days a week, equipment and the gym's weight steps.
 class _HowYouTrain extends StatelessWidget {
   const _HowYouTrain();
 
@@ -487,10 +488,48 @@ class _HowYouTrain extends StatelessWidget {
     final caption = TextStyle(color: p.textTertiary, fontSize: 13);
     String daysLabel(int d) => tr('{0} a week', [plural(d, 'day')]);
     final ownGoal = goal != null && goal.targetValue.round() != days;
+    final scale = settings.effortScale;
     return GlassPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // How sets are rated comes first: its default is the level's, and
+          // it is what a new lifter most often comes to change. The scales
+          // are explained here, as in the workout's sheet, with the guide to
+          // the one picked (Help's), so "RPE | RIR | Feel" isn't left bare.
+          Text(tr('Rate each set'), style: heading),
+          Text(tr('RPE 6–10, reps in reserve, or Easy / Good / Hard.'), style: caption),
+          Text(
+            settings.effortScalePicked
+                ? tr('Your pick. {0} default: {1}', [training.effectiveLevel.label, effortScaleLabel(training.defaultEffortScale)])
+                : tr('{0} default: {1}', [training.effectiveLevel.label, effortScaleLabel(training.defaultEffortScale)]),
+            style: caption,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          GlassSegmented<EffortScale>(
+            values: const [EffortScale.rpe, EffortScale.rir, EffortScale.simple, EffortScale.off],
+            selected: scale,
+            labelOf: effortScaleLabel,
+            onChanged: settings.setEffortScale,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            scale == EffortScale.off ? tr('Sets aren\'t rated.') : '${tr('Rate sets {0}', [effortScaleWords(scale)])}.',
+            style: context.secondaryText,
+          ),
+          if (scale != EffortScale.off)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: AdaptiveTextButton(
+                label: switch (scale) {
+                  EffortScale.rir => tr('RIR guide'),
+                  EffortScale.simple => tr('Effort guide'),
+                  _ => tr('RPE guide'),
+                },
+                onPressed: () => showEffortGuide(context, scale),
+              ),
+            ),
+          const SizedBox(height: AppSpacing.lg),
           // The slider below says both to a screen reader.
           ExcludeSemantics(
             child: Row(
@@ -595,21 +634,6 @@ class _HowYouTrain extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: AppSpacing.lg),
-          Text(tr('Rate each set'), style: heading),
-          Text(
-            settings.effortScalePicked
-                ? tr('Your pick. {0} default: {1}', [training.effectiveLevel.label, effortScaleLabel(training.defaultEffortScale)])
-                : tr('{0} default: {1}', [training.effectiveLevel.label, effortScaleLabel(training.defaultEffortScale)]),
-            style: caption,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          GlassSegmented<EffortScale>(
-            values: const [EffortScale.rpe, EffortScale.rir, EffortScale.simple, EffortScale.off],
-            selected: settings.effortScale,
-            labelOf: effortScaleLabel,
-            onChanged: settings.setEffortScale,
-          ),
         ],
       ),
     );
@@ -827,7 +851,10 @@ class _LevelSwitchSheetState extends State<LevelSwitchSheet> {
 }
 
 /// Settings' entry to Training settings: "Training", with the level and how
-/// many settings the lifter changed ("Intermediate · 2 custom").
+/// many settings the lifter changed ("Intermediate · 2 custom"), then how
+/// sets are rated ("Sets rated in RPE"). "Rate each set" lives only in
+/// Training (UX round 2), so the entry says so where it can be seen, not
+/// only in a screen reader's hint.
 class TrainingSettingsEntry extends StatelessWidget {
   const TrainingSettingsEntry({super.key});
 
@@ -837,13 +864,20 @@ class TrainingSettingsEntry extends StatelessWidget {
     final level = context.select<TrainingProfile, ExperienceLevel>((t) => t.effectiveLevel);
     final flags = context.select<TrainingProfile, int>((t) => t.overrides.length);
     final picked = context.select<SettingsController, bool>((s) => s.effortScalePicked);
+    final scale = context.select<SettingsController, EffortScale>((s) => s.effortScale);
     final custom = flags + (picked ? 1 : 0);
     final value = custom == 0 ? level.label : tr('{0} · {1} custom', [level.label, custom]);
+    final rating = switch (scale) {
+      EffortScale.rpe => tr('Sets rated in RPE'),
+      EffortScale.rir => tr('Sets rated in reps in reserve'),
+      EffortScale.simple => tr('Sets rated Easy / Good / Hard'),
+      EffortScale.off => tr('Sets not rated'),
+    };
     return GlassPanel(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.md),
       onTap: () => openTrainingSettings(context),
       child: Semantics(
-        label: tr('Training, {0}', [value]),
+        label: tr('Training, {0}, {1}', [value, rating]),
         hint: tr('Your level, how you rate each set and what it shows'),
         excludeSemantics: true,
         child: ConstrainedBox(
@@ -859,6 +893,7 @@ class TrainingSettingsEntry extends StatelessWidget {
                   children: [
                     Text(tr('Training'), style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
                     Text(value, style: context.secondaryText),
+                    Text(rating, style: context.secondaryText),
                   ],
                 ),
               ),

@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/widgets/rest_timer_settings.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/data/starter_programs.dart';
+import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/feature.dart';
 import 'package:workout_tracker/models/goal.dart';
@@ -20,6 +21,7 @@ import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/screens/training_settings_screen.dart';
 import 'package:workout_tracker/services/program_installer.dart';
+import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
 import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/widgets/adaptive.dart';
@@ -104,6 +106,50 @@ void main() {
       expect(find.descendant(of: find.byType(TrainingSettingsEntry), matching: find.text('Intermediate')),
           findsOneWidget);
     });
+
+    // "Rate each set" lives only in Training (UX round 2): the row says how
+    // sets are rated where it can be seen, and a screen reader hears it too.
+    testWidgets('says how sets are rated, on screen and to a screen reader', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final app = await pumpApp(tester, prefs: {'training.level': 'beginner'});
+      await openSettingsGroup(tester, SettingsGroup.workout);
+      final entry = find.byType(TrainingSettingsEntry);
+      expect(find.descendant(of: entry, matching: find.text('Sets rated Easy / Good / Hard')), findsOneWidget,
+          reason: "a Beginner's default");
+      for (final (scale, line) in [
+        (EffortScale.rpe, 'Sets rated in RPE'),
+        (EffortScale.rir, 'Sets rated in reps in reserve'),
+        (EffortScale.off, 'Sets not rated'),
+      ]) {
+        await app.settings.setEffortScale(scale);
+        await tester.pumpAndSettle();
+        expect(find.descendant(of: entry, matching: find.text(line)), findsOneWidget, reason: scale.name);
+      }
+      expect(find.descendant(of: entry, matching: find.text('Beginner · 1 custom')), findsOneWidget,
+          reason: 'the level line stays as it was');
+      expect(find.bySemanticsLabel('Training, Beginner · 1 custom, Sets not rated'), findsOneWidget);
+      semantics.dispose();
+    });
+
+    for (final language in [AppLanguage.english, AppLanguage.arabic]) {
+      testWidgets('fits at 200% on a 360 dp phone, in ${language.name}', (tester) async {
+        await L10n.init();
+        addTearDown(L10n.reset);
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await pumpApp(tester, size: const Size(360, 640), prefs: {
+          'training.level': 'beginner',
+          'training.flag.formCues': false,
+          SettingsController.languageKey: language.name,
+        });
+        await openSettingsGroup(tester, SettingsGroup.workout);
+        final entry = find.byType(TrainingSettingsEntry);
+        expect(find.descendant(of: entry, matching: find.text(tr('Sets rated Easy / Good / Hard'))), findsOneWidget);
+        expect(find.descendant(of: entry, matching: find.text(tr('{0} · {1} custom', [tr('Beginner'), 1]))),
+            findsOneWidget);
+        // A RenderFlex overflow would have failed the test by now.
+      });
+    }
   });
 
   group('switching level', () {
@@ -197,7 +243,9 @@ void main() {
       await tapLevel(tester, 'Advanced');
       expect(find.textContaining("You'll see"), findsNothing, reason: 'the same switches');
       expect(find.textContaining('Hidden, not deleted'), findsNothing);
-      expect(find.textContaining('Rate sets'), findsNothing, reason: 'RIR was picked by hand');
+      // In the sheet: Training's own line under the scale says "Rate sets …" too.
+      expect(find.descendant(of: find.byType(LevelSwitchSheet), matching: find.textContaining('Rate sets')),
+          findsNothing, reason: 'RIR was picked by hand');
       expect(find.textContaining('Rest for new exercises'), findsNothing, reason: 'set by hand');
       expect(
           find.text('New routine exercises start at 3 × 5–8 @ RPE 8 for big lifts and '
@@ -638,6 +686,33 @@ void main() {
       expect(rating.selected, {EffortScale.simple});
       expect(app.settings.effortScalePicked, isFalse);
     });
+
+    testWidgets('rating comes first, says what the scales are, and opens the guide to the one picked',
+        (tester) async {
+      await pumpApp(tester, prefs: {'training.level': 'beginner'});
+      await openTraining(tester);
+      expect(tester.getTopLeft(find.text('Rate each set')).dy, lessThan(tester.getTopLeft(find.text('Days a week')).dy),
+          reason: 'its default is the level, just above');
+      expect(find.text('RPE 6–10, reps in reserve, or Easy / Good / Hard.'), findsOneWidget);
+      for (final (label, line, guide, title) in [
+        ('Feel', 'Rate sets as Easy / Good / Hard.', 'Effort guide', 'How did that set feel?'),
+        ('RPE', 'Rate sets in RPE.', 'RPE guide', 'RPE: how hard was that set?'),
+        ('RIR', 'Rate sets by reps in reserve.', 'RIR guide', 'RIR: how many reps were left?'),
+      ]) {
+        await tester.tap(segment<EffortScale>(label));
+        await tester.pumpAndSettle();
+        expect(find.text(line), findsOneWidget, reason: label);
+        await tester.tap(find.widgetWithText(AdaptiveTextButton, guide));
+        await tester.pumpAndSettle();
+        expect(find.text(title), findsOneWidget, reason: label);
+        await tester.tap(find.text('Got it'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(segment<EffortScale>('Off'));
+      await tester.pumpAndSettle();
+      expect(find.text("Sets aren't rated."), findsOneWidget);
+      expect(find.textContaining(' guide'), findsNothing, reason: 'no scale, no guide');
+    }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
   });
 
   group('readiness (roadmap §4.10, LevelAdvisor)', () {

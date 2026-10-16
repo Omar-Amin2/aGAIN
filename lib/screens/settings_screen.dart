@@ -81,7 +81,7 @@ class SettingsScreen extends StatelessWidget {
 /// Settings' groups, in the order the hub lists them.
 enum SettingsGroup {
   account('Account & backup', 'Your name, backup and Pro', Icons.person_outline_rounded),
-  workout('Workout', 'Training, rest timer, units, pre-fill', Icons.fitness_center_rounded),
+  workout('Workout', 'Level, rating sets, units, week start, pre-fill, rest timer', Icons.fitness_center_rounded),
   appearance('Appearance', 'Mode, theme, background, language', Icons.palette_outlined),
   body('Body & health', 'Height, body weight, Apple Health', Icons.monitor_weight_outlined),
   data('Your data', 'Export, import, backups, Recently deleted', Icons.folder_outlined),
@@ -163,14 +163,17 @@ class SettingsGroupScreen extends StatelessWidget {
                 const CloudSettingsCard(),
               ],
             SettingsGroup.workout => [
-                // Level, equipment, gyms, steps and the level switches.
+                // Level, how sets are rated, equipment, gyms, steps and the
+                // level switches.
                 const TrainingSettingsEntry(),
+                // The short, plain settings people look for, above the rest
+                // card's long list of mostly advanced rows.
+                SectionLabel(tr('Units, weeks and pre-fill')),
+                const _LoggingCard(),
                 // Rest between sets: the switch, the times, the alert and
                 // what the phone allows it (roadmap §3.12).
                 SectionLabel(tr('Rest timer')),
                 const RestTimerSettings(),
-                SectionLabel(tr('Logging')),
-                const _LoggingCard(),
               ],
             SettingsGroup.appearance => [const _AppearanceCard(), SectionLabel(tr('Language')), const _LanguageCard()],
             SettingsGroup.body => const [

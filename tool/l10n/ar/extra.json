@@ -518,5 +518,12 @@
   "Your 1 custom setting goes back to what {0} shows. Routines and history don't change.": "إعدادك المخصص الوحيد يعود إلى ما يعرضه {0}. الروتينات والسجل لا يتغيران.",
   "Your {0} custom settings go back to what {1} shows. Routines and history don't change.": "إعداداتك المخصصة ({0}) تعود إلى ما يعرضه {1}. الروتينات والسجل لا يتغيران.",
   "1 custom setting: it stays when you switch level.": "إعداد مخصص واحد: يبقى عند تغيير المستوى.",
-  "{0} custom settings: they stay when you switch level.": "إعدادات مخصصة ({0}): تبقى عند تغيير المستوى."
+  "{0} custom settings: they stay when you switch level.": "إعدادات مخصصة ({0}): تبقى عند تغيير المستوى.",
+  "Sets rated in RPE": "المجموعات تُقيَّم بمقياس RPE",
+  "Sets rated in reps in reserve": "المجموعات تُقيَّم بالتكرارات المتبقية",
+  "Sets rated Easy / Good / Hard": "المجموعات تُقيَّم سهل / جيد / صعب",
+  "Sets not rated": "المجموعات لا تُقيَّم",
+  "Training, {0}, {1}": "التدريب، {0}، {1}",
+  "Units, weeks and pre-fill": "الوحدات والأسابيع والتعبئة المسبقة",
+  "Level, rating sets, units, week start, pre-fill, rest timer": "المستوى وتقييم المجموعات والوحدات وبداية الأسبوع والتعبئة المسبقة ومؤقت الراحة"
 }

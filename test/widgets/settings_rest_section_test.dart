@@ -71,10 +71,12 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// Settings › Workout, scrolled to the section's top.
+  /// Settings › Workout, scrolled to the section's top (the page's last
+  /// card, under units, weeks and pre-fill: at large text it is built only
+  /// once scrolled near).
   Future<void> openRestSettings(WidgetTester tester) async {
     await openSettingsGroup(tester, SettingsGroup.workout);
-    await reveal(tester, inSection(find.text('Rest timer')));
+    await revealInSettings(tester, inSection(find.text('Rest timer')));
   }
 
   Future<void> tapSwitch(WidgetTester tester, String title) async {
@@ -911,14 +913,18 @@ void main() {
     }
   });
 
-  testWidgets('Settings › Workout: Training, then the rest timer, then logging', (tester) async {
+  // Units, week start and pre-fill are short and looked for; the rest card
+  // is long and mostly advanced, so it comes last.
+  testWidgets('Settings › Workout: Training, then units, weeks and pre-fill, then the rest timer', (tester) async {
     await pumpApp(tester);
     await openSettingsGroup(tester, SettingsGroup.workout);
-    final rest = tester.getTopLeft(find.byType(RestTimerSettings)).dy;
-    expect(tester.getTopLeft(find.byType(TrainingSettingsEntry)).dy, lessThan(rest));
-    expect(find.text('Rest timer'), findsNWidgets(2), reason: 'the section title and its switch');
+    final units = tester.getTopLeft(find.text('Weight units')).dy;
+    expect(tester.getTopLeft(find.byType(TrainingSettingsEntry)).dy, lessThan(units));
+    expect(find.text('Units, weeks and pre-fill'), findsOneWidget);
+    expect(find.text('Week starts on'), findsOneWidget, reason: 'on the first screen, not under the rest card');
     final list = find.descendant(of: find.byType(SettingsGroupScreen), matching: find.byType(Scrollable)).first;
-    await tester.scrollUntilVisible(find.text('Logging'), 300, scrollable: list);
-    expect(tester.getTopLeft(find.text('Logging')).dy, greaterThan(tester.getTopLeft(find.byType(RestTimerSettings)).dy));
+    await tester.scrollUntilVisible(find.byType(RestTimerSettings), 300, scrollable: list);
+    expect(tester.getTopLeft(find.byType(RestTimerSettings)).dy, greaterThan(tester.getTopLeft(find.text('Pre-fill sets from')).dy));
+    expect(find.text('Rest timer'), findsNWidgets(2), reason: 'the section title and its switch');
   });
 }
