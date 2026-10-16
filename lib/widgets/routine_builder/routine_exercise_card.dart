@@ -88,6 +88,7 @@ class RoutineExerciseCard extends StatelessWidget {
     this.superset,
     this.onAddToSuperset,
     this.onLeaveSuperset,
+    this.onReplace,
   });
 
   final RoutineItemDraft draft;
@@ -116,8 +117,12 @@ class RoutineExerciseCard extends StatelessWidget {
   /// The ⋮ menu's "Remove from superset"; null hides it.
   final VoidCallback? onLeaveSuperset;
 
-  /// The ⋮ sheet (Hevy's, hevy-reference §2.10): Add to superset, Remove
-  /// from superset, and Remove exercise in red.
+  /// The ⋮ menu's "Replace exercise", its first entry as the workout
+  /// card's; null hides it.
+  final VoidCallback? onReplace;
+
+  /// The ⋮ sheet (Hevy's, hevy-reference §2.10 and §3.2): Replace exercise,
+  /// Add to superset, Remove from superset, and Remove exercise in red.
   Future<void> _openMenu(BuildContext context) async {
     final tag = superset;
     // P8's set plan, behind Advanced targets: reps and loads set by set.
@@ -137,20 +142,25 @@ class RoutineExerciseCard extends StatelessWidget {
                 onTap: () => Navigator.pop(ctx, action),
               ),
             );
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(exercise.displayName, style: Theme.of(ctx).textTheme.titleLarge),
-            const SizedBox(height: AppSpacing.sm),
-            if (onAddToSuperset case final add?)
-              row(add, Icons.link_rounded, tag == null ? tr('Add to superset') : tr('Add to {0}', [tag.label])),
-            if (onLeaveSuperset case final leave?) row(leave, Icons.link_off_rounded, tr('Remove from superset')),
-            if (canPlan && draft.plan == null) row(draft.startPlan, Icons.format_list_numbered_rounded, tr('Plan set by set')),
-            if (draft.plan != null && advanced)
-              row(draft.clearPlan, Icons.horizontal_rule_rounded, tr('Back to one target')),
-            row(onRemove, Icons.delete_outline_rounded, tr('Remove exercise'), color: p.dangerText),
-          ],
+        // Up to six rows: at large text in landscape they scroll.
+        return SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(exercise.displayName, style: Theme.of(ctx).textTheme.titleLarge),
+              const SizedBox(height: AppSpacing.sm),
+              if (onReplace case final replace?) row(replace, Icons.swap_horiz_rounded, tr('Replace exercise')),
+              if (onAddToSuperset case final add?)
+                row(add, Icons.link_rounded, tag == null ? tr('Add to superset') : tr('Add to {0}', [tag.label])),
+              if (onLeaveSuperset case final leave?) row(leave, Icons.link_off_rounded, tr('Remove from superset')),
+              if (canPlan && draft.plan == null)
+                row(draft.startPlan, Icons.format_list_numbered_rounded, tr('Plan set by set')),
+              if (draft.plan != null && advanced)
+                row(draft.clearPlan, Icons.horizontal_rule_rounded, tr('Back to one target')),
+              row(onRemove, Icons.delete_outline_rounded, tr('Remove exercise'), color: p.dangerText),
+            ],
+          ),
         );
       },
     );
@@ -487,8 +497,9 @@ class RoutineExerciseCard extends StatelessWidget {
 }
 
 /// The drag handle, the thumbnail (the exercise's details), the name with
-/// its muscle, equipment and superset pill, and ⋮ (Add to superset, Remove
-/// from superset, Remove exercise: Hevy's builder, hevy-reference §2.10). A
+/// its muscle, equipment and superset pill, and ⋮ (Replace exercise, Add to
+/// superset, Remove from superset, Remove exercise: Hevy's builder,
+/// hevy-reference §2.10). A
 /// drag on the handle, or a long press anywhere on the header, moves the
 /// card ([ExerciseReorderHost]).
 class _Header extends StatelessWidget {

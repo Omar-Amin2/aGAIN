@@ -912,6 +912,7 @@ const arCatalog = <String, String>{
   'In progress on another phone': 'جارٍ على هاتف آخر',
   'In range': 'ضمن النطاق',
   'In the AI app, add a custom connector with this address:': 'في تطبيق الذكاء الاصطناعي، أضف موصّلًا مخصصًا بهذا العنوان:',
+  'In this routine': 'في هذا الروتين',
   'In this workout': 'في هذا التمرين',
   'In {0}': 'في {0}',
   'Include body measurements': 'تضمين قياسات الجسم',

@@ -12,6 +12,7 @@ import '../models/routine_exercise.dart';
 import '../services/demo_service.dart';
 import '../services/routine_sections.dart' show RoutineNames;
 import '../services/supersets.dart';
+import '../state/active_session_controller.dart' show SwitchPreview;
 import '../state/history_store.dart';
 import '../state/library_store.dart';
 import '../state/routine_item_draft.dart';
@@ -35,6 +36,7 @@ import '../widgets/routine_actions.dart';
 import '../widgets/routine_builder/routine_exercise_card.dart';
 import '../widgets/routine_builder/routine_rest.dart';
 import '../widgets/superset_tag.dart';
+import '../widgets/swap_sheet.dart';
 import '../widgets/undo_snack.dart';
 import 'exercise_library_screen.dart';
 import '../l10n/l10n.dart';
@@ -349,6 +351,84 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
         SemanticsService.sendAnnouncement(View.of(context), tr('{0} is back', [name]), Directionality.of(context));
       },
       // Its card went with the frame it was removed in; the draft now.
+      commit: () {
+        if (_removed.remove(d)) d.dispose();
+      },
+    );
+  }
+
+  /// The ⋮ menu's "Replace exercise" (the workout card's, hevy-reference
+  /// §2.10, §3.2): the same-movement sheet, then the pick in [d]'s place,
+  /// its rows, warm-ups, rest, superset and rule kept, at its own weight
+  /// ([replacedRoutineItem]), with Undo. Strict as the workout's Replace:
+  /// one already in the routine can't be picked (Add can still add it).
+  Future<void> _replace(RoutineItemDraft d) async {
+    final from = context.read<LibraryStore>().find(d.exerciseId);
+    if (from == null) return;
+    final to = await showSwapSheet(
+      context,
+      exercise: from,
+      preview: const SwitchPreview(inPlace: true, logged: 0, moving: 0),
+      inWorkout: {for (final x in _drafts) x.exerciseId},
+      inBuilder: true,
+    );
+    final at = _drafts.indexOf(d);
+    if (to == null || !mounted || at < 0 || to.id == d.exerciseId) return;
+    final training = context.read<TrainingProfile>();
+    final history = context.read<HistoryStore>();
+    final fresh = newRoutineItem(
+      to,
+      restSeconds: _newRest(to),
+      level: training.effectiveLevel,
+      advancedTargets: training.isOn(Feature.builderAdvanced),
+      lastTopSet: TrainingDefaults.lastTopSet(
+        sessions: history.sessions,
+        setsBySession: history.setsBySession,
+        exerciseId: to.id,
+      ),
+      unit: _unit,
+    );
+    final item = d.toItem(routineId: d.base.routineId, order: d.base.orderInRoutine, newId: () => '');
+    final n = RoutineItemDraft(replacedRoutineItem(item, to, fresh: fresh), isNew: d.isNew)
+      ..restShown.value = d.restShown.value;
+    final message = tr('{0} in place of {1}', [to.displayName, from.displayName]);
+    setState(() {
+      _drafts[at] = n;
+      if (_ownRest.remove(d)) _ownRest.add(n);
+      _dirty = true;
+    });
+    // Its set's Undo would put a set back into an exercise that is gone.
+    if (_undoFor == d) _undoFor = null;
+    _problemShown = false;
+    d.removeListener(_edited);
+    n.addListener(_edited);
+    _removed.add(d);
+    SemanticsService.sendAnnouncement(View.of(context), message, Directionality.of(context));
+    _showUndo(
+      ScaffoldMessenger.of(context),
+      message,
+      () {
+        if (!_removed.remove(d)) return;
+        final i = _drafts.indexOf(n);
+        if (i < 0) {
+          d.dispose();
+          return;
+        }
+        setState(() {
+          // In the superset the card is in now.
+          d.setSupersetGroup(n.supersetGroup);
+          _drafts[i] = d;
+          if (_ownRest.remove(n)) _ownRest.add(d);
+          _dirty = true;
+        });
+        if (_undoFor == n) _undoFor = null;
+        n.removeListener(_edited);
+        d.addListener(_edited);
+        // Its card goes with this frame.
+        WidgetsBinding.instance.addPostFrameCallback((_) => n.dispose());
+        SemanticsService.sendAnnouncement(
+            View.of(context), tr('{0} is back', [from.displayName]), Directionality.of(context));
+      },
       commit: () {
         if (_removed.remove(d)) d.dispose();
       },
@@ -850,6 +930,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                                         routineRest: shownRest,
                                         keepsOwnRest: beginner && _keepsOwnRest(d, shownRest),
                                         onRemove: () => _remove(d),
+                                        onReplace: () => _replace(d),
                                         onNotice: _notice,
                                         superset: tags[i],
                                         onAddToSuperset: _drafts.length > 1 &&

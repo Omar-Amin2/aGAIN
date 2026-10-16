@@ -515,5 +515,6 @@
   "kcal": "سعر",
   "{0} g": "{0} جم",
   "{0} · daily": "{0} · يوميًا",
-  "Your unsaved changes go too. Undo brings back the routine as it was last saved.": "ستُحذف تغييراتك غير المحفوظة أيضًا. التراجع يُعيد الروتين كما حُفظ آخر مرة."
+  "Your unsaved changes go too. Undo brings back the routine as it was last saved.": "ستُحذف تغييراتك غير المحفوظة أيضًا. التراجع يُعيد الروتين كما حُفظ آخر مرة.",
+  "In this routine": "في هذا الروتين"
 }
