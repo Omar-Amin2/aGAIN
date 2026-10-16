@@ -464,6 +464,48 @@ class RestTimerController extends ChangeNotifier {
     _notify();
   }
 
+  /// The rest under way is [seconds] long from when it started: the plan
+  /// it came from changed (the card's rest sheet), or the header's picker
+  /// set it. The same rest ([generation], [decision], the lock screen's
+  /// taps stay), clamped to [RestLimits.max]; 0 (Off) skips it, as Off does
+  /// when a set is logged. Paused with the workout, the time left moves by
+  /// as much. A new end still ahead counts down, again for a rest that ran
+  /// out meanwhile; one already passed is over from it, without the buzz,
+  /// never left on the old end. With [kept] the plan holds the new length
+  /// already, so no "Keep" is offered for it.
+  void retime(int seconds, {bool kept = false}) {
+    if (_disposed || _phase == RestPhase.idle) return;
+    final length = math.min(seconds, RestLimits.max);
+    if (length <= 0) return skip();
+    final paused = _pausedLeft;
+    if (paused != null) {
+      final left = paused + Duration(seconds: length - _length);
+      // Over already: a paused rest that is over just ends, as [pause] ends one.
+      if (left <= Duration.zero) return skip();
+      _pausedLeft = left;
+    } else {
+      final start = _startedAt;
+      if (start == null) return;
+      final end = start.add(Duration(seconds: length));
+      final now = clock.now();
+      _endsAt = end;
+      if (end.isAfter(now)) {
+        _phase = RestPhase.running;
+        _endAlert = _countdownAlert();
+        // An overtime that ran past its cap while away stopped the ticker.
+        if (_ticker == null) _startTicker();
+      } else {
+        _phase = RestPhase.overtime;
+        _endAlert = null;
+        if (!now.isBefore(end.add(RestLimits.overtimeCap))) return _toIdle();
+      }
+    }
+    _length = length;
+    if (kept) _initial = length;
+    _sync();
+    _notify();
+  }
+
   /// The lock screen's +15, tapped at [tappedAt]: 15 s more while counting
   /// down, once per tap. The same tap can reach the app twice (the port
   /// answered late, so the background isolate queued it too), or after the

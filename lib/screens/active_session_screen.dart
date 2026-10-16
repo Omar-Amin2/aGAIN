@@ -413,6 +413,10 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   /// always the fallback rest ([RestLimits.fallback]); with nothing in
   /// focus, the lifter's rest.
   void _startRest() {
+    if (_rest.isRunning) {
+      unawaited(changeThisRest(context, _rest));
+      return;
+    }
     final timersOn = _settings.restTimersEnabled;
     final focus = _c.focusedExercise;
     if (focus == null) {
@@ -757,11 +761,12 @@ class _Header extends StatelessWidget {
             ),
             const SizedBox(width: AppSpacing.xs),
           ],
-          // Manual rest; while resting, the panel above the dock runs it.
+          // Manual rest; while resting, the picker for this rest only (the
+          // panel above the dock runs it).
           GlassIconButton(
             icon: Icons.hourglass_bottom_rounded,
-            tooltip: tr('Start rest'),
-            onPressed: resting ? null : onStartRest,
+            tooltip: resting ? tr('Change this rest') : tr('Start rest'),
+            onPressed: onStartRest,
           ),
           const SizedBox(width: AppSpacing.xs),
           _FinishButton(loading: finishing, onPressed: onFinish),

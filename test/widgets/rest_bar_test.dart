@@ -272,6 +272,29 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets("while resting the header's ⏱ changes this rest: the picker, then Keep offers it to the plan",
+      (tester) async {
+    final s = await pumpSession(tester, items: squatWithOverride);
+    final squat = s.controller.exercises.single;
+    await tester.tap(find.text('Log set 1'));
+    await tester.pump();
+    final generation = s.rest.generation;
+    await tester.tap(find.byTooltip('Change this rest'));
+    await tester.pumpAndSettle();
+    expect(find.text('This rest'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, '3:00'));
+    await tester.pumpAndSettle();
+    expect((s.rest.totalSeconds, s.rest.generation), (180, generation), reason: 'the same rest, 3:00 long');
+    expect(s.rest.endsAt, s.rest.startedAt!.add(const Duration(seconds: 180)));
+    expect(squat.restSeconds, 90, reason: 'this rest only');
+    await tester.tap(find.text('Keep 3:00'));
+    await tester.pump();
+    expect(squat.restSeconds, 180, reason: 'kept, as after a ±15');
+    s.rest.skip();
+    await tester.pump();
+    expect(find.byTooltip('Start rest'), findsOneWidget, reason: 'idle: it starts a rest again');
+  });
+
   testWidgets("a Beginner's ±15 changes this rest only: no Keep", (tester) async {
     final s = await pumpSession(tester, prefs: {'training.level': 'beginner'});
     await tester.tap(find.text('Log set 1'));

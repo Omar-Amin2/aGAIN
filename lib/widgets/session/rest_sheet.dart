@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../models/rest_plan.dart';
 import '../../state/active_session_controller.dart';
+import '../../state/rest_timer_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../buttons.dart';
@@ -19,15 +20,40 @@ import '../../l10n/l10n.dart';
 /// finish offers to save it to the routine.
 ///
 /// Closing it puts the list back where it was (review C6: Hevy makes the
-/// lifter scroll back to the exercise after setting a timer).
+/// lifter scroll back to the exercise after setting a timer), and moves the
+/// rest under way when an edit changed the value it came from (a set of
+/// this exercise logged it, and the sheet's "Every set" or box decides it):
+/// once, as the sheet closes, with a snack saying so. Not for a rest that
+/// was skipped, or started again, while the sheet was open (the lock
+/// screen's buttons), nor for another exercise's.
 Future<void> showSessionRestSheet(BuildContext context, SessionExercise item) async {
   final c = context.read<ActiveSessionController>();
+  final rest = context.read<RestTimerController?>();
   final position = Scrollable.maybeOf(context)?.position;
   final offset = position != null && position.hasPixels ? position.pixels : null;
+  final generation = rest?.generation;
+  final decision = rest?.decision;
+  final before = c.restNowFor(item, decision);
   await showGlassSheet<void>(
     context,
     builder: (_) => ChangeNotifierProvider.value(value: c, child: _RestSheet(item: item)),
   );
+  final after = c.restNowFor(item, decision);
+  if (rest != null &&
+      after != null &&
+      after != before &&
+      rest.isActive &&
+      rest.generation == generation &&
+      identical(rest.subject, item)) {
+    rest.retime(after, kept: true);
+    if (context.mounted) {
+      showSnack(
+          context,
+          after == 0
+              ? tr('No rest now for {0}.', [item.exercise.displayName])
+              : tr('This rest is now {0} too.', [restText(after)]));
+    }
+  }
   if (position == null || offset == null || !position.hasPixels || position.pixels == offset) return;
   position.jumpTo(offset.clamp(position.minScrollExtent, position.maxScrollExtent));
 }

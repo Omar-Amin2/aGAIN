@@ -2308,6 +2308,36 @@ class ActiveSessionController extends ChangeNotifier {
     return _decide(e, currentRowOf(e, exercise: ex), ex, wholeSet: true);
   }
 
+  /// What the rest [d] decided for [e] comes to with [e]'s plan as it is
+  /// now: the rule that made it, run again (the resolver's precedence, so
+  /// "Same as set 1" falls back to Every set, "→ Next" to Settings, and a
+  /// warm-up is the shorter of its rest and Every set). The rest sheet
+  /// compares it before and after an edit, to move the rest under way. 0 is
+  /// Off; null for a rest no plan value decides (a superset's, a first
+  /// side's, timers off), and for none.
+  int? restNowFor(SessionExercise e, RestDecision? d) {
+    final source = d?.source;
+    final type = switch (source) {
+      RestSource.setOverride || RestSource.exerciseDefault || RestSource.beforeNext => SetType.normal,
+      RestSource.warmup => SetType.warmup,
+      _ => null,
+    };
+    if (d == null || type == null) return null;
+    final k = d.setIndex ?? 1;
+    return resolveRest(
+      plan: e.rest,
+      type: type,
+      workingIndex: k,
+      // The branch that decided it: the last set's "→ Next", else the set's
+      // own value or Every set.
+      targetSets: source == RestSource.beforeNext ? k : (e.target == null ? null : k + 1),
+      workoutDone: false,
+      firstSideOnly: false,
+      settings: _restSettingsNow,
+      exercise: exerciseOf(e),
+    ).seconds;
+  }
+
   RestDecision _decide(SessionExercise e, SetRowKey row, Exercise ex, {bool wholeSet = false}) =>
       _decideWith(e, row, ex, wholeSet: wholeSet).decision;
 

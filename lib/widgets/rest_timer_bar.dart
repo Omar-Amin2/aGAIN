@@ -37,6 +37,23 @@ enum RestBarState {
   workoutDone,
 }
 
+/// The header's ⏱ while a rest counts down: the rest picker for this rest
+/// only, from its length now. Set to another value, the rest is that long
+/// from when it started ([RestTimerController.retime]); the panel then offers
+/// "Keep" to put it in the plan, as after −15 / +15 (Intermediate and
+/// Advanced; a Beginner's change is this rest's only, as their ±15 is).
+Future<void> changeThisRest(BuildContext context, RestTimerController rest) async {
+  final pick = await showRestPicker(
+    context,
+    title: tr('This rest'),
+    subtitle: tr('Only this rest.'),
+    seconds: rest.totalSeconds,
+  );
+  final seconds = pick?.seconds;
+  if (seconds == null || seconds == rest.totalSeconds || !rest.isRunning) return;
+  rest.retime(seconds);
+}
+
 /// The panel's state, from the rest's [phase] and the workout: the rest
 /// under way wins, then "All sets done".
 RestBarState restBarState({required RestPhase phase, required bool workoutComplete}) => switch (phase) {

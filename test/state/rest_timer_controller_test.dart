@@ -109,6 +109,66 @@ void main() {
     });
   });
 
+  test('retime: the same rest, as long as asked from when it started; Keep only when not kept', () {
+    inFakeTime((async) {
+      final t = make();
+      t.rest.start(120, title: 'Squat', decision: const RestDecision(120, RestSource.exerciseDefault, setIndex: 1));
+      final generation = t.rest.generation;
+      async.elapse(const Duration(seconds: 30));
+      t.rest.retime(180, kept: true);
+      expect(t.rest.endsAt, start.add(const Duration(seconds: 180)), reason: 'from the start, not from now');
+      expect((t.rest.totalSeconds, t.rest.remainingSeconds), (180, 150));
+      expect(t.rest.adjusted, isFalse, reason: 'the plan holds it already: no Keep');
+      expect(t.rest.generation, generation, reason: "the same rest: the lock screen's buttons still act on it");
+      expect(t.rest.decision, isNotNull);
+      expect(t.alerts.endsAt, start.add(const Duration(seconds: 180)), reason: 'the alert moves with it');
+      expect(store.loadSnapshot()!.endsAt, start.add(const Duration(seconds: 180)));
+
+      // The header's picker: this rest only, so Keep is offered.
+      t.rest.retime(90);
+      expect(t.rest.adjusted, isTrue);
+      expect(t.rest.remainingSeconds, 60);
+
+      // Past its new end already: over from it, with no buzz.
+      t.rest.retime(20);
+      expect(t.rest.phase, RestPhase.overtime);
+      expect(t.rest.overtimeSeconds, 10);
+      expect(t.haptics.pulses, isEmpty);
+      expect(t.alerts.end, isNull);
+
+      // From overtime, longer again: it counts down once more.
+      t.rest.retime(RestLimits.max + 60);
+      expect(t.rest.phase, RestPhase.running);
+      expect(t.rest.totalSeconds, RestLimits.max, reason: 'never past the longest rest');
+      expect(t.alerts.end, isNotNull);
+      async.elapse(const Duration(seconds: 1));
+      expect(t.rest.remainingSeconds, RestLimits.max - 31, reason: 'the ticker runs');
+
+      // Off ends it, as Off does when a set is logged.
+      t.rest.retime(0);
+      expect(t.rest.phase, RestPhase.idle);
+      expect(t.alerts.end, isNull);
+      t.rest.retime(60);
+      expect(t.rest.phase, RestPhase.idle, reason: 'nothing to retime while idle');
+      t.rest.dispose();
+    });
+  });
+
+  test('retime while the workout is paused: the time left moves by as much', () {
+    inFakeTime((async) {
+      final t = make();
+      t.rest.start(120);
+      async.elapse(const Duration(seconds: 30));
+      t.rest.pause();
+      t.rest.retime(180);
+      expect((t.rest.isPaused, t.rest.remainingSeconds, t.rest.totalSeconds), (true, 150, 180));
+      expect(t.alerts.end, isNull, reason: 'still paused');
+      t.rest.retime(20);
+      expect(t.rest.phase, RestPhase.idle, reason: 'over already: a paused rest that is over ends');
+      t.rest.dispose();
+    });
+  });
+
   test('the rest is timed from the tap, not from when it got started', () {
     inFakeTime((async) {
       final t = make();
