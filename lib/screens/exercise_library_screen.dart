@@ -88,6 +88,9 @@ class ExerciseLibraryScreen extends StatefulWidget {
   /// said otherwise (the workout screen pushes the picker directly).
   final ExerciseHolder? holder;
 
+  /// The app bar's New exercise ("Create" in [pickMode]).
+  static const createKey = ValueKey('library-create');
+
   @override
   State<ExerciseLibraryScreen> createState() => _ExerciseLibraryScreenState();
 }
@@ -132,11 +135,24 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
       appBar: AppBar(
         title: Text(widget.pickMode ? widget.title ?? tr('Add exercises') : tr('Exercises')),
         actions: [
-          IconButton(
-            icon: Icon(AppIcons.add),
-            tooltip: tr('New exercise'),
-            onPressed: () => _view.currentState?.createCustom(),
-          ),
+          // Picking, a word: the + that opened the picker (the routine
+          // builder's "Add exercises") sits in this same corner, and a +
+          // here would read as adding the picks. "Create", as the picker's
+          // no-match button and the form's submit say.
+          if (widget.pickMode)
+            AdaptiveTextButton(
+              key: ExerciseLibraryScreen.createKey,
+              label: tr('Create'),
+              semanticsLabel: tr('Create a new exercise'),
+              onPressed: () => _view.currentState?.createCustom(),
+            )
+          else
+            IconButton(
+              key: ExerciseLibraryScreen.createKey,
+              icon: Icon(AppIcons.add),
+              tooltip: tr('New exercise'),
+              onPressed: () => _view.currentState?.createCustom(),
+            ),
           const SizedBox(width: AppSpacing.xs),
         ],
       ),

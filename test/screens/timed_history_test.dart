@@ -71,7 +71,7 @@ void main() {
     unawaited(Navigator.of(tester.element(find.byType(MainShell)))
         .push(MaterialPageRoute(builder: (_) => const ExerciseLibraryScreen(pickMode: true))));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('New exercise'));
+    await tester.tap(find.byKey(ExerciseLibraryScreen.createKey));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextFormField, 'Name'), 'Hollow Hold');
     expect(find.text('Weight and reps'), findsOneWidget, reason: 'the default for barbell work');
