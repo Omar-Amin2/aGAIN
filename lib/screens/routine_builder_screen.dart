@@ -544,7 +544,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
         if (x.supersetGroup == d.supersetGroup) _nameOf(x),
     ];
     SemanticsService.sendAnnouncement(
-        View.of(context), '${members.join(' and ')} are ${tag.label}', Directionality.of(context));
+        View.of(context), tr('{0} are {1}', [listAnd(members), tag.label]), Directionality.of(context));
   }
 
   /// The ⋮ menu's "Remove from superset": [d] leaves its group (from the

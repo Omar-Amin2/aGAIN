@@ -1,6 +1,7 @@
 // What the Arabic screen audits share: the English words that may stay on an
 // Arabic screen (names, units, formats, the lifter's own data) and a reader
 // for every text on screen that has any other English word.
+import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -42,3 +43,42 @@ List<String> englishOnScreen(WidgetTester tester, {Set<String> alsoKept = const 
   return found.toList()..sort();
 }
 
+/// Every label, value, hint, tooltip and custom action a screen reader
+/// reads with an English word outside [keptInArabic] and [liftersOwnWords]
+/// (F219): from two letters, so "of" and "to" in a built phrase are found
+/// too. The audit above reads only what is drawn. Needs
+/// `tester.ensureSemantics()`.
+List<String> englishInSemantics(WidgetTester tester, {Set<String> alsoKept = const {}}) {
+  final word = RegExp(r'[A-Za-z]{2,}');
+  final found = <String>{};
+  void check(String? text) {
+    if (text == null || text.isEmpty) return;
+    for (final m in word.allMatches(text)) {
+      if (!keptInArabic.contains(m[0]) && !liftersOwnWords.contains(m[0]) && !alsoKept.contains(m[0])) {
+        found.add(text.replaceAll('\n', ' '));
+        return;
+      }
+    }
+  }
+
+  void visit(SemanticsNode node) {
+    final d = node.getSemanticsData();
+    for (final text in [
+      d.label, d.value, d.hint, d.tooltip, d.increasedValue, d.decreasedValue,
+      node.hintOverrides?.onTapHint, node.hintOverrides?.onLongPressHint,
+    ]) {
+      check(text);
+    }
+    for (final id in d.customSemanticsActionIds ?? const <int>[]) {
+      check(CustomSemanticsAction.getAction(id)?.label);
+    }
+    node.visitChildren((child) {
+      visit(child);
+      return true;
+    });
+  }
+
+  final root = tester.binding.renderViews.first.owner?.semanticsOwner?.rootSemanticsNode;
+  if (root != null) visit(root);
+  return found.toList()..sort();
+}

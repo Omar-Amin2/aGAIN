@@ -526,7 +526,9 @@ class ExerciseNotesSummary extends StatelessWidget {
                     child: Text(
                       side == null
                           ? tr('Single side: do both sides each set')
-                          : tr('Single side: start with your {0} (weaker) side', [side.label.toLowerCase()]),
+                          : side == Side.left
+                              ? tr('Single side: start with your left (weaker) side')
+                              : tr('Single side: start with your right (weaker) side'),
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                   ),

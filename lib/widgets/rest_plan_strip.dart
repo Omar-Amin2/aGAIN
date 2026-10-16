@@ -23,7 +23,7 @@ String restText(int seconds) => seconds <= RestLimits.off ? tr('Off') : formatDu
 
 /// [restText] as a screen reader says it: "3 minutes", "1 minute 30
 /// seconds", "off".
-String spokenRest(int seconds) => seconds <= RestLimits.off ? 'off' : spokenDuration(seconds);
+String spokenRest(int seconds) => seconds <= RestLimits.off ? tr('off') : spokenDuration(seconds);
 
 /// The quick picks next to a rest stepper: Off, then [RestLimits.presets]
 /// (Off / 1:00 / 1:30 / 2:00 / 3:00 / 5:00).

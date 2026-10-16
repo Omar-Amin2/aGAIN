@@ -384,10 +384,12 @@ class _Day extends StatelessWidget {
     }
 
     final (fill, text) = HistoryCalendar.workoutDayColors(p);
-    final count = sessions.length == 1 ? 'workout' : plural(sessions.length, 'workout');
+    final count = sessions.length == 1 ? tr('workout') : plural(sessions.length, 'workout');
     return Semantics(
       button: true,
-      label: '${DateFormat.MMMMEEEEd().format(day)}${isToday ? ', today' : ''}, $count',
+      label: isToday
+          ? tr('{0}, today, {1}', [DateFormat.MMMMEEEEd().format(day), count])
+          : tr('{0}, {1}', [DateFormat.MMMMEEEEd().format(day), count]),
       onTap: () => _open(context),
       excludeSemantics: true,
       child: Material(

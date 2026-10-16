@@ -46,7 +46,8 @@ class _TickingBuilderState extends State<TickingBuilder> {
 /// [seconds] as a screen reader says it: "24 minutes 13 seconds", "1 hour
 /// 5 minutes".
 String spokenDuration(int seconds) {
-  String unit(int n, String word) => '$n $word${n == 1 ? '' : 's'}';
+  // Counted in the app's language (Arabic has its dual and 3–10 plural).
+  String unit(int n, String word) => plural(n, word);
   final h = seconds ~/ 3600;
   final m = (seconds % 3600) ~/ 60;
   final s = seconds % 60;

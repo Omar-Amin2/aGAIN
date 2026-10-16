@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart' show IconData, Icons;
+import 'package:flutter/material.dart' show IconData, Icons, TextDirection;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../db/demo_seeder.dart';
@@ -12,17 +12,28 @@ enum Tip {
   cardMenu(Icons.more_vert_rounded, "An exercise's three-dot menu has supersets, notes, warm-ups and Replace."),
   setType(Icons.looks_one_outlined, "Tap a set's number to make it a warm-up, drop or failure set."),
   previous(Icons.history_rounded, "Tap PREVIOUS to copy last time's set."),
-  routineMenu(Icons.more_horiz_rounded,
+  // The routine card's own ⋯ or ⋮, as the platform draws it (AppIcons.more).
+  routineMenu(null,
       "A routine's three-dot menu renames, deletes or moves it. Or hold its handle and drag it into a folder."),
   pastDay(Icons.event_available_rounded, 'Tap an empty past day to log a past workout.'),
   // Added after the others: the seen list stores tips by name.
   best(Icons.emoji_events_outlined, 'Hold PREVIOUS to see your best at those reps.'),
   pause(Icons.timer_outlined, "Tap the workout's name or timer at the top to pause it or change when you started.");
 
-  const Tip(this.icon, this.text);
+  const Tip(this._icon, this.text);
 
-  final IconData icon;
+  final IconData? _icon;
   final String text;
+
+  IconData get icon => _icon ?? Icons.adaptive.more_rounded;
+
+  /// [icon] and [text] as they read in [direction]: a set swipes toward its
+  /// start, so in Arabic it is a swipe to the right (F202). The tip card and
+  /// the Tips screen both ask here, so they never disagree.
+  IconData iconIn(TextDirection direction) =>
+      this == swipeSet && direction == TextDirection.rtl ? Icons.swipe_right_rounded : icon;
+  String textIn(TextDirection direction) =>
+      this == swipeSet && direction == TextDirection.rtl ? 'Swipe a set right to delete it.' : text;
 
   /// The workout's, in the order they show (one at a time).
   static const workout = [swipeSet, setType, previous, best, cardMenu, pause];

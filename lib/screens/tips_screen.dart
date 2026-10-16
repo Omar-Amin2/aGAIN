@@ -54,14 +54,15 @@ class _TipsBody extends StatelessWidget {
                     children: [
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
-                        child: Icon(tip.icon, size: 22, color: p.accentText),
+                        child: Icon(tip.iconIn(Directionality.of(context)), size: 22, color: p.accentText),
                       ),
                       const SizedBox(width: AppSpacing.md),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Text(tr(tip.text), style: TextStyle(color: p.textPrimary, fontSize: 15)),
+                            Text(tr(tip.textIn(Directionality.of(context))),
+                                style: TextStyle(color: p.textPrimary, fontSize: 15)),
                             // As the builder's "Show" link does: Training
                             // settings, on the Set types switch.
                             if (tip == Tip.setType && !setTypes) ...[

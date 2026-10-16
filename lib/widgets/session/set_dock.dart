@@ -126,6 +126,7 @@ class SetDock extends StatelessWidget {
       type: e.typeOf(row.setNumber),
       name: name,
       spokenName: rowName(e, row, spoken: true),
+      spokenSet: spokenSetName(e, row.setNumber),
       values: (reps: values.reps, weightKg: values.weightKg, seconds: values.seconds, metres: values.metres),
       isCurrent: true,
     );
@@ -139,8 +140,7 @@ class SetDock extends StatelessWidget {
     // Read at the tap, so two taps before a rebuild step twice.
     DraftSeed now() => c.draftOf(e, exercise: ex);
 
-    final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
-    String spoken(double kg) => '${unit.format(kg, withUnit: false)} $unitName';
+    String spoken(double kg) => spokenWeight(unit.format(kg, withUnit: false), unit);
     final w = values.weightKg;
     final r = values.reps;
 
@@ -191,10 +191,10 @@ class SetDock extends StatelessWidget {
       final pace = formatPace(t, values.metres, unit);
       return DockStepper(
         label: tr('Time'),
-        unitLabel: pace ?? 'time',
+        unitLabel: pace ?? tr('time'),
         value: formatClock(t),
         semanticLabel: tr('Time'),
-        semanticValue: '${spokenTime(t)}${pace == null ? '' : ', pace ${pace.replaceAll(' /', ' per ')}'}',
+        semanticValue: '${spokenTime(t)}${pace == null ? '' : spokenPace(pace)}',
         increasedValue: spokenTime(t + step),
         decreasedValue: t > step ? spokenTime(t - step) : null,
         onTapValue: () => editRowValue(context, e, data, SetField.time),
@@ -213,7 +213,7 @@ class SetDock extends StatelessWidget {
       final d = distanceIn(m, unit);
       final du = distanceUnitLabel(unit);
       double moved(double metres, int by) => metersFrom(math.max(0, ((distanceIn(metres, unit) + by * 0.1) * 10).round() / 10), unit);
-      String say(double metres) => '${formatDistanceValue(metres, unit)} ${unit == WeightUnit.lb ? 'miles' : 'kilometers'}';
+      String say(double metres) => spokenDistance(metres, unit);
       return DockStepper(
         label: tr('Distance ({0})', [du]),
         unitLabel: du,
@@ -424,7 +424,7 @@ class _UndoSlotState extends State<_UndoSlot> {
     final name = rowName(last.exercise, (setNumber: last.entry.setNumber, side: last.entry.side));
     return identical(last.exercise, c.focusedExercise)
         ? name
-        : '$name of ${last.exercise.exercise.displayName}';
+        : tr('{0} of {1}', [name, last.exercise.exercise.displayName]);
   }
 
   @override

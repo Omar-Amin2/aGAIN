@@ -243,7 +243,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     HapticFeedback.heavyImpact();
     final view = View.maybeOf(context);
     if (view != null) {
-      SemanticsService.sendAnnouncement(view, tr('{0}: target time reached', [run.card.exercise.displayName]), TextDirection.ltr);
+      SemanticsService.sendAnnouncement(
+          view, tr('{0}: target time reached', [run.card.exercise.displayName]), Directionality.of(context));
     }
   }
 
