@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
+import 'package:workout_tracker/data/onboarding_questions.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/insights_plus_screen.dart';
@@ -52,6 +53,16 @@ void main() {
     nav.pushNamed(AppRoutes.onboardingQuestion);
     await tester.pumpAndSettle();
     await look(tester, 'onboarding question');
+    // Q2 for a Beginner on 6 days: the chips, Continue and the rotation note.
+    for (final answer in [tr("I'm new"), '6']) {
+      await tester.ensureVisible(find.text(answer));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(answer));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text(tr(kBeginnerRotationNote)), findsOneWidget);
+    await look(tester, 'onboarding Q2, a Beginner on 6 days');
     expect(report, isEmpty, reason: 'English left on screen in Arabic:\n${lines()}');
   });
 

@@ -140,7 +140,7 @@ class _OnboardingQuestionPageState extends State<OnboardingQuestionPage> {
               ),
             ),
           ),
-        if (_holdsForNote) ...[const SizedBox(height: AppSpacing.lg), _Note(kBeginnerRotationNote)],
+        if (_holdsForNote) ...[const SizedBox(height: AppSpacing.lg), _Note(tr(kBeginnerRotationNote))],
       ],
     );
   }
