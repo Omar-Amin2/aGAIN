@@ -6,6 +6,8 @@ import 'package:provider/provider.dart';
 
 import '../../models/experience_level.dart';
 import '../../state/active_session_controller.dart';
+import '../../state/log_with_rest.dart';
+import '../../state/rest_timer_controller.dart';
 import '../../state/settings_controller.dart';
 import '../../theme/app_palette.dart';
 import '../common.dart';
@@ -16,11 +18,15 @@ import '../../l10n/l10n.dart';
 /// The set dock's effort row (P3 item 3; owner, 12 Oct): rates the set
 /// about to be logged, like its reps and weight, in the scale chosen in
 /// Settings (`settings.effortScale`), labelled "Effort · set 2". Log takes
-/// the pick with the set ([ActiveSessionController.ratePending]). For the
-/// Undo window after a log it rates that set, so rating right after Log
-/// still lands on the set just done; with nothing left to log it rates the
-/// set logged last. It keeps one height, so logging never moves the Log
-/// button. Hidden with the scale off.
+/// the pick with the set ([ActiveSessionController.ratePending]). After a
+/// log it rates that set while the rest the log started counts down, or
+/// for the Undo window where no rest runs (rest off, a first side, a
+/// superset mid-round), so rating mid-rest still lands on the set just
+/// done ([ActiveSessionController.justDone]); once the countdown ends, or
+/// the lifter moves to another row, it pre-rates the next set, so rating
+/// before Log still rates the set about to be logged. With nothing left to
+/// log it rates the set logged last. It keeps one height, so logging never
+/// moves the Log button. Hidden with the scale off.
 class EffortRow extends StatefulWidget {
   const EffortRow({super.key});
 
@@ -45,7 +51,8 @@ class _EffortRowState extends State<EffortRow> {
     final p = context.palette;
     final focused = c.focusedExercise;
     final row = focused == null ? null : c.currentRowOf(focused);
-    // Moves on to the next set when the Undo window closes.
+    // Moves on to the next set when the Undo window closes, unless the
+    // rest that log started still counts down.
     _timer?.cancel();
     final until = c.undoExpiresAt;
     if (until != null) {
@@ -53,7 +60,12 @@ class _EffortRowState extends State<EffortRow> {
         if (mounted) setState(() {});
       });
     }
-    final justLogged = c.undoable;
+    // The rest's countdown, not its overtime: rating once it has run out
+    // is rating the set about to be done.
+    final done = c.justDone;
+    final resting = context.select<RestTimerController, bool>(
+        (r) => done != null && r.isRunning && restStartedBy[r] == done.entry.id);
+    final justLogged = c.undoable ?? (resting ? done : null);
     final upcoming =
         justLogged == null && focused != null && row != null && !c.workoutComplete && !focused.isLogged(row);
     final last = justLogged ?? c.lastLogged;
