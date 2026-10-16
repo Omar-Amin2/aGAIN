@@ -424,7 +424,7 @@
   "Training, rest timer, units, pre-fill": "التدريب ومؤقت الراحة والوحدات والتعبئة المسبقة",
   "Mode, theme, background, language": "الوضع والسمة والخلفية واللغة",
   "Body & health": "الجسم والصحة",
-  "Height, body weight, Apple Health": "الطول ووزن الجسم وApple Health",
+  "Height, body weight, nutrition": "الطول ووزن الجسم والتغذية",
   "Export, import, backups, Recently deleted": "التصدير والاستيراد والنسخ الاحتياطية والمحذوفات الأخيرة",
   "Help & about": "المساعدة وحول التطبيق",
   "Tips, the effort guide, feedback": "النصائح ودليل المجهود والملاحظات",
@@ -772,5 +772,6 @@
   "ERASE": "مسح",
   "DELETE": "حذف",
   "Back up first": "انسخ احتياطيًا أولًا",
-  "No backup yet": "لا نسخة احتياطية بعد"
+  "No backup yet": "لا نسخة احتياطية بعد",
+  "Height, body weight, nutrition, {0}": "الطول ووزن الجسم والتغذية و{0}"
 }

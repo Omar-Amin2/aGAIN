@@ -159,10 +159,19 @@ class FakeHealthExporter implements HealthExporter {
 /// finished workout goes to the health app once, and only while the
 /// switch is on.
 class HealthExport {
-  HealthExport(this._prefs, this.exporter);
+  HealthExport(this._prefs, this.exporter) {
+    // Asked once, at launch: a phone doesn't gain or lose its health store
+    // while the app runs, and Settings' hub and Body & health read this one
+    // answer, so the hub never promises a row the page doesn't have (F275).
+    exporter.isAvailable().then((ok) => available.value = ok, onError: (Object _) {});
+  }
 
   final SharedPreferences _prefs;
   final HealthExporter exporter;
+
+  /// Whether this phone has a health store the build can write to
+  /// ([HealthExporter.isAvailable]); false until it has answered.
+  final available = ValueNotifier<bool>(false);
 
   static const enabledKey = 'health.export';
   static const sentKey = 'health.sent';

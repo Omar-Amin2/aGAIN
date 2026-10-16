@@ -20,16 +20,12 @@ class HealthSettingsSection extends StatefulWidget {
 
 class _HealthSettingsSectionState extends State<HealthSettingsSection> {
   HealthExport? _health;
-  bool _available = false;
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
     _health = context.read<HealthExport?>();
-    _health?.exporter.isAvailable().then((ok) {
-      if (mounted && ok) setState(() => _available = true);
-    });
   }
 
   Future<void> _toggle(bool on) async {
@@ -47,7 +43,15 @@ class _HealthSettingsSectionState extends State<HealthSettingsSection> {
   @override
   Widget build(BuildContext context) {
     final health = _health;
-    if (health == null || !_available) return const SizedBox.shrink();
+    if (health == null) return const SizedBox.shrink();
+    // The answer the hub's line has too (HealthExport.available).
+    return ValueListenableBuilder<bool>(
+      valueListenable: health.available,
+      builder: (context, available, _) => available ? _section(context, health) : const SizedBox.shrink(),
+    );
+  }
+
+  Widget _section(BuildContext context, HealthExport health) {
     final p = context.palette;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -140,7 +140,10 @@ void main() {
     testWidgets('Settings shows the switch only where Health is; on asks the system', (tester) async {
       final health = FakeHealthExporter();
       final app = await pumpApp(tester, health: health);
-      await openSettingsGroup(tester, SettingsGroup.body);
+      await openSettings(tester);
+      expect(find.text('Height, body weight, nutrition, Apple Health'), findsOneWidget, reason: 'the hub names it');
+      await tester.tap(find.text(SettingsGroup.body.title));
+      await tester.pumpAndSettle();
       final row = find.text('Save workouts to Apple Health');
       await tester.ensureVisible(row);
       await tester.pumpAndSettle();
@@ -165,9 +168,13 @@ void main() {
       expect(app.prefs.getBool(HealthExport.enabledKey), isFalse);
     });
 
-    testWidgets('no Health on this phone, or none in this build: no row', (tester) async {
+    testWidgets('no Health on this phone, or none in this build: no row, and the hub promises none', (tester) async {
       await pumpApp(tester, health: FakeHealthExporter(available: false));
-      await openSettingsGroup(tester, SettingsGroup.body);
+      await openSettings(tester);
+      expect(find.text('Height, body weight, nutrition'), findsOneWidget);
+      expect(find.textContaining('Apple Health'), findsNothing);
+      await tester.tap(find.text(SettingsGroup.body.title));
+      await tester.pumpAndSettle();
       expect(find.text('Save workouts to Apple Health'), findsNothing);
       expect(find.text('Apple Health'), findsNothing);
     });
