@@ -1993,6 +1993,7 @@ const arCatalog = <String, String>{
   'Use {0}': 'استخدم {0}',
   'Use {0} for this exercise': 'استخدم {0} لهذا التمرين',
   'Use {0} for {1}': 'استخدم {0} لـ {1}',
+  'Use {0} rest': 'استخدم راحة {0}',
   'Using your body fat of {0}% from Measures.': 'نستخدم نسبة الدهون {0}% من القياسات.',
   'Verification email sent to {0}.': 'أُرسلت رسالة التأكيد إلى {0}.',
   'Verify your email with the link we sent. Backup works while you wait.': 'أكّد بريدك الإلكتروني بالرابط الذي أرسلناه. النسخ الاحتياطي يعمل أثناء الانتظار.',

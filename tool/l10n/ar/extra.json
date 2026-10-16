@@ -555,5 +555,6 @@
   "Count it in Body & health": "احسبه من الجسم والصحة",
   "Couldn't start the workout. Try again.": "تعذّر بدء التمرين. حاول مجددًا.",
   "Couldn't save the routine. Your changes are still here. Try again.": "تعذّر حفظ الروتين. تعديلاتك ما زالت هنا. حاول مجددًا.",
-  "Couldn't update the other targets.": "تعذّر تحديث الأهداف الأخرى."
+  "Couldn't update the other targets.": "تعذّر تحديث الأهداف الأخرى.",
+  "Use {0} rest": "استخدم راحة {0}"
 }

@@ -15,6 +15,7 @@ import '../state/training_profile.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../utils/app_platform.dart';
+import 'adaptive.dart' show AdaptiveTextButton;
 import 'buttons.dart';
 import 'common.dart';
 import 'feature_gate.dart';
@@ -275,6 +276,27 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
     final exact = _status?.exact;
     final detail = TextStyle(fontSize: 13, color: on ? p.textSecondary : p.textDisabled);
     final heading = TextStyle(fontWeight: FontWeight.w600, color: on ? null : p.textDisabled);
+    // A rest set here stays through a level change (decisions.md, P5), so
+    // one that differs from the level's says so, with a way back. Compared
+    // by value, not by "stored": a legacy install stores both, and a stored
+    // value equal to the level's needs nothing said. Outside the value rows,
+    // whose semantics are their label and time only.
+    final level = training.effectiveLevel;
+    final levelRest = training.levelRest;
+    final ownRest = compound != levelRest.compound || other != levelRest.other;
+    Widget levelDefault(int seconds) => Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+          child: Text(tr('{0} default: {1}', [level.label, restText(seconds)]), style: detail),
+        );
+    // Not "Reset to {level} defaults": that is Training's, for its switches
+    // and scale (UX round 2: no two controls with one name).
+    final useLevelRest = Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: AdaptiveTextButton(
+        label: tr('Use {0} rest', [level.label]),
+        onPressed: on ? training.clearRest : null,
+      ),
+    );
 
     Widget gap([double h = AppSpacing.md]) => SizedBox(height: h);
 
@@ -309,6 +331,7 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
               enabled: on,
               onChanged: (v) => training.setRest(compound: v),
             ),
+            if (compound != levelRest.compound) levelDefault(levelRest.compound),
             _RestValueRow(
               label: tr('Other exercises'),
               seconds: other,
@@ -317,6 +340,8 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
               enabled: on,
               onChanged: (v) => training.setRest(other: v),
             ),
+            if (other != levelRest.other) levelDefault(levelRest.other),
+            if (ownRest) useLevelRest,
           ] else ...[
             _RestValueRow(
               label: tr('Default rest'),
@@ -336,6 +361,8 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
                 padding: const EdgeInsets.only(bottom: AppSpacing.xs),
                 child: Text(tr('Big lifts rest {0}. Changing this sets both.', [restText(compound)]), style: detail),
               ),
+            if (other != levelRest.other) levelDefault(levelRest.other),
+            if (ownRest) useLevelRest,
           ],
 
           // 3. Warm-up rest.

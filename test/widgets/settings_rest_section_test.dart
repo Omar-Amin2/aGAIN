@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/feature.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
@@ -22,6 +23,7 @@ import 'package:workout_tracker/state/rest_store.dart';
 import 'package:workout_tracker/state/rest_timer_controller.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
+import 'package:workout_tracker/widgets/adaptive.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
 import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/rest_alert_cards.dart';
@@ -227,6 +229,51 @@ void main() {
       await tester.pumpAndSettle();
       expect(valueRow('Big lifts, 3 minutes, change'), findsOneWidget);
       expect(valueRow('Other exercises, 2 minutes, change'), findsOneWidget);
+    });
+
+    // A rest set here outlives a level change (decisions.md, P5), so it says
+    // what the level's is, and gives a way back.
+    testWidgets("a rest of their own names the level's, and Use {level} rest goes back to it", (tester) async {
+      final app = await pumpApp(tester, prefs: {'training.level': 'beginner'});
+      await openRestSettings(tester);
+      expect(inSection(find.textContaining('default:')), findsNothing, reason: "the level's own values");
+      expect(inSection(find.text('Use Beginner rest')), findsNothing);
+      await pickPreset(tester, 'Default rest, 1 minute 30 seconds, change', '2:00');
+      expect(inSection(find.text('Beginner default: 1:30')), findsOneWidget);
+
+      await app.training.setLevel(ExperienceLevel.advanced);
+      await tester.pumpAndSettle();
+      expect(valueRow('Big lifts, 2 minutes, change'), findsOneWidget, reason: 'kept through the switch');
+      expect(inSection(find.text('Advanced default: 3:00')), findsOneWidget, reason: 'under Big lifts');
+      expect(inSection(find.text('Advanced default: 2:00')), findsNothing, reason: 'Other is 2:00 already');
+      final use = inSection(find.widgetWithText(AdaptiveTextButton, 'Use Advanced rest'));
+      await reveal(tester, use);
+      // Greyed out with the timer off, as the rows are.
+      await app.settings.setRestTimersEnabled(false);
+      await tester.pumpAndSettle();
+      expect(tester.widget<AdaptiveTextButton>(use).onPressed, isNull);
+      await app.settings.setRestTimersEnabled(true);
+      await tester.pumpAndSettle();
+      await tester.tap(use);
+      await tester.pumpAndSettle();
+      expect(valueRow('Big lifts, 3 minutes, change'), findsOneWidget);
+      expect(valueRow('Other exercises, 2 minutes, change'), findsOneWidget);
+      expect(app.prefs.containsKey('training.restCompoundSeconds'), isFalse);
+      expect(app.prefs.containsKey('training.restOtherSeconds'), isFalse);
+      expect(use, findsNothing, reason: 'nothing of their own left');
+      expect(inSection(find.textContaining('default:')), findsNothing);
+    });
+
+    testWidgets("a legacy 90/90 at Intermediate: only big lifts differ from the level's", (tester) async {
+      await pumpApp(tester, prefs: {
+        'training.level': 'intermediate',
+        'training.restCompoundSeconds': 90,
+        'training.restOtherSeconds': 90,
+      });
+      await openRestSettings(tester);
+      expect(inSection(find.text('Intermediate default: 2:00')), findsOneWidget);
+      expect(inSection(find.text('Intermediate default: 1:30')), findsNothing);
+      expect(inSection(find.widgetWithText(AdaptiveTextButton, 'Use Intermediate rest')), findsOneWidget);
     });
 
     testWidgets('warm-up rest, with the stepper and Off', (tester) async {
