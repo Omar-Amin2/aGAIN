@@ -541,5 +541,15 @@
   "Code {0}": "الرمز {0}",
   "This email": "هذا البريد الإلكتروني",
   "{0} hasn't backed up yet, so the workouts on this phone can't be removed until it has.": "{0} لم يُنسخ احتياطيًا بعد، لذا لا يمكن حذف التمارين من هذا الهاتف قبل نسخه.",
-  "{0} haven't backed up yet, so the workouts on this phone can't be removed until they have.": "{0} لم تُنسخ احتياطيًا بعد، لذا لا يمكن حذف التمارين من هذا الهاتف قبل نسخها."
+  "{0} haven't backed up yet, so the workouts on this phone can't be removed until they have.": "{0} لم تُنسخ احتياطيًا بعد، لذا لا يمكن حذف التمارين من هذا الهاتف قبل نسخها.",
+  "No shared routine here. Paste the whole message, or choose the .wtroutine file.": "لا يوجد روتين مُشارك هنا. الصق الرسالة كاملة، أو اختر ملف .wtroutine.",
+  "The shared routine is cut short or changed. Ask for it again, or copy the whole message.": "الروتين المُشارك ناقص أو مُعدّل. اطلبه مرة أخرى، أو انسخ الرسالة كاملة.",
+  "This isn't a shared routine.": "هذا ليس روتينًا مُشاركًا.",
+  "This shared routine is damaged.": "هذا الروتين المُشارك تالف.",
+  "This routine was shared from a newer version of aGAIN. Update the app, then add it.": "شُورك هذا الروتين من إصدار أحدث من aGAIN. حدّث التطبيق، ثم أضفه.",
+  "This routine has timed or distance targets, which this version of aGAIN can't plan yet. Update the app, then add it.": "لهذا الروتين أهداف بالوقت أو المسافة، لا يستطيع هذا الإصدار من aGAIN تخطيطها بعد. حدّث التطبيق، ثم أضفه.",
+  "That's not the plan yet. Answer the AI's questions there. When it writes your routines in a code box, copy that whole answer.": "هذه ليست الخطة بعد. أجب عن أسئلة الذكاء الاصطناعي هناك. عندما يكتب روتيناتك في مربع كود، انسخ تلك الإجابة كاملة.",
+  "The AI's plan has a mistake the app can't read. Ask it to write the code again, as the prompt shows.": "في خطة الذكاء الاصطناعي خطأ لا يستطيع التطبيق قراءته. اطلب منه كتابة الكود مرة أخرى، كما يوضح الطلب.",
+  "When it writes the plan, copy its whole answer": "عندما يكتب الخطة، انسخ إجابته كاملة",
+  "Its first replies are usually questions. Come back with the one that has the routines; you see every routine before anything is added.": "ردوده الأولى عادةً أسئلة. ارجع بالرد الذي فيه الروتينات؛ سترى كل روتين قبل إضافة أي شيء."
 }
