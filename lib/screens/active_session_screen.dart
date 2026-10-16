@@ -110,6 +110,7 @@ class ActiveSessionScreen extends StatefulWidget {
 /// and heads-up channels, and a rest that ran out while away is caught up.
 class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsBindingObserver {
   late final SettingsController _settings = context.read<SettingsController>();
+  late final TrainingProfile _training = context.read<TrainingProfile>();
 
   /// Where a minimised workout is kept; null only in tests without the app.
   late final LiveWorkout? _live = context.read<LiveWorkout?>();
@@ -208,6 +209,8 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     if (_pausedBefore) _rest.pause();
     _timersBefore = _settings.restTimersEnabled;
     _settings.addListener(_onSettingsChanged);
+    // And while it is up: Rest timer opens over the workout too.
+    _training.addListener(_onTrainingChanged);
     _holdScreenAwake();
     _c
       ..resolveExercise = library.find
@@ -258,6 +261,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     WidgetsBinding.instance.removeObserver(this);
     _live?.detach(_c, screen: this);
     _settings.removeListener(_onSettingsChanged);
+    _training.removeListener(_onTrainingChanged);
     _c.removeListener(_onSessionChanged);
     _awake?.release(this);
     _toaster.dispose();
@@ -365,6 +369,9 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     _rest.resync();
     _holdScreenAwake();
   }
+
+  /// The header's ⏱ with no exercise to go by follows the default rest.
+  void _onTrainingChanged() => _rest.defaultSeconds = _training.restFor(null);
 
   /// The screen stays on while this screen is up, if the lifter wants it
   /// (H22). Released when it goes, minimised or closed.

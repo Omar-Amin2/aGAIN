@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../models/experience_level.dart';
+import '../../screens/settings_screen.dart' show SettingsPageScaffold;
 import '../../services/prefill_policy.dart';
 import '../../state/active_session_controller.dart';
 import '../../state/settings_controller.dart';
@@ -9,14 +10,17 @@ import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
 import '../buttons.dart';
 import '../common.dart';
+import '../rest_timer_settings.dart';
 import '../../l10n/l10n.dart';
 
 /// The list's "Workout settings" (H11, Hevy's §2.15 sheet, scoped to ours):
-/// rest alerts, how sets are rated, what rows pre-fill from, the plates on
-/// the bar, the one-line rest bar (H7's "Compact rest bar"), the set dock
-/// folded to its Log row and keeping the screen awake (H22). They are the
-/// app's settings, the same as in Settings, and apply to this workout at
-/// once.
+/// rest alerts (with what the phone allows them, never its prompt), how
+/// sets are rated, what rows pre-fill from, the plates on the bar, the
+/// one-line rest bar (H7's "Compact rest bar"), Rest timer's whole page
+/// (sound, vibration, the lock screen, the times) over the workout, the set
+/// dock folded to its Log row and keeping the screen awake (H22). They are
+/// the app's settings, the same as in Settings, and apply to this workout
+/// at once.
 Future<void> showWorkoutSettings(BuildContext context, ActiveSessionController c) => showGlassSheet<void>(
       context,
       builder: (_) => ChangeNotifierProvider.value(value: c, child: const _WorkoutSettings()),
@@ -98,15 +102,61 @@ class _WorkoutSettings extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
           toggle(tr('Alert when rest ends'), tr('Even with the phone locked'), settings.restAlerts,
               settings.setRestAlerts),
+          // Turned on here with notifications never allowed, it says so.
+          const RestAlertStatusLine(),
           toggle(tr('Draw the plates on the bar'), tr('On barbell lifts; off shows them as one line'),
               settings.platesExpanded, settings.setPlatesExpanded),
           toggle(tr(compactRestBarTitle), tr(compactRestBarDetail), settings.compactRestBar, settings.setCompactRestBar),
+          const _RestTimerRow(),
           toggle(tr(compactDockTitle), tr(compactDockDetail), settings.compactDock, settings.setCompactDock),
           toggle(tr('Keep screen awake'), tr('The screen stays on while a workout is open'),
               settings.keepScreenAwake, settings.setKeepScreenAwake),
           const SizedBox(height: AppSpacing.lg),
           PrimaryButton(label: tr('Done'), onPressed: () => Navigator.pop(context)),
         ],
+      ),
+    );
+  }
+}
+
+/// "Rest timer ›": Settings › Rest timer over the workout
+/// ([RestTimerSettings.inWorkout]), for the sound, vibration and lock-screen
+/// switches a lifter wants on the gym floor; Back comes back to the sheet,
+/// the workout and its rest going on underneath.
+class _RestTimerRow extends StatelessWidget {
+  const _RestTimerRow();
+
+  void _open(BuildContext context) => Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (context) => SettingsPageScaffold(
+          title: tr('Rest timer'),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.xxl),
+            children: [
+              // Changing "Default rest" doesn't change this exercise's.
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                child: Text(tr('For every workout. This exercise\'s rest is on its card.'),
+                    style: context.secondaryText),
+              ),
+              const RestTimerSettings(inWorkout: true),
+            ],
+          ),
+        ),
+      ));
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    // A ListTile as the switches are: 48 dp at least, a button to screen
+    // readers, and the chevron turns with the text in Arabic.
+    return Material(
+      type: MaterialType.transparency,
+      child: ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(tr('Rest timer')),
+        subtitle: Text(tr('Sound, vibration, lock screen'), style: TextStyle(color: p.textSecondary, fontSize: 12.5)),
+        trailing: Icon(Icons.chevron_right_rounded, color: p.textSecondary),
+        onTap: () => _open(context),
       ),
     );
   }

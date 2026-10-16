@@ -8,7 +8,9 @@ import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/screens/workout_launcher.dart';
 import 'package:workout_tracker/services/prefill_policy.dart';
+import 'package:workout_tracker/services/rest_sounds.dart';
 import 'package:workout_tracker/widgets/rest_timer_bar.dart';
+import 'package:workout_tracker/widgets/rest_timer_settings.dart';
 import 'package:workout_tracker/widgets/session/exercise_card.dart';
 
 import '../support/fonts.dart';
@@ -150,6 +152,92 @@ void main() {
       await tester.pumpAndSettle();
       expect(s.controller.draftOf(s.controller.exercises.single).weightKg, 120,
           reason: 'a value the lifter set stays');
+    });
+
+    Future<void> openWorkoutSettings(WidgetTester tester) async {
+      final settings = find.text('Workout settings');
+      await tester.scrollUntilVisible(settings, 300, scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(settings);
+      await tester.pumpAndSettle();
+      await tester.tap(settings);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets("Alert when rest ends turned on here, notifications never allowed: it says so and when they'll be "
+        'asked, and asks nothing', (tester) async {
+      // Onboarding's "Buzz me" off: alerts off, nothing asked.
+      final s = await pumpSession(tester, firstWorkout: true, prefs: {'settings.restAlerts': false});
+      s.alerts.notificationsShown = false;
+      await openWorkoutSettings(tester);
+      expect(find.textContaining("Notifications aren't allowed yet"), findsNothing, reason: 'alerts off: no line');
+      await tester.tap(find.text('Alert when rest ends'));
+      await tester.pumpAndSettle();
+      expect(s.app.settings.restAlerts, isTrue);
+      expect(find.textContaining("You'll be asked at the start of your next workout"), findsOneWidget);
+      expect(find.text('Allow'), findsNothing);
+      expect(s.alerts.permissionRequests, 0, reason: 'nothing asks over a workout');
+    });
+
+    testWidgets('blocked in the phone: the line says so, with Open settings', (tester) async {
+      final s = await pumpSession(tester);
+      s.alerts.notificationsShown = false;
+      await openWorkoutSettings(tester);
+      expect(find.text("Blocked in the phone's settings, so rest alerts won't show."), findsOneWidget);
+      await tester.tap(find.text('Open settings'));
+      await tester.pumpAndSettle();
+      expect(s.alerts.settingsOpened, 1);
+      expect(s.alerts.permissionRequests, 0);
+    });
+
+    testWidgets("Rest timer opens Settings' page over the workout: the sound picked there, Back to the sheet; "
+        'the timer off ends the rest once; Alert on asks nothing', (tester) async {
+      final s = await pumpSession(tester, firstWorkout: true);
+      await tester.tap(find.text('Log set 1'));
+      await tester.pump();
+      final rest = s.rest;
+      expect(rest.isRunning, isTrue);
+      await openWorkoutSettings(tester);
+      await tester.tap(find.text('Rest timer'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RestTimerSettings), findsOneWidget);
+      expect(find.text("For every workout. This exercise's rest is on its card."), findsOneWidget);
+
+      final sound = find.bySemanticsLabel(RegExp(r'^Sound, .*, change$'));
+      await tester.ensureVisible(sound);
+      await tester.pumpAndSettle();
+      await tester.tap(sound);
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.byType(RestSoundPicker), matching: find.text('Round bell')));
+      await tester.pumpAndSettle();
+      expect(s.app.settings.restSound, RestSound.roundBell);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+
+      // Alert off and on again: no prompt over the workout.
+      final alert = find.text('Alert when rest ends');
+      await tester.ensureVisible(alert);
+      await tester.pumpAndSettle();
+      await tester.tap(alert);
+      await tester.pumpAndSettle();
+      await tester.tap(alert);
+      await tester.pumpAndSettle();
+      expect(s.app.settings.restAlerts, isTrue);
+      expect(s.alerts.permissionRequests, 0);
+
+      final before = s.alerts.calls.length;
+      final timer = find.descendant(of: find.byType(RestTimerSettings), matching: find.text('Rest timer'));
+      await tester.ensureVisible(timer);
+      await tester.pumpAndSettle();
+      await tester.tap(timer);
+      await tester.pumpAndSettle();
+      expect(rest.isActive, isFalse, reason: 'the rest under way ends');
+      expect(s.alerts.calls.sublist(before).where((c) => c == 'cancel'), hasLength(1), reason: 'once');
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Workout settings'), findsWidgets, reason: 'back on the sheet');
+      expect(find.byType(RestTimerSettings), findsNothing);
+      expect(find.byType(ActiveSessionScreen), findsOneWidget);
     });
   });
 
@@ -373,6 +461,14 @@ void main() {
     final settings = find.text('Workout settings');
     expect(find.text('Discard workout'), findsOneWidget);
     await tester.tap(settings);
+    await tester.pumpAndSettle();
+    // Its Rest timer page, and back.
+    await tester.ensureVisible(find.text('Rest timer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rest timer'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RestTimerSettings), findsOneWidget);
+    await tester.pageBack();
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Done'));
     await tester.tap(find.text('Done'));

@@ -516,5 +516,9 @@
   "{0} g": "{0} جم",
   "{0} · daily": "{0} · يوميًا",
   "Hold PREVIOUS to see your best at those reps.": "اضغط مطولًا على السابق لترى أفضل أداء لك بهذا العدد من التكرارات.",
-  "Tap the workout's name or timer at the top to pause it or change when you started.": "اضغط اسم التمرين أو المؤقت في الأعلى لإيقافه مؤقتًا أو لتغيير وقت البدء."
+  "Tap the workout's name or timer at the top to pause it or change when you started.": "اضغط اسم التمرين أو المؤقت في الأعلى لإيقافه مؤقتًا أو لتغيير وقت البدء.",
+  "Notifications aren't allowed yet, so rest alerts won't show with the phone locked. After this workout, allow them in Settings › Workout › Rest timer.": "الإشعارات غير مسموح بها بعد، لذا لن تظهر تنبيهات الراحة والهاتف مقفل. بعد هذا التمرين، اسمح بها من الإعدادات › تمرين › مؤقت الراحة.",
+  "Notifications aren't allowed yet, so rest alerts won't show with the phone locked. You'll be asked at the start of your next workout.": "الإشعارات غير مسموح بها بعد، لذا لن تظهر تنبيهات الراحة والهاتف مقفل. سنسألك في بداية تمرينك القادم.",
+  "Sound, vibration, lock screen": "الصوت والاهتزاز وشاشة القفل",
+  "For every workout. This exercise's rest is on its card.": "لكل التمارين. راحة هذا التمرين في بطاقته."
 }

@@ -405,9 +405,10 @@ Future<void> stopRest({required RestAlerts alerts, required RestStore store}) as
 
 /// Settings' rest switches for a rest no timer holds: one an earlier run
 /// left mid-rest, whose workout is still open but not opened since
-/// ([restColdStart] kept its alarm). Settings is opened from the tabs, so
-/// no workout screen is up to follow them, and a minimised workout's rest
-/// follows them through `LiveWorkout`; the caller checks it keeps none.
+/// ([restColdStart] kept its alarm). A minimised workout's rest follows
+/// them through `LiveWorkout`, and one on screen (Rest timer opened from
+/// its Workout settings) through the workout screen; the caller checks
+/// there is neither.
 ///
 /// - **Rest timer off** ends that rest, as it ends one under way (roadmap
 ///   §3.15): the alert, the countdown and the snapshot go ([stopRest]).
