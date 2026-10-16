@@ -426,12 +426,41 @@ void main() {
       final app = await pumpApp(tester, size: tallPhone);
       await fill(app);
       await openRoutinesTab(tester);
+      final before = await saved(app);
       await tap(tester, find.text('Summer · 1'));
       await longPressDrag(
           tester, tester.getCenter(find.text('Pull')), tester.getCenter(find.text('Summer · 1')));
       expect(find.text('Summer · 2'), findsOneWidget);
       expect(folderOf(app, 'Summer'), ['Arms', 'Pull']);
       expect(find.text('Pull'), findsNothing, reason: 'in the collapsed folder');
+
+      // Undo, as every other change here has: back in My routines, at its place.
+      expect(find.text('Moved Pull to Summer.'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Summer · 1'), findsOneWidget);
+      expect(folderOf(app, null), ['Push', 'Pull', 'Legs']);
+      expect(await saved(app), before);
+      expect(card('Pull'), findsOneWidget);
+    });
+
+    testWidgets("Move to folder › New folder's Undo moves it back, and the folder it emptied goes",
+        (tester) async {
+      final app = await pumpApp(tester, size: tallPhone);
+      await fill(app);
+      await openRoutinesTab(tester);
+      final before = await saved(app);
+      await routineMenu(tester, 'Legs', 'Move to folder');
+      await tap(tester, find.widgetWithText(ListTile, 'New folder'));
+      await tester.enterText(find.widgetWithText(TextField, 'Folder name'), 'Lower');
+      await tester.pump();
+      await tap(tester, find.text('Make folder with 1 routine'));
+      expect(find.text('Moved Legs to Lower.'), findsOneWidget);
+      expect(folderOf(app, 'Lower'), ['Legs']);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(await saved(app), before);
+      expect(find.textContaining('Lower'), findsNothing);
     });
 
     testWidgets("within its own section it is a reorder, as before; a program's day never leaves",

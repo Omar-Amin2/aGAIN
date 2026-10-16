@@ -69,33 +69,60 @@ Future<void> showMoveToFolderSheet(BuildContext context, Routine routine) async 
       context, builder: (_) => _MoveToFolderSheet(routine: routine));
   if (pick == null || !context.mounted) return;
   if (pick.isNew) {
+    final folders = _folders(context);
+    // Any of the lifter's routines may be ticked in the sheet.
+    final before = folders.snapshot([for (final r in folders.movable) r.id]);
     final made = await showNewFolderSheet(context, moving: {routine.id});
     if (made == null) return;
     // The lifter may have unticked it, or ticked others too.
-    _say(
-        messenger,
-        made.moved.length == 1 && made.moved.contains(routine.id)
-            ? tr('Moved {0} to {1}.', [routine.name, made.name])
-            : _madeText(made));
+    final text = made.moved.length == 1 && made.moved.contains(routine.id)
+        ? tr('Moved {0} to {1}.', [routine.name, made.name])
+        : _madeText(made);
+    if (made.moved.isEmpty) {
+      _say(messenger, text);
+      return;
+    }
+    // Undo moves them back, and the folder goes if that empties it.
+    showUndoSnack(
+      messenger,
+      text,
+      undo: () async {
+        await folders.putBack(MovedRoutines(
+          folders: {
+            for (final id in made.moved)
+              if (before.folders.containsKey(id)) id: before.folders[id],
+          },
+          order: before.order,
+        ));
+        if (folders.routines.routinesInFolder(made.name).isEmpty) await folders.delete(made.name);
+      },
+      failed: tr('Couldn\'t bring {0} back. Try again.',
+          [made.moved.length == 1 ? routine.name : plural(made.moved.length, 'routine')]),
+    );
     return;
   }
   await moveRoutines(context, [routine], pick.folder);
 }
 
 /// Files [routines] in [folder] (null: "My routines"), before routine
-/// [before] or at the end, and says so; a failure says it too.
+/// [before] or at the end, and says so with Undo, as the tab's other
+/// changes have: a drag let go over a collapsed folder looks like the
+/// routine vanished. Undo files them back at their places
+/// ([RoutineFolders.putBack]). A failure says so.
 Future<void> moveRoutines(BuildContext context, List<Routine> routines, String? folder,
     {String? before}) async {
   final messenger = ScaffoldMessenger.of(context);
   final folders = _folders(context);
   final where = folder ?? tr(RoutineSection.mineTitle);
+  final what = routines.length == 1 ? routines.single.name : plural(routines.length, 'routine');
   try {
-    await folders.move([for (final r in routines) r.id], folder, before: before);
-    _say(
-        messenger,
-        routines.length == 1
-            ? tr('Moved {0} to {1}.', [routines.single.name, where])
-            : tr('Moved {0} to {1}.', [plural(routines.length, 'routine'), where]));
+    final moved = await folders.moveForUndo([for (final r in routines) r.id], folder, before: before);
+    showUndoSnack(
+      messenger,
+      tr('Moved {0} to {1}.', [what, where]),
+      undo: () => folders.putBack(moved),
+      failed: tr('Couldn\'t bring {0} back. Try again.', [what]),
+    );
   } catch (e) {
     debugPrint('Move to folder: $e');
     _say(messenger, tr('Couldn\'t move it. Try again.'));

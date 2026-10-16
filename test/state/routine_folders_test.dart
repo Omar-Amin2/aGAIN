@@ -114,6 +114,22 @@ void main() {
     expect(store.routines.map((x) => x.id), ['e', 'b', 'd', 'c', 'a'], reason: 'the store agrees');
   });
 
+  test("Move to folder's Undo puts each routine back in its folder at its place; one made since stays first",
+      () async {
+    final before = await saved();
+    final moved = await folders.moveForUndo(['a', 'd'], 'Winter');
+    expect([for (final (id, f) in await saved()) if (f == 'Winter') id], ['a', 'd']);
+    await folders.putBack(moved);
+    expect(await saved(), before, reason: 'its folder and its place');
+
+    final again = await folders.moveForUndo(['c'], 'Summer');
+    await store.save(r('f'), [item('f')]);
+    await folders.putBack(again);
+    expect(await saved(), [('f', null), ...before], reason: 'a routine made since stays first');
+    await folders.putBack(again);
+    expect(await saved(), [('f', null), ...before], reason: 'a second Undo changes nothing');
+  });
+
   test('the folder the last routine leaves is kept, empty', () async {
     await folders.move(['a', 'b'], null);
     expect(labels(), ['Summer · 0', 'My routines · 5']);
