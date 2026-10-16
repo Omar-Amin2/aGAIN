@@ -208,6 +208,34 @@ void main() {
       await tester.pumpAndSettle();
       expect(app.routines.programs, isEmpty);
       expect(app.routines.routines, hasLength(3));
+      expect(find.byType(ProgramPickerScreen), findsOneWidget, reason: 'back on the list, not Home');
+    });
+
+    testWidgets('Cancel keeps the list as it was, to compare another plan', (tester) async {
+      final app = await pumpAt(tester, 'beginner');
+      await savePushPullLegs(app);
+      await tester.pumpAndSettle();
+      await reveal(tester, find.widgetWithText(OutlinedButton, 'Browse starter plans'));
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Browse starter plans'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show all 10 plans'));
+      await tester.pumpAndSettle();
+      final list = find.descendant(of: find.byType(ProgramPickerScreen), matching: find.byType(Scrollable)).first;
+      await tester.scrollUntilVisible(find.text('Dumbbell Basics'), 200, scrollable: list);
+      await tester.tap(find.text('Dumbbell Basics'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Cancel'));
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Show all 10 plans'), findsNothing, reason: 'every plan still shows');
+      await tester.scrollUntilVisible(find.text('No-Equipment Starter'), 200, scrollable: list);
+      await tester.tap(find.text('No-Equipment Starter'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Start plan'));
+      await tester.tap(find.text('Start plan'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProgramPickerScreen), findsNothing);
+      expect(app.routines.activeProgram?.templateId, StarterPrograms.noEquipment.id);
     });
 
     testWidgets('a fresh install leads with the plan card', (tester) async {

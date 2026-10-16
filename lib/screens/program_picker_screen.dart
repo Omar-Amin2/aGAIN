@@ -16,21 +16,34 @@ import '../widgets/glass.dart';
 import '../l10n/l10n.dart';
 import '../widgets/pro_gate.dart';
 
+/// What a caller shows over the picker for a tapped plan before taking it
+/// (Home's and Routines' preview): true takes it; false or null stays on
+/// the list, "Show all" and scroll as they were.
+typedef ConfirmPlan = Future<bool> Function(BuildContext context, ProgramTemplate template);
+
 /// Opens the program picker (`'/programs'`) for a lifter at [level] who
 /// trains [days] a week with [equipment], and returns the program they
-/// tapped, or null when they went back.
+/// tapped, or null when they went back. With [confirm], a tap asks it
+/// first, over the list.
 Future<ProgramTemplate?> pickProgram(
   BuildContext context, {
   ExperienceLevel? level,
   int? days,
   EquipmentAccess? equipment,
   bool onboarding = false,
+  ConfirmPlan? confirm,
 }) async {
   // A route from `MaterialApp.routes` returns `dynamic`, so the plan is
   // typed here rather than through `pushNamed<ProgramTemplate>`.
   final picked = await Navigator.of(context).pushNamed(
     AppRoutes.programs,
-    arguments: {'level': ?level, 'days': ?days, 'equipment': ?equipment, if (onboarding) 'onboarding': true},
+    arguments: {
+      'level': ?level,
+      'days': ?days,
+      'equipment': ?equipment,
+      if (onboarding) 'onboarding': true,
+      'confirm': ?confirm,
+    },
   );
   return picked is ProgramTemplate ? picked : null;
 }
@@ -38,12 +51,21 @@ Future<ProgramTemplate?> pickProgram(
 /// The starter programs to choose from (Hevy's Explore › Programs, without
 /// the paywall): the ones recommended for the lifter's answers first, then
 /// every plan by level behind "Show all". Tapping a plan returns it to the
-/// caller ([pickProgram]), which shows or installs it. Arguments: `{'level':
-/// ExperienceLevel?, 'days': int?, 'equipment': EquipmentAccess?,
-/// 'onboarding': bool?}`; with no level every plan shows at once. From
-/// onboarding nothing says Pro (roadmap §5.3).
+/// caller ([pickProgram]), which shows or installs it; a caller's [confirm]
+/// (the preview) is asked first, over the list, so a Cancel comes back to
+/// it. Arguments: `{'level': ExperienceLevel?, 'days': int?, 'equipment':
+/// EquipmentAccess?, 'onboarding': bool?, 'confirm': ConfirmPlan?}`; with no
+/// level every plan shows at once. From onboarding nothing says Pro
+/// (roadmap §5.3).
 class ProgramPickerScreen extends StatefulWidget {
-  const ProgramPickerScreen({super.key, this.level, this.days, this.equipment, this.onboarding = false});
+  const ProgramPickerScreen({
+    super.key,
+    this.level,
+    this.days,
+    this.equipment,
+    this.onboarding = false,
+    this.confirm,
+  });
 
   /// Opened from onboarding: no "Pro · Free for now" on the advanced plans.
   final bool onboarding;
@@ -51,6 +73,7 @@ class ProgramPickerScreen extends StatefulWidget {
   final ExperienceLevel? level;
   final int? days;
   final EquipmentAccess? equipment;
+  final ConfirmPlan? confirm;
 
   /// The screen for `'/programs'`' [arguments]: each value is the enum or
   /// its name.
@@ -63,6 +86,7 @@ class ProgramPickerScreen extends StatefulWidget {
       days: days is int ? days : null,
       equipment: equipment is EquipmentAccess ? equipment : EquipmentAccess.fromName(equipment),
       onboarding: arguments['onboarding'] == true,
+      confirm: arguments['confirm'] as ConfirmPlan?,
     );
   }
 
@@ -113,7 +137,7 @@ class _ProgramPickerScreenState extends State<ProgramPickerScreen> {
           children: [
             if (recommended.isNotEmpty) ...[
               SectionLabel(tr('For you')),
-              for (final t in recommended) _PlanTile(template: t, showPro: !widget.onboarding),
+              for (final t in recommended) _PlanTile(template: t, showPro: !widget.onboarding, confirm: widget.confirm),
             ],
             if (!_showAll)
               Padding(
@@ -129,12 +153,12 @@ class _ProgramPickerScreenState extends State<ProgramPickerScreen> {
               for (final level in ExperienceLevel.values) ...[
                 if (rest.any((t) => t.level == level)) SectionLabel(level.label),
                 for (final t in rest)
-                  if (t.level == level) _PlanTile(template: t, showPro: !widget.onboarding),
+                  if (t.level == level) _PlanTile(template: t, showPro: !widget.onboarding, confirm: widget.confirm),
               ],
               // Pro's blocks, once Pro is on sale; never in onboarding.
               if (salesOpen && !widget.onboarding) ...[
                 SectionLabel(tr(ProFeature.periodizedBlocks.title)),
-                for (final t in StarterPrograms.proOnly) _PlanTile(template: t, showPro: true),
+                for (final t in StarterPrograms.proOnly) _PlanTile(template: t, showPro: true, confirm: widget.confirm),
               ],
             ],
           ],
@@ -147,9 +171,16 @@ class _ProgramPickerScreenState extends State<ProgramPickerScreen> {
 /// A plan in the list: name, level, place and workouts, its blurb, and its
 /// first workout's exercises in two grey lines (Hevy's routine card).
 class _PlanTile extends StatelessWidget {
-  const _PlanTile({required this.template, required this.showPro});
+  const _PlanTile({required this.template, required this.showPro, this.confirm});
   final ProgramTemplate template;
   final bool showPro;
+  final ConfirmPlan? confirm;
+
+  Future<void> _choose(BuildContext context) async {
+    final ask = confirm;
+    if (ask != null && !await ask(context, template)) return;
+    if (context.mounted) Navigator.of(context).pop(template);
+  }
 
   static String placeLabel(EquipmentAccess e) => e.label;
 
@@ -175,7 +206,7 @@ class _PlanTile extends StatelessWidget {
       child: GlassPanel(
         onTap: () => locked
             ? ProScreen.push(context, feature: proOnly ? ProFeature.periodizedBlocks : null)
-            : Navigator.of(context).pop(template),
+            : _choose(context),
         child: Semantics(
           button: true,
           label: '${tr(template.name)}. $facts. '

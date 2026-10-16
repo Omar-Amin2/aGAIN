@@ -34,8 +34,9 @@ const kBrowseStarterPlansLabel = 'Browse starter plans';
 /// "Browse starter plans" and Create › Starter plan (Hevy's Explore ›
 /// Programs, free): the plan picker (`'/programs'`) for the
 /// lifter's level, days and equipment, recommended plans first; then the
-/// picked plan's preview, and on "Start plan" its installation
-/// ([startPlan]). Returns the program started, or null.
+/// picked plan's preview over the list, so Cancel goes back to it to
+/// compare another, and on "Start plan" its installation ([installPlan]).
+/// Returns the program started, or null.
 Future<InstalledProgram?> choosePlan(BuildContext context) async {
   final training = context.read<TrainingProfile>();
   final template = await pickProgram(
@@ -43,45 +44,43 @@ Future<InstalledProgram?> choosePlan(BuildContext context) async {
     level: training.effectiveLevel,
     days: training.daysPerWeek,
     equipment: training.equipment,
+    confirm: previewPlan,
   );
   if (template == null || !context.mounted) return null;
-  return startPlan(context, template);
+  return installPlan(context, template);
 }
 
-/// Shows [template] ([ProgramPreviewSheet]) and, on "Start plan", installs
-/// it in the lifter's unit (`ProgramInstaller`, one transaction: the
-/// program running now ends, the new days join the routines and Up next
-/// follows them). A snackbar says what happened. Returns the program, or
-/// null when the lifter cancelled or the install failed (nothing changed).
+/// [previewPlan], then on "Start plan" [installPlan]. Returns the program,
+/// or null when the lifter cancelled or the install failed (nothing
+/// changed).
 Future<InstalledProgram?> startPlan(BuildContext context, ProgramTemplate template) async {
-  final routines = context.read<RoutineStore>();
-  final library = context.read<LibraryStore>();
+  if (!await previewPlan(context, template) || !context.mounted) return null;
+  return installPlan(context, template);
+}
+
+/// Shows [template] ([ProgramPreviewSheet]) in the lifter's unit; true for
+/// "Start plan".
+Future<bool> previewPlan(BuildContext context, ProgramTemplate template) async {
   final unit = context.read<SettingsController>().unit;
   final start = await showGlassSheet<bool>(
     context,
     builder: (_) => ProgramPreviewSheet(template: template, unit: unit),
   );
-  if (start != true || !context.mounted) return null;
-  // 5/3/1 plans its loads from training maxes: asked for here.
-  var maxes = const <String, double>{};
-  if (template.trainingMaxLifts.isNotEmpty) {
-    final history = context.read<HistoryStore>();
-    final records = StatsService.personalRecords(sessions: history.sessions, setsBySession: history.setsBySession);
-    final given = await showGlassSheet<Map<String, double>>(
-      context,
-      builder: (_) => TrainingMaxSheet(
-        template: template,
-        unit: unit,
-        suggested: {
-          for (final r in records.records)
-            if (template.trainingMaxLifts.contains(r.exerciseId) && r.bestOneRepMax > 0)
-              r.exerciseId: TrainingMaxSheet.fromOneRepMax(r.bestOneRepMax, unit),
-        },
-      ),
-    );
-    if (given == null || !context.mounted) return null;
-    maxes = given;
-  }
+  return start == true;
+}
+
+/// Installs [template] in the lifter's unit (`ProgramInstaller`, one
+/// transaction: the program running now ends, the new days join the
+/// routines and Up next follows them), its training maxes asked first
+/// ([askTrainingMaxes]). A snackbar says what happened. Returns the
+/// program, or null when the lifter backed out or the install failed
+/// (nothing changed).
+Future<InstalledProgram?> installPlan(BuildContext context, ProgramTemplate template) async {
+  final routines = context.read<RoutineStore>();
+  final library = context.read<LibraryStore>();
+  final unit = context.read<SettingsController>().unit;
+  final maxes = await askTrainingMaxes(context, template, unit);
+  if (maxes == null || !context.mounted) return null;
   final messenger = ScaffoldMessenger.of(context);
   void snack(String text) => messenger
     ..hideCurrentSnackBar()
@@ -102,6 +101,29 @@ Future<InstalledProgram?> startPlan(BuildContext context, ProgramTemplate templa
   }
 }
 
+/// 5/3/1 plans its loads from training maxes: [TrainingMaxSheet] asks for
+/// [template]'s, in [unit], suggested from the lifter's history. Starting
+/// the plan from Home, the Routines page or onboarding's plan page asks the
+/// same. Completes with them in kg, `const {}` for a plan without any, or
+/// null when the lifter backed out (start nothing).
+Future<Map<String, double>?> askTrainingMaxes(BuildContext context, ProgramTemplate template, WeightUnit unit) {
+  if (template.trainingMaxLifts.isEmpty) return Future.value(const <String, double>{});
+  final history = context.read<HistoryStore>();
+  final records = StatsService.personalRecords(sessions: history.sessions, setsBySession: history.setsBySession);
+  return showGlassSheet<Map<String, double>>(
+    context,
+    builder: (_) => TrainingMaxSheet(
+      template: template,
+      unit: unit,
+      suggested: {
+        for (final r in records.records)
+          if (template.trainingMaxLifts.contains(r.exerciseId) && r.bestOneRepMax > 0)
+            r.exerciseId: TrainingMaxSheet.fromOneRepMax(r.bestOneRepMax, unit),
+      },
+    ),
+  );
+}
+
 /// "End program": asks first, then ends [program]. Its days stay in the
 /// routines, in its section, and Up next goes back to the lifter's own
 /// routines. History doesn't change. The snackbar's Undo runs it again.
@@ -112,8 +134,11 @@ Future<bool> confirmEndProgram(BuildContext context, Program program) async {
   final ok = await confirmDialog(
     context,
     title: tr('End {0}?', [program.name]),
-    message: tr('{0} in your routines, and Up next goes back to your own. Your history doesn\'t change.',
-        [days == 1 ? tr('Its workout stays') : tr('Its {0} stay', [plural(days, 'workout')])]),
+    // Whole sentences, so Arabic has no English in the middle.
+    message: days == 1
+        ? tr('Its workout stays in your routines, and Up next goes back to your own. Your history doesn\'t change.')
+        : tr('Its {0} stay in your routines, and Up next goes back to your own. Your history doesn\'t change.',
+            [plural(days, 'workout')]),
     confirmLabel: tr('End program'),
   );
   if (!ok || !context.mounted) return false;
@@ -264,8 +289,9 @@ class _DeleteProgramSheetState extends State<DeleteProgramSheet> {
                     title: Text(tr('Keep its routines in {0}', [tr(RoutineSection.mineTitle)])),
                     subtitle: Text(n == 0
                         ? tr('It has no routines left.')
-                        : tr('{0}, to start or edit like any other.',
-                            [n == 1 ? tr('Its routine stays') : tr('Its {0} stay', [plural(n, 'routine')])])),
+                        : n == 1
+                        ? tr('Its routine stays, to start or edit like any other.')
+                        : tr('Its {0} stay, to start or edit like any other.', [plural(n, 'routine')])),
                   ),
                   RadioListTile<bool>.adaptive(
                     value: true,
@@ -406,6 +432,7 @@ class ProgramDetailsSheet extends StatelessWidget {
     final p = context.palette;
     final routines = context.watch<RoutineStore>();
     final library = context.watch<LibraryStore>();
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     // The store's copy: it may have ended since the sheet opened.
     final current = routines.findProgram(program.id) ?? program;
     final template = StarterPrograms.byId(current.templateId);
@@ -447,7 +474,9 @@ class ProgramDetailsSheet extends StatelessWidget {
             for (final item in routines.itemsFor(day.id))
               _Line(
                 library.find(item.exerciseId)?.displayName ?? tr('Unknown exercise'),
-                '${item.targetSets} × ${item.targetRepsLabel}',
+                // As the preview showed it: a plan's sets and top load, so
+                // 5/3/1's weeks don't all read "3 × 5".
+                routineItemTargetLabel(item, unit),
               ),
           ],
           if (template != null) ...[

@@ -403,7 +403,7 @@ class _RestTimerSettingsState extends State<RestTimerSettings> with WidgetsBindi
           // 5. The alert, and what the phone allows it. 5–10 stay live with
           // the timer off: a rest started by hand uses them.
           _Switch(
-            title: tr('Alert when rest ends'),
+            title: tr(kRestAlertsTitle),
             subtitle: tr('Even with the phone locked'),
             value: alertsOn,
             onChanged: _setAlerts,

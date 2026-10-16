@@ -41,7 +41,7 @@ void main() {
 
   /// A fresh install through onboarding as a Beginner (I'm new, 3 days, a
   /// full gym), then Start Full Body A: the 7-tap path's screens. [buzz]
-  /// false turns "Buzz me when rest is over" off on the plan page.
+  /// false turns "Alert when rest ends" off on the plan page.
   /// [beforeStart] sets up the phone first.
   Future<AppHarness> onboardBeginner(WidgetTester tester,
       {void Function(AppHarness app)? beforeStart,
@@ -54,7 +54,7 @@ void main() {
       "I'm new",
       '3',
       'Full gym',
-      if (!buzz) 'Buzz me when rest is over',
+      if (!buzz) 'Alert when rest ends',
       'Start Full Body A',
     ]) {
       final target = find.text(label);

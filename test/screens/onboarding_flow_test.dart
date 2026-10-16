@@ -20,6 +20,7 @@ import 'package:workout_tracker/models/goal.dart';
 import 'package:workout_tracker/models/program.dart';
 import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/screens/nutrition_screen.dart';
 import 'package:workout_tracker/screens/onboarding/onboarding_question_page.dart';
 import 'package:workout_tracker/screens/onboarding/plan_preview_page.dart';
 import 'package:workout_tracker/screens/program_picker_screen.dart';
@@ -27,7 +28,9 @@ import 'package:workout_tracker/screens/routine_builder_screen.dart';
 import 'package:workout_tracker/screens/welcome_screen.dart';
 import 'package:workout_tracker/services/demo_service.dart';
 import 'package:workout_tracker/services/program_installer.dart';
+import 'package:workout_tracker/state/nutrition_profile.dart';
 import 'package:workout_tracker/utils/units.dart';
+import 'package:workout_tracker/widgets/program_sheets.dart' show TrainingMaxSheet;
 import 'package:workout_tracker/widgets/rest_alert_cards.dart';
 
 import '../support/harness.dart';
@@ -55,6 +58,10 @@ class _FailingPrograms extends ProgramRepository {
   Future<void> enroll(Program program, List<ProgramDay> days) async =>
       throw StateError('disk full (test)');
 }
+
+/// Onboarding's nutrition step not yet offered, as on a real first launch
+/// (the harness turns it off): no Start may meet it (roadmap §4.5).
+const _nutritionToOffer = {NutritionProfile.offeredKey: false};
 
 /// The pricing words no onboarding page may show (roadmap §4.5).
 final _pricing = RegExp(r'pro\b|premium|trial|subscribe|upgrade', caseSensitive: false);
@@ -130,7 +137,7 @@ void main() {
   testWidgets('cold start to a logged set: 7 taps, no keyboard (the OS prompt faked)',
       (tester) async {
     final demos = _RecordingDemos();
-    final app = await fresh(tester, demos: demos);
+    final app = await fresh(tester, demos: demos, prefs: _nutritionToOffer);
     final tap = _Taps(tester);
     expect(find.byType(WelcomeScreen), findsOneWidget);
 
@@ -150,6 +157,7 @@ void main() {
     // The OS notification prompt, answered Allow by the fake.
     expect(app.alerts.permissionRequests, 1);
     tap.count++;
+    expect(find.byType(NutritionScreen), findsNothing, reason: 'the targets wait for Home');
     expect(find.byType(ActiveSessionScreen), findsOneWidget);
     final session = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
     final program = app.routines.activeProgram!;
@@ -171,11 +179,12 @@ void main() {
     expect(demos.calls.last, StarterPrograms.starterFullBody.exerciseIds,
         reason: "the installer prefetched the program's how-to pictures");
     expect(app.settings.unitChosen, isTrue);
+    expect(app.settings.nutrition.offered, isFalse, reason: "still to offer, on Home's card");
   });
 
   testWidgets('Experienced reaches the plan page in 2 taps; Start freeform workout is the 3rd',
       (tester) async {
-    final app = await fresh(tester);
+    final app = await fresh(tester, prefs: _nutritionToOffer);
     final tap = _Taps(tester);
     await tap(find.text('Start training'));
     await tap(find.text("I'm experienced"));
@@ -192,6 +201,7 @@ void main() {
     // P4's card asks before set 1 instead of the launcher before it opens.
     expect(app.alerts.permissionRequests, 0, reason: 'no prompt before the workout');
     expect(tap.count, 3);
+    expect(find.byType(NutritionScreen), findsNothing, reason: 'no form before the workout');
     expect(find.byType(ActiveSessionScreen), findsOneWidget);
     expect(find.byType(RestPermissionCard), findsOneWidget);
     expect(find.text('Hear when rest is over, even with your phone locked.'), findsOneWidget);
@@ -204,11 +214,12 @@ void main() {
     expect(app.training.isOnboarded, isTrue);
     expect(app.routines.routines, isEmpty);
     expect(app.goals.goals, isEmpty, reason: 'no weekly goal for Advanced');
+    expect(app.settings.nutrition.offered, isFalse);
   });
 
   testWidgets('Experienced with rest alerts off: an empty workout in 3 taps, no prompt',
       (tester) async {
-    final app = await fresh(tester, prefs: {'settings.restAlerts': false});
+    final app = await fresh(tester, prefs: {'settings.restAlerts': false, ..._nutritionToOffer});
     final tap = _Taps(tester);
     await tap(find.text('Start training'));
     await tap(find.text("I'm experienced"));
@@ -220,12 +231,13 @@ void main() {
   });
 
   testWidgets("Experienced: the plan page doesn't prompt; the first workout does", (tester) async {
-    final app = await fresh(tester);
+    final app = await fresh(tester, prefs: _nutritionToOffer);
     final tap = _Taps(tester);
     await tap(find.text('Start training'));
     await tap(find.text("I'm experienced"));
     await tap(find.text('Create a routine'), toBuilder: true);
     expect(find.byType(RoutineBuilderScreen), findsOneWidget);
+    expect(find.byType(NutritionScreen), findsNothing, reason: 'nothing before the builder either');
     expect(app.alerts.permissionRequests, 0, reason: 'no workout yet, no prompt');
     expect(app.settings.restAlerts, isTrue, reason: 'the switch was on');
     expect(app.settings.rest.permissionAsked, isFalse, reason: 'still to ask, in the first workout');
@@ -252,22 +264,101 @@ void main() {
     expect(app.routines.programs, isEmpty);
   });
 
-  testWidgets('Skip on any page gives Intermediate, no program, onboarded, Home', (tester) async {
-    for (final depth in [0, 2, 3]) {
+  testWidgets('5/3/1 from onboarding asks for its training maxes; backing out starts nothing',
+      (tester) async {
+    final app = await fresh(tester);
+    final tap = _Taps(tester);
+    await tap(find.text('Start training'));
+    await tap(find.text("I'm experienced"));
+    await tap(find.text('Browse starter plans'));
+    await tap(find.text('Show all ${StarterPrograms.all.length} plans'));
+    await tap(find.text('5/3/1'));
+    expect(find.text('Start 5/3/1 W1 Squat'), findsOneWidget);
+    await tap(find.text('Start 5/3/1 W1 Squat'));
+    expect(find.byType(TrainingMaxSheet), findsOneWidget);
+    Navigator.of(tester.element(find.byType(TrainingMaxSheet))).pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(PlanPreviewPage), findsOneWidget);
+    expect(app.routines.routines, isEmpty);
+    expect(app.training.isOnboarded, isFalse);
+
+    await tap(find.text('Start 5/3/1 W1 Squat'));
+    for (var i = 0; i < StarterPrograms.fiveThreeOne.trainingMaxLifts.length; i++) {
+      await tester.tap(find.descendant(of: find.byType(TrainingMaxSheet), matching: find.text('Set')).first);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '100');
+      await tester.tap(find.widgetWithText(TextButton, 'Set'));
+      await tester.pumpAndSettle();
+    }
+    await tester.ensureVisible(find.text('Start 5/3/1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start 5/3/1'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ActiveSessionScreen), findsOneWidget);
+    expect(app.training.isOnboarded, isTrue);
+    final days = app.routines.routinesIn(app.routines.activeProgram!.id);
+    expect(days.first.name, '5/3/1 W1 Squat');
+    for (final day in days.take(4)) {
+      expect(app.routines.itemsFor(day.id).first.trainingMaxKg, 100, reason: day.name);
+    }
+  });
+
+  testWidgets('Skip on any page keeps the answers: no program, goal or prompt, on Home', (tester) async {
+    const said = "You're on Intermediate. Change it any time in Settings › Training.";
+    for (final depth in [0, 1, 2, 3]) {
       final app = await fresh(tester);
       final tap = _Taps(tester);
       await tap(find.text('Start training'));
       if (depth >= 1) await tap(find.text("I'm new"));
       if (depth >= 2) await tap(find.text('4'));
       if (depth >= 3) await tap(find.text('No equipment'));
+      if (depth >= 3) expect(find.byType(PlanPreviewPage), findsOneWidget, reason: 'Skip on the plan');
       await tap(find.text('Skip'));
       expect(find.byType(MainShell), findsOneWidget, reason: 'Skip at $depth');
       expect(app.training.isOnboarded, isTrue);
-      expect(app.training.level, ExperienceLevel.intermediate);
+      // Today's app only when nothing was answered, and then it says so.
+      expect(app.training.level, depth == 0 ? ExperienceLevel.intermediate : ExperienceLevel.beginner,
+          reason: 'Skip at $depth');
+      expect(find.text(said), depth == 0 ? findsOneWidget : findsNothing, reason: 'Skip at $depth');
+      if (depth >= 2) expect(app.training.daysPerWeek, 4);
+      if (depth >= 3) expect(app.training.equipment, EquipmentAccess.none);
       expect(app.routines.routines, isEmpty);
       expect(app.routines.programs, isEmpty);
       expect(app.goals.goals, isEmpty);
       expect(app.alerts.permissionRequests, 0, reason: 'nothing asked on the way');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets("Experienced, then Skip on the plan: Advanced, with the unit the page shows", (tester) async {
+    _timeZone(tester, 'Africa/Cairo');
+    final app = await fresh(tester);
+    final tap = _Taps(tester);
+    await tap(find.text('Start training'));
+    await tap(find.text("I'm experienced"));
+    await tap(find.text('lb'));
+    await tap(find.text('Skip'));
+    expect(find.byType(MainShell), findsOneWidget);
+    expect(app.training.level, ExperienceLevel.advanced, reason: 'not taken down to Intermediate');
+    expect(app.settings.unit, WeightUnit.lb, reason: 'the lifter picked lb over the kg shown');
+    expect(app.routines.programs, isEmpty);
+    expect(app.goals.goals, isEmpty);
+    expect(app.alerts.permissionRequests, 0);
+  });
+
+  testWidgets("Skip takes the phone's unit, as the plan page would, unless one was chosen", (tester) async {
+    for (final (zone, prefs, unit) in [
+      ('America/New_York', const <String, Object>{}, WeightUnit.lb),
+      ('Africa/Cairo', const <String, Object>{}, WeightUnit.kg),
+      ('America/New_York', const <String, Object>{'settings.unit': 'kg'}, WeightUnit.kg),
+    ]) {
+      _timeZone(tester, zone);
+      _locale(tester, const Locale('en', 'US'));
+      final app = await fresh(tester, prefs: prefs);
+      final tap = _Taps(tester);
+      await tap(find.text('Start training'));
+      await tap(find.text('Skip'));
+      expect(app.settings.unit, unit, reason: '$zone $prefs');
       await tester.pumpWidget(const SizedBox());
     }
   });
@@ -405,10 +496,10 @@ void main() {
     expect(app.routines.routinesIn(app.routines.activeProgram!.id).map((r) => r.name),
         ['Upper A', 'Lower A', 'Upper B', 'Lower B']);
     expect(app.goals.goals.single.targetValue, 4);
-    expect(app.alerts.permissionRequests, 1, reason: 'the buzz switch was on');
+    expect(app.alerts.permissionRequests, 1, reason: 'the alert switch was on');
   });
 
-  testWidgets('Buzz off: no OS prompt, rest alerts off; an existing weekly goal stays the only one',
+  testWidgets('Alerts off: no OS prompt, rest alerts off; an existing weekly goal stays the only one',
       (tester) async {
     final app = await fresh(tester);
     await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 5);
@@ -418,7 +509,7 @@ void main() {
     await tap(find.text('2'));
     await tap(find.text('No equipment'));
     expect(find.text('No-Equipment Starter'), findsOneWidget);
-    await tap(find.text('Buzz me when rest is over'));
+    await tap(find.text('Alert when rest ends'));
     await tap(find.text("I'll start at the gym"));
     expect(app.alerts.permissionRequests, 0);
     expect(app.settings.restAlerts, isFalse);
@@ -480,7 +571,7 @@ void main() {
       'Where do you train?',
       'Starter Full Body',
       'Free, always',
-      'Buzz me when rest is over',
+      'Alert when rest ends',
       'PHUL',
       'Start freeform workout',
     ]), reason: 'every page was read');
@@ -564,6 +655,29 @@ void main() {
     // And the page still works.
     expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, 'Start Full Body A')).onPressed,
         isNotNull);
+  });
+
+  testWidgets('the plan pins both Start buttons on a phone, and keeps them together when short',
+      (tester) async {
+    for (final (size, pinned) in [(const Size(360, 640), true), (const Size(360, 520), false)]) {
+      await fresh(tester, size: size);
+      final tap = _Taps(tester);
+      await tap(find.text('Start training'));
+      await tap(find.text("I'm new"));
+      await tap(find.text('3'));
+      await tap(find.text('Full gym'));
+      final scroll =
+          find.descendant(of: find.byType(PlanPreviewPage), matching: find.byType(SingleChildScrollView));
+      bool scrolls(String text) => find.descendant(of: scroll, matching: find.text(text)).evaluate().isNotEmpty;
+      expect(scrolls('Start Full Body A'), !pinned, reason: '$size');
+      expect(scrolls("I'll start at the gym"), !pinned, reason: 'never one without the other');
+      expect(scrolls('Change answers'), isTrue, reason: 'the links stay in the page');
+      if (pinned) {
+        expect(find.text('Start Full Body A').hitTestable(), findsOneWidget, reason: 'no scroll to reach it');
+        expect(find.text("I'll start at the gym").hitTestable(), findsOneWidget);
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('every page lays out at 200% text on a 360 × 640 phone, cards 72 dp and up',

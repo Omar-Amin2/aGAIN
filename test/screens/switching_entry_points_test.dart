@@ -2,6 +2,8 @@
 // plan page's "Restore from a backup", the experienced plan page's
 // [Import from Strong or Hevy] (roadmap §4.5: "P7 adds [Import]"), and the
 // drawer's "Send feedback" (the closed test's form, `AppInfo.feedbackUrl`).
+// After an import the plan page leads with the lifter's own routines.
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -9,7 +11,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/config/app_info.dart';
 import 'package:workout_tracker/models/routine.dart';
+import 'package:workout_tracker/models/goal.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
+import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/screens/backup_screen.dart';
 import 'package:workout_tracker/screens/import/workout_import_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
@@ -69,7 +73,91 @@ Future<void> _restorePicked(WidgetTester tester) async {
   await _pumpUntil(tester, () => find.byType(BackupScreen).evaluate().isEmpty);
 }
 
+/// A Strong export of three "Push Day" workouts, handed to the next file
+/// pick: the import makes a routine of them.
+void _pushDayInPicker(AppHarness app) {
+  final rows = ['Date,Workout Name,Exercise Name,Set Order,Weight,Reps'];
+  for (var d = 1; d <= 3; d++) {
+    rows.add('2024-03-0$d 18:00:00,Push Day,Bench Press (Barbell),1,100,5');
+  }
+  app.picker.next = PickedDocument(name: 'push.csv', bytes: Uint8List.fromList(utf8.encode('${rows.join('\n')}\n')));
+}
+
+/// The import screen open: picks the file and imports it, then Done.
+Future<void> _importPicked(WidgetTester tester) async {
+  expect(find.byType(WorkoutImportScreen), findsOneWidget);
+  await _tap(tester, find.text('Choose CSV file'));
+  await _tap(tester, find.text('Import 3 workouts'));
+  await _tap(tester, find.text('Done'));
+}
+
 void main() {
+  group('After an import, their own routines first', () {
+    testWidgets('from Welcome: the plan page starts Push Day, no program, with the weekly goal',
+        (tester) async {
+      final app = await pumpApp(tester, onboarded: false, librarySeed: bundledLibrary);
+      _pushDayInPicker(app);
+      await _tap(tester, find.text(kImportPrompt));
+      await _importPicked(tester);
+      expect(find.byType(WelcomeScreen), findsOneWidget);
+      expect(find.text('3 workouts imported. Next: a few questions to set up the app.'), findsOneWidget);
+
+      await _tap(tester, find.text('Start training'));
+      await _tap(tester, find.text("I've got the basics"));
+      await _tap(tester, find.text('4'));
+      await _tap(tester, find.text('Full gym'));
+      expect(find.byType(PlanPreviewPage), findsOneWidget);
+      expect(find.text('Your routines'), findsOneWidget);
+      expect(find.text('Upper/Lower'), findsNothing, reason: 'the plan waits behind Browse starter plans');
+      expect(find.text("I'll start at the gym"), findsOneWidget);
+      await _tap(tester, find.text('Start Push Day'));
+
+      final pushDay = app.routines.routines.single;
+      expect(pushDay.name, 'Push Day');
+      final session = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
+      expect(session.session.routineId, pushDay.id);
+      expect(app.routines.programs, isEmpty, reason: 'Up next stays theirs');
+      expect(app.goals.goals.map((g) => (g.type, g.targetValue)), [(GoalType.weeklySessionCount, 4.0)]);
+      expect(app.training.isOnboarded, isTrue);
+    });
+
+    testWidgets('a starter plan is still a tap away, and back', (tester) async {
+      final app = await pumpApp(tester, onboarded: false, librarySeed: bundledLibrary);
+      _pushDayInPicker(app);
+      await _tap(tester, find.text(kImportPrompt));
+      await _importPicked(tester);
+      await _tap(tester, find.text('Start training'));
+      await _tap(tester, find.text("I'm new"));
+      await _tap(tester, find.text('3'));
+      await _tap(tester, find.text('Full gym'));
+      await _tap(tester, find.text('Browse starter plans'));
+      await _tap(tester, find.text('Starter Full Body'));
+      expect(find.text('Start Full Body A'), findsOneWidget);
+      await _tap(tester, find.text('Back to my routines'));
+      expect(find.text('Start Push Day'), findsOneWidget);
+      await _tap(tester, find.text("I'll start at the gym"));
+      expect(find.byType(MainShell), findsOneWidget);
+      expect(app.routines.programs, isEmpty);
+    });
+
+    testWidgets("an experienced lifter's page shows them after its Import", (tester) async {
+      final app = await pumpApp(tester, onboarded: false, librarySeed: bundledLibrary);
+      await _tap(tester, find.text('Start training'));
+      await _tap(tester, find.text("I'm experienced"));
+      expect(find.text('Start freeform workout'), findsOneWidget);
+      _pushDayInPicker(app);
+      await _tap(tester, find.text(kImportLabel));
+      await _importPicked(tester);
+      expect(find.byType(PlanPreviewPage), findsOneWidget);
+      expect(find.text('Your routines'), findsOneWidget);
+      expect(find.text('Start Push Day'), findsOneWidget);
+      expect(find.text('Start freeform workout'), findsOneWidget, reason: 'still there, as a link');
+      await _tap(tester, find.text('Start Push Day'));
+      expect(find.byType(ActiveSessionScreen), findsOneWidget);
+      expect(app.goals.goals, isEmpty, reason: 'no weekly goal for Advanced');
+    });
+  });
+
   group('Restore from a backup', () {
     testWidgets('on Welcome, beside the import; a restore ends onboarding on the tabs', (tester) async {
       final app = await pumpApp(tester, onboarded: false);

@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../screens/nutrition_screen.dart' show openNutrition;
 import '../screens/training_settings_screen.dart';
 import '../services/backup/backup_service.dart';
 import '../services/nudge_queue.dart';
 import '../state/history_store.dart';
+import '../state/nutrition_profile.dart';
 import '../state/settings_controller.dart';
 import '../state/sync_controller.dart';
 import '../state/training_profile.dart';
@@ -24,6 +26,8 @@ import '../l10n/l10n.dart';
 ///    install from before levels, put on Intermediate without being asked.
 ///    It is one tap to answer, so it goes first.
 /// 2. "Back up your workouts" ([Nudge.backup], [BackupNudgeCard]).
+/// 3. "Nutrition targets" ([Nudge.nutrition], [NutritionNudgeCard]) after
+///    the first workout, when onboarding didn't offer them.
 ///
 /// The card shown is recorded as the day's one nudge after its first frame.
 /// Nothing shows otherwise.
@@ -43,12 +47,14 @@ class HomeNudges extends StatelessWidget {
             const {BackupStatus.off, BackupStatus.needsSignIn, BackupStatus.needsChoice}.contains(s.status)
         ? null
         : s.lastSyncedAt);
+    final nutrition = context.select<NutritionProfile, bool>((n) => !n.offered && !n.isSetUp);
     return ListenableBuilder(
       listenable: Listenable.merge([backup.lastBackupAt, backup.fileCoveredAt, backup.nudgeDismissedAt]),
       builder: (context, _) {
         final candidates = [
           if (levelPick) Nudge.levelPick,
           if (backup.shouldNudge(workouts: workouts, cloudBackedUpAt: cloudAt)) Nudge.backup,
+          if (nutrition && workouts >= 1) Nudge.nutrition,
         ];
         final shown = nudges.pick(NudgeScreen.home, candidates).firstOrNull;
         if (shown == null) return const SizedBox.shrink();
@@ -57,6 +63,7 @@ class HomeNudges extends StatelessWidget {
           nudge: shown,
           child: switch (shown) {
             Nudge.levelPick => const LevelPickCard(),
+            Nudge.nutrition => const NutritionNudgeCard(),
             _ => BackupNudgeCard(workouts: workouts),
           },
         );
@@ -145,6 +152,69 @@ class LevelPickCard extends StatelessWidget {
                 onPressed: () {
                   unawaited(openTrainingSettings(context));
                   unawaited(training.dismissLegacyIntro());
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// "Nutrition targets": the one-time card for a lifter onboarding went
+/// straight past (its Start opens the workout, roadmap §4.5), after their
+/// first workout. "Set up" opens the targets; × is "Not now". Either
+/// answers it for good, as onboarding's Skip would have
+/// ([NutritionProfile.offered]); Measures and Settings keep their card.
+class NutritionNudgeCard extends StatelessWidget {
+  const NutritionNudgeCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final nutrition = context.read<NutritionProfile>();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: GlassPanel(
+        padding: const EdgeInsetsDirectional.fromSTEB(
+            AppSpacing.cardInset, AppSpacing.sm, AppSpacing.xs, AppSpacing.cardInset),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.restaurant_rounded, color: p.accentText),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(tr('Nutrition targets'),
+                      style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                ),
+                IconButton(
+                  tooltip: tr('Not now'),
+                  icon: Icon(Icons.close_rounded, color: p.textSecondary),
+                  onPressed: nutrition.markOffered,
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: AppSpacing.md),
+              child: Text(
+                tr('Daily calories and macros from your measurements.'),
+                style: TextStyle(color: p.textSecondary),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: GlassButton(
+                label: tr('Set up'),
+                icon: Icons.restaurant_rounded,
+                // Opened first: answering removes this card (and its
+                // context) from Home.
+                onPressed: () {
+                  unawaited(openNutrition(context));
+                  unawaited(nutrition.markOffered());
                 },
               ),
             ),

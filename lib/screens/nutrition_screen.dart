@@ -360,6 +360,14 @@ class _NutritionScreenState extends State<NutritionScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // After "Step 4 of 4": says this one is extra, and skippable.
+                if (widget.onboarding) ...[
+                  Text(
+                    tr('Last step, optional'),
+                    style: TextStyle(color: context.palette.accentText, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                ],
                 Text(
                   widget.onboarding
                       ? tr(

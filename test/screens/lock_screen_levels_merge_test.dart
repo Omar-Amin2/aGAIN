@@ -105,7 +105,7 @@ void main() {
         await tester.pumpAndSettle();
       }
       expect(find.byType(ActiveSessionScreen), findsOneWidget);
-      expect(app.alerts.permissionRequests, 1, reason: "the plan page's Buzz me, before the workout");
+      expect(app.alerts.permissionRequests, 1, reason: "the plan page's alert switch, before the workout");
       expect(find.byType(RestPermissionCard), findsNothing);
       expect(app.alerts.sound, app.settings.restAlertSound, reason: "the alerts carry Settings' sound");
       final c = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller;
@@ -284,7 +284,7 @@ void main() {
   group("onboarding's prompt and P7's channels", () {
     // `main`'s order: Settings, then the alerts with its sound (the pair of
     // channels made before anything shows), then the prompt, from
-    // onboarding's Buzz me (RestPermissionFlow), at most once.
+    // onboarding's alert switch (RestPermissionFlow), at most once.
     Future<(SettingsController, RestAlertService, RestPermissionFlow, _PromptGateway)> launch(
         Map<String, Object> prefs) async {
       SharedPreferences.setMockInitialValues(prefs);
@@ -325,7 +325,7 @@ void main() {
       expect(os.log.where((l) => l == 'requestPermission'), hasLength(1), reason: 'a new sound asks nothing');
     });
 
-    test('Buzz me off: no prompt, and Settings turning alerts on later asks once', () async {
+    test('Onboarding alerts off: no prompt, and Settings turning alerts on later asks once', () async {
       final (settings, _, flow, os) = await launch({});
       await settings.setRestAlerts(false);
       expect(await flow.run(), RestPermissionOutcome.alertsOff);

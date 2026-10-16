@@ -16,6 +16,7 @@ import '../../state/settings_controller.dart';
 import '../../state/training_profile.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/unit_default.dart';
 import '../../utils/units.dart';
 import '../../widgets/adaptive.dart';
 import '../../widgets/buttons.dart';
@@ -33,28 +34,44 @@ const kImportLabel = 'Import from Strong or Hevy';
 
 /// Opens the Strong / Hevy import (Settings › Data, and onboarding's
 /// "Coming from Strong or Hevy?"). It works before onboarding is finished:
-/// nothing in it depends on the lifter's level.
-Future<void> openWorkoutImport(BuildContext context) => Navigator.of(context)
-    .push(MaterialPageRoute<void>(builder: (_) => const WorkoutImportScreen()));
+/// nothing in it depends on the lifter's level. Before onboarding has
+/// chosen a unit (from Welcome), a file without units starts on the
+/// phone's default, as the plan page does; the import never writes it to
+/// Settings. After onboarding it is the unit the app shows.
+Future<void> openWorkoutImport(BuildContext context) {
+  final fresh = !context.read<SettingsController>().unitChosen && !context.read<TrainingProfile>().isOnboarded;
+  final deviceUnit = fresh ? UnitDefault.device(locale: View.of(context).platformDispatcher.locale) : null;
+  return Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => WorkoutImportScreen(deviceUnit: deviceUnit)));
+}
 
 /// Strong, Hevy (and our own) CSV import: pick the file, review how its
 /// exercises match the library, import with progress, and undo a batch.
 class WorkoutImportScreen extends StatelessWidget {
-  const WorkoutImportScreen({super.key});
+  const WorkoutImportScreen({super.key, this.deviceUnit});
+
+  /// The phone's unit, being read, for a file without units before
+  /// onboarding chose one; it takes over from Settings' unless the lifter
+  /// picked one meanwhile.
+  final Future<WeightUnit>? deviceUnit;
 
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
-      create: (ctx) => ImportController(
-        service: ctx.read<ImportService>(),
-        picker: ctx.read<DocumentPicker>(),
-        library: ctx.read<LibraryStore>(),
-        routines: ctx.read<RoutineStore>(),
-        history: ctx.read<HistoryStore>(),
-        defaultUnit: ctx.read<SettingsController>().unit,
-        restFor: ctx.read<TrainingProfile>().restFor,
-        inOpenWorkout: ctx.read<LiveWorkout?>()?.holds,
-      )..loadBatches(),
+      create: (ctx) {
+        final c = ImportController(
+          service: ctx.read<ImportService>(),
+          picker: ctx.read<DocumentPicker>(),
+          library: ctx.read<LibraryStore>(),
+          routines: ctx.read<RoutineStore>(),
+          history: ctx.read<HistoryStore>(),
+          defaultUnit: ctx.read<SettingsController>().unit,
+          restFor: ctx.read<TrainingProfile>().restFor,
+          inOpenWorkout: ctx.read<LiveWorkout?>()?.holds,
+        )..loadBatches();
+        deviceUnit?.then(c.suggestWeightUnit);
+        return c;
+      },
       child: const _ImportView(),
     );
   }

@@ -777,7 +777,7 @@
   "Its {0} stay": "تبقى {0}",
   "Its routine stays": "يبقى روتينه",
   "{0} ended.": "انتهى {0}.",
-  "Deleted {0} and its routine.": "حُذف {0} ومعه روتينه.",
+  "Deleted {0} and its routine.": "حُذف {0} وروتينه.",
   "Deleted {0} and its {1}.": "حُذف {0} ومعه {1}.",
   "Deleted {0}. Its routines are yours now, each in its folder or {1}.": "حُذف {0}. روتيناته لك الآن، كلٌّ في مجلده أو في {1}.",
   "Start or edit them here; Start again picks up where you left off. To file one in a folder, use its ⋯ › Move to folder, which takes it out of the program.": "ابدأها أو عدّلها من هنا؛ \"ابدأ من جديد\" يكمل من حيث توقفت. لوضع أحدها في مجلد، استخدم ⋯ › نقل إلى مجلد، وهذا يُخرجه من البرنامج.",
@@ -841,5 +841,18 @@
   "then {0}": "ثم {0}",
   "Supersets: {0}": "سوبرسِت: {0}",
   "none": "لا شيء",
-  "{0} in {1}": "{0} في {1}"
+  "{0} in {1}": "{0} في {1}",
+  "Set up": "إعداد",
+  "Last step, optional": "الخطوة الأخيرة، اختيارية",
+  "You're on {0}. Change it any time in Settings › Training.": "أنت على مستوى {0}. غيّره متى شئت من الإعدادات › التدريب.",
+  "Your routines": "روتيناتك",
+  "Up next follows your own routines. Start the next one now, or at the gym.": "\"التالي\" يتبع روتيناتك. ابدأ التالي منها الآن، أو في الجيم.",
+  "+{0} more": "+{0} أخرى",
+  "Back to my routines": "العودة إلى روتيناتي",
+  "{0} imported. Next: a few questions to set up the app.": "استُورد {0}. التالي: بضعة أسئلة لإعداد التطبيق.",
+  "Its workout stays in your routines, and Up next goes back to your own. Your history doesn't change.": "يبقى تمرينه في روتيناتك، و\"التالي\" يعود إلى روتيناتك أنت. سجلك لا يتغير.",
+  "Its {0} stay in your routines, and Up next goes back to your own. Your history doesn't change.": "يبقى منه {0} في روتيناتك، و\"التالي\" يعود إلى روتيناتك أنت. سجلك لا يتغير.",
+  "Its routine stays, to start or edit like any other.": "يبقى روتينه، لتبدأه أو تعدّله كغيره.",
+  "Its {0} stay, to start or edit like any other.": "يبقى منه {0}، لتبدأها أو تعدّلها كغيرها.",
+  "Alert when rest ends": "تنبيه عند انتهاء الراحة"
 }

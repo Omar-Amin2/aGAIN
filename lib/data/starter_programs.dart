@@ -27,9 +27,15 @@ class ItemTemplate {
     this.rule,
     this.targetRpe,
     this.plan,
+    this.warmups = 0,
   });
 
   final String exerciseId;
+
+  /// Warm-up sets planned before the working ones, ramping up to the first
+  /// (the routine item's `warmupSets`): the heavy main lifts of 5/3/1 and
+  /// Strength Wave, so they aren't added by hand in every routine.
+  final int warmups;
 
   /// Its sets one by one (P8's 5/3/1 and GZCLP): reps, AMRAP, and loads as
   /// percentages of a training max the lifter gives when starting the
@@ -137,6 +143,11 @@ class ProgramTemplate {
 /// sets as percentages of the training max, the last as many reps as
 /// possible, and a deload week.
 abstract final class _Wendler {
+  /// Warm-ups before a main lift's working sets (Wendler's 40/50/60%,
+  /// here the app's ramp to the first set); none in the deload, whose sets
+  /// are a warm-up's weights.
+  static const mainWarmups = 3;
+
   static const week1 = [
     PlannedSet(reps: 5, percent: 65),
     PlannedSet(reps: 5, percent: 75),
@@ -158,12 +169,14 @@ abstract final class _Wendler {
     PlannedSet(reps: 5, percent: 60),
   ];
 
-  static ItemTemplate main(String id, List<PlannedSet> week) =>
-      ItemTemplate(id, week.length, week.first.reps, plan: week, rest: 180, rule: ProgressionRule.none);
+  static ItemTemplate main(String id, List<PlannedSet> week, {required int warmups}) => ItemTemplate(
+      id, week.length, week.first.reps, plan: week, rest: 180, rule: ProgressionRule.none, warmups: warmups);
 
   /// One week: squat, bench, deadlift and press days, each with one
-  /// assistance lift.
-  static List<RoutineTemplate> days(String week, List<PlannedSet> sets) => [
+  /// assistance lift; [warmups] before each main lift.
+  static List<RoutineTemplate> days(String week, List<PlannedSet> sets, {int warmups = mainWarmups}) {
+    ItemTemplate main(String id, List<PlannedSet> sets) => _Wendler.main(id, sets, warmups: warmups);
+    return [
         RoutineTemplate(tr('5/3/1 {0} Squat', [week]), [
           main('seed-back-squat', sets),
           const ItemTemplate('seed-leg-press', 3, 10, rest: 90),
@@ -185,6 +198,7 @@ abstract final class _Wendler {
           const ItemTemplate('fedb-Face_Pull', 3, 15, rest: 60),
         ]),
       ];
+  }
 }
 
 /// GZCLP's tiers (P8 roadmap: free fixed templates): T1 heavy at 5 × 3
@@ -212,6 +226,9 @@ abstract final class _Gzcl {
 /// deloads (every set at 60% or less, so `TrainingMaxRaise` knows the
 /// cycle is done). Accessories go from 3 sets to 4.
 abstract final class _Wave {
+  /// Warm-ups before a main lift's top set; none in the deload.
+  static const mainWarmups = 3;
+
   static const week1 = [
     PlannedSet(reps: 5, percent: 75),
     PlannedSet(reps: 5, percent: 65),
@@ -239,11 +256,14 @@ abstract final class _Wave {
     PlannedSet(reps: 5, percent: 55),
   ];
 
-  static ItemTemplate main(String id, List<PlannedSet> week) =>
-      ItemTemplate(id, week.length, week.first.reps, plan: week, rest: 180, rule: ProgressionRule.none);
+  static ItemTemplate main(String id, List<PlannedSet> week, {required int warmups}) => ItemTemplate(
+      id, week.length, week.first.reps, plan: week, rest: 180, rule: ProgressionRule.none, warmups: warmups);
 
-  /// One week: squat, bench, deadlift and press days, two accessories each.
-  static List<RoutineTemplate> days(String week, List<PlannedSet> sets, {required int accessorySets}) {
+  /// One week: squat, bench, deadlift and press days, two accessories each;
+  /// [warmups] before each main lift.
+  static List<RoutineTemplate> days(String week, List<PlannedSet> sets,
+      {required int accessorySets, int warmups = mainWarmups}) {
+    ItemTemplate main(String id, List<PlannedSet> sets) => _Wave.main(id, sets, warmups: warmups);
     ItemTemplate acc(String id, int reps, int repsMax, int rest) =>
         ItemTemplate(id, accessorySets, reps, repsMax: repsMax, rest: rest);
     return [
@@ -579,7 +599,7 @@ abstract final class StarterPrograms {
       ..._Wendler.days(tr('W1'), _Wendler.week1),
       ..._Wendler.days(tr('W2'), _Wendler.week2),
       ..._Wendler.days(tr('W3'), _Wendler.week3),
-      ..._Wendler.days(tr('Deload'), _Wendler.deload),
+      ..._Wendler.days(tr('Deload'), _Wendler.deload, warmups: 0),
     ],
   );
 
@@ -638,7 +658,7 @@ abstract final class StarterPrograms {
       ..._Wave.days(tr('W1'), _Wave.week1, accessorySets: 3),
       ..._Wave.days(tr('W2'), _Wave.week2, accessorySets: 4),
       ..._Wave.days(tr('W3'), _Wave.week3, accessorySets: 4),
-      ..._Wave.days(tr('Deload'), _Wave.deload, accessorySets: 2),
+      ..._Wave.days(tr('Deload'), _Wave.deload, accessorySets: 2, warmups: 0),
     ],
   );
 
