@@ -522,5 +522,18 @@
   "Next in {0}": "التالي في {0}",
   "Next in order": "التالي بالترتيب",
   "Off at your level.": "متوقفة في مستواك.",
-  "Turn on set types in Training settings": "شغّل أنواع المجموعات من إعدادات التدريب"
+  "Turn on set types in Training settings": "شغّل أنواع المجموعات من إعدادات التدريب",
+  "{0} saved": "تم حفظ {0}",
+  "paused": "متوقف مؤقتًا",
+  "Workout in progress, {0}, {1}": "تمرين جارٍ، {0}، {1}",
+  "{0}. Duration {1}. {2}": "{0}. المدة {1}. {2}",
+  "Active time {0}": "الوقت الفعلي {0}",
+  "{0} is still open": "{0} ما زال مفتوحًا",
+  "Resume {0}": "استئناف {0}",
+  "{0} stays open in the bar.": "يبقى {0} مفتوحًا في الشريط.",
+  "Discard {0} and start": "إلغاء {0} والبدء",
+  "Log {0} anyway": "تسجيل {0} على أي حال",
+  "Start a freeform workout anyway": "بدء تمرين حر على أي حال",
+  "Start a new {0}": "بدء {0} جديد",
+  "Start {0} anyway": "بدء {0} على أي حال"
 }

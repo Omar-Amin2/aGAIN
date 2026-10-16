@@ -174,25 +174,7 @@ class _WorkoutInProgressBarState extends State<WorkoutInProgressBar> {
     }
   }
 
-  /// What the bar is for now, if anything: the workout kept, else the
-  /// newest one left open that isn't on screen. Neither while its discard
-  /// can still be undone, nor while its screen is still closing (the
-  /// minimise's animation): the bar shows once it is gone, so a tap can't
-  /// open a second screen on the workout.
-  _Shown? _pick(LiveWorkout live, HistoryStore history) {
-    final hidden = live.discarding;
-    final kept = live.kept;
-    final rest = live.keptRest;
-    final keptId = kept?.session.id;
-    final onScreen = live.onScreenId;
-    if (kept != null && rest != null && !hidden.contains(keptId) && keptId != onScreen) {
-      return _Shown.kept(kept, rest);
-    }
-    for (final s in history.inProgress) {
-      if (s.id != keptId && s.id != onScreen && !hidden.contains(s.id)) return _Shown.stored(s);
-    }
-    return null;
-  }
+  _Shown? _pick(LiveWorkout live, HistoryStore history) => _pickShown(live, history);
 
   /// Whether [shown] carries the first-time line: the first workout ever
   /// minimised, until it leaves the bar. At [large] text the bar keeps to
@@ -262,6 +244,51 @@ class _WorkoutInProgressBarState extends State<WorkoutInProgressBar> {
       child: child,
     );
   }
+}
+
+/// What the bar is for now, if anything: the workout kept, else the newest
+/// one left open that isn't on screen. Neither while its discard can still
+/// be undone, nor while its screen is still closing (the minimise's
+/// animation): the bar shows once it is gone, so a tap can't open a second
+/// screen on the workout. A Start asks about the same one
+/// ([workoutOnBar]), so the two always agree on what is open.
+_Shown? _pickShown(LiveWorkout live, HistoryStore history) {
+  final hidden = live.discarding;
+  final kept = live.kept;
+  final rest = live.keptRest;
+  final keptId = kept?.session.id;
+  final onScreen = live.onScreenId;
+  if (kept != null && rest != null && !hidden.contains(keptId) && keptId != onScreen) {
+    return _Shown.kept(kept, rest);
+  }
+  for (final s in history.inProgress) {
+    if (s.id != keptId && s.id != onScreen && !hidden.contains(s.id)) return _Shown.stored(s);
+  }
+  return null;
+}
+
+/// The open workout a Start asks about first ([startWorkout]): the one the
+/// bar shows, named and counted as there, unless another phone is logging
+/// it (that one never stops a Start). Null when there is none.
+({WorkoutSession session, String title, int sets})? workoutOnBar(BuildContext context) {
+  final live = context.read<LiveWorkout?>();
+  if (live == null) return null;
+  final history = context.read<HistoryStore>();
+  final shown = _pickShown(live, history);
+  if (shown == null) return null;
+  if (shown.controller == null && !_hooksOf(context).isWrittenHere(shown.session)) return null;
+  return (session: shown.session, title: shown.title(context), sets: shown.setCount(history));
+}
+
+/// What the bar says is saved: "3 sets saved", "No sets yet".
+String savedLabel(int sets) => sets == 0 ? tr('No sets yet') : tr('{0} saved', [plural(sets, 'set')]);
+
+/// "Started yesterday", "Started Mon": a workout from an earlier day says
+/// when it began (by the calendar, not by a word compared in English).
+String? startedLabel(DateTime date, DateTime now) {
+  final days = calendarDaysBetween(date, now);
+  if (days == 0) return null;
+  return tr('Started {0}', [days == 1 ? tr('yesterday') : relativeDay(date, now: now)]);
 }
 
 /// The bar for [shown]: rebuilt every second (the clock), and as the kept
@@ -342,22 +369,18 @@ class _BarBody extends StatelessWidget {
 
     final lockScreenSet = shown.controller == null && history.awaitsLockScreenSet(shown.id);
     final sets = shown.setCount(history);
-    final saved = lockScreenSet
-        ? tr('Set from the lock screen waiting')
-        : sets == 0
-            ? tr('No sets yet')
-            : '${plural(sets, 'set')} saved';
-    final day = relativeDay(session.date, now: now);
-    final started = day == 'Today' ? null : tr('Started {0}', [day == 'Yesterday' ? 'yesterday' : day]);
+    final saved = lockScreenSet ? tr('Set from the lock screen waiting') : savedLabel(sets);
+    final started = startedLabel(session.date, now);
 
     final spoken = [
-      tr('Workout in progress, {0}, {1}{2}', [title, _spokenMinutes(seconds), paused ? ', paused' : '']),
+      tr('Workout in progress, {0}, {1}', [title, _spokenMinutes(seconds)]),
+      if (paused) tr('paused'),
       if (resting) tr('resting, {0} left', [spokenDuration(rest.remainingSeconds)]),
       if (restOver) tr('rest over'),
       if (lockScreenSet) tr('Your set from the lock screen is logged when you resume') else saved.toLowerCase(),
       ?started?.toLowerCase(),
     ].join(listComma);
-    final label = hint ? '$spoken. ${WorkoutInProgressBar.hint}' : spoken;
+    final label = hint ? '$spoken. ${tr(WorkoutInProgressBar.hint)}' : spoken;
 
     final secondary = TextStyle(color: p.textSecondary, fontSize: 13);
     final details = Text.rich(
@@ -439,7 +462,7 @@ class _BarBody extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 2),
             child: Text(
-              WorkoutInProgressBar.hint,
+              tr(WorkoutInProgressBar.hint),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(color: p.accentText, fontWeight: FontWeight.w600, fontSize: 12.5),
@@ -641,19 +664,26 @@ String _spokenMinutes(int seconds) =>
 /// Undo starts it again. If the app is closed first the workout is still
 /// open, never lost: the bar shows it again.
 Future<void> _discard(BuildContext context, _Shown shown) async {
+  final history = context.read<HistoryStore>();
+  final title = shown.title(context);
+  final ok = await showGlassSheet<bool>(
+    context,
+    builder: (_) => DiscardWorkoutSheet(title: title, sets: shown.setCount(history)),
+  );
+  if (ok != true || !context.mounted) return;
+  discardOpenWorkout(context, shown.id, title: title);
+}
+
+/// The bar's discard once it is answered (its sheet, or a Start's "Discard
+/// and start"): the workout [id] leaves the bar at once, with Undo, and is
+/// deleted once the snackbar closes.
+void discardOpenWorkout(BuildContext context, String id, {required String title}) {
   final live = context.read<LiveWorkout>();
   final history = context.read<HistoryStore>();
   final repo = context.read<SessionRepository>();
   final settings = context.read<SettingsController>();
   final alerts = context.read<RestAlerts>();
   final messenger = ScaffoldMessenger.of(context);
-  final id = shown.id;
-  final title = shown.title(context);
-  final ok = await showGlassSheet<bool>(
-    context,
-    builder: (_) => DiscardWorkoutSheet(title: title, sets: shown.setCount(history)),
-  );
-  if (ok != true) return;
   // Still open? (An erase or a restore may have ended it meanwhile.)
   final kept = live.kept;
   final isKept = kept != null && kept.session.id == id;
@@ -751,6 +781,81 @@ class DiscardWorkoutSheet extends StatelessWidget {
             color: p.dangerText,
             expand: true,
             onPressed: () => Navigator.of(context).pop(true),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Center(
+            child: AdaptiveTextButton(
+              label: tr('Cancel'),
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// What a Start does about a workout still open ([StillOpenSheet]).
+enum StillOpenChoice { resume, startAnyway, discardAndStart }
+
+/// A Start while a workout is open (Hevy and Strong ask too): Resume it,
+/// start the new one anyway (the open one stays in the bar, as before), or
+/// discard it and start. Finishing is the workout's own screen's (its
+/// summary, its routine changes), so Resume covers that.
+class StillOpenSheet extends StatelessWidget {
+  const StillOpenSheet({
+    super.key,
+    required this.title,
+    required this.sets,
+    required this.started,
+    required this.startLabel,
+  });
+
+  /// The open workout, as the bar names it.
+  final String title;
+
+  /// Sets saved in it, warm-ups too.
+  final int sets;
+
+  /// When it began, once that isn't today ([startedLabel]).
+  final String? started;
+
+  /// The new workout's button: "Start Legs anyway", "Start a new Push".
+  final String startLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(tr('{0} is still open', [title]), style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: AppSpacing.xs),
+          // In the bar's words.
+          Text([savedLabel(sets), ?started].join(' · '), style: context.secondaryText),
+          const SizedBox(height: AppSpacing.lg),
+          PrimaryButton(
+            label: tr('Resume {0}', [title]),
+            icon: Icons.keyboard_arrow_up_rounded,
+            onPressed: () => Navigator.of(context).pop(StillOpenChoice.resume),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          GlassButton(
+            label: startLabel,
+            icon: Icons.play_arrow_rounded,
+            expand: true,
+            onPressed: () => Navigator.of(context).pop(StillOpenChoice.startAnyway),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(tr('{0} stays open in the bar.', [title]), style: context.secondaryText, textAlign: TextAlign.center),
+          const SizedBox(height: AppSpacing.md),
+          GlassButton(
+            label: tr('Discard {0} and start', [title]),
+            icon: AppIcons.delete,
+            color: p.dangerText,
+            expand: true,
+            onPressed: () => Navigator.of(context).pop(StillOpenChoice.discardAndStart),
           ),
           const SizedBox(height: AppSpacing.xs),
           Center(

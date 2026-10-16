@@ -92,8 +92,10 @@ void main() {
       await tester.pumpAndSettle();
 
       // Another workout opened ends the one kept (one at a time); it has
-      // nothing logged, so Finish discards it.
+      // nothing logged, so Finish discards it. The Start asks first (F174).
       unawaited(startWorkout(tester.element(find.byType(MainShell))));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Start a freeform workout anyway'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Finish'));
       await tester.pumpAndSettle();

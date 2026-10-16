@@ -174,8 +174,10 @@ class _DurationSheetState extends State<_DurationSheet> {
     );
     // The day too, once it isn't today, so a start a day back never reads
     // like this morning's.
-    final day = relativeDay(c.startedAt, now: clock.now());
-    final started = day == 'Today' ? time : '$day $time';
+    // By the calendar: relativeDay's word is Arabic in Arabic.
+    final now = clock.now();
+    final started =
+        calendarDaysBetween(c.startedAt, now) == 0 ? time : '${relativeDay(c.startedAt, now: now)} $time';
     return SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -189,7 +191,7 @@ class _DurationSheetState extends State<_DurationSheet> {
             final active = c.activeSeconds;
             final off = c.pausedSecondsNow;
             return Semantics(
-              label: tr('Active time {0}{1}', [spokenDuration(active), paused ? ', paused' : '']),
+              label: [tr('Active time {0}', [spokenDuration(active)]), if (paused) tr('paused')].join(listComma),
               excludeSemantics: true,
               child: Column(
                 children: [

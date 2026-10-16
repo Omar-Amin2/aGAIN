@@ -846,7 +846,8 @@ class _DurationButton extends StatelessWidget {
         final s = seconds();
         return Semantics(
           button: true,
-          label: tr('{0}. Duration {1}{2}. {3}', [title, spokenDuration(s), paused ? ', paused' : '', totals]),
+          label: tr('{0}. Duration {1}. {2}',
+              [title, [spokenDuration(s), if (paused) tr('paused')].join(listComma), totals]),
           onTapHint: tr('Duration and pause'),
           onTap: onTap,
           excludeSemantics: true,

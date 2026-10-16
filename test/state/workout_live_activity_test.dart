@@ -327,6 +327,9 @@ void main() {
 
       unawaited(startWorkout(tester.element(find.byType(MainShell))));
       await tester.pumpAndSettle();
+      // The Start asks first (F174).
+      await tester.tap(find.text('Start a freeform workout anyway'));
+      await tester.pumpAndSettle();
       await settle(tester, s.app);
       final second = tester.widget<ActiveSessionScreen>(find.byType(ActiveSessionScreen)).controller.session.id;
       expect(second, isNot(first));
