@@ -161,7 +161,7 @@ class _BodyScreenState extends State<BodyScreen> {
                 ],
               ),
             ),
-            if (history.isNotEmpty) SectionLabel('${_kind.label} history'),
+            if (history.isNotEmpty) SectionLabel(tr('{0} history', [_kind.label])),
           ]),
         ),
         SliverPadding(
@@ -317,7 +317,7 @@ class _ChartCard extends StatelessWidget {
     if (shown.isEmpty) return tr('Latest entry before {0}', [range.spoken]);
     if (shown.length == 1) return tr('One entry in {0}', [range.spoken]);
     final change = kind.formatChange(shown.last.value - shown.first.value, unit);
-    return '$change since ${_short(shown.first.measuredAt)}';
+    return tr('{0} since {1}', [change, _short(shown.first.measuredAt)]);
   }
 
   /// The chart in words: "Body weight over the last 3 months, 4 entries:
@@ -328,7 +328,7 @@ class _ChartCard extends StatelessWidget {
     final lo = values.reduce((a, b) => a < b ? a : b);
     final hi = values.reduce((a, b) => a > b ? a : b);
     final first = shown.first, last = shown.last;
-    final count = shown.length == 1 ? tr('1 entry') : '${shown.length} entries';
+    final count = plural(shown.length, 'entry');
     return tr('{0} over {1}, {2}: from {3} on {4} to {5} on {6}, lowest {7}, highest {8}', [kind.label, range.spoken, count, kind.format(first.value, unit), _short(first.measuredAt), kind.format(last.value, unit), _short(last.measuredAt), kind.format(lo, unit), kind.format(hi, unit)]);
   }
 }
@@ -343,7 +343,9 @@ String recentChangeText(RecentChange c, WeightUnit unit) {
   if (c.isFirst) return weight ? tr('Your first weigh-in') : tr('Your first entry');
   if (c.isStale) return weight ? tr('No weigh-in in the last {0} days', [days]) : tr('No entry in the last {0} days', [days]);
   final change = kind.formatChange(c.delta!, unit);
-  return c.spansWindow ? tr('{0} in {1} days', [change, days]) : '$change since ${_short(c.before!.measuredAt)}';
+  return c.spansWindow
+      ? tr('{0} in {1} days', [change, days])
+      : tr('{0} since {1}', [change, _short(c.before!.measuredAt)]);
 }
 
 /// "Oct 1"; with the year when it isn't this year's.
@@ -399,7 +401,7 @@ class _HistoryRow extends StatelessWidget {
       direction: DismissDirection.endToStart,
       background: Container(
         alignment: AlignmentDirectional.centerEnd,
-        padding: const EdgeInsets.only(right: AppSpacing.lg),
+        padding: const EdgeInsetsDirectional.only(end: AppSpacing.lg),
         decoration: BoxDecoration(
           color: p.danger.withValues(alpha: 0.3),
           borderRadius: BorderRadius.circular(AppRadii.md),
@@ -413,7 +415,7 @@ class _HistoryRow extends StatelessWidget {
         radius: AppRadii.md,
         padding: const EdgeInsets.fromLTRB(AppSpacing.cardInset, AppSpacing.sm, AppSpacing.sm, AppSpacing.sm),
         onTap: onTap,
-        customSemanticsActions: {CustomSemanticsAction(label: 'Delete entry'): onDelete},
+        customSemanticsActions: {CustomSemanticsAction(label: tr('Delete entry')): onDelete},
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
           child: Row(

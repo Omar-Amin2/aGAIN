@@ -522,5 +522,14 @@
   "Next in {0}": "التالي في {0}",
   "Next in order": "التالي بالترتيب",
   "Your unsaved changes go too. Undo brings back the routine as it was last saved.": "ستُحذف تغييراتك غير المحفوظة أيضًا. التراجع يُعيد الروتين كما حُفظ آخر مرة.",
-  "In this routine": "في هذا الروتين"
+  "In this routine": "في هذا الروتين",
+  "{0} history": "سجل {0}",
+  "{0} since {1}": "{0} منذ {1}",
+  "{0} logged": "تم تسجيل {0}",
+  "{0} saved": "تم حفظ {0}",
+  "Last: {0}": "آخر قياس: {0}",
+  "{0} apart": "الفارق بينهما {0}",
+  ", the same day": "، في اليوم نفسه",
+  ", file missing": "، الملف مفقود",
+  "Delete {0}": "حذف {0}"
 }

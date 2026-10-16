@@ -1244,7 +1244,7 @@ class _Row extends StatelessWidget {
       direction: DismissDirection.endToStart,
       background: Container(
         alignment: AlignmentDirectional.centerEnd,
-        padding: const EdgeInsets.only(right: 16),
+        padding: const EdgeInsetsDirectional.only(end: 16),
         color: p.danger.withValues(alpha: 0.3),
         child: Icon(Icons.delete_outline_rounded, color: p.dangerText),
       ),
@@ -1252,7 +1252,7 @@ class _Row extends StatelessWidget {
       child: Semantics(
         container: true,
         customSemanticsActions: {
-          CustomSemanticsAction(label: 'Delete ${row.name}'): () => table.onRemove(row),
+          CustomSemanticsAction(label: tr('Delete {0}', [row.name])): () => table.onRemove(row),
         },
         child: content,
       ),
@@ -1450,7 +1450,7 @@ class _TimedRow extends StatelessWidget {
       direction: DismissDirection.endToStart,
       background: Container(
         alignment: AlignmentDirectional.centerEnd,
-        padding: const EdgeInsets.only(right: 16),
+        padding: const EdgeInsetsDirectional.only(end: 16),
         color: p.danger.withValues(alpha: 0.3),
         child: Icon(Icons.delete_outline_rounded, color: p.dangerText),
       ),
@@ -1458,7 +1458,7 @@ class _TimedRow extends StatelessWidget {
       child: Semantics(
         container: true,
         customSemanticsActions: {
-          CustomSemanticsAction(label: 'Delete ${row.name}'): () => table.onRemove(row),
+          CustomSemanticsAction(label: tr('Delete {0}', [row.name])): () => table.onRemove(row),
         },
         child: content,
       ),

@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:provider/provider.dart';
 
 import '../models/body_measurement.dart';
@@ -224,7 +224,7 @@ class _Summary extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final days = calendarDaysBetween(before.takenAt, after.takenAt);
-    final apart = days == 0 ? tr('Taken the same day') : '${plural(days, 'day')} apart';
+    final apart = days == 0 ? tr('Taken the same day') : tr('{0} apart', [plural(days, 'day')]);
     final bw = beforeWeight, aw = afterWeight;
     final change = bw == null || aw == null || bw.id == aw.id
         ? null
@@ -290,7 +290,7 @@ class _Caption extends StatelessWidget {
   final BodyMeasurement? weighIn;
   final WeightUnit unit;
 
-  /// Aligned to the end (the slider's right-hand photo).
+  /// Aligned to the end (the slider's end-side photo).
   final bool end;
 
   @override
@@ -315,9 +315,12 @@ class _Caption extends StatelessWidget {
   }
 }
 
-/// The two photos in one frame: before left of the line and after right
-/// of it, the line at [split] of the width. Dragging across the picture
-/// moves the line too; the slider under it is the accessible way.
+/// The two photos in one frame: before on the start side of the line and
+/// after on the end side, the line at [split] of the width from the start.
+/// Right to left it mirrors, as the slider under it and the captions do, so
+/// the thumb and the line move together and Before sits over its caption.
+/// Dragging across the picture moves the line too; the slider is the
+/// accessible way.
 class _Wipe extends StatelessWidget {
   const _Wipe({
     required this.before,
@@ -336,6 +339,7 @@ class _Wipe extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     return Center(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: maxHeight),
@@ -344,7 +348,11 @@ class _Wipe extends StatelessWidget {
           child: LayoutBuilder(builder: (context, c) {
             final width = c.maxWidth;
             final cacheWidth = (width * MediaQuery.devicePixelRatioOf(context)).ceil();
-            void drag(Offset local) => onSplit((local.dx / width).clamp(0.0, 1.0));
+            void drag(Offset local) {
+              final f = local.dx / width;
+              onSplit((rtl ? 1 - f : f).clamp(0.0, 1.0));
+            }
+
             return ExcludeSemantics(
               // The slider below says it in words; the picture is the same
               // two photos the captions name.
@@ -359,17 +367,17 @@ class _Wipe extends StatelessWidget {
                     children: [
                       ProgressPhotoImage(photo: after, cacheWidth: cacheWidth),
                       ClipRect(
-                        clipper: _LeftOf(split),
+                        clipper: _StartOf(split, rtl: rtl),
                         child: ProgressPhotoImage(photo: before, cacheWidth: cacheWidth),
                       ),
-                      Positioned(
-                        left: (width * split - 1.5).clamp(0.0, width - 3),
+                      PositionedDirectional(
+                        start: (width * split - 1.5).clamp(0.0, width - 3),
                         top: 0,
                         bottom: 0,
                         child: Container(width: 3, color: p.selectionEdge),
                       ),
-                      Positioned(top: AppSpacing.sm, left: AppSpacing.sm, child: _Tag(tr('Before'))),
-                      Positioned(top: AppSpacing.sm, right: AppSpacing.sm, child: _Tag(tr('After'))),
+                      PositionedDirectional(top: AppSpacing.sm, start: AppSpacing.sm, child: _Tag(tr('Before'))),
+                      PositionedDirectional(top: AppSpacing.sm, end: AppSpacing.sm, child: _Tag(tr('After'))),
                     ],
                   ),
                 ),
@@ -382,16 +390,21 @@ class _Wipe extends StatelessWidget {
   }
 }
 
-/// Keeps the part left of [fraction] of the width.
-class _LeftOf extends CustomClipper<Rect> {
-  const _LeftOf(this.fraction);
+/// Keeps [fraction] of the width from the start: the left, or the right
+/// with [rtl].
+class _StartOf extends CustomClipper<Rect> {
+  const _StartOf(this.fraction, {required this.rtl});
   final double fraction;
+  final bool rtl;
 
   @override
-  Rect getClip(Size size) => Rect.fromLTWH(0, 0, size.width * fraction, size.height);
+  Rect getClip(Size size) => rtl
+      ? Rect.fromLTWH(size.width * (1 - fraction), 0, size.width * fraction, size.height)
+      : Rect.fromLTWH(0, 0, size.width * fraction, size.height);
 
+  // The direction too: a language switch with the screen open moves it.
   @override
-  bool shouldReclip(_LeftOf old) => old.fraction != fraction;
+  bool shouldReclip(_StartOf old) => old.fraction != fraction || old.rtl != rtl;
 }
 
 /// "Before" or "After" on the picture, white on a dark pill so it reads on
