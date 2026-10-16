@@ -123,7 +123,8 @@ Future<void> undoLastLog(BuildContext context) async {
   final undone = c.undoLastLog();
   if (undone == null) return;
   HapticFeedback.selectionClick();
-  if (rest.isActive && restStartedBy[rest] == undone.entry.id) {
+  // A rest skipped by hand goes too: its Undo would bring back this set's.
+  if ((rest.isActive || rest.canResumeSkipped) && restStartedBy[rest] == undone.entry.id) {
     restStartedBy[rest] = null;
     rest.skip();
   }

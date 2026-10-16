@@ -169,6 +169,66 @@ void main() {
     });
   });
 
+  test('a Skip by hand can come back to its own end; a skip by the workout, or a new rest, offers nothing', () {
+    inFakeTime((async) {
+      final t = make();
+      t.rest.start(90, title: 'Squat', decision: const RestDecision(90, RestSource.exerciseDefault, setIndex: 1));
+      t.rest.adjust(15);
+      final end = t.rest.endsAt;
+      async.elapse(const Duration(seconds: 10));
+      t.rest.skipByHand();
+      expect((t.rest.phase, t.rest.canResumeSkipped, t.rest.skippedLeft), (RestPhase.idle, true, const Duration(seconds: 95)));
+      expect(t.alerts.end, isNull, reason: 'skipped: its alert goes');
+      final skippedGeneration = t.rest.generation;
+      async.elapse(const Duration(seconds: 3));
+      t.rest.resumeSkipped();
+      expect((t.rest.phase, t.rest.endsAt, t.rest.adjusted), (RestPhase.running, end, true));
+      expect(t.rest.decision, isNotNull, reason: 'Keep writes where it would have');
+      expect(t.rest.generation, greaterThan(skippedGeneration));
+      expect(t.alerts.endsAt, end);
+      expect(t.rest.canResumeSkipped, isFalse, reason: 'once');
+
+      // −15 by hand down to zero is a Skip by hand too.
+      t.rest.start(20);
+      t.rest.adjust(-15, byHand: true);
+      t.rest.adjust(-15, byHand: true);
+      expect(t.rest.canResumeSkipped, isTrue);
+      t.rest.dismissSkipped();
+      expect(t.rest.canResumeSkipped, isFalse, reason: "its Undo's time is up");
+
+      // Ended by the workout (a set logged, timers off, the lock screen): no Undo.
+      t.rest.start(60);
+      t.rest.skip();
+      expect(t.rest.canResumeSkipped, isFalse);
+      t.rest.start(60);
+      t.rest.adjust(-15);
+      t.rest.adjust(-60);
+      expect(t.rest.canResumeSkipped, isFalse);
+
+      // A new rest, or a set that starts none, clears it.
+      t.rest.start(60);
+      t.rest.skipByHand();
+      t.rest.start(30);
+      expect(t.rest.canResumeSkipped, isFalse);
+      t.rest.skipByHand();
+      t.rest.skip();
+      expect(t.rest.canResumeSkipped, isFalse);
+
+      // Its end come and gone, and its overtime too: nothing to bring back.
+      t.rest.start(30);
+      t.rest.skipByHand();
+      async.elapse(const Duration(seconds: 40));
+      t.rest.resumeSkipped();
+      expect(t.rest.phase, RestPhase.overtime, reason: 'over from its end, without the buzz');
+      expect(t.haptics.pulses, isEmpty);
+      t.rest.start(30);
+      t.rest.skipByHand();
+      async.elapse(const Duration(seconds: 30) + RestLimits.overtimeCap);
+      expect(t.rest.canResumeSkipped, isFalse);
+      t.rest.dispose();
+    });
+  });
+
   test('the rest is timed from the tap, not from when it got started', () {
     inFakeTime((async) {
       final t = make();

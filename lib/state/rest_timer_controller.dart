@@ -183,6 +183,21 @@ class SystemRestHaptics implements RestHaptics {
 /// Says [message] to a screen reader.
 typedef RestAnnouncer = void Function(String message);
 
+/// A rest as it stood when skipped by hand ([RestTimerController.skipByHand]).
+typedef _SkippedRest = ({
+  DateTime? endsAt,
+  DateTime? startedAt,
+  Duration? pausedLeft,
+  int initial,
+  int length,
+  String? title,
+  String? next,
+  bool completable,
+  RestDecision? decision,
+  Object? subject,
+  List<int> taps,
+});
+
 void _announce(String message) {
   try {
     final dispatcher = WidgetsBinding.instance.platformDispatcher;
@@ -288,6 +303,9 @@ class RestTimerController extends ChangeNotifier {
   /// overtime, so an alert running late still arrives while the app is
   /// away; coming back to the app drops it.
   RestEndAlert? _endAlert;
+
+  /// The rest the lifter skipped by hand, for its Undo ([resumeSkipped]).
+  _SkippedRest? _skipped;
 
   Timer? _ticker;
   final List<Timer> _pulseTimers = [];
@@ -406,6 +424,7 @@ class RestTimerController extends ChangeNotifier {
     Object? subject,
   }) {
     if (_disposed || seconds <= 0) return;
+    _skipped = null;
     final now = clock.now();
     final from = startedAt == null || startedAt.isAfter(now) ? now : startedAt;
     final length = math.min(seconds, RestLimits.max);
@@ -435,6 +454,9 @@ class RestTimerController extends ChangeNotifier {
   /// buttons stale (iOS keeps a delivered alert, Complete set and all).
   void skip() {
     if (_disposed) return;
+    // Ended by the workout (a set logged, the dock's Undo, timers off, the
+    // lock screen): nothing to undo.
+    _skipped = null;
     _nextGeneration();
     if (_phase == RestPhase.idle) {
       // Nothing on screen changes, but the iOS card's buttons act on the
@@ -445,12 +467,104 @@ class RestTimerController extends ChangeNotifier {
     _toIdle();
   }
 
+  /// The bar's Skip while counting down: [skip], with the rest kept a
+  /// while for the bar's Undo ([canResumeSkipped], [resumeSkipped]), since
+  /// a thumb reaching for +15 catches the Skip beside it. Past zero (Done)
+  /// it is a plain [skip]: the rest is over anyway.
+  void skipByHand() {
+    if (_disposed) return;
+    if (_phase != RestPhase.running) return skip();
+    final kept = (
+      endsAt: _endsAt,
+      startedAt: _startedAt,
+      pausedLeft: _pausedLeft,
+      initial: _initial,
+      length: _length,
+      title: _title,
+      next: _next,
+      completable: _completable,
+      decision: _decision,
+      subject: _subject,
+      taps: [..._taps],
+    );
+    skip();
+    // Before anyone hears of it: the bar shows the Undo straight away.
+    _skipped = kept;
+    _notify();
+  }
+
+  /// A rest skipped by hand ([skipByHand]) can come back: until a rest is
+  /// started or ended otherwise, the Undo's time is up ([dismissSkipped]),
+  /// or its overtime would be over.
+  bool get canResumeSkipped {
+    final s = _skipped;
+    if (s == null || _phase != RestPhase.idle) return false;
+    final end = s.endsAt;
+    return s.pausedLeft != null || (end != null && clock.now().isBefore(end.add(RestLimits.overtimeCap)));
+  }
+
+  /// What the skipped rest had left when it was skipped, for the Undo's
+  /// line; null with none to bring back.
+  Duration? get skippedLeft {
+    final s = _skipped;
+    if (s == null || !canResumeSkipped) return null;
+    final paused = s.pausedLeft;
+    if (paused != null) return paused;
+    final left = s.endsAt!.difference(clock.now());
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  /// The bar's Undo after a Skip: the rest comes back as it ran on, to its
+  /// own end (not the time left at the Skip), its "Keep", decision and
+  /// lock-screen taps with it; in overtime, without the buzz, if its end
+  /// has passed meanwhile; paused, if it was. A new [generation], so the
+  /// lock screen's buttons act on it again.
+  void resumeSkipped() {
+    final s = _skipped;
+    if (_disposed || s == null || !canResumeSkipped) return;
+    _skipped = null;
+    final now = clock.now();
+    final end = s.endsAt;
+    _nextGeneration();
+    _startedAt = s.startedAt;
+    _endsAt = end;
+    _pausedLeft = s.pausedLeft;
+    _initial = s.initial;
+    _length = s.length;
+    _title = s.title;
+    _next = s.next;
+    _completable = s.completable;
+    _decision = s.decision;
+    _subject = s.subject;
+    _taps
+      ..clear()
+      ..addAll(s.taps);
+    _phase = RestPhase.running;
+    if (_pausedLeft != null) {
+      _endAlert = null;
+    } else {
+      if (!now.isBefore(end!)) _phase = RestPhase.overtime;
+      _endAlert = _countdownAlert();
+      _startTicker();
+    }
+    _sync();
+    _notify();
+  }
+
+  /// The Undo's time is up: the skipped rest stays skipped.
+  void dismissSkipped() {
+    if (_skipped == null) return;
+    _skipped = null;
+    _notify();
+  }
+
   /// −15 / +15 while counting down. Down to zero (or past it) is a skip, so
-  /// the alert goes too. Never longer than [RestLimits.max].
-  void adjust(int deltaSeconds) {
+  /// the alert goes too; [byHand] (the bar's −15) keeps it for the Undo as
+  /// the bar's Skip does. Never longer than [RestLimits.max].
+  void adjust(int deltaSeconds, {bool byHand = false}) {
     if (_phase != RestPhase.running) return;
     final left = _left + Duration(seconds: deltaSeconds);
-    if (left <= Duration.zero) return skip();
+    if (left <= Duration.zero) return byHand ? skipByHand() : skip();
     final capped = left > const Duration(seconds: RestLimits.max) ? const Duration(seconds: RestLimits.max) : left;
     final added = capped - _left;
     _length = math.max(0, _length + (added.inMilliseconds / 1000).round());
@@ -690,6 +804,7 @@ class RestTimerController extends ChangeNotifier {
   /// meanwhile comes back in overtime, without haptics.
   void restore(RestSnapshot? snapshot) {
     if (_disposed || snapshot == null || _phase != RestPhase.idle) return;
+    _skipped = null;
     final id = sessionId;
     if (id == null || snapshot.sessionId != id) return;
     final now = clock.now();

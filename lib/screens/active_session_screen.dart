@@ -928,9 +928,12 @@ class _BottomBar extends StatelessWidget {
         context.select<ActiveSessionController, bool>((c) => c.focusedExercise != null);
     final complete = context.select<ActiveSessionController, bool>((c) => c.workoutComplete);
     final oneLine = context.select<SettingsController, bool>((s) => s.compactRestBar);
+    // A rest skipped by hand, for its Undo: in the panel's place, before
+    // "All sets done".
+    final skipped = context.select<RestTimerController, bool>((r) => r.canResumeSkipped);
     final state = restBarState(phase: phase, workoutComplete: complete);
     final panel = state != RestBarState.hidden;
-    if (!panel && !hasFocus && !paused) return const SizedBox.shrink();
+    if (!panel && !skipped && !hasFocus && !paused) return const SizedBox.shrink();
     // A text keyboard is up (a note, a typed value): only a rest under way
     // shows, as one line right above the keys (H7's compact form).
     final keyboard = MediaQuery.viewInsetsOf(context).bottom;
@@ -943,7 +946,7 @@ class _BottomBar extends StatelessWidget {
     // whatever it opened, a value's dialog, keeps its opener) while the
     // keyboard comes and goes; hidden parts are offstage, not gone.
     return Offstage(
-      offstage: typing && !resting,
+      offstage: typing && !resting && !skipped,
       child: Stack(
         children: [
           DockSurface(
@@ -954,7 +957,9 @@ class _BottomBar extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (paused && !typing) const Padding(padding: EdgeInsets.only(top: 6), child: PausedBanner()),
-                  if (compact && resting)
+                  if (skipped && !resting)
+                    RestSkippedLine(compact: typing)
+                  else if (compact && resting)
                     Padding(padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs), child: bar)
                   else if (!typing && panel)
                     bar,
@@ -962,7 +967,7 @@ class _BottomBar extends StatelessWidget {
                     Offstage(
                       offstage: typing,
                       child: Padding(
-                        padding: EdgeInsets.only(top: panel ? 0 : 6),
+                        padding: EdgeInsets.only(top: panel || skipped ? 0 : 6),
                         child: SetDock(onFinish: onFinish),
                       ),
                     ),

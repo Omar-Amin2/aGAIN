@@ -295,6 +295,77 @@ void main() {
     expect(find.byTooltip('Start rest'), findsOneWidget, reason: 'idle: it starts a rest again');
   });
 
+  testWidgets('Skip by hand can be undone: the rest comes back to its own end, Keep and all, for 5 s',
+      (tester) async {
+    final s = await pumpSession(tester, items: squatWithOverride);
+    final line = find.byKey(RestSkippedLine.lineKey);
+    await tester.tap(find.text('Log set 1'));
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel('15 seconds more rest'));
+    await tester.pump();
+    final end = s.rest.endsAt;
+    await tester.pump(const Duration(seconds: 20));
+    await tester.tap(find.bySemanticsLabel('Skip rest'));
+    await tester.pump();
+    expect(find.byType(RestTimerBar), findsNothing, reason: 'no panel while idle (H7)');
+    expect(line, findsOneWidget);
+    expect(find.text('Rest skipped · 1:25 left'), findsOneWidget);
+    expect(progressLine(tester), 0);
+
+    await tester.pump(const Duration(seconds: 2));
+    await tester.tap(find.text('Undo'));
+    await tester.pump();
+    expect(running, findsOneWidget);
+    expect(line, findsNothing);
+    expect(s.rest.endsAt, end, reason: 'its own end: the time it ran on is not handed back');
+    expect(find.text('Keep 1:45'), findsOneWidget, reason: 'the +15 is still there to keep');
+    expect(s.alerts.end?.endsAt, end, reason: 'its alert again');
+
+    // Its time runs out: the line goes and the rest stays skipped.
+    await tester.tap(find.bySemanticsLabel('Skip rest'));
+    await tester.pump();
+    expect(line, findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    expect(line, findsNothing);
+    expect(s.rest.isActive, isFalse);
+
+    // A set logged while it shows: gone, the new set's rest instead.
+    await tester.tap(find.text('Log set 2'));
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel('Skip rest'));
+    await tester.pump();
+    expect(line, findsOneWidget);
+    await tester.tap(find.text('Log set 3'));
+    await tester.pump();
+    expect(line, findsNothing);
+    s.rest.skip();
+  });
+
+  testWidgets('with a screen reader on, the Undo stays until used; Done in overtime offers none', (tester) async {
+    final semantics = tester.ensureSemantics();
+    tester.platformDispatcher.accessibilityFeaturesTestValue = FakeAccessibilityFeatures.allOn;
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final s = await pumpSession(tester, items: fourSets);
+    await tester.tap(find.text('Log set 1'));
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel('Skip rest'));
+    await tester.pump(const Duration(seconds: 10));
+    expect(find.byKey(RestSkippedLine.lineKey), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'^Undo the skip: ')), findsOneWidget);
+    s.rest.dismissSkipped();
+    await tester.pump();
+
+    await tester.tap(find.text('Log set 2'));
+    await tester.pump(const Duration(seconds: 91));
+    expect(overtime, findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Done resting'));
+    await tester.pump();
+    expect(s.rest.isActive, isFalse);
+    expect(find.byKey(RestSkippedLine.lineKey), findsNothing, reason: 'the rest was over anyway');
+    semantics.dispose();
+  });
+
   testWidgets("a Beginner's ±15 changes this rest only: no Keep", (tester) async {
     final s = await pumpSession(tester, prefs: {'training.level': 'beginner'});
     await tester.tap(find.text('Log set 1'));

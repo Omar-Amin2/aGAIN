@@ -534,5 +534,7 @@
   "Only this rest.": "هذه الراحة فقط.",
   "Change this rest": "غيّر هذه الراحة",
   "This rest is now {0} too.": "هذه الراحة الآن {0} أيضًا.",
-  "No rest now for {0}.": "لا راحة الآن لـ {0}."
+  "No rest now for {0}.": "لا راحة الآن لـ {0}.",
+  "Rest skipped · {0} left": "تم تخطي الراحة · تبقّى {0}",
+  "Undo the skip: {0} left": "تراجع عن التخطي: تبقّى {0}"
 }
