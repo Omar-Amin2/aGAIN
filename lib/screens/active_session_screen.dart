@@ -542,7 +542,6 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     final healthTitle = workoutTitle(_c);
     final healthSets = _c.totalSets;
     final healthVolume = _c.totalVolume;
-    final past = _c.loggedFor != null;
     final bool saved;
     try {
       if (save) {
@@ -579,8 +578,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
     if (saved && health != null) {
       final stored = history.sessions.where((s) => s.id == sessionId).firstOrNull;
       if (stored != null) {
-        unawaited(health.send(HealthWorkout.of(stored,
-            title: healthTitle, sets: healthSets, volumeKg: healthVolume, past: past)));
+        unawaited(health.send(HealthWorkout.of(stored, title: healthTitle, sets: healthSets, volumeKg: healthVolume)));
       }
     }
     messenger.hideCurrentSnackBar();
