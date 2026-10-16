@@ -217,7 +217,7 @@ void main() {
     await look(tester, 'Beginner Home, own routines');
     // "of" is two letters, under the audit's word length.
     expect(find.textContaining(' of '), findsNothing);
-    expect(find.bySemanticsLabel(RegExp('^هذا الأسبوع: .*، تم بلوغ الهدف\$')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^هذا الأسبوع: .*، تحقق الهدف\$')), findsOneWidget);
     expect(report, isEmpty, reason: 'English left on screen in Arabic:\n${lines()}');
   });
 

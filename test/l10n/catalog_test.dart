@@ -195,6 +195,8 @@ const _englishBaseline = <String>{
   r"""lib/screens/program_editor_screen.dart: ' Up next: $first.'""",
   r"""lib/screens/progress_photos_screen.dart: ', file missing'""",
   r"""lib/screens/training_settings_screen.dart: 'workout'""",
+  // A plural() noun (Arabic forms in arNouns) the scan can't tell apart.
+  r"""lib/screens/trends_screen.dart: 'workout'""",
   r"""lib/screens/pro_screen.dart: 'Google account'""",
   r"""lib/screens/backup_screen.dart: 'workouts'""",
   r"""lib/screens/backup_screen.dart: 'workout'""",
