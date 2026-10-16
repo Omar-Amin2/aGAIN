@@ -18,9 +18,11 @@ import '../l10n/l10n.dart';
 /// - The set that is next (the set dock's): its exercise, which set it is
 ///   among its table's rows of its kind ("Set 3 of 4", "Warm-up 1 of 2",
 ///   "Drop set", "Set 5" past the planned rows, ", left" for a side), and
-///   the reps and weight the dock shows, in the lifter's [unit]
-///   ("8 × 60 kg", as the Android notification says it); its superset's
-///   pill ("Superset A1").
+///   its values as the dock shows them for the exercise's tracking, in its
+///   own unit or the lifter's [unit] ("8 × 60 kg", "8 reps", "−20 kg × 8",
+///   "0:45", "5 km · 25:00": [ActiveSessionController.nextUpValues], the
+///   tail of what the rest bar and the Android notification say); its
+///   superset's pill ("Superset A1").
 /// - Resting: the rest's start and end, and what the card says once it is
 ///   over ("Time for set 3 · 8 × 60 kg"). Paused with the workout: the time
 ///   left. In overtime, an end that has passed: the card reads "Rest over".
@@ -47,11 +49,13 @@ WorkoutCard? workoutCardFor(ActiveSessionController c,
   if (focus != null) {
     final exercise = c.exerciseOf(focus);
     final row = c.currentRowOf(focus, exercise: exercise);
-    final values = c.rowValues(focus, row, exercise: exercise);
-    final target = '${values.reps} × ${unit.format(values.weightKg)}';
+    // Nothing to name for a run set to no distance and no time.
+    final target = c.nextUpValues(unit) ?? '';
     headline = focus.exercise.name;
-    detail = '${_setLabel(focus, row)} · $target';
-    restOver = tr('Time for {0} · {1}', [_setName(focus, row), target]);
+    detail = target.isEmpty ? _setLabel(focus, row) : '${_setLabel(focus, row)} · $target';
+    restOver = target.isEmpty
+        ? tr('Time for {0}', [_setName(focus, row)])
+        : tr('Time for {0} · {1}', [_setName(focus, row), target]);
     group = c.supersetOf(focus)?.cardLabel;
   } else if (done) {
     final note = RestOngoing.workoutDone();

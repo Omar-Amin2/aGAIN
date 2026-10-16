@@ -2356,30 +2356,40 @@ class ActiveSessionController extends ChangeNotifier {
 
   /// What comes next, for the rest bar, the alert and the lock screen:
   /// "Bench Press · Set 3 · 8 × 60 kg" (the focused row and the values it
-  /// shows), or "Set 3 · 8 × 60 kg" without [withExercise]. Null when
-  /// nothing is left to do.
+  /// shows, [nextUpValues]), or "Set 3 · 8 × 60 kg" without [withExercise].
+  /// The exercise is named in the app's language, as the card's headline
+  /// is. Null when nothing is left to do.
   String? nextUpLabel(WeightUnit unit, {bool withExercise = true}) {
+    final values = nextUpValues(unit);
+    final f = focusedExercise;
+    if (values == null || f == null) return null;
+    final row = currentRowOf(f);
+    final name = f.nameOf(row.setNumber);
+    final side = row.side == null ? '' : '$listComma${row.side!.label.toLowerCase()}';
+    return '${withExercise ? '${f.exercise.displayName} · ' : ''}${name[0].toUpperCase()}${name.substring(1)}$side'
+        '${values.isEmpty ? '' : ' · $values'}';
+  }
+
+  /// The focused row's values as [draftLabel] names them, in the exercise's
+  /// own unit: the tail of [nextUpLabel], and the iOS card's set line, so the
+  /// two can't drift apart. Empty for a run with no distance or time set;
+  /// null when nothing is left to do.
+  String? nextUpValues(WeightUnit unit) {
     final f = focusedExercise;
     if (f == null || workoutComplete) return null;
     final ex = exerciseOf(f);
-    final row = currentRowOf(f, exercise: ex);
-    final values = rowValues(f, row, exercise: ex);
-    final name = f.nameOf(row.setNumber);
-    final side = row.side == null ? '' : ', ${row.side!.label.toLowerCase()}';
-    return '${withExercise ? '${f.exercise.name} · ' : ''}${name[0].toUpperCase()}${name.substring(1)}$side · '
-        '${draftLabel(values, ex.tracking, ex.unitOverride ?? unit)}';
+    return draftLabel(rowValues(f, currentRowOf(f, exercise: ex), exercise: ex), ex.tracking, ex.unitOverride ?? unit);
   }
 
   /// A row's values as the rest bar and the lock screen name them: "8 × 60
   /// kg", "12 reps", "+10 kg × 8", "−20 kg × 8", "0:45", "5 km · 25:00".
+  /// Reps alone are counted in the app's language ([plural]).
   static String draftLabel(DraftSeed v, ExerciseTracking tracking, WeightUnit unit) {
     final weighted = v.weightKg > PrService.epsilonKg;
     return switch (tracking) {
       ExerciseTracking.weightReps => '${v.reps} × ${unit.format(v.weightKg)}',
-      ExerciseTracking.bodyweight =>
-        weighted ? '+${unit.format(v.weightKg)} × ${v.reps}' : '${v.reps} rep${v.reps == 1 ? '' : 's'}',
-      ExerciseTracking.assisted =>
-        weighted ? '−${unit.format(v.weightKg)} × ${v.reps}' : '${v.reps} rep${v.reps == 1 ? '' : 's'}',
+      ExerciseTracking.bodyweight => weighted ? '+${unit.format(v.weightKg)} × ${v.reps}' : plural(v.reps, 'rep'),
+      ExerciseTracking.assisted => weighted ? '−${unit.format(v.weightKg)} × ${v.reps}' : plural(v.reps, 'rep'),
       ExerciseTracking.duration =>
         weighted ? '${formatDuration(v.seconds)} · +${unit.format(v.weightKg)}' : formatDuration(v.seconds),
       ExerciseTracking.cardio => [

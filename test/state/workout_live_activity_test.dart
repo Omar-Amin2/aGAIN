@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart' show Database;
 import 'package:workout_tracker/db/repositories/session_repository.dart';
+import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/exercise.dart' show Side;
 import 'package:workout_tracker/models/experience_level.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
@@ -122,6 +123,49 @@ void main() {
       await settle(tester, s.app);
       expect(phone.card!.detail, 'Set 2 of 3 · 5 × 220.5 lb', reason: "in the lifter's unit");
       expect(phone.starts, 1, reason: 'one card all along');
+    });
+
+    testWidgets("the set's values follow its tracking and its own unit, as the rest bar names them", (tester) async {
+      const plank = RoutineExercise(
+          id: 'i-plank', routineId: 'routine-legs', exerciseId: 'fedb-Plank', targetSets: 3, targetReps: 0,
+          targetWeight: 0, orderInRoutine: 0, restSeconds: 60, targetDurationSeconds: 45);
+      const assisted = RoutineExercise(
+          id: 'i-assisted', routineId: 'routine-legs', exerciseId: 'fedb-Band_Assisted_Pull-Up', targetSets: 3,
+          targetReps: 8, targetWeight: 20, orderInRoutine: 1, restSeconds: 60);
+      const pullups = RoutineExercise(
+          id: 'i-pullups', routineId: 'routine-legs', exerciseId: 'fedb-Pullups', targetSets: 3, targetReps: 8,
+          targetWeight: 0, orderInRoutine: 2, restSeconds: 60);
+      const squat = RoutineExercise(
+          id: 'i-squat', routineId: 'routine-legs', exerciseId: 'seed-back-squat', targetSets: 3, targetReps: 5,
+          targetWeight: 100, orderInRoutine: 3, restSeconds: 60);
+      final s = await pumpSession(tester,
+          items: const [plank, assisted, pullups, squat],
+          librarySeed: bundledLibrary,
+          liveActivities: FakeLiveActivities(),
+          // A rack stacked in pounds under a kg setting.
+          beforeStart: (app) => app.library.setUnitOverride('seed-back-squat', WeightUnit.lb));
+      await settle(tester, s.app);
+      final phone = s.app.cards!;
+      final c = s.controller;
+      for (final (i, values) in [(0, '0:45'), (1, '−20 kg × 8'), (2, '8 reps'), (3, '5 × 220.5 lb')]) {
+        c.focusRow(c.exercises[i], (setNumber: 1, side: null));
+        await settle(tester, s.app);
+        final card = phone.card!;
+        expect(card.detail, 'Set 1 of 3 · $values', reason: c.exercises[i].exercise.name);
+        expect(card.restOver, 'Time for set 1 · $values');
+        // The same words as the rest bar and the Android countdown, so the
+        // two can't drift apart again.
+        expect(c.nextUpLabel(WeightUnit.kg), endsWith(' · $values'));
+        expect(card.target!.next, c.nextUpLabel(WeightUnit.kg));
+      }
+
+      // Arabic counts the reps as the table does.
+      L10n.apply(AppLanguage.arabic);
+      addTearDown(L10n.reset);
+      c.focusRow(c.exercises[2], (setNumber: 1, side: null));
+      await settle(tester, s.app);
+      expect(phone.card!.detail, endsWith(' · ${plural(8, 'rep')}'));
+      expect(plural(8, 'rep'), isNot(contains('rep')));
     });
 
     testWidgets("a rest that runs out reads as one: its end has passed", (tester) async {
