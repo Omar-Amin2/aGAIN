@@ -46,6 +46,7 @@ import '../widgets/volume_context.dart';
 import 'body_screen.dart';
 import 'exercise_detail_screen.dart';
 import 'insights_plus_screen.dart';
+import 'training_settings_screen.dart';
 import 'workout_launcher.dart';
 import '../l10n/l10n.dart';
 
@@ -802,6 +803,9 @@ class _Parts {
               date: DateFormat.MMMd().format(b.date),
               onTap: () => _openDetail(context, b.exerciseId),
             ),
+          // Its footer, where the records would be: the charts the level
+          // hides, and the way to them.
+          const _ChartsHint(),
         ],
       ),
     );
@@ -1036,7 +1040,15 @@ class _Tabs extends StatelessWidget {
                         // The short body card (and its way to Measures and
                         // the photos) before the long muscle card.
                         parts.body(context).stacked,
-                        if (parts.strengthCharts) parts.muscles(context).stacked,
+                        // In the muscle card's place, the same line as
+                        // under Best sets (the dashboard has only that one).
+                        if (parts.strengthCharts)
+                          parts.muscles(context).stacked
+                        else
+                          const _ChartsHint(
+                            padding: EdgeInsets.fromLTRB(
+                                AppSpacing.cardInset, AppSpacing.lg, AppSpacing.cardInset, AppSpacing.md),
+                          ),
                         _insightsPlus,
                       ]),
                 page(parts.liftsPage(context, sideBySide: liftsSideBySide)),
@@ -1194,6 +1206,47 @@ class _BodySummary extends StatelessWidget {
       child: isLargeText(context)
           ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [info, log])
           : Row(children: [Expanded(child: info), const SizedBox(width: AppSpacing.xs), log]),
+    );
+  }
+}
+
+/// Where [Feature.strengthCharts] is off by the level's default (a
+/// Beginner's, roadmap §4.3): one quiet line that the charts exist, and the
+/// way to turn them on (Training settings, scrolled to the switch). Level
+/// gates hide, they don't delete; a lifter who switched the charts off
+/// themselves, at any level, isn't asked again. "Turn on", not "Show": in
+/// this app "Show" reveals something in place, and this goes to a screen.
+class _ChartsHint extends StatelessWidget {
+  const _ChartsHint({this.padding = const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, 0)});
+
+  /// In a card, in line with its rows; on its own, with the titles.
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = context.watch<TrainingProfile>();
+    if (profile.overrides.containsKey(Feature.strengthCharts)) return const SizedBox.shrink();
+    // A column, not a row with a separator, so it wraps at large text and
+    // mirrors in Arabic.
+    return Padding(
+      padding: padding,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            tr('Hard sets per muscle, the muscle map and estimated 1RM charts are hidden at your level.'),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: AdaptiveTextButton(
+              label: tr('Turn on in Training settings'),
+              semanticsLabel: tr('Turn on strength charts in Training settings'),
+              onPressed: () => openTrainingSettings(context, focus: Feature.strengthCharts),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
