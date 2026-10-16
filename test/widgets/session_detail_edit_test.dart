@@ -1,11 +1,14 @@
 // History's workout sheet: correcting its sets (H13), as the workout logs
 // them.
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/widgets/session_tile.dart';
 import 'package:workout_tracker/widgets/undo_snack.dart';
 
@@ -42,7 +45,11 @@ Future<void> _open(WidgetTester tester, WorkoutSession session) async {
 }
 
 void main() {
-  setUpAll(loadAppFonts);
+  setUpAll(() async {
+    await loadAppFonts();
+    await L10n.init();
+  });
+  tearDown(L10n.reset);
 
   testWidgets('a set opens with Weight before Reps, as the workout has them; a tap selects a value', (tester) async {
     final app = await pumpApp(tester);
@@ -89,4 +96,35 @@ void main() {
     expect(find.descendant(of: find.byType(UndoBanner), matching: find.text('Set 2 of Back Squat deleted (both sides)')),
         findsOneWidget);
   });
+
+  for (final arabic in [false, true]) {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('${arabic ? 'Arabic' : 'English'} at ${scale * 100}%: each set is a 48 dp row, its "Set N" on one line',
+          (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final semantics = tester.ensureSemantics();
+        final app = await pumpApp(tester,
+            size: const Size(360, 640), prefs: {if (arabic) SettingsController.languageKey: 'arabic'});
+        await _open(tester, await _workout(app, [for (var n = 1; n <= 10; n++) ('seed-bench-press', n, 100, 5, null)]));
+        expect(tester.takeException(), isNull);
+        for (final n in [1, 10]) {
+          final label = find.text(tr('Set {0}', [n]));
+          await tester.ensureVisible(label);
+          await tester.pumpAndSettle();
+          final paragraph = tester.renderObject<RenderParagraph>(label);
+          expect(paragraph.getMaxIntrinsicWidth(double.infinity), lessThanOrEqualTo(paragraph.size.width + 0.01),
+              reason: 'Set $n fits its line, not wrapped or cut');
+          final row = find.ancestor(of: label, matching: find.byType(InkWell)).first;
+          expect(tester.getSize(row).height, greaterThanOrEqualTo(48));
+        }
+        if (scale == 1.0) {
+          for (final g in [androidTapTargetGuideline, iOSTapTargetGuideline, labeledTapTargetGuideline]) {
+            await expectLater(tester, meetsGuideline(g));
+          }
+        }
+        semantics.dispose();
+      });
+    }
+  }
 }

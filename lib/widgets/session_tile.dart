@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -32,6 +34,7 @@ import 'common.dart';
 import 'effort_picker.dart';
 import 'glass.dart';
 import 'save_as_routine.dart';
+import 'session/set_table.dart' show SetTable;
 import 'superset_tag.dart';
 import 'undo_snack.dart';
 import 'volume_context.dart';
@@ -235,6 +238,11 @@ class _SessionDetailState extends State<_SessionDetail> {
       // The exercise's own unit (its KG header in the workout), else
       // Settings'.
       final shownIn = exercise?.unitOverride ?? unit;
+      // One width for the block's "Set N" labels, the widest one's in this
+      // language and text size ("المجموعة 10" is wider than 48 dp): a label
+      // never wraps, and the values line up from row to row.
+      final widest = entries.map((e) => e.setNumber).fold(1, math.max);
+      final labelWidth = math.max(48.0, _SetRow.labelWidthOf(context, tr('Set {0}', [widest])) + 8);
       return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -242,37 +250,16 @@ class _SessionDetailState extends State<_SessionDetail> {
             _ExerciseHeading(exercise: exercise),
             const SizedBox(height: 6),
             for (final s in entries)
-              InkWell(
-                borderRadius: BorderRadius.circular(AppRadii.sm),
+              _SetRow(
+                label: tr('Set {0}', [s.setNumber]),
+                labelWidth: labelWidth,
+                side: s.side,
+                // "100 kg × 5", "12 reps", "0:45", "5 km · 25:00".
+                value: exercise == null
+                    ? '${shownIn.format(s.actualWeight)} × ${s.actualReps}'
+                    : setSummary(s, exercise, shownIn),
+                effort: s.rpe != null ? tr('RPE {0}', [formatNumber(s.rpe!)]) : s.effort?.label,
                 onTap: () => _edit(s, shownIn, exercise),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 48,
-                        child: Text(tr('Set {0}', [s.setNumber]), style: TextStyle(color: p.textTertiary, fontSize: 13)),
-                      ),
-                      if (s.side != null)
-                        SizedBox(
-                          width: 44,
-                          child: Text(s.side!.label, style: TextStyle(color: p.textSecondary, fontSize: 13)),
-                        ),
-                      Expanded(
-                        // "100 kg × 5", "12 reps", "0:45", "5 km · 25:00".
-                        child: Text(exercise == null
-                            ? '${shownIn.format(s.actualWeight)} × ${s.actualReps}'
-                            : setSummary(s, exercise, shownIn)),
-                      ),
-                      if (s.rpe != null)
-                        Text(tr('RPE {0}', [formatNumber(s.rpe!)]), style: TextStyle(color: p.textSecondary, fontSize: 13))
-                      else if (s.effort != null)
-                        Text(s.effort!.label, style: TextStyle(color: p.textSecondary, fontSize: 13)),
-                      const SizedBox(width: 6),
-                      Icon(Icons.edit_outlined, size: 16, color: p.textTertiary),
-                    ],
-                  ),
-                ),
               ),
           ],
         );
@@ -423,6 +410,94 @@ class _SessionDetailState extends State<_SessionDetail> {
                 )
               : null,
       child: content,
+    );
+  }
+}
+
+/// One set in History's workout: "Set 2", its side, what it holds and its
+/// effort, tapped to correct it. A 48 dp row, as the workout's
+/// ([SetTable.rowHeight]); at large text its label and side go on a line
+/// above the value, which one line at 200% can't hold beside them.
+class _SetRow extends StatelessWidget {
+  const _SetRow({
+    required this.label,
+    required this.labelWidth,
+    required this.side,
+    required this.value,
+    required this.effort,
+    required this.onTap,
+  });
+
+  final String label;
+
+  /// The block's label column ([labelWidthOf] its widest label).
+  final double labelWidth;
+  final Side? side;
+  final String value;
+
+  /// "RPE 8" or the effort's word; null when none was given.
+  final String? effort;
+  final VoidCallback onTap;
+
+  static const _labelStyle = TextStyle(fontSize: 13);
+
+  /// How wide [label] is on one line, at the text size and in the language
+  /// of [context].
+  static double labelWidthOf(BuildContext context, String label) {
+    final painter = TextPainter(
+      text: TextSpan(text: label, style: DefaultTextStyle.of(context).style.merge(_labelStyle)),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = painter.width.ceilToDouble();
+    painter.dispose();
+    return width;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final small = _labelStyle.copyWith(color: p.textSecondary);
+    final tail = [
+      if (effort != null) Text(effort!, style: small),
+      const SizedBox(width: 6),
+      Icon(Icons.edit_outlined, size: 16, color: p.textTertiary),
+    ];
+    final Widget row;
+    if (isLargeText(context)) {
+      row = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(side == null ? label : '$label · ${side!.label}', style: _labelStyle.copyWith(color: p.textTertiary)),
+          Row(children: [Expanded(child: Text(value)), ...tail]),
+        ],
+      );
+    } else {
+      row = Row(
+        children: [
+          SizedBox(
+            width: labelWidth,
+            child: Text(label, maxLines: 1, softWrap: false, style: _labelStyle.copyWith(color: p.textTertiary)),
+          ),
+          if (side != null)
+            SizedBox(width: 44, child: Text(side!.label, maxLines: 1, softWrap: false, style: small)),
+          Expanded(child: Text(value)),
+          ...tail,
+        ],
+      );
+    }
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppRadii.sm),
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: SetTable.rowHeight),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Align(alignment: AlignmentDirectional.centerStart, child: row),
+        ),
+      ),
     );
   }
 }
