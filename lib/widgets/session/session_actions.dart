@@ -146,7 +146,7 @@ void removeSetWithUndo(BuildContext context, SessionExercise item, int setNumber
   if (removed == null) return;
   showUndoSnack(
     messenger,
-    removed.wasLogged ? '$name deleted' : '$name removed',
+    removed.wasLogged ? tr('{0} deleted', [name]) : tr('{0} removed', [name]),
     undo: () async {
       final error = await c.restoreSet(removed);
       if (error != null) _say(messenger, error);
@@ -209,7 +209,7 @@ Future<void> addToSuperset(BuildContext context, SessionExercise item) async {
     context,
     title: own == null ? tr('Superset {0} with…', [item.exercise.displayName]) : tr('Add to {0}', [own.label]),
     message: own != null
-        ? tr('Done in turn with {0}, a set of each, then rest.', [[item.exercise.displayName, ...others].join(' and ')])
+        ? tr('Done in turn with {0}, a set of each, then rest.', [listAnd([item.exercise.displayName, ...others])])
         : candidates.any((x) => x.supersetGroup != null)
             ? tr('Done in turn, a set of each, then rest. Pick one in a superset to make a circuit.')
             : tr('Done in turn, a set of each, then rest.'),
@@ -226,7 +226,7 @@ Future<void> addToSuperset(BuildContext context, SessionExercise item) async {
   HapticFeedback.selectionClick();
   final tag = c.supersetOf(item);
   if (tag == null) return;
-  _announce(context, '${c.membersOf(item).map((x) => x.exercise.displayName).join(' and ')} are ${tag.label}');
+  _announce(context, tr('{0} are {1}', [listAnd([for (final x in c.membersOf(item)) x.exercise.displayName]), tag.label]));
 }
 
 /// The ⋮ menu's "Remove from superset": [item] leaves its group at once

@@ -86,9 +86,9 @@ class NextTimeList extends StatelessWidget {
 /// arrow glyph (P3's change set says "was" for the same reason).
 String nextTimeChangeText(ProgressionSuggestion s, WeightUnit unit) {
   final delta = s.deltaKg;
-  final help = s.assisted ? ' help' : '';
-  if (s.raisesWeight) return '+${unit.format(delta)}$help';
-  if (delta < -NextTime.epsilonKg) return '−${unit.format(-delta)}$help';
+  String help(String change) => s.assisted ? tr('{0} help', [change]) : change;
+  if (s.raisesWeight) return help('+${unit.format(delta)}');
+  if (delta < -NextTime.epsilonKg) return help('−${unit.format(-delta)}');
   return suggestionChangeText(s, unit);
 }
 
