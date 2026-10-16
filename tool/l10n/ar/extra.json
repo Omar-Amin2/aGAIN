@@ -518,5 +518,14 @@
   "Your unsaved changes go too. Undo brings back the routine as it was last saved.": "ستُحذف تغييراتك غير المحفوظة أيضًا. التراجع يُعيد الروتين كما حُفظ آخر مرة.",
   "In this routine": "في هذا الروتين",
   "{0} (copy)": "{0} (نسخة)",
-  "Saved \"{0}\" in {1}.": "حُفظ \"{0}\" في {1}."
+  "Saved \"{0}\" in {1}.": "حُفظ \"{0}\" في {1}.",
+  "Its workout stays": "يبقى تمرينه",
+  "Its {0} stay": "تبقى {0} الخاصة به",
+  "Its routine stays": "يبقى روتينه",
+  "{0} ended.": "انتهى {0}.",
+  "Deleted {0} and its routine.": "حُذف {0} ومعه روتينه.",
+  "Deleted {0} and its {1}.": "حُذف {0} ومعه {1}.",
+  "Deleted {0}. Its routines are yours now, each in its folder or {1}.": "حُذف {0}. روتيناته لك الآن، كلٌّ في مجلده أو في {1}.",
+  "Start or edit them here; Start again picks up where you left off. To file one in a folder, use its ⋯ › Move to folder, which takes it out of the program.": "ابدأها أو عدّلها من هنا؛ \"ابدأ من جديد\" يكمل من حيث توقفت. لوضع أحدها في مجلد، استخدم ⋯ › نقل إلى مجلد، وهذا يُخرجه من البرنامج.",
+  "It leaves {0}. Start again won't include it.": "سيخرج من {0}. ولن يشمله \"ابدأ من جديد\"."
 }

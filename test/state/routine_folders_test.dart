@@ -38,7 +38,8 @@ class _FailingFolders extends RoutineRepository {
   _FailingFolders(super.db);
 
   @override
-  Future<int> setFolder(Iterable<String> ids, String? folder, {List<String>? order}) async =>
+  Future<int> setFolder(Iterable<String> ids, String? folder, 
+          {List<String>? order, Set<String> leaving = const {}}) async =>
       throw StateError('setFolder failed (test)');
 }
 
