@@ -342,6 +342,21 @@ class TrainingProfile extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Puts the gyms back as [list] was, in its order, with [activeId] in use:
+  /// [removeGym]'s Undo (down to one gym, it drops the list and the gym in
+  /// use's name with it). Today's equipment and steps stay: they are the
+  /// gym in use's.
+  Future<void> restoreGyms(List<GymProfile> list, String? activeId) async {
+    if (list.isEmpty) {
+      await _prefs.remove(_kGyms);
+      await _prefs.remove(_kActiveGym);
+    } else {
+      await _prefs.setString(_kGyms, GymProfile.encodeList(list));
+      if (activeId != null) await _prefs.setString(_kActiveGym, activeId);
+    }
+    notifyListeners();
+  }
+
   // ---- weekly set targets (Pro's Insights+) ---------------------------------------
 
   /// The most hard sets a week a target can ask of one muscle.

@@ -1,3 +1,4 @@
+import '../l10n/ar_catalog.dart';
 import '../l10n/l10n.dart';
 /// Form validators. Invalid entries (negative, non-numeric) are rejected here
 /// and again by CHECK constraints in the database.
@@ -64,4 +65,13 @@ class Validators {
 
   static double? parseDouble(String v) =>
       double.tryParse(v.trim().replaceAll(',', '.'));
+
+  /// Whether [typed] is a typed confirmation's [word] ("ERASE", "DELETE"):
+  /// in either language, whichever the app is in, so an Arabic keyboard
+  /// needs no switch (P8 l10n kept them English; owner, UX audit). Any case,
+  /// trimmed, Arabic's short vowels and tatweel ignored.
+  static bool typedConfirmMatches(String typed, String word) {
+    final t = typed.trim().toUpperCase().replaceAll(RegExp('[ً-ْـ]'), '');
+    return t == word || t == arCatalog[word];
+  }
 }

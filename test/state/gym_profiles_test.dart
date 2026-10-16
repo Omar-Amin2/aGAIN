@@ -110,8 +110,63 @@ void main() {
     await tester.tap(find.text('Save').last);
     await tester.pumpAndSettle();
     expect(app.training.gyms.map((g) => g.name), ['My gym', 'Club']);
+    expect(find.text("Club's equipment and steps."), findsOneWidget, reason: 'whose the rows below are');
     await tester.tap(find.text('My gym'));
     await tester.pumpAndSettle();
     expect(app.training.activeGymId, app.training.gyms.first.id);
+    expect(find.text("My gym's equipment and steps."), findsOneWidget);
+  });
+
+  /// Manage gyms › [gym] › [action], as the lifter taps it.
+  Future<void> manage(WidgetTester tester, String gym, String action) async {
+    final chip = find.text('Manage gyms');
+    await tester.scrollUntilVisible(chip, 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(gym).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(action));
+    await tester.pumpAndSettle();
+  }
+
+  // Forgetting down to one gym drops the list and the last one's name: the
+  // Undo puts back exactly what went.
+  testWidgets('Manage gyms forgets the gym picked, with an Undo that puts back the list, ids and gym in use',
+      (tester) async {
+    final app = await pumpApp(tester, proOnSale: true);
+    app.billing.grantLifetime();
+    await app.pro.refresh();
+    final hotel = await app.training.addGym('Hotel', firstName: 'Home');
+    final home = app.training.gyms.first.id;
+    await app.training.switchGym(home);
+    final before = app.training.gyms;
+    await openTraining(tester);
+
+    await manage(tester, 'Hotel', 'Forget Hotel');
+    expect(app.training.gyms, isEmpty, reason: 'one gym left is no list');
+    expect(find.text('Deleted "Hotel".'), findsOneWidget);
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(app.training.gyms, before, reason: 'the same gyms, ids and order');
+    expect(app.training.gyms.map((g) => g.id), [home, hotel]);
+    expect(app.training.activeGymId, home);
+    expect(app.training.gyms.first.name, 'Home', reason: 'the gym in use keeps its name');
+
+    // The gym in use can be renamed from its own menu, never forgotten.
+    await manage(tester, 'Home', 'Rename Home');
+    expect(find.text('Rename gym'), findsOneWidget);
+    expect(find.text('Forget Home'), findsNothing);
+  });
+
+  testWidgets('without Pro, Manage gyms still renames and forgets (gyms stay readable after Pro)',
+      (tester) async {
+    final app = await pumpApp(tester, proOnSale: true);
+    await app.training.addGym('Hotel', firstName: 'Home');
+    expect(app.pro.isPro, isFalse);
+    await openTraining(tester);
+    await manage(tester, 'Home', 'Forget Home');
+    expect(app.training.gyms, isEmpty, reason: 'Hotel, in use, is today\'s equipment again');
+    expect(find.text('Deleted "Home".'), findsOneWidget);
+    expect(find.byType(ProScreen), findsNothing);
   });
 }

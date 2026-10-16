@@ -764,5 +764,13 @@
   "{0} are here twice after joining your account.": "{0} مكررة بعد الانضمام إلى حسابك.",
   "{0} is here twice. Removing the copy keeps the one started {1}.": "{0} موجود مرتين. حذف النسخة يُبقي الذي بدأ في {1}.",
   "Keep them": "أبقِها",
-  "Remove copies": "احذف النسخ"
+  "Remove copies": "احذف النسخ",
+  "Manage gyms": "إدارة الجيمات",
+  "In use": "قيد الاستخدام",
+  "Rename {0}": "إعادة تسمية {0}",
+  "{0}'s equipment and steps.": "معدات {0} وتدرجات أوزانه.",
+  "ERASE": "مسح",
+  "DELETE": "حذف",
+  "Back up first": "انسخ احتياطيًا أولًا",
+  "No backup yet": "لا نسخة احتياطية بعد"
 }

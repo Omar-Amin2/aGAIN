@@ -25,6 +25,7 @@ import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../theme/layout.dart';
 import '../utils/units.dart';
+import '../utils/validators.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/ask_ai_sheet.dart';
 import '../widgets/buttons.dart';
@@ -253,11 +254,14 @@ class _ExportSheetState extends State<_ExportSheet> {
 /// "Erase all data on this phone": a typed confirmation, then the erase,
 /// then the app starts over on Welcome.
 Future<void> eraseAllData(BuildContext context) async {
-  final ok = await showDialog<bool>(
+  final choice = await showDialog<_EraseChoice>(
     context: context,
     builder: (_) => const _EraseConfirmDialog(),
   );
-  if (ok != true || !context.mounted) return;
+  if (choice == null || !context.mounted) return;
+  // "Back up first": the backup screen, from this row (the dialog is gone);
+  // Erase waits on its row for afterwards.
+  if (choice == _EraseChoice.backUp) return openBackupScreen(context);
 
   final eraser = context.read<DataEraser>();
   final live = context.read<LiveWorkout?>();
@@ -312,10 +316,14 @@ Future<void> eraseAllData(BuildContext context) async {
   }
 }
 
+/// What the erase dialog closed with; Cancel closes with null.
+enum _EraseChoice { erase, backUp }
+
 class _EraseConfirmDialog extends StatefulWidget {
   const _EraseConfirmDialog();
 
-  /// What the lifter types to confirm (any case).
+  /// What the lifter types to confirm: any case, in English or the app's
+  /// Arabic (مسح), so an Arabic keyboard needs no switch.
   static const word = 'ERASE';
 
   @override
@@ -325,7 +333,7 @@ class _EraseConfirmDialog extends StatefulWidget {
 class _EraseConfirmDialogState extends State<_EraseConfirmDialog> {
   final _typed = TextEditingController();
 
-  bool get _confirmed => _typed.text.trim().toUpperCase() == _EraseConfirmDialog.word;
+  bool get _confirmed => Validators.typedConfirmMatches(_typed.text, _EraseConfirmDialog.word);
 
   @override
   void dispose() {
@@ -360,9 +368,23 @@ class _EraseConfirmDialogState extends State<_EraseConfirmDialog> {
                   Text(tr('While you\'re signed in, this phone downloads your backup again afterwards. To keep it empty, sign out first.')),
                 ],
               ],
+              // The one moment the app urges a backup: a button for it, and
+              // whether one is needed.
               const SizedBox(height: AppSpacing.sm),
-              Text(tr('Want a copy? Back up to a file first (Back up and restore).'),
-                  style: TextStyle(color: p.textSecondary)),
+              ValueListenableBuilder<DateTime?>(
+                valueListenable: context.read<BackupService>().lastBackupAt,
+                builder: (context, at, _) => Text(lastBackupLabel(at) ?? tr('No backup yet'),
+                    style: TextStyle(color: p.textSecondary)),
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  icon: const Icon(Icons.backup_outlined),
+                  label: Text(tr('Back up first')),
+                  onPressed: () => Navigator.pop(context, _EraseChoice.backUp),
+                ),
+              ),
               const SizedBox(height: AppSpacing.md),
               TextField(
                 controller: _typed,
@@ -372,11 +394,11 @@ class _EraseConfirmDialogState extends State<_EraseConfirmDialog> {
                 textCapitalization: TextCapitalization.characters,
                 textInputAction: TextInputAction.done,
                 decoration: InputDecoration(
-                  labelText: tr('Type {0} to confirm', [_EraseConfirmDialog.word]),
+                  labelText: tr('Type {0} to confirm', [tr(_EraseConfirmDialog.word)]),
                 ),
                 onChanged: (_) => setState(() {}),
                 onSubmitted: (_) {
-                  if (_confirmed) Navigator.pop(context, true);
+                  if (_confirmed) Navigator.pop(context, _EraseChoice.erase);
                 },
               ),
             ],
@@ -385,11 +407,11 @@ class _EraseConfirmDialogState extends State<_EraseConfirmDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context, false),
+          onPressed: () => Navigator.pop(context),
           child: Text(tr('Cancel'), style: TextStyle(color: p.textSecondary)),
         ),
         TextButton(
-          onPressed: _confirmed ? () => Navigator.pop(context, true) : null,
+          onPressed: _confirmed ? () => Navigator.pop(context, _EraseChoice.erase) : null,
           child: Text(
             tr('Erase everything'),
             style: TextStyle(
