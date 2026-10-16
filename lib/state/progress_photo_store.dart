@@ -125,6 +125,15 @@ class ProgressPhotoStore {
     await _box.put(id, photo.copyWith(note: () => text == null || text.isEmpty ? null : text).toMap());
   }
 
+  /// Dates [id] [at], exactly as given (the caller picks midday for a past
+  /// day); its file, note and links stay. Throws when ![canSave].
+  Future<void> setTakenAt(String id, DateTime at) async {
+    if (!canSave) throw StateError('Progress photos can\'t be saved this launch');
+    final photo = find(id);
+    if (photo == null) return;
+    await _box.put(id, photo.copyWith(takenAt: at).toMap());
+  }
+
   /// The photo the measurement [measurementId] was logged with (H21), or
   /// null. A measurement has at most one ([linkMeasurement] keeps it so).
   ProgressPhoto? photoForMeasurement(String measurementId) {
