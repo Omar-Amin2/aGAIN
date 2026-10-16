@@ -19,5 +19,10 @@
 	<array>
 		<string>Default</string>
 	</array>
+	<!-- The rest-over alert breaks through a Focus (rest.md §9.4): without
+	     it iOS treats InterruptionLevel.timeSensitive (RestAlertService) as
+	     a normal alert, and a Focus keeps it silent. -->
+	<key>com.apple.developer.usernotifications.time-sensitive</key>
+	<true/>
 </dict>
 </plist>
