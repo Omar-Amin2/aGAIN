@@ -531,7 +531,7 @@ class LiveWorkout {
   /// isn't held to that: the workout was rebuilt from its sets since, so
   /// its values can read differently, and the lock screen said the set
   /// would be logged. The rebuild keeps what decides them: the lifter's
-  /// Use or Undo and a calibration they stopped (`PlanChoice`, with the
+  /// Use or Undo (`PlanChoice`, with the
   /// tables), and the plans of the cards switched in, read before the
   /// replay ([ActiveSessionController.plansSettled]).
   ///

@@ -170,28 +170,25 @@ class SuggestionCopy {
     const icon = Icons.tune_rounded;
     final calibration = state.plan.calibration!;
     final last = state.lastWorkKg;
-    if (calibration.stopped) {
-      return SuggestionCopy(
-        text: tr('Your numbers from here'),
-        short: tr('Your numbers'),
-        stacked: tr('Your numbers\nfrom here'),
-        spoken: tr('Finding your weight: you set it yourself, so your numbers lead.'),
-        icon: icon,
-      );
-    }
     if (state.workDone && last != null) {
-      final w = unit.format(last);
+      // A step lighter when the last set was hard and short (F238): the
+      // words stay as long, the why is in the sheet's rule and spoken.
+      final found = state.nextTimeKg ?? last;
+      final w = unit.format(found);
       return SuggestionCopy(
         text: tr('Next time starts at {0}', [w]),
         short: tr('Next time: {0}', [w]),
         stacked: tr('Next time starts\nat {0}', [w]),
-        spoken: tr('Your weight is found: next time starts at {0}.', [w]),
+        spoken: (found - last).abs() > _eps
+            ? tr('Your last set was hard and short of the reps: next time starts a step easier, at {0}.', [w])
+            : tr('Your weight is found: next time starts at {0}.', [w]),
         icon: icon,
       );
     }
     final next = calibration.weightKg;
     if (next != null) {
-      final w = unit.format(next);
+      // A weight the lifter set on the row is the next set's (F227).
+      final w = unit.format(state.nextSetKg ?? next);
       return SuggestionCopy(
         text: tr('Finding your weight. Next set: {0}.', [w]),
         short: tr('Next set: {0}', [w]),
@@ -348,6 +345,11 @@ String progressionReasonText(
     CalibratingReason(:final startKg, :final reps) => machine
         ? tr('Pick a weight or pin you can do {0} times.', [reps])
         : tr('Finding your weight. Start with {0}.', [kg(startKg)]),
+    CalibratedReason(:final weightKg, :final fromKg?, :final reps?, :final targetReps?) => today
+        ? tr('Today {0} × {1} was hard and short of {2} reps, so next time starts a step easier: {3}.',
+            [kg(fromKg), reps, targetReps, kg(weightKg)])
+        : tr('Your first workout found {0}: its last set, {1} × {2}, was hard and short of {3} reps, so you start a step easier.',
+            [kg(weightKg), kg(fromKg), reps, targetReps]),
     CalibratedReason(:final weightKg) => tr('Your first workout found {0}: you start from there.', [kg(weightKg)]),
     LongBreakReason(:final weeks, :final factor, :final toKg) =>
       tr('It\'s been {0}. Easing in {1}: {2}.', [weeks == 1 ? 'a week' : '$weeks weeks', assisted ? 'with more help' : 'at ${(factor * 100).round()}%', kg(toKg)]),
@@ -398,9 +400,9 @@ String progressionRuleText(
   if (calibrating) {
     final by = step ?? tr('a step');
     if (s.assisted) {
-      return tr('Rate each set as you go. Easy: the next set has {0} less help. Good: it stays. Hard: it stays, or gets {1} more help if you fell short of {2} reps. Your last set is where next time starts.', [by, by, item.targetReps]);
+      return tr('Rate each set as you go. Easy: the next set has {0} less help. Good: it stays. Hard: it stays, or gets {1} more help if you fell short of {2} reps. Your last set is where next time starts, with more help if it was hard and short.', [by, by, item.targetReps]);
     }
-    return tr('Rate each set as you go. Easy: the next set goes up {0}. Good: it stays. Hard: it stays, or comes down {1} if you fell short of {2} reps. Your last set is where next time starts.', [by, by, item.targetReps]);
+    return tr('Rate each set as you go. Easy: the next set goes up {0}. Good: it stays. Hard: it stays, or comes down {1} if you fell short of {2} reps. Your last set is where next time starts, a step lighter if it was hard and short.', [by, by, item.targetReps]);
   }
   if (s.stepKg == null) {
     final top = item.targetRepsMax ?? ProgressionService.repsModeCap;
@@ -624,11 +626,11 @@ Future<void> showSuggestionSheet(
   } else {
     title = tr('Why {0}?', [weighted ? unit.format(s.weightKg) : '${s.sets} × ${repsText(s.reps)}']);
   }
-  final reason = progressionReasonText(s.reason, unit,
-      nameOf: nameOf, machine: _onMachine(exercise), assisted: s.assisted);
-  final stoppedNote = plan.calibration?.stopped ?? false
-      ? tr('You set a weight yourself, so your numbers lead from here.')
-      : null;
+  // Calibration's line as the card has it now ("Next set: 45 kg"), not
+  // the start weight it began with (F229).
+  final reason = calibrating
+      ? copy.text
+      : progressionReasonText(s.reason, unit, nameOf: nameOf, machine: _onMachine(exercise), assisted: s.assisted);
   final breakNote = s.breakDays != null && s.reason is! LongBreakReason
       ? tr('It\'s been {0} weeks since you last did it. Ease in if you need to.', [s.breakDays! ~/ 7])
       : null;
@@ -660,7 +662,6 @@ Future<void> showSuggestionSheet(
             Text(exercise.displayName, style: TextStyle(color: p.textSecondary, fontSize: 13)),
             const SizedBox(height: AppSpacing.sm),
             Text(reason, style: body.copyWith(color: p.textPrimary)),
-            if (stoppedNote != null) ...[const SizedBox(height: AppSpacing.xs), Text(stoppedNote, style: body)],
             if (breakNote != null) ...[const SizedBox(height: AppSpacing.xs), Text(breakNote, style: body)],
             if (s.basis.isNotEmpty) ...[
               heading(s.basis.length == 1 ? tr('Last time') : tr('Last 2 workouts')),

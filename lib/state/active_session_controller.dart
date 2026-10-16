@@ -734,6 +734,8 @@ class SuggestionState {
     required this.canToggle,
     required this.workDone,
     this.lastWorkKg,
+    this.nextSetKg,
+    this.nextTimeKg,
   });
 
   final ExercisePlan plan;
@@ -749,6 +751,17 @@ class SuggestionState {
   /// The newest working set logged today, in kg: where a calibrating
   /// exercise starts next time. Null before one.
   final double? lastWorkKg;
+
+  /// While calibrating, the current working row's weight when the lifter
+  /// set it by hand: the next set's, so the card says what the dock shows
+  /// (F227). Null otherwise.
+  final double? nextSetKg;
+
+  /// While calibrating, where next time starts from the newest working set
+  /// logged: its weight, a step lighter when it was rated Hard and short
+  /// of the reps (`ProgressionService.calibratedStart`, F238). Null before
+  /// one, or when not calibrating.
+  final double? nextTimeKg;
 
   ProgressionSuggestion get suggestion => plan.suggestion;
 }
@@ -999,21 +1012,17 @@ class ActiveSessionController extends ChangeNotifier {
 
   /// The lifter's choices about [e]'s plan, for the tables
   /// ([PlannedExercise.choice]): Use or Undo, with how many of the
-  /// workout's sets came before it, a calibration stopped and the plan rows
-  /// taken out. Those kept for a plan not read yet stay as they were.
+  /// workout's sets came before it, and the plan rows taken out. Those kept
+  /// for a plan not read yet stay as they were.
   PlanChoice? _choiceOf(SessionExercise e) {
     final p = e.progression;
     if (p == null) return e._keptChoice;
-    final cal = p.calibration;
-    final stopped = cal != null && cal.stopped;
     final toggledAt = e._toggledAt;
     final choice = PlanChoice(
       applied: toggledAt == null ? null : p.applied,
       logsBefore: toggledAt == null
           ? null
           : [for (final x in exercises) ...x.sets].where((s) => (_logOrder[s.id] ?? toggledAt) < toggledAt).length,
-      calibrationStopped: stopped,
-      calibrationKg: stopped ? cal.weightKg : null,
       planRows: e._planRowsKept,
     );
     return choice.isEmpty ? null : choice;
@@ -1364,7 +1373,7 @@ class ActiveSessionController extends ChangeNotifier {
     }
     // The medals of the sets logged so far.
     exercises.forEach(c._recomputePrs);
-    // The lifter's Use or Undo and a calibration they stopped, as the
+    // The lifter's Use or Undo, as the
     // tables kept them, then an applied plan's extra sets (which the tables
     // keep only once logged, or as many as the lifter left in).
     for (final e in exercises) {
@@ -1404,9 +1413,11 @@ class ActiveSessionController extends ChangeNotifier {
   /// Puts back what the tables kept of the lifter's choices about [e]'s
   /// plan ([SessionExercise._keptChoice], [PlanChoice]), once it has its
   /// plan: Use or Undo, with the sets logged before it done under the
-  /// other plan (as [_toggleSuggestion] has them), and a calibration
-  /// stopped at the weight it had found. So the rows show, and a kept
-  /// lock-screen tap logs, what they did before the app was closed.
+  /// other plan (as [_toggleSuggestion] has them). So the rows show, and a
+  /// kept lock-screen tap logs, what they did before the app was closed. A
+  /// calibration an older build kept as stopped by a hand edit calibrates
+  /// again, from the sets logged ([_recalibrate]): edits no longer stop it
+  /// (F227).
   void _restoreChoice(SessionExercise e) {
     final choice = e._keptChoice;
     var plan = e.progression;
@@ -1418,7 +1429,6 @@ class ActiveSessionController extends ChangeNotifier {
       // so those logged before the choice are the first so many.
       e._toggledAt = choice.logsBefore ?? _nextLog;
     }
-    if (choice.calibrationStopped) plan = plan.stoppedAt(choice.calibrationKg);
     e.progression = plan;
   }
 
@@ -1860,11 +1870,17 @@ class ActiveSessionController extends ChangeNotifier {
       if (!s.setType.countsTowardTarget) continue;
       if (last == null || (_logOrder[s.id] ?? -1) > (_logOrder[last.id] ?? -1)) last = s;
     }
+    final draft = plan.calibrating && work.contains(currentRowOf(e, exercise: ex)) ? draftOf(e, exercise: ex) : null;
     return SuggestionState(
       plan: plan,
       canToggle: plan.suggestion.action != ProgressionAction.start && _toggleChanges(e, ex, work),
       workDone: work.isEmpty,
       lastWorkKg: last?.actualWeight,
+      nextSetKg: draft?.source == PrefillSource.userEdit ? draft!.weightKg : null,
+      nextTimeKg: plan.calibrating && last != null
+          ? ProgressionService.calibratedStart(last.actualWeight,
+              effort: last.effort, reps: last.actualReps, item: plan.item, exercise: ex, settings: _progression)
+          : null,
     );
   }
 
@@ -1921,33 +1937,36 @@ class ActiveSessionController extends ChangeNotifier {
     _saveLayout();
   }
 
-  /// Calibration (§4.8) follows the ratings: the next sets start where the
-  /// newest working set rated Easy / Good / Hard puts them
-  /// ([ExercisePlan.rated]), or at the start weight when none is. Worked
-  /// out again after every change to [e]'s sets, so a rating cleared or a
-  /// set undone moves it back.
+  /// Calibration (§4.8) follows the newest working set logged: rated Easy /
+  /// Good / Hard (either side of it), the next sets start where that puts
+  /// them ([ExercisePlan.rated], a step from what it lifted); not rated, at
+  /// its own weight once an earlier set was ([ExercisePlan.held]), so a
+  /// weight set by hand leads from there (F227); with none rated, at the
+  /// start weight, which prefill moves by today's sets. Worked out again
+  /// after every change to [e]'s sets, so a rating cleared or a set undone
+  /// moves it back.
   void _recalibrate(SessionExercise e) {
     final plan = e.progression;
     if (plan == null || !plan.calibrating) return;
-    SetEntry? rated;
+    bool later(SetEntry a, SetEntry b) => (_logOrder[a.id] ?? -1) > (_logOrder[b.id] ?? -1);
+    SetEntry? newest, rated;
     for (final s in e.sets) {
-      if (s.effort == null || !s.setType.countsTowardTarget) continue;
-      if (rated == null || (_logOrder[s.id] ?? -1) > (_logOrder[rated.id] ?? -1)) rated = s;
+      if (!s.setType.countsTowardTarget) continue;
+      if (newest == null || later(s, newest)) newest = s;
+      if (s.effort != null && (rated == null || later(s, rated))) rated = s;
     }
     e.progression = rated == null
         ? plan.unrated()
-        : plan.rated(rated, rated.effort!, exercise: e.exercise, settings: _progression);
+        : rated.setNumber == newest!.setNumber
+            ? plan.rated(rated, rated.effort!, exercise: e.exercise, settings: _progression)
+            : plan.held(newest);
   }
 
-  /// The lifter set a value on [e]'s working row [row] by hand: their
-  /// numbers lead from now on, so calibration stops (§4.8).
-  void _editedByHand(SessionExercise e, SetRowKey row) {
-    if (!e.typeOf(row.setNumber).countsTowardTarget) return;
-    final before = e.progression;
-    e.progression = before?.edited();
-    // Kept with the tables, so a workout reopened doesn't calibrate again.
-    if (before != null && before.calibrating && !e.progression!.calibrating) _saveLayout();
-  }
+  /// The lifter set a value on [e]'s working row [row] by hand. Calibration
+  /// carries on (owner, F227, in place of §4.8's stop): the row keeps the
+  /// value (`SessionPlanner.seedFor`), and once it is logged the next sets
+  /// go from it ([_recalibrate]). So nothing changes here.
+  void _editedByHand(SessionExercise e, SetRowKey row) {}
 
   // ---- Replace exercise (H10, roadmap §4.9) --------------------------------
 

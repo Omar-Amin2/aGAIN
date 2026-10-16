@@ -514,5 +514,10 @@
   "Your goal": "هدفك",
   "kcal": "سعر",
   "{0} g": "{0} جم",
-  "{0} · daily": "{0} · يوميًا"
+  "{0} · daily": "{0} · يوميًا",
+  "Your last set was hard and short of the reps: next time starts a step easier, at {0}.": "آخر مجموعة كانت صعبة ولم تبلغ التكرارات: المرة القادمة تبدأ أسهل بخطوة، بـ {0}.",
+  "Today {0} × {1} was hard and short of {2} reps, so next time starts a step easier: {3}.": "اليوم {0} × {1} كانت صعبة ولم تبلغ {2} تكرارات، لذا تبدأ المرة القادمة أسهل بخطوة: {3}.",
+  "Your first workout found {0}: its last set, {1} × {2}, was hard and short of {3} reps, so you start a step easier.": "تمرينك الأول وجد {0}: آخر مجموعة، {1} × {2}، كانت صعبة ولم تبلغ {3} تكرارات، لذا تبدأ أسهل بخطوة.",
+  "Rate each set as you go. Easy: the next set goes up {0}. Good: it stays. Hard: it stays, or comes down {1} if you fell short of {2} reps. Your last set is where next time starts, a step lighter if it was hard and short.": "قيّم كل مجموعة أثناء التمرين. سهل: المجموعة التالية تزيد {0}. جيد: تبقى. صعب: تبقى، أو تنقص {1} إن لم تبلغ {2} تكرارات. آخر مجموعة هي حيث تبدأ المرة القادمة، أخف بخطوة إن كانت صعبة ولم تبلغ التكرارات.",
+  "Rate each set as you go. Easy: the next set has {0} less help. Good: it stays. Hard: it stays, or gets {1} more help if you fell short of {2} reps. Your last set is where next time starts, with more help if it was hard and short.": "قيّم كل مجموعة أثناء التمرين. سهل: المجموعة التالية بمساعدة أقل بـ {0}. جيد: تبقى. صعب: تبقى، أو تزيد المساعدة {1} إن لم تبلغ {2} تكرارات. آخر مجموعة هي حيث تبدأ المرة القادمة، بمساعدة أكثر إن كانت صعبة ولم تبلغ التكرارات."
 }

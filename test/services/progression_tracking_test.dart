@@ -262,6 +262,11 @@ void main() {
       expect(next(set(10, 6), Effort.hard), 15, reason: 'short of the reps: more help, no floor');
       expect(progressionRuleText(s, item, WeightUnit.kg, level: ExperienceLevel.beginner, calibrating: true),
           contains('Easy: the next set has 5 kg less help'));
+      // A last set hard and short of the reps: next time starts with a step
+      // more help (F238).
+      final after = _suggest(item, _assisted, _workout(_assisted, [8, 6], kgs: [10, 5], effort: Effort.hard),
+          level: ExperienceLevel.beginner)!;
+      expect((after.action, after.fromKg, after.weightKg), (ProgressionAction.deload, 5, 10));
     });
 
     test('a Hard hit holds once: the same help again after less help, then less help', () {

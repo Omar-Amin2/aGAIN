@@ -340,6 +340,36 @@ void main() {
           level: ExperienceLevel.beginner)!;
       expect((even.action, even.weightKg), (ProgressionAction.increase, 45));
     });
+
+    test('a last calibration set hard and short of the reps starts next time a step lighter (F238)', () {
+      final item = _item(_legPress, rule: ProgressionRule.doubleProgression, reps: 8, max: 12, kg: 40);
+      final found = [
+        const _S(40, 8, effort: Effort.easy),
+        const _S(45, 8, effort: Effort.easy),
+        const _S(50, 6, effort: Effort.hard),
+      ];
+      final b = _suggest(item, _legPress, _history(_legPress, [found]), level: ExperienceLevel.beginner)!;
+      expect([b.action, b.fromKg, b.weightKg, b.reps], [ProgressionAction.deload, 50, 45, [8, 8, 8]]);
+      expect(b.reason, const ProgressionReason.calibrated(weightKg: 45, fromKg: 50, reps: 6, targetReps: 8));
+      expect(b.deltaKg, -5, reason: 'the chip says "↓ 5 kg", not "Same weight" beside the 50 last time');
+      // Calibration's own floor: a step at the 10 kg start goes to 5, as in
+      // the workout (SessionPlanner.calibrate).
+      final low = _suggest(item, _legPress,
+          _history(_legPress, [[const _S(15, 8, effort: Effort.good), const _S(10, 5, effort: Effort.hard)]]),
+          level: ExperienceLevel.beginner)!;
+      expect(low.weightKg, 5);
+      // In lb: a 10 lb step.
+      final lb = _suggest(item, _legPress, _history(_legPress, [found]),
+          level: ExperienceLevel.beginner, unit: WeightUnit.lb)!;
+      expect(lb.weightKg, lessThan(50));
+      expect(ProgressionService.calibratedStart(50,
+              effort: Effort.hard,
+              reps: 8,
+              item: item,
+              exercise: _legPress,
+              settings: ProgressionSettings.preset(ExperienceLevel.beginner)),
+          50, reason: 'Hard at the reps holds');
+    });
   });
 
   group('linear', () {

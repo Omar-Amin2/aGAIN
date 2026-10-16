@@ -1,7 +1,7 @@
 // Progression in the workout's controller (roadmap §4.7 "UI", §4.8): an
 // applied plan is the draft (a Beginner's by itself, an Intermediate's after
 // Use), Undo restores plain prefill, and a first workout calibrates from
-// each set's rating until the lifter sets a weight by hand.
+// each set logged and its rating, a weight set by hand included (F227).
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/db/database_helper.dart';
@@ -448,7 +448,7 @@ void main() {
       await c.rateLastSet(e, null, effort: Effort.hard);
       expect(rows(c, e).last, (10, 40.0));
 
-      // Cleared: the newest rating left is set 1's Easy.
+      // Cleared: set 2, unrated after set 1's Easy, holds at its 45.
       await c.rateLastSet(e, null);
       expect(rows(c, e).last, (10, 45.0));
       // With none rated, plain prefill: today's set 2 (45) carries.
@@ -457,7 +457,7 @@ void main() {
       expect(rows(c, e).last, (10, 45.0));
     });
 
-    test('a weight set by hand stops it: ratings no longer move the drafts', () async {
+    test('a weight set by hand leads it: the next sets go from what was lifted (F227)', () async {
       final c = await start([legPress]);
       final e = c.exercises.single;
       await log(c, e);
@@ -465,16 +465,42 @@ void main() {
       expect(c.draftOf(e).weightKg, 45);
 
       c.updateDraft(e, weight: 50);
-      expect(e.progression!.calibrating, isFalse);
-      expect(e.progression!.calibration!.stopped, isTrue);
-      expect(rows(c, e).skip(1), [(10, 50.0), (10, 45.0)],
-          reason: 'set 3 keeps the weight found until set 2 is logged; never back to 40');
+      expect(e.progression!.calibrating, isTrue, reason: 'an edit no longer stops it');
+      expect(c.suggestionOf(e)!.nextSetKg, 50, reason: '"Next set" says what the dock shows');
+      expect(rows(c, e).skip(1), [(10, 50.0), (10, 45.0)], reason: 'set 3 at the weight found until set 2 is logged');
       await c.rateLastSet(e, null, effort: Effort.hard);
       expect(c.draftOf(e).weightKg, 50, reason: "the lifter's own weight stays");
+      expect(rows(c, e).last, (10, 40.0), reason: "set 1's Hard at all 10 reps holds its 40");
 
       await log(c, e);
+      expect(rows(c, e).last, (10, 50.0), reason: 'set 2 unrated: set 3 holds at its 50');
       await c.rateLastSet(e, null, effort: Effort.easy);
-      expect(rows(c, e).last, (10, 50.0), reason: "today's 50 carries on; Easy adds nothing now");
+      expect(rows(c, e).last, (10, 55.0), reason: "Easy steps up from the lifter's 50");
+    });
+
+    test('reps set by hand too: a short set rated Hard steps down', () async {
+      final c = await start([legPress]);
+      final e = c.exercises.single;
+      c.updateDraft(e, reps: 8);
+      expect(e.progression!.calibrating, isTrue);
+      c.ratePending(e, c.currentRowOf(e), effort: Effort.hard);
+      final first = await log(c, e);
+      expect((first.actualReps, first.actualWeight), (8, 40.0));
+      expect(rows(c, e).skip(1), [(10, 35.0), (10, 35.0)], reason: 'Hard and short of 10: a step off');
+    });
+
+    test('a hand-set set 2 logged from the lock screen carries to set 3', () async {
+      final c = await start([legPress]);
+      final e = c.exercises.single;
+      await log(c, e);
+      await c.rateLastSet(e, null, effort: Effort.easy);
+      c.updateDraft(e, weight: 50);
+      // The lock screen's Complete set logs the draft and rates nothing.
+      expect(await c.logNext(e)!.saved, isNull);
+      expect(e.sets.last.actualWeight, 50);
+      expect(rows(c, e).last, (10, 50.0), reason: "not back to set 1's 45");
+      expect(await c.logNext(e)!.saved, isNull);
+      expect(e.sets.map((s) => s.actualWeight), [40, 50, 50]);
     });
 
     test('a warm-up set by hand leaves it going', () async {

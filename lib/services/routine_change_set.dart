@@ -70,7 +70,7 @@ class PlannedExercise {
   final RestPlan? rest;
 
   /// What the lifter chose about its progression plan in the workout (Use
-  /// or Undo, a calibration stopped, the plan's extra rows taken out), so a
+  /// or Undo, the plan's extra rows taken out), so a
   /// workout reopened after the app was closed follows the plan the lifter
   /// left it on: the one the lock screen's countdown named. Null when they
   /// chose nothing.
@@ -151,7 +151,9 @@ class PlanChoice {
   final int? logsBefore;
 
   /// A value set by hand on a working row stopped calibration (§4.8), at
-  /// [calibrationKg], the weight it had found (null: none yet).
+  /// [calibrationKg], the weight it had found (null: none yet). Only
+  /// builds before F227 write it: an edit no longer stops calibration, so
+  /// a workout reopened calibrates again whatever it says.
   final bool calibrationStopped;
   final double? calibrationKg;
 

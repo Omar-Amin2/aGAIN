@@ -27,29 +27,26 @@ import 'prefill_policy.dart';
 import 'previous_performance.dart';
 import 'progression_service.dart';
 
-/// A first workout finding its weight (§4.8): after each rated working set
-/// the next sets start at [weightKg].
+/// A first workout finding its weight (§4.8): after each working set logged
+/// the next sets start at [weightKg]. A value the lifter sets by hand doesn't
+/// stop it (owner, F227): the row keeps it, and once logged it is what the
+/// next rating steps from.
 class Calibration {
-  const Calibration({this.weightKg, this.stopped = false});
+  const Calibration({this.weightKg});
 
-  /// What the next working sets start at, set by the latest rating; null
-  /// until a rating (the routine's start weight until then). Kept when an
-  /// edit stops it: the sets still to do start from what it had found.
+  /// What the next working sets start at, set by the newest working set
+  /// logged; null until one is rated (the routine's start weight until
+  /// then).
   final double? weightKg;
 
-  /// The lifter changed a draft by hand: their numbers rule from then on,
-  /// and ratings no longer move the drafts.
-  final bool stopped;
+  @override
+  bool operator ==(Object other) => other is Calibration && other.weightKg == weightKg;
 
   @override
-  bool operator ==(Object other) =>
-      other is Calibration && other.weightKg == weightKg && other.stopped == stopped;
+  int get hashCode => weightKg.hashCode;
 
   @override
-  int get hashCode => Object.hash(weightKg, stopped);
-
-  @override
-  String toString() => 'Calibration(${weightKg ?? '-'} kg${stopped ? ', stopped' : ''})';
+  String toString() => 'Calibration(${weightKg ?? '-'} kg)';
 }
 
 /// What the planner decided for one routine exercise of a workout: its
@@ -75,28 +72,14 @@ class ExercisePlan {
   /// Set for a first workout that calibrates; null otherwise.
   final Calibration? calibration;
 
-  /// Whether ratings still move the drafts (§4.8).
-  bool get calibrating => calibration != null && !calibration!.stopped;
+  /// Whether ratings move the drafts (§4.8): the whole first workout.
+  bool get calibrating => calibration != null;
 
   /// The chip's Use: the drafts follow the suggestion.
   ExercisePlan use() => _copy(applied: true);
 
   /// Undo: the drafts go back to last time's numbers (plain prefill).
   ExercisePlan undo() => _copy(applied: false);
-
-  /// The lifter changed one of this exercise's drafts by hand: calibration
-  /// stops, so their numbers lead. The weight it had found stays the
-  /// starting point of the sets still to do (it doesn't fall back to the
-  /// routine's), which today's sets then move as prefill does.
-  ExercisePlan edited() => calibrating
-      ? _copy(calibration: Calibration(weightKg: calibration!.weightKg, stopped: true))
-      : this;
-
-  /// [edited] as it was before the workout was reopened: stopped at
-  /// [weightKg], the weight it had found then (`PlanChoice`). Nothing for a
-  /// plan that doesn't calibrate.
-  ExercisePlan stoppedAt(double? weightKg) =>
-      calibration == null ? this : _copy(calibration: Calibration(weightKg: weightKg, stopped: true));
 
   /// [set] (logged in this workout) was rated [effort]. While calibrating
   /// and for a working set of this exercise, the next sets start at
@@ -119,6 +102,14 @@ class ExercisePlan {
     );
     return _copy(calibration: Calibration(weightKg: next));
   }
+
+  /// [set], the newest working set of this workout, wasn't rated, but one
+  /// before it was: while calibrating the next sets start at what [set]
+  /// lifted, so a weight the lifter set by hand leads from there (F227).
+  ExercisePlan held(SetEntry set) =>
+      calibrating && set.exerciseId == item.exerciseId && set.setType.countsTowardTarget
+          ? _copy(calibration: Calibration(weightKg: set.actualWeight))
+          : this;
 
   /// No set of this workout is rated any more (the rating was cleared, or
   /// its set undone): while calibrating, the next sets go back to the
@@ -230,8 +221,8 @@ abstract final class SessionPlanner {
   ///   it were last time ([PrefillSource.suggested]), so today's change on
   ///   the set before carries over. Warm-ups ramp to the suggested weight
   ///   and drops are last time's. A set past the plan copies today's set
-  ///   before it. A calibration an edit stopped puts the weight it found in
-  ///   place of the suggestion's.
+  ///   before it. Calibration's weight takes the suggestion's place for the
+  ///   warm-ups' ramp.
   /// - Otherwise (no plan, not applied, undone): prefill as without one.
   ///
   /// The other arguments are `PrefillPolicy.seedFor`'s.
@@ -341,7 +332,8 @@ abstract final class SessionPlanner {
   /// Calibration's next weight (§4.8) after [set] was rated [effort]:
   /// **Easy** one step more; **Good** the same; **Hard** the same, or one
   /// step less only when the set fell short of [item]'s reps (never below
-  /// the bar, or one step: `ProgressionService.lightestKg`).
+  /// the bar, or one step: `ProgressionService.calibrationEase`, which a
+  /// last set like that starts next time at too).
   static double calibrate({
     required SetEntry set,
     required Effort effort,
@@ -353,8 +345,7 @@ abstract final class SessionPlanner {
         Effort.easy => ProgressionService.stepUp(set.actualWeight, exercise, settings),
         Effort.good => set.actualWeight,
         Effort.hard => set.actualReps < item.targetReps
-            ? ProgressionService.stepDown(set.actualWeight, exercise, settings,
-                floorKg: math.min(set.actualWeight, ProgressionService.lightestKg(exercise, settings)))
+            ? ProgressionService.calibrationEase(set.actualWeight, exercise, settings)
             : set.actualWeight,
       };
 }
