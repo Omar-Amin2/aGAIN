@@ -1,17 +1,29 @@
 // Arabic on the screens the main audit (arabic_screens_test) doesn't open:
 // first launch, the workout summary, Pro's screens once Pro is on sale, the
 // exercise library and a library exercise's page (owner, 13 Oct: "check the
-// rest of the app as well").
+// rest of the app as well"), the level-up lines, and ending or deleting a
+// program, whose sentences used to have English glued in.
+import 'dart:async';
+
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/data/onboarding_questions.dart';
+import 'package:workout_tracker/data/starter_programs.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
+import 'package:workout_tracker/models/experience_level.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/insights_plus_screen.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/screens/workout_summary_screen.dart';
+import 'package:workout_tracker/services/level_advisor.dart';
+import 'package:workout_tracker/services/program_installer.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
+import 'package:workout_tracker/utils/units.dart';
+import 'package:workout_tracker/widgets/level_up_card.dart';
+import 'package:workout_tracker/widgets/program_sheets.dart';
 
 import '../support/arabic_audit.dart';
 import '../support/harness.dart';
@@ -116,6 +128,59 @@ void main() {
       nav.pop();
       await tester.pumpAndSettle();
     }
+    expect(report, isEmpty, reason: 'English left on screen in Arabic:\n${lines()}');
+  });
+
+  testWidgets('the level-up lines, and ending or deleting a program, are whole Arabic sentences',
+      (tester) async {
+    final app = await pumpApp(tester, librarySeed: bundledLibrary, prefs: _arabic);
+    // Two letters count: "3 of 6" and "in" were glued in.
+    final latin = RegExp(r'[A-Za-z]{2,}');
+    String nameOf(String id) => app.library.find(id)?.displayName ?? id;
+    final toward = LevelReadiness(
+        from: ExperienceLevel.beginner, to: ExperienceLevel.intermediate, since: DateTime(2026), weeks: 3, workouts: 8);
+    final ready = LevelReadiness(
+        from: ExperienceLevel.intermediate,
+        to: ExperienceLevel.advanced,
+        since: DateTime(2026),
+        weeks: 18,
+        workouts: 45,
+        workingSets: 100,
+        rpeSets: 62);
+    for (final line in [
+      levelReadinessLine(toward, nameOf: nameOf),
+      levelReadinessLine(ready, nameOf: nameOf),
+      levelUpEvidence(ready, nameOf: nameOf),
+    ]) {
+      expect(latin.hasMatch(line.replaceAll('RPE', '')), isFalse, reason: line);
+    }
+
+    void screen(String where) {
+      final english = englishOnScreen(tester);
+      if (english.isNotEmpty) report[where] = english;
+    }
+
+    final installed = await ProgramInstaller(routines: app.routines, findExercise: app.library.find)
+        .install(StarterPrograms.starterFullBody, WeightUnit.kg);
+    await tester.pumpAndSettle();
+    final shell = tester.element(find.byType(MainShell));
+    unawaited(confirmEndProgram(shell, installed.program));
+    await tester.pumpAndSettle();
+    screen('End program');
+    await tester.tap(find.text(tr('End program')).last);
+    await tester.pumpAndSettle();
+    screen('End program, its snackbar');
+    ScaffoldMessenger.of(shell).removeCurrentSnackBar();
+    await tester.pumpAndSettle();
+
+    unawaited(confirmDeleteProgram(shell, installed.program));
+    await tester.pumpAndSettle();
+    screen('Delete program');
+    await tester.tap(find.text(tr('Delete its routines too')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(tr('Delete program')).last);
+    await tester.pumpAndSettle();
+    screen('Delete program, its snackbar');
     expect(report, isEmpty, reason: 'English left on screen in Arabic:\n${lines()}');
   });
 }

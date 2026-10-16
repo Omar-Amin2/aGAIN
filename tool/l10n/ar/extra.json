@@ -523,5 +523,13 @@
   "Up next follows your own routines. Start the next one now, or at the gym.": "\"التالي\" يتبع روتيناتك. ابدأ التالي منها الآن، أو في الجيم.",
   "+{0} more": "+{0} أخرى",
   "Back to my routines": "العودة إلى روتيناتي",
-  "{0} imported. Next: a few questions to set up the app.": "استُورد {0}. التالي: بضعة أسئلة لإعداد التطبيق."
+  "{0} imported. Next: a few questions to set up the app.": "استُورد {0}. التالي: بضعة أسئلة لإعداد التطبيق.",
+  "{0} in {1}": "{0} في {1}",
+  "Its workout stays in your routines, and Up next goes back to your own. Your history doesn't change.": "يبقى تمرينه في روتيناتك، و\"التالي\" يعود إلى روتيناتك أنت. سجلك لا يتغير.",
+  "Its {0} stay in your routines, and Up next goes back to your own. Your history doesn't change.": "يبقى منه {0} في روتيناتك، و\"التالي\" يعود إلى روتيناتك أنت. سجلك لا يتغير.",
+  "{0} ended.": "انتهى {0}.",
+  "Deleted {0} and its routine.": "حُذف {0} وروتينه.",
+  "Deleted {0} and its {1}.": "حُذف {0} ومعه {1}.",
+  "Its routine stays, to start or edit like any other.": "يبقى روتينه، لتبدأه أو تعدّله كغيره.",
+  "Its {0} stay, to start or edit like any other.": "يبقى منه {0}، لتبدأها أو تعدّلها كغيرها."
 }

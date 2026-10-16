@@ -10,17 +10,18 @@ const keptInArabic = {
   'ChatGPT', 'Claude', 'Gemini', 'MCP', 'PHUL', 'GZCLP', 'Insights', 'EZ', 'iOS', 'Android',
   'Google', 'Apple', 'Dynamic', 'Island', 'Live', 'Activity', 'Health', 'Connect', 'iCloud',
   'Drive', 'Samsung', 'Xiaomi', 'Oppo', 'Realme', 'Tecno', 'Infinix', 'itel', 'Phone', 'Master',
-  'Wear', 'Play', 'JSON', 'Firebase', 'Gmail', 'max', 'RM', 'PRO', 'wtroutine',
+  'Wear', 'Play', 'JSON', 'Firebase', 'Gmail', 'max', 'RM', 'PRO', 'wtroutine', 'KG',
   // Settings › Language names each language in its own words.
   'English',
 };
 
 /// The lifter's own data in the seed, which stays as they typed it.
-const liftersOwnWords = {'Push', 'Pull', 'Legs', 'Lifter', 'Test'};
+const liftersOwnWords = {'Push', 'Pull', 'Legs', 'Lifter', 'Test', 'TL'};
 
 /// Every text on screen with an English word outside [keptInArabic] and [liftersOwnWords].
+/// Two letters count: "3 of 6 weeks" glued into an Arabic line is English.
 List<String> englishOnScreen(WidgetTester tester) {
-  final word = RegExp(r'[A-Za-z]{3,}');
+  final word = RegExp(r'[A-Za-z]{2,}');
   final found = <String>{};
   void check(String? text) {
     if (text == null) return;

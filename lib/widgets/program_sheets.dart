@@ -117,13 +117,17 @@ Future<bool> confirmEndProgram(BuildContext context, Program program) async {
   final ok = await confirmDialog(
     context,
     title: tr('End {0}?', [program.name]),
-    message: tr('{0} in your routines, and Up next goes back to your own. Your history doesn\'t change.', [days == 1 ? 'Its workout stays' : 'Its $days workouts stay']),
+    // Whole sentences, so Arabic has no English in the middle.
+    message: days == 1
+        ? tr('Its workout stays in your routines, and Up next goes back to your own. Your history doesn\'t change.')
+        : tr('Its {0} stay in your routines, and Up next goes back to your own. Your history doesn\'t change.',
+            [plural(days, 'workout')]),
     confirmLabel: tr('End program'),
   );
   if (!ok || !context.mounted) return false;
   try {
     await routines.endProgram(program.id);
-    showUndoSnack(messenger, '${program.name} ended.',
+    showUndoSnack(messenger, tr('{0} ended.', [program.name]),
         undo: () => routines.resumeProgram(program.id),
         failed: tr('Couldn\'t start {0} again. Try again.', [program.name]));
     return true;
@@ -199,7 +203,9 @@ Future<bool> confirmDeleteProgram(BuildContext context, Program program,
     showUndoSnack(
       m,
       withRoutines && count > 0
-          ? tr('Deleted {0} and {1}.', [program.name, count == 1 ? 'its routine' : 'its $count routines'])
+          ? count == 1
+              ? tr('Deleted {0} and its routine.', [program.name])
+              : tr('Deleted {0} and its {1}.', [program.name, plural(count, 'routine')])
           : tr('Deleted {0}. Its routines are in {1}.', [program.name, tr(RoutineSection.mineTitle)]),
       undo: () async {
         await routines.restore(removed);
@@ -261,7 +267,9 @@ class _DeleteProgramSheetState extends State<DeleteProgramSheet> {
                     title: Text(tr('Keep its routines in {0}', [tr(RoutineSection.mineTitle)])),
                     subtitle: Text(n == 0
                         ? tr('It has no routines left.')
-                        : tr('{0}, to start or edit like any other.', [n == 1 ? 'Its routine stays' : 'Its $n routines stay'])),
+                        : n == 1
+                        ? tr('Its routine stays, to start or edit like any other.')
+                        : tr('Its {0} stay, to start or edit like any other.', [plural(n, 'routine')])),
                   ),
                   RadioListTile<bool>.adaptive(
                     value: true,
