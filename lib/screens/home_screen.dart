@@ -417,12 +417,12 @@ class _WeeklyGoalBar extends StatelessWidget {
     final weekly = context.watch<GoalStore>().weekly;
     final days = context.select<TrainingProfile, int>((t) => t.daysPerWeek);
     final target = weekly == null ? days : weekly.targetValue.round().clamp(1, 14);
-    final label = '$done of ${plural(target, 'workout')}';
+    final label = tr('{0} of {1}', [done, plural(target, 'workout')]);
     final met = done >= target;
     return GlassPanel(
       padding: const EdgeInsets.all(AppSpacing.cardInset),
       child: Semantics(
-        label: tr('This week: {0}{1}', [label, met ? ', goal met' : '']),
+        label: met ? tr('This week: {0}, goal met', [label]) : tr('This week: {0}', [label]),
         excludeSemantics: true,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

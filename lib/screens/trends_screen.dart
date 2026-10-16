@@ -224,7 +224,7 @@ class TrendsData {
       ),
       byGroup: StatsService.volumeByMuscleGroup(history.allSets, library.byId,
           rules: rules, sessionDates: {for (final s in history.sessions) s.id: s.date}),
-      names: {for (final r in prs.records) r.exerciseId: library.find(r.exerciseId)?.displayName ?? 'Exercise'},
+      names: {for (final r in prs.records) r.exerciseId: library.find(r.exerciseId)?.displayName ?? tr('Exercise')},
       liftRecords: [for (final r in prs.records) if (hasE1rm(r)) r],
       history: history,
       exercises: library.byId,
@@ -292,7 +292,7 @@ class TrendsData {
   List<String> get trackedIds => [for (final r in liftRecords) r.exerciseId];
 
   /// [trackedIds]' names, for the lift picker.
-  Map<String, String> get liftNames => {for (final id in trackedIds) id: names[id] ?? 'Exercise'};
+  Map<String, String> get liftNames => {for (final id in trackedIds) id: names[id] ?? tr('Exercise')};
 
   bool get isEmpty => sessions.isEmpty;
 
@@ -409,7 +409,7 @@ class _Parts {
     final thisWeek = weeks.last;
     final title = _weeklyTitle;
     String spoken(WeeklyPoint w) =>
-        '${w == thisWeek ? 'this week so far' : weekLabel(w.weekStart)} ${_spokenValue(w)}';
+        '${w == thisWeek ? HardSetPeriod.thisWeek.spoken : weekLabel(w.weekStart)} ${_spokenValue(w)}';
     final bars = [
       for (final w in weeks)
         BarDatum(
@@ -573,8 +573,8 @@ class _Parts {
   /// 1RM to estimate.
   bool get _noWeightedLifts => !data.isEmpty && data.trackedIds.isEmpty;
 
-  static const _noWeightedText = 'The estimated 1RM charts lifts done with a weight. Your '
-      'bodyweight work\'s records are on each exercise\'s page.';
+  static String get _noWeightedText =>
+      tr('The estimated 1RM charts lifts done with a weight. Your bodyweight work\'s records are on each exercise\'s page.');
 
   _Card liftChart(BuildContext context) {
     if (_noWeightedLifts) {
@@ -1263,8 +1263,8 @@ class _HardSetsBody extends StatelessWidget {
     final mapLabel = [
       tr('Muscle map of hard sets, {0}', [_spoken]),
       if (full.isNotEmpty) tr('{0} or more: {1}', [formatNumber(band.low), full]),
-      if (some.isNotEmpty) 'fewer: $some',
-      if (none.isNotEmpty) 'none: $none',
+      if (some.isNotEmpty) tr('fewer: {0}', [some]),
+      if (none.isNotEmpty) tr('none: {0}', [none]),
     ].join('. ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1327,8 +1327,11 @@ class _HardSetsBody extends StatelessWidget {
           valueLabel: formatNumber,
           band: band,
           labelWidth: 96,
-          semanticsOf: (d) => '${d.label}: ${formatNumber(d.value)} '
-              '${d.value == 1 ? 'hard set' : 'hard sets'}, ${d.note!.toLowerCase()}',
+          // Hard sets can be fractions (a muscle an exercise also works
+          // counts half), so the count is written out rather than plural().
+          semanticsOf: (d) => d.value == 1
+              ? tr('{0}: 1 hard set, {1}', [d.label, d.note!.toLowerCase()])
+              : tr('{0}: {1} hard sets, {2}', [d.label, formatNumber(d.value), d.note!.toLowerCase()]),
         ),
         const SizedBox(height: AppSpacing.sm),
         toggle,
@@ -1429,7 +1432,7 @@ class _GoalCard extends StatelessWidget {
     );
     final isOneRm = goal.type == GoalType.targetOneRepMax;
     final title = isOneRm
-        ? '${library.find(goal.targetExerciseId ?? '')?.displayName ?? 'Exercise'} 1RM'
+        ? tr('{0} 1RM', [library.find(goal.targetExerciseId ?? '')?.displayName ?? tr('Exercise')])
         : tr('Workouts this week');
     final progressText = isOneRm
         ? '${unit.format(prog.current)} / ${unit.format(goal.targetValue)}'
@@ -1438,8 +1441,8 @@ class _GoalCard extends StatelessWidget {
     // percentage (a progress bar's value must be a number): "1 of 3
     // workouts, 33%".
     final spoken = isOneRm
-        ? '${unit.format(prog.current)} of ${unit.format(goal.targetValue)}'
-        : '${prog.current.toInt()} of ${plural(goal.targetValue.toInt(), 'workout')}';
+        ? tr('{0} of {1}', [unit.format(prog.current), unit.format(goal.targetValue)])
+        : tr('{0} of {1}', [prog.current.toInt(), plural(goal.targetValue.toInt(), 'workout')]);
 
     return GlassPanel(
       radius: AppRadii.md,
