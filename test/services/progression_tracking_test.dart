@@ -251,7 +251,7 @@ void main() {
       final item = _item(_assisted, rule: null, reps: 8, max: 12);
       final settings = ProgressionSettings.preset(ExperienceLevel.beginner);
       final s = ProgressionService.suggest(item: item, exercise: _assisted, history: const [], settings: settings, now: _now)!;
-      expect(s.reason, const ProgressionReason.calibrating(startKg: 10, reps: 12));
+      expect(s.reason, const ProgressionReason.calibrating(startKg: 10, reps: 8, repsMax: 12));
       SetEntry set(double kg, int reps) => SetEntry(
           id: 's', sessionId: 'now', exerciseId: _assisted.id, actualReps: reps, actualWeight: kg, setNumber: 1);
       double next(SetEntry s, Effort e) =>
@@ -346,7 +346,7 @@ void main() {
             history: const [],
             settings: ProgressionSettings.preset(ExperienceLevel.beginner),
             now: _now)!;
-        expect(first.reason, const ProgressionReason.firstTime(reps: 12, weighted: false),
+        expect(first.reason, const ProgressionReason.firstTime(reps: 8, repsMax: 12, weighted: false),
             reason: 'no calibration, no "pick a weight"');
       }
     });
@@ -398,7 +398,8 @@ void main() {
           history: const [],
           settings: ProgressionSettings.preset(ExperienceLevel.beginner),
           now: _now)!;
-      expect(first.reason, const ProgressionReason.firstTime(reps: 12, weighted: false));
+      expect(first.reason, const ProgressionReason.firstTime(reps: 10, weighted: false),
+          reason: 'its rows say 10, with no range: no made-up 12 (F231)');
       expect((first.weightKg, first.stepKg), (0, null), reason: 'no 10 kg machine start');
     });
 

@@ -118,7 +118,7 @@ void main() {
 
     await tester.tap(find.text('↑ 5 kg · Why?'));
     await tester.pumpAndSettle();
-    expect(find.text('Why 105 kg?'), findsOneWidget);
+    expect(find.text('Why 105 kg × 5?'), findsOneWidget);
     expect(find.byType(ExerciseDetailScreen), findsNothing, reason: 'Why? is its own sheet');
   });
 

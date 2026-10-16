@@ -545,7 +545,7 @@ void main() {
       );
       final e = c.exercises.single;
       expect(e.progression!.calibration, isNull);
-      expect(e.progression!.suggestion.reason, const ProgressionReason.firstTime(reps: 12, weighted: true));
+      expect(e.progression!.suggestion.reason, const ProgressionReason.firstTime(reps: 10, repsMax: 12, weighted: true));
       await log(c, e);
       await c.rateLastSet(e, 6);
       expect(rows(c, e).last, (10, 40.0));

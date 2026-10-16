@@ -269,7 +269,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text("First time? See how it's done"), findsOneWidget);
     // Calibration's whole instruction on a machine, on two lines.
-    expect(find.text('Pick a weight or pin\nyou can do 12 times.'), findsOneWidget);
+    expect(find.text('Pick a weight or pin\nfor 10–12 reps'), findsOneWidget);
     expect(rowsInView(tester), 3, reason: 'idle');
     await tester.tap(find.text('Log set 1'));
     await tester.pump();

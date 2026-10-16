@@ -519,5 +519,15 @@
   "Today {0} × {1} was hard and short of {2} reps, so next time starts a step easier: {3}.": "اليوم {0} × {1} كانت صعبة ولم تبلغ {2} تكرارات، لذا تبدأ المرة القادمة أسهل بخطوة: {3}.",
   "Your first workout found {0}: its last set, {1} × {2}, was hard and short of {3} reps, so you start a step easier.": "تمرينك الأول وجد {0}: آخر مجموعة، {1} × {2}، كانت صعبة ولم تبلغ {3} تكرارات، لذا تبدأ أسهل بخطوة.",
   "Rate each set as you go. Easy: the next set goes up {0}. Good: it stays. Hard: it stays, or comes down {1} if you fell short of {2} reps. Your last set is where next time starts, a step lighter if it was hard and short.": "قيّم كل مجموعة أثناء التمرين. سهل: المجموعة التالية تزيد {0}. جيد: تبقى. صعب: تبقى، أو تنقص {1} إن لم تبلغ {2} تكرارات. آخر مجموعة هي حيث تبدأ المرة القادمة، أخف بخطوة إن كانت صعبة ولم تبلغ التكرارات.",
-  "Rate each set as you go. Easy: the next set has {0} less help. Good: it stays. Hard: it stays, or gets {1} more help if you fell short of {2} reps. Your last set is where next time starts, with more help if it was hard and short.": "قيّم كل مجموعة أثناء التمرين. سهل: المجموعة التالية بمساعدة أقل بـ {0}. جيد: تبقى. صعب: تبقى، أو تزيد المساعدة {1} إن لم تبلغ {2} تكرارات. آخر مجموعة هي حيث تبدأ المرة القادمة، بمساعدة أكثر إن كانت صعبة ولم تبلغ التكرارات."
+  "Rate each set as you go. Easy: the next set has {0} less help. Good: it stays. Hard: it stays, or gets {1} more help if you fell short of {2} reps. Your last set is where next time starts, with more help if it was hard and short.": "قيّم كل مجموعة أثناء التمرين. سهل: المجموعة التالية بمساعدة أقل بـ {0}. جيد: تبقى. صعب: تبقى، أو تزيد المساعدة {1} إن لم تبلغ {2} تكرارات. آخر مجموعة هي حيث تبدأ المرة القادمة، بمساعدة أكثر إن كانت صعبة ولم تبلغ التكرارات.",
+  "{0}–{1} reps": "{0}–{1} من التكرارات",
+  "{0} to {1} reps": "من {0} إلى {1} من التكرارات",
+  "Aim for {0}": "استهدف {0}",
+  "Pick a weight for\n{0}, about 2 left.": "اختر وزنًا لـ\n{0}، مع بقاء حوالي 2.",
+  "Aim for {0}\nwith about 2 left.": "استهدف {0}\nمع بقاء حوالي 2.",
+  "Pin for {0}": "مسمار لـ {0}",
+  "Pick a weight or pin\nfor {0}": "اختر وزنًا أو مسمارًا\nلـ {0}",
+  "Pick a weight you could lift for {0} with about 2 left.": "اختر وزنًا تستطيع رفعه {0} مع بقاء حوالي 2.",
+  "Aim for {0}, stopping with about 2 left.": "استهدف {0}، وتوقف مع بقاء حوالي 2.",
+  "Pick a weight or pin for {0}.": "اختر وزنًا أو مسمارًا لـ {0}."
 }

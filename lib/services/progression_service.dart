@@ -223,14 +223,17 @@ sealed class ProgressionReason {
   const ProgressionReason();
 
   /// Never done, and not calibrating: "Pick a weight you could lift for
-  /// [reps] reps with about 2 left." [weighted] is false for bodyweight work.
-  const factory ProgressionReason.firstTime({required int reps, required bool weighted}) =
+  /// 8–12 reps with about 2 left." [weighted] is false for bodyweight work.
+  /// [reps] and [repsMax] are the item's own, as its rows show them ("8–12"
+  /// under REPS, `RoutineExercise.targetRepsLabel`; F231): [repsMax] only
+  /// with a range.
+  const factory ProgressionReason.firstTime({required int reps, int? repsMax, required bool weighted}) =
       FirstTimeReason;
 
   /// Never done, calibrating (§4.8): "Finding your weight. Start with
-  /// [startKg]." [reps] is the top of the range (a machine's "a weight or
-  /// pin you can do 12 times").
-  const factory ProgressionReason.calibrating({required double startKg, required int reps}) =
+  /// [startKg]." On a machine, a weight or pin "for 8–12 reps": [reps] and
+  /// [repsMax] as for [ProgressionReason.firstTime].
+  const factory ProgressionReason.calibrating({required double startKg, required int reps, int? repsMax}) =
       CalibratingReason;
 
   /// The first workout after calibrating: its last set is the baseline,
@@ -361,19 +364,21 @@ sealed class ProgressionReason {
 }
 
 final class FirstTimeReason extends ProgressionReason {
-  const FirstTimeReason({required this.reps, required this.weighted});
+  const FirstTimeReason({required this.reps, this.repsMax, required this.weighted});
   final int reps;
+  final int? repsMax;
   final bool weighted;
   @override
-  List<Object?> get _props => [reps, weighted];
+  List<Object?> get _props => [reps, repsMax, weighted];
 }
 
 final class CalibratingReason extends ProgressionReason {
-  const CalibratingReason({required this.startKg, required this.reps});
+  const CalibratingReason({required this.startKg, required this.reps, this.repsMax});
   final double startKg;
   final int reps;
+  final int? repsMax;
   @override
-  List<Object?> get _props => [startKg, reps];
+  List<Object?> get _props => [startKg, reps, repsMax];
 }
 
 final class CalibratedReason extends ProgressionReason {
@@ -1170,7 +1175,8 @@ class _Evaluation {
   /// or one added at Intermediate: "empty, hint 0") at the equipment's
   /// start weight, as a Beginner's new item would (§4.4).
   ProgressionSuggestion _start() {
-    final top = topReps(rule);
+    // The reps its rows show, not R: one number on the card (F231).
+    final repsMax = item.hasRange ? item.targetRepsMax : null;
     // Bodyweight work is weighted only with a weight planned on it: an own
     // step alone doesn't make a dip a weighted one.
     final weighted =
@@ -1182,8 +1188,8 @@ class _Evaluation {
       calibrates ? startKg : item.targetWeight,
       _atReps,
       calibrates
-          ? CalibratingReason(startKg: startKg, reps: top)
-          : FirstTimeReason(reps: top, weighted: weighted),
+          ? CalibratingReason(startKg: startKg, reps: reps, repsMax: repsMax)
+          : FirstTimeReason(reps: reps, repsMax: repsMax, weighted: weighted),
       weighted: weighted,
     );
   }

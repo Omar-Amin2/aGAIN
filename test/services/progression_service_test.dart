@@ -279,15 +279,15 @@ void main() {
   });
 
   group('no history', () {
-    test('a Beginner calibrates at the routine weight; others pick a weight for R reps', () {
+    test('a Beginner calibrates at the routine weight; others pick a weight for the reps its rows show (F231)', () {
       final item = _item(_legPress, rule: ProgressionRule.doubleProgression, reps: 8, max: 12, kg: 40);
       final b = _suggest(item, _legPress, const [], level: ExperienceLevel.beginner)!;
       expect([b.action, b.weightKg, b.reps, b.fromKg], [ProgressionAction.start, 40, [8, 8, 8], null]);
-      expect(b.reason, const ProgressionReason.calibrating(startKg: 40, reps: 12));
+      expect(b.reason, const ProgressionReason.calibrating(startKg: 40, reps: 8, repsMax: 12));
       expect(b.stepKg, 5);
       final i = _suggest(item.copyWith(targetWeight: 0), _legPress, const [])!;
       expect((i.action, i.weightKg), (ProgressionAction.start, 0));
-      expect(i.reason, const ProgressionReason.firstTime(reps: 12, weighted: true));
+      expect(i.reason, const ProgressionReason.firstTime(reps: 8, repsMax: 12, weighted: true));
       expect(i.deltaKg, 0);
     });
 
@@ -296,13 +296,13 @@ void main() {
       final rpe = _suggest(item, _legPress, const [],
           settings: const ProgressionSettings(
               level: ExperienceLevel.beginner, autoApply: true, effortScale: EffortScale.rpe))!;
-      expect(rpe.reason, const ProgressionReason.firstTime(reps: 12, weighted: true));
+      expect(rpe.reason, const ProgressionReason.firstTime(reps: 8, repsMax: 12, weighted: true));
       final noAuto = _suggest(item, _legPress, const [],
           settings: const ProgressionSettings(level: ExperienceLevel.beginner, effortScale: EffortScale.simple))!;
       expect(noAuto.reason, isA<FirstTimeReason>());
       final pushUps = _suggest(_item(_inclinePushUp, rule: ProgressionRule.doubleProgression, reps: 6, max: 15),
           _inclinePushUp, const [], level: ExperienceLevel.beginner)!;
-      expect(pushUps.reason, const ProgressionReason.firstTime(reps: 15, weighted: false));
+      expect(pushUps.reason, const ProgressionReason.firstTime(reps: 6, repsMax: 15, weighted: false));
       expect(pushUps.stepKg, isNull);
     });
 
@@ -312,15 +312,15 @@ void main() {
       final bench = _item(_bench, rule: ProgressionRule.doubleProgression, sets: 4, reps: 6, max: 10);
       final b = _suggest(bench, _bench, const [], level: ExperienceLevel.beginner)!;
       expect([b.action, b.weightKg, b.reps], [ProgressionAction.start, 20, [6, 6, 6, 6]]);
-      expect(b.reason, const ProgressionReason.calibrating(startKg: 20, reps: 10));
+      expect(b.reason, const ProgressionReason.calibrating(startKg: 20, reps: 6, repsMax: 10));
       final press = _suggest(_item(_legPress, rule: ProgressionRule.doubleProgression, reps: 8, max: 12),
           _legPress, const [], level: ExperienceLevel.beginner)!;
-      expect(press.reason, const ProgressionReason.calibrating(startKg: 10, reps: 12));
+      expect(press.reason, const ProgressionReason.calibrating(startKg: 10, reps: 8, repsMax: 12));
       final lb = _suggest(bench, _bench, const [], level: ExperienceLevel.beginner, unit: WeightUnit.lb)!;
       expect(_in(lb, WeightUnit.lb), closeTo(45, 1e-6), reason: 'the 45 lb bar');
       // An Intermediate picks their own: the hint, at 0.
       final i = _suggest(bench, _bench, const [])!;
-      expect((i.weightKg, i.reason), (0, const ProgressionReason.firstTime(reps: 10, weighted: true)));
+      expect((i.weightKg, i.reason), (0, const ProgressionReason.firstTime(reps: 6, repsMax: 10, weighted: true)));
     });
 
     test("the first workout after calibrating holds at its last set's weight", () {

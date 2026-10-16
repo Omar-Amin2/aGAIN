@@ -295,7 +295,7 @@ void main() {
     test('Easy adds a step, Good holds, Hard holds unless the set fell short of r', () {
       final item = _item(_legPress);
       var plan = _planFor(item, const []);
-      expect(plan.suggestion.reason, const ProgressionReason.calibrating(startKg: 40, reps: 12));
+      expect(plan.suggestion.reason, const ProgressionReason.calibrating(startKg: 40, reps: 8, repsMax: 12));
       expect(plan.calibrating, isTrue);
       expect(_drafts(plan, item, const []).first, (8, 40.0, PrefillSource.suggested),
           reason: 'the routine weight until a rating');

@@ -208,12 +208,12 @@ void main() {
     });
 
     group('calibration (§4.8): a first workout finds its weight', () {
-      testWidgets('a machine: "Pick a weight or pin you can do 12 times."; Easy moves the next sets up',
+      testWidgets('a machine: "Pick a weight or pin for 10–12 reps.", the reps its rows show; Easy moves the next sets up',
           (tester) async {
         final s = await pumpSession(tester, size: _wider, prefs: _beginner, items: const [_legPress]);
         final c = s.controller;
         final e = c.exercises.single;
-        expect(find.text('Pick a weight or pin you can do 12 times.'), findsOneWidget);
+        expect(find.text('Pick a weight or pin for 10–12 reps.'), findsOneWidget);
         expect(_rows(c, e), [(10, 40.0), (10, 40.0), (10, 40.0)]);
 
         await tester.tap(find.text('Log set 1'));
@@ -264,7 +264,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Finding your weight'), findsOneWidget, reason: "the sheet's title");
         expect(find.text('Finding your weight. Next set: 47.5 kg.'), findsNWidgets(2), reason: 'the card and the sheet');
-        expect(find.text('Pick a weight or pin you can do 12 times.'), findsNothing);
+        expect(find.text('Pick a weight or pin for 10–12 reps.'), findsNothing);
         await tester.tap(find.text('Got it'));
         await tester.pumpAndSettle();
         s.rest.skip();
@@ -475,7 +475,7 @@ void main() {
       });
       await tester.tap(find.text('Try 105 kg × 5 (+5)'));
       await tester.pumpAndSettle();
-      expect(find.text('Why 105 kg?'), findsOneWidget);
+      expect(find.text('Why 105 kg × 5?'), findsOneWidget);
       expect(find.text('Last time 3 × 5 at 100 kg: every rep. Next is 105 kg.'), findsOneWidget);
       expect(find.text('Last 2 workouts'), findsOneWidget);
       expect(find.text('100 kg × 5, 5, 5'), findsOneWidget);
@@ -492,9 +492,9 @@ void main() {
       expect(_rows(s.controller, e), [(5, 105.0), (5, 105.0), (5, 105.0)]);
     });
 
-    testWidgets('never done: "Pick a weight you could lift for 12 reps with about 2 left."', (tester) async {
+    testWidgets('never done: "Pick a weight you could lift for 10–12 reps with about 2 left."', (tester) async {
       await pumpSession(tester, size: _wider, items: const [_legPress]);
-      const hint = 'Pick a weight you could lift for 12 reps with about 2 left.';
+      const hint = 'Pick a weight you could lift for 10–12 reps with about 2 left.';
       expect(find.text(hint), findsOneWidget);
       expect(find.text('Use'), findsNothing);
       expect(find.text('Undo'), findsNothing);
@@ -507,16 +507,16 @@ void main() {
     testWidgets('on a 360 dp phone the hint keeps its reps and "about 2 left", on two lines; Why? has it all',
         (tester) async {
       await pumpSession(tester, size: const Size(360, 740), items: const [_legPress]);
-      expect(find.text('Pick a weight for\n12 reps, about 2 left.'), findsOneWidget);
+      expect(find.text('Pick a weight for\n10–12, about 2 left.'), findsOneWidget);
       // The range the routine aims in: under each set's reps (the target
       // line has the hint in its place), and said with them.
       expect(find.text('3 × 10–12 · 40 kg'), findsNothing);
       expect(find.text('10–12'), findsNWidgets(3));
       expect(tester.getSemantics(find.bySemanticsLabel('Set 1 reps')),
           isSemantics(label: 'Set 1 reps', value: '10 reps, range 10 to 12', isButton: true));
-      await tester.tap(find.text('Pick a weight for\n12 reps, about 2 left.'));
+      await tester.tap(find.text('Pick a weight for\n10–12, about 2 left.'));
       await tester.pumpAndSettle();
-      expect(find.text('Pick a weight you could lift for 12 reps with about 2 left.'), findsOneWidget);
+      expect(find.text('Pick a weight you could lift for 10–12 reps with about 2 left.'), findsOneWidget);
     });
 
     testWidgets('a level changed mid-workout keeps the plans the workout opened with', (tester) async {
@@ -617,7 +617,7 @@ void main() {
       expect(_rows(c, hack), [(10, 10.0), (10, 10.0)],
           reason: "the two sets left, the item's reps at a machine's start weight");
       expect(hack.progression?.calibrating, isTrue, reason: 'a first time on it: finding its weight');
-      expect(find.text('Pick a weight or pin you can do 12 times.'), findsOneWidget);
+      expect(find.text('Pick a weight or pin for 10–12 reps.'), findsOneWidget);
 
       for (var n = 1; n <= 2; n++) {
         await tester.tap(find.text('Log set $n'));

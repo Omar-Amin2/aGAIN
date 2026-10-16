@@ -121,14 +121,20 @@ class SuggestionCopy {
       if (calibration != null && reason is CalibratingReason) {
         return _calibration(state, reason, exercise: exercise, unit: unit);
       }
-      final top = reason is FirstTimeReason ? reason.reps : s.reps.first;
+      // The reps its rows show ("8–12" under REPS), in every form (F231).
+      final (reps, repsMax) = reason is FirstTimeReason ? (reason.reps, reason.repsMax) : (s.reps.first, null);
+      final aim = _repsAim(reps, repsMax);
       final weighted = reason is FirstTimeReason ? reason.weighted : true;
       final sentence = progressionReasonText(reason, unit);
       return SuggestionCopy(
         text: sentence,
-        short: weighted ? tr('Pick a weight') : tr('Aim for {0} reps', [top]),
-        stacked: weighted ? tr('Pick a weight for\n{0} reps, about 2 left.', [top]) : tr('Aim for {0} reps\nwith about 2 left.', [top]),
-        spoken: sentence,
+        short: weighted ? tr('Pick a weight') : tr('Aim for {0}', [aim]),
+        // A range alone ("10–12, about 2 left"), as REPS shows it under:
+        // "10–12 reps" would leave a 360 dp phone's line no room for it.
+        stacked: weighted
+            ? tr('Pick a weight for\n{0}, about 2 left.', [_repsAim(reps, repsMax, bare: true)])
+            : tr('Aim for {0}\nwith about 2 left.', [aim]),
+        spoken: progressionReasonText(reason, unit, spoken: true),
         icon: Icons.lightbulb_outline_rounded,
       );
     }
@@ -202,13 +208,12 @@ class SuggestionCopy {
     final machine = _onMachine(exercise);
     final text = progressionReasonText(reason, unit, machine: machine);
     final start = unit.format(reason.startKg);
+    final aim = _repsAim(reason.reps, reason.repsMax);
     return SuggestionCopy(
       text: text,
-      short: machine ? tr('Pick a pin for {0}', [reason.reps]) : tr('Start with {0}', [start]),
-      stacked: machine
-          ? tr('Pick a weight or pin\nyou can do {0} times.', [reason.reps])
-          : tr('Finding your weight\nStart with {0}', [start]),
-      spoken: text,
+      short: machine ? tr('Pin for {0}', [aim]) : tr('Start with {0}', [start]),
+      stacked: machine ? tr('Pick a weight or pin\nfor {0}', [aim]) : tr('Finding your weight\nStart with {0}', [start]),
+      spoken: progressionReasonText(reason, unit, machine: machine, spoken: true),
       icon: icon,
     );
   }
@@ -219,6 +224,17 @@ const _eps = 1e-6;
 
 /// "Pick a weight or pin": stacks and cables are set by a pin.
 bool _onMachine(Exercise e) => e.equipmentType == 'Machine' || e.equipmentType == 'Cable';
+
+/// The reps a first time aims for, as its rows show them (F231): "8–12
+/// reps" with a range ([RoutineExercise.targetRepsLabel]), else "8 reps";
+/// [spoken], "8 to 12 reps"; [bare], the range alone ("8–12").
+String _repsAim(int reps, int? max, {bool spoken = false, bool bare = false}) => max == null
+    ? plural(reps, 'rep')
+    : spoken
+        ? tr('{0} to {1} reps', [reps, max])
+        : bare
+            ? '$reps–$max'
+            : tr('{0}–{1} reps', [reps, max]);
 
 /// Whether [s] adds reps or a set rather than weight.
 bool _addsWork(ProgressionSuggestion s) =>
@@ -325,6 +341,7 @@ String suggestionSpokenChange(ProgressionSuggestion s, WeightUnit unit) => _spok
 /// [today] (the summary's "Next time", read right after the workout) the
 /// workout it read is "Today", not "Last time". [assisted] words the
 /// weights as help (`ProgressionSuggestion.assisted`): a deload adds it.
+/// [spoken] reads a first time's rep range for a screen reader.
 String progressionReasonText(
   ProgressionReason reason,
   WeightUnit unit, {
@@ -332,6 +349,7 @@ String progressionReasonText(
   bool machine = false,
   bool today = false,
   bool assisted = false,
+  bool spoken = false,
 }) {
   final last = today ? tr('Today') : tr('Last time');
   String kg(double v) => assisted ? tr('{0} of help', [unit.format(v)]) : unit.format(v);
@@ -339,11 +357,11 @@ String progressionReasonText(
   // "Same weight, 60 kg, to …", or "The same again, to …" in reps mode.
   String same(double w, String why) => w > _eps ? tr('Same weight, {0}, {1}', [kg(w), why]) : tr('The same again, {0}', [why]);
   return switch (reason) {
-    FirstTimeReason(:final reps, :final weighted) => weighted
-        ? tr('Pick a weight you could lift for {0} reps with about 2 left.', [reps])
-        : tr('Aim for {0} reps, stopping with about 2 left.', [reps]),
-    CalibratingReason(:final startKg, :final reps) => machine
-        ? tr('Pick a weight or pin you can do {0} times.', [reps])
+    FirstTimeReason(:final reps, :final repsMax, :final weighted) => weighted
+        ? tr('Pick a weight you could lift for {0} with about 2 left.', [_repsAim(reps, repsMax, spoken: spoken)])
+        : tr('Aim for {0}, stopping with about 2 left.', [_repsAim(reps, repsMax, spoken: spoken)]),
+    CalibratingReason(:final startKg, :final reps, :final repsMax) => machine
+        ? tr('Pick a weight or pin for {0}.', [_repsAim(reps, repsMax, spoken: spoken)])
         : tr('Finding your weight. Start with {0}.', [kg(startKg)]),
     CalibratedReason(:final weightKg, :final fromKg?, :final reps?, :final targetReps?) => today
         ? tr('Today {0} × {1} was hard and short of {2} reps, so next time starts a step easier: {3}.',
@@ -617,14 +635,16 @@ Future<void> showSuggestionSheet(
   final plan = state.plan;
   final calibrating = plan.calibration != null;
   final start = s.action == ProgressionAction.start;
-  final weighted = _weighted(s);
+  final planText = _tryText(s, unit).plan;
   final String title;
   if (calibrating) {
     title = tr('Finding your weight');
   } else if (start) {
     title = tr('Your first time');
   } else {
-    title = tr('Why {0}?', [weighted ? unit.format(s.weightKg) : '${s.sets} × ${repsText(s.reps)}']);
+    // The plan, as the chip and Use name it: an add-reps week changes the
+    // reps, not the weight (F237).
+    title = tr('Why {0}?', [planText]);
   }
   // Calibration's line as the card has it now ("Next set: 45 kg"), not
   // the start weight it began with (F229).
@@ -672,7 +692,7 @@ Future<void> showSuggestionSheet(
             if (cap != null) ...[const SizedBox(height: AppSpacing.xs), Text(cap, style: body)],
             const SizedBox(height: AppSpacing.lg),
             if (action == SuggestionAction.use) ...[
-              PrimaryButton(label: tr('Use {0}', [_tryText(s, unit).plan]), onPressed: () => act(onUse)),
+              PrimaryButton(label: tr('Use {0}', [planText]), onPressed: () => act(onUse)),
               const SizedBox(height: AppSpacing.sm),
               GlassButton(label: tr('Not today'), expand: true, onPressed: () => Navigator.pop(ctx)),
             ] else if (action == SuggestionAction.undo) ...[

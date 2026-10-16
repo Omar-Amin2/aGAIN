@@ -136,14 +136,19 @@ void main() {
           'Last time was 2 of 3 sets. The same again, to finish all 3.');
     });
 
-    test('never done, not calibrating: "Pick a weight you could lift for R reps with about 2 left."', () {
+    test('never done, not calibrating: the reps its rows show, "8–12" (F231)', () {
       final press = _item(_legPress, rule: ProgressionRule.doubleProgression, reps: 10, max: 12, kg: 40);
       final copy = _copy(_plan(_legPress, press, const [], level: ExperienceLevel.intermediate), _legPress);
       expect((copy.text, copy.short, copy.actionLabel),
-          ('Pick a weight you could lift for 12 reps with about 2 left.', 'Pick a weight', null));
+          ('Pick a weight you could lift for 10–12 reps with about 2 left.', 'Pick a weight', null));
+      expect(copy.spoken, 'Pick a weight you could lift for 10 to 12 reps with about 2 left.');
       final pushUps = _item(_pushUps, rule: ProgressionRule.doubleProgression, reps: 8, max: 15, kg: 0);
-      expect(_copy(_plan(_pushUps, pushUps, const []), _pushUps).text,
-          'Aim for 15 reps, stopping with about 2 left.');
+      final aim = _copy(_plan(_pushUps, pushUps, const []), _pushUps);
+      expect((aim.text, aim.short), ('Aim for 8–15 reps, stopping with about 2 left.', 'Aim for 8–15 reps'));
+      // No range: the one number, never a made-up top.
+      final single = _item(_legPress, rule: ProgressionRule.doubleProgression, reps: 10, kg: 40);
+      expect(_copy(_plan(_legPress, single, const [], level: ExperienceLevel.intermediate), _legPress).text,
+          'Pick a weight you could lift for 10 reps with about 2 left.');
     });
   });
 
@@ -165,9 +170,9 @@ void main() {
       expect((moreReps.stacked, moreReps.compact), (null, 'Try 40 kg × 11'), reason: 'more reps show in the reps');
       expect(_copy(_plan(_squat, item, hit), _squat).compact, isNull, reason: 'only a suggestion to try has one');
       expect(_copy(_plan(_legPress, press, const [], level: ExperienceLevel.intermediate), _legPress).stacked,
-          'Pick a weight for\n12 reps, about 2 left.');
+          'Pick a weight for\n10–12, about 2 left.');
       final pushUps = _item(_pushUps, rule: ProgressionRule.doubleProgression, reps: 8, max: 15, kg: 0);
-      expect(_copy(_plan(_pushUps, pushUps, const []), _pushUps).stacked, 'Aim for 15 reps\nwith about 2 left.');
+      expect(_copy(_plan(_pushUps, pushUps, const []), _pushUps).stacked, 'Aim for 8–15 reps\nwith about 2 left.');
     });
 
     test("calibration's lines", () {
@@ -184,7 +189,7 @@ void main() {
     testWidgets('widthOf: the longer line; none for two lines taller than the 48 dp line (large text)',
         (tester) async {
       final copy = _copy(_plan(_legPress, press, const [], level: ExperienceLevel.intermediate), _legPress);
-      expect(copy.stacked, 'Pick a weight for\n12 reps, about 2 left.');
+      expect(copy.stacked, 'Pick a weight for\n10–12, about 2 left.');
       final tryIt = _copy(_plan(_squat, item, hit, level: ExperienceLevel.intermediate), _squat);
       late double? stacked, plain, big, compact, tryPlain, tryStacked;
       await tester.pumpWidget(MaterialApp(
@@ -231,10 +236,11 @@ void main() {
       ));
       final machine = _copy(_plan(_legPress, press, const []), _legPress);
       expect((machine.text, machine.stacked, machine.short), (
-        'Pick a weight or pin you can do 12 times.',
-        'Pick a weight or pin\nyou can do 12 times.',
-        'Pick a pin for 12',
-      ), reason: 'no form leaves out the start weight, or the pin');
+        'Pick a weight or pin for 10–12 reps.',
+        'Pick a weight or pin\nfor 10–12 reps',
+        'Pin for 10–12 reps',
+      ), reason: 'no form leaves out the start weight, or the pin; the reps are the rows\' (F231)');
+      expect(machine.spoken, 'Pick a weight or pin for 10 to 12 reps.');
     });
 
     test('after a rating, an edit, and with every set done', () {
