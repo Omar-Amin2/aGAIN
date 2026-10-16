@@ -8,10 +8,13 @@ import '../../data/starter_programs.dart';
 import '../../models/exercise.dart';
 import '../../models/experience_level.dart';
 import '../../models/goal.dart';
+import '../../models/routine.dart';
 import '../../services/demo_service.dart';
+import '../../services/next_workout.dart';
 import '../../services/program_installer.dart';
 import '../../services/rest_permission_flow.dart';
 import '../../state/goal_store.dart';
+import '../../state/history_store.dart';
 import '../../state/library_store.dart';
 import '../../state/nutrition_profile.dart';
 import '../../state/routine_store.dart';
@@ -45,6 +48,10 @@ import '../../l10n/l10n.dart';
 ///   a fresh question 1.
 /// - Experienced lifters run their own plan: an empty workout, their own
 ///   routine, or a program they pick.
+/// - A lifter who brought routines of their own (the Strong / Hevy import,
+///   from Welcome or this page), at any level, sees those first, with the
+///   same two choices for the one Up next would start; the plan the
+///   answers recommend waits behind "Browse starter plans".
 ///
 /// Start installs the program (in one transaction: if it fails nothing
 /// changes, and a snackbar says so), adds a weekly goal of the days
@@ -108,6 +115,8 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
         : training.daysPerWeek;
     _equipment = EquipmentAccess.fromName(answers[OnboardingKeys.equipment]) ?? training.equipment;
     _program = _asked ? StarterPrograms.recommend(_level, _days, _equipment).first : null;
+    // Their own routines come first: a starter plan would take Up next.
+    if (_ownRoutines(context.read<RoutineStore>()).isNotEmpty) _program = null;
     _buzz = settings.restAlerts;
     _unit = settings.unit;
     if (!settings.unitChosen) {
@@ -144,6 +153,13 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
         });
     _downloading = download;
   }
+
+  /// The lifter's own routines that can start (no program's, with
+  /// exercises), in their order.
+  static List<Routine> _ownRoutines(RoutineStore store) => [
+    for (final r in store.routines)
+      if (r.programId == null && store.itemsFor(r.id).isNotEmpty) r,
+  ];
 
   List<Exercise> _exercisesOf(ProgramTemplate program) {
     final library = context.read<LibraryStore>();
@@ -261,17 +277,22 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
     if (now && navContext.mounted) unawaited(startWorkout(navContext, routine: installed.first));
   }
 
-  /// Advanced without a program: finishes onboarding, then [then] on the
-  /// tabs. The OS prompt waits for the first workout, so nothing stands
-  /// between "Start freeform workout" and the workout (roadmap §4.5: 3 taps);
-  /// there is no plan whose first rest it has to come before.
-  Future<void> _ownWay(void Function(BuildContext navContext) then) async {
+  /// Without a program (an Advanced lifter's own log, or the lifter's own
+  /// routines): finishes onboarding, with the weekly goal of the days
+  /// answered (Q2 says so; not for Advanced, and not with [goal] off), then
+  /// [then] on the tabs. The OS prompt waits for the first workout, so
+  /// nothing stands between "Start freeform workout" and the workout
+  /// (roadmap §4.5: 3 taps); there is no plan whose first rest it has to
+  /// come before.
+  Future<void> _ownWay(void Function(BuildContext navContext) then, {bool goal = true}) async {
     if (_busy) return;
     setState(() => _busy = true);
     final nav = Navigator.of(context);
     final navContext = nav.context;
     final training = context.read<TrainingProfile>();
     await _saveAnswers();
+    if (!mounted) return;
+    if (goal && _asked) await _addWeeklyGoal();
     if (!mounted) return;
     await _settleAlerts(ask: false);
     await training.completeOnboarding(level: _level);
@@ -282,7 +303,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
   /// Skip, here: no program, goal or prompt, but what the page shows is
   /// kept, as on the questions: the level, the days and equipment, the
   /// unit and the alert switch. Nothing follows it on the tabs.
-  Future<void> _skip() => _ownWay((_) {});
+  Future<void> _skip() => _ownWay((_) {}, goal: false);
 
   /// The last, optional step (owner, 13 Oct): daily calorie and macro
   /// targets, offered once. Skip, Back and Continue all go on. Only on
@@ -310,6 +331,19 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
     final p = context.palette;
     final program = _program;
     final days = program == null ? const <PlannedDay>[] : _plan(program);
+    // Watched: an Import from this page brings them while it is open.
+    final own = _ownRoutines(context.watch<RoutineStore>());
+    final sessions = context.watch<HistoryStore>().sessions;
+    // The one Home's Up next would start (after an import, the day after
+    // the last one done), not merely the first.
+    final next = own.isEmpty
+        ? null
+        : NextWorkout.resolve(
+            routines: own,
+            withExercises: {for (final r in own) r.id},
+            sessions: sessions,
+            now: DateTime.now(),
+          )?.routine;
     return OnboardingFrame(
       step: kOnboardingSteps - 1,
       // Not mid-install: a program would be left on a lifter who skipped.
@@ -319,18 +353,28 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
         Semantics(
           header: true,
           child: Text(
-            program == null ? tr('Your log, your way') : tr('Your plan'),
+            program != null
+                ? tr('Your plan')
+                : next != null
+                ? tr('Your routines')
+                : tr('Your log, your way'),
             style: AppType.title(30, color: p.textPrimary),
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
         Text(
-          program == null
-              ? tr('You run your own program. Log a workout now, build your routine, or pick one of ours to follow.')
-              : tr('Picked for your answers. Every workout is ready to log: tap a set when it\'s done.'),
+          program != null
+              ? tr('Picked for your answers. Every workout is ready to log: tap a set when it\'s done.')
+              : next != null
+              ? tr('Up next follows your own routines. Start the next one now, or at the gym.')
+              : tr('You run your own program. Log a workout now, build your routine, or pick one of ours to follow.'),
           style: context.secondaryText,
         ),
         const SizedBox(height: AppSpacing.lg),
+        if (program == null && next != null) ...[
+          _RoutinesPanel(routines: own),
+          const SizedBox(height: AppSpacing.md),
+        ],
         if (program != null)
           _ProgramCard(
             program: program,
@@ -373,12 +417,17 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
           _DownloadingLine(frames: _downloadFrames),
         ],
         const SizedBox(height: AppSpacing.xl),
-        if (program != null) ..._programActions(program, days) else ..._ownActions(),
+        if (program != null)
+          ..._programActions(program, days, ownRoutines: own.isNotEmpty)
+        else if (next != null)
+          ..._routineActions(next)
+        else
+          ..._ownActions(),
       ],
     );
   }
 
-  List<Widget> _programActions(ProgramTemplate program, List<PlannedDay> days) {
+  List<Widget> _programActions(ProgramTemplate program, List<PlannedDay> days, {required bool ownRoutines}) {
     final first = days.isEmpty ? null : tr(days.first.name);
     return [
       // Equal weight: starting now and starting later are both a fine
@@ -404,11 +453,16 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
         spacing: AppSpacing.lg,
         children: [
           AdaptiveTextButton(label: tr('Other plans'), onPressed: _busy ? null : _pickProgram),
+          if (ownRoutines)
+            AdaptiveTextButton(
+              label: tr('Back to my routines'),
+              onPressed: _busy ? null : () => setState(() => _program = null),
+            ),
           AdaptiveTextButton(
-            label: _asked ? tr('Change answers') : tr('Back to my own log'),
+            label: _asked || ownRoutines ? tr('Change answers') : tr('Back to my own log'),
             onPressed: _busy
                 ? null
-                : _asked
+                : _asked || ownRoutines
                 ? () => restartOnboarding(context)
                 : () => setState(() => _program = null),
           ),
@@ -417,6 +471,45 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
       ),
     ];
   }
+
+  /// The lifter's own routines: [next] now or at the gym (no program, so
+  /// Up next stays theirs), and the rest behind links.
+  List<Widget> _routineActions(Routine next) => [
+    // Equal weight, as a plan's two.
+    GlassButton(
+      label: tr('Start {0}', [next.name]),
+      icon: Icons.play_arrow_rounded,
+      expand: true,
+      height: 54,
+      onPressed: _busy ? null : () => _ownWay((nav) => unawaited(startWorkout(nav, routine: next))),
+    ),
+    const SizedBox(height: AppSpacing.md),
+    GlassButton(
+      label: tr('I\'ll start at the gym'),
+      icon: Icons.event_available_rounded,
+      expand: true,
+      height: 54,
+      onPressed: _busy ? null : () => _ownWay((_) {}),
+    ),
+    const SizedBox(height: AppSpacing.md),
+    Wrap(
+      alignment: WrapAlignment.center,
+      spacing: AppSpacing.lg,
+      children: [
+        AdaptiveTextButton(label: tr(kBrowseStarterPlansLabel), onPressed: _busy ? null : _pickProgram),
+        if (!_asked)
+          AdaptiveTextButton(
+            label: tr(kStartFreeformLabel),
+            onPressed: _busy ? null : () => _ownWay((nav) => unawaited(startWorkout(nav))),
+          ),
+        AdaptiveTextButton(
+          label: tr('Change answers'),
+          onPressed: _busy ? null : () => restartOnboarding(context),
+        ),
+        AdaptiveTextButton(label: tr(kRestorePrompt), onPressed: _busy ? null : _restore),
+      ],
+    ),
+  ];
 
   List<Widget> _ownActions() => [
     PrimaryButton(
@@ -459,6 +552,43 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
       ],
     ),
   ];
+}
+
+/// The lifter's own routines, by name: three, then how many more. Their
+/// names are theirs, so not translated.
+class _RoutinesPanel extends StatelessWidget {
+  const _RoutinesPanel({required this.routines});
+
+  final List<Routine> routines;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final more = routines.length - 3;
+    return GlassPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final r in routines.take(3))
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+              child: Row(
+                children: [
+                  ExcludeSemantics(child: Icon(Icons.fitness_center_rounded, size: 18, color: p.accentText)),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(child: Text(r.name, style: const TextStyle(fontWeight: FontWeight.w600))),
+                ],
+              ),
+            ),
+          if (more > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.xs),
+              child: Text(tr('+{0} more', [more]), style: context.secondaryText),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 /// The program at a glance: name, workouts and time, its first workout

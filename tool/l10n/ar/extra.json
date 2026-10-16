@@ -518,5 +518,10 @@
   "Set up": "إعداد",
   "Last step, optional": "الخطوة الأخيرة، اختيارية",
   "Skip for now": "تخطَّ الآن",
-  "You're on {0}. Change it any time in Settings › Training.": "أنت على مستوى {0}. غيّره متى شئت من الإعدادات › التدريب."
+  "You're on {0}. Change it any time in Settings › Training.": "أنت على مستوى {0}. غيّره متى شئت من الإعدادات › التدريب.",
+  "Your routines": "روتيناتك",
+  "Up next follows your own routines. Start the next one now, or at the gym.": "\"التالي\" يتبع روتيناتك. ابدأ التالي منها الآن، أو في الجيم.",
+  "+{0} more": "+{0} أخرى",
+  "Back to my routines": "العودة إلى روتيناتي",
+  "{0} imported. Next: a few questions to set up the app.": "استُورد {0}. التالي: بضعة أسئلة لإعداد التطبيق."
 }

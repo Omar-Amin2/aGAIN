@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../config/app_info.dart';
+import '../state/history_store.dart';
 import '../theme/app_palette.dart';
 import '../theme/app_theme.dart';
 import '../widgets/barbell.dart';
@@ -15,7 +17,9 @@ import '../l10n/l10n.dart';
 /// questions and a plan (`screens/onboarding/`), and Skip on any of them
 /// goes straight to the app. "Coming from Strong or Hevy?" opens the import
 /// first, and "Restore from a backup" the backup screen (P7): a restore
-/// finishes onboarding, so the app opens on the tabs after it.
+/// finishes onboarding, so the app opens on the tabs after it. Back from an
+/// import, a line above "Start training" says what came in and what is
+/// next.
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
 
@@ -23,6 +27,9 @@ class WelcomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final t = Theme.of(context).textTheme;
+    // Counted from History, so an Undo in the import takes it back.
+    final imported = context.select<HistoryStore, int>(
+        (h) => h.sessions.where((s) => s.isImported && !s.isDeleted).length);
     return GlassScaffold(
       body: LayoutBuilder(
         builder: (context, c) => SingleChildScrollView(
@@ -61,6 +68,17 @@ class WelcomeScreen extends StatelessWidget {
                   ),
                   const Spacer(),
                   const SizedBox(height: AppSpacing.xl),
+                  if (imported > 0) ...[
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        tr('{0} imported. Next: a few questions to set up the app.', [plural(imported, 'workout')]),
+                        textAlign: TextAlign.center,
+                        style: t.bodyMedium?.copyWith(color: p.accentText, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
                   PrimaryButton(
                     label: tr('Start training'),
                     // The questions open over this screen; once they are
