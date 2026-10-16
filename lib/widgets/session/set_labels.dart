@@ -21,7 +21,7 @@ String setName(SessionExercise item, int setNumber) => item.nameOf(setNumber);
 /// a warm-up keeps its place among the warm-ups ("warm-up 2"), so the rows
 /// of a ramp read apart.
 String spokenSetName(SessionExercise item, int setNumber) => item.typeOf(setNumber) == SetType.warmup
-    ? 'warm-up ${item.slotFor(setNumber).ordinal}'
+    ? tr('warm-up {0}', [item.slotFor(setNumber).ordinal])
     : setName(item, setNumber);
 
 /// [setName] of [row], with its side: "set 2, right side". [spoken] names
@@ -83,7 +83,7 @@ String formatPreviousSet(SetEntry s, WeightUnit unit,
 String spokenSet(SetEntry s, WeightUnit unit,
     {EffortScale scale = EffortScale.rpe, ExerciseTracking tracking = ExerciseTracking.weightReps}) {
   if (s.actualReps > 0 && tracking == ExerciseTracking.weightReps) {
-    final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
+    final unitName = unit.spokenName;
     return tr('{0} {1} for {2} rep{3}{4}', [unit.format(s.actualWeight, withUnit: false), unitName, s.actualReps, s.actualReps == 1 ? '' : 's', spokenRating(s, scale: scale) ?? '']);
   }
   final e = Exercise(id: s.exerciseId, name: '', muscleGroup: '', equipmentType: '', tracking: tracking);
@@ -107,7 +107,7 @@ String? spokenRating(SetEntry s, {EffortScale scale = EffortScale.rpe}) {
   if (rpe != null) {
     if (scale != EffortScale.rir) return tr(', RPE {0}', [formatRpe(rpe)]);
     final rir = _rir(rpe);
-    return tr(', {0} reps in reserve', [rir == '4+' ? '4 or more' : rir]);
+    return tr(', {0} reps in reserve', [rir == '4+' ? tr('4 or more') : rir]);
   }
   final effort = s.effort;
   return effort == null ? null : ', ${effort.label.toLowerCase()}';

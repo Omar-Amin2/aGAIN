@@ -24,7 +24,7 @@ String prRecordText(PrHit hit, WeightUnit unit) => switch (hit.kind) {
 /// [prRecordText] as a screen reader says it: "best estimated one-rep max,
 /// 112.4 kilograms".
 String spokenRecord(PrHit hit, WeightUnit unit) {
-  final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
+  final unitName = unit.spokenName;
   String load() => '${unit.format(hit.value, withUnit: false)} $unitName';
   return switch (hit.kind) {
     PrKind.e1rm => tr('best estimated one-rep max, {0}', [load()]),
@@ -32,7 +32,8 @@ String spokenRecord(PrHit hit, WeightUnit unit) {
     PrKind.setVolume => tr('best set volume, {0}', [load()]),
     PrKind.reps => tr('most reps, {0}', [hit.value.round()]),
     PrKind.distance =>
-      tr('longest distance, {0} {1}', [formatDistanceValue(hit.value, unit), unit == WeightUnit.lb ? 'miles' : 'kilometers']),
+      tr('longest distance, {0} {1}',
+          [formatDistanceValue(hit.value, unit), unit == WeightUnit.lb ? tr('miles') : tr('kilometers')]),
     PrKind.duration => tr('longest time, {0}', [spokenTime(hit.value.round())]),
     PrKind.repMax => tr('{0}-rep max, {1}', [hit.reps, load()]),
   };

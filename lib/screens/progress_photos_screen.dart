@@ -294,7 +294,8 @@ class _PhotoTile extends StatelessWidget {
       button: true,
       image: true,
       selected: picking ? picked : null,
-      label: tr('Progress photo, {0}{1}{2}', [_date(photo.takenAt), note == null ? '' : ', $note', missing ? ', file missing' : '']),
+      label: tr('Progress photo, {0}',
+          [[_date(photo.takenAt), ?note, if (missing) tr('file missing')].join(listComma)]),
       // The label replaces the InkWell's node, so the tap is given here too:
       // without it a screen reader hears a button it can't activate.
       onTap: onTap,

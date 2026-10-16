@@ -345,7 +345,7 @@ Future<bool> confirmDialog(
   BuildContext context, {
   required String title,
   required String message,
-  String confirmLabel = 'Delete',
+  String? confirmLabel,
   bool destructive = true,
 }) async {
   List<Widget> actions(BuildContext ctx) => [
@@ -354,7 +354,7 @@ Future<bool> confirmDialog(
           onPressed: () => Navigator.pop(ctx, false),
         ),
         AdaptiveTextButton.dialogAction(
-          label: confirmLabel,
+          label: confirmLabel ?? tr('Delete'),
           isDefaultAction: !destructive,
           isDestructiveAction: destructive,
           onPressed: () => Navigator.pop(ctx, true),
@@ -487,7 +487,7 @@ class RestStepper extends StatelessWidget {
     );
   }
 
-  String _forSubject(String action) => subject == null ? action : '$action for $subject';
+  String _forSubject(String action) => subject == null ? action : tr('{0} for {1}', [action, subject]);
 }
 
 

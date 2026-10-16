@@ -765,7 +765,7 @@ class _Records extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.md),
             child: Semantics(
               label:
-                  tr('Personal record, {0}: {1}{2}', [library.find(r.exerciseId)?.displayName ?? 'Exercise', spokenRecord(r.hit, unit), r.others > 0 ? ', and ${plural(r.others, 'more record')}' : '']),
+                  tr('Personal record, {0}: {1}{2}', [library.find(r.exerciseId)?.displayName ?? tr('Exercise'), spokenRecord(r.hit, unit), r.others > 0 ? tr(', and {0}', [plural(r.others, 'more record')]) : '']),
               excludeSemantics: true,
               child: Row(
                 children: [
@@ -873,9 +873,8 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
       final custom = p.customCount(RestLimits.max);
       final next = p.nextSeconds;
       return [
-        rest(p.defaultSeconds),
-        if (custom > 0) '$custom custom',
-        if (next != null) 'then ${rest(next)}',
+        if (custom > 0) tr('{0} · {1} custom', [rest(p.defaultSeconds), custom]) else rest(p.defaultSeconds),
+        if (next != null) tr('then {0}', [rest(next)]),
       ].join(' · ');
     }
 
@@ -889,8 +888,8 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
     String list(List<List<String>> groups) => groups.map((g) => g.map(name).join(' + ')).join('; ');
     final to = c.toSupersets ?? const [];
     final from = c.fromSupersets ?? const [];
-    final now = to.isEmpty ? tr('No supersets') : 'Supersets: ${list(to)}';
-    return tr('{0} (was {1})', [now, from.isEmpty ? 'none' : list(from)]);
+    final now = to.isEmpty ? tr('No supersets') : tr('Supersets: {0}', [list(to)]);
+    return tr('{0} (was {1})', [now, from.isEmpty ? tr('none') : list(from)]);
   }
 
   /// "Back Squat: 4 sets (was 3)". Words, not an arrow: the app's font
@@ -916,7 +915,7 @@ class _ChangeSetCardState extends State<_ChangeSetCard> {
       RoutineChangeKind.replace => tr('Replace {0} with {1}: {2}', [ex, name(c.replacedBy!), c.toReps == 0 && (c.toDurationSeconds != null || c.toDistanceM != null) ? [
               if (c.toDistanceM case final m?) formatDistance(m, unit),
               if (c.toDurationSeconds case final t?) formatDuration(t),
-            ].join(' in ') : load(c.toReps!, c.toWeightKg!)]),
+            ].join(tr(' in ')) : load(c.toReps!, c.toWeightKg!)]),
     };
   }
 

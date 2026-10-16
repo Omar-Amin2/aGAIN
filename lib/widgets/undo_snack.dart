@@ -40,7 +40,7 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showUndoSnack(
   required FutureOr<void> Function() undo,
   FutureOr<void> Function()? commit,
   String? undone,
-  String failed = "Couldn't undo that. Try again.",
+  String? failed,
   EdgeInsetsGeometry? margin,
 }) =>
     _showUndoSnack(messenger, message,
@@ -73,7 +73,7 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> _showUndoSnack(
   required FutureOr<void> Function() undo,
   FutureOr<void> Function()? commit,
   String? undone,
-  required String failed,
+  String? failed,
   EdgeInsetsGeometry? margin,
   _Seen? seen,
 }) {
@@ -103,7 +103,7 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> _showUndoSnack(
             debugPrint('Undo failed: $e');
             messenger
               ..hideCurrentSnackBar()
-              ..showSnackBar(SnackBar(content: Text(failed), margin: margin));
+              ..showSnackBar(SnackBar(content: Text(failed ?? tr('Couldn\'t undo that. Try again.')), margin: margin));
           }
         },
       ),
@@ -155,7 +155,7 @@ class ScreenUndo {
     required FutureOr<void> Function() undo,
     FutureOr<void> Function()? commit,
     String? undone,
-    String failed = "Couldn't undo that. Try again.",
+    String? failed,
     EdgeInsetsGeometry? margin,
   }) {
     final seen = _Seen();

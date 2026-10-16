@@ -339,7 +339,10 @@ class _TrainingBodyState extends State<_TrainingBody> {
     final ok = await confirmDialog(
       context,
       title: tr('Reset to {0} defaults?', [level.label]),
-      message: tr('{0} back to what {1} shows. Routines and history don\'t change.', [count == 1 ? 'Your 1 custom setting goes' : 'Your $count custom settings go', level.label]),
+      message: count == 1
+          ? tr('Your 1 custom setting goes back to what {0} shows. Routines and history don\'t change.', [level.label])
+          : tr('Your {0} go back to what {1} shows. Routines and history don\'t change.',
+              [plural(count, 'custom setting'), level.label]),
       confirmLabel: tr('Reset'),
       destructive: false,
     );
@@ -441,7 +444,7 @@ class _TrainingBodyState extends State<_TrainingBody> {
             child: Text(
               custom == 0
                   ? tr('Everything follows {0}.', [level.label])
-                  : tr('{0}: they stay when you switch level.', [custom == 1 ? '1 custom setting' : '$custom custom settings']),
+                  : tr('{0}: they stay when you switch level.', [plural(custom, 'custom setting')]),
               style: context.secondaryText,
             ),
           ),

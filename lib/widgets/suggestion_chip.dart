@@ -338,7 +338,7 @@ String progressionReasonText(
 }) {
   final last = today ? tr('Today') : tr('Last time');
   String kg(double v) => assisted ? tr('{0} of help', [unit.format(v)]) : unit.format(v);
-  String times(int n) => n == 1 ? 'once' : n == 2 ? 'twice' : '$n times';
+  String times(int n) => n == 1 ? tr('once') : n == 2 ? tr('twice') : plural(n, 'time');
   // "Same weight, 60 kg, to …", or "The same again, to …" in reps mode.
   String same(double w, String why) => w > _eps ? tr('Same weight, {0}, {1}', [kg(w), why]) : tr('The same again, {0}', [why]);
   return switch (reason) {
@@ -350,35 +350,36 @@ String progressionReasonText(
         : tr('Finding your weight. Start with {0}.', [kg(startKg)]),
     CalibratedReason(:final weightKg) => tr('Your first workout found {0}: you start from there.', [kg(weightKg)]),
     LongBreakReason(:final weeks, :final factor, :final toKg) =>
-      tr('It\'s been {0}. Easing in {1}: {2}.', [weeks == 1 ? 'a week' : '$weeks weeks', assisted ? 'with more help' : 'at ${(factor * 100).round()}%', kg(toKg)]),
+      tr('It\'s been {0}. Easing in {1}: {2}.', [weeks == 1 ? tr('a week') : plural(weeks, 'week'), assisted ? tr('with more help') : tr('at {0}%', [(factor * 100).round()]), kg(toKg)]),
     IncompleteReason(:final done, :final target, :final weightKg) =>
-      tr('{0} was {1} of {2} sets. {3}', [last, done, target, same(weightKg, 'to finish all $target.')]),
+      tr('{0} was {1} of {2} sets. {3}', [last, done, target, same(weightKg, tr('to finish all {0}.', [target]))]),
     HitTargetReason(:final reps, :final fromKg, :final toKg) =>
       tr('{0} {1} at {2}: every rep. Next is {3}.', [last, setsText(reps), kg(fromKg), kg(toKg)]),
     TopOfRangeReason(:final reps, :final fromKg, :final toKg) =>
       tr('{0} every set reached {1} at {2}. Top of the range, so next is {3}.', [last, reps, kg(fromKg), kg(toKg)]),
     HardHoldReason(:final weightKg) =>
-      tr('Every rep, but it felt hard. {0} once more, then {1}.', [kg(weightKg), assisted ? 'less help' : 'up']),
+      tr('Every rep, but it felt hard. {0} once more, then {1}.',
+          [kg(weightKg), assisted ? tr('less help') : tr('up')]),
     TooHardReason(:final rpe, :final limit, :final weightKg) =>
       tr('Top of the range, but at RPE {0}. {1} again until it feels RPE {2} or easier.', [formatNumber(rpe), kg(weightKg), formatNumber(limit)]),
     AddRepsReason(:final from, :final to, :final weightKg) =>
       tr('{0} {1} at {2}. One more rep a set: {3}.', [last, setsText(from), kg(weightKg), setsText(to)]),
     MissedReason(:final misses, :final weightKg) => misses <= 1
-        ? tr('{0} was short of the reps. {1}', [last, same(weightKg, 'to try again.')])
-        : tr('Short of the reps {0} in a row. {1}', [times(misses), same(weightKg, 'to try again.')]),
+        ? tr('{0} was short of the reps. {1}', [last, same(weightKg, tr('to try again.'))])
+        : tr('Short of the reps {0} in a row. {1}', [times(misses), same(weightKg, tr('to try again.'))]),
     final DeloadReason r when r.floored =>
       tr('Short of the reps {0} in a row, already at the lightest. Same weight.', [times(r.misses)]),
     DeloadReason(:final misses, :final toKg) =>
-      tr('Short of the reps {0} in a row. {1} to {2} to build back up.', [times(misses), assisted ? 'Up' : 'Down', kg(toKg)]),
+      tr('Short of the reps {0} in a row. {1} to {2} to build back up.', [times(misses), assisted ? tr('Up') : tr('Down'), kg(toKg)]),
     EffortReason(:final topRpe, :final targetRpe, :final steps, :final toKg) => switch (steps) {
-        > 0 => tr('Your hardest set was RPE {0}, against a target of {1}. {2} to {3}.', [formatNumber(topRpe), formatNumber(targetRpe), assisted ? 'Down' : 'Up', kg(toKg)]),
+        > 0 => tr('Your hardest set was RPE {0}, against a target of {1}. {2} to {3}.', [formatNumber(topRpe), formatNumber(targetRpe), assisted ? tr('Down') : tr('Up'), kg(toKg)]),
         0 => tr('Your hardest set was RPE {0}. Same weight, {1}.', [formatNumber(topRpe), kg(toKg)]),
-        _ => tr('Your hardest set was RPE 10. {0} to {1}.', [assisted ? 'Up' : 'Down', kg(toKg)]),
+        _ => tr('Your hardest set was RPE 10. {0} to {1}.', [assisted ? tr('Up') : tr('Down'), kg(toKg)]),
       },
     MoreRepsReason(:final from, :final to) => tr('{0} {1}. One more rep: {2}.', [last, setsText(from), setsText(to)]),
     AddSetReason(:final sets, :final reps) => tr('Every set reached {0} reps. One more set: {1} in all.', [reps, sets]),
     HarderVariantReason(:final exerciseId, :final reps) =>
-      tr('Every set reached {0} reps. Ready for the harder version: {1}.', [reps, nameOf?.call(exerciseId) ?? 'the next move']),
+      tr('Every set reached {0} reps. Ready for the harder version: {1}.', [reps, nameOf?.call(exerciseId) ?? tr('the next move')]),
     MaxedOutReason(:final sets, :final reps, :final weightKg) => weightKg > _eps
         ? tr('{0} × {1} at {2}: as far as reps go here. More weight keeps it progressing.', [sets, reps, kg(weightKg)])
         : tr('{0} × {1}: as far as reps go here. Hold a weight to keep progressing.', [sets, reps]),
@@ -413,9 +414,9 @@ String progressionRuleText(
   // Assisted work moves by its help: less of it is the step up.
   final up = s.assisted ? tr('{0} of help comes off', [step]) : tr('the weight goes up {0}', [step]);
   return switch (s.applied) {
-    ProgressionRule.linear => tr('Each workout you get every rep of {0} × {1}, {2}. Short of the reps three workouts in a row, and {3}.', [item.targetSets, r, up, s.assisted ? 'you get $step more help' : 'it comes down about 10%']),
+    ProgressionRule.linear => tr('Each workout you get every rep of {0} × {1}, {2}. Short of the reps three workouts in a row, and {3}.', [item.targetSets, r, up, s.assisted ? tr('you get {0} more help', [step]) : tr('it comes down about 10%')]),
     ProgressionRule.rpe || ProgressionRule.topSet =>
-      tr('The {0} follows how hard your hardest set felt, against a target of RPE {1}: easier {2}, harder holds it, RPE 10 {3}.', [s.assisted ? 'help' : 'weight', formatNumber(item.targetRpe ?? ProgressionService.defaultTargetRpe), s.assisted ? 'takes help off' : 'adds weight', s.assisted ? 'adds $step of help' : 'takes $step off']),
+      tr('The {0} follows how hard your hardest set felt, against a target of RPE {1}: easier {2}, harder holds it, RPE 10 {3}.', [s.assisted ? tr('help') : tr('weight'), formatNumber(item.targetRpe ?? ProgressionService.defaultTargetRpe), s.assisted ? tr('takes help off') : tr('adds weight'), s.assisted ? tr('adds {0} of help', [step]) : tr('takes {0} off', [step])]),
     _ => () {
         final top = item.targetRepsMax ?? r + 2;
         final gate = level == ExperienceLevel.beginner

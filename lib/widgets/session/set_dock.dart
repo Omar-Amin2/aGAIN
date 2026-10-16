@@ -123,7 +123,7 @@ class SetDock extends StatelessWidget {
     // Read at the tap, so two taps before a rebuild step twice.
     DraftSeed now() => c.draftOf(e, exercise: ex);
 
-    final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
+    final unitName = unit.spokenName;
     String spoken(double kg) => '${unit.format(kg, withUnit: false)} $unitName';
     final w = values.weightKg;
     final r = values.reps;

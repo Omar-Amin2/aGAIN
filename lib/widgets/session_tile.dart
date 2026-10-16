@@ -390,7 +390,7 @@ class _SessionDetailState extends State<_SessionDetail> {
       banner: removed != null
           ? UndoBanner(
               key: ObjectKey(removed),
-              message: tr('Set {0} of {1} deleted', [removed.entries.first.setNumber, library.find(removed.entries.first.exerciseId)?.displayName ?? 'the exercise']),
+              message: tr('Set {0} of {1} deleted', [removed.entries.first.setNumber, library.find(removed.entries.first.exerciseId)?.displayName ?? tr('the exercise')]),
               onUndo: () => _undo(removed),
               onDone: () {
                 if (mounted && identical(_removed, removed)) setState(() => _removed = null);
@@ -631,7 +631,9 @@ class _EditSetFormState extends State<_EditSetForm> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              tr('Set {0}{1}', [widget.set.setNumber, widget.set.side == null ? '' : ', ${widget.set.side!.label.toLowerCase()} side']),
+              widget.set.side == null
+                  ? tr('Set {0}', [widget.set.setNumber])
+                  : tr('Set {0}, {1} side', [widget.set.setNumber, widget.set.side!.label.toLowerCase()]),
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: AppSpacing.lg),

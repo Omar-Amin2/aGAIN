@@ -130,7 +130,9 @@ Future<void> undoLastLog(BuildContext context) async {
   final view = View.maybeOf(context);
   if (view != null && name != null) {
     SemanticsService.sendAnnouncement(
-        view, tr('Undone. {0} of {1} is to do again', [capitalized(name), undone.exercise.exercise.displayName]), TextDirection.ltr);
+        view,
+        tr('Undone. {0} of {1} is to do again', [capitalized(name), undone.exercise.exercise.displayName]),
+        Directionality.of(context));
   }
   final error = await undone.saved;
   if (error != null && context.mounted) showSnack(context, error);
@@ -146,7 +148,7 @@ void removeSetWithUndo(BuildContext context, SessionExercise item, int setNumber
   if (removed == null) return;
   showUndoSnack(
     messenger,
-    removed.wasLogged ? '$name deleted' : '$name removed',
+    removed.wasLogged ? tr('{0} deleted', [name]) : tr('{0} removed', [name]),
     undo: () async {
       final error = await c.restoreSet(removed);
       if (error != null) _say(messenger, error);
@@ -209,7 +211,7 @@ Future<void> addToSuperset(BuildContext context, SessionExercise item) async {
     context,
     title: own == null ? tr('Superset {0} with…', [item.exercise.displayName]) : tr('Add to {0}', [own.label]),
     message: own != null
-        ? tr('Done in turn with {0}, a set of each, then rest.', [[item.exercise.displayName, ...others].join(' and ')])
+        ? tr('Done in turn with {0}, a set of each, then rest.', [listAnd([item.exercise.displayName, ...others])])
         : candidates.any((x) => x.supersetGroup != null)
             ? tr('Done in turn, a set of each, then rest. Pick one in a superset to make a circuit.')
             : tr('Done in turn, a set of each, then rest.'),
@@ -283,5 +285,5 @@ Future<void> toggleExerciseUnit(BuildContext context, Exercise exercise, WeightU
     if (context.mounted) showSnack(context, tr('Couldn\'t change the unit. Please try again.'));
     return;
   }
-  if (context.mounted) _announce(context, '${exercise.displayName} in ${next == WeightUnit.kg ? 'kilograms' : 'pounds'}');
+  if (context.mounted) _announce(context, tr('{0} in {1}', [exercise.displayName, next.spokenName]));
 }

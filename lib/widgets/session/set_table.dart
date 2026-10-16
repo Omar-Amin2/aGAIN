@@ -342,7 +342,7 @@ class _SetGroup extends StatelessWidget {
       child: Semantics(
         container: true,
         customSemanticsActions: {
-          CustomSemanticsAction(label: 'Delete ${setName.toLowerCase()}'): () =>
+          CustomSemanticsAction(label: tr('Delete {0}', [setName.toLowerCase()])): () =>
               table.onRemove(setNumber),
         },
         child: Column(
@@ -487,7 +487,7 @@ class _RowLine extends StatelessWidget {
   (String text, String spoken, String fieldName) _value(SetField field) {
     final unit = table.unit;
     final v = row.values;
-    final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
+    final unitName = unit.spokenName;
     switch (field) {
       case SetField.weight:
         final w = unit.format(v.weightKg, withUnit: false);

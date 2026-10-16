@@ -71,7 +71,7 @@ String setSummary(SetEntry s, Exercise e, WeightUnit unit) {
 String spokenSetSummary(SetEntry s, Exercise e, WeightUnit unit) {
   final w = s.actualWeight;
   final weighted = w > _epsilonKg;
-  final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
+  final unitName = unit.spokenName;
   final load = '${unit.format(w, withUnit: false)} $unitName';
   final time = s.durationSeconds;
   final distance = s.distanceM;

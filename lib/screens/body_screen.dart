@@ -414,7 +414,7 @@ class _HistoryRow extends StatelessWidget {
         padding: const EdgeInsetsDirectional.fromSTEB(
             AppSpacing.cardInset, AppSpacing.sm, AppSpacing.sm, AppSpacing.sm),
         onTap: onTap,
-        customSemanticsActions: {CustomSemanticsAction(label: 'Delete entry'): onDelete},
+        customSemanticsActions: {CustomSemanticsAction(label: tr('Delete entry')): onDelete},
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
           child: Row(

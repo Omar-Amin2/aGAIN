@@ -40,7 +40,7 @@ Future<void> showRoutineRestSheet(
 /// "Use app setting (Same as sets)", or with Settings' own value: what
 /// "→ Next" goes back to.
 String appNextLabel(int? nextFallback) =>
-    tr('Use app setting ({0})', [nextFallback == null ? 'Same as sets' : restText(nextFallback)]);
+    tr('Use app setting ({0})', [nextFallback == null ? tr('Same as sets') : restText(nextFallback)]);
 
 class _RoutineRestSheet extends StatelessWidget {
   const _RoutineRestSheet({required this.draft, required this.exerciseName, required this.nextFallback});
@@ -254,7 +254,8 @@ class RoutineRestPanel extends StatelessWidget {
 /// The confirmation Apply to all asks for: "Apply 1:30 to 5 exercises?"
 /// (roadmap §3.8).
 String applyAllTitle(int seconds, int exercises) =>
-    tr('Apply {0} to {1}?', [seconds <= RestLimits.off ? 'Off' : formatDuration(seconds), plural(exercises, 'exercise')]);
+    tr('Apply {0} to {1}?',
+        [seconds <= RestLimits.off ? tr('Off') : formatDuration(seconds), plural(exercises, 'exercise')]);
 
 /// Where an existing routine's own rest starts ([RoutineRestPanel]): the
 /// rest after each set most of [rests] (its exercises, in order) share.

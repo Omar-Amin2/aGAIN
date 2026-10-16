@@ -510,9 +510,9 @@ class _ItemTile extends StatelessWidget {
       child: Semantics(
         button: true,
         label: tr('{0}, {1}, imports as {2}, {3}', [item.name, plural(item.sets, 'set'), destination, switch (status) {
-          MatchStatus.matched => 'matched',
-          MatchStatus.check => 'needs a check',
-          MatchStatus.create => 'new exercise',
+          MatchStatus.matched => tr('matched'),
+          MatchStatus.check => tr('needs a check'),
+          MatchStatus.create => tr('new exercise'),
         }]),
         excludeSemantics: true,
         child: Row(

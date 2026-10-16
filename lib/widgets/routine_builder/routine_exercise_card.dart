@@ -799,7 +799,7 @@ class _HiddenRestLine extends StatelessWidget {
                 Semantics(
                   button: true,
                   expanded: shown,
-                  label: tr('{0} the custom rest on {1}', [shown ? 'Hide' : 'Show', exercise.displayName]),
+                  label: tr('{0} the custom rest on {1}', [shown ? tr('Hide') : tr('Show'), exercise.displayName]),
                   onTap: toggle,
                   excludeSemantics: true,
                   child: TextButton(onPressed: toggle, child: Text(shown ? tr('Hide') : tr('Show'))),
@@ -1185,7 +1185,7 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final name = capitalized(row.name);
-    final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
+    final unitName = unit.spokenName;
     final content = ColoredBox(
       color: SetTable.rowColor(p, logged: false, striped: striped),
       child: Row(
@@ -1241,7 +1241,7 @@ class _Row extends StatelessWidget {
       child: Semantics(
         container: true,
         customSemanticsActions: {
-          CustomSemanticsAction(label: 'Delete ${row.name}'): () => table.onRemove(row),
+          CustomSemanticsAction(label: tr('Delete {0}', [row.name])): () => table.onRemove(row),
         },
         child: content,
       ),
@@ -1255,7 +1255,7 @@ class _Row extends StatelessWidget {
     return Semantics(
       container: true,
       button: true,
-      label: tr('{0}. Change set type', [row.warmup ? name : '$name, normal']),
+      label: tr('{0}. Change set type', [row.warmup ? name : tr('{0}, normal', [name])]),
       onTap: open,
       excludeSemantics: true,
       child: InkWell(
@@ -1377,9 +1377,9 @@ class _TimedRow extends StatelessWidget {
         ? (metres == null ? '–' : formatDistanceValue(metres, unit))
         : unit.format(warmupKg ?? draft.weightKg, withUnit: false);
     final firstSpoken = cardio
-        ? (metres == null ? 'none' : '$first ${unit == WeightUnit.lb ? 'miles' : 'kilometers'}')
-        : '$first ${unit == WeightUnit.kg ? 'kilograms' : 'pounds'} added';
-    final timeSpoken = seconds == null ? 'none' : spokenTime(seconds);
+        ? (metres == null ? tr('none') : '$first ${unit == WeightUnit.lb ? tr('miles') : tr('kilometers')}')
+        : tr('{0} {1} added', [first, unit.spokenName]);
+    final timeSpoken = seconds == null ? tr('none') : spokenTime(seconds);
     final warm = row.warmup;
     // Reuses the reps table's cells, so both read alike.
     final cells = _Row(
@@ -1447,7 +1447,7 @@ class _TimedRow extends StatelessWidget {
       child: Semantics(
         container: true,
         customSemanticsActions: {
-          CustomSemanticsAction(label: 'Delete ${row.name}'): () => table.onRemove(row),
+          CustomSemanticsAction(label: tr('Delete {0}', [row.name])): () => table.onRemove(row),
         },
         child: content,
       ),

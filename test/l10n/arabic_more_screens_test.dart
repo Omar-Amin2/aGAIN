@@ -2,16 +2,25 @@
 // first launch, the workout summary, Pro's screens once Pro is on sale, the
 // exercise library and a library exercise's page (owner, 13 Oct: "check the
 // rest of the app as well").
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/goal.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
+import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/screens/insights_plus_screen.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/screens/workout_summary_screen.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
+import 'package:workout_tracker/widgets/glass_nav_bar.dart';
+import 'package:workout_tracker/widgets/program_sheets.dart';
+import 'package:workout_tracker/widgets/session/exercise_card.dart';
+import 'package:workout_tracker/widgets/session/session_actions.dart';
+import 'package:workout_tracker/widgets/session/set_dock.dart';
+import 'package:workout_tracker/widgets/session_tile.dart';
 
 import '../support/arabic_audit.dart';
 import '../support/harness.dart';
@@ -127,6 +136,56 @@ void main() {
     // "of" is two letters, under the audit's word length.
     expect(find.textContaining(' of '), findsNothing);
     expect(find.bySemanticsLabel(RegExp('^هذا الأسبوع: .*، تم بلوغ الهدف\$')), findsOneWidget);
+    expect(report, isEmpty, reason: 'English left on screen in Arabic:\n${lines()}');
+  });
+
+  testWidgets("a set's removal, the minimised bar, History's delete and End program show Arabic (F171, F176)",
+      (tester) async {
+    final s = await pumpSession(tester, prefs: _arabic);
+    await tester.tap(find.byType(LogSetButton));
+    await tester.pump();
+    s.rest.skip();
+    await tester.pumpAndSettle();
+    // A set taken out of the table: its Undo snackbar.
+    removeSetWithUndo(tester.element(find.byType(SessionExerciseCard).first), s.controller.exercises.single, 3);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('تمت إزالة المجموعة 3'), findsOneWidget);
+    await look(tester, 'set removed');
+
+    // Minimised, a set saved: no "started today" on the bar.
+    await tester.tap(find.byTooltip(tr('Minimise workout')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('بدأ اليوم'), findsNothing, reason: 'started today');
+    await look(tester, 'workout bar');
+
+    // End program: its question and its snackbar.
+    final [push, pull, legs] = await savePushPullLegs(s.app);
+    // Named with the seed's own words, which stay as typed.
+    final program = await s.app.routines.createProgram('Push Pull Legs', [push.id, pull.id, legs.id]);
+    await tester.pumpAndSettle();
+    unawaited(confirmEndProgram(tester.element(find.byType(HomeScreen)), program));
+    await tester.pumpAndSettle();
+    await look(tester, 'End program?');
+    await tester.tap(find.text(tr('End program')).last);
+    await tester.pump(const Duration(milliseconds: 600));
+    await look(tester, 'program ended');
+    await tester.pumpAndSettle();
+
+    // History's Delete workout: its question's buttons.
+    await logFinished(s.app, push, ago: const Duration(days: 1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text(tr('History'))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(SessionTile).first);
+    await tester.pumpAndSettle();
+    final delete = find.text(tr('Delete workout'));
+    await tester.ensureVisible(delete);
+    await tester.pumpAndSettle();
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    expect(find.text(tr('Delete workout?')), findsOneWidget);
+    expect(find.text('Delete'), findsNothing, reason: 'its button in Arabic');
+    await look(tester, 'Delete workout?');
     expect(report, isEmpty, reason: 'English left on screen in Arabic:\n${lines()}');
   });
 }

@@ -367,7 +367,7 @@ class SessionExerciseCard extends StatelessWidget {
       exercise: exercise,
       subtitle: switchedTo != null
           // Closed by "Replace exercise": what took over.
-          ? tr('Switched to {0}', [library.find(switchedTo)?.displayName ?? 'another exercise'])
+          ? tr('Switched to {0}', [library.find(switchedTo)?.displayName ?? tr('another exercise')])
           : t == null
               ? item.exercise.displayMuscle
               // A range as the plan page and the builder show it.

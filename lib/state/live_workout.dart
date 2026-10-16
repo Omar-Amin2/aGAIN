@@ -427,7 +427,7 @@ class LiveWorkout {
         }
       } while (_replayAgain && identical(_held?.controller, held.controller));
       if (logged > 0) {
-        held.notify?.call(tr('Logged {0} from the lock screen.', [logged == 1 ? '1 set' : '$logged sets']));
+        held.notify?.call(tr('Logged {0} from the lock screen.', [plural(logged, 'set')]));
       }
     } catch (e) {
       debugPrint('Couldn\'t replay the lock-screen taps: $e');
