@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -164,6 +165,44 @@ class _SessionDetailState extends State<_SessionDetail> {
   /// The routine this workout was just saved as, from this sheet.
   Routine? _savedAs;
 
+  /// The entries of sets swiped away and not yet deleted in the store: out
+  /// of the tree on the swipe's own frame, as a dismissed Dismissible must
+  /// be (decisions.md, the workout's swipe).
+  final _hiding = <String>{};
+
+  /// Swipe deletes, one after another: each renumbers the card's later sets
+  /// from the store's numbers as the one before left them.
+  Future<void> _swipes = Future.value();
+
+  /// A set swiped away, as the workout's and the builder's are: deleted with
+  /// the same Undo in this sheet as the edit sheet's Delete set. Not offered
+  /// on the workout's only set, which would take the workout with it.
+  void _swipeDelete(List<SetEntry> group) {
+    final history = context.read<HistoryStore>();
+    final ids = {for (final s in group) s.id};
+    setState(() => _hiding.addAll(ids));
+    _swipes = _swipes.then((_) async {
+      try {
+        // By id: an earlier swipe may have renumbered it.
+        final current = history.setsFor(group.first.sessionId);
+        final now = current.where((s) => s.id == group.first.id).firstOrNull;
+        if (now == null || current.every((s) => ids.contains(s.id))) return;
+        final removed = await history.deleteSet(now);
+        if (!mounted) return;
+        setState(() {
+          _removed = removed;
+          _clearedNotes = null;
+        });
+      } catch (e) {
+        debugPrint('Swipe set delete: $e');
+        if (mounted) setState(() => _dateError = tr('Couldn\'t delete the set. Try again.'));
+      } finally {
+        // Undo brings the same ids back.
+        if (mounted) setState(() => _hiding.removeAll(ids));
+      }
+    });
+  }
+
   /// Correct or delete [set]; a delete offers Undo in this sheet.
   Future<void> _edit(SetEntry set, WeightUnit unit, Exercise? exercise) async {
     final removed = await _editSet(context, set, unit, exercise);
@@ -230,6 +269,45 @@ class _SessionDetailState extends State<_SessionDetail> {
     });
   }
 
+  /// [entries] (a card's, in set-number order) a set at a time.
+  static List<List<SetEntry>> _bySet(List<SetEntry> entries) {
+    final groups = <List<SetEntry>>[];
+    for (final s in entries) {
+      if (groups.isNotEmpty && groups.last.first.setNumber == s.setNumber) {
+        groups.last.add(s);
+      } else {
+        groups.add([s]);
+      }
+    }
+    return groups;
+  }
+
+  /// [child] (set [group]'s rows), swiped toward the start to delete it when
+  /// [swipe]: the workout's red, its bin at the end edge, and "Delete set"
+  /// for a screen reader.
+  Widget _swipeable(List<SetEntry> group, {required bool swipe, required Widget child}) {
+    if (!swipe) return child;
+    final p = context.palette;
+    return Dismissible(
+      key: ValueKey(group.first.id),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: AlignmentDirectional.centerEnd,
+        padding: const EdgeInsetsDirectional.only(end: 16),
+        color: p.danger.withValues(alpha: 0.3),
+        child: Icon(Icons.delete_outline_rounded, color: p.dangerText),
+      ),
+      onDismissed: (_) => _swipeDelete(group),
+      child: Semantics(
+        container: true,
+        customSemanticsActions: {
+          CustomSemanticsAction(label: tr('Delete set')): () => _swipeDelete(group),
+        },
+        child: child,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -237,7 +315,11 @@ class _SessionDetailState extends State<_SessionDetail> {
     final library = context.watch<LibraryStore>();
     final history = context.watch<HistoryStore>();
     final session = history.find(widget.session.id) ?? widget.session;
-    final sets = history.setsFor(session.id);
+    final sets = [
+      for (final s in history.setsFor(session.id))
+        if (!_hiding.contains(s.id)) s,
+    ];
+    final canSwipe = session.isFinished && !session.isDeleted;
     // One block per card, in the order they were done: the same exercise
     // twice is two blocks, each numbered from 1; a superset's blocks
     // together in a bracket (logging.md §15.5).
@@ -273,17 +355,29 @@ class _SessionDetailState extends State<_SessionDetail> {
                       : () => openExerciseDetail(context, exercise),
             ),
             const SizedBox(height: 6),
-            for (final s in entries)
-              _SetRow(
-                label: tr('Set {0}', [s.setNumber]),
-                labelWidth: labelWidth,
-                side: s.side,
-                // "100 kg × 5", "12 reps", "0:45", "5 km · 25:00".
-                value: exercise == null
-                    ? '${shownIn.format(s.actualWeight)} × ${s.actualReps}'
-                    : setSummary(s, exercise, shownIn),
-                effort: s.rpe != null ? tr('RPE {0}', [formatNumber(s.rpe!)]) : s.effort?.label,
-                onTap: () => _edit(s, shownIn, exercise),
+            // A set at a time (both sides of a single-side one together),
+            // swiped away as in the workout.
+            for (final group in _bySet(entries))
+              _swipeable(
+                group,
+                swipe: canSwipe && group.length < sets.length,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final s in group)
+                      _SetRow(
+                        label: tr('Set {0}', [s.setNumber]),
+                        labelWidth: labelWidth,
+                        side: s.side,
+                        // "100 kg × 5", "12 reps", "0:45", "5 km · 25:00".
+                        value: exercise == null
+                            ? '${shownIn.format(s.actualWeight)} × ${s.actualReps}'
+                            : setSummary(s, exercise, shownIn),
+                        effort: s.rpe != null ? tr('RPE {0}', [formatNumber(s.rpe!)]) : s.effort?.label,
+                        onTap: () => _edit(s, shownIn, exercise),
+                      ),
+                  ],
+                ),
               ),
           ],
         );

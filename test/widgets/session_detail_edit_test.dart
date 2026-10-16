@@ -127,4 +127,42 @@ void main() {
       });
     }
   }
+
+  for (final arabic in [false, true]) {
+    testWidgets('${arabic ? 'Arabic' : 'English'}: a set swipes away toward the start, with Undo in the sheet; '
+        'the only set doesn\'t', (tester) async {
+      final app = await pumpApp(tester, prefs: {if (arabic) SettingsController.languageKey: 'arabic'});
+      await _open(tester, await _workout(app, [
+        ('seed-bench-press', 1, 100, 5, null),
+        ('seed-bench-press', 2, 100, 5, null),
+        ('seed-bench-press', 3, 100, 4, null),
+      ]));
+      // Toward the start: left in English, right in Arabic.
+      final start = Offset(arabic ? 600 : -600, 0);
+      await tester.drag(find.text(tr('Set {0}', [2])), start);
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(app.history.setsFor('w').map((s) => (s.id, s.setNumber)), [('w-0', 1), ('w-2', 2)],
+          reason: 'the later set renumbered');
+      final banner = find.byType(UndoBanner);
+      expect(banner, findsOneWidget);
+      await tester.tap(find.descendant(of: banner, matching: find.text(tr('Undo'))));
+      await tester.pumpAndSettle();
+      expect(app.history.setsFor('w').map((s) => (s.id, s.setNumber)), [('w-0', 1), ('w-1', 2), ('w-2', 3)]);
+      expect(find.text(tr('Set {0}', [3])), findsOneWidget, reason: 'its row back');
+
+      // Two quick swipes: each from the numbers the one before left.
+      await tester.drag(find.text(tr('Set {0}', [1])), start);
+      await tester.pump();
+      await tester.drag(find.text(tr('Set {0}', [2])), start);
+      await tester.pumpAndSettle();
+      expect(app.history.setsFor('w').map((s) => (s.id, s.setNumber)), [('w-2', 1)]);
+
+      // The last set would take the workout: it opens to be corrected instead.
+      await tester.drag(find.text(tr('Set {0}', [1])), start);
+      await tester.pumpAndSettle();
+      expect(app.history.setsFor('w'), hasLength(1));
+      expect(find.text(tr('Set {0}', [1])), findsOneWidget);
+    });
+  }
 }

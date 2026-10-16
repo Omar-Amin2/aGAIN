@@ -425,6 +425,7 @@ const arCatalog = <String, String>{
   'Couldn\'t delete the goal. Try again.': 'تعذّر حذف الهدف. حاول مجددًا.',
   'Couldn\'t delete the measurement. Try again.': 'تعذّر حذف القياس. حاول مجددًا.',
   'Couldn\'t delete the photo. Try again.': 'تعذّر حذف الصورة. حاول مجددًا.',
+  'Couldn\'t delete the set. Try again.': 'تعذّر حذف المجموعة. حاول مجددًا.',
   'Couldn\'t delete {0}. Try again.': 'تعذّر حذف {0}. حاول مجددًا.',
   'Couldn\'t discard the workout. Please try again.': 'تعذّر تجاهل التمرين. حاول مجددًا.',
   'Couldn\'t discard the workout. Try again.': 'تعذّر تجاهل التمرين. حاول مجددًا.',

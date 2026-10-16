@@ -520,5 +520,6 @@
   "Delete set {0} (both sides)": "حذف المجموعة {0} (الجانبان)",
   "Set {0} of {1} deleted (both sides)": "حُذفت المجموعة {0} من {1} (الجانبان)",
   "the exercise": "التمرين",
-  "Added weight ({0})": "الوزن الإضافي ({0})"
+  "Added weight ({0})": "الوزن الإضافي ({0})",
+  "Couldn't delete the set. Try again.": "تعذّر حذف المجموعة. حاول مجددًا."
 }
