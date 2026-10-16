@@ -90,7 +90,7 @@ class WorkoutScore {
 
 /// One exercise's best record of the workout: the one the summary names.
 class ExerciseRecord {
-  const ExerciseRecord({required this.exerciseId, required this.hit, required this.others});
+  const ExerciseRecord({required this.exerciseId, required this.hit, required this.others, this.hits = const []});
 
   final String exerciseId;
 
@@ -100,6 +100,15 @@ class ExerciseRecord {
 
   /// How many other headline kinds the exercise broke today.
   final int others;
+
+  /// Every headline kind it broke today, at its best value of the day and
+  /// against its best before the workout: what its tile opens (F261).
+  final List<PrHit> hits;
+
+  /// [hits] (or [hit] alone) in the order they are named
+  /// (`PrService.toName`): a Beginner's ([estimates] off) the estimate last
+  /// (F262).
+  List<PrHit> named({required bool estimates}) => PrService.toName(hits.isEmpty ? [hit] : hits, estimates: estimates);
 }
 
 /// What the workout summary shows, worked out once from the stores
@@ -241,7 +250,7 @@ class WorkoutSummary {
         () {
           final kinds = best[id]!;
           final top = PrService.headline(kinds.values)!;
-          return ExerciseRecord(exerciseId: id, hit: top, others: kinds.length - 1);
+          return ExerciseRecord(exerciseId: id, hit: top, others: kinds.length - 1, hits: [...kinds.values]);
         }(),
     ];
   }

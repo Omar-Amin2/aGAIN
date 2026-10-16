@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../../models/exercise.dart';
@@ -21,60 +24,131 @@ String prRecordText(PrHit hit, WeightUnit unit) => switch (hit.kind) {
       PrKind.repMax => tr('{0}-rep max · {1}', [hit.reps, unit.format(hit.value)]),
     };
 
+/// "New best e1RM", "Heaviest weight": what [hit] is a record of, without
+/// its value (the toast's line above the number, F265).
+String prKindText(PrHit hit) => switch (hit.kind) {
+      PrKind.e1rm => tr('New best e1RM'),
+      PrKind.weight => tr('Heaviest weight'),
+      PrKind.setVolume => tr('Best set volume'),
+      PrKind.reps => tr('Most reps'),
+      PrKind.distance => tr('Longest distance'),
+      PrKind.duration => tr('Longest time'),
+      PrKind.repMax => tr('{0}-rep max', [hit.reps]),
+    };
+
+/// [hit]'s new best in [unit], "122.5 kg", "12", "5.2 km", "1:30"; with
+/// [previous], the best it beat.
+String prValueText(PrHit hit, WeightUnit unit, {bool previous = false}) {
+  final v = previous ? hit.previous : hit.value;
+  return switch (hit.kind) {
+    PrKind.reps => '${v.round()}',
+    PrKind.distance => formatDistance(v, unit),
+    PrKind.duration => formatClock(v.round()),
+    _ => unit.format(v),
+  };
+}
+
 /// [prRecordText] as a screen reader says it: "best estimated one-rep max,
 /// 112.4 kilograms".
 String spokenRecord(PrHit hit, WeightUnit unit) {
-  final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
-  String load() => '${unit.format(hit.value, withUnit: false)} $unitName';
+  String load() => '${unit.format(hit.value, withUnit: false)} ${spokenWeightUnit(unit)}';
   return switch (hit.kind) {
     PrKind.e1rm => tr('best estimated one-rep max, {0}', [load()]),
     PrKind.weight => tr('heaviest weight, {0}', [load()]),
     PrKind.setVolume => tr('best set volume, {0}', [load()]),
     PrKind.reps => tr('most reps, {0}', [hit.value.round()]),
     PrKind.distance =>
-      tr('longest distance, {0} {1}', [formatDistanceValue(hit.value, unit), unit == WeightUnit.lb ? 'miles' : 'kilometers']),
+      tr('longest distance, {0} {1}', [formatDistanceValue(hit.value, unit), spokenDistanceUnit(unit)]),
     PrKind.duration => tr('longest time, {0}', [spokenTime(hit.value.round())]),
     PrKind.repMax => tr('{0}-rep max, {1}', [hit.reps, load()]),
   };
 }
 
-/// Shows the PR toast (H6) over the workout screen: one at a time, a newer
-/// record replacing the one on screen. The screen owns it, so a toast
-/// never outlives the workout.
+/// Shows the PR toast (H6) over the workout screen, one at a time. A record
+/// of another exercise logged while one shows (a superset round) waits its
+/// turn, at most [maxWaiting] of them, and the one on screen holds for
+/// [PrToast.shortHold] instead (owner, F268, in place of H6's "a newer
+/// record replaces it"): each keeps its picture, name and number. The same
+/// exercise's (the other side of a set) is one pill with both. The screen
+/// owns it, so a toast never outlives the workout.
 class PrToaster {
   OverlayEntry? _entry;
+  _Toast? _showing;
+  ValueNotifier<bool>? _hurry;
+  final _waiting = <_Toast>[];
   bool _disposed = false;
 
+  /// The most toasts that wait for the one on screen.
+  static const maxWaiting = 2;
+
   /// Toasts [records] (headline records, the one to name first first) of
-  /// [exercise] in the overlay above [context]. Nothing for no records.
+  /// [exercise] in the overlay above [context]; [side] is the set's. One
+  /// that waits is dropped when [stillRecords] says the set no longer is
+  /// one (Undo, or a fix, in the wait). Nothing for no records.
   void show(
     BuildContext context, {
     required Exercise exercise,
     required List<PrHit> records,
     required WeightUnit unit,
+    Side? side,
+    bool Function()? stillRecords,
   }) {
     if (_disposed || records.isEmpty) return;
     final overlay = Overlay.maybeOf(context);
     if (overlay == null) return;
-    _remove();
+    final toast = _Toast(exercise, records, unit, side, stillRecords);
+    final showing = _showing;
+    if (showing == null) return _insert(overlay, toast);
+    if (showing.exercise.id == exercise.id) {
+      // Already in view: it stays, with both sets' records.
+      _remove();
+      return _insert(overlay, showing.merge(toast), entering: false);
+    }
+    final i = _waiting.indexWhere((w) => w.exercise.id == exercise.id);
+    if (i >= 0) {
+      _waiting[i] = _waiting[i].merge(toast);
+    } else {
+      if (_waiting.length >= maxWaiting) _waiting.removeAt(0);
+      _waiting.add(toast);
+    }
+    _hurry?.value = true;
+  }
+
+  void _insert(OverlayState overlay, _Toast toast, {bool entering = true}) {
+    final hurry = _hurry = ValueNotifier(_waiting.isNotEmpty);
     late final OverlayEntry entry;
     entry = OverlayEntry(
       builder: (_) => PrToast(
-        exercise: exercise,
-        records: records,
-        unit: unit,
+        exercise: toast.exercise,
+        records: toast.records,
+        unit: toast.unit,
+        bothSides: toast.bothSides,
+        entering: entering,
+        hurry: hurry,
         onDone: () {
-          if (identical(_entry, entry)) _remove();
+          if (identical(_entry, entry)) _next(overlay);
         },
       ),
     );
     _entry = entry;
+    _showing = toast;
     overlay.insert(entry);
+  }
+
+  /// The one on screen has gone: the next that is still a record.
+  void _next(OverlayState overlay) {
+    _remove();
+    while (_waiting.isNotEmpty && !_disposed && overlay.mounted) {
+      final toast = _waiting.removeAt(0);
+      if (toast.stillRecords?.call() ?? true) return _insert(overlay, toast);
+    }
   }
 
   void _remove() {
     final entry = _entry;
     _entry = null;
+    _showing = null;
+    _hurry = null;
     entry
       ?..remove()
       ..dispose();
@@ -82,7 +156,33 @@ class PrToaster {
 
   void dispose() {
     _disposed = true;
+    _waiting.clear();
     _remove();
+  }
+}
+
+/// One exercise's records waiting for, or on, the toast.
+class _Toast {
+  const _Toast(this.exercise, this.records, this.unit, this.side, this.stillRecords, {this.bothSides = false});
+
+  final Exercise exercise;
+  final List<PrHit> records;
+  final WeightUnit unit;
+  final Side? side;
+  final bool Function()? stillRecords;
+  final bool bothSides;
+
+  /// This and [other] (the same exercise's) as one: each kind at its best,
+  /// in this one's order, and "Left and right" for the two sides of a set.
+  _Toast merge(_Toast other) {
+    final best = {for (final h in records) h.kind: h};
+    for (final h in other.records) {
+      final had = best[h.kind];
+      if (had == null || h.value > had.value) best[h.kind] = h;
+    }
+    final sides = side != null && other.side != null && side != other.side;
+    bool still() => (stillRecords?.call() ?? true) || (other.stillRecords?.call() ?? true);
+    return _Toast(exercise, [...best.values], unit, other.side, still, bothSides: bothSides || sides);
   }
 }
 
@@ -97,6 +197,9 @@ class PrToast extends StatefulWidget {
     required this.records,
     required this.unit,
     required this.onDone,
+    this.bothSides = false,
+    this.entering = true,
+    this.hurry,
   });
 
   final Exercise exercise;
@@ -105,11 +208,27 @@ class PrToast extends StatefulWidget {
   final List<PrHit> records;
   final WeightUnit unit;
 
+  /// The records of both sides of a single-side set: "Left and right".
+  final bool bothSides;
+
+  /// Slides in; false when it takes the place of one already in view.
+  final bool entering;
+
+  /// True once another toast waits: it holds for [shortHold] at most.
+  final ValueListenable<bool>? hurry;
+
   /// Called once it has gone.
   final VoidCallback onDone;
 
   static const slide = Duration(milliseconds: 250);
   static const hold = Duration(milliseconds: 2500);
+
+  /// The hold while another toast waits (F268).
+  static const shortHold = Duration(milliseconds: 1500);
+
+  /// Above this text scale the picture goes: the record's words and number
+  /// get its width (F265), as the paused banner trims above 150%.
+  static const pictureUpTo = 1.5;
 
   @override
   State<PrToast> createState() => _PrToastState();
@@ -123,9 +242,32 @@ class _PrToastState extends State<PrToast> with SingleTickerProviderStateMixin {
     ..addStatusListener((status) {
       if (status == AnimationStatus.completed) widget.onDone();
     })
-    ..forward();
+    ..addListener(_hurryUp)
+    ..forward(from: widget.entering ? 0 : _edge);
 
   static double get _edge => PrToast.slide.inMilliseconds / _total.inMilliseconds;
+
+  bool _hurried = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.hurry?.addListener(_hurryUp);
+  }
+
+  /// Another toast waits: the hold ends [PrToast.shortHold] in. Moving
+  /// through the hold changes nothing on screen, so it just skips ahead;
+  /// while still sliding in, it waits for the hold.
+  void _hurryUp() {
+    if (_hurried || !(widget.hurry?.value ?? false)) return;
+    final v = _controller.value;
+    final holdEnd = 1 - _edge;
+    if (v < _edge) return;
+    _hurried = true;
+    if (v >= holdEnd) return;
+    final skip = (PrToast.hold - PrToast.shortHold).inMilliseconds / _total.inMilliseconds;
+    _controller.forward(from: math.min(v + skip, holdEnd));
+  }
 
   late final Animation<Offset> _offset = TweenSequence<Offset>([
     TweenSequenceItem(
@@ -141,6 +283,7 @@ class _PrToastState extends State<PrToast> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    widget.hurry?.removeListener(_hurryUp);
     _controller.dispose();
     super.dispose();
   }
@@ -151,6 +294,8 @@ class _PrToastState extends State<PrToast> with SingleTickerProviderStateMixin {
     final top = widget.records.first;
     final more = widget.records.length - 1;
     final still = MediaQuery.disableAnimationsOf(context);
+    final picture = MediaQuery.textScalerOf(context).scale(1) <= PrToast.pictureUpTo;
+    final recordStyle = TextStyle(color: p.recordText, fontWeight: FontWeight.w700, fontSize: 13.5);
     final pill = ClipRRect(
       borderRadius: BorderRadius.circular(AppRadii.pill),
       child: BackdropFilter(
@@ -162,13 +307,16 @@ class _PrToastState extends State<PrToast> with SingleTickerProviderStateMixin {
             border: Border.all(color: p.recordText.withValues(alpha: 0.7)),
           ),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
+            // Its picture at the start, in either direction.
+            padding: EdgeInsetsDirectional.fromSTEB(picture ? 8 : 16, 8, 16, 8),
             child: Row(
               children: [
-                ClipOval(
-                    child: ExerciseThumb(
-                        exercise: widget.exercise, size: 36, excludeFromSemantics: true)),
-                const SizedBox(width: 10),
+                if (picture) ...[
+                  ClipOval(
+                      child: ExerciseThumb(
+                          exercise: widget.exercise, size: 36, excludeFromSemantics: true)),
+                  const SizedBox(width: 10),
+                ],
                 Expanded(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -178,19 +326,25 @@ class _PrToastState extends State<PrToast> with SingleTickerProviderStateMixin {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700, fontSize: 14)),
-                      Text.rich(
-                        TextSpan(children: [
-                          TextSpan(text: prRecordText(top, widget.unit)),
-                          if (more > 0)
-                            TextSpan(
-                              text: tr('  +{0} more', [more]),
-                              style: TextStyle(color: p.textSecondary, fontWeight: FontWeight.w600),
-                            ),
-                        ]),
+                      // What the record is, then its number, never cut
+                      // (F265): "+2 more" wraps under the number rather
+                      // than into it, and in RTL "+2" is no "kg +2".
+                      Text(
+                        widget.bothSides ? tr('{0}, left and right', [prKindText(top)]) : prKindText(top),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            color: p.recordText, fontWeight: FontWeight.w700, fontSize: 13.5),
+                        style: recordStyle,
+                      ),
+                      Wrap(
+                        spacing: AppSpacing.sm,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(prValueText(top, widget.unit),
+                              style: recordStyle.copyWith(fontWeight: FontWeight.w800, fontSize: 15)),
+                          if (more > 0)
+                            Text(tr('+{0} more', [more]),
+                                style: TextStyle(color: p.textSecondary, fontWeight: FontWeight.w600, fontSize: 13.5)),
+                        ],
                       ),
                     ],
                   ),

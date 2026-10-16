@@ -752,45 +752,57 @@ class _Records extends StatelessWidget {
     final p = context.palette;
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     final library = context.watch<LibraryStore>();
+    // A Beginner's lead with what was on the bar, as the toast did (F262).
+    final estimates = context.watch<TrainingProfile>().isOn(Feature.strengthCharts);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionLabel(
           records.length == 1 ? tr('Personal record') : tr('{0} personal records', [records.length]),
         ),
-        for (final r in records) ...[
+        for (final r in records)
+          for (final top in [r.named(estimates: estimates).first]) ...[
           const SizedBox(height: AppSpacing.sm),
           GlassPanel(
             radius: AppRadii.md,
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.md),
+            // A tap shows every record it broke, and what each beat (F261).
             child: Semantics(
+              button: true,
               label:
-                  tr('Personal record, {0}: {1}{2}', [library.find(r.exerciseId)?.displayName ?? 'Exercise', spokenRecord(r.hit, unit), r.others > 0 ? ', and ${plural(r.others, 'more record')}' : '']),
+                  tr('Personal record, {0}: {1}{2}', [library.find(r.exerciseId)?.displayName ?? tr('Exercise'), spokenRecord(top, unit), r.others > 0 ? tr(', and {0}', [plural(r.others, 'more record')]) : '']),
+              onTapHint: tr('see what it beat'),
+              onTap: () => _open(context, r, unit, estimates),
               excludeSemantics: true,
-              child: Row(
-                children: [
-                  const PrMedal(size: 28),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          library.find(r.exerciseId)?.displayName ?? tr('Exercise'),
-                          style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700),
-                        ),
-                        Text(
-                          '${prRecordText(r.hit, unit)}${r.others > 0 ? ' · +${r.others} more' : ''}',
-                          style: TextStyle(
-                            color: p.recordText,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _open(context, r, unit, estimates),
+                child: Row(
+                  children: [
+                    const PrMedal(size: 28),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            library.find(r.exerciseId)?.displayName ?? tr('Exercise'),
+                            style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700),
                           ),
-                        ),
-                      ],
+                          Text(
+                            '${prRecordText(top, unit)}${r.others > 0 ? tr(' · +{0} more', [r.others]) : ''}',
+                            style: TextStyle(
+                              color: p.recordText,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                    Icon(Icons.chevron_right_rounded, color: p.textTertiary),
+                  ],
+                ),
               ),
             ),
           ),
@@ -798,6 +810,14 @@ class _Records extends StatelessWidget {
       ],
     );
   }
+
+  void _open(BuildContext context, ExerciseRecord r, WeightUnit unit, bool estimates) => showPrSheet(
+        context,
+        exerciseName: context.read<LibraryStore>().find(r.exerciseId)?.displayName ?? tr('Exercise'),
+        hits: r.hits.isEmpty ? [r.hit] : r.hits,
+        unit: unit,
+        estimates: estimates,
+      );
 }
 
 enum _ChangeSetState { open, saving, updated, kept }

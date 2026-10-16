@@ -40,6 +40,7 @@ import 'exercise_menu.dart';
 import 'exercise_notes_sheet.dart';
 import 'hold_controls.dart';
 import 'rest_sheet.dart';
+import 'pr_chip.dart';
 import 'session_actions.dart';
 import 'set_labels.dart';
 import 'set_table.dart';
@@ -417,6 +418,15 @@ class SessionExerciseCard extends StatelessWidget {
               onLog: (row) => logSet(context, item, row: row),
               onEdit: (row, field) => editRowValue(context, item, row, field),
               onSetType: (n) => _pickType(context, n),
+              onRecords: (row) => showPrSheet(
+                context,
+                exerciseName: exercise.displayName,
+                setName: capitalized(row.spokenName.split(',').first),
+                hits: c.recordsOf(item, row.entry!.id),
+                unit: unit,
+                estimates: context.featureNow(Feature.strengthCharts),
+                onSetType: context.featureNow(Feature.setTypePicker) ? () => _pickType(context, row.key.setNumber) : null,
+              ),
               onRemove: (n) => removeSetWithUndo(context, item, n),
               onCopyPrevious: (row) {
                 final prev = row.previous;

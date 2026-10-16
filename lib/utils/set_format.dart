@@ -66,18 +66,25 @@ String setSummary(SetEntry s, Exercise e, WeightUnit unit) {
   ].join(' · ');
 }
 
+/// The weight unit a screen reader says after a number, "kilograms" or
+/// "pounds", in the app's language (F270): every spoken weight's.
+String spokenWeightUnit(WeightUnit unit) => unit == WeightUnit.kg ? tr('kilograms') : tr('pounds');
+
+/// The distance unit a screen reader says: "kilometers" with kg, "miles"
+/// with lb ([distanceUnitLabel]).
+String spokenDistanceUnit(WeightUnit unit) => unit == WeightUnit.lb ? tr('miles') : tr('kilometers');
+
 /// [setSummary] as a screen reader says it: "100 kilograms for 5 reps",
 /// "12 reps", "held 1 minute 30 seconds", "5.25 kilometers in 25 minutes".
 String spokenSetSummary(SetEntry s, Exercise e, WeightUnit unit) {
   final w = s.actualWeight;
   final weighted = w > _epsilonKg;
-  final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
-  final load = '${unit.format(w, withUnit: false)} $unitName';
+  final load = '${unit.format(w, withUnit: false)} ${spokenWeightUnit(unit)}';
   final time = s.durationSeconds;
   final distance = s.distanceM;
   final reps = s.actualReps > 0
       ? switch (e.tracking) {
-          ExerciseTracking.weightReps => '$load for ${plural(s.actualReps, 'rep')}',
+          ExerciseTracking.weightReps => tr('{0} for {1}', [load, plural(s.actualReps, 'rep')]),
           ExerciseTracking.assisted =>
             weighted ? tr('{0}, {1} of assistance', [plural(s.actualReps, 'rep'), load]) : plural(s.actualReps, 'rep'),
           _ => weighted ? tr('{0} with {1} added', [plural(s.actualReps, 'rep'), load]) : plural(s.actualReps, 'rep'),
@@ -86,8 +93,8 @@ String spokenSetSummary(SetEntry s, Exercise e, WeightUnit unit) {
   return [
     ?reps,
     if (distance != null && distance > 0)
-      '${formatDistanceValue(distance, unit)} ${unit == WeightUnit.lb ? 'miles' : 'kilometers'}',
-    if (time != null && time > 0) '${reps == null && distance == null ? 'held ' : ''}${spokenTime(time)}',
+      '${formatDistanceValue(distance, unit)} ${spokenDistanceUnit(unit)}',
+    if (time != null && time > 0) reps == null && distance == null ? tr('held {0}', [spokenTime(time)]) : spokenTime(time),
     if (reps == null && weighted && e.tracking.usesWeight) tr('with {0} added', [load]),
   ].join(listComma);
 }

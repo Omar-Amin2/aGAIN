@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
+import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/insights_plus_screen.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
@@ -60,6 +62,13 @@ void main() {
     app.billing.grantLifetime();
     await app.pro.refresh();
     final routines = await savePushPullLegs(app);
+    // A lighter squat before it: the summary's records, e1RM "· +2 more"
+    // (weight and set volume too), in Arabic (F270).
+    final before = DateTime.now().subtract(const Duration(days: 3));
+    await app.sessions.insertSession(WorkoutSession(id: 'before', date: before, durationSeconds: 0));
+    await app.sessions.insertSet(const SetEntry(
+        id: 'before-1', sessionId: 'before', exerciseId: 'seed-back-squat', actualReps: 5, actualWeight: 90, setNumber: 1));
+    await app.sessions.finishSession('before', 3600, before.add(const Duration(hours: 1)));
     final done = await logFinished(app, routines.first, ago: const Duration(days: 1));
     await tester.pumpAndSettle();
     final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
@@ -67,6 +76,7 @@ void main() {
     nav.pushNamed(AppRoutes.workoutSummary, arguments: WorkoutSummaryScreen.arguments(done.id));
     await tester.pumpAndSettle();
     await look(tester, 'workout summary');
+    expect(find.textContaining('+2 أخرى'), findsOneWidget, reason: "the record's others, in Arabic");
     nav.pop();
     await tester.pumpAndSettle();
 

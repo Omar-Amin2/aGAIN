@@ -83,7 +83,7 @@ String formatPreviousSet(SetEntry s, WeightUnit unit,
 String spokenSet(SetEntry s, WeightUnit unit,
     {EffortScale scale = EffortScale.rpe, ExerciseTracking tracking = ExerciseTracking.weightReps}) {
   if (s.actualReps > 0 && tracking == ExerciseTracking.weightReps) {
-    final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
+    final unitName = spokenWeightUnit(unit);
     return tr('{0} {1} for {2} rep{3}{4}', [unit.format(s.actualWeight, withUnit: false), unitName, s.actualReps, s.actualReps == 1 ? '' : 's', spokenRating(s, scale: scale) ?? '']);
   }
   final e = Exercise(id: s.exerciseId, name: '', muscleGroup: '', equipmentType: '', tracking: tracking);

@@ -540,7 +540,8 @@ void main() {
     s.controller.updateDraft(squat, reps: 6);
     await tester.pump();
     expect(find.byIcon(Icons.military_tech_rounded), findsOneWidget);
-    expect(find.bySemanticsLabel('Set 1, personal record. Change set type'), findsOneWidget);
+    expect(find.bySemanticsLabel('Set 1, personal record. Show records'), findsOneWidget,
+        reason: 'the medal opens what it broke, the set type from there (F261)');
   });
 
   testWidgets('a log rebuilds its own card only', (tester) async {

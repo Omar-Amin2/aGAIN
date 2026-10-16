@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 
 import '../../config/rest_limits.dart';
 import '../../models/exercise.dart';
+import '../../models/feature.dart';
+import '../../models/set_entry.dart';
 import '../../models/set_type.dart';
 import '../../services/pr_service.dart';
 import '../../services/rest_resolver.dart';
@@ -13,8 +15,10 @@ import '../../state/library_store.dart';
 import '../../state/log_with_rest.dart';
 import '../../state/rest_timer_controller.dart';
 import '../../state/settings_controller.dart';
+import '../../utils/set_format.dart';
 import '../../utils/units.dart';
 import '../common.dart';
+import '../feature_gate.dart';
 import '../superset_tag.dart';
 import '../undo_snack.dart';
 import 'pr_toast.dart';
@@ -46,7 +50,7 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
     if (records.isEmpty) {
       HapticFeedback.lightImpact();
     } else {
-      _celebrate(context, item, records);
+      _celebrate(context, item, records, entry);
     }
     if (outcome.resumed) _announce(context, tr('Workout resumed'));
   }
@@ -57,16 +61,24 @@ Future<void> logSet(BuildContext context, SessionExercise item, {SetRowKey? row}
 /// A personal record: the heavy haptic, the toast and the announcement
 /// (roadmap P3 item 5, H6). No banner: the toast is an overlay and takes no
 /// room from the set table.
-void _celebrate(BuildContext context, SessionExercise item, List<PrHit> records) {
+void _celebrate(BuildContext context, SessionExercise item, List<PrHit> records, SetEntry entry) {
   HapticFeedback.heavyImpact();
   final unit = context.read<SettingsController>().unit;
-  context.read<PrToaster?>()?.show(context, exercise: item.exercise, records: records, unit: unit);
-  _announce(context, tr('Personal record, {0}: {1}', [item.exercise.displayName, spokenRecord(records.first, unit)]));
+  // A Beginner's lead with what was on the bar, the estimate last (F262).
+  final named = PrService.toName(records, estimates: context.featureNow(Feature.strengthCharts));
+  context.read<PrToaster?>()?.show(context,
+      exercise: item.exercise,
+      records: named,
+      unit: unit,
+      side: entry.side,
+      stillRecords: () => item.prEntryIds.contains(entry.id));
+  _announce(context, tr('Personal record, {0}: {1}', [item.exercise.displayName, spokenRecord(named.first, unit)]));
 }
 
 void _announce(BuildContext context, String message) {
   final view = View.maybeOf(context);
-  if (view != null) SemanticsService.sendAnnouncement(view, message, TextDirection.ltr);
+  // The app's direction: Arabic is read right to left (F270).
+  if (view != null) SemanticsService.sendAnnouncement(view, message, Directionality.of(context));
 }
 
 /// The header's ⏱: a rest started by hand, which no undo stops. It is
@@ -130,7 +142,7 @@ Future<void> undoLastLog(BuildContext context) async {
   final view = View.maybeOf(context);
   if (view != null && name != null) {
     SemanticsService.sendAnnouncement(
-        view, tr('Undone. {0} of {1} is to do again', [capitalized(name), undone.exercise.exercise.displayName]), TextDirection.ltr);
+        view, tr('Undone. {0} of {1} is to do again', [capitalized(name), undone.exercise.exercise.displayName]), Directionality.of(context));
   }
   final error = await undone.saved;
   if (error != null && context.mounted) showSnack(context, error);
@@ -283,5 +295,5 @@ Future<void> toggleExerciseUnit(BuildContext context, Exercise exercise, WeightU
     if (context.mounted) showSnack(context, tr('Couldn\'t change the unit. Please try again.'));
     return;
   }
-  if (context.mounted) _announce(context, '${exercise.displayName} in ${next == WeightUnit.kg ? 'kilograms' : 'pounds'}');
+  if (context.mounted) _announce(context, tr('{0} in {1}', [exercise.displayName, spokenWeightUnit(next)]));
 }

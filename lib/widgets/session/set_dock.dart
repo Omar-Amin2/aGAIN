@@ -123,7 +123,7 @@ class SetDock extends StatelessWidget {
     // Read at the tap, so two taps before a rebuild step twice.
     DraftSeed now() => c.draftOf(e, exercise: ex);
 
-    final unitName = unit == WeightUnit.kg ? 'kilograms' : 'pounds';
+    final unitName = spokenWeightUnit(unit);
     String spoken(double kg) => '${unit.format(kg, withUnit: false)} $unitName';
     final w = values.weightKg;
     final r = values.reps;
@@ -194,7 +194,7 @@ class SetDock extends StatelessWidget {
       final d = distanceIn(m, unit);
       final du = distanceUnitLabel(unit);
       double moved(double metres, int by) => metersFrom(math.max(0, ((distanceIn(metres, unit) + by * 0.1) * 10).round() / 10), unit);
-      String say(double metres) => '${formatDistanceValue(metres, unit)} ${unit == WeightUnit.lb ? 'miles' : 'kilometers'}';
+      String say(double metres) => '${formatDistanceValue(metres, unit)} ${spokenDistanceUnit(unit)}';
       return DockStepper(
         label: tr('Distance ({0})', [du]),
         unitLabel: du,
