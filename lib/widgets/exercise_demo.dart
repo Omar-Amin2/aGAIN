@@ -147,7 +147,7 @@ class _ExerciseDemoState extends State<ExerciseDemo> {
     });
   }
 
-  String get _label => '${widget.exercise.displayName} demo';
+  String get _label => tr('{0} demo', [widget.exercise.displayName]);
 
   String _frameLabel(int i, int count) {
     final name = widget.exercise.displayName;

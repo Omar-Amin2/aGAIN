@@ -537,5 +537,11 @@
   "Delete set {0} (both sides)": "حذف المجموعة {0} (الجانبان)",
   "Set {0} of {1} deleted (both sides)": "حُذفت المجموعة {0} من {1} (الجانبان)",
   "the exercise": "التمرين",
-  "Added weight ({0})": "الوزن الإضافي ({0})"
+  "Added weight ({0})": "الوزن الإضافي ({0})",
+  "{0}{1} since {2}": "{0}{1} منذ {2}",
+  "est.": "تقديري",
+  "{0}: {1}": "{0}: {1}",
+  "a set of {0}": "مجموعة من {0}",
+  "{0} demo": "عرض {0}",
+  "No favorites yet. Open an exercise with ⓘ and tap its ☆ to keep it here.": "لا مفضلة بعد. افتح تمرينًا بـ ⓘ واضغط ☆ فيه لتحتفظ به هنا."
 }

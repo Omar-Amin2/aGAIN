@@ -111,7 +111,9 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
 
   String get _pickLabel {
     if (widget.single) {
-      return _selected.isEmpty ? tr('Select an exercise') : '${widget.action ?? 'Use'} ${_selected.single.displayName}';
+      final name = _selected.isEmpty ? null : _selected.single.displayName;
+      if (name == null) return tr('Select an exercise');
+      return widget.action == null ? tr('Use {0}', [name]) : '${widget.action} $name';
     }
     return _selected.isEmpty
         ? tr('Select exercises')

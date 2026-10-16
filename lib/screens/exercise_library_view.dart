@@ -519,13 +519,26 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
   Widget _noMatch(LibraryStore store, FavoritesStore favorites, {int beginnerHidden = 0}) {
     final p = context.palette;
     final String message;
-    Widget? action;
+    final Widget action;
+    // What the search finds with no filter on.
+    var elsewhere = 0;
     if (beginnerHidden > 0) {
       message = tr('No beginner-friendly exercises match.');
       action = GlassButton(
         label: tr('Show all {0}', [beginnerHidden]),
         icon: Icons.filter_alt_off_rounded,
         onPressed: () => _update(() => _beginnerChoice = false),
+      );
+    } else if (_query.isNotEmpty && _filtered && (elsewhere = store.search(query: _query).length) > 0) {
+      // A filter left on (Chest, then "squat"): the beginner escape's "Show
+      // all N", not Create, which would make a second Back Squat. The app
+      // bar's New exercise still creates one. With a search typed nothing
+      // turns Beginner-friendly back on, so N is what the list then shows.
+      message = tr('No exercises match these filters.');
+      action = GlassButton(
+        label: tr('Show all {0}', [elsewhere]),
+        icon: Icons.filter_alt_off_rounded,
+        onPressed: _clearFilters,
       );
     } else if (_query.isNotEmpty) {
       message = tr('No exercises match.');
@@ -535,7 +548,13 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
       action = GlassButton(
           label: tr('Clear filters'), icon: Icons.filter_alt_off_rounded, onPressed: _clearFilters);
     } else if (_favoritesOnly && favorites.length == 0) {
-      message = tr('No favorites yet. Tap ☆ on an exercise to keep it here.');
+      // The picker's rows have no ☆ (only ⓘ and a checkbox): its star is on
+      // the exercise's page.
+      message = widget.pickMode
+          ? tr('No favorites yet. Open an exercise with ⓘ and tap its ☆ to keep it here.')
+          : tr('No favorites yet. Tap ☆ on an exercise to keep it here.');
+      action = GlassButton(
+          label: tr('Clear filters'), icon: Icons.filter_alt_off_rounded, onPressed: _clearFilters);
     } else if (_customOnly && _muscle == null && _equipment == null && !_favoritesOnly) {
       message = tr('You haven\'t made any exercises yet.');
       action = GlassButton(label: tr('New exercise'), icon: Icons.add_rounded, onPressed: createCustom);
@@ -549,7 +568,8 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
       child: Column(
         children: [
           Text(message, textAlign: TextAlign.center, style: TextStyle(color: p.textSecondary)),
-          if (action != null) ...[const SizedBox(height: AppSpacing.md), action],
+          const SizedBox(height: AppSpacing.md),
+          action,
         ],
       ),
     );

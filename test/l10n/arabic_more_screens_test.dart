@@ -2,11 +2,15 @@
 // first launch, the workout summary, Pro's screens once Pro is on sale, the
 // exercise library and a library exercise's page (owner, 13 Oct: "check the
 // rest of the app as well").
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/goal.dart';
+import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/insights_plus_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
@@ -14,6 +18,8 @@ import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/screens/workout_summary_screen.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/widgets/common.dart';
+import 'package:workout_tracker/widgets/exercise_merge_sheet.dart';
+import 'package:workout_tracker/widgets/glass_sheet.dart';
 
 import '../support/arabic_audit.dart';
 import '../support/harness.dart';
@@ -162,6 +168,60 @@ void main() {
     // "of" is two letters, under the audit's word length.
     expect(find.textContaining(' of '), findsNothing);
     expect(find.bySemanticsLabel(RegExp('^هذا الأسبوع: .*، تم بلوغ الهدف\$')), findsOneWidget);
+    expect(report, isEmpty, reason: 'English left on screen in Arabic:\n${lines()}');
+  });
+
+  // Strings built outside tr(): the chart's change line, Set records' "est."
+  // and its spoken rows, and the merge sheet's Custom tag (F84).
+  testWidgets('an exercise\'s change line, Set records and the merge sheet show Arabic', (tester) async {
+    final app = await pumpApp(tester, prefs: _arabic, seed: (db) async {
+      for (final (id, name) in [('mine', 'ضغطي'), ('mine-2', 'ضغطي الثاني')]) {
+        await db.insert('exercises', {
+          'id': id, 'name': name, 'muscle_group': 'Chest', 'equipment_type': 'Barbell', 'is_custom': 1,
+        });
+      }
+    });
+    // Two weights, so the change line reads "+10 kg since …"; 8 reps leaves
+    // rows 9–20 of Set records to the estimates.
+    for (final (days, kg) in [(8, 60.0), (1, 70.0)]) {
+      final id = 'bench-$days';
+      final start = DateTime.now().subtract(Duration(days: days));
+      await app.sessions.insertSession(WorkoutSession(id: id, date: start, durationSeconds: 0));
+      await app.sessions.insertSet(SetEntry(
+          id: '$id-1', sessionId: id, exerciseId: 'seed-bench-press', actualReps: 8, actualWeight: kg, setNumber: 1));
+      await app.sessions.finishSession(id, 3600, start.add(const Duration(hours: 1)));
+    }
+    await app.history.load();
+    await tester.pumpAndSettle();
+    final semantics = tester.ensureSemantics();
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    nav.pushNamed(AppRoutes.exerciseDetail, arguments: {'exerciseId': 'seed-bench-press'});
+    await tester.pumpAndSettle();
+    expect(find.textContaining(tr('{0}{1} since {2}', ['+', '10 kg', ''])), findsOneWidget);
+    final records = find.text(tr('Set records'));
+    final list = find
+        .byWidgetPredicate((w) => w is Scrollable && axisDirectionToAxis(w.axisDirection) == Axis.vertical)
+        .hitTestable()
+        .first;
+    await tester.scrollUntilVisible(records, 300, scrollable: list);
+    await tester.tap(records);
+    await tester.pumpAndSettle();
+    expect(find.text(tr('est.')), findsWidgets);
+    expect(find.semantics.byLabel(RegExp(tr('a set of {0}', ['']))), findsAny);
+    expect(find.semantics.byLabel(RegExp('a set of|reps')), findsNothing);
+    await look(tester, 'Bench Press, Set records');
+    nav.pop();
+    await tester.pumpAndSettle();
+
+    nav.pushNamed(AppRoutes.exerciseDetail, arguments: {'exerciseId': 'mine'});
+    await tester.pumpAndSettle();
+    unawaited(showMergeTargetSheet(tester.element(find.byType(ExerciseDetailScreen)), app.library.find('mine')!));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.descendant(of: find.byType(GlassSheet), matching: find.byType(TextField)), 'ضغطي');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('· ${tr('Custom')}'), findsWidgets);
+    await look(tester, 'merge sheet');
+    semantics.dispose();
     expect(report, isEmpty, reason: 'English left on screen in Arabic:\n${lines()}');
   });
 }
