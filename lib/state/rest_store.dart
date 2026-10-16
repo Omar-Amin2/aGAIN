@@ -7,6 +7,7 @@ import 'package:shared_preferences_platform_interface/shared_preferences_platfor
 import 'package:shared_preferences_platform_interface/types.dart';
 
 import '../config/rest_limits.dart';
+import '../l10n/l10n.dart';
 import '../models/rest_plan.dart';
 import '../services/rest_action_bridge.dart';
 import '../services/rest_sounds.dart';
@@ -96,6 +97,9 @@ class RestStore implements RestSnapshotStore {
   static const timersEnabledKey = 'settings.restTimersEnabled';
   static const alertsKey = 'settings.restAlerts';
   static const lockScreenKey = 'settings.restLockScreen';
+
+  /// Settings › Language, for the same isolate ([language]).
+  static const languageKey = 'settings.language';
 
   static String sessionPlanKey(String sessionId) => '$sessionPlanPrefix$sessionId';
 
@@ -203,6 +207,10 @@ class RestStore implements RestSnapshotStore {
   /// Whether Settings wants the lock-screen countdown (as [alertsOn], the
   /// timer switch aside).
   bool get lockScreenOn => _prefs.getBool(lockScreenKey) ?? true;
+
+  /// Settings › Language (`SettingsController.language`), for the
+  /// background isolate, which starts in English.
+  AppLanguage get language => AppLanguage.fromName(_prefs.getString(languageKey));
 
   /// The end alert's sound and vibration, as Settings has them
   /// ([RestAlertSound.read]): for the background isolate, which has only

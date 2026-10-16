@@ -21,6 +21,7 @@ import 'package:workout_tracker/screens/workout_launcher.dart';
 import 'package:workout_tracker/services/live_activity_service.dart';
 import 'package:workout_tracker/state/live_workout.dart';
 import 'package:workout_tracker/state/rest_timer_controller.dart' show RestActionKind;
+import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/utils/units.dart';
 
 import '../support/fake_live_activities.dart';
@@ -166,6 +167,23 @@ void main() {
       await settle(tester, s.app);
       expect(phone.card!.detail, endsWith(' · ${plural(8, 'rep')}'));
       expect(plural(8, 'rep'), isNot(contains('rep')));
+    });
+
+    testWidgets('in Arabic: every word on it, the exercise, the set and its own words, right to left', (tester) async {
+      addTearDown(L10n.reset);
+      final s = await start(tester, prefs: {SettingsController.languageKey: AppLanguage.arabic.name});
+      await logNext(tester, s, 'تسجيل المجموعة 1');
+      final card = s.app.cards!.card!;
+      expect(card.headline, 'سكوات خلفي');
+      expect(card.detail, 'المجموعة 2 من 3 · 5 × 100 kg');
+      expect(card.restOver, 'حان وقت المجموعة 2 · 5 × 100 kg');
+      expect(card.target!.next, s.controller.nextUpLabel(WeightUnit.kg));
+      expect(card.target!.next, startsWith('سكوات خلفي · '), reason: 'the Complete set it names, in the same words');
+      expect(card.words!.byKey['resting'], 'راحة');
+      expect(card.words!.byKey['complete'], 'إكمال المجموعة');
+      expect(card.rtl, isTrue);
+      expect(s.rest.title, 'سكوات خلفي', reason: "the Android countdown's title too");
+      s.rest.skip();
     });
 
     testWidgets("a rest that runs out reads as one: its end has passed", (tester) async {

@@ -56,7 +56,8 @@ enum CardPhase: Equatable {
 
 /// One of the card's buttons: what it does, on which rest, and its words
 /// (as Dart's `RestActionKind` labels them; Skip reads Done once the rest
-/// is over, as on Android's countdown).
+/// is over, as on Android's countdown). In the app's language when Dart
+/// sent the card's `words` (`WorkoutCardWords`), these English ones without.
 struct CardButton: Identifiable, Equatable {
   let action: WorkoutCardAction
   let rest: String
@@ -66,22 +67,37 @@ struct CardButton: Identifiable, Equatable {
 
   var id: String { action.rawValue }
 
-  static func complete(_ rest: String) -> CardButton {
+  static func complete(_ rest: String, words: [String: String]? = nil) -> CardButton {
     CardButton(action: .complete, rest: rest, label: "Complete set", spoken: "Complete set")
+      .worded(words, label: "complete", spoken: "complete")
   }
 
-  static func minus15(_ rest: String) -> CardButton {
+  static func minus15(_ rest: String, words: [String: String]? = nil) -> CardButton {
     CardButton(action: .minus15, rest: rest, label: "−15", spoken: "Take 15 seconds off the rest")
+      .worded(words, spoken: "minus15Spoken")
   }
 
-  static func plus15(_ rest: String) -> CardButton {
+  static func plus15(_ rest: String, words: [String: String]? = nil) -> CardButton {
     CardButton(action: .plus15, rest: rest, label: "+15", spoken: "Add 15 seconds to the rest")
+      .worded(words, spoken: "plus15Spoken")
   }
 
-  static func skip(_ rest: String, over: Bool) -> CardButton {
+  static func skip(_ rest: String, over: Bool, words: [String: String]? = nil) -> CardButton {
     over
       ? CardButton(action: .skip, rest: rest, label: "Done", spoken: "End the rest")
+        .worded(words, label: "done", spoken: "doneSpoken")
       : CardButton(action: .skip, rest: rest, label: "Skip", spoken: "Skip the rest")
+        .worded(words, label: "skip", spoken: "skipSpoken")
+  }
+
+  /// This button with the words Dart sent under `labelKey` (none for ±15,
+  /// whose numbers read the same) and `spokenKey`, where it sent them.
+  private func worded(_ words: [String: String]?, label labelKey: String? = nil, spoken spokenKey: String)
+    -> CardButton
+  {
+    CardButton(
+      action: action, rest: rest, label: labelKey.flatMap { words?[$0] } ?? label,
+      spoken: words?[spokenKey] ?? spoken)
   }
 }
 
@@ -104,12 +120,12 @@ extension WorkoutActivityAttributes.ContentState {
   func buttons(at now: Date, stale: Bool) -> [CardButton] {
     guard let rest = target, restPausedLeft == nil, clockPausedAt == nil else { return [] }
     var list: [CardButton] = []
-    if canComplete { list.append(.complete(rest)) }
+    if canComplete { list.append(.complete(rest, words: words)) }
     switch phase(at: now, stale: stale) {
     case .resting:
-      list += [.minus15(rest), .plus15(rest), .skip(rest, over: false)]
+      list += [.minus15(rest, words: words), .plus15(rest, words: words), .skip(rest, over: false, words: words)]
     case .restOver:
-      list.append(.skip(rest, over: true))
+      list.append(.skip(rest, over: true, words: words))
     case .restPaused, .workout:
       break
     }

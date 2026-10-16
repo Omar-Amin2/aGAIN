@@ -172,6 +172,14 @@ void main() {
       expect(buttons, contains('label: "${kind.label}"'), reason: kind.label);
     }
     expect(buttons, contains('label: "Done"'), reason: "Skip once the rest is over, as Android's countdown says it");
+    // The card's own words come from Dart (WorkoutCardWords), by key, with
+    // the same English as the extension's fallback.
+    for (final MapEntry(:key, :value) in WorkoutCardWords.english.entries) {
+      expect('$views\n$buttons', contains('"$key"'), reason: key);
+      expect('$views\n$buttons', contains('"$value"'), reason: value);
+    }
+    expect(views, contains(r'.environment(\.layoutDirection, card.direction)'), reason: 'right to left in Arabic');
+    expect(views, isNot(contains(r'\.locale')), reason: "never the locale: the timers' digits stay Western");
     expect(buttons, contains('static let alertId = "${RestAlertService.endId}"'), reason: 'the rest-over alert');
     expect(buttons, contains('static let restMost: TimeInterval = ${RestLimits.max}'));
     expect(buttons, contains('static let most = ${RestStore.maxQueuedActions}'));

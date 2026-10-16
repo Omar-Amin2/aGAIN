@@ -34,6 +34,7 @@ struct WorkoutLiveActivity: Widget {
         DynamicIslandExpandedRegion(.leading) {
           CardStatusLabel(card: card, accent: CardColors.accent(.dark, card.state))
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .environment(\.layoutDirection, card.direction)
         }
         DynamicIslandExpandedRegion(.trailing) {
           CardClock(card: card)
@@ -44,6 +45,7 @@ struct WorkoutLiveActivity: Widget {
             .minimumScaleFactor(0.7)
             .frame(maxWidth: 96, alignment: .trailing)
             .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .environment(\.layoutDirection, card.direction)
         }
         DynamicIslandExpandedRegion(.bottom) {
           CardIslandBottom(card: card)

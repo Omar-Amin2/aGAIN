@@ -8,6 +8,8 @@ import 'package:workout_tracker/data/rpe_guide.dart';
 import 'package:workout_tracker/data/set_type_guide.dart';
 import 'package:workout_tracker/data/summary_bands.dart';
 import 'package:workout_tracker/l10n/ar_catalog.dart';
+import 'package:workout_tracker/services/live_activity_service.dart';
+import 'package:workout_tracker/services/rest_action_bridge.dart';
 
 void main() {
   final shown = <String, List<String>>{
@@ -28,6 +30,13 @@ void main() {
       for (final r in setTypeGuide) ...[r['title']! as String, r['help']! as String],
     ],
     'summary bands': [for (final b in summaryBands) b['label']! as String],
+    // The lock screen's buttons (±15 read the same in either language) and
+    // the iOS card's own words, shown through tr(label).
+    'lock screen': [
+      for (final k in RestActionKind.values)
+        if (!k.label.contains('15')) k.label,
+      ...WorkoutCardWords.english.values,
+    ],
   };
 
   for (final MapEntry(:key, :value) in shown.entries) {

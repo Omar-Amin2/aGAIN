@@ -518,5 +518,16 @@
   "Off: no rest starts by itself. The hourglass in a workout still starts one, which alerts as set below.": "إيقاف: لا تبدأ راحة تلقائيًا. الساعة الرملية في التمرين ما زالت تبدأ واحدة، وتنبّه كما هو مضبوط أدناه.",
   "Time for {0}": "حان وقت {0}",
   "Rest over · {0}": "انتهت الراحة · {0}",
-  "Next: {0}": "التالي: {0}"
+  "Next: {0}": "التالي: {0}",
+  "Complete set": "إكمال المجموعة",
+  "Rest paused": "الراحة متوقفة مؤقتًا",
+  "Workout paused": "التمرين متوقف مؤقتًا",
+  "Take 15 seconds off the rest": "أنقص الراحة 15 ثانية",
+  "Add 15 seconds to the rest": "زد الراحة 15 ثانية",
+  "Skip the rest": "تخطي الراحة",
+  "End the rest": "إنهاء الراحة",
+  "Set {0} of {1}": "المجموعة {0} من {1}",
+  "Warm-up {0} of {1}": "الإحماء {0} من {1}",
+  "Warm-up {0}": "الإحماء {0}",
+  "warm-up {0}": "الإحماء {0}"
 }

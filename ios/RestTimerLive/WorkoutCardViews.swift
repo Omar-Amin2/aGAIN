@@ -67,14 +67,15 @@ struct CardModel {
     buttons = state.buttons(at: now, stale: stale)
   }
 
-  /// The line above the exercise, in words and with a symbol.
+  /// The line above the exercise, in words (the app's language, as Dart
+  /// sent them; English without) and with a symbol.
   var status: (text: String, symbol: String) {
     switch phase {
-    case .resting: return ("Resting", "timer")
-    case .restPaused: return ("Rest paused", "pause.circle")
-    case .restOver: return ("Rest over", "bell")
+    case .resting: return (state.word("resting", "Resting"), "timer")
+    case .restPaused: return (state.word("restPaused", "Rest paused"), "pause.circle")
+    case .restOver: return (state.word("restOver", "Rest over"), "bell")
     case .workout:
-      if state.clockPausedAt != nil { return ("Workout paused", "pause.circle") }
+      if state.clockPausedAt != nil { return (state.word("workoutPaused", "Workout paused"), "pause.circle") }
       if state.done { return (attributes.workout, "checkmark.circle") }
       return (attributes.workout, "dumbbell.fill")
     }
@@ -97,6 +98,12 @@ struct CardModel {
     if #available(iOS 17.0, *) { return !buttons.isEmpty }
     return false
   }
+
+  /// Right to left for an app in Arabic (`ContentState.rtl`): Runner and
+  /// the extension declare no Arabic localization, so iOS would lay the
+  /// card out left to right even on an Arabic phone. Only the direction:
+  /// the locale stays, so the system's timers keep Western digits (P8).
+  var direction: LayoutDirection { state.rtl == true ? .rightToLeft : .leftToRight }
 }
 
 /// The workout's honest clock (paused time and time away left out),
@@ -143,11 +150,13 @@ struct CardClockCaption: View {
   let card: CardModel
 
   var body: some View {
+    // "Workout" in the app's language (Dart's words), English without.
+    let workout = card.state.word("workout", "Workout")
     switch card.phase {
     case .resting, .restPaused:
-      Text("Workout ") + workoutClock(card)
+      Text(verbatim: workout + " ") + workoutClock(card)
     case .restOver, .workout:
-      Text("Workout")
+      Text(verbatim: workout)
     }
   }
 }
@@ -334,6 +343,7 @@ struct WorkoutCardContent: View {
     .padding(.horizontal, 16)
     .padding(.vertical, buttons ? 10 : 16)
     .dynamicTypeSize(...Self.largestText(buttons: buttons))
+    .environment(\.layoutDirection, card.direction)
   }
 }
 
@@ -362,5 +372,6 @@ struct CardIslandBottom: View {
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    .environment(\.layoutDirection, card.direction)
   }
 }

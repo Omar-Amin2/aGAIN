@@ -42,7 +42,13 @@ enum RestActionKind {
 
   /// The notification action's id.
   final String id;
+
+  /// Its words in English, the key [shown] looks up (and what the iOS
+  /// card's buttons fall back to).
   final String label;
+
+  /// Its words in the app's language, as the buttons show them.
+  String get shown => tr(label);
 
   static RestActionKind? byId(String? id) => values.where((k) => k.id == id).firstOrNull;
 }
@@ -225,6 +231,9 @@ Future<void> restNotificationBackgroundHandler(NotificationResponse response) as
       enqueue: (a) async {
         final store = RestStore(await SharedPreferences.getInstance());
         await store.reloadForActions();
+        // A new isolate is in English: the lock screen it posts, and the
+        // channels it names, are in Settings' language as the app's are.
+        L10n.apply(store.language);
         await store.queueAction(a);
         // Nothing in the app will act on it before the lifter opens it, so
         // the lock screen follows the tap now.

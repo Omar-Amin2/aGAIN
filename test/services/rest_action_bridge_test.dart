@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:workout_tracker/config/rest_limits.dart';
+import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/services/rest_action_bridge.dart';
 import 'package:workout_tracker/services/rest_alert_service.dart';
 import 'package:workout_tracker/state/rest_store.dart';
@@ -143,7 +144,9 @@ void main() {
           endsAt: end,
         ).toJson()),
         RestStore.generationKey: target.generation,
+        RestStore.languageKey: 'arabic',
       });
+      addTearDown(L10n.reset);
       final heard = <RestAction>[];
       final port = RestActionPort(onAction: heard.add)..open();
       await restNotificationBackgroundHandler(response('skip', target.encode()));
@@ -159,6 +162,7 @@ void main() {
       addTearDown(() => debugPrint = savedPrint);
       await restNotificationBackgroundHandler(response('complete', target.encode()));
       expect(printed, [startsWith('Rest alerts unavailable')]);
+      expect(L10n.isArabic, isTrue, reason: "a new isolate starts in English: Settings' language, read from the prefs");
       final store = RestStore(await SharedPreferences.getInstance());
       expect((await store.loadQueuedActions()).map((a) => (a.kind, a.target)), [(RestActionKind.complete, target)]);
       // A tap that isn't a rest button is ignored.
@@ -441,6 +445,20 @@ void main() {
         expect(os.notes, isEmpty, reason: 'no "Set saved": the replay logs nothing for it');
         expect(os.pending, contains(RestAlertService.endId), reason: 'its rest is still on');
         expect(os.log.where((l) => l.startsWith('cancel')), isEmpty);
+      });
+    });
+
+    test("in Arabic (Settings' language, as the background isolate applies it), +15's countdown is Arabic", () async {
+      await FakeClock(at).run(() async {
+        await withRest();
+        await (await SharedPreferences.getInstance()).setString(RestStore.languageKey, AppLanguage.arabic.name);
+        addTearDown(L10n.reset);
+        L10n.apply(store.language);
+        await fallback(tap(RestActionKind.plus15));
+        final countdown = os.ongoing[RestAlertService.ongoingId]!;
+        expect((countdown.title, countdown.body), ('راحة · Back Squat', 'التالي: Back Squat · Set 2 · 5 × 100 kg'));
+        expect([for (final (_, label) in os.ongoingActions[RestAlertService.ongoingId]!) label],
+            ['إكمال المجموعة', '+15', 'تخطَّ']);
       });
     });
 

@@ -92,7 +92,7 @@ class SettingsController extends ChangeNotifier {
   static const _kWeekStart = 'settings.weekStart';
   static const _kPrefillFrom = 'settings.prefillFrom';
   static const _kRecentClearedAt = 'settings.recentExercisesClearedAt';
-  static const languageKey = 'settings.language';
+  static const languageKey = RestStore.languageKey;
 
   /// Whether bodyweight work counts the lifter's body weight in volume
   /// (logging.md §17.1, §20.3). Under `settings.`, so a backup carries it.

@@ -37,6 +37,11 @@ import '../l10n/l10n.dart';
 ///   a rest runs. None while the workout is paused (Android's countdown is
 ///   down then too). And what the card says when it follows a tap by itself
 ///   ([RestOngoing.setSaved]).
+/// - Its own words (the status line, the clock's caption, the buttons) in
+///   the app's language ([WorkoutCardWords]), the exercise by its
+///   `displayName`, and right to left in Arabic: every word comes from here
+///   (decisions.md, la-a-card), in the language the app and the Android
+///   notification use.
 WorkoutCard? workoutCardFor(ActiveSessionController c,
     {RestTimerController? rest, required WeightUnit unit, WorkoutCardColors? colors}) {
   if (c.loggedFor != null) return null;
@@ -51,7 +56,7 @@ WorkoutCard? workoutCardFor(ActiveSessionController c,
     final row = c.currentRowOf(focus, exercise: exercise);
     // Nothing to name for a run set to no distance and no time.
     final target = c.nextUpValues(unit) ?? '';
-    headline = focus.exercise.name;
+    headline = focus.exercise.displayName;
     detail = target.isEmpty ? _setLabel(focus, row) : '${_setLabel(focus, row)} · $target';
     restOver = target.isEmpty
         ? tr('Time for {0}', [_setName(focus, row)])
@@ -111,6 +116,8 @@ WorkoutCard? workoutCardFor(ActiveSessionController c,
     savedHeadline: saved?.title,
     savedDetail: saved?.body,
     colors: colors,
+    words: WorkoutCardWords.now(),
+    rtl: L10n.isArabic,
   );
 }
 
@@ -126,7 +133,8 @@ int _rowsOf(SessionExercise e, SetType type, int setNumber) {
 
 /// "Set 3 of 4": [row] among the rows of its kind, as the SET column numbers
 /// them (W W 1 2 3 F), "of" the table's rows of that kind; a set past them
-/// is "Set 5". A drop or failure set says so.
+/// is "Set 5". A drop or failure set says so. Whole phrases, so Arabic can
+/// put the words where it needs them.
 String _setLabel(SessionExercise e, SetRowKey row) {
   final n = row.setNumber;
   final type = e.typeOf(n);
@@ -135,15 +143,16 @@ String _setLabel(SessionExercise e, SetRowKey row) {
     case SetType.normal || SetType.warmup:
       final k = _rowsOf(e, type, n);
       final of = _rowsOf(e, type, e.rowCount);
-      final name = type == SetType.normal ? tr('Set') : tr('Warm-up');
-      label = k <= of ? '$name $k of $of' : '$name $k';
+      label = type == SetType.normal
+          ? (k <= of ? tr('Set {0} of {1}', [k, of]) : tr('Set {0}', [k]))
+          : (k <= of ? tr('Warm-up {0} of {1}', [k, of]) : tr('Warm-up {0}', [k]));
     case SetType.drop:
       label = tr('Drop set');
     case SetType.failure:
       label = tr('Failure set');
   }
   final side = row.side;
-  return side == null ? label : '$label, ${side.label.toLowerCase()}';
+  return side == null ? label : '$label$listComma${side.label.toLowerCase()}';
 }
 
 /// "set 3", "warm-up 2", "the drop set": [row] as "Time for …" says it.
@@ -151,13 +160,13 @@ String _setName(SessionExercise e, SetRowKey row) {
   final n = row.setNumber;
   final type = e.typeOf(n);
   final name = switch (type) {
-    SetType.normal => 'set ${_rowsOf(e, type, n)}',
-    SetType.warmup => 'warm-up ${_rowsOf(e, type, n)}',
+    SetType.normal => tr('set {0}', [_rowsOf(e, type, n)]),
+    SetType.warmup => tr('warm-up {0}', [_rowsOf(e, type, n)]),
     SetType.drop => tr('the drop set'),
     SetType.failure => tr('the failure set'),
   };
   final side = row.side;
-  return side == null ? name : '$name, ${side.label.toLowerCase()}';
+  return side == null ? name : '$name$listComma${side.label.toLowerCase()}';
 }
 
 /// Moves the taps on the iOS card's buttons that the app wasn't there to
