@@ -981,9 +981,10 @@ class _SessionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final session = entry.session;
-    // A working set's number counts working sets only, as the workout's
-    // table numbers them; both sides of a single-side set share one. The
-    // exercise done on two cards (P7) counts on from the first card's.
+    // A normal set's number counts normal sets only, as the workout's table
+    // numbers them (W W 1 2 F 3); both sides of a single-side set share
+    // one. The exercise done on two cards (P7) counts on from the first
+    // card's.
     final sets = [...entry.sets]
       ..sort((a, b) {
         final byCard = a.occurrence.compareTo(b.occurrence);
@@ -991,8 +992,14 @@ class _SessionCard extends StatelessWidget {
       });
     final ordinal = <(int, int), int>{};
     for (final s in sets) {
-      if (s.setType.countsTowardTarget) ordinal.putIfAbsent((s.occurrence, s.setNumber), () => ordinal.length + 1);
+      if (s.setType.badge == null) ordinal.putIfAbsent((s.occurrence, s.setNumber), () => ordinal.length + 1);
     }
+    // Large text: the number and side take their own width rather than
+    // breaking mid-word in fixed columns.
+    final large = isLargeText(context);
+    Widget cell(double width, Widget child) => large
+        ? Padding(padding: const EdgeInsetsDirectional.only(end: AppSpacing.sm), child: child)
+        : SizedBox(width: width, child: child);
     return MergeSemantics(
       child: Semantics(
         button: true,
@@ -1013,18 +1020,15 @@ class _SessionCard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 2),
                   child: Row(
                     children: [
-                      SizedBox(
-                        width: 32,
-                        child: Text(
+                      cell(
+                        32,
+                        Text(
                           s.setType.badge ?? '${ordinal[(s.occurrence, s.setNumber)] ?? s.setNumber}',
                           style: TextStyle(color: p.textTertiary, fontWeight: FontWeight.w700),
                         ),
                       ),
                       if (s.side != null)
-                        SizedBox(
-                          width: 44,
-                          child: Text(s.side!.label, style: TextStyle(color: p.textSecondary, fontSize: 13)),
-                        ),
+                        cell(44, Text(s.side!.label, style: TextStyle(color: p.textSecondary, fontSize: 13))),
                       Expanded(child: Text(setSummary(s, exercise, unit))),
                       if (s.rpe != null)
                         Text(tr('RPE {0}', [formatNumber(s.rpe!)]), style: TextStyle(color: p.textSecondary, fontSize: 13))

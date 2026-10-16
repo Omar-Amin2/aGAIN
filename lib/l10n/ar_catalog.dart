@@ -2357,6 +2357,7 @@ const arCatalog = <String, String>{
   '{0} of rest timers or notes': '{0} من مؤقتات الراحة أو الملاحظات',
   '{0} of the 7 days, Monday to Sunday.': '{0} من أيام الأسبوع السبعة، من الاثنين إلى الأحد.',
   '{0} of {1}': '{0} من {1}',
+  '{0} of {1} deleted': 'حُذفت {0} من {1}',
   '{0} of {1} lifts stalled': '{0} من {1} تمارين توقف تقدمها',
   '{0} of {1} logged': '{0} من {1} مسجلة',
   '{0} of {1} removed': 'أُزيلت {0} من {1}',

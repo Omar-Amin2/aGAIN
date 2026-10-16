@@ -9,6 +9,7 @@ import '../models/exercise.dart';
 import '../models/exercise_tracking.dart';
 import '../models/experience_level.dart';
 import '../models/set_entry.dart';
+import '../models/set_type.dart';
 import '../models/workout_session.dart';
 import '../screens/workout_launcher.dart';
 import '../state/active_session_controller.dart' show ActiveSessionController;
@@ -146,12 +147,16 @@ class _SessionDetailState extends State<_SessionDetail> {
   /// here too; the newer of the two Undos is the one shown.
   String? _clearedNotes;
 
-  /// Correct or delete [set]; a delete offers Undo in this sheet.
-  Future<void> _edit(SetEntry set, WeightUnit unit, Exercise? exercise) async {
-    final removed = await _editSet(context, set, unit, exercise);
+  /// What [_removed] was called on its line ("Set 2", "Warm-up").
+  String _removedName = '';
+
+  /// Correct or delete [set], named [name]; a delete offers Undo in this sheet.
+  Future<void> _edit(SetEntry set, WeightUnit unit, Exercise? exercise, String name) async {
+    final removed = await _editSet(context, set, unit, exercise, name);
     if (removed != null && mounted) {
       setState(() {
         _removed = removed;
+        _removedName = name;
         _clearedNotes = null;
       });
     }
@@ -230,34 +235,42 @@ class _SessionDetailState extends State<_SessionDetail> {
     }
     final groupOf = RoutineChangeSet.supersetsByCard(sets);
     final tags = Supersets.tags([for (final card in cards) groupOf[card]]);
+    // Large text: the number and side take their own width rather than
+    // breaking mid-word in fixed columns.
+    final large = isLargeText(context);
+    Widget cell(double width, Widget child) => large
+        ? Padding(padding: const EdgeInsetsDirectional.only(end: AppSpacing.sm), child: child)
+        : SizedBox(width: width, child: child);
     Widget block(CardKey card, List<SetEntry> entries) {
       final exercise = library.find(card.exerciseId);
       // The exercise's own unit (its KG header in the workout), else
       // Settings'.
       final shownIn = exercise?.unitOverride ?? unit;
+      final rows = _inOrder(entries, exercise);
+      final names = _setNames(rows);
       return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SizedBox(height: AppSpacing.md),
             _ExerciseHeading(exercise: exercise),
             const SizedBox(height: 6),
-            for (final s in entries)
+            for (final (i, s) in rows.indexed)
               InkWell(
                 borderRadius: BorderRadius.circular(AppRadii.sm),
-                onTap: () => _edit(s, shownIn, exercise),
+                onTap: () => _edit(s, shownIn, exercise, names[s.setNumber]!.name),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Row(
                     children: [
-                      SizedBox(
-                        width: 48,
-                        child: Text(tr('Set {0}', [s.setNumber]), style: TextStyle(color: p.textTertiary, fontSize: 13)),
+                      // As the workout's table: the set's letter or number
+                      // on its first side only, the pair read as one set.
+                      cell(
+                        48,
+                        Text(i > 0 && rows[i - 1].setNumber == s.setNumber ? '' : names[s.setNumber]!.label,
+                            style: TextStyle(color: p.textTertiary, fontSize: 13)),
                       ),
                       if (s.side != null)
-                        SizedBox(
-                          width: 44,
-                          child: Text(s.side!.label, style: TextStyle(color: p.textSecondary, fontSize: 13)),
-                        ),
+                        cell(44, Text(s.side!.label, style: TextStyle(color: p.textSecondary, fontSize: 13))),
                       Expanded(
                         // "100 kg × 5", "12 reps", "0:45", "5 km · 25:00".
                         child: Text(exercise == null
@@ -390,7 +403,7 @@ class _SessionDetailState extends State<_SessionDetail> {
       banner: removed != null
           ? UndoBanner(
               key: ObjectKey(removed),
-              message: tr('Set {0} of {1} deleted', [removed.entries.first.setNumber, library.find(removed.entries.first.exerciseId)?.displayName ?? 'the exercise']),
+              message: tr('{0} of {1} deleted', [_removedName, library.find(removed.entries.first.exerciseId)?.displayName ?? tr('this exercise')]),
               onUndo: () => _undo(removed),
               onDone: () {
                 if (mounted && identical(_removed, removed)) setState(() => _removed = null);
@@ -449,6 +462,37 @@ class _SupersetBracket extends StatelessWidget {
   }
 }
 
+/// One card's sets in the order to read them: by set, a single-side set's
+/// weaker side first (the exercise's), else the side logged first.
+List<SetEntry> _inOrder(List<SetEntry> sets, Exercise? exercise) {
+  final weaker = exercise?.weakerSide;
+  final indexed = [...sets.indexed]..sort((a, b) {
+      final (ia, x) = a;
+      final (ib, y) = b;
+      final bySet = x.setNumber.compareTo(y.setNumber);
+      if (bySet != 0) return bySet;
+      if (weaker != null && x.side != y.side) return x.side == weaker ? -1 : (y.side == weaker ? 1 : 0);
+      if (x.loggedAt case final at? when y.loggedAt != null && at != y.loggedAt) return at.compareTo(y.loggedAt!);
+      return ia.compareTo(ib);
+    });
+  return [for (final (_, s) in indexed) s];
+}
+
+/// Each set of one card by its number: its [label] on the line, as the
+/// workout's table shows it (normal sets numbered among themselves, W W 1
+/// 2 F 3), and its [name] for the edit sheet and the delete's Undo.
+Map<int, ({String label, String name})> _setNames(List<SetEntry> sets) {
+  final types = {for (final s in sets) s.setNumber: s.setType};
+  var n = 0;
+  return {
+    for (final k in types.keys.toList()..sort())
+      k: switch (types[k]!) {
+        SetType.normal => (label: tr('Set {0}', [++n]), name: tr('Set {0}', [n])),
+        final t => (label: t.badge!, name: t.label),
+      },
+  };
+}
+
 /// An exercise's name over its sets, beside its thumbnail; "Exercise" for
 /// one no longer in the library.
 class _ExerciseHeading extends StatelessWidget {
@@ -493,10 +537,11 @@ class _DateLine extends StatelessWidget {
 
 /// Correct or delete a set in a finished workout. Completes with the set
 /// deleted, when it was (and its workout stays).
-Future<RemovedHistorySet?> _editSet(BuildContext context, SetEntry set, WeightUnit unit, Exercise? exercise) {
+Future<RemovedHistorySet?> _editSet(BuildContext context, SetEntry set, WeightUnit unit, Exercise? exercise,
+    String name) {
   return showGlassSheet<RemovedHistorySet>(
     context,
-    builder: (_) => _EditSetForm(set: set, unit: unit, exercise: exercise),
+    builder: (_) => _EditSetForm(set: set, unit: unit, exercise: exercise, name: name),
   );
 }
 
@@ -504,10 +549,13 @@ Future<RemovedHistorySet?> _editSet(BuildContext context, SetEntry set, WeightUn
 /// time (a hold), a distance and a time (a run). A set logged before its
 /// exercise's tracking changed shows what it holds (logging.md §14.6).
 class _EditSetForm extends StatefulWidget {
-  const _EditSetForm({required this.set, required this.unit, this.exercise});
+  const _EditSetForm({required this.set, required this.unit, this.exercise, required this.name});
   final SetEntry set;
   final WeightUnit unit;
   final Exercise? exercise;
+
+  /// "Set 2" or "Warm-up", as its line in History names it.
+  final String name;
 
   @override
   State<_EditSetForm> createState() => _EditSetFormState();
@@ -631,7 +679,9 @@ class _EditSetFormState extends State<_EditSetForm> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              tr('Set {0}{1}', [widget.set.setNumber, widget.set.side == null ? '' : ', ${widget.set.side!.label.toLowerCase()} side']),
+              widget.set.side == null
+                  ? widget.name
+                  : tr('{0}, {1} side', [widget.name, widget.set.side!.label.toLowerCase()]),
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: AppSpacing.lg),
