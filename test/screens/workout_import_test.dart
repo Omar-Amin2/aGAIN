@@ -252,6 +252,25 @@ void main() {
     expect(app.history.sessions.single.date, DateTime(2025, 12, 22, 8));
   });
 
+  testWidgets('some dates unreadable: the review names them and offers the help before importing',
+      (tester) async {
+    final app = await pumpApp(tester);
+    await _openImport(tester);
+    await _chooseFile(
+        tester,
+        app,
+        _doc('mixed.csv',
+            'title,start_time,end_time,exercise_title,set_type,weight_kg,reps\n'
+            'Upper,"22 Dec 2025, 08:00","22 Dec 2025, 09:00",Bench Press (Barbell),normal,80,5\n'
+            'Upper,"2025年12月23日 08:00","2025年12月23日 09:00",Bench Press (Barbell),normal,80,5\n'));
+    expect(find.textContaining('1 row with a date that couldn\'t be read ("2025年12月23日 08:00")'),
+        findsOneWidget);
+    await _tap(tester, find.text('How to export in English'));
+    expect(find.text('Export in English'), findsOneWidget);
+    await _tap(tester, find.text('Got it'));
+    expect(app.history.sessions, isEmpty, reason: 'nothing imported yet');
+  });
+
   testWidgets('a Strong file without units asks kg or lb, with a sample set', (tester) async {
     final app = await pumpApp(tester);
     await _openImport(tester);

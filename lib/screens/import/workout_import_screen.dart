@@ -380,6 +380,21 @@ class _ReviewView extends StatelessWidget {
                 Text(
                     tr('{0} aren\'t sets (rest timers, notes) or couldn\'t be read.', [plural(parsed.skipped.total, 'row')]),
                     style: _secondary(context, 13)),
+              // Some months read and some not: whole months would be left out
+              // quietly, so the help shows here too, before the import.
+              if (parsed.skipped.badDates > 0) ...[
+                Text(
+                    tr('{0} with a date that couldn\'t be read ("{1}")', [plural(parsed.skipped.badDates, 'row'), parsed.skipped.firstBadDate]),
+                    style: TextStyle(color: p.warningText, fontSize: 13)),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    icon: const Icon(Icons.help_outline_rounded, size: 20),
+                    label: Text(tr('How to export in English')),
+                    onPressed: () => showEnglishExportHelp(context),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
