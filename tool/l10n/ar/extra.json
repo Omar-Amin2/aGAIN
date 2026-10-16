@@ -521,5 +521,8 @@
   "Set {0} of {1} deleted (both sides)": "حُذفت المجموعة {0} من {1} (الجانبان)",
   "the exercise": "التمرين",
   "Added weight ({0})": "الوزن الإضافي ({0})",
-  "Couldn't delete the set. Try again.": "تعذّر حذف المجموعة. حاول مجددًا."
+  "Couldn't delete the set. Try again.": "تعذّر حذف المجموعة. حاول مجددًا.",
+  "Set {0} not changed: {1}": "لم تتغير المجموعة {0}: {1}",
+  "Set {0} of {1} changed": "عُدّلت المجموعة {0} من {1}",
+  "Couldn't save the set. Try again.": "تعذّر حفظ المجموعة. حاول مجددًا."
 }

@@ -159,8 +159,12 @@ class _SessionDetailState extends State<_SessionDetail> {
   RemovedHistorySet? _removed;
 
   /// The notes just cleared from this sheet's notes sheet, whose Undo shows
-  /// here too; the newer of the two Undos is the one shown.
+  /// here too; the newest of these Undos is the one shown.
   String? _clearedNotes;
+
+  /// A set as it was before a change kept when its sheet closed without
+  /// Save, whose Undo shows here too.
+  SetEntry? _changed;
 
   /// The routine this workout was just saved as, from this sheet.
   Routine? _savedAs;
@@ -191,6 +195,7 @@ class _SessionDetailState extends State<_SessionDetail> {
         if (!mounted) return;
         setState(() {
           _removed = removed;
+          _changed = null;
           _clearedNotes = null;
         });
       } catch (e) {
@@ -205,10 +210,33 @@ class _SessionDetailState extends State<_SessionDetail> {
 
   /// Correct or delete [set]; a delete offers Undo in this sheet.
   Future<void> _edit(SetEntry set, WeightUnit unit, Exercise? exercise) async {
-    final removed = await _editSet(context, set, unit, exercise);
+    final removed = await _editSet(
+      context,
+      set,
+      unit,
+      exercise,
+      onClosedChange: (before, saved) async {
+        try {
+          await saved;
+          if (!mounted) return;
+          setState(() {
+            _changed = before;
+            _removed = null;
+            _clearedNotes = null;
+          });
+        } catch (e) {
+          debugPrint('Set kept on close: $e');
+          if (mounted) setState(() => _dateError = tr('Couldn\'t save the set. Try again.'));
+        }
+      },
+      onClosedProblem: (message) {
+        if (mounted) setState(() => _dateError = message);
+      },
+    );
     if (removed != null && mounted) {
       setState(() {
         _removed = removed;
+        _changed = null;
         _clearedNotes = null;
       });
     }
@@ -226,6 +254,7 @@ class _SessionDetailState extends State<_SessionDetail> {
         setState(() {
           _clearedNotes = previous;
           _removed = null;
+          _changed = null;
         });
       },
     );
@@ -508,9 +537,26 @@ class _SessionDetailState extends State<_SessionDetail> {
     );
     final removed = _removed;
     final cleared = _clearedNotes;
+    final changed = _changed;
     return UndoBannerSlot(
       // In view at the sheet's bottom edge, however far it is scrolled.
-      banner: removed != null
+      banner: changed != null
+          ? UndoBanner(
+              key: ObjectKey(changed),
+              message: tr('Set {0} of {1} changed', [changed.setNumber, library.find(changed.exerciseId)?.displayName ?? tr('the exercise')]),
+              onUndo: () async {
+                try {
+                  await history.updateSet(changed);
+                } catch (e) {
+                  debugPrint('Undo set change: $e');
+                  if (mounted) setState(() => _dateError = tr('Couldn\'t put the set back. Try again.'));
+                }
+              },
+              onDone: () {
+                if (mounted && identical(_changed, changed)) setState(() => _changed = null);
+              },
+            )
+          : removed != null
           ? UndoBanner(
               key: ObjectKey(removed),
               // A single-side set goes whole (HistoryStore.deleteSet): it says so.
@@ -727,11 +773,26 @@ class _DateLine extends StatelessWidget {
 }
 
 /// Correct or delete a set in a finished workout. Completes with the set
-/// deleted, when it was (and its workout stays).
-Future<RemovedHistorySet?> _editSet(BuildContext context, SetEntry set, WeightUnit unit, Exercise? exercise) {
+/// deleted, when it was (and its workout stays). A change kept as the sheet
+/// closed without Save goes to [onClosedChange] (the set as it was, and the
+/// write), or why it couldn't be kept to [onClosedProblem].
+Future<RemovedHistorySet?> _editSet(
+  BuildContext context,
+  SetEntry set,
+  WeightUnit unit,
+  Exercise? exercise, {
+  void Function(SetEntry before, Future<void> saved)? onClosedChange,
+  ValueChanged<String>? onClosedProblem,
+}) {
   return showGlassSheet<RemovedHistorySet>(
     context,
-    builder: (_) => _EditSetForm(set: set, unit: unit, exercise: exercise),
+    builder: (_) => _EditSetForm(
+      set: set,
+      unit: unit,
+      exercise: exercise,
+      onClosedChange: onClosedChange,
+      onClosedProblem: onClosedProblem,
+    ),
   );
 }
 
@@ -739,10 +800,20 @@ Future<RemovedHistorySet?> _editSet(BuildContext context, SetEntry set, WeightUn
 /// time (a hold), a distance and a time (a run). A set logged before its
 /// exercise's tracking changed shows what it holds (logging.md §14.6).
 class _EditSetForm extends StatefulWidget {
-  const _EditSetForm({required this.set, required this.unit, this.exercise});
+  const _EditSetForm({
+    required this.set,
+    required this.unit,
+    this.exercise,
+    this.onClosedChange,
+    this.onClosedProblem,
+  });
   final SetEntry set;
   final WeightUnit unit;
   final Exercise? exercise;
+
+  /// See [_editSet].
+  final void Function(SetEntry before, Future<void> saved)? onClosedChange;
+  final ValueChanged<String>? onClosedProblem;
 
   @override
   State<_EditSetForm> createState() => _EditSetFormState();
@@ -760,6 +831,29 @@ class _EditSetFormState extends State<_EditSetForm> {
   late double? _rpe = widget.set.rpe;
   late Effort? _effort = widget.set.effort;
 
+  /// The fields as the sheet opened, to tell a change from none.
+  late final _opened = _values;
+  (String, String, String, String, double?, Effort?) get _values =>
+      (_reps.text, _weight.text, _time.text, _distance.text, _rpe, _effort);
+
+  /// Save or Delete ran: nothing is left to keep when the sheet closes.
+  bool _finished = false;
+
+  /// Read while the sheet is up, for the save as it closes.
+  late HistoryStore _history;
+
+  @override
+  void initState() {
+    super.initState();
+    _opened; // before any typing
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _history = context.read<HistoryStore>();
+  }
+
   /// The set has two sides (a single-side exercise's L and R rows).
   bool get _bothSides => context
       .read<HistoryStore>()
@@ -776,13 +870,60 @@ class _EditSetFormState extends State<_EditSetForm> {
     return own.usesReps ? ExerciseTracking.duration : own;
   }
 
+  /// Closed with the X, a drag or a tap outside: a changed value is kept,
+  /// as the workout's keypad and its notes sheets keep theirs (one rule for
+  /// closing a sheet; the owner, 12 Oct: "writing weights doesn't save
+  /// automatically"). The workout's sheet offers its Undo, or says why it
+  /// couldn't be kept.
   @override
   void dispose() {
+    if (!_finished && _values != _opened) {
+      final problem = _problem();
+      if (problem != null) {
+        // After this frame: the tree is locked while the sheet goes.
+        final say = widget.onClosedProblem;
+        final message = tr('Set {0} not changed: {1}', [widget.set.setNumber, problem]);
+        if (say != null) Future.microtask(() => say(message));
+      } else {
+        widget.onClosedChange?.call(widget.set, _history.updateSet(_edited()));
+      }
+    }
     _reps.dispose();
     _weight.dispose();
     _time.dispose();
     _distance.dispose();
     super.dispose();
+  }
+
+  /// What the fields' checks say, the first that fails; null when the set
+  /// can be saved. The form's own validators, run without the form (gone by
+  /// the time the sheet's state is).
+  String? _problem() {
+    final t = _tracking;
+    return [
+      if (t.usesDistance) _checkDistance(_distance.text),
+      if (t.usesDuration) _checkTime(_time.text),
+      if (t.usesReps) Validators.positiveInt(_reps.text),
+      if (t.usesWeight)
+        t.weightIsOptional && _weight.text.trim().isEmpty ? null : Validators.nonNegativeDouble(_weight.text),
+    ].nonNulls.firstOrNull;
+  }
+
+  /// The set with the fields' values.
+  SetEntry _edited() {
+    final t = _tracking;
+    final seconds = t.usesDuration ? _parseTime(_time.text) : null;
+    final km = t.usesDistance ? Validators.parseDouble(_distance.text) : null;
+    return widget.set.copyWith(
+      actualReps: t.usesReps ? int.parse(_reps.text.trim()) : 0,
+      actualWeight: t.usesWeight && _weight.text.trim().isNotEmpty
+          ? widget.unit.toKg(Validators.parseDouble(_weight.text)!)
+          : 0,
+      durationSeconds: () => seconds != null && seconds > 0 ? seconds : null,
+      distanceM: () => km != null && km > 0 ? metersFrom(km, widget.unit) : null,
+      rpe: () => _rpe,
+      effort: () => _effort,
+    );
   }
 
   /// "45", "1:30" or "1:02:03" as seconds; null when it isn't a time.
@@ -796,19 +937,13 @@ class _EditSetFormState extends State<_EditSetForm> {
     if (!_form.currentState!.validate()) return;
     final history = context.read<HistoryStore>();
     final nav = Navigator.of(context);
-    final t = _tracking;
-    final seconds = t.usesDuration ? _parseTime(_time.text) : null;
-    final km = t.usesDistance ? Validators.parseDouble(_distance.text) : null;
-    await history.updateSet(widget.set.copyWith(
-      actualReps: t.usesReps ? int.parse(_reps.text.trim()) : 0,
-      actualWeight: t.usesWeight && _weight.text.trim().isNotEmpty
-          ? widget.unit.toKg(Validators.parseDouble(_weight.text)!)
-          : 0,
-      durationSeconds: () => seconds != null && seconds > 0 ? seconds : null,
-      distanceM: () => km != null && km > 0 ? metersFrom(km, widget.unit) : null,
-      rpe: () => _rpe,
-      effort: () => _effort,
-    ));
+    _finished = true;
+    try {
+      await history.updateSet(_edited());
+    } catch (_) {
+      _finished = false;
+      rethrow;
+    }
     nav.pop();
   }
 
@@ -845,6 +980,7 @@ class _EditSetFormState extends State<_EditSetForm> {
     final history = context.read<HistoryStore>();
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
+    _finished = true;
     final removed = await history.deleteSet(widget.set);
     if (!removed.workout) {
       nav.pop(removed);

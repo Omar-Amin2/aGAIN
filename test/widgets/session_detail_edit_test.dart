@@ -165,4 +165,43 @@ void main() {
       expect(find.text(tr('Set {0}', [1])), findsOneWidget);
     });
   }
+
+  testWidgets('a set changed and closed without Save is kept, with Undo; one that can\'t be is said so', (tester) async {
+    final app = await pumpApp(tester);
+    await _open(tester, await _workout(app, [
+      ('seed-bench-press', 1, 100, 5, null),
+      ('seed-bench-press', 2, 100, 5, null),
+    ]));
+    await tester.tap(find.text('Set 1'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Weight (kg)'), '102.5');
+    // The dimmed area above the sheets, as a tap to hide the keyboard lands.
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('Save set'), findsNothing, reason: 'the set sheet closed');
+    expect(find.text('Tap a set to correct it.'), findsOneWidget, reason: "the workout's sheet stays");
+    expect(app.history.setsFor('w').first.actualWeight, 102.5);
+    expect(find.text('102.5 kg × 5'), findsOneWidget);
+    final banner = find.byType(UndoBanner);
+    expect(find.descendant(of: banner, matching: find.text('Set 1 of Barbell Bench Press changed')), findsOneWidget);
+    await tester.tap(find.descendant(of: banner, matching: find.text('Undo')));
+    await tester.pumpAndSettle();
+    expect(app.history.setsFor('w').first.actualWeight, 100);
+
+    // Opened and closed with nothing changed: nothing written, no banner.
+    await tester.tap(find.text('Set 2'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(banner, findsNothing);
+
+    // Reps cleared: not a set, so nothing changes, and the sheet says why.
+    await tester.tap(find.text('Set 2'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'Reps'), '');
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(app.history.setsFor('w').last.actualReps, 5);
+    expect(find.text('Set 2 not changed: Whole number'), findsOneWidget);
+  });
 }
