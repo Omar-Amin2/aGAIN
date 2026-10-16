@@ -389,7 +389,7 @@ Future<void> addProgressPhotos(BuildContext context) async {
       showSnack(context, added.capped ? tr('{0}, the most at once', [what]) : what);
     }
   } on PhotoException catch (e) {
-    if (context.mounted) await _explain(context, e.failure);
+    if (context.mounted) await explainPhotoFailure(context, e.failure);
   } catch (e) {
     debugPrint('Progress photos: adding failed: $e');
     if (context.mounted) showSnack(context, tr('Couldn\'t add the photo. Try again.'));
@@ -432,7 +432,9 @@ Future<_Added> _fromLibrary(
   return (count: added.length, capped: chosen.length > limit);
 }
 
-Future<void> _explain(BuildContext context, PhotoFailure failure) {
+/// Why the camera or the library didn't open, in a dialog (adding progress
+/// photos here, and one from Measures' sheet).
+Future<void> explainPhotoFailure(BuildContext context, PhotoFailure failure) {
   final (title, body) = switch (failure) {
     PhotoFailure.cameraDenied => (
         tr('Camera access is off'),

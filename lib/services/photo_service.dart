@@ -103,6 +103,14 @@ class PhotoService {
         () => _picker.pickMultiImage(limit: limit, imageQuality: 85, maxWidth: 1440),
       );
 
+  /// One photo from the library, compressed as [chooseProgressPhotos]'
+  /// are (Measures' sheet adds one to the entry it logs); null if the
+  /// lifter backed out. Throws [PhotoException] on permission problems.
+  Future<XFile?> chooseProgressPhoto() => _guard(
+        ImageSource.gallery,
+        () => _picker.pickImage(source: ImageSource.gallery, imageQuality: 85, maxWidth: 1440),
+      );
+
   static Future<T> _guard<T>(ImageSource source, Future<T> Function() pick) async {
     try {
       return await pick();

@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:workout_tracker/app_routes.dart';
@@ -17,6 +18,7 @@ import 'package:workout_tracker/models/user_profile.dart';
 import 'package:workout_tracker/screens/body_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
+import 'package:workout_tracker/screens/progress_photos_screen.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
@@ -95,6 +97,29 @@ Future<String> _photo(WidgetTester tester, AppHarness app, DateTime at) async {
   final added = await app.progressPhotos.add([source.path], takenAt: at);
   await tester.pumpAndSettle();
   return added.single.id;
+}
+
+/// Hands back a new file for each pick, from the camera or the library.
+class _FakePicker extends ImagePicker {
+  final dir = Directory.systemTemp.createTempSync('wt_measures_picker');
+  ImageSource? last;
+  var _n = 0;
+
+  @override
+  bool supportsImageSource(ImageSource source) => true;
+
+  @override
+  Future<XFile?> pickImage({
+    required ImageSource source,
+    double? maxWidth,
+    double? maxHeight,
+    int? imageQuality,
+    CameraDevice preferredCameraDevice = CameraDevice.rear,
+    bool requestFullMetadata = true,
+  }) async {
+    last = source;
+    return XFile((File(p.join(dir.path, 'picked_${_n++}.jpg'))..writeAsBytesSync([0xFF, 0xD8, 0xFF])).path);
+  }
 }
 
 void main() {
@@ -665,12 +690,88 @@ void main() {
     });
   });
 
-  testWidgets('no photo row without progress photos', (tester) async {
-    await pumpApp(tester);
+  group('a new progress photo from the sheet (F112: a photo row with no photos yet too)', () {
+    Future<(AppHarness, _FakePicker)> pump(WidgetTester tester) async {
+      final picker = _FakePicker();
+      addTearDown(() => picker.dir.deleteSync(recursive: true));
+      final app = await pumpApp(tester, imagePicker: picker);
+      return (app, picker);
+    }
+
+    testWidgets('with no photos, Add photo offers Take a photo / Choose from library; the shot is added '
+        'and linked on Save, dated when it was taken', (tester) async {
+      await FakeClock().run(() async {
+        final (app, picker) = await pump(tester);
+        await _open(tester);
+        await tester.tap(find.byType(FloatingActionButton));
+        await tester.pumpAndSettle();
+        expect(find.text('Progress photo'), findsOneWidget);
+        expect(find.text('None'), findsOneWidget);
+        await _tap(tester, find.text('Add photo'));
+        expect(find.text('Choose from library'), findsOneWidget);
+        await tester.tap(find.text('Take a photo'));
+        await tester.pumpAndSettle();
+        expect(picker.last, ImageSource.camera);
+        expect(app.progressPhotos.length, 0, reason: 'only on Save');
+        expect(find.text('Change photo'), findsOneWidget);
+
+        await _pickDay(tester, DateTime(2025, 12, 20));
+        await _enterAndSave(tester, '81');
+        final m = app.body.measurements.single;
+        final photo = app.progressPhotos.photos.single;
+        expect(photo.takenAt.difference(_now).inMinutes, 0, reason: "the shot's own moment, not the entry's day");
+        expect(app.progressPhotos.photoForMeasurement(m.id)!.id, photo.id);
+      });
+    });
+
+    testWidgets('closed unsaved, the new photo leaves nothing behind', (tester) async {
+      final (app, _) = await pump(tester);
+      await _open(tester);
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Add photo'));
+      await tester.tap(find.text('Choose from library'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(app.progressPhotos.length, 0);
+      expect(app.body.isEmpty, isTrue);
+    });
+
+    testWidgets("with photos, the picker's library choice is dated by the entry's day, changed after too",
+        (tester) async {
+      await FakeClock().run(() async {
+        final (app, picker) = await pump(tester);
+        final old = await _photo(tester, app, DateTime(2025, 11, 1, 9));
+        await _open(tester);
+        await tester.tap(find.byType(FloatingActionButton));
+        await tester.pumpAndSettle();
+        await _tap(tester, find.text('Add photo'));
+        expect(find.text('Choose a progress photo'), findsOneWidget);
+        await tester.tap(find.text('Choose from library'));
+        await tester.pumpAndSettle();
+        expect(picker.last, ImageSource.gallery);
+        await _pickDay(tester, DateTime(2025, 12, 20));
+        await _enterAndSave(tester, '81');
+        final added = app.progressPhotos.photos.firstWhere((p) => p.id != old);
+        expect(added.takenAt, DateTime(2025, 12, 20, 12));
+        expect(app.progressPhotos.photoForMeasurement(app.body.measurements.single.id)!.id, added.id);
+      });
+    });
+  });
+
+  testWidgets("Measures' bar opens the progress photos, on the empty page and with entries", (tester) async {
+    final app = await pumpApp(tester);
     await _open(tester);
-    await tester.tap(find.byType(FloatingActionButton));
+    await _tap(tester, find.byTooltip('Progress photos'));
+    expect(find.byType(ProgressPhotosScreen), findsOneWidget);
+    await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Progress photo'), findsNothing);
+    await _seedWeights(app, [(82, DateTime(2026, 1, 1))]);
+    await tester.pumpAndSettle();
+    expect(find.text('No measurements yet'), findsNothing);
+    await _tap(tester, find.byTooltip('Progress photos'));
+    expect(find.byType(ProgressPhotosScreen), findsOneWidget);
   });
 
   group('Settings', () {

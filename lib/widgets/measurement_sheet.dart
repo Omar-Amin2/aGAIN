@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
@@ -9,6 +12,8 @@ import '../models/body_measurement.dart';
 import '../models/progress_photo.dart';
 import '../state/body_store.dart';
 import '../screens/pro_screen.dart';
+import '../screens/progress_photos_screen.dart';
+import '../services/photo_service.dart';
 import '../state/pro_controller.dart';
 import '../state/progress_photo_store.dart';
 import '../state/settings_controller.dart';
@@ -51,8 +56,9 @@ class MeasurementSheetResult {
 /// "Log measurement" (logging.md §16.2), or "Edit measurement" for
 /// [editing]: the kind as chips, the value in Settings' unit (kg or lb,
 /// cm or in; stored metric, §16.4), the day ([showDatePicker], today at
-/// the latest), a note and, when there are progress photos, the photo it
-/// was taken with (H21). Once Pro is on sale a free lifter logs body weight
+/// the latest), a note and the progress photo it was taken with (H21): one
+/// already in the app, or a new one from the camera or the library, saved
+/// with the entry. Once Pro is on sale a free lifter logs body weight
 /// and waist; the other kinds' chips open Pro ([EarlyAccess]).
 ///
 /// With [allowAnother] (Measures' own Log, not the weigh-in shortcuts in
@@ -183,6 +189,13 @@ class _MeasurementFormState extends State<MeasurementForm> {
       widget.editing == null ? null : context.read<ProgressPhotoStore>().photoForMeasurement(widget.editing!.id)?.id;
   bool _photoTouched = false;
 
+  /// A new photo taken or chosen here, added to the photos only on Save, so
+  /// a sheet closed unsaved leaves none behind. [_pendingAt] is the camera
+  /// shot's moment (a photo's date can't move with the entry's); null for
+  /// one from the library, dated by the entry's day as it is saved.
+  XFile? _pending;
+  DateTime? _pendingAt;
+
   String? _valueError;
   String? _error;
   bool _saving = false;
@@ -268,17 +281,76 @@ class _MeasurementFormState extends State<MeasurementForm> {
     setState(() => _day = picked);
   }
 
+  /// Add photo: one of the photos in the app, or a new one from the camera
+  /// or the library (straight to that choice while there are none).
   Future<void> _pickPhoto() async {
     final store = context.read<ProgressPhotoStore>();
-    final picked = await showGlassSheet<String>(
-      context,
-      builder: (_) => ProgressPhotoPicker(photos: store.photos, day: _day, selectedId: _photoId),
-    );
+    final service = context.read<PhotoService>();
+    final camera = service.cameraSupported;
+    final Object? picked;
+    if (store.length > 0) {
+      picked = await showGlassSheet<Object>(
+        context,
+        builder: (_) => ProgressPhotoPicker(
+          photos: store.photos,
+          day: _day,
+          selectedId: _photoId,
+          header: Builder(
+            builder: (sheet) => Wrap(
+              spacing: AppSpacing.sm,
+              children: [
+                if (camera)
+                  AdaptiveTextButton(
+                    label: tr('Take a photo'),
+                    onPressed: () => Navigator.of(sheet).pop(ImageSource.camera),
+                  ),
+                AdaptiveTextButton(
+                  label: tr('Choose from library'),
+                  onPressed: () => Navigator.of(sheet).pop(ImageSource.gallery),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } else if (camera) {
+      picked = await showAdaptiveChooser<ImageSource>(
+        context,
+        title: tr('Add photo'),
+        options: [
+          ChooserOption(value: ImageSource.camera, label: tr('Take a photo'), icon: AppIcons.camera),
+          ChooserOption(value: ImageSource.gallery, label: tr('Choose from library'), icon: AppIcons.gallery),
+        ],
+      );
+    } else {
+      picked = ImageSource.gallery;
+    }
     if (picked == null || !mounted) return;
-    setState(() {
-      _photoId = picked;
-      _photoTouched = true;
-    });
+    if (picked case final String id) {
+      setState(() {
+        _photoId = id;
+        _pending = null;
+        _photoTouched = true;
+      });
+      return;
+    }
+    // Run here, on the form's context: the picker's sheet is gone.
+    final fromCamera = picked == ImageSource.camera;
+    try {
+      final file = fromCamera ? await service.takeProgressPhoto() : await service.chooseProgressPhoto();
+      if (file == null || !mounted) return;
+      setState(() {
+        _pending = file;
+        _pendingAt = fromCamera ? clock.now() : null;
+        _photoId = null;
+        _photoTouched = true;
+      });
+    } on PhotoException catch (e) {
+      if (mounted) await explainPhotoFailure(context, e.failure);
+    } catch (e) {
+      debugPrint('Measures: photo pick failed: $e');
+      if (mounted) setState(() => _error = tr('Couldn\'t add the photo. Try again.'));
+    }
   }
 
   /// The kind "Save and add another" moves on to: one logged before, then
@@ -336,6 +408,23 @@ class _MeasurementFormState extends State<MeasurementForm> {
     final linkedBefore = widget.editing == null ? null : photos.photoForMeasurement(widget.editing!.id)?.id;
     String? unlinked;
     setState(() => _saving = true);
+    // A new photo first, so the entry can be linked to it; taken back out
+    // if the entry then fails.
+    String? added;
+    if (_pending != null) {
+      try {
+        added = (await photos.add([_pending!.path], takenAt: _pendingAt ?? _moment)).single.id;
+      } catch (e) {
+        debugPrint('Measures: photo save failed: $e');
+        if (mounted) {
+          setState(() {
+            _saving = false;
+            _error = tr('Couldn\'t add the photo. Try again.');
+          });
+        }
+        return;
+      }
+    }
     BodyMeasurement saved;
     try {
       final editing = widget.editing;
@@ -347,6 +436,7 @@ class _MeasurementFormState extends State<MeasurementForm> {
       }
     } catch (e) {
       debugPrint('Measures: save failed: $e');
+      if (added != null) await photos.delete(added);
       if (mounted) {
         setState(() {
           _saving = false;
@@ -355,9 +445,10 @@ class _MeasurementFormState extends State<MeasurementForm> {
       }
       return;
     }
+    final photoId = added ?? _photoId;
     if (_photoTouched && photos.canSave) {
       try {
-        await photos.linkMeasurement(saved.id, _photoId);
+        await photos.linkMeasurement(saved.id, photoId);
         if (_photoId == null && linkedBefore != null) unlinked = linkedBefore;
       } catch (e) {
         // The measurement is saved; only the photo link is missing.
@@ -376,6 +467,9 @@ class _MeasurementFormState extends State<MeasurementForm> {
         _note.clear();
         _valueError = null;
         if (next != null) _kind = next;
+        // A new photo is in the app now: the next entry links the same one.
+        _photoId = photoId;
+        _pending = null;
       });
       // Autofocus fired once, and the save unfocused it.
       _valueFocus.requestFocus();
@@ -391,7 +485,8 @@ class _MeasurementFormState extends State<MeasurementForm> {
     final photos = context.read<ProgressPhotoStore>();
     final last = body.latest(_kind);
     final unitLabel = _kind.displayUnit(_unit);
-    final offerPhoto = photos.canSave && photos.length > 0 && !_proLocked;
+    // Offered with no photos yet too: Add photo then takes or chooses one.
+    final offerPhoto = photos.canSave && !_proLocked;
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -458,11 +553,14 @@ class _MeasurementFormState extends State<MeasurementForm> {
             const SizedBox(height: AppSpacing.xs),
             _PhotoRow(
               photo: _photoId == null ? null : photos.find(_photoId!),
+              pending: _pending == null ? null : File(_pending!.path),
+              pendingDate: _pendingAt ?? _day,
               onChoose: _saving ? null : _pickPhoto,
-              onRemove: _saving || _photoId == null
+              onRemove: _saving || (_photoId == null && _pending == null)
                   ? null
                   : () => setState(() {
                         _photoId = null;
+                        _pending = null;
                         _photoTouched = true;
                       }),
             ),
@@ -546,11 +644,20 @@ class _ChangeRow extends StatelessWidget {
 }
 
 /// The photo the measurement was taken with: a thumbnail and its date, or
-/// none, with Choose and Remove.
+/// none, with Choose and Remove. [pending] is a new one not saved yet, of
+/// [pendingDate].
 class _PhotoRow extends StatelessWidget {
-  const _PhotoRow({required this.photo, required this.onChoose, required this.onRemove});
+  const _PhotoRow({
+    required this.photo,
+    required this.onChoose,
+    required this.onRemove,
+    this.pending,
+    this.pendingDate,
+  });
 
   final ProgressPhoto? photo;
+  final File? pending;
+  final DateTime? pendingDate;
   final VoidCallback? onChoose;
   final VoidCallback? onRemove;
 
@@ -558,18 +665,21 @@ class _PhotoRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final photo = this.photo;
+    final pending = this.pending;
+    final cacheWidth = (40 * MediaQuery.devicePixelRatioOf(context)).ceil();
+    final date = photo?.takenAt ?? (pending == null ? null : pendingDate);
     final info = Row(
       children: [
-        if (photo != null) ...[
+        if (photo != null || pending != null) ...[
           ClipRRect(
             borderRadius: BorderRadius.circular(AppRadii.sm),
             child: SizedBox(
               width: 40,
               height: 52,
-              child: ProgressPhotoImage(
-                photo: photo,
-                cacheWidth: (40 * MediaQuery.devicePixelRatioOf(context)).ceil(),
-              ),
+              child: photo != null
+                  ? ProgressPhotoImage(photo: photo, cacheWidth: cacheWidth)
+                  : Image.file(pending!,
+                      fit: BoxFit.cover, cacheWidth: cacheWidth, errorBuilder: (_, _, _) => const MissingPhoto()),
             ),
           ),
           const SizedBox(width: AppSpacing.md),
@@ -581,7 +691,7 @@ class _PhotoRow extends StatelessWidget {
               children: [
                 Text(tr('Progress photo'), style: TextStyle(color: p.textSecondary, fontSize: 13)),
                 Text(
-                  photo == null ? tr('None') : DateFormat.yMMMd().format(photo.takenAt),
+                  date == null ? tr('None') : DateFormat.yMMMd().format(date),
                   style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600, fontSize: 16),
                 ),
               ],
@@ -592,8 +702,8 @@ class _PhotoRow extends StatelessWidget {
     );
     final buttons = Wrap(
       children: [
-        if (photo != null) AdaptiveTextButton(label: tr('Remove photo'), onPressed: onRemove),
-        AdaptiveTextButton(label: photo == null ? tr('Add photo') : tr('Change photo'), onPressed: onChoose),
+        if (date != null) AdaptiveTextButton(label: tr('Remove photo'), onPressed: onRemove),
+        AdaptiveTextButton(label: date == null ? tr('Add photo') : tr('Change photo'), onPressed: onChoose),
       ],
     );
     if (isLargeText(context)) {

@@ -95,6 +95,14 @@ class _BodyScreenState extends State<BodyScreen> {
       appBar: AppBar(
         title: Text(tr('Measures')),
         actions: [
+          // The photos beside the measurements (Hevy's Measures has them),
+          // empty page included; Trends' body card has them too.
+          if (photos.canSave || photos.length > 0)
+            IconButton(
+              icon: Icon(AppIcons.photos),
+              tooltip: tr('Progress photos'),
+              onPressed: () => Navigator.of(context).pushNamed(AppRoutes.progressPhotos),
+            ),
           if (ios)
             IconButton(icon: Icon(AppIcons.add), tooltip: tr('Log measurement'), onPressed: _log),
           const SizedBox(width: AppSpacing.xs),
