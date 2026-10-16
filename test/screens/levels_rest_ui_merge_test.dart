@@ -335,6 +335,42 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets("a Beginner's reps sheet links to Advanced targets, and opens again with ranges", (tester) async {
+      final semantics = tester.ensureSemantics();
+      final app = await pumpApp(tester, prefs: {'training.level': 'beginner'}, size: const Size(390, 3200));
+      final routine = Routine(id: 'push', name: 'Push', createdAt: DateTime(2026));
+      await app.routines.save(routine, const [
+        RoutineExercise(id: 'b', routineId: 'push', exerciseId: 'seed-bench-press', targetSets: 3, targetReps: 10,
+            targetWeight: 40, orderInRoutine: 0),
+      ]);
+      await openBuilder(tester, routine);
+      await setWeight(tester, 'Barbell Bench Press', '45');
+
+      await tapInCard(tester, 'Barbell Bench Press', 'Set 1 reps');
+      expect(find.textContaining('Advanced targets'), findsOneWidget, reason: 'the line stays');
+      await tester.tap(find.bySemanticsLabel('Change rep ranges in Training settings'));
+      await tester.pumpAndSettle();
+      final screen = find.byType(TrainingSettingsScreen);
+      expect(screen, findsOneWidget);
+      expect(ModalRoute.of(tester.element(screen))!.settings.arguments, {'focus': Feature.builderAdvanced});
+      final tile = find.widgetWithText(SwitchListTile, Feature.builderAdvanced.title);
+      await tester.ensureVisible(tile);
+      await tester.pumpAndSettle();
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      await backOrLeaveSettings(tester);
+
+      // Where it started, now with ranges, and the builder's edit kept.
+      expect(find.text('Rep range'), findsOneWidget);
+      expect(find.textContaining('Advanced targets'), findsNothing);
+      await tester.tap(find.text('8–12'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RoutineBuilderScreen), findsOneWidget);
+      expect(find.descendant(of: builderCard('Barbell Bench Press'), matching: find.text('45')), findsNWidgets(3));
+      expect(find.descendant(of: builderCard('Barbell Bench Press'), matching: find.text('8–12')), findsWidgets);
+      semantics.dispose();
+    });
+
     testWidgets("a folder routine's folder survives the builder", (tester) async {
       final app = await pumpApp(tester);
       final routine = Routine(id: 'push', name: 'Push', createdAt: DateTime(2026), folder: 'Upper body');
