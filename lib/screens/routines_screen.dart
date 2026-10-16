@@ -1266,7 +1266,7 @@ class _RoutineCard extends StatelessWidget {
     const endInset = EdgeInsetsDirectional.only(end: AppSpacing.cardInset - AppSpacing.xs);
 
     return GlassPanel(
-      padding: const EdgeInsets.fromLTRB(
+      padding: const EdgeInsetsDirectional.fromSTEB(
           AppSpacing.cardInset, AppSpacing.xs, AppSpacing.xs, AppSpacing.cardInset),
       onTap: edit,
       child: Column(

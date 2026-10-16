@@ -130,6 +130,9 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
       _muscle != null || _equipment != null || _favoritesOnly || _customOnly || _hiddenOnly;
   bool get _browsing => _query.isEmpty && !_filtered;
 
+  /// Back to the top of the list: a re-tap of the Routines tab on this page.
+  void scrollToTop() => scrollListToTop(context, _scroll);
+
   /// Changes what is listed, from the top.
   void _update(VoidCallback change) {
     setState(change);
@@ -392,7 +395,7 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
   /// "378 beginner-friendly · Show all 876" while the chip filters: how many
   /// it shows of the [total] the other filters and the search leave.
   Widget _beginnerLine(int shown, int total) => Padding(
-        padding: const EdgeInsets.fromLTRB(AppSpacing.cardInset, AppSpacing.xs, 0, 0),
+        padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.cardInset, AppSpacing.xs, 0, 0),
         child: Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
@@ -926,7 +929,7 @@ class _ExerciseRow extends StatelessWidget {
       child: GlassPanel(
         radius: AppRadii.md,
         strong: selected,
-        padding: const EdgeInsets.fromLTRB(
+        padding: const EdgeInsetsDirectional.fromSTEB(
             AppSpacing.md, AppSpacing.sm, AppSpacing.xs, AppSpacing.sm),
         onTap: onTap,
         checked: pickMode && !added ? selected : null,

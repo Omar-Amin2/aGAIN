@@ -212,7 +212,7 @@ class SyncTroubleButton extends StatelessWidget {
     final reason = context.select<SyncController?, String?>((s) => s == null ? null : _reason(s));
     if (reason == null) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(right: AppSpacing.sm),
+      padding: const EdgeInsetsDirectional.only(end: AppSpacing.sm),
       child: GlassIconButton(
         icon: Icons.cloud_off_rounded,
         tooltip: reason,

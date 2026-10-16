@@ -55,7 +55,7 @@ class TipCard extends StatelessWidget {
       container: true,
       liveRegion: true,
       child: GlassPanel(
-        padding: const EdgeInsets.fromLTRB(AppSpacing.md, AppSpacing.xs, AppSpacing.xs, AppSpacing.xs),
+        padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.md, AppSpacing.xs, AppSpacing.xs, AppSpacing.xs),
         child: Row(
           children: [
             Icon(tip.icon, size: 20, color: p.accentText),

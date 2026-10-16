@@ -162,7 +162,7 @@ class _PrToastState extends State<PrToast> with SingleTickerProviderStateMixin {
             border: Border.all(color: p.recordText.withValues(alpha: 0.7)),
           ),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
+            padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 16, 8),
             child: Row(
               children: [
                 ClipOval(

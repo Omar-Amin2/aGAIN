@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 
 import '../app_routes.dart';
@@ -26,6 +27,8 @@ import '../state/training_defaults.dart';
 import '../state/training_profile.dart';
 import '../state/workout_hooks.dart';
 import '../utils/units.dart';
+import '../widgets/common.dart';
+import '../widgets/workout_bar.dart';
 import 'active_session_screen.dart';
 import '../l10n/l10n.dart';
 
@@ -114,10 +117,47 @@ WorkoutHooks _hooks(BuildContext context) {
 /// With [loggedFor] (History's calendar, "Log a past workout", H19) it is
 /// a freeform workout saved on that past day when it is finished
 /// (`ActiveSessionController.loggedFor`).
+///
+/// With a workout still open (the one the workout bar shows), it asks first
+/// ([StillOpenSheet]): Resume it, start anyway (it stays in the bar), or
+/// discard it (with Undo) and start. Every Start goes through here, so every
+/// one asks; another phone's workout never does.
 Future<void> startWorkout(BuildContext context, {Routine? routine, WorkoutSession? repeat, DateTime? loggedFor}) {
   assert(routine == null || repeat == null, 'Start a routine or repeat a workout, not both');
   final nav = Navigator.of(context);
-  return _openOnce(nav, () => _start(context, nav, routine: routine, repeat: repeat, loggedFor: loggedFor));
+  return _openOnce(nav, () async {
+    final open = workoutOnBar(context);
+    if (open != null) {
+      final name =
+          repeat == null ? routine?.name : context.read<RoutineStore>().find(repeat.routineId)?.name ?? repeat.name;
+      final choice = await showGlassSheet<StillOpenChoice>(
+        context,
+        builder: (_) => StillOpenSheet(
+          title: open.title,
+          sets: open.sets,
+          started: startedLabel(open.session.date, DateTime.now()),
+          startLabel: loggedFor != null
+              ? tr('Log {0} anyway', [DateFormat.MMMd().format(loggedFor)])
+              : name == null
+                  ? tr('Start a freeform workout anyway')
+                  : routine != null && routine.id == open.session.routineId
+                      ? tr('Start a new {0}', [name])
+                      : tr('Start {0} anyway', [name]),
+        ),
+      );
+      if (choice == null || !context.mounted) return null;
+      switch (choice) {
+        case StillOpenChoice.resume:
+          // Not resumeWorkout: this Start holds the navigator's guard.
+          return _resume(context, nav, open.session);
+        case StillOpenChoice.discardAndStart:
+          discardOpenWorkoutIn(context, open.session.id, title: open.title);
+        case StillOpenChoice.startAnyway:
+      }
+    }
+    if (!context.mounted) return null;
+    return _start(context, nav, routine: routine, repeat: repeat, loggedFor: loggedFor);
+  });
 }
 
 /// [startWorkout]'s work: the pushed screen, or null when the workout

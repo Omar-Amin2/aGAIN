@@ -227,7 +227,7 @@ class _TypeRow extends StatelessWidget {
         ),
         if (explained)
           Padding(
-            padding: const EdgeInsets.fromLTRB(44, 0, 8, AppSpacing.sm),
+            padding: const EdgeInsetsDirectional.fromSTEB(44, 0, 8, AppSpacing.sm),
             child: Semantics(
               liveRegion: true,
               child: Text(help, style: TextStyle(color: p.textSecondary, height: 1.35)),

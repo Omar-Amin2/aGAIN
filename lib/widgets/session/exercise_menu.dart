@@ -108,7 +108,7 @@ class _MoreTips extends StatelessWidget {
         iconColor: p.textSecondary,
         collapsedIconColor: p.textSecondary,
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
-        childrenPadding: const EdgeInsets.fromLTRB(AppSpacing.sm + 40, 0, AppSpacing.sm, AppSpacing.sm),
+        childrenPadding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.sm + 40, 0, AppSpacing.sm, AppSpacing.sm),
         children: [
           for (final tip in tips)
             Padding(

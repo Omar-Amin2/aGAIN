@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 import '../config/rest_limits.dart';
 import '../db/repositories/session_repository.dart';
 import '../models/exercise.dart';
+import '../models/feature.dart';
 import '../services/health_exporter.dart';
 import '../services/rest_permission_flow.dart';
 import '../services/screen_awake.dart';
@@ -32,6 +33,7 @@ import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/custom_exercise_actions.dart' show ExerciseHolder;
 import '../widgets/exercise_reorder.dart';
+import '../widgets/feature_gate.dart';
 import '../widgets/glass.dart';
 import '../widgets/rest_alert_cards.dart';
 import '../widgets/rest_timer_bar.dart';
@@ -1051,7 +1053,8 @@ class _DurationButton extends StatelessWidget {
         final s = seconds();
         return Semantics(
           button: true,
-          label: tr('{0}. Duration {1}{2}. {3}', [title, spokenDuration(s), paused ? ', paused' : '', totals]),
+          label: tr('{0}. Duration {1}. {2}',
+              [title, [spokenDuration(s), if (paused) tr('paused')].join(listComma), totals]),
           onTapHint: tr('Duration and pause'),
           onTap: onTap,
           excludeSemantics: true,
@@ -1303,6 +1306,8 @@ class _ExerciseListState extends State<_ExerciseList> {
     }
     final roomInHeader = _Header.hasRoomForAdd(context, MediaQuery.sizeOf(context).width);
     final resting = context.select<RestTimerController, bool>((r) => r.isRunning);
+    // Off at Beginner, so the set number opens nothing: no tip teaching it.
+    final setTypes = context.feature(Feature.setTypePicker);
     final list = ListView(
       controller: widget.scroll,
       // The dock floats over the end of the list; MediaQuery's bottom
@@ -1316,12 +1321,15 @@ class _ExerciseListState extends State<_ExerciseList> {
           _AlertsSlot.gone => const SizedBox.shrink(),
         },
         // A first-time tip (owner, 11 Oct), one at a time: not with the
-        // rest-alert card, nor while a rest counts down.
+        // rest-alert card, nor while a rest counts down. Each only where its
+        // gesture works (left out, not marked seen, so it shows once it does).
         if (c.exercises.isNotEmpty)
           TipSlot(
             candidates: [
               for (final t in Tip.workout)
-                if (t != Tip.previous || c.exercises.any((e) => e.previous != null)) t,
+                if ((t != Tip.previous || c.exercises.any((e) => e.previous != null)) &&
+                    (t != Tip.setType || setTypes))
+                  t,
             ],
             hidden: resting ||
                 // The rest-alert card asking (its first step): it goes first.

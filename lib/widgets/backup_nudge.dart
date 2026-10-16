@@ -28,7 +28,7 @@ class BackupNudgeCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: GlassPanel(
-        padding: const EdgeInsets.fromLTRB(
+        padding: const EdgeInsetsDirectional.fromSTEB(
             AppSpacing.cardInset, AppSpacing.sm, AppSpacing.xs, AppSpacing.cardInset),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -49,7 +49,7 @@ class BackupNudgeCard extends StatelessWidget {
               ],
             ),
             Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.md),
+              padding: const EdgeInsetsDirectional.only(end: AppSpacing.md),
               child: Text(
                 tr('{0} live only on this phone. Save one backup file to Drive or Files, and a new phone gets them all back.', [plural(workouts, 'workout')]),
                 style: TextStyle(color: p.textSecondary),

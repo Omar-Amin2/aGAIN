@@ -629,7 +629,7 @@ class _LineButton extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
             child: Padding(
-              padding: const EdgeInsets.only(right: 6),
+              padding: const EdgeInsetsDirectional.only(end: 6),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -1091,7 +1091,7 @@ class _HeaderRow extends StatelessWidget {
                 info,
                 tr('About the rep range for {0}', [exercise]),
                 Padding(
-                  padding: const EdgeInsets.only(left: 3),
+                  padding: const EdgeInsetsDirectional.only(start: 3),
                   child: Icon(Icons.info_outline_rounded, size: 14, color: p.textSecondary),
                 ),
               )

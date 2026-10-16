@@ -224,7 +224,7 @@ class RoutineRestPanel extends StatelessWidget {
           );
     return GlassPanel(
       radius: AppRadii.md,
-      padding: const EdgeInsets.fromLTRB(
+      padding: const EdgeInsetsDirectional.fromSTEB(
           AppSpacing.cardInset, AppSpacing.sm, AppSpacing.sm, AppSpacing.sm),
       child: isLargeText(context)
           // At large text the label takes the line, and the controls wrap

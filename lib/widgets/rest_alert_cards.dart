@@ -175,7 +175,8 @@ class _AlertCard extends StatelessWidget {
         // In the scrolling list: solid, like the cards around it.
         blur: false,
         strong: true,
-        padding: const EdgeInsets.fromLTRB(AppSpacing.cardInset, AppSpacing.md, AppSpacing.sm, AppSpacing.xs),
+        padding: const EdgeInsetsDirectional.fromSTEB(
+            AppSpacing.cardInset, AppSpacing.md, AppSpacing.sm, AppSpacing.xs),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -359,7 +360,8 @@ class _LateRestAlertsCardState extends State<LateRestAlertsCard> {
     final small = TextStyle(color: p.textSecondary, fontSize: 13.5);
     // Its own gap above: when it isn't shown it takes no room at all.
     final card = GlassPanel(
-      padding: const EdgeInsets.fromLTRB(AppSpacing.cardInset, AppSpacing.sm, AppSpacing.xs, AppSpacing.cardInset),
+      padding: const EdgeInsetsDirectional.fromSTEB(
+          AppSpacing.cardInset, AppSpacing.sm, AppSpacing.xs, AppSpacing.cardInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -379,7 +381,7 @@ class _LateRestAlertsCardState extends State<LateRestAlertsCard> {
             ],
           ),
           Padding(
-            padding: const EdgeInsets.only(right: AppSpacing.md),
+            padding: const EdgeInsetsDirectional.only(end: AppSpacing.md),
             child: Text(
               android
                   ? tr('The phone held back the alert at the end of a rest, most likely to save battery.')
@@ -405,7 +407,7 @@ class _LateRestAlertsCardState extends State<LateRestAlertsCard> {
                 style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w600, fontSize: 13.5)),
             for (final tip in BatteryTip.forManufacturer(widget.manufacturer))
               Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.xs, right: AppSpacing.md),
+                padding: const EdgeInsetsDirectional.only(top: AppSpacing.xs, end: AppSpacing.md),
                 child: Text.rich(
                   TextSpan(children: [
                     TextSpan(text: '${tip.maker}: ', style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700)),

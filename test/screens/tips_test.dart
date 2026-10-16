@@ -3,11 +3,14 @@
 // off with one switch, and listed in Settings › Tips & gestures.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workout_tracker/app_routes.dart';
+import 'package:workout_tracker/models/feature.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/tips_screen.dart';
+import 'package:workout_tracker/screens/training_settings_screen.dart';
 import 'package:workout_tracker/state/tips.dart';
 import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/tip_card.dart';
@@ -103,5 +106,44 @@ void main() {
     expect(app.settings.tips.enabled, isTrue);
     expect(app.settings.tips.next(Tip.workout), Tip.swipeSet, reason: 'seen ones show again');
     expect(find.text('Tips will show again.'), findsOneWidget);
+  });
+
+  group('set types off (a Beginner): no tip teaching the set-number tap (F177)', () {
+    const beginner = {..._on, 'training.level': 'beginner'};
+
+    testWidgets('the workout skips it, unseen, and shows it once set types are on', (tester) async {
+      final s = await pumpSession(tester, prefs: beginner);
+      expect(find.text(Tip.swipeSet.text), findsOneWidget);
+      await tester.tap(find.text('Got it'));
+      await tester.pumpAndSettle();
+      expect(find.text(Tip.setType.text), findsNothing);
+      expect(find.text(Tip.cardMenu.text), findsOneWidget);
+      await tester.tap(find.text('Got it'));
+      await tester.pumpAndSettle();
+      expect(s.app.prefs.getStringList(Tips.seenKey), unorderedEquals(['swipeSet', 'cardMenu']));
+
+      await s.app.training.setFlag(Feature.setTypePicker, true);
+      await tester.pumpAndSettle();
+      expect(find.text(Tip.setType.text), findsOneWidget);
+    });
+
+    testWidgets('Tips & gestures says it is off, with the way to Training settings', (tester) async {
+      await pumpApp(tester, prefs: beginner);
+      tester.state<NavigatorState>(find.byType(Navigator).first).pushNamed(AppRoutes.tips);
+      await tester.pumpAndSettle();
+      expect(find.text(Tip.setType.text), findsOneWidget, reason: 'every tip still listed');
+      expect(find.text('Off at your level.'), findsOneWidget);
+      await tester.tap(find.text('Change in Training settings'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TrainingSettingsScreen), findsOneWidget);
+    });
+
+    testWidgets('at Intermediate there is no such line', (tester) async {
+      await pumpApp(tester, prefs: _on);
+      tester.state<NavigatorState>(find.byType(Navigator).first).pushNamed(AppRoutes.tips);
+      await tester.pumpAndSettle();
+      expect(find.text('Off at your level.'), findsNothing);
+      expect(find.text('Change in Training settings'), findsNothing);
+    });
   });
 }
