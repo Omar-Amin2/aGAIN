@@ -222,9 +222,11 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
         added: widget.added,
         selected: {for (final e in _selected) e.id},
         onToggle: _toggle,
-        // A new exercise in pick mode is picked, ready to add.
+        // A new exercise in pick mode is picked, ready to add; one shown
+        // again from hidden is too, unless it can't be picked.
         onCreated: widget.pickMode
             ? (e) => setState(() {
+                  if (widget.alreadyAdded.contains(e.id) || _selected.any((x) => x.id == e.id)) return;
                   if (widget.single) _selected.clear();
                   _selected.add(e);
                 })

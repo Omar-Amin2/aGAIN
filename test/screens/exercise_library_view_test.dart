@@ -472,7 +472,7 @@ void main() {
     await tester.pumpAndSettle();
     await search(tester, 'squat');
     expect(find.text('No exercises match these filters.'), findsOneWidget);
-    expect(find.textContaining('Create'), findsNothing, reason: 'not a second Back Squat');
+    expect(find.textContaining('Create "'), findsNothing, reason: 'not a second Back Squat');
     final everywhere = app.library.search(query: 'squat').length;
     await tester.tap(find.text('Show all $everywhere'));
     await tester.pumpAndSettle();

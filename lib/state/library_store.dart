@@ -1,5 +1,6 @@
 import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:uuid/uuid.dart';
 
 import '../data/beginner_friendly.dart';
@@ -107,6 +108,11 @@ class LibraryStore extends ChangeNotifier {
   /// Creates an exercise of the lifter's own. [mainMuscle], when picked,
   /// is its primary muscle (logging.md §13.2 and §19.2), so hard sets and
   /// the muscle map count it by muscle rather than by [muscleGroup].
+  ///
+  /// The name follows [updateCustom]'s rules (logging.md §13.1): an
+  /// [ArgumentError] for a blank name or one longer than [maxNameLength],
+  /// and [DuplicateExerciseNameException] when another custom exercise,
+  /// hidden ones included, has it.
   Future<Exercise> addCustom({
     required String name,
     required String muscleGroup,
@@ -114,9 +120,13 @@ class LibraryStore extends ChangeNotifier {
     ExerciseTracking tracking = ExerciseTracking.weightReps,
     Muscle? mainMuscle,
   }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) throw ArgumentError.value(name, 'name', 'must not be blank');
+    if (tooLong(trimmed)) throw ArgumentError.value(name, 'name', 'must be at most $maxNameLength characters');
+    if (customNamed(trimmed) case final clash?) throw DuplicateExerciseNameException(clash);
     final e = Exercise(
       id: const Uuid().v4(),
-      name: name.trim(),
+      name: trimmed,
       muscleGroup: muscleGroup,
       equipmentType: equipmentType,
       isCustom: true,
@@ -137,6 +147,11 @@ class LibraryStore extends ChangeNotifier {
   /// The longest name a custom exercise can have.
   static const maxNameLength = 80;
 
+  /// Whether [name] is longer than [maxNameLength], counted as the name
+  /// field's limit counts: by what shows as one character (an emoji, a
+  /// letter with its harakat), not UTF-16 units.
+  static bool tooLong(String name) => name.trim().characters.length > maxNameLength;
+
   static String _nameKey(String name) => name.trim().toLowerCase();
 
   /// A custom exercise other than [exceptId] named [name] (trimmed, any
@@ -149,12 +164,13 @@ class LibraryStore extends ChangeNotifier {
     return null;
   }
 
-  /// A library exercise named [name] (trimmed, any case): allowed, but the
-  /// lifter is warned that the two will look alike.
+  /// A library exercise named [name] (trimmed, any case), in English or
+  /// as the app shows it (its Arabic name): allowed, but the lifter is
+  /// warned that the two will look alike.
   Exercise? libraryNamed(String name) {
     final key = _nameKey(name);
     for (final e in _all) {
-      if (!e.isCustom && _nameKey(e.name) == key) return e;
+      if (!e.isCustom && (_nameKey(e.name) == key || _nameKey(e.displayName) == key)) return e;
     }
     return null;
   }
@@ -170,7 +186,9 @@ class LibraryStore extends ChangeNotifier {
   /// the library), a blank name, one longer than [maxNameLength], or an
   /// unknown muscle group or equipment, and
   /// [DuplicateExerciseNameException] when another custom exercise has the
-  /// name.
+  /// name. A name it already has is kept, as its muscle group and
+  /// equipment are: an import's longer name, or a second "Cable Fly" made
+  /// before [addCustom] refused one, doesn't stop the rest from saving.
   Future<void> updateCustom(
     String exerciseId, {
     String? name,
@@ -187,8 +205,9 @@ class LibraryStore extends ChangeNotifier {
       throw ArgumentError.value(exerciseId, 'exerciseId', 'only custom exercises can be edited');
     }
     final newName = name?.trim() ?? old.name;
+    final renamed = newName != old.name;
     if (newName.isEmpty) throw ArgumentError.value(name, 'name', 'must not be blank');
-    if (newName.length > maxNameLength) {
+    if (renamed && tooLong(newName)) {
       throw ArgumentError.value(name, 'name', 'must be at most $maxNameLength characters');
     }
     // A value it already has is kept even if the lists don't offer it.
@@ -200,8 +219,8 @@ class LibraryStore extends ChangeNotifier {
     if (equipment != old.equipmentType && !EquipmentTypes.all.contains(equipment)) {
       throw ArgumentError.value(equipmentType, 'equipmentType', 'unknown');
     }
-    if (customNamed(newName, exceptId: exerciseId) case final clash?) {
-      throw DuplicateExerciseNameException(clash);
+    if (_nameKey(newName) != _nameKey(old.name)) {
+      if (customNamed(newName, exceptId: exerciseId) case final clash?) throw DuplicateExerciseNameException(clash);
     }
     final List<String>? primary = clearMainMuscle
         ? const []

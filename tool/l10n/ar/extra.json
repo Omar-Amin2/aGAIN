@@ -524,5 +524,12 @@
   "Recent cleared": "مُسحت قائمة الأخيرة",
   "Keep picking": "متابعة الاختيار",
   "Add {0}?": "إضافة {0}؟",
-  "Going back now discards your picks.": "الرجوع الآن يُلغي ما اخترته."
+  "Going back now discards your picks.": "الرجوع الآن يُلغي ما اخترته.",
+  "Names can be up to {0} characters.": "يمكن أن يصل الاسم إلى {0} حرفًا.",
+  "You hid {0}.": "أخفيت {0}.",
+  "Show it again": "أظهره مجددًا",
+  "Show {0} again": "أظهر {0} مجددًا",
+  "Set up like {0} ({1} · {2} · {3})": "اضبطه مثل {0} ({1} · {2} · {3})",
+  "Pick a muscle group": "اختر مجموعة عضلية",
+  "Guessed from the name": "مُخمَّن من الاسم"
 }

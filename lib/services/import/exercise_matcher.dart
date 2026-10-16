@@ -394,6 +394,17 @@ class ExerciseMatcher {
     return null;
   }
 
+  /// The equipment a new exercise's own words name ("Kettlebell Swing",
+  /// "Bodyweight Squat"); null when none does.
+  static String? equipmentIn(String name) {
+    final words = normalize(name).split(' ');
+    for (final w in const ['barbell', 'dumbbell', 'dumbbells', 'kettlebell', 'kettlebells', 'cable', 'machine',
+      'band', 'bands', 'bodyweight']) {
+      if (words.contains(w)) return _Hint.parse(w).equipment;
+    }
+    return null;
+  }
+
   /// "Bench Press (Barbell)" is base "Bench Press" with a Barbell hint. A
   /// name without one may say its equipment itself ("Kettlebell Swing").
   static _Split _split(String name) {

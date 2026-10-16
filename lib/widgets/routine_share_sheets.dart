@@ -664,13 +664,18 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
       _error = null;
     });
     final created = <String, Future<Exercise>>{};
+    // One of the lifter's own by the name is used: addCustom refuses a
+    // second, which would fail the whole add.
     Future<Exercise> create(NewExerciseSpec spec) =>
-        created[spec.name.toLowerCase()] ??= library.addCustom(
-          name: spec.name,
-          muscleGroup: spec.muscleGroup,
-          equipmentType: spec.equipment,
-          tracking: spec.tracking,
-        );
+        created[spec.name.toLowerCase()] ??= switch (library.customNamed(spec.name)) {
+          final mine? => Future.value(mine),
+          null => library.addCustom(
+              name: spec.name,
+              muscleGroup: spec.muscleGroup,
+              equipmentType: spec.equipment,
+              tracking: spec.tracking,
+            ),
+        };
     final added = <Routine>[];
     // Last first: each new routine goes to the top, so they end up in the
     // order they were shared in.
