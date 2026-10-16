@@ -107,6 +107,12 @@ class ImportController extends ChangeNotifier {
   ImportReport? _report;
   ImportReport? get report => _report;
 
+  /// The matcher's guesses ([MatchStatus.check]) the last import took
+  /// unlooked-at, each with the exercise it went to: the report lists them
+  /// while Undo is a tap away.
+  List<(ImportItem, Exercise?)> _guessed = const [];
+  List<(ImportItem, Exercise?)> get guessed => _guessed;
+
   /// Whether the report's import has been undone.
   bool _undone = false;
   bool get undone => _undone;
@@ -203,6 +209,10 @@ class ImportController extends ChangeNotifier {
   /// Whether the lifter changed what the matcher proposed.
   bool isChosen(ImportItem item) => _choices.containsKey(item.key);
 
+  /// How many of the review's items the lifter picked a match for: what
+  /// leaving the review would throw away.
+  int get changedCount => _preview?.items.where(isChosen).length ?? 0;
+
   /// What the list shows for [item]: a choice the lifter made counts as
   /// matched.
   MatchStatus statusOf(ImportItem item) {
@@ -248,6 +258,10 @@ class ImportController extends ChangeNotifier {
   Future<void> startImport() async {
     final preview = _preview;
     if (preview == null || _stage != ImportStage.review) return;
+    _guessed = [
+      for (final i in preview.items)
+        if (statusOf(i) == MatchStatus.check) (i, targetOf(i)),
+    ];
     _stage = ImportStage.importing;
     _done = 0;
     _total = preview.newWorkouts.length;

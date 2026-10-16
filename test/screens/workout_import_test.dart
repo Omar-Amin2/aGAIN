@@ -105,8 +105,8 @@ void main() {
     expect(find.byType(ImportMappingSheet), findsOneWidget);
     await tester.enterText(find.widgetWithText(TextField, 'Search the library'), 'bench');
     await tester.pumpAndSettle();
+    // One tap picks it: the sheet closes with it.
     await _tap(tester, find.text('Barbell Bench Press'));
-    await _tap(tester, find.text('Use this'));
     expect(find.byType(ImportMappingSheet), findsNothing);
     expect(find.text('Nothing to check here.'), findsOneWidget, reason: 'now chosen');
     await _tap(tester, find.textContaining('All ('));
@@ -132,6 +132,61 @@ void main() {
 
     await _tap(tester, find.text('Done'));
     expect(find.byType(WorkoutImportScreen), findsNothing);
+  });
+
+  testWidgets('a guess is named at the import, confirmed with one tap, and listed in the report',
+      (tester) async {
+    final app = await pumpApp(tester);
+    await _openImport(tester);
+    await _chooseFile(tester, app, _doc('hevy_sample.csv'));
+    expect(find.text('Best guesses: 1 exercise'), findsOneWidget, reason: 'by the Import button');
+    await _tap(tester, find.text('Review'));
+    expect(find.text('Crunch (Weighted)'), findsOneWidget);
+    expect(find.text('Leg Press (Machine)'), findsNothing, reason: 'only the guesses');
+
+    // The report lists a guess imported as it was, by Undo.
+    await _tap(tester, find.text('Import 1 workout'));
+    expect(find.text('Imported with a best guess (1)'), findsOneWidget);
+    expect(find.textContaining('Crunch (Weighted) → '), findsOneWidget);
+    expect(find.text('Undo import'), findsOneWidget);
+  });
+
+  testWidgets('a tap on the guess already chosen confirms it', (tester) async {
+    final app = await pumpApp(tester);
+    await _openImport(tester);
+    await _chooseFile(tester, app, _doc('hevy_sample.csv'));
+    await _tap(tester, find.text('Crunch (Weighted)'));
+    final current = find.ancestor(
+        of: find.descendant(of: find.byType(ImportMappingSheet), matching: find.byIcon(Icons.check_rounded)),
+        matching: find.byType(ListTile));
+    await _tap(tester, current);
+    expect(find.byType(ImportMappingSheet), findsNothing);
+    expect(find.text('Needs check (0)'), findsOneWidget);
+    expect(find.text('Best guesses: 1 exercise'), findsNothing);
+  });
+
+  testWidgets('back from a review with matches picked asks before forgetting them', (tester) async {
+    final app = await pumpApp(tester);
+    await _openImport(tester);
+    await _chooseFile(tester, app, _doc('hevy_sample.csv'));
+    await _tap(tester, find.text('Crunch (Weighted)'));
+    await tester.enterText(find.widgetWithText(TextField, 'Search the library'), 'bench');
+    await tester.pumpAndSettle();
+    await _tap(tester, find.text('Barbell Bench Press'));
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard your matches?'), findsOneWidget);
+    expect(find.text('The exercise matches you changed (1 exercise) aren\'t saved until you import.'),
+        findsOneWidget);
+    await _tap(tester, find.text('Cancel'));
+    expect(find.text('Hevy export'), findsOneWidget, reason: 'still the review');
+    expect(find.text('Barbell Bench Press'), findsOneWidget, reason: 'the pick kept');
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    await _tap(tester, find.widgetWithText(TextButton, 'Discard'));
+    expect(find.text('Choose CSV file'), findsOneWidget, reason: 'the start page');
   });
 
   testWidgets('Welcome offers the import before the first workout', (tester) async {

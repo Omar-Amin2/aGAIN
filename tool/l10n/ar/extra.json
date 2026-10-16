@@ -718,5 +718,10 @@
   "How hard sets are counted": "كيف تُحسب المجموعات الصعبة",
   "Working and failure sets at RPE 7 or harder count. Sets without an RPE count too.": "تُحسب المجموعات الأساسية وحتى الفشل عند RPE 7 أو أصعب. والمجموعات بلا RPE تُحسب أيضًا.",
   "A left and right pair counts once.": "زوج اليسار واليمين يُحسب مرة واحدة.",
-  "A muscle an exercise also works counts half a set.": "العضلة التي يعمل عليها التمرين ثانويًا تُحسب نصف مجموعة."
+  "A muscle an exercise also works counts half a set.": "العضلة التي يعمل عليها التمرين ثانويًا تُحسب نصف مجموعة.",
+  "Best guesses: {0}": "تخمينات: {0}",
+  "Imported with a best guess ({0})": "استُورد بتخمين ({0})",
+  "If one is wrong, undo the import and pick its match.": "إن كان أحدها خطأ، تراجع عن الاستيراد واختر مطابقته.",
+  "Discard your matches?": "تجاهل المطابقات التي اخترتها؟",
+  "The exercise matches you changed ({0}) aren't saved until you import.": "مطابقات التمارين التي غيّرتها ({0}) لا تُحفظ حتى تستورد."
 }
