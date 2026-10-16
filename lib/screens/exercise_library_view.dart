@@ -25,6 +25,7 @@ import '../widgets/custom_exercise_actions.dart';
 import '../widgets/favorite_button.dart';
 import '../widgets/glass.dart';
 import '../widgets/muscle_grid.dart';
+import '../widgets/undo_snack.dart';
 import 'exercise_detail_screen.dart';
 import '../l10n/l10n.dart';
 
@@ -405,6 +406,14 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
         ),
       );
 
+  Future<void> _clearRecent() async {
+    final settings = context.read<SettingsController>();
+    final messenger = ScaffoldMessenger.of(context);
+    final before = settings.recentExercisesClearedAt;
+    await settings.clearRecentExercises();
+    showUndoSnack(messenger, tr('Recent cleared'), undo: () => settings.restoreRecentExercisesCleared(before));
+  }
+
   /// No search, no filter: Recent, the grid, then everything (the
   /// beginner-friendly exercises while that chip is on).
   List<Widget> _browse(LibraryStore store, List<Exercise> visible,
@@ -462,10 +471,11 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
         SliverToBoxAdapter(
           child: SectionLabel(
             tr('Recent'),
-            trailing: AdaptiveTextButton(
-              label: tr('Clear'),
-              onPressed: () => context.read<SettingsController>().clearRecentExercises(),
-            ),
+            // Clear offers Undo (owner, UX round 1: "an undo for removing
+            // anything"). Not in the picker: there it sits right above the
+            // rows a thumb reaches for, and the snackbar would cover the
+            // pinned Add button.
+            trailing: widget.pickMode ? null : AdaptiveTextButton(label: tr('Clear'), onPressed: _clearRecent),
           ),
         ),
         _rows(recent, width),

@@ -205,6 +205,17 @@ class SettingsController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Undo of [clearRecentExercises]: Recent as it was, cleared at [before]
+  /// ([recentExercisesClearedAt] then) or never.
+  Future<void> restoreRecentExercisesCleared(DateTime? before) async {
+    if (before == null) {
+      await _prefs.remove(_kRecentClearedAt);
+    } else {
+      await _prefs.setInt(_kRecentClearedAt, before.millisecondsSinceEpoch);
+    }
+    notifyListeners();
+  }
+
   Future<void> setRestLockScreen(bool on) async {
     _restLockScreen = on;
     notifyListeners();

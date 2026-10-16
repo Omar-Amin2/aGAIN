@@ -1443,6 +1443,7 @@ const arCatalog = <String, String>{
   'Rear delts': 'الكتف الخلفي',
   'Recent': 'الأخيرة',
   'Recent activity': 'النشاط الأخير',
+  'Recent cleared': 'مُسحت قائمة الأخيرة',
   'Recently deleted': 'المحذوفة مؤخرًا',
   'Recently used': 'المستخدم مؤخرًا',
   'Records': 'الأرقام القياسية',
