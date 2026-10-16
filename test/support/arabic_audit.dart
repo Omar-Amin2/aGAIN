@@ -18,14 +18,15 @@ const keptInArabic = {
 /// The lifter's own data in the seed, which stays as they typed it.
 const liftersOwnWords = {'Push', 'Pull', 'Legs', 'Lifter', 'Test'};
 
-/// Every text on screen with an English word outside [keptInArabic] and [liftersOwnWords].
-List<String> englishOnScreen(WidgetTester tester) {
+/// Every text on screen with an English word outside [keptInArabic], [liftersOwnWords] and
+/// [alsoKept] (a test's own data: an imported file's exercise names).
+List<String> englishOnScreen(WidgetTester tester, {Set<String> alsoKept = const {}}) {
   final word = RegExp(r'[A-Za-z]{3,}');
   final found = <String>{};
   void check(String? text) {
     if (text == null) return;
     for (final m in word.allMatches(text)) {
-      if (!keptInArabic.contains(m[0]) && !liftersOwnWords.contains(m[0])) {
+      if (!keptInArabic.contains(m[0]) && !liftersOwnWords.contains(m[0]) && !alsoKept.contains(m[0])) {
         found.add(text.replaceAll('\n', ' '));
         return;
       }

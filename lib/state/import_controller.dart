@@ -166,7 +166,12 @@ class ImportController extends ChangeNotifier {
       _filter = ImportFilter.all;
       _stage = ImportStage.review;
     } on WorkoutCsvException catch (e) {
-      _error = e.message;
+      // Worded here, in the app's language: the parser ran in an isolate.
+      _error = switch (e.kind) {
+        WorkoutCsvError.empty => tr('The file is empty.'),
+        WorkoutCsvError.notAnExport => tr('This doesn\'t look like a Strong or Hevy export. In Strong or Hevy, export your workouts as a CSV file, then choose that file.'),
+        WorkoutCsvError.badDate => tr('Couldn\'t read the date "{0}". Export the file again in English, then try again.', [e.badDate]),
+      };
       _datesNotEnglish = e.datesNotEnglish;
       _stage = ImportStage.start;
     } catch (e) {

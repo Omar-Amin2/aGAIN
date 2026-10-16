@@ -552,5 +552,17 @@
   "{0} on this phone aren't in this backup. Replace removes them; Merge keeps them.": "{0} على هذا الهاتف ليست في هذه النسخة الاحتياطية. الاستبدال يحذفها؛ والدمج يُبقيها.",
   "Those already in your account come back at the next sync.": "ما كان منها في حسابك يعود مع المزامنة التالية.",
   "Nothing to back up yet": "لا شيء لنسخه احتياطيًا بعد",
-  "This phone has nothing yet, so it becomes the backup.": "لا شيء على هذا الهاتف بعد، فيصبح مطابقًا للنسخة الاحتياطية."
+  "This phone has nothing yet, so it becomes the backup.": "لا شيء على هذا الهاتف بعد، فيصبح مطابقًا للنسخة الاحتياطية.",
+  "The file is empty.": "الملف فارغ.",
+  "This doesn't look like a Strong or Hevy export. In Strong or Hevy, export your workouts as a CSV file, then choose that file.": "لا يبدو هذا ملف تصدير من Strong أو Hevy. في Strong أو Hevy، صدّر تمارينك كملف CSV، ثم اختر ذلك الملف.",
+  "Couldn't read the date \"{0}\". Export the file again in English, then try again.": "تعذّرت قراءة التاريخ \"{0}\". صدّر الملف مجددًا بالإنجليزية، ثم حاول مرة أخرى.",
+  "Hevy writes the dates in the language it runs in, and this import can't read that one's months. Your workouts are fine; the file just needs English dates.": "يكتب Hevy التواريخ باللغة التي يعمل بها، وهذا الاستيراد لا يقرأ أسماء الأشهر بتلك اللغة. تمارينك سليمة؛ الملف يحتاج فقط إلى تواريخ بالإنجليزية.",
+  "Set Hevy to English for now: in Hevy's settings if it has a language there, or the app's own language in your phone's Settings (iPhone: Settings › Hevy › Language; Android 13 and later: Settings › Apps › Hevy › Language). Otherwise set the whole phone to English.": "اضبط Hevy على الإنجليزية مؤقتًا: من إعدادات Hevy إن كانت فيها لغة، أو لغة التطبيق نفسه في إعدادات هاتفك (iPhone: الإعدادات › Hevy › اللغة؛ Android 13 وما بعده: الإعدادات › التطبيقات › Hevy › اللغة). وإلا فاضبط الهاتف كله على الإنجليزية.",
+  "Set the language back. Your imported workouts keep their dates.": "أعد اللغة كما كانت. تحتفظ تمارينك المستوردة بتواريخها.",
+  "{0} export": "تصدير {0}",
+  "matched": "مطابق",
+  "needs a check": "يحتاج مراجعة",
+  "new exercise": "تمرين جديد",
+  "{0} created": "تم إنشاء {0}",
+  "{0} · {1} · yours": "{0} · {1} · من إنشائك"
 }

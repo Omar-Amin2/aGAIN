@@ -66,7 +66,10 @@ class _MergeTargetSheetState extends State<_MergeTargetSheet> {
           contentPadding: EdgeInsets.zero,
           minTileHeight: 48,
           title: Text(e.displayName, maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text('${e.displayMuscle} · ${e.displayEquipment}${e.isCustom ? ' · yours' : ''}',
+          subtitle: Text(
+              e.isCustom
+                  ? tr('{0} · {1} · yours', [e.displayMuscle, e.displayEquipment])
+                  : '${e.displayMuscle} · ${e.displayEquipment}',
               style: TextStyle(color: p.textSecondary, fontSize: 13)),
           trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => Navigator.pop(context, e),

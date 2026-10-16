@@ -117,8 +117,10 @@ class _ImportMappingSheetState extends State<ImportMappingSheet> {
         : tr(' · e.g. {0}{1} × {2}', [formatNumber(sample.weight!), unit == null ? '' : ' ${unit.label}', sample.reps]);
 
     Widget option(Exercise e) => _OptionTile(
-          title: e.name,
-          subtitle: '${e.muscleGroup} · ${e.equipmentType}${e.isCustom ? ' · yours' : ''}',
+          title: e.displayName,
+          subtitle: e.isCustom
+              ? tr('{0} · {1} · yours', [e.displayMuscle, e.displayEquipment])
+              : '${e.displayMuscle} · ${e.displayEquipment}',
           selected: !_create && _exerciseId == e.id,
           onTap: () => setState(() {
             _create = false;
@@ -196,7 +198,7 @@ class _ImportMappingSheetState extends State<ImportMappingSheet> {
                   dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
                   decoration: InputDecoration(labelText: tr('Muscle group')),
                   items: [
-                    for (final g in MuscleGroups.all) DropdownMenuItem(value: g, child: Text(g)),
+                    for (final g in MuscleGroups.all) DropdownMenuItem(value: g, child: Text(trMuscle(g))),
                   ],
                   onChanged: (v) => setState(() => _group = v!),
                 ),
@@ -207,7 +209,7 @@ class _ImportMappingSheetState extends State<ImportMappingSheet> {
                   dropdownColor: Color.alphaBlend(p.glassFillStrong, p.base),
                   decoration: InputDecoration(labelText: tr('Equipment')),
                   items: [
-                    for (final e in EquipmentTypes.all) DropdownMenuItem(value: e, child: Text(e)),
+                    for (final e in EquipmentTypes.all) DropdownMenuItem(value: e, child: Text(tr(e))),
                   ],
                   onChanged: (v) => setState(() => _equipment = v!),
                 ),

@@ -2,6 +2,8 @@
 // first launch, the workout summary, Pro's screens once Pro is on sale, the
 // exercise library and a library exercise's page (owner, 13 Oct: "check the
 // rest of the app as well").
+import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -10,6 +12,7 @@ import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/screens/backup_screen.dart';
 import 'package:workout_tracker/screens/exercise_detail_screen.dart';
+import 'package:workout_tracker/screens/import/workout_import_screen.dart';
 import 'package:workout_tracker/screens/insights_plus_screen.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/screens/workout_summary_screen.dart';
@@ -28,9 +31,9 @@ void main() {
   tearDown(L10n.reset);
 
   final report = <String, List<String>>{};
-  Future<void> look(WidgetTester tester, String screen) async {
+  Future<void> look(WidgetTester tester, String screen, {Set<String> alsoKept = const {}}) async {
     void read(String where) {
-      final english = englishOnScreen(tester);
+      final english = englishOnScreen(tester, alsoKept: alsoKept);
       if (english.isNotEmpty) report[where] = english;
     }
 
@@ -143,6 +146,48 @@ void main() {
     await look(tester, 'a refused file');
     await choose(PickedDocument(name: 'aGAIN.wtbackup', bytes: bytes), find.text(tr('Restore this backup?')));
     await look(tester, 'the restore preview');
+    expect(report, isEmpty, reason: 'English left on screen in Arabic:\n${lines()}');
+  });
+
+  testWidgets('the import: a wrong file, the review, the mapping sheet and the report show Arabic',
+      (tester) async {
+    final app = await pumpApp(tester, prefs: _arabic);
+    // The file's own names, as the lifter's other app wrote them.
+    const fromTheFile = {'Pull', 'Assisted', 'Leg', 'Press', 'Machine', 'Crunch', 'Weighted', 'Seated',
+        'Shoulder', 'Morning', 'workout'};
+    final handle = tester.ensureSemantics();
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    nav.push(MaterialPageRoute<void>(builder: (_) => const WorkoutImportScreen()));
+    await tester.pumpAndSettle();
+    Future<void> choose(String name, List<int> bytes) async {
+      app.picker.next = PickedDocument(name: name, bytes: Uint8List.fromList(bytes));
+      await tester.ensureVisible(find.text(tr('Choose CSV file')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(tr('Choose CSV file')));
+      await tester.pumpAndSettle();
+    }
+
+    await choose('Hevy', utf8.encode('shopping list\neggs, milk\n'));
+    await look(tester, 'import, a wrong file');
+    await choose('Hevy', File('test/fixtures/import/hevy_sample.csv').readAsBytesSync());
+    await look(tester, 'import review', alsoKept: fromTheFile);
+    // The tiles' screen-reader labels end in their status, in Arabic too.
+    for (final status in ['matched', 'needs a check', 'new exercise']) {
+      expect(find.bySemanticsLabel(RegExp('$status\$')), findsNothing, reason: status);
+    }
+    await tester.tap(find.text('Pull Up (Assisted)'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text(tr('Create a new exercise')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(tr('Create a new exercise')));
+    await tester.pumpAndSettle();
+    await look(tester, 'mapping sheet, Create open', alsoKept: fromTheFile);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(tr('Import {0}', [plural(1, 'workout')])));
+    await tester.pumpAndSettle();
+    await look(tester, 'import report', alsoKept: fromTheFile);
+    handle.dispose();
     expect(report, isEmpty, reason: 'English left on screen in Arabic:\n${lines()}');
   });
 }
