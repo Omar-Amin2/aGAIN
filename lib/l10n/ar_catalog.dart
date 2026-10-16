@@ -1206,6 +1206,7 @@ const arCatalog = <String, String>{
   'Not set up': 'غير مضبوطة',
   'Not sure': 'لست متأكدًا',
   'Not today': 'ليس اليوم',
+  'Not today: {0} back to last time\'s numbers': 'ليس اليوم: {0} بأرقام المرة السابقة',
   'Not verified yet. Open the link in the email first.': 'لم يتم التأكيد بعد. افتح الرابط في الرسالة أولًا.',
   'Note': 'ملاحظة',
   'Note (optional)': 'ملاحظة (اختياري)',

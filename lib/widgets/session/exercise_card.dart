@@ -293,7 +293,7 @@ class SessionExerciseCard extends StatelessWidget {
     SemanticsService.sendAnnouncement(
       view,
       applied ? tr('{0}: suggestion in use', [item.exercise.displayName]) : tr('{0}: back to last time\'s numbers', [item.exercise.displayName]),
-      TextDirection.ltr,
+      Directionality.of(context),
     );
   }
 

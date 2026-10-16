@@ -78,10 +78,10 @@ void main() {
 
     test('a Beginner\'s applied increase: "↑ 5 kg · Why?" with Undo', () {
       final copy = _copy(_plan(_squat, item, hit), _squat);
-      expect((copy.text, copy.short, copy.actionLabel), ('↑ 5 kg · Why?', '↑ 5 kg', 'Undo'));
+      expect((copy.text, copy.short, copy.actionLabel), ('↑ 5 kg · Why?', '↑ 5 kg', 'Not today'));
       expect(copy.spoken, 'Today 105 kg × 5, 5 kg more than last time. '
           'Last time 3 × 5 at 100 kg: every rep. Next is 105 kg.');
-      expect(copy.actionSpoken, 'Undo: Back Squat back to last time');
+      expect(copy.actionSpoken, "Not today: Back Squat back to last time's numbers");
     });
 
     test('an Intermediate\'s, before Use: "Try 105 kg × 5 (+5)" with Use', () {
@@ -89,7 +89,7 @@ void main() {
       expect((copy.text, copy.short, copy.actionLabel), ('Try 105 kg × 5 (+5)', 'Try 105 kg', 'Use'));
       expect(copy.actionSpoken, 'Use 105 kg × 5 for Back Squat');
       final used = _copy(_plan(_squat, item, hit, level: ExperienceLevel.intermediate).use(), _squat);
-      expect((used.text, used.actionLabel), ('↑ 5 kg · Why?', 'Undo'));
+      expect((used.text, used.actionLabel), ('↑ 5 kg · Why?', 'Not today'));
     });
 
     test('no button when it would change no row still to do', () {
@@ -116,6 +116,9 @@ void main() {
     test('a hold is "Same weight"; in reps mode "Same reps"', () {
       final hard = _workout(_squat, 100, [5, 5, 5], effort: Effort.hard);
       expect(_copy(_plan(_squat, item, hard), _squat, canToggle: false).text, 'Same weight · Why?');
+      // With "Not today" beside it, it says what the rows are (F233).
+      final toggles = _copy(_plan(_squat, item, hard), _squat, canToggle: true);
+      expect((toggles.text, toggles.actionLabel), ('100 kg × 5 · Why?', 'Not today'));
       final pushUps = _item(_pushUps, rule: ProgressionRule.doubleProgression, reps: 8, max: 15, kg: 0);
       // Two of three sets: incomplete, the same again.
       final plan = _plan(_pushUps, pushUps, _workout(_pushUps, 0, [10, 10]));

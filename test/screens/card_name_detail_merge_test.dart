@@ -114,7 +114,7 @@ void main() {
     await _back(tester);
     expect(_weights(c, squat), [105, 105, 105], reason: 'the plan in use stays');
     expect(find.text('↑ 5 kg · Why?'), findsOneWidget);
-    expect(find.text('Undo'), findsOneWidget);
+    expect(find.text('Not today'), findsOneWidget);
 
     await tester.tap(find.text('↑ 5 kg · Why?'));
     await tester.pumpAndSettle();
