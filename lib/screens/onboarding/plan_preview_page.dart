@@ -39,7 +39,7 @@ import 'onboarding_frame.dart';
 import '../../l10n/l10n.dart';
 
 /// Onboarding's last page (`'/onboarding/plan'`, arguments `{'answers':
-/// Map}`): the plan the answers recommend, the units, the rest buzz, and
+/// Map}`): the plan the answers recommend, the units, the rest alert switch, and
 /// how to start (roadmap §4.5).
 ///
 /// - Beginners and Intermediates see their program's card and two equal
@@ -94,7 +94,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
   ProgramTemplate? _program;
   late WeightUnit _unit;
   bool _unitPicked = false;
-  late bool _buzz;
+  late bool _alerts;
   bool _busy = false;
 
   /// The how-to pictures still downloading for [_program]; null when none
@@ -122,7 +122,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
     _program = _asked ? StarterPrograms.recommend(_level, _days, _equipment).first : null;
     // Their own routines come first: a starter plan would take Up next.
     if (_ownRoutines(context.read<RoutineStore>()).isNotEmpty) _program = null;
-    _buzz = settings.restAlerts;
+    _alerts = settings.restAlerts;
     _unit = settings.unit;
     if (!settings.unitChosen) {
       // kg until the phone's locale and time zone are read.
@@ -207,7 +207,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
     }
   }
 
-  /// "Buzz me when rest is over": on keeps rest alerts on and, with [ask],
+  /// "Alert when rest ends": on keeps rest alerts on and, with [ask],
   /// asks for notifications now (once per install, [RestPermissionFlow]);
   /// off turns rest alerts off. Without [ask] the first workout asks, on
   /// P4's `RestPermissionCard` before its first set. Asked here, that card
@@ -216,7 +216,7 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
     final settings = context.read<SettingsController>();
     final permissions = context.read<RestPermissionFlow>();
     try {
-      if (!_buzz) {
+      if (!_alerts) {
         await settings.setRestAlerts(false);
         return;
       }
@@ -420,10 +420,10 @@ class _PlanPreviewPageState extends State<PlanPreviewPage> {
           child: Material(
             type: MaterialType.transparency,
             child: SwitchListTile.adaptive(
-              value: _buzz,
-              onChanged: (on) => setState(() => _buzz = on),
+              value: _alerts,
+              onChanged: (on) => setState(() => _alerts = on),
               title: Text(
-                tr('Buzz me when rest is over'),
+                tr(kRestAlertsTitle),
                 style: TextStyle(fontWeight: FontWeight.w600),
               ),
               subtitle: Text(

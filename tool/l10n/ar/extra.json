@@ -531,5 +531,6 @@
   "Deleted {0} and its routine.": "حُذف {0} وروتينه.",
   "Deleted {0} and its {1}.": "حُذف {0} ومعه {1}.",
   "Its routine stays, to start or edit like any other.": "يبقى روتينه، لتبدأه أو تعدّله كغيره.",
-  "Its {0} stay, to start or edit like any other.": "يبقى منه {0}، لتبدأها أو تعدّلها كغيرها."
+  "Its {0} stay, to start or edit like any other.": "يبقى منه {0}، لتبدأها أو تعدّلها كغيرها.",
+  "Alert when rest ends": "تنبيه عند انتهاء الراحة"
 }

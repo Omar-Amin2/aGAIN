@@ -4,6 +4,12 @@ import '../state/rest_store.dart';
 import 'nudge_queue.dart';
 import 'rest_alert_service.dart';
 
+/// The rest-alert switch's name (`settings.restAlerts`) on every page that
+/// has it: onboarding's plan page, Settings › Rest timer and the workout's
+/// settings sheet. One setting, one name (UX round 2); vibration is its own
+/// switch (`settings.restVibrate`), so the name says alert, not buzz.
+const kRestAlertsTitle = 'Alert when rest ends';
+
 /// What [RestPermissionFlow.run] did.
 enum RestPermissionOutcome {
   /// Asked before (on this install), whatever the answer: never again.
@@ -16,7 +22,7 @@ enum RestPermissionOutcome {
 }
 
 /// Asking for what rest alerts need (roadmap §3.12), the one flow behind
-/// both entry points: P5's onboarding switch "Buzz me when rest is over",
+/// both entry points: P5's onboarding switch ([kRestAlertsTitle]),
 /// and the `RestPermissionCard` at the top of the first workout, before
 /// any set is logged. It never runs mid-set, and the timer never asks.
 ///

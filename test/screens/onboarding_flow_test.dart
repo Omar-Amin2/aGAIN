@@ -496,10 +496,10 @@ void main() {
     expect(app.routines.routinesIn(app.routines.activeProgram!.id).map((r) => r.name),
         ['Upper A', 'Lower A', 'Upper B', 'Lower B']);
     expect(app.goals.goals.single.targetValue, 4);
-    expect(app.alerts.permissionRequests, 1, reason: 'the buzz switch was on');
+    expect(app.alerts.permissionRequests, 1, reason: 'the alert switch was on');
   });
 
-  testWidgets('Buzz off: no OS prompt, rest alerts off; an existing weekly goal stays the only one',
+  testWidgets('Alerts off: no OS prompt, rest alerts off; an existing weekly goal stays the only one',
       (tester) async {
     final app = await fresh(tester);
     await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 5);
@@ -509,7 +509,7 @@ void main() {
     await tap(find.text('2'));
     await tap(find.text('No equipment'));
     expect(find.text('No-Equipment Starter'), findsOneWidget);
-    await tap(find.text('Buzz me when rest is over'));
+    await tap(find.text('Alert when rest ends'));
     await tap(find.text("I'll start at the gym"));
     expect(app.alerts.permissionRequests, 0);
     expect(app.settings.restAlerts, isFalse);
@@ -571,7 +571,7 @@ void main() {
       'Where do you train?',
       'Starter Full Body',
       'Free, always',
-      'Buzz me when rest is over',
+      'Alert when rest ends',
       'PHUL',
       'Start freeform workout',
     ]), reason: 'every page was read');

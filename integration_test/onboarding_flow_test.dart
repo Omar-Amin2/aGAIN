@@ -211,7 +211,7 @@ void main() {
         'How it progresses',
         'Free, always',
         'Weights in',
-        'Buzz me when rest is over',
+        'Alert when rest ends',
         'Start Full Body A',
         "I'll start at the gym",
         'Other plans',
