@@ -125,6 +125,40 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('past 8 exercises on a Beginner\'s dashboard Best sets says "See all", a page of every one',
+      (tester) async {
+    final app = await _openTrends(tester, level: 'beginner', size: const Size(1280, 900));
+    await logExercises(app, [
+      'seed-chest-press-machine', 'seed-lat-pulldown', 'seed-seated-cable-row', 'seed-leg-press',
+      'seed-overhead-press', 'seed-bicep-curl', 'seed-tricep-pushdown', 'seed-cable-crunch',
+    ], ago: const Duration(days: 1));
+    await tester.pumpAndSettle();
+    // Push-ups, by reps, sort last: the first one cut.
+    expect(find.text('20 reps'), findsNothing);
+    final seeAll = find.widgetWithText(TextButton, 'See all 11 exercises');
+    await tester.ensureVisible(seeAll);
+    await tester.pumpAndSettle();
+    await tester.tap(seeAll);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byType(AppBar), matching: find.text('Best sets')), findsOneWidget);
+    expect(find.text('20 reps'), findsOneWidget);
+  });
+
+  testWidgets('on a phone a Beginner\'s Lifts tab lists every best set', (tester) async {
+    final app = await _openTrends(tester, level: 'beginner');
+    await logExercises(app, [
+      'seed-chest-press-machine', 'seed-lat-pulldown', 'seed-seated-cable-row', 'seed-leg-press',
+      'seed-overhead-press', 'seed-bicep-curl', 'seed-tricep-pushdown', 'seed-cable-crunch',
+    ], ago: const Duration(days: 1));
+    await tester.pumpAndSettle();
+    await _tab(tester, 'Lifts');
+    expect(find.textContaining('See all'), findsNothing);
+    await tester.scrollUntilVisible(find.text('20 reps'), 200,
+        scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last);
+    expect(find.text('20 reps'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   test('bestSets: heaviest first, more reps on a tie, warm-ups left out, bodyweight by reps', () {
     final day = DateTime(2026, 9, 1);
     final sessions = [

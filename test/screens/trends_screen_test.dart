@@ -44,6 +44,12 @@ Finder _panelOf(Finder content) =>
     find.ancestor(of: content, matching: find.byType(GlassPanel)).first;
 
 Finder get _records => _panelOf(find.text('est. 1RM').first);
+
+/// Every seeded lift, all weight × reps: more than a card's 8 rows.
+const _tenLifts = [
+  'seed-bench-press', 'seed-chest-press-machine', 'seed-lat-pulldown', 'seed-seated-cable-row', 'seed-back-squat',
+  'seed-leg-press', 'seed-overhead-press', 'seed-bicep-curl', 'seed-tricep-pushdown', 'seed-cable-crunch',
+];
 Finder get _chart => _panelOf(find.byType(SparkLine));
 
 void main() {
@@ -367,5 +373,58 @@ void main() {
     await tester.tap(find.widgetWithText(Tab, 'Lifts'));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(_records).dy, greaterThan(tester.getBottomLeft(_chart).dy));
+  });
+
+  testWidgets('past 8 lifts the dashboard\'s records say "See all", a page that lists and filters every one',
+      (tester) async {
+    final app = await _openTrends(tester, size: const Size(1024, 1366), fill: false);
+    await logExercises(app, _tenLifts, ago: const Duration(days: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('est. 1RM'), findsNWidgets(8));
+    final seeAll = find.widgetWithText(TextButton, 'See all 10 records');
+    await tester.ensureVisible(seeAll);
+    await tester.pumpAndSettle();
+    await tester.tap(seeAll);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byType(AppBar), matching: find.text('Personal records')), findsOneWidget);
+    expect(find.text('est. 1RM'), findsNWidgets(10));
+
+    // From 9 a search, so the curl is a word away.
+    await tester.enterText(find.byType(TextField), 'curl');
+    await tester.pumpAndSettle();
+    expect(find.text('est. 1RM'), findsOneWidget);
+    await tester.tap(find.text('Dumbbell Bicep Curl'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ExerciseDetailScreen), findsOneWidget);
+    Navigator.of(tester.element(find.byType(ExerciseDetailScreen))).pop();
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Dumbbell Bicep Curl'), findsWidgets, reason: 'the lift picked there is charted here');
+    expect(tester.widget<DropdownMenu<String>>(find.byType(DropdownMenu<String>)).initialSelection,
+        'seed-bicep-curl');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('on a phone the Lifts tab lists every record, with no "See all"', (tester) async {
+    final app = await _openTrends(tester, fill: false);
+    await logExercises(app, _tenLifts, ago: const Duration(days: 1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Tab, 'Lifts'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Personal records'));
+    await tester.pumpAndSettle();
+    expect(find.text('est. 1RM'), findsNWidgets(10));
+    expect(find.textContaining('See all'), findsNothing);
+  });
+
+  testWidgets('side by side the records keep 8 rows, as tall as the chart', (tester) async {
+    final app = await _openTrends(tester, size: const Size(1366, 1024));
+    await logExercises(app, _tenLifts, ago: const Duration(days: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('est. 1RM'), findsNWidgets(8));
+    expect(find.widgetWithText(TextButton, 'See all 10 records'), findsOneWidget);
+    expect(tester.getSize(_records).height, tester.getSize(_chart).height);
+    expect(tester.takeException(), isNull);
   });
 }

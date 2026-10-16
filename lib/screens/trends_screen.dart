@@ -208,17 +208,7 @@ class TrendsData {
   /// weight of its day, a weight per dumbbell twice.
   factory TrendsData.from(HistoryStore history, LibraryStore library,
       {required DateTime now, int firstWeekday = DateTime.monday, VolumeRules rules = VolumeRules.plain}) {
-    final prs = StatsService.personalRecords(
-      sessions: history.sessions,
-      setsBySession: history.setsBySession,
-      isAssisted: (id) => library.find(id)?.tracking == ExerciseTracking.assisted,
-    );
-    // The lifts an estimated 1RM means something for (logging.md §17.5):
-    // weight × reps with a weight. A pull-up done at body weight would chart
-    // nothing and list as "0 kg est. 1RM"; its records are on its page.
-    bool hasE1rm(PersonalRecord r) =>
-        r.bestOneRepMax > PrService.epsilonKg &&
-        (library.find(r.exerciseId)?.tracking ?? ExerciseTracking.weightReps) == ExerciseTracking.weightReps;
+    final prs = _prsOf(history, library);
     return TrendsData._(
       sessions: history.sessions,
       totalVolume: StatsService.historyVolume(
@@ -237,12 +227,34 @@ class TrendsData {
       byGroup: StatsService.volumeByMuscleGroup(history.allSets, library.byId,
           rules: rules, sessionDates: {for (final s in history.sessions) s.id: s.date}),
       names: {for (final r in prs.records) r.exerciseId: library.find(r.exerciseId)?.displayName ?? tr('Exercise')},
-      liftRecords: [for (final r in prs.records) if (hasE1rm(r)) r],
+      liftRecords: _liftRecords(prs, library),
       history: history,
       exercises: library.byId,
       thisWeekStart: StatsService.startOfWeek(now, firstWeekday: firstWeekday),
     );
   }
+
+  static PrSummary _prsOf(HistoryStore history, LibraryStore library) => StatsService.personalRecords(
+        sessions: history.sessions,
+        setsBySession: history.setsBySession,
+        isAssisted: (id) => library.find(id)?.tracking == ExerciseTracking.assisted,
+      );
+
+  /// [prs]' records of the lifts an estimated 1RM means something for
+  /// (logging.md §17.5): weight × reps with a weight. A pull-up done at body
+  /// weight would chart nothing and list as "0 kg est. 1RM"; its records
+  /// are on its page.
+  static List<PersonalRecord> _liftRecords(PrSummary prs, LibraryStore library) => [
+        for (final r in prs.records)
+          if (r.bestOneRepMax > PrService.epsilonKg &&
+              (library.find(r.exerciseId)?.tracking ?? ExerciseTracking.weightReps) == ExerciseTracking.weightReps)
+            r,
+      ];
+
+  /// [liftRecords] alone, for the full list ([_FullList]), without the rest
+  /// of Trends.
+  static List<PersonalRecord> liftRecordsOf(HistoryStore history, LibraryStore library) =>
+      _liftRecords(_prsOf(history, library), library);
 
   /// The library, by id: what hard sets read muscles from, and the
   /// records rows' thumbnails (an exercise no longer in it has none).
@@ -718,54 +730,84 @@ class _Parts {
     return tr('{0} · {1}{2} since {3}', [latest, sign, unit.format(change.abs()), _shortDate(shown.first.date)]);
   }
 
-  _Card records(BuildContext context) => _section(
-        title: tr('Personal records'),
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-        child: (_) => Column(
-          children: [
-            if (data.liftRecords.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
-                child: Text(tr('No weighted records yet.'), style: context.secondaryText),
-              ),
-            for (final r in data.liftRecords.take(8))
-              _PrRow(
-                exercise: data.exercises[r.exerciseId],
-                name: data.names[r.exerciseId] ?? tr('Exercise'),
-                oneRm: unit.format(r.bestOneRepMax),
-                heaviest: unit.format(r.heaviestWeight),
-                date: DateFormat.MMMd().format(r.achievedOn),
-                selected: r.exerciseId == selectedId,
-                // Its records and history (H18); back here, its chart.
-                onTap: () {
-                  onSelect(r.exerciseId);
-                  _openDetail(context, r.exerciseId);
-                },
-              ),
-          ],
-        ),
+  /// The rows Personal records and Best sets show beside another card or
+  /// on the dashboard. Paired ([_pair]), a longer list would stretch its
+  /// neighbour (the 1RM chart, the goals) to its own height; the rest are a
+  /// "See all" away, as Home's Recent activity is (decisions.md, ux2-a).
+  static const listCap = 8;
+
+  /// "See all 15 records" by a cut card's title, opening the whole list.
+  Widget _seeAll(BuildContext context, {required bool bestSets, required int count}) => AdaptiveTextButton(
+        label: tr('See all {0}', [bestSets ? plural(count, 'exercise') : plural(count, 'record')]),
+        onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => _FullList(bestSets: bestSets, selectedId: selectedId, onSelect: onSelect),
+        )),
       );
 
+  /// Up to [limit] records, strongest first; all of them with null (the
+  /// Lifts tab, where the card is stacked on its own page).
+  _Card records(BuildContext context, {int? limit = listCap}) {
+    final rows = data.liftRecords;
+    final cut = limit != null && rows.length > limit;
+    return _section(
+      title: tr('Personal records'),
+      trailing: cut ? _seeAll(context, bestSets: false, count: rows.length) : null,
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      child: (_) => Column(
+        children: [
+          if (rows.isEmpty)
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Text(tr('No weighted records yet.'), style: context.secondaryText),
+            ),
+          for (final r in cut ? rows.take(limit) : rows)
+            _PrRow(
+              exercise: data.exercises[r.exerciseId],
+              name: data.names[r.exerciseId] ?? tr('Exercise'),
+              oneRm: unit.format(r.bestOneRepMax),
+              heaviest: unit.format(r.heaviestWeight),
+              date: DateFormat.MMMd().format(r.achievedOn),
+              selected: r.exerciseId == selectedId,
+              // Its records and history (H18); back here, its chart.
+              onTap: () {
+                onSelect(r.exerciseId);
+                _openDetail(context, r.exerciseId);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
   /// "Best sets": each exercise's heaviest set (most reps for bodyweight),
-  /// in place of the records and the 1RM chart.
-  _Card bestSets(BuildContext context) => _section(
-        title: tr('Best sets'),
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-        child: (_) => Column(
-          children: [
-            for (final b in data.bestSets.take(8))
-              _BestSetRow(
-                exercise: data.exercises[b.exerciseId],
-                name: data.names[b.exerciseId] ?? tr('Exercise'),
-                best: b.isBodyweight
-                    ? plural(b.reps, 'rep')
-                    : '${unit.format(b.weightKg)} × ${b.reps}',
-                date: DateFormat.MMMd().format(b.date),
-                onTap: () => _openDetail(context, b.exerciseId),
-              ),
-          ],
-        ),
-      );
+  /// in place of the records and the 1RM chart. Up to [limit], as
+  /// [records]; bodyweight sets sort last, so they are the first cut and
+  /// "See all" counts exercises, not records.
+  _Card bestSets(BuildContext context, {int? limit = listCap}) {
+    final rows = data.bestSets;
+    final cut = limit != null && rows.length > limit;
+    return _section(
+      title: tr('Best sets'),
+      trailing: cut ? _seeAll(context, bestSets: true, count: rows.length) : null,
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      child: (_) => Column(
+        children: [
+          for (final b in cut ? rows.take(limit) : rows)
+            _BestSetRow(
+              exercise: data.exercises[b.exerciseId],
+              name: data.names[b.exerciseId] ?? tr('Exercise'),
+              best: _bestText(b, unit),
+              date: DateFormat.MMMd().format(b.date),
+              onTap: () => _openDetail(context, b.exerciseId),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// "100 kg × 5", or "20 reps" for bodyweight.
+  static String _bestText(BestSet b, WeightUnit unit) =>
+      b.isBodyweight ? plural(b.reps, 'rep') : '${unit.format(b.weightKg)} × ${b.reps}';
 
   /// The exercise detail of [exerciseId] (hevy-reference H18), when the
   /// library still has it.
@@ -776,10 +818,11 @@ class _Parts {
 
   /// The Lifts tab's cards: the chart over the records, or with
   /// [sideBySide] the two in one row; "Best sets" alone without strength
-  /// charts.
+  /// charts. Stacked, the list is whole; side by side it is cut as on the
+  /// dashboard ([listCap]).
   List<Widget> liftsPage(BuildContext context, {required bool sideBySide}) {
     if (data.isEmpty) return [emptyLifts(context)];
-    if (!strengthCharts) return [bestSets(context).stacked];
+    if (!strengthCharts) return [bestSets(context, limit: null).stacked];
     if (_noWeightedLifts) {
       return [
         EmptyState(
@@ -791,7 +834,7 @@ class _Parts {
     }
     return sideBySide
         ? [_pair(liftChart(context), records(context))]
-        : [liftChart(context).stacked, records(context).stacked];
+        : [liftChart(context).stacked, records(context, limit: null).stacked];
   }
 }
 
@@ -815,19 +858,21 @@ class _Card {
 
 /// A [_Card] of [title] over a glass panel holding [child]. The child is
 /// told whether the panel fills a given height. With [explain], a (?) by
-/// the title opens how the card is counted ([_explain]).
+/// the title opens how the card is counted ([_explain]); [trailing] (a
+/// text button: "See all") takes its place.
 _Card _section({
   required String title,
   required Widget Function(bool fill) child,
   String? caption,
   _Explainer? explain,
+  Widget? trailing,
   EdgeInsetsGeometry padding = const EdgeInsets.all(AppSpacing.lg),
 }) =>
     _Card(
       label: SectionLabel(
         title,
-        trailing: explain == null
-            ? null
+        trailing: trailing != null || explain == null
+            ? trailing
             : Builder(
                 builder: (context) => IconButton(
                   // Each its own name: two (?) on Overview must not sound alike.
@@ -1357,6 +1402,120 @@ class _BestSetRow extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Every personal record, or with [bestSets] every exercise's best set: the
+/// list a Trends card cuts at [_Parts.listCap], on a page of its own. It
+/// works its rows out from the stores, so an edit made from an exercise's
+/// page it opens shows on return, and builds them as they scroll in (a
+/// thumbnail each). A long list takes typing, as the lift picker does.
+class _FullList extends StatefulWidget {
+  const _FullList({required this.bestSets, required this.selectedId, required this.onSelect});
+
+  final bool bestSets;
+
+  /// The lift on Trends' chart, marked; a record tapped here is charted
+  /// there on the way back.
+  final String? selectedId;
+  final ValueChanged<String> onSelect;
+
+  @override
+  State<_FullList> createState() => _FullListState();
+}
+
+class _FullListState extends State<_FullList> {
+  final _filter = TextEditingController();
+  late String? _selected = widget.selectedId;
+
+  @override
+  void dispose() {
+    _filter.dispose();
+    super.dispose();
+  }
+
+  void _open(String exerciseId) {
+    final e = context.read<LibraryStore>().find(exerciseId);
+    if (e != null) openExerciseDetail(context, e);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final history = context.watch<HistoryStore>();
+    final library = context.watch<LibraryStore>();
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    String nameOf(String id) => library.find(id)?.displayName ?? tr('Exercise');
+    final query = _filter.text.trim().toLowerCase();
+    bool matches(String id) => query.isEmpty || nameOf(id).toLowerCase().contains(query);
+    final records = widget.bestSets ? const <PersonalRecord>[] : TrendsData.liftRecordsOf(history, library);
+    final best = widget.bestSets
+        ? StatsService.bestSets(sessions: history.sessions, setsBySession: history.setsBySession)
+        : const <BestSet>[];
+    final total = widget.bestSets ? best.length : records.length;
+    final shownRecords = [for (final r in records) if (matches(r.exerciseId)) r];
+    final shownBest = [for (final b in best) if (matches(b.exerciseId)) b];
+    final count = widget.bestSets ? shownBest.length : shownRecords.length;
+
+    Widget row(int i) {
+      if (widget.bestSets) {
+        final b = shownBest[i];
+        return _BestSetRow(
+          exercise: library.find(b.exerciseId),
+          name: nameOf(b.exerciseId),
+          best: _Parts._bestText(b, unit),
+          date: DateFormat.MMMd().format(b.date),
+          onTap: () => _open(b.exerciseId),
+        );
+      }
+      final r = shownRecords[i];
+      return _PrRow(
+        exercise: library.find(r.exerciseId),
+        name: nameOf(r.exerciseId),
+        oneRm: unit.format(r.bestOneRepMax),
+        heaviest: unit.format(r.heaviestWeight),
+        date: DateFormat.MMMd().format(r.achievedOn),
+        selected: r.exerciseId == _selected,
+        onTap: () {
+          setState(() => _selected = r.exerciseId);
+          widget.onSelect(r.exerciseId);
+          _open(r.exerciseId);
+        },
+      );
+    }
+
+    return GlassScaffold(
+      appBar: AppBar(title: Text(widget.bestSets ? tr('Best sets') : tr('Personal records'))),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (total >= _LiftPicker.filterFrom)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.sm),
+              child: TextField(
+                controller: _filter,
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  labelText: tr('Search'),
+                  prefixIcon: const Icon(Icons.search_rounded),
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+          Expanded(
+            child: count == 0
+                ? Padding(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    child: Text(tr('No exercises match.'), style: context.secondaryText),
+                  )
+                : ListView.builder(
+                    padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                    itemCount: count,
+                    itemBuilder: (_, i) => row(i),
+                  ),
+          ),
+        ],
       ),
     );
   }
