@@ -111,7 +111,7 @@ class _ShareRoutineSheetState extends State<_ShareRoutineSheet> {
     final text = _shared().encodeText(context.read<SettingsController>().unit);
     final origin = _origin();
     return _run(
-        () => sharer.shareText(text, subject: widget.routine.name, origin: origin), 'Shared.');
+        () => sharer.shareText(text, subject: widget.routine.name, origin: origin), tr('Shared.'));
   }
 
   Future<void> _shareFile() {
@@ -122,7 +122,7 @@ class _ShareRoutineSheetState extends State<_ShareRoutineSheet> {
       final file = await files.write(shared);
       return sharer.shareFile(file,
           mimeType: SharedRoutine.mimeType, subject: widget.routine.name, origin: _origin());
-    }, 'Shared.');
+    }, tr('Shared.'));
   }
 
   Future<void> _copy() {
@@ -137,6 +137,7 @@ class _ShareRoutineSheetState extends State<_ShareRoutineSheet> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    final library = context.read<LibraryStore>();
     context.watch<RoutineStore>();
     final shared = _shared();
     return SingleChildScrollView(
@@ -155,7 +156,8 @@ class _ShareRoutineSheetState extends State<_ShareRoutineSheet> {
             for (final (i, e) in shared.exercises.indexed)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Text('${i + 1}. ${e.name}: ${e.describe(unit)}'),
+                child: Text('${i + 1}. ${library.find(e.exerciseId ?? '')?.displayName ?? e.name}: '
+                    '${e.describe(unit)}'),
               ),
             const SizedBox(height: AppSpacing.sm),
             SwitchListTile.adaptive(
@@ -313,7 +315,7 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
     final sharer = context.read<FileSharer>();
     final text = _text();
     final origin = _origin();
-    return _run(() => sharer.shareText(text, subject: widget.folder, origin: origin), 'Shared.');
+    return _run(() => sharer.shareText(text, subject: widget.folder, origin: origin), tr('Shared.'));
   }
 
   Future<void> _shareFiles() {
@@ -324,7 +326,7 @@ class _ShareFolderSheetState extends State<_ShareFolderSheet> {
       final written = await files.writeAll(shared);
       return sharer.shareFiles(written,
           mimeType: SharedRoutine.mimeType, subject: widget.folder, origin: _origin());
-    }, 'Shared.');
+    }, tr('Shared.'));
   }
 
   Future<void> _copy() {
@@ -733,7 +735,9 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
     nav.pop();
     final what = added.length == 1 ? added.single.name : plural(added.length, 'routine');
     if (shared != null && into == null) {
-      say(tr('Added {0}, but couldn\'t put {1} in {2}.', [what, added.length == 1 ? 'it' : 'them', shared]));
+      say(added.length == 1
+          ? tr('Added {0}, but couldn\'t put it in {1}.', [what, shared])
+          : tr('Added {0}, but couldn\'t put them in {1}.', [what, shared]));
     } else {
       say(into == null ? tr('Added {0} to your routines.', [what]) : tr('Added {0} to {1}.', [what, into]));
     }
@@ -827,10 +831,10 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
                     e.isNew ? Icons.add_circle_outline_rounded : Icons.check_circle_rounded,
                     color: e.isNew ? p.textSecondary : p.accentText,
                   ),
-                  title: Text(e.exercise?.name ?? e.create.name,
+                  title: Text(e.exercise?.displayName ?? e.create.name,
                       maxLines: 2, overflow: TextOverflow.ellipsis),
                   subtitle: Text(
-                      '${e.isNew ? 'New exercise' : 'On this phone'} · ${e.shared.describe(unit)}',
+                      '${e.isNew ? tr('New exercise') : tr('On this phone')} · ${e.shared.describe(unit)}',
                       style: TextStyle(color: p.textSecondary, fontSize: 13)),
                 ),
             ],
@@ -852,7 +856,9 @@ class _AddSharedRoutineSheetState extends State<_AddSharedRoutineSheet> {
               const SizedBox(height: AppSpacing.sm),
               SwitchListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
-                title: Text(tr('Put {0} in {1}', [plans.length == 1 ? 'it' : 'them', existing ?? folder])),
+                title: Text(plans.length == 1
+                    ? tr('Put it in {0}', [existing ?? folder])
+                    : tr('Put them in {0}', [existing ?? folder])),
                 subtitle: Text(
                     existing != null ? tr('Your folder of that name.') : tr('A new folder.'),
                     style: TextStyle(color: p.textSecondary, fontSize: 13)),

@@ -488,7 +488,7 @@ class RestStepper extends StatelessWidget {
     );
   }
 
-  String _forSubject(String action) => subject == null ? action : '$action for $subject';
+  String _forSubject(String action) => subject == null ? action : tr('{0} for {1}', [action, subject]);
 }
 
 

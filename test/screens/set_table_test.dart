@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/experience_level.dart';
+import 'package:workout_tracker/models/exercise.dart';
 import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/set_type.dart';
@@ -169,6 +171,35 @@ void main() {
     await tester.pumpAndSettle();
     expect([for (final e in await s.app.sessions.getAllSets()) e.id], [ids[0]]);
     expect(find.text('Set 2 deleted'), findsOneWidget);
+  });
+
+  testWidgets("in Arabic the Delete action is Arabic and names the set, not its side; the swipe's icon keeps "
+      'its 16 dp from the edge it is on', (tester) async {
+    await L10n.init();
+    addTearDown(L10n.reset);
+    final s = await pumpSession(tester, prefs: {SettingsController.languageKey: 'arabic'});
+    await s.app.library.setDetails('seed-back-squat', isUnilateral: true, weakerSide: Side.right);
+    await tester.pump();
+
+    // The swipe removes both sides (one Dismissible a set), so the action
+    // names the set alone: '{0}, {1} side' is joined with the Arabic comma.
+    final delete = CustomSemanticsAction.getIdentifier(CustomSemanticsAction(label: 'حذف المجموعة 2'));
+    expect(
+        find.semantics.byPredicate((n) => n.getSemanticsData().customSemanticsActionIds?.contains(delete) ?? false),
+        findsOneWidget);
+
+    // Right to left, a set is swiped left to right: the strip shows on the
+    // left, its icon 16 dp in from that edge.
+    final row = find.byType(Dismissible).first;
+    final gesture = await tester.startGesture(tester.getCenter(row));
+    for (var i = 0; i < 6; i++) {
+      await gesture.moveBy(const Offset(20, 0));
+      await tester.pump();
+    }
+    final icon = tester.getRect(find.descendant(of: row, matching: find.byIcon(Icons.delete_outline_rounded)));
+    expect(icon.left - tester.getRect(row).left, 16);
+    await gesture.up();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('the SET cell opens the set-type sheet, for pending and logged rows', (tester) async {

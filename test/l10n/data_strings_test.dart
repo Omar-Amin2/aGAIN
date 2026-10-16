@@ -1,9 +1,11 @@
 // The words that live in lib/data and reach the screen through tr(value),
 // not a tr('literal') the catalog test can see: onboarding's questions, the
-// effort guide, the set types and the summary's bands. Each has its Arabic
-// (owner, 13 Oct: onboarding showed in English to an Arabic lifter).
+// effort guide, the set types, the summary's bands and the reps sheet's
+// schemes. Each has its Arabic (owner, 13 Oct: onboarding showed in English
+// to an Arabic lifter).
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/data/onboarding_questions.dart';
+import 'package:workout_tracker/data/rep_presets.dart';
 import 'package:workout_tracker/data/rpe_guide.dart';
 import 'package:workout_tracker/data/set_type_guide.dart';
 import 'package:workout_tracker/data/summary_bands.dart';
@@ -28,6 +30,7 @@ void main() {
       for (final r in setTypeGuide) ...[r['title']! as String, r['help']! as String],
     ],
     'summary bands': [for (final b in summaryBands) b['label']! as String],
+    "the reps sheet's schemes": [for (final s in repSchemes) s.detail],
   };
 
   for (final MapEntry(:key, :value) in shown.entries) {

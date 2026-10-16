@@ -328,7 +328,7 @@ class _SetGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final setNumber = lines.first.key.setNumber;
-    final setName = capitalized(lines.first.spokenName.split(',').first);
+    final setName = capitalized(withoutSide(lines.first.spokenName));
     return Dismissible(
       key: ObjectKey(lines.first.token),
       direction: DismissDirection.endToStart,
@@ -457,7 +457,7 @@ class _RowLine extends StatelessWidget {
                   : setTypeColor(row.type, p),
             ),
           );
-    final setName = capitalized(row.spokenName.split(',').first);
+    final setName = capitalized(withoutSide(row.spokenName));
     // "Set 2, normal", "Warm-up 1", or "Set 1, personal record" (H3).
     final kind = row.isPr
         ? tr('{0}, personal record', [setName])
@@ -710,7 +710,7 @@ class _PreviousCellState extends State<_PreviousCell> {
         container: true,
         button: widget.onCopy != null,
         label: prev == null
-            ? tr('No previous {0}', [name.split(',').first])
+            ? tr('No previous {0}', [withoutSide(name)])
             : 'Previous: ${spokenSet(prev, widget.unit, scale: widget.scale, tracking: widget.tracking)}',
         onTap: widget.onCopy,
         onTapHint: widget.onCopy == null ? null : tr('copy to {0}', [name]),

@@ -108,31 +108,40 @@ class SharedExercise {
       durationSeconds != null || distanceM != null || setPlan != null || trainingMaxKg != null;
 
   /// "1 warm-up + 3 × 8–12 at 60 kg, rest 2:00", "3 × 1:00, rest 1:30",
-  /// "3 sets of 5 · 5 · 5+ at 85% of 100 kg, rest 3:00".
-  String describe(WeightUnit unit) {
+  /// "3 sets of 5 · 5 · 5+ at 85% of 100 kg, rest 3:00". In the app's
+  /// language on screen; [english] for the message, which stays English as
+  /// it travels to other phones (decisions.md, the routine share message).
+  String describe(WeightUnit unit, {bool english = false}) {
+    String say(String text, [List<Object> args = const []]) =>
+        english ? text.replaceAllMapped(RegExp(r'\{(\d)\}'), (m) => '${args[int.parse(m[1]!)]}') : tr(text, args);
+    String count(int n, String noun) => english ? '$n ${n == 1 ? noun : '${noun}s'}' : plural(n, noun);
     final range = repsMax != null && repsMax! > reps ? '$reps–$repsMax' : '$reps';
-    final warmup = warmupSets > 0 ? '${plural(warmupSets, 'warm-up')} + ' : '';
+    final warmup = warmupSets > 0 ? '${count(warmupSets, 'warm-up')} + ' : '';
     final kg = weightKg ?? 0;
-    final weight = kg > 0 ? ' at ${formatNumber(unit.fromKg(kg))} ${unit.label}' : '';
-    final rest = restSeconds == 0 ? tr('no rest') : 'rest ${formatDuration(restSeconds)}';
+    final weight = kg > 0 ? say(' at {0} {1}', [formatNumber(unit.fromKg(kg)), unit.label]) : '';
+    final rest = restSeconds == 0 ? say('no rest') : say('rest {0}', [formatDuration(restSeconds)]);
     final plan = setPlan;
     if (plan != null) {
       final top = plan.sets.map((s) => s.percent ?? 0).fold(0.0, (a, b) => a > b ? a : b);
       final tm = trainingMaxKg;
       final load = top <= 0
           ? weight
-          : tr(' at {0}%{1}', [formatNumber(top), tm == null ? '' : ' of ${formatNumber(unit.fromKg(tm))} ${unit.label}']);
-      return tr('{0}{1} of {2}{3}, {4}', [warmup, plural(plan.length, 'set'), plan.repsSummary, load, rest]);
+          : say(' at {0}%{1}',
+              [formatNumber(top), tm == null ? '' : say(' of {0} {1}', [formatNumber(unit.fromKg(tm)), unit.label])]);
+      return say('{0}{1} of {2}{3}, {4}', [warmup, count(plan.length, 'set'), plan.repsSummary, load, rest]);
     }
+    final distance = switch (distanceM) {
+      final m? => '${formatNumber(unit == WeightUnit.kg ? m / 1000 : m / 1609.344)} '
+          '${unit == WeightUnit.kg ? 'km' : 'mi'}',
+      null => null,
+    };
+    final time = switch (durationSeconds) { final t? => formatDuration(t), null => null };
     final what = reps > 0
         ? range
-        : [
-            if (distanceM case final m?)
-              '${formatNumber(unit == WeightUnit.kg ? m / 1000 : m / 1609.344)} '
-                  '${unit == WeightUnit.kg ? 'km' : 'mi'}',
-            if (durationSeconds case final t?) formatDuration(t),
-          ].join(' in ');
-    return '$warmup$sets × $what$weight, $rest';
+        : distance != null && time != null
+            ? say('{0} in {1}', [distance, time])
+            : distance ?? time ?? '';
+    return say('{0}{1} × {2}{3}, {4}', [warmup, sets, what, weight, rest]);
   }
 }
 
@@ -316,7 +325,7 @@ class SharedRoutine {
   String encodeText(WeightUnit unit) {
     final lines = [
       name,
-      for (final (i, e) in exercises.indexed) '${i + 1}. ${e.name}: ${e.describe(unit)}',
+      for (final (i, e) in exercises.indexed) '${i + 1}. ${e.name}: ${e.describe(unit, english: true)}',
       '',
       'To add it in ${AppInfo.name}: Settings › Your data › Add a shared routine, then paste '
           'this message.',
@@ -335,7 +344,7 @@ class SharedRoutine {
       for (final r in routines) ...[
         '',
         r.name,
-        for (final (i, e) in r.exercises.indexed) '${i + 1}. ${e.name}: ${e.describe(unit)}',
+        for (final (i, e) in r.exercises.indexed) '${i + 1}. ${e.name}: ${e.describe(unit, english: true)}',
         '$textPrefix${r._payload}.',
       ],
       '',
@@ -354,7 +363,7 @@ class SharedRoutine {
       for (final r in days) ...[
         '',
         r.name,
-        for (final (i, e) in r.exercises.indexed) '${i + 1}. ${e.name}: ${e.describe(unit)}',
+        for (final (i, e) in r.exercises.indexed) '${i + 1}. ${e.name}: ${e.describe(unit, english: true)}',
         '$textPrefix${r._payload}.',
       ],
       '',

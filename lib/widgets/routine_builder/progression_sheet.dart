@@ -237,7 +237,7 @@ Future<bool?> showHiddenRuleSheet(
             const SizedBox(height: AppSpacing.md),
             Text(
               '${progressionRuleName(rule)}: ${progressionRuleDetail(rule)}'
-              '${uses && targetRpe != null ? ' It aims for RPE ${formatNumber(targetRpe)}.' : ''}',
+              '${uses && targetRpe != null ? tr(' It aims for RPE {0}.', [formatNumber(targetRpe)]) : ''}',
               style: const TextStyle(fontSize: 15),
             ),
             const SizedBox(height: AppSpacing.sm),
