@@ -22,7 +22,6 @@ import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/widgets/adaptive.dart';
 import 'package:workout_tracker/widgets/common.dart';
 import 'package:workout_tracker/widgets/exercise_merge_sheet.dart';
-import 'package:workout_tracker/widgets/glass_sheet.dart';
 
 import '../support/arabic_audit.dart';
 import '../support/harness.dart';
