@@ -233,6 +233,42 @@ void main() {
       expect(find.text('Notes'), findsOneWidget);
     });
 
+    testWidgets("History's workout sheet: a heading opens its exercise on Summary; from that exercise's page, "
+        'back to it', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final app = await pumpApp(tester);
+      await _log(app, 3, [(_squat, 5, 100, SetType.normal), ('seed-bench-press', 5, 60, SetType.normal)]);
+      showSessionDetail(tester.element(find.byType(MainShell)), app.history.sessions.single).ignore();
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Details for Barbell Bench Press'));
+      await tester.pumpAndSettle();
+      final route = ModalRoute.of(tester.element(find.byType(ExerciseDetailScreen)))!;
+      expect(route.settings.name, AppRoutes.exerciseDetail);
+      expect((route.settings.arguments! as Map)['exerciseId'], 'seed-bench-press');
+      expect(_tabShown(tester), ExerciseDetailTab.summary);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Tap a set to correct it.'), findsOneWidget, reason: 'back on the workout\'s sheet');
+      Navigator.of(tester.element(find.text('Tap a set to correct it.'))).pop();
+      await tester.pumpAndSettle();
+
+      // The squat's page, its History, the workout: the squat's heading goes
+      // back to its page, not to a second copy of it.
+      await _open(tester, app, _squat, tab: ExerciseDetailTab.history);
+      await tester.tap(find.text('100 kg × 5'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Details for Back Squat'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tap a set to correct it.'), findsNothing, reason: 'the sheet closed');
+      expect(find.byType(ExerciseDetailScreen, skipOffstage: false), findsOneWidget);
+      await tester.tap(find.text('100 kg × 5'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Details for Barbell Bench Press'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ExerciseDetailScreen, skipOffstage: false), findsNWidgets(2), reason: 'another exercise opens');
+      semantics.dispose();
+    });
+
     testWidgets("'/exercise' reads its exercise, tab and holder", (tester) async {
       await pumpApp(tester);
       unawaited(Navigator.of(tester.element(find.byType(MainShell))).pushNamed(AppRoutes.exerciseDetail,

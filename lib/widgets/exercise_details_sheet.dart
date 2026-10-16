@@ -17,8 +17,8 @@ export '../screens/exercise_detail_screen.dart'
 /// The cards that set an exercise up (a workout's thumbnail and its notes
 /// sheet's "Single side and machine photo", the routine builder's
 /// thumbnail and notes line) open it here, on How to. The library, the
-/// picker, Trends and a workout card's name ([ExerciseNameLink]) open it on
-/// Summary.
+/// picker, Trends, a workout card's name ([ExerciseNameLink]) and an
+/// exercise's heading in History's workout sheet open it on Summary.
 Future<void> showExerciseDetails(BuildContext context, Exercise exercise) =>
     openExerciseDetail(context, exercise, tab: ExerciseDetailTab.howTo);
 

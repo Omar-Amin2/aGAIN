@@ -33,6 +33,7 @@ import 'adaptive.dart';
 import 'buttons.dart';
 import 'common.dart';
 import 'effort_picker.dart';
+import 'exercise_details_sheet.dart' show openExerciseDetail;
 import 'glass.dart';
 import 'save_as_routine.dart';
 import 'session/set_table.dart' show SetTable;
@@ -125,19 +126,25 @@ class SessionTile extends StatelessWidget {
   }
 }
 
-Future<void> showSessionDetail(BuildContext context, WorkoutSession session) {
+/// The workout's sheet. [fromExerciseId] is the exercise whose page opened
+/// it (its History tab): that exercise's heading closes the sheet, back to
+/// its page, rather than opening a second copy of it.
+Future<void> showSessionDetail(BuildContext context, WorkoutSession session, {String? fromExerciseId}) {
   return showGlassSheet<void>(
     context,
-    builder: (ctx) => _SessionDetail(session: session),
+    builder: (ctx) => _SessionDetail(session: session, fromExerciseId: fromExerciseId),
   );
 }
 
 class _SessionDetail extends StatefulWidget {
-  const _SessionDetail({required this.session});
+  const _SessionDetail({required this.session, this.fromExerciseId});
 
   /// The workout as it was when the sheet opened; the sheet follows the
   /// stored one (a changed date) while it is open.
   final WorkoutSession session;
+
+  /// See [showSessionDetail].
+  final String? fromExerciseId;
 
   @override
   State<_SessionDetail> createState() => _SessionDetailState();
@@ -255,7 +262,16 @@ class _SessionDetailState extends State<_SessionDetail> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SizedBox(height: AppSpacing.md),
-            _ExerciseHeading(exercise: exercise),
+            _ExerciseHeading(
+              exercise: exercise,
+              // Its page (Summary: its chart and records), as from a
+              // workout's card, the library and Trends.
+              onOpen: exercise == null
+                  ? null
+                  : exercise.id == widget.fromExerciseId
+                      ? () => Navigator.pop(context)
+                      : () => openExerciseDetail(context, exercise),
+            ),
             const SizedBox(height: 6),
             for (final s in entries)
               _SetRow(
@@ -558,22 +574,39 @@ class _SupersetBracket extends StatelessWidget {
 }
 
 /// An exercise's name over its sets, beside its thumbnail; "Exercise" for
-/// one no longer in the library.
+/// one no longer in the library. The whole row is one 48 dp target that
+/// opens the exercise ([onOpen]), labelled for a screen reader, with a
+/// chevron that tells it from the set rows' pencils.
 class _ExerciseHeading extends StatelessWidget {
-  const _ExerciseHeading({required this.exercise});
+  const _ExerciseHeading({required this.exercise, this.onOpen});
   final Exercise? exercise;
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
     final e = exercise;
     final name = Text(e?.displayName ?? tr('Exercise'), style: const TextStyle(fontWeight: FontWeight.w700));
     if (e == null) return name;
-    return Row(
-      children: [
-        ExerciseThumb(exercise: e, size: 32, excludeFromSemantics: true),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(child: name),
-      ],
+    return Semantics(
+      button: true,
+      label: tr('Details for {0}', [e.displayName]),
+      excludeSemantics: true,
+      onTap: onOpen,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadii.sm),
+        onTap: onOpen,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            children: [
+              ExerciseThumb(exercise: e, size: 32, excludeFromSemantics: true),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(child: name),
+              if (onOpen != null) Icon(Icons.chevron_right_rounded, size: 18, color: context.palette.textTertiary),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
