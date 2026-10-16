@@ -262,7 +262,8 @@ void main() {
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
 
-    await createFromRoutines(tester, 'Starter plan');
+    // Close is back on the list, to look at another.
+    expect(find.byType(ProgramPickerScreen), findsOneWidget);
     await tester.tap(find.text('Show all 10 plans'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Dumbbell Basics'), 200,

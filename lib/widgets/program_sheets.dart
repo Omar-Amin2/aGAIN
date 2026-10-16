@@ -34,8 +34,9 @@ const kBrowseStarterPlansLabel = 'Browse starter plans';
 /// "Browse starter plans" and Create › Starter plan (Hevy's Explore ›
 /// Programs, free): the plan picker (`'/programs'`) for the
 /// lifter's level, days and equipment, recommended plans first; then the
-/// picked plan's preview, and on "Start plan" its installation
-/// ([startPlan]). Returns the program started, or null.
+/// picked plan's preview over the list, so Cancel goes back to it to
+/// compare another, and on "Start plan" its installation ([installPlan]).
+/// Returns the program started, or null.
 Future<InstalledProgram?> choosePlan(BuildContext context) async {
   final training = context.read<TrainingProfile>();
   final template = await pickProgram(
@@ -43,25 +44,41 @@ Future<InstalledProgram?> choosePlan(BuildContext context) async {
     level: training.effectiveLevel,
     days: training.daysPerWeek,
     equipment: training.equipment,
+    confirm: previewPlan,
   );
   if (template == null || !context.mounted) return null;
-  return startPlan(context, template);
+  return installPlan(context, template);
 }
 
-/// Shows [template] ([ProgramPreviewSheet]) and, on "Start plan", installs
-/// it in the lifter's unit (`ProgramInstaller`, one transaction: the
-/// program running now ends, the new days join the routines and Up next
-/// follows them). A snackbar says what happened. Returns the program, or
-/// null when the lifter cancelled or the install failed (nothing changed).
+/// [previewPlan], then on "Start plan" [installPlan]. Returns the program,
+/// or null when the lifter cancelled or the install failed (nothing
+/// changed).
 Future<InstalledProgram?> startPlan(BuildContext context, ProgramTemplate template) async {
-  final routines = context.read<RoutineStore>();
-  final library = context.read<LibraryStore>();
+  if (!await previewPlan(context, template) || !context.mounted) return null;
+  return installPlan(context, template);
+}
+
+/// Shows [template] ([ProgramPreviewSheet]) in the lifter's unit; true for
+/// "Start plan".
+Future<bool> previewPlan(BuildContext context, ProgramTemplate template) async {
   final unit = context.read<SettingsController>().unit;
   final start = await showGlassSheet<bool>(
     context,
     builder: (_) => ProgramPreviewSheet(template: template, unit: unit),
   );
-  if (start != true || !context.mounted) return null;
+  return start == true;
+}
+
+/// Installs [template] in the lifter's unit (`ProgramInstaller`, one
+/// transaction: the program running now ends, the new days join the
+/// routines and Up next follows them), its training maxes asked first
+/// ([askTrainingMaxes]). A snackbar says what happened. Returns the
+/// program, or null when the lifter backed out or the install failed
+/// (nothing changed).
+Future<InstalledProgram?> installPlan(BuildContext context, ProgramTemplate template) async {
+  final routines = context.read<RoutineStore>();
+  final library = context.read<LibraryStore>();
+  final unit = context.read<SettingsController>().unit;
   final maxes = await askTrainingMaxes(context, template, unit);
   if (maxes == null || !context.mounted) return null;
   final messenger = ScaffoldMessenger.of(context);
