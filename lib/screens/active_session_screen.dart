@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -90,6 +91,10 @@ class ActiveSessionScreen extends StatefulWidget {
   /// "Add workout note", or the note, at the bottom of the list (for
   /// tests).
   static const notesKey = ValueKey('workout-notes');
+
+  /// How long after the last log the dock's "Finish workout", which takes
+  /// Log's place, ignores a tap.
+  static const dockFinishGuard = Duration(seconds: 1);
 
   @override
   State<ActiveSessionScreen> createState() => _ActiveSessionScreenState();
@@ -583,8 +588,14 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
   /// With nothing logged there is nothing to save: the workout is
   /// discarded without a question (roadmap P3 item 8). Otherwise the
   /// dialog says how many planned sets weren't logged; unlogged sets are
-  /// never filled in for the lifter.
-  Future<void> _finish() async {
+  /// never filled in for the lifter. The dock's "Finish workout"
+  /// ([fromDock]) shows only once every planned set is in, so it asks
+  /// nothing: the summary comes next with the totals, which the question
+  /// only said again. It takes Log's place, so a tap within
+  /// [ActiveSessionScreen.dockFinishGuard] of the last log (a double tap on
+  /// the last set's Log) is ignored; with a screen reader it still asks,
+  /// since nothing reads out the label Log changed to.
+  Future<void> _finish({bool fromDock = false}) async {
     if (_closing) return;
     if (!_c.hasEntries) {
       await _close(save: false);
@@ -606,6 +617,14 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
       );
       if (length == null || !mounted) return;
       await _close(save: true, length: length);
+      return;
+    }
+    // Read at the tap: a last set whose write failed takes it back.
+    if (fromDock && _c.workoutComplete && !MediaQuery.accessibleNavigationOf(context)) {
+      final last = _c.lastLogged?.entry.loggedAt;
+      if (last != null && clock.now().difference(last) < ActiveSessionScreen.dockFinishGuard) return;
+      HapticFeedback.mediumImpact();
+      await _close(save: true);
       return;
     }
     final ok = await confirmDialog(
@@ -797,7 +816,7 @@ class _ActiveSessionScreenState extends State<ActiveSessionScreen> with WidgetsB
           // glass; snackbars (Undo) sit above it, never over Log.
           navigationBar: AbsorbPointer(
             absorbing: _closing,
-            child: _BottomBar(onFinish: _finish),
+            child: _BottomBar(onFinish: _finish, onDockFinish: () => _finish(fromDock: true)),
           ),
         ),
       ),
@@ -1059,10 +1078,13 @@ class _DurationButton extends StatelessWidget {
 /// keyboard up, just above the keys, or always with "Compact rest bar"
 /// on; the dock, behind the keyboard anyway, stays mounted.
 class _BottomBar extends StatelessWidget {
-  const _BottomBar({required this.onFinish});
+  const _BottomBar({required this.onFinish, required this.onDockFinish});
 
   /// "All sets done"'s Finish.
   final VoidCallback onFinish;
+
+  /// The dock's "Finish workout", every planned set in.
+  final VoidCallback onDockFinish;
 
   @override
   Widget build(BuildContext context) {
@@ -1107,7 +1129,7 @@ class _BottomBar extends StatelessWidget {
                       offstage: typing,
                       child: Padding(
                         padding: EdgeInsets.only(top: panel ? 0 : 6),
-                        child: SetDock(onFinish: onFinish),
+                        child: SetDock(onFinish: onDockFinish),
                       ),
                     ),
                 ],
