@@ -102,7 +102,17 @@ class _RestPermissionCardState extends State<RestPermissionCard> {
         if (!mounted) return;
         if (outcome == RestPermissionOutcome.denied) {
           setState(() => _step = _Step.none);
-          showSnack(context, tr('Notifications are off, so rest alerts won\'t show with the phone locked.'));
+          // The way back in, where the message says to go. Not persisted
+          // (an action's default) unless a screen reader is on: the
+          // messenger is the app's, and this would follow the lifter off.
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(
+              content: Text(tr('Notifications are off, so rest alerts won\'t show with the phone locked.')),
+              duration: const Duration(seconds: 8),
+              persist: MediaQuery.maybeAccessibleNavigationOf(context) ?? false,
+              action: SnackBarAction(label: tr('Open settings'), onPressed: flow.openSettings),
+            ));
           return;
         }
         if (outcome == RestPermissionOutcome.granted) {

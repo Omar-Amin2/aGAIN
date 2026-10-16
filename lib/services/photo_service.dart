@@ -6,7 +6,9 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-enum PhotoFailure { cameraDenied, libraryDenied, cameraUnavailable, unknown }
+/// Why the camera or the library didn't open. [cameraRestricted] is iOS's
+/// Screen Time or device-profile block, which its Settings switch can't lift.
+enum PhotoFailure { cameraDenied, libraryDenied, cameraUnavailable, cameraRestricted, unknown }
 
 class PhotoException implements Exception {
   const PhotoException(this.failure, [this.detail]);
@@ -186,11 +188,13 @@ class PhotoService {
         return PhotoFailure.libraryDenied;
       case 'no_available_camera':
         return PhotoFailure.cameraUnavailable;
+      case 'camera_access_restricted':
+        return PhotoFailure.cameraRestricted;
       default:
-        // Android reports denials with less specific codes.
-        return source == ImageSource.camera
-            ? PhotoFailure.cameraDenied
-            : PhotoFailure.unknown;
+        // Not a denial: the app declares no camera permission on Android
+        // (the system camera and photo picker need none), so "allow camera
+        // access" would point at a switch that isn't there.
+        return PhotoFailure.unknown;
     }
   }
 }

@@ -96,6 +96,10 @@ void main() {
     expect(find.text(ask), findsNothing);
     expect(find.text(exact), findsNothing, reason: 'no alerts at all: exact timing would change nothing');
     expect(find.text("Notifications are off, so rest alerts won't show with the phone locked."), findsOneWidget);
+    // And the way to turn them back on, where it says to go.
+    await tester.tap(find.text('Open settings'));
+    await tester.pumpAndSettle();
+    expect(s.alerts.settingsOpened, 1);
   });
 
   testWidgets('Android 12+ with exact alarms off: Allow, then "Exact timing", once', (tester) async {

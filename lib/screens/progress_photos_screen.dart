@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../config/app_info.dart';
 import '../models/progress_photo.dart';
+import '../services/live_activity_service.dart';
 import '../services/photo_service.dart';
 import '../state/progress_photo_store.dart';
 import '../theme/app_palette.dart';
@@ -433,8 +434,13 @@ Future<_Added> _fromLibrary(
 }
 
 /// Why the camera or the library didn't open, in a dialog (adding progress
-/// photos here, and one from Measures' sheet).
+/// photos here, and one from Measures' sheet). A camera denied on iOS
+/// offers Open settings, the app's page with its Camera switch; Android has
+/// no camera permission to turn on, so it says OK only.
 Future<void> explainPhotoFailure(BuildContext context, PhotoFailure failure) {
+  final settings = failure == PhotoFailure.cameraDenied && AppPlatform.isIOS
+      ? context.read<LiveActivityService?>()
+      : null;
   final (title, body) = switch (failure) {
     PhotoFailure.cameraDenied => (
         tr('Camera access is off'),
@@ -448,6 +454,10 @@ Future<void> explainPhotoFailure(BuildContext context, PhotoFailure failure) {
         tr('No camera available'),
         tr('This device has no usable camera. Choose photos from your library instead.')
       ),
+    PhotoFailure.cameraRestricted => (
+        tr('Camera blocked on this phone'),
+        tr('Screen Time or a device profile blocks the camera. You can still choose photos from your library.')
+      ),
     PhotoFailure.unknown => (
         tr('Couldn\'t open photos'),
         tr('Something went wrong opening the picker. Please try again.')
@@ -459,11 +469,22 @@ Future<void> explainPhotoFailure(BuildContext context, PhotoFailure failure) {
       title: Text(title),
       content: Text(body),
       actions: [
-        AdaptiveTextButton.dialogAction(
-          label: tr('OK'),
-          isDefaultAction: true,
-          onPressed: () => Navigator.pop(ctx),
-        ),
+        if (settings != null) ...[
+          AdaptiveTextButton.dialogAction(label: tr('Not now'), onPressed: () => Navigator.pop(ctx)),
+          AdaptiveTextButton.dialogAction(
+            label: tr('Open settings'),
+            isDefaultAction: true,
+            onPressed: () {
+              Navigator.pop(ctx);
+              settings.openSettings();
+            },
+          ),
+        ] else
+          AdaptiveTextButton.dialogAction(
+            label: tr('OK'),
+            isDefaultAction: true,
+            onPressed: () => Navigator.pop(ctx),
+          ),
       ],
     ),
   );

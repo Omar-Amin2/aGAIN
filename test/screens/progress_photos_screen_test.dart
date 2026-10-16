@@ -15,6 +15,7 @@ import 'package:workout_tracker/state/progress_photo_store.dart';
 import 'package:workout_tracker/widgets/adaptive.dart';
 import 'package:workout_tracker/widgets/undo_snack.dart';
 
+import '../support/fake_live_activities.dart';
 import '../support/fonts.dart';
 import 'package:workout_tracker/widgets/pro_gate.dart';
 import '../support/harness.dart';
@@ -277,8 +278,51 @@ void main() {
     await tester.tap(find.text('Take a photo'));
     await tester.pumpAndSettle();
     expect(find.text('Camera access is off'), findsOneWidget);
+    expect(find.text('Open settings'), findsNothing, reason: 'Android has no camera switch to turn on');
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets("a camera error that isn't a denial says so, not 'allow camera access'", (tester) async {
+    final (_, picker) = await _open(tester);
+    picker.error = PlatformException(code: 'camera_error');
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Take a photo'));
+    await tester.pumpAndSettle();
+    expect(find.text("Couldn't open photos"), findsOneWidget);
+    expect(find.text('Camera access is off'), findsNothing);
+  });
+
+  testWidgets("iOS: a denied camera offers Open settings, the app's page in Settings", (tester) async {
+    final picker = FakeImagePicker()..error = PlatformException(code: 'camera_access_denied');
+    addTearDown(() => picker.dir.deleteSync(recursive: true));
+    final cards = FakeLiveActivities();
+    await pumpApp(tester, imagePicker: picker, liveActivities: cards);
+    await openFromTrendsBody(tester, 'Photos');
+    await tester.tap(find.byTooltip('Add photos'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Take a photo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Camera access is off'), findsOneWidget);
+    expect(find.text('Not now'), findsOneWidget);
+    await tester.tap(find.text('Open settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Camera access is off'), findsNothing);
+    expect(cards.settingsOpened, 1);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets('iOS: a camera Screen Time blocks says so, without sending the lifter to a switch', (tester) async {
+    final picker = FakeImagePicker()..error = PlatformException(code: 'camera_access_restricted');
+    addTearDown(() => picker.dir.deleteSync(recursive: true));
+    await pumpApp(tester, imagePicker: picker, liveActivities: FakeLiveActivities());
+    await openFromTrendsBody(tester, 'Photos');
+    await tester.tap(find.byTooltip('Add photos'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Take a photo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Camera blocked on this phone'), findsOneWidget);
+    expect(find.text('Open settings'), findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets('a photo opens full size, takes a note, and Delete removes it and its file',
       (tester) async {
