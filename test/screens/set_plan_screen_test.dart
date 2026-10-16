@@ -2,6 +2,7 @@
 // training max, the "+" set), starting 5/3/1 asks for the training maxes,
 // and Settings' opt-in to Apple Health with the workout it saves on Finish.
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/data/starter_programs.dart';
@@ -58,6 +59,26 @@ void main() {
     expect(find.text('65%'), findsNothing, reason: 'a logged set shows what was done');
     expect(c.draftOf(c.exercises.single).weightKg, 75);
     s.rest.skip();
+  });
+
+  testWidgets('on a 360 dp phone the target gives way but the training max stays; at 200% on its own line (F250)',
+      (tester) async {
+    await pumpSession(tester, items: [_wendler], size: const Size(360, 640));
+    expect(find.text('5 · 5 · 5+ · TM 100 kg'), findsNothing, reason: 'the reps are in the rows');
+    expect(find.text('TM 100 kg'), findsOneWidget, reason: "what the 85% notes are of, in no row");
+    final rest = tester.getRect(find.textContaining('Rest 3:00'));
+    final tm = tester.getRect(find.text('TM 100 kg'));
+    expect((tm.center.dy - rest.center.dy).abs(), lessThan(4), reason: 'beside the rest, no extra line');
+  });
+
+  testWidgets('at 200% the training max takes a line of its own (F250)', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpSession(tester, items: [_wendler], size: const Size(360, 640));
+    expect(find.text('TM 100 kg'), findsOneWidget);
+    final para = tester.renderObject<RenderParagraph>(find.text('TM 100 kg'));
+    expect(para.didExceedMaxLines, isFalse);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets("a changed weight's note is its real share of the training max, and says what was planned (F251)",

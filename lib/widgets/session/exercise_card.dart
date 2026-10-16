@@ -326,6 +326,14 @@ class SessionExerciseCard extends StatelessWidget {
       item.addedWeightShown ||
       rows.any((r) => r.values.weightKg > PrService.epsilonKg || (r.previous?.actualWeight ?? 0) > PrService.epsilonKg);
 
+  /// "TM 100 kg": what a set plan's percentages are of, or null for a plan
+  /// without a training max. The card keeps it when the whole target
+  /// doesn't fit, as it is nowhere else in the workout (F250).
+  static String? trainingMaxLine(RoutineExercise t, WeightUnit unit) {
+    final tm = t.trainingMaxKg;
+    return t.setPlan?.usesTrainingMax == true && tm != null ? tr('TM {0}', [unit.format(tm)]) : null;
+  }
+
   /// "3 × 8 · 60 kg", "3 × 12", "3 × 0:45", "1 × 5 km · 30:00": the
   /// routine's target as the card's second line shows it.
   static String targetLine(SessionExercise item, RoutineExercise t, Exercise ex, WeightUnit unit) {
@@ -394,6 +402,7 @@ class SessionExerciseCard extends StatelessWidget {
               ? item.exercise.displayMuscle
               // A range as the plan page and the builder show it.
               : targetLine(item, t, exercise, unit),
+      shortSubtitle: switchedTo == null && t != null ? trainingMaxLine(t, unit) : null,
       coach: coach,
       switched: switchedTo != null,
     );
@@ -672,7 +681,10 @@ class _NoteLine extends StatelessWidget {
 /// It is the header's second line, with the target ([subtitle]) after it
 /// when both fit whole: the rest is the control, and the target is in the
 /// rows below anyway, so on a narrow phone it gives way. A line of its own
-/// under the header would cost a set row on every card (§7.6).
+/// under the header would cost a set row on every card (§7.6). A set plan's
+/// training max is in no row, so it gives way to [shortSubtitle] ("TM 100
+/// kg") first, and at large text, where nothing fits beside the rest, takes
+/// a line of its own (F250).
 ///
 /// Beginners (`Feature.restControls` off) see the same line as plain text,
 /// so the rest that will run is never hidden (H9; roadmap §3.14 hid it).
@@ -697,6 +709,7 @@ class _RestRow extends StatelessWidget {
     required this.item,
     required this.exercise,
     required this.subtitle,
+    this.shortSubtitle,
     this.coach,
     this.switched = false,
   });
@@ -707,6 +720,10 @@ class _RestRow extends StatelessWidget {
   /// range), the muscle for an exercise without one, or "Switched to Hack
   /// Squat" ([switched]).
   final String subtitle;
+
+  /// What of [subtitle] must stay when it doesn't fit whole: a set plan's
+  /// training max; null when it can go.
+  final String? shortSubtitle;
 
   /// The suggestion chip; null without a plan.
   final _Coach? coach;
@@ -866,14 +883,25 @@ class _RestRow extends StatelessWidget {
           ],
         );
       }
-      final fits = restWidth(text) + AppSpacing.sm + _textWidth(context, subtitle, targetStyle) <= max;
-      if (!fits) return Row(children: [Flexible(child: control(text))]);
+      bool fits(String s) => restWidth(text) + AppSpacing.sm + _textWidth(context, s, targetStyle) <= max;
+      final kept = shortSubtitle;
+      final beside = fits(subtitle) ? subtitle : kept != null && fits(kept) ? kept : null;
+      if (beside == null) {
+        if (kept == null || !isLargeText(context)) return Row(children: [Flexible(child: control(text))]);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(children: [Flexible(child: control(text))]),
+            Text(kept, maxLines: 1, overflow: TextOverflow.ellipsis, style: targetStyle),
+          ],
+        );
+      }
       return Row(
         children: [
           // Its own width (bounded, for the text inside), the target after.
           ConstrainedBox(constraints: BoxConstraints(maxWidth: max), child: control(text)),
           const SizedBox(width: AppSpacing.sm),
-          Expanded(child: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: targetStyle)),
+          Expanded(child: Text(beside, maxLines: 1, overflow: TextOverflow.ellipsis, style: targetStyle)),
         ],
       );
     });
