@@ -320,7 +320,7 @@ void main() {
     await tester.tap(find.byTooltip('Start rest'));
     await tester.pump();
     lifecycle(tester, leave);
-    expect(s.alerts.ongoing!.body, 'Next: Back Squat · Set 1, left · 5 × 100 kg');
+    expect(s.alerts.ongoing!.body, 'Next: Back Squat · Set 1, left side · 5 × 100 kg');
     s.alerts.tapOngoing(RestActionKind.complete);
     await tester.pump();
     await tester.pump();
@@ -335,7 +335,7 @@ void main() {
     await tester.tap(find.byTooltip('Start rest'));
     await tester.pump();
     lifecycle(tester, leave);
-    expect(s.alerts.ongoing!.body, 'Next: Back Squat · Set 2, right · 5 × 100 kg');
+    expect(s.alerts.ongoing!.body, 'Next: Back Squat · Set 2, right side · 5 × 100 kg');
     s.alerts.tapOngoing(RestActionKind.complete);
     await tester.pump();
     await tester.pump();

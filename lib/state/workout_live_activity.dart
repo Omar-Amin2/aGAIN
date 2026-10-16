@@ -152,7 +152,8 @@ String _setLabel(SessionExercise e, SetRowKey row) {
       label = tr('Failure set');
   }
   final side = row.side;
-  return side == null ? label : '$label, ${side.label.toLowerCase()}';
+  // The whole side phrase after the locale's comma, as the rest bar's next-up line says it (F219).
+  return side == null ? label : tr('{0}, {1}', [label, side.sideName]);
 }
 
 /// "set 3", "warm-up 2", "the drop set": [row] as "Time for …" says it.
@@ -166,7 +167,7 @@ String _setName(SessionExercise e, SetRowKey row) {
     SetType.failure => tr('the failure set'),
   };
   final side = row.side;
-  return side == null ? name : '$name, ${side.label.toLowerCase()}';
+  return side == null ? name : tr('{0}, {1}', [name, side.sideName]);
 }
 
 /// Moves the taps on the iOS card's buttons that the app wasn't there to
