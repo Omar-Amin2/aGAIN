@@ -162,7 +162,8 @@ void main() {
     final app = await pumpApp(tester);
     await savePushPullLegs(app);
     await openRoutinesTab(tester);
-    await tester.fling(find.byKey(RoutinesScreen.routinesHeadingKey), const Offset(-400, 0), 1000);
+    await tester.fling(find.byKey(RoutinesScreen.routinesHeadingKey), const Offset(-400, 0), 1000,
+        warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(DefaultTabController.of(tester.element(find.byType(TabBarView))).index, 0);
     expect(find.byType(ExerciseLibraryView), findsNothing);
@@ -428,6 +429,44 @@ void main() {
       expect(app.routines.itemsFor(copy.id).single.exerciseId, 'seed-bench-press');
       expect(find.text('Saved "Push (copy)".'), findsOneWidget);
       expect(card('Push (copy)'), findsOneWidget);
+
+      // The snackbar's Rename: the first step of a variant.
+      await tester.tap(find.widgetWithText(SnackBarAction, 'Rename'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Routine name'), 'Push B');
+      await tester.tap(find.text('Save').last);
+      await tester.pumpAndSettle();
+      expect(app.routines.find(copy.id)!.name, 'Push B');
+    });
+
+    testWidgets("a program day's copy goes to My routines: the snackbar says so and it comes into view, "
+        'its section opened', (tester) async {
+      final app = await pumpApp(tester, size: const Size(390, 700));
+      await savePushPullLegs(app);
+      await app.routines.save(Routine(id: 'arms', name: 'Arms', createdAt: DateTime(2026)), [
+        const RoutineExercise(id: 'arms-1', routineId: 'arms', exerciseId: 'seed-bicep-curl', targetSets: 3,
+            targetReps: 10, targetWeight: 10, orderInRoutine: 0),
+      ]);
+      await app.routines.createProgram('Split', ['push', 'pull', 'legs']);
+      await openRoutinesTab(tester);
+      // My routines collapsed, below the program.
+      final list = find.descendant(of: find.byKey(RoutinesScreen.listKey), matching: find.byType(Scrollable)).first;
+      await tester.scrollUntilVisible(find.textContaining('My routines ·'), 200, scrollable: list);
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('My routines ·'));
+      await tester.pumpAndSettle();
+      expect(find.text('Arms'), findsNothing);
+      await tester.drag(list, const Offset(0, 3000));
+      await tester.pumpAndSettle();
+
+      await tester.tap(inCard('Push', find.byTooltip('More')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Duplicate'));
+      await tester.pumpAndSettle();
+      expect(find.text('Saved "Push (copy)" in My routines.'), findsOneWidget);
+      final copy = app.routines.routines.firstWhere((r) => r.name == 'Push (copy)');
+      expect(copy.programId, isNull);
+      expect(find.text('Push (copy)').hitTestable(), findsOneWidget, reason: 'on screen, its section open');
     });
   });
 }

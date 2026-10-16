@@ -427,6 +427,24 @@ class _RoutineListState extends State<_RoutineList> {
     super.dispose();
   }
 
+  /// Brings [copy] into view in "My routines", where a program day's copy
+  /// goes (after every program and folder), opened if it was collapsed.
+  /// Cards are built as they scroll in: the section first, then the card.
+  Future<void> _reveal(Routine copy) async {
+    final sections = context.read<RoutineSectionsStore>();
+    final duration = MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 250);
+    if (sections.isCollapsed(RoutineSection.mineKey)) await sections.setCollapsed(RoutineSection.mineKey, false);
+    await WidgetsBinding.instance.endOfFrame;
+    final group = _groups[RoutineSection.mineKey]?.currentContext;
+    if (!mounted || group == null || !group.mounted) return;
+    await Scrollable.ensureVisible(group, duration: duration);
+    await WidgetsBinding.instance.endOfFrame;
+    final card = _cards[copy.id];
+    if (mounted && card != null && card.mounted) {
+      await Scrollable.ensureVisible(card, alignment: 0.5, duration: duration);
+    }
+  }
+
   void _setTarget(String? key) {
     if (key != _target && mounted) setState(() => _target = key);
     _targetTitle.value = _sections.where((s) => s.key == key).firstOrNull?.title;
@@ -653,7 +671,11 @@ class _RoutineListState extends State<_RoutineList> {
                                   background: const _SwipeToDelete(),
                                   onDismissed: (_) => deleteRoutineWithUndo(context, r),
                                   child: _RoutineCard(
-                                      routine: r, index: k, lastDone: lastDone[r.id], upNext: r.id == upNext),
+                                      routine: r,
+                                      index: k,
+                                      lastDone: lastDone[r.id],
+                                      upNext: r.id == upNext,
+                                      onCopied: _reveal),
                                 ),
                               ),
                             ),
@@ -1268,17 +1290,50 @@ enum _RoutineAction { edit, rename, duplicate, share, move, delete }
 /// over its name, as Home's card does: starting another day of a program
 /// moves its rotation on from that day.
 class _RoutineCard extends StatelessWidget {
-  const _RoutineCard({required this.routine, required this.index, required this.lastDone, this.upNext = false});
+  const _RoutineCard({
+    required this.routine,
+    required this.index,
+    required this.lastDone,
+    this.upNext = false,
+    this.onCopied,
+  });
 
   final Routine routine;
   final int index;
   final DateTime? lastDone;
   final bool upNext;
 
+  /// Shows a program day's copy, which goes to "My routines".
+  final ValueChanged<Routine>? onCopied;
+
+  /// Duplicate, almost always the first step of a variant: the snackbar
+  /// says where the copy went when that isn't right after this card (a
+  /// program day's goes to "My routines", brought into view), and offers
+  /// Rename, held while a screen reader is on as an Undo is.
   Future<void> _duplicate(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final reader = MediaQuery.accessibleNavigationOf(context);
     try {
       final copy = await context.read<RoutineStore>().duplicate(routine);
-      if (context.mounted) showSnack(context, tr('Saved "{0}".', [copy.name]));
+      if (!context.mounted) return;
+      final moved = routine.programId != null;
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text(moved
+              ? tr('Saved "{0}" in {1}.', [copy.name, tr(RoutineSection.mineTitle)])
+              : tr('Saved "{0}".', [copy.name])),
+          persist: reader,
+          action: SnackBarAction(
+            label: tr('Rename'),
+            onPressed: () {
+              if (!context.mounted) return;
+              final now = context.read<RoutineStore>().find(copy.id);
+              if (now != null) renameRoutine(context, now);
+            },
+          ),
+        ));
+      if (moved) onCopied?.call(copy);
     } catch (_) {
       if (context.mounted) showSnack(context, tr('Couldn\'t duplicate "{0}".', [routine.name]));
     }
