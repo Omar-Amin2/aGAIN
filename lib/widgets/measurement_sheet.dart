@@ -45,7 +45,8 @@ class MeasurementSheetResult {
 /// [editing]: the kind as chips, the value in Settings' unit (kg or lb,
 /// cm or in; stored metric, §16.4), the day ([showDatePicker], today at
 /// the latest), a note and, when there are progress photos, the photo it
-/// was taken with (H21). Every kind is free.
+/// was taken with (H21). Once Pro is on sale a free lifter logs body weight
+/// and waist; the other kinds' chips open Pro ([EarlyAccess]).
 ///
 /// Null when the sheet is closed without saving.
 Future<MeasurementSheetResult?> showMeasurementSheet(
@@ -130,8 +131,11 @@ class _MeasurementFormState extends State<MeasurementForm> {
   /// what they logged before stays editable ([EarlyAccess]).
   late final bool _proLocked = !context.read<ProController>().earlyAccessUsable;
 
-  late MeasurementKind _kind =
-      _proLocked && !_editing && EarlyAccess.isProMeasurement(widget.kind) ? MeasurementKind.weight : widget.kind;
+  /// Opened on a kind it can't log: it logs body weight instead, says so,
+  /// and doesn't put the keyboard up before the label is read.
+  late final bool _fellBack = _proLocked && !_editing && EarlyAccess.isProMeasurement(widget.kind);
+
+  late MeasurementKind _kind = _fellBack ? MeasurementKind.weight : widget.kind;
   late final WeightUnit _unit = context.read<SettingsController>().unit;
 
   /// The value as the sheet opened with it, to tell an untouched value
@@ -317,9 +321,13 @@ class _MeasurementFormState extends State<MeasurementForm> {
             ],
           ),
           const SizedBox(height: AppSpacing.md),
+          if (_fellBack && _kind == MeasurementKind.weight) ...[
+            Text(tr('{0} is Pro; this logs body weight.', [widget.kind.label]), style: context.secondaryText),
+            const SizedBox(height: AppSpacing.sm),
+          ],
           TextField(
             controller: _value,
-            autofocus: !_editing,
+            autofocus: !_editing && !_fellBack,
             enabled: !_saving,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],

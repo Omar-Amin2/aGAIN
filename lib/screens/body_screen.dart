@@ -5,8 +5,10 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../app_routes.dart';
+import '../config/pro_features.dart';
 import '../models/body_measurement.dart';
 import '../state/body_store.dart';
+import '../state/pro_controller.dart';
 import '../state/progress_photo_store.dart';
 import '../state/settings_controller.dart';
 import '../theme/app_palette.dart';
@@ -20,6 +22,7 @@ import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/measurement_sheet.dart';
 import 'nutrition_screen.dart';
+import 'pro_screen.dart';
 import 'progress_photos_screen.dart';
 import '../l10n/l10n.dart';
 
@@ -29,7 +32,10 @@ Future<void> openBodyScreen(BuildContext context, {MeasurementKind? kind}) =>
     Navigator.of(context).pushNamed(AppRoutes.body, arguments: {'kind': ?kind});
 
 /// Measures (`/body`, logging.md §16.2, hevy-reference §4.5 and H21): body
-/// weight and the tape measurements, every kind free.
+/// weight and the tape measurements. Once Pro is on sale a free lifter logs
+/// body weight and waist ([EarlyAccess]): the other kinds' chips say Pro and
+/// still show what was logged, and their empty card offers Pro, not a Log
+/// that would open on body weight.
 ///
 /// The top card charts the kind picked in the chips under it (body weight
 /// first), with its latest value and date, the change over the range and
@@ -80,6 +86,9 @@ class _BodyScreenState extends State<BodyScreen> {
     final body = context.watch<BodyStore>();
     final photos = context.read<ProgressPhotoStore>();
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
+    // Selected, so Pro bought from here unlocks the kinds on the way back.
+    final locked = !context.select<ProController, bool>((p) => p.earlyAccessUsable);
+    final onSale = context.select<ProController, bool>((p) => p.salesOpen);
     final ios = AppPlatform.isIOS;
     return GlassScaffold(
       appBar: AppBar(
@@ -106,7 +115,11 @@ class _BodyScreenState extends State<BodyScreen> {
                     EmptyState(
                       icon: AppIcons.measures,
                       title: tr('No measurements yet'),
-                      message: tr('Log your body weight to chart it here, and your body fat, waist, chest, arms and more when you measure them. Body weight and waist are free; the rest are Pro, free for now.'),
+                      message: !onSale
+                          ? tr('Log your body weight to chart it here, and your body fat, waist, chest, arms and more when you measure them. Body weight and waist are free; the rest are Pro, free for now.')
+                          : locked
+                              ? tr('Log your body weight to chart it here, and your waist when you measure it. Body fat, chest, arms and more are Pro.')
+                              : tr('Log your body weight to chart it here, and your body fat, waist, chest, arms and more when you measure them.'),
                       // The bar's + is small on iOS; Android has the button.
                       actionLabel: ios ? tr('Log measurement') : null,
                       onAction: ios ? _log : null,
@@ -119,12 +132,13 @@ class _BodyScreenState extends State<BodyScreen> {
               // deleted elsewhere adds or drops its button.
               : ValueListenableBuilder(
                   valueListenable: photos.listenable(),
-                  builder: (context, _, _) => _content(context, body, photos, unit),
+                  builder: (context, _, _) => _content(context, body, photos, unit, locked: locked),
                 ),
     );
   }
 
-  Widget _content(BuildContext context, BodyStore body, ProgressPhotoStore photos, WeightUnit unit) {
+  Widget _content(BuildContext context, BodyStore body, ProgressPhotoStore photos, WeightUnit unit,
+      {required bool locked}) {
     final history = body.history(_kind);
     // Each linked measurement's photo whose file is there, read once (the
     // newest, as `photoForMeasurement` picks).
@@ -147,6 +161,7 @@ class _BodyScreenState extends State<BodyScreen> {
               range: _range,
               onRange: (r) => setState(() => _range = r),
               onLog: _log,
+              locked: locked && EarlyAccess.isProMeasurement(_kind),
             ),
             const SizedBox(height: AppSpacing.md),
             Semantics(
@@ -157,7 +172,14 @@ class _BodyScreenState extends State<BodyScreen> {
                 spacing: AppSpacing.sm,
                 children: [
                   for (final k in MeasurementKind.values)
-                    GlassChip(label: k.label, selected: k == _kind, onTap: () => setState(() => _kind = k)),
+                    GlassChip(
+                      // Marked, but still the chart's: what was logged stays
+                      // theirs to see and edit (decisions, 13 Oct), so no Pro
+                      // screen here as the sheet's chips open.
+                      label: locked && EarlyAccess.isProMeasurement(k) ? tr('{0} · Pro', [k.label]) : k.label,
+                      selected: k == _kind,
+                      onTap: () => setState(() => _kind = k),
+                    ),
                 ],
               ),
             ),
@@ -204,6 +226,7 @@ class _ChartCard extends StatelessWidget {
     required this.range,
     required this.onRange,
     required this.onLog,
+    this.locked = false,
   });
 
   final MeasurementKind kind;
@@ -215,10 +238,14 @@ class _ChartCard extends StatelessWidget {
   final ValueChanged<ChartRange> onRange;
   final VoidCallback onLog;
 
+  /// Logging [kind] is Pro for this lifter (on sale, without Pro).
+  final bool locked;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final name = kind.label.toLowerCase();
+    final proLine = tr('Logging {0} is Pro. Body weight and waist stay free.', [name]);
     if (history.isEmpty) {
       return GlassPanel(
         child: Column(
@@ -226,9 +253,16 @@ class _ChartCard extends StatelessWidget {
           children: [
             Text(kind.label, style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: AppSpacing.sm),
-            Text(tr('No {0} entries yet. Log one and it charts here.', [name]), style: context.secondaryText),
-            const SizedBox(height: AppSpacing.lg),
-            PrimaryButton(label: tr('Log {0}', [name]), icon: Icons.add, onPressed: onLog),
+            if (locked) ...[
+              // Not "Log chest": the sheet would open on body weight.
+              Text(proLine, style: context.secondaryText),
+              const SizedBox(height: AppSpacing.lg),
+              PrimaryButton(label: tr('See what Pro adds'), onPressed: () => ProScreen.push(context)),
+            ] else ...[
+              Text(tr('No {0} entries yet. Log one and it charts here.', [name]), style: context.secondaryText),
+              const SizedBox(height: AppSpacing.lg),
+              PrimaryButton(label: tr('Log {0}', [name]), icon: Icons.add, onPressed: onLog),
+            ],
           ],
         ),
       );
@@ -270,6 +304,7 @@ class _ChartCard extends StatelessWidget {
           ),
           Text(rangeLine, style: context.secondaryText),
           if (recentLine != null && recentLine != rangeLine) Text(recentLine, style: context.secondaryText),
+          if (locked) Text(proLine, style: context.secondaryText),
           const SizedBox(height: AppSpacing.md),
           if (shown.isEmpty)
             SizedBox(

@@ -531,5 +531,9 @@
   "Add your weight.": "أضف وزنك.",
   "Check your weight.": "راجع وزنك.",
   "Pick one": "اختر واحدًا",
-  "Skip for now": "تخطَّ الآن"
+  "Skip for now": "تخطَّ الآن",
+  "Log your body weight to chart it here, and your waist when you measure it. Body fat, chest, arms and more are Pro.": "سجّل وزنك لترى رسمه البياني هنا، والخصر عندما تقيسه. نسبة الدهون والصدر والذراعان وغيرها من Pro.",
+  "Log your body weight to chart it here, and your body fat, waist, chest, arms and more when you measure them.": "سجّل وزنك لترى رسمه البياني هنا، ونسبة الدهون والخصر والصدر والذراعين وغيرها عندما تقيسها.",
+  "Logging {0} is Pro. Body weight and waist stay free.": "تسجيل {0} من Pro. الوزن والخصر يبقيان مجانيين.",
+  "{0} is Pro; this logs body weight.": "{0} من Pro؛ هذا يسجّل وزن الجسم."
 }

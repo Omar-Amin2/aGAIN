@@ -16,6 +16,7 @@ import 'package:workout_tracker/models/body_measurement.dart';
 import 'package:workout_tracker/models/user_profile.dart';
 import 'package:workout_tracker/screens/body_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/theme/app_palette.dart';
@@ -494,6 +495,48 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Couldn\'t put the measurement back. Try again.'), findsOneWidget);
       });
+    });
+  });
+
+  group('once Pro is on sale, a free lifter', () {
+    testWidgets("sees the Pro kinds marked; a chip still shows its chart, and the empty card offers Pro, "
+        "not a Log that opens on body weight", (tester) async {
+      final app = await pumpApp(tester, proOnSale: true);
+      await _seedWeights(app, [(82, DateTime(2026, 1, 1))]);
+      await _open(tester);
+      expect(find.widgetWithText(ChoiceChip, 'Waist'), findsOneWidget, reason: 'free');
+      await _tap(tester, find.widgetWithText(ChoiceChip, 'Chest · Pro'));
+      expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Chest · Pro')).selected, isTrue);
+      expect(find.byType(ProScreen), findsNothing, reason: 'the chip is the chart, not an upsell');
+      expect(find.text('Logging chest is Pro. Body weight and waist stay free.'), findsOneWidget);
+      expect(find.text('Log chest'), findsNothing);
+
+      // The floating button on a Pro kind: body weight, said so, no keyboard yet.
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Chest is Pro; this logs body weight.'), findsOneWidget);
+      expect(find.text('Body weight (kg)'), findsOneWidget);
+      expect(FocusManager.instance.primaryFocus?.context?.widget, isNot(isA<EditableText>()));
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+
+      await _tap(tester, find.text('See what Pro adds'));
+      expect(find.byType(ProScreen), findsOneWidget);
+      // Bought: the kinds open up on the way back.
+      app.billing.grantLifetime();
+      await app.pro.refresh();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ChoiceChip, 'Chest'), findsOneWidget);
+      expect(find.text('Log chest'), findsOneWidget);
+    });
+
+    testWidgets('reads on the empty page what stays free', (tester) async {
+      await pumpApp(tester, proOnSale: true);
+      await _open(tester);
+      expect(find.text('Log your body weight to chart it here, and your waist when you measure it. Body fat, '
+          'chest, arms and more are Pro.'), findsOneWidget);
+      expect(find.textContaining('free for now'), findsNothing);
     });
   });
 
