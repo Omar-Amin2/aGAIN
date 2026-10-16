@@ -30,6 +30,7 @@ import '../widgets/buttons.dart';
 import '../widgets/common.dart';
 import '../widgets/glass.dart';
 import '../widgets/routine_share_sheets.dart';
+import 'account_screen.dart';
 import 'import/workout_import_screen.dart' show openWorkoutImport;
 import '../l10n/l10n.dart';
 
@@ -75,6 +76,60 @@ Future<void> openBackupScreen(BuildContext context,
       actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('OK')))],
     ),
   );
+}
+
+/// Welcome's and the plan page's "Restore from a backup": the lifter's old
+/// phone may have backed up to the account (Back up & sync) or to a file,
+/// so both are offered. From the account, Back up & sync opens on Sign in;
+/// once its workouts are down, Welcome takes the lifter on
+/// (`WelcomeScreen`), and [onRestored] runs when they come back from it, as
+/// after a file's restore ([openBackupScreen]).
+Future<void> openRestoreChoice(BuildContext context, {void Function(NavigatorState nav)? onRestored}) async {
+  final nav = Navigator.of(context);
+  final fromAccount = await showGlassSheet<bool>(context, builder: (_) => const _RestoreChoiceSheet());
+  if (fromAccount == null || !nav.mounted) return;
+  if (!fromAccount) {
+    await openBackupScreen(nav.context, restoreFirst: true, onRestored: onRestored);
+    return;
+  }
+  await AccountScreen.push(nav.context, signIn: true);
+  if (nav.mounted) onRestored?.call(nav);
+}
+
+class _RestoreChoiceSheet extends StatelessWidget {
+  const _RestoreChoiceSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    Widget option(IconData icon, String title, String subtitle, {required bool account}) => ListTile(
+          contentPadding: EdgeInsets.zero,
+          minTileHeight: 56,
+          leading: Icon(icon, color: p.accentText),
+          title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text(subtitle, style: TextStyle(color: p.textSecondary, fontSize: 13)),
+          trailing: Icon(Icons.chevron_right_rounded, color: p.textTertiary),
+          onTap: () => Navigator.pop(context, account),
+        );
+    return SingleChildScrollView(
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(tr(kRestorePrompt), style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: AppSpacing.sm),
+            option(Icons.cloud_download_outlined, tr('From your account'),
+                tr('Sign in, and your workouts download from the account\'s backup.'),
+                account: true),
+            option(Icons.folder_open_rounded, tr('From a backup file'),
+                tr('A {0} file you saved to Drive or Files, or sent to yourself.', [BackupFormat.extension]),
+                account: false),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// What [BackupScreen] closes with after a restore or a merge: what it

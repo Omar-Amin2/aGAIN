@@ -580,5 +580,9 @@
   "Save the file to your phone, or to Drive or iCloud. Or share it to {0} from Strong or Hevy.": "احفظ الملف على هاتفك، أو في Drive أو iCloud. أو شاركه إلى {0} من Strong أو Hevy.",
   "This is a workout export, not a backup.": "هذا ملف تصدير تمارين، وليس نسخة احتياطية.",
   "This is a shared routine, not a backup.": "هذا روتين مُشارك، وليس نسخة احتياطية.",
-  "Import it": "استورده"
+  "Import it": "استورده",
+  "From your account": "من حسابك",
+  "From a backup file": "من ملف نسخة احتياطية",
+  "Sign in, and your workouts download from the account's backup.": "سجّل الدخول، فتُنزَّل تمارينك من النسخة الاحتياطية للحساب.",
+  "A {0} file you saved to Drive or Files, or sent to yourself.": "ملف {0} حفظته في Drive أو الملفات، أو أرسلته لنفسك."
 }

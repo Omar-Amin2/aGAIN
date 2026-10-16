@@ -441,6 +441,8 @@ void main() {
       await tester.ensureVisible(find.text(kRestorePrompt));
       await tester.pumpAndSettle();
       await tester.tap(find.text(kRestorePrompt));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('From a backup file'));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await tester.pumpAndSettle();
       expect(find.widgetWithText(PrimaryButton, 'Choose a backup file').hitTestable(), findsOneWidget);

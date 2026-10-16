@@ -3,6 +3,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workout_tracker/db/repositories/body_measurement_repository.dart';
+import 'package:workout_tracker/models/program.dart';
+import 'package:workout_tracker/models/routine.dart';
+import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/body_measurement.dart';
 import 'package:workout_tracker/services/cloud/auth_service.dart';
 import 'package:workout_tracker/services/cloud/fake_sync_remote.dart';
@@ -406,6 +409,32 @@ void main() {
       expect((await phone.sessions.getSession(s))!.routineId, 'push-b', reason: 'its workout moved, not lost');
       expect(remote.docs(uid(phone), 'routines')['push-a']!['deleted'], isTrue);
       expect(remote.docs(uid(phone), 'sessions')[s]!['routineId'], 'push-b');
+    });
+  });
+
+  testWidgets('a starter program installed on two phones is a duplicate; the copy goes with its program',
+      (tester) async {
+    await withPhone(tester, (phone) async {
+      // Two installs of one template (Welcome's plan page on each phone):
+      // two program ids, one set of days.
+      Future<void> install(String programId, DateTime at) => phone.routines.enroll(
+              Program(id: programId, templateId: 'gzclp', name: 'GZCLP', startedAt: at), [
+            (
+              Routine(id: '$programId-a', name: 'Day A', createdAt: at, programId: programId, programDay: 0),
+              [
+                RoutineExercise(id: '$programId-a1', routineId: '$programId-a', exerciseId: 'seed-back-squat',
+                    targetSets: 5, targetReps: 3, targetWeight: 100, orderInRoutine: 0),
+              ],
+            ),
+          ]);
+      await install('old-phone', DateTime(2026, 1, 1));
+      await install('this-phone', DateTime(2026, 2, 1));
+      expect(phone.sync.duplicateRoutines().single.map((r) => r.id), ['old-phone-a', 'this-phone-a']);
+
+      expect(await phone.sync.removeDuplicateRoutines(), 1);
+      expect(phone.routines.routines.map((r) => r.id), ['old-phone-a']);
+      expect(phone.routines.findProgram('this-phone'), isNull, reason: 'no day left: it went too');
+      expect(phone.routines.findProgram('old-phone'), isNotNull);
     });
   });
 

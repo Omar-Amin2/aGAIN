@@ -867,13 +867,16 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Routines that are there more than once with the same name and
   /// exercises (in the same program day, if any): each group oldest first,
-  /// the one kept.
+  /// the one kept. A starter program installed on two phones has two ids
+  /// but one template, so its days are matched by the template; a program
+  /// the lifter made is its own.
   List<List<Routine>> duplicateRoutines() {
     final groups = <String, List<Routine>>{};
     for (final r in _routines.routines) {
+      final program = _routines.findProgram(r.programId);
       final key = [
         r.name,
-        r.programId,
+        program == null || program.isCustom ? r.programId : 'template:${program.templateId}',
         r.programDay,
         for (final i in _routines.itemsFor(r.id)) _itemKey(i),
       ].join('\u0000');
@@ -896,16 +899,22 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// Removes the routines [duplicateRoutines] found, keeping the oldest of
-  /// each; their workouts move to the one kept. Returns how many went.
+  /// each; their workouts move to the one kept. A copy's program left with
+  /// no day goes too. Returns how many went.
   Future<int> removeDuplicateRoutines() async {
     var removed = 0;
+    final emptied = <String>{};
     for (final group in duplicateRoutines()) {
       final keep = group.first;
       for (final dup in group.skip(1)) {
         await _sessions.relinkRoutine(dup.id, keep.id);
         await _routines.delete(dup.id);
+        if (dup.programId case final id? when id != keep.programId) emptied.add(id);
         removed++;
       }
+    }
+    for (final id in emptied) {
+      if (!_routines.routines.any((r) => r.programId == id)) await _routines.deleteProgram(id);
     }
     if (removed > 0) {
       await _history.load();
