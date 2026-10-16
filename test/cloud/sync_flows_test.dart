@@ -11,6 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/db/repositories/session_repository.dart';
+import 'package:workout_tracker/models/routine.dart';
+import 'package:workout_tracker/models/routine_exercise.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
 import 'package:workout_tracker/screens/account_screen.dart';
@@ -18,6 +20,7 @@ import 'package:workout_tracker/screens/active_session_screen.dart';
 import 'package:workout_tracker/services/billing/entitlements.dart';
 import 'package:workout_tracker/state/sync_controller.dart';
 import 'package:workout_tracker/widgets/buttons.dart';
+import 'package:workout_tracker/widgets/glass_nav_bar.dart';
 import 'package:workout_tracker/widgets/sync_widgets.dart';
 
 import '../support/harness.dart';
@@ -187,6 +190,60 @@ void main() {
     await tester.tap(find.widgetWithText(PrimaryButton, 'Sign out'));
     await tester.pumpAndSettle();
     expect(find.text('Signed out. Your workouts are still on this phone.'), findsOneWidget);
+  });
+
+  /// This phone made "Push", the account already has the same one: joining
+  /// leaves it twice.
+  Future<AppHarness> joinWithATwin(WidgetTester tester) async {
+    final app = await pumpApp(tester);
+    final other = await SyncPhone.open('B', remote: app.remote);
+    try {
+      await other.signIn(tester);
+      await other.saveRoutine('Push', id: 'push-b');
+      await drive(tester, other.sync.syncNow());
+      await SyncPhone.settle(tester);
+    } finally {
+      await other.close();
+    }
+    await tester.pump(const Duration(minutes: 1));
+    await app.routines.save(Routine(id: 'push-a', name: 'Push', createdAt: clock.now()), const [
+      RoutineExercise(
+        id: 'push-a-item-0',
+        routineId: 'push-a',
+        exerciseId: 'seed-bench-press',
+        targetSets: 3,
+        targetReps: 8,
+        targetWeight: 60,
+        orderInRoutine: 0,
+      ),
+    ]);
+    await signIn(tester, app);
+    expect(find.text('A routine is here twice after joining your account. Remove the copy?'), findsOneWidget);
+    // The next snackbar anywhere replaces that one: the offer stays on Routines.
+    ScaffoldMessenger.of(tester.element(find.byType(GlassNavBar))).hideCurrentSnackBar();
+    await tester.tap(find.descendant(of: find.byType(GlassNavBar), matching: find.text('Routines')));
+    await tester.pumpAndSettle();
+    expect(find.text('A routine is here twice after joining your account.'), findsOneWidget);
+    return app;
+  }
+
+  testWidgets('a routine twice after joining: Routines offers to remove the copy, with Undo', (tester) async {
+    final app = await joinWithATwin(tester);
+    await tapVisible(tester, find.text('Remove copies'));
+    expect(find.text('Removed 1 duplicate routine. Their workouts are kept.'), findsOneWidget);
+    expect(find.text('A routine is here twice after joining your account.'), findsNothing);
+    expect(app.routines.routines.where((r) => r.name == 'Push'), hasLength(1));
+    await tester.tap(find.text('Undo'));
+    await tester.pumpAndSettle();
+    expect(app.routines.routines.where((r) => r.name == 'Push'), hasLength(2));
+  });
+
+  testWidgets('a routine twice after joining: "Keep them" closes the offer for good', (tester) async {
+    final app = await joinWithATwin(tester);
+    await tapVisible(tester, find.text('Keep them'));
+    expect(find.text('A routine is here twice after joining your account.'), findsNothing);
+    expect(app.routines.routines.where((r) => r.name == 'Push'), hasLength(2));
+    expect(app.prefs.getBool(SyncController.kDuplicatesOffered), isNull);
   });
 
   group("a phone holding another account's workouts", () {
