@@ -90,6 +90,17 @@ void main() {
       expect(find.text('Recent'), findsNothing);
       expect(app.history.sessions, hasLength(1), reason: 'only the list is cleared');
 
+      // Undo puts it back as it was (owner, UX round 1: "an undo for
+      // removing anything"), then Clear again.
+      expect(find.text('Recent cleared'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Recent'), findsOneWidget);
+      expect(app.settings.recentExercisesClearedAt, isNull);
+      await tester.tap(find.text('Clear'));
+      await tester.pumpAndSettle();
+      expect(find.text('Recent'), findsNothing);
+
       // A minute on: pumping moves the test's clock ahead of the wall clock.
       await logExercises(app, ['seed-lat-pulldown'], ago: const Duration(minutes: -1));
       await tester.pumpAndSettle();
@@ -449,6 +460,7 @@ void main() {
       await tester.tap(find.text('Leg Press').first);
       await tester.pumpAndSettle();
       expect(find.text('Add 1 exercise'), findsOneWidget);
+      expect(find.text('Clear'), findsNothing, reason: 'Recent can be cleared from the library, not the picker');
     });
   });
 

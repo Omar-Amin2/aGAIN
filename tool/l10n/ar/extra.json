@@ -658,5 +658,9 @@
   "Couldn't delete the set. Try again.": "تعذّر حذف المجموعة. حاول مجددًا.",
   "Set {0} not changed: {1}": "لم تتغير المجموعة {0}: {1}",
   "Set {0} of {1} changed": "عُدّلت المجموعة {0} من {1}",
-  "Couldn't save the set. Try again.": "تعذّر حفظ المجموعة. حاول مجددًا."
+  "Couldn't save the set. Try again.": "تعذّر حفظ المجموعة. حاول مجددًا.",
+  "Recent cleared": "مُسحت قائمة الأخيرة",
+  "Keep picking": "متابعة الاختيار",
+  "Add {0}?": "إضافة {0}؟",
+  "Going back now discards your picks.": "الرجوع الآن يُلغي ما اخترته."
 }

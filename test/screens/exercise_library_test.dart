@@ -74,7 +74,7 @@ void main() {
     final app = await pumpApp(tester);
     unawaited(_openPicker(tester));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('New exercise'));
+    await tester.tap(find.byKey(ExerciseLibraryScreen.createKey));
     await tester.pumpAndSettle();
     await tester.enterText(_nameField, 'Sled Push');
     expect(find.text('Not set'), findsOneWidget, reason: 'optional, none to start');
@@ -109,12 +109,30 @@ void main() {
     expect(find.byType(MuscleMap), findsNothing, reason: 'no muscle data, no map');
   });
 
+  // The routine builder's + ("Add exercises") opens the picker, whose own
+  // action in that corner makes a new exercise: a word, not a second +.
+  testWidgets('picking, the app bar says Create, read as "Create a new exercise"', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await pumpApp(tester);
+    unawaited(_openPicker(tester));
+    await tester.pumpAndSettle();
+    final create = find.byKey(ExerciseLibraryScreen.createKey);
+    expect(find.descendant(of: create, matching: find.text('Create')), findsOneWidget);
+    expect(find.descendant(of: find.byType(AppBar), matching: find.byIcon(Icons.add_rounded)), findsNothing,
+        reason: 'no + beside the title');
+    expect(find.semantics.byLabel('Create a new exercise'), findsOne);
+    await tester.tap(create);
+    await tester.pumpAndSettle();
+    expect(find.text('New exercise'), findsOneWidget);
+    semantics.dispose();
+  });
+
   testWidgets('the + button also starts from the search, keeping its capitals', (tester) async {
     await pumpApp(tester);
     unawaited(_openPicker(tester));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, '  DB  row ');
-    await tester.tap(find.byTooltip('New exercise'));
+    await tester.tap(find.byKey(ExerciseLibraryScreen.createKey));
     await tester.pumpAndSettle();
     expect(tester.widget<TextFormField>(_nameField).controller!.text, 'DB Row');
   });
@@ -127,7 +145,7 @@ void main() {
     await tester.pumpAndSettle();
     final before = app.library.all.length;
 
-    await tester.tap(find.byTooltip('New exercise'));
+    await tester.tap(find.byKey(ExerciseLibraryScreen.createKey));
     await tester.pumpAndSettle();
     await tester.enterText(_nameField, 'Landmine Press');
     await tester.tap(find.text('Create exercise'));
