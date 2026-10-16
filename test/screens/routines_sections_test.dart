@@ -175,6 +175,26 @@ void main() {
     expect(sheet, findsNothing);
   });
 
+  testWidgets("Program details shows a plan's sets and top load, so 5/3/1's weeks differ", (tester) async {
+    final app = await pumpApp(tester, librarySeed: bundledLibrary);
+    final maxes = {for (final id in StarterPrograms.fiveThreeOne.trainingMaxLifts) id: 100.0};
+    await ProgramInstaller(routines: app.routines, findExercise: app.library.find)
+        .install(StarterPrograms.fiveThreeOne, WeightUnit.kg, trainingMaxes: maxes);
+    await openRoutinesTab(tester);
+    await tester.tap(find.byTooltip('5/3/1 options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Program details'));
+    await tester.pumpAndSettle();
+    final sheet = find.byType(ProgramDetailsSheet);
+    Finder inSheet(String text) => find.descendant(of: sheet, matching: find.text(text, skipOffstage: false));
+    // Squat, bench, deadlift and press each week, all from a 100 kg max.
+    expect(inSheet('5 · 5 · 5+ · Up to 85 kg'), findsNWidgets(4), reason: 'W1');
+    expect(inSheet('3 · 3 · 3+ · Up to 90 kg'), findsNWidgets(4), reason: 'W2');
+    expect(inSheet('5 · 3 · 1+ · Up to 95 kg'), findsNWidgets(4), reason: 'W3, not "3 × 5"');
+    expect(inSheet('5 · 5 · 5 · Up to 60 kg'), findsNWidgets(4), reason: 'the deload');
+    expect(inSheet('3 × 10'), findsWidgets, reason: 'an accessory without a plan, as before');
+  });
+
   testWidgets("dragging a program's day reorders the rotation; My routines keep theirs",
       (tester) async {
     final app = await pumpApp(tester, librarySeed: bundledLibrary);

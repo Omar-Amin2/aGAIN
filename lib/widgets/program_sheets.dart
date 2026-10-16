@@ -427,6 +427,7 @@ class ProgramDetailsSheet extends StatelessWidget {
     final p = context.palette;
     final routines = context.watch<RoutineStore>();
     final library = context.watch<LibraryStore>();
+    final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
     // The store's copy: it may have ended since the sheet opened.
     final current = routines.findProgram(program.id) ?? program;
     final template = StarterPrograms.byId(current.templateId);
@@ -468,7 +469,9 @@ class ProgramDetailsSheet extends StatelessWidget {
             for (final item in routines.itemsFor(day.id))
               _Line(
                 library.find(item.exerciseId)?.displayName ?? tr('Unknown exercise'),
-                '${item.targetSets} × ${item.targetRepsLabel}',
+                // As the preview showed it: a plan's sets and top load, so
+                // 5/3/1's weeks don't all read "3 × 5".
+                routineItemTargetLabel(item, unit),
               ),
           ],
           if (template != null) ...[

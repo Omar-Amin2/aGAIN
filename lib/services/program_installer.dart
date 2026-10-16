@@ -58,22 +58,42 @@ class PlannedItem {
 
   /// "3 × 8–12", "3 × 5", or a plan's "5 · 5 · 5+".
   String get targetLabel =>
-      setPlan?.repsSummary ?? '$sets × ${repsMax == null ? '$reps' : '$reps–$repsMax'}';
+      targetLabelOf(sets: sets, reps: repsMax == null ? '$reps' : '$reps–$repsMax', setPlan: setPlan);
 
   /// What the lifter starts at, in [unit]: the weight, "Bodyweight" for
   /// work in reps mode, or "Your working weight" when the program leaves
   /// it to the lifter's history (the Intermediate and Advanced programs).
   String weightLabel(WeightUnit unit) {
     final plan = setPlan;
-    if (plan != null && plan.usesTrainingMax) {
-      final top = plan.sets.fold(0.0, (m, s) => (s.percent ?? 0) > m ? s.percent! : m);
-      final tm = trainingMaxKg;
-      return tm == null ? tr('Up to {0}% of your max', [formatNumber(top)]) : tr('Up to {0}', [unit.format(PrefillPolicy.snap(tm * top / 100, unit))]);
-    }
+    if (plan != null && plan.usesTrainingMax) return trainingMaxTopLabel(plan, trainingMaxKg, unit);
     if (weightKg > 0) return unit.format(weightKg);
     if (TrainingLimits.stepFor(exercise, unit) == null) return tr('Bodyweight');
     return tr('Your working weight');
   }
+}
+
+/// A target as the plan sheets write it, planned or installed: "3 × 8–12"
+/// ([sets] × [reps]), or a set plan's own sets, "5 · 3 · 1+".
+String targetLabelOf({required int sets, required String reps, SetPlan? setPlan}) =>
+    setPlan?.repsSummary ?? '$sets × $reps';
+
+/// A training-max plan's heaviest set in [unit]: "Up to 85 kg" from
+/// [trainingMaxKg], or "Up to 95% of your max" before the lifter gave one.
+/// It is what tells a 5/3/1 week from the next.
+String trainingMaxTopLabel(SetPlan plan, double? trainingMaxKg, WeightUnit unit) {
+  final top = plan.sets.fold(0.0, (m, s) => (s.percent ?? 0) > m ? s.percent! : m);
+  final tm = trainingMaxKg;
+  return tm == null ? tr('Up to {0}% of your max', [formatNumber(top)]) : tr('Up to {0}', [unit.format(PrefillPolicy.snap(tm * top / 100, unit))]);
+}
+
+/// An installed [item]'s target, as the preview showed it before the plan
+/// started (Program details): "3 × 8–12", or a set plan's "5 · 3 · 1+" and,
+/// from a training max, its heaviest set ("· Up to 95 kg").
+String routineItemTargetLabel(RoutineExercise item, WeightUnit unit) {
+  final plan = item.setPlan;
+  final target = targetLabelOf(sets: item.targetSets, reps: item.targetRepsLabel, setPlan: plan);
+  if (plan == null || !plan.usesTrainingMax) return target;
+  return '$target · ${trainingMaxTopLabel(plan, item.trainingMaxKg, unit)}';
 }
 
 /// One day of a program as it will be installed.
