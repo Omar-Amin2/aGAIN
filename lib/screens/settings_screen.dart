@@ -319,7 +319,8 @@ class _LanguageCard extends StatelessWidget {
         selected: settings.language,
         // Each language in its own words, so it can be found from either.
         labelOf: (l) => switch (l) {
-          AppLanguage.system => tr('Phone'),
+          // One name for "follow the device", as Mode's segment above says it.
+          AppLanguage.system => tr('System'),
           AppLanguage.english => tr('English'),
           AppLanguage.arabic => 'العربية',
         },

@@ -64,7 +64,7 @@ void main() {
 
     final slider = _slider(tester);
     expect((slider.min, slider.max, slider.divisions, slider.value), (1, 7, 6, 3));
-    expect(find.text('3 of the 7 days, Monday to Sunday.'), findsOneWidget);
+    expect(find.text('3 workouts a week, Monday to Sunday.'), findsOneWidget);
 
     await _slideTo(tester, max: false);
     expect(_slider(tester).value, 1, reason: 'the slider stops at one a week');
@@ -80,6 +80,14 @@ void main() {
         (GoalType.weeklySessionCount, 7, null));
     expect(find.text('Workouts this week'), findsOneWidget);
     expect(find.text('0 / 7'), findsOneWidget);
+  });
+
+  testWidgets("the weekly caption names the week Settings' \"Week starts on\" counts", (tester) async {
+    await pumpApp(tester, prefs: {'settings.weekStart': DateTime.saturday});
+    await _openGoalSheet(tester);
+    expect(find.text('3 workouts a week, Saturday to Friday.'), findsOneWidget);
+    await _slideTo(tester, max: false);
+    expect(find.text('1 workout a week, Saturday to Friday.'), findsOneWidget);
   });
 
   testWidgets('the slider reads as one control: its name and the count', (tester) async {

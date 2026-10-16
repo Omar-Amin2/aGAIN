@@ -783,7 +783,7 @@ void main() {
       await _open(tester, app, 'pullup', tab: ExerciseDetailTab.howTo);
       await tester.scrollUntilVisible(find.textContaining('isn\'t counted now'), 300,
           scrollable: _list);
-      expect(find.textContaining('Settings › Body profile'), findsOneWidget);
+      expect(find.textContaining('Settings › Body & health'), findsOneWidget);
     });
   });
 

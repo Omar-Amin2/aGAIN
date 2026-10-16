@@ -515,7 +515,7 @@
   "kcal": "سعر",
   "{0} g": "{0} جم",
   "{0} · daily": "{0} · يوميًا",
-  "This week: {0}, goal met": "هذا الأسبوع: {0}، تم بلوغ الهدف",
+  "This week: {0}, goal met": "هذا الأسبوع: {0}، تحقق الهدف",
   "This week: {0}": "هذا الأسبوع: {0}",
   "No workouts logged yet. Finished workouts show up here.": "لا تمارين مسجلة بعد. تظهر هنا التمارين التي تنهيها.",
   "Hidden. Starter plans stay in Routines › Create.": "أُخفيت البطاقة. الخطط الجاهزة باقية في الروتينات › إنشاء.",
@@ -547,5 +547,15 @@
   "Your 1 custom setting goes back to what {0} shows. Routines and history don't change.": "إعدادك المخصص الوحيد يعود إلى ما يعرضه {0}. الروتينات والسجل لا يتغيران.",
   "Your {0} custom settings go back to what {1} shows. Routines and history don't change.": "إعداداتك المخصصة ({0}) تعود إلى ما يعرضه {1}. الروتينات والسجل لا يتغيران.",
   "1 custom setting: it stays when you switch level.": "إعداد مخصص واحد: يبقى عند تغيير المستوى.",
-  "{0} custom settings: they stay when you switch level.": "إعدادات مخصصة ({0}): تبقى عند تغيير المستوى."
+  "{0} custom settings: they stay when you switch level.": "إعدادات مخصصة ({0}): تبقى عند تغيير المستوى.",
+  "{0} 1RM": "{0}: أقصى تكرار",
+  "fewer: {0}": "أقل: {0}",
+  "none: {0}": "بلا مجموعات: {0}",
+  "{0}: 1 hard set, {1}": "{0}: مجموعة صعبة واحدة، {1}",
+  "{0}: {1} hard sets, {2}": "{0}: المجموعات الصعبة {1}، {2}",
+  "{0} a week, {1} to {2}.": "{0} في الأسبوع، من {1} إلى {2}.",
+  "Reps × weight, added up over every working set (warm-ups left out; body weight not counted, as set in Settings › Body & health)": "التكرارات × الوزن، مجموعة عبر كل مجموعة أساسية (بدون الإحماء؛ ولا يُحسب وزن الجسم، كما ضُبط في الإعدادات › الجسم والصحة)",
+  "All time, reps × weight over every working set; body weight not counted, as set in Settings › Body & health": "كل الأوقات، التكرارات × الوزن عبر كل مجموعة أساسية؛ ولا يُحسب وزن الجسم، كما ضُبط في الإعدادات › الجسم والصحة",
+  "Your body weight isn't counted now: Settings › Body & health.": "وزن جسمك لا يُحسب الآن: الإعدادات › الجسم والصحة.",
+  "Finish your first workout to see weight lifted, personal records and estimated 1RM here.": "أنهِ أول تمرين لترى هنا الأوزان المرفوعة والأرقام القياسية وأقصى تكرار تقديري."
 }

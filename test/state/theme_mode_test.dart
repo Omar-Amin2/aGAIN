@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/screens/settings_screen.dart';
 import 'package:workout_tracker/screens/home_screen.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
@@ -130,5 +131,11 @@ void main() {
     await tester.tap(find.descendant(of: segments, matching: find.text('System')));
     await tester.pumpAndSettle();
     expect(app.prefs.getString('settings.themeMode'), 'system');
+
+    // Language's "follow the device" is called the same, not "Phone".
+    final language = find.byType(SegmentedButton<AppLanguage>);
+    await tester.scrollUntilVisible(language, 300, scrollable: find.byType(Scrollable).first);
+    expect(find.descendant(of: language, matching: find.text('System')), findsOneWidget);
+    expect(find.text('Phone'), findsNothing);
   });
 }

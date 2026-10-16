@@ -1658,7 +1658,7 @@ class _VolumeSection extends StatelessWidget {
             if (!counted)
               Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.xs, right: AppSpacing.sm),
-                child: Text(tr('Your body weight isn\'t counted now: Settings › Body profile.'),
+                child: Text(tr('Your body weight isn\'t counted now: Settings › Body & health.'),
                     style: context.secondaryText),
               ),
             if (e.isCustom) ...[
