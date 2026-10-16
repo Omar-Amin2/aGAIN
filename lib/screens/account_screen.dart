@@ -1493,6 +1493,7 @@ class _DeleteChoice {
 class _DeleteAccountSheet extends StatefulWidget {
   const _DeleteAccountSheet({required this.onManageSubscription, required this.canEraseLocal});
 
+  /// Typed in English or the app's Arabic (حذف), as Erase's word is.
   static const word = 'DELETE';
 
   final VoidCallback onManageSubscription;
@@ -1509,7 +1510,7 @@ class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
   final _typed = TextEditingController();
   var _eraseLocal = false;
 
-  bool get _matches => _typed.text.trim().toUpperCase() == _DeleteAccountSheet.word;
+  bool get _matches => Validators.typedConfirmMatches(_typed.text, _DeleteAccountSheet.word);
 
   @override
   void dispose() {
@@ -1591,7 +1592,7 @@ class _DeleteAccountSheetState extends State<_DeleteAccountSheet> {
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => _confirm(),
             decoration: InputDecoration(
-              labelText: tr('Type {0} to confirm', [_DeleteAccountSheet.word]),
+              labelText: tr('Type {0} to confirm', [tr(_DeleteAccountSheet.word)]),
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
