@@ -84,7 +84,7 @@ Future<void> openExerciseDetail(
 /// Everything about one exercise, as Hevy's exercise page (H18, logging.md
 /// §18): **Summary** (the demo frames, its muscles, a chart of a metric
 /// over 3M / 1Y / All, its personal records and the rep-max "Set records"
-/// to 20 reps),
+/// to 20 reps; once it has sets, the chart and records lead),
 /// **History** (each workout with it and its sets) and **How to** (the demo
 /// frames, the steps and form tips, then the lifter's own setup: single
 /// side, notes, how its volume counts and a machine photo, which the
@@ -285,21 +285,30 @@ class _SummaryTabState extends State<_SummaryTab> {
     // Beginners see the simple charts (roadmap §4.3): no estimated maxes.
     final strength = context.feature(Feature.strengthCharts);
     final demo = hasDemoMedia(context, e);
+    // Hevy's Summary leads with the demo (H18), then the muscles: while the
+    // exercise is new to the lifter. Once it has sets, what they open the
+    // page for comes first (the chart, records, Set records), the muscles
+    // and the demo after them, rather than ~600 dp down; the header's
+    // thumbnail is the picture at the top then.
+    final leadWithDemo = demo && stats.isEmpty;
+    final muscles = [
+      if (e.hasMuscleData) ...[
+        const SizedBox(height: AppSpacing.md),
+        _MusclesPanel(exercise: e),
+      ],
+    ];
     return ListView(
       padding: _pagePadding,
       children: [
-        // Hevy's Summary leads with the demo (H18): a pack's animation or
-        // video, else the frames; the steps are on How to.
-        if (demo) ...[
+        // A pack's animation or video, else the frames; the steps are on
+        // How to.
+        if (leadWithDemo) ...[
           ExerciseDemo(exercise: e, showSteps: false),
           const SizedBox(height: AppSpacing.md),
         ],
-        _Header(exercise: e, demoAbove: demo),
-        if (e.hasMuscleData) ...[
-          const SizedBox(height: AppSpacing.md),
-          _MusclesPanel(exercise: e),
-        ],
+        _Header(exercise: e, demoAbove: leadWithDemo),
         if (stats.isEmpty) ...[
+          ...muscles,
           const SizedBox(height: AppSpacing.md),
           EmptyState(
             icon: Icons.show_chart_rounded,
@@ -320,6 +329,11 @@ class _SummaryTabState extends State<_SummaryTab> {
               unit: unit,
               bodyweight: e.tracking.weightIsOptional,
             ),
+          ],
+          ...muscles,
+          if (demo) ...[
+            const SizedBox(height: AppSpacing.md),
+            ExerciseDemo(exercise: e, showSteps: false),
           ],
         ],
       ],

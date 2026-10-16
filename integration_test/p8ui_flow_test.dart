@@ -344,7 +344,6 @@ Future<void> _pass(String mode) async {
     expect(find.widgetWithText(Tab, 'Summary'), findsOneWidget);
     expect(find.widgetWithText(Tab, 'History'), findsOneWidget);
     expect(find.widgetWithText(Tab, 'How to'), findsOneWidget);
-    expect(find.descendant(of: detail, matching: find.byType(MuscleMap)), findsOneWidget);
     await _shot('${mode}_09_detail_summary');
     await _scrollTo(find.widgetWithText(ChoiceChip, 'e1RM'), detail, alignment: 0.6);
     await _shot('${mode}_10_detail_summary_chart');
@@ -364,6 +363,9 @@ Future<void> _pass(String mode) async {
     await _scrollTo(find.text('20 reps'), detail, alignment: 0.9);
     expect(find.text('est.'), findsWidgets, reason: 'rows no set reached');
     await _shot('${mode}_13_detail_set_records_20');
+    // With history the records lead; the muscles and the demo follow them.
+    await _scrollTo(find.descendant(of: detail, matching: find.byType(MuscleMap)), detail, alignment: 0.3);
+    expect(find.descendant(of: detail, matching: find.byType(MuscleMap)), findsOneWidget);
     await _tapInPlace(find.widgetWithText(Tab, 'History'));
     await _settle();
     expect(find.textContaining(' kg × '), findsWidgets);

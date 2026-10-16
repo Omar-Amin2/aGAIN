@@ -38,7 +38,8 @@ bool hasHowTo(BuildContext context, Exercise e) => e.instructions.isNotEmpty || 
 /// a tap pauses or plays (WCAG 2.2.2).
 ///
 /// Without [showSteps] it is the demo alone: the exercise detail's Summary
-/// leads with it (hevy-reference H18), its How to has the steps.
+/// leads with it (hevy-reference H18) until the exercise has sets, and
+/// ends with it after; its How to has the steps.
 ///
 /// Out of sight it stops: under `TickerMode(enabled: false)` (a tab of the
 /// exercise page not shown, a route covered by another) the frames hold,
