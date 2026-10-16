@@ -476,8 +476,6 @@ void main() {
     await tester.ensureVisible(find.text('Delete workout'));
     await tester.tap(find.text('Delete workout'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete').last);
-    await tester.pumpAndSettle();
     expect(app.history.sessions, isEmpty);
     expect(app.history.recentlyDeleted.single.id, 'past');
     expect(find.text('Workout moved to Recently deleted.'), findsOneWidget);

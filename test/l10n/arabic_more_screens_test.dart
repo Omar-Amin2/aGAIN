@@ -12,6 +12,7 @@ import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/screens/pro_screen.dart';
 import 'package:workout_tracker/screens/workout_summary_screen.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
+import 'package:workout_tracker/widgets/common.dart';
 
 import '../support/arabic_audit.dart';
 import '../support/harness.dart';
@@ -114,6 +115,14 @@ void main() {
       expect(initials.first, initial);
     });
   }
+
+  testWidgets("a question's default Delete is Arabic too", (tester) async {
+    await pumpApp(tester, prefs: _arabic);
+    confirmDialog(tester.element(find.byType(MainShell)), title: 'x', message: 'y').ignore();
+    await tester.pumpAndSettle();
+    expect(find.text('حذف'), findsOneWidget);
+    expect(find.text('Delete'), findsNothing);
+  });
 
   testWidgets('the exercise library and a library exercise show Arabic', (tester) async {
     await pumpApp(tester, librarySeed: bundledLibrary, prefs: _arabic);

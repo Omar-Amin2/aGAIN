@@ -362,12 +362,18 @@ class _SessionDetailState extends State<_SessionDetail> {
             color: p.dangerText,
             expand: true,
             onPressed: () async {
-              final ok = await confirmDialog(
-                context,
-                title: tr('Delete workout?'),
-                message: tr('It moves to Recently deleted, where you can restore it for {0} days.', [SessionRepository.deletedRetention.inDays]),
-              );
-              if (!ok || !context.mounted) return;
+              // A finished workout goes with no question first (owner, UX
+              // round 1: Undo and Recently deleted are the ways back). One
+              // not finished would be deleted for good
+              // (HistoryStore.deleteSession), so that one still asks.
+              if (!session.isFinished || session.isDeleted) {
+                final ok = await confirmDialog(
+                  context,
+                  title: tr('Delete workout?'),
+                  message: tr('It moves to Recently deleted, where you can restore it for {0} days.', [SessionRepository.deletedRetention.inDays]),
+                );
+                if (!ok || !context.mounted) return;
+              }
               final history = context.read<HistoryStore>();
               final messenger = ScaffoldMessenger.of(context);
               Navigator.pop(context);

@@ -198,9 +198,9 @@ void main() {
       expect(find.byTooltip('Recently deleted'), findsNothing, reason: 'nothing deleted yet');
       await openWorkout(tester);
       await _tapRow(tester, 'Delete workout');
-      expect(find.textContaining('moves to Recently deleted'), findsOneWidget);
-      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
-      await tester.pumpAndSettle();
+      // No question first (owner, UX round 1): Undo and Recently deleted
+      // are the ways back.
+      expect(find.byType(AlertDialog), findsNothing);
 
       expect(app.history.sessions, isEmpty);
       expect(find.text('No workouts yet'), findsOneWidget);
@@ -228,8 +228,6 @@ void main() {
       final app = await pumpApp(tester, seed: _seedWorkout);
       await openWorkout(tester);
       await _tapRow(tester, 'Delete workout');
-      await tester.tap(find.widgetWithText(TextButton, 'Delete'));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
       expect(app.history.sessions, hasLength(1));

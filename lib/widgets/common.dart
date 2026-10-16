@@ -345,7 +345,7 @@ Future<bool> confirmDialog(
   BuildContext context, {
   required String title,
   required String message,
-  String confirmLabel = 'Delete',
+  String? confirmLabel,
   bool destructive = true,
 }) async {
   List<Widget> actions(BuildContext ctx) => [
@@ -354,7 +354,8 @@ Future<bool> confirmDialog(
           onPressed: () => Navigator.pop(ctx, false),
         ),
         AdaptiveTextButton.dialogAction(
-          label: confirmLabel,
+          // In the app's language: the default is no literal of the caller's.
+          label: confirmLabel ?? tr('Delete'),
           isDefaultAction: !destructive,
           isDestructiveAction: destructive,
           onPressed: () => Navigator.pop(ctx, true),
