@@ -167,8 +167,8 @@ class _Running extends StatelessWidget {
         context.feature(Feature.restControls);
     final left = rest.remainingSeconds;
     final idleCaption = rest.title == null ? tr('Resting') : tr('Rest after {0}', [rest.title]);
-    final caption = shown != null ? 'Next: $shown' : idleCaption;
-    final spokenCaption = next != null ? 'Next: $next' : idleCaption;
+    final caption = shown != null ? tr('Next: {0}', [shown]) : idleCaption;
+    final spokenCaption = next != null ? tr('Next: {0}', [next]) : idleCaption;
     final kept = tr('Keep {0}', [restText(rest.totalSeconds)]);
 
     // A node of its own, so a screen reader still has the countdown when

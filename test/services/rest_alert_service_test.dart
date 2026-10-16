@@ -204,6 +204,37 @@ void main() {
     });
   });
 
+  test('past zero the countdown reads as the alert does and counts up, gone 5 minutes after the end', () async {
+    await FakeClock().run(() async {
+      final service = await ready();
+      final end = inSeconds(-30);
+      const next = 'Bench Press · Set 3 · 8 × 60 kg';
+      final over = RestOngoing.resting(endsAt: end, exercise: 'Bench Press', next: next, overtime: true);
+      expect((over.title, over.body), ('Rest over · Bench Press', 'Next: $next'));
+      expect(over.body, RestEndAlert(endsAt: end, exercise: 'Bench Press', next: next).body,
+          reason: 'the same words as the rest-over alert beside it');
+      expect(RestOngoing.resting(endsAt: end, overtime: true).body,
+          RestEndAlert(endsAt: end).body, reason: 'not "Your next set is up when this ends."');
+      service.setOngoing(over);
+      await pumpEventQueue();
+      final shown = os.ongoing[RestAlertService.ongoingId]!;
+      expect(os.ongoingCountsUp[RestAlertService.ongoingId], isTrue, reason: '"00:30", not "−00:30"');
+      expect(shown.timeout, const Duration(seconds: 300 - 30), reason: 'from the end, not from the post');
+
+      // Still counting down: down.
+      service.setOngoing(RestOngoing.resting(endsAt: inSeconds(60), exercise: 'Bench Press'));
+      await pumpEventQueue();
+      expect(os.ongoing[RestAlertService.ongoingId]!.title, 'Resting · Bench Press');
+      expect(os.ongoingCountsUp[RestAlertService.ongoingId], isFalse);
+
+      // Posted again once the overtime is over: nothing left to show.
+      service.setOngoing(RestOngoing.resting(endsAt: inSeconds(-301), overtime: true));
+      await pumpEventQueue();
+      expect(os.ongoing, isEmpty);
+      expect(os.log.last, 'cancel 1115');
+    });
+  });
+
   test("a fresh process leaves the OS alone until asked: a killed run's alarm still fires", () async {
     await FakeClock().run(() async {
       os.pending[RestAlertService.endId] = inSeconds(30);

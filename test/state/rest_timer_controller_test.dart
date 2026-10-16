@@ -630,6 +630,8 @@ void main() {
         expect(shown.overtime, isTrue);
         expect(shown.target!.endsAt, isNull);
         expect([for (final (k, label) in shown.actions) '${k.id}:$label'], ['complete:Complete set', 'skip:Done']);
+        // It says what the rest-over alert beside it says, not "Resting".
+        expect((shown.title, shown.body), ('Rest over · Bench Press', t.alerts.end!.body));
         t.rest.onLifecycle(AppLifecycleState.resumed);
 
         // Nothing next (a rest by hand after the last set): no Complete set.

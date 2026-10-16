@@ -515,5 +515,8 @@
   "kcal": "سعر",
   "{0} g": "{0} جم",
   "{0} · daily": "{0} · يوميًا",
-  "Off: no rest starts by itself. The hourglass in a workout still starts one, which alerts as set below.": "إيقاف: لا تبدأ راحة تلقائيًا. الساعة الرملية في التمرين ما زالت تبدأ واحدة، وتنبّه كما هو مضبوط أدناه."
+  "Off: no rest starts by itself. The hourglass in a workout still starts one, which alerts as set below.": "إيقاف: لا تبدأ راحة تلقائيًا. الساعة الرملية في التمرين ما زالت تبدأ واحدة، وتنبّه كما هو مضبوط أدناه.",
+  "Time for {0}": "حان وقت {0}",
+  "Rest over · {0}": "انتهت الراحة · {0}",
+  "Next: {0}": "التالي: {0}"
 }

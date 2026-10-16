@@ -54,8 +54,13 @@ class RestEndAlert {
 
   String get title => tr('Rest over');
 
-  String get body => next != null
-      ? 'Next: $next'
+  String get body => bodyAfter(exercise: exercise, next: next);
+
+  /// What comes next once a rest after [exercise] is over: this alert's
+  /// body, and the countdown's past zero ([RestOngoing.resting]), so the two
+  /// on the same lock screen say the same.
+  static String bodyAfter({String? exercise, String? next}) => next != null
+      ? tr('Next: {0}', [next])
       : exercise != null
           ? tr('Next set of {0}.', [exercise])
           : tr('Time for your next set.');
@@ -78,10 +83,11 @@ class RestEndAlert {
 }
 
 /// The Android lock-screen countdown: a silent ongoing notification whose
-/// chronometer counts down to [endsAt], with the rest's buttons (roadmap
-/// P7): Complete set while there is a set to do, +15 while it counts down,
-/// and Skip (Done once it is over). Or, in its place, a silent note without
-/// a chronometer or buttons ([RestOngoing.note]).
+/// chronometer counts down to [endsAt] (and up from it once the rest is
+/// over, [overtime]), with the rest's buttons (roadmap P7): Complete set
+/// while there is a set to do, +15 while it counts down, and Skip (Done
+/// once it is over). Or, in its place, a silent note without a chronometer
+/// or buttons ([RestOngoing.note]).
 @immutable
 class RestOngoing {
   const RestOngoing({
@@ -116,9 +122,12 @@ class RestOngoing {
   /// The countdown of a rest after [exercise] with [next] to come
   /// ("Resting · Bench Press", "Next: Bench Press · Set 3 · 8 × 60 kg"),
   /// worded in this one place for the timer and the background isolate.
-  /// Complete set is offered when there is a next set and it can be logged
-  /// as it shows ([completable]: not a hold planned by time with 0 reps,
-  /// which the workout can't log yet).
+  /// Past zero ([overtime]) it reads as the rest-over alert beside it does
+  /// ("Rest over · Bench Press", [RestEndAlert.bodyAfter]), counting up
+  /// rather than showing a negative time under "Resting" (design/rest.md
+  /// §11.1's not-resting title). Complete set is offered when there is a
+  /// next set and it can be logged as it shows ([completable]: not a hold
+  /// planned by time with 0 reps, which the workout can't log yet).
   factory RestOngoing.resting({
     required DateTime endsAt,
     String? exercise,
@@ -129,8 +138,14 @@ class RestOngoing {
   }) =>
       RestOngoing(
         endsAt: endsAt,
-        title: exercise == null ? tr('Resting') : tr('Resting · {0}', [exercise]),
-        body: next == null ? tr('Your next set is up when this ends.') : 'Next: $next',
+        title: overtime
+            ? (exercise == null ? tr('Rest over') : tr('Rest over · {0}', [exercise]))
+            : (exercise == null ? tr('Resting') : tr('Resting · {0}', [exercise])),
+        body: overtime
+            ? RestEndAlert.bodyAfter(exercise: exercise, next: next)
+            : next == null
+                ? tr('Your next set is up when this ends.')
+                : tr('Next: {0}', [next]),
         target: target,
         overtime: overtime,
         canComplete: next != null && completable,
@@ -150,7 +165,8 @@ class RestOngoing {
   /// The rest the buttons act on; null shows none.
   final RestActionTarget? target;
 
-  /// Past zero: no +15, and Skip reads Done.
+  /// Past zero: "Rest over", the chronometer counting up, no +15, and Skip
+  /// reads Done.
   final bool overtime;
 
   /// There is a set to complete ([body] names it).
@@ -316,9 +332,10 @@ abstract class NotificationsGateway {
     bool completeAction = false,
   });
 
-  /// Shows (or updates) the ongoing countdown [id] to [endsAt], which the
-  /// OS removes after [timeout], with [actions] (an id and its label) that
-  /// answer with [payload]. Android only.
+  /// Shows (or updates) the ongoing countdown [id] to [endsAt] (with
+  /// [countsUp], the time since it), which the OS removes after [timeout],
+  /// with [actions] (an id and its label) that answer with [payload].
+  /// Android only.
   Future<void> showOngoing({
     required int id,
     required DateTime endsAt,
@@ -327,6 +344,7 @@ abstract class NotificationsGateway {
     required Duration timeout,
     String? payload,
     List<(RestActionKind, String)> actions = const [],
+    bool countsUp = false,
   });
 
   /// Shows a silent note [id] in place of the countdown, gone after
@@ -557,6 +575,7 @@ class PluginNotificationsGateway implements NotificationsGateway {
     required Duration timeout,
     String? payload,
     List<(RestActionKind, String)> actions = const [],
+    bool countsUp = false,
   }) async {
     if (_android == null) return;
     await _plugin.show(
@@ -578,9 +597,10 @@ class PluginNotificationsGateway implements NotificationsGateway {
           onlyAlertOnce: true,
           showWhen: true,
           when: endsAt.millisecondsSinceEpoch,
-          // Counts down to `when` (every Android this build supports, API 24+).
+          // Counts down to `when` (every Android this build supports, API
+          // 24+); past it, up from it ("00:30", not "−00:30").
           usesChronometer: true,
-          chronometerCountDown: true,
+          chronometerCountDown: !countsUp,
           timeoutAfter: timeout.inMilliseconds,
           category: AndroidNotificationCategory.stopwatch,
           visibility: NotificationVisibility.public,
@@ -931,16 +951,22 @@ class RestAlertService implements RestAlerts {
         await _gateway.showNote(id: ongoingId, title: ongoing.title, body: ongoing.body, timeout: noteFor);
         return;
       }
-      final left = endsAt.difference(clock.now());
+      // Gone by itself once the overtime is over, if nothing takes it
+      // down: from the rest's end, however late in it this is posted again.
+      final timeout = endsAt.add(RestLimits.overtimeCap).difference(clock.now());
+      if (timeout <= Duration.zero) {
+        await _gateway.cancel(ongoingId);
+        return;
+      }
       await _gateway.showOngoing(
         id: ongoingId,
         endsAt: endsAt,
         title: ongoing.title,
         body: ongoing.body,
-        // Gone by itself after the overtime, if nothing takes it down.
-        timeout: (left.isNegative ? Duration.zero : left) + RestLimits.overtimeCap,
+        timeout: timeout,
         payload: ongoing.target?.encode(),
         actions: ongoing.actions,
+        countsUp: ongoing.overtime,
       );
     } catch (e) {
       debugPrint('Couldn\'t show the rest countdown: $e');

@@ -315,6 +315,19 @@ void main() {
         ('skip', false, true),
       ]);
       expect(countdown['payload'], 'q');
+      expect((countdown['platformSpecifics'] as Map)['chronometerCountDown'], isTrue);
+
+      // Past zero: the time since the end, counting up.
+      await gateway.showOngoing(
+        id: 1115,
+        endsAt: DateTime.now().subtract(const Duration(seconds: 30)),
+        title: 'Rest over',
+        body: 'Next: Set 2',
+        timeout: const Duration(minutes: 4),
+        countsUp: true,
+      );
+      final over = last('show')['platformSpecifics'] as Map;
+      expect((over['usesChronometer'], over['chronometerCountDown']), (true, false));
     });
 
     test('iOS: the rest_end category with Complete set; the alert names the bundled file', () async {
