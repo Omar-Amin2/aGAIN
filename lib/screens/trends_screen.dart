@@ -1530,7 +1530,7 @@ class _GoalCard extends StatelessWidget {
             ],
           ),
           Padding(
-            padding: const EdgeInsets.only(right: AppSpacing.cardInset - AppSpacing.xs),
+            padding: const EdgeInsetsDirectional.only(end: AppSpacing.cardInset - AppSpacing.xs),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(6),
               child: LinearProgressIndicator(

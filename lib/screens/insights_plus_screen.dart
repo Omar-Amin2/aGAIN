@@ -1,6 +1,6 @@
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:provider/provider.dart';
 
 import '../config/app_info.dart';
@@ -504,13 +504,18 @@ class _YearChart extends StatelessWidget {
           label: tr('{0} against {1}', ['${yoy.year}', '${yoy.year - 1}']),
           child: SizedBox(
             height: SparkLine.minHeight,
-            child: CustomPaint(
-              painter: _YearPainter(
-                thisYear: [for (final pt in yoy.thisYear) (YearOverYear.dayOfYear(pt.date), unit.fromKg(pt.value))],
-                lastYear: [for (final pt in yoy.lastYear) (YearOverYear.dayOfYear(pt.date), unit.fromKg(pt.value))],
-                color: p.selectionEdge,
-                faint: p.textTertiary,
-                grid: p.glassBorder,
+            // January at the start edge, as SparkLine's oldest point is
+            // (right to left in Arabic); the painter draws no text.
+            child: Transform.flip(
+              flipX: Directionality.of(context) == TextDirection.rtl,
+              child: CustomPaint(
+                painter: _YearPainter(
+                  thisYear: [for (final pt in yoy.thisYear) (YearOverYear.dayOfYear(pt.date), unit.fromKg(pt.value))],
+                  lastYear: [for (final pt in yoy.lastYear) (YearOverYear.dayOfYear(pt.date), unit.fromKg(pt.value))],
+                  color: p.selectionEdge,
+                  faint: p.textTertiary,
+                  grid: p.glassBorder,
+                ),
               ),
             ),
           ),

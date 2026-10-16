@@ -7,10 +7,12 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:workout_tracker/app_routes.dart';
 import 'package:workout_tracker/l10n/l10n.dart';
 import 'package:workout_tracker/models/goal.dart';
 import 'package:workout_tracker/models/set_entry.dart';
 import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/screens/exercise_detail_screen.dart';
 import 'package:workout_tracker/screens/main_shell.dart';
 import 'package:workout_tracker/state/settings_controller.dart';
 import 'package:workout_tracker/widgets/charts.dart';
@@ -113,6 +115,28 @@ void main() {
     // The weekly chart's "this week so far" too.
     final weekly = tester.widget<SimpleBarChart>(find.byType(SimpleBarChart));
     expect(weekly.semanticLabel, contains(tr('this week so far')));
+  });
+
+  testWidgets("an exercise's chart runs right to left, its dates under the points they name", (tester) async {
+    final app = await _pumpArabic(tester);
+    for (final days in [40, 20, 2]) {
+      await logExercises(app, ['seed-bench-press'], ago: Duration(days: days));
+    }
+    Navigator.of(tester.element(find.byType(MainShell))).pushNamed(AppRoutes.exerciseDetail,
+        arguments: {'exerciseId': 'seed-bench-press', 'tab': ExerciseDetailTab.summary});
+    await tester.pumpAndSettle();
+    final line = find.byType(SparkLine).first;
+    await tester.ensureVisible(line);
+    await tester.pumpAndSettle();
+    final flip = tester.widget<Transform>(find.descendant(of: line, matching: find.byType(Transform)));
+    expect(flip.transform.storage[0], -1, reason: 'the oldest point on the right');
+    // The row under it: the range's start first (on the right, under the
+    // oldest point), today last (on the left, under the newest).
+    final dates = find.descendant(
+        of: find.ancestor(of: line, matching: find.byType(Column)).first,
+        matching: find.byWidgetPredicate((w) => w is Row && w.children.length == 3 && w.children[1] is Spacer));
+    final texts = find.descendant(of: dates, matching: find.byType(Text));
+    expect(tester.getCenter(texts.first).dx, greaterThan(tester.getCenter(texts.last).dx));
   });
 
   testWidgets('only bodyweight lifts: Lifts says why there is no 1RM chart, in Arabic', (tester) async {

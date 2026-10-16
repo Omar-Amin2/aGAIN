@@ -221,18 +221,24 @@ class HorizontalBars extends StatelessWidget {
     var max = data.fold<double>(0, (m, d) => d.value > m ? d.value : m);
     if (band != null && max < band.high * 1.15) max = band.high * 1.15;
     double at(double v) => max == 0 ? 0 : (v / max).clamp(0.0, 1.0);
+    // Right to left, the bar grows from the label's side, as a
+    // LinearProgressIndicator does: the painter's x mirrored, band and all.
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     Widget track(BarDatum d) => SizedBox(
           height: 18,
           width: double.infinity,
-          child: CustomPaint(
-            painter: _TrackPainter(
-              value: at(d.value),
-              band: band == null ? null : (at(band.low), at(band.high)),
-              track: p.glassFill,
-              bar: d.color ?? p.accent,
-              partial: d.partial,
-              bandFill: p.success.withValues(alpha: 0.28),
-              bandEdge: p.textSecondary,
+          child: Transform.flip(
+            flipX: rtl,
+            child: CustomPaint(
+              painter: _TrackPainter(
+                value: at(d.value),
+                band: band == null ? null : (at(band.low), at(band.high)),
+                track: p.glassFill,
+                bar: d.color ?? p.accent,
+                partial: d.partial,
+                bandFill: p.success.withValues(alpha: 0.28),
+                bandEdge: p.textSecondary,
+              ),
             ),
           ),
         );
@@ -369,8 +375,14 @@ class _TrackPainter extends CustomPainter {
 /// read).
 ///
 /// The points are spaced evenly unless [positions] places each one across
-/// the width (0 the left edge, 1 the right), e.g. by date, so a gap of
+/// the width (0 the start edge, 1 the end), e.g. by date, so a gap of
 /// weeks between two weigh-ins looks like one.
+///
+/// Time runs with the reading direction (money.md §4.1, Material's
+/// bidirectional guidance): right to left in Arabic the oldest point is on
+/// the right, as [SimpleBarChart]'s oldest week and a date row under the
+/// chart (start date first) are. The painter draws no text, so it is
+/// mirrored whole.
 ///
 /// [SparkLine.fill] takes the height it is given (it must be bounded, e.g.
 /// under an `Expanded`), and asks for [minHeight]: in a row of cards paired
@@ -405,8 +417,10 @@ class SparkLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final paint =
-        CustomPaint(painter: _SparkPainter(values, p.selectionEdge, p.glassBorder, positions));
+    final paint = Transform.flip(
+      flipX: Directionality.of(context) == TextDirection.rtl,
+      child: CustomPaint(painter: _SparkPainter(values, p.selectionEdge, p.glassBorder, positions)),
+    );
     return Semantics(
       container: semanticLabel != null,
       label: semanticLabel,
