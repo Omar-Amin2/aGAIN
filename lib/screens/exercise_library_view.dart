@@ -395,7 +395,7 @@ class ExerciseLibraryViewState extends State<ExerciseLibraryView>
   /// "378 beginner-friendly · Show all 876" while the chip filters: how many
   /// it shows of the [total] the other filters and the search leave.
   Widget _beginnerLine(int shown, int total) => Padding(
-        padding: const EdgeInsets.fromLTRB(AppSpacing.cardInset, AppSpacing.xs, 0, 0),
+        padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.cardInset, AppSpacing.xs, 0, 0),
         child: Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
@@ -909,7 +909,7 @@ class _ExerciseRow extends StatelessWidget {
       child: GlassPanel(
         radius: AppRadii.md,
         strong: selected,
-        padding: const EdgeInsets.fromLTRB(
+        padding: const EdgeInsetsDirectional.fromSTEB(
             AppSpacing.md, AppSpacing.sm, AppSpacing.xs, AppSpacing.sm),
         onTap: onTap,
         checked: pickMode && !added ? selected : null,

@@ -115,7 +115,7 @@ class _EffortRowState extends State<EffortRow> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (inline)
-            Padding(padding: const EdgeInsets.only(left: 2), child: label)
+            Padding(padding: const EdgeInsetsDirectional.only(start: 2), child: label)
           else
             Row(
               children: [

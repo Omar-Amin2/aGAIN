@@ -99,7 +99,7 @@ class LevelPickCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.md),
       child: GlassPanel(
-        padding: const EdgeInsets.fromLTRB(
+        padding: const EdgeInsetsDirectional.fromSTEB(
             AppSpacing.cardInset, AppSpacing.sm, AppSpacing.xs, AppSpacing.cardInset),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -120,7 +120,7 @@ class LevelPickCard extends StatelessWidget {
               ],
             ),
             Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.md),
+              padding: const EdgeInsetsDirectional.only(end: AppSpacing.md),
               child: Text(
                 tr('You\'re on Intermediate: the app works as it always has. New to lifting? Beginner keeps each screen simple and starts you on a plan. Your routines and history don\'t change.'),
                 style: TextStyle(color: p.textSecondary),

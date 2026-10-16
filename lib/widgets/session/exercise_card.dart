@@ -760,7 +760,7 @@ class _RestRow extends StatelessWidget {
                   onTap: open,
                   borderRadius: BorderRadius.circular(AppRadii.sm),
                   child: Padding(
-                    padding: const EdgeInsets.only(right: _endPadding),
+                    padding: const EdgeInsetsDirectional.only(end: _endPadding),
                     child: ConstrainedBox(constraints: const BoxConstraints(minWidth: 48), child: row),
                   ),
                 ),

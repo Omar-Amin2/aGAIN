@@ -33,7 +33,7 @@ class ScreenHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(AppSpacing.gutter + AppSpacing.cardInset, AppSpacing.md,
+      padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.gutter + AppSpacing.cardInset, AppSpacing.md,
           AppSpacing.gutter, AppSpacing.md),
       child: Row(
         children: [

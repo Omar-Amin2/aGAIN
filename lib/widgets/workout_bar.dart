@@ -450,7 +450,7 @@ class _BarBody extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.only(top: 2, right: 4),
+              padding: const EdgeInsetsDirectional.only(top: 2, end: 4),
               // The accent's text shade: 3:1 and more on chalk too.
               child: Icon(paused ? Icons.pause_circle_filled_rounded : Icons.timer_outlined,
                   size: 14, color: p.accentText),
@@ -513,7 +513,8 @@ class _BarBody extends StatelessWidget {
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(minHeight: 56),
                           child: Padding(
-                            padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.xs, AppSpacing.sm),
+                            padding: const EdgeInsetsDirectional.fromSTEB(
+                                AppSpacing.lg, AppSpacing.sm, AppSpacing.xs, AppSpacing.sm),
                             child: Align(alignment: AlignmentDirectional.centerStart, heightFactor: 1, child: content),
                           ),
                         ),
@@ -603,7 +604,7 @@ class _ElsewhereBody extends StatelessWidget {
               border: Border.all(color: p.glassBorder),
             ),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.sm, AppSpacing.sm),
+              padding: const EdgeInsetsDirectional.fromSTEB(AppSpacing.lg, AppSpacing.sm, AppSpacing.sm, AppSpacing.sm),
               child: Row(
                 children: [
                   Expanded(
@@ -623,7 +624,7 @@ class _ElsewhereBody extends StatelessWidget {
                           Row(
                             children: [
                               Padding(
-                                padding: const EdgeInsets.only(right: 4),
+                                padding: const EdgeInsetsDirectional.only(end: 4),
                                 child: Icon(Icons.devices_rounded, size: 14, color: p.textSecondary),
                               ),
                               Flexible(

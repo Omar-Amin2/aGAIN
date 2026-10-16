@@ -184,7 +184,7 @@ class SyncTroubleButton extends StatelessWidget {
     final trouble = context.select<SyncController?, bool>((s) => s?.showsTrouble ?? false);
     if (!trouble) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(right: AppSpacing.sm),
+      padding: const EdgeInsetsDirectional.only(end: AppSpacing.sm),
       child: GlassIconButton(
         icon: Icons.cloud_off_rounded,
         tooltip: tr('Backup hasn\'t worked for a day'),

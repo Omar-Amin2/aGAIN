@@ -1535,7 +1535,7 @@ class _FormTips extends StatelessWidget {
                 children: [
                   ExcludeSemantics(
                     child: Padding(
-                      padding: const EdgeInsets.only(top: 1, right: AppSpacing.sm),
+                      padding: const EdgeInsetsDirectional.only(top: 1, end: AppSpacing.sm),
                       child: Icon(Icons.check_rounded, size: 18, color: p.accentText),
                     ),
                   ),
@@ -1561,7 +1561,8 @@ class _SideSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     return GlassPanel(
-      padding: const EdgeInsets.fromLTRB(AppSpacing.cardInset, AppSpacing.sm, AppSpacing.sm, AppSpacing.cardInset),
+      padding: const EdgeInsetsDirectional.fromSTEB(
+          AppSpacing.cardInset, AppSpacing.sm, AppSpacing.sm, AppSpacing.cardInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1582,7 +1583,7 @@ class _SideSection extends StatelessWidget {
             Text(tr('Start with your weaker side'), style: TextStyle(color: p.textSecondary, fontSize: 13)),
             const SizedBox(height: AppSpacing.sm),
             Padding(
-              padding: const EdgeInsets.only(right: AppSpacing.sm),
+              padding: const EdgeInsetsDirectional.only(end: AppSpacing.sm),
               child: GlassSegmented<Side?>(
                 values: const [Side.left, Side.right, null],
                 selected: exercise.weakerSide,
@@ -1625,7 +1626,8 @@ class _VolumeSection extends StatelessWidget {
     final rule = VolumeRules.bodyweightRule(e);
     final counted = context.select<SettingsController, bool>((s) => s.bodyweightInVolume);
     return GlassPanel(
-      padding: const EdgeInsets.fromLTRB(AppSpacing.cardInset, AppSpacing.sm, AppSpacing.sm, AppSpacing.cardInset),
+      padding: const EdgeInsetsDirectional.fromSTEB(
+          AppSpacing.cardInset, AppSpacing.sm, AppSpacing.sm, AppSpacing.cardInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1646,12 +1648,12 @@ class _VolumeSection extends StatelessWidget {
           if (rule != null) ...[
             if (_perDumbbell(e)) const SizedBox(height: AppSpacing.sm),
             Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.sm, right: AppSpacing.sm),
+              padding: const EdgeInsetsDirectional.only(top: AppSpacing.sm, end: AppSpacing.sm),
               child: Text(rule, style: TextStyle(color: p.textPrimary, fontSize: 15)),
             ),
             if (!counted)
               Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.xs, right: AppSpacing.sm),
+                padding: const EdgeInsetsDirectional.only(top: AppSpacing.xs, end: AppSpacing.sm),
                 child: Text(tr('Your body weight isn\'t counted now: Settings › Body profile.'),
                     style: context.secondaryText),
               ),

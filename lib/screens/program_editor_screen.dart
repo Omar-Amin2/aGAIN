@@ -566,7 +566,7 @@ class _DayTile extends StatelessWidget {
     final names = items.map((i) => library.find(i.exerciseId)?.displayName).whereType<String>().join(listComma);
     return GlassPanel(
       blur: false,
-      padding: const EdgeInsets.fromLTRB(
+      padding: const EdgeInsetsDirectional.fromSTEB(
         AppSpacing.md,
         AppSpacing.xs,
         AppSpacing.xs,

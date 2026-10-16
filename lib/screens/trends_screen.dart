@@ -1443,7 +1443,7 @@ class _GoalCard extends StatelessWidget {
 
     return GlassPanel(
       radius: AppRadii.md,
-      padding: const EdgeInsets.fromLTRB(
+      padding: const EdgeInsetsDirectional.fromSTEB(
           AppSpacing.cardInset, AppSpacing.xs, AppSpacing.xs, AppSpacing.cardInset),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1486,7 +1486,7 @@ class _GoalCard extends StatelessWidget {
             ],
           ),
           Padding(
-            padding: const EdgeInsets.only(right: AppSpacing.cardInset - AppSpacing.xs),
+            padding: const EdgeInsetsDirectional.only(end: AppSpacing.cardInset - AppSpacing.xs),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(6),
               child: LinearProgressIndicator(

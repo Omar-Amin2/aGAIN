@@ -73,7 +73,7 @@ class OnboardingFrame extends StatelessWidget {
         title: Text(label),
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: AppSpacing.sm),
+            padding: const EdgeInsetsDirectional.only(end: AppSpacing.sm),
             child: AdaptiveTextButton(label: tr('Skip'), onPressed: () => skipOnboarding(context)),
           ),
         ],
