@@ -434,20 +434,28 @@ class _Parts {
         ),
     ];
     final chartLabel = tr('{0}, last {1} weeks: {2}', [title, weeks.length, weeks.map(spoken).join(listComma)]);
-    final caption = switch (metric) {
-      WeeklyMetric.duration => tr('Each workout from start to finish, added up'),
-      // P3's counting: warm-ups are left out (SetType.countsForVolume);
-      // P8's: body weight where it is the load (VolumeRules), unless
-      // Settings turned that off.
-      WeeklyMetric.volume => countsBodyweight
-          ? tr('Reps × weight, added up over every working set (warm-ups left out; your body weight counted where it is the load)')
-          : tr('Reps × weight, added up over every working set (warm-ups left out; body weight not counted, as set in Settings › Body & health)'),
-      WeeklyMetric.sets =>
-        tr('Every working set logged (warm-ups left out), a left and right pair counted once'),
-    };
+    String rule(WeeklyMetric m) => switch (m) {
+          WeeklyMetric.duration => tr('Each workout from start to finish, added up'),
+          // P3's counting: warm-ups are left out (SetType.countsForVolume);
+          // P8's: body weight where it is the load (VolumeRules), unless
+          // Settings turned that off.
+          WeeklyMetric.volume => countsBodyweight
+              ? tr('Reps × weight, added up over every working set (warm-ups left out; your body weight counted where it is the load)')
+              : tr('Reps × weight, added up over every working set (warm-ups left out; body weight not counted, as set in Settings › Body & health)'),
+          WeeklyMetric.sets =>
+            tr('Every working set logged (warm-ups left out), a left and right pair counted once'),
+        };
     return _section(
       title: title,
-      caption: tr('{0}, for the last 8 weeks. The outlined bar is this week so far.', [caption]),
+      // One line whatever the chip, so the chips under the chart stay where
+      // the thumb left them; how each metric is counted is behind the (?),
+      // all three at once. The 8 weeks stay in sight: the chart's span is
+      // fixed (decisions.md, P2d).
+      caption: tr('Last 8 weeks. The outlined bar is this week so far.'),
+      explain: (
+        title: tr('How weekly totals are counted'),
+        lines: [for (final m in WeeklyMetric.values) (m.label, rule(m))],
+      ),
       child: (fill) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -513,9 +521,20 @@ class _Parts {
     if (muscleMetric == MuscleMetric.weight) {
       return _section(
         title: tr('Weight lifted by muscle group'),
-        caption: countsBodyweight
-            ? tr('All time, reps × weight over every working set, your body weight counted where it is the load')
-            : tr('All time, reps × weight over every working set; body weight not counted, as set in Settings › Body & health'),
+        // Its span differs from the cards beside it, so it stays in sight.
+        caption: tr('All time'),
+        explain: (
+          title: tr('How weight by muscle is counted'),
+          lines: [
+            (
+              null,
+              countsBodyweight
+                  ? tr('All time, reps × weight over every working set, your body weight counted where it is the load')
+                  : tr('All time, reps × weight over every working set; body weight not counted, as set in Settings › Body & health'),
+            ),
+            (null, tr('Each exercise\'s weight all goes to its own muscle group.')),
+          ],
+        ),
         child: (_) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -535,7 +554,19 @@ class _Parts {
     final band = StatsService.hardSetBand;
     return _section(
       title: tr('Hard sets per muscle'),
-      caption: tr('Working and failure sets at RPE 7 or harder (unrated sets count), a left and right pair once; a muscle an exercise also works counts half. Shaded: {0}–{1} sets a week, a commonly cited range, not a prescription.', [formatNumber(band.low), formatNumber(band.high)]),
+      // The band's "not a prescription" stays in sight (decisions.md, P8's
+      // hard sets: the range is guidance, logging.md marks it [weak]); the
+      // counting rules are behind the (?).
+      caption: tr('Shaded: {0}–{1} sets a week, a commonly cited range, not a prescription.',
+          [formatNumber(band.low), formatNumber(band.high)]),
+      explain: (
+        title: tr('How hard sets are counted'),
+        lines: [
+          (null, tr('Working and failure sets at RPE 7 or harder count. Sets without an RPE count too.')),
+          (null, tr('A left and right pair counts once.')),
+          (null, tr('A muscle an exercise also works counts half a set.')),
+        ],
+      ),
       child: (_) => _HardSetsBody(
         sets: data.hardSets(period),
         period: period,
@@ -738,15 +769,29 @@ class _Card {
 }
 
 /// A [_Card] of [title] over a glass panel holding [child]. The child is
-/// told whether the panel fills a given height.
+/// told whether the panel fills a given height. With [explain], a (?) by
+/// the title opens how the card is counted ([_explain]).
 _Card _section({
   required String title,
   required Widget Function(bool fill) child,
   String? caption,
+  _Explainer? explain,
   EdgeInsetsGeometry padding = const EdgeInsets.all(AppSpacing.lg),
 }) =>
     _Card(
-      label: SectionLabel(title),
+      label: SectionLabel(
+        title,
+        trailing: explain == null
+            ? null
+            : Builder(
+                builder: (context) => IconButton(
+                  // Each its own name: two (?) on Overview must not sound alike.
+                  tooltip: explain.title,
+                  icon: Icon(Icons.help_outline_rounded, color: context.palette.textSecondary),
+                  onPressed: () => _explain(context, explain),
+                ),
+              ),
+      ),
       body: (fill) {
         final panel = GlassPanel(padding: padding, child: child(fill));
         return Builder(
@@ -760,6 +805,37 @@ _Card _section({
                   child: Text(caption, style: Theme.of(context).textTheme.bodySmall),
                 ),
               fill ? Expanded(child: panel) : panel,
+            ],
+          ),
+        );
+      },
+    );
+
+/// How a card is counted: the sheet's title (also the (?)'s tooltip), and
+/// its paragraphs, each with an optional lead ("Volume").
+typedef _Explainer = ({String title, List<(String?, String)> lines});
+
+/// The (?) beside a card's title: how it is counted, in a glass sheet, as
+/// the exercise page's "How records are counted" (the app's explainers are
+/// sheets, with UX round 1's close X).
+Future<void> _explain(BuildContext context, _Explainer explain) => showGlassSheet<void>(
+      context,
+      builder: (ctx) {
+        final p = ctx.palette;
+        final body = TextStyle(color: p.textSecondary, fontSize: 15, height: 1.4);
+        return SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(explain.title, style: Theme.of(ctx).textTheme.titleLarge),
+              for (final (lead, line) in explain.lines) ...[
+                const SizedBox(height: AppSpacing.md),
+                if (lead != null) Text(lead, style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w700)),
+                Text(line, style: body),
+              ],
+              const SizedBox(height: AppSpacing.lg),
+              PrimaryButton(label: tr('Got it'), onPressed: () => Navigator.pop(ctx)),
             ],
           ),
         );

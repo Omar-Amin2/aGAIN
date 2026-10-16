@@ -75,6 +75,15 @@ void main() {
     await _openTrends(tester);
     expect(find.text('Hard sets per muscle'), findsOneWidget);
     await _showCard(tester);
+    // The band's caveat stays in sight; the counting rules are behind (?).
+    expect(find.textContaining('a commonly cited range, not a prescription'), findsOneWidget);
+    expect(find.textContaining('RPE 7'), findsNothing);
+    expect(find.byTooltip('How weekly totals are counted'), findsOneWidget);
+    await tester.tap(find.byTooltip('How hard sets are counted'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('RPE 7 or harder'), findsOneWidget);
+    await tester.tap(find.text('Got it'));
+    await tester.pumpAndSettle();
 
     final map = tester.widget<MuscleMap>(find.byType(MuscleMap));
     expect(map.shades[Muscle.chest], MuscleShade.full, reason: '12 sets: in the band');
