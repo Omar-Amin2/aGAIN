@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -19,6 +21,7 @@ import '../utils/validators.dart';
 import 'adaptive.dart';
 import 'buttons.dart';
 import 'common.dart';
+import 'keyboard_dismiss.dart';
 import 'progress_photo_image.dart';
 import 'undo_snack.dart';
 import '../l10n/l10n.dart';
@@ -60,7 +63,7 @@ Future<MeasurementSheetResult?> showMeasurementSheet(
 
 /// What a snackbar says after the sheet saved [m]: "Body weight logged".
 String measurementSavedMessage(BodyMeasurement m, {required bool edited}) =>
-    '${m.kind.label} ${edited ? 'saved' : 'logged'}';
+    edited ? tr('{0} saved', [m.kind.label]) : tr('{0} logged', [m.kind.label]);
 
 /// After the sheet saved [result]: "Body weight logged", or, when the save
 /// took the entry's progress photo off it, the app's Undo snackbar
@@ -142,6 +145,11 @@ class _MeasurementFormState extends State<MeasurementForm> {
   late final _value = TextEditingController(text: _initialText);
   late final _note = TextEditingController(text: widget.editing?.note ?? '');
 
+  /// The value's field: while it has focus, the iOS bar over the number pad
+  /// saves, as Android's done key does (Save sits below the keyboard on a
+  /// small phone).
+  final _valueFocus = FocusNode();
+
   /// The day picked, at the moment it is stored ([_moment]).
   late DateTime _day = widget.editing?.measuredAt ?? clock.now();
 
@@ -157,10 +165,39 @@ class _MeasurementFormState extends State<MeasurementForm> {
   bool get _editing => widget.editing != null;
 
   @override
+  void initState() {
+    super.initState();
+    _valueFocus.addListener(_registerDoneAction);
+  }
+
+  @override
   void dispose() {
+    final done = KeyboardDismissScope.doneAction;
+    if (done.value == _save) {
+      // The tree is locked while the sheet unmounts, so the bar can't
+      // rebuild yet (as number_entry.dart does).
+      scheduleMicrotask(() {
+        if (done.value == _save) {
+          done.value = null;
+          KeyboardDismissScope.doneLabel.value = null;
+        }
+      });
+    }
+    _valueFocus.dispose();
     _value.dispose();
     _note.dispose();
     super.dispose();
+  }
+
+  void _registerDoneAction() {
+    final done = KeyboardDismissScope.doneAction;
+    if (_valueFocus.hasFocus) {
+      KeyboardDismissScope.doneLabel.value = _editing ? tr('Save changes') : tr('Save');
+      done.value = _save;
+    } else if (done.value == _save) {
+      done.value = null;
+      KeyboardDismissScope.doneLabel.value = null;
+    }
   }
 
   /// The value to store, or null with [_valueError] set.
@@ -319,6 +356,7 @@ class _MeasurementFormState extends State<MeasurementForm> {
           const SizedBox(height: AppSpacing.md),
           TextField(
             controller: _value,
+            focusNode: _valueFocus,
             autofocus: !_editing,
             enabled: !_saving,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -327,7 +365,7 @@ class _MeasurementFormState extends State<MeasurementForm> {
             decoration: InputDecoration(
               labelText: '${_kind.label} ($unitLabel)',
               suffixText: unitLabel,
-              hintText: last == null || _editing ? null : 'Last: ${formatNumber(_kind.toDisplay(last.value, _unit))}',
+              hintText: last == null || _editing ? null : tr('Last: {0}', [formatNumber(_kind.toDisplay(last.value, _unit))]),
               errorText: _valueError,
             ),
             onSubmitted: (_) => _save(),

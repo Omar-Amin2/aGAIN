@@ -544,5 +544,8 @@
   "How hard sets are counted": "كيف تُحسب المجموعات الصعبة",
   "Working and failure sets at RPE 7 or harder count. Sets without an RPE count too.": "تُحسب المجموعات الأساسية وحتى الفشل عند RPE 7 أو أصعب. والمجموعات بلا RPE تُحسب أيضًا.",
   "A left and right pair counts once.": "زوج اليسار واليمين يُحسب مرة واحدة.",
-  "A muscle an exercise also works counts half a set.": "العضلة التي يعمل عليها التمرين ثانويًا تُحسب نصف مجموعة."
+  "A muscle an exercise also works counts half a set.": "العضلة التي يعمل عليها التمرين ثانويًا تُحسب نصف مجموعة.",
+  "Last: {0}": "آخر قياس: {0}",
+  "{0} logged": "سُجّل {0}",
+  "{0} saved": "حُفظ {0}"
 }

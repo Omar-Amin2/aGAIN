@@ -11,7 +11,8 @@ void dismissKeyboard() => FocusManager.instance.primaryFocus?.unfocus();
 /// * on iOS, a "Done" bar sits on top of the keyboard, because the number
 ///   pad (weights, reps, height) has no return key to close it. While a
 ///   field registers a [doneAction] (a number dialog's submit), the bar
-///   shows "Set" and runs it instead.
+///   shows "Set" and runs it instead, or the field's own [doneLabel] (a
+///   form's "Save", as Android's done key saves it).
 ///
 /// The bar's height is added to the keyboard inset seen by the app, so
 /// screens resize and fields scroll clear of it.
@@ -24,6 +25,12 @@ class KeyboardDismissScope extends StatelessWidget {
   /// What the iOS bar's button does for the focused field; null closes the
   /// keyboard. Fields set it while focused and clear it when they lose focus.
   static final doneAction = ValueNotifier<VoidCallback?>(null);
+
+  /// What the bar's button says while [doneAction] is set; null says "Set".
+  /// A field that sets it clears it with its action.
+  static final doneLabel = ValueNotifier<String?>(null);
+
+  static final _bar = Listenable.merge([doneAction, doneLabel]);
 
   @override
   Widget build(BuildContext context) {
@@ -75,17 +82,20 @@ class _DoneBar extends StatelessWidget {
         child: Row(
           children: [
             const Spacer(),
-            ValueListenableBuilder(
-              valueListenable: KeyboardDismissScope.doneAction,
-              builder: (context, action, _) => TextButton(
-                onPressed: action ?? dismissKeyboard,
-                style: TextButton.styleFrom(
-                  foregroundColor: p.accentText,
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-                  textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-                ),
-                child: Text(action == null ? tr('Done') : tr('Set')),
-              ),
+            ListenableBuilder(
+              listenable: KeyboardDismissScope._bar,
+              builder: (context, _) {
+                final action = KeyboardDismissScope.doneAction.value;
+                return TextButton(
+                  onPressed: action ?? dismissKeyboard,
+                  style: TextButton.styleFrom(
+                    foregroundColor: p.accentText,
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                    textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                  ),
+                  child: Text(action == null ? tr('Done') : KeyboardDismissScope.doneLabel.value ?? tr('Set')),
+                );
+              },
             ),
           ],
         ),

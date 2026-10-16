@@ -1017,8 +1017,10 @@ class _Dashboard extends StatelessWidget {
 }
 
 /// The Body weight card: the latest weigh-in, its day and the change over
-/// 30 days ([recentChangeText], as Measures' card says it); the panel
-/// opens Measures. Before the first weigh-in it offers to log one.
+/// 30 days ([recentChangeText], as Measures' card says it), opening
+/// Measures, and Log beside it, as Settings' Body weight row has (the next
+/// weigh-in is one tap, not Measures and its +). Before the first weigh-in
+/// it offers to log one.
 class _BodySummary extends StatelessWidget {
   const _BodySummary();
 
@@ -1050,33 +1052,56 @@ class _BodySummary extends StatelessWidget {
     }
     final latest = weighIns.first;
     final change = recentChangeText(body.recentChange(kind, now: clock.now())!, unit);
-    return GlassPanel(
-      onTap: () => openBodyScreen(context),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.end,
-                  spacing: AppSpacing.sm,
+    // Two buttons side by side, not one inside the other: the weigh-in
+    // opens Measures, Log opens the sheet.
+    final info = MergeSemantics(
+      child: Semantics(
+        button: true,
+        hint: tr('Opens Measures'),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadii.sm),
+          onTap: () => openBodyScreen(context),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(kind.format(latest.value, unit), style: AppType.numeral(26, color: p.textPrimary)),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 3),
-                      child: Text(DateFormat.MMMd().format(latest.measuredAt), style: context.secondaryText),
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.end,
+                      spacing: AppSpacing.sm,
+                      children: [
+                        Text(kind.format(latest.value, unit), style: AppType.numeral(26, color: p.textPrimary)),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 3),
+                          child: Text(DateFormat.MMMd().format(latest.measuredAt), style: context.secondaryText),
+                        ),
+                      ],
                     ),
+                    Text(change, style: context.secondaryText),
                   ],
                 ),
-                Text(change, style: context.secondaryText),
-              ],
-            ),
+              ),
+              ExcludeSemantics(child: Icon(Icons.chevron_right_rounded, color: p.textSecondary)),
+            ],
           ),
-          ExcludeSemantics(child: Icon(Icons.chevron_right_rounded, color: p.textSecondary)),
-        ],
+        ),
       ),
+    );
+    // "Log" on screen, "Log body weight" to a screen reader among the cards.
+    final log = Semantics(
+      container: true,
+      button: true,
+      label: tr('Log body weight'),
+      onTap: () => _log(context),
+      excludeSemantics: true,
+      child: AdaptiveTextButton(label: tr('Log'), onPressed: () => _log(context)),
+    );
+    return GlassPanel(
+      child: isLargeText(context)
+          ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [info, log])
+          : Row(children: [Expanded(child: info), const SizedBox(width: AppSpacing.xs), log]),
     );
   }
 }
