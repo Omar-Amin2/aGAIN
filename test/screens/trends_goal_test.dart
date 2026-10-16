@@ -4,8 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workout_tracker/db/repositories/goal_repository.dart';
+import 'package:intl/intl.dart';
 import 'package:workout_tracker/models/goal.dart';
+import 'package:workout_tracker/models/set_entry.dart';
+import 'package:workout_tracker/models/workout_session.dart';
+import 'package:workout_tracker/screens/main_shell.dart';
+import 'package:workout_tracker/services/stats_service.dart';
 import 'package:workout_tracker/state/goal_store.dart';
+import 'package:workout_tracker/utils/units.dart';
 import 'package:workout_tracker/utils/validators.dart';
 
 import '../support/harness.dart';
@@ -325,6 +331,9 @@ void main() {
     expect(app.goals.goals.single.targetValue, 1);
     await tester.tap(find.widgetWithText(TextButton, 'Add goal'));
     await tester.pumpAndSettle();
+    // With a weekly goal already, a new one starts on Target 1RM.
+    await tester.tap(find.text('Weekly workouts'));
+    await tester.pumpAndSettle();
     expect(_slider(tester).max, 7);
   });
 
@@ -356,5 +365,99 @@ void main() {
     final updated = goals.goals.single;
     expect((updated.id, updated.type, updated.targetValue, updated.targetExerciseId),
         (id, GoalType.weeklySessionCount, 3, null));
+  });
+
+  testWidgets('the Target 1RM field shows your best and its day, and warns when the target is already met',
+      (tester) async {
+    final app = await pumpApp(tester);
+    final day = await logExercises(app, ['seed-bench-press'], ago: const Duration(days: 3));
+    await _openGoalSheet(tester);
+    await tester.tap(find.text('Target 1RM'));
+    await tester.pumpAndSettle();
+    await tester.tap(_exerciseMenu);
+    await tester.pumpAndSettle();
+    await tester.tap(_entry('Barbell Bench Press'));
+    await tester.pumpAndSettle();
+    // 40 kg × 8, the set logExercises logs.
+    final best = WeightUnit.kg.format(StatsService.estimatedOneRepMax(40, 8));
+    expect(find.text('Your best so far: $best estimated 1RM, ${DateFormat.MMMd().format(day.date)}'),
+        findsOneWidget);
+
+    final field = find.widgetWithText(TextFormField, 'Target 1RM (kg)');
+    await tester.enterText(field, '45');
+    await tester.pumpAndSettle();
+    expect(find.text('You have already reached this: the goal will show as done.'), findsOneWidget);
+    await tester.enterText(field, '60');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('already reached'), findsNothing);
+    await tester.enterText(field, '45');
+    await tester.tap(find.text('Save goal'));
+    await tester.pumpAndSettle();
+    expect(app.goals.goals.single.targetValue, 45, reason: 'a warning, not a refusal');
+  });
+
+  testWidgets('an exercise with no weighted sets says so under the target', (tester) async {
+    final app = await pumpApp(tester, seed: (db) => db.insert('exercises', {
+          'id': 'pullup', 'name': 'Pull-up', 'muscle_group': 'Back', 'equipment_type': 'Bodyweight',
+          'is_custom': 1, 'tracking': 'bodyweight', 'bodyweight_factor': 1.0,
+        }));
+    final start = DateTime.now().subtract(const Duration(days: 1));
+    await app.sessions.insertSession(WorkoutSession(id: 'pull', date: start, durationSeconds: 0));
+    await app.sessions.insertSet(SetEntry(
+        id: 'pull-1', sessionId: 'pull', exerciseId: 'pullup', actualReps: 10, actualWeight: 0, setNumber: 1));
+    await app.sessions.finishSession('pull', 3600, start.add(const Duration(hours: 1)));
+    await app.history.load();
+    await _openGoalSheet(tester);
+    await tester.tap(find.text('Target 1RM'));
+    await tester.pumpAndSettle();
+    await tester.tap(_exerciseMenu);
+    await tester.pumpAndSettle();
+    await tester.tap(_entry('Pull-up'));
+    await tester.pumpAndSettle();
+    expect(find.text('No weighted sets of this exercise yet.'), findsOneWidget);
+  });
+
+  testWidgets('with a weekly goal already, Add goal starts on Target 1RM', (tester) async {
+    final app = await pumpApp(tester);
+    await logExercises(app, ['seed-back-squat'], ago: const Duration(days: 1));
+    await app.goals.add(type: GoalType.weeklySessionCount, targetValue: 3);
+    await _openGoalSheet(tester);
+    expect(find.byType(Slider), findsNothing);
+    expect(find.widgetWithText(TextFormField, 'Target 1RM (kg)'), findsOneWidget);
+  });
+
+  testWidgets("the 1RM chart's Set a goal fills in its lift; saved, the snackbar leads to Goals", (tester) async {
+    final app = await pumpApp(tester);
+    await logExercises(app, ['seed-back-squat', 'seed-bench-press'], ago: const Duration(days: 1));
+    MainShell.goTo(
+        tester.element(find.descendant(of: find.byType(MainShell), matching: find.byType(Scaffold)).first),
+        AppTab.trends);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Tab, 'Lifts'));
+    await tester.pumpAndSettle();
+    final charted = tester.widget<DropdownMenu<String>>(_exerciseMenu).initialSelection!;
+    final name = app.library.find(charted)!.displayName;
+
+    await tester.tap(find.widgetWithText(TextButton, 'Set a goal'));
+    await tester.pumpAndSettle();
+    expect(find.text('New goal'), findsOneWidget);
+    expect(find.widgetWithText(TextFormField, 'Target 1RM (kg)'), findsOneWidget, reason: 'on Target 1RM');
+    expect(tester.widget<DropdownMenu<String>>(_exerciseMenu.last).initialSelection, charted);
+    expect(tester.widget<TextField>(find.descendant(
+            of: find.widgetWithText(TextFormField, 'Target 1RM (kg)'), matching: find.byType(TextField))).autofocus,
+        isTrue, reason: 'the target is what is left to type');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Target 1RM (kg)'), '120');
+    await tester.tap(find.text('Save goal'));
+    await tester.pumpAndSettle();
+    final goal = app.goals.goals.single;
+    expect((goal.type, goal.targetExerciseId, goal.targetValue), (GoalType.targetOneRepMax, charted, 120));
+
+    // One goal a lift: the button now edits it.
+    expect(find.widgetWithText(TextButton, 'Edit goal'), findsOneWidget);
+    expect(find.text('Goal saved'), findsOneWidget);
+    await tester.tap(find.widgetWithText(SnackBarAction, 'See goals'));
+    await tester.pumpAndSettle();
+    expect(find.text('$name 1RM'), findsOneWidget);
+    expect(find.text('Your goals'), findsOneWidget);
   });
 }

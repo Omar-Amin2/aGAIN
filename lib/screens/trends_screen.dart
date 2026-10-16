@@ -683,6 +683,8 @@ class _Parts {
         );
     return _section(
       title: tr('Estimated 1RM progression'),
+      // A goal starts from the lift in view, not from a second pick of it.
+      trailing: id == null ? null : _LiftGoalButton(exerciseId: id),
       child: (fill) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1213,6 +1215,46 @@ class _KeepAliveState extends State<_KeepAlive> with AutomaticKeepAliveClientMix
   Widget build(BuildContext context) {
     super.build(context);
     return widget.child;
+  }
+}
+
+/// By the 1RM chart's title: "Set a goal" for the lift charted (a target
+/// 1RM for it, the field ready to type in), or "Edit goal" once it has one,
+/// so a lift doesn't get two. Not "Add goal": on the dashboard the Goals
+/// card's own is beside it. Saved from the Lifts tab, with the goals on
+/// another tab, a snackbar says so and leads there (a snackbar after the
+/// sheet has closed, not in it).
+class _LiftGoalButton extends StatelessWidget {
+  const _LiftGoalButton({required this.exerciseId});
+  final String exerciseId;
+
+  Future<void> _open(BuildContext context, Goal? goal) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final tabs = DefaultTabController.maybeOf(context);
+    final reader = MediaQuery.accessibleNavigationOf(context);
+    final saved =
+        await showGoalForm(context, goal: goal, type: GoalType.targetOneRepMax, exerciseId: exerciseId);
+    if (!saved || tabs == null) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(tr('Goal saved')),
+        persist: reader,
+        action: SnackBarAction(
+          label: tr('See goals'),
+          onPressed: () => tabs.animateTo(TrendsSection.goals.index),
+        ),
+      ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final goal = context.watch<GoalStore>().goals.where(
+        (g) => g.type == GoalType.targetOneRepMax && g.targetExerciseId == exerciseId).firstOrNull;
+    return AdaptiveTextButton(
+      label: goal == null ? tr('Set a goal') : tr('Edit goal'),
+      onPressed: () => _open(context, goal),
+    );
   }
 }
 
@@ -1857,15 +1899,24 @@ class _GoalCard extends StatelessWidget {
   }
 }
 
-/// Opens the goal sheet: a new goal, or [goal] to edit.
-Future<void> showGoalForm(BuildContext context, {Goal? goal}) =>
-    showGlassSheet<void>(context, builder: (_) => _GoalForm(goal: goal));
+/// Opens the goal sheet: a new goal, or [goal] to edit. A new one starts
+/// on [type] and [exerciseId] when given (the 1RM chart's "Set a goal");
+/// otherwise on a weekly count, or on a target 1RM once there is a weekly
+/// goal (onboarding usually sets one), so a second isn't saved by accident.
+/// True once saved.
+Future<bool> showGoalForm(BuildContext context, {Goal? goal, GoalType? type, String? exerciseId}) async =>
+    await showGlassSheet<bool>(context, builder: (_) => _GoalForm(goal: goal, type: type, exerciseId: exerciseId)) ??
+    false;
 
 class _GoalForm extends StatefulWidget {
-  const _GoalForm({this.goal});
+  const _GoalForm({this.goal, this.type, this.exerciseId});
 
   /// The goal being edited; null for a new one.
   final Goal? goal;
+
+  /// A new goal's kind and lift, filled in ([showGoalForm]).
+  final GoalType? type;
+  final String? exerciseId;
 
   @override
   State<_GoalForm> createState() => _GoalFormState();
@@ -1874,8 +1925,8 @@ class _GoalForm extends StatefulWidget {
 class _GoalFormState extends State<_GoalForm> {
   final _form = GlobalKey<FormState>();
   final _value = TextEditingController();
-  late GoalType _type = widget.goal?.type ?? GoalType.weeklySessionCount;
-  late String? _exerciseId = widget.goal?.targetExerciseId;
+  late GoalType _type;
+  late String? _exerciseId = widget.goal?.targetExerciseId ?? widget.exerciseId;
 
   /// The weekly target: whole workouts, from one a week to every day. A
   /// slider can't land on 0 or a fraction, which the database refuses.
@@ -1901,6 +1952,9 @@ class _GoalFormState extends State<_GoalForm> {
   void initState() {
     super.initState();
     final goal = widget.goal;
+    _type = goal?.type ??
+        widget.type ??
+        (context.read<GoalStore>().weekly == null ? GoalType.weeklySessionCount : GoalType.targetOneRepMax);
     if (goal != null && goal.type == GoalType.targetOneRepMax) {
       final unit = context.read<SettingsController>().unit;
       _value.text = formatNumber(unit.fromKg(goal.targetValue));
@@ -1940,7 +1994,7 @@ class _GoalFormState extends State<_GoalForm> {
           targetExerciseId: _exerciseId,
         ));
       }
-      nav.pop();
+      nav.pop(true);
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -1954,6 +2008,25 @@ class _GoalFormState extends State<_GoalForm> {
   String? _validateTarget(String? v) {
     if (v == null || v.trim().isEmpty) return tr('Enter a target');
     return Validators.optionalPositiveDouble(v, max: 1000);
+  }
+
+  /// Under the target: the lift's best estimated 1RM and its day, from the
+  /// sets the goal's "current" counts (the same filters as
+  /// [StatsService.goalProgress]), so the target isn't picked blind. A
+  /// target at or below it says the goal will show as done: a warning, not
+  /// a refusal. Null until a lift is chosen.
+  String? _bestHelper(HistoryStore history, WeightUnit unit) {
+    final id = _exerciseId;
+    if (id == null) return null;
+    final points = StatsService.oneRepMaxProgression(
+        exerciseId: id, sessions: history.sessions, setsBySession: history.setsBySession);
+    if (points.isEmpty) return tr('No weighted sets of this exercise yet.');
+    final best = points.reduce((a, b) => b.value > a.value ? b : a);
+    final typed = Validators.parseDouble(_value.text);
+    if (typed != null && typed > 0 && unit.toKg(typed) <= best.value + PrService.epsilonKg) {
+      return tr('You have already reached this: the goal will show as done.');
+    }
+    return tr('Your best so far: {0} estimated 1RM, {1}', [unit.format(best.value), _Parts._shortDate(best.date)]);
   }
 
   /// Exercises with logged sets, A–Z: what a 1RM can be measured on. An
@@ -1976,7 +2049,8 @@ class _GoalFormState extends State<_GoalForm> {
   Widget build(BuildContext context) {
     final p = context.palette;
     final unit = context.select<SettingsController, WeightUnit>((s) => s.unit);
-    final choices = _choices(context.watch<HistoryStore>(), context.watch<LibraryStore>());
+    final history = context.watch<HistoryStore>();
+    final choices = _choices(history, context.watch<LibraryStore>());
     final isOneRm = _type == GoalType.targetOneRepMax;
     final perWeek = _perWeek.round();
     // The goal counts from Settings' "Week starts on" (StatsService.goalProgress).
@@ -2034,9 +2108,18 @@ class _GoalFormState extends State<_GoalForm> {
               const SizedBox(height: AppSpacing.md),
               TextFormField(
                 controller: _value,
+                // From the chart's "Set a goal" the lift is chosen: the
+                // target is what's left to type.
+                autofocus: widget.goal == null && widget.exerciseId != null,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: InputDecoration(labelText: tr('Target 1RM ({0})', [unit.label])),
+                decoration: InputDecoration(
+                  labelText: tr('Target 1RM ({0})', [unit.label]),
+                  helperText: _bestHelper(history, unit),
+                  // Whole in Arabic and at large text, not cut to one line.
+                  helperMaxLines: 3,
+                ),
                 validator: _validateTarget,
+                onChanged: (_) => setState(() {}),
               ),
             ] else ...[
               // The slider below says both to a screen reader.
