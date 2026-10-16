@@ -165,10 +165,9 @@ void main() {
       expect(column, (month.weekday - first) % 7);
 
       // The weekday initials above the grid start from it too.
-      final initials = [
-        for (var i = 0; i < 7; i++)
-          DateFormat.E().format(DateTime(2026, 1, 5 + (first - DateTime.monday) + i))[0],
-      ];
+      final names = MaterialLocalizations.of(tester.element(find.byType(HistoryCalendar))).narrowWeekdays;
+      final initials = [for (var i = 0; i < 7; i++) names[(first + i) % 7]];
+      expect(initials.first, first == DateTime.monday ? 'M' : 'S');
       final row = find.ancestor(of: find.text(initials[1]).first, matching: find.byType(Row)).first;
       expect([for (final t in tester.widgetList<Text>(find.descendant(of: row, matching: find.byType(Text)))) t.data],
           initials);

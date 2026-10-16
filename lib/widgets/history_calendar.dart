@@ -202,11 +202,12 @@ class _Month extends StatelessWidget {
       for (var d = 1; d <= days; d++) ...?byDay[DateTime(month.year, month.month, d)],
     ].length;
     final title = DateFormat.yMMMM().format(month);
-    // From the first weekday: Jan 5 2026 was a Monday.
-    final initials = [
-      for (var i = 0; i < 7; i++)
-        DateFormat.E().format(DateTime(2026, 1, 5 + (firstWeekday - DateTime.monday) + i))[0],
-    ];
+    // From the first weekday, in the date picker's narrow names (indexed
+    // from Sunday): S M T W T F S, and Arabic's ح ن ث ر خ ج س. Not the
+    // short name's first letter, which in Arabic is the article's alef on
+    // all seven ("الأحد", "الاثنين"…).
+    final names = MaterialLocalizations.of(context).narrowWeekdays;
+    final initials = [for (var i = 0; i < 7; i++) names[(firstWeekday + i) % 7]];
 
     // A month alone on a wide window stops at a calendar's width.
     return Align(
