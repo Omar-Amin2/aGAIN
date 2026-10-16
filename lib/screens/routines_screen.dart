@@ -259,7 +259,11 @@ class _RoutinesScreenState extends State<RoutinesScreen> {
               ),
             ),
             Expanded(
+              // The tab labels change pages, not a swipe: a swipe on this
+              // page belongs to the card's Delete, and a page swipe that
+              // started on a card deleted the routine instead of paging.
               child: TabBarView(
+                physics: const NeverScrollableScrollPhysics(),
                 children: [
                   _RoutineList(bottomPadding: listEnd),
                   ExerciseLibraryView(key: controller.library, bottomPadding: listEnd),

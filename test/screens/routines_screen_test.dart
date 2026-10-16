@@ -151,10 +151,22 @@ void main() {
     Navigator.of(tester.element(find.byType(TextFormField).first)).pop();
     await tester.pumpAndSettle();
 
-    // A swipe back to Routines turns it back into "Create".
-    await tester.fling(find.byType(TabBarView), const Offset(400, 0), 1000);
+    // Back on Routines, the button is "Create" again.
+    await tester.tap(find.widgetWithText(Tab, 'Routines'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(FloatingActionButton, 'Create'), findsOneWidget);
+  });
+
+  testWidgets("a sideways swipe doesn't page the tabs: on this page it belongs to a card's Delete",
+      (tester) async {
+    final app = await pumpApp(tester);
+    await savePushPullLegs(app);
+    await openRoutinesTab(tester);
+    await tester.fling(find.byKey(RoutinesScreen.routinesHeadingKey), const Offset(-400, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(DefaultTabController.of(tester.element(find.byType(TabBarView))).index, 0);
+    expect(find.byType(ExerciseLibraryView), findsNothing);
+    expect(app.routines.routines.map((r) => r.id), containsAll(['push', 'pull', 'legs']));
   });
 
   testWidgets("a routine is shared from its ⋯ menu, and a shared one added from Create's Shared routine",
