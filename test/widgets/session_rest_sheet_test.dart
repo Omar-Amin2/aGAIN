@@ -175,6 +175,24 @@ void main() {
     await tester.tap(find.text('Use app setting (1:30)'));
     await tester.pumpAndSettle();
     expect(e.rest.nextSeconds, isNull);
+
+    // After 3, stepped and closed with the X: kept, as the sheet keeps its
+    // own stepper.
+    await tester.tap(find.bySemanticsLabel(RegExp(r'^Rest after set 3, ')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Longer rest').last);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Close').last);
+    await tester.pumpAndSettle();
+    expect(e.rest.overrideFor(3), 165);
+    expect(find.text('Rest for Back Squat'), findsOneWidget, reason: 'only the picker closed');
+    await tester.tap(find.bySemanticsLabel(RegExp(r'^Rest after set 3, ')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Shorter rest').last);
+    await tester.pump();
+    await tester.tap(find.text('Done').last);
+    await tester.pumpAndSettle();
+    expect(e.rest.overrideFor(3), 150);
     expect(s.app.routines.itemsFor(testRoutine.id).single.rest, squat.single.rest, reason: 'this workout only');
     semantics.dispose();
   });
@@ -358,6 +376,49 @@ void main() {
       await tester.tap(find.text('Same as set 1 (2:00)'));
       await tester.pumpAndSettle();
       expect(results, const [RestPick.seconds(0), RestPick.seconds(300), RestPick.reset()]);
+    });
+
+    testWidgets('the picker closed with the X, a tap outside or a swipe keeps what the stepper shows', (tester) async {
+      await pumpApp(tester);
+      final results = <RestPick?>[];
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => results.add(await showRestPicker(context, title: 'Big lifts', seconds: 120)),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ));
+      Future<void> openAndStep(List<String> taps) async {
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        for (final t in taps) {
+          await tester.tap(find.byTooltip(t));
+          await tester.pump();
+        }
+      }
+
+      await openAndStep(['Longer rest']);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      await openAndStep(['Longer rest', 'Longer rest']);
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pumpAndSettle();
+      await openAndStep(['Shorter rest']);
+      await tester.fling(find.text('Big lifts'), const Offset(0, 400), 2000);
+      await tester.pumpAndSettle();
+      expect(results, const [RestPick.seconds(135), RestPick.seconds(150), RestPick.seconds(105)]);
+
+      // Stepped there and back: nothing changed, so nothing is written.
+      await openAndStep(['Longer rest', 'Shorter rest']);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      await openAndStep([]);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(results.skip(3), [null, null]);
     });
   });
 }

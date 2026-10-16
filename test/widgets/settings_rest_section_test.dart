@@ -105,7 +105,8 @@ void main() {
   }
 
   group('the master switch', () {
-    testWidgets('persists, and greys out rows 2–7 (nothing in them responds)', (tester) async {
+    testWidgets('persists, and greys out rows 2–4 (nothing in them responds); the alert rows stay live',
+        (tester) async {
       final app = await pumpApp(tester);
       app.alerts.exactAllowed = false;
       await openRestSettings(tester);
@@ -115,7 +116,8 @@ void main() {
       await tapSwitch(tester, 'Rest timer');
       expect(app.settings.restTimersEnabled, isFalse);
       expect(app.prefs.getBool('settings.restTimersEnabled'), isFalse);
-      expect(find.textContaining('Off: no rest starts by itself.'), findsOneWidget);
+      expect(find.text('Off: no rest starts by itself. The hourglass in a workout still starts one, which alerts as set '
+          'below.'), findsOneWidget);
 
       // 2–4: the rest values and "Before next exercise".
       for (final label in [
@@ -135,12 +137,18 @@ void main() {
       expect(segmented.onChanged, isNull);
       await tapSegment(tester, 'Off');
       expect(app.prefs.containsKey('training.restBeforeNextSeconds'), isFalse);
-      // 5–7: the switches, and Exact timing's Allow.
-      expect(switchTile(tester, 'Alert when rest ends').onChanged, isNull);
-      expect(switchTile(tester, 'Lock-screen countdown').onChanged, isNull);
-      expect(find.text(allowedLine), findsNothing, reason: 'no status line while off');
+      // 5–10: a rest started by hand (the hourglass) alerts, buzzes and
+      // shows on the lock screen as they say, so they stay live.
+      expect(switchTile(tester, 'Alert when rest ends').onChanged, isNotNull);
+      expect(switchTile(tester, 'Vibrate').onChanged, isNotNull);
+      expect(switchTile(tester, 'Lock-screen countdown').onChanged, isNotNull);
+      await reveal(tester, inSection(find.text(allowedLine)));
+      expect(inSection(find.text(allowedLine)), findsOneWidget, reason: 'the status line too');
       final allow = inSection(find.widgetWithText(OutlinedButton, 'Allow'));
-      expect(tester.widget<OutlinedButton>(allow).onPressed, isNull);
+      expect(tester.widget<OutlinedButton>(allow).onPressed, isNotNull);
+      await tapSwitch(tester, 'Lock-screen countdown');
+      expect(app.settings.restLockScreen, isFalse);
+      await tapSwitch(tester, 'Lock-screen countdown');
 
       // And back.
       await tapSwitch(tester, 'Rest timer');
@@ -196,6 +204,32 @@ void main() {
         await tester.tap(find.text('Done'));
         await tester.pumpAndSettle();
       }
+    });
+
+    testWidgets('a value stepped and closed with the X is kept; stepped there and back, nothing is stored',
+        (tester) async {
+      final app = await pumpApp(tester);
+      await openRestSettings(tester);
+      await reveal(tester, valueRow('Big lifts, 2 minutes, change'));
+      await tester.tap(valueRow('Big lifts, 2 minutes, change'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Longer rest'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(app.prefs.getInt('training.restCompoundSeconds'), 135);
+      expect(valueRow('Big lifts, 2 minutes 15 seconds, change'), findsOneWidget);
+
+      await reveal(tester, valueRow('Other exercises, 1 minute 30 seconds, change'));
+      await tester.tap(valueRow('Other exercises, 1 minute 30 seconds, change'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Longer rest'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Shorter rest'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(app.prefs.containsKey('training.restOtherSeconds'), isFalse, reason: 'it still follows the level');
     });
 
     testWidgets('a Beginner gets one value, which sets both, and sees a big-lift rest set before', (tester) async {
@@ -546,17 +580,30 @@ void main() {
           findsOneWidget);
     });
 
-    for (final key in ['settings.restAlerts', 'settings.restTimersEnabled']) {
-      testWidgets('Sound is greyed out with $key off', (tester) async {
-        await pumpApp(tester, prefs: {key: false});
-        await openRestSettings(tester);
-        await reveal(tester, soundRow('Phone\'s default'));
-        await tester.tap(soundRow('Phone\'s default'), warnIfMissed: false);
-        await tester.pumpAndSettle();
-        expect(picker, findsNothing);
-        expect(tester.getSemantics(soundRow('Phone\'s default')), isSemantics(isEnabled: false, isButton: true));
-      });
-    }
+    testWidgets('Sound is greyed out with settings.restAlerts off', (tester) async {
+      await pumpApp(tester, prefs: {'settings.restAlerts': false});
+      await openRestSettings(tester);
+      await reveal(tester, soundRow('Phone\'s default'));
+      await tester.tap(soundRow('Phone\'s default'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(picker, findsNothing);
+      expect(tester.getSemantics(soundRow('Phone\'s default')), isSemantics(isEnabled: false, isButton: true));
+    });
+
+    testWidgets('with the timer off, Sound and Vibrate still set what a rest started by hand does', (tester) async {
+      final app = await pumpApp(tester, prefs: {'settings.restTimersEnabled': false});
+      await openRestSettings(tester);
+      await reveal(tester, soundRow('Phone\'s default'));
+      expect(tester.getSemantics(soundRow('Phone\'s default')), isSemantics(isEnabled: true, isButton: true));
+      await tester.tap(soundRow('Phone\'s default'));
+      await tester.pumpAndSettle();
+      expect(picker, findsOneWidget);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      await tapSwitch(tester, 'Vibrate');
+      expect(app.prefs.getBool('settings.restVibrate'), isFalse);
+      expect(app.alerts.sound, const RestAlertSound(RestSound.phone, vibrate: false));
+    });
 
     testWidgets('Vibrate persists and reaches the alerts', (tester) async {
       final app = await pumpApp(tester);
@@ -805,6 +852,16 @@ void main() {
         // Nothing else to do for a switch turned on.
         await tapSwitch(tester, 'Alert when rest ends');
         expect(app.alerts.calls.last, 'cancel');
+      });
+
+      testWidgets('with the timer off (a rest started by hand), alerts off take only its alarm down',
+          (tester) async {
+        final app = await killedMidRest(tester);
+        await app.settings.setRestTimersEnabled(false);
+        await openRestSettings(tester);
+        await tapSwitch(tester, 'Alert when rest ends');
+        expect(app.alerts.calls.last, 'cancel');
+        expect(app.prefs.containsKey(RestStore.activeKey), isTrue, reason: 'only the timer switch ends it');
       });
     });
   });
